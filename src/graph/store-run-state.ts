@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: MIT
+import type { DatabaseSync } from "node:sqlite";
+import { GraphIndexStale } from "./store-errors.js";
+import { count } from "./work.js";
+
+/**
+ * A connection's index run (C-22): its identifier, the store's data
+ * version when it began, whether it takes over a mark found then, and
+ * whether its own mark is written yet.
+ */
+export type IndexRun =
+  | { state: "idle" }
+  | {
+      state: "pending" | "written";
+      id: string;
+      /** The data version after its last commit (or at its beginning). */
+      version: number;
+      takeOver: boolean;
+      completed: ReadonlyMap<string, string>;
+      /** A run finished completely before this one began (C-38A). */
+      indexedBefore: boolean;
+      /** The store already holds that record (written once, then kept). */
+      recorded: boolean;
+      /** Another connection committed between two of its commits. */
+      interleaved: boolean;
+      /** The completion record in the run's baseline snapshot (C-45). */
+      commandState: unknown;
+      lastRustToolchain: "used" | "stale" | undefined;
+      /**
+       * C-62: the run generation, as its baseline read it and, once it
+       * has claimed the store, as its claim set it.
+       */
+      generation: number;
+      /**
+       * C-62: checks, under the write lock of the run's first write after
+       * it is set, that what the run captured is still what is on disk.
+       */
+      verify?: (() => boolean) | undefined;
+      /**
+       * C-62 (Sol review): what the run's claim replaced, kept until its
+       * capture check passes, and the data version after the claim's
+       * commit. A refused check restores it, if nothing else committed.
+       */
+      claimed?: { protected: boolean } | undefined;
+      /** C-62: the `index-sequence` value its claim set. */
+      claimSequence?: number | undefined;
+      /** C-62 (R3): the completion's sequence value in the baseline. */
+      observedCompletion: string | null;
+      /**
+       * C-62 (manager's ruling): the capture check failed on a store that
+       * had no completion before the claim: the run writes its rows, as
+       * main did, and publishes no completion.
+       */
+      captureStale?: boolean;
+    };
+
+/** The identifier of the index run that marked the store, if one did. */
+export function indexRunMark(db: DatabaseSync): string | undefined {
+  return db.prepare("SELECT value FROM graph_meta WHERE key='index-run'").get()
+    ?.value as string | undefined;
+}
+
+/**
+ * C-62 (R1): one sequence, advanced by every commit that changes
+ * ownership state (a claim, a release, a publication, an invalidation)
+ * and never set back.
+ */
+export function advanceSequence(db: DatabaseSync): void {
+  db.prepare(
+    "INSERT INTO graph_meta VALUES ('index-sequence','1') ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1",
+  ).run();
+}
+
+/** C-62: the number of index runs that have claimed this store. */
+export function indexGeneration(db: DatabaseSync): number {
+  const value = db
+    .prepare("SELECT value FROM graph_meta WHERE key='index-generation'")
+    .get()?.value;
+  return value === undefined ? 0 : Number(value);
+}
+
+/**
+ * C-62: runs the current run's capture check once, under the write lock.
+ * A capture that no longer matches the disk is not published: the
+ * transaction rolls back and the run writes nothing more.
+ */
+export function verifyCapture(run: IndexRun): void {
+  if (run.state === "idle" || !run.verify) return;
+  const verify = run.verify;
+  run.verify = undefined;
+  if (!verify()) throw new GraphIndexStale();
+}
+
+/**
+ * C-62 (Sol review): the capture check of a run that has just claimed,
+ * under the write lock of the transaction that would hold its first
+ * rows. A refusal fails that transaction, which releases the claim
+ * (`releaseClaim`).
+ */
+export function checkClaimedCapture(run: IndexRun): void {
+  if (run.state === "idle" || !run.claimed || !run.verify) return;
+  const verify = run.verify;
+  run.verify = undefined;
+  if (verify()) return;
+  // C-62 (manager's ruling, R5): the check protects a published
+  // completion, read in the claim's own transaction. Without one (a first
+  // index, a store already incomplete, a crashed claimer's) there is
+  // nothing to protect: the run writes its rows and ends incomplete, and
+  // the next index repairs the changed files. With one, it refuses and
+  // releases its claim.
+  if (!run.claimed.protected) {
+    run.captureStale = true;
+    count("index.staleCapturesKept");
+    return;
+  }
+  throw new GraphIndexStale();
+}
+
+/**
+ * C-62: a run whose claim committed and whose first graph rows did not
+ * (its capture check refused, or its first write or batch failed)
+ * releases the claim, in a transaction of its own right after the
+ * failure's rollback, if the mark is still its own (read in that same
+ * transaction, R2): the mark is removed and the sequence advances. Nothing
+ * is restored (R1): the claim's removal of the completion stands, the
+ * rows the run never wrote are as they were, and the store reports
+ * incomplete until the next index, which repairs it incrementally (no
+ * mark to take over). If another run took the mark over, nothing is done.
+ */
+export function releaseClaim(db: DatabaseSync, run: IndexRun): void {
+  if (run.state === "idle" || !run.claimed) return;
+  run.claimed = undefined;
+  try {
+    db.exec("BEGIN IMMEDIATE");
+    if (indexRunMark(db) === run.id) {
+      db.prepare("DELETE FROM graph_meta WHERE key='index-run'").run();
+      advanceSequence(db);
+      db.exec("COMMIT");
+      count("index.claimsReleased");
+      run.state = "pending";
+    } else db.exec("ROLLBACK");
+  } catch {
+    if (db.isTransaction)
+      try {
+        db.exec("ROLLBACK");
+      } catch {
+        // The original failure is reported.
+      }
+  }
+}
+
+/** The analysis completion record: each module's completed decision. */
+export function readCompletedAnalysis(
+  db: DatabaseSync,
+): ReadonlyMap<string, string> {
+  const row = db
+    .prepare("SELECT value FROM graph_meta WHERE key='analysis-complete'")
+    .get();
+  if (typeof row?.value === "string") {
+    try {
+      const entries: unknown = JSON.parse(row.value);
+      if (
+        Array.isArray(entries) &&
+        entries.every(
+          (entry) =>
+            Array.isArray(entry) &&
+            entry.length === 2 &&
+            entry.every((part) => typeof part === "string"),
+        )
+      )
+        return new Map<string, string>(entries);
+    } catch {
+      // A malformed receipt cannot prove reuse.
+    }
+  }
+  return new Map();
+}

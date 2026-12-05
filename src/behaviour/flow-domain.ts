@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: MIT
+// Finite value domains for flow inputs and abstract operation results,
+// decoded from the user's scope or enumerated from declared types.
+import { nodeKey } from "../language/ast.js";
+import type { Type } from "../semantic/core.js";
+import type { Value, Environment } from "./values.js";
+import { FlowUnsupported, type FlowProgram } from "./flow-program.js";
+function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
+  switch (type.kind) {
+    case "error":
+      throw new FlowUnsupported("Unresolved value type");
+    case "primitive":
+      switch (type.name) {
+        case "Unit":
+          if (raw === null) return null;
+          break;
+        case "Bool":
+          if (typeof raw === "boolean") return raw;
+          break;
+        case "String":
+          if (typeof raw === "string") return raw;
+          break;
+        case "Int":
+        case "Nat": {
+          if (
+            (typeof raw === "string" && /^-?\d+$/.test(raw)) ||
+            (typeof raw === "number" && Number.isSafeInteger(raw))
+          ) {
+            const n = BigInt(raw);
+            if (type.name === "Int" || n >= 0n) return n;
+          }
+          break;
+        }
+      }
+      break;
+    case "list":
+      if (Array.isArray(raw))
+        return raw.map((x) => decode(plan, x, type.element));
+      break;
+    case "result":
+      if (
+        raw &&
+        typeof raw === "object" &&
+        !Array.isArray(raw) &&
+        "tag" in raw
+      ) {
+        const v = raw as { tag: unknown; value?: unknown };
+        if (v.tag === "Ok")
+          return { tag: "Ok", value: decode(plan, v.value ?? null, type.ok) };
+        return decode(plan, raw, type.error);
+      }
+      break;
+    case "nominal": {
+      const d = plan.ir.symbols.get(type.id);
+      if (d?.kind === "resource") return { resource: "@new:" + d.id };
+      if (d?.kind === "type") {
+        if (
+          d.fields !== null &&
+          raw &&
+          typeof raw === "object" &&
+          !Array.isArray(raw)
+        ) {
+          if (
+            Object.keys(raw).some(
+              (key) => !d.fields!.some((f) => f.name === key),
+            )
+          )
+            throw new FlowUnsupported(`Unknown field in ${d.name} scope value`);
+          const fields: Environment = Object.create(null) as Environment;
+          for (const f of d.fields)
+            fields[f.name] = decode(
+              plan,
+              (raw as Record<string, unknown>)[f.name],
+              plan.ir.types.get(nodeKey(f.type.span))!,
+            );
+          return { record: d.name, fields };
+        }
+        if (d.fields === null) {
+          const tag =
+              typeof raw === "string"
+                ? raw
+                : raw && typeof raw === "object" && "tag" in raw
+                  ? String(raw.tag)
+                  : "",
+            variant = d.variants.find((v) => v.name === tag);
+          if (variant)
+            return {
+              tag,
+              value: variant.payload
+                ? decode(
+                    plan,
+                    typeof raw === "object" && raw && "value" in raw
+                      ? raw.value
+                      : undefined,
+                    plan.ir.types.get(nodeKey(variant.payload.span))!,
+                  )
+                : null,
+            };
+        }
+      }
+      break;
+    }
+  }
+  throw new FlowUnsupported(
+    `Value ${JSON.stringify(raw)} is outside its declared type`,
+  );
+}
+export function product(parts: Value[][]): Value[][] {
+  let rows: Value[][] = [[]];
+  for (const values of parts) {
+    if (rows.length * values.length > 10000)
+      throw new FlowUnsupported(
+        "Finite input product exceeds 10000 combinations",
+      );
+    rows = rows.flatMap((row) => values.map((value) => [...row, value]));
+  }
+  return rows;
+}
+export function domain(
+  plan: FlowProgram,
+  type: Type,
+  key: string,
+  bound?: bigint,
+  origin: "inputs" | "results" = "results",
+): Value[] {
+  const supplied = plan.scope[origin]?.[key];
+  if (supplied) {
+    plan.usedScope.add(origin + ":" + key);
+    if (!supplied.length) throw new FlowUnsupported(`Empty domain for ${key}`);
+    const values = supplied.map((raw) => decode(plan, raw, type));
+    if (
+      bound !== undefined &&
+      values.some(
+        (v) =>
+          (typeof v === "bigint"
+            ? v
+            : Array.isArray(v)
+              ? BigInt(v.length)
+              : 0n) > bound,
+      )
+    )
+      throw new FlowUnsupported(
+        `Scope for ${key} exceeds its declared bound ${bound}`,
+      );
+    return values;
+  }
+  switch (type.kind) {
+    case "error":
+      throw new FlowUnsupported("Unresolved type domain");
+    case "primitive":
+      if (type.name === "Unit") return [null];
+      if (type.name === "Bool") return [false, true];
+      if (type.name === "Nat" && bound !== undefined && bound <= 1000n)
+        return Array.from({ length: Number(bound) + 1 }, (_, i) => BigInt(i));
+      throw new FlowUnsupported(
+        `Provide an explicit finite domain for ${key} (${type.name})`,
+      );
+    case "list":
+      throw new FlowUnsupported(
+        `Provide explicit finite list inputs for ${key}`,
+      );
+    case "result":
+      return [{ tag: "Ok", value: null }]
+        .flatMap(() =>
+          domain(plan, type.ok, key + ".Ok", undefined, origin).map(
+            (value) => ({
+              tag: "Ok",
+              value,
+            }),
+          ),
+        )
+        .concat(
+          domain(plan, type.error, key, undefined, origin) as {
+            tag: string;
+            value: Value;
+          }[],
+        );
+    case "nominal": {
+      const d = plan.ir.symbols.get(type.id);
+      if (d?.kind === "resource") return [{ resource: "@new:" + d.id }];
+      if (d?.kind === "type") {
+        if (d.fields !== null)
+          return product(
+            d.fields.map((f) =>
+              domain(
+                plan,
+                plan.ir.types.get(nodeKey(f.type.span))!,
+                key + "." + f.name,
+                undefined,
+                origin,
+              ),
+            ),
+          ).map((values) => ({
+            record: d.name,
+            fields: Object.fromEntries(
+              d.fields!.map((f, i) => [f.name, values[i]!]),
+            ),
+          }));
+        return d.variants.flatMap((v) =>
+          v.payload
+            ? domain(
+                plan,
+                plan.ir.types.get(nodeKey(v.payload.span))!,
+                key + "." + v.name,
+                undefined,
+                origin,
+              ).map((value) => ({ tag: v.name, value }))
+            : [{ tag: v.name, value: null }],
+        );
+      }
+      throw new FlowUnsupported(`Unknown nominal type ${key}`);
+    }
+  }
+}

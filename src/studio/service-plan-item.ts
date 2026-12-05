@@ -1,0 +1,408 @@
+// SPDX-License-Identifier: MIT
+// Saving one planning record from Studio. The save checks the record against
+// its starting revision, verifies reviewed source selections against a fresh
+// capture, records server-owned source and link baselines, and refuses a
+// planning-integrity regression.
+import { hash, json } from "../shared/identity.js";
+import {
+  sourceContractsPath,
+  sourceCatalogueSchema,
+  type SourceSelection,
+} from "../shared/source-contracts.js";
+import { updateSourceBaselines } from "../architecture/source-baselines.js";
+import {
+  sourceExpectations,
+  retainSourceCatalogue,
+  type SourceCatalogue,
+} from "../architecture/source-contracts.js";
+import {
+  ArchitectureConflict,
+  withNativeDocuments,
+  sourceRegistry,
+  sourceRegistryPath,
+  nativePlanPath,
+} from "../architecture/import-merge.js";
+import { headingRegistryPath } from "../architecture/headings.js";
+import { planningIntegrityRegression } from "../architecture/planning-integrity.js";
+import { prepareAndIndexInWorker } from "../architecture/runner.js";
+import {
+  documentSchema,
+  planItemSchema,
+  planSchema,
+} from "../architecture/schema.js";
+import { StudioError } from "./errors.js";
+import type { StudioFile } from "./protocol.js";
+import type { ArchitectureAccess } from "./service-architecture-access.js";
+import type { SourceCatalogues } from "./service-source-catalogue.js";
+
+export async function savePlanItem(
+  architecture: ArchitectureAccess,
+  sources: SourceCatalogues,
+  sourceFile: (name: string) => Promise<StudioFile>,
+  revision: string,
+  raw: unknown,
+  label: string,
+  signal: AbortSignal,
+  target?: {
+    document: string;
+    originalId: string;
+    itemIndex?: number | undefined;
+  },
+) {
+  const item = planItemSchema.parse(raw);
+  return architecture.write(signal, async (owned) => {
+    const store = (await architecture.open(true))!,
+      head = await store.readAsync();
+    const base = revision ? await store.readAsync(revision) : null;
+    const path = target?.document ?? nativePlanPath,
+      originalId = target?.originalId ?? item.id;
+    const logicalId = "plan:" + item.id;
+    const existingIds =
+      head?.entities.filter(
+        (entity) => entity.id === logicalId || entity.conflictOf === logicalId,
+      ) ?? [];
+    if (!target && existingIds.length)
+      throw new ArchitectureConflict(
+        `The record ID ${item.id} already exists. Open that record to edit it, or choose another ID for this new record.`,
+      );
+    if (target && item.id !== originalId) {
+      if (existingIds.length)
+        throw new ArchitectureConflict(
+          `The record ID ${item.id} is already used in this architecture. Choose a unique ID.`,
+        );
+      const inbound =
+        head?.edges.filter(
+          (edge) => edge.to === "plan:" + originalId && !edge.unresolved,
+        ) ?? [];
+      if (inbound.length)
+        throw new ArchitectureConflict(
+          `This stable ID has ${inbound.length} incoming link${inbound.length === 1 ? "" : "s"}. Change the title instead, or update those links before changing the ID.`,
+        );
+    }
+
+    documentSchema.parse({ path, text: "" });
+    if (path === sourceRegistryPath || path === headingRegistryPath)
+      throw new StudioError(
+        400,
+        "The source registry cannot contain planning records",
+      );
+    if (revision && !base)
+      throw new StudioError(404, "Architecture revision not found");
+    const readPlan = (
+      index: import("../architecture/schema.js").ArchitectureIndex | null,
+    ) =>
+      index?.documents.some((d) => d.path === path)
+        ? planSchema.parse(JSON.parse(store.document(index.id, path).text))
+        : {
+            schema: "pymtheg.plan/v1" as const,
+            items: [] as import("../architecture/schema.js").PlanItem[],
+          };
+    const baseline = readPlan(base),
+      current = readPlan(head);
+    const originals = baseline.items
+      .map((value, index) => ({ value, index }))
+      .filter((entry) => entry.value.id === originalId);
+    const candidates = current.items
+      .map((value, index) => ({ value, index }))
+      .filter((entry) => entry.value.id === originalId);
+    if (originals.length > 1 && target?.itemIndex === undefined)
+      throw new ArchitectureConflict(
+        "Choose a particular conflicting definition before editing this ID.",
+      );
+    const ordinal =
+      target?.itemIndex === undefined || originals.length === 0
+        ? 0
+        : originals.findIndex((entry) => entry.index === target.itemIndex);
+    if (target?.itemIndex !== undefined && ordinal < 0)
+      throw new ArchitectureConflict(
+        "The selected definition is not in the starting revision.",
+      );
+    if (
+      originals.length > 1 &&
+      JSON.stringify(originals.map((e) => e.value)) !==
+        JSON.stringify(candidates.map((e) => e.value))
+    )
+      throw new ArchitectureConflict(
+        "These conflicting definitions changed. Review the current document before resolving their IDs.",
+      );
+    const before = originals[ordinal]?.value,
+      now = candidates[ordinal]?.value;
+    const position = candidates[ordinal]?.index ?? -1;
+    if (
+      JSON.stringify(before) !== JSON.stringify(now) &&
+      JSON.stringify(now) !== JSON.stringify(item)
+    )
+      throw new ArchitectureConflict(
+        "This planning record changed since your edit began. Your draft is preserved. Review the current record before applying your changes.",
+      );
+    if (item.id !== originalId && current.items.some((i) => i.id === item.id))
+      throw new ArchitectureConflict(
+        "That record ID is already in this document. Choose a unique ID.",
+      );
+    const sourceLinks = item.links.filter((link) =>
+      link.target.startsWith("source:"),
+    );
+    const oldSourceTargets = new Set(
+      now?.links
+        .filter((link) => link.target.startsWith("source:"))
+        .map((link) => link.target) ?? [],
+    );
+    const sourceTargets = sourceLinks.map((link) => link.target);
+    const newTargets = sourceTargets.filter(
+      (target) => !oldSourceTargets.has(target),
+    );
+    const retainedTargets = sourceTargets.filter((target) =>
+      oldSourceTargets.has(target),
+    );
+    const explicitlyReviewed =
+      !!item.sourceReviewSelection || !!item.sourceReviewSnapshot;
+    const capturedTargets = explicitlyReviewed ? sourceTargets : newTargets;
+    const selectionSnapshots = new Map(
+      [item.sourceReviewSnapshot, item.sourceSelectionSnapshot]
+        .filter((id): id is string => !!id)
+        .map((id) => [id, sources.get(id)]),
+    );
+    const captured = capturedTargets.length
+      ? await sources.captureSelection(owned, capturedTargets)
+      : null;
+    if (captured) {
+      const available = new Map(captured.entries.map((e) => [e.id, e]));
+      for (const target of capturedTargets)
+        if (
+          !available.has(target) ||
+          available.get(target)!.modelStatus === "ambiguous"
+        )
+          throw new StudioError(
+            409,
+            `Source target ${target} is unavailable or ambiguous. Choose a current component for a new link or source review. Existing historical links can be kept without renewing their review.`,
+          );
+      const verifyChoice = (choice: SourceSelection, targets: string[]) => {
+        const actual = sourceExpectations(captured, targets);
+        if (
+          targets.some((id) => !choice.targets.includes(id)) ||
+          Object.keys(actual).length !==
+            Object.keys(choice.expectations).length ||
+          Object.entries(actual).some(
+            ([id, expected]) =>
+              choice.expectations[id] !== expected ||
+              choice.textHashes[id] !== hash(available.get(id)!.source),
+          )
+        )
+          throw new StudioError(
+            409,
+            "The selected component or a dependency changed. Refresh the source choices and inspect the current text before saving.",
+          );
+      };
+      if (item.sourceReviewSelection)
+        verifyChoice(
+          item.sourceReviewSelection,
+          sourceLinks.map((link) => link.target),
+        );
+      for (const target of newTargets)
+        if (item.sourceSelections?.[target])
+          verifyChoice(item.sourceSelections[target], [target]);
+      for (const [snapshot, targets] of [
+        [
+          item.sourceReviewSelection ? undefined : item.sourceReviewSnapshot,
+          sourceLinks.map((l) => l.target),
+        ],
+        [
+          newTargets.every((target) => !!item.sourceSelections?.[target])
+            ? undefined
+            : item.sourceSelectionSnapshot,
+          newTargets.filter((target) => !item.sourceSelections?.[target]),
+        ],
+      ] as const) {
+        if (!snapshot) continue;
+        const selected = selectionSnapshots.get(snapshot);
+        const expected = selected ? sourceExpectations(selected, targets) : {};
+        const actual = sourceExpectations(captured, targets);
+        const displayed = new Map(
+          selected?.entries.map((entry) => [entry.id, entry.source]) ?? [],
+        );
+        if (!selected)
+          throw new StudioError(
+            409,
+            "These source choices expired. Refresh them to capture the selected components again; no source change is implied.",
+          );
+        if (
+          targets.some((id) => !expected[id]) ||
+          Object.keys(expected).length !== Object.keys(actual).length ||
+          Object.entries(expected).some(
+            ([id, value]) =>
+              actual[id] !== value ||
+              displayed.get(id) !== available.get(id)?.source,
+          )
+        )
+          throw new StudioError(
+            409,
+            "Source changed since review. Refresh the source choices and review the displayed components before saving.",
+          );
+      }
+    }
+    let legacyCatalogue: SourceCatalogue | null = null;
+    if (
+      now &&
+      retainedTargets.some((id) => !now.sourceRoots?.[id]) &&
+      head?.documents.some((d) => d.path === sourceContractsPath)
+    ) {
+      try {
+        legacyCatalogue = sourceCatalogueSchema.parse(
+          JSON.parse(store.document(head.id, sourceContractsPath).text),
+        );
+      } catch {
+        /* Preserve conservative recorded baselines if old metadata cannot be decoded. */
+      }
+    }
+    if (
+      sourceTargets.length ||
+      oldSourceTargets.size ||
+      item.sourceRoots ||
+      item.sourceExpectations ||
+      item.sourceHashes
+    )
+      Object.assign(
+        item,
+        updateSourceBaselines(
+          now,
+          sourceTargets,
+          captured,
+          legacyCatalogue,
+          explicitlyReviewed,
+        ),
+      );
+    delete item.sourceReviewSnapshot;
+    delete item.sourceSelectionSnapshot;
+    delete item.sourceSelections;
+    delete item.sourceReviewSelection;
+    for (const link of item.links) {
+      const unchanged = now?.links.some(
+        (old) => old.kind === link.kind && old.target === link.target,
+      );
+      if (
+        !unchanged &&
+        link.target !== "plan:" + item.id &&
+        !head?.entities.some((e) => e.id === link.target) &&
+        !captured?.entries.some((e) => e.id === link.target)
+      )
+        throw new StudioError(
+          400,
+          `The linked record ${link.target} is missing or ambiguous. Choose a current record ID; the draft was preserved.`,
+        );
+    }
+    if (
+      item.evidenceRevision &&
+      !(await store.readAsync(item.evidenceRevision))
+    )
+      throw new StudioError(
+        400,
+        "The evidence revision is not retained in this architecture. Choose an existing revision or leave it open.",
+      );
+    // Baselines are server-owned change markers, never reviews. Only the
+    // explicit acknowledgement (a new linkReviewRevision) reviews links.
+    const newlyReviewed =
+      !!item.linkReviewRevision &&
+      item.linkReviewRevision !== now?.linkReviewRevision;
+    if (newlyReviewed && !(await store.readAsync(item.linkReviewRevision)))
+      throw new StudioError(
+        409,
+        "This link review names a revision this architecture does not have. Refresh the record and review the displayed linked targets again; the draft was preserved.",
+      );
+    // Links stay covered by an earlier review only while the record keeps one.
+    const coveredBefore = new Set(
+      (item.linkReviewRevision || item.originRevision) &&
+      (now?.linkReviewRevision || now?.originRevision)
+        ? now.links.map((link) => link.target)
+        : [],
+    );
+    const previousTargets = new Set(now?.links.map((link) => link.target));
+    const linkBaselines: Record<string, string> = {};
+    if (!newlyReviewed)
+      for (const { target: linked } of item.links) {
+        if (
+          linked.startsWith("source:") ||
+          linked === logicalId ||
+          linkBaselines[linked]
+        )
+          continue;
+        const kept = now?.linkBaselines?.[linked];
+        if (kept) linkBaselines[linked] = kept;
+        else if (coveredBefore.has(linked)) continue;
+        // The base revision is used only when it contains the target, so a
+        // later change can always be compared; never a silent gap.
+        else if (base?.entities.some((e) => e.id === linked))
+          linkBaselines[linked] = revision;
+        else if (!revision && head) linkBaselines[linked] = head.id;
+        else if (!previousTargets.has(linked))
+          throw new StudioError(
+            409,
+            `The linked record ${linked} is not in the revision this edit started from. Refresh the record to see the current target, then save again; the draft was preserved.`,
+          );
+        else if (head) linkBaselines[linked] = head.id;
+      }
+    if (Object.keys(linkBaselines).length) item.linkBaselines = linkBaselines;
+    else delete item.linkBaselines;
+    if (position < 0) current.items.push(item);
+    else current.items[position] = item;
+    const documents = (head?.documents ?? [])
+      .filter((d) => d.path !== path)
+      .map((d) => store.document(head!.id, d.path));
+    documents.push({ path, text: JSON.stringify(current, null, 2) });
+    if (captured) {
+      const oldDocument = documents.find((d) => d.path === sourceContractsPath);
+      const previous = oldDocument
+        ? sourceCatalogueSchema.parse(JSON.parse(oldDocument.text))
+        : null;
+      const retained = {
+        path: sourceContractsPath,
+        text: json(retainSourceCatalogue(previous, captured)),
+      };
+      if (oldDocument)
+        documents.splice(documents.indexOf(oldDocument), 1, retained);
+      else documents.push(retained);
+    }
+    const imported = sourceRegistry(documents).sources.some((source) =>
+      source.documents.some((d) => d.path === path),
+    );
+    const nativePaths = [
+      ...(!imported ? [path] : []),
+      ...(captured ? [sourceContractsPath] : []),
+    ];
+    const next = nativePaths.length
+      ? withNativeDocuments(documents, nativePaths)
+      : documents;
+    const prepared = await prepareAndIndexInWorker(
+      (head?.documents ?? []).map((d) => store.document(head!.id, d.path)),
+      next,
+      owned,
+    );
+    const regression = head
+      ? planningIntegrityRegression(head, prepared.index)
+      : null;
+    if (regression) throw new ArchitectureConflict(regression);
+    if (owned.aborted)
+      throw new StudioError(409, "Architecture save cancelled");
+    if (captured) {
+      const files = new Map(
+        captured.entries
+          .filter((e) => Object.hasOwn(item.sourceExpectations ?? {}, e.id))
+          .map((e) => [e.file, e.sourceHash]),
+      );
+      for (const [file, expected] of files) {
+        if ((await sourceFile(file)).hash !== expected)
+          throw new StudioError(
+            409,
+            "Source changed before the plan was saved. Refresh the source choices and review again.",
+          );
+        owned.throwIfAborted();
+      }
+    }
+    return store.save(
+      label,
+      "Edited planning record",
+      prepared.documents,
+      prepared.index,
+      head?.id ?? null,
+    );
+  });
+}

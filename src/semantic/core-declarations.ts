@@ -1,0 +1,313 @@
+// SPDX-License-Identifier: MIT
+// Declaration-level checks of callables and machines: contracts, costs,
+// protocols, settlements, bodies, cancellation and machine domains.
+import { evaluateScalar } from "../shared/scalar-expression.js";
+import type { Callable, Machine, Stmt } from "../language/ast.js";
+import { nodeKey, blocks } from "../language/ast.js";
+import {
+  add,
+  bind,
+  expect,
+  lookup,
+  resolve,
+  type CheckContext,
+  type Env,
+} from "./core-context.js";
+import { expression } from "./core-expressions.js";
+import { statements } from "./core-statements.js";
+import { primitive, resourceResult, typeKey, variants } from "./core-types.js";
+export function checkCallable(ctx: CheckContext, d: Callable): void {
+  if (
+    d.meta.creates &&
+    (d.kind !== "op" ||
+      !resourceResult(ctx.ir, ctx.ir.types.get(nodeKey(d.result.span))))
+  )
+    add(
+      ctx,
+      "O009",
+      "creates result requires an abstract resource-valued operation",
+      d.span,
+    );
+  if (d.meta.atomic && (d.kind !== "op" || d.meta.protocol))
+    add(
+      ctx,
+      "B010",
+      "atomic is an abstract operation assumption and cannot be combined with a protocol",
+      d.span,
+    );
+  const env: Env = new Map();
+  for (const p of d.params)
+    bind(ctx, env, p.name, resolve(ctx, p.type, d), p.span);
+  if (d.meta.protocol) {
+    const p = d.meta.protocol,
+      machine = lookup(ctx, p.machine, p.span, d, "assumption");
+    if (d.kind !== "op")
+      add(ctx, "B010", "Only abstract operations can link a protocol", p.span);
+    if (!machine || machine.kind !== "machine")
+      add(ctx, "B010", "Protocol must name a finite machine", p.span);
+    else {
+      ctx.ir.edges.push({ from: d.id, to: machine.id, kind: "assumption" });
+      if (!machine.events.some((e) => e.name === p.submit))
+        add(ctx, "B010", `Unknown submit event ${p.submit}`, p.span, [
+          machine.span,
+        ]);
+      const protocolEnv: Env = new Map();
+      for (const state of machine.states)
+        bind(
+          ctx,
+          protocolEnv,
+          state.name,
+          resolve(ctx, state.type, machine),
+          state.span,
+        );
+      const seen = new Set<string>();
+      for (const outcome of p.outcomes) {
+        expect(
+          ctx,
+          expression(ctx, outcome.guard, protocolEnv, d),
+          primitive("Bool"),
+          outcome.guard.span,
+        );
+        expect(
+          ctx,
+          expression(
+            ctx,
+            outcome.value,
+            protocolEnv,
+            d,
+            resolve(ctx, d.result, d),
+          ),
+          resolve(ctx, d.result, d),
+          outcome.value.span,
+        );
+        const tag =
+          outcome.value.kind === "call" || outcome.value.kind === "name"
+            ? outcome.value.name
+            : null;
+        if (tag) seen.add(tag);
+      }
+      for (const tag of variants(ctx.ir, resolve(ctx, d.result, d)).keys())
+        if (!seen.has(tag))
+          add(ctx, "B010", `Protocol is missing outcome ${tag}`, p.span);
+      if (!p.outcomes.length)
+        add(ctx, "B010", "Protocol needs observable outcomes", p.span);
+    }
+  }
+  const costEnv = new Map(env);
+  Object.keys(d.meta.bounds).forEach((n, i) => {
+    if (!env.has(n))
+      add(
+        ctx,
+        "N002",
+        `Bound ${n} names no parameter of ${d.name}. ${d.params.length ? "Choose one of: " + d.params.map((p) => p.name).join(", ") + "." : "This component has no parameters; remove the bound."}`,
+        d.meta.clauses?.filter((c) => c.kind === "bound")[i]?.span ?? d.span,
+      );
+  });
+  for (const c of d.meta.costs) {
+    if (["latency", "peak_memory", "peak_live_bytes"].includes(c.metric))
+      add(
+        ctx,
+        "K005",
+        "Latency/peak memory require different algebras and are unsupported",
+        c.span,
+      );
+    expect(
+      ctx,
+      expression(ctx, c.expr, costEnv, d),
+      primitive("Nat"),
+      c.expr.span,
+    );
+    if (d.kind !== "op" && c.kind === "cost")
+      add(
+        ctx,
+        "K001",
+        "Concrete callables use overhead or budget; total cost belongs to abstract operations",
+        c.span,
+      );
+    if (d.kind === "op" && c.kind === "overhead")
+      add(ctx, "K001", "Abstract operations use cost summaries", c.span);
+  }
+  for (const e of d.meta.requires)
+    expect(ctx, expression(ctx, e, env, d), primitive("Bool"), e.span);
+  const postEnv = new Map(env);
+  postEnv.set("result", {
+    type: resolve(ctx, d.result, d),
+    span: d.result.span,
+  });
+  for (const e of d.meta.ensures)
+    expect(ctx, expression(ctx, e, postEnv, d), primitive("Bool"), e.span);
+  if (d.expr) {
+    const expected = resolve(ctx, d.result, d);
+    expect(
+      ctx,
+      expression(ctx, d.expr, env, d, expected),
+      expected,
+      d.expr.span,
+      [d.result.span],
+    );
+  }
+  if (d.body) {
+    const returns = statements(ctx, d.body, new Map(env), d, d.bodySpan);
+    if (!returns && typeKey(resolve(ctx, d.result, d)) !== "Unit")
+      add(
+        ctx,
+        "C003",
+        "Flow can finish without returning its declared result",
+        d.span,
+      );
+  }
+  if (d.cancel) {
+    const cancelEnv = new Map(env);
+    const ownLocals = (body: Stmt[]): void => {
+      for (const s of body) {
+        if (s.kind === "own") {
+          const r = lookup(ctx, s.resource, s.span, d);
+          if (r?.kind === "resource" && !cancelEnv.has(s.name))
+            bind(ctx, cancelEnv, s.name, { kind: "nominal", id: r.id }, s.span);
+        }
+        if (s.kind === "invoke" && s.binding) {
+          const rr = resourceResult(
+            ctx.ir,
+            ctx.ir.info.get(nodeKey(s.span))?.type,
+          );
+          if (rr && !rr.wrapped && !cancelEnv.has(s.binding))
+            bind(
+              ctx,
+              cancelEnv,
+              s.binding,
+              { kind: "nominal", id: rr.resource.id },
+              s.span,
+            );
+        }
+        if (s.kind === "match") {
+          const t = ctx.ir.info.get(nodeKey(s.expr.span))?.type;
+          if (t) {
+            const vs = variants(ctx.ir, t);
+            for (const arm of s.arms) {
+              const payload = vs.get(arm.tag),
+                rr = resourceResult(ctx.ir, payload ?? undefined);
+              if (arm.binding && rr && !cancelEnv.has(arm.binding))
+                bind(
+                  ctx,
+                  cancelEnv,
+                  arm.binding,
+                  { kind: "nominal", id: rr.resource.id },
+                  arm.span,
+                );
+            }
+          }
+        }
+        for (const b of blocks(s)) ownLocals(b);
+      }
+    };
+    if (d.body) ownLocals(d.body);
+    statements(ctx, d.cancel, cancelEnv, d, d.cancelSpan);
+  }
+  for (const summary of d.meta.settles) {
+    const param = d.params.find((p) => p.name === summary.param);
+    if (!param || param.mode !== "take")
+      add(
+        ctx,
+        "O002",
+        `Settlement requires a take parameter: ${summary.param}`,
+        d.span,
+      );
+    const allowed = new Set([
+      ...variants(ctx.ir, resolve(ctx, d.result, d)).keys(),
+      "Cancelled",
+      ...(typeKey(resolve(ctx, d.result, d)) === "Unit" ? ["Unit"] : []),
+    ]);
+    for (const v of summary.outcomes)
+      if (!allowed.has(v))
+        add(ctx, "O002", `Unknown settlement outcome ${v}`, d.span);
+  }
+}
+export function checkMachine(ctx: CheckContext, d: Machine): void {
+  const env: Env = new Map();
+  for (const s of d.states)
+    bind(ctx, env, s.name, resolve(ctx, s.type, d), s.span);
+  for (const s of d.states) {
+    expect(
+      ctx,
+      expression(ctx, s.init, new Map(), d),
+      resolve(ctx, s.type, d),
+      s.init.span,
+      [s.span],
+    );
+    if (!["Int", "Nat", "Bool"].includes(typeKey(resolve(ctx, s.type, d))))
+      add(ctx, "B001", "Machine state must be Bool/Int/Nat", s.span);
+    if (
+      typeKey(resolve(ctx, s.type, d)) !== "Bool" &&
+      (s.min === null || s.max === null)
+    )
+      add(
+        ctx,
+        "B001",
+        "Integer machine state requires an explicit finite domain",
+        s.span,
+      );
+    if (
+      s.min !== null &&
+      s.max !== null &&
+      (s.min > s.max ||
+        (typeKey(resolve(ctx, s.type, d)) === "Nat" && s.min < 0n))
+    )
+      add(ctx, "B001", "Invalid state domain", s.span);
+    if (s.min !== null && s.max !== null && s.min <= s.max) {
+      try {
+        const value = evaluateScalar(s.init, {});
+        if (typeof value === "bigint" && (value < s.min || value > s.max))
+          add(
+            ctx,
+            "B012",
+            `Starting value ${value} for ${s.name} is outside its declared range ${s.min}..${s.max}`,
+            s.init.span,
+            [s.span],
+          );
+      } catch {
+        // Unknown or unsupported initial expressions retain their existing
+        // diagnostics; do not invent a constant or a successful evaluation.
+      }
+    }
+  }
+  const seen = new Set<string>();
+  for (const e of d.events) {
+    if (seen.has(e.name)) add(ctx, "N001", `Duplicate event ${e.name}`, e.span);
+    seen.add(e.name);
+    expect(
+      ctx,
+      expression(ctx, e.guard, env, d),
+      primitive("Bool"),
+      e.guard.span,
+    );
+    const assigned = new Set<string>();
+    for (const u of e.updates) {
+      if (assigned.has(u.name))
+        add(ctx, "N001", `Duplicate assignment ${u.name}`, u.span);
+      assigned.add(u.name);
+      const target = env.get(u.name);
+      if (!target) add(ctx, "N002", `Unknown state ${u.name}`, u.span);
+      const t = expression(ctx, u.expr, env, d, target?.type);
+      const state = d.states.find((s) => s.name === u.name);
+      if (target)
+        expect(
+          ctx,
+          t,
+          target.type,
+          u.expr.span,
+          [target.span],
+          state && state.min !== null && state.max !== null
+            ? `Change Nat to Int in the declaration of ${state.name}, keeping its range: \`state ${state.name}: Int in ${state.min}..${state.max} = ${ctx.sourcesByFile.get(state.init.span.file)?.text.slice(state.init.span.start, state.init.span.end) ?? "0"};\``
+            : undefined,
+        );
+    }
+  }
+  for (const i of d.invariants) {
+    if (seen.has(i.name))
+      add(ctx, "N001", `Duplicate machine member ${i.name}`, i.span);
+    seen.add(i.name);
+    expect(ctx, expression(ctx, i.expr, env, d), primitive("Bool"), i.span);
+  }
+  if (!d.states.length || !d.invariants.length)
+    add(ctx, "B001", "Machine needs states and at least one invariant", d.span);
+}

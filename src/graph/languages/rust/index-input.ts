@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: MIT
+// The Rust phases' inputs: the analysis pass's starting facts, the resolve
+// phase's records, and the link data both read.
+import type { ContextFile, GraphFile, Json } from "../../types.js";
+import { crates } from "./cargo.js";
+import { fileFacts } from "../../identity.js";
+
+export type RustAnalysisInput = {
+  projectId: string;
+  files: readonly Pick<GraphFile, "path" | "module" | "result">[];
+  contextFiles: Parameters<typeof crates>[0];
+  /**
+   * C-43: the toolchain route is on and answered. Links carrying `tc` (a
+   * checkout symbol id from the strict join) are decided here.
+   */
+  toolchain?: {
+    rustAnalyzer: string;
+    configuration: string;
+    /** Design B: each enclosing function's trace (see toolchain-join.ts). */
+    functionTraces?: Record<string, { entries: Json[]; at: number[] }>;
+  };
+  /** C-36: annotate only these files; every file still supplies facts. */
+  scope?: readonly string[];
+};
+
+/** Toolchain answers by outcome, and the first disagreements. */
+export interface ToolchainDecisions {
+  counts: Record<string, number>;
+  disagreements: Json[];
+}
+export const beyondTest = (gates: readonly Json[] | undefined) =>
+  (gates ?? []).some((gate) => gate !== "test");
+/**
+ * The reasons a source-only link records, one by one: the resolver joins
+ * several with "; " (`uncertainty`). Every reason test reads this list,
+ * never the joined string.
+ */
+export const uncertaintyReasons = (value: Json | undefined): string[] =>
+  typeof value === "string" && value
+    ? value
+        .split(";")
+        .map((reason) => reason.trim())
+        .filter(Boolean)
+    : [];
+/** Link data that explains an open link; dropped when the toolchain decides it. */
+export const OPEN_DATA = [
+  "uncertainty",
+  "targets",
+  "targetCount",
+  "opaqueAttributes",
+  "cause",
+  "assumes",
+  "blocked",
+  "receiverGap",
+  "stdFallbackBlocked",
+];
+
+export const cargoInputs = (files: readonly ContextFile[]) =>
+  files.map(({ path, status, text }) => ({ path, status, text }));
+
+type Crates = ReadonlyMap<string, ReturnType<typeof crates>[number]>;
+export const crateRoots = (
+  contextFiles: Parameters<typeof crates>[0],
+  files: readonly Pick<GraphFile, "path">[],
+): Crates =>
+  new Map(
+    crates(contextFiles, new Set(files.map((f) => f.path))).map((c) => [
+      c.root,
+      c,
+    ]),
+  );
+
+/** The facts the analysis pass starts from: the parse facts without earlier annotations. */
+export function analysisInput(
+  f: Pick<GraphFile, "path" | "result">,
+  roots: Crates,
+): Pick<GraphFile, "path" | "result"> {
+  const crate = roots.get(f.path);
+  const metadata = (f.result.data ?? {}) as Record<string, Json>;
+  const contexts = (metadata.attributeContexts ?? []) as {
+    sourceConditions?: string[];
+  }[];
+  const initialConditions = (d: Record<string, Json>): string[] => [
+    ...new Set(
+      metadata.hasSourceConditions
+        ? (contexts[Number(d.attributeContext)]?.sourceConditions ?? [])
+        : ((d.conditions ?? []) as string[]),
+    ),
+  ];
+  return {
+    path: f.path,
+    result: {
+      ...f.result,
+      links: f.result.links.map((l) => {
+        const previous = (l.data ?? {}) as Record<string, Json>;
+        const record = (previous.toolchainLibrary ?? previous.toolchain) as
+          | Record<string, Json>
+          | undefined;
+        // Restore cleared parse facts without losing this run's freshly
+        // joined tc/tcl/trace or any newer facts on the incoming link.
+        const source = {
+          ...((record?.routeOff ?? {}) as Record<string, Json>),
+          ...previous,
+        };
+        const rest: Record<string, Json> = { ...source };
+        for (const name of [
+          "targets",
+          "targetCount",
+          "uncertainty",
+          "assumes",
+          "cause",
+          "opaqueAttributes",
+          "receiverTyping",
+          // C-43: a previous run's toolchain record and outcome are decided
+          // again (and re-added last, as in a cold run, so stored rows
+          // compare byte for byte).
+          "toolchain",
+          "toolchainOutcome",
+          // D24: a previous run's library offer too; the resolve phase
+          // applies any offer it finds, so a stale one must not survive a
+          // run that is partial, failed or off.
+          "toolchainLibrary",
+        ])
+          delete rest[name];
+        return {
+          ...l,
+          data: {
+            ...rest,
+            conditions: initialConditions(rest),
+          },
+        };
+      }),
+      symbols: f.result.symbols.map((s) => {
+        const rest = { ...((s.data ?? {}) as Record<string, Json>) };
+        delete rest.underOpaqueAttribute;
+        delete rest.opaqueAttributes;
+        return {
+          ...s,
+          data: {
+            ...rest,
+            conditions: initialConditions(rest),
+            ...(s.key === "file"
+              ? {
+                  unitKind: crate ? "crate" : "module",
+                  crateName: crate?.name ?? "",
+                  targetKind: crate?.kind ?? "",
+                  edition: crate?.edition ?? null,
+                  manifest: crate?.manifest ?? "",
+                  workspace: crate?.workspace ?? null,
+                }
+              : {}),
+          },
+        };
+      }),
+    },
+  };
+}
+
+export type RustRecord = Pick<GraphFile, "path" | "module" | "result">;
+
+/**
+ * The resolve phase's input, built from stored file records exactly as the
+ * store presents it: every Rust symbol and parsed link, unresolved. The resolve
+ * phase orders them by path and position (C-24).
+ */
+export function resolutionInput(
+  projectId: string,
+  records: readonly RustRecord[],
+  contextFiles: Parameters<typeof crates>[0],
+) {
+  const rust = records.filter((file) => file.module === "rust");
+  const facts = rust.map((file) => fileFacts(projectId, file));
+  return {
+    projectId,
+    contextFiles,
+    files: rust.map(({ path, module, result }) => {
+      const { status, diagnostics, data } = result;
+      return {
+        path,
+        module,
+        result: {
+          status,
+          diagnostics,
+          ...(data === undefined ? {} : { data }),
+        },
+      };
+    }),
+    symbols: facts.flatMap((fact) => fact.symbols),
+    links: facts.flatMap((fact) => fact.links),
+  };
+}
+
+export type ScopedRequest = RustAnalysisInput & {
+  scope: readonly string[];
+  /** The stored record of every edited file, before the edit. */
+  previous: readonly RustRecord[];
+};

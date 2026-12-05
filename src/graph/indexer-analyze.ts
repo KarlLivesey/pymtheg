@@ -1,0 +1,344 @@
+// SPDX-License-Identifier: MIT
+// One module's project analysis: its input, the call, the validation of what
+// it returned and the write of its results.
+import { toolchainWorkDirectory } from "../project/local-trust.js";
+import {
+  DependencyInputs,
+  checkDependencyInputs,
+} from "./dependency-inputs.js";
+import { compare, contentHash, validateResult } from "./identity.js";
+import type { IndexOptions, IndexReport } from "./indexer.js";
+import {
+  failure,
+  message,
+  needsContext,
+  placeholder,
+} from "./indexer-common.js";
+import type { KeptAccess } from "./indexer-kept.js";
+import { guard } from "./kept-input.js";
+import type {
+  AnalysisPath,
+  AnalyzedFile,
+  ContextFile,
+  GraphFile,
+  GraphStorage,
+  LanguageModule,
+  ToolchainRequest,
+} from "./types.js";
+import { count, stage } from "./work.js";
+
+/** What a module's analysis reads from, and writes back to, its index run. */
+export interface AnalysisRun {
+  root: string;
+  store: GraphStorage;
+  options: IndexOptions;
+  report: IndexReport;
+  keptAccess: KeptAccess;
+  claims: ReadonlyMap<string, LanguageModule>;
+  oldFiles: readonly { path: string; module: string }[];
+  contexts: readonly ContextFile[];
+  changed: ReadonlySet<string>;
+  changedContexts: readonly string[];
+  indexedBefore: boolean;
+  /** Each analysing module's held parse records, as JSON (C-53). */
+  deferred: Map<string, string[]>;
+  reusing: ReadonlySet<string>;
+  previousFiles: Map<string, GraphFile>;
+  /** Each dependency-input module's stored input records. */
+  dependencies: Map<string, ContextFile[]>;
+  unreadable: ReadonlySet<string>;
+  cacheableFailures: ReadonlySet<string>;
+  /** Filled with each module's validated resolution scope. */
+  resolutionScopes: Map<string, ReadonlySet<string>>;
+  writeParsed: (file: GraphFile) => Promise<void>;
+  batched: <T>(action: () => Promise<T>) => Promise<T>;
+}
+
+/**
+ * Each module's analysis runs in its own frame, so its input files and
+ * results are released when it returns instead of lingering in the index
+ * run's suspended frame through the remaining phases (C-2).
+ */
+export async function analyzeModule(
+  run: AnalysisRun,
+  module: LanguageModule,
+): Promise<void> {
+  const { root, store, options, report, deferred, previousFiles } = run;
+  const kept = run.keptAccess.kept;
+  // Only this module's records are decoded when the store can list them.
+  const keeping = run.keptAccess.keptInput(module);
+  const files = await stage(`analyze.${module.id}.input`, async () =>
+    keeping
+      ? await keeping.analysisInput(
+          [...run.claims]
+            .filter(([, owner]) => owner.id === module.id)
+            .map(([path]) => path),
+          async (paths) => await store.filesAt!(paths),
+          store.writeMark!(),
+        )
+      : store.filesAt && store.fileSummaries
+        ? await store.filesAt(
+            [...run.claims]
+              .filter(([, owner]) => owner.id === module.id)
+              .map(([path]) => path),
+          )
+        : (await store.files()).filter((file) => file.module === module.id),
+  );
+  count(`analyze.${module.id}.inputFiles`, files.length);
+  const heldRecords = deferred.get(module.id);
+  const pending = heldRecords?.map((text) => JSON.parse(text) as GraphFile);
+  const heldRecord = new Map(
+    pending?.map((file, index) => [file.path, heldRecords![index]!]),
+  );
+  if (pending?.length) {
+    // A held file replaces its stored record; a new one joins in path
+    // order, the order the store lists records in.
+    const updatesByPath = new Map(pending.map((file) => [file.path, file]));
+    for (const [index, file] of files.entries()) {
+      files[index] = updatesByPath.get(file.path) ?? file;
+      updatesByPath.delete(file.path);
+    }
+    if (updatesByPath.size) {
+      files.push(...updatesByPath.values());
+      files.sort((a, b) => compare(a.path, b.path));
+    }
+  }
+  // A keepsInput module must not change its inputs in place; under the
+  // test suite they are frozen in every run, session or not, after this
+  // run's held records are merged in (C-55; review: a session run handed
+  // the held records over unfrozen).
+  if (module.keepsInput) guard(files);
+  const reuse = run.reusing.has(module.id);
+  const filesByPath = new Map(files.map((file) => [file.path, file]));
+  const oldPaths = new Set(
+    run.oldFiles
+      .filter((file) => file.module === module.id)
+      .map((file) => file.path),
+  );
+  const ownContexts = run.contexts.filter((file) =>
+    needsContext(module, file.path),
+  );
+  let previousResultHashes: Map<string, string> | undefined;
+  const releaseStoredResults = () => {
+    if (previousResultHashes) return;
+    const hashes = new Map<string, string>();
+    for (const [index, file] of files.entries()) {
+      hashes.set(file.path, contentHash(JSON.stringify(file.result)));
+      // The store or an edited-file snapshot can still hold this record.
+      const source = {
+        ...file,
+        result: {
+          status: file.result.status,
+          diagnostics: [],
+          symbols: [],
+          links: [],
+        },
+      };
+      files[index] = source;
+      filesByPath.set(file.path, source);
+    }
+    previousResultHashes = hashes;
+  };
+  let results: readonly AnalyzedFile[];
+  const inputs = module.dependencyInputs
+    ? new DependencyInputs(root, module.id)
+    : undefined;
+  const previousInputs = run.dependencies.get(module.id) ?? [];
+  // Inputs whose bytes are unchanged keep counting as unchanged however
+  // their metadata moved; their records take the stamps they have now.
+  const checkedInputs = checkDependencyInputs(root, previousInputs);
+  let analysisFailed = false;
+  let scope: ReadonlySet<string> | undefined;
+  try {
+    if (ownContexts.some((file) => file.status === "failed"))
+      throw Error("Project context could not be captured");
+    const setting = options.toolchains?.[module.id];
+    const toolchain: ToolchainRequest | undefined =
+      setting === undefined || setting === false || setting === null
+        ? undefined
+        : {
+            root,
+            setting,
+            ...(module.id === "rust" && options.rustManifest !== undefined
+              ? { rustManifest: options.rustManifest }
+              : {}),
+            ...(module.id === "rust" && options.rustInputs !== undefined
+              ? { rustInputs: options.rustInputs }
+              : {}),
+            workDir: options.toolchainDirectory ?? toolchainWorkDirectory(root),
+            environment: options.environment ?? process.env,
+            ...(options.signal ? { signal: options.signal } : {}),
+            note: (note) =>
+              (report.toolchains ??= []).push({ module: module.id, note }),
+          };
+    const output = await stage(`analyze.${module.id}`, () =>
+      module.analyze!({
+        projectId: store.projectId,
+        ...(options.signal ? { signal: options.signal } : {}),
+        ...(kept(module) ? { kept: kept(module)! } : {}),
+        ...(toolchain ? { toolchain } : {}),
+        ...(inputs && { dependencyInputs: inputs }),
+        files,
+        contextFiles: ownContexts,
+        changedFiles: [...run.changed]
+          .filter((path) => filesByPath.has(path) || oldPaths.has(path))
+          .sort(compare),
+        ...(reuse && pending && !toolchain
+          ? {
+              previousFiles: new Map(
+                pending.map((file) => [
+                  file.path,
+                  previousFiles.get(file.path)!,
+                ]),
+              ),
+            }
+          : {}),
+        changedContextFiles: [
+          ...run.changedContexts.filter((path) => needsContext(module, path)),
+          ...checkedInputs.changed,
+        ],
+        firstIndex: !run.indexedBefore,
+        ...(!module.parse &&
+          !module.keepsInput &&
+          run.oldFiles.some((file) => file.module === module.id) && {
+            releaseStoredResults,
+          }),
+        // A module with no files in this index has no path to report.
+        ...(module.reportsAnalysisPath &&
+          files.length > 0 && {
+            notePath: (note: AnalysisPath) =>
+              (report.analysisPaths ??= []).push({
+                module: module.id,
+                ...note,
+              }),
+          }),
+      }),
+    );
+    if ("resolutionFiles" in output) {
+      results = output.files;
+      scope = new Set(output.resolutionFiles);
+      if (
+        !reuse ||
+        !pending ||
+        toolchain ||
+        scope.size !== output.resolutionFiles.length ||
+        [...scope].some((path) => !filesByPath.has(path)) ||
+        pending.some((file) => !scope!.has(file.path)) ||
+        results.some((file) => !scope!.has(file.path))
+      )
+        throw Error("Invalid scoped project analysis");
+    } else results = output;
+    const seen = new Set<string>();
+    for (const item of results) {
+      const file = filesByPath.get(item.path);
+      if (!file || seen.has(item.path))
+        throw Error("Project analysis returned a duplicate or foreign file");
+      if (run.unreadable.has(item.path))
+        throw Error("Project analysis cannot clean an unreadable source");
+      validateResult(file.text, item.result);
+      seen.add(item.path);
+    }
+    // A file answered with the placeholder fails with a named cause, and
+    // the report says which module did it (C-52).
+    if (results.some((item) => placeholder(item.result))) {
+      const detail = `The ${module.id} module returned no result for this file (a defect in pymtheg, not a problem in this file; it is retried on the next index)`;
+      results = results.map((item) =>
+        placeholder(item.result)
+          ? {
+              path: item.path,
+              result: {
+                ...failure(detail),
+                failureKind: "transient" as const,
+              },
+            }
+          : item,
+      );
+      report.analysisErrors.push({
+        module: module.id,
+        message: `returned no result for ${results.filter((item) => item.result.diagnostics[0]?.message === detail).length} files`,
+      });
+    }
+    // A validated scoped result keeps the stored results of the files it
+    // does not name, as it does for a module with a parser (C-38).
+    if (
+      !module.parse &&
+      files.some(
+        (file) =>
+          (!scope || scope.has(file.path)) &&
+          !run.unreadable.has(file.path) &&
+          !seen.has(file.path),
+      )
+    )
+      throw Error(
+        "Analyze-only modules must return every readable file in their analysis scope",
+      );
+  } catch (error) {
+    // A source phase can reject with the caller's abort reason. Toolchain
+    // diagnostics follow the module's normal report path.
+    if (options.signal?.aborted && Object.is(error, options.signal.reason))
+      throw error;
+    const detail = message(error);
+    analysisFailed = true;
+    scope = undefined;
+    report.analysisErrors.push({ module: module.id, message: detail });
+    results = files.map((file) => ({
+      path: file.path,
+      result: failure(detail),
+    }));
+  }
+  if (inputs?.refreshed)
+    run.dependencies.set(module.id, analysisFailed ? [] : inputs.records());
+  else if (checkedInputs.restamped)
+    run.dependencies.set(module.id, checkedInputs.current);
+  if (scope) run.resolutionScopes.set(module.id, scope);
+  const pendingPaths = new Set(pending?.map((file) => file.path));
+  await stage(`analyze.${module.id}.write`, () =>
+    run.batched(async () => {
+      // Each held file is written once: with its analysed result when the
+      // module returned one, else as parsed. A scoped write therefore never
+      // removes a still-valid derived symbol from an edited file between
+      // parse and analysis (SQLite would clear incoming links that the
+      // resolver has proved can be left alone).
+      const analyzedPaths = new Set(results.map((file) => file.path));
+      for (const file of pending ?? [])
+        if (!analyzedPaths.has(file.path))
+          await run.writeParsed(
+            JSON.parse(heldRecord.get(file.path)!) as GraphFile,
+          );
+      report.indexed += pending
+        ? pending.filter((file) => analyzedPaths.has(file.path)).length
+        : 0;
+      for (const item of results) {
+        const file = filesByPath.get(item.path)!;
+        const held = pendingPaths.has(file.path);
+        const next = JSON.stringify(item.result);
+        const differs =
+          previousResultHashes === undefined
+            ? JSON.stringify(file.result) !== next
+            : previousResultHashes.get(item.path) !== contentHash(next);
+        if (held || differs) {
+          if ((scope && held) || differs)
+            count(`analyze.${module.id}.filesChanged`);
+          // A held file's parse failure is cacheable exactly when its
+          // parse write would have recorded it.
+          const parseFailure = held
+            ? run.cacheableFailures.has(file.path)
+            : (await store.isParseFailure?.(file.path)) === true;
+          await store.replaceFile(
+            { ...file, result: item.result },
+            !analysisFailed &&
+              item.result.status === "failed" &&
+              item.result.failureKind !== "transient" &&
+              // Analyze-only modules may explicitly certify a file-local content
+              // failure. Unclassified analysis failures are never cached.
+              (item.result.failureKind === "content" ||
+                (file.result.status === "failed" && parseFailure)),
+          );
+        }
+        report.analyzed++;
+      }
+    }),
+  );
+  deferred.delete(module.id);
+  if (pending) for (const file of pending) previousFiles.delete(file.path);
+}
