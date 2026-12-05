@@ -504,9 +504,20 @@ export function sourceProcMacroNames(
   if (!crate) return undefined;
   if (crate.procMacro) {
     const root = crateModule(crate, "");
-    if (!root || root.open) return undefined;
+    // A local `macro_rules!` there declares only names its tokens hold, and
+    // an attribute or derive macro comes from a proc-macro dependency;
+    // anything else could declare more.
+    if (
+      !root ||
+      root.failed ||
+      root.procWordsUnbounded ||
+      (root.open && !root.procWordsOnly) ||
+      (root.attributeOpen && !noProcMacroDependency(reader, key))
+    )
+      return undefined;
     for (const [name, bindings] of root.names)
       if (bindings.some((b) => procKinds.has(b.kind))) names.add(name);
+    for (const word of root.procWords ?? []) names.add(word);
     return names;
   }
   if (reader.sources.partial?.[key]) return undefined;
@@ -516,4 +527,14 @@ export function sourceProcMacroNames(
     for (const name of found) names.add(name);
   }
   return names;
+}
+
+/** Every locked dependency is read and none is a proc-macro crate. */
+function noProcMacroDependency(reader: DependencyReader, key: string) {
+  if (reader.sources.partial?.[key]) return false;
+  for (const dependency of reader.sources.links[key]?.values() ?? []) {
+    const crate = crateSource(reader, dependency);
+    if (!crate || crate.procMacro) return false;
+  }
+  return true;
 }
