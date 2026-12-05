@@ -1699,7 +1699,7 @@ and TypeScript/JavaScript graph symbols. A link stores the symbol's language,
 project-relative path, kind, scoped identity, ordinal and a source fingerprint in
 shared planning data, and records history. States are computed against the synced
 graph: `ok`, `changed`, `moved` (only with established continuity: the
-recorded file gone, and identical text at a single new path that held no
+symbol gone from its recorded file, and identical text at a single new path that held no
 same-name symbol before; never when identical copies existed at link time),
 `missing` (with suggestions, never applied) and
 `unverifiable` (failed file named). `link check` exits 1 on `missing`,

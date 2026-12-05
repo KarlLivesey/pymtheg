@@ -2694,7 +2694,8 @@ link and is not detected.
 A link is never dropped or retargeted by resolution. `moved` requires
 established continuity, all of the following:
 
-- the recorded file is gone;
+- the symbol is gone from the recorded file (the file deleted, or the symbol
+  moved out of a file that remains; revised 5 December 2026);
 - exactly one same-identity symbol has identical text at a path that held no
   twin;
 - no twin on record has identical text (identical copies make every path's
