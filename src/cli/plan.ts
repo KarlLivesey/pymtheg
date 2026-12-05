@@ -129,7 +129,10 @@ export async function planCommand(
           (u) =>
             `UNPLANNED   ${u.from} - ${u.to} (${u.via.map((v) => `${v.from} ${v.kind} ${v.to}`).join("; ")})`,
         ),
-        ...d.missing.map((m) => `MISSING     ${m.from} ${m.kind} ${m.to}`),
+        ...d.missing.map(
+          (m) =>
+            `MISSING     ${m.from} ${m.kind} ${m.to}${m.codeKinds ? ` (the code shows: ${m.codeKinds.join(", ") || "other links"})` : ""}`,
+        ),
         ...d.unconfirmed.map(
           (m) => `UNCONFIRMED ${m.from} ${m.kind} ${m.to}: ${m.reason}`,
         ),
