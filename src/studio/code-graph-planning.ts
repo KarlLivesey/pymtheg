@@ -32,6 +32,10 @@ export interface PlanHere {
   note: string;
   /** The version group, e.g. the folder the item was planned in. */
   group: string;
+  /** Where it was planned: the folder or file viewed (its planned place). */
+  path?: string | undefined;
+  /** The planned item it is part of, when planned inside one. */
+  parent?: string | undefined;
   connect?: { kind: Connection["kind"]; to: string } | undefined;
 }
 export interface PlanEdit {
@@ -76,6 +80,12 @@ export function planHereInput(raw: unknown): PlanHere {
     kind: kind.data,
     note: text(v.note, "The note", 20000) ?? "",
     group: text(v.group, "The group", 240) ?? "",
+    path: text(v.path, "The place", 4096) || undefined,
+    parent:
+      text(v.parent, "The planned item it is part of", 120)?.replace(
+        /^plan:/,
+        "",
+      ) || undefined,
     connect: connection(v.connect),
   };
 }
@@ -109,6 +119,8 @@ export async function planHere(
     kind: input.kind,
     note: input.note,
     ...(input.group ? { group: input.group } : {}),
+    ...(input.parent ? { parent: input.parent } : {}),
+    ...(input.path ? { location: { path: input.path } } : {}),
     ...(input.connect
       ? { connections: [{ kind: input.connect.kind, to: input.connect.to }] }
       : {}),

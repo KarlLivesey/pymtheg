@@ -84,17 +84,21 @@ export function implPredicates(
  * inline on its declaration and in `where` clauses of every item from the
  * call out to that declaration. Each bound keeps the lexical scope it is
  * written in. Undefined when `name` is not a type parameter in scope.
+ * `relaxed.unsized` is set when a `?Sized` bound relaxes it.
  */
 export function parameterBounds(
   at: Node,
   name: string,
   scopeOf: (n: Node) => string | undefined,
+  relaxed?: { unsized: boolean },
 ): string[][] | undefined {
   const bounds: string[][] = [];
   const add = (list: Node | null) => {
     const scope = list ? scopeOf(list) : undefined;
     if (list && scope !== undefined)
       for (const path of boundPaths(list)) bounds.push([path, scope]);
+    if (list?.namedChildren.some((b) => b.type === "removed_trait_bound"))
+      if (relaxed) relaxed.unsized = true;
   };
   for (let item: Node | null = at; item; item = parentOf(item)) {
     for (const where of item.namedChildren.filter(
