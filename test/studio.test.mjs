@@ -481,7 +481,7 @@ test("the code graph shows a folder's children with their links counted, a file'
     };
     const planned = await post("plan-here", {
       title: "Tax table",
-      kind: "component",
+      kind: "module",
       note: "Rates per region.",
       group: "service/pricing",
       connect: { kind: "supports", to: "R1" },
@@ -507,6 +507,7 @@ test("the code graph shows a folder's children with their links counted, a file'
       [drift.compared, drift.missing, drift.unplanned],
       [0, [], []],
     );
+    assert.equal(after.version.items[2].kind, "module");
     const r2 = await get("plan-item?item=R2");
     assert.equal(r2.note, "Refund once, in full.");
     assert.deepEqual(r2.connections, [
