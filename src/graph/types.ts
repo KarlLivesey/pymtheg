@@ -190,9 +190,14 @@ export type ResolutionFile = Pick<GraphFile, "path" | "module"> & {
 export interface ResolutionContext {
   projectId: string;
   signal?: AbortSignal;
-  /** Entire captured graph. Resolve from facts or the program constructed by analyze, never disk. */
+  /**
+   * Every captured file: this module's with their facts, other modules' as
+   * path, module and status only. Resolve from facts or the program
+   * constructed by analyze, never disk.
+   */
   files: readonly ResolutionFile[];
   contextFiles: readonly ContextFile[];
+  /** This module's symbols. */
   symbols: readonly GraphSymbol[];
   /** Parsed links to decide, presented unresolved. Other files' parse facts remain available in files. */
   links: readonly GraphLink[];
