@@ -94,7 +94,53 @@ test("a link in a constrained file sees only the variants built with it", async 
       "func (h *NetNS) extra() {}",
       "func use2(ns *NetNS) { ns.extra() }",
     ),
+    // x/sys/unix: one variable per port file, read from per-port files.
+    "u/addr_darwin_amd64.go": lines("package u", "var addr uintptr"),
+    "u/addr_openbsd_ppc64.go": lines("package u", "var addr uintptr"),
+    "u/addr_openbsd_arm64.go": lines("package u", "var addr uintptr"),
+    "u/use_openbsd_ppc64.go": lines(
+      "package u",
+      "func a() uintptr { return addr }",
+    ),
+    "u/use_openbsd.go": lines("package u", "func b() uintptr { return addr }"),
+    // A port Go no longer has (openbsd/mips64), and one it never had (zos).
+    "u/raw_openbsd.go": lines("package u", "func raw() {}"),
+    "u/raw_darwin.go": lines("package u", "func raw() {}"),
+    "u/use_openbsd_mips64.go": lines("package u", "func c() { raw() }"),
+    "u/ws_aix.go": lines("package u", "type WS uint32"),
+    "u/ws_zos_s390x.go": lines(
+      "package u",
+      "type WS uint32",
+      "func (WS) E() {}",
+    ),
+    // The go command ignores `_` and `.` files (templates kept beside code).
+    "u/_frame.go": lines("package u", "type frame struct{}"),
+    "u/frame.go": lines("package u", "type frame struct{}", "var f frame"),
   });
+  // Resolved to the variants that are its declaration in some build of the
+  // referencing file: one, or every one that can be.
+  assert.equal(
+    at(links, "u/use_openbsd_ppc64.go", "addr").target,
+    "u/addr_openbsd_ppc64.go:var:addr",
+  );
+  assert.equal(
+    at(links, "u/use_openbsd_mips64.go", "raw").target,
+    "u/raw_openbsd.go:function:raw",
+  );
+  assert.equal(
+    at(links, "u/ws_zos_s390x.go", "WS", "receiver").target,
+    "u/ws_zos_s390x.go:type:WS",
+  );
+  assert.equal(
+    at(links, "u/frame.go", "frame", "references").target,
+    "u/frame.go:struct:frame",
+  );
+  const openbsd = at(links, "u/use_openbsd.go", "addr");
+  assert.equal(openbsd.resolution, "resolved");
+  assert.deepEqual(openbsd.candidates, [
+    "u/addr_openbsd_arm64.go:var:addr",
+    "u/addr_openbsd_ppc64.go:var:addr",
+  ]);
   assert.equal(
     at(links, "t/netns_linux.go", "ns.close").target,
     "t/netns_linux.go:method:(*NetNS).close",

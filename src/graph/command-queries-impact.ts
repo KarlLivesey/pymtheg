@@ -28,8 +28,8 @@ export function impactQuery(
     possibleFrontier,
   } = view;
   const maxNodes = limit;
-  type Certainty = "definite" | "candidate" | "unresolved";
-  const strength = { definite: 2, candidate: 1, unresolved: 0 };
+  type Certainty = "definite" | "unresolved";
+  const strength = { definite: 1, unresolved: 0 };
   const visited = new Map<
     string,
     { symbol: GraphSymbol; certainty: Certainty; distance: number }
@@ -110,9 +110,7 @@ export function impactQuery(
         const certainty: Certainty =
           step.possible || current.certainty === "unresolved"
             ? "unresolved"
-            : current.certainty === "definite" && link.targetId === current.id
-              ? "definite"
-              : "candidate";
+            : "definite";
         const previous = visited.get(caller.id);
         const distance = current.distance + 1;
         const routeKey = `${caller.id}:${certainty}`;
