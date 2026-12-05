@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { DatabaseSync } from "node:sqlite";
 import { GraphIndexStale } from "./store-errors.js";
+import { beginImmediate } from "./store-lock.js";
 import { count } from "./work.js";
 
 /**
@@ -131,7 +132,7 @@ export function releaseClaim(db: DatabaseSync, run: IndexRun): void {
   if (run.state === "idle" || !run.claimed) return;
   run.claimed = undefined;
   try {
-    db.exec("BEGIN IMMEDIATE");
+    beginImmediate(db);
     if (indexRunMark(db) === run.id) {
       db.prepare("DELETE FROM graph_meta WHERE key='index-run'").run();
       advanceSequence(db);
