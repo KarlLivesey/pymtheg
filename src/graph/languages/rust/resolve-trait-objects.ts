@@ -402,18 +402,43 @@ function libraryObjectTarget(
   name: string,
 ): LibraryTarget | undefined {
   const shape = objectShape(st, receiver);
-  if (!shape) return undefined;
+  return shape
+    ? libraryBoundsTarget(
+        st,
+        shape.bounds.map((path) => ({ path, scope: receiver.scope })),
+        receiver,
+        shape.pointer,
+        name,
+      )
+    : undefined;
+}
+
+/**
+ * The method of the name among std or dependency traits bounding a receiver
+ * (a `dyn` object's traits, a type parameter's bounds): these come before
+ * any trait merely in scope at the receiver's own probe step. Withheld when
+ * a bound is a checkout trait or cannot be read, when two bounds declare the
+ * name (E0034), or when the method does not take `self` as the receiver is
+ * held.
+ */
+export function libraryBoundsTarget(
+  st: RustResolver,
+  bounds: readonly { path: string; scope: string }[],
+  receiver: Pick<ObjectReceiver, "borrow" | "loc">,
+  pointer: string,
+  name: string,
+): LibraryTarget | undefined {
   let target: LibraryTarget | undefined;
-  for (const bound of shape.bounds) {
-    const path = bound.replace(/<.*$/, "");
+  for (const bound of bounds) {
+    const path = bound.path.replace(/<.*$/, "");
     const marker = MARKERS.has(path.split("::").pop()!);
-    if (find(st, path, receiver.loc, receiver.scope, "type").symbols.length)
+    if (find(st, path, receiver.loc, bound.scope, "type").symbols.length)
       return undefined;
     const previous = st.libraryLookup;
     st.libraryLookup = true;
     let f: Found;
     try {
-      f = find(st, path, receiver.loc, receiver.scope, "type");
+      f = find(st, path, receiver.loc, bound.scope, "type");
     } finally {
       st.libraryLookup = previous;
     }
@@ -439,13 +464,13 @@ function libraryObjectTarget(
         prelude.length === 1 &&
         !f.symbols.length &&
         !f.failedFiles?.length &&
-        preludeType(st, path, receiver.loc, receiver.scope)
+        preludeType(st, path, receiver.loc, bound.scope)
       ) {
         const item = standardKeyMember(prelude[0]!, name);
         if (item === undefined) return undefined;
         if (item === null) continue;
         if (target) return undefined;
-        target = stdTarget(st, item, name, receiver, shape.pointer);
+        target = stdTarget(st, item, name, receiver, pointer);
         if (!target) return undefined;
         continue;
       }
@@ -458,7 +483,7 @@ function libraryObjectTarget(
       if (item === undefined) return undefined;
       if (item === null) continue;
       if (target) return undefined;
-      target = stdTarget(st, item, name, receiver, shape.pointer);
+      target = stdTarget(st, item, name, receiver, pointer);
       if (!target) return undefined;
       continue;
     }
@@ -467,7 +492,7 @@ function libraryObjectTarget(
     if (!member.declares) continue;
     // Two bounds with a method of the name is ambiguous (E0034).
     if (target) return undefined;
-    if (shape.pointer || member.form !== receiver.borrow) return undefined;
+    if (pointer || member.form !== receiver.borrow) return undefined;
     target = {
       ...lib.unit,
       symbol: [...lib.parts, name].join("::"),
@@ -482,7 +507,7 @@ function stdTarget(
   st: RustResolver,
   item: StdTraitItem,
   name: string,
-  receiver: ObjectReceiver,
+  receiver: Pick<ObjectReceiver, "borrow" | "loc">,
   pointer: string,
 ): LibraryTarget | undefined {
   const unit = item.trait.slice(0, item.trait.indexOf("::"));
