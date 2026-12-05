@@ -1,0 +1,263 @@
+// SPDX-License-Identifier: MIT
+/**
+ * C-43: the rebuildable folder's cached indexes. Metadata is accepted only
+ * together with the exact SCIP bytes it describes, read with bounded memory.
+ */
+import { createHash, randomUUID } from "node:crypto";
+import { constants, existsSync, readFileSync, statSync } from "node:fs";
+import { open, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { ProcessClock } from "../../../backends/process.js";
+import type { CargoFacts } from "./toolchain-cargo.js";
+import { sha } from "./toolchain-install.js";
+import { folderListing } from "./toolchain-prepare.js";
+
+/** The SCIP index is read whole; a larger one is reported. */
+export const SCIP_LIMIT = 1024 * 1024 * 1024;
+/** Cached indexes kept in the rebuildable folder. */
+const KEEP = 2;
+
+/** Test hooks: a controlled clock and run limit (the timeout path). */
+export interface RunControls {
+  clock?: ProcessClock;
+  limitMs?: number;
+  /** The output limit (tests: the over-limit path without 256 MiB). */
+  outputLimit?: number;
+  /** Test handshake after each bounded SCIP cache read. */
+  cacheRead?: (bytesRead: number) => void | Promise<void>;
+  /**
+   * Tests only (design B's oracle): run without the default features, so a
+   * test can compare the answers of two configurations. Never set by the
+   * product, which always runs one recorded configuration.
+   */
+  noDefaultFeatures?: boolean;
+}
+
+/**
+ * What a run resolved outside the checkout and the crate cache (Sol review
+ * of 3d7fe37e, item 3): every package folder `cargo metadata` reports
+ * after overrides (a `[patch]`, a `paths` override, a vendor directory, a
+ * path dependency), and every file or folder a build script declared with
+ * `rerun-if-changed`. Recorded with the cached index; the key it is
+ * reported under follows their content now.
+ */
+export interface ResolvedInputs {
+  folders: string[];
+  files: string[];
+}
+
+/** The fingerprint of resolved inputs as they are now. */
+export function inputsFingerprint(inputs: ResolvedInputs): string {
+  const fileListing = (path: string): string => {
+    const info = statSync(path, { throwIfNoEntry: false });
+    if (!info) return "absent";
+    if (info.isDirectory()) return `folder ${folderListing(path)}`;
+    let content: string;
+    try {
+      content = createHash("sha256").update(readFileSync(path)).digest("hex");
+    } catch {
+      content = "unreadable";
+    }
+    return `${info.size}\u0000${info.mtimeMs}\u0000${content}`;
+  };
+  return sha(
+    ...[...inputs.folders]
+      .sort()
+      .map((dir) =>
+        existsSync(dir)
+          ? `${dir}\u0000${folderListing(dir)}`
+          : `${dir}\u0000absent`,
+      ),
+    ...[...inputs.files]
+      .sort()
+      .map((file) => `${file}\u0000${fileListing(file)}`),
+  );
+}
+
+/** Metadata is accepted only together with the exact bytes it describes. */
+interface CacheRecord {
+  partial: string[];
+  facts: CargoFacts;
+  withheld?: Record<string, string>;
+  target: string;
+  cfgFlags?: string[];
+  inputs?: ResolvedInputs;
+  inputsFingerprint?: string;
+  scipHash: string;
+}
+
+/**
+ * A single captured pair, shared by indexing and report freshness checks.
+ * Renames may interleave or a writer may die between them. A mismatched pair
+ * (including legacy records without a digest) is a miss, never an answer.
+ * Readers do not unlink misses: another writer may already have replaced them.
+ */
+export async function readCacheFile(
+  path: string,
+  limit: number | undefined,
+  retain: boolean,
+  signal?: AbortSignal,
+  onChunk?: (bytesRead: number) => void | Promise<void>,
+): Promise<{ bytes: Buffer | undefined; hash: string }> {
+  signal?.throwIfAborted();
+  // Nonblocking open lets fstat reject non-files without waiting on a FIFO.
+  const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+  try {
+    signal?.throwIfAborted();
+    const info = await file.stat();
+    signal?.throwIfAborted();
+    if (!info.isFile() || (limit !== undefined && info.size > limit))
+      throw Error("invalid cache size");
+    const bytes = retain ? Buffer.allocUnsafe(info.size) : undefined;
+    const chunk = Buffer.allocUnsafe(64 * 1024);
+    const hash = createHash("sha256");
+    let total = 0;
+    for (;;) {
+      signal?.throwIfAborted();
+      // Read at most one byte beyond the opened file's recorded size, to
+      // detect growth without allocating or hashing an unbounded stream.
+      const { bytesRead } = await file.read(
+        chunk,
+        0,
+        Math.min(chunk.length, info.size - total + 1),
+        total,
+      );
+      signal?.throwIfAborted();
+      if (!bytesRead) break;
+      total += bytesRead;
+      if ((limit !== undefined && total > limit) || total > info.size)
+        throw Error("cache grew during read");
+      const part = chunk.subarray(0, bytesRead);
+      hash.update(part);
+      bytes?.set(part, total - bytesRead);
+      await onChunk?.(total);
+      signal?.throwIfAborted();
+    }
+    const after = await file.stat();
+    signal?.throwIfAborted();
+    if (total !== info.size || after.size !== info.size)
+      throw Error("cache size changed during read");
+    return { bytes, hash: hash.digest("hex") };
+  } finally {
+    await file.close();
+  }
+}
+
+export async function readAnalyzerCache(
+  stem: string,
+  retain: boolean,
+  signal?: AbortSignal,
+  controls: RunControls = {},
+): Promise<
+  | { record: CacheRecord; scip: Buffer | undefined; identity: string }
+  | undefined
+> {
+  try {
+    // Preserve all metadata sizes the writer supports. The opened size still
+    // bounds this read, and cancellation is checked between chunks.
+    const metadata = await readCacheFile(
+      `${stem}.json`,
+      undefined,
+      true,
+      signal,
+    );
+    signal?.throwIfAborted();
+    const record = JSON.parse(metadata.bytes!.toString("utf8")) as CacheRecord;
+    if (!record.target || typeof record.scipHash !== "string") return undefined;
+    const scip = await readCacheFile(
+      `${stem}.scip`,
+      SCIP_LIMIT,
+      retain,
+      signal,
+      controls.cacheRead,
+    );
+    signal?.throwIfAborted();
+    if (scip.hash !== record.scipHash) return undefined;
+    return {
+      record,
+      scip: scip.bytes,
+      identity: sha(metadata.hash, scip.hash),
+    };
+  } catch {
+    signal?.throwIfAborted();
+    return undefined;
+  }
+}
+
+/**
+ * The key a snapshot's index is reported under. Report queries verify the
+ * exact bytes with bounded streaming memory; indexing retains its one read.
+ */
+export async function resolvedKey(
+  workDir: string,
+  key: string,
+  controls: RunControls = {},
+  signal?: AbortSignal,
+  expectedCacheIdentity?: string,
+): Promise<string | null> {
+  try {
+    const entry = await readAnalyzerCache(
+      join(
+        workDir,
+        `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}`,
+      ),
+      false,
+      signal,
+      controls,
+    );
+    if (
+      expectedCacheIdentity !== undefined &&
+      entry?.identity !== expectedCacheIdentity
+    )
+      return null;
+    if (!entry) return key;
+    return entry.record.inputs
+      ? sha(key, inputsFingerprint(entry.record.inputs))
+      : key;
+  } catch {
+    signal?.throwIfAborted();
+    return expectedCacheIdentity === undefined ? key : null;
+  }
+}
+
+/** Keeps the newest KEEP cached indexes. */
+async function prune(workDir: string, keep: string): Promise<void> {
+  const entries: { stem: string; time: number }[] = [];
+  for (const name of await readdir(workDir)) {
+    if (!/^scip-[0-9a-f]{32}\.json$/.test(name)) continue;
+    const stem = join(workDir, name.slice(0, -5));
+    try {
+      entries.push({ stem, time: (await stat(join(workDir, name))).mtimeMs });
+    } catch {
+      /* gone */
+    }
+  }
+  entries.sort((a, b) => b.time - a.time);
+  for (const entry of entries.slice(KEEP)) {
+    if (entry.stem === keep) continue;
+    await rm(`${entry.stem}.json`, { force: true });
+    await rm(`${entry.stem}.scip`, { force: true });
+  }
+}
+
+/**
+ * Keeps a complete index: the SCIP bytes, then the record naming their
+ * hash, each renamed into place; returns the pair's cache identity.
+ */
+export async function writeAnalyzerCache(
+  workDir: string,
+  stem: string,
+  record: CacheRecord,
+  scip: Uint8Array,
+): Promise<string> {
+  const tmp = randomUUID();
+  const metadata = JSON.stringify(record);
+  await writeFile(`${stem}.${tmp}.partial`, scip);
+  await rename(`${stem}.${tmp}.partial`, `${stem}.scip`);
+  await writeFile(`${stem}.json.${tmp}.partial`, metadata);
+  await rename(`${stem}.json.${tmp}.partial`, `${stem}.json`);
+  const metadataHash = createHash("sha256").update(metadata).digest("hex");
+  const cacheIdentity = sha(metadataHash, record.scipHash);
+  await prune(workDir, stem);
+  return cacheIdentity;
+}
