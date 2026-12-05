@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { PlanVersionsPanel } from "./PlanVersionsPanel";
 import type { ImplementationDraft } from "../../src/studio/implementation-draft";
 import { branchReview } from "../../src/architecture/branches";
 import type { PlanItem } from "../../src/architecture/schema";
@@ -505,6 +506,7 @@ export function ArchitectureView({
                 ["documents", "Documents and decisions"],
                 ["changes", "Revision changes"],
                 ["work", "Needs attention"],
+                ["versions", "Plan versions"],
               ].map(([id, title]) => (
                 <button
                   key={id}
@@ -517,7 +519,13 @@ export function ArchitectureView({
                 </button>
               ))}
             </nav>
-            {view === "work" ? (
+            {view === "versions" ? (
+              <PlanVersionsPanel
+                onChanged={() => {
+                  void load().catch((e) => setError(String(e)));
+                }}
+              />
+            ) : view === "work" ? (
               <ArchitectureViewWork
                 work={work}
                 indexId={index.id}

@@ -12,6 +12,7 @@ import {
 import { readWorkspace } from "../project/workspace.js";
 import {
   committedToolPaths,
+  type GraphConfig,
   graphToolchains,
   localRustInputs,
   type RustInputs,
@@ -35,6 +36,8 @@ export interface CommandSettings {
   /** The digest of the settings file that named the Rust manifest. */
   rustSettingsHash: string | null;
   settingsError: string | null;
+  /** Remembered download answers (graph.dependencies). */
+  dependencies: GraphConfig["dependencies"];
   /**
    * D22: the trust that applies on this machine, reported for an
    * initialised project. Only the local answer can turn routes on.
@@ -60,6 +63,7 @@ export async function loadCommandSettings(
   let rustInputs: RustInputs | undefined;
   let rustSettingsHash: string | null = null;
   let settingsError: string | null = null;
+  let dependencies: GraphConfig["dependencies"];
   let trust: TrustState | undefined;
   let effectiveTrust: TrustState = "unanswered";
   let ignoredPaths: string[] = [];
@@ -69,6 +73,7 @@ export async function loadCommandSettings(
   try {
     const { config, hash } = await loadConfig(root);
     const local = await readLocalTrust(root);
+    dependencies = config.graph?.dependencies;
     effectiveTrust = trustState(config, local);
     toolchains = graphToolchains(config, local);
     rustInputs = localRustInputs(config, local);
@@ -114,6 +119,7 @@ export async function loadCommandSettings(
     rustInputs,
     rustSettingsHash,
     settingsError,
+    dependencies,
     trust,
     effectiveTrust,
     ignoredPaths,

@@ -11,7 +11,8 @@ export interface ProcessClock {
   schedule(callback: () => void, milliseconds: number): unknown;
   cancel(handle: unknown): void;
 }
-const systemClock: ProcessClock = {
+/** Real time: the clock every process run uses unless one is given. */
+export const systemClock: ProcessClock = {
   schedule: (callback, milliseconds) => setTimeout(callback, milliseconds),
   cancel: (handle) => clearTimeout(handle as NodeJS.Timeout),
 };

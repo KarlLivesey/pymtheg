@@ -7,6 +7,7 @@ import {
   type GoReplacement,
   joinDirectory,
 } from "./gomod-layout.js";
+import { vendorsByDefault } from "./gomod-versions.js";
 
 export {
   directoryOf,
@@ -162,6 +163,28 @@ export function readLayout(
         replacements,
         ...(outside ? { outside: true as const } : {}),
       });
+  }
+  // vendor/modules.txt beside a go.mod whose `go` directive turns vendor
+  // mode on: `# module version` lines, then that module's package lines.
+  for (const file of contextFiles) {
+    if (file.status !== "clean" || !file.path.endsWith("vendor/modules.txt"))
+      continue;
+    const vendor = directoryOf(file.path);
+    const module = layout.modules.find(
+      (item) =>
+        joinDirectory(item.directory, "vendor") === vendor &&
+        vendorsByDefault(item.go),
+    );
+    if (!module) continue;
+    const packages = new Map<string, string>();
+    let current: string | undefined;
+    for (const raw of file.text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (line.startsWith("## ") || !line) continue;
+      if (line.startsWith("# ")) current = line.slice(2).split(/\s+/)[0];
+      else if (current) packages.set(line, current);
+    }
+    module.vendored = packages;
   }
   const order = (a: { directory: string }, b: { directory: string }) =>
     b.directory.length - a.directory.length ||

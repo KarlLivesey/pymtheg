@@ -20,6 +20,7 @@ import {
   withStore,
 } from "./code-links-store.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
+import type { StudioService } from "../studio/service.js";
 import { planSchema, type PlanItem } from "./schema.js";
 import { readStoreDocument, readStoreIndex } from "./store.js";
 import {
@@ -300,7 +301,11 @@ export type PlanVersionChange =
       reason?: string;
     }
   | { action: "finish"; next: { id: string; title?: string; note?: string } };
-export type ChangePlanVersionInput = CodeLinkOptions & PlanVersionChange;
+export type ChangePlanVersionInput = CodeLinkOptions &
+  PlanVersionChange & {
+    /** Studio passes its own service so the write goes through its writer. */
+    studio?: StudioService;
+  };
 
 /** Applies one change to the open version (or starts/finishes one) as a new
  * plan checkpoint, then returns the resulting status. */
@@ -348,7 +353,7 @@ export async function changePlanVersion(
   readPlanVersions({ versions: next });
   const text = JSON.stringify({ ...snapshot.plan, versions: next }, null, 2);
   const studio = await import("../studio/service.js");
-  const service = studio.createStudioService(root);
+  const service = input.studio ?? studio.createStudioService(root);
   let checkpoint: string;
   try {
     checkpoint = (
@@ -371,7 +376,7 @@ export async function changePlanVersion(
       );
     throw error;
   } finally {
-    await studio.close(service);
+    if (!input.studio) await studio.close(service);
   }
   const after = { ...snapshot, revision: checkpoint, versions: next };
   const id =

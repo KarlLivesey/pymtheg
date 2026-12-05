@@ -100,6 +100,8 @@ export function start(
     } else if (m.kind === "result") {
       job.view = m.view;
       job.state = "complete";
+      // The last progress was the worker's "starting"; say the job finished.
+      job.progress = { kind: "progress", phase: "complete", action };
     } else {
       job.error = m.error;
       job.state = "error";
