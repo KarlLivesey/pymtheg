@@ -25,7 +25,8 @@ export const linkUsage = `pymtheg link SUBCOMMAND [--root DIRECTORY] [--json] [-
   requirement ID --title TITLE [--text TEXT] [--kind requirement|decision|component|risk|milestone|test]
   add RECORD SELECTOR [--note TEXT]      SELECTOR as for "graph symbol": name, identity, symbol:ID, path:line[:column]
   remove LINK_ID                         LINK_ID or a unique prefix of 8+ characters
-  refresh LINK_ID                        accept the current symbol of a changed/moved link
+  refresh LINK_ID [--to SELECTOR]        accept the current symbol of a changed/moved link,
+                                         or retarget any link to SELECTOR (e.g. a suggestion's symbol: ID)
   list [--record RECORD] [--symbol SELECTOR] [--file PATH]
   check [--allow-moved]                  exit 1 if a link is missing, changed, ambiguous, unverifiable or moved
   touched SELECTOR | --file PATH [--impact] [--depth 5]
@@ -92,6 +93,7 @@ export async function linkCommand(
       "--file",
       "--depth",
       "--limit",
+      "--to",
     ];
     for (let i = 1; i < args.length; i++) {
       const arg = args[i]!;
@@ -189,11 +191,21 @@ export async function linkCommand(
       };
     } else if (sub === "refresh") {
       arity(1);
-      const result = await refreshCodeLink({ ...common, link: positional[0]! });
+      const result = await refreshCodeLink({
+        ...common,
+        link: positional[0]!,
+        ...(values.has("--to") ? { selector: values.get("--to")! } : {}),
+      });
       out = {
         exitCode: result.status === "refused" ? 1 : 0,
         data: result,
-        text: [result.message],
+        text: [
+          result.message,
+          ...(result.matches ?? []).map(
+            (m) =>
+              `  match: ${m.kind} ${m.identity} at ${where(m)} ${m.graphId}`,
+          ),
+        ],
       };
     } else if (sub === "list" || sub === "check") {
       arity(0);

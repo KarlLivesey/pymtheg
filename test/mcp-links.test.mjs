@@ -133,6 +133,15 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
         (await link("refresh", { link: id })).summary.status,
         "refused",
       );
+      // One call fixes it: refresh with the chosen suggestion as selector.
+      const suggested = missing.items[0].suggestions[0].ref;
+      assert.equal(
+        (await link("refresh", { link: id, selector: suggested })).summary
+          .status,
+        "refreshed",
+      );
+      assert.equal((await link("check")).summary.passed, true);
+      text = renamed;
       await writeFile(join(root, path), "this is { broken code\n");
       const broken = await link("check");
       assert.equal(broken.summary.passed, false);
@@ -214,7 +223,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       jobId: unlinked.jobId,
       section: "symbols",
     });
-    assert.ok(syms.items.some((s) => s.name === "SaveTS"));
+    assert.ok(syms.items.some((s) => s.name === "SaveTSRenamed"));
     const conflict = await raw("requirement_links", {
       action: "requirement",
       id: "R1",

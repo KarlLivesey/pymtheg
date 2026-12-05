@@ -176,7 +176,9 @@ export function makeLinkView(
         ? "No refresh needed."
         : r.state === "moved" || r.state === "changed"
           ? "Review current code, then explicitly refresh this link if accepted."
-          : "Inspect named files/suggestions; repair code or explicitly remove and add the intended symbol. Suggestions are never applied.",
+          : r.state === "unverifiable"
+            ? "Repair the named file, or refresh with selector naming the intended symbol. Suggestions are never applied."
+            : "Refresh this link with selector set to the intended symbol (e.g. a suggestion's ref) to retarget it in one call. Suggestions are never applied.",
   });
 
   const tables: LinkView["tables"] = {

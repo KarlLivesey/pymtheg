@@ -1703,7 +1703,9 @@ recorded file gone, and identical text at a single new path that held no
 same-name symbol before; never when identical copies existed at link time),
 `missing` (with suggestions, never applied) and
 `unverifiable` (failed file named). `link check` exits 1 on `missing`,
-`changed`, `unverifiable` and `moved` (unless `--allow-moved`). The fingerprint
+`changed`, `unverifiable` and `moved` (unless `--allow-moved`). `link refresh
+LINK --to SELECTOR` (MCP `refresh` with `selector`) retargets any link to the
+symbol it names in one call, keeping the link's ID and history. The fingerprint
 covers the symbol's text plus Rust outer `#[...]` attributes and Go `//go:` /
 `//export` directives above it (not doc comments), and ignores only line endings
 and trailing spaces. Project databases wait up to 30 s

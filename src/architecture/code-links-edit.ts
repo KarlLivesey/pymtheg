@@ -3,7 +3,12 @@
 import { ArchitectureConflict } from "./import-merge.js";
 import { newPlanItem } from "./planning.js";
 import { sha } from "./code-links-fingerprint.js";
-import { graphView, openGraph, symbolReference } from "./code-links-graph.js";
+import {
+  graphView,
+  openGraph,
+  selectSymbol,
+  symbolReference,
+} from "./code-links-graph.js";
 import { recordTwins, resolveAll } from "./code-links-resolve.js";
 import {
   findLink,
@@ -21,6 +26,7 @@ import {
   type CodeSymbolRef,
   type ResolvedCodeLink,
   type StoredCodeLink,
+  type SymbolSummary,
 } from "./code-links-types.js";
 import * as graphStore from "../graph/store.js";
 import { storeCodeLinkRows, writeStoreCodeLink } from "./store.js";
@@ -130,19 +136,29 @@ export async function removeCodeLink(
   });
 }
 
+export interface RefreshCodeLinkInput extends CodeLinkIdInput {
+  /** Retarget the link to the symbol this `graph symbol` selector chooses
+   * (e.g. a suggestion's `symbol:` ID), whatever the link's state. */
+  selector?: string;
+}
+
 export interface RefreshCodeLinkResult {
   schema: typeof codeLinkSchema;
   status: "refreshed" | "unchanged" | "refused";
   before: ResolvedCodeLink;
   link: StoredCodeLink;
+  /** A selector that chose no single symbol: the graph's matches. */
+  matches?: SymbolSummary[];
   message: string;
 }
 
 /** Explicitly accepts the current symbol (after review) for an ok, changed or
- * moved link: re-records fingerprint, path and hint. Same link ID. Missing and
- * unverifiable links are refused: relink them explicitly. */
+ * moved link: re-records fingerprint, path and hint. Same link ID. Missing,
+ * ambiguous and unverifiable links are refused unless `selector` names the
+ * intended symbol, which the link then records (one call, same ID, history
+ * kept). */
 export async function refreshCodeLink(
-  input: CodeLinkIdInput,
+  input: RefreshCodeLinkInput,
 ): Promise<RefreshCodeLinkResult> {
   const root = await projectRoot(input.root);
   return withStore(root, true, input.writer, async (store) => {
@@ -154,7 +170,52 @@ export async function refreshCodeLink(
       input,
     );
     const before = resolved[0]!;
-    if (
+    let targetId = before.current?.graphId ?? null;
+    let hintLine = before.current?.line ?? 0;
+    if (input.selector !== undefined) {
+      // The resolve above synced the graph; select from that same graph.
+      const selected = await selectSymbol(
+        root,
+        input.selector,
+        true,
+        input.signal,
+      );
+      const refused = (message: string, matches: SymbolSummary[] = []) => ({
+        schema: codeLinkSchema,
+        status: "refused" as const,
+        before,
+        link,
+        matches,
+        message: `${message} Link ${link.id} is unchanged.`,
+      });
+      if (!selected.symbol) return refused(selected.message, selected.matches);
+      const target = selected.symbol;
+      const other = readLinks(store).find(
+        (l) =>
+          l.id !== link.id &&
+          l.record === link.record &&
+          l.hint.graphId === target.id,
+      );
+      if (other)
+        return refused(
+          `${link.record} is already linked to ${target.identity} by link ${other.id}; remove one of them instead.`,
+        );
+      const graph = openGraph(root)!;
+      let fileState: { status: string; reason: string } | null;
+      try {
+        fileState = graphStore.readCommandSnapshot(graph, () =>
+          graphView(graph, selected.graph.failedFiles).fileStatus(target.file),
+        );
+      } finally {
+        graphStore.close(graph);
+      }
+      if (fileState?.status !== "clean")
+        return refused(
+          `File ${target.file} is ${fileState?.status ?? "missing"}${fileState?.reason ? ` (${fileState.reason})` : ""}; links into code that did not parse cleanly are refused.`,
+        );
+      targetId = target.id;
+      hintLine = target.line ?? 0;
+    } else if (
       !before.current ||
       before.state === "missing" ||
       before.state === "unverifiable"
@@ -164,7 +225,7 @@ export async function refreshCodeLink(
         status: "refused" as const,
         before,
         link,
-        message: `Link ${link.id} is ${before.state}; only ok, changed or moved links can be refreshed. ${before.message}`,
+        message: `Link ${link.id} is ${before.state}; only ok, changed or moved links can be refreshed without naming the intended symbol (selector). ${before.message}`,
       };
     const graph = openGraph(root)!;
     let fingerprint: CodeFingerprint,
@@ -174,7 +235,7 @@ export async function refreshCodeLink(
       ({ fingerprint, ref, twins } = graphStore.readCommandSnapshot(
         graph,
         () => {
-          const s = graphStore.getSymbol(graph, before.current!.graphId);
+          const s = graphStore.getSymbol(graph, targetId!);
           if (!s)
             throw new CodeLinkError(
               "graph-changed",
@@ -193,6 +254,7 @@ export async function refreshCodeLink(
     }
     if (
       before.state === "ok" &&
+      targetId === before.current?.graphId &&
       JSON.stringify(twins) === JSON.stringify(link.twins)
     )
       return {
@@ -215,7 +277,7 @@ export async function refreshCodeLink(
       symbol: ref,
       fingerprint,
       twins,
-      hint: { line: before.current.line ?? 0, graphId: before.current.graphId },
+      hint: { line: hintLine, graphId: targetId! },
       refreshed: input.writer ? input.writer.now() : new Date().toISOString(),
     });
     return {

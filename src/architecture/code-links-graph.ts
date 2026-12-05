@@ -217,3 +217,63 @@ export function symbolReference(
   }
   return ref;
 }
+
+const summarizeLocated = (
+  s: GraphSymbol & { line?: number },
+): SymbolSummary => ({
+  graphId: s.id,
+  language: s.module,
+  path: s.file,
+  kind: s.kind,
+  identity: s.identity,
+  name: s.name,
+  line: typeof s.line === "number" ? s.line : null,
+});
+
+/** One symbol chosen by a `graph symbol` selector, or the graph's matches and
+ * why none was chosen. Used by `link add` and `link refresh --to`. */
+export async function selectSymbol(
+  root: string,
+  selector: string,
+  noSync: boolean,
+  signal: AbortSignal | undefined,
+): Promise<{
+  graph: GraphSummary;
+  symbol: (GraphSymbol & { line?: number }) | null;
+  matches: SymbolSummary[];
+  message: string;
+}> {
+  const response = await runGraph(
+    { command: "symbol", args: [selector], root, noSync },
+    signal,
+  );
+  const graph: GraphSummary = {
+    complete: response.sync.complete,
+    syncMode: response.sync.mode,
+    failedFiles: response.failedFiles,
+    staleFiles: response.staleFiles.map((f) => f.path),
+    warnings: response.warnings.map((w) => `${w.code}: ${w.message}`),
+  };
+  const data = (response.data ?? {}) as {
+    symbol?: GraphSymbol & { line?: number };
+    inputs?: {
+      matches: (GraphSymbol & { line?: number })[];
+      nearMatches?: (GraphSymbol & { line?: number })[];
+    }[];
+  };
+  if (data.symbol)
+    return { graph, symbol: data.symbol, matches: [], message: "" };
+  const matches = (data.inputs?.[0]?.matches ?? []).map(summarizeLocated);
+  const near = data.inputs?.[0]?.nearMatches ?? [];
+  const failedNote = response.failedFiles.length
+    ? ` Failed files may hide it: ${response.failedFiles.map((f) => f.path).join(", ")}.`
+    : "";
+  return {
+    graph,
+    symbol: null,
+    matches,
+    message: matches.length
+      ? `Selector “${selector}” matches ${matches.length} symbols; choose one (a symbol: ID or path:line).`
+      : `No symbol matches “${selector}”.${failedNote}${near.length ? ` Near matches (not selected): ${near.map((s) => `“${s.identity}” at ${s.file}${typeof s.line === "number" ? ":" + s.line : ""}`).join("; ")}.` : ""}`,
+  };
+}
