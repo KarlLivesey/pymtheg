@@ -108,6 +108,11 @@ test("a call on a member of a type literal links to that member, as an interface
         "holder.inner.q();",
         "box.get();",
         "plain.m();",
+        "export function f() {",
+        "  const { query, run: go } = api;",
+        "  query();",
+        "  go();",
+        "}",
         "",
       ].join("\n"),
     },
@@ -123,6 +128,9 @@ test("a call on a member of a type literal links to that member, as an interface
     "box.get();": "src/api.ts#Box.[type].get",
     // An interface member, as before.
     "plain.m();": "src/api.ts#Plain.m",
+    // A const destructured name is the member it takes.
+    "query();": "src/api.ts#Api.[type].query",
+    "go();": "src/api.ts#Api.[type].run",
   });
 });
 
