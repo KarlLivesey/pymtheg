@@ -27,6 +27,7 @@ import {
 import { decideToolchain } from "./index-toolchain.js";
 import {
   openDependencySources,
+  type DependencyReader,
   type DependencySources,
 } from "./dependency-source.js";
 
@@ -65,7 +66,10 @@ function scopedAnalysis(request: ScopedRequest):
     scope: edited,
     previous,
   } = request;
-  const sources = dependencySources ? { dependencySources } : {};
+  const dependencyReader = request.dependencyReader;
+  const sources = dependencySources
+    ? { dependencySources, ...(dependencyReader ? { dependencyReader } : {}) }
+    : {};
   const before = new Map(previous.map((file) => [file.path, file]));
   const current = new Map(files.map((file) => [file.path, file]));
   const roots = crateRoots(contextFiles, files);
@@ -139,6 +143,7 @@ function scopedAnalysis(request: ScopedRequest):
   // resolution phase would read the same records back from the store.
   const resolved = rustPhases.resolve({
     ...resolutionInput(projectId, after, contextFiles, dependencySources),
+    ...(dependencyReader ? { dependencyReader } : {}),
     scope,
   });
   if (resolved.decisionCuts) return { reason: "lookup-cut" };
@@ -146,6 +151,7 @@ function scopedAnalysis(request: ScopedRequest):
     !isomorphic &&
     rustPhases.resolve({
       ...resolutionInput(projectId, restored, contextFiles, dependencySources),
+      ...(dependencyReader ? { dependencyReader } : {}),
       scope,
     }).decisionCuts
   )
@@ -161,10 +167,17 @@ function scopedAnalysis(request: ScopedRequest):
 
 export const rustPhases = {
   analyzeScoped(request: ScopedRequest) {
-    const scoped = scopedAnalysis(request);
-    if ("files" in scoped) return { scoped: true as const, ...scoped };
     const { projectId, files, contextFiles, dependencySources, toolchain } =
       request;
+    // Every pass below reads the same dependency files: one reader for all.
+    const dependency = dependencySources
+      ? {
+          dependencySources,
+          dependencyReader: openDependencySources(dependencySources),
+        }
+      : {};
+    const scoped = scopedAnalysis({ ...request, ...dependency });
+    if ("files" in scoped) return { scoped: true as const, ...scoped };
     return {
       scoped: false as const,
       reason: scoped.reason,
@@ -172,7 +185,7 @@ export const rustPhases = {
         projectId,
         files,
         contextFiles,
-        ...(dependencySources ? { dependencySources } : {}),
+        ...dependency,
         ...(toolchain ? { toolchain } : {}),
       }),
     };
@@ -182,6 +195,7 @@ export const rustPhases = {
     files: listed,
     contextFiles: contexts,
     dependencySources,
+    dependencyReader,
     toolchain,
     scope,
   }: RustAnalysisInput): {
@@ -231,9 +245,11 @@ export const rustPhases = {
         projectId,
         files: updated,
         contextFiles,
-        ...(dependencySources
-          ? { dependencyReader: openDependencySources(dependencySources) }
-          : {}),
+        ...(dependencyReader
+          ? { dependencyReader }
+          : dependencySources
+            ? { dependencyReader: openDependencySources(dependencySources) }
+            : {}),
         symbols: symbolOrder(facts.flatMap((f) => f.symbols)),
         links: linkOrder(facts.flatMap((f) => f.links)),
       },
@@ -370,13 +386,16 @@ export const rustPhases = {
     input: Parameters<typeof resolveRust>[0] & {
       scope?: readonly string[];
       dependencySources?: DependencySources;
+      dependencyReader?: DependencyReader;
     },
   ) {
     const ctx = {
       ...input,
-      ...(input.dependencySources
-        ? { dependencyReader: openDependencySources(input.dependencySources) }
-        : {}),
+      ...(input.dependencyReader
+        ? { dependencyReader: input.dependencyReader }
+        : input.dependencySources
+          ? { dependencyReader: openDependencySources(input.dependencySources) }
+          : {}),
       files: pathOrder(input.files),
       contextFiles: pathOrder(input.contextFiles),
       symbols: symbolOrder(input.symbols),
