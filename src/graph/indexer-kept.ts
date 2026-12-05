@@ -3,9 +3,11 @@
 import type { IndexOptions } from "./indexer.js";
 import {
   KEPT_INPUT,
-  KeptInputs,
   keptInputKey,
+  startKeptInputs,
+  keptResult,
   type KeptInput,
+  type KeptInputs,
 } from "./kept-input.js";
 import type { LanguageRegistry } from "./registry.js";
 import type { KeptState } from "./session.js";
@@ -52,7 +54,7 @@ export function keptAccess(
         KEPT_INPUT,
         keptInputKey(module.id, module.version),
       ) as KeptInput | undefined;
-      inputs = new KeptInputs(
+      inputs = startKeptInputs(
         previous,
         () => store.pathsWrittenSince!(runMark),
         options.keptInputBytes,
@@ -73,7 +75,7 @@ export function keepInputs(
   for (const module of registry.modules) {
     const inputs = access.keptInputs.get(module.id);
     if (!inputs) continue;
-    const value = inputs.result((mark) => store.pathsWrittenSince!(mark));
+    const value = keptResult(inputs, (mark) => store.pathsWrittenSince!(mark));
     if (value)
       access
         .kept(module)!

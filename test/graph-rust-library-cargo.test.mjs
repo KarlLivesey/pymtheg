@@ -16,7 +16,7 @@ import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { graph as index, indexed, rust } from "./rust-graph-harness.mjs";
@@ -690,7 +690,7 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
       });
       const report = await indexProject(
         root,
-        new LanguageRegistry([rust]),
+        languageRegistry([rust]),
         graphStore.graphStorage(store),
       );
       assert.deepEqual(

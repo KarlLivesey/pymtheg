@@ -330,8 +330,15 @@ export function bindsLocally(
     places.length > 0 &&
     (fresh ||
       places.every((loc) => {
-        // Block items are checked by the parser; one lookup per module.
-        const f = find(st, name, loc, loc.local, "value");
+        // Block items are checked by the parser; one lookup per module,
+        // or where the name is used when a block import may supply it.
+        const f = find(
+          st,
+          name,
+          loc,
+          (d.localBinding as Data).blockImports ? str(d.scope) : loc.local,
+          "value",
+        );
         unread?.(f);
         return (
           (f.complete || (typed && opaqueOnly(f))) &&

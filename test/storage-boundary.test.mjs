@@ -30,7 +30,7 @@ import {
 } from "../dist/architecture/store.js";
 import { layout, storagePath } from "../dist/storage/local.js";
 import { openProjectGraph } from "../dist/storage/graph.js";
-import { LanguageRegistry, indexProject } from "../dist/graph/index.js";
+import { languageRegistry, indexProject } from "../dist/graph/index.js";
 import toy from "../dist/graph/languages/toy/index.js";
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
@@ -104,7 +104,7 @@ test("deleting rebuildable state preserves history, decisions, links, settings a
     // A run-cache payload is deliberately disposable; it is never shared history.
     recoveryStore.saveRun(recovery, { id: "cache", request: { buffers: {} } });
     recoveryStore.close(recovery);
-    const registry = new LanguageRegistry([toy]);
+    const registry = languageRegistry([toy]);
     let graph = openProjectGraph(root, workspace.id);
     await indexProject(root, registry, graphStore.graphStorage(graph), {
       excludeDirectories: [".pymtheg"],
