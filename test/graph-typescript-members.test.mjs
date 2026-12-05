@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { project, clean } from "./graph-typescript-fixture.mjs";
 import * as graphStore from "../dist/graph/store.js";
+import { possibleCalls } from "../dist/graph/command-possible.js";
 
 const libraryTarget = (link) => {
   assert.equal(
@@ -198,6 +199,11 @@ test("checkout member chains use typed declarations and preserve open receivers"
     "const suite = makeSuite();",
     "Object.assign(suite, (globalThis as any).extra);",
     "suite.test({ test({ check }) { check.htmlEqual('x'); } });",
+    // An object literal's function value implements its written type's member.
+    "interface Saver { persist(): void }",
+    "const saver: Saver = { persist() {} };",
+    "declare const anySaver: Saver;",
+    "anySaver.persist();",
   ].join("\n");
   await project(
     {
@@ -268,6 +274,19 @@ test("checkout member chains use typed declarations and preserve open receivers"
       assert.equal(
         graph.target(graph.link("use.ts", "inferred.run", "references")),
         "use.ts#inferred.[type].run",
+      );
+      assert.equal(
+        graph.target(graph.link("use.ts", "persist", "implements")),
+        "use.ts#Saver.persist",
+      );
+      // A call through the declared member is a possible call of the value.
+      assert.deepEqual(
+        possibleCalls(
+          graph.store,
+          graph.symbol("use.ts", "saver.persist"),
+          10,
+        ).map((call) => [call.matchKind, call.link.targetName]),
+        [["interface-method", "anySaver.persist"]],
       );
     },
   );

@@ -155,6 +155,8 @@ export type ArgumentKey = { key: string; alias: boolean };
 
 export type TraitRisk = {
   other: boolean;
+  /** Method names of third-party traits in scope, read from their source. */
+  names: Set<string>;
   standard: Set<string>;
   standardGlob: boolean;
   glob: boolean;
