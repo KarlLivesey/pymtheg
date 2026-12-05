@@ -122,6 +122,13 @@ export async function runAnalysisInWorkers(
                   for (const [key, value] of message.used)
                     if (!dependencies.used.has(key))
                       dependencies.used.set(key, value as never);
+                if (dependencies) {
+                  // Every installed path a worker probed is an input of the run.
+                  for (const [path, entry] of message.entries)
+                    if (!dependencies.entries.has(path))
+                      dependencies.entries.set(path, entry as never);
+                  if (message.refreshed) dependencies.refreshed = true;
+                }
                 return;
               }
               message.events.forEach((event, at) => {
