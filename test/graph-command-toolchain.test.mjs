@@ -135,7 +135,7 @@ const withoutTimes = (response) => ({
         certainty: link.certainty,
         decidedBy: link.decidedBy,
         target: link.target?.identity ?? null,
-        candidates: link.candidates.map((c) => c.symbol?.identity).sort(),
+        targets: link.targets.map((c) => c.symbol?.identity).sort(),
         data: link.data,
       }).replace(/(symbol|link):[0-9a-f]{64}/g, "<id>"),
     )
@@ -187,7 +187,6 @@ test(
       assert.match(state.version, /^go1\./);
       assert.match(state.configuration, /cgo off/);
       assert.ok(state.upgradedLinks >= 2, JSON.stringify(state));
-      assert.ok(state.verifiedSets >= 1, JSON.stringify(state));
       assert.equal(state.disagreements, 0);
       const status = await run(root, "status");
       assert.deepEqual(status.toolchain, index.toolchain);

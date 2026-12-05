@@ -47,7 +47,6 @@ export interface IndexReport {
   symbols: number;
   links: number;
   unresolved: number;
-  ambiguous: number;
   /** Links whose only target is a library outside the project. */
   library: number;
   contextFiles: number;
@@ -122,7 +121,6 @@ async function indexStaged(
     symbols: 0,
     links: 0,
     unresolved: 0,
-    ambiguous: 0,
     library: 0,
     contextFiles: 0,
     unclaimedCount: 0,
@@ -403,7 +401,6 @@ async function finishReport(
   report.symbols = counts?.symbols ?? (await store.findSymbols()).length;
   report.links = counts?.links ?? (await store.links()).length;
   report.unresolved = counts?.unresolved ?? (await store.unresolved()).length;
-  report.ambiguous = counts?.ambiguous ?? (await store.ambiguous()).length;
   report.library =
     counts?.library ??
     (await store.links()).filter((link) => link.resolution === "library")
