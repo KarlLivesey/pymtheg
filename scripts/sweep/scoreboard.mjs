@@ -4,9 +4,10 @@
 // language and overall. Go is source-only. TypeScript is scored from the
 // installed graph when that finished, else from the source-only graph. Rust is
 // reported in both modes. Every run reads one fixed private CARGO_HOME, because
-// Rust results depend on the crate cache.
+// Rust results depend on the crate cache. Every pin runs to completion unless
+// --wall-minutes is given, so the score does not depend on machine speed.
 //   node scripts/sweep/scoreboard.mjs --build <built checkout> --out <dir> [--manifest sweep/repos.json]
-//     [--parallel 4] [--wall-minutes 60] [--cargo-home <dir>] [--score-only]
+//     [--parallel 4] [--wall-minutes N] [--cargo-home <dir>] [--score-only]
 import { execFileSync, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -17,7 +18,7 @@ import { libraryScore } from "./coverage-rules.mjs";
 const here = dirname(new URL(import.meta.url).pathname);
 const { values } = parseArgs({ options: {
   build: { type: "string" }, out: { type: "string" }, manifest: { type: "string", default: "sweep/repos.json" },
-  parallel: { type: "string", default: "4" }, "wall-minutes": { type: "string", default: "60" }, "cargo-home": { type: "string" }, "score-only": { type: "boolean" },
+  parallel: { type: "string", default: "4" }, "wall-minutes": { type: "string", default: "none" }, "cargo-home": { type: "string" }, "score-only": { type: "boolean" },
 } });
 if (!values.build || !values.out) throw Error("Use --build <built checkout> and --out <dir>");
 const out = resolve(values.out);
