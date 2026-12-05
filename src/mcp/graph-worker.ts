@@ -26,7 +26,7 @@ import {
   type DownloadFailure,
 } from "../project/dependency-answers.js";
 import type { DependencyGap } from "../project/dependencies.js";
-import { IndexSession } from "../graph/session.js";
+import { indexSession } from "../graph/session.js";
 import type { LanguageRegistry } from "../graph/registry.js";
 import { agentLimits } from "./limits.js";
 import { graphWork, resetGraphWork } from "../graph/work.js";
@@ -92,7 +92,7 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
   // runProcess kills the process groups it waits on and the command
   // unwinds; the worker answers `cancelled` and lives on.
   let current: AbortController | undefined;
-  const session = new IndexSession(
+  const session = indexSession(
     options.registry ? { registry: options.registry } : {},
   );
   let running = false;

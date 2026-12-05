@@ -13,7 +13,7 @@ import { findProjectRoot, storagePath } from "../storage/local.js";
 import { discoverLanguages, type LanguageRegistry } from "./registry.js";
 import { openSqliteGraphStore, SqliteGraphStore } from "./store.js";
 import type { IndexReport } from "./indexer.js";
-import type { IndexSession } from "./session.js";
+import { sessionRegistry, type IndexSession } from "./session.js";
 import { stage, stageSync } from "./work.js";
 import {
   captureInventory,
@@ -242,7 +242,7 @@ export async function executeGraph(
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   const registry = options.session
-    ? await stage("command.modules", () => options.session!.registry())
+    ? await stage("command.modules", () => sessionRegistry(options.session!))
     : (options.registry ?? (await stage("command.modules", discoverLanguages)));
   // An explicit index first verifies on a read-only connection, which
   // writes nothing to the file (C-33). It opens the writable store only if
