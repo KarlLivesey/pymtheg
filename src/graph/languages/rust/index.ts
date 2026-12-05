@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-import type { LanguageModule, ToolchainRequest } from "../../types.js";
+import { statSync } from "node:fs";
+import { delimiter, isAbsolute, join } from "node:path";
+import type { LanguageModule } from "../../types.js";
 import { toolInsideCheckout } from "../../../project/local-trust.js";
-import { locate } from "./toolchain-install.js";
 import type { Json } from "../../types.js";
 import { rustRoute } from "./toolchain-route.js";
 import { parseRust } from "./parse.js";
@@ -33,23 +34,40 @@ export { rustPhases } from "./index-phases.js";
  */
 async function rustContexts(
   contextFiles: Parameters<typeof cargoInputs>[0],
-  toolchain?: ToolchainRequest,
+  root?: string,
 ) {
-  // Cargo runs only on the trusted route, never from inside the checkout.
-  let cargo;
-  if (toolchain) {
-    const tools = locate(toolchain.setting, toolchain.environment);
-    if (
-      !("unavailable" in tools) &&
-      !(await toolInsideCheckout(tools.cargo, toolchain.root))
-    )
-      cargo = { path: tools.cargo, env: toolchain.environment };
-  }
-  return withDerivedLocks(
-    cargoInputs(contextFiles),
+  const base = cargoInputs(contextFiles);
+  const key = JSON.stringify(base.map((c) => [c.path, c.status, c.text]));
+  // Resolve reads what this run's analysis derived; nothing outlives a run.
+  if (root === undefined && current?.key === key) return current.contexts;
+  const contexts = await withDerivedLocks(
+    base,
     cargoHome(process.env),
-    cargo,
+    root === undefined ? undefined : await hostCargo(root),
   );
+  current = { key, contexts };
+  return contexts;
+}
+let current:
+  | { key: string; contexts: ReturnType<typeof cargoInputs> }
+  | undefined;
+
+/** The user's cargo on PATH, unless it resolves inside the checkout. */
+async function hostCargo(root: string) {
+  const name = process.platform === "win32" ? "cargo.exe" : "cargo";
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    if (!isAbsolute(dir)) continue;
+    const path = join(dir, name);
+    try {
+      if (!statSync(path).isFile()) continue;
+    } catch {
+      continue;
+    }
+    // Never run a tool found in the working tree.
+    return (await toolInsideCheckout(path, root))
+      ? undefined
+      : { path, env: process.env };
+  }
 }
 
 /** The locked dependency sources the phases may read (docs/decisions.md). */
@@ -73,6 +91,7 @@ const rust: LanguageModule = {
   parse: parseRust,
   async analyze({
     projectId,
+    root,
     files,
     contextFiles,
     signal,
@@ -85,12 +104,7 @@ const rust: LanguageModule = {
       ? await rustRoute(toolchain, projectId, files, contextFiles)
       : undefined;
     if (!files.length) return [];
-    // Only a route that answers this run may run Cargo; a stale or deferred
-    // one runs nothing.
-    const contexts = await rustContexts(
-      contextFiles,
-      route ? toolchain : undefined,
-    );
+    const contexts = await rustContexts(contextFiles, root ?? toolchain?.root);
     const context: RustAnalysisInput = {
       projectId,
       files: files.map(({ path, module, result }) => {

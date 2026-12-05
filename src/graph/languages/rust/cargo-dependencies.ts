@@ -246,18 +246,28 @@ export function dependencyEdges(scope: DependencyScope): {
             )
           : undefined;
       const selected = string(selectedPackage?.version);
-      const registry =
+      const registry: {
+        registryVersion?: string;
+        libraryVersion?: string;
+        libraryVersionSource?: string;
+        registryRequirement?: string;
+      } =
         defaultRegistry && !alternatives.length && vendor === undefined
           ? selected
             ? {
                 registryVersion: selected,
-                libraryVersion: selected,
-                // A lock derived from the local cache says so.
-                libraryVersionSource: derivedLock(lock.locks.get(lockPath))
-                  ? `${lockPath} (derived from the local cache)`
-                  : lockPath,
+                // A version derived from the local cache selects the source
+                // to read; it is not a fact the checkout states.
+                ...(derivedLock(lock.locks.get(lockPath))
+                  ? {}
+                  : {
+                      libraryVersion: selected,
+                      libraryVersionSource: lockPath,
+                    }),
               }
-            : requirement && !lock.locks.has(lockPath)
+            : requirement &&
+                (!lock.locks.has(lockPath) ||
+                  derivedLock(lock.locks.get(lockPath)))
               ? { registryRequirement: requirement }
               : {}
           : {};

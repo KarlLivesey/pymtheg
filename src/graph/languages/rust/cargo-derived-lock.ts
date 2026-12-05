@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: MIT
 // A workspace without Cargo.lock (most libraries do not commit one): its
 // dependency versions are worked out the way Cargo would, offline, from the
-// local registry cache, and the result is used exactly as a committed lock.
-// Cargo's own resolver runs (`cargo generate-lockfile --offline`) on a copy
-// of the manifests outside the checkout, but only on the trusted toolchain
-// route, which may run the project's tools; otherwise, and when Cargo cannot
-// resolve offline, each dependency takes the highest cached version that
-// meets its requirement and features, which is Cargo's offline choice from
-// the same cache. Nothing is fetched and the checkout is
-// never touched. A derived lock is keyed by the manifests and the cache's
-// contents, so either changing derives it again.
+// local registry cache, and the result is used as a committed lock is, to
+// select which cached source to read. Cargo's own resolver runs
+// (`cargo generate-lockfile --offline`) on a copy of the manifests outside
+// the checkout; when Cargo is missing (or found inside the checkout) or
+// cannot resolve offline, each dependency takes the highest cached version
+// that meets its requirement and features, which is Cargo's offline choice
+// from the same cache. It is asked afresh on each index run and nothing of
+// it is kept; the checkout is never written.
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
-import { userCacheDirectory } from "../../../project/local-trust.js";
 import type { ContextFile } from "../../types.js";
 import { configOverrides } from "./cargo-lock.js";
 import {
@@ -34,7 +32,6 @@ type Context = Pick<ContextFile, "path" | "status" | "text">;
 /** The table a derived lock carries, so its version source can say so. */
 export const DERIVED_TABLE = "pymtheg";
 const CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index";
-const memo = new Map<string, string | null>();
 
 /** Whether a lock document was derived from the local cache. */
 export const derivedLock = (lock: TomlTable | null | undefined) =>
@@ -82,25 +79,16 @@ export async function withDerivedLocks(
   const overrides = configOverrides(contexts);
   if (!roots.length || overrides.open || overrides.names.size)
     return [...contexts];
+  if (!registryDependencies(contexts)) return [...contexts];
   const listing = cacheListing(home);
   const manifests = contexts
     .filter((c) => posix.basename(c.path) === "Cargo.toml")
     .map((c) => [c.path, c.status === "clean" ? c.text : null] as const)
     .sort((a, b) => (a[0] < b[0] ? -1 : 1));
   const derive = async (root: string): Promise<Context | undefined> => {
-    const key = createHash("sha256")
-      .update(JSON.stringify([root, manifests, listing.signature]))
-      .digest("hex");
-    let text = memo.get(key);
-    if (text === undefined) {
-      text = await cached(key, async () => {
-        const fromCargo = cargo
-          ? await cargoLock(root, manifests, home, cargo)
-          : null;
-        return fromCargo ?? fallbackLock(root, contexts, home, listing);
-      });
-      memo.set(key, text);
-    }
+    const text =
+      (cargo ? await cargoLock(root, manifests, home, cargo) : null) ??
+      fallbackLock(root, contexts, home, listing);
     return text
       ? {
           path: posix.join(posix.dirname(root), "Cargo.lock"),
@@ -117,27 +105,27 @@ export async function withDerivedLocks(
   return [...contexts, ...derived];
 }
 
-/** Derived locks in the user's cache folder, outside the checkout, by key. */
-async function cached(
-  key: string,
-  derive: () => Promise<string | null>,
-): Promise<string | null> {
-  const folder = join(userCacheDirectory(), "rust-derived-locks");
-  const file = join(folder, `${key}.lock`);
-  try {
-    // An empty file records that nothing could be derived.
-    return (await readFile(file, "utf8")) || null;
-  } catch {
-    // Not derived yet.
+/** Whether any manifest names a dependency from a registry. */
+function registryDependencies(contexts: readonly Context[]): boolean {
+  for (const c of contexts) {
+    if (posix.basename(c.path) !== "Cargo.toml" || c.status !== "clean")
+      continue;
+    const value = readToml(c.text);
+    const tables = [
+      ...dependencyTables(value),
+      { values: table(table(value?.workspace)?.dependencies) ?? {} },
+    ];
+    for (const { values } of tables)
+      for (const entry of Object.values(values)) {
+        const t = table(entry);
+        if (
+          typeof entry === "string" ||
+          (t && t.path === undefined && t.git === undefined)
+        )
+          return true;
+      }
   }
-  const text = await derive();
-  try {
-    await mkdir(folder, { recursive: true });
-    await writeFile(file, text ?? "");
-  } catch {
-    // A cache that cannot be written only costs another derivation.
-  }
-  return text;
+  return false;
 }
 
 /** Cargo's own resolver, offline, on a copy of the manifests. */
@@ -201,14 +189,12 @@ type Listing = {
   versions: Map<string, string[]>;
   /** Archive path by `name@version`. */
   archives: Map<string, { cache: string; index: string }>;
-  signature: string;
 };
 
 /** The registry cache's archives, read once per call. */
 function cacheListing(home: string): Listing {
   const versions = new Map<string, string[]>();
   const archives = new Map<string, { cache: string; index: string }>();
-  const names: string[] = [];
   let indexes: string[] = [];
   try {
     indexes = readdirSync(join(home, "registry", "cache")).sort();
@@ -225,7 +211,6 @@ function cacheListing(home: string): Listing {
     for (const file of files) {
       const m = /^(.+)-(\d+\.\d+\.\d+(?:[-+][^/]*)?)\.crate$/.exec(file);
       if (!m) continue;
-      names.push(`${index}/${file}`);
       const key = `${m[1]}@${m[2]}`;
       if (archives.has(key)) continue;
       archives.set(key, {
@@ -236,13 +221,7 @@ function cacheListing(home: string): Listing {
     }
   }
   for (const list of versions.values()) list.sort(compareVersions).reverse();
-  return {
-    versions,
-    archives,
-    signature: createHash("sha256")
-      .update(names.sort().join("\n"))
-      .digest("hex"),
-  };
+  return { versions, archives };
 }
 
 function compareVersions(a: string, b: string): number {
@@ -359,9 +338,7 @@ function fallbackLock(
         found = {
           name: r.name,
           version,
-          checksum: createHash("sha256")
-            .update(readFileSync(archive.cache))
-            .digest("hex"),
+          checksum: checksumOf(archive.cache),
           manifest: source,
           features: new Set(),
           deps: [],
@@ -449,6 +426,26 @@ function fallbackLock(
   return `version = 4\n\n${rows.join("\n")}`;
 }
 
+/**
+ * Reads of the cache by file identity, so many workspace roots share them;
+ * a changed file (another size or time) is read again.
+ */
+const reads = new Map<string, unknown>();
+function readOnce<T>(path: string, read: () => T): T {
+  const { size, mtimeMs } = statSync(path);
+  const key = `${path}|${size}|${mtimeMs}`;
+  if (!reads.has(key)) {
+    if (reads.size > 50_000) reads.clear();
+    reads.set(key, read());
+  }
+  return reads.get(key) as T;
+}
+
+const checksumOf = (path: string) =>
+  readOnce(path, () =>
+    createHash("sha256").update(readFileSync(path)).digest("hex"),
+  );
+
 /** A cached package's own manifest, when its source is unpacked. */
 function sourceManifest(
   home: string,
@@ -459,7 +456,10 @@ function sourceManifest(
   try {
     const dir = join(home, "registry", "src", index, `${name}-${version}`);
     statSync(join(dir, ".cargo-ok"));
-    return readToml(readFileSync(join(dir, "Cargo.toml"), "utf8")) ?? undefined;
+    const file = join(dir, "Cargo.toml");
+    return (
+      readOnce(file, () => readToml(readFileSync(file, "utf8"))) ?? undefined
+    );
   } catch {
     return undefined;
   }

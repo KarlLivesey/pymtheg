@@ -555,8 +555,9 @@ fn f(s: String) { s.len(); }`,
     { "Cargo.toml": manifest("2021", '[dependencies]\next="1"\n') },
   );
   const [thing] = lookup("imports", "ext::Thing");
-  assert.equal(thing?.version, "1.2.0");
-  assert.match(thing?.versionSource, /derived from the local cache/);
+  // The version is the cache's, not one the checkout states.
+  assert.equal(thing?.unit, "ext");
+  assert.equal(thing?.version, undefined);
   // The source read through the derived lock shows `Helper` has no `len`.
   assert.equal(lookup("calls", "s.len")[0]?.symbol, "string::String::len");
 });
