@@ -331,6 +331,8 @@ export interface ProjectAnalysisContext {
   firstIndex?: boolean;
   /** False when the user chose not to download missing dependencies. */
   fetchDependencies?: boolean;
+  /** Reports each file whose analysis is done, for index progress. */
+  progress?: (path: string) => void;
 }
 /** A module's problem the run went on past, for the index result. */
 export interface ModuleNotice {
