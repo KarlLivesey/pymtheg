@@ -391,17 +391,11 @@ test("let-chain bindings mask outer receivers in later conditions only", async (
     fn r(a:A,o:Option<B>){a.f(); if let Some(a)=o && let x=a.f() && x==2u16 {} a.f();}
     fn s(a:A,o:Option<B>){while let Some(a)=o && a.f()==2u16 {} a.f();}`),
   );
-  const links = g.links.filter((l) => l.targetName === "a.f");
+  // The chain's `a` is `Some(a)` of `Option<B>`.
   assert.deepEqual(
     g.targets("a.f").map((ts) => ts.map((s) => s.identity)),
-    [["impl A::f"], [], ["impl A::f"], [], ["impl A::f"]],
+    [["impl A::f"], ["impl B::f"], ["impl A::f"], ["impl B::f"], ["impl A::f"]],
   );
-  for (const i of [1, 3])
-    assert.ok(
-      links[i].data.targets.some(
-        (id) => g.symbols.find((s) => s.id === id)?.identity === "impl B::f",
-      ),
-    );
 });
 test("binding scopes cover guards closures labels loops and let-else", async () => {
   // Rust Reference names/scopes: patterns bind in arm guards/body, closure body,
@@ -420,7 +414,8 @@ test("binding scopes cover guards closures labels loops and let-else", async () 
   );
 });
 test("nested or patterns and if-let match guards bind within the arm", async () => {
-  // rustc: match guard pattern a masks the outer A; or-pattern f is callable binding.
+  // rustc: match guard pattern a masks the outer A (both are `A` here, the
+  // inner one from `Some(a)` of `Option<A>`); or-pattern f is callable binding.
   const g = await graph(
     lib(
       "struct A;impl A{fn f(self){}}fn f(){} fn r(a:A,o:Option<Option<A>>){match o{Some(x) if let Some(a)=x && {a.f();true}=>{a.f();},_=>{a.f();}} match Ok::<_,(fn(),)>((f as fn(),)){Ok((f,))|Err((f,))=>{f();}}}",
@@ -429,7 +424,7 @@ test("nested or patterns and if-let match guards bind within the arm", async () 
   assert.equal(g.files[0].result.status, "clean");
   assert.deepEqual(
     g.targets("a.f").map((t) => t.length),
-    [0, 0, 1],
+    [1, 1, 1],
   );
   g.one("f", "r");
 });
