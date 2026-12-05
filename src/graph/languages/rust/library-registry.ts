@@ -90,7 +90,14 @@ function lookup(
 ): Denotation[] | undefined {
   const crate = crateSource(reader, place.key);
   const module = crate && crateModule(crate, place.module);
-  if (!crate || !module || module.open || depth > MAX_DEPTH) return undefined;
+  if (
+    !crate ||
+    !module ||
+    module.open ||
+    module.expanded?.has(name) ||
+    depth > MAX_DEPTH
+  )
+    return undefined;
   // `#[macro_export]` macros live at the crate root, from any module.
   const macros = place.module ? [] : crateMacroExports(crate);
   if (!macros) return undefined;

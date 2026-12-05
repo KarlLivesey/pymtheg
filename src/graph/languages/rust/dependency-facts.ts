@@ -12,6 +12,7 @@ import { meta, payloads, type Meta } from "./parse-meta.js";
 import { compact, field, useTree } from "./parse-syntax.js";
 import { isScopeNeutralMacro } from "./macro-rules-tokens.js";
 import { macroProfile } from "./macro-rules.js";
+import { macroInput } from "./macro-rules-scope.js";
 import type { MacroScopeProfile } from "./macro-rules-scope.js";
 
 /** What an exported `macro_rules!` emits into the scope it is invoked in. */
@@ -45,6 +46,8 @@ export type ModuleFacts = {
   globs: { path: string[]; public: boolean }[];
   /** Names may exist here that the source walk could not read. */
   open: boolean;
+  /** Names a local `macro_rules!` expansion here may define; not read. */
+  expanded?: Set<string>;
 };
 export type FileFacts = {
   /** Module facts by path below the file's own module (`""` is the file). */
@@ -186,12 +189,44 @@ export function fileFacts(
     files: [],
     failed: false,
   };
+  /**
+   * The names an item-level invocation of a macro in textual scope may
+   * define, read from its definition; undefined when not bounded.
+   */
+  const expansion = (
+    macro: string,
+    input: Node | undefined,
+    textual: ReadonlyMap<string, Node>,
+    depth: number,
+  ): Set<string> | undefined => {
+    const definition = textual.get(macro);
+    if (!definition || depth > 8) return undefined;
+    const profile = macroProfile(definition);
+    if (!profile.readable || profile.scope.opaque) return undefined;
+    const names = new Set(profile.scope.names);
+    if (profile.scope.inputCanBind && input) {
+      const read = macroInput([input]);
+      if (read.mayIntroduceUnknownNames) return undefined;
+      for (const name of read.names) names.add(name);
+    }
+    for (const nested of profile.nested) {
+      if (textual.has(nested)) {
+        const inner = expansion(nested, undefined, textual, depth + 1);
+        if (!inner) return undefined;
+        for (const name of inner) names.add(name);
+      } else if (!isScopeNeutralMacro(nested)) return undefined;
+    }
+    return names;
+  };
   const walk = (
     container: Node,
     path: string,
     dir: string,
     inline: boolean,
+    inherited: ReadonlyMap<string, Node> = new Map(),
   ) => {
+    // `macro_rules!` definitions in textual scope, latest first.
+    const textual = new Map(inherited);
     let module = facts.modules.get(path);
     if (!module) {
       module = { names: new Map(), globs: [], open: false };
@@ -220,7 +255,19 @@ export function fileFacts(
         const macro = compact(field(invocation, "macro")?.text ?? "");
         if (/^(?:(?:::)?(?:std|core)::)?include$/.test(macro))
           facts.unreadMacros = true;
-        if (!isScopeNeutralMacro(macro.split("::").at(-1)!)) module.open = true;
+        const expanded = textual.has(macro)
+          ? expansion(
+              macro,
+              invocation.namedChildren.find((c) => c.type === "token_tree"),
+              textual,
+              0,
+            )
+          : undefined;
+        if (expanded) {
+          module.expanded ??= new Set();
+          for (const added of expanded) module.expanded.add(added);
+        } else if (!isScopeNeutralMacro(macro.split("::").at(-1)!))
+          module.open = true;
       } else if (item.type === "mod_item" && name) {
         add(module, name, { kind: "module", public: pub });
         const body = field(item, "body");
@@ -232,7 +279,8 @@ export function fileFacts(
           (inline || !written || /^\/|\\|(^|\/)\.\.?(\/|$)/.test(written))
         )
           module.open = true;
-        else if (body) walk(body, child, `${dir}${compact(name)}/`, true);
+        else if (body)
+          walk(body, child, `${dir}${compact(name)}/`, true, textual);
         else
           facts.files.push(
             written
@@ -318,11 +366,9 @@ export function fileFacts(
               });
           } else if (inner.type === "macro_invocation") module.open = true;
         }
-      } else if (
-        !["impl_item", "empty_statement", "macro_definition"].includes(
-          item.type,
-        )
-      )
+      } else if (item.type === "macro_definition") {
+        if (name) textual.set(compact(name), item);
+      } else if (!["impl_item", "empty_statement"].includes(item.type))
         module.open = true;
     }
   };
