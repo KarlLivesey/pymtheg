@@ -23,6 +23,7 @@ import {
   rootRequest,
   rootRuns,
   underRoot,
+  uninstalledTarget,
   type RootPart,
   type RootRun,
 } from "./toolchain-roots.js";
@@ -203,6 +204,8 @@ async function route(
   );
   if ("unavailable" in install) return unavailable(install.unavailable);
   sub?.onProbe(probeOf(install));
+  const missingTarget = sub && uninstalledTarget(contexts, install);
+  if (missingTarget) return unavailable(missingTarget);
   // The cheap checks, as the warm query's key makes them.
   const cheap = selected ?? prepareRun(root, install, contexts, workDir);
   if ("unavailable" in cheap) return unavailable(cheap.unavailable);

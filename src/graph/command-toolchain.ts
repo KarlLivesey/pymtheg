@@ -20,6 +20,7 @@ import {
   rootRuns,
   rootWorkDir,
   underRoot,
+  uninstalledTarget,
 } from "./languages/rust/toolchain-roots.js";
 import { verifyRustInputs } from "./languages/rust/toolchain-inputs.js";
 import type { RustInputs } from "../shared/config.js";
@@ -324,6 +325,8 @@ export async function rustToolchainKey(
   expectedCacheIdentity?: string,
   /** A group of roots run as one workspace (toolchain-roots.ts `rootRuns`). */
   group?: { covers: readonly string[]; manifest: string },
+  /** A root of a checkout with no root manifest (a run of `rootRuns`). */
+  recordedRoot = false,
 ): Promise<string | null> {
   try {
     const contexts: { path: string; text: string }[] = [];
@@ -370,6 +373,7 @@ export async function rustToolchainKey(
             "manifest" in run
               ? { covers: run.covers, manifest: run.manifest }
               : undefined,
+            true,
           );
           if (key === null) return null;
           for (const dir of run.covers) keys.set(dir, key);
@@ -401,6 +405,9 @@ export async function rustToolchainKey(
       recordedProbe,
     );
     if ("unavailable" in install) return `unavailable:${install.unavailable}`;
+    // A root of a checkout with no root manifest stops here as the route does.
+    const missingTarget = recordedRoot && uninstalledTarget(contexts, install);
+    if (missingTarget) return `unavailable:${missingTarget}`;
     const sources: { path: string; hash: string }[] = [];
     for (const file of inventory) {
       if (

@@ -9,6 +9,7 @@
  * withholds the answers of its own files only.
  */
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { join, posix } from "node:path";
 import type { GraphFile, Json, ToolchainRequest } from "../../types.js";
 import { fileFacts } from "../../identity.js";
@@ -275,4 +276,30 @@ export function rootRequest(
     workDir: rootWorkDir(request.workDir, dir),
     note,
   };
+}
+
+/**
+ * A build target named by the root's own Cargo configuration whose standard
+ * library this toolchain lacks: the run could only end partial, so the
+ * route says so before copying or running anything. Cargo's own answer
+ * (`cargo config get`) still decides every run that starts.
+ */
+export function uninstalledTarget(
+  contexts: readonly { path: string; text?: string | undefined }[],
+  install: { host: string; sysroot: string },
+): string | undefined {
+  for (const path of [".cargo/config.toml", ".cargo/config"]) {
+    const text = contexts.find((file) => file.path === path)?.text;
+    if (text === undefined) continue;
+    const target = table(readToml(text)?.build)?.target;
+    if (
+      typeof target === "string" &&
+      target !== install.host &&
+      !target.endsWith(".json") &&
+      !existsSync(join(install.sysroot, "lib", "rustlib", target, "lib"))
+    )
+      return `the build target ${target} is not installed for this toolchain (rustup target add ${target})`;
+    return undefined;
+  }
+  return undefined;
 }
