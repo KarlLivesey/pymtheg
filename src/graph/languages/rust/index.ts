@@ -23,7 +23,7 @@ export { rustPhases } from "./index-phases.js";
 
 const rust: LanguageModule = {
   id: "rust",
-  version: "73",
+  version: "74",
   extensions: [".rs"],
   contextFiles: [
     "Cargo.toml",
