@@ -139,7 +139,7 @@ function resultPage(
         },
         ...page,
         ...(previews ? { previews } : {}),
-        ...(pageRequest.section === "answer" && view.explore !== null
+        ...(pageRequest.section === "answer" && typeof view.explore === "string"
           ? {
               explore: {
                 ...textPage(view.explore, 0, exploreCharacters),
