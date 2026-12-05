@@ -2,6 +2,7 @@
 // C-10 receiver recipes: a method call receiver with no written type as a
 // small typed expression the resolver evaluates against declarations.
 import type { Node } from "web-tree-sitter";
+import { parentOf } from "./parse-parents.js";
 import type { Json } from "../../types.js";
 import type { Bindings } from "./parse-bindings.js";
 import type { SyntaxMemo } from "./parse-memo.js";
@@ -180,7 +181,7 @@ export function createReceiverRecipes(
             g: genericBindings(fn),
           };
         if (x.type) return gap("annotation-shape");
-        const owner = x.pattern.parent;
+        const owner = parentOf(x.pattern);
         if (
           x.pattern.type !== "identifier" ||
           owner?.type !== "let_declaration"
@@ -189,7 +190,7 @@ export function createReceiverRecipes(
           // grammar allows only in patterns; other bindings follow their value.
           if (
             owner?.type === "parameter" &&
-            owner.parent?.parent?.type !== "closure_expression" &&
+            parentOf(parentOf(owner))?.type !== "closure_expression" &&
             x.pattern.type === "identifier"
           )
             return gap("parameter-shape");
