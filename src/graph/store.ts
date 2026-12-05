@@ -691,6 +691,15 @@ export function namedSymbols(
   store.readCheckpoint?.();
   return symbolRows.namedSymbols(store.db, name, limit);
 }
+export function namedSymbolsWith(
+  store: SqliteGraphStore,
+  name: string,
+  fragment: string,
+  limit: number,
+): GraphSymbol[] {
+  store.readCheckpoint?.();
+  return symbolRows.namedSymbolsWith(store.db, name, fragment, limit);
+}
 export function symbolsForFile(
   store: SqliteGraphStore,
   path: string,

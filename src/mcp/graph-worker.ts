@@ -20,7 +20,13 @@
  */
 import { operationError } from "./operation-errors.js";
 import { parentPort, workerData } from "node:worker_threads";
+import { realpath } from "node:fs/promises";
 import { executeGraph, type GraphRequest } from "../graph/commands.js";
+import {
+  settleDependencies,
+  type DownloadFailure,
+} from "../project/dependency-answers.js";
+import { findProjectRoot } from "../storage/local.js";
 import { IndexSession } from "../graph/session.js";
 import type { LanguageRegistry } from "../graph/registry.js";
 import { agentLimits } from "./limits.js";
@@ -124,6 +130,33 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
     };
     let answer: Record<string, unknown>;
     try {
+      // graph index: packages that aren't downloaded get the answer the
+      // call gave, else the remembered one, else the temp copy where there
+      // is one; nothing is asked here.
+      let failures: DownloadFailure[] = [];
+      if (request.command === "index") {
+        const settled = await settleDependencies(
+          findProjectRoot(await realpath(request.root ?? ".")),
+          {
+            given: request.dependencyAnswers,
+            remember: request.rememberDependencies,
+            write: (text) =>
+              parentPort!.postMessage({
+                kind: "progress",
+                id,
+                progress: {
+                  phase: "download",
+                  done: 0,
+                  total: 0,
+                  path: text.trim().slice(-400),
+                },
+              }),
+            signal,
+          },
+        );
+        failures = settled.failures;
+        request = { ...request, dependencyAnswers: settled.answers };
+      }
       const response = await executeGraph(request, {
         signal,
         session,
@@ -146,6 +179,12 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
           if (inside === true) signal.throwIfAborted();
         },
       });
+      for (const { language, directory, error } of failures)
+        response.warnings.push({
+          code: "dependency-download-failed",
+          message: `${language} in ${directory}: ${error}. Indexed with what is downloaded.`,
+          files: [],
+        });
       const view = graphView.createGraphView(response);
       if (graphView.bytes(view) > agentLimits.graphResultBytes)
         throw Error(
