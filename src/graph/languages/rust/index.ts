@@ -248,7 +248,9 @@ const rust: LanguageModule = {
         };
       }
       count(`analyze.rust.fullPass.${output.reason}`);
-      return output.files;
+      return output.resolution
+        ? { files: output.files, resolution: output.resolution }
+        : output.files;
     }
     const output = signal
       ? await runRustPhase({ phase: "analyze", context }, signal)
@@ -260,7 +262,9 @@ const rust: LanguageModule = {
         decided: output.toolchain.counts,
         disagreements: output.toolchain.disagreements,
       });
-    return output.files;
+    return output.resolution
+      ? { files: output.files, resolution: output.resolution }
+      : output.files;
   },
   async resolve({
     projectId,

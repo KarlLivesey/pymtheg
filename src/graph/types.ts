@@ -394,6 +394,15 @@ export interface ScopedAnalysis {
    */
   resolution?: ResolutionResult;
 }
+/**
+ * A whole-project analysis that also resolved every file over the records it
+ * writes: the indexer validates and writes that resolution instead of
+ * calling `resolve`.
+ */
+export interface ResolvedAnalysis {
+  files: readonly AnalyzedFile[];
+  resolution: ResolutionResult;
+}
 export interface LanguageModule {
   /** Also accept source files marked as UTF-16, in either byte order. */
   utf16Source?: true;
@@ -464,7 +473,8 @@ export interface LanguageModule {
   ) =>
     | readonly AnalyzedFile[]
     | ScopedAnalysis
-    | Promise<readonly AnalyzedFile[] | ScopedAnalysis>;
+    | ResolvedAnalysis
+    | Promise<readonly AnalyzedFile[] | ScopedAnalysis | ResolvedAnalysis>;
   resolve?: (
     context: ResolutionContext,
   ) =>
