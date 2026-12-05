@@ -223,6 +223,37 @@ test("macro output cannot change names rustc resolves before expansion", async (
     at("values", "plain", "// beside a glob"),
     proved("glob::f"),
   );
+  // A `use` head naming a workspace crate, beside an unknown attribute macro.
+  const files = await projectObservations(
+    {
+      "w/src/lib.rs":
+        "pub struct Block; impl Block { pub fn new() -> Self { Block } }",
+      "src/lib.rs": `
+        mod widgets {
+          pub use w::Block; // crate head
+          #[facade::unstable]
+          pub fn later() {}
+        }
+        pub fn run() { let _ = widgets::Block::new(); } // type path
+      `,
+    },
+    manifestWith('w = { path = "w" }\nfacade = "1"'),
+    [
+      [
+        "w/Cargo.toml",
+        '[package]\nname="w"\nversion="0.0.0"\nedition="2021"\n',
+      ],
+    ],
+  );
+  const lib = files("src/lib.rs");
+  assert.deepEqual(
+    lib("imports", "w::Block", "// crate head"),
+    proved("Block"),
+  );
+  assert.deepEqual(
+    lib("calls", "widgets::Block::new", "// type path"),
+    proved("impl Block::new"),
+  );
 });
 
 test("the built-in test attribute is established through a parent glob", async () => {
