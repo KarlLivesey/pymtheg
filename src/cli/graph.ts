@@ -308,7 +308,9 @@ export async function graphCommand(
           write: (text) => process.stderr.write(text),
           signal,
         },
-      ).catch(() => undefined);
+      )
+        .then(({ answers }) => answers)
+        .catch(() => undefined);
     }
     // C-50: the command runs in a worker. An abort terminates it only inside
     // a module section; elsewhere the worker is asked to cancel.

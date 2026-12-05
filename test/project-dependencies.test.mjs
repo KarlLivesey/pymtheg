@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
+import { connect } from "./fixtures/mcp-graph/client.mjs";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import {
   askDependencies,
@@ -115,7 +116,10 @@ test("the question names the packages and each answer; a capital remembers it; n
   };
   const written = [];
   const settle = (options = {}) =>
-    settleDependencies(root, { write: (t) => written.push(t), ...options });
+    settleDependencies(root, {
+      write: (t) => written.push(t),
+      ...options,
+    }).then(({ answers }) => answers);
   assert.deepEqual(await settle({ ask }), { typescript: "no" });
   assert.match(
     text,
@@ -138,9 +142,37 @@ test("the question names the packages and each answer; a capital remembers it; n
     "package.json": JSON.stringify({ dependencies: { "left-pad": "1" } }),
   });
   await initializeWorkspace(fresh, undefined, { trust: "trusted" });
-  assert.deepEqual(await settleDependencies(fresh, { write: () => {} }), {
-    typescript: "no",
-  });
+  assert.deepEqual(
+    (await settleDependencies(fresh, { write: () => {} })).answers,
+    { typescript: "no" },
+  );
   assert.equal(existsSync(join(fresh, "node_modules")), false);
   assert.equal(existsSync(join(fresh, "package-lock.json")), false);
+});
+
+test("MCP: the index summary lists what isn't downloaded, and download on index applies and keeps an answer", async () => {
+  const root = project({
+    "package.json": JSON.stringify({ dependencies: { "left-pad": "1" } }),
+    "package-lock.json": "{}",
+    "src/a.ts": "export const a = 1;\n",
+  });
+  await initializeWorkspace(root, undefined, { trust: "trusted" });
+  const s = await connect(root);
+  try {
+    const index = async (args = {}) =>
+      (await s.graph("index", undefined, args)).answer;
+    const [gap] = (await index()).summary.dependencies;
+    assert.deepEqual(
+      [gap.language, gap.missing, gap.command],
+      ["typescript", ["left-pad"], "npm ci"],
+    );
+    await index({ download: { typescript: "no" }, remember: true });
+    const settings = JSON.parse(
+      readFileSync(join(root, ".pymtheg/settings.json"), "utf8"),
+    );
+    assert.equal(settings.graph.dependencies.typescript, "no");
+    assert.equal(existsSync(join(root, "node_modules")), false);
+  } finally {
+    await s.close();
+  }
 });
