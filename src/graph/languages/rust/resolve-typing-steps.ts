@@ -136,7 +136,8 @@ export function resultOf(st: RustResolver, s: GraphSymbol): Typing {
     ...(data(s).async === true ? { future: true } : {}),
   };
   const gap = shapeGap(st, ref.text, generics);
-  if (gap) return shapeTyping(gap === "generic" ? "generic-return" : gap, typed);
+  if (gap)
+    return shapeTyping(gap === "generic" ? "generic-return" : gap, typed);
   return typed;
 }
 
@@ -184,7 +185,8 @@ export function payload(
     syntax: "",
   };
   const gap = shapeGap(st, ref.text, generics);
-  if (gap) return shapeTyping(gap === "generic" ? "generic-return" : gap, typed);
+  if (gap)
+    return shapeTyping(gap === "generic" ? "generic-return" : gap, typed);
   return typed;
 }
 

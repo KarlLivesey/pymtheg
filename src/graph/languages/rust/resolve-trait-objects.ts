@@ -41,7 +41,13 @@ const POINTERS = new Map([
   ["Arc", ["std::sync::Arc", "alloc::sync::Arc"]],
 ]);
 /** Auto and marker traits without methods. */
-const MARKERS = new Set(["Send", "Sync", "Unpin", "UnwindSafe", "RefUnwindSafe"]);
+const MARKERS = new Set([
+  "Send",
+  "Sync",
+  "Unpin",
+  "UnwindSafe",
+  "RefUnwindSafe",
+]);
 
 export type ObjectReceiver = {
   /** The written type, its outer reference split off. */
@@ -62,7 +68,8 @@ export function objectShape(
   if (wrapped) {
     const [, path, last, inner] = wrapped;
     const known = POINTERS.get(last!);
-    if (!known || !standardPointer(st, path!, known, receiver)) return undefined;
+    if (!known || !standardPointer(st, path!, known, receiver))
+      return undefined;
     pointer = last!;
     text = inner!.replace(/^\((.*)\)$/, "$1");
   }
@@ -105,8 +112,7 @@ function standardPointer(
   receiver: ObjectReceiver,
 ): boolean {
   const { loc, scope } = receiver;
-  if (path.includes("::"))
-    return known.includes(path.replace(/^::/, ""));
+  if (path.includes("::")) return known.includes(path.replace(/^::/, ""));
   if (path === "Box") return preludeType(st, path, loc, scope);
   // `Rc`/`Arc`: imported by exactly one `use` of the standard path in scope.
   // No checkout type of that name; the import below decides.
@@ -117,7 +123,8 @@ function standardPointer(
   while (true) {
     for (const l of st.importsInScope.get(`${loc.file}|${s}`) ?? []) {
       if (data(l).glob) return false;
-      const name = compact(str(data(l).alias)) || l.targetName.split("::").pop();
+      const name =
+        compact(str(data(l).alias)) || l.targetName.split("::").pop();
       if (name !== path) continue;
       if (!known.includes(compact(l.targetName).replace(/^::/, "")))
         return false;
@@ -282,7 +289,9 @@ export function traitMember(st: RustResolver, f: Found, name: string): Found {
   const traits = unique(f.symbols);
   const members = unique(
     traits.flatMap((t) =>
-      t.kind === "trait" ? scopedMembers(st, t).filter((m) => m.name === name) : [],
+      t.kind === "trait"
+        ? scopedMembers(st, t).filter((m) => m.name === name)
+        : [],
     ),
   );
   return traits.every((t) => t.kind === "trait") && members.length

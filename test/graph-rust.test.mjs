@@ -173,7 +173,8 @@ test("Rust sample: module layouts, private sibling calls, imports, distinct impl
         .links(store)
         .filter((l) => l.kind === "implements" && l.resolution === "resolved")
         .length,
-      2,
+      // Each impl, and each impl's method to the trait's method.
+      4,
     );
     assert.equal(
       graphStore
