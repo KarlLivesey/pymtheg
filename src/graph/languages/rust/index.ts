@@ -32,7 +32,7 @@ export {
 export { rustPhases } from "./index-phases.js";
 
 // The leading number is a readable label; bumping it is no longer required.
-const VERSION = moduleVersion("rust", "85");
+const VERSION = moduleVersion("rust", "86");
 
 /**
  * The Cargo contexts the phases read, with a lock derived beside every
