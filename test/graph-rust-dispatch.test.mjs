@@ -39,6 +39,15 @@ test("concrete generic impls must match the receiver arguments", async () => {
   );
   own.one("x.f", "impl S::f");
   own.one("w.g", "impl<T> W<T>::g");
+  // Another impl's own bound proves the method impl's bound; without it the
+  // trait method may answer.
+  const env = await graph(
+    lib(
+      `trait B{}struct W<T>(T);trait Tr{fn f(&self);fn g(&self);}impl<T>Tr for W<T>{fn f(&self){}fn g(&self){}}impl<T:B>W<T>{fn f(&self){}fn g(&self){}}impl<U>W<U>where U:B{fn run(&self){self.f();}}impl<T>W<T>{fn no(&self){self.g();}}`,
+    ),
+  );
+  env.one("self.f", "impl<T:B> W<T>::f");
+  env.unknown("self.g");
 });
 test("candidates include trait defaults as well as overrides", async () => {
   const g = await graph(

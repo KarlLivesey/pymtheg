@@ -11,7 +11,8 @@ import {
   readStoreIndexAsync,
 } from "../architecture/store.js";
 import { retainObservation } from "./workspace.js";
-import { discoverImplementationFiles } from "./files.js";
+import { once } from "node:events";
+import { walkImplementationFiles } from "./files.js";
 
 export async function observeCommand(args: string[], signal: AbortSignal) {
   const files: string[] = [];
@@ -59,22 +60,35 @@ export async function observeCommand(args: string[], signal: AbortSignal) {
       throw Error(
         "--list discovers candidate paths only; omit files, --retain, --out and --label.",
       );
-    const inventory = await discoverImplementationFiles(
+    // Paths are written as they are found: nothing is held, however many.
+    let count = 0;
+    const write = async (text: string) => {
+      if (!process.stdout.write(text)) await once(process.stdout, "drain");
+    };
+    if (format === "json") await write('{"files":[');
+    const walk = await walkImplementationFiles(
       root,
       options.get("--directory") ?? ".",
       signal,
+      async (path) => {
+        await write(
+          format === "json"
+            ? `${count ? "," : ""}${JSON.stringify(path)}`
+            : `${path}\n`,
+        );
+        count++;
+      },
     );
-    process.stdout.write(
+    await write(
       format === "json"
-        ? json(inventory)
+        ? `],${json({ ...walk, count }).slice(1)}`
         : [
-            `${inventory.files.length} candidate TypeScript/JavaScript files ${inventory.directory === "." ? "under the project root" : "in " + inventory.directory}.`,
+            `${count} candidate TypeScript/JavaScript files ${walk.directory === "." ? "under the project root" : "in " + walk.directory}.`,
             "Contents were not read or checked. Pass selected paths to observe to capture their code.",
-            ...inventory.files,
-            ...inventory.warnings,
+            ...walk.warnings,
           ].join("\n") + "\n",
     );
-    return inventory.complete ? 0 : 2;
+    return walk.complete ? 0 : 2;
   }
   if (options.has("--directory"))
     throw Error(

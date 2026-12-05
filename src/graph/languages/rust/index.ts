@@ -45,6 +45,7 @@ async function rustContexts(
     root: string;
     signal?: AbortSignal | undefined;
     notice?: ((notice: ModuleNotice) => void) | undefined;
+    fetch?: boolean | undefined;
     inputs?: DependencyInputs | undefined;
   },
 ) {
@@ -58,7 +59,7 @@ async function rustContexts(
     analysis
       ? {
           cargo: await hostCargo(analysis.root),
-          fetch: true,
+          fetch: analysis.fetch !== false,
           signal: analysis.signal,
         }
       : {},
@@ -118,6 +119,7 @@ const rust: LanguageModule = {
     changedContextFiles,
     toolchain,
     notice,
+    fetchDependencies,
     dependencyInputs,
   }) {
     // A caller with records at hand (not the indexer) passes them as `files`.
@@ -139,7 +141,13 @@ const rust: LanguageModule = {
       contextFiles,
       checkout === undefined
         ? undefined
-        : { root: checkout, signal, notice, inputs: dependencyInputs },
+        : {
+            root: checkout,
+            signal,
+            notice,
+            fetch: fetchDependencies,
+            inputs: dependencyInputs,
+          },
     );
     const context: RustAnalysisInput = {
       ...(facts ? { facts } : {}),

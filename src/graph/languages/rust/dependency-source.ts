@@ -186,7 +186,8 @@ function registryDirectory(
 }
 
 /**
- * How many locked registry packages have no source under `home`, which
+ * How many locked registry packages have no source under `home` (and their
+ * names), which
  * `cargo fetch` would make available. With `verify` off an archive's
  * presence counts, unhashed (cheap enough for every index run).
  */
@@ -194,7 +195,7 @@ export function missingDependencySources(
   contexts: Contexts,
   home: string,
   verify = true,
-): { locked: number; missing: number } {
+): { locked: number; missing: number; names: string[] } {
   const { checksums } = dependencySources(contexts, home);
   // A package pinned by several lockfiles is one package.
   const entries = [
@@ -205,11 +206,15 @@ export function missingDependencySources(
       ]),
     ).values(),
   ];
+  const absent = entries
+    .filter(
+      ([key, checksum]) => !registryDirectory(home, key, checksum, verify),
+    )
+    .map(([key]) => key.slice(0, key.lastIndexOf("@")));
   return {
     locked: entries.length,
-    missing: entries.filter(
-      ([key, checksum]) => !registryDirectory(home, key, checksum, verify),
-    ).length,
+    missing: absent.length,
+    names: [...new Set(absent)].sort(),
   };
 }
 
@@ -314,7 +319,10 @@ function readModuleFile(
     crate.procMacro,
   );
   for (const [name, found] of read.modules) {
-    if (read.failed) found.open = true;
+    if (read.failed) {
+      found.open = true;
+      found.failed = true;
+    }
     crate.modules.set(name, found);
   }
   for (const declared of read.files)
