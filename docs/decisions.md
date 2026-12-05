@@ -4653,3 +4653,8 @@ Missing packages are now fetched (Rust module 84). A committed lock gets
 Cargo's own offline setting in force. A failed fetch shows as a
 `dependency-fetch-failed` warning in the index result and as a
 `pymtheg doctor` finding, and the index continues with what is cached.
+
+A failed fetch is retried by the next `graph index` even when nothing
+else changed (Rust module 85). It is recorded as a dependency input the
+next index run analyses again, while queries still treat the stored graph
+as current.
