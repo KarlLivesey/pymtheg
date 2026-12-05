@@ -552,8 +552,12 @@ test("TypeScript declarations carry their doc comment as a note, and the file it
   ].join("\n");
   await project({ "shop.ts": text }, async (graph, report) => {
     clean(report);
-    const note = (identity, kind) => graph.symbol("shop.ts", identity, kind).data?.doc;
-    assert.equal(note("Cart", "class"), "A cart.\n\nNot shared between requests.");
+    const note = (identity, kind) =>
+      graph.symbol("shop.ts", identity, kind).data?.doc;
+    assert.equal(
+      note("Cart", "class"),
+      "A cart.\n\nNot shared between requests.",
+    );
     assert.equal(note("Cart.add", "method"), "Adds one item.");
     assert.equal(note("bare", "function"), undefined);
     const whole = graphStore
