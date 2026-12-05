@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
 import {
-  isTestPackage,
+  otherRuntime,
   nodeCanDeclare,
   nodeGlobalTarget,
   nodeMemberTarget,
@@ -79,6 +79,7 @@ export function checkedResolution(state: ExtractionState) {
     incompleteConfig,
     program,
   } = state;
+  const unknownRuntime = otherRuntime(state.file);
 
   function resolveChecked(found: Lookup, meaning: Meaning): Targets {
     const receiver = found.receiver;
@@ -363,49 +364,52 @@ export function checkedResolution(state: ExtractionState) {
           if (proved) {
             if (meaning === "type" && importer.installedUnit(source))
               installedType = true;
+            // A missing requested type entry may declare or merge into any
+            // global; a runtime other than node declares its own globals.
             if (
-              (ex.missingNode || globals.otherGlobals.size > 0) &&
+              (globals.incompleteGlobals || unknownRuntime) &&
+              ex.environmentDeclaration(declaration)
+            ) {
+              missingGlobalTypes = true;
+              continue;
+            }
+            if (
+              ex.missingNode &&
               source.fileName.startsWith(LIB_ROOT + "/") &&
               proved.symbol
             ) {
               const dot = proved.symbol.indexOf(".");
               const owner =
                 dot < 0 ? proved.symbol : proved.symbol.slice(0, dot);
-              if (globals.otherGlobals.has(owner)) {
-                missingGlobalTypes = true;
-                continue;
-              }
-              if (ex.missingNode) {
-                const member = found.name;
-                const receivers =
-                  receiver && member !== undefined && proved.ecosystem === "dom"
-                    ? (nodeReceivers ??= nodeReceiverTypes(checker, receiver))
-                    : undefined;
-                const owners = receivers?.filter(
-                  ({ type, name }) =>
-                    name === owner ||
-                    checker
-                      .getPropertyOfType(type, member!)
-                      ?.declarations?.includes(declaration),
-                );
-                if (owners?.length) {
-                  for (const { name } of owners) {
-                    const node = nodeMemberTarget(name, member!, proved.symbol);
-                    if (node) {
-                      (libraryFacts ??= new Map()).set(libraryKey(node), node);
-                      unmergedLibrary = true;
-                    } else missingGlobalTypes = true;
-                  }
-                } else if (
-                  nodeCanDeclare(owner) &&
-                  !(meaning === "type" && proved.symbol === "CryptoKey")
-                ) {
-                  const node = nodeGlobalTarget(proved.symbol);
+              const member = found.name;
+              const receivers =
+                receiver && member !== undefined && proved.ecosystem === "dom"
+                  ? (nodeReceivers ??= nodeReceiverTypes(checker, receiver))
+                  : undefined;
+              const owners = receivers?.filter(
+                ({ type, name }) =>
+                  name === owner ||
+                  checker
+                    .getPropertyOfType(type, member!)
+                    ?.declarations?.includes(declaration),
+              );
+              if (owners?.length) {
+                for (const { name } of owners) {
+                  const node = nodeMemberTarget(name, member!, proved.symbol);
                   if (node) {
                     (libraryFacts ??= new Map()).set(libraryKey(node), node);
                     unmergedLibrary = true;
                   } else missingGlobalTypes = true;
                 }
+              } else if (
+                nodeCanDeclare(owner) &&
+                !(meaning === "type" && proved.symbol === "CryptoKey")
+              ) {
+                const node = nodeGlobalTarget(proved.symbol);
+                if (node) {
+                  (libraryFacts ??= new Map()).set(libraryKey(node), node);
+                  unmergedLibrary = true;
+                } else missingGlobalTypes = true;
               }
             }
             // A selected declaration can arrive through another package or a
@@ -565,11 +569,10 @@ export function checkedResolution(state: ExtractionState) {
         specifier && ts.isStringLiteralLike(specifier) ? specifier : undefined;
       const unbuiltEntry =
         viaSpecifier && context.unbuilt?.forSpecifier(viaSpecifier);
-      // C-42: one global symbol declared in several library units. Narrowed
-      // D23: not when a unit is a test framework (competing packages: a file
-      // runs under one of them), nor when any of the units is in conflict
-      // (deny by default: any diagnostic of the declaration checker, asked
-      // of the compiler; see conflictingUnitPairs).
+      // C-42: one global symbol declared in several library units, unless
+      // any of the units is in conflict (deny by default: any diagnostic of
+      // the declaration checker, asked of the compiler; see
+      // conflictingUnitPairs).
       const [mergedSymbol] = librarySymbols;
       const merged =
         !!libraries &&
@@ -580,9 +583,6 @@ export function checkedResolution(state: ExtractionState) {
         !!mergedSymbol &&
         new Set(libraries.map(({ ecosystem, unit }) => `${ecosystem}\0${unit}`))
           .size > 1 &&
-        !libraries.some(
-          ({ ecosystem, unit }) => ecosystem === "npm" && isTestPackage(unit),
-        ) &&
         !ex.unitsConflict(libraries);
       return {
         targets,
