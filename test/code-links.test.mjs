@@ -417,6 +417,22 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     ]);
     assert.equal(history.entries.at(-1).previous, ts.link.id);
     assert.ok(history.entries.every((e) => e.author === "Link Tester"));
+
+    // A planned item linked to a symbol of a kind that cannot carry it is
+    // linked with a warning; a fitting kind gets none.
+    const odd = await createCodeLink({
+      ...options,
+      record: "F1",
+      selector: "Repo",
+    });
+    assert.equal(odd.status, "created");
+    assert.match(odd.warning, /planned function but Repo is a struct/);
+    const fits = await createCodeLink({
+      ...options,
+      record: "T1",
+      selector: "Repo",
+    });
+    assert.equal(fits.warning, null);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
