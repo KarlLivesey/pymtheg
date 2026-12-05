@@ -49,7 +49,7 @@ test("architecture, project and exported history identities are independent of l
       child(locales[1], load, env),
     );
     const store = await openArchitectureStore(root);
-    saveStoreCheckpoint(store, "Original", "test", docs);
+    await saveStoreCheckpoint(store, "Original", "test", docs);
     closeArchitectureStore(store);
     const exported = `import {openArchitectureStore,exportStoreHistory,closeArchitectureStore} from ${module("dist/architecture/store.js")}; const s=await openArchitectureStore(process.env.TEST_ROOT,{readOnly:true});try{console.log(JSON.stringify(exportStoreHistory(s)));}finally{closeArchitectureStore(s);}`;
     assert.deepEqual(

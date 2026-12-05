@@ -9,6 +9,7 @@
  * checkpoint through Studio's revision-checked document edit; the version
  * change itself is one table transaction. Every function returns plain
  * JSON-safe data for CLI, MCP and Studio wrappers. */
+import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
 import { ArchitectureConflict, nativePlanPath } from "./import-merge.js";
 import { lockError, projectRoot, withStore } from "./code-links-store.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
@@ -85,13 +86,20 @@ export async function withPlan<T>(
         "This project has no planning records yet. Start a version with items that have titles (they are created), or create a record first.",
       );
     const ids = new Set(snapshot.plan.items.map((i) => "plan:" + i.id));
-    return withPlanCode(
-      root,
-      store.db,
-      (record) => ids.has(record),
-      input,
-      (code) => use(store, snapshot, code, root),
-    );
+    // A write takes the store's write lock after the graph sync, waiting
+    // for another writer without a deadline, and writes in that transaction.
+    try {
+      return await withPlanCode(
+        root,
+        store.db,
+        (record) => ids.has(record),
+        input,
+        (code) => use(store, snapshot, code, root),
+        write ? () => takeWriteLock(store.db, input.signal) : undefined,
+      );
+    } finally {
+      if (write) releaseWriteLock(store.db);
+    }
   });
 }
 
