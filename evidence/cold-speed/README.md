@@ -65,8 +65,12 @@ the profile items they remove are 1 to 3 % of CPU.
 
 #330: an exhaustive check (`parent-check.mjs` below) compared the index
 with `node.parent` for every node of every Rust file in vector and this
-repository: 1,808 files, 4,018,738 nodes, no mismatch. Its cold rows and
-timings are recorded in the pull request.
+repository: 1,808 files, 4,018,738 nodes, no mismatch. Cold rows:
+
+| PR | Pin | Rows | main wall / CPU / RSS | branch wall / CPU / RSS | `parse.rust` wall (CPU) |
+| --- | --- | --- | --- | --- | --- |
+| #330 parent index | vector | identical | 1,054 s / 939 s / 2.76 GiB | 849 s / 776 s / 3.03 GiB | 353 s (274 s) → 144 s (139 s) |
+| #330 parent index | self | identical | 318 s / 270 s / 1.62 GiB | 303 s / 253 s / 1.26 GiB | 3.5 s → 1.7 s |
 
 ## Commands
 
