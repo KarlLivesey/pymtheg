@@ -48,6 +48,8 @@ function scopedAnalysis(request: ScopedRequest):
   | {
       files: Pick<GraphFile, "path" | "result">[];
       scope: readonly string[];
+      /** The resolution of the scope over the analyzed records. */
+      resolution: ReturnType<typeof rustPhases.resolve>["result"];
       cuts: number;
       isomorphic: boolean;
     } {
@@ -115,15 +117,28 @@ function scopedAnalysis(request: ScopedRequest):
     const result = analyzed.get(file.path)?.result;
     return result ? { ...file, result } : file;
   });
-  for (const records of isomorphic ? [after] : [after, restored])
-    if (
-      rustPhases.resolve({
-        ...resolutionInput(projectId, records, contextFiles),
-        scope,
-      }).decisionCuts
-    )
-      return { reason: "lookup-cut" };
-  return { files: analysis.files, scope, cuts: analysis.cuts, isomorphic };
+  // The check over the analyzed records is the scope's resolution: the
+  // resolution phase would read the same records back from the store.
+  const resolved = rustPhases.resolve({
+    ...resolutionInput(projectId, after, contextFiles),
+    scope,
+  });
+  if (resolved.decisionCuts) return { reason: "lookup-cut" };
+  if (
+    !isomorphic &&
+    rustPhases.resolve({
+      ...resolutionInput(projectId, restored, contextFiles),
+      scope,
+    }).decisionCuts
+  )
+    return { reason: "lookup-cut" };
+  return {
+    files: analysis.files,
+    scope,
+    resolution: resolved.result,
+    cuts: analysis.cuts,
+    isomorphic,
+  };
 }
 
 export const rustPhases = {

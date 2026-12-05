@@ -33,6 +33,7 @@ import type {
   GraphStorage,
   Json,
   LanguageModule,
+  ResolutionResult,
 } from "./types.js";
 import type { KeptState } from "./session.js";
 
@@ -307,6 +308,7 @@ async function indexStaged(
       report.removed++;
     }
   const resolutionScopes = new Map<string, ReadonlySet<string>>();
+  const scopedResolutions = new Map<string, ResolutionResult>();
   const analysis = {
     root,
     store,
@@ -326,6 +328,7 @@ async function indexStaged(
     unreadable,
     cacheableFailures,
     resolutionScopes,
+    scopedResolutions,
     writeParsed,
     batched,
   };
@@ -346,6 +349,7 @@ async function indexStaged(
     contexts,
     dependencies,
     resolutionScopes,
+    scopedResolutions,
     modules,
     batched,
   };
