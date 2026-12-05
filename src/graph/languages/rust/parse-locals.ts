@@ -92,9 +92,11 @@ export function createLocalReferences(
       localBinding: {
         name,
         ...span(x.node),
-        ...(freshBinding(fn, x.node, name) || typedBinding(x.node, fn)
+        ...(freshBinding(fn, x.node, name)
           ? { fresh: true }
-          : {}),
+          : typedBinding(x.node, fn)
+            ? { typed: true }
+            : {}),
       },
       ...(stable ? {} : { stdFallbackLocalUnknown: true }),
     };
@@ -138,7 +140,8 @@ export function createLocalReferences(
   }
   /**
    * A parameter or `let` that is the whole pattern, declared with a type no
-   * irrefutable path pattern can have, is always a new binding. A path
+   * irrefutable path pattern can have, is a new binding whatever a macro
+   * emits (`typed`; a written item of its name still withholds it). A path
    * pattern there must name a unit struct or variant of exactly that type, or
    * a constant of it with a single value (any other constant is a refutable
    * pattern, E0005). These types are none of those, whatever a macro adds:
