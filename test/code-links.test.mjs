@@ -1010,7 +1010,7 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
         item: "N" + i,
         group: i % 2 ? "odd" : "even",
       }));
-      startVersionRows(store, { id: "v1", startedFrom: "" }, items, new Map());
+      startVersionRows(store, { id: "v1", startedFrom: "" }, items, () => []);
     } finally {
       closeArchitectureStore(store);
     }
