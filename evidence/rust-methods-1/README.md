@@ -9,7 +9,9 @@ node scripts/sweep/coverage-export.mjs --results run.json --output cov.json --me
 node scripts/sweep/coverage.mjs --results cov.json --scoreboard sb.md
 ```
 
-Rust Level 2: **46.16% → 46.59%** (+1,389 links). Site by site, comparing
+Rust Level 2: **46.16% → 46.59%** (+1,389 links). Re-measured after main
+gained #225 and #239 (main `9d3854b1`): **42.86% → 43.29%** (+1,380 links,
+the same sites less one in fjall; 0 lost, 0 changed). Site by site, comparing
 every Rust link in both stores: 0 lost, 0 changed target, 0 new or removed
 sites.
 
