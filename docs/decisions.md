@@ -4640,3 +4640,22 @@ links decided from it name the lock entry's package and version. Git
 dependencies are not read yet. Rust module 74; reading
 exported `macro_rules!` bodies is module 75, and re-exports and item
 kinds module 76.
+
+A workspace without Cargo.lock gets its versions the way Cargo picks them
+offline: `cargo generate-lockfile --offline` on a temporary copy of the
+manifests (a cargo on PATH outside the checkout), or else the highest cached
+version meeting each requirement and its features. It is asked again on every
+run, nothing of it is kept, and the checkout is never written. It selects
+the source to read only; links name the package but no version. Rust module 83.
+
+Missing packages are now fetched (Rust module 84). A committed lock gets
+`cargo fetch --locked`. Without one, if the offline resolve fails, plain
+`cargo fetch` resolves and downloads. Both run on the temporary copy, with
+Cargo's own offline setting in force. A failed fetch shows as a
+`dependency-fetch-failed` warning in the index result and as a
+`pymtheg doctor` finding, and the index continues with what is cached.
+
+A failed fetch is retried by the next `graph index` even when nothing
+else changed (Rust module 85). It is recorded as a dependency input the
+next index run analyses again, while queries still treat the stored graph
+as current.

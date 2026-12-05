@@ -2,8 +2,12 @@
 // Cargo dependency targets: library links name the dependency crate and its locked version
 // only along a proven Cargo edge, including vendored and overridden sources.
 import assert from "node:assert/strict";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
-import { graph as index, indexed } from "./rust-graph-harness.mjs";
+import { indexProject, LanguageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
+import { graph as index, indexed, rust } from "./rust-graph-harness.mjs";
 import { macroLock, registrySource } from "./graph-rust-macro-lock.mjs";
 import * as graphStore from "../dist/graph/store.js";
 const manifest = (edition = "2021", body = "") =>
@@ -548,4 +552,99 @@ mod objects {
   assert.equal(lookup("calls", "e.source")[0]?.symbol, "error::Error::source");
   assert.equal(lookup("calls", "it.next")[0]?.symbol, "iter::Iterator::next");
   assert.deepEqual(lookup("calls", "d.to_string"), [null]);
+});
+
+test("without Cargo.lock, dependency versions come from the local cache", async (t) => {
+  await registrySource(t, [
+    [
+      "ext",
+      "1.2.0",
+      {
+        "Cargo.toml":
+          '[package]\nname="ext"\nversion="1.2.0"\nedition="2021"\n',
+        "src/lib.rs":
+          "pub trait Helper { fn help(&self) -> u8; }\npub struct Thing;\n",
+      },
+    ],
+  ]);
+  const lookup = await graph(
+    {
+      "src/lib.rs": `use ext::{Helper, Thing};
+fn f(s: String) { s.len(); }`,
+    },
+    { "Cargo.toml": manifest("2021", '[dependencies]\next="1"\n') },
+  );
+  const [thing] = lookup("imports", "ext::Thing");
+  // The version is the cache's, not one the checkout states.
+  assert.equal(thing?.unit, "ext");
+  assert.equal(thing?.version, undefined);
+  // The source read through the derived lock shows `Helper` has no `len`.
+  assert.equal(lookup("calls", "s.len")[0]?.symbol, "string::String::len");
+});
+
+test("missing packages are fetched on a copy of the manifests; a failed fetch is reported and retried", async (t) => {
+  const { pin } = await registrySource(t, [
+    [
+      "ext",
+      "1.0.0",
+      {
+        "Cargo.toml": '[package]\nname="ext"\nversion="1.0.0"\nedition="2021"\n',
+        "src/lib.rs": "pub struct Thing;\n",
+      },
+    ],
+  ]);
+  // A stand-in cargo: its fetch copies that source into the empty cache.
+  const fetched = process.env.CARGO_HOME;
+  const bin = await mkdtemp(join(tmpdir(), "pymtheg-cargo-bin-"));
+  t.after(() => rm(bin, { recursive: true, force: true }));
+  await writeFile(
+    join(bin, "cargo"),
+    `#!/bin/sh\necho "$PWD|$*" >> "$PYM_TEST_CARGO_LOG"\n[ "$1" = fetch ] || exit 101\nif [ -n "$PYM_TEST_CARGO_FAIL" ]; then echo "error: failed to download ext" >&2; exit 101; fi\ncp -R '${fetched}/registry' "$CARGO_HOME/"\n`,
+  );
+  await chmod(join(bin, "cargo"), 0o755);
+  const files = {
+    "Cargo.toml": manifest("2021", '[dependencies]\next="1"\n'),
+    "Cargo.lock": pin(macroLock([["ext", "1.0.0"]], "0.1.0")),
+    "src/lib.rs": "use ext::Thing;\n",
+  };
+  const root = await mkdtemp(join(tmpdir(), "pymtheg-fetch-"));
+  const home = await mkdtemp(join(tmpdir(), "pymtheg-fetch-home-"));
+  const store = openSqliteGraphStore(":memory:", "fixture");
+  const names = ["CARGO_HOME", "PATH", "PYM_TEST_CARGO_LOG", "PYM_TEST_CARGO_FAIL"];
+  const saved = names.map((name) => process.env[name]);
+  try {
+    for (const [path, text] of Object.entries(files)) {
+      await mkdir(join(root, path, ".."), { recursive: true });
+      await writeFile(join(root, path), text);
+    }
+    // A failed fetch is reported; the next run, with nothing changed,
+    // retries it, and the fetched source is read.
+    for (const [fail, uses, notices] of [
+      ["1", [], ["dependency-fetch-failed"]],
+      ["", ["imports"], undefined],
+    ]) {
+      Object.assign(process.env, {
+        CARGO_HOME: home,
+        PATH: `${bin}${delimiter}${saved[1]}`,
+        PYM_TEST_CARGO_LOG: join(bin, "log"),
+        PYM_TEST_CARGO_FAIL: fail,
+      });
+      const report = await indexProject(root, new LanguageRegistry([rust]), graphStore.graphStorage(store));
+      assert.deepEqual(report.notices?.map((n) => n.code), notices);
+      assert.deepEqual(graphStore.libraryUses(store, "ext", "Thing", 10).map((u) => u.kind), uses);
+      // Cargo ran on a copy with the project's lock; the checkout is as it was.
+      const [cwd, args] = (await readFile(join(bin, "log"), "utf8")).trim().split("\n").at(-1).split("|");
+      assert.match(args, /^fetch --locked --manifest-path /);
+      assert.ok(!cwd.startsWith(root) && !args.includes(root), args);
+      assert.deepEqual((await readdir(root, { recursive: true })).sort(), ["Cargo.lock", "Cargo.toml", "src", "src/lib.rs"]);
+    }
+  } finally {
+    names.forEach((name, i) => {
+      if (saved[i] === undefined) delete process.env[name];
+      else process.env[name] = saved[i];
+    });
+    graphStore.close(store);
+    await rm(root, { recursive: true, force: true });
+    await rm(home, { recursive: true, force: true });
+  }
 });
