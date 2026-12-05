@@ -465,9 +465,13 @@ export function inScope(
     local === loc.local
       ? (st.failedByScope.get(`${loc.crate.root}|${q}`) ?? [])
       : [];
+  // A `use` path head that names a dependency crate is resolved during
+  // import resolution, where a macro-expanded binding of the same name in
+  // this scope is ambiguous with the crate (E0659).
   const shadowed =
     scopeFailures.length > 0 ||
     (ns !== "macro" &&
+      !(useHead && useHeadHasOuterBinding(st, name, headNs, loc, seen)) &&
       (!st.macroIdentityProbe ||
         !st.macroIdentityFlavor ||
         st.hardOpaqueScopes.has(scopeKey)) &&

@@ -11,6 +11,7 @@ import {
   lazyHit,
 } from "./resolve-lazy.js";
 import { methods } from "./resolve-methods.js";
+import { traitPathTarget } from "./resolve-type-paths.js";
 import {
   attachScopeTrace,
   merge,
@@ -148,7 +149,27 @@ export function pathCallTargetsUncached(
       str(d.genericBindings),
       str(selfPath ? d.implArgumentSyntax : d.pathArgumentSyntax),
     );
-    result = callableFound ? merge(st, [result, associated]) : associated;
+    const typePath = selfPath
+      ? str(d.implType)
+      : pathSyntax.slice(0, split).trim();
+    const traitTarget =
+      !callableFound &&
+      !associated.complete &&
+      associated.reason?.startsWith("trait-dispatch")
+        ? traitPathTarget(
+            st,
+            typePath,
+            pathSyntax.slice(split + 2).trim(),
+            loc,
+            scope,
+            str(d.genericBindings),
+          )
+        : undefined;
+    result = traitTarget
+      ? { symbols: [traitTarget], complete: true }
+      : callableFound
+        ? merge(st, [result, associated])
+        : associated;
   }
   return {
     ...result,
