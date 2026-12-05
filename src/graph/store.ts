@@ -310,6 +310,7 @@ function selectLinks(
   where = "",
   values: string[] = [],
   limit?: number,
+  order?: string,
 ): GraphLink[] {
   // The capability check and the read describe one database state.
   return snapshot(store, () =>
@@ -320,9 +321,12 @@ function selectLinks(
       where,
       values,
       limit,
+      order,
     ),
   );
 }
+/** Calls in source order: by file, then where the call is written. */
+const sourceOrder = "l.file, json_extract(l.body,'$.range.start'), l.id";
 export function links(store: SqliteGraphStore): GraphLink[] {
   store.readCheckpoint?.();
   return selectLinks(store);
@@ -721,12 +725,19 @@ export function callLinksUnhooked(
 ): GraphLink[] {
   symbolRows.queryLimit(limit);
   return direction === "outgoing"
-    ? selectLinks(store, "l.source=? AND l.kind='calls'", [id], limit)
+    ? selectLinks(
+        store,
+        "l.source=? AND l.kind='calls'",
+        [id],
+        limit,
+        sourceOrder,
+      )
     : selectLinks(
         store,
         "l.id IN (SELECT id FROM graph_links WHERE target=? AND kind='calls' UNION SELECT link FROM graph_candidates WHERE symbol=? AND kind='calls')",
         [id, id],
         limit,
+        sourceOrder,
       );
 }
 /** Exact count of a symbol's incoming calls, the same rows as
