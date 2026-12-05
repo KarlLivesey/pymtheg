@@ -102,6 +102,10 @@ export function retryAndReport(st: RustResolver) {
       ? lookupReads(st, () => libraryFor(st, link, data))
       : {};
     const library = captured.result;
+    // The crate is proven but its source is not downloaded: that is why
+    // the link names no item.
+    if (library && st.libraryUndownloaded)
+      st.uncertain?.(link, [], "dependency-not-downloaded");
     const checkoutChanges = retryBits(st, trace);
     const libraryChanges = retryBits(st, captured.trace);
     // An empty ordinary call result already allowed the library lookup.
@@ -190,7 +194,9 @@ export function retryAndReport(st: RustResolver) {
           link,
           [],
           library
-            ? "whole-crate-import"
+            ? st.libraryUndownloaded
+              ? "dependency-not-downloaded"
+              : "whole-crate-import"
             : missingReason(st, link, facts, st.libraryDiagnostic),
         );
     }
