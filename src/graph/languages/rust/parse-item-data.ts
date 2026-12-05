@@ -2,7 +2,10 @@
 // The data a declared Rust item's symbol carries: cfg gates, attribute
 // context, proc-macro roles and the written signature, field, module-path,
 // alias and impl facts the resolver reads.
-import type { Node } from "web-tree-sitter";
+import {
+  descendantsOfType,
+  type SyntaxNode as Node,
+} from "./syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import type { Json } from "../../types.js";
 import { implies, possible } from "./cfg.js";
@@ -366,8 +369,11 @@ export function itemData(
             })(),
           bounded:
             !!n.namedChildren.find((c) => c.type === "where_clause") ||
-            !!field(n, "type_parameters")?.descendantsOfType("trait_bounds")
-              .length,
+            !!(
+              field(n, "type_parameters") &&
+              descendantsOfType(field(n, "type_parameters")!, "trait_bounds")
+                .length
+            ),
           ...(() => {
             const predicates = implPredicates(n);
             return predicates

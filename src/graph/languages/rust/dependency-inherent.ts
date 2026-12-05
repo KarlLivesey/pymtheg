@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Inherent impls in a dependency module, read from syntax alone: which type
 // each names, the public methods it declares and how each takes `self`.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import { compact, field, receiverInfo } from "./parse-syntax.js";
 
 /** One `impl Type { … }` block (no trait). */
