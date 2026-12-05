@@ -56,3 +56,23 @@ variants and functions), and the only non-standard macros in their modules
 are `log`, `tracing`, `anyhow` and `syn` macros whose arms emit
 expressions or blocks (e.g. `anyhow-1.0.102/src/macros.rs:58` `bail!` →
 `return $crate::__private::Err(..)`).
+
+## Rule 3: re-exports and item kinds
+
+Same commands on the 13 lockfile pins, rule 3 (`d6c7d9c6` + `73a9fcce`)
+against rule 2 (`ad2c81b8`): **+6,018 Level 2 links, 0 changed target**
+(actix 1,179, dioxus 1,061, axum 566, hashes 539, tree-sitter 464, helix
+452, tauri 422, alacritty 410, rustls 307, ratatui 238, mdBook 233,
+ripgrep 97, clap 50). Rust Level 2 on the 19 pins ≈ 41.24% → 41.65%. The
+first run lost 2 `#[derive(JsonSchema)]` links (schemars exports a trait
+and, through `pub use schemars_derive::*`, a derive of that name); the
+`type-derive` fix restores them (dioxus re-run: 0 lost).
+
+Thirty gains at seed `rds3-v1` were checked against the dependencies'
+registry source: all 30 are right, e.g. `clap::ArgAction` →
+`clap_builder-4.6.7/src/lib.rs:17` `pub use crate::builder::ArgAction`
+(clap's root is `pub use clap_builder::*`), `bytes::Bytes` →
+`bytes-1.12.1/src/lib.rs:86`, `axum::response::Response` → `axum-core`'s
+`pub type Response`, `futures_core::ready` → `macro_rules! ready` with
+`#[macro_export]`, `alg_id::RSA_ENCRYPTION` → `pub const` in
+`rustls-pki-types-1.16.0/src/alg_id.rs:141`.

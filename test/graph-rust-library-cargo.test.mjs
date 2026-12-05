@@ -198,7 +198,8 @@ test("workspace dependencies select versions only on a proven Cargo edge", async
 });
 
 test("exact library queries include imports and invocations of known macros", async (t) => {
-  // Present source pins thiserror's derive; tokio's source is absent.
+  // Present source pins thiserror's derive and the kinds of `items`'
+  // re-exports; tokio's source is absent.
   const { pin } = await registrySource(t, [
     [
       "thiserror",
@@ -219,6 +220,16 @@ test("exact library queries include imports and invocations of known macros", as
           "use proc_macro::TokenStream;\n#[proc_macro_derive(Error, attributes(error, from, source))]\npub fn derive_error(input: TokenStream) -> TokenStream { input }\n",
       },
     ],
+    [
+      "items",
+      "1.0.0",
+      {
+        "Cargo.toml":
+          '[package]\nname="items"\nversion="1.0.0"\nedition="2021"\n',
+        "src/lib.rs": "pub mod nested;\npub use nested::Thing as Renamed;\n",
+        "src/nested.rs": "pub struct Thing { pub field: u8 }\n",
+      },
+    ],
   ]);
   const store = await indexFixture(t, {
     "src/lib.rs": `
@@ -230,6 +241,7 @@ test("exact library queries include imports and invocations of known macros", as
     use syn::parse_macro_input as parse;
     use thiserror::Error as Query;
     use unknown::Export;
+    use items::{nested::Thing, Renamed};
     fn assembly() { unsafe { let _ = asm!("nop"); } }
     fn parse(input: proc_macro::TokenStream) { let _ = parse!(input as syn::DeriveInput); }
     fn check() { let _ = check!(1, 1); }
@@ -250,7 +262,7 @@ test("exact library queries include imports and invocations of known macros", as
   `,
     "Cargo.toml": manifest(
       "2024",
-      '[dependencies]\nsyn="3"\nthiserror="2"\ntokio={version="1",features=["macros","rt-multi-thread"]}\nunknown="1"\n',
+      '[dependencies]\nsyn="3"\nthiserror="2"\ntokio={version="1",features=["macros","rt-multi-thread"]}\nunknown="1"\nitems="1"\n',
     ),
     "Cargo.lock": pin(
       macroLock(
@@ -259,6 +271,7 @@ test("exact library queries include imports and invocations of known macros", as
           ["thiserror", "2.0.18", ["thiserror-impl", "2.0.18"]],
           ["tokio", "1.54.1", ["tokio-macros", "2.7.2"]],
           ["unknown", "1.0.0"],
+          ["items", "1.0.0"],
         ],
         "0.1.0",
       ),
@@ -273,6 +286,8 @@ test("exact library queries include imports and invocations of known macros", as
     ["thiserror", "#[derive(Error)]", ["imports", "imports", "macros"]],
     ["tokio", "#[main]", ["macros"]],
     ["unknown", "Export", []],
+    ["items", "nested::Thing", ["imports"]],
+    ["items", "Renamed", ["imports"]],
   ]) {
     assert.deepEqual(
       graphStore

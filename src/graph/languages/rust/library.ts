@@ -212,20 +212,39 @@ export function exportNamespace(
 }
 
 /**
- * The namespace of a dependency export read from the crate's source: the
- * macros its proc-macro declarations define, under any re-export.
+ * The namespace of a dependency export read from the crate's source: its
+ * items, modules and macros, under any re-export.
  */
 function sourceNamespace(path: LibraryPath): ExportNamespace | undefined {
   const meanings = sourceMeanings(path.source!, path.parts);
   if (!meanings) return;
-  const atoms = [...meanings.atoms];
-  if (!atoms.every((atom) => atom.startsWith("proc-"))) return;
-  if (atoms.length > 1) return "multiple";
-  return atoms[0] === "proc-bang"
-    ? "bang"
-    : atoms[0] === "proc-derive"
-      ? "derive"
-      : "attribute";
+  const kinds = new Set<string>(
+    [...meanings.atoms].map((atom) =>
+      atom === "module"
+        ? "type"
+        : atom === "macro_rules" || atom === "std-macro" || atom === "proc-bang"
+          ? "bang"
+          : atom === "proc-derive"
+            ? "derive"
+            : atom === "proc-attribute"
+              ? "attribute"
+              : atom,
+    ),
+  );
+  const only = (...expected: string[]) =>
+    kinds.size === expected.length && expected.every((kind) => kinds.has(kind));
+  if (kinds.size === 1) return [...kinds][0] as ExportNamespace;
+  if (only("type", "value")) return "type-value";
+  if (only("type", "derive")) return "type-derive";
+  return "multiple";
+}
+
+/** A dependency path whose prefix the crate's source shows is a module. */
+function sourceModulePrefix(path: LibraryPath): boolean {
+  const meanings = path.source
+    ? sourceMeanings(path.source, path.parts.slice(0, -1))
+    : undefined;
+  return !!meanings && [...meanings.atoms].every((atom) => atom === "module");
 }
 
 export function permitsNamespace(
@@ -279,7 +298,8 @@ export function valuePathKind(
   if (path.parts.length === 1 || path.namedImport) return "export";
   const prefix = path.parts.slice(0, -1).join("::");
   const key = path.parts.join("::");
-  if (path.unit.ecosystem === "cargo") return;
+  if (path.unit.ecosystem === "cargo")
+    return sourceModulePrefix(path) ? "export" : undefined;
   if (standardModules.get(path.unit.unit)?.has(prefix)) return "export";
   if (variants.has(key)) return "variant";
   if (constructors.has(key) || traitMembers.has(key)) return "owner";

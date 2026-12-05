@@ -221,6 +221,29 @@ test("doctor reports the engines, storage and every code graph language as ready
   assert.equal(report.ready, true);
   assert.equal(status, 0, stderr);
 });
+test("doctor says when Cargo.lock's pinned sources are missing, without failing", async (t) => {
+  const project = await mkdtemp(join(tmpdir(), "pym-doctor-cargo-"));
+  const home = await mkdtemp(join(tmpdir(), "pym-doctor-cargo-home-"));
+  const previous = process.env.CARGO_HOME;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.CARGO_HOME;
+    else process.env.CARGO_HOME = previous;
+    await rm(project, { recursive: true, force: true });
+    await rm(home, { recursive: true, force: true });
+  });
+  await mkdir(join(project, ".git"));
+  await writeFile(
+    join(project, "Cargo.lock"),
+    `version = 4\n[[package]]\nname = "kv"\nversion = "1.0.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\nchecksum = "${"0".repeat(64)}"\n`,
+  );
+  process.env.CARGO_HOME = home;
+  const { status, report } = doctor({ cwd: project });
+  const check = byName(report)["Rust dependency source"];
+  assert.equal(check?.status, "missing", JSON.stringify(check));
+  assert.match(check.detail, /1 of 1 packages.*`cargo fetch` would make/);
+  assert.equal(report.ready, true);
+  assert.equal(status, 0);
+});
 test("doctor exits 3 when an engine probe fails", () => {
   const { status, report } = doctor({ preload: failWorker });
   const checks = byName(report);
