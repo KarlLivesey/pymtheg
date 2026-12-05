@@ -38,7 +38,12 @@ type Denotation = {
   /** For `macro_rules`: the crate that exports it and its name. */
   origin?: { key: string; name: string };
   /** For a trait: where it is declared and what it declares. */
-  trait?: { place: Place; methods: string[] | null; supers: string[][] };
+  trait?: {
+    place: Place;
+    methods: string[] | null;
+    supers: string[][];
+    forms?: Record<string, string>;
+  };
 };
 
 const MAX_DEPTH = 32;
@@ -366,6 +371,31 @@ function traitNames(
     }
   }
   return names;
+}
+
+/**
+ * Whether the one trait a third-party path names declares method `name`
+ * itself, and how that method takes `self`; undefined when the source does
+ * not settle it, or when a supertrait also has a method of the name.
+ */
+export function sourceTraitMember(
+  ref: SourceRef,
+  parts: readonly string[],
+  name: string,
+): { declares: boolean; form: string } | undefined {
+  const found = parts.length ? meanings(ref, parts) : undefined;
+  const types = found?.filter((d) => d.atom === "type");
+  const t = types?.length === 1 ? types[0]!.trait : undefined;
+  if (!t?.methods) return undefined;
+  for (const path of t.supers) {
+    const supers = resolvePath(ref.reader, t.place, path, 1);
+    const inner = supers && traitNames(ref.reader, supers, 1);
+    if (!inner || !supers.some((x) => x.trait || x.std) || inner.has(name))
+      return undefined;
+  }
+  return t.methods.includes(name)
+    ? { declares: true, form: t.forms?.[name] ?? "unknown" }
+    : { declares: false, form: "none" };
 }
 
 /**
