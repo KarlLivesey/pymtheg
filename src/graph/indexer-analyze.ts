@@ -27,10 +27,11 @@ import {
   heldRecord,
   heldRecords,
   releaseHeld,
+  reviseStagedResults,
   stageResult,
   type ParseStaging,
 } from "./indexer-staging.js";
-import { guard } from "./kept-input.js";
+import { analysisInput as keptAnalysisInput, guard } from "./kept-input.js";
 import type {
   ParseResult,
   AnalysisPath,
@@ -101,7 +102,8 @@ export async function analyzeModule(
     reader
       ? []
       : keeping
-        ? await keeping.analysisInput(
+        ? await keptAnalysisInput(
+            keeping,
             claimed,
             async (paths) => await store.filesAt!(paths),
             store.writeMark!(),
@@ -187,11 +189,18 @@ export async function analyzeModule(
   // are staged, and validated and written as returned ones are.
   const emits = module.emitsAnalysisResults === true;
   let emitting = emits;
-  const emit = (file: AnalyzedFile) => {
-    if (!emitting) throw Error("Analysis result emitted after the analysis");
+  const staged = (file: AnalyzedFile) => {
     if (typeof file?.path !== "string")
       throw Error("Project analysis returned a duplicate or foreign file");
     stageResult(staging, file);
+  };
+  const emit = (file: AnalyzedFile) => {
+    if (!emitting) throw Error("Analysis result emitted after the analysis");
+    staged(file);
+  };
+  const reviseEmitted = (revise: (file: AnalyzedFile) => AnalyzedFile) => {
+    if (!emitting) throw Error("Analysis results revised after the analysis");
+    reviseStagedResults(staging, revise);
   };
   if (emits) clearResults(staging);
   /** C-52: the failure a placeholder answer is written as, once one is seen. */
@@ -249,7 +258,7 @@ export async function analyzeModule(
                 },
               }
             : {}),
-          ...(emits ? { emit } : {}),
+          ...(emits ? { emit, reviseEmitted } : {}),
           contextFiles: ownContexts,
           changedFiles: [...run.changed]
             .filter((path) => inputSet.has(path) || oldPaths.has(path))
@@ -299,7 +308,8 @@ export async function analyzeModule(
       }),
     );
     const returned = "resolutionFiles" in output ? output.files : output;
-    if (emits) for (const file of returned) emit(file);
+    // Returned results follow the emitted ones.
+    if (emits) for (const file of returned) staged(file);
     results = emits ? emittedResults(staging) : returnedResults(returned);
     if ("resolutionFiles" in output) {
       scope = new Set(output.resolutionFiles);

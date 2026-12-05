@@ -3,6 +3,7 @@
 import {
   planItemDetail,
   planVersionStatus,
+  requirePlanSnapshot,
 } from "../architecture/plan-versions-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import { planDrift } from "../architecture/plan-drift.js";
@@ -81,13 +82,7 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
     if (!url.pathname.startsWith("/api/code-graph/")) return false;
     // Planning from the graph: ordinary planning records and plan versions.
     if (req.method === "POST" && url.pathname === "/api/code-graph/plan-here")
-      return send(
-        await planHere(
-          service,
-          planHereInput(await body(req)),
-          abortOnClose(res).signal,
-        ),
-      );
+      return send(await planHere(service, planHereInput(await body(req))));
     if (req.method === "POST" && url.pathname === "/api/code-graph/plan-edit")
       return send(
         await editPlanned(
@@ -130,16 +125,52 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
  * code they link to. It never indexes (`noSync`); a project without
  * planning records has no version.
  */
+const PLAN_PAGE = 1000;
+
 async function plan(root: string, version: string | undefined) {
   try {
-    return await planVersionStatus({
+    // The version's items arrive a page at a time; the overlay places each
+    // one, so every page is read (the progress counts come with any page).
+    const status = await planVersionStatus({
       root,
       noSync: true,
+      limit: PLAN_PAGE,
       ...(version ? { version } : {}),
     });
+    for (
+      let next = status.version?.nextOffset ?? null;
+      next !== null && status.version;
+
+    ) {
+      const page = await planVersionStatus({
+        root,
+        noSync: true,
+        version: status.version.id,
+        offset: next,
+        limit: PLAN_PAGE,
+      });
+      status.version.items.push(...(page.version?.items ?? []));
+      next = page.version?.nextOffset ?? null;
+    }
+    // The planned connections between the version's items, as their
+    // records state them (the graph draws them between planned nodes).
+    const { snapshot } = await requirePlanSnapshot({ root, noSync: true });
+    const inVersion = new Set(status.version?.items.map((i) => i.item) ?? []);
+    const connections = snapshot.plan.items
+      .filter((record) => inVersion.has(record.id))
+      .flatMap((record) =>
+        record.links
+          .filter((l) => inVersion.has(l.target.replace(/^plan:/, "")))
+          .map((l) => ({
+            from: record.id,
+            to: l.target.replace(/^plan:/, ""),
+            kind: l.kind,
+          })),
+      );
+    return { ...status, connections };
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
-      return { version: null, versions: [] };
+      return { version: null, versions: [], connections: [] };
     throw error;
   }
 }

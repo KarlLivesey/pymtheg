@@ -14,9 +14,10 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   checkLanguageConformance,
+  claimLanguage,
   contentHash,
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
   validateResult,
 } from "../dist/graph/index.js";
@@ -44,7 +45,7 @@ test("toy project indexes, queries, persists, skips, replaces and invalidates in
     await cp(fixtureRoot, root, { recursive: true });
     const parsed = [];
     let replaced = 0;
-    const registry = new LanguageRegistry([
+    const registry = languageRegistry([
       {
         ...toy,
         parse(source) {
@@ -151,7 +152,7 @@ test("failed and partial parses are recorded and reported, including unchanged p
       "def retained\ninvalid line\ncall unknown\n",
     );
     await writeFile(join(root, "unknown.md"), "unclaimed");
-    const registry = new LanguageRegistry([
+    const registry = languageRegistry([
       {
         ...toy,
         parse(source) {
@@ -202,7 +203,7 @@ test("resolution failures stay unresolved and retry without reparsing; foreign/d
     await writeFile(join(root, "x.toy"), "def x\ncall x\n");
     let fail = true;
     let parses = 0;
-    const registry = new LanguageRegistry([
+    const registry = languageRegistry([
       {
         ...toy,
         parse(source) {
@@ -245,7 +246,7 @@ test("resolution failures stay unresolved and retry without reparsing; foreign/d
       links,
       "invalid resolution must be atomic",
     );
-    const invalid = new LanguageRegistry([
+    const invalid = languageRegistry([
       {
         ...toy,
         resolve(context) {
@@ -269,7 +270,7 @@ test("module revision invalidates cache, malformed facts fail explicitly, store 
     await writeFile(join(root, "x.toy"), "def x\n");
     await indexProject(
       root,
-      new LanguageRegistry([toy]),
+      languageRegistry([toy]),
       graphStore.graphStorage(store),
     );
     const symbols = graphStore.findSymbols(store);
@@ -311,7 +312,7 @@ test("module revision invalidates cache, malformed facts fail explicitly, store 
     };
     const report = await indexProject(
       root,
-      new LanguageRegistry([broken]),
+      languageRegistry([broken]),
       graphStore.graphStorage(store),
     );
     assert.deepEqual(report.failed, ["x.toy"]);
@@ -331,19 +332,19 @@ test("module revision invalidates cache, malformed facts fail explicitly, store 
     };
     await indexProject(
       root,
-      new LanguageRegistry([contentFailure]),
+      languageRegistry([contentFailure]),
       graphStore.graphStorage(store),
     );
     const sameVersion = await indexProject(
       root,
-      new LanguageRegistry([{ ...toy, version: "4" }]),
+      languageRegistry([{ ...toy, version: "4" }]),
       graphStore.graphStorage(store),
     );
     assert.equal(sameVersion.indexed, 0);
     assert.deepEqual(sameVersion.failed, ["x.toy"]);
     const recovered = await indexProject(
       root,
-      new LanguageRegistry([{ ...toy, version: "5" }]),
+      languageRegistry([{ ...toy, version: "5" }]),
       graphStore.graphStorage(store),
     );
     assert.equal(recovered.indexed, 1);
@@ -365,21 +366,21 @@ test("module revision invalidates cache, malformed facts fail explicitly, store 
 });
 
 test("claim validation, ambiguity and symlink/exclusion boundaries", async () => {
-  assert.throws(() => new LanguageRegistry([toy, toy]), /duplicate/);
+  assert.throws(() => languageRegistry([toy, toy]), /duplicate/);
   assert.throws(
-    () => new LanguageRegistry([{ ...toy, extensions: ["bad"] }]),
+    () => languageRegistry([{ ...toy, extensions: ["bad"] }]),
     /claim/,
   );
   assert.throws(
-    () => new LanguageRegistry([{ ...toy, extensions: [], filenames: [] }]),
+    () => languageRegistry([{ ...toy, extensions: [], filenames: [] }]),
     /claims no files/,
   );
-  const special = new LanguageRegistry([
+  const special = languageRegistry([
     { ...toy, extensions: [], filenames: ["Toyfile"] },
   ]);
-  assert.equal(special.claim("nested/Toyfile").id, "toy");
-  const ambiguous = new LanguageRegistry([toy, { ...toy, id: "second" }]);
-  assert.throws(() => ambiguous.claim("x.toy"), /Ambiguous/);
+  assert.equal(claimLanguage(special, "nested/Toyfile").id, "toy");
+  const ambiguous = languageRegistry([toy, { ...toy, id: "second" }]);
+  assert.throws(() => claimLanguage(ambiguous, "x.toy"), /Ambiguous/);
   await sandbox(async ({ root, store, scratch }) => {
     await writeFile(join(root, "x.toy"), "def x\n");
     await writeFile(join(scratch, "outside.toy"), "def outside\n");
@@ -390,7 +391,7 @@ test("claim validation, ambiguity and symlink/exclusion boundaries", async () =>
     }
     const report = await indexProject(
       root,
-      new LanguageRegistry([toy]),
+      languageRegistry([toy]),
       graphStore.graphStorage(store),
       { excludeDirectories: ["excluded"] },
     );
@@ -537,7 +538,7 @@ test("stable IDs exclude position and local keys; include project, path, kind an
 test("a partial target remains linkable and its status is visible", async () => {
   await sandbox(async ({ root, store }) => {
     await cp(fixtureRoot, root, { recursive: true });
-    const registry = new LanguageRegistry([toy]);
+    const registry = languageRegistry([toy]);
     await indexProject(root, registry, graphStore.graphStorage(store));
     const main = byName(store, "main");
     const helper = byName(store, "helper");

@@ -7,13 +7,13 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
 import * as graphStore from "../dist/graph/store.js";
 
-export const registry = () => new LanguageRegistry([typescript]);
+export const registry = () => languageRegistry([typescript]);
 export async function project(files, run) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-graph-typescript-"));
   const root = join(scratch, "project");

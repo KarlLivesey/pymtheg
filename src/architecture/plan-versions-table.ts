@@ -1,0 +1,403 @@
+// SPDX-License-Identifier: MIT
+/** Plan versions and their entries in the planning database.
+ *
+ * Two tables, created on the first plan-version write and absent (read as
+ * empty) before it: `plan_versions` (one row per version, in start order)
+ * and `plan_version_entries` (one row per item in a version). Nothing here
+ * holds every version or entry: reads are pages or cursors, and a write
+ * touches the rows it changes, in one transaction with one recorded change
+ * per version it touches, so there is no count limit. */
+import { createHash, type Hash } from "node:crypto";
+import type { DatabaseSync as Database } from "node:sqlite";
+import { recordChange } from "../storage/recorded-history.js";
+import { activeRevisionId } from "./store-records.js";
+import { ensureCodeLinkIndex } from "./plan-code.js";
+import type { ArchitectureStore } from "./store.js";
+import type { ProgressContext } from "./plan-progress.js";
+import {
+  PlanVersionError,
+  type ItemLink,
+  type PlanVersion,
+  type PlanVersionEntry,
+} from "./plan-versions.js";
+
+export function hasPlanVersionTables(db: Database): boolean {
+  return !!db
+    .prepare("SELECT 1 FROM sqlite_master WHERE name='plan_version_entries'")
+    .get();
+}
+
+function ensureTables(db: Database) {
+  ensureCodeLinkIndex(db);
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS plan_versions (ordinal INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, title TEXT NOT NULL, note TEXT NOT NULL, status TEXT NOT NULL, started_from TEXT NOT NULL);" +
+      "CREATE TABLE IF NOT EXISTS plan_version_entries (version TEXT NOT NULL, item TEXT NOT NULL, position INTEGER NOT NULL, grp TEXT NOT NULL, state TEXT NOT NULL, reason TEXT, baseline TEXT, links TEXT, PRIMARY KEY (version, item));" +
+      "CREATE INDEX IF NOT EXISTS plan_version_entries_order ON plan_version_entries (version, position);" +
+      "CREATE INDEX IF NOT EXISTS plan_version_entries_item ON plan_version_entries (item);",
+  );
+}
+
+type Row = Record<string, unknown>;
+const toVersion = (r: Row): PlanVersion => ({
+  id: String(r.id),
+  title: String(r.title),
+  note: String(r.note),
+  status: r.status === "finished" ? "finished" : "open",
+  startedFrom: String(r.started_from),
+});
+const toEntry = (r: Row): PlanVersionEntry => ({
+  item: String(r.item),
+  group: String(r.grp),
+  state: String(r.state) as PlanVersionEntry["state"],
+  ...(typeof r.reason === "string" && r.reason ? { reason: r.reason } : {}),
+  ...(typeof r.baseline === "string"
+    ? { baseline: JSON.parse(r.baseline) as Record<string, string> }
+    : {}),
+  ...(typeof r.links === "string"
+    ? { links: JSON.parse(r.links) as string[] }
+    : {}),
+});
+
+// Reads: each returns one row or one page; an absent table reads as empty.
+
+export function versionCount(db: Database): number {
+  if (!hasPlanVersionTables(db)) return 0;
+  return Number(
+    db.prepare("SELECT COUNT(*) AS n FROM plan_versions").get()?.n ?? 0,
+  );
+}
+/** Newest first, with each version's entry count. */
+export function versionsPage(db: Database, offset: number, limit: number) {
+  if (!hasPlanVersionTables(db)) return [];
+  return db
+    .prepare(
+      "SELECT v.*, (SELECT COUNT(*) FROM plan_version_entries e WHERE e.version = v.id) AS items FROM plan_versions v ORDER BY v.ordinal DESC LIMIT ? OFFSET ?",
+    )
+    .all(limit, offset)
+    .map((r) => ({ ...toVersion(r), items: Number(r.items) }));
+}
+export function openVersion(db: Database): PlanVersion | null {
+  if (!hasPlanVersionTables(db)) return null;
+  const row = db
+    .prepare("SELECT * FROM plan_versions WHERE status = 'open'")
+    .get();
+  return row ? toVersion(row) : null;
+}
+/** The named version, else the open one, else the latest. */
+export function chooseVersion(db: Database, id?: string): PlanVersion | null {
+  if (!hasPlanVersionTables(db)) return null;
+  const row = id
+    ? db.prepare("SELECT * FROM plan_versions WHERE id = ?").get(id)
+    : (db.prepare("SELECT * FROM plan_versions WHERE status = 'open'").get() ??
+      db
+        .prepare("SELECT * FROM plan_versions ORDER BY ordinal DESC LIMIT 1")
+        .get());
+  return row ? toVersion(row) : null;
+}
+/** One item's entry in a version, if it is in it. */
+export function versionEntry(
+  db: Database,
+  version: string,
+  item: string,
+): PlanVersionEntry | undefined {
+  if (!hasPlanVersionTables(db)) return undefined;
+  const row = db
+    .prepare(
+      "SELECT * FROM plan_version_entries WHERE version = ? AND item = ?",
+    )
+    .get(version, item);
+  return row ? toEntry(row) : undefined;
+}
+/** A version's entries in plan order, one row at a time. */
+export function* versionEntries(
+  db: Database,
+  version: string,
+): Generator<PlanVersionEntry> {
+  if (!hasPlanVersionTables(db)) return;
+  for (const row of db
+    .prepare(
+      "SELECT * FROM plan_version_entries WHERE version = ? ORDER BY position",
+    )
+    .iterate(version))
+    yield toEntry(row);
+}
+/** The versions an item was in, oldest first: one page and the total. */
+export function itemHistory(
+  db: Database,
+  item: string,
+  offset: number,
+  limit: number,
+) {
+  if (!hasPlanVersionTables(db)) return { total: 0, rows: [] };
+  const total = Number(
+    db
+      .prepare("SELECT COUNT(*) AS n FROM plan_version_entries WHERE item = ?")
+      .get(item)?.n ?? 0,
+  );
+  const rows = db
+    .prepare(
+      "SELECT e.*, v.id AS vid, v.status AS vstatus FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE e.item = ? ORDER BY v.ordinal LIMIT ? OFFSET ?",
+    )
+    .all(item, limit, offset)
+    .map((r) => ({
+      version: String(r.vid),
+      status: String(r.vstatus),
+      entry: toEntry(r),
+    }));
+  return { total, rows };
+}
+
+// Writes: one transaction each. Every version a write touches gets one
+// recorded change (as code links do per link): the version row and a hash
+// of the entry rows written, so recorded history grows with versions and
+// writes, not with entries.
+
+interface Write {
+  store: ArchitectureStore;
+  db: Database;
+  /** Hash of the entry rows written, per touched version. */
+  touched: Map<string, Hash>;
+}
+
+function write<T>(store: ArchitectureStore, change: (w: Write) => T): T {
+  if (store.readOnly || !store.recorded)
+    throw new PlanVersionError(
+      "invalid-input",
+      "The planning store is open read-only.",
+    );
+  const db = store.db;
+  ensureTables(db);
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    const w: Write = { store, db, touched: new Map() };
+    const result = change(w);
+    for (const [id, hash] of w.touched) {
+      const row = db
+        .prepare("SELECT * FROM plan_versions WHERE id = ?")
+        .get(id);
+      recordChange(
+        store.recorded,
+        "plan-version",
+        id,
+        { version: row ? toVersion(row) : null, entries: hash.digest("hex") },
+        activeRevisionId(db),
+      );
+    }
+    db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+function touch(w: Write, version: string, row?: unknown) {
+  const hash = w.touched.get(version) ?? createHash("sha256");
+  if (row !== undefined) hash.update(JSON.stringify(row) + "\n");
+  w.touched.set(version, hash);
+}
+function putEntry(w: Write, version: string, entry: PlanVersionEntry) {
+  const db = w.db;
+  const position =
+    db
+      .prepare(
+        "SELECT position FROM plan_version_entries WHERE version = ? AND item = ?",
+      )
+      .get(version, entry.item)?.position ??
+    Number(
+      db
+        .prepare(
+          "SELECT COALESCE(MAX(position), -1) + 1 AS p FROM plan_version_entries WHERE version = ?",
+        )
+        .get(version)?.p ?? 0,
+    );
+  db.prepare(
+    "INSERT INTO plan_version_entries (version, item, position, grp, state, reason, baseline, links) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (version, item) DO UPDATE SET grp = excluded.grp, state = excluded.state, reason = excluded.reason, baseline = excluded.baseline, links = excluded.links",
+  ).run(
+    version,
+    entry.item,
+    Number(position),
+    entry.group,
+    entry.state,
+    entry.reason ?? null,
+    entry.baseline ? JSON.stringify(entry.baseline) : null,
+    entry.links ? JSON.stringify(entry.links) : null,
+  );
+  touch(w, version, entry);
+}
+
+function insertVersion(
+  w: Write,
+  input: { id: string; title?: string; note?: string; startedFrom: string },
+) {
+  const db = w.db;
+  const open = db
+    .prepare("SELECT id FROM plan_versions WHERE status = 'open'")
+    .get();
+  if (open)
+    throw new PlanVersionError(
+      "version-open",
+      `Version ${String(open.id)} is still open. Finish it first; finishing starts the next version.`,
+    );
+  if (db.prepare("SELECT 1 FROM plan_versions WHERE id = ?").get(input.id))
+    throw new PlanVersionError(
+      "version-exists",
+      `A version called ${input.id} already exists. Choose another name.`,
+    );
+  const version: PlanVersion = {
+    id: input.id,
+    title: input.title ?? "",
+    note: input.note ?? "",
+    status: "open",
+    startedFrom: input.startedFrom,
+  };
+  db.prepare(
+    "INSERT INTO plan_versions (id, title, note, status, started_from) VALUES (?, ?, ?, 'open', ?)",
+  ).run(version.id, version.title, version.note, version.startedFrom);
+  touch(w, version.id);
+  return version;
+}
+
+function requireOpen(db: Database): PlanVersion {
+  const row = db
+    .prepare("SELECT * FROM plan_versions WHERE status = 'open'")
+    .get();
+  if (!row)
+    throw new PlanVersionError(
+      "no-open-version",
+      "No plan version is open. Start one first.",
+    );
+  return toVersion(row);
+}
+
+/** Plans items into `version` (inside a write). An item already in it is
+ * planned again; its group defaults to the one it had there or, failing
+ * that, in its latest earlier version. Its current code links are its
+ * baseline: they count towards built only once they change. */
+function planInto(
+  w: Write,
+  version: string,
+  items: readonly { item: string; group?: string | undefined }[],
+  linksOf: (item: string) => readonly ItemLink[],
+) {
+  const latestGroup = w.db.prepare(
+    "SELECT e.grp FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE e.item = ? ORDER BY (e.version = ?) DESC, v.ordinal DESC LIMIT 1",
+  );
+  for (const { item, group } of items) {
+    const baseline = Object.fromEntries(
+      linksOf(item).map((l) => [l.id, l.fingerprint]),
+    );
+    putEntry(w, version, {
+      item,
+      group:
+        group ??
+        (latestGroup.get(item, version)?.grp as string | undefined) ??
+        "",
+      state: "planned",
+      ...(Object.keys(baseline).length ? { baseline } : {}),
+    });
+  }
+}
+
+export function startVersion(
+  store: ArchitectureStore,
+  input: { id: string; title?: string; note?: string; startedFrom: string },
+  items: readonly { item: string; group?: string | undefined }[],
+  linksOf: (item: string) => readonly ItemLink[],
+): PlanVersion {
+  return write(store, (w) => {
+    const version = insertVersion(w, input);
+    planInto(w, version.id, items, linksOf);
+    return version;
+  });
+}
+
+export function planItems(
+  store: ArchitectureStore,
+  items: readonly { item: string; group?: string | undefined }[],
+  linksOf: (item: string) => readonly ItemLink[],
+): PlanVersion {
+  return write(store, (w) => {
+    const open = requireOpen(w.db);
+    planInto(w, open.id, items, linksOf);
+    return open;
+  });
+}
+
+export function setEntryState(
+  store: ArchitectureStore,
+  item: string,
+  state: "planned" | "dropped" | "carried",
+  reason = "",
+): PlanVersion {
+  return write(store, (w) => {
+    const db = w.db;
+    const open = requireOpen(db);
+    const row = db
+      .prepare(
+        "SELECT * FROM plan_version_entries WHERE version = ? AND item = ?",
+      )
+      .get(open.id, item);
+    if (!row)
+      throw new PlanVersionError(
+        "not-in-version",
+        `${item} is not in version ${open.id}. Add it to the version first.`,
+        [item],
+      );
+    const entry = toEntry(row);
+    entry.state = state;
+    if (reason) entry.reason = reason;
+    else delete entry.reason;
+    putEntry(w, open.id, entry);
+    return open;
+  });
+}
+
+/** Items named in a refusal; the message gives the total. */
+const shownItems = 100;
+
+/** Finishes the open version and starts `next`, streaming the entries twice:
+ * once to refuse while any is planned or unverified, once to record each
+ * built item's links and plan the carried ones into `next`. */
+export function finishVersion(
+  store: ArchitectureStore,
+  linksOf: (item: string) => readonly ItemLink[],
+  progressOf: (version: string) => ProgressContext,
+  next: { id: string; title?: string; note?: string; startedFrom: string },
+): PlanVersion {
+  return write(store, (w) => {
+    const db = w.db;
+    const open = requireOpen(db);
+    const progress = progressOf(open.id);
+    const unfinished: string[] = [];
+    let count = 0;
+    for (const entry of versionEntries(db, open.id)) {
+      const state = progress.state(entry.item);
+      if (state !== "planned" && state !== "unverified") continue;
+      count++;
+      if (unfinished.length < shownItems) unfinished.push(entry.item);
+    }
+    if (count)
+      throw new PlanVersionError(
+        "unfinished-items",
+        `Version ${open.id} still has ${count} item(s) neither built, dropped nor carried: ${unfinished.join(", ")}${count > unfinished.length ? ", …" : ""}. Build them (and link the code), or mark them dropped or carried.`,
+        unfinished,
+      );
+    db.prepare("UPDATE plan_versions SET status = 'finished' WHERE id = ?").run(
+      open.id,
+    );
+    touch(w, open.id);
+    const started = insertVersion(w, next);
+    for (const entry of versionEntries(db, open.id))
+      if (entry.state === "planned") {
+        putEntry(w, open.id, {
+          item: entry.item,
+          group: entry.group,
+          ...(entry.reason ? { reason: entry.reason } : {}),
+          state: "built",
+          links: linksOf(entry.item).map((l) => l.id),
+        });
+      } else if (entry.state === "carried")
+        planInto(w, started.id, [entry], linksOf);
+    return started;
+  });
+}

@@ -423,6 +423,20 @@ test("the code graph shows a folder's children with their links counted, a file'
       path.nodes.map((n) => n.name),
       ["main", "ComputeTotal"],
     );
+    // The next index keeps the folder counts current (the edited file only).
+    const main_go = join(dir, "service", "main.go");
+    await writeFile(
+      main_go,
+      (await readFile(main_go, "utf8")).replace(
+        "\tfmt.Println(pricing.ComputeTotal(cart.Items()))\n",
+        "",
+      ),
+    );
+    await executeGraph({ command: "index", root: dir });
+    const fewer = (await get("folder-links?dir=service")).edges.find(
+      (e) => e.from === "main.go" && e.to === "pricing" && e.kind === "calls",
+    );
+    assert.equal(fewer.count, calls.count - 2);
     // The plan over the graph: what each planned item links to, and what is
     // planned with no code yet.
     assert.equal((await get("plan")).version, null);
@@ -481,7 +495,7 @@ test("the code graph shows a folder's children with their links counted, a file'
     };
     const planned = await post("plan-here", {
       title: "Tax table",
-      kind: "component",
+      kind: "module",
       note: "Rates per region.",
       group: "service/pricing",
       connect: { kind: "supports", to: "R1" },
@@ -506,6 +520,15 @@ test("the code graph shows a folder's children with their links counted, a file'
     assert.deepEqual(
       [drift.compared, drift.missing, drift.unplanned],
       [0, [], []],
+    );
+    assert.equal(after.version.items[2].kind, "module");
+    // The planned connections between the version's items, for the graph.
+    assert.deepEqual(
+      after.connections.map((c) => [c.from, c.kind, c.to]).sort(),
+      [
+        ["R2", "depends-on", "R3"],
+        ["R3", "supports", "R1"],
+      ],
     );
     const r2 = await get("plan-item?item=R2");
     assert.equal(r2.note, "Refund once, in full.");
