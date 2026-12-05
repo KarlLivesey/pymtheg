@@ -23,8 +23,8 @@ const programTypes = new WeakMap<
     hasInstalledTypes: boolean;
     expectsNode: boolean;
     missingPackageTypes: boolean;
-    /** A requested type entry other than node's is missing: it may declare
-     * or merge any global, so the program's globals are incomplete. */
+    /** A type entry the checkout requests, other than node's, is missing:
+     * it may declare or merge any global, so the globals are incomplete. */
     incompleteGlobals: boolean;
   }
 >();
@@ -50,6 +50,7 @@ export function globalTypeAvailability(
   if (previous) return previous;
   const options = program.getCompilerOptions();
   const expected = new Set(options.types ?? []);
+  const requested = new Set(expected);
   const available = new Set<string>();
   const compiler = program as ts.Program & {
     forEachResolvedTypeReferenceDirective: (visit: VisitTypeResolution) => void;
@@ -62,10 +63,15 @@ export function globalTypeAvailability(
   // program-reader: global-types (scoped-readers.ts PROGRAM_READERS)
   for (const source of program.getSourceFiles()) {
     const path = fromVirtual(source.fileName);
-    if (path?.split("/").includes("node_modules") && source.isDeclarationFile)
-      hasInstalledTypes = true;
-    for (const reference of source.typeReferenceDirectives)
+    const installed =
+      path?.split("/").includes("node_modules") && source.isDeclarationFile;
+    if (installed) hasInstalledTypes = true;
+    for (const reference of source.typeReferenceDirectives) {
       expected.add(reference.fileName);
+      // An installed package's reference to a package the install left out
+      // is an absent optional peer, not a missing part of this project.
+      if (!installed) requested.add(reference.fileName);
+    }
     if (path !== undefined && source.isDeclarationFile && isNodeTypeFile(path))
       hasNode = true;
   }
@@ -85,7 +91,9 @@ export function globalTypeAvailability(
     missingPackageTypes: missing.some(
       (name) => !/^(?:\.{1,2}\/|\/)/.test(name),
     ),
-    incompleteGlobals: missing.some((name) => !node(name)),
+    incompleteGlobals: missing.some(
+      (name) => requested.has(name) && !node(name),
+    ),
   };
   programTypes.set(program, result);
   return result;
