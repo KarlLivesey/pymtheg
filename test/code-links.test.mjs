@@ -494,6 +494,14 @@ test("a genuine file move is moved; check fails until refreshed unless --allow-m
     assert.equal(link.state, "ok");
     assert.equal(link.link.id, made.link.id);
     assert.equal(link.link.symbol.path, "three/c.go");
+    // Moved out of a file that remains: followed the same way.
+    await writeFile(join(root, "three", "c.go"), "package three\n");
+    await mkdir(join(root, "five"));
+    await writeFile(join(root, "five", "e.go"), goSave("five"));
+    ({ link } = await only(root));
+    assert.equal(link.state, "moved");
+    assert.equal(link.current.path, "five/e.go");
+    await rm(join(root, "five"), { recursive: true });
     // Same name but different text at the only new path: never moved.
     await rm(join(root, "three"), { recursive: true });
     await mkdir(join(root, "four"));
