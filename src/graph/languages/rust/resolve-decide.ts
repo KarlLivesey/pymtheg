@@ -66,15 +66,20 @@ export function decideLinks(st: RustResolver) {
     if (
       d.method &&
       !found.complete &&
-      found.reason?.startsWith("receiver-type-unverified") &&
+      /^(?:receiver-type-unverified|trait-dispatch)\b/.test(
+        found.reason ?? "",
+      ) &&
       !found.failedFiles?.length &&
-      !found.reason.includes("failed-file-unseen-declarations")
+      !found.reason!.includes("failed-file-unseen-declarations")
     ) {
       const library = coreMethodFor(st, l, d);
       if (typeof library === "string") {
         found = {
           ...found,
-          reason: found.reason.replace("receiver-type-unverified", library),
+          reason: found.reason!.replace(
+            /^(?:receiver-type-unverified|trait-dispatch)/,
+            library,
+          ),
         };
       } else if (library) {
         st.resolutions.push({ linkId: l.id, library });

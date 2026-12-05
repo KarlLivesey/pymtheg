@@ -4,8 +4,6 @@ import type { GraphSymbol } from "../../types.js";
 import { compatibility } from "./resolve-arguments.js";
 import { implies } from "./resolve-attributes.js";
 import {
-  blanketRefMethods,
-  blanketValueMethods,
   compact,
   data,
   str,
@@ -22,26 +20,9 @@ import { relevantFailures } from "./resolve-scope-effects.js";
 import { empty, visible } from "./resolve-scope-reads.js";
 import type { RustResolver } from "./resolve-state.js";
 import { isStdText } from "./resolve-std-types.js";
+import { referenceMethodNames } from "./std-trait-methods.js";
 import { autorefClear, implementedOutside } from "./resolve-trait-risk.js";
 import type { Found, Method, Place } from "./resolve-types.js";
-
-/**
- * Methods of the standard traits that every reference type implements
- * whatever its referent: `Deref` and `DerefMut` (`&T`, `&mut T`),
- * `fmt::Pointer`, `Clone` for `&T`, and the blanket impls for every type.
- * A borrowed receiver can reach one of them before its referent's own
- * method. Impls that depend on the referent (`Iterator for &mut I`,
- * `Debug for &T`) are checked through the referent's traits.
- */
-export const referenceMethodNames = new Set([
-  ...blanketValueMethods,
-  ...blanketRefMethods,
-  "deref",
-  "deref_mut",
-  "fmt",
-  "clone",
-  "clone_from",
-]);
 
 export function methods(
   st: RustResolver,
@@ -354,7 +335,7 @@ export function methods(
     (borrow === "owned"
       ? proven.every((m) => form(m) === "shared" || form(m) === "mutable") &&
         autorefClear(st, name, form(proven[0]!), type.symbols, loc, site)
-      : !referenceMethodNames.has(name) &&
+      : !referenceMethodNames().has(name) &&
         autorefClear(st, name, "mutable", type.symbols, loc, site));
   // The probe's only candidate, its impl bounds unproved. rustc drops an
   // inherent candidate whose impl bounds fail and goes on to trait methods
@@ -370,7 +351,7 @@ export function methods(
       !m ||
       type.symbols.length !== 1 ||
       failures.length ||
-      referenceMethodNames.has(name) ||
+      referenceMethodNames().has(name) ||
       unknownInherentExists ||
       gated() ||
       matches.some((x) => !x.inherent) ||

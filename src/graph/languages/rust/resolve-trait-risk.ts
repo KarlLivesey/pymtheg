@@ -3,14 +3,10 @@
 import type { GraphSymbol } from "../../types.js";
 import { lookupMode } from "./resolve-attributes.js";
 import {
-  blanketRefMethods,
-  blanketValueMethods,
   compact,
   data,
   inertItemAttributes,
   lastSegment,
-  preludeTraitMethods,
-  standardTraitMethods,
   str,
 } from "./resolve-common.js";
 import { find } from "./resolve-find.js";
@@ -22,6 +18,13 @@ import { parentScope, standardPath } from "./resolve-methods.js";
 import { relevantFailures } from "./resolve-scope-effects.js";
 import type { RustResolver } from "./resolve-state.js";
 import type { Found, Place, TraitRisk } from "./resolve-types.js";
+import {
+  allPreludeTraitMethods,
+  blanketMethods,
+  preludeTraitMethods,
+  standardTraitMethods,
+  type TraitMethodSets,
+} from "./std-trait-methods.js";
 
 /**
  * Traits a `use` could bring into scope from `scope` up to its module:
@@ -195,8 +198,8 @@ export function autorefClear(
   loc: Place,
   site: { file: string; scope: string },
 ): boolean {
-  if (blanketValueMethods.has(name)) return false;
-  if (form === "mutable" && blanketRefMethods.has(name)) return false;
+  if (blanketMethods().value.has(name)) return false;
+  if (form === "mutable" && blanketMethods().ref.has(name)) return false;
   st.checkoutTraitMethodNames ??= new Set(
     st.symbols
       .filter((s) => s.kind === "trait")
@@ -217,7 +220,7 @@ export function autorefClear(
       ...(st.foreignTraits.get(t.id) ?? []),
       ...st.unknownForeignTraits,
     ])
-      if (!preludeTraitMethods[trait] && !standardTraitMethods[trait])
+      if (!preludeTraitMethods(trait) && !standardTraitMethods(trait))
         return false;
     const { names, unknown } = implementedOutside(st, t);
     if (unknown && (risk.standardGlob || risk.standard.size)) return false;
@@ -225,20 +228,19 @@ export function autorefClear(
     if (unknown && (t.file === site.file || risk.glob)) return false;
     const value = new Set<string>(),
       ref = new Set<string>();
-    const add = (table: { value: string; ref: string }) => {
-      for (const x of table.value.split(" ")) if (x) value.add(x);
-      for (const x of table.ref.split(" ")) if (x) ref.add(x);
+    const add = (table: TraitMethodSets) => {
+      for (const x of table.value) value.add(x);
+      for (const x of table.ref) ref.add(x);
     };
-    if (unknown)
-      for (const k in preludeTraitMethods) add(preludeTraitMethods[k]!);
+    if (unknown) add(allPreludeTraitMethods());
     for (const trait of names) {
-      const prelude = preludeTraitMethods[trait];
+      const prelude = preludeTraitMethods(trait);
       if (prelude) {
         add(prelude);
         continue;
       }
       if (!risk.standardGlob && !risk.standard.has(trait)) continue;
-      const standard = standardTraitMethods[trait];
+      const standard = standardTraitMethods(trait);
       if (!standard) return false;
       add(standard);
     }
