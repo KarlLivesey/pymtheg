@@ -1,0 +1,6525 @@
+{
+ "schema": "pymtheg.rank/v1",
+ "language": "rust",
+ "links": 1475297,
+ "level2": 637610,
+ "level2Rate": 43.22,
+ "uncovered": 837687,
+ "uncoveredCheck": 837687,
+ "repos": [
+  {
+   "id": "BurntSushi/ripgrep",
+   "outcome": "finished",
+   "links": 39819,
+   "level2": 26521,
+   "rate": 66.6
+  },
+  {
+   "id": "DioxusLabs/dioxus",
+   "outcome": "finished",
+   "links": 150404,
+   "level2": 76290,
+   "rate": 50.72
+  },
+  {
+   "id": "RustCrypto/hashes",
+   "outcome": "finished",
+   "links": 12911,
+   "level2": 6419,
+   "rate": 49.72
+  },
+  {
+   "id": "actix/actix-web",
+   "outcome": "finished",
+   "links": 86640,
+   "level2": 36369,
+   "rate": 41.98
+  },
+  {
+   "id": "alacritty/alacritty",
+   "outcome": "finished",
+   "links": 31393,
+   "level2": 16126,
+   "rate": 51.37
+  },
+  {
+   "id": "cberner/redb",
+   "outcome": "finished",
+   "links": 73731,
+   "level2": 35994,
+   "rate": 48.82
+  },
+  {
+   "id": "clap-rs/clap",
+   "outcome": "finished",
+   "links": 60771,
+   "level2": 21328,
+   "rate": 35.1
+  },
+  {
+   "id": "crossbeam-rs/crossbeam",
+   "outcome": "finished",
+   "links": 34081,
+   "level2": 19210,
+   "rate": 56.37
+  },
+  {
+   "id": "embassy-rs/embassy",
+   "outcome": "finished",
+   "links": 516430,
+   "level2": 198483,
+   "rate": 38.43
+  },
+  {
+   "id": "fjall-rs/fjall",
+   "outcome": "finished",
+   "links": 13361,
+   "level2": 6080,
+   "rate": 45.51
+  },
+  {
+   "id": "helix-editor/helix",
+   "outcome": "finished",
+   "links": 90583,
+   "level2": 41058,
+   "rate": 45.33
+  },
+  {
+   "id": "ratatui/ratatui",
+   "outcome": "finished",
+   "links": 60424,
+   "level2": 26235,
+   "rate": 43.42
+  },
+  {
+   "id": "rust-embedded/cortex-m",
+   "outcome": "finished",
+   "links": 5531,
+   "level2": 3360,
+   "rate": 60.75
+  },
+  {
+   "id": "rust-lang/mdBook",
+   "outcome": "finished",
+   "links": 13866,
+   "level2": 7267,
+   "rate": 52.41
+  },
+  {
+   "id": "rustls/rustls",
+   "outcome": "finished",
+   "links": 70802,
+   "level2": 23807,
+   "rate": 33.62
+  },
+  {
+   "id": "serde-rs/serde",
+   "outcome": "finished",
+   "links": 30714,
+   "level2": 8302,
+   "rate": 27.03
+  },
+  {
+   "id": "swc-project/swc",
+   "outcome": "crashed",
+   "links": 0,
+   "level2": 0,
+   "rate": null
+  },
+  {
+   "id": "tauri-apps/tauri",
+   "outcome": "finished",
+   "links": 88113,
+   "level2": 42804,
+   "rate": 48.58
+  },
+  {
+   "id": "tokio-rs/axum",
+   "outcome": "finished",
+   "links": 41078,
+   "level2": 16701,
+   "rate": 40.66
+  },
+  {
+   "id": "tree-sitter/tree-sitter",
+   "outcome": "finished",
+   "links": 54645,
+   "level2": 25256,
+   "rate": 46.22
+  }
+ ],
+ "candidateSets": {
+  "ambiguousLinks": 2256,
+  "sameNameAlternatives": 2143,
+  "traitDispatchWithStoredTargets": 1954
+ },
+ "buckets": [
+  {
+   "label": "local variable or parameter in a module with macro-generated items",
+   "links": 67801,
+   "byKind": {
+    "values": 67801
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 129,
+    "DioxusLabs/dioxus": 6534,
+    "RustCrypto/hashes": 28,
+    "actix/actix-web": 2091,
+    "alacritty/alacritty": 2141,
+    "cberner/redb": 2516,
+    "clap-rs/clap": 490,
+    "crossbeam-rs/crossbeam": 48,
+    "embassy-rs/embassy": 28020,
+    "fjall-rs/fjall": 34,
+    "helix-editor/helix": 6192,
+    "ratatui/ratatui": 2989,
+    "rust-embedded/cortex-m": 123,
+    "rust-lang/mdBook": 371,
+    "rustls/rustls": 4219,
+    "serde-rs/serde": 1095,
+    "tauri-apps/tauri": 4107,
+    "tokio-rs/axum": 895,
+    "tree-sitter/tree-sitter": 5779
+   },
+   "secondaryOpaque": 101,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "tokio-rs/axum",
+     "file": "axum/src/middleware/from_extractor.rs",
+     "line": 286,
+     "code": "return Poll::Ready(Ok(res));",
+     "kind": "values",
+     "target": "res",
+     "reason": "opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-imxrt/src/clocks.rs",
+     "line": 1484,
+     "code": "return Err(e);",
+     "kind": "values",
+     "target": "e",
+     "reason": "opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "serde-rs/serde",
+     "file": "serde_derive/src/ser.rs",
+     "line": 615,
+     "code": "field_expr = wrap_serialize_field_with(params, field.ty, path, &field_expr);",
+     "kind": "values",
+     "target": "path",
+     "reason": "opaque-item-may-shadow-name"
+    }
+   ],
+   "extra": {},
+   "linksWithOnlyThisBlocker": 67679,
+   "newlyCoveredInOrder": 67679,
+   "cumulativeLevel2PrimaryOnly": 47.81,
+   "percentOfAllLinks": 4.596,
+   "cumulativeLevel2IfFixedInOrder": 47.81,
+   "reposWithAny": 19,
+   "reposOver1Percent": 14,
+   "meanRepoSharePercent": 3.57,
+   "rule": "A `let`, parameter, pattern or closure binding in lexical scope is found before any item, so no item, macro-generated or not, can shadow it. Resolve the reference to the binding unless the enclosing function is itself under an attribute macro.",
+   "wrongLinkRisk": "None in code that compiles. Bindings that a macro creates are already excluded because macro_rules locals are hygienic."
+  },
+  {
+   "label": "associated function on a type path that is std, library or unresolved (Vec::new, Command::new)",
+   "links": 64620,
+   "byKind": {
+    "calls": 64620
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 1096,
+    "DioxusLabs/dioxus": 5604,
+    "RustCrypto/hashes": 228,
+    "actix/actix-web": 5658,
+    "alacritty/alacritty": 1433,
+    "cberner/redb": 1812,
+    "clap-rs/clap": 801,
+    "crossbeam-rs/crossbeam": 1427,
+    "embassy-rs/embassy": 20957,
+    "fjall-rs/fjall": 727,
+    "helix-editor/helix": 2965,
+    "ratatui/ratatui": 5781,
+    "rust-embedded/cortex-m": 121,
+    "rust-lang/mdBook": 696,
+    "rustls/rustls": 4564,
+    "serde-rs/serde": 2971,
+    "tauri-apps/tauri": 3413,
+    "tokio-rs/axum": 2405,
+    "tree-sitter/tree-sitter": 1961
+   },
+   "secondaryOpaque": 49248,
+   "outsideLevel0": 22655,
+   "samples": [
+    {
+     "repo": "ratatui/ratatui",
+     "file": "ratatui-widgets/src/sparkline.rs",
+     "line": 899,
+     "code": "SparklineBar::from(Some(2)).style(Some(Style::default().fg(Color::Red))),",
+     "kind": "calls",
+     "target": "SparklineBar::from",
+     "reason": "path-type-unverified; opaque-item-may-shadow-name; macro-argument-unverified; too-many-targets"
+    },
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-term/src/commands/lsp.rs",
+     "line": 333,
+     "code": "location: lsp::Location::new(file.uri.clone(), symbol.selection_range),",
+     "kind": "calls",
+     "target": "lsp::Location::new",
+     "reason": "path-type-unverified; opaque-item-may-shadow-name; too-many-targets"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "tests/mcxa2xx/src/bin/dma.rs",
+     "line": 16,
+     "code": "static SRC_BUFFER: ConstStaticCell<[u32; BUFFER_LENGTH]> = ConstStaticCell::new([1, 2, 3, 4]);",
+     "kind": "calls",
+     "target": "ConstStaticCell::new",
+     "reason": "path-type-unverified; opaque-item-may-shadow-name; too-many-targets"
+    }
+   ],
+   "extra": {
+    "attr embassy_executor": 9258,
+    "attr tokio": 3755,
+    "head Token": 2219,
+    "head Vec": 2209,
+    "attr test": 1601,
+    "head Box": 1396,
+    "head Arc": 1209,
+    "head Default": 1165
+   },
+   "linksWithOnlyThisBlocker": 6313,
+   "newlyCoveredInOrder": 6313,
+   "cumulativeLevel2PrimaryOnly": 52.19,
+   "percentOfAllLinks": 4.38,
+   "cumulativeLevel2IfFixedInOrder": 48.23,
+   "reposWithAny": 19,
+   "reposOver1Percent": 19,
+   "meanRepoSharePercent": 4.54,
+   "rule": "When the head of a `Type::f` path resolves, through an import or the prelude, to a std or library type and no checkout trait in scope declares `f`, emit a library link naming the crate unit and `Type::f`.",
+   "wrongLinkRisk": "Low. It would be wrong only if a checkout extension trait in scope supplies `f`, and that case is checked. 49,248 of these links (76%) are also behind macro opacity and gain nothing until the opacity rules land."
+  },
+  {
+   "label": "non-prelude name (own item, explicit `use` or glob import) in a module with macro-generated items",
+   "links": 61335,
+   "byKind": {
+    "types": 29743,
+    "calls": 8701,
+    "patterns": 5194,
+    "implements": 1712,
+    "values": 15985
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 63,
+    "DioxusLabs/dioxus": 6836,
+    "RustCrypto/hashes": 58,
+    "actix/actix-web": 2980,
+    "alacritty/alacritty": 1688,
+    "cberner/redb": 939,
+    "clap-rs/clap": 715,
+    "crossbeam-rs/crossbeam": 285,
+    "embassy-rs/embassy": 29099,
+    "fjall-rs/fjall": 95,
+    "helix-editor/helix": 5093,
+    "ratatui/ratatui": 1612,
+    "rust-embedded/cortex-m": 101,
+    "rust-lang/mdBook": 98,
+    "rustls/rustls": 2861,
+    "serde-rs/serde": 2961,
+    "tauri-apps/tauri": 2343,
+    "tokio-rs/axum": 1968,
+    "tree-sitter/tree-sitter": 1540
+   },
+   "secondaryOpaque": 8223,
+   "outsideLevel0": 12449,
+   "samples": [
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-tui/src/layout.rs",
+     "line": 224,
+     "code": "Direction::Vertical => first.top() | EQ(REQUIRED) | f64::from(dest_area.top()),",
+     "kind": "calls",
+     "target": "EQ",
+     "reason": "opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32-wpan/src/wb/fus.rs",
+     "line": 113,
+     "code": "let full_len = image.len() / WRITE_SIZE * WRITE_SIZE;",
+     "kind": "values",
+     "target": "WRITE_SIZE",
+     "reason": "opaque-item-may-shadow-name; conditional-name-may-be-absent; opaque-item-may-shadow-name; opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "tokio-rs/axum",
+     "file": "axum/src/response/sse.rs",
+     "line": 711,
+     "code": "Poll::Ready(Some(Ok(event))) => {",
+     "kind": "patterns",
+     "target": "Poll::Ready",
+     "reason": "opaque-item-may-shadow-name"
+    }
+   ],
+   "extra": {},
+   "linksWithOnlyThisBlocker": 50946,
+   "newlyCoveredInOrder": 72157,
+   "cumulativeLevel2PrimaryOnly": 56.35,
+   "percentOfAllLinks": 4.157,
+   "cumulativeLevel2IfFixedInOrder": 53.13,
+   "reposWithAny": 19,
+   "reposOver1Percent": 14,
+   "meanRepoSharePercent": 3.07,
+   "rule": "A name bound in a module by its own item or an explicit `use` cannot be shadowed by a macro-expanded item in the same module, because rustc rejects the duplicate definition (E0428/E0255). A glob-imported name (for example `EQ` from `use cassowary::WeightedRelation::*` in the helix sample) cannot be silently shadowed either: rustc reports a glob import and a macro-expanded name in the same module as ambiguous (`GlobVsExpanded`). Resolve through the existing binding whatever macros sit in the module. Block-level items still need checking per block.",
+   "wrongLinkRisk": "None for the type and value namespaces in code that compiles, for own items and explicit `use`. For the glob half, the rustc ambiguity rule must be confirmed before relying on it. The rule does not cover the macro namespace, where textual `macro_rules!` scope can shadow."
+  },
+  {
+   "label": "method chained on the result of a call whose target is unresolved (builder or library call)",
+   "links": 56660,
+   "byKind": {
+    "calls": 56660
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 1380,
+    "DioxusLabs/dioxus": 5125,
+    "RustCrypto/hashes": 91,
+    "actix/actix-web": 7266,
+    "alacritty/alacritty": 959,
+    "cberner/redb": 8153,
+    "clap-rs/clap": 1968,
+    "crossbeam-rs/crossbeam": 2223,
+    "embassy-rs/embassy": 6353,
+    "fjall-rs/fjall": 1025,
+    "helix-editor/helix": 2698,
+    "ratatui/ratatui": 4240,
+    "rust-embedded/cortex-m": 122,
+    "rust-lang/mdBook": 890,
+    "rustls/rustls": 3153,
+    "serde-rs/serde": 375,
+    "tauri-apps/tauri": 4475,
+    "tokio-rs/axum": 3021,
+    "tree-sitter/tree-sitter": 3143
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-time-queue-utils/src/queue_integrated.rs",
+     "line": 97,
+     "code": "let item = unsafe { item_ptr.as_mut() };",
+     "kind": "calls",
+     "target": "item_ptr.as_mut",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-web/src/request.rs",
+     "line": 824,
+     "code": "let req = TestRequest::default()",
+     "kind": "calls",
+     "target": "TestRequest::default()\n            .append_header",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "tree-sitter/tree-sitter",
+     "file": "lib/binding_rust/build.rs",
+     "line": 46,
+     "code": "config",
+     "kind": "calls",
+     "target": "config\n        .std(\"c11\")\n        .flag_if_supported(\"-fvisibility=hidden\")\n   ",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method unwrap": 8622,
+    "attr tokio": 6314,
+    "root Database": 6301,
+    "root Command": 1987,
+    "root Vec": 1879,
+    "method push": 1618,
+    "attr embassy_executor": 1597,
+    "attr test": 1563
+   },
+   "linksWithOnlyThisBlocker": 56653,
+   "newlyCoveredInOrder": 56653,
+   "cumulativeLevel2PrimaryOnly": 60.19,
+   "percentOfAllLinks": 3.841,
+   "cumulativeLevel2IfFixedInOrder": 56.97,
+   "reposWithAny": 19,
+   "reposOver1Percent": 18,
+   "meanRepoSharePercent": 4.8,
+   "rule": "Once the callee resolves, carry its written return type to the next call: `Self`, `Result<Self, E>`, or the signature of a std function read from the pinned toolchain's rust-src.",
+   "wrongLinkRisk": "Low once the callee is definite. This is a cascade, so it gains only as callee buckets 2, 7 and 12 are fixed; the stored reason does not record the callee's own blocker."
+  },
+  {
+   "label": "prelude or primitive name (Option, Err, Vec, Send, u8 \u2026) in a module with macro-generated items",
+   "links": 48367,
+   "byKind": {
+    "types": 23681,
+    "implements": 1710,
+    "calls": 13664,
+    "values": 4713,
+    "patterns": 4599
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 134,
+    "DioxusLabs/dioxus": 5361,
+    "RustCrypto/hashes": 12,
+    "actix/actix-web": 1608,
+    "alacritty/alacritty": 843,
+    "cberner/redb": 930,
+    "clap-rs/clap": 620,
+    "crossbeam-rs/crossbeam": 108,
+    "embassy-rs/embassy": 22258,
+    "fjall-rs/fjall": 81,
+    "helix-editor/helix": 4135,
+    "ratatui/ratatui": 1137,
+    "rust-embedded/cortex-m": 39,
+    "rust-lang/mdBook": 232,
+    "rustls/rustls": 2495,
+    "serde-rs/serde": 1764,
+    "tauri-apps/tauri": 3887,
+    "tokio-rs/axum": 1109,
+    "tree-sitter/tree-sitter": 1614
+   },
+   "secondaryOpaque": 220,
+   "outsideLevel0": 14350,
+   "samples": [
+    {
+     "repo": "tokio-rs/axum",
+     "file": "axum-extra/src/extract/form.rs",
+     "line": 36,
+     "code": "S: Send + Sync,",
+     "kind": "types",
+     "target": "Send",
+     "reason": "opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-view/src/clipboard.rs",
+     "line": 445,
+     "code": "-1 => Err(std::io::Error::last_os_error()),",
+     "kind": "calls",
+     "target": "Err",
+     "reason": "opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-net-esp-hosted/src/proto/mcu/mod.rs",
+     "line": 22800,
+     "code": ") -> Result<(), IMPL_MICROPB_WRITE::Error> {",
+     "kind": "types",
+     "target": "Result",
+     "reason": "opaque-item-may-shadow-name"
+    }
+   ],
+   "extra": {},
+   "linksWithOnlyThisBlocker": 47245,
+   "newlyCoveredInOrder": 51804,
+   "cumulativeLevel2PrimaryOnly": 63.47,
+   "percentOfAllLinks": 3.278,
+   "cumulativeLevel2IfFixedInOrder": 60.48,
+   "reposWithAny": 19,
+   "reposOver1Percent": 14,
+   "meanRepoSharePercent": 2.33,
+   "rule": "Source alone does not prove this, because a macro-expanded item may legally shadow a prelude name. Generic route: when the macro's source is available (the dependency source or the toolchain route), expand it or check its item names. Otherwise use an assumption-marked rule that an external macro defines only the identifiers in its input, which is the existing `canAssumeMacroScope` rule applied here.",
+   "wrongLinkRisk": "Moderate. Without macro source it must stay assumption-marked."
+  },
+  {
+   "label": "inside a function under a third-party test/main attribute macro (#[tokio::test], #[rstest], #[case], #[actix_web::main] \u2026)",
+   "links": 45814,
+   "byKind": {
+    "calls": 8054,
+    "values": 14909,
+    "macros": 14726,
+    "types": 5469,
+    "patterns": 2263,
+    "imports": 357,
+    "implements": 36
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 320,
+    "actix/actix-web": 7504,
+    "clap-rs/clap": 53,
+    "crossbeam-rs/crossbeam": 2,
+    "embassy-rs/embassy": 28597,
+    "fjall-rs/fjall": 238,
+    "helix-editor/helix": 1671,
+    "ratatui/ratatui": 3526,
+    "rust-embedded/cortex-m": 42,
+    "rust-lang/mdBook": 14,
+    "rustls/rustls": 94,
+    "tauri-apps/tauri": 56,
+    "tokio-rs/axum": 3697
+   },
+   "secondaryOpaque": 7467,
+   "outsideLevel0": 6467,
+   "samples": [
+    {
+     "repo": "ratatui/ratatui",
+     "file": "ratatui-core/src/layout/layout.rs",
+     "line": 2596,
+     "code": "#[rstest]",
+     "kind": "macros",
+     "target": "rstest",
+     "reason": "opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "tokio-rs/axum",
+     "file": "examples/versioning/src/main.rs",
+     "line": 22,
+     "code": ".unwrap_or_else(|_| format!(\"{}=debug\", env!(\"CARGO_CRATE_NAME\")).into()),",
+     "kind": "macros",
+     "target": "format",
+     "reason": "opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-http/tests/test_server.rs",
+     "line": 1393,
+     "code": "#[tokio::test(flavor = \"local\")]",
+     "kind": "macros",
+     "target": "tokio::test",
+     "reason": "opaque-item-may-shadow-name"
+    }
+   ],
+   "extra": {
+    "attr embassy_executor": 27978,
+    "attr tokio": 11123,
+    "attr rstest": 3489,
+    "attr case": 3047,
+    "attr crate": 2104,
+    "attr futures_test": 560,
+    "attr test": 151,
+    "attr test_log": 146
+   },
+   "linksWithOnlyThisBlocker": 39737,
+   "newlyCoveredInOrder": 51133,
+   "cumulativeLevel2PrimaryOnly": 66.58,
+   "percentOfAllLinks": 3.105,
+   "cumulativeLevel2IfFixedInOrder": 63.94,
+   "reposWithAny": 13,
+   "reposOver1Percent": 6,
+   "meanRepoSharePercent": 1.79,
+   "rule": "Source alone does not prove this, because an attribute macro replaces its item. Generic route: toolchain expansion (rust-analyzer/SCIP route), or reading the attribute's declaring crate source. Otherwise use an assumption-marked rule that a function attribute macro keeps its body's name bindings. Do not special-case tokio, rstest or embassy.",
+   "wrongLinkRisk": "Moderate. Assumption-marked links only. Rewriting macros such as rstest fixtures still keep the parameter and body names."
+  },
+  {
+   "label": "method on a receiver with a written type (Self, parameter, constructor result): same-named checkout methods exist but the type was not proved",
+   "links": 45118,
+   "byKind": {
+    "calls": 45118
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 1817,
+    "DioxusLabs/dioxus": 4693,
+    "RustCrypto/hashes": 87,
+    "actix/actix-web": 4283,
+    "alacritty/alacritty": 930,
+    "cberner/redb": 2764,
+    "clap-rs/clap": 1553,
+    "crossbeam-rs/crossbeam": 1822,
+    "embassy-rs/embassy": 12399,
+    "fjall-rs/fjall": 691,
+    "helix-editor/helix": 3049,
+    "ratatui/ratatui": 1538,
+    "rust-embedded/cortex-m": 36,
+    "rust-lang/mdBook": 203,
+    "rustls/rustls": 2454,
+    "serde-rs/serde": 834,
+    "tauri-apps/tauri": 2297,
+    "tokio-rs/axum": 1154,
+    "tree-sitter/tree-sitter": 2514
+   },
+   "secondaryOpaque": 13466,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/html/src/file_data.rs",
+     "line": 61,
+     "code": "&& self.last_modified() == other.last_modified()",
+     "kind": "calls",
+     "target": "other.last_modified",
+     "reason": "receiver-type-unverified; opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-term/src/ui/picker.rs",
+     "line": 742,
+     "code": "if let Some(cell) = surface.get_mut(x, inner.y + 1) {",
+     "kind": "calls",
+     "target": "surface.get_mut",
+     "reason": "receiver-type-unverified; opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "BurntSushi/ripgrep",
+     "file": "crates/ignore/src/walk.rs",
+     "line": 2636,
+     "code": "assert!(!dents[0].path_is_symlink());",
+     "kind": "calls",
+     "target": "dents[0].path_is_symlink",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "attr embassy_executor": 4483,
+    "attr tokio": 1902,
+    "method len": 1694,
+    "attr test": 1309,
+    "method iter": 1132,
+    "type Vec": 1024,
+    "method get": 977,
+    "method clone": 902
+   },
+   "linksWithOnlyThisBlocker": 23419,
+   "newlyCoveredInOrder": 34359,
+   "cumulativeLevel2PrimaryOnly": 69.64,
+   "percentOfAllLinks": 3.058,
+   "cumulativeLevel2IfFixedInOrder": 66.27,
+   "reposWithAny": 19,
+   "reposOver1Percent": 17,
+   "meanRepoSharePercent": 3.14,
+   "rule": "Take the receiver type from `Self` (the impl's self type), an annotation or a constructor's return type. Look up inherent methods and methods of traits in scope. For std receivers such as `Vec` and slices, use the method table from the toolchain's rust-src.",
+   "wrongLinkRisk": "Low for inherent methods on checkout types. Trait methods need the full set of traits in scope. 13,466 of these links are also behind macro opacity."
+  },
+  {
+   "label": "`use` of a name in a module with macro-generated items",
+   "links": 39033,
+   "byKind": {
+    "imports": 39033
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 36,
+    "DioxusLabs/dioxus": 3480,
+    "RustCrypto/hashes": 327,
+    "actix/actix-web": 1971,
+    "alacritty/alacritty": 557,
+    "cberner/redb": 359,
+    "clap-rs/clap": 156,
+    "crossbeam-rs/crossbeam": 36,
+    "embassy-rs/embassy": 22918,
+    "fjall-rs/fjall": 175,
+    "helix-editor/helix": 1510,
+    "ratatui/ratatui": 1439,
+    "rust-embedded/cortex-m": 80,
+    "rust-lang/mdBook": 134,
+    "rustls/rustls": 1808,
+    "serde-rs/serde": 181,
+    "tauri-apps/tauri": 1742,
+    "tokio-rs/axum": 1493,
+    "tree-sitter/tree-sitter": 631
+   },
+   "secondaryOpaque": 5090,
+   "outsideLevel0": 8325,
+   "samples": [
+    {
+     "repo": "RustCrypto/hashes",
+     "file": "whirlpool/tests/mod.rs",
+     "line": 3,
+     "code": "use whirlpool::{Digest, Whirlpool};",
+     "kind": "imports",
+     "target": "whirlpool::Digest",
+     "reason": "opaque-item-may-shadow-name; namespace-binding-unverified; opaque-item-may-shadow-name; opaque-item-may-shadow-name; namespace-binding-unverified"
+    },
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-multipart/src/test.rs",
+     "line": 234,
+     "code": "use std::convert::Infallible;",
+     "kind": "imports",
+     "target": "std::convert::Infallible",
+     "reason": "opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32-wpan/src/bluetooth/mod.rs",
+     "line": 24,
+     "code": "use bt_hci::param::{ConnHandle, Duration, EventMask, LeEventMask, PhyOptions, Status};",
+     "kind": "imports",
+     "target": "bt_hci::param::Status",
+     "reason": "opaque-item-may-shadow-name; dependency-presence-unverified; dependency-presence-unverified"
+    }
+   ],
+   "extra": {
+    "name Spawner": 1165,
+    "name Config": 833,
+    "name defmt_rtt": 735,
+    "name panic_probe": 730,
+    "name bind_interrupts": 720,
+    "name Timer": 653,
+    "name peripherals": 485,
+    "name Error": 353
+   },
+   "linksWithOnlyThisBlocker": 28313,
+   "newlyCoveredInOrder": 28313,
+   "cumulativeLevel2PrimaryOnly": 72.28,
+   "percentOfAllLinks": 2.646,
+   "cumulativeLevel2IfFixedInOrder": 68.19,
+   "reposWithAny": 19,
+   "reposOver1Percent": 13,
+   "meanRepoSharePercent": 1.68,
+   "rule": "Import paths and macro, derive and attribute names are resolved early. There rustc reports an error when a macro-expanded name would shadow a name from an outer scope (\"macro-expanded name vs less macro-expanded name\", E0659), or when a glob would shadow an outer or builtin name. So macro output cannot change these resolutions in code that compiles. The same rule also covers derive names (19,294), macro calls (8,748) and `#[test]` (5,053).",
+   "wrongLinkRisk": "None in code that compiles. The rustc ambiguity rule (rustc_resolve `MoreExpandedVsOuter` and `GlobVsOuter`) should be confirmed before relying on it."
+  },
+  {
+   "label": "file not placed in any Cargo target",
+   "links": 34321,
+   "byKind": {
+    "imports": 1560,
+    "types": 2979,
+    "calls": 18059,
+    "macros": 6869,
+    "values": 4557,
+    "patterns": 145,
+    "implements": 152
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 133,
+    "RustCrypto/hashes": 3442,
+    "actix/actix-web": 495,
+    "cberner/redb": 14,
+    "clap-rs/clap": 25039,
+    "crossbeam-rs/crossbeam": 40,
+    "embassy-rs/embassy": 383,
+    "helix-editor/helix": 339,
+    "ratatui/ratatui": 17,
+    "rust-embedded/cortex-m": 326,
+    "rust-lang/mdBook": 61,
+    "rustls/rustls": 1065,
+    "serde-rs/serde": 635,
+    "tauri-apps/tauri": 25,
+    "tokio-rs/axum": 1774,
+    "tree-sitter/tree-sitter": 533
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 1904,
+   "samples": [
+    {
+     "repo": "clap-rs/clap",
+     "file": "tests/builder/tests.rs",
+     "line": 373,
+     "code": "check_complex_output(\"clap-test subcmd value -ff -o=some\", SCF2OP);",
+     "kind": "values",
+     "target": "SCF2OP",
+     "reason": "crate-placement-unavailable"
+    },
+    {
+     "repo": "tokio-rs/axum",
+     "file": "axum-macros/tests/from_request/pass/override_rejection.rs",
+     "line": 30,
+     "code": "S: Send + Sync,",
+     "kind": "types",
+     "target": "Send",
+     "reason": "crate-placement-unavailable"
+    },
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-tui/src/widgets/list.rs",
+     "line": 21,
+     "code": "selected: None,",
+     "kind": "values",
+     "target": "None",
+     "reason": "crate-placement-unavailable"
+    }
+   ],
+   "extra": {
+    "name assert_eq": 1245,
+    "name assert": 1140,
+    "name vec": 669,
+    "name arg": 563,
+    "name Debug": 507,
+    "name assert_data_eq": 344,
+    "name Parser": 344,
+    "name PartialEq": 296
+   },
+   "linksWithOnlyThisBlocker": 34321,
+   "newlyCoveredInOrder": 34321,
+   "cumulativeLevel2PrimaryOnly": 74.61,
+   "percentOfAllLinks": 2.326,
+   "cumulativeLevel2IfFixedInOrder": 70.52,
+   "reposWithAny": 16,
+   "reposOver1Percent": 6,
+   "meanRepoSharePercent": 4.44,
+   "rule": "No safe generic rule. These are files reached only through a directory-reading macro (`automod::dir!`, 25,039 in clap), trybuild fixture crates and orphan files. Withhold, or place them through toolchain expansion.",
+   "wrongLinkRisk": "High if guessed. trybuild `fail` fixtures are meant not to compile."
+  },
+  {
+   "label": "method chained on the result of a method whose return type is unknown",
+   "links": 32441,
+   "byKind": {
+    "calls": 32441
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 1150,
+    "DioxusLabs/dioxus": 3453,
+    "RustCrypto/hashes": 69,
+    "actix/actix-web": 1284,
+    "alacritty/alacritty": 508,
+    "cberner/redb": 4260,
+    "clap-rs/clap": 584,
+    "crossbeam-rs/crossbeam": 439,
+    "embassy-rs/embassy": 10518,
+    "fjall-rs/fjall": 522,
+    "helix-editor/helix": 1943,
+    "ratatui/ratatui": 1233,
+    "rust-embedded/cortex-m": 21,
+    "rust-lang/mdBook": 615,
+    "rustls/rustls": 775,
+    "serde-rs/serde": 136,
+    "tauri-apps/tauri": 2542,
+    "tokio-rs/axum": 523,
+    "tree-sitter/tree-sitter": 1866
+   },
+   "secondaryOpaque": 2,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "cberner/redb",
+     "file": "src/tree_store/page_store/file_backend/optimized.rs",
+     "line": 1073,
+     "code": "backend.unlock_range(range.0, range.1).unwrap();",
+     "kind": "calls",
+     "target": "backend.unlock_range(range.0, range.1).unwrap",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/fuzz/src/mutator.rs",
+     "line": 942,
+     "code": "let element = elements.len().min(u8::MAX as usize) as u8;",
+     "kind": "calls",
+     "target": "elements.len().min",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "BurntSushi/ripgrep",
+     "file": "crates/printer/src/summary.rs",
+     "line": 618,
+     "code": "self.summary.wtr.borrow_mut().set_color(spec)?;",
+     "kind": "calls",
+     "target": "self.summary.wtr.borrow_mut().set_color",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method unwrap": 3953,
+    "root Database": 1447,
+    "fn regs": 1356,
+    "method map": 1347,
+    "method read": 1276,
+    "method modify": 1152,
+    "method write": 1109,
+    "fn info": 910
+   },
+   "linksWithOnlyThisBlocker": 32438,
+   "newlyCoveredInOrder": 32440,
+   "cumulativeLevel2PrimaryOnly": 76.81,
+   "percentOfAllLinks": 2.199,
+   "cumulativeLevel2IfFixedInOrder": 72.72,
+   "reposWithAny": 19,
+   "reposOver1Percent": 15,
+   "meanRepoSharePercent": 2.15,
+   "rule": "Carry a method's written return type, with generics substituted, to the next call. Read std signatures (`len` returns `usize`, `borrow_mut` returns `RefMut<T>` with Deref to `T`) from the toolchain's rust-src.",
+   "wrongLinkRisk": "Low with correct generic substitution. Deref and auto-ref steps need care."
+  },
+  {
+   "label": "local variable or parameter reference not proved",
+   "links": 32370,
+   "byKind": {
+    "values": 21877,
+    "calls": 4902,
+    "types": 5590,
+    "patterns": 1
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 907,
+    "DioxusLabs/dioxus": 2062,
+    "RustCrypto/hashes": 59,
+    "actix/actix-web": 925,
+    "alacritty/alacritty": 201,
+    "cberner/redb": 1025,
+    "clap-rs/clap": 982,
+    "crossbeam-rs/crossbeam": 338,
+    "embassy-rs/embassy": 19760,
+    "fjall-rs/fjall": 187,
+    "helix-editor/helix": 1842,
+    "ratatui/ratatui": 639,
+    "rust-embedded/cortex-m": 11,
+    "rust-lang/mdBook": 104,
+    "rustls/rustls": 711,
+    "serde-rs/serde": 880,
+    "tauri-apps/tauri": 827,
+    "tokio-rs/axum": 629,
+    "tree-sitter/tree-sitter": 281
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32/src/spi/mod.rs",
+     "line": 425,
+     "code": "info: T::info(),",
+     "kind": "calls",
+     "target": "T::info",
+     "reason": "lexical-binding-unverified"
+    },
+    {
+     "repo": "BurntSushi/ripgrep",
+     "file": "crates/ignore/tests/gitignore_matched_path_or_any_parents_tests.rs",
+     "line": 46,
+     "code": "assert!(m(\"ROOT/file_root_22\").is_none());",
+     "kind": "calls",
+     "target": "m",
+     "reason": "lexical-binding-unverified"
+    },
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-term/src/ui/editor.rs",
+     "line": 1628,
+     "code": "if use_bufferline {",
+     "kind": "values",
+     "target": "use_bufferline",
+     "reason": "lexical-binding-unverified"
+    }
+   ],
+   "extra": {
+    "attr embassy_executor": 8000,
+    "attr tokio": 257,
+    "attr diagnostic": 225,
+    "attr test": 216,
+    "attr rstest": 167,
+    "attr case": 142,
+    "attr crate": 105,
+    "attr component": 67
+   },
+   "linksWithOnlyThisBlocker": 32370,
+   "newlyCoveredInOrder": 32370,
+   "cumulativeLevel2PrimaryOnly": 79,
+   "percentOfAllLinks": 2.194,
+   "cumulativeLevel2IfFixedInOrder": 74.91,
+   "reposWithAny": 19,
+   "reposOver1Percent": 12,
+   "meanRepoSharePercent": 1.36
+  },
+  {
+   "label": "method on a receiver of known type that no checkout declaration provides (std or library method: unwrap, len, into \u2026)",
+   "links": 31375,
+   "byKind": {
+    "calls": 31375
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 1466,
+    "DioxusLabs/dioxus": 2081,
+    "RustCrypto/hashes": 253,
+    "actix/actix-web": 1391,
+    "alacritty/alacritty": 657,
+    "cberner/redb": 3326,
+    "clap-rs/clap": 637,
+    "crossbeam-rs/crossbeam": 641,
+    "embassy-rs/embassy": 10882,
+    "fjall-rs/fjall": 452,
+    "helix-editor/helix": 1379,
+    "ratatui/ratatui": 1263,
+    "rust-embedded/cortex-m": 71,
+    "rust-lang/mdBook": 708,
+    "rustls/rustls": 1452,
+    "serde-rs/serde": 328,
+    "tauri-apps/tauri": 2209,
+    "tokio-rs/axum": 593,
+    "tree-sitter/tree-sitter": 1586
+   },
+   "secondaryOpaque": 9791,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "tree-sitter/tree-sitter",
+     "file": "crates/highlight/src/c_lib.rs",
+     "line": 132,
+     "code": "let mut config = HighlightConfiguration::new(",
+     "kind": "calls",
+     "target": "HighlightConfiguration::new(\n            language,\n            lang,\n           ",
+     "reason": "receiver-type-unverified; opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "fjall-rs/fjall",
+     "file": "src/journal/entry.rs",
+     "line": 51,
+     "code": "writer.write_u8(u8::from(value_type))?;",
+     "kind": "calls",
+     "target": "writer.write_u8",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "rustls/rustls",
+     "file": "rustls-aws-lc-rs/src/tls13.rs",
+     "line": 279,
+     "code": "out.extend_from_slice(&msg.typ.to_array());",
+     "kind": "calls",
+     "target": "out.extend_from_slice",
+     "reason": "receiver-type-unverified; namespace-binding-unverified"
+    }
+   ],
+   "extra": {
+    "method unwrap": 3577,
+    "type ::micropb::PbDecoder": 2180,
+    "type ::micropb::PbEncoder": 1584,
+    "method encode_varint32": 1018,
+    "attr embassy_executor": 991,
+    "method into": 851,
+    "method path": 784,
+    "method join": 746
+   },
+   "linksWithOnlyThisBlocker": 16515,
+   "newlyCoveredInOrder": 24830,
+   "cumulativeLevel2PrimaryOnly": 81.13,
+   "percentOfAllLinks": 2.127,
+   "cumulativeLevel2IfFixedInOrder": 76.59,
+   "reposWithAny": 19,
+   "reposOver1Percent": 19,
+   "meanRepoSharePercent": 2.3
+  },
+  {
+   "label": "method on an untyped closure parameter",
+   "links": 20286,
+   "byKind": {
+    "calls": 20286
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 190,
+    "DioxusLabs/dioxus": 1449,
+    "RustCrypto/hashes": 9,
+    "actix/actix-web": 507,
+    "alacritty/alacritty": 151,
+    "cberner/redb": 278,
+    "clap-rs/clap": 468,
+    "crossbeam-rs/crossbeam": 427,
+    "embassy-rs/embassy": 12633,
+    "fjall-rs/fjall": 43,
+    "helix-editor/helix": 1196,
+    "ratatui/ratatui": 434,
+    "rust-embedded/cortex-m": 8,
+    "rust-lang/mdBook": 274,
+    "rustls/rustls": 206,
+    "serde-rs/serde": 88,
+    "tauri-apps/tauri": 1070,
+    "tokio-rs/axum": 92,
+    "tree-sitter/tree-sitter": 763
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-mspm0/src/adc.rs",
+     "line": 519,
+     "code": "w.set_startadd(0);",
+     "kind": "calls",
+     "target": "w.set_startadd",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-web/src/types/path.rs",
+     "line": 101,
+     "code": ".and_then(|c| c.err_handler.clone());",
+     "kind": "calls",
+     "target": "c.err_handler.clone",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "rust-lang/mdBook",
+     "file": "tests/testsuite/sidebar_logo.rs",
+     "line": 34,
+     "code": "cmd.expect_failure();",
+     "kind": "calls",
+     "target": "cmd.expect_failure",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "attr embassy_executor": 405,
+    "method spawn": 367,
+    "method to_string": 321,
+    "method waker": 293,
+    "method clone": 217,
+    "method map": 213,
+    "method into": 210,
+    "method unwrap": 206
+   },
+   "linksWithOnlyThisBlocker": 20286,
+   "newlyCoveredInOrder": 20286,
+   "cumulativeLevel2PrimaryOnly": 82.5,
+   "percentOfAllLinks": 1.375,
+   "cumulativeLevel2IfFixedInOrder": 77.97,
+   "reposWithAny": 19,
+   "reposOver1Percent": 6,
+   "meanRepoSharePercent": 0.81
+  },
+  {
+   "label": "derive name in a module with macro-generated items",
+   "links": 19294,
+   "byKind": {
+    "macros": 19294
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 85,
+    "DioxusLabs/dioxus": 2249,
+    "actix/actix-web": 356,
+    "alacritty/alacritty": 752,
+    "cberner/redb": 232,
+    "clap-rs/clap": 69,
+    "embassy-rs/embassy": 8041,
+    "fjall-rs/fjall": 36,
+    "helix-editor/helix": 3664,
+    "ratatui/ratatui": 418,
+    "rust-embedded/cortex-m": 80,
+    "rust-lang/mdBook": 123,
+    "rustls/rustls": 240,
+    "serde-rs/serde": 822,
+    "tauri-apps/tauri": 1311,
+    "tokio-rs/axum": 229,
+    "tree-sitter/tree-sitter": 587
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 4059,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "cyw43/src/consts.rs",
+     "line": 445,
+     "code": "#[cfg_attr(feature = \"defmt\", derive(defmt::Format))]",
+     "kind": "macros",
+     "target": "defmt::Format",
+     "reason": "opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-lsp-types/src/lsif.rs",
+     "line": 186,
+     "code": "#[derive(Debug, PartialEq, Serialize, Deserialize)]",
+     "kind": "macros",
+     "target": "Deserialize",
+     "reason": "opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/const-serialize/src/struct.rs",
+     "line": 23,
+     "code": "#[derive(Debug, Copy, Clone)]",
+     "kind": "macros",
+     "target": "Clone",
+     "reason": "opaque-item-may-shadow-name"
+    }
+   ],
+   "extra": {
+    "name Debug": 3655,
+    "name Clone": 3210,
+    "name PartialEq": 2678,
+    "name Eq": 1744,
+    "name Copy": 1712,
+    "name Deserialize": 1403,
+    "name Serialize": 1303,
+    "name Format": 1230
+   },
+   "linksWithOnlyThisBlocker": 19294,
+   "newlyCoveredInOrder": 19294,
+   "cumulativeLevel2PrimaryOnly": 83.81,
+   "percentOfAllLinks": 1.308,
+   "cumulativeLevel2IfFixedInOrder": 79.28,
+   "reposWithAny": 17,
+   "reposOver1Percent": 8,
+   "meanRepoSharePercent": 1.05
+  },
+  {
+   "label": "cfg-gated declaration may be absent where the caller builds",
+   "links": 17385,
+   "byKind": {
+    "calls": 3312,
+    "imports": 1139,
+    "types": 6727,
+    "macros": 2293,
+    "values": 2612,
+    "patterns": 966,
+    "implements": 336
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 11,
+    "DioxusLabs/dioxus": 1329,
+    "RustCrypto/hashes": 1,
+    "actix/actix-web": 12,
+    "alacritty/alacritty": 23,
+    "cberner/redb": 176,
+    "clap-rs/clap": 35,
+    "crossbeam-rs/crossbeam": 1430,
+    "embassy-rs/embassy": 4411,
+    "helix-editor/helix": 20,
+    "ratatui/ratatui": 168,
+    "rust-embedded/cortex-m": 35,
+    "rustls/rustls": 5628,
+    "serde-rs/serde": 3554,
+    "tauri-apps/tauri": 152,
+    "tokio-rs/axum": 323,
+    "tree-sitter/tree-sitter": 77
+   },
+   "secondaryOpaque": 11952,
+   "outsideLevel0": 303,
+   "samples": [
+    {
+     "repo": "serde-rs/serde",
+     "file": "serde_core/src/ser/impls.rs",
+     "line": 404,
+     "code": "tuple_impls! {",
+     "kind": "macros",
+     "target": "tuple_impls",
+     "reason": "conditional-name-may-be-absent; module-layout-unverified; macro-applicability-unverified; conditional module path lacks captured alternatives"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "examples/stm32l0/src/bin/i2c_low_power.rs",
+     "line": 9,
+     "code": "use embassy_stm32::i2c::{self, I2c, SendStatus, SlaveAddrConfig, SlaveCommandKind};",
+     "kind": "imports",
+     "target": "embassy_stm32::i2c",
+     "reason": "conditional-name-may-be-absent; opaque-item-may-shadow-name; opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "rustls/rustls",
+     "file": "rustls-test/tests/api/api.rs",
+     "line": 1182,
+     "code": "CipherSuite::TLS13_CHACHA20_POLY1305_SHA256,",
+     "kind": "values",
+     "target": "CipherSuite::TLS13_CHACHA20_POLY1305_SHA256",
+     "reason": "conditional-name-may-be-absent; opaque-item-may-shadow-name"
+    }
+   ],
+   "extra": {
+    "attr diagnostic": 777,
+    "name rsx": 538,
+    "attr component": 352,
+    "name impl_ppib_channel": 292,
+    "attr crate": 260,
+    "name select": 202,
+    "name impl_pin_trait": 88,
+    "name impl_saadc_input": 50
+   },
+   "linksWithOnlyThisBlocker": 4491,
+   "newlyCoveredInOrder": 31980,
+   "cumulativeLevel2PrimaryOnly": 84.99,
+   "percentOfAllLinks": 1.178,
+   "cumulativeLevel2IfFixedInOrder": 81.44,
+   "reposWithAny": 17,
+   "reposOver1Percent": 3,
+   "meanRepoSharePercent": 1.47
+  },
+  {
+   "label": "path through a std or library name whose namespace is unknown (enum variant, module)",
+   "links": 15462,
+   "byKind": {
+    "values": 3603,
+    "patterns": 2108,
+    "calls": 439,
+    "macros": 4597,
+    "types": 3725,
+    "imports": 844,
+    "implements": 146
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 209,
+    "DioxusLabs/dioxus": 1066,
+    "RustCrypto/hashes": 197,
+    "actix/actix-web": 804,
+    "alacritty/alacritty": 361,
+    "cberner/redb": 900,
+    "clap-rs/clap": 184,
+    "crossbeam-rs/crossbeam": 909,
+    "embassy-rs/embassy": 4254,
+    "fjall-rs/fjall": 117,
+    "helix-editor/helix": 769,
+    "ratatui/ratatui": 1174,
+    "rust-embedded/cortex-m": 101,
+    "rust-lang/mdBook": 418,
+    "rustls/rustls": 3024,
+    "serde-rs/serde": 187,
+    "tauri-apps/tauri": 537,
+    "tokio-rs/axum": 152,
+    "tree-sitter/tree-sitter": 99
+   },
+   "secondaryOpaque": 1878,
+   "outsideLevel0": 7960,
+   "samples": [
+    {
+     "repo": "ratatui/ratatui",
+     "file": "ratatui-widgets/src/list/rendering.rs",
+     "line": 308,
+     "code": "assert_eq!(state.selected, Some(0));",
+     "kind": "macros",
+     "target": "assert_eq",
+     "reason": "namespace-binding-unverified"
+    },
+    {
+     "repo": "rustls/rustls",
+     "file": "rustls/src/conn/handshake.rs",
+     "line": 267,
+     "code": "pub fn with_config(self, output: &mut Vec<QuicEvent>) -> Result<Side::QuicHandshake, Error> {",
+     "kind": "types",
+     "target": "Vec",
+     "reason": "namespace-binding-unverified"
+    },
+    {
+     "repo": "crossbeam-rs/crossbeam",
+     "file": "crossbeam-skiplist/src/base.rs",
+     "line": 1419,
+     "code": ".load(Ordering::Relaxed, epoch::unprotected()),",
+     "kind": "values",
+     "target": "Ordering::Relaxed",
+     "reason": "namespace-binding-unverified"
+    }
+   ],
+   "extra": {
+    "attr embassy_executor": 2008,
+    "name vec": 473,
+    "name assert_eq": 434,
+    "name info": 352,
+    "name str": 153,
+    "name unwrap": 149,
+    "name error": 117,
+    "attr rstest": 78
+   },
+   "linksWithOnlyThisBlocker": 13231,
+   "newlyCoveredInOrder": 34204,
+   "cumulativeLevel2PrimaryOnly": 86.04,
+   "percentOfAllLinks": 1.048,
+   "cumulativeLevel2IfFixedInOrder": 83.76,
+   "reposWithAny": 19,
+   "reposOver1Percent": 8,
+   "meanRepoSharePercent": 1.28
+  },
+  {
+   "label": "inherent method on a generic receiver (impl applicability)",
+   "links": 14700,
+   "byKind": {
+    "calls": 14700
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 306,
+    "DioxusLabs/dioxus": 562,
+    "RustCrypto/hashes": 9,
+    "actix/actix-web": 765,
+    "alacritty/alacritty": 441,
+    "cberner/redb": 948,
+    "clap-rs/clap": 896,
+    "crossbeam-rs/crossbeam": 205,
+    "embassy-rs/embassy": 7198,
+    "fjall-rs/fjall": 119,
+    "helix-editor/helix": 1506,
+    "ratatui/ratatui": 458,
+    "rust-embedded/cortex-m": 13,
+    "rust-lang/mdBook": 14,
+    "rustls/rustls": 141,
+    "serde-rs/serde": 125,
+    "tauri-apps/tauri": 377,
+    "tokio-rs/axum": 432,
+    "tree-sitter/tree-sitter": 185
+   },
+   "secondaryOpaque": 90,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-sync/src/rwlock.rs",
+     "line": 199,
+     "code": "match self.try_read() {",
+     "kind": "calls",
+     "target": "self.try_read",
+     "reason": "inherent-applicability-unverified"
+    },
+    {
+     "repo": "clap-rs/clap",
+     "file": "clap_complete/examples/exhaustive.rs",
+     "line": 141,
+     "code": "clap::Command::new(\"last\")",
+     "kind": "calls",
+     "target": "clap::Command::new",
+     "reason": "inherent-applicability-unverified"
+    },
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri/src/ipc/authority.rs",
+     "line": 791,
+     "code": "self.global_scope_cache.set(scope.clone());",
+     "kind": "calls",
+     "target": "self.global_scope_cache.set",
+     "reason": "inherent-applicability-unverified"
+    }
+   ],
+   "extra": {
+    "attr tokio": 450,
+    "attr crate": 202,
+    "attr test": 78,
+    "attr command": 16,
+    "attr futures_test": 12,
+    "attr tracing": 7,
+    "attr embassy_executor": 4,
+    "attr pymethods": 2
+   },
+   "linksWithOnlyThisBlocker": 12405,
+   "newlyCoveredInOrder": 12691,
+   "cumulativeLevel2PrimaryOnly": 87.03,
+   "percentOfAllLinks": 0.996,
+   "cumulativeLevel2IfFixedInOrder": 84.62,
+   "reposWithAny": 19,
+   "reposOver1Percent": 6,
+   "meanRepoSharePercent": 0.75
+  },
+  {
+   "label": "method on a typed receiver: name matches too many checkout methods",
+   "links": 14433,
+   "byKind": {
+    "calls": 14433
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 11,
+    "DioxusLabs/dioxus": 1193,
+    "actix/actix-web": 403,
+    "cberner/redb": 1231,
+    "clap-rs/clap": 46,
+    "crossbeam-rs/crossbeam": 220,
+    "embassy-rs/embassy": 10469,
+    "helix-editor/helix": 2,
+    "ratatui/ratatui": 185,
+    "rustls/rustls": 262,
+    "serde-rs/serde": 71,
+    "tauri-apps/tauri": 285,
+    "tokio-rs/axum": 54,
+    "tree-sitter/tree-sitter": 1
+   },
+   "secondaryOpaque": 5077,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "examples/mcxa287/src/bin/crc.rs",
+     "line": 56,
+     "code": "let mut crc = Crc::new_ccitt_false(p.CRC0.reborrow());",
+     "kind": "calls",
+     "target": "p.CRC0.reborrow",
+     "reason": "receiver-type-unverified; too-many-targets"
+    },
+    {
+     "repo": "cberner/redb",
+     "file": "src/complex_types.rs",
+     "line": 67,
+     "code": "assert_eq!(offset, data.len());",
+     "kind": "calls",
+     "target": "data.len",
+     "reason": "receiver-type-unverified; too-many-targets"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32/src/dma/gpdma/mod.rs",
+     "line": 739,
+     "code": "w.set_sdw(src_size.into());",
+     "kind": "calls",
+     "target": "src_size.into",
+     "reason": "receiver-type-unverified; too-many-targets"
+    }
+   ],
+   "extra": {
+    "attr embassy_executor": 3439,
+    "method len": 2268,
+    "method into": 1951,
+    "method clone": 864,
+    "type i32": 720,
+    "type &[u8]": 703,
+    "method is_empty": 662,
+    "method get": 537
+   },
+   "linksWithOnlyThisBlocker": 6819,
+   "newlyCoveredInOrder": 12021,
+   "cumulativeLevel2PrimaryOnly": 88.01,
+   "percentOfAllLinks": 0.978,
+   "cumulativeLevel2IfFixedInOrder": 85.44,
+   "reposWithAny": 14,
+   "reposOver1Percent": 2,
+   "meanRepoSharePercent": 0.37
+  },
+  {
+   "label": "method on a variable bound by a pattern (match arm, if let, while let)",
+   "links": 12511,
+   "byKind": {
+    "calls": 12511
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 355,
+    "DioxusLabs/dioxus": 2311,
+    "RustCrypto/hashes": 140,
+    "actix/actix-web": 1041,
+    "alacritty/alacritty": 283,
+    "cberner/redb": 423,
+    "clap-rs/clap": 473,
+    "crossbeam-rs/crossbeam": 358,
+    "embassy-rs/embassy": 1519,
+    "fjall-rs/fjall": 59,
+    "helix-editor/helix": 1206,
+    "ratatui/ratatui": 257,
+    "rust-embedded/cortex-m": 27,
+    "rust-lang/mdBook": 225,
+    "rustls/rustls": 576,
+    "serde-rs/serde": 200,
+    "tauri-apps/tauri": 1869,
+    "tokio-rs/axum": 436,
+    "tree-sitter/tree-sitter": 753
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "crossbeam-rs/crossbeam",
+     "file": "crossbeam-channel/src/channel.rs",
+     "line": 1211,
+     "code": "ReceiverFlavor::Zero(chan) => ReceiverFlavor::Zero(chan.acquire()),",
+     "kind": "calls",
+     "target": "chan.acquire",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/dx/src/serve/output.rs",
+     "line": 945,
+     "code": "TraceContent::Cargo(msg) => msg.rendered.unwrap_or_default(),",
+     "kind": "calls",
+     "target": "msg.rendered.unwrap_or_default",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-view/src/tree.rs",
+     "line": 390,
+     "code": "for (i, child) in container.children.iter().enumerate() {",
+     "kind": "calls",
+     "target": "container.children.iter",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method clone": 830,
+    "method into": 466,
+    "method to_string": 452,
+    "method len": 350,
+    "method unwrap": 331,
+    "method map": 306,
+    "method iter": 304,
+    "method is_empty": 255
+   },
+   "linksWithOnlyThisBlocker": 12511,
+   "newlyCoveredInOrder": 12511,
+   "cumulativeLevel2PrimaryOnly": 88.86,
+   "percentOfAllLinks": 0.848,
+   "cumulativeLevel2IfFixedInOrder": 86.29,
+   "reposWithAny": 19,
+   "reposOver1Percent": 9,
+   "meanRepoSharePercent": 0.98
+  },
+  {
+   "label": "inside an item under another third-party attribute macro (#[pin_project], #[async_trait], #[get(..)] \u2026)",
+   "links": 9359,
+   "byKind": {
+    "types": 3424,
+    "macros": 2618,
+    "calls": 1066,
+    "values": 1784,
+    "patterns": 389,
+    "imports": 70,
+    "implements": 8
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 2715,
+    "actix/actix-web": 175,
+    "cberner/redb": 476,
+    "embassy-rs/embassy": 3234,
+    "fjall-rs/fjall": 40,
+    "ratatui/ratatui": 30,
+    "rust-embedded/cortex-m": 255,
+    "rustls/rustls": 77,
+    "tauri-apps/tauri": 2133,
+    "tokio-rs/axum": 27,
+    "tree-sitter/tree-sitter": 197
+   },
+   "secondaryOpaque": 1022,
+   "outsideLevel0": 1465,
+   "samples": [
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "examples/07-fullstack/websocket.rs",
+     "line": 85,
+     "code": ") -> Result<Websocket<ClientEvent, ServerEvent, CborEncoding>> {",
+     "kind": "types",
+     "target": "CborEncoding",
+     "reason": "opaque-item-may-shadow-name; conditional-name-may-be-absent; opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "examples/rp/src/bin/orchestrate_tasks.rs",
+     "line": 308,
+     "code": "#[embassy_executor::task]",
+     "kind": "macros",
+     "target": "embassy_executor::task",
+     "reason": "opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "examples/api/src-tauri/tauri-plugin-sample/src/lib.rs",
+     "line": 65,
+     "code": "on_event: tauri::ipc::Channel::new(|_| Ok(())),",
+     "kind": "calls",
+     "target": "Ok",
+     "reason": "opaque-item-may-shadow-name"
+    }
+   ],
+   "extra": {
+    "attr embassy_executor": 2148,
+    "attr component": 1481,
+    "attr command": 1025,
+    "attr entry": 646,
+    "attr skip_serializing_none": 621,
+    "attr get": 505,
+    "attr pymethods": 397,
+    "attr tracing": 192
+   },
+   "linksWithOnlyThisBlocker": 8606,
+   "newlyCoveredInOrder": 11123,
+   "cumulativeLevel2PrimaryOnly": 89.49,
+   "percentOfAllLinks": 0.634,
+   "cumulativeLevel2IfFixedInOrder": 87.04,
+   "reposWithAny": 11,
+   "reposOver1Percent": 3,
+   "meanRepoSharePercent": 0.59
+  },
+  {
+   "label": "method on a variable bound by destructuring",
+   "links": 9218,
+   "byKind": {
+    "calls": 9218
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 101,
+    "DioxusLabs/dioxus": 685,
+    "RustCrypto/hashes": 65,
+    "actix/actix-web": 388,
+    "alacritty/alacritty": 25,
+    "cberner/redb": 597,
+    "clap-rs/clap": 73,
+    "crossbeam-rs/crossbeam": 1430,
+    "embassy-rs/embassy": 1760,
+    "fjall-rs/fjall": 35,
+    "helix-editor/helix": 1725,
+    "ratatui/ratatui": 113,
+    "rust-embedded/cortex-m": 15,
+    "rust-lang/mdBook": 53,
+    "rustls/rustls": 1176,
+    "serde-rs/serde": 38,
+    "tauri-apps/tauri": 525,
+    "tokio-rs/axum": 163,
+    "tree-sitter/tree-sitter": 251
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32/src/eth/sma/v2.rs",
+     "line": 126,
+     "code": "macmdiodr.write(|w| w.set_gd(val));",
+     "kind": "calls",
+     "target": "macmdiodr.write",
+     "reason": "receiver-type-unverified; too-many-targets"
+    },
+    {
+     "repo": "rustls/rustls",
+     "file": "rustls/src/msgs/handshake.rs",
+     "line": 1488,
+     "code": "if *used == slots.len() {",
+     "kind": "calls",
+     "target": "slots.len",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "crossbeam-rs/crossbeam",
+     "file": "crossbeam-channel/benches/crossbeam.rs",
+     "line": 123,
+     "code": "s2.send(()).unwrap();",
+     "kind": "calls",
+     "target": "s2.send(()).unwrap",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method unwrap": 1195,
+    "attr embassy_executor": 948,
+    "method send": 516,
+    "method clone": 263,
+    "method recv": 217,
+    "method len": 201,
+    "method map": 194,
+    "attr tokio": 168
+   },
+   "linksWithOnlyThisBlocker": 9218,
+   "newlyCoveredInOrder": 9218,
+   "cumulativeLevel2PrimaryOnly": 90.12,
+   "percentOfAllLinks": 0.625,
+   "cumulativeLevel2IfFixedInOrder": 87.66,
+   "reposWithAny": 19,
+   "reposOver1Percent": 3,
+   "meanRepoSharePercent": 0.71
+  },
+  {
+   "label": "macro call in a module with macro-generated items (std macros such as assert_eq!, format!)",
+   "links": 8748,
+   "byKind": {
+    "macros": 8748
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 32,
+    "DioxusLabs/dioxus": 1675,
+    "RustCrypto/hashes": 32,
+    "actix/actix-web": 326,
+    "alacritty/alacritty": 324,
+    "cberner/redb": 267,
+    "clap-rs/clap": 444,
+    "crossbeam-rs/crossbeam": 32,
+    "embassy-rs/embassy": 2557,
+    "fjall-rs/fjall": 11,
+    "helix-editor/helix": 154,
+    "ratatui/ratatui": 1186,
+    "rust-embedded/cortex-m": 13,
+    "rust-lang/mdBook": 168,
+    "rustls/rustls": 349,
+    "serde-rs/serde": 47,
+    "tauri-apps/tauri": 617,
+    "tokio-rs/axum": 183,
+    "tree-sitter/tree-sitter": 331
+   },
+   "secondaryOpaque": 19,
+   "outsideLevel0": 2073,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32-wpan/src/bluetooth/gatt/events.rs",
+     "line": 205,
+     "code": "matches!(self, Self::ProcedureComplete { .. } | Self::ErrorResponse { .. })",
+     "kind": "macros",
+     "target": "matches",
+     "reason": "opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/vdom/tests/tracing.rs",
+     "line": 59,
+     "code": "let onhover = |_| println!(\"go!\");",
+     "kind": "macros",
+     "target": "println",
+     "reason": "opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri-utils/src/html.rs",
+     "line": 409,
+     "code": "assert_eq!(String::from_utf8(serialize_node(&document)).unwrap(), html);",
+     "kind": "macros",
+     "target": "assert_eq",
+     "reason": "opaque-item-may-shadow-name"
+    }
+   ],
+   "extra": {
+    "name assert_eq": 3037,
+    "name assert": 978,
+    "name format": 543,
+    "name write": 518,
+    "name info": 506,
+    "name vec": 400,
+    "name panic": 320,
+    "name println": 257
+   },
+   "linksWithOnlyThisBlocker": 8679,
+   "newlyCoveredInOrder": 9266,
+   "cumulativeLevel2PrimaryOnly": 90.71,
+   "percentOfAllLinks": 0.593,
+   "cumulativeLevel2IfFixedInOrder": 88.29,
+   "reposWithAny": 19,
+   "reposOver1Percent": 4,
+   "meanRepoSharePercent": 0.56
+  },
+  {
+   "label": "method found only at a later auto-ref/deref probe step",
+   "links": 8643,
+   "byKind": {
+    "calls": 8643
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 836,
+    "DioxusLabs/dioxus": 875,
+    "RustCrypto/hashes": 2,
+    "actix/actix-web": 213,
+    "alacritty/alacritty": 389,
+    "cberner/redb": 917,
+    "clap-rs/clap": 259,
+    "crossbeam-rs/crossbeam": 256,
+    "embassy-rs/embassy": 2662,
+    "fjall-rs/fjall": 85,
+    "helix-editor/helix": 548,
+    "ratatui/ratatui": 295,
+    "rust-embedded/cortex-m": 15,
+    "rust-lang/mdBook": 236,
+    "rustls/rustls": 175,
+    "serde-rs/serde": 2,
+    "tauri-apps/tauri": 100,
+    "tokio-rs/axum": 49,
+    "tree-sitter/tree-sitter": 729
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "BurntSushi/ripgrep",
+     "file": "crates/printer/src/standard.rs",
+     "line": 977,
+     "code": "let line_term = self.searcher.line_terminator().as_byte();",
+     "kind": "calls",
+     "target": "self.searcher.line_terminator().as_byte",
+     "reason": "later-probe-step"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-rp/src/uart/buffered.rs",
+     "line": 574,
+     "code": "while self.busy() {",
+     "kind": "calls",
+     "target": "self.busy",
+     "reason": "later-probe-step"
+    },
+    {
+     "repo": "crossbeam-rs/crossbeam",
+     "file": "crossbeam-channel/tests/golang.rs",
+     "line": 455,
+     "code": "c.send(\"hello again\".to_string());",
+     "kind": "calls",
+     "target": "c.send",
+     "reason": "later-probe-step"
+    }
+   ],
+   "extra": {
+    "attr futures_test": 19,
+    "attr tokio": 18,
+    "attr bench": 16,
+    "attr test": 10,
+    "attr instrument": 8,
+    "attr tracing": 6,
+    "attr crate": 6,
+    "attr component": 4
+   },
+   "linksWithOnlyThisBlocker": 8512,
+   "newlyCoveredInOrder": 8530,
+   "cumulativeLevel2PrimaryOnly": 91.3,
+   "percentOfAllLinks": 0.586,
+   "cumulativeLevel2IfFixedInOrder": 88.87,
+   "reposWithAny": 19,
+   "reposOver1Percent": 5,
+   "meanRepoSharePercent": 0.67
+  },
+  {
+   "label": "`use` of a library name whose namespace is unknown without the library",
+   "links": 8430,
+   "byKind": {
+    "imports": 8430
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 177,
+    "DioxusLabs/dioxus": 857,
+    "RustCrypto/hashes": 368,
+    "actix/actix-web": 431,
+    "alacritty/alacritty": 257,
+    "cberner/redb": 118,
+    "clap-rs/clap": 91,
+    "crossbeam-rs/crossbeam": 77,
+    "embassy-rs/embassy": 4083,
+    "fjall-rs/fjall": 176,
+    "helix-editor/helix": 269,
+    "ratatui/ratatui": 274,
+    "rust-embedded/cortex-m": 58,
+    "rust-lang/mdBook": 173,
+    "rustls/rustls": 252,
+    "serde-rs/serde": 54,
+    "tauri-apps/tauri": 421,
+    "tokio-rs/axum": 183,
+    "tree-sitter/tree-sitter": 111
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 7165,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-net-esp-hosted/src/proto/mcu/mod.rs",
+     "line": 29980,
+     "code": "use ::micropb::{FieldDecode, PbBytes, PbMap, PbString, PbVec};",
+     "kind": "imports",
+     "target": "::micropb::PbVec",
+     "reason": "import-export-namespace-unverified"
+    },
+    {
+     "repo": "rust-lang/mdBook",
+     "file": "crates/mdbook-driver/src/builtin_preprocessors/links.rs",
+     "line": 11,
+     "code": "use std::ops::{Bound, Range, RangeBounds, RangeFrom, RangeFull, RangeTo};",
+     "kind": "imports",
+     "target": "std::ops::RangeTo",
+     "reason": "import-export-namespace-unverified"
+    },
+    {
+     "repo": "alacritty/alacritty",
+     "file": "alacritty/src/config/serde_utils.rs",
+     "line": 3,
+     "code": "use toml::{Table, Value};",
+     "kind": "imports",
+     "target": "toml::Table",
+     "reason": "import-export-namespace-unverified"
+    }
+   ],
+   "extra": {
+    "name PbMap": 1086,
+    "name FieldEncode": 724,
+    "name FieldDecode": 362,
+    "name PbBytes": 362,
+    "name PbString": 362,
+    "name PbVec": 362,
+    "name env": 129,
+    "name File": 113
+   },
+   "linksWithOnlyThisBlocker": 8430,
+   "newlyCoveredInOrder": 8430,
+   "cumulativeLevel2PrimaryOnly": 91.87,
+   "percentOfAllLinks": 0.571,
+   "cumulativeLevel2IfFixedInOrder": 89.44,
+   "reposWithAny": 19,
+   "reposOver1Percent": 4,
+   "meanRepoSharePercent": 0.66
+  },
+  {
+   "label": "method on the result of a generic function call",
+   "links": 8112,
+   "byKind": {
+    "calls": 8112
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 13,
+    "DioxusLabs/dioxus": 762,
+    "RustCrypto/hashes": 15,
+    "actix/actix-web": 185,
+    "alacritty/alacritty": 28,
+    "cberner/redb": 168,
+    "clap-rs/clap": 134,
+    "crossbeam-rs/crossbeam": 127,
+    "embassy-rs/embassy": 5655,
+    "fjall-rs/fjall": 26,
+    "helix-editor/helix": 101,
+    "ratatui/ratatui": 24,
+    "rust-embedded/cortex-m": 3,
+    "rust-lang/mdBook": 27,
+    "rustls/rustls": 62,
+    "serde-rs/serde": 31,
+    "tauri-apps/tauri": 335,
+    "tokio-rs/axum": 109,
+    "tree-sitter/tree-sitter": 307
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32/src/eth/v2/mod.rs",
+     "line": 437,
+     "code": "mac.mac1ustcr().modify(|w| w.set_tic_1us_cntr(hclk_mhz as u16 - 1));",
+     "kind": "calls",
+     "target": "mac.mac1ustcr",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/wasm-split/wasm-split-cli/src/lib.rs",
+     "line": 228,
+     "code": "unique_symbols.remove(&node);",
+     "kind": "calls",
+     "target": "unique_symbols.remove",
+     "reason": "receiver-type-unverified; too-many-targets"
+    },
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri-cli/src/migrate/migrations/v1/config.rs",
+     "line": 519,
+     "code": "deny: if fs_denied.is_empty() {",
+     "kind": "calls",
+     "target": "fs_denied.is_empty",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method modify": 636,
+    "method write": 577,
+    "method read": 494,
+    "method unwrap": 397,
+    "method map": 163,
+    "method map_err": 158,
+    "method write_value": 153,
+    "method cr": 147
+   },
+   "linksWithOnlyThisBlocker": 8112,
+   "newlyCoveredInOrder": 8112,
+   "cumulativeLevel2PrimaryOnly": 92.42,
+   "percentOfAllLinks": 0.55,
+   "cumulativeLevel2IfFixedInOrder": 89.99,
+   "reposWithAny": 19,
+   "reposOver1Percent": 1,
+   "meanRepoSharePercent": 0.26
+  },
+  {
+   "label": "method on a struct field whose owner type is unknown",
+   "links": 8051,
+   "byKind": {
+    "calls": 8051
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 46,
+    "DioxusLabs/dioxus": 1334,
+    "RustCrypto/hashes": 3,
+    "actix/actix-web": 183,
+    "alacritty/alacritty": 135,
+    "cberner/redb": 138,
+    "clap-rs/clap": 60,
+    "crossbeam-rs/crossbeam": 406,
+    "embassy-rs/embassy": 2245,
+    "fjall-rs/fjall": 319,
+    "helix-editor/helix": 531,
+    "ratatui/ratatui": 112,
+    "rust-embedded/cortex-m": 87,
+    "rust-lang/mdBook": 19,
+    "rustls/rustls": 804,
+    "serde-rs/serde": 216,
+    "tauri-apps/tauri": 1198,
+    "tokio-rs/axum": 120,
+    "tree-sitter/tree-sitter": 95
+   },
+   "secondaryOpaque": 6,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "rustls/rustls",
+     "file": "rustls/src/server/tls13.rs",
+     "line": 1329,
+     "code": ".take(ServerSessionKey::new(id.identity.bytes()))?,",
+     "kind": "calls",
+     "target": "id.identity.bytes",
+     "reason": "receiver-type-unverified; inherent-applicability-unverified"
+    },
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri/src/webview/mod.rs",
+     "line": 766,
+     "code": "pending.new_window_handler = self.new_window_handler.take().map(|handler| {",
+     "kind": "calls",
+     "target": "self.new_window_handler.take().map",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-dap/src/registry.rs",
+     "line": 44,
+     "code": "config.args.iter().map(|arg| arg.as_str()).collect(),",
+     "kind": "calls",
+     "target": "config.args.iter().map",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "fn regs": 1056,
+    "method clone": 380,
+    "method modify": 265,
+    "method read": 254,
+    "method as_ref": 225,
+    "fn dispatcher": 225,
+    "method iter": 217,
+    "method write": 215
+   },
+   "linksWithOnlyThisBlocker": 8018,
+   "newlyCoveredInOrder": 8048,
+   "cumulativeLevel2PrimaryOnly": 92.96,
+   "percentOfAllLinks": 0.546,
+   "cumulativeLevel2IfFixedInOrder": 90.54,
+   "reposWithAny": 19,
+   "reposOver1Percent": 5,
+   "meanRepoSharePercent": 0.64
+  },
+  {
+   "label": "inside a checked-in macro_rules body or its arguments",
+   "links": 7723,
+   "byKind": {
+    "calls": 4593,
+    "macros": 3130
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 1317,
+    "DioxusLabs/dioxus": 187,
+    "RustCrypto/hashes": 269,
+    "actix/actix-web": 216,
+    "alacritty/alacritty": 24,
+    "cberner/redb": 111,
+    "clap-rs/clap": 36,
+    "crossbeam-rs/crossbeam": 12,
+    "embassy-rs/embassy": 4096,
+    "fjall-rs/fjall": 2,
+    "helix-editor/helix": 547,
+    "ratatui/ratatui": 268,
+    "rust-embedded/cortex-m": 18,
+    "rust-lang/mdBook": 9,
+    "rustls/rustls": 131,
+    "serde-rs/serde": 33,
+    "tauri-apps/tauri": 332,
+    "tokio-rs/axum": 83,
+    "tree-sitter/tree-sitter": 32
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 299,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32/src/saes/mod.rs",
+     "line": 285,
+     "code": "#[derive(Debug, Clone, Copy, PartialEq, Eq)]",
+     "kind": "macros",
+     "target": "Eq",
+     "reason": "macro-use-exports-unverified"
+    },
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-web/src/web.rs",
+     "line": 125,
+     "code": "method_route!(post, POST);",
+     "kind": "calls",
+     "target": "method",
+     "reason": "macro-body-name-unverified; macro-expansion-unverified"
+    },
+    {
+     "repo": "BurntSushi/ripgrep",
+     "file": "tests/feature.rs",
+     "line": 394,
+     "code": "rgtest!(f362_exceeds_regex_size_limit, |dir: Dir, mut cmd: TestCommand| {",
+     "kind": "calls",
+     "target": "crate::util::setup",
+     "reason": "macro-expansion-unverified"
+    }
+   ],
+   "extra": {
+    "name Clone": 597,
+    "name Copy": 567,
+    "name Debug": 389,
+    "name PartialEq": 321,
+    "name Format": 294,
+    "name Eq": 254,
+    "name matches": 134,
+    "name format": 132
+   },
+   "linksWithOnlyThisBlocker": 7723,
+   "newlyCoveredInOrder": 24360,
+   "cumulativeLevel2PrimaryOnly": 93.49,
+   "percentOfAllLinks": 0.523,
+   "cumulativeLevel2IfFixedInOrder": 92.19,
+   "reposWithAny": 19,
+   "reposOver1Percent": 2,
+   "meanRepoSharePercent": 0.49
+  },
+  {
+   "label": "method on a path value (const, static, unit struct)",
+   "links": 6231,
+   "byKind": {
+    "calls": 6231
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 7,
+    "DioxusLabs/dioxus": 111,
+    "RustCrypto/hashes": 3,
+    "actix/actix-web": 53,
+    "alacritty/alacritty": 9,
+    "cberner/redb": 13,
+    "clap-rs/clap": 54,
+    "crossbeam-rs/crossbeam": 4,
+    "embassy-rs/embassy": 5208,
+    "fjall-rs/fjall": 14,
+    "helix-editor/helix": 120,
+    "ratatui/ratatui": 114,
+    "rust-embedded/cortex-m": 39,
+    "rust-lang/mdBook": 6,
+    "rustls/rustls": 359,
+    "serde-rs/serde": 4,
+    "tauri-apps/tauri": 79,
+    "tokio-rs/axum": 28,
+    "tree-sitter/tree-sitter": 6
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-rp/src/clocks.rs",
+     "line": 1162,
+     "code": "pac::WATCHDOG.tick().write(|w| {",
+     "kind": "calls",
+     "target": "pac::WATCHDOG.tick().write",
+     "reason": "receiver-type-unverified; too-many-targets"
+    },
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-dap/src/client.rs",
+     "line": 275,
+     "code": "command: R::COMMAND.to_string(),",
+     "kind": "calls",
+     "target": "R::COMMAND.to_string",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri-cli/src/helpers/app_paths.rs",
+     "line": 110,
+     "code": ".join(ConfigFormat::Toml.into_file_name())",
+     "kind": "calls",
+     "target": "ConfigFormat::Toml.into_file_name",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method read": 596,
+    "method modify": 557,
+    "method write": 435,
+    "method into": 389,
+    "method write_value": 213,
+    "attr embassy_executor": 146,
+    "method cr": 131,
+    "method sr": 108
+   },
+   "linksWithOnlyThisBlocker": 6231,
+   "newlyCoveredInOrder": 6231,
+   "cumulativeLevel2PrimaryOnly": 93.91,
+   "percentOfAllLinks": 0.422,
+   "cumulativeLevel2IfFixedInOrder": 92.61,
+   "reposWithAny": 19,
+   "reposOver1Percent": 1,
+   "meanRepoSharePercent": 0.17
+  },
+  {
+   "label": "method on a literal (string, number, char)",
+   "links": 5387,
+   "byKind": {
+    "calls": 5387
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 119,
+    "DioxusLabs/dioxus": 877,
+    "RustCrypto/hashes": 88,
+    "actix/actix-web": 256,
+    "alacritty/alacritty": 89,
+    "cberner/redb": 229,
+    "clap-rs/clap": 93,
+    "crossbeam-rs/crossbeam": 103,
+    "embassy-rs/embassy": 1052,
+    "fjall-rs/fjall": 99,
+    "helix-editor/helix": 308,
+    "ratatui/ratatui": 251,
+    "rust-embedded/cortex-m": 3,
+    "rust-lang/mdBook": 124,
+    "rustls/rustls": 301,
+    "serde-rs/serde": 75,
+    "tauri-apps/tauri": 732,
+    "tokio-rs/axum": 172,
+    "tree-sitter/tree-sitter": 416
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "rustls/rustls",
+     "file": "ci-bench/src/util.rs",
+     "line": 457,
+     "code": "while chunk_buf_end != chunk_buf.len() {",
+     "kind": "calls",
+     "target": "chunk_buf.len",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "tree-sitter/tree-sitter",
+     "file": "crates/cli/src/tests/parser_test.rs",
+     "line": 1844,
+     "code": "let range1_start = source_code.find(\" foo\").unwrap();",
+     "kind": "calls",
+     "target": "source_code.find(\" foo\").unwrap",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-core/tests/indent.rs",
+     "line": 106,
+     "code": "let git_object = rev.to_string() + \":\" + file;",
+     "kind": "calls",
+     "target": "rev.to_string",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method into": 1056,
+    "method to_string": 951,
+    "attr embassy_executor": 314,
+    "method to_owned": 302,
+    "attr tokio": 157,
+    "method as_bytes": 129,
+    "method iter": 121,
+    "attr test": 120
+   },
+   "linksWithOnlyThisBlocker": 5387,
+   "newlyCoveredInOrder": 5387,
+   "cumulativeLevel2PrimaryOnly": 94.28,
+   "percentOfAllLinks": 0.365,
+   "cumulativeLevel2IfFixedInOrder": 92.98,
+   "reposWithAny": 19,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.43
+  },
+  {
+   "label": "associated type or const through a trait or generic (Self::Item, T::Error)",
+   "links": 5166,
+   "byKind": {
+    "values": 2117,
+    "patterns": 397,
+    "types": 2652
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 67,
+    "DioxusLabs/dioxus": 425,
+    "RustCrypto/hashes": 5,
+    "actix/actix-web": 427,
+    "alacritty/alacritty": 71,
+    "cberner/redb": 168,
+    "clap-rs/clap": 144,
+    "crossbeam-rs/crossbeam": 71,
+    "embassy-rs/embassy": 2512,
+    "fjall-rs/fjall": 117,
+    "helix-editor/helix": 140,
+    "ratatui/ratatui": 187,
+    "rust-embedded/cortex-m": 37,
+    "rust-lang/mdBook": 15,
+    "rustls/rustls": 78,
+    "serde-rs/serde": 55,
+    "tauri-apps/tauri": 194,
+    "tokio-rs/axum": 342,
+    "tree-sitter/tree-sitter": 111
+   },
+   "secondaryOpaque": 8,
+   "outsideLevel0": 670,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32-wpan/src/wba/controller.rs",
+     "line": 276,
+     "code": "async fn write_iso_data(&self, _packet: &bt_hci::data::IsoPacket<'_>) -> Result<(), Self::Error> {",
+     "kind": "types",
+     "target": "Self::Error",
+     "reason": "associated-member-lookup-unverified; too-many-targets"
+    },
+    {
+     "repo": "tree-sitter/tree-sitter",
+     "file": "crates/generate/src/grammars.rs",
+     "line": 170,
+     "code": "Precedence::Integer(n) => (Self::PREC_INTEGER, n),",
+     "kind": "values",
+     "target": "Self::PREC_INTEGER",
+     "reason": "associated-member-lookup-unverified"
+    },
+    {
+     "repo": "cberner/redb",
+     "file": "src/tree_store/page_store/header.rs",
+     "line": 720,
+     "code": "if primary_bit_before == Self::PRIMARY_BIT_DISABLED {",
+     "kind": "values",
+     "target": "Self::PRIMARY_BIT_DISABLED",
+     "reason": "associated-member-lookup-unverified"
+    }
+   ],
+   "extra": {
+    "attr tokio": 58,
+    "attr test": 22,
+    "attr async_trait": 6,
+    "attr crate": 5,
+    "attr pymethods": 4,
+    "attr instability": 3,
+    "attr diagnostic": 2,
+    "attr rustversion": 1
+   },
+   "linksWithOnlyThisBlocker": 5158,
+   "newlyCoveredInOrder": 6054,
+   "cumulativeLevel2PrimaryOnly": 94.63,
+   "percentOfAllLinks": 0.35,
+   "cumulativeLevel2IfFixedInOrder": 93.39,
+   "reposWithAny": 19,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.32
+  },
+  {
+   "label": "inside a built-in #[test] function where a glob or macro-generated `test` might shadow the attribute",
+   "links": 5053,
+   "byKind": {
+    "macros": 1590,
+    "calls": 1246,
+    "values": 1350,
+    "types": 730,
+    "patterns": 48,
+    "imports": 72,
+    "implements": 17
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 97,
+    "DioxusLabs/dioxus": 278,
+    "RustCrypto/hashes": 182,
+    "actix/actix-web": 1141,
+    "alacritty/alacritty": 325,
+    "cberner/redb": 468,
+    "crossbeam-rs/crossbeam": 250,
+    "embassy-rs/embassy": 194,
+    "fjall-rs/fjall": 1109,
+    "helix-editor/helix": 138,
+    "ratatui/ratatui": 507,
+    "rustls/rustls": 64,
+    "serde-rs/serde": 9,
+    "tauri-apps/tauri": 63,
+    "tokio-rs/axum": 180,
+    "tree-sitter/tree-sitter": 48
+   },
+   "secondaryOpaque": 532,
+   "outsideLevel0": 1194,
+   "samples": [
+    {
+     "repo": "alacritty/alacritty",
+     "file": "alacritty_terminal/src/index.rs",
+     "line": 443,
+     "code": "let result = point.add(&size, Boundary::Cursor, 1);",
+     "kind": "values",
+     "target": "size",
+     "reason": "opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "fjall-rs/fjall",
+     "file": "tests/recover_flushed_journal.rs",
+     "line": 53,
+     "code": "Ok(())",
+     "kind": "calls",
+     "target": "Ok",
+     "reason": "opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-web/src/http/header/accept.rs",
+     "line": 286,
+     "code": "QualityItem::new(mime::STAR_STAR, q(0.8)),",
+     "kind": "calls",
+     "target": "q",
+     "reason": "opaque-item-may-shadow-name"
+    }
+   ],
+   "extra": {
+    "attr test": 4973,
+    "attr bench": 80
+   },
+   "linksWithOnlyThisBlocker": 4805,
+   "newlyCoveredInOrder": 6766,
+   "cumulativeLevel2PrimaryOnly": 94.97,
+   "percentOfAllLinks": 0.343,
+   "cumulativeLevel2IfFixedInOrder": 93.85,
+   "reposWithAny": 16,
+   "reposOver1Percent": 4,
+   "meanRepoSharePercent": 0.82
+  },
+  {
+   "label": "method on a static or const value",
+   "links": 4833,
+   "byKind": {
+    "calls": 4833
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 106,
+    "DioxusLabs/dioxus": 479,
+    "actix/actix-web": 163,
+    "alacritty/alacritty": 34,
+    "cberner/redb": 69,
+    "clap-rs/clap": 12,
+    "crossbeam-rs/crossbeam": 77,
+    "embassy-rs/embassy": 2692,
+    "fjall-rs/fjall": 2,
+    "helix-editor/helix": 237,
+    "ratatui/ratatui": 105,
+    "rust-embedded/cortex-m": 32,
+    "rust-lang/mdBook": 35,
+    "rustls/rustls": 280,
+    "serde-rs/serde": 20,
+    "tauri-apps/tauri": 220,
+    "tokio-rs/axum": 84,
+    "tree-sitter/tree-sitter": 186
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri-bundler/src/bundle/windows/sign.rs",
+     "line": 56,
+     "code": "SIGN_TOOL",
+     "kind": "calls",
+     "target": "SIGN_TOOL\n    .get_or_init(|| {\n      if let Some(signtool) = std::env::var_os(\"",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/manganis/manganis/src/android/activity.rs",
+     "line": 13,
+     "code": "*ACTIVITY.lock().unwrap_or_else(|e| e.into_inner()) = Some(activity);",
+     "kind": "calls",
+     "target": "ACTIVITY.lock",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32-wpan/src/wb/sub/thread.rs",
+     "line": 37,
+     "code": "TL_THREAD_TABLE.as_mut_ptr().write_volatile(ThreadTable {",
+     "kind": "calls",
+     "target": "TL_THREAD_TABLE.as_mut_ptr().write_volatile",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method modify": 171,
+    "attr embassy_executor": 169,
+    "method iter": 161,
+    "method read": 160,
+    "attr interrupt": 150,
+    "method unwrap": 139,
+    "method store": 135,
+    "method len": 122
+   },
+   "linksWithOnlyThisBlocker": 4833,
+   "newlyCoveredInOrder": 4833,
+   "cumulativeLevel2PrimaryOnly": 95.3,
+   "percentOfAllLinks": 0.328,
+   "cumulativeLevel2IfFixedInOrder": 94.17,
+   "reposWithAny": 18,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.23
+  },
+  {
+   "label": "trait method call with several implementations (dispatch)",
+   "links": 4671,
+   "byKind": {
+    "calls": 4671
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 107,
+    "DioxusLabs/dioxus": 357,
+    "RustCrypto/hashes": 9,
+    "actix/actix-web": 589,
+    "alacritty/alacritty": 328,
+    "cberner/redb": 347,
+    "clap-rs/clap": 102,
+    "crossbeam-rs/crossbeam": 121,
+    "embassy-rs/embassy": 707,
+    "fjall-rs/fjall": 43,
+    "helix-editor/helix": 312,
+    "ratatui/ratatui": 770,
+    "rust-embedded/cortex-m": 21,
+    "rust-lang/mdBook": 91,
+    "rustls/rustls": 402,
+    "serde-rs/serde": 7,
+    "tauri-apps/tauri": 156,
+    "tokio-rs/axum": 80,
+    "tree-sitter/tree-sitter": 122
+   },
+   "secondaryOpaque": 6,
+   "outsideLevel0": 2,
+   "samples": [
+    {
+     "repo": "ratatui/ratatui",
+     "file": "ratatui-widgets/src/chart.rs",
+     "line": 1182,
+     "code": "Block::bordered().render(legend_area, buf);",
+     "kind": "calls",
+     "target": "Block::bordered().render",
+     "reason": "trait-dispatch; too-many-targets"
+    },
+    {
+     "repo": "cberner/redb",
+     "file": "crates/redb-derive/tests/derive_tests.rs",
+     "line": 211,
+     "code": "let bytes = SingleField::as_bytes(&original);",
+     "kind": "calls",
+     "target": "SingleField::as_bytes",
+     "reason": "trait-dispatch; too-many-targets"
+    },
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-web/src/middleware/compress.rs",
+     "line": 447,
+     "code": "let req = test::TestRequest::default()",
+     "kind": "calls",
+     "target": "test::TestRequest::default",
+     "reason": "trait-dispatch; too-many-targets"
+    }
+   ],
+   "extra": {
+    "attr tokio": 284,
+    "attr test": 64,
+    "attr rstest": 14,
+    "attr futures_test": 10,
+    "attr crate": 9,
+    "attr case": 5,
+    "attr instrument": 2,
+    "attr get": 1
+   },
+   "linksWithOnlyThisBlocker": 4552,
+   "newlyCoveredInOrder": 4807,
+   "cumulativeLevel2PrimaryOnly": 95.61,
+   "percentOfAllLinks": 0.317,
+   "cumulativeLevel2IfFixedInOrder": 94.5,
+   "reposWithAny": 19,
+   "reposOver1Percent": 2,
+   "meanRepoSharePercent": 0.4
+  },
+  {
+   "label": "crate whose Cargo dependency edge is unverified (optional, target-specific, renamed)",
+   "links": 4491,
+   "byKind": {
+    "imports": 1201,
+    "implements": 123,
+    "types": 1819,
+    "values": 638,
+    "macros": 336,
+    "calls": 224,
+    "patterns": 150
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 26,
+    "DioxusLabs/dioxus": 31,
+    "RustCrypto/hashes": 3,
+    "actix/actix-web": 1312,
+    "alacritty/alacritty": 18,
+    "cberner/redb": 31,
+    "crossbeam-rs/crossbeam": 71,
+    "embassy-rs/embassy": 474,
+    "helix-editor/helix": 250,
+    "ratatui/ratatui": 2,
+    "rust-embedded/cortex-m": 2,
+    "rustls/rustls": 1859,
+    "serde-rs/serde": 50,
+    "tauri-apps/tauri": 309,
+    "tokio-rs/axum": 45,
+    "tree-sitter/tree-sitter": 8
+   },
+   "secondaryOpaque": 452,
+   "outsideLevel0": 543,
+   "samples": [
+    {
+     "repo": "rustls/rustls",
+     "file": "rustls-aws-lc-rs/src/tls12.rs",
+     "line": 88,
+     "code": "pub static TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384: &Tls12CipherSuite = &Tls12CipherSuite {",
+     "kind": "types",
+     "target": "Tls12CipherSuite",
+     "reason": "dependency-presence-unverified; conditional-name-may-be-absent"
+    },
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri-utils/src/acl/schema.rs",
+     "line": 331,
+     "code": "schema_path,",
+     "kind": "values",
+     "target": "schema_path",
+     "reason": "dependency-presence-unverified"
+    },
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-web/src/middleware/normalize.rs",
+     "line": 4,
+     "code": "use actix_router::Url;",
+     "kind": "imports",
+     "target": "actix_router::Url",
+     "reason": "dependency-presence-unverified"
+    }
+   ],
+   "extra": {
+    "attr tokio": 70,
+    "attr embassy_executor": 60,
+    "name assert_eq": 44,
+    "name assert": 36,
+    "name StatusCode": 34,
+    "name info": 34,
+    "name Error": 33,
+    "name queue": 29
+   },
+   "linksWithOnlyThisBlocker": 3444,
+   "newlyCoveredInOrder": 14669,
+   "cumulativeLevel2PrimaryOnly": 95.92,
+   "percentOfAllLinks": 0.304,
+   "cumulativeLevel2IfFixedInOrder": 95.49,
+   "reposWithAny": 16,
+   "reposOver1Percent": 2,
+   "meanRepoSharePercent": 0.29
+  },
+  {
+   "label": "method on an indexed element (a[i])",
+   "links": 4301,
+   "byKind": {
+    "calls": 4301
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 84,
+    "DioxusLabs/dioxus": 422,
+    "RustCrypto/hashes": 126,
+    "actix/actix-web": 51,
+    "alacritty/alacritty": 131,
+    "cberner/redb": 366,
+    "clap-rs/clap": 48,
+    "crossbeam-rs/crossbeam": 83,
+    "embassy-rs/embassy": 1731,
+    "fjall-rs/fjall": 17,
+    "helix-editor/helix": 282,
+    "ratatui/ratatui": 248,
+    "rust-embedded/cortex-m": 14,
+    "rust-lang/mdBook": 28,
+    "rustls/rustls": 131,
+    "serde-rs/serde": 17,
+    "tauri-apps/tauri": 107,
+    "tokio-rs/axum": 25,
+    "tree-sitter/tree-sitter": 390
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-usb/src/class/usbtmc/device.rs",
+     "line": 531,
+     "code": "let header = match DevDepMsgOutHeader::parse(packet_buf[0..12].try_into().unwrap()) {",
+     "kind": "calls",
+     "target": "packet_buf[0..12].try_into",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "cberner/redb",
+     "file": "src/tree_store/page_store/header.rs",
+     "line": 614,
+     "code": "result[USER_ROOT_OFFSET..(USER_ROOT_OFFSET + BtreeHeader::serialized_size())]",
+     "kind": "calls",
+     "target": "result[USER_ROOT_OFFSET..(USER_ROOT_OFFSET + BtreeHeader::serialized_size())]\n  ",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "BurntSushi/ripgrep",
+     "file": "crates/core/flags/doc/mod.rs",
+     "line": 29,
+     "code": "let Some(end) = doc[start..].find('}').map(|i| start + i) else {",
+     "kind": "calls",
+     "target": "doc[start..].find('}').map",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method copy_from_slice": 745,
+    "method unwrap": 270,
+    "method try_into": 186,
+    "method iter": 151,
+    "method len": 128,
+    "attr embassy_executor": 121,
+    "method fill": 109,
+    "method wrapping_add": 103
+   },
+   "linksWithOnlyThisBlocker": 4301,
+   "newlyCoveredInOrder": 4301,
+   "cumulativeLevel2PrimaryOnly": 96.21,
+   "percentOfAllLinks": 0.292,
+   "cumulativeLevel2IfFixedInOrder": 95.78,
+   "reposWithAny": 19,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.29
+  },
+  {
+   "label": "method on a macro result (vec!, format!, \u2026)",
+   "links": 4035,
+   "byKind": {
+    "calls": 4035
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 114,
+    "DioxusLabs/dioxus": 463,
+    "actix/actix-web": 255,
+    "alacritty/alacritty": 38,
+    "cberner/redb": 376,
+    "clap-rs/clap": 368,
+    "crossbeam-rs/crossbeam": 37,
+    "embassy-rs/embassy": 867,
+    "fjall-rs/fjall": 63,
+    "helix-editor/helix": 472,
+    "ratatui/ratatui": 131,
+    "rust-embedded/cortex-m": 61,
+    "rust-lang/mdBook": 48,
+    "rustls/rustls": 202,
+    "serde-rs/serde": 31,
+    "tauri-apps/tauri": 210,
+    "tokio-rs/axum": 110,
+    "tree-sitter/tree-sitter": 189
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "tests/stm32/src/bin/spi_dma.rs",
+     "line": 40,
+     "code": "tx_dma.reborrow(),",
+     "kind": "calls",
+     "target": "tx_dma.reborrow",
+     "reason": "receiver-type-unverified; too-many-targets"
+    },
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-term/src/commands/typed.rs",
+     "line": 240,
+     "code": "if !nonexistent_buffers.is_empty() {",
+     "kind": "calls",
+     "target": "nonexistent_buffers.is_empty",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "cberner/redb",
+     "file": "crates/redb-bench/benches/userspace_cache_benchmark.rs",
+     "line": 332,
+     "code": "thread_joins.push(t);",
+     "kind": "calls",
+     "target": "thread_joins.push",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method push": 467,
+    "attr embassy_executor": 427,
+    "method unwrap": 327,
+    "attr tokio": 238,
+    "method into": 170,
+    "method as_slice": 123,
+    "method extend": 117,
+    "method as_str": 98
+   },
+   "linksWithOnlyThisBlocker": 4035,
+   "newlyCoveredInOrder": 4035,
+   "cumulativeLevel2PrimaryOnly": 96.48,
+   "percentOfAllLinks": 0.274,
+   "cumulativeLevel2IfFixedInOrder": 96.06,
+   "reposWithAny": 18,
+   "reposOver1Percent": 1,
+   "meanRepoSharePercent": 0.33
+  },
+  {
+   "label": "method on a `for` loop variable",
+   "links": 3971,
+   "byKind": {
+    "calls": 3971
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 174,
+    "DioxusLabs/dioxus": 717,
+    "RustCrypto/hashes": 10,
+    "actix/actix-web": 153,
+    "alacritty/alacritty": 58,
+    "cberner/redb": 138,
+    "clap-rs/clap": 346,
+    "crossbeam-rs/crossbeam": 62,
+    "embassy-rs/embassy": 565,
+    "fjall-rs/fjall": 146,
+    "helix-editor/helix": 334,
+    "ratatui/ratatui": 67,
+    "rust-embedded/cortex-m": 2,
+    "rust-lang/mdBook": 69,
+    "rustls/rustls": 211,
+    "serde-rs/serde": 56,
+    "tauri-apps/tauri": 534,
+    "tokio-rs/axum": 11,
+    "tree-sitter/tree-sitter": 318
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "cberner/redb",
+     "file": "crates/redb-bench-compare/benches/common/mod.rs",
+     "line": 591,
+     "code": "let (k, v) = entry.map_err(|_| ())?;",
+     "kind": "calls",
+     "target": "entry.map_err",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "examples/mcxa287/build.rs",
+     "line": 29,
+     "code": "if path.extension().is_some_and(|ext| ext == \"rs\") {",
+     "kind": "calls",
+     "target": "path.extension().is_some_and",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/vdom/src/nodes.rs",
+     "line": 86,
+     "code": "slot.sort_by_key(|attribute| (attribute.name, attribute.namespace));",
+     "kind": "calls",
+     "target": "slot.sort_by_key",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method unwrap": 180,
+    "method path": 174,
+    "method clone": 169,
+    "method len": 132,
+    "method join": 84,
+    "method to_string": 81,
+    "method starts_with": 77,
+    "method as_ref": 69
+   },
+   "linksWithOnlyThisBlocker": 3971,
+   "newlyCoveredInOrder": 3971,
+   "cumulativeLevel2PrimaryOnly": 96.75,
+   "percentOfAllLinks": 0.269,
+   "cumulativeLevel2IfFixedInOrder": 96.33,
+   "reposWithAny": 19,
+   "reposOver1Percent": 1,
+   "meanRepoSharePercent": 0.33
+  },
+  {
+   "label": "import or alias structure not established",
+   "links": 3872,
+   "byKind": {
+    "values": 502,
+    "macros": 819,
+    "calls": 1427,
+    "modules": 105,
+    "imports": 495,
+    "types": 393,
+    "patterns": 129,
+    "implements": 2
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 18,
+    "DioxusLabs/dioxus": 242,
+    "RustCrypto/hashes": 42,
+    "actix/actix-web": 383,
+    "alacritty/alacritty": 81,
+    "cberner/redb": 206,
+    "clap-rs/clap": 18,
+    "crossbeam-rs/crossbeam": 98,
+    "embassy-rs/embassy": 1271,
+    "fjall-rs/fjall": 28,
+    "helix-editor/helix": 110,
+    "ratatui/ratatui": 217,
+    "rust-lang/mdBook": 4,
+    "rustls/rustls": 246,
+    "serde-rs/serde": 38,
+    "tauri-apps/tauri": 579,
+    "tokio-rs/axum": 257,
+    "tree-sitter/tree-sitter": 34
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 818,
+   "samples": [
+    {
+     "repo": "ratatui/ratatui",
+     "file": "ratatui-widgets/src/table.rs",
+     "line": 1337,
+     "code": "assert_eq!(table.block, Some(block));",
+     "kind": "macros",
+     "target": "assert_eq",
+     "reason": "namespace/import/alias structure is unknown"
+    },
+    {
+     "repo": "rustls/rustls",
+     "file": "rustls-aws-lc-rs/src/sign.rs",
+     "line": 852,
+     "code": "fn bench_eddsa(b: &mut test::Bencher) {",
+     "kind": "types",
+     "target": "test::Bencher",
+     "reason": "name-binding-unverified"
+    },
+    {
+     "repo": "tree-sitter/tree-sitter",
+     "file": "crates/generate/src/build_tables/minimize_parse_table.rs",
+     "line": 746,
+     "code": "&& !aliased_symbols.contains(symbol)",
+     "kind": "values",
+     "target": "symbol",
+     "reason": "name-binding-unverified"
+    }
+   ],
+   "extra": {
+    "name assert_eq": 162,
+    "attr tokio": 133,
+    "attr crate": 113,
+    "name format": 84,
+    "name vec": 72,
+    "name Vec": 71,
+    "attr test": 66,
+    "name info": 45
+   },
+   "linksWithOnlyThisBlocker": 3872,
+   "newlyCoveredInOrder": 3872,
+   "cumulativeLevel2PrimaryOnly": 97.01,
+   "percentOfAllLinks": 0.262,
+   "cumulativeLevel2IfFixedInOrder": 96.59,
+   "reposWithAny": 18,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.24
+  },
+  {
+   "label": "method on an if/match/block expression",
+   "links": 3618,
+   "byKind": {
+    "calls": 3618
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 109,
+    "DioxusLabs/dioxus": 226,
+    "RustCrypto/hashes": 3,
+    "actix/actix-web": 109,
+    "alacritty/alacritty": 182,
+    "cberner/redb": 110,
+    "clap-rs/clap": 72,
+    "crossbeam-rs/crossbeam": 96,
+    "embassy-rs/embassy": 1573,
+    "fjall-rs/fjall": 19,
+    "helix-editor/helix": 362,
+    "ratatui/ratatui": 23,
+    "rust-embedded/cortex-m": 9,
+    "rust-lang/mdBook": 89,
+    "rustls/rustls": 84,
+    "serde-rs/serde": 25,
+    "tauri-apps/tauri": 349,
+    "tokio-rs/axum": 31,
+    "tree-sitter/tree-sitter": 147
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri-cli/src/plugin/mod.rs",
+     "line": 91,
+     "code": "name",
+     "kind": "calls",
+     "target": "name\n      .strip_prefix(\"tauri-plugin-\")\n      .unwrap_or(&name)\n      .to_stri",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32/src/flash/cache.rs",
+     "line": 194,
+     "code": "scb.invalidate_icache();",
+     "kind": "calls",
+     "target": "scb.invalidate_icache",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "alacritty/alacritty",
+     "file": "alacritty/src/renderer/text/builtin_font.rs",
+     "line": 261,
+     "code": "| '\\u{2565}' | '\\u{2568}' | '\\u{256b}' => (canvas.y_center(), canvas.y_center()),",
+     "kind": "calls",
+     "target": "canvas.y_center",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "attr embassy_executor": 475,
+    "method unwrap": 118,
+    "method write": 116,
+    "method len": 96,
+    "method map": 91,
+    "method clone": 89,
+    "method into": 81,
+    "method decode_len_delimited": 70
+   },
+   "linksWithOnlyThisBlocker": 3618,
+   "newlyCoveredInOrder": 3618,
+   "cumulativeLevel2PrimaryOnly": 97.26,
+   "percentOfAllLinks": 0.245,
+   "cumulativeLevel2IfFixedInOrder": 96.83,
+   "reposWithAny": 19,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.23
+  },
+  {
+   "label": "inside an item with a rustc tool attribute (#[rustfmt::skip], #[diagnostic::on_unimplemented]) treated as opaque",
+   "links": 3495,
+   "byKind": {
+    "modules": 2,
+    "imports": 1164,
+    "types": 1623,
+    "calls": 219,
+    "implements": 16,
+    "values": 415,
+    "patterns": 56
+   },
+   "byRepo": {
+    "RustCrypto/hashes": 2,
+    "alacritty/alacritty": 28,
+    "crossbeam-rs/crossbeam": 9,
+    "embassy-rs/embassy": 1170,
+    "helix-editor/helix": 6,
+    "serde-rs/serde": 2142,
+    "tokio-rs/axum": 127,
+    "tree-sitter/tree-sitter": 11
+   },
+   "secondaryOpaque": 159,
+   "outsideLevel0": 81,
+   "samples": [
+    {
+     "repo": "serde-rs/serde",
+     "file": "serde/src/private/de.rs",
+     "line": 2636,
+     "code": "impl<'a, 'de, E> MapAccess<'de> for MapRefDeserializer<'a, 'de, E>",
+     "kind": "types",
+     "target": "E",
+     "reason": "item-under-opaque-attribute"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-nrf/src/chips/nrf54l15_app.rs",
+     "line": 184,
+     "code": "P0_S as P0,",
+     "kind": "imports",
+     "target": "nrf_pac::P0_S",
+     "reason": "item-under-opaque-attribute"
+    },
+    {
+     "repo": "alacritty/alacritty",
+     "file": "alacritty/src/display/window.rs",
+     "line": 16,
+     "code": "glutin::platform::x11::X11VisualInfo,",
+     "kind": "imports",
+     "target": "glutin::platform::x11::X11VisualInfo",
+     "reason": "item-under-opaque-attribute"
+    }
+   ],
+   "extra": {
+    "attr diagnostic": 2279,
+    "attr rustfmt": 1207,
+    "attr clippy": 9
+   },
+   "linksWithOnlyThisBlocker": 3471,
+   "newlyCoveredInOrder": 4752,
+   "cumulativeLevel2PrimaryOnly": 97.5,
+   "percentOfAllLinks": 0.237,
+   "cumulativeLevel2IfFixedInOrder": 97.16,
+   "reposWithAny": 8,
+   "reposOver1Percent": 1,
+   "meanRepoSharePercent": 0.4
+  },
+  {
+   "label": "other: module-layout-unverified",
+   "links": 3461,
+   "byKind": {
+    "macros": 3460,
+    "imports": 1
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 58,
+    "embassy-rs/embassy": 1120,
+    "rustls/rustls": 1795,
+    "serde-rs/serde": 488
+   },
+   "secondaryOpaque": 109,
+   "outsideLevel0": 1178,
+   "samples": [
+    {
+     "repo": "rustls/rustls",
+     "file": "rustls-test/tests/api/api.rs",
+     "line": 1216,
+     "code": "assert_eq!(",
+     "kind": "macros",
+     "target": "assert_eq",
+     "reason": "module-layout-unverified"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32/build.rs",
+     "line": 912,
+     "code": "let fieldset_name = format_ident!(\"{}\", fieldset_name);",
+     "kind": "macros",
+     "target": "format_ident",
+     "reason": "module-layout-unverified; import-cycle-unverified"
+    },
+    {
+     "repo": "serde-rs/serde",
+     "file": "serde_derive/src/internals/receiver.rs",
+     "line": 42,
+     "code": "lt_token: Token![<](span),",
+     "kind": "macros",
+     "target": "Token",
+     "reason": "module-layout-unverified; namespace-binding-unverified"
+    }
+   ],
+   "extra": {
+    "name quote": 972,
+    "name assert_eq": 885,
+    "name assert": 314,
+    "name vec": 250,
+    "name format_ident": 141,
+    "name tri": 121,
+    "name panic": 106,
+    "name format": 83
+   },
+   "linksWithOnlyThisBlocker": 1718,
+   "newlyCoveredInOrder": 1978,
+   "cumulativeLevel2PrimaryOnly": 97.73,
+   "percentOfAllLinks": 0.235,
+   "cumulativeLevel2IfFixedInOrder": 97.29,
+   "reposWithAny": 4,
+   "reposOver1Percent": 2,
+   "meanRepoSharePercent": 0.23
+  },
+  {
+   "label": "cyclic re-exports",
+   "links": 3120,
+   "byKind": {
+    "imports": 465,
+    "calls": 8,
+    "macros": 2152,
+    "types": 397,
+    "implements": 94,
+    "values": 4
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 2,
+    "DioxusLabs/dioxus": 1067,
+    "RustCrypto/hashes": 5,
+    "actix/actix-web": 74,
+    "alacritty/alacritty": 33,
+    "cberner/redb": 30,
+    "clap-rs/clap": 202,
+    "embassy-rs/embassy": 162,
+    "fjall-rs/fjall": 10,
+    "helix-editor/helix": 406,
+    "ratatui/ratatui": 66,
+    "rust-embedded/cortex-m": 31,
+    "rust-lang/mdBook": 16,
+    "rustls/rustls": 2,
+    "serde-rs/serde": 129,
+    "tauri-apps/tauri": 469,
+    "tokio-rs/axum": 162,
+    "tree-sitter/tree-sitter": 254
+   },
+   "secondaryOpaque": 601,
+   "outsideLevel0": 2380,
+   "samples": [
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/manganis/manganis-macro/src/ffi.rs",
+     "line": 586,
+     "code": "ForeignType::F32 => quote! {",
+     "kind": "macros",
+     "target": "quote",
+     "reason": "import-cycle-unverified"
+    },
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri-utils/src/config.rs",
+     "line": 4554,
+     "code": "let create_updater_artifacts = quote!(Default::default());",
+     "kind": "macros",
+     "target": "quote",
+     "reason": "import-cycle-unverified; dependency-presence-unverified; dependency-presence-unverified; dependency-presence-unverified; dependency-presence-unverified"
+    },
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-term/tests/test/commands/insert.rs",
+     "line": 180,
+     "code": "indoc! {\"\\\"\\n#[\\n|]##(\\n|)##(\\\"|)#\"},",
+     "kind": "macros",
+     "target": "indoc",
+     "reason": "import-cycle-unverified"
+    }
+   ],
+   "extra": {
+    "name quote": 1512,
+    "attr tokio": 196,
+    "name format_ident": 173,
+    "name quote_spanned": 172,
+    "name indoc": 86,
+    "name bail": 72,
+    "name ToTokens": 49,
+    "name bitflags": 49
+   },
+   "linksWithOnlyThisBlocker": 2174,
+   "newlyCoveredInOrder": 4320,
+   "cumulativeLevel2PrimaryOnly": 97.94,
+   "percentOfAllLinks": 0.211,
+   "cumulativeLevel2IfFixedInOrder": 97.58,
+   "reposWithAny": 18,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.24
+  },
+  {
+   "label": "glob import `use x::*`",
+   "links": 3060,
+   "byKind": {
+    "imports": 3060
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 49,
+    "DioxusLabs/dioxus": 810,
+    "RustCrypto/hashes": 1,
+    "actix/actix-web": 185,
+    "alacritty/alacritty": 35,
+    "cberner/redb": 34,
+    "clap-rs/clap": 27,
+    "crossbeam-rs/crossbeam": 28,
+    "embassy-rs/embassy": 1231,
+    "fjall-rs/fjall": 17,
+    "helix-editor/helix": 156,
+    "ratatui/ratatui": 103,
+    "rust-embedded/cortex-m": 4,
+    "rust-lang/mdBook": 42,
+    "rustls/rustls": 66,
+    "serde-rs/serde": 47,
+    "tauri-apps/tauri": 108,
+    "tokio-rs/axum": 95,
+    "tree-sitter/tree-sitter": 22
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 782,
+   "samples": [
+    {
+     "repo": "ratatui/ratatui",
+     "file": "ratatui-core/src/text/grapheme.rs",
+     "line": 52,
+     "code": "use super::*;",
+     "kind": "imports",
+     "target": "super::*",
+     "reason": "glob-import-has-no-single-symbol"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32/src/i2c/v1.rs",
+     "line": 16,
+     "code": "use super::*;",
+     "kind": "imports",
+     "target": "super::*",
+     "reason": "glob-import-has-no-single-symbol"
+    },
+    {
+     "repo": "alacritty/alacritty",
+     "file": "alacritty/src/renderer/platform.rs",
+     "line": 11,
+     "code": "use glutin::prelude::*;",
+     "kind": "imports",
+     "target": "glutin::prelude::*",
+     "reason": "glob-import-has-no-single-symbol"
+    }
+   ],
+   "extra": {
+    "name *": 3060
+   },
+   "linksWithOnlyThisBlocker": 3060,
+   "newlyCoveredInOrder": 3060,
+   "cumulativeLevel2PrimaryOnly": 98.15,
+   "percentOfAllLinks": 0.207,
+   "cumulativeLevel2IfFixedInOrder": 97.79,
+   "reposWithAny": 19,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.15
+  },
+  {
+   "label": "method on a variable whose annotation shape is not traced",
+   "links": 2881,
+   "byKind": {
+    "calls": 2881
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 45,
+    "DioxusLabs/dioxus": 257,
+    "RustCrypto/hashes": 52,
+    "actix/actix-web": 145,
+    "alacritty/alacritty": 29,
+    "cberner/redb": 222,
+    "clap-rs/clap": 267,
+    "crossbeam-rs/crossbeam": 56,
+    "embassy-rs/embassy": 833,
+    "fjall-rs/fjall": 44,
+    "helix-editor/helix": 116,
+    "ratatui/ratatui": 47,
+    "rust-embedded/cortex-m": 6,
+    "rust-lang/mdBook": 63,
+    "rustls/rustls": 390,
+    "serde-rs/serde": 3,
+    "tauri-apps/tauri": 179,
+    "tokio-rs/axum": 25,
+    "tree-sitter/tree-sitter": 102
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32/src/fmac/mod.rs",
+     "line": 222,
+     "code": "let p = feedforward.len() as u8;",
+     "kind": "calls",
+     "target": "feedforward.len",
+     "reason": "receiver-type-unverified; too-many-targets"
+    },
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri/src/lib.rs",
+     "line": 955,
+     "code": "let event = EventName::new(event.into()).unwrap();",
+     "kind": "calls",
+     "target": "event.into",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "clap-rs/clap",
+     "file": "clap_builder/src/builder/command.rs",
+     "line": 2003,
+     "code": "self.long_about = long_about.into_resettable().into_option();",
+     "kind": "calls",
+     "target": "long_about.into_resettable().into_option",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method into": 273,
+    "method len": 173,
+    "method iter": 161,
+    "method as_ref": 149,
+    "method map": 123,
+    "method collect": 71,
+    "method into_option": 59,
+    "method into_resettable": 59
+   },
+   "linksWithOnlyThisBlocker": 2881,
+   "newlyCoveredInOrder": 2881,
+   "cumulativeLevel2PrimaryOnly": 98.34,
+   "percentOfAllLinks": 0.195,
+   "cumulativeLevel2IfFixedInOrder": 97.99,
+   "reposWithAny": 19,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.22
+  },
+  {
+   "label": "item that itself carries a third-party attribute macro",
+   "links": 2644,
+   "byKind": {
+    "values": 300,
+    "types": 1028,
+    "calls": 404,
+    "implements": 103,
+    "imports": 462,
+    "macros": 315,
+    "patterns": 32
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 170,
+    "RustCrypto/hashes": 22,
+    "actix/actix-web": 13,
+    "alacritty/alacritty": 18,
+    "cberner/redb": 360,
+    "clap-rs/clap": 17,
+    "crossbeam-rs/crossbeam": 24,
+    "embassy-rs/embassy": 286,
+    "helix-editor/helix": 48,
+    "ratatui/ratatui": 59,
+    "rust-embedded/cortex-m": 47,
+    "rust-lang/mdBook": 2,
+    "rustls/rustls": 186,
+    "serde-rs/serde": 70,
+    "tauri-apps/tauri": 749,
+    "tokio-rs/axum": 231,
+    "tree-sitter/tree-sitter": 342
+   },
+   "secondaryOpaque": 1970,
+   "outsideLevel0": 4,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-executor/src/lib.rs",
+     "line": 272,
+     "code": "impl TaskReturnValue for ! {}",
+     "kind": "implements",
+     "target": "TaskReturnValue",
+     "reason": "item-under-opaque-attribute; opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "cberner/redb",
+     "file": "crates/redb-python/src/table.rs",
+     "line": 433,
+     "code": ") -> PyResult<Self> {",
+     "kind": "types",
+     "target": "Self",
+     "reason": "item-under-opaque-attribute; opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/core/tests/wasm_split.rs",
+     "line": 42,
+     "code": "let _ = LazyGreeting;",
+     "kind": "values",
+     "target": "LazyGreeting",
+     "reason": "item-under-opaque-attribute; opaque-item-may-shadow-name"
+    }
+   ],
+   "extra": {
+    "name add_line": 245,
+    "name add": 67,
+    "name IntoResponse": 30,
+    "name AppHandle": 28,
+    "name Webview": 21,
+    "name Config": 16,
+    "name Window": 16,
+    "name *": 11
+   },
+   "linksWithOnlyThisBlocker": 673,
+   "newlyCoveredInOrder": 5558,
+   "cumulativeLevel2PrimaryOnly": 98.52,
+   "percentOfAllLinks": 0.179,
+   "cumulativeLevel2IfFixedInOrder": 98.36,
+   "reposWithAny": 17,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.24
+  },
+  {
+   "label": "other: conditional module path lacks captured alternatives",
+   "links": 2297,
+   "byKind": {
+    "calls": 249,
+    "imports": 720,
+    "types": 798,
+    "implements": 9,
+    "patterns": 179,
+    "values": 259,
+    "macros": 83
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 5,
+    "crossbeam-rs/crossbeam": 5,
+    "embassy-rs/embassy": 101,
+    "rustls/rustls": 886,
+    "serde-rs/serde": 1300
+   },
+   "secondaryOpaque": 552,
+   "outsideLevel0": 34,
+   "samples": [
+    {
+     "repo": "rustls/rustls",
+     "file": "rustls/src/server/hs.rs",
+     "line": 162,
+     "code": ".contains(&CipherSuite::TLS_EMPTY_RENEGOTIATION_INFO_SCSV)",
+     "kind": "values",
+     "target": "CipherSuite::TLS_EMPTY_RENEGOTIATION_INFO_SCSV",
+     "reason": "conditional module path lacks captured alternatives; opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "serde-rs/serde",
+     "file": "serde_core/src/de/impls.rs",
+     "line": 2853,
+     "code": "match key {",
+     "kind": "values",
+     "target": "key",
+     "reason": "conditional module path lacks captured alternatives"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-hal-internal/build.rs",
+     "line": 6,
+     "code": "common::set_target_cfgs(&mut cfgs);",
+     "kind": "calls",
+     "target": "common::set_target_cfgs",
+     "reason": "conditional module path lacks captured alternatives; path-type-unverified"
+    }
+   ],
+   "extra": {
+    "attr diagnostic": 45,
+    "name Payload": 28,
+    "name CipherSuite": 20,
+    "name SignatureScheme": 19,
+    "name tri": 18,
+    "name Identity": 16,
+    "name EncodableVersion": 16,
+    "name NamedGroup": 15
+   },
+   "linksWithOnlyThisBlocker": 1503,
+   "newlyCoveredInOrder": 4501,
+   "cumulativeLevel2PrimaryOnly": 98.68,
+   "percentOfAllLinks": 0.156,
+   "cumulativeLevel2IfFixedInOrder": 98.67,
+   "reposWithAny": 5,
+   "reposOver1Percent": 2,
+   "meanRepoSharePercent": 0.29
+  },
+  {
+   "label": "method on a local whose binding is not proved",
+   "links": 2259,
+   "byKind": {
+    "calls": 2259
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 39,
+    "DioxusLabs/dioxus": 643,
+    "actix/actix-web": 69,
+    "alacritty/alacritty": 9,
+    "cberner/redb": 40,
+    "crossbeam-rs/crossbeam": 46,
+    "embassy-rs/embassy": 735,
+    "helix-editor/helix": 232,
+    "ratatui/ratatui": 36,
+    "rust-lang/mdBook": 25,
+    "rustls/rustls": 46,
+    "serde-rs/serde": 24,
+    "tauri-apps/tauri": 117,
+    "tokio-rs/axum": 138,
+    "tree-sitter/tree-sitter": 60
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/rsx/src/rsx_block.rs",
+     "line": 287,
+     "code": "for item in items.iter() {",
+     "kind": "calls",
+     "target": "items.iter",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32/build.rs",
+     "line": 461,
+     "code": "let singleton_tokens: Vec<_> = singletons.iter().map(|s| format_ident!(\"{}\", s)).collect();",
+     "kind": "calls",
+     "target": "singletons.iter().map(|s| format_ident!(\"{}\", s)).collect",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "tokio-rs/axum",
+     "file": "axum-extra/src/protobuf.rs",
+     "line": 236,
+     "code": "let res = client.post(\"/\").body(input.encode_to_vec()).await;",
+     "kind": "calls",
+     "target": "input.encode_to_vec",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "attr embassy_executor": 124,
+    "attr tokio": 106,
+    "method unwrap": 97,
+    "attr test": 87,
+    "method join": 81,
+    "method clone": 74,
+    "method insert": 68,
+    "method extend": 64
+   },
+   "linksWithOnlyThisBlocker": 2259,
+   "newlyCoveredInOrder": 2259,
+   "cumulativeLevel2PrimaryOnly": 98.83,
+   "percentOfAllLinks": 0.153,
+   "cumulativeLevel2IfFixedInOrder": 98.82,
+   "reposWithAny": 15,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.11
+  },
+  {
+   "label": "candidate set: same-named declarations under different cfg/build alternatives",
+   "links": 2143,
+   "byKind": {
+    "imports": 49,
+    "macros": 891,
+    "calls": 265,
+    "types": 512,
+    "values": 231,
+    "patterns": 190,
+    "implements": 5
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 12,
+    "DioxusLabs/dioxus": 21,
+    "actix/actix-web": 6,
+    "alacritty/alacritty": 9,
+    "cberner/redb": 258,
+    "clap-rs/clap": 323,
+    "crossbeam-rs/crossbeam": 57,
+    "embassy-rs/embassy": 1368,
+    "fjall-rs/fjall": 7,
+    "helix-editor/helix": 31,
+    "ratatui/ratatui": 4,
+    "rust-embedded/cortex-m": 3,
+    "rust-lang/mdBook": 2,
+    "tauri-apps/tauri": 24,
+    "tokio-rs/axum": 13,
+    "tree-sitter/tree-sitter": 5
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-mspm0/src/low_power/c110x.rs",
+     "line": 68,
+     "code": "SleepLevel::Standby1 => SleepMode::Standby1,",
+     "kind": "values",
+     "target": "SleepMode::Standby1",
+     "reason": "multiple-checkout-candidates"
+    },
+    {
+     "repo": "clap-rs/clap",
+     "file": "examples/cargo-example.rs",
+     "line": 7,
+     "code": "clap::command!(\"example\").arg(",
+     "kind": "macros",
+     "target": "clap::command",
+     "reason": "multiple-checkout-candidates"
+    },
+    {
+     "repo": "crossbeam-rs/crossbeam",
+     "file": "crossbeam-channel/src/flavors/array.rs",
+     "line": 81,
+     "code": "head: CachePadded<AtomicIndex>,",
+     "kind": "types",
+     "target": "AtomicIndex",
+     "reason": "multiple-checkout-candidates"
+    }
+   ],
+   "extra": {
+    "name debug": 283,
+    "name if_afio": 278,
+    "name unwrap": 171,
+    "name impl_spim": 55,
+    "name impl_saadc_input": 50,
+    "name command": 22,
+    "name PageNumberHashMap": 10,
+    "name PageNumberHashSet": 8
+   },
+   "linksWithOnlyThisBlocker": 2143,
+   "newlyCoveredInOrder": 2143,
+   "cumulativeLevel2PrimaryOnly": 98.98,
+   "percentOfAllLinks": 0.145,
+   "cumulativeLevel2IfFixedInOrder": 98.97,
+   "reposWithAny": 16,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.09
+  },
+  {
+   "label": "method on a field of a generic type",
+   "links": 1914,
+   "byKind": {
+    "calls": 1914
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 28,
+    "DioxusLabs/dioxus": 374,
+    "actix/actix-web": 70,
+    "alacritty/alacritty": 400,
+    "cberner/redb": 21,
+    "clap-rs/clap": 7,
+    "crossbeam-rs/crossbeam": 19,
+    "embassy-rs/embassy": 761,
+    "fjall-rs/fjall": 1,
+    "helix-editor/helix": 30,
+    "ratatui/ratatui": 72,
+    "rust-lang/mdBook": 5,
+    "rustls/rustls": 11,
+    "tauri-apps/tauri": 6,
+    "tokio-rs/axum": 99,
+    "tree-sitter/tree-sitter": 10
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "alacritty/alacritty",
+     "file": "alacritty/src/input/mod.rs",
+     "line": 1077,
+     "code": "let terminal_end = size.padding_y() as usize",
+     "kind": "calls",
+     "target": "size.padding_y",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-boot/src/firmware_updater/blocking.rs",
+     "line": 384,
+     "code": "self.state.erase(0, self.state.capacity() as u32)?;",
+     "kind": "calls",
+     "target": "self.state.erase",
+     "reason": "receiver-type-unverified; too-many-targets"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/web/src/events/visible.rs",
+     "line": 47,
+     "code": "Ok(self.event.intersection_ratio())",
+     "kind": "calls",
+     "target": "self.event.intersection_ratio",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "fn ctx": 313,
+    "fn event": 195,
+    "fn bus": 101,
+    "method clone": 79,
+    "fn tx_dma": 76,
+    "fn rx_dma": 71,
+    "fn backend": 69,
+    "fn inner": 65
+   },
+   "linksWithOnlyThisBlocker": 1914,
+   "newlyCoveredInOrder": 1914,
+   "cumulativeLevel2PrimaryOnly": 99.11,
+   "percentOfAllLinks": 0.13,
+   "cumulativeLevel2IfFixedInOrder": 99.1,
+   "reposWithAny": 16,
+   "reposOver1Percent": 1,
+   "meanRepoSharePercent": 0.13
+  },
+  {
+   "label": "name in a pattern that may bind or match a constant",
+   "links": 1405,
+   "byKind": {
+    "values": 1394,
+    "calls": 11
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 16,
+    "DioxusLabs/dioxus": 66,
+    "actix/actix-web": 123,
+    "alacritty/alacritty": 18,
+    "cberner/redb": 470,
+    "clap-rs/clap": 24,
+    "crossbeam-rs/crossbeam": 11,
+    "embassy-rs/embassy": 38,
+    "fjall-rs/fjall": 1,
+    "helix-editor/helix": 11,
+    "ratatui/ratatui": 8,
+    "rust-lang/mdBook": 2,
+    "rustls/rustls": 29,
+    "serde-rs/serde": 19,
+    "tauri-apps/tauri": 543,
+    "tokio-rs/axum": 11,
+    "tree-sitter/tree-sitter": 15
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri-cli/src/interface/rust.rs",
+     "line": 1546,
+     "code": "None => None,",
+     "kind": "values",
+     "target": "None",
+     "reason": "local-pattern-binding-unverified"
+    },
+    {
+     "repo": "cberner/redb",
+     "file": "src/tree_store/page_store/xxh3.rs",
+     "line": 209,
+     "code": "hash64_large_generic(data, seed)",
+     "kind": "values",
+     "target": "data",
+     "reason": "local-pattern-binding-unverified"
+    },
+    {
+     "repo": "actix/actix-web",
+     "file": "awc/src/request.rs",
+     "line": 84,
+     "code": "match Uri::try_from(uri) {",
+     "kind": "values",
+     "target": "uri",
+     "reason": "local-pattern-binding-unverified"
+    }
+   ],
+   "extra": {
+    "attr diagnostic": 9,
+    "attr command": 3
+   },
+   "linksWithOnlyThisBlocker": 1405,
+   "newlyCoveredInOrder": 1405,
+   "cumulativeLevel2PrimaryOnly": 99.2,
+   "percentOfAllLinks": 0.095,
+   "cumulativeLevel2IfFixedInOrder": 99.19,
+   "reposWithAny": 17,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.1
+  },
+  {
+   "label": "method on `self` whose Self type is not traced (generic impl or trait default)",
+   "links": 1289,
+   "byKind": {
+    "calls": 1289
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 27,
+    "DioxusLabs/dioxus": 176,
+    "actix/actix-web": 441,
+    "alacritty/alacritty": 28,
+    "cberner/redb": 6,
+    "clap-rs/clap": 7,
+    "embassy-rs/embassy": 256,
+    "fjall-rs/fjall": 5,
+    "helix-editor/helix": 13,
+    "ratatui/ratatui": 2,
+    "rust-lang/mdBook": 4,
+    "rustls/rustls": 178,
+    "serde-rs/serde": 21,
+    "tauri-apps/tauri": 78,
+    "tokio-rs/axum": 47
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-usb/src/host/control.rs",
+     "line": 457,
+     "code": "self.control_in(&setup.to_bytes(), buf)",
+     "kind": "calls",
+     "target": "self.control_in(&setup.to_bytes(), buf)\n            .await\n            .map_err",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "BurntSushi/ripgrep",
+     "file": "crates/matcher/src/lib.rs",
+     "line": 408,
+     "code": "self.len() == 0",
+     "kind": "calls",
+     "target": "self.len",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/router/src/routable.rs",
+     "line": 830,
+     "code": "let (route_and_query, _) = as_str.split_once('#').unwrap_or((&as_str, \"\"));",
+     "kind": "calls",
+     "target": "as_str.split_once('#').unwrap_or",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method project": 49,
+    "method take": 43,
+    "method unwrap": 35,
+    "method as_mut": 27,
+    "method set": 27,
+    "method map": 25,
+    "method as_ref": 25,
+    "method insert": 24
+   },
+   "linksWithOnlyThisBlocker": 1289,
+   "newlyCoveredInOrder": 1289,
+   "cumulativeLevel2PrimaryOnly": 99.29,
+   "percentOfAllLinks": 0.087,
+   "cumulativeLevel2IfFixedInOrder": 99.28,
+   "reposWithAny": 15,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.08
+  },
+  {
+   "label": "whole-crate import (`extern crate x` / `use x;`): unit known, no symbol",
+   "links": 1275,
+   "byKind": {
+    "imports": 1275
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 4,
+    "DioxusLabs/dioxus": 27,
+    "RustCrypto/hashes": 46,
+    "actix/actix-web": 13,
+    "alacritty/alacritty": 3,
+    "cberner/redb": 1,
+    "clap-rs/clap": 4,
+    "crossbeam-rs/crossbeam": 22,
+    "embassy-rs/embassy": 1049,
+    "helix-editor/helix": 13,
+    "ratatui/ratatui": 18,
+    "rust-embedded/cortex-m": 28,
+    "rust-lang/mdBook": 5,
+    "rustls/rustls": 18,
+    "serde-rs/serde": 9,
+    "tauri-apps/tauri": 9,
+    "tokio-rs/axum": 5,
+    "tree-sitter/tree-sitter": 1
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "examples/rp/src/bin/usb_raw.rs",
+     "line": 53,
+     "code": "use defmt_rtt as _;",
+     "kind": "imports",
+     "target": "defmt_rtt",
+     "reason": "opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "rust-lang/mdBook",
+     "file": "guide/src/for_developers/mdbook-wordcount/src/main.rs",
+     "line": 4,
+     "code": "extern crate serde_derive;",
+     "kind": "imports",
+     "target": "serde_derive",
+     "reason": "whole-crate-import"
+    },
+    {
+     "repo": "ratatui/ratatui",
+     "file": "ratatui-macros/src/lib.rs",
+     "line": 175,
+     "code": "extern crate alloc;",
+     "kind": "imports",
+     "target": "alloc",
+     "reason": "whole-crate-import"
+    }
+   ],
+   "extra": {
+    "name defmt_rtt": 503,
+    "name panic_probe": 497,
+    "name test": 38,
+    "name std": 27,
+    "name panic_halt": 24,
+    "name digest": 23,
+    "name alloc": 21,
+    "name serde_json": 10
+   },
+   "linksWithOnlyThisBlocker": 1275,
+   "newlyCoveredInOrder": 1275,
+   "cumulativeLevel2PrimaryOnly": 99.38,
+   "percentOfAllLinks": 0.086,
+   "cumulativeLevel2IfFixedInOrder": 99.37,
+   "reposWithAny": 18,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.07
+  },
+  {
+   "label": "method on a binary-operator expression",
+   "links": 1072,
+   "byKind": {
+    "calls": 1072
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 7,
+    "DioxusLabs/dioxus": 60,
+    "RustCrypto/hashes": 65,
+    "actix/actix-web": 10,
+    "alacritty/alacritty": 73,
+    "cberner/redb": 110,
+    "clap-rs/clap": 1,
+    "crossbeam-rs/crossbeam": 23,
+    "embassy-rs/embassy": 389,
+    "fjall-rs/fjall": 13,
+    "helix-editor/helix": 118,
+    "ratatui/ratatui": 133,
+    "rust-embedded/cortex-m": 1,
+    "rust-lang/mdBook": 3,
+    "rustls/rustls": 19,
+    "tauri-apps/tauri": 25,
+    "tokio-rs/axum": 1,
+    "tree-sitter/tree-sitter": 21
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32/src/rtc/mod.rs",
+     "line": 201,
+     "code": "let mut async_div = (clk.0 / subsecond.0).clamp(1, 128);",
+     "kind": "calls",
+     "target": "(clk.0 / subsecond.0).clamp",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/vdom-template/src/path.rs",
+     "line": 142,
+     "code": "let next_marker_bit_len = u128::BITS - remaining_path.leading_zeros();",
+     "kind": "calls",
+     "target": "remaining_path.leading_zeros",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "cberner/redb",
+     "file": "src/tree_store/page_store/page_manager.rs",
+     "line": 2146,
+     "code": "let len: usize = (address_range.end - address_range.start)",
+     "kind": "calls",
+     "target": "(address_range.end - address_range.start)\n            .try_into",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method min": 159,
+    "method contains": 84,
+    "method wrapping_sub": 64,
+    "method then_some": 56,
+    "attr embassy_executor": 49,
+    "method unwrap": 45,
+    "method try_into": 44,
+    "method max": 42
+   },
+   "linksWithOnlyThisBlocker": 1072,
+   "newlyCoveredInOrder": 1072,
+   "cumulativeLevel2PrimaryOnly": 99.45,
+   "percentOfAllLinks": 0.073,
+   "cumulativeLevel2IfFixedInOrder": 99.44,
+   "reposWithAny": 18,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.09
+  },
+  {
+   "label": "method on a tuple or array expression",
+   "links": 1035,
+   "byKind": {
+    "calls": 1035
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 16,
+    "DioxusLabs/dioxus": 36,
+    "RustCrypto/hashes": 62,
+    "actix/actix-web": 3,
+    "alacritty/alacritty": 7,
+    "cberner/redb": 27,
+    "clap-rs/clap": 21,
+    "crossbeam-rs/crossbeam": 28,
+    "embassy-rs/embassy": 631,
+    "helix-editor/helix": 49,
+    "ratatui/ratatui": 14,
+    "rust-embedded/cortex-m": 1,
+    "rustls/rustls": 16,
+    "tauri-apps/tauri": 12,
+    "tokio-rs/axum": 10,
+    "tree-sitter/tree-sitter": 102
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "clap-rs/clap",
+     "file": "clap_complete/src/env/mod.rs",
+     "line": 336,
+     "code": "self.0.iter().copied()",
+     "kind": "calls",
+     "target": "self.0.iter().copied",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-nrf/src/sqspi/regs.rs",
+     "line": 651,
+     "code": "unsafe { Reg::from_ptr(self.ptr.wrapping_add(0x38) as _) }",
+     "kind": "calls",
+     "target": "self.ptr.wrapping_add",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "RustCrypto/hashes",
+     "file": "sha1-checked/src/compress.rs",
+     "line": 676,
+     "code": "ctx.ihv1.copy_from_slice(&*state);",
+     "kind": "calls",
+     "target": "ctx.ihv1.copy_from_slice",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method len": 248,
+    "fn ptr": 150,
+    "method iter": 89,
+    "method wrapping_add": 81,
+    "method add": 78,
+    "fn 0": 38,
+    "method as_ptr": 32,
+    "method get": 27
+   },
+   "linksWithOnlyThisBlocker": 1035,
+   "newlyCoveredInOrder": 1035,
+   "cumulativeLevel2PrimaryOnly": 99.52,
+   "percentOfAllLinks": 0.07,
+   "cumulativeLevel2IfFixedInOrder": 99.51,
+   "reposWithAny": 16,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.06
+  },
+  {
+   "label": "method on a value whose declaration is not placed in a crate",
+   "links": 921,
+   "byKind": {
+    "calls": 921
+   },
+   "byRepo": {
+    "actix/actix-web": 7,
+    "cberner/redb": 199,
+    "clap-rs/clap": 8,
+    "crossbeam-rs/crossbeam": 2,
+    "embassy-rs/embassy": 71,
+    "helix-editor/helix": 1,
+    "rustls/rustls": 218,
+    "serde-rs/serde": 94,
+    "tauri-apps/tauri": 50,
+    "tree-sitter/tree-sitter": 271
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "tree-sitter/tree-sitter",
+     "file": "crates/cli/src/tests/helpers/fixtures.rs",
+     "line": 116,
+     "code": "let src_dir = scratch_dir().join(\"src\").join(name);",
+     "kind": "calls",
+     "target": "scratch_dir().join",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-boot/tests/power_fail.rs",
+     "line": 248,
+     "code": "let layout = [rng.next() as u8, rng.next() as u8, rng.next() as u8, rng.next() as u8];",
+     "kind": "calls",
+     "target": "rng.next",
+     "reason": "receiver-type-unverified; too-many-targets"
+    },
+    {
+     "repo": "serde-rs/serde",
+     "file": "serde_derive/src/de.rs",
+     "line": 168,
+     "code": "self.this_type.segments.last().unwrap().ident.to_string()",
+     "kind": "calls",
+     "target": "self.this_type.segments.last().unwrap().ident.to_string",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method unwrap": 109,
+    "fn 0": 78,
+    "fn txn": 78,
+    "root parse_json_example": 77,
+    "method map_err": 66,
+    "method join": 64,
+    "fn db": 51,
+    "fn enc_key": 43
+   },
+   "linksWithOnlyThisBlocker": 921,
+   "newlyCoveredInOrder": 921,
+   "cumulativeLevel2PrimaryOnly": 99.58,
+   "percentOfAllLinks": 0.062,
+   "cumulativeLevel2IfFixedInOrder": 99.57,
+   "reposWithAny": 10,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.08
+  },
+  {
+   "label": "method on a range expression",
+   "links": 874,
+   "byKind": {
+    "calls": 874
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 2,
+    "DioxusLabs/dioxus": 58,
+    "RustCrypto/hashes": 1,
+    "actix/actix-web": 24,
+    "alacritty/alacritty": 67,
+    "cberner/redb": 158,
+    "clap-rs/clap": 10,
+    "crossbeam-rs/crossbeam": 58,
+    "embassy-rs/embassy": 270,
+    "fjall-rs/fjall": 19,
+    "helix-editor/helix": 21,
+    "ratatui/ratatui": 91,
+    "rust-lang/mdBook": 1,
+    "rustls/rustls": 22,
+    "serde-rs/serde": 13,
+    "tauri-apps/tauri": 7,
+    "tokio-rs/axum": 2,
+    "tree-sitter/tree-sitter": 50
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "rustls/rustls",
+     "file": "rustls-ring/src/tls13.rs",
+     "line": 401,
+     "code": "let salt: Vec<u8> = (0x60u8..=0xaf).collect();",
+     "kind": "calls",
+     "target": "(0x60u8..=0xaf).collect",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32/src/dfsdm/codegen.rs",
+     "line": 494,
+     "code": "let c: Vec<Ident> = (0..ch).map(|i| format_ident!(\"C{}\", i)).collect();",
+     "kind": "calls",
+     "target": "(0..ch).map",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "fjall-rs/fjall",
+     "file": "examples/tx-mpmc-queue/src/main.rs",
+     "line": 50,
+     "code": "let consumers = (0..4)",
+     "kind": "calls",
+     "target": "(0..4)\n        .map",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method map": 262,
+    "method collect": 201,
+    "method contains": 81,
+    "method rev": 70,
+    "method step_by": 51,
+    "attr embassy_executor": 25,
+    "method clone": 20,
+    "method find": 18
+   },
+   "linksWithOnlyThisBlocker": 874,
+   "newlyCoveredInOrder": 874,
+   "cumulativeLevel2PrimaryOnly": 99.64,
+   "percentOfAllLinks": 0.059,
+   "cumulativeLevel2IfFixedInOrder": 99.63,
+   "reposWithAny": 18,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.07
+  },
+  {
+   "label": "`Self` target not established",
+   "links": 723,
+   "byKind": {
+    "types": 660,
+    "calls": 40,
+    "values": 23
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 83,
+    "DioxusLabs/dioxus": 168,
+    "actix/actix-web": 32,
+    "alacritty/alacritty": 1,
+    "cberner/redb": 81,
+    "clap-rs/clap": 100,
+    "crossbeam-rs/crossbeam": 16,
+    "embassy-rs/embassy": 137,
+    "fjall-rs/fjall": 7,
+    "helix-editor/helix": 9,
+    "ratatui/ratatui": 11,
+    "rust-embedded/cortex-m": 4,
+    "rust-lang/mdBook": 5,
+    "rustls/rustls": 12,
+    "serde-rs/serde": 17,
+    "tauri-apps/tauri": 10,
+    "tokio-rs/axum": 28,
+    "tree-sitter/tree-sitter": 2
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-http/src/header/map.rs",
+     "line": 676,
+     "code": "fn from(map: HeaderMap) -> Self {",
+     "kind": "types",
+     "target": "Self",
+     "reason": "self-target-unverified"
+    },
+    {
+     "repo": "rust-lang/mdBook",
+     "file": "src/cmd/command_prelude.rs",
+     "line": 42,
+     "code": "fn arg_watcher(self) -> Self {",
+     "kind": "types",
+     "target": "Self",
+     "reason": "self-target-unverified"
+    },
+    {
+     "repo": "clap-rs/clap",
+     "file": "clap_builder/src/derive.rs",
+     "line": 333,
+     "code": "fn try_parse_from<I, It>(itr: I) -> Result<Self, Error>",
+     "kind": "types",
+     "target": "Self",
+     "reason": "self-target-unverified"
+    }
+   ],
+   "extra": {
+    "attr rustversion": 2
+   },
+   "linksWithOnlyThisBlocker": 723,
+   "newlyCoveredInOrder": 723,
+   "cumulativeLevel2PrimaryOnly": 99.69,
+   "percentOfAllLinks": 0.049,
+   "cumulativeLevel2IfFixedInOrder": 99.68,
+   "reposWithAny": 18,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.06
+  },
+  {
+   "label": "method after `?` on a Result/Option",
+   "links": 653,
+   "byKind": {
+    "calls": 653
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 20,
+    "DioxusLabs/dioxus": 183,
+    "actix/actix-web": 13,
+    "alacritty/alacritty": 4,
+    "cberner/redb": 4,
+    "clap-rs/clap": 2,
+    "embassy-rs/embassy": 35,
+    "fjall-rs/fjall": 199,
+    "helix-editor/helix": 23,
+    "rust-lang/mdBook": 39,
+    "rustls/rustls": 25,
+    "tauri-apps/tauri": 31,
+    "tokio-rs/axum": 22,
+    "tree-sitter/tree-sitter": 53
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "BurntSushi/ripgrep",
+     "file": "crates/core/flags/defs.rs",
+     "line": 7595,
+     "code": "str(v)?.parse().context(\"value is not a valid number\")",
+     "kind": "calls",
+     "target": "str(v)?.parse().context",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-view/src/clipboard.rs",
+     "line": 225,
+     "code": "ClipboardType::Clipboard => execute_command(&provider.yank, None, true)?",
+     "kind": "calls",
+     "target": "execute_command(&provider.yank, None, true)?\n                        .ok_or",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "fjall-rs/fjall",
+     "file": "src/tx/optimistic/write_tx.rs",
+     "line": 810,
+     "code": "t1.insert(env.tree.inner(), [1u8], [101u8]);",
+     "kind": "calls",
+     "target": "env.tree.inner",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "attr test": 199,
+    "root AppServer": 28,
+    "attr tokio": 21,
+    "method iter": 17,
+    "root crate": 17,
+    "method map": 16,
+    "method join": 16,
+    "root Self": 14
+   },
+   "linksWithOnlyThisBlocker": 653,
+   "newlyCoveredInOrder": 653,
+   "cumulativeLevel2PrimaryOnly": 99.73,
+   "percentOfAllLinks": 0.044,
+   "cumulativeLevel2IfFixedInOrder": 99.72,
+   "reposWithAny": 14,
+   "reposOver1Percent": 1,
+   "meanRepoSharePercent": 0.12
+  },
+  {
+   "label": "method on an `.await` result",
+   "links": 583,
+   "byKind": {
+    "calls": 583
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 24,
+    "actix/actix-web": 12,
+    "embassy-rs/embassy": 528,
+    "helix-editor/helix": 2,
+    "tauri-apps/tauri": 3,
+    "tokio-rs/axum": 14
+   },
+   "secondaryOpaque": 37,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "examples/stm32f4/src/bin/can.rs",
+     "line": 54,
+     "code": "let envelope = can.read().await.unwrap();",
+     "kind": "calls",
+     "target": "can.read().await.unwrap",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-multipart/src/multipart.rs",
+     "line": 859,
+     "code": "let res = multipart.next().await.unwrap();",
+     "kind": "calls",
+     "target": "multipart.next().await.unwrap",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "examples/rp/src/bin/usb_raw_bulk.rs",
+     "line": 121,
+     "code": "write_ep.write_transfer(&data[..n], false).await.ok();",
+     "kind": "calls",
+     "target": "write_ep.write_transfer(&data[..n], false).await.ok",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "attr embassy_executor": 438,
+    "method unwrap": 37,
+    "attr tokio": 20,
+    "method map_err": 18,
+    "type Spi<'_, Async, Master>": 17,
+    "type I2c<'static, embassy_stm32::mode::Async, i2c::mode::Master>": 16,
+    "method context": 15,
+    "root try_until": 11
+   },
+   "linksWithOnlyThisBlocker": 529,
+   "newlyCoveredInOrder": 583,
+   "cumulativeLevel2PrimaryOnly": 99.77,
+   "percentOfAllLinks": 0.04,
+   "cumulativeLevel2IfFixedInOrder": 99.76,
+   "reposWithAny": 6,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.01
+  },
+  {
+   "label": "method on the result of calling a closure",
+   "links": 562,
+   "byKind": {
+    "calls": 562
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 81,
+    "actix/actix-web": 57,
+    "alacritty/alacritty": 4,
+    "cberner/redb": 34,
+    "clap-rs/clap": 83,
+    "crossbeam-rs/crossbeam": 5,
+    "embassy-rs/embassy": 158,
+    "fjall-rs/fjall": 3,
+    "helix-editor/helix": 39,
+    "ratatui/ratatui": 1,
+    "rust-lang/mdBook": 5,
+    "rustls/rustls": 14,
+    "serde-rs/serde": 3,
+    "tauri-apps/tauri": 56,
+    "tokio-rs/axum": 3,
+    "tree-sitter/tree-sitter": 16
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32/src/ipcc.rs",
+     "line": 367,
+     "code": "if ret.is_none() {",
+     "kind": "calls",
+     "target": "ret.is_none",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "cberner/redb",
+     "file": "fuzz/fuzz_targets/fuzz_redb.rs",
+     "line": 943,
+     "code": "if result.is_err() {",
+     "kind": "calls",
+     "target": "result.is_err",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "clap-rs/clap",
+     "file": "clap_bench/benches/ripgrep.rs",
+     "line": 380,
+     "code": "flag(\"before-context\")",
+     "kind": "calls",
+     "target": "flag(\"before-context\")\n                .short('B')\n                .action",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "attr embassy_executor": 96,
+    "method unwrap": 36,
+    "method map_err": 36,
+    "method short": 29,
+    "method into_factory": 27,
+    "method action": 19,
+    "method value_name": 19,
+    "method into": 13
+   },
+   "linksWithOnlyThisBlocker": 562,
+   "newlyCoveredInOrder": 562,
+   "cumulativeLevel2PrimaryOnly": 99.81,
+   "percentOfAllLinks": 0.038,
+   "cumulativeLevel2IfFixedInOrder": 99.8,
+   "reposWithAny": 16,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.03
+  },
+  {
+   "label": "method on an `as` cast",
+   "links": 514,
+   "byKind": {
+    "calls": 514
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 24,
+    "RustCrypto/hashes": 1,
+    "actix/actix-web": 3,
+    "alacritty/alacritty": 8,
+    "cberner/redb": 42,
+    "clap-rs/clap": 5,
+    "crossbeam-rs/crossbeam": 22,
+    "embassy-rs/embassy": 330,
+    "helix-editor/helix": 27,
+    "ratatui/ratatui": 15,
+    "rust-lang/mdBook": 2,
+    "rustls/rustls": 20,
+    "tauri-apps/tauri": 6,
+    "tokio-rs/axum": 2,
+    "tree-sitter/tree-sitter": 7
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "examples/mcxa266/src/bin/flash_iap.rs",
+     "line": 77,
+     "code": "let val = (i as u32).to_le_bytes();",
+     "kind": "calls",
+     "target": "(i as u32).to_le_bytes",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "cberner/redb",
+     "file": "src/tree_store/page_store/xxh3.rs",
+     "line": 859,
+     "code": "r_high = r_high.wrapping_add((x_high & 0xFFFF_FFFF).wrapping_mul(PRIME32[1] - 1));",
+     "kind": "calls",
+     "target": "r_high.wrapping_add",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "crossbeam-rs/crossbeam",
+     "file": "crossbeam-channel/src/flavors/list.rs",
+     "line": 428,
+     "code": "let slot = unsafe { (*block).slots.get_unchecked(offset) };",
+     "kind": "calls",
+     "target": "(*block).slots.get_unchecked",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method to_le_bytes": 63,
+    "method add": 40,
+    "method min": 36,
+    "attr embassy_executor": 33,
+    "method write_volatile": 30,
+    "method to_be_bytes": 29,
+    "method read_volatile": 23,
+    "method saturating_sub": 21
+   },
+   "linksWithOnlyThisBlocker": 514,
+   "newlyCoveredInOrder": 514,
+   "cumulativeLevel2PrimaryOnly": 99.85,
+   "percentOfAllLinks": 0.035,
+   "cumulativeLevel2IfFixedInOrder": 99.84,
+   "reposWithAny": 15,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.02
+  },
+  {
+   "label": "method on a value typed `impl Trait`",
+   "links": 476,
+   "byKind": {
+    "calls": 476
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 3,
+    "DioxusLabs/dioxus": 81,
+    "actix/actix-web": 177,
+    "alacritty/alacritty": 5,
+    "cberner/redb": 1,
+    "clap-rs/clap": 90,
+    "crossbeam-rs/crossbeam": 1,
+    "embassy-rs/embassy": 16,
+    "helix-editor/helix": 26,
+    "ratatui/ratatui": 23,
+    "rust-lang/mdBook": 2,
+    "tauri-apps/tauri": 6,
+    "tokio-rs/axum": 13,
+    "tree-sitter/tree-sitter": 32
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-web/src/service.rs",
+     "line": 864,
+     "code": "let resp = srv.call(req).await.unwrap();",
+     "kind": "calls",
+     "target": "srv.call",
+     "reason": "receiver-type-unverified; too-many-targets"
+    },
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-core/src/textobject.rs",
+     "line": 282,
+     "code": "let end_byte = node.end_byte();",
+     "kind": "calls",
+     "target": "node.end_byte",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/vdom-macro/src/props/mod.rs",
+     "line": 686,
+     "code": "let signal_fields: Vec<_> = self",
+     "kind": "calls",
+     "target": "self\n                .included_fields()\n                .filter",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "attr tokio": 171,
+    "method collect": 52,
+    "method map": 51,
+    "type Command": 35,
+    "method filter": 30,
+    "type StructInfo<'a>": 28,
+    "type clap::Command": 22,
+    "fn cmd": 20
+   },
+   "linksWithOnlyThisBlocker": 476,
+   "newlyCoveredInOrder": 476,
+   "cumulativeLevel2PrimaryOnly": 99.88,
+   "percentOfAllLinks": 0.032,
+   "cumulativeLevel2IfFixedInOrder": 99.87,
+   "reposWithAny": 14,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.03
+  },
+  {
+   "label": "crate edition unknown",
+   "links": 376,
+   "byKind": {
+    "imports": 85,
+    "types": 229,
+    "implements": 11,
+    "values": 22,
+    "calls": 5,
+    "macros": 9,
+    "patterns": 15
+   },
+   "byRepo": {
+    "actix/actix-web": 376
+   },
+   "secondaryOpaque": 235,
+   "outsideLevel0": 170,
+   "samples": [
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-web-actors/src/ws.rs",
+     "line": 330,
+     "code": "T: Stream<Item = Result<Bytes, PayloadError>> + 'static,",
+     "kind": "types",
+     "target": "Stream",
+     "reason": "edition-unverified; opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-web-actors/src/ws.rs",
+     "line": 691,
+     "code": "A: Actor<Context = WebsocketContext<A>>,",
+     "kind": "types",
+     "target": "Actor",
+     "reason": "edition-unverified; opaque-item-may-shadow-name"
+    },
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-web-actors/src/ws.rs",
+     "line": 69,
+     "code": "AsyncContextParts, ContextFut, ContextParts, Envelope, Mailbox, StreamHandler, ToEnvelope,",
+     "kind": "imports",
+     "target": "actix::dev::ContextFut",
+     "reason": "edition-unverified"
+    }
+   ],
+   "extra": {
+    "attr tokio": 24,
+    "name assert_eq": 4,
+    "name Message": 3,
+    "name Bytes": 3,
+    "name AsyncContextParts": 2,
+    "name ContextFut": 2,
+    "name ContextParts": 2,
+    "name Envelope": 2
+   },
+   "linksWithOnlyThisBlocker": 141,
+   "newlyCoveredInOrder": 533,
+   "cumulativeLevel2PrimaryOnly": 99.9,
+   "percentOfAllLinks": 0.025,
+   "cumulativeLevel2IfFixedInOrder": 99.9,
+   "reposWithAny": 1,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.02
+  },
+  {
+   "label": "method on a value of an associated type (T::Output)",
+   "links": 234,
+   "byKind": {
+    "calls": 234
+   },
+   "byRepo": {
+    "actix/actix-web": 12,
+    "clap-rs/clap": 14,
+    "embassy-rs/embassy": 199,
+    "tauri-apps/tauri": 9
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-usb/src/class/uac/device/uac2/io_box.rs",
+     "line": 740,
+     "code": "self.ep.wait_enabled().await;",
+     "kind": "calls",
+     "target": "self.ep.wait_enabled",
+     "reason": "receiver-type-unverified; too-many-targets"
+    },
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-web/src/app_service.rs",
+     "line": 501,
+     "code": "let mut allowed: Vec<_> = res",
+     "kind": "calls",
+     "target": "res\n                                    .headers()\n                             ",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-usb/src/class/vendor/device.rs",
+     "line": 428,
+     "code": "self.read_ep.info().max_packet_size",
+     "kind": "calls",
+     "target": "self.read_ep.info",
+     "reason": "receiver-type-unverified; too-many-targets"
+    }
+   ],
+   "extra": {
+    "fn read_ep": 56,
+    "fn write_ep": 50,
+    "method write_transfer": 40,
+    "method wait_enabled": 36,
+    "method unwrap": 27,
+    "method info": 24,
+    "method read_transfer": 22,
+    "root block_on": 21
+   },
+   "linksWithOnlyThisBlocker": 234,
+   "newlyCoveredInOrder": 234,
+   "cumulativeLevel2PrimaryOnly": 99.92,
+   "percentOfAllLinks": 0.016,
+   "cumulativeLevel2IfFixedInOrder": 99.92,
+   "reposWithAny": 4,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "method on a struct literal",
+   "links": 230,
+   "byKind": {
+    "calls": 230
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 1,
+    "DioxusLabs/dioxus": 38,
+    "actix/actix-web": 9,
+    "clap-rs/clap": 2,
+    "crossbeam-rs/crossbeam": 2,
+    "embassy-rs/embassy": 74,
+    "fjall-rs/fjall": 1,
+    "helix-editor/helix": 5,
+    "ratatui/ratatui": 6,
+    "rustls/rustls": 26,
+    "serde-rs/serde": 8,
+    "tauri-apps/tauri": 53,
+    "tokio-rs/axum": 3,
+    "tree-sitter/tree-sitter": 2
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "ratatui/ratatui",
+     "file": "examples/apps/table-detail-tea/src/main.rs",
+     "line": 478,
+     "code": "model.update(Message::SelectNext);",
+     "kind": "calls",
+     "target": "model.update",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/dx/src/serve/runner.rs",
+     "line": 2266,
+     "code": "outcome = outcome.escalate(ConfigChangeOutcome::FullRebuild {",
+     "kind": "calls",
+     "target": "outcome.escalate",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32-wpan/src/net/indications.rs",
+     "line": 312,
+     "code": "let header_len = repr.buffer_len();",
+     "kind": "calls",
+     "target": "repr.buffer_len",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "type ConfigChangeOutcome::Ignore": 19,
+    "method escalate": 18,
+    "method clone": 16,
+    "type Control": 16,
+    "attr embassy_executor": 15,
+    "attr tokio": 13,
+    "attr tracing": 13,
+    "method unwrap": 12
+   },
+   "linksWithOnlyThisBlocker": 230,
+   "newlyCoveredInOrder": 230,
+   "cumulativeLevel2PrimaryOnly": 99.94,
+   "percentOfAllLinks": 0.016,
+   "cumulativeLevel2IfFixedInOrder": 99.94,
+   "reposWithAny": 14,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.01
+  },
+  {
+   "label": "candidate set: several checkout declarations (dispatch or overload)",
+   "links": 113,
+   "byKind": {
+    "imports": 1,
+    "types": 83,
+    "modules": 29
+   },
+   "byRepo": {
+    "cberner/redb": 2,
+    "clap-rs/clap": 24,
+    "crossbeam-rs/crossbeam": 1,
+    "embassy-rs/embassy": 85,
+    "tauri-apps/tauri": 1
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-nrf/src/gpio.rs",
+     "line": 278,
+     "code": "pub fn new(pin: Peri<'d, impl Pin>, initial_output: Level, drive: OutputDrive) -> Self {",
+     "kind": "types",
+     "target": "OutputDrive",
+     "reason": "multiple-checkout-candidates"
+    },
+    {
+     "repo": "clap-rs/clap",
+     "file": "clap_builder/src/builder/str.rs",
+     "line": 315,
+     "code": "fn cmp(&self, other: &Self) -> std::cmp::Ordering {",
+     "kind": "types",
+     "target": "Self",
+     "reason": "multiple-checkout-candidates"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-nrf/src/usb/mod.rs",
+     "line": 538,
+     "code": "fn waker(i: usize) -> &'static AtomicWaker {",
+     "kind": "types",
+     "target": "AtomicWaker",
+     "reason": "multiple-checkout-candidates"
+    }
+   ],
+   "extra": {
+    "name SealedInApi5": 1
+   },
+   "linksWithOnlyThisBlocker": 113,
+   "newlyCoveredInOrder": 113,
+   "cumulativeLevel2PrimaryOnly": 99.94,
+   "percentOfAllLinks": 0.008,
+   "cumulativeLevel2IfFixedInOrder": 99.94,
+   "reposWithAny": 5,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "method on receiver (uninitialized)",
+   "links": 105,
+   "byKind": {
+    "calls": 105
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 30,
+    "clap-rs/clap": 3,
+    "crossbeam-rs/crossbeam": 40,
+    "embassy-rs/embassy": 14,
+    "helix-editor/helix": 10,
+    "tauri-apps/tauri": 1,
+    "tokio-rs/axum": 1,
+    "tree-sitter/tree-sitter": 6
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-executor-macros/src/util.rs",
+     "line": 72,
+     "code": "style: AttrStyle::Inner(content.parse()?),",
+     "kind": "calls",
+     "target": "content.parse",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/fullstack-macro/src/lib.rs",
+     "line": 1164,
+     "code": "let scheme = inner.parse::<LitStr>()?;",
+     "kind": "calls",
+     "target": "inner.parse",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "crossbeam-rs/crossbeam",
+     "file": "crossbeam-deque/src/deque.rs",
+     "line": 1915,
+     "code": "let task = slot.task.get().read();",
+     "kind": "calls",
+     "target": "slot.task.get",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method parse": 23,
+    "method get_unchecked": 8,
+    "method read": 7,
+    "method wait_write": 6,
+    "method get": 6,
+    "method is_empty": 5,
+    "method parse_terminated": 4,
+    "method set_symbol": 4
+   },
+   "linksWithOnlyThisBlocker": 105,
+   "newlyCoveredInOrder": 105,
+   "cumulativeLevel2PrimaryOnly": 99.95,
+   "percentOfAllLinks": 0.007,
+   "cumulativeLevel2IfFixedInOrder": 99.95,
+   "reposWithAny": 8,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.01
+  },
+  {
+   "label": "method on the result of a call whose callee kind is unknown",
+   "links": 77,
+   "byKind": {
+    "calls": 77
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 23,
+    "DioxusLabs/dioxus": 5,
+    "actix/actix-web": 20,
+    "cberner/redb": 9,
+    "embassy-rs/embassy": 1,
+    "fjall-rs/fjall": 1,
+    "ratatui/ratatui": 1,
+    "rustls/rustls": 3,
+    "tauri-apps/tauri": 11,
+    "tokio-rs/axum": 2,
+    "tree-sitter/tree-sitter": 1
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "actix/actix-web",
+     "file": "awc/src/frozen.rs",
+     "line": 169,
+     "code": "RequestSender::Rc(self.req.head, Some(self.extra_headers)).send_json(",
+     "kind": "calls",
+     "target": "RequestSender::Rc(self.req.head, Some(self.extra_headers)).send_json",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri-utils/src/config.rs",
+     "line": 5478,
+     "code": "let expected = HeaderSource::Map(map).to_string();",
+     "kind": "calls",
+     "target": "HeaderSource::Map(map).to_string",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "cberner/redb",
+     "file": "src/tree_store/page_store/header.rs",
+     "line": 158,
+     "code": "return Err(StorageError::Corrupted(format!(",
+     "kind": "calls",
+     "target": "StorageError::Corrupted(format!(\n                \"Invalid region header page cou",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "root Error": 23,
+    "method into": 22,
+    "method with_path": 15,
+    "root RequestSender": 15,
+    "root StorageError": 9,
+    "method with_depth": 7,
+    "root AppDirectoriesOverride": 6,
+    "method to_string": 5
+   },
+   "linksWithOnlyThisBlocker": 77,
+   "newlyCoveredInOrder": 77,
+   "cumulativeLevel2PrimaryOnly": 99.96,
+   "percentOfAllLinks": 0.005,
+   "cumulativeLevel2IfFixedInOrder": 99.96,
+   "reposWithAny": 11,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.01
+  },
+  {
+   "label": "other: library-path-unverified",
+   "links": 73,
+   "byKind": {
+    "calls": 22,
+    "macros": 28,
+    "types": 20,
+    "values": 3
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 16,
+    "actix/actix-web": 1,
+    "alacritty/alacritty": 2,
+    "cberner/redb": 13,
+    "clap-rs/clap": 23,
+    "crossbeam-rs/crossbeam": 4,
+    "embassy-rs/embassy": 2,
+    "helix-editor/helix": 1,
+    "rust-embedded/cortex-m": 4,
+    "tauri-apps/tauri": 6,
+    "tokio-rs/axum": 1
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri/src/ipc/protocol.rs",
+     "line": 683,
+     "code": "let context = generate_context!(",
+     "kind": "macros",
+     "target": "generate_context",
+     "reason": "library-path-unverified"
+    },
+    {
+     "repo": "alacritty/alacritty",
+     "file": "alacritty/src/config/selection.rs",
+     "line": 6,
+     "code": "#[derive(ConfigDeserialize, Serialize, Clone, Debug, PartialEq, Eq)]",
+     "kind": "macros",
+     "target": "ConfigDeserialize",
+     "reason": "library-path-unverified"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/vdom/src/view/attribute.rs",
+     "line": 149,
+     "code": "type Output = <Target as AttributeBuilderTarget>::Output;",
+     "kind": "types",
+     "target": "<TargetasAttributeBuilderTarget>::Output",
+     "reason": "library-path-unverified"
+    }
+   ],
+   "extra": {
+    "name Value": 5,
+    "name Key": 4,
+    "attr asm_cfg": 4,
+    "name Props": 3,
+    "name generate_context": 3,
+    "name option_asset": 2,
+    "name ConfigDeserialize": 2,
+    "attr default_runtime": 2
+   },
+   "linksWithOnlyThisBlocker": 73,
+   "newlyCoveredInOrder": 73,
+   "cumulativeLevel2PrimaryOnly": 99.96,
+   "percentOfAllLinks": 0.005,
+   "cumulativeLevel2IfFixedInOrder": 99.96,
+   "reposWithAny": 11,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.01
+  },
+  {
+   "label": "method on receiver (trait-object)",
+   "links": 67,
+   "byKind": {
+    "calls": 67
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 3,
+    "clap-rs/clap": 3,
+    "embassy-rs/embassy": 34,
+    "rustls/rustls": 27
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-sync/src/channel.rs",
+     "line": 270,
+     "code": "self.channel.poll_ready_to_send(cx)",
+     "kind": "calls",
+     "target": "self.channel.poll_ready_to_send",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "rustls/rustls",
+     "file": "rustls/src/client/config.rs",
+     "line": 325,
+     "code": "self.0.update(bytes)",
+     "kind": "calls",
+     "target": "self.0.update",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/vdom/src/mutations.rs",
+     "line": 218,
+     "code": "self.to.can_cache_template_roots()",
+     "kind": "calls",
+     "target": "self.to.can_cache_template_roots",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "fn inner": 14,
+    "fn channel": 12,
+    "fn input": 7,
+    "fn pipe": 6,
+    "fn 0": 5,
+    "method slice_mut": 4,
+    "type ValueParser": 3,
+    "attr async_trait": 3
+   },
+   "linksWithOnlyThisBlocker": 67,
+   "newlyCoveredInOrder": 67,
+   "cumulativeLevel2PrimaryOnly": 99.96,
+   "percentOfAllLinks": 0.005,
+   "cumulativeLevel2IfFixedInOrder": 99.96,
+   "reposWithAny": 4,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "method on receiver (generic-return)",
+   "links": 58,
+   "byKind": {
+    "calls": 58
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 8,
+    "DioxusLabs/dioxus": 10,
+    "crossbeam-rs/crossbeam": 1,
+    "embassy-rs/embassy": 6,
+    "rustls/rustls": 2,
+    "tauri-apps/tauri": 2,
+    "tokio-rs/axum": 2,
+    "tree-sitter/tree-sitter": 27
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "crossbeam-rs/crossbeam",
+     "file": "crossbeam-channel/src/select.rs",
+     "line": 447,
+     "code": "if res.is_some() {",
+     "kind": "calls",
+     "target": "res.is_some",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "rustls/rustls",
+     "file": "rustls-bench/src/main.rs",
+     "line": 354,
+     "code": "&& server.handshake_kind() == Some(resume.as_handshake_kind())",
+     "kind": "calls",
+     "target": "server.handshake_kind",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "tree-sitter/tree-sitter",
+     "file": "crates/highlight/src/c_lib.rs",
+     "line": 254,
+     "code": "this.renderer.line_offsets.len() as u32",
+     "kind": "calls",
+     "target": "this.renderer.line_offsets.len",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "root use_hook": 8,
+    "fn docs": 7,
+    "method len": 6,
+    "method to_owned": 4,
+    "fn languages": 4,
+    "method as_ptr": 4,
+    "fn tags": 4,
+    "method get_ref": 3
+   },
+   "linksWithOnlyThisBlocker": 58,
+   "newlyCoveredInOrder": 58,
+   "cumulativeLevel2PrimaryOnly": 99.97,
+   "percentOfAllLinks": 0.004,
+   "cumulativeLevel2IfFixedInOrder": 99.97,
+   "reposWithAny": 8,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "method reached through Deref",
+   "links": 56,
+   "byKind": {
+    "calls": 56
+   },
+   "byRepo": {
+    "BurntSushi/ripgrep": 18,
+    "actix/actix-web": 8,
+    "alacritty/alacritty": 1,
+    "clap-rs/clap": 1,
+    "crossbeam-rs/crossbeam": 13,
+    "helix-editor/helix": 3,
+    "rustls/rustls": 1,
+    "serde-rs/serde": 10,
+    "tauri-apps/tauri": 1
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-term/src/handlers/completion/resolve.rs",
+     "line": 163,
+     "code": "let mut item = (*self.item).clone();",
+     "kind": "calls",
+     "target": "(*self.item).clone",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "crossbeam-rs/crossbeam",
+     "file": "crossbeam-channel/src/select.rs",
+     "line": 139,
+     "code": "(**self).unregister(oper);",
+     "kind": "calls",
+     "target": "(**self).unregister",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-web/src/guard/mod.rs",
+     "line": 163,
+     "code": "(**self).name()",
+     "kind": "calls",
+     "target": "(**self).name",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "type &mut A": 10,
+    "type &T": 8,
+    "type &'a mut S": 6,
+    "type Box<S>": 6,
+    "fn replacement": 5,
+    "type &mut T": 4,
+    "method fmt": 4,
+    "method as_ref": 3
+   },
+   "linksWithOnlyThisBlocker": 56,
+   "newlyCoveredInOrder": 56,
+   "cumulativeLevel2PrimaryOnly": 99.97,
+   "percentOfAllLinks": 0.004,
+   "cumulativeLevel2IfFixedInOrder": 99.97,
+   "reposWithAny": 9,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0.01
+  },
+  {
+   "label": "method on an operator expression",
+   "links": 49,
+   "byKind": {
+    "calls": 49
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 4,
+    "alacritty/alacritty": 3,
+    "cberner/redb": 1,
+    "embassy-rs/embassy": 5,
+    "helix-editor/helix": 3,
+    "ratatui/ratatui": 5,
+    "rustls/rustls": 3,
+    "tauri-apps/tauri": 12,
+    "tree-sitter/tree-sitter": 13
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri-bundler/src/bundle/linux/freedesktop/mod.rs",
+     "line": 156,
+     "code": "let mime_type = (!mime_type.is_empty()).then_some(mime_type.join(\";\"));",
+     "kind": "calls",
+     "target": "(!mime_type.is_empty()).then_some",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "tree-sitter/tree-sitter",
+     "file": "lib/binding_rust/lib.rs",
+     "line": 729,
+     "code": "(!ptr.is_null()).then(|| unsafe { LookaheadIterator::from_raw(ptr) })",
+     "kind": "calls",
+     "target": "(!ptr.is_null()).then",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "alacritty/alacritty",
+     "file": "alacritty/src/display/hint.rs",
+     "line": 345,
+     "code": "(!unique_hyperlinks.contains(&hyperlink)).then(|| {",
+     "kind": "calls",
+     "target": "(!unique_hyperlinks.contains(&hyperlink)).then",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method then_some": 19,
+    "method then": 18,
+    "attr command": 8,
+    "method as_ref": 1,
+    "method to_be_bytes": 1,
+    "method to_le_bytes": 1,
+    "method into": 1
+   },
+   "linksWithOnlyThisBlocker": 49,
+   "newlyCoveredInOrder": 49,
+   "cumulativeLevel2PrimaryOnly": 99.98,
+   "percentOfAllLinks": 0.003,
+   "cumulativeLevel2IfFixedInOrder": 99.98,
+   "reposWithAny": 9,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "method on receiver (receiver-too-long)",
+   "links": 47,
+   "byKind": {
+    "calls": 47
+   },
+   "byRepo": {
+    "clap-rs/clap": 47
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "clap-rs/clap",
+     "file": "clap_bench/benches/ripgrep.rs",
+     "line": 295,
+     "code": "Command::new(\"ripgrep\")",
+     "kind": "calls",
+     "target": "Command::new(\"ripgrep\")\n        .author(\"BurntSushi\") // simulating since it's o",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "clap-rs/clap",
+     "file": "clap_builder/src/builder/arg.rs",
+     "line": 4833,
+     "code": "ds = ds.field(\"env\", &self.env);",
+     "kind": "calls",
+     "target": "ds.field",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "clap-rs/clap",
+     "file": "clap_bench/benches/ripgrep.rs",
+     "line": 295,
+     "code": "Command::new(\"ripgrep\")",
+     "kind": "calls",
+     "target": "Command::new(\"ripgrep\")\n        .author(\"BurntSushi\") // simulating since it's o",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method arg": 41,
+    "method field": 5,
+    "method finish": 1
+   },
+   "linksWithOnlyThisBlocker": 47,
+   "newlyCoveredInOrder": 47,
+   "cumulativeLevel2PrimaryOnly": 99.98,
+   "percentOfAllLinks": 0.003,
+   "cumulativeLevel2IfFixedInOrder": 99.98,
+   "reposWithAny": 1,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "other: Simultaneous namespace bindings cannot be represented as one-of",
+   "links": 45,
+   "byKind": {
+    "imports": 45
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 18,
+    "clap-rs/clap": 3,
+    "embassy-rs/embassy": 14,
+    "helix-editor/helix": 1,
+    "ratatui/ratatui": 1,
+    "rust-lang/mdBook": 2,
+    "tokio-rs/axum": 4,
+    "tree-sitter/tree-sitter": 2
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-nrf/src/ipc.rs",
+     "line": 10,
+     "code": "use embassy_sync::waitqueue::AtomicWaker;",
+     "kind": "imports",
+     "target": "embassy_sync::waitqueue::AtomicWaker",
+     "reason": "Simultaneous namespace bindings cannot be represented as one-of"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/hooks/src/use_resource.rs",
+     "line": 3,
+     "code": "use crate::{UseWaker, use_callback, use_signal, use_waker};",
+     "kind": "imports",
+     "target": "crate::use_signal",
+     "reason": "Simultaneous namespace bindings cannot be represented as one-of"
+    },
+    {
+     "repo": "ratatui/ratatui",
+     "file": "ratatui-macros/src/row.rs",
+     "line": 120,
+     "code": "use crate::text;",
+     "kind": "imports",
+     "target": "crate::text",
+     "reason": "Simultaneous namespace bindings cannot be represented as one-of"
+    }
+   ],
+   "extra": {
+    "name AtomicWaker": 14,
+    "name document": 5,
+    "name use_callback": 5,
+    "name use_signal": 4,
+    "name serve": 4,
+    "name Inner": 3,
+    "name app": 1,
+    "name use_future": 1
+   },
+   "linksWithOnlyThisBlocker": 45,
+   "newlyCoveredInOrder": 45,
+   "cumulativeLevel2PrimaryOnly": 99.98,
+   "percentOfAllLinks": 0.003,
+   "cumulativeLevel2IfFixedInOrder": 99.98,
+   "reposWithAny": 8,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "method on a call expression",
+   "links": 43,
+   "byKind": {
+    "calls": 43
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 22,
+    "actix/actix-web": 1,
+    "cberner/redb": 4,
+    "clap-rs/clap": 1,
+    "crossbeam-rs/crossbeam": 1,
+    "embassy-rs/embassy": 5,
+    "helix-editor/helix": 1,
+    "rustls/rustls": 2,
+    "tauri-apps/tauri": 2,
+    "tokio-rs/axum": 3,
+    "tree-sitter/tree-sitter": 1
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "cberner/redb",
+     "file": "crates/redb-python/src/table.rs",
+     "line": 191,
+     "code": "verdict.unwrap_or_else(|err| {",
+     "kind": "calls",
+     "target": "verdict.unwrap_or_else",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/playwright-tests/suspense-carousel/src/main.rs",
+     "line": 62,
+     "code": "let resolved_on = use_server_future(move || async move {",
+     "kind": "calls",
+     "target": "use_server_future(move || async move {\n        futures_timer::Delay::new(std::ti",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-term/src/commands/typed.rs",
+     "line": 4156,
+     "code": "(cmd.fun)(cx, args, event).map_err(|err| anyhow!(\"'{}': {err}\", cmd.name))",
+     "kind": "calls",
+     "target": "(cmd.fun)(cx, args, event).map_err",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "attr component": 8,
+    "method push": 5,
+    "method map_err": 4,
+    "method into_dyn_node": 3,
+    "method unwrap_or_else": 3,
+    "method is_eq": 3,
+    "method then_some": 1,
+    "method exists": 1
+   },
+   "linksWithOnlyThisBlocker": 43,
+   "newlyCoveredInOrder": 43,
+   "cumulativeLevel2PrimaryOnly": 99.99,
+   "percentOfAllLinks": 0.003,
+   "cumulativeLevel2IfFixedInOrder": 99.99,
+   "reposWithAny": 11,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "other: shared-core-prelude-binding-unavailable",
+   "links": 42,
+   "byKind": {
+    "types": 7,
+    "macros": 35
+   },
+   "byRepo": {
+    "cberner/redb": 11,
+    "crossbeam-rs/crossbeam": 6,
+    "embassy-rs/embassy": 7,
+    "rust-embedded/cortex-m": 1,
+    "rustls/rustls": 7,
+    "tree-sitter/tree-sitter": 10
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 6,
+   "samples": [
+    {
+     "repo": "cberner/redb",
+     "file": "src/tree_store/page_store/base.rs",
+     "line": 344,
+     "code": "panic!(\"Page tracker is closed\");",
+     "kind": "macros",
+     "target": "panic",
+     "reason": "shared-core-prelude-binding-unavailable"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-embedded-hal/src/flash/concat_flash.rs",
+     "line": 20,
+     "code": "panic!(\"The read size for the concatenated flashes must be the same\");",
+     "kind": "macros",
+     "target": "panic",
+     "reason": "shared-core-prelude-binding-unavailable"
+    },
+    {
+     "repo": "crossbeam-rs/crossbeam",
+     "file": "crossbeam-channel/src/select.rs",
+     "line": 479,
+     "code": "panic!(\"no operations have been added to `Select`\");",
+     "kind": "macros",
+     "target": "panic",
+     "reason": "shared-core-prelude-binding-unavailable"
+    }
+   ],
+   "extra": {
+    "name panic": 29,
+    "name vec": 6
+   },
+   "linksWithOnlyThisBlocker": 42,
+   "newlyCoveredInOrder": 42,
+   "cumulativeLevel2PrimaryOnly": 99.99,
+   "percentOfAllLinks": 0.003,
+   "cumulativeLevel2IfFixedInOrder": 99.99,
+   "reposWithAny": 6,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "method on a parameter whose type shape is not traced",
+   "links": 39,
+   "byKind": {
+    "calls": 39
+   },
+   "byRepo": {
+    "ratatui/ratatui": 39
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "ratatui/ratatui",
+     "file": "ratatui-widgets/src/scrollbar.rs",
+     "line": 1114,
+     "code": "let bar = expected.chars().map(|c| format!(\"    {c}\"));",
+     "kind": "calls",
+     "target": "expected.chars",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "ratatui/ratatui",
+     "file": "ratatui-widgets/src/table.rs",
+     "line": 2725,
+     "code": "let column_span = Table::get_cell_area(&mut columns.iter(), column_span, 1);",
+     "kind": "calls",
+     "target": "columns.iter",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "ratatui/ratatui",
+     "file": "ratatui-widgets/src/scrollbar.rs",
+     "line": 1165,
+     "code": "let size = expected.width() as u16;",
+     "kind": "calls",
+     "target": "expected.width",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "attr rstest": 39,
+    "attr case": 38
+   },
+   "linksWithOnlyThisBlocker": 39,
+   "newlyCoveredInOrder": 39,
+   "cumulativeLevel2PrimaryOnly": 99.99,
+   "percentOfAllLinks": 0.003,
+   "cumulativeLevel2IfFixedInOrder": 99.99,
+   "reposWithAny": 1,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "method on a closure",
+   "links": 34,
+   "byKind": {
+    "calls": 34
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 4,
+    "actix/actix-web": 9,
+    "tokio-rs/axum": 21
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "tokio-rs/axum",
+     "file": "axum/src/routing/method_routing.rs",
+     "line": 1061,
+     "code": "patch: self.patch.map(layer_fn.clone()),",
+     "kind": "calls",
+     "target": "layer_fn.clone",
+     "reason": "receiver-type-unverified; too-many-targets"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/vdom/src/properties.rs",
+     "line": 408,
+     "code": "(|num| async move { println!(\"{num}\") }).super_into();",
+     "kind": "calls",
+     "target": "(|num| async move { println!(\"{num}\") }).super_into",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-web/src/middleware/normalize.rs",
+     "line": 504,
+     "code": ".new_transform(srv.into_service())",
+     "kind": "calls",
+     "target": "srv.into_service",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method clone": 19,
+    "attr tokio": 9,
+    "method super_into": 4,
+    "method into_make_service": 2
+   },
+   "linksWithOnlyThisBlocker": 34,
+   "newlyCoveredInOrder": 34,
+   "cumulativeLevel2PrimaryOnly": 99.99,
+   "percentOfAllLinks": 0.002,
+   "cumulativeLevel2IfFixedInOrder": 99.99,
+   "reposWithAny": 3,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "method on receiver (reference-to-reference)",
+   "links": 25,
+   "byKind": {
+    "calls": 25
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 14,
+    "alacritty/alacritty": 8,
+    "helix-editor/helix": 3
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "alacritty/alacritty",
+     "file": "alacritty/src/display/damage.rs",
+     "line": 232,
+     "code": "let width = (line_damage.right - line_damage.left + 1) as u32 * size_info.cell_width();",
+     "kind": "calls",
+     "target": "size_info.cell_width",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/dx/src/cli/bundle.rs",
+     "line": 157,
+     "code": "let mut name: PathBuf = krate.executable_name().into();",
+     "kind": "calls",
+     "target": "krate.executable_name",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-term/src/ui/editor.rs",
+     "line": 1239,
+     "code": "editor.focus(view_id);",
+     "kind": "calls",
+     "target": "editor.focus",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "fn size_info": 7,
+    "type BuildRequest": 6,
+    "fn runner": 6,
+    "method bundle_dir": 3,
+    "fn editor": 3,
+    "method executable_name": 2,
+    "method compile_duration": 2,
+    "fn build": 2
+   },
+   "linksWithOnlyThisBlocker": 25,
+   "newlyCoveredInOrder": 25,
+   "cumulativeLevel2PrimaryOnly": 99.99,
+   "percentOfAllLinks": 0.002,
+   "cumulativeLevel2IfFixedInOrder": 99.99,
+   "reposWithAny": 3,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "method on receiver (await-non-async)",
+   "links": 20,
+   "byKind": {
+    "calls": 20
+   },
+   "byRepo": {
+    "embassy-rs/embassy": 6,
+    "helix-editor/helix": 1,
+    "tauri-apps/tauri": 3,
+    "tree-sitter/tree-sitter": 10
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-stm32-wpan/src/wb/mod.rs",
+     "line": 255,
+     "code": "let ready = with_timeout(Duration::from_millis(500), this.sys.read_ready())",
+     "kind": "calls",
+     "target": "with_timeout(Duration::from_millis(500), this.sys.read_ready())\n            .awa",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "tree-sitter/tree-sitter",
+     "file": "test/fixtures/rust_wasm_web/src/rust_wasm_web.rs",
+     "line": 170,
+     "code": "let array_node = tree",
+     "kind": "calls",
+     "target": "tree\n            .root_node()\n            .named_child(0)\n            .unwrap()\n",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri/src/ipc/command.rs",
+     "line": 300,
+     "code": "Ok(value.await.body()?)",
+     "kind": "calls",
+     "target": "value.await.body",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "root spawn_parse": 10,
+    "method map_err": 7,
+    "root with_timeout": 6,
+    "method unwrap": 4,
+    "type F": 3,
+    "method body": 2,
+    "method named_child": 2,
+    "type JoinHandle<()>": 1
+   },
+   "linksWithOnlyThisBlocker": 20,
+   "newlyCoveredInOrder": 20,
+   "cumulativeLevel2PrimaryOnly": 100,
+   "percentOfAllLinks": 0.001,
+   "cumulativeLevel2IfFixedInOrder": 100,
+   "reposWithAny": 4,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "method on receiver (unit)",
+   "links": 19,
+   "byKind": {
+    "calls": 19
+   },
+   "byRepo": {
+    "tokio-rs/axum": 19
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "tokio-rs/axum",
+     "file": "axum-core/src/response/into_response.rs",
+     "line": 345,
+     "code": "*res.headers_mut() = self;",
+     "kind": "calls",
+     "target": "res.headers_mut",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "tokio-rs/axum",
+     "file": "axum-extra/src/extract/with_rejection.rs",
+     "line": 185,
+     "code": "().into_response()",
+     "kind": "calls",
+     "target": "().into_response",
+     "reason": "receiver-type-unverified; too-many-targets"
+    },
+    {
+     "repo": "tokio-rs/axum",
+     "file": "axum-core/src/response/into_response.rs",
+     "line": 123,
+     "code": "let mut res = ().into_response();",
+     "kind": "calls",
+     "target": "().into_response",
+     "reason": "receiver-type-unverified; too-many-targets"
+    }
+   ],
+   "extra": {
+    "method into_response": 6,
+    "attr crate": 3,
+    "method status_mut": 2,
+    "method headers_mut": 2,
+    "method extensions_mut": 2,
+    "attr tokio": 1,
+    "method typed_insert": 1,
+    "method insert": 1
+   },
+   "linksWithOnlyThisBlocker": 19,
+   "newlyCoveredInOrder": 19,
+   "cumulativeLevel2PrimaryOnly": 100,
+   "percentOfAllLinks": 0.001,
+   "cumulativeLevel2IfFixedInOrder": 100,
+   "reposWithAny": 1,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "other: competing-library-import",
+   "links": 14,
+   "byKind": {
+    "macros": 14
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 1,
+    "embassy-rs/embassy": 11,
+    "ratatui/ratatui": 2
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 11,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "examples/stm32c0/src/bin/button.rs",
+     "line": 10,
+     "code": "#[entry]",
+     "kind": "macros",
+     "target": "entry",
+     "reason": "competing-library-import"
+    },
+    {
+     "repo": "ratatui/ratatui",
+     "file": "ratatui-calendar/src/lib.rs",
+     "line": 588,
+     "code": "#[rstest]",
+     "kind": "macros",
+     "target": "rstest",
+     "reason": "competing-library-import"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/web/src/events/form.rs",
+     "line": 99,
+     "code": "#[wasm_bindgen(inline_js = r#\"",
+     "kind": "macros",
+     "target": "wasm_bindgen",
+     "reason": "competing-library-import"
+    }
+   ],
+   "extra": {
+    "attr entry": 11,
+    "attr rstest": 2,
+    "attr wasm_bindgen": 1
+   },
+   "linksWithOnlyThisBlocker": 14,
+   "newlyCoveredInOrder": 14,
+   "cumulativeLevel2PrimaryOnly": 100,
+   "percentOfAllLinks": 0.001,
+   "cumulativeLevel2IfFixedInOrder": 100,
+   "reposWithAny": 3,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "other: analysis-resolution-disagreement",
+   "links": 13,
+   "byKind": {
+    "calls": 1,
+    "types": 12
+   },
+   "byRepo": {
+    "DioxusLabs/dioxus": 1,
+    "tokio-rs/axum": 12
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "tokio-rs/axum",
+     "file": "axum/src/routing/mod.rs",
+     "line": 843,
+     "code": "assert_send::<RouterIntoService<Body, ()>>();",
+     "kind": "types",
+     "target": "RouterIntoService",
+     "reason": "analysis-resolution-disagreement"
+    },
+    {
+     "repo": "DioxusLabs/dioxus",
+     "file": "packages/vdom-macro/src/component.rs",
+     "line": 448,
+     "code": "let res = crate::utils::DeprecatedAttribute::from_meta(&attr.meta);",
+     "kind": "calls",
+     "target": "crate::utils::DeprecatedAttribute::from_meta",
+     "reason": "analysis-resolution-disagreement"
+    },
+    {
+     "repo": "tokio-rs/axum",
+     "file": "axum/src/routing/mod.rs",
+     "line": 844,
+     "code": "assert_sync::<RouterIntoService<Body, ()>>();",
+     "kind": "types",
+     "target": "RouterIntoService",
+     "reason": "analysis-resolution-disagreement"
+    }
+   ],
+   "extra": {},
+   "linksWithOnlyThisBlocker": 13,
+   "newlyCoveredInOrder": 13,
+   "cumulativeLevel2PrimaryOnly": 100,
+   "percentOfAllLinks": 0.001,
+   "cumulativeLevel2IfFixedInOrder": 100,
+   "reposWithAny": 2,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "other: glob-import-unverified",
+   "links": 5,
+   "byKind": {
+    "types": 5
+   },
+   "byRepo": {
+    "actix/actix-web": 5
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-http/src/h2/service.rs",
+     "line": 343,
+     "code": "<S::Service as Service<Request>>::Future: 'static,",
+     "kind": "types",
+     "target": "<S::ServiceasService<Request>>::Future",
+     "reason": "glob-import-unverified"
+    },
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-http/src/h2/service.rs",
+     "line": 181,
+     "code": "<S::Service as Service<Request>>::Future: 'static,",
+     "kind": "types",
+     "target": "<S::ServiceasService<Request>>::Future",
+     "reason": "glob-import-unverified"
+    },
+    {
+     "repo": "actix/actix-web",
+     "file": "actix-http/src/h2/service.rs",
+     "line": 235,
+     "code": "<S::Service as Service<Request>>::Future: 'static,",
+     "kind": "types",
+     "target": "<S::ServiceasService<Request>>::Future",
+     "reason": "glob-import-unverified"
+    }
+   ],
+   "extra": {},
+   "linksWithOnlyThisBlocker": 5,
+   "newlyCoveredInOrder": 5,
+   "cumulativeLevel2PrimaryOnly": 100,
+   "percentOfAllLinks": 0,
+   "cumulativeLevel2IfFixedInOrder": 100,
+   "reposWithAny": 1,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "method on receiver (field-private)",
+   "links": 3,
+   "byKind": {
+    "calls": 3
+   },
+   "byRepo": {
+    "tauri-apps/tauri": 3
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri/src/menu/plugin.rs",
+     "line": 464,
+     "code": "channels.0.lock().unwrap().insert(id.clone(), handler);",
+     "kind": "calls",
+     "target": "channels.0.lock().unwrap().insert",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri/src/menu/plugin.rs",
+     "line": 464,
+     "code": "channels.0.lock().unwrap().insert(id.clone(), handler);",
+     "kind": "calls",
+     "target": "channels.0.lock",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "tauri-apps/tauri",
+     "file": "crates/tauri/src/menu/plugin.rs",
+     "line": 464,
+     "code": "channels.0.lock().unwrap().insert(id.clone(), handler);",
+     "kind": "calls",
+     "target": "channels.0.lock().unwrap",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "attr command": 3
+   },
+   "linksWithOnlyThisBlocker": 3,
+   "newlyCoveredInOrder": 3,
+   "cumulativeLevel2PrimaryOnly": 100,
+   "percentOfAllLinks": 0,
+   "cumulativeLevel2IfFixedInOrder": 100,
+   "reposWithAny": 1,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "method on receiver (assignment)",
+   "links": 2,
+   "byKind": {
+    "calls": 2
+   },
+   "byRepo": {
+    "clap-rs/clap": 1,
+    "fjall-rs/fjall": 1
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "clap-rs/clap",
+     "file": "clap_builder/src/builder/range.rs",
+     "line": 297,
+     "code": "let range: ValueRange = (..=10).into();",
+     "kind": "calls",
+     "target": "(..=10).into",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "fjall-rs/fjall",
+     "file": "src/tx/optimistic/conflict_manager.rs",
+     "line": 170,
+     "code": "if range.contains(&write) {",
+     "kind": "calls",
+     "target": "range.contains",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method into": 1,
+    "method contains": 1
+   },
+   "linksWithOnlyThisBlocker": 2,
+   "newlyCoveredInOrder": 2,
+   "cumulativeLevel2PrimaryOnly": 100,
+   "percentOfAllLinks": 0,
+   "cumulativeLevel2IfFixedInOrder": 100,
+   "reposWithAny": 2,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "method on receiver (generic_function)",
+   "links": 2,
+   "byKind": {
+    "calls": 2
+   },
+   "byRepo": {
+    "embassy-rs/embassy": 1,
+    "helix-editor/helix": 1
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "helix-editor/helix",
+     "file": "helix-term/src/commands/syntax.rs",
+     "line": 153,
+     "code": "let name_byte_range = name_range.unwrap_or_else(|| def_byte_range.clone());",
+     "kind": "calls",
+     "target": "name_range.unwrap_or_else",
+     "reason": "receiver-type-unverified"
+    },
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-mspm0/src/tim/simple_pwm.rs",
+     "line": 206,
+     "code": "let (ratio, prescaler, load) = result.ok_or(InitError::InvalidFrequency)?;",
+     "kind": "calls",
+     "target": "result.ok_or",
+     "reason": "receiver-type-unverified"
+    }
+   ],
+   "extra": {
+    "method ok_or": 1,
+    "method unwrap_or_else": 1
+   },
+   "linksWithOnlyThisBlocker": 2,
+   "newlyCoveredInOrder": 2,
+   "cumulativeLevel2PrimaryOnly": 100,
+   "percentOfAllLinks": 0,
+   "cumulativeLevel2IfFixedInOrder": 100,
+   "reposWithAny": 2,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  },
+  {
+   "label": "other: pattern-target-unverified",
+   "links": 1,
+   "byKind": {
+    "patterns": 1
+   },
+   "byRepo": {
+    "embassy-rs/embassy": 1
+   },
+   "secondaryOpaque": 0,
+   "outsideLevel0": 0,
+   "samples": [
+    {
+     "repo": "embassy-rs/embassy",
+     "file": "embassy-nrf/src/usb/usbhs.rs",
+     "line": 375,
+     "code": "32_000_000..=u32::MAX => 0x6,",
+     "kind": "patterns",
+     "target": "u32::MAX",
+     "reason": "pattern-target-unverified"
+    }
+   ],
+   "extra": {},
+   "linksWithOnlyThisBlocker": 1,
+   "newlyCoveredInOrder": 1,
+   "cumulativeLevel2PrimaryOnly": 100,
+   "percentOfAllLinks": 0,
+   "cumulativeLevel2IfFixedInOrder": 100,
+   "reposWithAny": 1,
+   "reposOver1Percent": 0,
+   "meanRepoSharePercent": 0
+  }
+ ],
+ "hardCoded": [
+  {
+   "where": "src/graph/languages/rust/library-registry.ts:18-126",
+   "names": "tokio, serde, clap, rstest, thiserror, defmt, derive_builder, serde_with, schemars, pin-project, pin-project-lite, bitflags, syn, slotmap, digest",
+   "does": "Hard-coded macro names, namespaces, release families and implementing crates (`registryMacros`). These macros resolve as known library macros and do not open opaque scope.",
+   "removal": "Needs a generic replacement: read `#[proc_macro_derive]`, `#[proc_macro_attribute]`, `#[macro_export]` and `pub use` from the dependency's own source (Cargo cache or vendored dir, located through Cargo.lock) or from the toolchain route. Otherwise withhold, and the affected scopes become opaque."
+  },
+  {
+   "where": "src/graph/languages/rust/library-registry.ts:181-185",
+   "names": "serde, clap",
+   "does": "The derive namespace is `multiple` when the `derive` feature is enabled.",
+   "removal": "Replace by reading the facade's `#[cfg(feature = ...)] pub use` from its source. Otherwise withhold."
+  },
+  {
+   "where": "src/graph/languages/rust/library-registry.ts:214-231",
+   "names": "bytes 1.11.1/1.12.1, actix-service 2.0.3, ropey 1.6.1",
+   "does": "Hard-coded import namespaces (`registryImportTypes`) for exact releases.",
+   "removal": "Can just withhold: those imports fall back to `import-export-namespace-unverified`. Generic replacement: item kinds from the library source."
+  },
+  {
+   "where": "src/graph/languages/rust/macro-catalog.ts:3-44 (used by library.ts:151, library-registry.ts:141,191, resolve-standard-macros.ts:312)",
+   "names": "tracing, log, metrics, anyhow, tokio",
+   "does": "Audited macro names with release families (`ecosystemMacros`). Treated as known, scope-neutral library macros.",
+   "removal": "Needs a generic replacement: read the `macro_rules!` bodies from the dependency source and run the existing macro_rules scope analysis on them. Otherwise withhold, and these call sites become opaque."
+  },
+  {
+   "where": "src/graph/languages/rust/library.ts:157-159",
+   "names": "thiserror (Error), syn (parse_macro_input), tokio (test, main)",
+   "does": "Takes the macro namespace for these names from the registry catalog.",
+   "removal": "Same as registryMacros: read from the library source, otherwise withhold."
+  },
+  {
+   "where": "src/graph/languages/rust/library.ts:162-200",
+   "names": "regex-automata, serde, serde_test, proc-macro2, syn",
+   "does": "Hard-coded type and module namespaces for named items, for example `serde::de::Visitor`, `proc_macro2::TokenStream` and `syn::DeriveInput`.",
+   "removal": "Can withhold, at a cost in import-namespace links. Generic replacement: item kinds from the library source."
+  },
+  {
+   "where": "src/graph/languages/rust/macro-scope.ts:59-71",
+   "names": "automod, concat-idents, duplicate, error-chain, paste, pastey, seq-macro, slint, tonic, uniffi, wit-bindgen",
+   "does": "Deny-list (`nameBuildingPackages`) for the generic assumption that an external macro defines only its input identifiers (`canAssumeMacroScope`, resolve-macro-scope.ts:355).",
+   "removal": "Needs a generic signal from the macro's own source, such as identifier construction (`concat_idents!`, `format_ident!`) or file reads. Otherwise withhold every external macro scope, which costs the assumption-marked links."
+  },
+  {
+   "where": "src/graph/languages/rust/macro-scope.ts:72-78",
+   "names": "duplicate, paste (besides std include, macro_rules, concat_idents)",
+   "does": "Macro names that are always opaque, whichever crate supplies them.",
+   "removal": "Can just withhold: drop the crate names. The std built-ins are language rules and stay."
+  },
+  {
+   "where": "src/graph/languages/rust/macro-rules-scope.ts:62-74",
+   "names": "automod, paste, pastey, seq_macro, duplicate (besides std include, concat_idents)",
+   "does": "Inside a checked-in macro_rules body, calls to these may introduce unknown names.",
+   "removal": "Can just withhold: treat any non-std macro call in a macro body as possibly introducing names."
+  },
+  {
+   "where": "src/graph/languages/rust/resolve-common.ts:166-184 (`\"serde\"` at :183)",
+   "names": "serde",
+   "does": "`#[serde(...)]` counts as an inert item attribute that cannot add trait impls (resolve-trait-risk.ts:178).",
+   "removal": "Needs a generic replacement: derive helper attributes are inert by language rule, and the helper names come from `#[proc_macro_derive(Name, attributes(helper))]` in the derive crate's source. Otherwise withhold."
+  },
+  {
+   "where": "src/graph/languages/rust/resolve-ecosystem.ts:66-74",
+   "names": "anyhow",
+   "does": "Importing the `anyhow::anyhow` macro does not shadow the `anyhow` crate name in the type namespace.",
+   "removal": "Replace with the generic namespace rule: a macro-only `use` binding cannot shadow a type or module name. It needs the imported item's namespace from library source. Otherwise withhold."
+  },
+  {
+   "where": "src/graph/languages/rust/resolve-decide.ts:256-258 and library-audit.ts:14",
+   "names": "thiserror",
+   "does": "Evidence-only label `thiserror derive` on withheld-library audit records.",
+   "removal": "Can just withhold: drop the label. It is audit-only."
+  }
+ ],
+ "notHardCodedButNoted": [
+  "parse-attribute-rules.ts:41-84: rustc built-in and tool attributes, including `test_case` (rustc's own unstable attribute). These are language rules.",
+  "library.ts:204-214 `proc_macro`, library-std.ts, core-methods.ts and resolve-standard-macros.ts: std, core, alloc and proc_macro are the language's own libraries. The tables are handwritten and should eventually be generated from the pinned toolchain's rust-src."
+ ]
+}
