@@ -57,8 +57,7 @@ export function closing(child) {
 /** The environment variable this run's fixtures carry (`ownerEnvironment`). */
 export const OWNER_VARIABLE = "PYMTHEG_TEST_OWNER";
 /** A value unique to one test's processes, to set in their environment. */
-export const ownerToken = () =>
-  `${process.pid}-${randomUUID()}`;
+export const ownerToken = () => `${process.pid}-${randomUUID()}`;
 /** Whether `pid`'s environment holds `OWNER_VARIABLE=token`. */
 function ownedBy(pid, token) {
   try {
