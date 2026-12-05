@@ -49,10 +49,29 @@ export function planByNode(
   return byNode;
 }
 
-/** Items of the version still waiting for code (planned, no code link). */
+/**
+ * Kinds that are code: a planned item of one of them is drawn as a node.
+ * Requirements, decisions, risks and the like are not code; they appear in
+ * the panel's plan sections instead.
+ */
+const CODE_KINDS = new Set([
+  "component",
+  "module",
+  "type",
+  "interface",
+  "function",
+  "method",
+  "field",
+  "constant",
+]);
+
+/** Items of the version still waiting for code (planned, no code link) that are code. */
 export function plannedOnly(plan: PlanStatus | null): PlanVersionItem[] {
   return (plan?.version?.items ?? []).filter(
-    (item) => item.state === "planned" && item.links.length === 0,
+    (item) =>
+      item.state === "planned" &&
+      item.links.length === 0 &&
+      CODE_KINDS.has(item.kind),
   );
 }
 
