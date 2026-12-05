@@ -57,6 +57,8 @@ export type OpenReason =
   | "structural-match-unverified"
   /** Several imports may bind the qualifier (package names not proven); only one does. */
   | "qualifier-package-unproven"
+  /** As above, and a module whose source states its package name is not downloaded. */
+  | "dependency-not-downloaded"
   /** Several targets are possible and only one is right; which is not proven. */
   | "several-possible-targets";
 export const UNRESOLVED: Decision = { ids: [], definite: false };

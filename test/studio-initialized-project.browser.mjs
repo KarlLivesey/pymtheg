@@ -27,6 +27,9 @@ try {
   await expect(page.locator(".project-title")).toHaveText("My next app");
   await expect(page.locator(".project-title")).toBeVisible();
   await expect(page.locator(".workspace-name")).toContainText("0 design files");
+  await expect(
+    page.getByRole("button", { name: "Set up this project" }),
+  ).toHaveCount(0);
   await page
     .getByRole("button", { name: "Open architecture workspace", exact: true })
     .click();

@@ -2,12 +2,16 @@
 import { identity } from "../shared/identity.js";
 const commands = [
   [
-    "graph index|status|search TEXT|symbol SELECTOR|callers SELECTOR|callees SELECTOR|path FROM TO|impact SELECTOR|file PATH|uses UNIT [SYMBOL] [--root DIRECTORY] [--json] [--no-sync] [--case-sensitive] [--include-possible] [--depth 5] [--limit 1000]",
+    "graph index|status|search TEXT|symbol SELECTOR|callers SELECTOR|callees SELECTOR|path FROM TO|impact SELECTOR|file PATH|uses UNIT [SYMBOL] [--root DIRECTORY] [--json] [--no-sync] [--case-sensitive] [--include-possible] [--verbose] [--depth 5] [--limit 1000]",
     "Index and query Go, Rust and TypeScript/JavaScript code; queries sync by content, with explicit candidates, failed files and stale warnings.",
   ],
   [
     "link requirement ID --title TITLE|add RECORD SELECTOR|remove LINK|refresh LINK|list|check|touched SELECTOR [--impact]|unlinked [--symbols]|history [--root DIRECTORY] [--json] [--no-sync]",
     "Link requirements to Go, Rust and TypeScript symbols; check reports ok, changed, moved, missing and unverifiable links.",
+  ],
+  [
+    "plan status [VERSION]|item RECORD|drift|start ID|add RECORD... [--group NAME]|drop|carry|replan RECORD|finish NEXT_ID [--root DIRECTORY] [--json] [--no-sync]",
+    "Plan work in versions; built comes from requirement links to code, and finish starts the next version.",
   ],
   [
     "observe FILE.ts... [--root DIRECTORY] [--label VERSION] [--retain] [--out GRAPH.json] [--format text|json]",
@@ -70,6 +74,6 @@ export function help() {
     commands
       .map(([syntax, purpose]) => `${identity.cli} ${syntax}\n  ${purpose}`)
       .join("\n\n") +
-    `\n\nUse --scenario NAME for a saved ${identity.projectConfig} scenario. --scope FILE.json and --timeout 45s bound requested behavioural checks.\nLocal checking works offline. Simulation and verification run on built-in engines and need no external tools.\n`
+    `\n\nUse --scenario NAME for a saved ${identity.projectConfig} scenario. --scope FILE.json bounds requested behavioural checks; --timeout 45s adds a time budget (none by default).\nLocal checking works offline. Simulation and verification run on built-in engines and need no external tools.\n`
   );
 }

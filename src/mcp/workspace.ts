@@ -55,7 +55,7 @@ export interface AgentRequest {
   seed?: string;
   maxSteps?: number;
   maxSamples?: number;
-  timeoutMs?: number;
+  timeoutMs?: number | undefined;
   scope?: Record<string, unknown>;
 }
 export interface AgentWorkspace {
@@ -356,7 +356,9 @@ async function execute(
         seed: request.seed ?? "42",
         maxSteps: request.maxSteps ?? 12,
         maxSamples: request.maxSamples ?? 1000,
-        timeoutMs: request.timeoutMs ?? 45000,
+        ...(request.timeoutMs === undefined
+          ? {}
+          : { timeoutMs: request.timeoutMs }),
         scopeFile: null,
         scope: request.scope ?? {},
       },
