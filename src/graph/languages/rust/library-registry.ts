@@ -1,231 +1,432 @@
 // SPDX-License-Identifier: MIT
-/** Catalogued registry facades: their macro facets and audited import types. */
-import type { ExportNamespace, LibraryPath } from "./library.js";
+/**
+ * What a path into a dependency crate denotes, read from the crate's own
+ * source (dependency-source.ts). Every cfg alternative counts, so an answer
+ * holds in each configuration in which the referencing code builds. A module
+ * the walk could not fully read, or a package whose source is absent,
+ * answers nothing; a path into the sysroot is answered by the standard
+ * library facts.
+ */
+import type { Binding } from "./dependency-facts.js";
+import { standardTraitNames } from "./std-trait-methods.js";
 import {
-  auditedMacro,
-  compatibleRelease,
-  compatibleRequirement,
-} from "./macro-catalog.js";
+  crateMacroExports,
+  crateModule,
+  crateSource,
+  type DependencyReader,
+} from "./dependency-source.js";
+import { exportNamespace } from "./library.js";
 
-type RegistryMacro = {
-  names: readonly string[];
-  namespace: "bang" | "derive" | "attribute" | "type-derive";
-  families: readonly string[];
-  implementation?: string;
+export type SourceRef = { key: string; reader: DependencyReader };
+/** One namespace meaning; `proc-*` come from a proc-macro declaration. */
+export type ExportAtom =
+  | "module"
+  | "type"
+  | "value"
+  | "macro_rules"
+  | "std-macro"
+  | "proc-bang"
+  | "proc-derive"
+  | "proc-attribute";
+type Place = { key: string; module: string };
+type Denotation = {
+  atom: ExportAtom | "sysroot";
+  place?: Place;
+  helpers?: string[];
+  /** For `sysroot` and `std-macro`: the standard crate and the path. */
+  std?: { unit: string; parts: string[] };
+  /** For `macro_rules`: the crate that exports it and its name. */
+  origin?: { key: string; name: string };
+  /** For a trait: where it is declared and what it declares. */
+  trait?: {
+    place: Place;
+    methods: string[] | null;
+    supers: string[][];
+    forms?: Record<string, string>;
+  };
 };
 
-// Published macro facets and the implementing packages behind re-exports.
-const registryMacros: Record<string, readonly RegistryMacro[]> = {
-  tokio: [
-    {
-      names: ["main", "test"],
-      namespace: "attribute",
-      families: ["1.0.0"],
-      implementation: "tokio-macros",
-    },
-    {
-      names: ["select"],
-      namespace: "bang",
-      families: ["1.0.0"],
-    },
-  ],
-  serde: [
-    {
-      names: ["Serialize", "Deserialize"],
-      namespace: "derive",
-      families: ["1.0.0"],
-      implementation: "serde_derive",
-    },
-  ],
-  clap: [
-    {
-      names: ["Parser", "Args", "Subcommand", "ValueEnum"],
-      namespace: "derive",
-      families: ["4.0.0"],
-      implementation: "clap_derive",
-    },
-  ],
-  rstest: [
-    {
-      names: ["rstest", "fixture"],
-      namespace: "attribute",
-      families: ["0.28.0"],
-      implementation: "rstest_macros",
-    },
-  ],
-  thiserror: [
-    {
-      names: ["Error"],
-      namespace: "derive",
-      families: ["1.0.0", "2.0.0"],
-      implementation: "thiserror-impl",
-    },
-  ],
-  defmt: [
-    {
-      names: ["Format"],
-      namespace: "type-derive",
-      families: ["1.0.1"],
-      implementation: "defmt-macros",
-    },
-  ],
-  derive_builder: [
-    {
-      names: ["Builder"],
-      namespace: "derive",
-      families: ["0.20.0"],
-      implementation: "derive_builder_macro",
-    },
-  ],
-  serde_with: [
-    {
-      names: ["serde_as"],
-      namespace: "attribute",
-      families: ["3.0.0"],
-      implementation: "serde_with_macros",
-    },
-  ],
-  schemars: [
-    {
-      names: ["JsonSchema"],
-      namespace: "derive",
-      families: ["0.8.0", "1.0.0"],
-      implementation: "schemars_derive",
-    },
-  ],
-  "pin-project": [
-    {
-      names: ["pin_project", "pinned_drop"],
-      namespace: "attribute",
-      families: ["1.0.0"],
-      implementation: "pin-project-internal",
-    },
-  ],
-  "pin-project-lite": [
-    { names: ["pin_project"], namespace: "bang", families: ["0.2.0"] },
-  ],
-  bitflags: [{ names: ["bitflags"], namespace: "bang", families: ["2.0.0"] }],
-  syn: [
-    {
-      names: ["parse_macro_input"],
-      namespace: "bang",
-      families: ["1.0.0", "2.0.0", "3.0.0"],
-    },
-  ],
-  slotmap: [
-    { names: ["new_key_type"], namespace: "bang", families: ["1.0.0"] },
-  ],
-  digest: [
-    {
-      names: ["new_test", "hash_serialization_test"],
-      namespace: "bang",
-      families: ["0.11.0"],
-    },
-  ],
-};
+const MAX_DEPTH = 32;
+const sysroot = new Set(["std", "core", "alloc"]);
+const join = (module: string, name: string) =>
+  module ? `${module}::${name}` : name;
 
-function registryMacro(path: LibraryPath): RegistryMacro | undefined {
-  const unit = path.unit.unit;
-  const name = path.parts.join("::");
-  return Object.hasOwn(registryMacros, unit)
-    ? registryMacros[unit]!.find((entry) => entry.names.includes(name))
-    : undefined;
-}
-
-export function cargoMacroSourceKnown(path: LibraryPath): boolean {
-  const spec = registryMacro(path);
-  const implementation = spec?.implementation;
-  const direct =
-    spec?.families.some((family) => registryFamily(path, family)) ||
-    path.registry?.every(({ version, requirement }) =>
-      auditedMacro(path.unit.unit, version, path.parts.join("::"), requirement),
-    );
-  return (
-    !!path.registry?.length &&
-    path.registry.every(
-      ({ macroRegistry }) =>
-        !!macroRegistry?.facade &&
-        (implementation
-          ? macroRegistry.implementations.includes(implementation) ||
-            // C-24: an unlocked requirement inside the catalogued release
-            // family resolves the facade's own dependency from the registry.
-            (!!direct &&
-              !!macroRegistry.unlocked &&
-              !macroRegistry.unlocked.excluded.includes(implementation))
-          : !!direct || macroRegistry.registryOnly),
-    )
-  );
+/** A binding's own meanings, following `use` paths. */
+function denote(
+  reader: DependencyReader,
+  place: Place,
+  name: string,
+  binding: Binding,
+  depth: number,
+): Denotation[] | undefined {
+  switch (binding.kind) {
+    case "module":
+      return [
+        {
+          atom: "module",
+          place: { ...place, module: join(place.module, name) },
+        },
+      ];
+    case "type":
+      return [
+        binding.trait
+          ? { atom: "type", trait: { place, ...binding.trait } }
+          : { atom: "type" },
+      ];
+    case "value":
+      return [{ atom: "value" }];
+    case "type-value":
+      return [{ atom: "type" }, { atom: "value" }];
+    case "bang":
+      return [{ atom: "proc-bang" }];
+    case "attribute":
+      return [{ atom: "proc-attribute" }];
+    case "derive":
+      return [{ atom: "proc-derive", helpers: binding.helpers ?? [] }];
+    case "use":
+      return resolvePath(reader, place, binding.path ?? [], depth + 1);
+  }
 }
 
 /**
- * C-24: which crate's macro a name is. A registry facade's re-export is fixed
- * published text, so in compiling code the name is the facade's export
- * whichever source supplies the crate behind it; only what that macro
- * expands to depends on the implementing crate (`cargoMacroSourceKnown`).
+ * Every meaning of `name` in a module, or undefined when not all are known.
+ * `globs: false` reads only the module's own items and explicit imports.
  */
-export function cargoMacroFacadeKnown(path: LibraryPath): boolean {
-  return (
-    !!path.registry?.length &&
-    path.registry.every(({ macroRegistry }) => !!macroRegistry?.facade)
-  );
-}
-
-export function cargoMacroReexport(path: LibraryPath): boolean {
-  return registryMacro(path)?.implementation !== undefined;
-}
-
-export function macroNamespace(path: LibraryPath): ExportNamespace | undefined {
-  if (!cargoMacroSourceKnown(path)) return;
-  const spec = registryMacro(path);
-  if (spec?.families.some((family) => registryFamily(path, family))) {
-    if (["serde", "clap"].includes(path.unit.unit))
-      return path.registry?.every(({ features }) =>
-        features?.includes("derive"),
-      )
-        ? "multiple"
-        : undefined;
-    return spec.namespace;
-  }
+function lookup(
+  reader: DependencyReader,
+  place: Place,
+  name: string,
+  external: boolean,
+  depth: number,
+  globs = true,
+): Denotation[] | undefined {
+  const crate = crateSource(reader, place.key);
+  const module = crate && crateModule(crate, place.module);
   if (
-    path.registry?.every(({ version, requirement }) =>
-      auditedMacro(path.unit.unit, version, path.parts.join("::"), requirement),
-    )
+    !crate ||
+    !module ||
+    module.open ||
+    module.expanded?.has(name) ||
+    depth > MAX_DEPTH
   )
-    return "bang";
+    return undefined;
+  // `#[macro_export]` macros live at the crate root, from any module.
+  const macros = place.module ? [] : crateMacroExports(crate);
+  if (!macros) return undefined;
+  const out: Denotation[] = [];
+  for (const binding of module.names.get(name) ?? []) {
+    if (external && !binding.public) continue;
+    const meanings = denote(reader, place, name, binding, depth);
+    if (!meanings) return undefined;
+    out.push(...meanings);
+  }
+  if (macros.includes(name))
+    out.push({ atom: "macro_rules", origin: { key: place.key, name } });
+  if (!globs) return out;
+  for (const glob of module.globs) {
+    if (external && !glob.public) continue;
+    const targets = resolvePath(reader, place, glob.path, depth + 1);
+    if (!targets) return undefined;
+    for (const target of targets) {
+      if (target.atom !== "module" || !target.place) return undefined;
+      const found = lookup(reader, target.place, name, true, depth + 1);
+      if (!found) return undefined;
+      out.push(...found);
+    }
+  }
+  return out;
 }
 
-export function registryFamily(
-  path: LibraryPath,
-  audited: string,
-  minimum = audited,
-): boolean {
-  return (
-    !!path.registry?.length &&
-    path.registry.every(({ version, requirement }) =>
-      version === undefined
-        ? compatibleRequirement(audited, requirement, minimum)
-        : compatibleRelease(audited, version, minimum),
-    )
+/** A standard-library path's meanings, from the standard facts. */
+function sysrootMeanings(std: {
+  unit: string;
+  parts: string[];
+}): Denotation[] | undefined {
+  if (!std.parts.length) return [{ atom: "sysroot", std }];
+  const kind = exportNamespace({
+    unit: { ecosystem: "rust-std", unit: std.unit },
+    parts: std.parts,
+  });
+  if (kind === "type") return [{ atom: "type", std }];
+  if (kind === "value") return [{ atom: "value" }];
+  if (kind === "type-value") return [{ atom: "type" }, { atom: "value" }];
+  if (kind === "bang") return [{ atom: "std-macro", std }];
+  return undefined;
+}
+
+/** What a written path denotes from a module, by the crate's edition. */
+function resolvePath(
+  reader: DependencyReader,
+  from: Place,
+  path: readonly string[],
+  depth: number,
+): Denotation[] | undefined {
+  const crate = crateSource(reader, from.key);
+  if (!crate || !path.length || depth > MAX_DEPTH) return undefined;
+  const segments = [...path];
+  const externCrate = (name: string): Denotation[] | undefined => {
+    const key = crate.externs.get(name);
+    if (key)
+      return crateSource(reader, key)
+        ? [{ atom: "module", place: { key, module: "" } }]
+        : undefined;
+    return sysroot.has(name)
+      ? [{ atom: "sysroot", std: { unit: name, parts: [] } }]
+      : undefined;
+  };
+  const head = segments.shift()!;
+  let current: Denotation[] | undefined;
+  if (head === "::") {
+    const name = segments.shift();
+    if (!name) return undefined;
+    current =
+      crate.edition === "2015"
+        ? lookup(reader, { key: from.key, module: "" }, name, false, depth)
+        : externCrate(name);
+  } else if (head === "$extern") {
+    const name = segments.shift();
+    current = name ? externCrate(name) : undefined;
+  } else if (head === "crate")
+    current = [{ atom: "module", place: { key: from.key, module: "" } }];
+  else if (head === "self") current = [{ atom: "module", place: from }];
+  else if (head === "super") {
+    let module = from.module;
+    segments.unshift(head);
+    while (segments[0] === "super") {
+      segments.shift();
+      if (!module) return undefined;
+      module = module.includes("::")
+        ? module.slice(0, module.lastIndexOf("::"))
+        : "";
+    }
+    current = [{ atom: "module", place: { key: from.key, module } }];
+  } else {
+    // 2018 paths start at the current module's own names, else the extern
+    // prelude, else its globs; 2015 `use` paths start at the crate root. A
+    // compiling crate is not ambiguous between them.
+    const start =
+      crate.edition === "2015" ? { key: from.key, module: "" } : from;
+    const own = lookup(reader, start, head, false, depth, false);
+    if (!own) return undefined;
+    current = own.length
+      ? own
+      : (externCrate(head) ?? lookup(reader, start, head, false, depth));
+  }
+  if (!current) return undefined;
+  for (const segment of segments) {
+    const [only] = current;
+    if (current.length === 1 && only!.atom === "sysroot") {
+      current = sysrootMeanings({
+        unit: only!.std!.unit,
+        parts: [...only!.std!.parts, segment],
+      });
+      if (!current) return undefined;
+      continue;
+    }
+    // A path through a type (an enum variant, an associated item) is not
+    // read here.
+    if (current.some((meaning) => meaning.atom !== "module" || !meaning.place))
+      return undefined;
+    const next: Denotation[] = [];
+    for (const meaning of current) {
+      const place = meaning.place!;
+      const found = lookup(
+        reader,
+        place,
+        segment,
+        place.key !== from.key,
+        depth + 1,
+      );
+      if (!found) return undefined;
+      next.push(...found);
+    }
+    current = next;
+  }
+  return current.length ? current : undefined;
+}
+
+/** Every meaning of `parts` below the crate root, from outside the crate. */
+function meanings(
+  ref: SourceRef,
+  parts: readonly string[],
+): Denotation[] | undefined {
+  let current: Denotation[] = [
+    { atom: "module", place: { key: ref.key, module: "" } },
+  ];
+  for (const segment of parts) {
+    if (current.some((meaning) => meaning.atom !== "module" || !meaning.place))
+      return undefined;
+    const next: Denotation[] = [];
+    for (const meaning of current) {
+      const found = lookup(ref.reader, meaning.place!, segment, true, 0);
+      if (!found) return undefined;
+      next.push(...found);
+    }
+    current = next;
+  }
+  return current.length ? current : undefined;
+}
+
+/**
+ * Every meaning of `parts` below the crate root, as code in another crate
+ * sees it, or undefined when the source does not settle all of them.
+ */
+export function sourceMeanings(
+  ref: SourceRef,
+  parts: readonly string[],
+): { atoms: Set<ExportAtom>; helpers: string[] } | undefined {
+  const current = parts.length ? meanings(ref, parts) : undefined;
+  if (!current || current.some((meaning) => meaning.atom === "sysroot"))
+    return undefined;
+  return {
+    atoms: new Set(current.map((meaning) => meaning.atom as ExportAtom)),
+    helpers: [
+      ...new Set(current.flatMap((meaning) => meaning.helpers ?? [])),
+    ].sort(),
+  };
+}
+
+export type MacroOrigin =
+  | { kind: "rules"; key: string; name: string }
+  | { kind: "std"; unit: string; path: string };
+/**
+ * The `macro_rules!` or standard macros a path names in the macro
+ * namespace, or undefined when that is not all it can name there.
+ */
+export function sourceMacros(
+  ref: SourceRef,
+  parts: readonly string[],
+): MacroOrigin[] | undefined {
+  const found = parts.length ? meanings(ref, parts) : undefined;
+  const macros = found?.filter(
+    (meaning) => !["module", "type", "value"].includes(meaning.atom),
   );
+  if (!macros?.length) return undefined;
+  const origins: MacroOrigin[] = [];
+  for (const meaning of macros)
+    if (meaning.atom === "macro_rules" && meaning.origin)
+      origins.push({ kind: "rules", ...meaning.origin });
+    else if (meaning.atom === "std-macro" && meaning.std)
+      origins.push({
+        kind: "std",
+        unit: meaning.std.unit,
+        path: meaning.std.parts.join("::"),
+      });
+    else return undefined;
+  return origins;
 }
 
-// For imports only, use the audited namespace of these exact registry
-// releases. The emitted symbol is their public spelling through the facade.
-export const registryImportTypes = new Map([
-  ["bytes@1.11.1", new Set(["Buf", "BufMut", "Bytes", "BytesMut"])],
-  ["bytes@1.12.1", new Set(["Buf", "BufMut", "Bytes", "BytesMut"])],
-  [
-    "actix-service@2.0.3",
-    new Set([
-      "boxed",
-      "IntoService",
-      "IntoServiceFactory",
-      "Service",
-      "ServiceFactory",
-    ]),
-  ],
-  [
-    "ropey@1.6.1",
-    new Set(["iter", "Rope", "RopeBuilder", "RopeSlice", "str_utils"]),
-  ],
-]);
+const traitNameCache = new WeakMap<
+  DependencyReader,
+  Map<string, Set<string> | null>
+>();
+
+/**
+ * The method names a third-party path brings into scope as a trait: every
+ * associated function of each trait it names and of their supertraits (a
+ * standard supertrait's from the std table). Empty when it names no trait;
+ * undefined when the source does not settle it.
+ */
+export function sourceTraitNames(
+  ref: SourceRef,
+  parts: readonly string[],
+): ReadonlySet<string> | undefined {
+  let cache = traitNameCache.get(ref.reader);
+  if (!cache) {
+    cache = new Map<string, Set<string> | null>();
+    traitNameCache.set(ref.reader, cache);
+  }
+  const key = `${ref.key}|${parts.join("::")}`;
+  if (cache.has(key)) return cache.get(key) ?? undefined;
+  cache.set(key, null);
+  const found = parts.length ? meanings(ref, parts) : undefined;
+  const names = found && traitNames(ref.reader, found, 0);
+  cache.set(key, names ?? null);
+  return names;
+}
+
+function traitNames(
+  reader: DependencyReader,
+  denotations: readonly Denotation[],
+  depth: number,
+): Set<string> | undefined {
+  const names = new Set<string>();
+  for (const d of denotations) {
+    if (d.atom !== "type") continue;
+    if (d.std) {
+      const std = standardTraitNames(d.std.unit, d.std.parts);
+      if (!std) return undefined;
+      for (const n of std) names.add(n);
+      continue;
+    }
+    if (!d.trait) continue;
+    if (!d.trait.methods || depth > MAX_DEPTH) return undefined;
+    for (const n of d.trait.methods) names.add(n);
+    for (const path of d.trait.supers) {
+      const supers = resolvePath(reader, d.trait.place, path, depth + 1);
+      const inner = supers && traitNames(reader, supers, depth + 1);
+      // A supertrait must be a trait; one the source cannot read is unknown.
+      if (!inner || !supers.some((x) => x.trait || x.std)) return undefined;
+      for (const n of inner) names.add(n);
+    }
+  }
+  return names;
+}
+
+/**
+ * Whether the one trait a third-party path names declares method `name`
+ * itself, and how that method takes `self`; undefined when the source does
+ * not settle it, or when a supertrait also has a method of the name.
+ */
+export function sourceTraitMember(
+  ref: SourceRef,
+  parts: readonly string[],
+  name: string,
+): { declares: boolean; form: string } | undefined {
+  const found = parts.length ? meanings(ref, parts) : undefined;
+  const types = found?.filter((d) => d.atom === "type");
+  const t = types?.length === 1 ? types[0]!.trait : undefined;
+  if (!t?.methods) return undefined;
+  for (const path of t.supers) {
+    const supers = resolvePath(ref.reader, t.place, path, 1);
+    const inner = supers && traitNames(ref.reader, supers, 1);
+    if (!inner || !supers.some((x) => x.trait || x.std) || inner.has(name))
+      return undefined;
+  }
+  return t.methods.includes(name)
+    ? { declares: true, form: t.forms?.[name] ?? "unknown" }
+    : { declares: false, form: "none" };
+}
+
+/**
+ * The public names of a third-party module (with its globs), for a glob
+ * import; undefined when the module's names are not all known.
+ */
+export function sourceModuleNames(
+  ref: SourceRef,
+  parts: readonly string[],
+): string[] | undefined {
+  const found = parts.length
+    ? meanings(ref, parts)
+    : [{ atom: "module" as const, place: { key: ref.key, module: "" } }];
+  if (found?.length !== 1 || found[0]!.atom !== "module" || !found[0]!.place)
+    return undefined;
+  const names = new Set<string>();
+  const visit = (place: Place, depth: number): boolean => {
+    const crate = crateSource(ref.reader, place.key);
+    const module = crate && crateModule(crate, place.module);
+    if (!crate || !module || module.open || module.expanded || depth > 8)
+      return false;
+    if (!place.module && crateMacroExports(crate) === undefined) return false;
+    for (const [name, bindings] of module.names)
+      if (bindings.some((b) => b.public)) names.add(name);
+    for (const glob of module.globs) {
+      if (!glob.public) continue;
+      const targets = resolvePath(ref.reader, place, glob.path, depth + 1);
+      if (!targets?.every((t) => t.atom === "module" && t.place)) return false;
+      for (const t of targets) if (!visit(t.place!, depth + 1)) return false;
+    }
+    return true;
+  };
+  return visit(found[0]!.place, 0) ? [...names].sort() : undefined;
+}

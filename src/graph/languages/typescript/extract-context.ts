@@ -18,6 +18,8 @@ import type { moduleLinks } from "./extract-modules.js";
 import type { nameLookups } from "./extract-lookup.js";
 import type { callLinks } from "./extract-calls.js";
 import type { nodeVisitor } from "./extract-visit.js";
+import type { valueReferences } from "./extract-values.js";
+import type { objectImplements } from "./extract-implements.js";
 
 /** Per-file context for module-system names (see rename.ts). */
 export interface RenameContext {
@@ -170,6 +172,8 @@ export interface Lookup {
   recoveredMember?: boolean;
   /** The one merged declaration of `symbol` that the call's signature selects. */
   selected?: ts.Declaration;
+  /** For a receiver the checker types `any`: the members of what flows into it. */
+  flowed?: readonly ts.Symbol[];
 }
 export const isEntityChain = (node: ts.Expression): boolean =>
   ts.isIdentifier(node) ||
@@ -246,16 +250,8 @@ export function extractionState(
   const freshExportNames = new Set(Object.values(context.fresh.local));
   const path = file.fileName.slice(1);
   const importer = library.forImporter(path);
-  const globals = globalTypeAvailability(
-    program,
-    (source) => library.isNodeTypeFile(source),
-    (name, source) => {
-      const from = fromVirtual(source) ?? path;
-      return (
-        context.selectSpecifier(name, from) === name &&
-        library.forImporter(from).typePackageUnredirected(name)
-      );
-    },
+  const globals = globalTypeAvailability(program, (source) =>
+    library.isNodeTypeFile(source),
   );
   const missingNode =
     !globals.hasNode &&
@@ -341,6 +337,8 @@ type ModulePart = ReturnType<typeof moduleLinks>;
 type LookupPart = ReturnType<typeof nameLookups>;
 type CallPart = ReturnType<typeof callLinks>;
 type VisitPart = ReturnType<typeof nodeVisitor>;
+type ValuePart = ReturnType<typeof valueReferences>;
+type ImplementsPart = ReturnType<typeof objectImplements>;
 /** One file's extraction: its shared values and every part's functions. */
 export interface Extraction
   extends ExtractionState,
@@ -352,4 +350,6 @@ export interface Extraction
     ModulePart,
     LookupPart,
     CallPart,
-    VisitPart {}
+    VisitPart,
+    ValuePart,
+    ImplementsPart {}

@@ -236,7 +236,7 @@ test("a physical workspace link with an unbuilt entry names the missing output",
     assert.equal(imported.resolution, "unresolved");
     assert.equal(imported.data.reason, "workspace-build-output-missing");
     const log = call("packages/app/main.ts", "console.log");
-    assert.equal(log.resolution, "ambiguous");
+    assert.equal(log.resolution, "resolved");
     assert.deepEqual(log.libraries.map(({ ecosystem }) => ecosystem).sort(), [
       "dom",
       "node",
@@ -300,7 +300,8 @@ test("a physical workspace link follows Astro's declaration-only subpath layout"
       );
     });
   check(false);
-  await write("checkout-helpers/package.json", manifest("tsdown"));
+  // Without a plain tsc build, the declared entry is assumed compiler emit.
+  await write("checkout-helpers/package.json", manifest("pack-tool"));
   await request("index");
   check(true);
 });
@@ -391,7 +392,7 @@ test("a base config that projects only extend does not compete for their files (
   });
 });
 
-test("two project configs that bind different test globals stay undecided, even beside a shared base", async () => {
+test("two project configs that bind different test globals resolve to both, even beside a shared base", async () => {
   const { request, read, write } = await project();
   await testGlobals(write);
   await write(
@@ -422,15 +423,13 @@ test("two project configs that bind different test globals stay undecided, even 
       "tsconfig.vitest.json",
     ]);
     const expect = call("src/a.test.ts", "expect");
-    assert.notEqual(expect.resolution, "resolved");
-    assert.ok(
-      expect.resolution !== "library" || expect.libraries.length > 1,
-      JSON.stringify(expect),
-    );
+    // Each config is a build of the file: the link depends on both globals.
+    assert.equal(expect.resolution, "resolved", JSON.stringify(expect));
+    assert.ok(expect.libraries.length > 1, JSON.stringify(expect));
   });
 });
 
-test("a config extended by package name through an installed workspace link is read; an absent one stays incomplete", async () => {
+test("a config extended by package name through an installed workspace link is read, in any folder; an absent one stays incomplete", async () => {
   const cases = {
     "workspace config package": {
       extendsName: "@scope/tsconfig/library.json",
@@ -441,6 +440,24 @@ test("a config extended by package name through an installed workspace link is r
           version: "0.0.0",
         }),
         "packages/tsconfig/library.json": JSON.stringify({
+          compilerOptions: { strict: true, types: [] },
+        }),
+      },
+      complete: true,
+    },
+    // No pattern names the folder: the extends chain names the file.
+    "workspace config package in any folder": {
+      extendsName: "@scope/shared/library.json",
+      link: ["packages/app/node_modules/@scope/shared", "../../../shared"],
+      files: {
+        "packages/shared/package.json": JSON.stringify({
+          name: "@scope/shared",
+          version: "0.0.0",
+        }),
+        "packages/shared/library.json": JSON.stringify({
+          extends: "./options/base.json",
+        }),
+        "packages/shared/options/base.json": JSON.stringify({
           compilerOptions: { strict: true, types: [] },
         }),
       },

@@ -33,6 +33,7 @@ import type {
   GraphStorage,
   Json,
   LanguageModule,
+  ResolutionResult,
 } from "./types.js";
 import type { KeptState } from "./session.js";
 
@@ -46,7 +47,6 @@ export interface IndexReport {
   symbols: number;
   links: number;
   unresolved: number;
-  ambiguous: number;
   /** Links whose only target is a library outside the project. */
   library: number;
   contextFiles: number;
@@ -121,7 +121,6 @@ async function indexStaged(
     symbols: 0,
     links: 0,
     unresolved: 0,
-    ambiguous: 0,
     library: 0,
     contextFiles: 0,
     unclaimedCount: 0,
@@ -200,6 +199,12 @@ async function indexStaged(
     oldContexts,
     contexts,
     unfinished,
+  );
+  // Followed context files, before and now, with the module that follows each.
+  const followedContexts = new Map(
+    [...oldContexts, ...contexts].flatMap((file) =>
+      file.followedBy ? [[file.path, file.followedBy] as const] : [],
+    ),
   );
   // A change in ownership or membership can affect project-wide lookups.
   const canReuse =
@@ -307,6 +312,7 @@ async function indexStaged(
       report.removed++;
     }
   const resolutionScopes = new Map<string, ReadonlySet<string>>();
+  const scopedResolutions = new Map<string, ResolutionResult>();
   const analysis = {
     root,
     store,
@@ -318,6 +324,7 @@ async function indexStaged(
     contexts,
     changed,
     changedContexts,
+    followedContexts,
     indexedBefore,
     staging,
     reusing,
@@ -326,6 +333,7 @@ async function indexStaged(
     unreadable,
     cacheableFailures,
     resolutionScopes,
+    scopedResolutions,
     writeParsed,
     batched,
   };
@@ -346,6 +354,7 @@ async function indexStaged(
     contexts,
     dependencies,
     resolutionScopes,
+    scopedResolutions,
     modules,
     batched,
   };
@@ -392,7 +401,6 @@ async function finishReport(
   report.symbols = counts?.symbols ?? (await store.findSymbols()).length;
   report.links = counts?.links ?? (await store.links()).length;
   report.unresolved = counts?.unresolved ?? (await store.unresolved()).length;
-  report.ambiguous = counts?.ambiguous ?? (await store.ambiguous()).length;
   report.library =
     counts?.library ??
     (await store.links()).filter((link) => link.resolution === "library")

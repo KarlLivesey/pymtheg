@@ -146,6 +146,7 @@ test("a project with more source than one program may hold leaves out its larges
       {
         "large.js": large,
         "small.js": [
+          '/// <reference path="large.js" />',
           "function common() {}",
           "function local() {}",
           "local(); // local-call",
@@ -162,7 +163,7 @@ test("a project with more source than one program may hold leaves out its larges
     assert.deepEqual(Object.keys(failedReasons(result)), ["large.js"]);
     assert.match(
       failedReasons(result)["large.js"],
-      /^Not analysed: its TypeScript project \(the files no tsconfig or jsconfig includes\) holds 3,1\d\d characters of source, more than one compiler program is given \(2,000\); its largest files, this one \(3,0\d\d characters\) among them, are left out until the rest fits$/,
+      /^Not analysed: its TypeScript project \(the files no tsconfig or jsconfig includes\) holds 3,2\d\d characters of source, more than one compiler program is given \(2,000\); its largest files, this one \(3,0\d\d characters\) among them, are left out until the rest fits$/,
     );
     const local = linkOn(result, "small.js", "// local-call", "local");
     assert.equal(local.target, "small.js#local");

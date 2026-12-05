@@ -59,6 +59,13 @@ export function splitReference(
     : { text: rest, borrow: m[1] ? "mutable" : "shared" };
 }
 
+/** A shape gap; a trait object or `impl Trait` keeps its written type. */
+export function shapeTyping(gap: string, object: Typed): Typing {
+  return gap === "trait-object" || gap === "impl-trait"
+    ? { gap, object }
+    : { gap };
+}
+
 export function shapeGap(
   st: RustResolver,
   text: string,
@@ -118,9 +125,7 @@ export function resultOf(st: RustResolver, s: GraphSymbol): Typing {
   }
   const ref = splitReference(st, text);
   if (!ref) return { gap: "reference-to-reference" };
-  const gap = shapeGap(st, ref.text, generics);
-  if (gap) return { gap: gap === "generic" ? "generic-return" : gap };
-  return {
+  const typed: Typed = {
     text: ref.text,
     loc: place,
     scope: str(data(s).scope),
@@ -130,6 +135,10 @@ export function resultOf(st: RustResolver, s: GraphSymbol): Typing {
     syntax: "",
     ...(data(s).async === true ? { future: true } : {}),
   };
+  const gap = shapeGap(st, ref.text, generics);
+  if (gap)
+    return shapeTyping(gap === "generic" ? "generic-return" : gap, typed);
+  return typed;
 }
 
 /** A written standard `Result<T, E>` or `Option<T>`: its first argument. */
@@ -166,9 +175,7 @@ export function payload(
 ): Typing {
   const ref = splitReference(st, raw);
   if (!ref) return { gap: "reference-to-reference" };
-  const gap = shapeGap(st, ref.text, generics);
-  if (gap) return { gap: gap === "generic" ? "generic-return" : gap };
-  return {
+  const typed: Typed = {
     text: ref.text,
     loc,
     scope,
@@ -177,6 +184,10 @@ export function payload(
     mutable: true,
     syntax: "",
   };
+  const gap = shapeGap(st, ref.text, generics);
+  if (gap)
+    return shapeTyping(gap === "generic" ? "generic-return" : gap, typed);
+  return typed;
 }
 
 /**
@@ -271,10 +282,8 @@ export function fieldOf(
   const ref = splitReference(st, entry[1]!);
   if (!ref) return { gap: "reference-to-reference" };
   const generics = ((data(s).typeGenerics ?? []) as string[]).join(",");
-  const gap = shapeGap(st, ref.text, generics);
-  if (gap) return { gap: gap === "generic" ? "generic-field" : gap };
   const scope = str(data(s).scope);
-  return {
+  const typed: Typed = {
     text: ref.text,
     loc: place,
     scope: scope ? `${scope}::${s.name}` : s.name,
@@ -283,6 +292,9 @@ export function fieldOf(
     mutable: t.borrow !== "shared" && t.mutable,
     syntax: "",
   };
+  const gap = shapeGap(st, ref.text, generics);
+  if (gap) return shapeTyping(gap === "generic" ? "generic-field" : gap, typed);
+  return typed;
 }
 
 /**
@@ -304,26 +316,37 @@ export function bindsLocally(
   // binding (`Some`, `Ok`, `Err`, E0530).
   if (!name || ["None", "Some", "Ok", "Err"].includes(name)) return false;
   const places = ownerPlace(st, l.file, str(d.scope));
+  // A `mut`, `ref` or `@` binding cannot be a path pattern (E0530).
+  const fresh = (d.localBinding as Data).fresh === true;
+  // Typed so that no item a macro could emit makes it a path pattern: the
+  // scope's macro opacity is no doubt; written items and failed files are.
+  const typed = (d.localBinding as Data).typed === true;
+  const opaqueOnly = (f: Found) =>
+    !!f.reason &&
+    f.reason
+      .split(/;\s*/)
+      .every((reason) => reason === "opaque-item-may-shadow-name");
   return (
     places.length > 0 &&
-    places.every((loc) => {
-      // Block items are checked by the parser; one lookup per module.
-      const f = find(st, name, loc, loc.local, "value");
-      unread?.(f);
-      return (
-        f.complete &&
-        !f.failedFiles?.length &&
-        !f.possibleImportNames?.length &&
-        !f.symbols.some(
-          (s) =>
-            s.kind === "const" ||
-            s.kind === "static" ||
-            // Unit forms are path patterns; tuple forms cannot be shadowed.
-            ((s.kind === "struct" || s.kind === "variant") &&
-              data(s).constructorForm !== "named"),
-        )
-      );
-    })
+    (fresh ||
+      places.every((loc) => {
+        // Block items are checked by the parser; one lookup per module.
+        const f = find(st, name, loc, loc.local, "value");
+        unread?.(f);
+        return (
+          (f.complete || (typed && opaqueOnly(f))) &&
+          !f.failedFiles?.length &&
+          !f.possibleImportNames?.length &&
+          !f.symbols.some(
+            (s) =>
+              s.kind === "const" ||
+              s.kind === "static" ||
+              // Unit forms are path patterns; tuple forms cannot be shadowed.
+              ((s.kind === "struct" || s.kind === "variant") &&
+                data(s).constructorForm !== "named"),
+          )
+        );
+      }))
   );
 }
 

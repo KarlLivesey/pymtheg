@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Whether the stored graph is current: stale captured files, a verified
 // completion for an explicit index, and the toolchain routes' keys.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import {
   checkpointFrom,
   type CommandCheckpoint,
@@ -14,6 +16,7 @@ import {
 import { goToolchainKey, rustToolchainKey } from "./command-toolchain.js";
 import type { CommandSettings } from "./commands-settings.js";
 import { checkDependencyInputs } from "./dependency-inputs.js";
+import { contentHash } from "./identity.js";
 import type { LanguageRegistry } from "./registry.js";
 import type { SqliteGraphStore } from "./store.js";
 import { stageSync } from "./work.js";
@@ -32,6 +35,20 @@ export function staleFilesOf(
   registry: LanguageRegistry,
 ): { stale: StaleFile[]; restamped: boolean } {
   const inputs = checkDependencyInputs(root, metadata.contexts);
+  // A followed context file (a config another names) matches no pattern:
+  // its bytes now against the captured ones. Naming a further file changes
+  // the naming file; a named file that was absent when captured is not
+  // watched until that happens.
+  const followed = metadata.contexts.flatMap(({ path, hash, followedBy }) => {
+    if (!followedBy) return [];
+    let now = "";
+    try {
+      now = contentHash(readFileSync(join(root, path)));
+    } catch {
+      // Unreadable now, as a failed capture is: its hash is "".
+    }
+    return now === hash ? [] : [{ path, change: "context" as const }];
+  });
   return {
     stale: [
       ...changedFiles(inventory, metadata, registry),
@@ -39,6 +56,7 @@ export function staleFilesOf(
         path,
         change: "context" as const,
       })),
+      ...followed,
     ],
     restamped: inputs.restamped,
   };

@@ -10,6 +10,7 @@ import {
   unique,
   withoutLifetimes,
 } from "./resolve-common.js";
+import { receiverForm } from "./resolve-bounds.js";
 import { find } from "./resolve-find.js";
 import { ownerPlace } from "./resolve-layout.js";
 import { itemPresence, possible } from "./resolve-lazy.js";
@@ -18,7 +19,9 @@ import { unknownMethods, unknownTraits, would } from "./resolve-members.js";
 import { relevantFailures } from "./resolve-scope-effects.js";
 import { empty, visible } from "./resolve-scope-reads.js";
 import type { RustResolver } from "./resolve-state.js";
-import { autorefClear } from "./resolve-trait-risk.js";
+import { isStdText } from "./resolve-std-types.js";
+import { referenceMethodNames } from "./std-trait-methods.js";
+import { autorefClear, implementedOutside } from "./resolve-trait-risk.js";
 import type { Found, Method, Place } from "./resolve-types.js";
 
 export function methods(
@@ -41,6 +44,14 @@ export function methods(
   site?: { file: string; scope: string },
 ): Found {
   name = compact(name);
+  // A std type from a standard library signature (`@key<args>`) has no
+  // checkout methods; the standard library table answers it.
+  if (instance && isStdText(typeName))
+    return {
+      symbols: would(st, loc.crate.root, name, true),
+      complete: false,
+      reason: "receiver-type-unverified",
+    };
   if (instance && !typeName.trim())
     return {
       symbols: would(st, loc.crate.root, name, true),
@@ -275,16 +286,7 @@ export function methods(
       !itemPresence(st, m.symbol).length &&
       applicable(m) === "yes",
   );
-  const form = (m: Method) => {
-    const s = compact(str(data(m.symbol).receiverKind).replace(/'\w+\s*/g, ""));
-    return s.startsWith("&mut")
-      ? "mutable"
-      : s.startsWith("&")
-        ? "shared"
-        : ["self", "mutself"].includes(s)
-          ? "owned"
-          : "unknown";
-  };
+  const form = (m: Method) => receiverForm(m.symbol);
   const unknownInherentExists = unknown.some((m) =>
     st.unknownInherent.has(m.id),
   );
@@ -318,25 +320,82 @@ export function methods(
   // candidate can exist at the call site.
   // Unreadable code in reach could implement a trait with an earlier
   // by-value candidate for the type, or declare such a trait.
+  // A `&T` or `&mut T` receiver reaches an inherent method of `T` with
+  // another receiver form only after its own steps (`&mut T`, `&&mut T`,
+  // `&mut &mut T`, then `T`, `&T`), where a by-value, `&self` or
+  // `&mut self` method of any trait in scope comes first (Reference,
+  // "Method call expressions"). So every trait method of that name competes.
   const autoref =
     !failures.length &&
     !firstStep &&
     !!site &&
     stepBase &&
-    borrow === "owned" &&
     unique(proven.map((m) => m.symbol)).length === 1 &&
-    proven.every(
-      (m) =>
-        (form(m) === "shared" || form(m) === "mutable") &&
-        !conditions(m).length,
-    ) &&
-    autorefClear(st, name, form(proven[0]!), type.symbols, loc, site);
+    proven.every((m) => form(m) !== "unknown" && !conditions(m).length) &&
+    (borrow === "owned"
+      ? proven.every((m) => form(m) === "shared" || form(m) === "mutable") &&
+        autorefClear(st, name, form(proven[0]!), type.symbols, loc, site)
+      : !referenceMethodNames().has(name) &&
+        autorefClear(st, name, "mutable", type.symbols, loc, site));
+  // The probe's only candidate, its impl bounds unproved. rustc drops an
+  // inherent candidate whose impl bounds fail and goes on to trait methods
+  // and later deref steps (confirmed with rustc 1.98); a method's own
+  // `where` bounds do not drop it. With no trait method of that name in
+  // scope at any step and no deref step after the type, code that compiles
+  // selects this method. A path call (`Type::f`) has no deref steps.
+  const sole = () => {
+    const t = type.symbols[0],
+      m = inherent[0];
+    if (
+      !t ||
+      !m ||
+      type.symbols.length !== 1 ||
+      failures.length ||
+      referenceMethodNames().has(name) ||
+      unknownInherentExists ||
+      gated() ||
+      matches.some((x) => !x.inherent) ||
+      unique(matches.map((x) => x.symbol)).length !== 1 ||
+      inherent.some(
+        (x) => x.uncertain || itemPresence(st, x.symbol).length > 0,
+      ) ||
+      // Only bounds may be unproved: the impl covers every instantiation of
+      // the type (`impl<T> W<T>`, not `impl W<u8>` or `impl<T> W<T, T>`).
+      !(m.universal || !withoutLifetimes(m.implType).includes("<")) ||
+      ownerPlace(st, t.file, str(data(t).scope)).length !== 1
+    )
+      return false;
+    if (instance) {
+      if (!site || form(m) === "unknown") return false;
+      if (!["owned", "shared", "mutable"].includes(borrow)) return false;
+      const outside = implementedOutside(st, t);
+      if (
+        applicable(m) !== "yes" &&
+        (outside.unknown ||
+          outside.names.has("Deref") ||
+          outside.names.has("DerefMut"))
+      )
+        return false;
+    }
+    return autorefClear(
+      st,
+      name,
+      "mutable",
+      type.symbols,
+      loc,
+      site ?? {
+        file: loc.file,
+        scope,
+      },
+    );
+  };
   if (instance) {
     if (
       (firstStep || autoref) &&
       unique(proven.map((m) => m.symbol)).length === 1
     )
       return { symbols: unique(proven.map((m) => m.symbol)), complete: true };
+    if (sole()) return { symbols: [inherent[0]!.symbol], complete: true };
     if (borrow === "unknown" || inherent.some((m) => form(m) === "unknown"))
       return unverified("receiver-type-unverified");
     if (inherent.length)
@@ -378,6 +437,7 @@ export function methods(
       inherent.every((m) => applicable(m) === "yes"));
   if (pathInherent)
     return { symbols: unique(inherent.map((m) => m.symbol)), complete: true };
+  if (sole()) return { symbols: [inherent[0]!.symbol], complete: true };
   return inherent.length
     ? unverified("inherent-applicability-unverified")
     : unverified("trait-dispatch", inherentUnseen());

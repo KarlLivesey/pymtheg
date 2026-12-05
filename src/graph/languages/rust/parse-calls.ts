@@ -3,8 +3,10 @@
 // argument tokens, with the receiver, binding and impl facts the resolver
 // needs to choose its target.
 import type { Node } from "web-tree-sitter";
+import type { Json } from "../../types.js";
 import type { argumentCalls } from "./macro-rules.js";
 import type { ReceiverType } from "./parse-bindings.js";
+import { parameterBounds } from "./parse-bounds.js";
 import type { ParseContext } from "./parse-context.js";
 import {
   arity,
@@ -130,6 +132,30 @@ export function createCallLinks(cx: ParseContext) {
       range,
     );
   }
+  /**
+   * The typing recipe of an associated function call's one argument
+   * (`Type::from(x)`): the argument's type can select the impl of a generic
+   * trait. Absent when the recipe differs under a macro statement.
+   */
+  function argumentData(
+    n: Node,
+    fn: Node | null,
+    scope: string,
+    impl: { type: string; node: Node | null; scope: string },
+  ): Record<string, Json> {
+    const args =
+      field(n, "arguments")?.namedChildren.filter(
+        (c) => !c.type.endsWith("comment") && c.type !== "attribute_item",
+      ) ?? [];
+    if (args.length !== 1) return {};
+    const r = receiverData(args[0]!, fn, scope, impl);
+    if (r.stdFallbackReceiverExprUnknown) return {};
+    return r.receiverExpr
+      ? { argumentExpr: r.receiverExpr }
+      : r.receiverLiteralType
+        ? { argumentLiteralType: r.receiverLiteralType }
+        : {};
+  }
   /** The link for a written `call_expression`. */
   function callLinks(
     n: Node,
@@ -219,6 +245,16 @@ export function createCallLinks(cx: ParseContext) {
           implScope,
           blocked:
             !receiverType || genericShadow(n, receiverType.split("::")[0]!),
+          ...(receiver.text !== "self" &&
+          receiverType &&
+          genericShadow(n, receiverType)
+            ? {
+                receiverBounds:
+                  parameterBounds(n, compact(receiverType), (x) =>
+                    cx.lexicalScopes.get(x.id),
+                  ) ?? [],
+              }
+            : {}),
           ...(receiver.type === "struct_expression"
             ? { receiverStructLiteral: true }
             : {}),
@@ -257,6 +293,13 @@ export function createCallLinks(cx: ParseContext) {
           implScope,
           implKey: implNode ? `item:${implNode.startIndex}` : "",
           ...(f.type === "identifier" ? localData(fn, owner, n, f.text) : {}),
+          ...(f.type === "scoped_identifier"
+            ? argumentData(n, fn, scope, {
+                type: implType,
+                node: implNode,
+                scope: implScope,
+              })
+            : {}),
         });
     }
   }

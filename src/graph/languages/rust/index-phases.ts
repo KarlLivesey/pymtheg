@@ -12,11 +12,13 @@ import { fileFacts } from "../../identity.js";
 import { resolveRust, type RustDecisionScope } from "./resolve.js";
 import { macroScopeAssumption } from "./macro-scope.js";
 import { rustFingerprint } from "./incremental.js";
+import { nameDeltaScope, surfaceNameDelta } from "./name-delta.js";
 import { linkOrder, pathOrder, symbolOrder } from "./order.js";
 import {
   analysisInput,
   beyondTest,
   crateRoots,
+  decodedInput,
   OPEN_DATA,
   resolutionInput,
   type RustAnalysisInput,
@@ -24,6 +26,11 @@ import {
   type ToolchainDecisions,
 } from "./index-input.js";
 import { decideToolchain } from "./index-toolchain.js";
+import {
+  openDependencySources,
+  type DependencyReader,
+  type DependencySources,
+} from "./dependency-source.js";
 
 const TARGET_HINT_LIMIT = 16;
 
@@ -32,7 +39,9 @@ const TARGET_HINT_LIMIT = 16;
  * with their analyzed results when they can. Every other file keeps its
  * stored annotations and decisions only when (1) each edited file is clean
  * before and after, (2) its surface is unchanged, before and after analysis,
- * and (3) no lookup cut was met while deciding its links, with its new facts
+ * except for by-name items (name-delta.ts), whose names put every file that
+ * spells one in the scope, and (3) no lookup cut was met while deciding the
+ * scope's links, with its new facts
  * and with its old ones, in the analysis and the resolution pass. Answers
  * met without a cut do not depend on which lookups ran before them, so the
  * edited file's decisions equal a cold index's, and adding or removing its
@@ -44,17 +53,34 @@ function scopedAnalysis(request: ScopedRequest):
   | { reason: string }
   | {
       files: Pick<GraphFile, "path" | "result">[];
+      scope: readonly string[];
+      /** The resolution of the scope over the analyzed records. */
+      resolution: ReturnType<typeof rustPhases.resolve>["result"];
       cuts: number;
       isomorphic: boolean;
     } {
-  const { projectId, files, contextFiles, scope, previous } = request;
+  const {
+    projectId,
+    files,
+    contextFiles,
+    dependencySources,
+    scope: edited,
+    previous,
+  } = request;
+  const dependencyReader = request.dependencyReader;
+  const sources = dependencySources
+    ? { dependencySources, ...(dependencyReader ? { dependencyReader } : {}) }
+    : {};
   const before = new Map(previous.map((file) => [file.path, file]));
   const current = new Map(files.map((file) => [file.path, file]));
   const roots = crateRoots(contextFiles, files);
   // Isomorphic: every fact of the file is the same up to offset ranks, so
   // its old and new lookups are the same and one check covers both.
   let isomorphic = true;
-  for (const path of scope) {
+  // Names of by-name items the edits added, removed or changed: the files
+  // that spell one are decided again with the edited ones.
+  const names = new Set<string>();
+  for (const path of edited) {
     const old = before.get(path),
       now = current.get(path);
     if (!old || !now) return { reason: "previous-record" };
@@ -65,53 +91,95 @@ function scopedAnalysis(request: ScopedRequest):
     if (
       rustFingerprint(oldInput, "surface") !==
       rustFingerprint(newInput, "surface")
-    )
-      return { reason: "surface" };
+    ) {
+      const delta = surfaceNameDelta(oldInput, newInput);
+      if (!delta) return { reason: "surface" };
+      for (const name of delta) names.add(name);
+    }
     isomorphic &&=
       rustFingerprint(oldInput, "all") === rustFingerprint(newInput, "all");
+  }
+  let scope = edited;
+  if (names.size) {
+    const widened = nameDeltaScope(files, edited, names);
+    if (!widened) return { reason: "name-delta" };
+    scope = widened;
   }
   const restored = files.map((file) => before.get(file.path) ?? file);
   const analysis = rustPhases.analyze({
     projectId,
     files,
     contextFiles,
+    ...sources,
     scope,
   });
   if (analysis.decisionCuts) return { reason: "lookup-cut" };
   if (
     !isomorphic &&
-    rustPhases.analyze({ projectId, files: restored, contextFiles, scope })
-      .decisionCuts
+    rustPhases.analyze({
+      projectId,
+      files: restored,
+      contextFiles,
+      ...sources,
+      scope,
+    }).decisionCuts
   )
     return { reason: "lookup-cut" };
   const analyzed = new Map(analysis.files.map((file) => [file.path, file]));
-  for (const path of scope) {
+  for (const path of edited) {
     const now = analyzed.get(path)!.result,
       old = before.get(path)!.result;
-    if (rustFingerprint(now, "surface") !== rustFingerprint(old, "surface"))
-      return { reason: "analyzed-surface" };
+    if (rustFingerprint(now, "surface") !== rustFingerprint(old, "surface")) {
+      const delta = surfaceNameDelta(old, now);
+      if (!delta || [...delta].some((name) => !names.has(name)))
+        return { reason: "analyzed-surface" };
+    }
     isomorphic &&= rustFingerprint(now, "all") === rustFingerprint(old, "all");
   }
   const after = files.map((file) => {
     const result = analyzed.get(file.path)?.result;
     return result ? { ...file, result } : file;
   });
-  for (const records of isomorphic ? [after] : [after, restored])
-    if (
-      rustPhases.resolve({
-        ...resolutionInput(projectId, records, contextFiles),
-        scope,
-      }).decisionCuts
-    )
-      return { reason: "lookup-cut" };
-  return { files: analysis.files, cuts: analysis.cuts, isomorphic };
+  // The check over the analyzed records is the scope's resolution: the
+  // resolution phase would read the same records back from the store.
+  const resolved = rustPhases.resolve({
+    ...resolutionInput(projectId, after, contextFiles, dependencySources),
+    ...(dependencyReader ? { dependencyReader } : {}),
+    scope,
+  });
+  if (resolved.decisionCuts) return { reason: "lookup-cut" };
+  if (
+    !isomorphic &&
+    rustPhases.resolve({
+      ...resolutionInput(projectId, restored, contextFiles, dependencySources),
+      ...(dependencyReader ? { dependencyReader } : {}),
+      scope,
+    }).decisionCuts
+  )
+    return { reason: "lookup-cut" };
+  return {
+    files: analysis.files,
+    scope,
+    resolution: resolved.result,
+    cuts: analysis.cuts,
+    isomorphic,
+  };
 }
 
 export const rustPhases = {
-  analyzeScoped(request: ScopedRequest) {
-    const scoped = scopedAnalysis(request);
+  analyzeScoped(encoded: ScopedRequest) {
+    const request = decodedInput(encoded);
+    const { projectId, files, contextFiles, dependencySources, toolchain } =
+      request;
+    // Every pass below reads the same dependency files: one reader for all.
+    const dependency = dependencySources
+      ? {
+          dependencySources,
+          dependencyReader: openDependencySources(dependencySources),
+        }
+      : {};
+    const scoped = scopedAnalysis({ ...request, ...dependency });
     if ("files" in scoped) return { scoped: true as const, ...scoped };
-    const { projectId, files, contextFiles, toolchain } = request;
     return {
       scoped: false as const,
       reason: scoped.reason,
@@ -119,22 +187,26 @@ export const rustPhases = {
         projectId,
         files,
         contextFiles,
+        ...dependency,
         ...(toolchain ? { toolchain } : {}),
       }),
     };
   },
-  analyze({
-    projectId,
-    files: listed,
-    contextFiles: contexts,
-    toolchain,
-    scope,
-  }: RustAnalysisInput): {
+  analyze(encoded: RustAnalysisInput): {
     files: AnalyzedFile[];
     toolchain?: ToolchainDecisions;
     cuts: number;
     decisionCuts: number;
   } {
+    const {
+      projectId,
+      files: listed,
+      contextFiles: contexts,
+      dependencySources,
+      dependencyReader,
+      toolchain,
+      scope,
+    } = decodedInput(encoded);
     const files = pathOrder(listed),
       contextFiles = pathOrder(contexts);
     const inScope = scope ? new Set(scope) : undefined;
@@ -176,6 +248,11 @@ export const rustPhases = {
         projectId,
         files: updated,
         contextFiles,
+        ...(dependencyReader
+          ? { dependencyReader }
+          : dependencySources
+            ? { dependencyReader: openDependencySources(dependencySources) }
+            : {}),
         symbols: symbolOrder(facts.flatMap((f) => f.symbols)),
         links: linkOrder(facts.flatMap((f) => f.links)),
       },
@@ -309,10 +386,19 @@ export const rustPhases = {
     };
   },
   resolve(
-    input: Parameters<typeof resolveRust>[0] & { scope?: readonly string[] },
+    input: Parameters<typeof resolveRust>[0] & {
+      scope?: readonly string[];
+      dependencySources?: DependencySources;
+      dependencyReader?: DependencyReader;
+    },
   ) {
     const ctx = {
       ...input,
+      ...(input.dependencyReader
+        ? { dependencyReader: input.dependencyReader }
+        : input.dependencySources
+          ? { dependencyReader: openDependencySources(input.dependencySources) }
+          : {}),
       files: pathOrder(input.files),
       contextFiles: pathOrder(input.contextFiles),
       symbols: symbolOrder(input.symbols),

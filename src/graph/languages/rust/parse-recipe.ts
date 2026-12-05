@@ -5,6 +5,7 @@ import type { Node } from "web-tree-sitter";
 import type { Json } from "../../types.js";
 import type { Bindings } from "./parse-bindings.js";
 import type { SyntaxMemo } from "./parse-memo.js";
+import { bindingRecipe } from "./parse-recipe-bindings.js";
 import {
   arity,
   compact,
@@ -25,6 +26,21 @@ function trimRecipe(r: Recipe): Recipe {
   return out;
 }
 
+/** A literal's language-defined type, if it has one without context. */
+function literalType(n: Node): string | undefined {
+  return (n.type === "string_literal" && n.text.startsWith('"')) ||
+    (n.type === "raw_string_literal" && /^r#*"/.test(n.text))
+    ? "&str"
+    : n.type === "char_literal" && n.text.startsWith("'")
+      ? "char"
+      : n.type === "integer_literal"
+        ? (/([ui](?:8|16|32|64|128|size))$/.exec(n.text)?.[1] ??
+          /^\d[\d_]*(f32|f64)$/.exec(n.text)?.[1])
+        : n.type === "float_literal"
+          ? /(f32|f64)$/.exec(n.text)?.[1]
+          : undefined;
+}
+
 export function createReceiverRecipes(
   bindings: Bindings,
   memo: SyntaxMemo,
@@ -36,6 +52,24 @@ export function createReceiverRecipes(
    * evaluates against declarations. Only syntax whose type follows from
    * written declarations is described; anything else names its gap.
    */
+  /** A written type (a closure parameter's or a destructured parameter's). */
+  function typeRecipe(type: Node, fn: Node | null): Recipe {
+    const borrowed = type.type === "reference_type";
+    const nominal = borrowed ? field(type, "type") : type;
+    if (!nominal) return gap("annotation-shape");
+    return {
+      k: "type",
+      t: compact(nominal.text),
+      s: lexicalScopes.get(type.id) ?? "",
+      a: argumentSyntax(nominal),
+      b: borrowed
+        ? type.namedChildren.some((c) => c.type === "mutable_specifier")
+          ? "mutable"
+          : "shared"
+        : "owned",
+      g: fn ? genericBindings(fn) : "",
+    };
+  }
   function recipe(
     n: Node,
     fn: Node | null,
@@ -147,22 +181,25 @@ export function createReceiverRecipes(
           };
         if (x.type) return gap("annotation-shape");
         const owner = x.pattern.parent;
-        if (x.pattern.type !== "identifier")
-          return gap(
-            owner?.type === "let_declaration"
-              ? "destructured"
-              : "pattern-binding",
+        if (
+          x.pattern.type !== "identifier" ||
+          owner?.type !== "let_declaration"
+        ) {
+          // A plain function parameter without a written type is a shape the
+          // grammar allows only in patterns; other bindings follow their value.
+          if (
+            owner?.type === "parameter" &&
+            owner.parent?.parent?.type !== "closure_expression" &&
+            x.pattern.type === "identifier"
+          )
+            return gap("parameter-shape");
+          return bindingRecipe(
+            x,
+            sc,
+            (v) => next(v, lexicalScopes.get(v.id) ?? sc),
+            (t) => typeRecipe(t, fn),
           );
-        if (owner?.type === "parameter")
-          return gap(
-            owner.parent?.parent?.type === "closure_expression"
-              ? "closure-parameter"
-              : "parameter-shape",
-          );
-        if (owner?.type === "closure_parameters")
-          return gap("closure-parameter");
-        if (owner?.type === "for_expression") return gap("iterator-item");
-        if (owner?.type !== "let_declaration") return gap("pattern-binding");
+        }
         const value = field(owner, "value");
         if (!value) return gap("uninitialized");
         const inner = next(value, lexicalScopes.get(value.id) ?? sc);
@@ -212,11 +249,14 @@ export function createReceiverRecipes(
         const f = field(n, "function");
         const args = arity(field(n, "arguments"));
         if (!f) return gap("syntax");
-        if (f.type === "generic_function") return gap("generic-call");
-        if (f.type === "field_expression") {
-          const inner = next(field(f, "value"));
+        // A turbofish (`Vec::<u8>::new()`, `parse::<u32>`) names the same
+        // item as its plain path; the resolver reads the path without it.
+        const target = f.type === "generic_function" ? field(f, "function") : f;
+        if (!target) return gap("generic-call");
+        if (target.type === "field_expression") {
+          const inner = next(field(target, "value"));
           if (inner.k === "?") return inner;
-          const method = field(f, "field");
+          const method = field(target, "field");
           return method
             ? {
                 k: "m",
@@ -228,9 +268,11 @@ export function createReceiverRecipes(
               }
             : gap("syntax");
         }
-        if (!["identifier", "scoped_identifier"].includes(f.type))
-          return gap("call-expression");
-        const head = compact(f.text.split("::")[0]!);
+        if (!["identifier", "scoped_identifier"].includes(target.type))
+          return gap(
+            f.type === "generic_function" ? "generic-call" : "call-expression",
+          );
+        const head = compact(target.text.split("::")[0]!);
         if (
           fn &&
           (bindings(fn, n, head, conservative).blocked.has(head) ||
@@ -262,8 +304,21 @@ export function createReceiverRecipes(
       case "raw_string_literal":
       case "integer_literal":
       case "float_literal":
+      case "char_literal": {
+        // A literal's type is the language's, except an unsuffixed number,
+        // which takes its type from context.
+        const type = literalType(n);
+        return type
+          ? {
+              k: "type",
+              t: type === "&str" ? "str" : type,
+              s: sc,
+              b: type === "&str" ? "shared" : "owned",
+              g: fn ? genericBindings(fn) : "",
+            }
+          : gap("literal");
+      }
       case "boolean_literal":
-      case "char_literal":
       case "array_expression":
       case "tuple_expression":
         return gap("literal");
@@ -287,23 +342,15 @@ export function createReceiverRecipes(
     scope: string,
     impl: { type: string; node: Node | null; scope: string },
   ): Record<string, Json> {
-    const r = recipe(receiver, fn, scope, impl, false, { nodes: 48 });
+    // A literal receiver keeps its own record (`receiverLiteralType`).
+    const r = /_literal$/.test(receiver.type)
+      ? gap("literal")
+      : recipe(receiver, fn, scope, impl, false, { nodes: 48 });
     if (r.k === "?") {
       // A literal in receiver position has a language-defined type.
       // Do not infer the type of a local from a literal or erase a borrow
       // around it. Unsuffixed numbers can take their type from context.
-      const literal =
-        (receiver.type === "string_literal" && receiver.text.startsWith('"')) ||
-        (receiver.type === "raw_string_literal" && /^r#*"/.test(receiver.text))
-          ? "&str"
-          : receiver.type === "char_literal" && receiver.text.startsWith("'")
-            ? "char"
-            : receiver.type === "integer_literal"
-              ? (/([ui](?:8|16|32|64|128|size))$/.exec(receiver.text)?.[1] ??
-                /^\d[\d_]*(f32|f64)$/.exec(receiver.text)?.[1])
-              : receiver.type === "float_literal"
-                ? /(f32|f64)$/.exec(receiver.text)?.[1]
-                : undefined;
+      const literal = literalType(receiver);
       return {
         // Every gap recipe names its gap as a string (`gap`).
         receiverGap: typeof r.w === "string" ? r.w : "",

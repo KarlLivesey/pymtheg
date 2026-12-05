@@ -4,6 +4,7 @@ import { compare, validateResult } from "./identity.js";
 import { count } from "./work.js";
 import type {
   ContextFile,
+  FactsText,
   FailedFile,
   GraphFile,
   GraphSymbol,
@@ -32,6 +33,28 @@ export function decodeFile(body: string): GraphFile {
   const file = JSON.parse(body) as GraphFile;
   storedSizes.set(file, bytes);
   return file;
+}
+
+/** Each stored path's module and result, the result as JSON text. */
+export function factsText(
+  db: DatabaseSync,
+  paths: readonly string[],
+): FactsText[] {
+  const select = db.prepare(
+    "SELECT json_extract(body,'$.module') AS module,json_extract(body,'$.result') AS result FROM graph_files WHERE path=?",
+  );
+  const facts: FactsText[] = [];
+  for (const path of [...new Set(paths)].sort(compare)) {
+    const row = select.get(path);
+    if (row)
+      facts.push({
+        path,
+        module: row.module as string,
+        result: row.result as string,
+      });
+  }
+  count("store.factsTextRead", facts.length);
+  return facts;
 }
 
 /** The stored record of one file, decoded. */
@@ -218,7 +241,8 @@ export function contextInventory(db: DatabaseSync) {
     .prepare(
       `SELECT path,json_extract(body,'$.hash') AS hash,
       json_extract(body,'$.status') AS status,json_extract(body,'$.diagnostics[0]') AS diagnostic,
-      json_extract(body,'$.dependency') AS dependency
+      json_extract(body,'$.dependency') AS dependency,
+      json_extract(body,'$.followedBy') AS followedBy
       FROM graph_contexts ORDER BY path`,
     )
     .all()
@@ -230,6 +254,9 @@ export function contextInventory(db: DatabaseSync) {
         dependency: JSON.parse(row.dependency) as NonNullable<
           ContextFile["dependency"]
         >,
+      }),
+      ...(typeof row.followedBy === "string" && {
+        followedBy: row.followedBy,
       }),
       diagnostic:
         row.diagnostic === null
