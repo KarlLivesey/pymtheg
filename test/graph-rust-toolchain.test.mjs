@@ -443,6 +443,68 @@ test("partial: offline cargo metadata fails, or a build script does not finish; 
   }
 });
 
+test("build scripts: an unfinished one withholds only the answers in or through its package", async () => {
+  const sys = (manifest) => ({
+    packages: [
+      {
+        id: "dep-sys 0.1.0",
+        name: "dep-sys",
+        version: "0.1.0",
+        manifest_path: "/registry/dep-sys/Cargo.toml",
+        targets: [
+          {
+            kind: ["lib"],
+            name: "dep_sys",
+            src_path: "/registry/dep-sys/src/lib.rs",
+          },
+          {
+            kind: ["custom-build"],
+            name: "build-script-build",
+            src_path: "/registry/dep-sys/build.rs",
+          },
+        ],
+      },
+    ],
+    deps: [{ pkg: "dep-sys 0.1.0", dep_kinds: [{ kind: null }] }],
+    nodes: [{ id: "dep-sys 0.1.0", deps: [] }],
+    ...(manifest ? { manifest } : {}),
+  });
+  for (const [gap, behaviour, answered] of [
+    // A dependency's script (a missing system library): the checkout answer is kept.
+    [
+      "dep-sys",
+      {
+        metadata: sys(),
+        buildOutputs: [{ dir: "dep-sys-0123456789abcdef", output: false }],
+      },
+      true,
+    ],
+    // The checkout package's own script: its files give no answers.
+    [
+      "gates",
+      {
+        metadata: {
+          targets: [
+            {
+              kind: ["custom-build"],
+              name: "build-script-build",
+              src_path: "@ROOT@/build.rs",
+            },
+          ],
+          manifest: "@ROOT@/Cargo.toml",
+        },
+        buildOutputs: [{ dir: "gates-0123456789abcdef", output: false }],
+      },
+      false,
+    ],
+  ]) {
+    const { dump, caller } = await gateCase(undefined, {}, behaviour);
+    assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+    assert.deepEqual(dump.state.buildScriptsMissing, [gap]);
+    assert.equal(!!caller.data.toolchain, answered, gap);
+  }
+});
+
 // ---------------------------------------------------------------- off is unchanged
 
 test("off: no setting stores no toolchain data and the same rows as an index before C-43 would", async () => {

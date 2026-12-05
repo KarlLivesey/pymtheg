@@ -24,7 +24,15 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, join, posix } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  posix,
+  relative,
+  sep,
+} from "node:path";
 import type { ScipDocument } from "./scip.js";
 import { applyRustInputs, nativeUnchanged } from "./toolchain-inputs.js";
 import { analyzerDocuments, analyzerIndex } from "./toolchain-analyzer.js";
@@ -62,6 +70,7 @@ import {
   checkSelectedBinary,
 } from "./toolchain-cargo-run.js";
 import { metadataOnlyMacros } from "./toolchain-macros.js";
+import type { ScriptGap } from "./toolchain-script-gaps.js";
 
 export {
   ANALYZER_CONFIG,
@@ -114,6 +123,8 @@ export interface AnalyzerRun {
   partial: string[];
   /** Files whose answers are withheld (a proc macro failed there), with why. */
   withheld: Record<string, string>;
+  /** Packages whose build script did not finish (toolchain-script-gaps). */
+  scriptGaps: ScriptGap[];
   /** The build target the run used: the host, or `[build] target`. */
   target: string;
   /**
@@ -203,6 +214,7 @@ export async function runAnalyzer(
           documents,
           partial: record.partial,
           withheld: record.withheld ?? {},
+          scriptGaps: [],
           target: record.target,
           cfgFlags: record.cfgFlags ?? [],
           facts: record.facts,
@@ -479,10 +491,32 @@ export async function runAnalyzer(
       };
     const fingerprint = inputsFingerprint(inputs);
     let cacheIdentity: string | undefined;
-    // Kept only when complete: a partial index or a failed proc macro may
-    // come from the environment (a missing system library), which the key
-    // does not see, so it is run again next time.
-    if (!partial.length && !failures.files.size) {
+    // A package's checkout folders, relative to the project; a package
+    // whose folder Cargo did not report cannot be scoped, so the whole
+    // index stays partial for it.
+    const projectReal = await realpath(project);
+    const inProject = (dir: string) =>
+      [project, projectReal]
+        .map((base) => relative(base, dir))
+        .find((r) => !r.startsWith("..") && !isAbsolute(r))
+        ?.split(sep)
+        .join("/");
+    const scriptGaps: ScriptGap[] = [];
+    for (const name of missing?.scripts ?? []) {
+      const dirs = packageDirs.get(name);
+      if (!dirs) partial.push(`build script of ${name} did not finish`);
+      else
+        scriptGaps.push({
+          package: name,
+          folders: dirs
+            .map(inProject)
+            .filter((dir): dir is string => dir !== undefined),
+        });
+    }
+    // Kept only when complete: a partial index, a failed proc macro or an
+    // unfinished build script may come from the environment (a missing
+    // system library), which the key does not see, so it is run again.
+    if (!partial.length && !failures.files.size && !scriptGaps.length) {
       cacheIdentity = await writeAnalyzerCache(
         workDir,
         stem,
@@ -504,6 +538,7 @@ export async function runAnalyzer(
       documents,
       partial,
       withheld,
+      scriptGaps,
       target: buildFor,
       cfgFlags,
       facts,

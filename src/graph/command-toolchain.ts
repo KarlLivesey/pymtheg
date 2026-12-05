@@ -49,6 +49,11 @@ export interface ToolchainModuleState {
   /** Rust: why the index is partial. */
   partial?: string[];
   /**
+   * Rust: packages whose build script did not finish; answers that depend
+   * on their output are withheld, the rest are used.
+   */
+  buildScriptsMissing?: string[];
+  /**
    * C-109: the declared compiler inputs the route verified and used: each
    * Git link's path, commit, tree and content digest, the native digest and
    * the fingerprint the key includes.
@@ -175,6 +180,13 @@ function rustState(
     cached: available.cached === true,
     libraryAnswers: join["library"] ?? 0,
     ...(available.inputs ? { inputs: available.inputs as Json } : {}),
+    ...(Array.isArray(available.buildScriptsMissing)
+      ? {
+          buildScriptsMissing: (available.buildScriptsMissing as Json[]).map(
+            String,
+          ),
+        }
+      : {}),
   };
   if (partial.length)
     return {
