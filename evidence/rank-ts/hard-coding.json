@@ -1,0 +1,72 @@
+{
+  "scope": "src/graph/languages/typescript on main ce84f4d8; named libraries, tools, frameworks and runtimes in code (comments excluded)",
+  "items": [
+    {
+      "where": ["global-types.ts:45", "global-types.ts:52", "global-types.ts:140", "global-types.ts:160"],
+      "names": ["vitest", "vitest/globals", "jest", "@types/jest", "mocha", "@types/mocha", "vi", "@vitest/*", "@jest/*"],
+      "does": "Tables of the globals each test framework declares (describe, it, expect, vi, ...). When a program asks for these type packages but their declarations are missing, it emits library targets with evidence 'declared-builtin' for those names. isTestPackage stops merged-global credit for these units, and vi/vitest/jest calls are excluded.",
+      "removal": "Withhold. With installed declarations the checker resolves the same globals generically; without them the link should stay unit-less or unresolved (missing-global-types).",
+      "levelTwoAtStake": "results.json hardCodingCost.libraryEvidence, keys \"declared-builtin <unit>\""
+    },
+    {
+      "where": ["global-types.ts:87", "extract-targets.ts:381"],
+      "names": ["cypress", "chai", "@types/chai", "jasmine", "@types/jasmine", "@wdio/globals", "expect-webdriverio", "qunit", "@types/qunit", "@testing-library/jest-dom"],
+      "does": "Lists packages whose types compete with the test framework's globals (expect, assert, ...), producing 'competing-test-globals'. Includes a special case for jest-dom when jest is also present.",
+      "removal": "Withhold. Competition is visible generically: two captured declarations of the same global name in the program make a candidate set."
+    },
+    {
+      "where": ["global-types.ts:105"],
+      "names": ["vite/client", "react", "@types/react"],
+      "does": "Global names (ImportMeta, ImportMetaEnv, React, JSX) assumed to come from these packages when their types are requested but missing.",
+      "removal": "Withhold (missing-global-types). Installed declarations give the generic answer."
+    },
+    {
+      "where": ["global-types.ts:116", "global-types.ts:169", "global-types.ts:220"],
+      "names": ["bun", "bun-types", "@types/bun", "@cloudflare/workers-types", "deno.window", "deno.worker", "node/bun/deno hashbang"],
+      "does": "Runtime type packages treated as providing a fixed list of Web API globals; a #! hashbang naming bun or deno adds those types.",
+      "removal": "Withhold when the runtime's declarations are absent; the declarations themselves, when installed, are the generic source."
+    },
+    {
+      "where": ["entry-build.ts:10", "entry-build.ts:21", "entry-build.ts:27", "entry-build.ts:162", "entry-build.ts:341", "entry-build.ts:72", "entry-build.ts:362"],
+      "names": ["tsup", "tsdown", "unbuild", "esbuild", "rollup", "vite", "rolldown", "webpack", "api-extractor", "dts-bundle-generator", "rollup-plugin-dts", "wireit"],
+      "does": "Recognises bundler config files and build commands by tool name to decide how an unbuilt workspace package entry (dist/*.d.ts) maps to its source. Vite's build.lib.entry / rollupOptions / rolldownOptions are read specially; Wireit is recognised as a wrapper.",
+      "removal": "Needs a generic replacement to keep coverage: the compiler-emit mapping (tsconfig rootDir/outDir) is generic; tool-specific config reading is not. Without it the links withhold (workspace-entry-unavailable)."
+    },
+    {
+      "where": ["entry-convention.ts:23", "entry-convention.ts:64", "entry-convention.ts:65", "entry-convention.ts:91", "entry-convention.ts:314", "entry-convention.ts:407"],
+      "names": ["rollup", "tsup", "tsdown", "unbuild", "rolldown", "vite", "esbuild", "api-extractor (dtsRollup)", "dts-bundle-generator"],
+      "does": "Assumption-labelled entry conventions (ts-unbuilt-entry-is-rollup-entry, bundler-entry, src-twin) chosen from named tools' config files.",
+      "removal": "Same as above: withhold, or replace by one generic convention keyed on package.json fields only."
+    },
+    {
+      "where": ["entry-convention-bundler.ts:3", "entry-convention-bundler.ts:22", "entry-convention-bundler.ts:244"],
+      "names": ["Rollup output.file / entryFileNames", "Vite fileName", "tsdown outputOptions"],
+      "does": "Reads named bundlers' config object keys as data to pair inputs with outputs.",
+      "removal": "Withhold or replace together with the entry conventions."
+    },
+    {
+      "where": ["workspace-entries.ts:89", "workspace-entries.ts:278", "workspace-entries.ts:309"],
+      "names": ["api-extractor", "tsup", "tsdown", "unbuild", "rollup", "rolldown", "vite", "esbuild", "webpack", "dts-bundle-generator", "zshy", "wireit"],
+      "does": "A package script mentioning a named bundler disables the compiler-decides route for its entries.",
+      "removal": "Generic replacement: compare the entry path with what the package's own tsconfig emits; any script is opaque data."
+    },
+    {
+      "where": ["project-shared-base.ts:67", "project-shared-base.ts:94"],
+      "names": ["vitest", "vite", "jest", "manifest 'jest' block", "ts-jest tsconfig"],
+      "does": "Reads test-runner config files and package.json 'jest' blocks for the tsconfig the runner type-checks with, to decide shared base configs.",
+      "removal": "Withhold: treat runner-selected configs as unknown (no shared base) unless named in a tsconfig reference."
+    },
+    {
+      "where": ["global-types-node.ts:9", "rename-builtins.ts:8", "rename-builtins.ts:9", "extract-conflicts.ts:98", "library.ts:81", "library.ts:129", "library.ts:286", "extract-targets.ts:312"],
+      "names": ["Node 24 globals list", "module / node:module", "url / node:url", "@types/node"],
+      "does": "Runtime standard-library facts: a hand list of Node globals, createRequire/pathToFileURL origins, and @types/node treated as one unit.",
+      "removal": "Runtime/standard library, not a third-party package (compare Rust std). The globals list can come from @types/node when installed; otherwise withhold."
+    },
+    {
+      "where": ["workspace.ts:276", "workspace.ts:292", "workspace.ts:302", "workspace.ts:311", "deno*.ts", "deno-packages.ts:77"],
+      "names": ["pnpm-workspace.yaml", "packageManager pnpm/yarn/bun", "deno.json import maps", "deno export condition"],
+      "does": "Package-manager and runtime workspace/import-map formats that define module resolution.",
+      "removal": "Toolchain configuration (the ecosystem's own resolution inputs, like Cargo workspaces); keep."
+    }
+  ]
+}

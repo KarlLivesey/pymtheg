@@ -105,7 +105,7 @@ export function extractFile(
         throw error;
       }
     };
-    // program-reader: node-evidence (scoped.ts PROGRAM_READERS)
+    // program-reader: node-evidence (scoped-readers.ts PROGRAM_READERS)
     let expected = programNodeEvidence.get(program);
     if (expected === undefined) {
       const sources = program.getSourceFiles().filter((source) => {

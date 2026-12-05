@@ -45,7 +45,7 @@ export interface TaintInput {
   failedNames: ReadonlyMap<string, readonly string[]>;
 }
 
-// program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
+// program-reader: failed-file-walk (scoped-readers.ts PROGRAM_READERS)
 export const memo = new WeakMap<ts.TypeChecker, Taint>();
 /** Observation counters for evidence and tests: walks, the most steps one took, walks stopped. */
 export const taintStatistics = {
@@ -79,7 +79,7 @@ export const walkProgress = {
   lastEdges: 0,
 };
 /** Checkers whose taint walk reached the budget. */
-// program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
+// program-reader: failed-file-walk (scoped-readers.ts PROGRAM_READERS)
 export const exhaustedFor = new WeakSet<ts.TypeChecker>();
 /** Whether this checker's taint walk stopped at the budget (its taint is unknown). */
 export const taintExhausted = (checker: ts.TypeChecker) =>
@@ -95,7 +95,7 @@ export const unknownTaints = new WeakSet<Taint>();
  */
 export const taintUnknown = (taint: Taint) => unknownTaints.has(taint);
 /** Checkers whose walk is skipped: treated as having reached the budget. */
-// program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
+// program-reader: failed-file-walk (scoped-readers.ts PROGRAM_READERS)
 export const skipFor = new WeakSet<ts.TypeChecker>();
 /**
  * Treats this checker's taint as unknown without walking: for a program

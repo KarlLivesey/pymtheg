@@ -94,7 +94,7 @@ export function memberWriteSteps(w: Walk) {
         }
         ts.forEachChild(node, scan);
       };
-      // program-reader: receiver-arms (scoped.ts PROGRAM_READERS)
+      // program-reader: receiver-arms (scoped-readers.ts PROGRAM_READERS)
       for (const file of program.getSourceFiles())
         if (!file.isDeclarationFile) scan(file);
       propertyWrites = found;

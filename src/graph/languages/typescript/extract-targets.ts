@@ -25,7 +25,7 @@ import {
   type Targets,
 } from "./extract-context.js";
 
-// program-reader: test-setups (scoped.ts PROGRAM_READERS)
+// program-reader: test-setups (scoped-readers.ts PROGRAM_READERS)
 export const programTestSetups = new WeakMap<
   ts.Program,
   { units: ReadonlySet<string>; competitors: ReadonlySet<string> }
@@ -315,7 +315,7 @@ export function targetResolution(state: ExtractionState) {
       return undefined;
     }
     if (found.construct || insideWith(at)) return undefined;
-    // program-reader: test-setups (scoped.ts PROGRAM_READERS)
+    // program-reader: test-setups (scoped-readers.ts PROGRAM_READERS)
     let setups = programTestSetups.get(program);
     if (!setups) {
       const units = new Set(globals.missingTestFrameworks);
@@ -398,7 +398,7 @@ export function targetResolution(state: ExtractionState) {
     // compiler symbols, with an unqualified lookup selecting only the first.
     if (!capturedFrameworkGlobals) {
       const globals = new Map<string, LibraryTarget[]>();
-      // program-reader: test-globals (scoped.ts PROGRAM_READERS)
+      // program-reader: test-globals (scoped-readers.ts PROGRAM_READERS)
       for (const source of program.getSourceFiles()) {
         const unit = importer.declarationUnit(source);
         if (unit?.ecosystem !== "npm" || !isTestFramework(unit.unit)) continue;

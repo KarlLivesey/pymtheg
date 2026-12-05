@@ -160,7 +160,10 @@ const arity: Record<GraphCommand, number> = {
   impact: 1,
   file: 1,
   uses: 1,
+  explore: 1,
 };
+/** explore takes one to this many selectors. */
+export const EXPLORE_SELECTORS = 8;
 
 /** Data-only entry point for CLI and future MCP wrappers. No stdout/stderr or module execution of project code. */
 export async function executeGraph(
@@ -173,7 +176,12 @@ export async function executeGraph(
     !(request.command in arity) ||
     ((request.args?.length ?? 0) !== arity[request.command] &&
       // uses <unit> [symbol]
-      !(request.command === "uses" && request.args?.length === 2))
+      !(request.command === "uses" && request.args?.length === 2) &&
+      !(
+        request.command === "explore" &&
+        (request.args?.length ?? 0) >= 1 &&
+        request.args!.length <= EXPLORE_SELECTORS
+      ))
   )
     throw Error("Invalid graph subcommand or argument count");
   const depth = request.depth ?? 5,
@@ -308,13 +316,15 @@ export async function executeGraph(
         (!exists || stale.length > 0 || retryable || !complete));
     let invalidatedRustKey: string | undefined;
     let toolchainCurrent = true;
-    if (!(
-      verifiedNoEdit ||
-      wouldIndex ||
-      !toolchainOn ||
-      request.command === "status" ||
-      request.noSync
-    ))
+    if (
+      !(
+        verifiedNoEdit ||
+        wouldIndex ||
+        !toolchainOn ||
+        request.command === "status" ||
+        request.noSync
+      )
+    )
       ({ current: toolchainCurrent, invalidatedRustKey } = await routesCurrent(
         route,
         previousState?.toolchain,

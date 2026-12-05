@@ -78,7 +78,7 @@ export function groupExtractor(env: GroupExtraction) {
     isNormal,
     retract,
   } = env;
-  // program-reader: module-resolution (scoped.ts PROGRAM_READERS)
+  // program-reader: module-resolution (scoped-readers.ts PROGRAM_READERS)
   const provenance = new WeakMap<
     ts.Program,
     ReturnType<typeof entryProvenance>
@@ -422,7 +422,7 @@ export function groupExtractor(env: GroupExtraction) {
     model.parseFailures.get(path)?.startsWith(COMPILER_FAILURE)
       ? model.globalNames(path)
       : []);
-  // program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
+  // program-reader: failed-file-walk (scoped-readers.ts PROGRAM_READERS)
   const orderedUnseen = [...unseen].sort();
   let failedFileSummary = orderedUnseen.slice(0, CAUSE_CAP);
   for (const path of orderedUnseen)
