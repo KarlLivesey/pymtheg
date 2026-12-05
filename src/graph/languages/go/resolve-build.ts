@@ -174,6 +174,21 @@ export function includedWith(
   return !!x && !!y && impliesAnyTags(x, y) === true;
 }
 
+/**
+ * Can these two files be in one ordinary build (a real port, real cgo,
+ * custom tags free; false only when proved not)? A build that exists only
+ * because a GOOS or GOARCH name is set by hand does not count.
+ */
+export function buildTogetherOrdinary(
+  r: GoResolver,
+  a: string,
+  b: string,
+): boolean | undefined {
+  const x = constraintOf(r, a);
+  const y = constraintOf(r, b);
+  return x && y ? satisfiableOrdinary([x, y]) : undefined;
+}
+
 /** Can these two files be in one build (false only when proved not)? */
 export function buildTogether(
   r: GoResolver,
