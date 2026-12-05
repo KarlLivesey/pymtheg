@@ -22,6 +22,7 @@ import {
 import { broken } from "./resolve-layout.js";
 import { possible } from "./resolve-lazy.js";
 import { lookupPath } from "./resolve-lookup-path.js";
+import { conditionsFor } from "./resolve-places.js";
 import {
   macroIdentityKey,
   macroIdentityPermits,
@@ -459,6 +460,9 @@ export function absenceBreaksBuild(
     !found.library &&
     !found.failedFiles?.length &&
     !found.opaqueAttributes?.length &&
+    found.symbols.every((s) =>
+      conditionsFor(st, s, loc.crate.root).every(wellFormedCfg),
+    ) &&
     (found.reason ?? "")
       .split(/;\s*/)
       .every((r) => r === "conditional-name-may-be-absent") &&
@@ -482,6 +486,18 @@ export function absenceBreaksBuild(
     )
   );
 }
+
+/** Only `all`, `any`, `not`, names and `name = "value"`: rustc rejects other predicates (E0537). */
+const wellFormedCfg = (c: string) => {
+  const bare = c.replace(/"(?:[^"\\]|\\.)*"/g, '""');
+  return (
+    !bare.includes("?") &&
+    /^[\w\s(),="]*$/.test(bare) &&
+    [...bare.matchAll(/(\w+)\s*\(/g)].every((m) =>
+      ["all", "any", "not"].includes(m[1]!),
+    )
+  );
+};
 
 const primitiveTypes = new Set(
   "bool char str u8 u16 u32 u64 u128 usize i8 i16 i32 i64 i128 isize f16 f32 f64 f128".split(
