@@ -19,7 +19,11 @@ import {
   readLinks,
   withStore,
 } from "./code-links-store.js";
-import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
+import type {
+  CodeFingerprint,
+  CodeLinkOptions,
+  GraphSummary,
+} from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
 import { planSchema, type PlanItem } from "./schema.js";
 import { readStoreDocument, readStoreIndex } from "./store.js";
@@ -86,7 +90,7 @@ async function readSnapshot(
         options,
       );
       graph = resolved.graph;
-      const members = memberFingerprints(
+      const current = currentFingerprints(
         root,
         resolved.resolved.flatMap((r) => r.current?.graphId ?? []),
         graph.failedFiles,
@@ -94,14 +98,18 @@ async function readSnapshot(
       for (const r of resolved.resolved) {
         const item = r.link.record.replace(/^plan:/, "");
         const list = links.get(item) ?? [];
-        const held = r.current ? members.get(r.current.graphId) : undefined;
+        const code = r.current ? current.get(r.current.graphId) : undefined;
         list.push({
           id: r.link.id,
           state: r.state,
-          // Members the type holds (its methods) count towards a change.
-          fingerprint: held?.length
-            ? fingerprintHash([r.link.fingerprint, held])
-            : fingerprintHash(r.link.fingerprint),
+          // The code as it is now (with the members a type holds, such as
+          // its methods), so a change is seen against the item's baseline
+          // whatever the link recorded.
+          fingerprint: !code
+            ? fingerprintHash(r.link.fingerprint)
+            : code.members.length
+              ? fingerprintHash([code.own, code.members])
+              : fingerprintHash(code.own),
           identity: r.current?.identity ?? r.link.symbol.identity,
           path: r.current?.path ?? r.link.symbol.path,
           graphId: r.current?.graphId ?? null,
@@ -113,14 +121,18 @@ async function readSnapshot(
   });
 }
 
-/** For each linked symbol, its ownership members' current text hashes (see
- * plan-ownership.ts), so a changed or new method of a linked type is seen. */
-function memberFingerprints(
+/** For each linked symbol, its current text fingerprint and its ownership
+ * members' text hashes (see plan-ownership.ts), so a changed or new method of
+ * a linked type is seen. */
+function currentFingerprints(
   root: string,
   ids: string[],
   failedFiles: GraphSummary["failedFiles"],
 ) {
-  const result = new Map<string, [string, string][]>();
+  const result = new Map<
+    string,
+    { own: CodeFingerprint; members: [string, string][] }
+  >();
   const graph = ids.length ? openGraph(root) : null;
   if (!graph) return result;
   try {
@@ -129,15 +141,15 @@ function memberFingerprints(
       for (const id of ids) {
         const symbol = graphStore.getSymbol(graph, id);
         if (!symbol) continue;
-        result.set(
-          id,
-          ownedMembers(graph, symbol)
+        result.set(id, {
+          own: view.fingerprint(symbol),
+          members: ownedMembers(graph, symbol)
             .map((m): [string, string] => [
               `${m.file}|${m.kind}|${m.identity}|${m.ordinal}`,
               fingerprintHash(view.fingerprint(m)),
             ])
             .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)),
-        );
+        });
       }
     });
   } finally {
