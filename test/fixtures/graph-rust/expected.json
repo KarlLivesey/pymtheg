@@ -3164,6 +3164,120 @@
         "end": 1047
       },
       "at": "A"
+    },
+    {
+      "file": "app/src/lib.rs",
+      "kind": "receiver",
+      "targetName": "A",
+      "source": {
+        "name": "impl Speak for A",
+        "kind": "impl"
+      },
+      "target": {
+        "file": "app/src/lib.rs",
+        "name": "A",
+        "kind": "struct"
+      },
+      "at": "impl Speak for A { fn speak(&self) {} }",
+      "range": {
+        "start": 480,
+        "end": 519
+      }
+    },
+    {
+      "file": "app/src/lib.rs",
+      "kind": "receiver",
+      "targetName": "B",
+      "source": {
+        "name": "impl Speak for B",
+        "kind": "impl"
+      },
+      "target": {
+        "file": "app/src/lib.rs",
+        "name": "B",
+        "kind": "struct"
+      },
+      "at": "impl Speak for B { fn speak(&self) {} }",
+      "range": {
+        "start": 520,
+        "end": 559
+      }
+    },
+    {
+      "file": "app/src/lib.rs",
+      "kind": "receiver",
+      "targetName": "A",
+      "source": {
+        "name": "impl A",
+        "kind": "impl"
+      },
+      "target": {
+        "file": "app/src/lib.rs",
+        "name": "A",
+        "kind": "struct"
+      },
+      "at": "impl A { pub fn new() -> Self { A } pub fn own(&self) {} }",
+      "range": {
+        "start": 383,
+        "end": 441
+      }
+    },
+    {
+      "file": "app/src/lib.rs",
+      "kind": "receiver",
+      "targetName": "Wrap<T>",
+      "source": {
+        "name": "impl<T> Wrap<T>",
+        "kind": "impl"
+      },
+      "target": {
+        "file": "app/src/lib.rs",
+        "name": "Wrap",
+        "kind": "struct"
+      },
+      "at": "impl<T> Wrap<T> { pub fn new(value: T) -> Self { Wrap(value) } }",
+      "range": {
+        "start": 560,
+        "end": 624
+      }
+    },
+    {
+      "file": "app/src/flat.rs",
+      "kind": "receiver",
+      "targetName": "Thing",
+      "source": {
+        "name": "impl Thing",
+        "kind": "impl"
+      },
+      "target": {
+        "file": "app/src/flat.rs",
+        "name": "Thing",
+        "kind": "struct"
+      },
+      "at": "impl Thing { pub fn new() -> Self { Thing } }",
+      "range": {
+        "start": 32,
+        "end": 77
+      }
+    },
+    {
+      "file": "app/src/lib.rs",
+      "kind": "receiver",
+      "targetName": "B",
+      "source": {
+        "name": "impl B",
+        "kind": "impl"
+      },
+      "target": {
+        "file": "app/src/lib.rs",
+        "name": "B",
+        "kind": "struct"
+      },
+      "at": "impl B { pub fn new() -> Self { B } }",
+      "range": {
+        "start": 442,
+        "end": 479
+      }
     }
   ]
 }

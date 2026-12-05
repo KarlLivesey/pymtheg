@@ -20,12 +20,12 @@ export interface DependencyStamp {
   stamp: string;
 }
 
-const installed = (path: string) => path.split("/").includes("node_modules");
+// Module resolution probes these on every lookup: no split per call.
+/** A path with a `node_modules` component. */
+const installed = (path: string) => /(?:^|\/)node_modules(?:\/|$)/.test(path);
+/** A non-empty relative path with no empty, `.` or `..` component and no `\` or NUL. */
 const safe = (path: string) =>
-  !!path &&
-  !path.includes("\\") &&
-  !path.includes("\0") &&
-  path.split("/").every((part) => part && part !== "." && part !== "..");
+  !!path && !/[\\\0]/.test(path) && !/(?:^|\/)\.{0,2}(?:\/|$)/.test(path);
 const stamp = (path: string, stat: BigIntStats) =>
   [
     path,
@@ -184,6 +184,12 @@ const CACHE_SIZE = 24 * 1024 * 1024;
  * used: no lstat stamp equals it, so the next run sees the input as changed.
  */
 const STALE = "\0stale";
+/**
+ * Recorded for an input a run could not get (a failed dependency fetch):
+ * the next index run analyses again to retry it, but the stored graph is
+ * still current for queries.
+ */
+const RETRY = "\0retry";
 // Retain text, not compiler nodes. An unchanged file can be shared by several
 // programs or by the next index in the same process.
 const textCache = new Map<
@@ -256,6 +262,8 @@ export function checkDependencyInputs<
 >(
   root: string,
   inputs: readonly T[],
+  /** An index run retries what a run could not get; a query does not. */
+  { retry = false }: { retry?: boolean } = {},
 ): { changed: string[]; current: T[]; restamped: boolean } {
   const changed: string[] = [];
   let restamped = false;
@@ -265,6 +273,10 @@ export function checkDependencyInputs<
   const current = inputs.map((entry) => {
     const { path, hash, dependency } = entry;
     if (!dependency) return entry;
+    if (dependency.stamp === RETRY) {
+      if (retry) changed.push(path);
+      return entry;
+    }
     if (dependency.stamp.startsWith(TRACE)) {
       if (!traceHolds(paths.root, dependency.stamp)) changed.push(path);
       return entry;
@@ -355,6 +367,28 @@ export function dependencyRecords(inputs: DependencyInputs): ContextFile[] {
   }
   return [...inputs.entries.values()];
 }
+
+/**
+ * An input this run could not get (a dependency fetch that failed): it is
+ * recorded as stale, so the next run analyses again and retries even when
+ * nothing else changed. `path` names it and must not be a captured file.
+ */
+export function retryNextRun(inputs: DependencyInputs, path: string): void {
+  inputs.refreshed = true;
+  inputs.entries.set(path, {
+    path,
+    text: "",
+    hash: "",
+    status: "clean",
+    diagnostics: [],
+    dependency: { module: inputs.module, stamp: RETRY },
+  });
+}
+
+/** Whether a recorded input waits for the next index run to retry it. */
+export const retryPending = (
+  inputs: readonly { dependency?: DependencyStamp }[],
+) => inputs.some((entry) => entry.dependency?.stamp === RETRY);
 
 function probe(
   inputs: DependencyInputs,
