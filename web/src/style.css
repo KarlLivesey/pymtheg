@@ -4708,14 +4708,17 @@ select {
 .code-graph-node .open {
   fill: #8a5a00;
 }
-.code-graph-note-overlay {
-  position: absolute;
-  left: 8px;
-  top: 6px;
-  margin: 0;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: rgb(255 255 255 / 0.92);
+.code-graph-stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.code-graph-stage .code-graph-canvas {
+  flex: 1;
+}
+.code-graph-tie-note {
+  margin: 0 0 4px;
   font-size: var(--font-caption);
 }
 .code-graph-panel {
