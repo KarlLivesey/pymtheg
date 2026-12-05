@@ -14,7 +14,6 @@ import {
   LanguageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
-import { GraphJobs } from "../dist/mcp/graph-jobs.js";
 import { registerGraphTools } from "../dist/mcp/graph.js";
 import { McpServer, InMemoryTransport } from "@modelcontextprotocol/server";
 import { Client } from "@modelcontextprotocol/client";
@@ -22,6 +21,7 @@ import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import { module as synthetic } from "./fixtures/graph-core/synthetic.mjs";
 import { SAFETY_BOUND_MS } from "./owned-processes.mjs";
 import * as graphStore from "../dist/graph/store.js";
+import * as graphJobs from "../dist/mcp/graph-jobs.js";
 
 const worker = new URL(
   "./fixtures/mcp-graph/session-worker.mjs",
@@ -87,7 +87,7 @@ function jobsFor(root, mode, options = {}) {
   const gate = new Int32Array(new SharedArrayBuffer(16));
   const mine = current;
   mine.gates.push(gate);
-  const jobs = new GraphJobs(root, {
+  const jobs = graphJobs.createGraphJobs(root, {
     launch: (control) => {
       const started = new Worker(worker, {
         workerData: { control, gate: gate.buffer, mode, root },
@@ -114,7 +114,7 @@ function jobsFor(root, mode, options = {}) {
   };
 }
 const run = async (jobs) => {
-  const job = jobs.start({ command: "index" });
+  const job = graphJobs.start(jobs, { command: "index" });
   await job.done;
   current.step();
   return job;
@@ -138,13 +138,13 @@ test("a cancel inside a module call ends the worker; the next job repairs the st
   const registry = new LanguageRegistry([synthetic]);
   const { jobs, stopped } = jobsFor(root, "pause-module");
   try {
-    const job = jobs.start({ command: "index" });
+    const job = graphJobs.start(jobs, { command: "index" });
     await stopped();
-    await jobs.cancel(job.id);
+    await graphJobs.cancel(jobs, job.id);
     assert.equal(job.state, "cancelled");
     assert.equal(job.exited, true);
   } finally {
-    await jobs.close();
+    await graphJobs.close(jobs);
   }
   // The store the terminated worker left is repaired by the next index.
   const repaired = await executeGraph({ command: "index", root }, { registry });
@@ -167,7 +167,7 @@ test("a worker that crashes ends its job; the next job starts a new worker and e
     assert.equal(next.state, "complete");
     assert.deepEqual(await differencesFromCold(base, root, registry), []);
   } finally {
-    await jobs.close();
+    await graphJobs.close(jobs);
     rmSync(base, { recursive: true, force: true });
   }
 });
@@ -175,7 +175,7 @@ test("a worker that crashes ends its job; the next job starts a new worker and e
 /** Production graph tools over an in-memory transport, with deadlines the test fires. */
 async function inlineFixture(run) {
   const root = mkdtempSync(join(tmpdir(), "pym-inline-"));
-  const jobs = new GraphJobs(root, {
+  const jobs = graphJobs.createGraphJobs(root, {
     launch: (control) =>
       new Worker(
         new URL("./fixtures/mcp-graph/controlled-worker.mjs", import.meta.url),
@@ -202,7 +202,7 @@ async function inlineFixture(run) {
   const client = new Client({ name: "controlled-agent", version: "1" });
   const [left, right] = InMemoryTransport.createLinkedPair();
   const ready = async () => {
-    const job = jobs.get(jobs.activeId());
+    const job = graphJobs.get(jobs, graphJobs.activeId(jobs));
     if (!job.progress)
       await new Promise((resolve) => {
         const listener = () => {
@@ -219,7 +219,7 @@ async function inlineFixture(run) {
     await run({ client, created, ready, deadlines });
   } finally {
     await client.close();
-    await jobs.close();
+    await graphJobs.close(jobs);
     await server.close();
     rmSync(root, { recursive: true, force: true });
   }

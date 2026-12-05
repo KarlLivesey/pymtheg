@@ -9,8 +9,8 @@ import { cp, mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { nodeCheck } from "../dist/project/doctor.js";
-import { StudioService } from "../dist/studio/service.js";
-import { AgentWorkspace } from "../dist/mcp/workspace.js";
+import * as agentWorkspace from "../dist/mcp/workspace.js";
+import * as studioService from "../dist/studio/service.js";
 
 const cliFile = resolve("dist/cli/main.js");
 const failWorker = resolve("test/fixtures/r1a/fail-explore-worker.mjs");
@@ -120,16 +120,17 @@ test("MCP and Studio results carry the same exhaustive field", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-r1a-exhaustive-"));
   try {
     await writeFile(join(root, "main.pym"), machine);
-    const agent = new AgentWorkspace(root);
+    const agent = agentWorkspace.createAgentWorkspace(root);
     for (const [kind, expected] of [
       ["simulate", false],
       ["verify", true],
     ]) {
-      const run = await agent.run(
+      const run = await agentWorkspace.run(
+        agent,
         { kind, file: "main.pym", buffers: {}, entry: "Counter", scope: {} },
         new AbortController().signal,
       );
-      const summary = agent.summary(run);
+      const summary = agentWorkspace.summary(agent, run);
       assert.equal(summary.exitStatus, 0);
       assert.equal(summary.results.exhaustive, expected);
       if (kind === "simulate") assert.match(summary.meaning, /not exhaustive/);
@@ -140,13 +141,13 @@ test("MCP and Studio results carry the same exhaustive field", async () => {
         records.length > 0 && records.every((r) => r.exhaustive === expected),
       );
     }
-    const studio = new StudioService(root);
+    const studio = studioService.createStudioService(root);
     for (const [kind, expected] of [
       ["simulate", false],
       ["verify", true],
     ]) {
       const finished = new Promise((resolve) => {
-        const off = studio.subscribe((e) => {
+        const off = studioService.subscribe(studio, (e) => {
           if (
             e.kind === "run" &&
             e.run.status !== "running" &&
@@ -157,7 +158,7 @@ test("MCP and Studio results carry the same exhaustive field", async () => {
           }
         });
       });
-      await studio.start({
+      await studioService.start(studio, {
         clientId: "r1a",
         revision: 0,
         file: "main.pym",

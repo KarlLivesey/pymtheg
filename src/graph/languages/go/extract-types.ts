@@ -23,8 +23,20 @@ import {
   unparen,
 } from "./extract-syntax.js";
 
+/** The local scopes in force, innermost last. */
+export type LocalScopes = readonly ReadonlyMap<string, Desc>[];
+
 /** The description a name has in the enclosing scopes, if it is local. */
-export type LocalLookup = (name: string) => Desc | undefined;
+export function lookupLocal(
+  scopes: LocalScopes,
+  name: string,
+): Desc | undefined {
+  for (let index = scopes.length - 1; index >= 0; index--) {
+    const found = scopes[index]!.get(name);
+    if (found) return found;
+  }
+  return undefined;
+}
 
 /**
  * A function signature as a type term (see `TypeTerm`): parameter and result
@@ -32,7 +44,7 @@ export type LocalLookup = (name: string) => Desc | undefined;
  * dropped, the final `...T` parameter marked variadic.
  */
 export function functionTerm(
-  local: LocalLookup,
+  local: LocalScopes,
   parameters: Node | null,
   result: Node | null,
   depth = 0,
@@ -71,7 +83,7 @@ export function functionTerm(
  * qualifier; the resolver binds them to declarations. Anything this cannot
  * represent exactly is `UNKNOWN_TERM`, never a guess.
  */
-export function typeTerm(local: LocalLookup, node: Node, depth = 0): TypeTerm {
+export function typeTerm(local: LocalScopes, node: Node, depth = 0): TypeTerm {
   // Very deep (finite) nesting: unknown rather than unbounded recursion.
   if (depth > MAX_TERM_DEPTH) return UNKNOWN_TERM;
   const current = unparen(node);
@@ -80,7 +92,7 @@ export function typeTerm(local: LocalLookup, node: Node, depth = 0): TypeTerm {
     child ? typeTerm(local, child, depth + 1) : UNKNOWN_TERM;
   switch (current.type) {
     case "type_identifier": {
-      const bound = local(current.text);
+      const bound = lookupLocal(local, current.text);
       // A function-local type: its package-unique identity.
       if (bound?.k === "localtype" && bound.sym && !bound.tp)
         return { k: "l", s: bound.sym };
@@ -199,7 +211,7 @@ export function typeTerm(local: LocalLookup, node: Node, depth = 0): TypeTerm {
 
 /** One value description per declared result. */
 export function resultDescs(
-  local: LocalLookup,
+  local: LocalScopes,
   result: Node | null,
   depth = 0,
 ): Desc[] {
@@ -219,12 +231,12 @@ export function resultDescs(
  * What is known about a value of the written type (depth-bounded: `depth`
  * counts the enclosing `typedValue` calls; deeper is `local`).
  */
-export function typedValue(local: LocalLookup, node: Node, depth = 0): Desc {
+export function typedValue(local: LocalScopes, node: Node, depth = 0): Desc {
   if (depth >= MAX_TERM_DEPTH) return { k: "local" };
   return typedValueOf(local, node, depth + 1);
 }
 
-function typedValueOf(local: LocalLookup, node: Node, depth: number): Desc {
+function typedValueOf(local: LocalScopes, node: Node, depth: number): Desc {
   const current = unparen(node);
   const field = (name: string) => fieldOf(current, name);
   const of = (child: Node | null): Desc =>
@@ -236,7 +248,7 @@ function typedValueOf(local: LocalLookup, node: Node, depth: number): Desc {
       // The base type; instantiation is not modelled.
       return of(field("type"));
     case "type_identifier": {
-      const bound = local(current.text);
+      const bound = lookupLocal(local, current.text);
       if (bound?.k === "localtype")
         return bound.tp
           ? bound.c
@@ -322,7 +334,7 @@ function typedValueOf(local: LocalLookup, node: Node, depth: number): Desc {
 }
 
 /** Every named type written inside a type expression, as values of it. */
-function mentioned(local: LocalLookup, node: Node): Desc[] {
+function mentioned(local: LocalScopes, node: Node): Desc[] {
   const found: Desc[] = [];
   const stack: Node[] = [node];
   while (stack.length && found.length < 64) {
@@ -341,14 +353,14 @@ function mentioned(local: LocalLookup, node: Node): Desc[] {
 }
 
 /** The named type of a type expression, or null for composite/unnamed types. Universe types use q "". */
-export function typeRef(local: LocalLookup, node: Node): TypeRef | null {
+export function typeRef(local: LocalScopes, node: Node): TypeRef | null {
   let current = unparen(node);
   if (current.type === "pointer_type")
     current = unparen(named(current)[0] ?? current);
   if (current.type === "generic_type")
     current = fieldOf(current, "type") ?? current;
   if (current.type === "type_identifier") {
-    const bound = local(current.text);
+    const bound = lookupLocal(local, current.text);
     // A function-local type: refer to its symbol (scope-aware).
     if (bound?.k === "localtype" && bound.sym)
       return { n: current.text, l: bound.sym };

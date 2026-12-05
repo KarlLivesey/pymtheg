@@ -24,175 +24,207 @@ export interface StudioRunnerHost {
   emit(event: StudioEvent): void;
   persistRun(run: StudioRun): void;
 }
-
-export class StudioRunner {
-  private active: {
+export interface StudioRunner {
+  active: {
     run: StudioRun;
     abort: AbortController;
     done: Promise<void>;
-  } | null = null;
-  private contracts = new Map<string, ContractDocument>();
-  private models = new Map<string, ProjectIR>();
-  private startQueue: Promise<unknown> = Promise.resolve();
-  constructor(
-    private readonly root: string,
-    /** The service's run list, newest first; the runner adds and trims runs. */
-    private readonly runs: StudioRun[],
-    private readonly host: StudioRunnerHost,
-  ) {}
-  model(runId: string): ProjectIR | undefined {
-    return this.models.get(runId);
+  } | null;
+  contracts: Map<string, ContractDocument>;
+  models: Map<string, ProjectIR>;
+  startQueue: Promise<unknown>;
+  readonly root: string;
+  readonly runs: StudioRun[];
+  readonly host: StudioRunnerHost;
+}
+export function createStudioRunner(
+  root: string,
+  runs: StudioRun[],
+  host: StudioRunnerHost,
+): StudioRunner {
+  return {
+    active: null,
+    contracts: new Map<string, ContractDocument>(),
+    models: new Map<string, ProjectIR>(),
+    startQueue: Promise.resolve(),
+    root,
+    runs,
+    host,
+  };
+}
+export function model(
+  runner: StudioRunner,
+  runId: string,
+): ProjectIR | undefined {
+  return runner.models.get(runId);
+}
+
+export function contract(
+  runner: StudioRunner,
+  runId: string,
+): ContractDocument | undefined {
+  return runner.contracts.get(runId);
+}
+
+export async function start(
+  runner: StudioRunner,
+  request: RunRequest,
+): Promise<StudioRun> {
+  const result = runner.startQueue.then(() => startNext(runner, request));
+  runner.startQueue = result.catch(() => {});
+  return result;
+}
+
+async function startNext(
+  runner: StudioRunner,
+  request: RunRequest,
+): Promise<StudioRun> {
+  if (runner.host.isClosed()) throw new StudioError(503, "Studio is closing");
+  const hasEntryBuffer = Object.keys(request.buffers).some(
+    (name) => resolve(runner.root, name) === resolve(runner.root, request.file),
+  );
+  const entry = await runner.host.path(
+    request.file,
+    hasEntryBuffer ? "buffer" : false,
+  );
+  const buffers: Record<string, string> = Object.create(null) as Record<
+    string,
+    string
+  >;
+  for (const [name, text] of Object.entries(request.buffers))
+    buffers[await runner.host.path(name, "buffer")] = text;
+  const previous = runner.active;
+  if (previous) {
+    previous.run.status = "superseded";
+    previous.abort.abort();
+    runner.host.emit({ kind: "run", run: previous.run });
+    await previous.done;
   }
-  contract(runId: string): ContractDocument | undefined {
-    return this.contracts.get(runId);
-  }
-  async start(request: RunRequest): Promise<StudioRun> {
-    const result = this.startQueue.then(() => this.startNext(request));
-    this.startQueue = result.catch(() => {});
-    return result;
-  }
-  private async startNext(request: RunRequest): Promise<StudioRun> {
-    if (this.host.isClosed()) throw new StudioError(503, "Studio is closing");
-    const hasEntryBuffer = Object.keys(request.buffers).some(
-      (name) => resolve(this.root, name) === resolve(this.root, request.file),
-    );
-    const entry = await this.host.path(
-      request.file,
-      hasEntryBuffer ? "buffer" : false,
-    );
-    const buffers: Record<string, string> = Object.create(null) as Record<
-      string,
-      string
-    >;
-    for (const [name, text] of Object.entries(request.buffers))
-      buffers[await this.host.path(name, "buffer")] = text;
-    const previous = this.active;
-    if (previous) {
-      previous.run.status = "superseded";
-      previous.abort.abort();
-      this.host.emit({ kind: "run", run: previous.run });
-      await previous.done;
-    }
-    const run: StudioRun = {
-      sequence: 0,
-      id: randomUUID(),
-      request: structuredClone(request),
-      status: "running",
-      phase: "loading",
-      report: null,
-      symbols: [],
-      error: null,
-    };
-    this.runs.unshift(run);
-    this.host.persistRun(run);
-    this.runs.splice(10);
-    const abort = new AbortController();
-    const done = this.execute(run, entry, buffers, abort.signal);
-    this.active = { run, abort, done };
-    void done.finally(() => {
-      if (this.active?.run.id === run.id) this.active = null;
+  const run: StudioRun = {
+    sequence: 0,
+    id: randomUUID(),
+    request: structuredClone(request),
+    status: "running",
+    phase: "loading",
+    report: null,
+    symbols: [],
+    error: null,
+  };
+  runner.runs.unshift(run);
+  runner.host.persistRun(run);
+  runner.runs.splice(10);
+  const abort = new AbortController();
+  const done = execute(runner, run, entry, buffers, abort.signal);
+  runner.active = { run, abort, done };
+  void done.finally(() => {
+    if (runner.active?.run.id === run.id) runner.active = null;
+  });
+  runner.host.emit({ kind: "run", run });
+  return run;
+}
+
+async function execute(
+  runner: StudioRunner,
+  run: StudioRun,
+  file: string,
+  buffers: Record<string, string>,
+  signal: AbortSignal,
+): Promise<void> {
+  try {
+    const { ir, report } = await analyseInWorker({
+      file,
+      signal,
+      workerData: {
+        buffers,
+        root: runner.root,
+        related: run.request.kind === "check",
+        sourcePolicy: (await loadConfig(runner.root)).config.sources ?? {},
+      },
+      onProgress: (event) => {
+        run.phase = event.kind;
+        runner.host.emit({ kind: "run", run });
+      },
     });
-    this.host.emit({ kind: "run", run });
-    return run;
-  }
-  private async execute(
-    run: StudioRun,
-    file: string,
-    buffers: Record<string, string>,
-    signal: AbortSignal,
-  ): Promise<void> {
-    try {
-      const { ir, report } = await analyseInWorker({
-        file,
-        signal,
-        workerData: {
-          buffers,
-          root: this.root,
-          related: run.request.kind === "check",
-          sourcePolicy: (await loadConfig(this.root)).config.sources ?? {},
-        },
-        onProgress: (event) => {
-          run.phase = event.kind;
-          this.host.emit({ kind: "run", run });
-        },
-      });
-      run.report = report;
-      if (ir && !signal.aborted) {
-        this.contracts.set(run.id, contractDocument(ir));
-        this.models.set(run.id, ir);
-        while (this.models.size > 3)
-          this.models.delete(this.models.keys().next().value!);
-        while (this.contracts.size > 3)
-          this.contracts.delete(this.contracts.keys().next().value!);
-        run.phase = "preparing input controls";
-        this.host.emit({ kind: "run", run });
-        run.symbols = await this.symbols(ir, signal);
-        signal.throwIfAborted();
-        if (run.request.kind !== "check") {
-          run.phase = "backend";
-          this.host.emit({ kind: "run", run });
-          const results = await runBackend(
-            ir,
-            {
-              entry: run.request.entry,
-              method: run.request.kind === "verify" ? "exhaustive" : "sample",
-              seed: run.request.seed,
-              maxSteps: run.request.maxSteps,
-              maxSamples: run.request.maxSamples,
-              timeoutMs: run.request.timeoutMs ?? 45000,
-              scopeFile: null,
-              scope: run.request.scope,
-            },
-            signal,
-          );
-          report.results.push(...results);
-          report.diagnostics.push(...results.flatMap((r) => r.diagnostics));
-        }
-        report.session.requested = run.request.kind;
-        report.session.staleFiles = await staleSourcesAsync(
-          ir.snapshot.sources.filter(
-            (source) => !Object.hasOwn(buffers, source.file),
-          ),
+    run.report = report;
+    if (ir && !signal.aborted) {
+      runner.contracts.set(run.id, contractDocument(ir));
+      runner.models.set(run.id, ir);
+      while (runner.models.size > 3)
+        runner.models.delete(runner.models.keys().next().value!);
+      while (runner.contracts.size > 3)
+        runner.contracts.delete(runner.contracts.keys().next().value!);
+      run.phase = "preparing input controls";
+      runner.host.emit({ kind: "run", run });
+      run.symbols = await symbols(runner, ir, signal);
+      signal.throwIfAborted();
+      if (run.request.kind !== "check") {
+        run.phase = "backend";
+        runner.host.emit({ kind: "run", run });
+        const results = await runBackend(
+          ir,
+          {
+            entry: run.request.entry,
+            method: run.request.kind === "verify" ? "exhaustive" : "sample",
+            seed: run.request.seed,
+            maxSteps: run.request.maxSteps,
+            maxSamples: run.request.maxSamples,
+            timeoutMs: run.request.timeoutMs ?? 45000,
+            scopeFile: null,
+            scope: run.request.scope,
+          },
           signal,
         );
+        report.results.push(...results);
+        report.diagnostics.push(...results.flatMap((r) => r.diagnostics));
       }
-      if (signal.aborted) report.session.state = "Cancelled";
-      if (run.status !== "superseded")
-        run.status = signal.aborted
-          ? "cancelled"
-          : report.session.state === "Failed"
-            ? "failed"
-            : "completed";
-      run.phase = "finished";
-    } catch (e) {
-      run.error = String(e);
-      if (run.report)
-        run.report.session.state = signal.aborted ? "Cancelled" : "Failed";
-      if (run.status !== "superseded")
-        run.status = signal.aborted ? "cancelled" : "failed";
-      run.phase = "finished";
-    } finally {
-      this.host.persistRun(run);
-      this.host.emit({ kind: "run", run });
+      report.session.requested = run.request.kind;
+      report.session.staleFiles = await staleSourcesAsync(
+        ir.snapshot.sources.filter(
+          (source) => !Object.hasOwn(buffers, source.file),
+        ),
+        signal,
+      );
     }
+    if (signal.aborted) report.session.state = "Cancelled";
+    if (run.status !== "superseded")
+      run.status = signal.aborted
+        ? "cancelled"
+        : report.session.state === "Failed"
+          ? "failed"
+          : "completed";
+    run.phase = "finished";
+  } catch (e) {
+    run.error = String(e);
+    if (run.report)
+      run.report.session.state = signal.aborted ? "Cancelled" : "Failed";
+    if (run.status !== "superseded")
+      run.status = signal.aborted ? "cancelled" : "failed";
+    run.phase = "finished";
+  } finally {
+    runner.host.persistRun(run);
+    runner.host.emit({ kind: "run", run });
   }
-  /** The run's guided symbol views; tests replace this to inject failures. */
-  private symbols(ir: ProjectIR, signal: AbortSignal) {
-    return describeRunSymbols(ir, signal);
-  }
-  cancel(id: string): void {
-    if (this.active?.run.id !== id)
-      throw new StudioError(404, "Run is not active");
-    this.active.abort.abort();
-  }
-  /** Cancels the active run and waits for queued and active runs to settle. */
-  async stop(): Promise<void> {
-    this.active?.abort.abort();
-    await this.startQueue;
-    await this.active?.done;
-  }
-  clear(): void {
-    this.contracts.clear();
-    this.models.clear();
-  }
+}
+
+/** The run's guided symbol views; tests replace this to inject failures. */
+function symbols(runner: StudioRunner, ir: ProjectIR, signal: AbortSignal) {
+  return describeRunSymbols(ir, signal);
+}
+
+export function cancel(runner: StudioRunner, id: string): void {
+  if (runner.active?.run.id !== id)
+    throw new StudioError(404, "Run is not active");
+  runner.active.abort.abort();
+}
+
+/** Cancels the active run and waits for queued and active runs to settle. */
+export async function stop(runner: StudioRunner): Promise<void> {
+  runner.active?.abort.abort();
+  await runner.startQueue;
+  await runner.active?.done;
+}
+
+export function clear(runner: StudioRunner): void {
+  runner.contracts.clear();
+  runner.models.clear();
 }

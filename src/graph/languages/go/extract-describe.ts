@@ -9,19 +9,24 @@ import {
   TYPE_NODES,
   unparen,
 } from "./extract-syntax.js";
-import { type LocalLookup, resultDescs, typedValue } from "./extract-types.js";
+import {
+  type LocalScopes,
+  lookupLocal,
+  resultDescs,
+  typedValue,
+} from "./extract-types.js";
 
 /**
  * Syntactic description of an expression's value; never consults other files.
  * Depth-bounded: `depth` counts the enclosing `describe` calls; deeper is
  * unknown.
  */
-export function describe(local: LocalLookup, node: Node, depth = 0): Desc {
+export function describe(local: LocalScopes, node: Node, depth = 0): Desc {
   if (depth >= MAX_TERM_DEPTH) return { k: "unknown" };
   return describeOf(local, node, depth + 1);
 }
 
-function describeOf(local: LocalLookup, node: Node, depth: number): Desc {
+function describeOf(local: LocalScopes, node: Node, depth: number): Desc {
   const current = unparen(node);
   switch (current.type) {
     case "nil":
@@ -29,7 +34,7 @@ function describeOf(local: LocalLookup, node: Node, depth: number): Desc {
     case "false":
     case "iota":
     case "identifier": {
-      const bound = local(current.text);
+      const bound = lookupLocal(local, current.text);
       if (bound?.k === "localtype") return { k: "opaque" };
       if (bound) return bound;
       return { k: "name", n: current.text };
@@ -75,7 +80,7 @@ function describeOf(local: LocalLookup, node: Node, depth: number): Desc {
       if (!fn) return { k: "unknown" };
       const callee = unparen(fn);
       const args = named(fieldOf(current, "arguments"));
-      if (callee.type === "identifier" && !local(callee.text)) {
+      if (callee.type === "identifier" && !lookupLocal(local, callee.text)) {
         // new(T), make(T, …) and append(s, …) have syntactically evident results
         // only if the builtin is what is called. A package-level declaration in
         // any file may shadow it, so resolution decides: `b` is used only when
@@ -122,7 +127,7 @@ function describeOf(local: LocalLookup, node: Node, depth: number): Desc {
  * A callee that is not described: what is written in it, and for a name
  * under `*` (`(*T)(x)`, `(**p.T)(x)`) how many `*` there are.
  */
-export function undescribed(local: LocalLookup, callee: Node, depth = 0): Desc {
+export function undescribed(local: LocalScopes, callee: Node, depth = 0): Desc {
   let current = unparen(callee);
   let stars = 0;
   for (;;) {
@@ -150,7 +155,7 @@ export function undescribed(local: LocalLookup, callee: Node, depth = 0): Desc {
   };
 }
 function calleeDesc(
-  local: LocalLookup,
+  local: LocalScopes,
   callee: Node,
   depth: number,
 ): Desc | null {
@@ -167,11 +172,11 @@ function calleeDesc(
   }
   return null;
 }
-export function typeNameDesc(local: LocalLookup, type: Node): Desc | null {
+export function typeNameDesc(local: LocalScopes, type: Node): Desc | null {
   const current =
     type.type === "generic_type" ? (fieldOf(type, "type") ?? type) : type;
   if (current.type === "type_identifier") {
-    if (local(current.text)) return null;
+    if (lookupLocal(local, current.text)) return null;
     if (PREDECLARED_TYPES.has(current.text)) return null;
     return { k: "name", n: current.text };
   }

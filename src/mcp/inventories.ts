@@ -79,172 +79,186 @@ function page<T>(
   };
 }
 /** Frozen browsing metadata. Checking and source reads still load their own current snapshots. */
-export class ProjectInventories {
-  private snapshots = new Map<string, Inventory>();
-  private bytes = 0;
-  capture(
-    project: Pick<
-      ProjectView,
-      | "root"
-      | "workspace"
-      | "files"
-      | "inventoryWarnings"
-      | "config"
-      | "configHash"
-    >,
-  ) {
-    const files = project.files.map(({ path, hash, text, loaded }) =>
-      Object.freeze({
-        path,
-        hash,
-        characters: text.length,
-        loaded: loaded !== false,
-      }),
+export interface ProjectInventories {
+  snapshots: Map<string, Inventory>;
+  bytes: number;
+}
+export function createProjectInventories(): ProjectInventories {
+  return {
+    snapshots: new Map<string, Inventory>(),
+    bytes: 0,
+  };
+}
+export function capture(
+  inventories: ProjectInventories,
+  project: Pick<
+    ProjectView,
+    | "root"
+    | "workspace"
+    | "files"
+    | "inventoryWarnings"
+    | "config"
+    | "configHash"
+  >,
+) {
+  const files = project.files.map(({ path, hash, text, loaded }) =>
+    Object.freeze({
+      path,
+      hash,
+      characters: text.length,
+      loaded: loaded !== false,
+    }),
+  );
+  const warnings = [...(project.inventoryWarnings ?? [])],
+    names = Object.keys(project.config.scenarios).sort();
+  const configuration = json(project.config),
+    scenarioText = json(project.config.scenarios);
+  const bytes =
+    Buffer.byteLength(json({ files, warnings, names })) +
+    Buffer.byteLength(configuration) +
+    Buffer.byteLength(scenarioText);
+  if (bytes > agentLimits.inventoryBytes)
+    throw Error(
+      "Inventory metadata exceeds 32 MiB. Narrow the configured source roots.",
     );
-    const warnings = [...(project.inventoryWarnings ?? [])],
-      names = Object.keys(project.config.scenarios).sort();
-    const configuration = json(project.config),
-      scenarioText = json(project.config.scenarios);
-    const bytes =
-      Buffer.byteLength(json({ files, warnings, names })) +
-      Buffer.byteLength(configuration) +
-      Buffer.byteLength(scenarioText);
-    if (bytes > agentLimits.inventoryBytes)
-      throw Error(
-        "Inventory metadata exceeds 32 MiB. Narrow the configured source roots.",
-      );
-    while (
-      this.snapshots.size >= agentLimits.retainedInventories ||
-      this.bytes + bytes > agentLimits.inventoryBytes
-    ) {
-      const oldest = this.snapshots.keys().next().value;
-      if (oldest === undefined) break;
-      this.bytes -= this.snapshots.get(oldest)!.bytes;
-      this.snapshots.delete(oldest);
-    }
-    const snapshot: Inventory = {
-      id: randomUUID(),
-      root: project.root,
-      workspace: project.workspace
-        ? Object.freeze({ ...project.workspace })
-        : null,
-      files,
-      warnings,
-      names,
-      configuration,
-      scenarioText,
-      configurationHash: hash(configuration),
-      configurationFileHash: project.configHash ?? null,
-      bytes,
-    };
-    this.snapshots.set(snapshot.id, snapshot);
-    this.bytes += bytes;
-    return snapshot.id;
+  while (
+    inventories.snapshots.size >= agentLimits.retainedInventories ||
+    inventories.bytes + bytes > agentLimits.inventoryBytes
+  ) {
+    const oldest = inventories.snapshots.keys().next().value;
+    if (oldest === undefined) break;
+    inventories.bytes -= inventories.snapshots.get(oldest)!.bytes;
+    inventories.snapshots.delete(oldest);
   }
-  read(id: string, options: InventoryQuery = {}) {
-    const inventory = this.snapshots.get(id);
-    if (!inventory)
-      throw Error(
-        "Inventory expired or belongs to another session. Call project_info without inventoryId to capture the current project.",
-      );
-    const section = options.section ?? "summary",
-      offset = options.offset ?? 0,
-      limit =
-        options.limit ??
-        (section === "configuration" ? agentLimits.textPageCharacters : 100),
-      query = (options.query ?? "").toLowerCase();
-    const common = {
-      inventoryId: id,
-      root: inventory.root,
-      workspace: inventory.workspace,
-      configurationHash: inventory.configurationHash,
-      configurationFileHash: inventory.configurationFileHash,
-      inventoryMeaning:
-        "Captured browsing metadata. read_source and check_design read current source independently.",
+  const snapshot: Inventory = {
+    id: randomUUID(),
+    root: project.root,
+    workspace: project.workspace
+      ? Object.freeze({ ...project.workspace })
+      : null,
+    files,
+    warnings,
+    names,
+    configuration,
+    scenarioText,
+    configurationHash: hash(configuration),
+    configurationFileHash: project.configHash ?? null,
+    bytes,
+  };
+  inventories.snapshots.set(snapshot.id, snapshot);
+  inventories.bytes += bytes;
+  return snapshot.id;
+}
+
+export function read(
+  inventories: ProjectInventories,
+  id: string,
+  options: InventoryQuery = {},
+) {
+  const inventory = inventories.snapshots.get(id);
+  if (!inventory)
+    throw Error(
+      "Inventory expired or belongs to another session. Call project_info without inventoryId to capture the current project.",
+    );
+  const section = options.section ?? "summary",
+    offset = options.offset ?? 0,
+    limit =
+      options.limit ??
+      (section === "configuration" ? agentLimits.textPageCharacters : 100),
+    query = (options.query ?? "").toLowerCase();
+  const common = {
+    inventoryId: id,
+    root: inventory.root,
+    workspace: inventory.workspace,
+    configurationHash: inventory.configurationHash,
+    configurationFileHash: inventory.configurationFileHash,
+    inventoryMeaning:
+      "Captured browsing metadata. read_source and check_design read current source independently.",
+  };
+  if (section === "configuration")
+    return {
+      ...common,
+      section,
+      ...textPage(inventory.configuration, offset, limit),
+      totalCharacters: inventory.configuration.length,
+      contentHash: inventory.configurationHash,
     };
-    if (section === "configuration")
-      return {
-        ...common,
-        section,
-        ...textPage(inventory.configuration, offset, limit),
-        totalCharacters: inventory.configuration.length,
-        contentHash: inventory.configurationHash,
-      };
-    if (section === "warnings") {
-      const selected = page(
-        inventory.warnings.filter((w) => w.toLowerCase().includes(query)),
-        offset,
-        limit,
-      );
-      return {
-        ...common,
-        section,
-        inventoryWarnings: selected.items,
-        totalWarnings: selected.total,
-        offset,
-        nextOffset: selected.nextOffset,
-      };
-    }
-    if (section === "scenario_names") {
-      const matching = inventory.names.filter((n) =>
-        n.toLowerCase().includes(query),
-      );
-      const selected = page(matching.map(preview), offset, limit);
-      return {
-        ...common,
-        section,
-        scenarioNames: selected.items,
-        scenarioNamesTruncated: matching
-          .slice(offset, offset + selected.items.length)
-          .some((n) => n.length > 240),
-        fullNamesLocation: "configuration",
-        totalScenarios: selected.total,
-        offset,
-        nextOffset: selected.nextOffset,
-      };
-    }
+  if (section === "warnings") {
     const selected = page(
-      inventory.files.filter((f) => f.path.toLowerCase().includes(query)),
+      inventory.warnings.filter((w) => w.toLowerCase().includes(query)),
       offset,
       limit,
     );
-    const fileInfo = {
+    return {
       ...common,
       section,
-      files: selected.items,
-      totalFiles: inventory.files.length,
-      matchingFiles: selected.total,
+      inventoryWarnings: selected.items,
+      totalWarnings: selected.total,
       offset,
       nextOffset: selected.nextOffset,
     };
-    if (section === "files") return fileInfo;
-    const warnings = page(inventory.warnings.map(preview), 0, 20, 32 * 1024),
-      names = page(inventory.names.map(preview), 0, 20, 32 * 1024);
+  }
+  if (section === "scenario_names") {
+    const matching = inventory.names.filter((n) =>
+      n.toLowerCase().includes(query),
+    );
+    const selected = page(matching.map(preview), offset, limit);
     return {
-      ...fileInfo,
-      inventoryWarnings: warnings.items,
-      warningPreviewsTruncated: inventory.warnings
-        .slice(0, warnings.items.length)
-        .some((w) => w.length > 240),
-      totalWarnings: warnings.total,
-      nextWarningOffset: warnings.nextOffset,
-      totalScenarios: inventory.names.length,
-      scenarioNames: names.items,
-      scenarioNamesTruncated: inventory.names
-        .slice(0, names.items.length)
+      ...common,
+      section,
+      scenarioNames: selected.items,
+      scenarioNamesTruncated: matching
+        .slice(offset, offset + selected.items.length)
         .some((n) => n.length > 240),
       fullNamesLocation: "configuration",
-      nextScenarioOffset: names.nextOffset,
-      ...(Buffer.byteLength(inventory.scenarioText) <= 32 * 1024
-        ? { scenarios: JSON.parse(inventory.scenarioText) as unknown }
-        : { configurationRequiresPaging: true }),
+      totalScenarios: selected.total,
+      offset,
+      nextOffset: selected.nextOffset,
     };
   }
-  clear() {
-    this.snapshots.clear();
-    this.bytes = 0;
-  }
-  get size() {
-    return this.snapshots.size;
-  }
+  const selected = page(
+    inventory.files.filter((f) => f.path.toLowerCase().includes(query)),
+    offset,
+    limit,
+  );
+  const fileInfo = {
+    ...common,
+    section,
+    files: selected.items,
+    totalFiles: inventory.files.length,
+    matchingFiles: selected.total,
+    offset,
+    nextOffset: selected.nextOffset,
+  };
+  if (section === "files") return fileInfo;
+  const warnings = page(inventory.warnings.map(preview), 0, 20, 32 * 1024),
+    names = page(inventory.names.map(preview), 0, 20, 32 * 1024);
+  return {
+    ...fileInfo,
+    inventoryWarnings: warnings.items,
+    warningPreviewsTruncated: inventory.warnings
+      .slice(0, warnings.items.length)
+      .some((w) => w.length > 240),
+    totalWarnings: warnings.total,
+    nextWarningOffset: warnings.nextOffset,
+    totalScenarios: inventory.names.length,
+    scenarioNames: names.items,
+    scenarioNamesTruncated: inventory.names
+      .slice(0, names.items.length)
+      .some((n) => n.length > 240),
+    fullNamesLocation: "configuration",
+    nextScenarioOffset: names.nextOffset,
+    ...(Buffer.byteLength(inventory.scenarioText) <= 32 * 1024
+      ? { scenarios: JSON.parse(inventory.scenarioText) as unknown }
+      : { configurationRequiresPaging: true }),
+  };
+}
+
+export function clear(inventories: ProjectInventories) {
+  inventories.snapshots.clear();
+  inventories.bytes = 0;
+}
+
+export function inventoryCount(inventories: ProjectInventories) {
+  return inventories.snapshots.size;
 }

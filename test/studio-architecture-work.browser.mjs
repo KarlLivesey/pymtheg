@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-work-ui-"));
 let app, browser, release;
@@ -22,7 +23,8 @@ try {
         ],
       }),
     });
-  let baseline = await app.service.importArchitecture(
+  let baseline = await studio.importArchitecture(
+    app.service,
     "Initial",
     [
       catalogue("Nat"),
@@ -33,7 +35,8 @@ try {
     ],
     signal,
   );
-  let state = await app.service.savePlanItem(
+  let state = await studio.savePlanItem(
+    app.service,
     baseline.id,
     {
       ...newPlanItem("API-review"),
@@ -48,7 +51,8 @@ try {
     "Review",
     signal,
   );
-  await app.service.editArchitectureDocument(
+  await studio.editArchitectureDocument(
+    app.service,
     state.id,
     "catalogue.json",
     catalogue("Int").text,

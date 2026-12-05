@@ -5,6 +5,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-arch-conflict-"));
 let app, browser;
@@ -61,7 +62,7 @@ try {
     throw Error(
       "Conflict handling lost the local draft: " + JSON.stringify(content),
     );
-  const stored = await app.service.architectureDraft();
+  const stored = await studio.architectureDraft(app.service);
   if (
     stored.draft?.kind !== "plan" ||
     stored.draft.item.title !== "First writer"

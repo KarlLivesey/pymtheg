@@ -23,6 +23,7 @@ import {
   decodeObservation,
 } from "../dist/implementation/storage.js";
 import { queryImplementation } from "../dist/implementation/query-runner.js";
+import * as studio from "../dist/studio/service.js";
 
 const version = { label: "working tree", gitCommit: null, dirty: true };
 const sources = (input) =>
@@ -408,12 +409,12 @@ test("candidate pages stay pinned, search relative paths, and expire explicitly"
 });
 
 test("missing discovery folders are actionable requests, not internal server failures", async () => {
-  const { StudioService } = await import("../dist/studio/service.js");
   const root = await mkdtemp(join(tmpdir(), "pym-missing-code-folder-"));
-  const service = new StudioService(root);
+  const service = studio.createStudioService(root);
   try {
     await assert.rejects(
-      service.implementationFiles(
+      studio.implementationFiles(
+        service,
         { directory: "missing" },
         new AbortController().signal,
       ),
@@ -421,7 +422,7 @@ test("missing discovery folders are actionable requests, not internal server fai
         error.status === 400 && /could not be opened/.test(error.message),
     );
   } finally {
-    await service.close();
+    await studio.close(service);
     await rm(root, { recursive: true, force: true });
   }
 });

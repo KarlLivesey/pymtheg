@@ -9,6 +9,7 @@ import { interfaceMember } from "./resolve-identity.js";
 import { ownersOf } from "./resolve-links.js";
 import { lossy, pkgOf } from "./resolve-scope.js";
 import { embedded, selectName, viewOf } from "./resolve-select.js";
+import { cut, memoGet, memoSet } from "./resolve-memo.js";
 import type { GoResolver } from "./resolve.js";
 
 /** Some declaration-lossy package can reach package `to` (or is it). */
@@ -95,7 +96,7 @@ export function hiddenReachable(
   pkgKey: string,
 ): boolean {
   const key = `${pkgKey}\u0000${name}`;
-  const cached = r.hiddenMemo.get(key);
+  const cached = memoGet(r.hiddenMemo, key);
   if (cached !== undefined) return cached;
   const cutoffs = r.cutoffs;
   let reachable = false;
@@ -109,7 +110,7 @@ export function hiddenReachable(
       break;
     }
   }
-  if (r.cutoffs === cutoffs) r.hiddenMemo.set(key, reachable);
+  if (r.cutoffs === cutoffs) memoSet(r.hiddenMemo, key, reachable);
   return reachable;
 }
 
@@ -168,10 +169,10 @@ export function embedsExternal(
   type: GraphSymbol,
   seen = new Set<string>(),
 ): boolean {
-  const cached = r.externalMemo.get(type.id);
+  const cached = memoGet(r.externalMemo, type.id);
   if (cached !== undefined) return cached;
   // Already on this route (a cycle): the answer for the route is the rest's.
-  if (seen.has(type.id)) return r.cut(false);
+  if (seen.has(type.id)) return cut(r, false);
   const cutoffs = r.cutoffs;
   seen.add(type.id);
   const view = viewOf(r, type);
@@ -182,7 +183,7 @@ export function embedsExternal(
       result = true;
     if (result) break;
   }
-  if (r.cutoffs === cutoffs) r.externalMemo.set(type.id, result);
+  if (r.cutoffs === cutoffs) memoSet(r.externalMemo, type.id, result);
   return result;
 }
 

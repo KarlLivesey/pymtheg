@@ -29,396 +29,561 @@ import type {
 } from "./protocol.js";
 import { StudioError } from "./errors.js";
 import * as editing from "./interface-editing.js";
-import { DeclarationQueries } from "./declaration-queries.js";
-import { ProjectFiles } from "./service-files.js";
-import { StudioRecovery } from "./service-recovery.js";
-import { StudioRunner } from "./service-runs.js";
+import type { DeclarationQueries } from "./declaration-queries.js";
+import type { ProjectFiles } from "./service-files.js";
+import type { StudioRecovery } from "./service-recovery.js";
+import type { StudioRunner } from "./service-runs.js";
+import * as studioRunner from "./service-runs.js";
+import * as declarationQueries from "./declaration-queries.js";
+import * as studioRecovery from "./service-recovery.js";
+import * as projectFiles from "./service-files.js";
 
 /** A cancellable job that closing Studio aborts and awaits. */
 export type StudioJob = { abort: AbortController; done: Promise<unknown> };
-
-export class StudioWorkspace {
-  readonly runs: StudioRun[] = [];
-  protected readonly listeners = new Set<(event: StudioEvent) => void>();
-  protected closed = false;
+export interface StudioWorkspace {
+  readonly runs: StudioRun[];
+  readonly listeners: Set<(event: StudioEvent) => void>;
+  closed: boolean;
   /** Cancellable source captures and input trials. */
-  protected readonly trials = new Set<StudioJob>();
+  readonly trials: Set<StudioJob>;
   /** Cancellable implementation and declaration queries. */
-  protected readonly implementationQueries = new Set<StudioJob>();
-  protected readonly projectFiles: ProjectFiles;
-  protected readonly recovery: StudioRecovery;
-  protected readonly runner: StudioRunner;
-  private readonly declarationQueries: DeclarationQueries;
-  constructor(
-    readonly root: string,
-    readonly initialFile: string | null = null,
-    readonly outputRegistry: OutputRegistry = OutputRegistry.empty(),
-  ) {
-    const isClosed = () => this.closed;
-    const emit = (event: StudioEvent) => this.emit(event);
-    this.projectFiles = new ProjectFiles(root, {
-      recoveryDrafts: () => this.recovery.view.drafts,
-      emit,
-    });
-    this.recovery = new StudioRecovery(this.projectFiles, { isClosed, emit });
-    this.runner = new StudioRunner(root, this.runs, {
+  readonly implementationQueries: Set<StudioJob>;
+  readonly projectFiles: ProjectFiles;
+  readonly recovery: StudioRecovery;
+  readonly runner: StudioRunner;
+  readonly declarationQueries: DeclarationQueries;
+  readonly root: string;
+  readonly initialFile: string | null;
+  readonly outputRegistry: OutputRegistry;
+}
+export function createStudioWorkspace(
+  root: string,
+  initialFile: string | null = null,
+  outputRegistry: OutputRegistry = OutputRegistry.empty(),
+): StudioWorkspace {
+  const runs: StudioRun[] = [];
+  const isClosed = () => service.closed;
+  const send = (event: StudioEvent) => emit(service, event);
+  const files = projectFiles.createProjectFiles(root, {
+    recoveryDrafts: () => studioRecovery.recoveryView(service.recovery).drafts,
+    emit: send,
+  });
+  const service: StudioWorkspace = {
+    runs,
+    listeners: new Set<(event: StudioEvent) => void>(),
+    closed: false,
+    trials: new Set<StudioJob>(),
+    implementationQueries: new Set<StudioJob>(),
+    projectFiles: files,
+    recovery: studioRecovery.createStudioRecovery(files, {
       isClosed,
-      path: (name, allowNew) => this.path(name, allowNew),
-      emit,
-      persistRun: (run) => this.recovery.persistRun(run),
-    });
-    this.declarationQueries = new DeclarationQueries(root, {
+      emit: send,
+    }),
+    runner: studioRunner.createStudioRunner(root, runs, {
       isClosed,
-      path: (name, allowNew) => this.path(name, allowNew),
-      sourceFile: (name, signal) => this.sourceFile(name, signal),
-      inventory: (signal) => this.inventory(undefined, signal),
-      track: (abort, done) => this.trackQuery(abort, done),
-    });
+      path: (name, allowNew) => path(service, name, allowNew),
+      emit: send,
+      persistRun: (run) => studioRecovery.persistRun(service.recovery, run),
+    }),
+    declarationQueries: declarationQueries.createDeclarationQueries(root, {
+      isClosed,
+      path: (name, allowNew) => path(service, name, allowNew),
+      sourceFile: (name, signal) => sourceFile(service, name, signal),
+      inventory: (signal) => projectInventory(service, undefined, signal),
+      track: (abort, done) => trackQuery(service, abort, done),
+    }),
+    root,
+    initialFile,
+    outputRegistry,
+  };
+  return service;
+}
+export async function trackQuery<T>(
+  service: StudioWorkspace,
+  abort: AbortController,
+  done: Promise<T>,
+) {
+  const job = { abort, done };
+  service.implementationQueries.add(job);
+  try {
+    return await done;
+  } finally {
+    service.implementationQueries.delete(job);
   }
-  protected async trackQuery<T>(abort: AbortController, done: Promise<T>) {
-    const job = { abort, done };
-    this.implementationQueries.add(job);
-    try {
-      return await done;
-    } finally {
-      this.implementationQueries.delete(job);
-    }
-  }
+}
 
-  // Design editing, trials and generated outputs for a checked run.
-  private readonly resolveFile = (file: string) => this.path(file, true);
-  blockDocument(runId: string, file: string) {
-    return editing.blockDocument(
-      this.runner.model(runId),
-      this.resolveFile,
-      file,
-    );
-  }
-  declarationContext(runId: string, file: string) {
-    return editing.declarationContext(
-      this.runner.model(runId),
-      this.root,
-      this.resolveFile,
-      file,
-    );
-  }
-  async declarationTypes(runId: string, raw: unknown, signal: AbortSignal) {
-    const ir = this.runner.model(runId),
-      run = this.runs.find((r) => r.id === runId);
-    if (!ir || !run)
-      throw new StudioError(
-        409,
-        "Check the current source before searching project types.",
-      );
-    const buffers: Record<string, string> = {};
-    for (const [file, text] of Object.entries(run.request.buffers))
-      buffers[await this.path(file, "buffer")] = text;
-    return this.declarationTypesForModel(ir, buffers, raw, signal);
-  }
-  declarationTypesForModel(
-    ir: ProjectIR,
-    buffers: Record<string, string>,
-    raw: unknown,
-    signal: AbortSignal,
-  ) {
-    return this.declarationQueries.typesForModel(ir, buffers, raw, signal);
-  }
-  validateDeclarationSources(
-    value: unknown,
-    rawBuffers: unknown,
-    signal: AbortSignal,
-  ) {
-    return this.declarationQueries.validateSources(value, rawBuffers, signal);
-  }
-  async previewDeclaration(
-    runId: string,
-    file: string,
-    value: unknown,
-    sourceHash: string,
-    selections: unknown = [],
-    signal: AbortSignal = new AbortController().signal,
-  ) {
-    const ir = this.runner.model(runId),
-      run = this.runs.find((r) => r.id === runId);
-    if (!ir || !run)
-      throw new StudioError(
-        409,
-        "Check the current source before adding a declaration.",
-      );
-    const buffers: Record<string, string> = {};
-    for (const [path, text] of Object.entries(run.request.buffers))
-      buffers[await this.path(path, "buffer")] = text;
-    return this.previewDeclarationForModel(
-      ir,
-      buffers,
-      file,
-      value,
-      sourceHash,
-      selections,
-      signal,
-    );
-  }
-  previewDeclarationForModel(
-    ir: ProjectIR,
-    buffers: Record<string, string>,
-    file: string,
-    value: unknown,
-    sourceHash: string,
-    selections: unknown,
-    signal: AbortSignal,
-  ) {
-    return this.declarationQueries.previewForModel(
-      ir,
-      buffers,
-      file,
-      value,
-      sourceHash,
-      selections,
-      signal,
-    );
-  }
-  interfaceTypes(runId: string, file: string) {
-    return editing.interfaceTypes(this.runner.model(runId), file);
-  }
-  resourceContext(runId: string, file: string, name: string) {
-    return editing.resourceContext(
-      this.runner.model(runId),
-      this.resolveFile,
-      file,
-      name,
-    );
-  }
-  operationContract(runId: string, symbolId: string) {
-    return editing.operationContract(
-      this.runner.model(runId),
-      this.root,
-      symbolId,
-    );
-  }
-  previewOperationContract(
-    runId: string,
-    symbolId: string,
-    value: unknown,
-    sourceHash: string,
-  ) {
-    return editing.previewOperationContract(
-      this.runner.model(runId),
-      this.root,
-      symbolId,
-      value,
-      sourceHash,
-    );
-  }
-  interfaceResource(runId: string, symbolId: string) {
-    return editing.interfaceResource(this.runner.model(runId), symbolId);
-  }
-  previewResource(
-    runId: string,
-    symbolId: string,
-    value: unknown,
-    sourceHash: string,
-  ) {
-    return editing.previewResource(
-      this.runner.model(runId),
-      symbolId,
-      value,
-      sourceHash,
-    );
-  }
-  interfaceType(runId: string, symbolId: string) {
-    return editing.interfaceType(this.runner.model(runId), symbolId);
-  }
-  resumeInterface(runId: string, value: unknown) {
-    return editing.resumeInterface(this.runner.model(runId), value);
-  }
-  describeInterface(runId: string, symbolId: string) {
-    return editing.describeInterface(this.runner.model(runId), symbolId);
-  }
-  previewInterface(
-    runId: string,
-    symbolId: string,
-    value: unknown,
-    sourceHash: string,
-  ) {
-    return editing.previewInterface(
-      this.runner.model(runId),
-      symbolId,
-      value,
-      sourceHash,
-    );
-  }
-  previewType(
-    runId: string,
-    symbolId: string,
-    value: unknown,
-    sourceHash: string,
-  ) {
-    return editing.previewType(
-      this.runner.model(runId),
-      symbolId,
-      value,
-      sourceHash,
-    );
-  }
-  async tryInputs(
-    id: string,
-    entry: string,
-    inputs: Record<string, unknown>,
-    signal: AbortSignal,
-  ) {
-    const ir = this.runner.model(id);
-    if (!ir)
-      throw new StudioError(
-        409,
-        "Check this source again to try its inputs; the older typed model is no longer retained.",
-      );
-    if (this.closed) throw new StudioError(503, "Studio is closing");
-    if (this.trials.size >= 2)
-      throw new StudioError(
-        409,
-        "Two input trials are already running. Cancel one before starting another.",
-      );
-    const abort = new AbortController(),
-      cancel = () => abort.abort();
-    signal.addEventListener("abort", cancel, { once: true });
-    if (signal.aborted) cancel();
-    const done = tryFlowInWorker(ir, entry, inputs, abort.signal),
-      job = { abort, done };
-    this.trials.add(job);
-    try {
-      return await done;
-    } finally {
-      signal.removeEventListener("abort", cancel);
-      this.trials.delete(job);
-    }
-  }
-  async scaffold(
-    id: string,
-    target: string,
-    body: ScaffoldBodyMode = defaultScaffoldBodyMode,
-    signal: AbortSignal = new AbortController().signal,
-    mode: OutputMode = "stubs",
-  ) {
-    const document = this.runner.contract(id);
-    if (!document)
-      throw new StudioError(
-        409,
-        "Check this source again to generate a scaffold; this older run has no retained contract model.",
-      );
-    return this.outputRegistry.emit(document, target, body, signal, mode);
-  }
-  async implementationCheck(
-    id: string,
-    options: ImplementationCheckOptions,
-    signal: AbortSignal,
-  ) {
-    const run = this.runs.find((run) => run.id === id);
-    if (
-      !run?.report ||
-      run.report.diagnostics.some((d) => d.severity === "error")
-    )
-      throw new StudioError(
-        409,
-        "Check a design without errors before generating its implementation check.",
-      );
-    const contracts = await this.scaffold(
-      id,
-      options.target,
-      "fail-fast",
-      signal,
-      "contracts",
-    );
-    signal.throwIfAborted();
-    return emitImplementationCheck(contracts, options);
-  }
+// Design editing, trials and generated outputs for a checked run.
+const fileResolver = (service: StudioWorkspace) => (file: string) =>
+  path(service, file, true);
+export function blockDocument(
+  service: StudioWorkspace,
+  runId: string,
+  file: string,
+) {
+  return editing.blockDocument(
+    studioRunner.model(service.runner, runId),
+    fileResolver(service),
+    file,
+  );
+}
 
-  // Recovery, project files and events.
-  async initializeRecovery() {
-    this.runs.push(...(await this.recovery.initialize()));
-  }
-  readRecovery() {
-    return this.recovery.read();
-  }
-  async saveRecovery(
-    expectedRevision: number,
-    value: unknown,
-    owner: string | null = null,
-  ) {
-    return this.recovery.save(expectedRevision, value, owner);
-  }
-  subscribe(listener: (event: StudioEvent) => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
-  private emit(event: StudioEvent): void {
-    if (event.kind === "run") event.run.sequence++;
-    for (const listener of this.listeners) listener(event);
-  }
-  async path(
-    name: string,
-    allowNew: boolean | "buffer" = false,
-  ): Promise<string> {
-    return this.projectFiles.path(name, allowNew);
-  }
-  async sourceFile(name: string, signal?: AbortSignal): Promise<StudioFile> {
-    return this.projectFiles.sourceFile(name, signal);
-  }
-  private async inventory(preferred?: string, signal?: AbortSignal) {
-    return this.projectFiles.inventory(preferred, signal);
-  }
-  async files(): Promise<StudioFile[]> {
-    return (await this.inventory()).files;
-  }
-  async project(): Promise<ProjectView> {
-    const { config, hash: configHash } = await loadConfig(this.root);
-    const inventory = await this.inventory(
-      this.initialFile ?? config.defaultFile,
-    );
-    const workspace = await readWorkspace(this.root);
-    return {
-      inventoryWarnings: inventory.warnings,
-      workspace,
-      ...(workspace ? { trust: await checkoutTrust(this.root) } : {}),
-      root: this.root,
-      outputTargets: this.outputRegistry.targets(),
-      architectureAvailable: existsSync(storagePath(this.root, "planning")),
-      agentConnection: {
-        command: process.execPath,
-        args: [
-          fileURLToPath(new URL("../cli/main.js", import.meta.url)),
-          "mcp",
-          this.root,
-          ...this.outputRegistry.launchArguments(),
-        ],
-      },
-      files: inventory.files,
-      runs: this.runs,
-      config,
-      configHash,
-      recovery: this.recovery.view,
-      defaultFile: this.initialFile ?? config.defaultFile ?? null,
-    };
-  }
-  async save(
-    name: string,
-    text: string,
-    expectedHash: string | null,
-  ): Promise<StudioFile> {
-    return this.projectFiles.save(name, text, expectedHash);
-  }
-  async saveScenario(
-    name: string,
-    value: unknown,
-    expectedHash: string | null,
-  ) {
-    return this.projectFiles.saveScenario(name, value, expectedHash);
-  }
+export function declarationContext(
+  service: StudioWorkspace,
+  runId: string,
+  file: string,
+) {
+  return editing.declarationContext(
+    studioRunner.model(service.runner, runId),
+    service.root,
+    fileResolver(service),
+    file,
+  );
+}
 
-  // Runs.
-  async start(request: RunRequest): Promise<StudioRun> {
-    return this.runner.start(request);
+export async function declarationTypes(
+  service: StudioWorkspace,
+  runId: string,
+  raw: unknown,
+  signal: AbortSignal,
+) {
+  const ir = studioRunner.model(service.runner, runId),
+    run = service.runs.find((r) => r.id === runId);
+  if (!ir || !run)
+    throw new StudioError(
+      409,
+      "Check the current source before searching project types.",
+    );
+  const buffers: Record<string, string> = {};
+  for (const [file, text] of Object.entries(run.request.buffers))
+    buffers[await path(service, file, "buffer")] = text;
+  return declarationTypesForModel(service, ir, buffers, raw, signal);
+}
+
+export function declarationTypesForModel(
+  service: StudioWorkspace,
+  ir: ProjectIR,
+  buffers: Record<string, string>,
+  raw: unknown,
+  signal: AbortSignal,
+) {
+  return declarationQueries.typesForModel(
+    service.declarationQueries,
+    ir,
+    buffers,
+    raw,
+    signal,
+  );
+}
+
+export function validateDeclarationSources(
+  service: StudioWorkspace,
+  value: unknown,
+  rawBuffers: unknown,
+  signal: AbortSignal,
+) {
+  return declarationQueries.validateSources(
+    service.declarationQueries,
+    value,
+    rawBuffers,
+    signal,
+  );
+}
+
+export async function previewDeclaration(
+  service: StudioWorkspace,
+  runId: string,
+  file: string,
+  value: unknown,
+  sourceHash: string,
+  selections: unknown = [],
+  signal: AbortSignal = new AbortController().signal,
+) {
+  const ir = studioRunner.model(service.runner, runId),
+    run = service.runs.find((r) => r.id === runId);
+  if (!ir || !run)
+    throw new StudioError(
+      409,
+      "Check the current source before adding a declaration.",
+    );
+  const buffers: Record<string, string> = {};
+  for (const [name, text] of Object.entries(run.request.buffers))
+    buffers[await path(service, name, "buffer")] = text;
+  return previewDeclarationForModel(
+    service,
+    ir,
+    buffers,
+    file,
+    value,
+    sourceHash,
+    selections,
+    signal,
+  );
+}
+
+export function previewDeclarationForModel(
+  service: StudioWorkspace,
+  ir: ProjectIR,
+  buffers: Record<string, string>,
+  file: string,
+  value: unknown,
+  sourceHash: string,
+  selections: unknown,
+  signal: AbortSignal,
+) {
+  return declarationQueries.previewForModel(
+    service.declarationQueries,
+    ir,
+    buffers,
+    file,
+    value,
+    sourceHash,
+    selections,
+    signal,
+  );
+}
+
+export function interfaceTypes(
+  service: StudioWorkspace,
+  runId: string,
+  file: string,
+) {
+  return editing.interfaceTypes(
+    studioRunner.model(service.runner, runId),
+    file,
+  );
+}
+
+export function resourceContext(
+  service: StudioWorkspace,
+  runId: string,
+  file: string,
+  name: string,
+) {
+  return editing.resourceContext(
+    studioRunner.model(service.runner, runId),
+    fileResolver(service),
+    file,
+    name,
+  );
+}
+
+export function operationContract(
+  service: StudioWorkspace,
+  runId: string,
+  symbolId: string,
+) {
+  return editing.operationContract(
+    studioRunner.model(service.runner, runId),
+    service.root,
+    symbolId,
+  );
+}
+
+export function previewOperationContract(
+  service: StudioWorkspace,
+  runId: string,
+  symbolId: string,
+  value: unknown,
+  sourceHash: string,
+) {
+  return editing.previewOperationContract(
+    studioRunner.model(service.runner, runId),
+    service.root,
+    symbolId,
+    value,
+    sourceHash,
+  );
+}
+
+export function interfaceResource(
+  service: StudioWorkspace,
+  runId: string,
+  symbolId: string,
+) {
+  return editing.interfaceResource(
+    studioRunner.model(service.runner, runId),
+    symbolId,
+  );
+}
+
+export function previewResource(
+  service: StudioWorkspace,
+  runId: string,
+  symbolId: string,
+  value: unknown,
+  sourceHash: string,
+) {
+  return editing.previewResource(
+    studioRunner.model(service.runner, runId),
+    symbolId,
+    value,
+    sourceHash,
+  );
+}
+
+export function interfaceType(
+  service: StudioWorkspace,
+  runId: string,
+  symbolId: string,
+) {
+  return editing.interfaceType(
+    studioRunner.model(service.runner, runId),
+    symbolId,
+  );
+}
+
+export function resumeInterface(
+  service: StudioWorkspace,
+  runId: string,
+  value: unknown,
+) {
+  return editing.resumeInterface(
+    studioRunner.model(service.runner, runId),
+    value,
+  );
+}
+
+export function describeInterface(
+  service: StudioWorkspace,
+  runId: string,
+  symbolId: string,
+) {
+  return editing.describeInterface(
+    studioRunner.model(service.runner, runId),
+    symbolId,
+  );
+}
+
+export function previewInterface(
+  service: StudioWorkspace,
+  runId: string,
+  symbolId: string,
+  value: unknown,
+  sourceHash: string,
+) {
+  return editing.previewInterface(
+    studioRunner.model(service.runner, runId),
+    symbolId,
+    value,
+    sourceHash,
+  );
+}
+
+export function previewType(
+  service: StudioWorkspace,
+  runId: string,
+  symbolId: string,
+  value: unknown,
+  sourceHash: string,
+) {
+  return editing.previewType(
+    studioRunner.model(service.runner, runId),
+    symbolId,
+    value,
+    sourceHash,
+  );
+}
+
+export async function tryInputs(
+  service: StudioWorkspace,
+  id: string,
+  entry: string,
+  inputs: Record<string, unknown>,
+  signal: AbortSignal,
+) {
+  const ir = studioRunner.model(service.runner, id);
+  if (!ir)
+    throw new StudioError(
+      409,
+      "Check this source again to try its inputs; the older typed model is no longer retained.",
+    );
+  if (service.closed) throw new StudioError(503, "Studio is closing");
+  if (service.trials.size >= 2)
+    throw new StudioError(
+      409,
+      "Two input trials are already running. Cancel one before starting another.",
+    );
+  const abort = new AbortController(),
+    cancel = () => abort.abort();
+  signal.addEventListener("abort", cancel, { once: true });
+  if (signal.aborted) cancel();
+  const done = tryFlowInWorker(ir, entry, inputs, abort.signal),
+    job = { abort, done };
+  service.trials.add(job);
+  try {
+    return await done;
+  } finally {
+    signal.removeEventListener("abort", cancel);
+    service.trials.delete(job);
   }
-  cancel(id: string): void {
-    this.runner.cancel(id);
-  }
+}
+
+export async function scaffold(
+  service: StudioWorkspace,
+  id: string,
+  target: string,
+  body: ScaffoldBodyMode = defaultScaffoldBodyMode,
+  signal: AbortSignal = new AbortController().signal,
+  mode: OutputMode = "stubs",
+) {
+  const document = studioRunner.contract(service.runner, id);
+  if (!document)
+    throw new StudioError(
+      409,
+      "Check this source again to generate a scaffold; this older run has no retained contract model.",
+    );
+  return service.outputRegistry.emit(document, target, body, signal, mode);
+}
+
+export async function implementationCheck(
+  service: StudioWorkspace,
+  id: string,
+  options: ImplementationCheckOptions,
+  signal: AbortSignal,
+) {
+  const run = service.runs.find((run) => run.id === id);
+  if (
+    !run?.report ||
+    run.report.diagnostics.some((d) => d.severity === "error")
+  )
+    throw new StudioError(
+      409,
+      "Check a design without errors before generating its implementation check.",
+    );
+  const contracts = await scaffold(
+    service,
+    id,
+    options.target,
+    "fail-fast",
+    signal,
+    "contracts",
+  );
+  signal.throwIfAborted();
+  return emitImplementationCheck(contracts, options);
+}
+
+// Recovery, project files and events.
+export async function initializeRecovery(service: StudioWorkspace) {
+  service.runs.push(...(await studioRecovery.initialize(service.recovery)));
+}
+
+export function readRecovery(service: StudioWorkspace) {
+  return studioRecovery.read(service.recovery);
+}
+
+export async function saveRecovery(
+  service: StudioWorkspace,
+  expectedRevision: number,
+  value: unknown,
+  owner: string | null = null,
+) {
+  return studioRecovery.save(service.recovery, expectedRevision, value, owner);
+}
+
+export function subscribe(
+  service: StudioWorkspace,
+  listener: (event: StudioEvent) => void,
+): () => void {
+  service.listeners.add(listener);
+  return () => service.listeners.delete(listener);
+}
+
+function emit(service: StudioWorkspace, event: StudioEvent): void {
+  if (event.kind === "run") event.run.sequence++;
+  for (const listener of service.listeners) listener(event);
+}
+
+export async function path(
+  service: StudioWorkspace,
+  name: string,
+  allowNew: boolean | "buffer" = false,
+): Promise<string> {
+  return projectFiles.resolvePath(service.projectFiles, name, allowNew);
+}
+
+export async function sourceFile(
+  service: StudioWorkspace,
+  name: string,
+  signal?: AbortSignal,
+): Promise<StudioFile> {
+  return projectFiles.sourceFile(service.projectFiles, name, signal);
+}
+
+async function projectInventory(
+  service: StudioWorkspace,
+  preferred?: string,
+  signal?: AbortSignal,
+) {
+  return projectFiles.inventory(service.projectFiles, preferred, signal);
+}
+
+export async function files(service: StudioWorkspace): Promise<StudioFile[]> {
+  return (await projectInventory(service)).files;
+}
+
+export async function project(service: StudioWorkspace): Promise<ProjectView> {
+  const { config, hash: configHash } = await loadConfig(service.root);
+  const inventory = await projectInventory(
+    service,
+    service.initialFile ?? config.defaultFile,
+  );
+  const workspace = await readWorkspace(service.root);
+  return {
+    inventoryWarnings: inventory.warnings,
+    workspace,
+    ...(workspace ? { trust: await checkoutTrust(service.root) } : {}),
+    root: service.root,
+    outputTargets: service.outputRegistry.targets(),
+    architectureAvailable: existsSync(storagePath(service.root, "planning")),
+    agentConnection: {
+      command: process.execPath,
+      args: [
+        fileURLToPath(new URL("../cli/main.js", import.meta.url)),
+        "mcp",
+        service.root,
+        ...service.outputRegistry.launchArguments(),
+      ],
+    },
+    files: inventory.files,
+    runs: service.runs,
+    config,
+    configHash,
+    recovery: studioRecovery.recoveryView(service.recovery),
+    defaultFile: service.initialFile ?? config.defaultFile ?? null,
+  };
+}
+
+export async function save(
+  service: StudioWorkspace,
+  name: string,
+  text: string,
+  expectedHash: string | null,
+): Promise<StudioFile> {
+  return projectFiles.save(service.projectFiles, name, text, expectedHash);
+}
+
+export async function saveScenario(
+  service: StudioWorkspace,
+  name: string,
+  value: unknown,
+  expectedHash: string | null,
+) {
+  return projectFiles.saveScenario(
+    service.projectFiles,
+    name,
+    value,
+    expectedHash,
+  );
+}
+
+// Runs.
+export async function start(
+  service: StudioWorkspace,
+  request: RunRequest,
+): Promise<StudioRun> {
+  return studioRunner.start(service.runner, request);
+}
+
+export function cancel(service: StudioWorkspace, id: string): void {
+  studioRunner.cancel(service.runner, id);
 }
