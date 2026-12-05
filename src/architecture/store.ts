@@ -6,6 +6,14 @@
  * database, its read-only flag, the index cache and the background index
  * readers, and the functions here take it as their first argument. */
 import {
+  branchCounts,
+  branchPage,
+  listRevisions,
+  revisionPage,
+  revisionsById,
+  type BranchState,
+} from "./store-revisions.js";
+import {
   createRecordedHistory,
   exportRecordedHistory,
   type RecordedHistory,
@@ -61,7 +69,6 @@ import {
   writeCodeLink,
 } from "./store-records.js";
 import {
-  listRevisions,
   reviewBranch,
   reviewHistory,
   withdrawBranchReview,
@@ -198,6 +205,38 @@ export function storeRevisions(
   includeRecords = true,
 ) {
   return listRevisions(store.db, version(store), includeRecords);
+}
+export function storeRevisionPage(
+  store: ArchitectureStore,
+  offset: number,
+  limit: number,
+  query = "",
+) {
+  return revisionPage(store.db, version(store), offset, limit, query);
+}
+export function storeRevisionsById(
+  store: ArchitectureStore,
+  ids: readonly string[],
+) {
+  return revisionsById(store.db, version(store), ids);
+}
+export function storeBranchPage(
+  store: ArchitectureStore,
+  state: BranchState,
+  offset: number,
+  limit: number,
+) {
+  return branchPage(
+    store.db,
+    version(store),
+    activeRevisionId(store.db),
+    state,
+    offset,
+    limit,
+  );
+}
+export function storeBranchCounts(store: ArchitectureStore) {
+  return branchCounts(store.db, version(store), activeRevisionId(store.db));
 }
 export function storeReviewHistory(
   store: ArchitectureStore,
