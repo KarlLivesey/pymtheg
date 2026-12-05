@@ -379,7 +379,12 @@ export function objectLibraryMethod(
       });
       const o = isGap(st, t) ? t.object : t.future ? undefined : t;
       if (o)
-        receiver = { text: o.text, borrow: o.borrow, loc: o.loc, scope: o.scope };
+        receiver = {
+          text: o.text,
+          borrow: o.borrow,
+          loc: o.loc,
+          scope: o.scope,
+        };
     }
     return receiver && libraryObjectTarget(st, receiver, name);
   });
