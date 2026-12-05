@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Requirement creation and the remove/refresh link commands. */
+import type { PlanKind } from "./schema.js";
 import { ArchitectureConflict } from "./import-merge.js";
 import { newPlanItem } from "./planning.js";
 import { sha } from "./code-links-fingerprint.js";
@@ -36,13 +37,7 @@ export interface CreateRequirementInput extends CodeLinkOptions {
   title: string;
   text?: string;
   /** Planning kind; default `requirement`. */
-  kind?:
-    | "requirement"
-    | "decision"
-    | "component"
-    | "risk"
-    | "milestone"
-    | "test";
+  kind?: PlanKind;
   owner?: string;
 }
 
@@ -209,6 +204,7 @@ export async function refreshCodeLink(
     // brought up to date even when its code is unchanged.
     if (
       before.state === "ok" &&
+      JSON.stringify(fingerprint) === JSON.stringify(link.fingerprint) &&
       JSON.stringify(ref) === JSON.stringify(link.symbol) &&
       JSON.stringify(twins) === JSON.stringify(link.twins)
     )

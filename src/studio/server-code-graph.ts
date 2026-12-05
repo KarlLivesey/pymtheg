@@ -5,8 +5,15 @@ import {
   planVersionStatus,
 } from "../architecture/plan-versions-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
+import { planDrift } from "../architecture/plan-drift.js";
 import { StudioError } from "./service.js";
-import type { StudioRoute } from "./server-http.js";
+import { abortOnClose, body, type StudioRoute } from "./server-http.js";
+import {
+  editPlanned,
+  planEditInput,
+  planHere,
+  planHereInput,
+} from "./code-graph-planning.js";
 import {
   readCodeGraph,
   type CodeGraphJobs,
@@ -64,13 +71,38 @@ function request(url: URL): CodeGraphRequest | null {
 }
 
 export function codeGraphRoutes(jobs: CodeGraphJobs) {
-  return async ({ req, url, send }: StudioRoute): Promise<boolean> => {
-    if (req.method !== "GET" || !url.pathname.startsWith("/api/code-graph/"))
-      return false;
+  return async ({
+    req,
+    res,
+    url,
+    service,
+    send,
+  }: StudioRoute): Promise<boolean> => {
+    if (!url.pathname.startsWith("/api/code-graph/")) return false;
+    // Planning from the graph: ordinary planning records and plan versions.
+    if (req.method === "POST" && url.pathname === "/api/code-graph/plan-here")
+      return send(
+        await planHere(
+          service,
+          planHereInput(await body(req)),
+          abortOnClose(res).signal,
+        ),
+      );
+    if (req.method === "POST" && url.pathname === "/api/code-graph/plan-edit")
+      return send(
+        await editPlanned(
+          service,
+          planEditInput(await body(req)),
+          abortOnClose(res).signal,
+        ),
+      );
+    if (req.method !== "GET") return false;
     if (url.pathname === "/api/code-graph/plan")
       return send(
         await plan(jobs.root, parameter(url, "version") || undefined),
       );
+    if (url.pathname === "/api/code-graph/drift")
+      return send(await drift(jobs.root));
     if (url.pathname === "/api/code-graph/plan-item")
       return send(
         await planItemDetail({
@@ -108,6 +140,17 @@ async function plan(root: string, version: string | undefined) {
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
       return { version: null, versions: [] };
+    throw error;
+  }
+}
+
+/** Where plan and code disagree about connections; none without a plan. */
+async function drift(root: string) {
+  try {
+    return await planDrift({ root, noSync: true });
+  } catch (error) {
+    if (error instanceof PlanVersionError && error.code === "no-plan")
+      return { compared: 0, unplanned: [], missing: [], unconfirmed: [] };
     throw error;
   }
 }
