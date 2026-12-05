@@ -96,7 +96,15 @@ try {
   await page.getByRole("button", { name: /Simulate/ }).click();
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await expect(
-    page.getByText("No violation in sampled runs", { exact: true }),
+    page
+      .locator("article.evidence-card")
+      .filter({
+        has: page.getByRole("heading", {
+          name: "Counter · state-domains",
+          exact: true,
+        }),
+      })
+      .getByText("No violation in sampled runs", { exact: true }),
   ).toBeVisible();
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), original);
   console.log(
