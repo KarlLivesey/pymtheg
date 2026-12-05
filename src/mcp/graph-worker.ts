@@ -34,6 +34,7 @@ import { getHeapStatistics, setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { CONTROL, SECTION } from "./graph-control.js";
 import { useChildGroups } from "../backends/child-groups.js";
+import { waitForWriteLocks } from "../graph/store-lock.js";
 import * as graphView from "./graph-view.js";
 
 export interface GraphWorkerOptions {
@@ -127,6 +128,15 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
       }
       check();
     };
+    // A write waits for another writer's lock with no deadline, waking at
+    // once when the server sets the cancel flag (a checkpoint only then).
+    const previousWait = waitForWriteLocks({
+      check: () => {
+        if (Atomics.load(control, CONTROL.cancel) === 1)
+          signal.throwIfAborted();
+      },
+      pause: (ms) => void Atomics.wait(control, CONTROL.cancel, 0, ms),
+    });
     let answer: Record<string, unknown>;
     try {
       // graph index: packages that aren't downloaded get the answer the
@@ -208,6 +218,7 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
               error: operationError(error, "GRAPH_REQUEST_FAILED"),
             };
     } finally {
+      waitForWriteLocks(previousWait);
       Atomics.store(control, CONTROL.section, 0);
       current = undefined;
     }
