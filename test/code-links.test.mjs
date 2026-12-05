@@ -937,10 +937,12 @@ test("plan versions: built comes from code links; finish needs every item built,
       /^Version v2 \(open\): 2 of 2 built/,
     );
     assert.equal((await pym(root, "plan", "finish", "v3")).code, 0);
-    assert.equal((await pym(root, "plan", "add", "R3")).code, 0);
+    // R1's link still reads "changed" from v2; planned again, it is not
+    // built until its code changes again.
+    assert.equal((await pym(root, "plan", "add", "R3", "R1")).code, 0);
     const refused = await pym(root, "plan", "finish", "v4", "--json");
     assert.equal(refused.code, 1);
-    assert.deepEqual(JSON.parse(refused.stdout).error.items, ["R3"]);
+    assert.deepEqual(JSON.parse(refused.stdout).error.items, ["R3", "R1"]);
     // A linked type holds its methods (graph ownership links): Repo's Load
     // calls Save, and a new Repo method makes the type's item built.
     for (const [id, selector] of [

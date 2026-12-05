@@ -222,11 +222,11 @@ export function entryProgress(
   if (!links.length) return "planned";
   if (links.some((l) => !["ok", "changed", "moved"].includes(l.state)))
     return "unverified";
+  // Compared with the code as it was when the item entered the version, not
+  // with what the link recorded: a link still "changed" from an earlier
+  // version is not new work.
   const fresh = links.some(
-    (l) =>
-      l.state !== "ok" ||
-      !entry.baseline ||
-      entry.baseline[l.id] !== l.fingerprint,
+    (l) => !entry.baseline || entry.baseline[l.id] !== l.fingerprint,
   );
   return fresh ? "built" : "planned";
 }
