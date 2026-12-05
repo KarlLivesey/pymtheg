@@ -20,6 +20,7 @@ import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
 import { openSqliteGraphStore } from "../dist/graph/index.js";
 import { setRunControls } from "../dist/graph/languages/rust/toolchain-route.js";
+import { systemClock } from "../dist/backends/process.js";
 import { storagePath } from "../dist/storage/local.js";
 import { controlledClock } from "./controlled-clock.mjs";
 import {
@@ -138,11 +139,12 @@ test("the run limit: a hang past the limit (a controlled clock) makes the route 
     });
     const clock = controlledClock();
     const LIMIT = 123456;
+    // Only the run limit is controlled; other timers keep the system clock.
     const real = {
       schedule: (cb, ms) =>
-        ms === LIMIT ? clock.schedule(cb, ms) : setTimeout(cb, ms),
+        ms === LIMIT ? clock.schedule(cb, ms) : systemClock.schedule(cb, ms),
       cancel: (h) =>
-        typeof h === "number" ? clock.cancel(h) : clearTimeout(h),
+        typeof h === "number" ? clock.cancel(h) : systemClock.cancel(h),
     };
     setRunControls({ clock: real, limitMs: LIMIT });
     try {

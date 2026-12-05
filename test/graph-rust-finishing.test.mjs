@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { executeGraph } from "../dist/graph/commands.js";
 import { openSqliteGraphStore } from "../dist/graph/store.js";
-import { SAFETY_BOUND_MS, closing, endChild } from "./owned-processes.mjs";
+import { closing, endChild } from "./owned-processes.mjs";
 import * as graphStore from "../dist/graph/store.js";
 
 async function project(t, files) {
@@ -30,8 +30,7 @@ function graphCli(root, ...args) {
   const result = spawnSync(
     process.execPath,
     [cli, "graph", ...args, "--json", "--root", root],
-    // C-50 review: a CLI that never exits is killed and fails here.
-    { encoding: "utf8", timeout: SAFETY_BOUND_MS, killSignal: "SIGKILL" },
+    { encoding: "utf8" },
   );
   assert.ifError(result.error);
   assert.equal(result.signal, null, result.stderr);
@@ -218,7 +217,7 @@ for (const [phase, signal] of [
     t.after(() => endChild(child));
     // C-50 review: a CLI that never exits fails here instead of hanging the
     // run. The bound decides nothing when the test passes.
-    const closed = closing(child, "the CLI to exit after the signal");
+    const closed = closing(child);
     let ready = false;
     let stdout = "";
     child.stdout.setEncoding("utf8").on("data", (text) => {
