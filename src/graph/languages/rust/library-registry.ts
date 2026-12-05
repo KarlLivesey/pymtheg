@@ -18,6 +18,7 @@ import {
 import { exportNamespace } from "./library.js";
 
 export type SourceRef = { key: string; reader: DependencyReader };
+const procKinds = new Set(["derive", "attribute", "bang"]);
 /** One namespace meaning; `proc-*` come from a proc-macro declaration. */
 export type ExportAtom =
   | "module"
@@ -483,4 +484,36 @@ export function sourceModuleNames(
     return true;
   };
   return visit(found[0]!.place, 0) ? [...names].sort() : undefined;
+}
+
+/**
+ * The proc macros a locked package and its locked dependencies declare, or
+ * undefined when one of them is not read. Only a proc-macro crate declares a
+ * derive or attribute macro, and it exports nothing else, so one another
+ * crate re-exports comes from one of these.
+ */
+export function sourceProcMacroNames(
+  reader: DependencyReader,
+  key: string,
+  seen = new Set<string>(),
+): Set<string> | undefined {
+  const names = new Set<string>();
+  if (seen.has(key)) return names;
+  seen.add(key);
+  const crate = crateSource(reader, key);
+  if (!crate) return undefined;
+  if (crate.procMacro) {
+    const root = crateModule(crate, "");
+    if (!root || root.open) return undefined;
+    for (const [name, bindings] of root.names)
+      if (bindings.some((b) => procKinds.has(b.kind))) names.add(name);
+    return names;
+  }
+  if (reader.sources.partial?.[key]) return undefined;
+  for (const dependency of reader.sources.links[key]?.values() ?? []) {
+    const found = sourceProcMacroNames(reader, dependency, seen);
+    if (!found) return undefined;
+    for (const name of found) names.add(name);
+  }
+  return names;
 }

@@ -27,6 +27,8 @@ export type DependencySources = {
   checksums: Record<string, string>;
   /** Lock key -> dependency package name -> lock key, when unique. */
   links: Record<string, Map<string, string>>;
+  /** Lock keys with a dependency whose locked package is not unique. */
+  partial?: Record<string, true>;
   /** Where parsed dependency facts are kept between runs (dependency-cache.ts). */
   factsFolder?: string;
 };
@@ -123,6 +125,8 @@ export function dependencySources(
   for (const [key, checksum] of checksums)
     if (checksum) {
       sources.checksums[key] = checksum;
+      if ([...(links.get(key) ?? [])].some((edge) => edge[1] === null))
+        (sources.partial ??= {})[key] = true;
       sources.links[key] = new Map(
         [...(links.get(key) ?? [])].filter(
           (edge): edge is [string, string] => edge[1] !== null,
