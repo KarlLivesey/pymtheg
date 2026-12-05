@@ -7,6 +7,7 @@
  * called through `w`.
  */
 import ts from "typescript";
+import { identifiersNamed } from "./identifier-index.js";
 import {
   type Arms,
   ELEMENT_CALLBACKS,
@@ -105,14 +106,12 @@ export function arraySteps(w: Walk) {
     const values: ts.Expression[] = [];
     let reordered = false;
     let unknown = false;
-    const visit = (child: ts.Node): void => {
-      if (unknown) return;
-      if (
-        ts.isIdentifier(child) &&
-        child !== holder.name &&
-        child.text === (holder.name as ts.Identifier).text &&
-        checker.getSymbolAtLocation(child) === own
-      ) {
+    // The uses of its name, in file order (identifier-index.ts).
+    for (const child of identifiersNamed(holder.getSourceFile(), [
+      holder.name.text,
+    ])) {
+      if (unknown) break;
+      if (child !== holder.name && checker.getSymbolAtLocation(child) === own) {
         const use = arrayUse(child);
         if (!use) unknown = true;
         else {
@@ -120,9 +119,7 @@ export function arraySteps(w: Walk) {
           if (use.reorders) reordered = true;
         }
       }
-      ts.forEachChild(child, visit);
-    };
-    visit(holder.getSourceFile());
+    }
     return done(
       unknown
         ? undefined
