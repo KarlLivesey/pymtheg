@@ -9,9 +9,9 @@ import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import {
-  LanguageRegistry,
-  SqliteGraphStore,
   indexProject,
+  LanguageRegistry,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
 import { parseSymbol } from "../dist/graph/languages/rust/scip.js";
@@ -20,6 +20,7 @@ import {
   libraryPath,
 } from "../dist/graph/languages/rust/toolchain-join.js";
 import { toolchainState } from "../dist/graph/command-toolchain.js";
+import * as graphStore from "../dist/graph/store.js";
 
 const symbol = (crate, tail) =>
   `rust-analyzer cargo ${crate} ${["core", "alloc"].includes(crate) ? "https://github.com/rust-lang/rust/library/" + crate : "0.1.0"} ${tail}`;
@@ -155,11 +156,11 @@ test(
         join(app, "src/lib.rs"),
         "use dep::{Go, Constructed, Aliased};\npub fn call() { 42u32.go(); dep::X.named(); dep::Item(1u32).constructed(); 42u32.aliased(); }\n",
       );
-      store = new SqliteGraphStore(join(root, "graph.sqlite"), "owner");
+      store = openSqliteGraphStore(join(root, "graph.sqlite"), "owner");
       const report = await indexProject(
         app,
         new LanguageRegistry([rust]),
-        store,
+        graphStore.graphStorage(store),
         {
           toolchainDirectory: join(root, "toolchain"),
           environment: process.env,
@@ -168,11 +169,11 @@ test(
         },
       );
       const state = toolchainState({ rust: true }, report.toolchains, () =>
-        store.toolchainLinkCounts("rust"),
+        graphStore.toolchainLinkCounts(store, "rust"),
       ).rust;
       assert.equal(state.state, "used", JSON.stringify(state));
-      const calls = store
-        .links()
+      const calls = graphStore
+        .links(store)
         .filter((link) => link.kind === "calls" && link.file === "src/lib.rs");
       const blanket = calls.find((link) => link.targetName.endsWith(".go"));
       const concrete = calls.find((link) => link.targetName.endsWith(".named"));
@@ -211,7 +212,7 @@ test(
         ),
       );
     } finally {
-      store?.close();
+      if (store) graphStore.close(store);
       await rm(root, { recursive: true, force: true });
     }
   },

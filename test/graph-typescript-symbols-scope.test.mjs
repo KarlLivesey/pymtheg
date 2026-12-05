@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { project, clean } from "./graph-typescript-fixture.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const libraryTarget = (link) => {
   assert.equal(
@@ -51,7 +52,7 @@ test("recorded generic references identify their owner and the precise binding",
         ["generics.ts#identity", "T", t, t + 1],
       ],
     );
-    assert.equal(graph.store.findSymbols({ name: "T" }).length, 0);
+    assert.equal(graphStore.findSymbols(graph.store, { name: "T" }).length, 0);
     assert.deepEqual(
       graph
         .links("generics.ts", "I", "references")
@@ -130,7 +131,10 @@ test("lexical references and calls use the declaration in the checker's scope", 
         "use.ts#CommandPalette.[local].render",
       );
       for (const name of ["project", "title", "callback"]) {
-        assert.deepEqual(graph.store.findSymbols({ file: "use.ts", name }), []);
+        assert.deepEqual(
+          graphStore.findSymbols(graph.store, { file: "use.ts", name }),
+          [],
+        );
       }
       assert.deepEqual(graph.links("use.ts", "project", "references"), []);
       for (const [name, start] of [
@@ -164,7 +168,9 @@ test("lexical references and calls use the declaration in the checker's scope", 
       assert.ok(before.every(Boolean));
       assert.notEqual(before[0], before[1]);
       assert.deepEqual(
-        graph.store.searchSymbols("project", 10).map((symbol) => symbol.name),
+        graphStore
+          .searchSymbols(graph.store, "project", 10)
+          .map((symbol) => symbol.name),
         ["submitNewProject"],
       );
       await graph.write(
@@ -207,8 +213,8 @@ test("symbols cover the declaration kinds with scoped identities and exact UTF-1
   ].join("\n");
   await project({ "kinds.ts": text }, async (graph, report) => {
     clean(report);
-    const facts = graph.store
-      .findSymbols({ file: "kinds.ts" })
+    const facts = graphStore
+      .findSymbols(graph.store, { file: "kinds.ts" })
       .map((s) => `${s.kind} ${s.identity}`)
       .sort();
     assert.deepEqual(
@@ -282,7 +288,10 @@ test("unnamed JSDoc function type parameters do not stop symbol extraction", asy
         "types.ts#plain",
       );
       assert.deepEqual(
-        graph.store.findSymbols({ file: "types.ts", name: "string" }),
+        graphStore.findSymbols(graph.store, {
+          file: "types.ts",
+          name: "string",
+        }),
         [],
       );
     },
@@ -308,7 +317,7 @@ test("constructor parameter properties are class properties", async () => {
       for (const identity of ["A.cb", "A.id", "A.base", "Base.base"])
         graph.symbol("a.ts", identity, "property");
       assert.deepEqual(
-        graph.store.findSymbols({ file: "a.ts", name: "plain" }),
+        graphStore.findSymbols(graph.store, { file: "a.ts", name: "plain" }),
         [],
       );
       assert.equal(
@@ -319,8 +328,9 @@ test("constructor parameter properties are class properties", async () => {
         .links("a.ts", "public cb: () => void", "contains")
         .map(
           (link) =>
-            graph.store.findSymbols().find((s) => s.id === link.sourceId)
-              .identity,
+            graphStore
+              .findSymbols(graph.store)
+              .find((s) => s.id === link.sourceId).identity,
         );
       assert.deepEqual(contains, ["A"]);
     },
@@ -360,8 +370,8 @@ test("usage meaning selects declarations: calls, types and values", async () => 
         "merged.ts#fn",
       );
       assert.equal(
-        graph.store
-          .findSymbols()
+        graphStore
+          .findSymbols(graph.store)
           .find((s) => s.id === graph.link("use.ts", "fn", "calls").targetId)
           .kind,
         "function",
@@ -371,22 +381,24 @@ test("usage meaning selects declarations: calls, types and values", async () => 
         "eq.ts#eq",
       );
       assert.equal(
-        graph.store
-          .findSymbols()
+        graphStore
+          .findSymbols(graph.store)
           .find((s) => s.id === graph.link("use.ts", "eq", "calls").targetId)
           .kind,
         "function",
       );
       const box = graph.link("use.ts", "Box", "calls");
       assert.equal(
-        graph.store.findSymbols().find((s) => s.id === box.targetId).kind,
+        graphStore.findSymbols(graph.store).find((s) => s.id === box.targetId)
+          .kind,
         "class",
       );
       // `import type` selects the type alias, not the constant.
       const typeImport = graph.link("use.ts", "Thing as T", "imports");
       assert.equal(
-        graph.store.findSymbols().find((s) => s.id === typeImport.targetId)
-          .kind,
+        graphStore
+          .findSymbols(graph.store)
+          .find((s) => s.id === typeImport.targetId).kind,
         "type",
       );
       // A value import keeps both meanings as candidates.
@@ -397,7 +409,9 @@ test("usage meaning selects declarations: calls, types and values", async () => 
       // A value read is not a link; a type position picks the type.
       const typeRef = graph.link("use.ts", "T", "references");
       assert.equal(
-        graph.store.findSymbols().find((s) => s.id === typeRef.targetId).kind,
+        graphStore
+          .findSymbols(graph.store)
+          .find((s) => s.id === typeRef.targetId).kind,
         "type",
       );
     },

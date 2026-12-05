@@ -12,6 +12,7 @@ import { Worker } from "node:worker_threads";
 import { McpServer, InMemoryTransport } from "@modelcontextprotocol/server";
 import { Client } from "@modelcontextprotocol/client";
 import { registerGraphTools } from "../dist/mcp/graph.js";
+import * as graphStore from "../dist/graph/store.js";
 import * as graphJobs from "../dist/mcp/graph-jobs.js";
 
 async function project(run) {
@@ -145,7 +146,7 @@ test("bounded CLI and MCP file listings keep top-level declarations ahead of nes
       `export class Activity {}\nexport const itWithActivity = 1;\nexport function setup() {\n${nested}\n}\n`,
     );
     // Stable project identity makes the old hash ordering reproducible.
-    openProjectGraph(root, "c3-file-listing").close();
+    graphStore.close(openProjectGraph(root, "c3-file-listing"));
 
     const cli = spawnSync(
       process.execPath,

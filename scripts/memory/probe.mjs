@@ -22,8 +22,14 @@ if (!out || typeof globalThis.gc !== "function")
     "usage: node --expose-gc probe.mjs <dist> <root> <graph.sqlite> <out.json>",
   );
 const load = (path) => import(pathToFileURL(resolve(dist, path)).href);
-const { discoverLanguages, indexProject, LanguageRegistry, SqliteGraphStore } =
-  await load("graph/index.js");
+const graphStore = await load("graph/store.js");
+const {
+  discoverLanguages,
+  indexProject,
+  LanguageRegistry,
+  openSqliteGraphStore,
+  storeHooks,
+} = await load("graph/index.js");
 const started = performance.now();
 const samples = [];
 const mib = (bytes) => Math.round(bytes / 1048576);
@@ -98,22 +104,22 @@ const modules = registry.modules.map((module) => ({
       }
     : {}),
 }));
-const proto = SqliteGraphStore.prototype;
+const proto = storeHooks;
 let writes = 0;
 const replaceFile = proto.replaceFile;
 proto.replaceFile = function (...args) {
-  const result = replaceFile.apply(this, args);
+  const result = replaceFile(...args);
   if (++writes % 2000 === 0) sample("file writes", { writes });
   return result;
 };
 const replaceAnalysis = proto.replaceAnalysis;
-proto.replaceAnalysis = function (module, ...rest) {
+proto.replaceAnalysis = function (store, module, ...rest) {
   sample(`${module} resolution write begins`);
-  const result = replaceAnalysis.call(this, module, ...rest);
+  const result = replaceAnalysis(store, module, ...rest);
   sample(`${module} resolution write ended`);
   return result;
 };
-const store = new SqliteGraphStore(graph, "c40-probe");
+const store = openSqliteGraphStore(graph, "c40-probe");
 try {
   for (pass of ["cold", "warm"]) {
     if (pass === "warm" && edit) appendFileSync(resolve(root, edit), "\n");
@@ -122,7 +128,7 @@ try {
     const report = await indexProject(
       root,
       new LanguageRegistry(modules),
-      store,
+      graphStore.graphStorage(store),
       {
         excludeDirectories: [".pymtheg"],
         signal: new AbortController().signal,
@@ -135,7 +141,7 @@ try {
     });
   }
 } finally {
-  store.close();
+  graphStore.close(store);
 }
 for (const { point, heapUsedMiB, externalMiB, rssMiB } of samples)
   console.log(

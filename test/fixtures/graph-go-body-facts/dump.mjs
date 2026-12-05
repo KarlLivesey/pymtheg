@@ -6,11 +6,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  LanguageRegistry,
-  SqliteGraphStore,
   indexProject,
+  LanguageRegistry,
+  openSqliteGraphStore,
 } from "../../../dist/graph/index.js";
 import go from "../../../dist/graph/languages/go/index.js";
+import * as graphStore from "../../../dist/graph/store.js";
 
 export const SAMPLE = fileURLToPath(
   new URL("../graph-go/sample/", import.meta.url),
@@ -27,10 +28,14 @@ export async function dump(directory) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-go-body-"));
   const root = join(scratch, "project");
   await cp(directory, root, { recursive: true });
-  const store = new SqliteGraphStore(join(scratch, "graph.sqlite"), "go-test");
+  const store = openSqliteGraphStore(join(scratch, "graph.sqlite"), "go-test");
   try {
-    await indexProject(root, new LanguageRegistry([go]), store);
-    const symbols = store.findSymbols();
+    await indexProject(
+      root,
+      new LanguageRegistry([go]),
+      graphStore.graphStorage(store),
+    );
+    const symbols = graphStore.findSymbols(store);
     const name = (id) => {
       const symbol = symbols.find((item) => item.id === id);
       return symbol ? `${symbol.file}:${symbol.kind}:${symbol.identity}` : null;
@@ -38,8 +43,8 @@ export async function dump(directory) {
     return {
       // The module version is left out: it changes whenever stored graphs
       // must refresh.
-      files: store
-        .files()
+      files: graphStore
+        .files(store)
         .map((file) => ({
           path: file.path,
           status: file.result.status,
@@ -64,8 +69,8 @@ export async function dump(directory) {
             a.range.start - b.range.start ||
             order(a.kind, b.kind),
         ),
-      links: store
-        .links()
+      links: graphStore
+        .links(store)
         .map((link) => ({
           file: link.file,
           kind: link.kind,
@@ -89,7 +94,7 @@ export async function dump(directory) {
         ),
     };
   } finally {
-    store.close();
+    graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 }

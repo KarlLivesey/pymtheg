@@ -6,7 +6,7 @@ import {
   type GraphResponse,
 } from "../graph/commands.js";
 import { GraphLocations } from "../graph/command-locations.js";
-import { SqliteGraphStore } from "../graph/store.js";
+import { openSqliteGraphStore, SqliteGraphStore } from "../graph/store.js";
 import type { GraphSymbol } from "../graph/types.js";
 import { storagePath } from "../storage/local.js";
 import {
@@ -20,6 +20,7 @@ import type {
   GraphSummary,
   SymbolSummary,
 } from "./code-links-types.js";
+import * as graphStore from "../graph/store.js";
 
 /** Syncs the graph exactly as `pymtheg graph` queries do and summarises completeness. */
 /** Runs one graph request (the link commands' syncs and queries). */
@@ -100,7 +101,7 @@ export async function syncGraph(root: string, options: CodeLinkOptions) {
 export function openGraph(root: string): SqliteGraphStore | null {
   const path = storagePath(root, "graph");
   try {
-    return new SqliteGraphStore(path, undefined, { readOnly: true });
+    return openSqliteGraphStore(path, undefined, { readOnly: true });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
@@ -122,18 +123,16 @@ export function graphView(
   failed: GraphResponse["failedFiles"],
 ): GraphView {
   const incomplete = new Set(
-    store
-      .fileInventory()
+    graphStore
+      .fileInventory(store)
       .filter((f) => f.status !== "clean")
       .map((f) => f.module),
   );
   const locations = new GraphLocations(store);
-  const sources = new Map<
-    string,
-    ReturnType<SqliteGraphStore["fileSnapshot"]>
-  >();
+  const sources = new Map<string, ReturnType<typeof graphStore.fileSnapshot>>();
   const source = (path: string) => {
-    if (!sources.has(path)) sources.set(path, store.fileSnapshot(path));
+    if (!sources.has(path))
+      sources.set(path, graphStore.fileSnapshot(store, path));
     return sources.get(path);
   };
   const failedByPath = new Map(failed.map((f) => [f.path, f.reason]));
@@ -155,19 +154,22 @@ export function graphView(
     fingerprint: (symbol) => {
       const text = source(symbol.file)?.text ?? "";
       if (!fileSymbols.has(symbol.file))
-        fileSymbols.set(symbol.file, store.findSymbols({ file: symbol.file }));
+        fileSymbols.set(
+          symbol.file,
+          graphStore.findSymbols(store, { file: symbol.file }),
+        );
       return fingerprintText(
         text.slice(symbol.range.start, symbol.range.end),
         attachedAttributes(text, symbol, fileSymbols.get(symbol.file)!),
       );
     },
-    inFile: (path) => store.findSymbols({ file: path }),
-    named: (identity) => store.namedSymbols(identity, 10001),
+    inFile: (path) => graphStore.findSymbols(store, { file: path }),
+    named: (identity) => graphStore.namedSymbols(store, identity, 10001),
     fileHash: (path) => source(path)?.hash,
     fileStatus: (path) => {
       if (failedByPath.has(path))
         return { status: "failed", reason: failedByPath.get(path)! };
-      const file = store.getFile(path);
+      const file = graphStore.getFile(store, path);
       if (!file) return null;
       if (file.result.status !== "clean")
         return {

@@ -11,7 +11,7 @@ import {
 } from "./command-checkpoint.js";
 import { findProjectRoot, storagePath } from "../storage/local.js";
 import { discoverLanguages, type LanguageRegistry } from "./registry.js";
-import { SqliteGraphStore } from "./store.js";
+import { openSqliteGraphStore, SqliteGraphStore } from "./store.js";
 import type { IndexReport } from "./indexer.js";
 import type { IndexSession } from "./session.js";
 import { stage, stageSync } from "./work.js";
@@ -39,6 +39,7 @@ import {
   rustSettingsMatch,
 } from "./commands-settings.js";
 import { moduleCaller } from "./commands-tracking.js";
+import * as graphStore from "./store.js";
 
 export type GraphCommand = "index" | "status" | QueryCommand;
 export interface GraphProgress {
@@ -205,15 +206,13 @@ export async function executeGraph(
   let store: SqliteGraphStore | null = null;
   if (exists)
     try {
-      store = stageSync(
-        "command.sqliteOpen",
-        () =>
-          new SqliteGraphStore(path, undefined, {
-            readOnly:
-              request.command === "status" ||
-              (!!request.noSync && request.command !== "index") ||
-              verifyFirst,
-          }),
+      store = stageSync("command.sqliteOpen", () =>
+        openSqliteGraphStore(path, undefined, {
+          readOnly:
+            request.command === "status" ||
+            (!!request.noSync && request.command !== "index") ||
+            verifyFirst,
+        }),
       );
     } catch (error) {
       // The writable store reports it, or prepares the file, when indexing.
@@ -309,15 +308,13 @@ export async function executeGraph(
         (!exists || stale.length > 0 || retryable || !complete));
     let invalidatedRustKey: string | undefined;
     let toolchainCurrent = true;
-    if (
-      !(
-        verifiedNoEdit ||
-        wouldIndex ||
-        !toolchainOn ||
-        request.command === "status" ||
-        request.noSync
-      )
-    )
+    if (!(
+      verifiedNoEdit ||
+      wouldIndex ||
+      !toolchainOn ||
+      request.command === "status" ||
+      request.noSync
+    ))
       ({ current: toolchainCurrent, invalidatedRustKey } = await routesCurrent(
         route,
         previousState?.toolchain,
@@ -328,12 +325,11 @@ export async function executeGraph(
     let durationMs: number | null = null;
     if (shouldIndex) {
       if (verifyFirst && store) {
-        store.close();
+        graphStore.close(store);
         store = null;
       }
-      store ??= stageSync(
-        "command.sqliteOpen",
-        () => new SqliteGraphStore(storagePath(root, "graph", true)),
+      store ??= stageSync("command.sqliteOpen", () =>
+        openSqliteGraphStore(storagePath(root, "graph", true)),
       );
       const indexed = await runCommandIndex({
         request,
@@ -383,13 +379,17 @@ export async function executeGraph(
         rustSettingsCurrent,
         fingerprintOf,
       });
-    const response = store ? store.readCommandSnapshot(finish) : finish();
+    const response = store
+      ? graphStore.readCommandSnapshot(store, finish)
+      : finish();
     if (verifiedNoEdit && response.sync.report) {
       const total = response.sync.report.claimed;
       options.progress?.({ phase: "complete", done: total, total });
     }
     return response;
   } finally {
-    stageSync("command.sqliteClose", () => store?.close());
+    stageSync("command.sqliteClose", () => {
+      if (store) graphStore.close(store);
+    });
   }
 }

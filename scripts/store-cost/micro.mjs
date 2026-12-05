@@ -21,7 +21,7 @@ import sqlite from "node:sqlite";
 const [dist, dir, filesArg, perArg] = process.argv.slice(2);
 const files = Number(filesArg ?? 200);
 const per = Number(perArg ?? 50);
-const { SqliteGraphStore } = await import(
+const { openSqliteGraphStore, close } = await import(
   pathToFileURL(resolve(dist, "graph/index.js")).href
 );
 const pad = "x".repeat(600);
@@ -38,7 +38,7 @@ for (const variant of [
   const path = join(dir, `micro-${variant}.sqlite`);
   for (const suffix of ["", "-wal", "-shm"])
     if (existsSync(path + suffix)) rmSync(path + suffix);
-  new SqliteGraphStore(path, "micro").close();
+  close(openSqliteGraphStore(path, "micro"));
   const db = new sqlite.DatabaseSync(path);
   db.exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL");
   db.exec(

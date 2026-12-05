@@ -32,10 +32,7 @@
 import { workerData } from "node:worker_threads";
 import { serveGraphRequests } from "../../../dist/mcp/graph-worker.js";
 import { synchronousStretch } from "../../../dist/graph/sections.js";
-import {
-  LanguageRegistry,
-  SqliteGraphStore,
-} from "../../../dist/graph/index.js";
+import { LanguageRegistry, storeHooks } from "../../../dist/graph/index.js";
 import { module as synthetic } from "../graph-core/synthetic.mjs";
 import { keepingModule } from "./keeping-module.mjs";
 import { tableModule } from "../graph-session/table-module.mjs";
@@ -47,7 +44,7 @@ const stop = () => {
   Atomics.notify(gate, 0);
   while (Atomics.load(gate, 1) === 0) Atomics.wait(gate, 1, 0);
 };
-const proto = SqliteGraphStore.prototype;
+const proto = storeHooks;
 let registry;
 if (workerData.mode === "pause-store") {
   // Stops inside its first file write and cannot go on until the server's
@@ -64,7 +61,7 @@ if (workerData.mode === "pause-store") {
       while (Atomics.load(control, 0) === 0) Atomics.wait(control, 0, 0);
       Atomics.store(gate, 2, Atomics.load(control, 2));
     }
-    return replaceFile.apply(this, args);
+    return replaceFile(...args);
   };
 }
 if (workerData.mode === "write-limit") {
@@ -77,13 +74,13 @@ if (workerData.mode === "write-limit") {
   ]) {
     const original = proto[name];
     proto[name] = function (...args) {
-      const outer = !this.c48Writing;
-      this.c48Writing = true;
+      const outer = !args[0].c48Writing;
+      args[0].c48Writing = true;
       try {
-        return original.apply(this, args);
+        return original(...args);
       } finally {
         if (outer) {
-          this.c48Writing = false;
+          args[0].c48Writing = false;
           if (++writes === Atomics.load(gate, 2)) stop();
         }
       }
@@ -117,7 +114,7 @@ if (workerData.mode === "pause-query") {
       stopped = true;
       stop();
     }
-    return callLinks.apply(this, args);
+    return callLinks(...args);
   };
 }
 if (workerData.mode === "await-module" || workerData.mode === "await-deaf") {
@@ -188,7 +185,7 @@ if (workerData.mode === "table-race") {
       });
       if (other.status !== 0) throw Error(other.stderr);
     }
-    return beginIndexRun.apply(this, args);
+    return beginIndexRun(...args);
   };
 }
 if (workerData.mode === "keeping")

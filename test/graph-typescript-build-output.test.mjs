@@ -12,9 +12,10 @@ import { dirname, join } from "node:path";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 const root = {
   "package.json": '{"private":true,"workspaces":["packages/*"]}',
@@ -28,7 +29,7 @@ const root = {
 async function calls(files) {
   const scratch = await mkdtemp(join(tmpdir(), "c46-"));
   const dir = join(scratch, "project");
-  const store = new SqliteGraphStore(join(scratch, "graph.sqlite"), "c46");
+  const store = openSqliteGraphStore(join(scratch, "graph.sqlite"), "c46");
   try {
     for (const [path, text] of Object.entries({ ...root, ...files })) {
       await mkdir(dirname(join(dir, path)), { recursive: true });
@@ -37,14 +38,16 @@ async function calls(files) {
     const report = await indexProject(
       dir,
       new LanguageRegistry([typescript]),
-      store,
+      graphStore.graphStorage(store),
     );
     assert.deepEqual(report.analysisErrors, []);
     const symbols = new Map(
-      store.findSymbols().map((s) => [s.id, `${s.file}#${s.identity}`]),
+      graphStore
+        .findSymbols(store)
+        .map((s) => [s.id, `${s.file}#${s.identity}`]),
     );
     const out = {};
-    for (const link of store.links()) {
+    for (const link of graphStore.links(store)) {
       if (link.file.includes("/") || link.kind !== "calls") continue;
       out[
         link.file === "app.ts"
@@ -61,7 +64,7 @@ async function calls(files) {
     }
     return out;
   } finally {
-    store.close();
+    graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 }

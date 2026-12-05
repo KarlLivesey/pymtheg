@@ -9,7 +9,8 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
-import { LanguageRegistry, SqliteGraphStore } from "../dist/graph/index.js";
+import { LanguageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 const manifest = (name, version) =>
   JSON.stringify({ name, version, types: "index.d.ts" });
@@ -24,15 +25,15 @@ async function project() {
     request: (command, args = []) =>
       executeGraph({ command, args, root }, { registry }),
     read(run) {
-      const store = new SqliteGraphStore(
+      const store = openSqliteGraphStore(
         join(root, ".pymtheg/rebuildable/graph.sqlite"),
         undefined,
         { readOnly: true },
       );
       try {
         const call = (file, name) => {
-          const links = store
-            .links()
+          const links = graphStore
+            .links(store)
             .filter(
               (link) =>
                 link.file === file &&
@@ -44,7 +45,7 @@ async function project() {
         };
         return run(store, call);
       } finally {
-        store.close();
+        graphStore.close(store);
       }
     },
     async write(path, text) {
@@ -144,13 +145,16 @@ test("an installed override wins over an inferred workspace package", async () =
     "export namespace z { export function string() { return 'workspace'; } }",
   );
   const imports = (store) =>
-    store.links().find((link) => link.file === file && link.kind === "imports");
+    graphStore
+      .links(store)
+      .find((link) => link.file === file && link.kind === "imports");
   const local = () =>
     read((store, call) => {
       for (const link of [imports(store), call(file, "z.string")]) {
         assert.equal(link.resolution, "resolved");
         assert.equal(
-          store.findSymbols().find(({ id }) => id === link.targetId)?.file,
+          graphStore.findSymbols(store).find(({ id }) => id === link.targetId)
+            ?.file,
           "packages/zod/index.ts",
         );
       }
@@ -214,15 +218,15 @@ test("a physical workspace link with an unbuilt entry names the missing output",
   await symlink("../packages/ui", join(root, "node_modules/fixture-ui"), "dir");
   await request("index");
   read((store, call) => {
-    const link = store
-      .links()
+    const link = graphStore
+      .links(store)
       .find(
         (link) => link.kind === "imports" && link.targetName === "fixture-ui",
       );
     assert.equal(link.resolution, "unresolved");
     assert.equal(link.data.reason, "workspace-build-output-missing");
-    const imported = store
-      .links()
+    const imported = graphStore
+      .links(store)
       .find(
         (link) =>
           link.file === "packages/app/main.ts" &&
@@ -278,7 +282,8 @@ test("a physical workspace link follows Astro's declaration-only subpath layout"
       const link = call("main.ts", "prependForwardSlash");
       assert.equal(link.resolution, "resolved");
       assert.equal(
-        store.findSymbols().find(({ id }) => id === link.targetId)?.file,
+        graphStore.findSymbols(store).find(({ id }) => id === link.targetId)
+          ?.file,
         "checkout-helpers/src/path.ts",
       );
       assert.deepEqual(link.data.unbuiltEntry, {
@@ -317,7 +322,7 @@ async function testGlobals(write) {
     "declare function expect(value: unknown): void;\n",
   );
 }
-const ownerOf = (store, path) => store.getFile(path).result.data;
+const ownerOf = (store, path) => graphStore.getFile(store, path).result.data;
 
 test("a base config that projects only extend does not compete for their files (solution with build and spec configs)", async () => {
   // The shape of a solution config referencing a build config that excludes
@@ -505,7 +510,7 @@ test("a config extended by package name through an installed workspace link is r
     }
     await request("index");
     read((store, call) => {
-      const file = store.getFile("packages/app/src/a.ts").result;
+      const file = graphStore.getFile(store, "packages/app/src/a.ts").result;
       const missing = file.diagnostics.some(({ message }) =>
         message.includes("node_modules is never captured"),
       );

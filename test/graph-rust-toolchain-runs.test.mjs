@@ -18,7 +18,7 @@ import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
-import { SqliteGraphStore } from "../dist/graph/index.js";
+import { openSqliteGraphStore } from "../dist/graph/index.js";
 import { setRunControls } from "../dist/graph/languages/rust/toolchain-route.js";
 import { storagePath } from "../dist/storage/local.js";
 import { controlledClock } from "./controlled-clock.mjs";
@@ -37,6 +37,7 @@ import {
   withTrustedTools,
   writeProject,
 } from "./rust-toolchain-harness.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 test("cache: unchanged inputs reuse the index; an edit to a Rust file, a manifest or another project file runs rust-analyzer again", async () => {
   await scratch(async (root) => {
@@ -232,21 +233,21 @@ test("C-43 source-first: removing all Rust source deactivates its route and neve
         assert.deepEqual(current.data.matches, []);
         assert.equal(current.modules.find((m) => m.id === "rust").files, 0);
       }
-      const store = new SqliteGraphStore(storagePath(project, "graph"));
+      const store = openSqliteGraphStore(storagePath(project, "graph"));
       try {
-        assert.deepEqual(store.moduleLinks("rust"), []);
+        assert.deepEqual(graphStore.moduleLinks(store, "rust"), []);
         assert.equal(
-          store.findSymbols().some((s) => s.module === "rust"),
+          graphStore.findSymbols(store).some((s) => s.module === "rust"),
           false,
         );
         assert.equal(
-          store
-            .links()
+          graphStore
+            .links(store)
             .some((l) => l.data?.toolchain || l.data?.toolchainLibrary),
           false,
         );
       } finally {
-        store.close();
+        graphStore.close(store);
       }
       assert.equal(readFileSync(tools.processCalls, "utf8"), before);
     });

@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { project, clean } from "./graph-typescript-fixture.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const libraryTarget = (link) => {
   assert.equal(
@@ -165,8 +166,10 @@ test("a locally bound require, module or exports is not CommonJS", async () => {
       );
       // A file-level `exports` binding shadows the CommonJS object.
       assert.equal(
-        graph.store.findSymbols({ file: "shadow.js", name: "notExported" })
-          .length,
+        graphStore.findSymbols(graph.store, {
+          file: "shadow.js",
+          name: "notExported",
+        }).length,
         0,
       );
       // Control: the unshadowed forms are still CommonJS.
@@ -201,8 +204,8 @@ test("a require shadowed only inside one function is renamed only there", async 
       ].join("\n"),
     },
     async (graph) => {
-      const calls = graph.store
-        .links()
+      const calls = graphStore
+        .links(graph.store)
         .filter(
           (l) =>
             l.file === "mixed.js" &&
@@ -228,19 +231,22 @@ test("a locally declared module or exports is not read as CommonJS exports", asy
     },
     async (graph) => {
       assert.equal(
-        graph.store.findSymbols({ file: "b.js", name: "fake2" }).length,
+        graphStore.findSymbols(graph.store, { file: "b.js", name: "fake2" })
+          .length,
         0,
       );
       assert.equal(
-        graph.store.findSymbols({ file: "a.js", name: "module.exports" })
-          .length,
+        graphStore.findSymbols(graph.store, {
+          file: "a.js",
+          name: "module.exports",
+        }).length,
         0,
       );
       graph.symbol("a.js", "module", "constant");
       for (const name of ["x.fake", "y.fake2"])
         assert.equal(
-          graph.store
-            .links()
+          graphStore
+            .links(graph.store)
             .find((l) => l.file === "c.js" && l.targetName === name).resolution,
           "unresolved",
           name,
@@ -252,9 +258,8 @@ test("a locally declared module or exports is not read as CommonJS exports", asy
 // Round 6: exact scope, dynamic scope, createRequire origin, spelling,
 // cross-file names, containment and labels.
 const freshFor = async (files) => {
-  const { freshNames } = await import(
-    "../dist/graph/languages/typescript/rename.js"
-  );
+  const { freshNames } =
+    await import("../dist/graph/languages/typescript/rename.js");
   return freshNames(Object.values(files).map(String));
 };
 /** No compiler-only name may appear in any stored fact, identity or diagnostic. */
@@ -265,22 +270,23 @@ async function assertNoFreshNames(graph, files) {
     ...Object.values(fresh.uncertain),
   ];
   const stored =
-    JSON.stringify(graph.store.files().map((file) => file.result)) +
-    JSON.stringify(graph.store.findSymbols()) +
-    JSON.stringify(graph.store.links());
+    JSON.stringify(graphStore.files(graph.store).map((file) => file.result)) +
+    JSON.stringify(graphStore.findSymbols(graph.store)) +
+    JSON.stringify(graphStore.links(graph.store));
   for (const name of names)
     assert.ok(!stored.includes(name), `fresh name ${name} leaked`);
 }
 const dep6 = "export function real() {}\nexport class K { run() {} }\n";
 const linksInto = (graph, file, target = "dep.ts") =>
-  graph.store
-    .links()
+  graphStore
+    .links(graph.store)
     .filter(
       (l) =>
         l.file === file &&
         [l.targetId, ...l.candidates.map((c) => c.id)].some(
           (id) =>
-            graph.store.findSymbols().find((s) => s.id === id)?.file === target,
+            graphStore.findSymbols(graph.store).find((s) => s.id === id)
+              ?.file === target,
         ),
     )
     .map((l) => `${l.kind} ${l.targetName}`)
@@ -317,7 +323,7 @@ test("direct eval and with make require uncertain; indirect eval does not", asyn
     assert.deepEqual(report.failed, []);
     for (const file of ["direct.js", "within.js"]) {
       assert.deepEqual(linksInto(graph, file), [], file);
-      const result = graph.store.getFile(file).result;
+      const result = graphStore.getFile(graph.store, file).result;
       assert.equal(result.status, "partial", file);
       assert.match(
         result.diagnostics.map((d) => d.message).join("\n"),
@@ -329,8 +335,8 @@ test("direct eval and with make require uncertain; indirect eval does not", asyn
       assert.deepEqual(imported.data.targets, [
         { file: "dep.ts", key: "module" },
       ]);
-      const member = graph.store
-        .links()
+      const member = graphStore
+        .links(graph.store)
         .find(
           (l) =>
             l.file === file && l.kind === "calls" && /real$/.test(l.targetName),
@@ -341,7 +347,10 @@ test("direct eval and with make require uncertain; indirect eval does not", asyn
         "dynamic-scope",
       );
     }
-    assert.equal(graph.store.getFile("indirect.js").result.status, "clean");
+    assert.equal(
+      graphStore.getFile(graph.store, "indirect.js").result.status,
+      "clean",
+    );
     assert.ok(linksInto(graph, "indirect.js").includes("imports ./dep"));
     await assertNoFreshNames(graph, files);
   });
@@ -474,8 +483,8 @@ test("not-a-module means only that the target file has no exports", async () => 
         assert.equal(graph.target(edge), "dep.ts#dep.ts");
         assert.equal(edge.data.notAModule, undefined);
       }
-      for (const binding of graph.store
-        .links()
+      for (const binding of graphStore
+        .links(graph.store)
         .filter(
           (l) => l.file === "use.js" && l.kind === "imports" && l.data.reason,
         ))

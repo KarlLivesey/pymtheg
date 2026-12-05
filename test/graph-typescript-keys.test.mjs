@@ -12,10 +12,11 @@ import { test } from "node:test";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const registry = new LanguageRegistry([typescript]);
 
@@ -28,23 +29,23 @@ async function withTree(files, run) {
   };
   for (const [path, text] of Object.entries(files)) write(path, text);
   const database = join(base, "graph.sqlite");
-  const store = new SqliteGraphStore(database);
+  const store = openSqliteGraphStore(database);
   let colds = 0;
   const tree = {
     write,
     remove: (path) => rmSync(join(root, path)),
     store,
     database,
-    index: () => indexProject(root, registry, store),
+    index: () => indexProject(root, registry, graphStore.graphStorage(store)),
     rows: () => storeRows(database),
     /** A cold index of the tree must equal the incremental store. */
     async equalsCold(name) {
       const cold = join(base, `cold-${colds++}.sqlite`);
-      const other = new SqliteGraphStore(cold, store.projectId);
+      const other = openSqliteGraphStore(cold, store.projectId);
       try {
-        await indexProject(root, registry, other);
+        await indexProject(root, registry, graphStore.graphStorage(other));
       } finally {
-        other.close();
+        graphStore.close(other);
       }
       assert.deepEqual(
         compareRows(storeRows(database), storeRows(cold)),
@@ -56,15 +57,15 @@ async function withTree(files, run) {
   try {
     await run(tree);
   } finally {
-    store.close();
+    graphStore.close(store);
     rmSync(base, { recursive: true, force: true });
   }
 }
 
 const keysOf = (store, file) =>
   Object.fromEntries(
-    store
-      .findSymbols({ file })
+    graphStore
+      .findSymbols(store, { file })
       .map((symbol) => [
         `${symbol.kind} ${symbol.identity} ${symbol.ordinal}`,
         symbol.key,
@@ -79,7 +80,7 @@ const keysOf = (store, file) =>
 function assertKeysAreOrdinals(store) {
   const seen = new Set();
   let numbered = 0;
-  for (const symbol of store.findSymbols()) {
+  for (const symbol of graphStore.findSymbols(store)) {
     if (symbol.module !== "typescript") continue;
     const unique = `${symbol.file}\0${symbol.key}`;
     assert.ok(
@@ -123,8 +124,8 @@ test("a body edit leaves the other files' stored rows and the file's other keys 
     { "lib.ts": lib("return 1;"), "use.ts": use },
     async (tree) => {
       await tree.index();
-      const targets = tree.store
-        .links()
+      const targets = graphStore
+        .links(tree.store)
         .filter((link) => link.file === "use.ts")
         .flatMap((link) => link.data?.targets ?? []);
       assert.ok(targets.length >= 6, "use.ts links name targets in lib.ts");
@@ -229,9 +230,9 @@ test("keys are unique name paths; later same-named and anonymous siblings, and r
   };
   await withTree(files, async (tree) => {
     await tree.index();
-    for (const file of tree.store.files())
+    for (const file of graphStore.files(tree.store))
       assert.notEqual(file.result.status, "failed", file.path);
-    const symbols = tree.store.findSymbols({ file: "x.ts" });
+    const symbols = graphStore.findSymbols(tree.store, { file: "x.ts" });
     const keys = symbols.map((symbol) => symbol.key);
     assert.equal(new Set(keys).size, keys.length, "unique within the file");
     for (const key of keys) assert.doesNotMatch(key, /@\d+$/);
@@ -268,8 +269,8 @@ test("keys are unique name paths; later same-named and anonymous siblings, and r
           symbol.key,
           `${symbol.kind}:${symbol.identity}${symbol.ordinal ? `~${symbol.ordinal}` : ""}`,
         );
-    const named = tree.store
-      .findSymbols({ file: "src/r.js" })
+    const named = graphStore
+      .findSymbols(tree.store, { file: "src/r.js" })
       .filter((symbol) => symbol.identity === "require")
       .sort((a, b) => a.ordinal - b.ordinal)
       .map((symbol) => [symbol.kind, symbol.key, symbol.ordinal]);
@@ -340,11 +341,13 @@ test("a file in two programs has the same keys, and links from both resolve to i
     },
     async (tree) => {
       await tree.index();
-      const symbols = tree.store.findSymbols({ file: "shared/lib.ts" });
+      const symbols = graphStore.findSymbols(tree.store, {
+        file: "shared/lib.ts",
+      });
       const ids = new Map(symbols.map((symbol) => [symbol.key, symbol.id]));
       const resolved = (file) =>
-        tree.store
-          .links()
+        graphStore
+          .links(tree.store)
           .filter((link) => link.file === file && link.kind === "calls")
           .map((link) => {
             assert.equal(
@@ -387,8 +390,8 @@ test("an unrelated edit leaves the keys, identities and ids of a renamed file's 
     "other.ts": "export const other = 1;\n",
   };
   const scoped = (store) =>
-    store
-      .findSymbols()
+    graphStore
+      .findSymbols(store)
       .filter((s) => ["amd.js", "lib.cjs"].includes(s.file))
       .map((s) => `${s.file} ${s.key} ${s.identity} ${s.id}`)
       .sort();
