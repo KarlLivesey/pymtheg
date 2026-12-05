@@ -95,9 +95,11 @@ export const producerStatistics = { cuts: 0, lookups: 0, stopped: 0 };
  * can re-read the same cut subtrees millions of times (swc's checked-in
  * bundles). Past this count the lookup stops: its link is unresolved with
  * `analysis-budget`. A fixed count, so the outcome never depends on the
- * machine; measured lookups on ordinary projects stay far below it.
+ * machine. The largest finished lookup measured is 638,618 reads (this
+ * repository's tests); a runaway lookup on swc's `three.js` passes 100
+ * million.
  */
-export const MAX_LOOKUP_READS = 200_000;
+export const MAX_LOOKUP_READS = 10_000_000;
 /** A lookup stopped by MAX_LOOKUP_READS. */
 export const LOOKUP_BUDGET = Symbol("object producer lookup budget");
 /** Thrown (one shared object) to unwind a lookup that met its budget. */
