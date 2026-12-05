@@ -180,6 +180,9 @@ export async function runCommandIndex(
   try {
     const indexed = await indexProject(root, tracked, adapter, {
       sourceFilter: input.sourceFilter,
+      fetchDependencies:
+        (request.dependencyAnswers?.rust ?? settings.dependencies?.rust) !==
+        "no",
       ...(run
         ? {
             kept: (module: LanguageModule) =>

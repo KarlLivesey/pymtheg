@@ -7,7 +7,8 @@ export interface Scenario {
   seed: string;
   maxSteps: number;
   maxSamples: number;
-  timeoutMs: number;
+  /** A time budget the user chose; none by default. */
+  timeoutMs?: number;
   scope: Record<string, unknown>;
 }
 /**
@@ -124,8 +125,25 @@ export const projectTrustValues: readonly ProjectTrust[] = [
  * rust-analyzer, C-43). Running a language's toolchain
  * on a project is as trusted as building it. Off when both are absent.
  */
+/**
+ * A remembered answer to "These packages aren't downloaded. Do you want me
+ * to download them?": `yes` runs the project's own command in the project,
+ * `temp` downloads from a temporary copy of the manifests into the tool's
+ * shared cache, `no` downloads nothing. A committed `yes` runs a program,
+ * so it applies only where this machine trusts the checkout (D22).
+ */
+export type DependencyAnswer = "yes" | "temp" | "no";
+export const dependencyAnswers: readonly DependencyAnswer[] = [
+  "yes",
+  "temp",
+  "no",
+];
 export interface GraphConfig {
   trust?: ProjectTrust;
+  /** Remembered download answers, per language. */
+  dependencies?: Partial<
+    Record<"rust" | "go" | "typescript", DependencyAnswer>
+  >;
   toolchain?: { go?: boolean | string; rust?: boolean | string };
   rustManifest?: string;
   /** Paths the graph never reads, in .gitignore syntax, relative to the project root. */
@@ -141,8 +159,27 @@ export interface ProjectConfig {
 export function graphConfig(value: unknown): GraphConfig {
   if (!object(value)) throw Error("graph must be an object");
   for (const key of Object.keys(value))
-    if (!["toolchain", "trust", "rustManifest", "exclude"].includes(key))
+    if (
+      ![
+        "toolchain",
+        "trust",
+        "rustManifest",
+        "exclude",
+        "dependencies",
+      ].includes(key)
+    )
       throw Error(`Unknown graph setting: ${key}`);
+  const dependencies = value.dependencies;
+  if (dependencies !== undefined) {
+    if (!object(dependencies))
+      throw Error("graph.dependencies must be an object");
+    for (const [key, answer] of Object.entries(dependencies)) {
+      if (key !== "rust" && key !== "go" && key !== "typescript")
+        throw Error(`Unknown graph.dependencies setting: ${key}`);
+      if (!dependencyAnswers.includes(answer as DependencyAnswer))
+        throw Error(`graph.dependencies.${key} must be "yes", "temp" or "no"`);
+    }
+  }
   const trust = value.trust;
   if (
     trust !== undefined &&
@@ -165,6 +202,13 @@ export function graphConfig(value: unknown): GraphConfig {
     throw Error("graph.exclude must be a list of .gitignore-style patterns");
   const answered = {
     ...(trust === undefined ? {} : { trust: trust as ProjectTrust }),
+    ...(dependencies === undefined
+      ? {}
+      : {
+          dependencies: dependencies as NonNullable<
+            GraphConfig["dependencies"]
+          >,
+        }),
     ...(rustManifest === undefined ? {} : { rustManifest }),
     ...(exclude === undefined ? {} : { exclude }),
   };
@@ -220,7 +264,6 @@ export function scenario(value: unknown): Scenario {
     seed: "42",
     maxSteps: 12,
     maxSamples: 1000,
-    timeoutMs: 45000,
     scope: {},
     ...value,
   };
@@ -233,7 +276,7 @@ export function scenario(value: unknown): Scenario {
   if (
     !integer(result.maxSteps, 1, 10000) ||
     !integer(result.maxSamples, 1, 100000) ||
-    !integer(result.timeoutMs, 1, 120000)
+    ("timeoutMs" in result && !integer(result.timeoutMs, 1, 120000))
   )
     throw Error("Steps, samples or timeout outside supported limits");
   if (!object(result.scope)) throw Error("Scope must be an object");

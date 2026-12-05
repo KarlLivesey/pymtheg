@@ -400,46 +400,6 @@ test("unavailable: no rust-analyzer, no rust-src, no Cargo.toml, a missing confi
   });
 });
 
-test("a build script that does not finish withholds the answers of the members that depend on it, and is never cached", async () => {
-  await scratch(async (root) => {
-    const project = join(root, "project");
-    writeProject(project, GATES);
-    const scip = join(root, "answer.scip");
-    writeFileSync(scip, gateScip());
-    const tools = fakeToolchain(join(root, "tools"), {
-      scip,
-      metadata: metadata({
-        targets: [
-          {
-            kind: ["custom-build"],
-            name: "build-script-build",
-            src_path: "@ROOT@/build.rs",
-          },
-        ],
-      }),
-      buildOutputs: [
-        { dir: "gates-0123456789abcdef", output: false },
-        { dir: "gates-fedcba9876543210", output: false },
-      ],
-    });
-    for (const run of [1, 2]) {
-      const dump = await index(project, root, {
-        environment: environment(tools),
-      });
-      assert.equal(dump.state.state, "used");
-      assert.deepEqual(dump.state.degraded, [
-        "build script of gates did not finish",
-      ]);
-      assert.equal(dump.state.cached, false, `run ${run}`);
-      // gates is the only member and depends on its own script.
-      assert.equal(
-        dump.links.some((l) => l.data?.toolchain),
-        false,
-      );
-    }
-  });
-});
-
 test("partial: offline cargo metadata fails, or a proc macro fails to expand; no answer is applied", async () => {
   for (const [behaviour, reason] of [
     [
@@ -478,6 +438,91 @@ test("partial: offline cargo metadata fails, or a proc macro fails to expand; no
       });
       assert.equal(again.state.cached, false);
       assert.equal(again.state.state, "partial");
+    });
+  }
+});
+
+test("build scripts: an unfinished one withholds only the answers in or through its package", async () => {
+  const sys = (manifest) => ({
+    packages: [
+      {
+        id: "dep-sys 0.1.0",
+        name: "dep-sys",
+        version: "0.1.0",
+        manifest_path: "/registry/dep-sys/Cargo.toml",
+        targets: [
+          {
+            kind: ["lib"],
+            name: "dep_sys",
+            src_path: "/registry/dep-sys/src/lib.rs",
+          },
+          {
+            kind: ["custom-build"],
+            name: "build-script-build",
+            src_path: "/registry/dep-sys/build.rs",
+          },
+        ],
+      },
+    ],
+    deps: [{ pkg: "dep-sys 0.1.0", dep_kinds: [{ kind: null }] }],
+    nodes: [{ id: "dep-sys 0.1.0", deps: [] }],
+    ...(manifest ? { manifest } : {}),
+  });
+  for (const [gap, behaviour, answered] of [
+    // A dependency's script (a missing system library): the checkout answer is kept.
+    [
+      "dep-sys",
+      {
+        metadata: sys(),
+        buildOutputs: [{ dir: "dep-sys-0123456789abcdef", output: false }],
+      },
+      true,
+    ],
+    // The checkout package's own script: its files give no answers.
+    [
+      "gates",
+      {
+        metadata: {
+          targets: [
+            {
+              kind: ["custom-build"],
+              name: "build-script-build",
+              src_path: "@ROOT@/build.rs",
+            },
+          ],
+          manifest: "@ROOT@/Cargo.toml",
+        },
+        buildOutputs: [{ dir: "gates-0123456789abcdef", output: false }],
+      },
+      false,
+    ],
+  ]) {
+    await scratch(async (root) => {
+      const project = join(root, "project");
+      writeProject(project, GATES);
+      const scip = join(root, "answer.scip");
+      writeFileSync(scip, gateScip());
+      const tools = fakeToolchain(join(root, "tools"), {
+        scip,
+        ...behaviour,
+        metadata: metadata(behaviour.metadata),
+      });
+      // The second index reuses the kept index, gaps included: queries
+      // need it to treat the answers as current.
+      for (const cached of [false, true]) {
+        const dump = await index(project, root, {
+          environment: environment(tools),
+        });
+        assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+        assert.equal(dump.state.cached, cached);
+        assert.deepEqual(dump.state.degraded, [
+          `build script of ${gap} did not finish`,
+        ]);
+        const [caller] = goLinks(dump).sort(
+          (x, y) => x.range.start - y.range.start,
+        );
+        assert.equal(!!caller.data.toolchain, answered, gap);
+      }
     });
   }
 });
