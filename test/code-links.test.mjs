@@ -1271,8 +1271,11 @@ test("planning records are rows that follow the active revision, filled for an o
       parts: (await plannedParts({ ...options, item: "M1" })).items.map(
         (i) => i.id,
       ),
-      atFolder: (await plannedAtPath({ ...options, path: "src/pricing" }))
-        .total,
+      atFolder: (
+        await plannedAtPath({ ...options, path: "src/pricing" })
+      ).items.map((i) => [i.item, i.state, i.inVersion]),
+      codeAtCounts: (await planItemsWithCodeAt({ ...options, path: "ts" }))
+        .counts,
       connections: (await planVersionConnections(options)).items,
       codeAt: (await planItemsWithCodeAt({ ...options, path: "ts" })).items.map(
         (i) => [i.item, i.state],
@@ -1315,7 +1318,15 @@ test("planning records are rows that follow the active revision, filled for an o
         { direction: "in", kind: "part-of", target: "plan:F1" },
       ],
       parts: ["F1"],
-      atFolder: 1,
+      atFolder: [["F1", "built", true]],
+      codeAtCounts: {
+        total: 1,
+        planned: 0,
+        built: 1,
+        unverified: 0,
+        dropped: 0,
+        carried: 0,
+      },
       connections: [
         { from: "F1", to: "M1", kind: "depends-on" },
         { from: "F1", to: "M1", kind: "part-of" },
