@@ -550,6 +550,7 @@ mod objects {
 mod inherent {
   fn f(t: ext::Temp, b: ext::Bounded<u8>) { t.path(); t.take(); b.path(); make().path(); }
   fn make() -> ext::Temp { ext::Temp::new() }
+  fn g<P: ext::Helper, Q: Clone>(c: ext::Bounded<P>, e: ext::Bounded<Q>) { c.path(); e.path(); }
   mod competing {
     use ext::Paths;
     fn f(u: ext::Temp) { u.path(); }
@@ -593,8 +594,11 @@ mod inherent {
   assert.equal(lookup("calls", "t.path")[0]?.symbol, "Temp::path");
   assert.equal(lookup("calls", "t.take")[0]?.symbol, "Temp::take");
   assert.equal(lookup("calls", "make().path")[0]?.symbol, "Temp::path");
-  // Bounds to prove, or a trait in scope taking `self` first: withheld.
+  // A bounded impl's predicates proved by the caller's own bounds.
+  assert.equal(lookup("calls", "c.path")[0]?.symbol, "Bounded::path");
+  // Bounds unproved, or a trait in scope taking `self` first: withheld.
   assert.deepEqual(lookup("calls", "b.path"), [null]);
+  assert.deepEqual(lookup("calls", "e.path"), [null]);
   assert.deepEqual(lookup("calls", "u.path"), [null]);
 });
 
