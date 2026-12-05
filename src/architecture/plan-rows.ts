@@ -60,8 +60,10 @@ export function refreshPlanRows(
   db: Database,
   documents: { paths: () => string[]; text: (path: string) => string },
 ): void {
+  // Tables made just now are empty whatever `meta` says.
+  const existed = hasRows(db);
   ensureTables(db);
-  if (planRowsFresh(db)) return;
+  if (existed && planRowsFresh(db)) return;
   const snapshot = activeSnapshot(db) ?? "";
   db.exec("BEGIN IMMEDIATE");
   try {
@@ -78,7 +80,7 @@ export function refreshPlanRows(
       if (!text.includes(marker)) continue;
       let raw: unknown;
       try {
-        raw = JSON.parse(text.replace(/^﻿/, ""));
+        raw = JSON.parse(text.replace(/^\uFEFF/, ""));
       } catch {
         continue;
       }
