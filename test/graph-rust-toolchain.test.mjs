@@ -498,10 +498,31 @@ test("build scripts: an unfinished one withholds only the answers in or through 
       false,
     ],
   ]) {
-    const { dump, caller } = await gateCase(undefined, {}, behaviour);
-    assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
-    assert.deepEqual(dump.state.buildScriptsMissing, [gap]);
-    assert.equal(!!caller.data.toolchain, answered, gap);
+    await scratch(async (root) => {
+      const project = join(root, "project");
+      writeProject(project, GATES);
+      const scip = join(root, "answer.scip");
+      writeFileSync(scip, gateScip());
+      const tools = fakeToolchain(join(root, "tools"), {
+        scip,
+        ...behaviour,
+        metadata: metadata(behaviour.metadata),
+      });
+      // The second index reuses the kept index, gaps included: queries
+      // need it to treat the answers as current.
+      for (const cached of [false, true]) {
+        const dump = await index(project, root, {
+          environment: environment(tools),
+        });
+        assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+        assert.equal(dump.state.cached, cached);
+        assert.deepEqual(dump.state.buildScriptsMissing, [gap]);
+        const [caller] = goLinks(dump).sort(
+          (x, y) => x.range.start - y.range.start,
+        );
+        assert.equal(!!caller.data.toolchain, answered, gap);
+      }
+    });
   }
 });
 
