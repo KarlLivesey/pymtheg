@@ -66,6 +66,19 @@ fn run(a: A, b: B, t: &dyn Speak) { A::new(); B::new(); A::missing(); a.method()
     ],
   ],
   [
+    "trait objects and impl Trait reach the trait's method unless an extension trait could come first",
+    lib(`trait Base { fn base(&self); } trait Speak: Base { fn f(&self); }
+trait Speak2 { fn g(&self); } trait Ext { fn g(&self) {} } impl<T: ?Sized> Ext for T {}
+fn run(t: &dyn Speak, b: Box<dyn Speak>, i: impl Speak, x: Box<dyn Speak2>) { t.base(); b.f(); i.f(); x.g(); }`),
+    undefined,
+    [
+      ["one", "t.base", "Base::base"],
+      ["one", "b.f", "Speak::f"],
+      ["one", "i.f", "Speak::f"],
+      ["unknown", "x.g"],
+    ],
+  ],
+  [
     "#[path] modules bind the named file, never a similarly named one",
     {
       "src/lib.rs":
