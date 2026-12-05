@@ -4,11 +4,11 @@
  * asked about itself in a closed environment outside the project, and the
  * one rust-analyzer configuration every run uses.
  */
-import { createHash } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { toolInsideCheckout } from "../../../project/local-trust.js";
+import { hashParts } from "../../../shared/identity.js";
 import { runProcess, type ProcessResult } from "../../../backends/process.js";
 
 export type Unavailable = { unavailable: string };
@@ -166,7 +166,7 @@ export async function installation(
       ),
       ...(rustupHome ? [join(rustupHome, "settings.toml")] : []),
     ];
-    return sha(
+    return hashParts(
       JSON.stringify(environment),
       cargoHome,
       ...paths.map((path) => {
@@ -263,9 +263,3 @@ export async function installation(
     base,
   };
 }
-
-export const sha = (...parts: (string | Uint8Array)[]) => {
-  const hash = createHash("sha256");
-  for (const part of parts) hash.update(part).update("\u0000");
-  return hash.digest("hex");
-};

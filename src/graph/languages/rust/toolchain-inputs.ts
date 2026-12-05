@@ -43,6 +43,7 @@ import {
   symlink,
 } from "node:fs/promises";
 import { join } from "node:path";
+import { hashParts } from "../../../shared/identity.js";
 import type { RustInputs } from "../../../shared/config.js";
 import { insideCheckout } from "../../../project/local-trust.js";
 import {
@@ -50,7 +51,6 @@ import {
   gitObject,
   listFiles,
   recordedCommit,
-  sha256,
   treeHash,
   type Unavailable,
 } from "./toolchain-inputs-git.js";
@@ -207,7 +207,7 @@ export async function verifyRustInputs(
     gitlinks,
     ...(native === undefined ? {} : { native }),
     pkgConfig,
-    fingerprint: sha256(
+    fingerprint: hashParts(
       "c109-inputs",
       ...gitlinks.map(
         (g) =>

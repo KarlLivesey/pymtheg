@@ -25,12 +25,12 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, posix } from "node:path";
+import { hashParts } from "../../../shared/identity.js";
 import type { ScipDocument } from "./scip.js";
 import { applyRustInputs, nativeUnchanged } from "./toolchain-inputs.js";
 import { analyzerDocuments, analyzerIndex } from "./toolchain-analyzer.js";
 import {
   ANALYZER_CONFIG,
-  sha,
   type RustInstallation,
   type Unavailable,
 } from "./toolchain-install.js";
@@ -186,7 +186,7 @@ export async function runAnalyzer(
       // checkout, or a build script's declared input, that changed since
       // makes the cached index stale: run again.
       const now = record.inputs ? inputsFingerprint(record.inputs) : undefined;
-      const current = now === undefined ? key : sha(key, now);
+      const current = now === undefined ? key : hashParts(key, now);
       noteKey?.(current);
       signal?.throwIfAborted();
       if (
@@ -509,7 +509,7 @@ export async function runAnalyzer(
       facts,
       cached: false,
       ...(cacheIdentity ? { cacheIdentity } : {}),
-      key: sha(key, fingerprint),
+      key: hashParts(key, fingerprint),
       elapsedMs,
     };
   } finally {

@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: MIT
+// The TypeScript re-index equality harness shared by graph-typescript-reindex
+// and graph-typescript-reindex-modules: a re-index that extracts only the
+// edited file must leave the store identical, row for row, to a cold index
+// of the edited tree.
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import {
+  indexProject,
+  LanguageRegistry,
+  openSqliteGraphStore,
+} from "../dist/graph/index.js";
+import typescript, {
+  statistics,
+  typescriptModule,
+} from "../dist/graph/languages/typescript/index.js";
+import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import * as graphStore from "../dist/graph/store.js";
+
+const cold = new LanguageRegistry([typescript]);
+
+/**
+ * Indexes `files`, then applies each step's edits (path → text) and indexes
+ * again with `module`, comparing with a cold index after every index. A step
+ * with `scoped` set asserts whether the module took the scoped path, and
+ * with `reused` whether it reused every stored result without a program.
+ */
+export async function equalAfterEdits(
+  files,
+  steps,
+  module,
+  coldRegistry = cold,
+) {
+  const base = mkdtempSync(join(tmpdir(), "c38-equality-"));
+  const root = join(base, "tree");
+  const write = (path, text) => {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  };
+  for (const [path, text] of Object.entries(files)) write(path, text);
+  const incrementalPath = join(base, "incremental.sqlite");
+  const incremental = openSqliteGraphStore(incrementalPath);
+  const registry = new LanguageRegistry([module]);
+  let n = 0;
+  try {
+    const compare = async (name, scoped, reused) => {
+      const before = statistics.scoped;
+      const reusedBefore = statistics.reused;
+      const report = await indexProject(
+        root,
+        registry,
+        graphStore.graphStorage(incremental),
+      );
+      if (scoped !== undefined)
+        assert.equal(
+          statistics.scoped - before,
+          scoped ? 1 : 0,
+          `${name}: ${scoped ? "scoped" : "full"} path expected`,
+        );
+      if (reused !== undefined)
+        assert.equal(
+          statistics.reused - reusedBefore,
+          reused ? 1 : 0,
+          `${name}: stored results ${reused ? "" : "not "}reused`,
+        );
+      const coldPath = join(base, `cold-${n++}.sqlite`);
+      const store = openSqliteGraphStore(coldPath, incremental.projectId);
+      try {
+        await indexProject(root, coldRegistry, graphStore.graphStorage(store));
+      } finally {
+        graphStore.close(store);
+      }
+      assert.deepEqual(
+        compareRows(storeRows(incrementalPath), storeRows(coldPath)),
+        [],
+        `after ${name}`,
+      );
+      return report;
+    };
+    await compare("first index");
+    for (const step of steps) {
+      for (const [path, text] of Object.entries(step.edit)) write(path, text);
+      const report = await compare(step.name, step.scoped, step.reused);
+      step.check?.(incremental, report);
+    }
+  } finally {
+    graphStore.close(incremental);
+    rmSync(base, { recursive: true, force: true });
+  }
+}
+
+export const tsconfig = (include = ["src"]) =>
+  JSON.stringify({
+    compilerOptions: {
+      strict: true,
+      target: "ES2022",
+      module: "ESNext",
+      moduleResolution: "Bundler",
+      allowJs: true,
+      checkJs: true,
+      noEmit: true,
+    },
+    include,
+  });
+
+/** A function in the edited file whose body the body-only edit changes. */
+export const TOUCH = "\nexport function touch(): number {\n  return 0;\n}\n";
+export const TOUCH_JS = "\nexport function touch() {\n  return 0;\n}\n";
+
+/**
+ * Registers one shape's test: a body-only edit and a comment that moves every
+ * declaration (both may take the scoped path), then its visible edit
+ * (which must not).
+ */
+export function shapeTest(shape) {
+  const files = { "tsconfig.json": tsconfig(shape.include), ...shape.files };
+  const text = shape.files[shape.file];
+  const scoped = shape.scoped ?? true;
+  // C-41 can read body tokens in files that feed another file's receiver walk.
+  const bodyScoped = shape.bodyScoped ?? scoped;
+  test(`TypeScript re-index equals cold: ${shape.name}`, async () => {
+    await equalAfterEdits(
+      files,
+      [
+        {
+          name: "a body-only edit",
+          edit: {
+            [shape.file]: text.replace("  return 0;", "  void 0;\n  return 0;"),
+          },
+          scoped: bodyScoped,
+        },
+        {
+          name: "a comment that moves every declaration",
+          edit: {
+            [shape.file]:
+              "// moved\n" +
+              text.replace("  return 0;", "  void 0;\n  return 0;"),
+          },
+          scoped,
+        },
+        { name: shape.name, edit: { [shape.file]: shape.edit }, scoped: false },
+      ],
+      typescriptModule(),
+    );
+  });
+}
