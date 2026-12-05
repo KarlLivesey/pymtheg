@@ -93,6 +93,19 @@ export function trackedRegistry(
                 total: context.files.length,
                 module: module.id,
               });
+              // A module that reports per-file progress moves the count on.
+              let analyzed = 0;
+              context = {
+                ...context,
+                progress: (path) =>
+                  progress?.({
+                    phase: "analyze",
+                    done: Math.min(++analyzed, context.files.length),
+                    total: context.files.length,
+                    path,
+                    module: module.id,
+                  }),
+              };
               const result = await inModule(() => {
                 const refresh = rustRefresh();
                 if (module.id !== "rust" || !refresh)
