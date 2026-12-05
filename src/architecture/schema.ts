@@ -209,10 +209,47 @@ export const importPreviewSchema = z
     warnings: z.array(z.string()),
   })
   .strict();
+/** A separate branch relative to the current version. */
+export const branchSchema = z
+  .object({
+    id: z.string(),
+    label: z.string(),
+    reviewed: z.boolean(),
+    lineage: z.enum(["recorded", "unknown"]),
+  })
+  .strict();
+/** A listed revision, marked when it is a separate branch. */
+export const listedRevisionSchema = revisionSchema.extend({
+  branch: branchSchema.pick({ reviewed: true, lineage: true }).optional(),
+});
+/** Older revisions, a page at a time (newest first). */
+export const revisionPageSchema = z
+  .object({ items: z.array(listedRevisionSchema), total: z.number() })
+  .strict();
 export const overviewSchema = z
   .object({
     index: indexSchema.nullable(),
-    revisions: z.array(revisionSchema),
+    /** The newest revisions plus the current, displayed and parent ones. */
+    revisions: z.array(listedRevisionSchema),
+    revisionTotal: z.number(),
+    /** Offset of the next page of older revisions, or null. */
+    revisionNextOffset: z.number().nullable(),
+    branches: z
+      .object({
+        counts: z
+          .object({
+            unreviewed: z.number(),
+            unknown: z.number(),
+            reviewed: z.number(),
+          })
+          .strict(),
+        unreviewed: z.array(branchSchema),
+        unknown: z.array(branchSchema),
+      })
+      .strict(),
+    displayedBranch: branchSchema.nullable(),
+    /** How many saved versions continue from the displayed one. */
+    childCount: z.number(),
     activeRevision: z.string().nullable().optional(),
     sources: z.array(importSourceSchema).optional(),
   })
