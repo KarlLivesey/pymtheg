@@ -118,6 +118,11 @@ function overviewRevisions(
   };
 }
 
+/** The current revision's ID, read without building its index. */
+export async function architectureHead(architecture: ArchitectureAccess) {
+  const store = await architectureAccess.open(architecture);
+  return store ? storeActiveRevisionId(store) : null;
+}
 export async function architectureOverview(
   architecture: ArchitectureAccess,
   revision?: string,

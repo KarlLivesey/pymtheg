@@ -417,6 +417,22 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     ]);
     assert.equal(history.entries.at(-1).previous, ts.link.id);
     assert.ok(history.entries.every((e) => e.author === "Link Tester"));
+
+    // A planned item linked to a symbol of a kind that cannot carry it is
+    // linked with a warning; a fitting kind gets none.
+    const odd = await createCodeLink({
+      ...options,
+      record: "F1",
+      selector: "Repo",
+    });
+    assert.equal(odd.status, "created");
+    assert.match(odd.warning, /planned function but Repo is a struct/);
+    const fits = await createCodeLink({
+      ...options,
+      record: "T1",
+      selector: "Repo",
+    });
+    assert.equal(fits.warning, null);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -889,11 +905,95 @@ test("plan versions: built comes from code links; finish needs every item built,
     const r1 = await planItemDetail({ ...options, item: "R1" });
     // A plan names a code kind directly; R2 and R3 keep the default kind.
     assert.deepEqual([r1.note, r1.kind], ["Starts the count.", "function"]);
+    // Structure: R2 is part of R1, R1 says where it will live; a parent
+    // that would make a record part of itself is refused.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "R1", location: { path: "ts/app.ts", symbol: "start" } },
+        { item: "R2", parent: "R1" },
+      ],
+    });
+    const structured = await planItemDetail({ ...options, item: "R1" });
+    assert.deepEqual(structured.location, {
+      path: "ts/app.ts",
+      symbol: "start",
+    });
+    assert.deepEqual(
+      structured.connections.filter((c) => c.kind === "part-of"),
+      [{ direction: "in", kind: "part-of", target: "plan:R2" }],
+    );
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "plan",
+        items: [{ item: "R1", parent: "R2" }],
+      }),
+      /part of itself/,
+    );
+    // null removes the parent; R1's progress is then its own code again.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R2", parent: null }],
+    });
+    assert.deepEqual(
+      (await planItemDetail({ ...options, item: "R1" })).connections.filter(
+        (c) => c.kind === "part-of",
+      ),
+      [],
+    );
+    // The CLI writes one record's fields and connections; removing a
+    // connection it does not have is refused.
+    const add = (...args) => pym(root, "plan", "add", "R3", ...args);
+    assert.equal(
+      (
+        await add(
+          "--kind",
+          "function",
+          "--acceptance",
+          "Counts once.",
+          "--owner",
+          "core-team",
+          "--connect",
+          "calls:R2",
+        )
+      ).code,
+      0,
+    );
+    const r3 = await planItemDetail({ ...options, item: "R3" });
+    assert.deepEqual(
+      [r3.kind, r3.acceptance, r3.owner, r3.connections.map((c) => c.kind)],
+      ["function", "Counts once.", "core-team", ["depends-on", "calls"]],
+    );
+    assert.equal((await add("--disconnect", "calls:R2")).code, 0);
+    assert.notEqual((await add("--disconnect", "calls:R2")).code, 0);
+    assert.deepEqual(
+      (await planItemDetail({ ...options, item: "R3" })).connections.map(
+        (c) => c.kind,
+      ),
+      ["depends-on"],
+    );
     await assert.rejects(
       changePlanVersion({ ...options, action: "finish", next: { id: "v2" } }),
       { code: "unfinished-items", items: ["R1", "R2", "R3"] },
     );
     await createCodeLink({ ...options, record: "R1", selector: "start" });
+    // A code item's status is read from its code (R1 is a function); a
+    // progress status written on it is refused.
+    assert.equal(
+      (await planItemDetail({ ...options, item: "R1" })).status,
+      "built",
+    );
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "plan",
+        items: [{ item: "R1", status: "implemented" }],
+      }),
+      /built when its code is linked/,
+    );
     await changePlanVersion({ ...options, action: "drop", item: "R3" });
     const v1 = await changePlanVersion({
       ...options,
