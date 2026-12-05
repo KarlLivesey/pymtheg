@@ -138,12 +138,7 @@ export async function sourceContractDetail(
   options: Parameters<typeof sourceDetail>[2],
   signal: AbortSignal,
 ) {
-  return sourceDetail(
-    service.sources,
-    service.architecture,
-    options,
-    signal,
-  );
+  return sourceDetail(service.sources, service.architecture, options, signal);
 }
 
 // Architecture records and versions.
@@ -565,7 +560,10 @@ export async function unlinkImplementation(
  * The two Studio API calls whose storage failures a test simulates: the
  * server calls them through this record, and a test may replace an entry.
  */
-export const storageHooks = { exportArchitectureHistory, observeImplementation };
+export const storageHooks = {
+  exportArchitectureHistory,
+  observeImplementation,
+};
 
 // Shutdown.
 export function close(service: StudioService): Promise<void> {

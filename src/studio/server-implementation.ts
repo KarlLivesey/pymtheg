@@ -63,7 +63,11 @@ export async function implementationRoutes({
     const data = await body(req);
     return send(
       url.pathname.endsWith("/observe")
-        ? await studio.storageHooks.observeImplementation(service, data, abort.signal)
+        ? await studio.storageHooks.observeImplementation(
+            service,
+            data,
+            abort.signal,
+          )
         : url.pathname.endsWith("/unlink")
           ? await studio.unlinkImplementation(service, data, abort.signal)
           : await studio.linkImplementation(service, data, abort.signal),

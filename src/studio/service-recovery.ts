@@ -43,9 +43,7 @@ export function createStudioRecovery(
     host,
   };
 }
-export function recoveryView(
-  recovery: StudioRecovery,
-): RecoveryView {
+export function recoveryView(recovery: StudioRecovery): RecoveryView {
   return recovery.current;
 }
 

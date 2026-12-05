@@ -61,9 +61,7 @@ export function useSourceFiles({
     [diskConflict, setDiskConflict] = useState<StudioFile | null>(null);
   // Mutable bookkeeping kept for the life of the app; render reads it to
   // flag stale buffers.
-  const [bufferBases] = useState(() =>
-    bufferBase.createSourceBufferBases(),
-  );
+  const [bufferBases] = useState(() => bufferBase.createSourceBufferBases());
   const pendingSaves = useRef(
     new Map<string, { text: string; expectedHash: string | null }>(),
   );
@@ -202,12 +200,7 @@ export function useSourceFiles({
     setRange({ start: span.start, end: span.end });
   }
   function acknowledgeSave(saved: StudioFile, expectedHash: string | null) {
-    bufferBase.acknowledged(
-      bufferBases,
-      saved.path,
-      expectedHash,
-      saved.hash,
-    );
+    bufferBase.acknowledged(bufferBases, saved.path, expectedHash, saved.hash);
     setProject((old) => {
       if (!old) return old;
       const known = old.files.find((file) => file.path === saved.path);
