@@ -108,6 +108,13 @@ export function itemData(
     ...(presenceAttributes(n).length
       ? { opaqueItemAttributes: presenceAttributes(n) }
       : {}),
+    // A type with type or const parameters names several types.
+    ...(["struct_item", "enum_item", "union_item"].includes(n.type) &&
+    field(n, "type_parameters")?.namedChildren.some(
+      (p) => p.type !== "lifetime_parameter",
+    )
+      ? { typeGeneric: true }
+      : {}),
     ...(["struct", "variant"].includes(actualKind)
       ? {
           constructorForm: n.namedChildren.some(
