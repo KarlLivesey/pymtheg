@@ -5,7 +5,9 @@ import {
   isDatabaseFile,
   openDatabase,
   openWriteAheadLog,
+  writeAheadLogSafe,
 } from "../storage/local.js";
+import { dirname } from "node:path";
 import { accessSync, constants } from "node:fs";
 import { beginImmediate } from "./store-lock.js";
 import { totalmem } from "node:os";
@@ -49,7 +51,11 @@ export interface SqliteGraphStore {
   fileStatusIndex: string;
   /** This writable connection uses a write-ahead log (see openWriteAheadLog). */
   writeAheadLog: boolean;
-  /** A writable connection's file, until its first graph write chooses the journal. */
+  /**
+   * A writable connection's file, until a graph write chooses the journal:
+   * the first one, or a later one when another connection refused the
+   * write-ahead log (see `beforeWrite`).
+   */
   path: string | undefined;
   /** A SQLite version a test supplies instead of the engine's own. */
   readonly sqliteVersion: string | undefined;
@@ -136,6 +142,8 @@ export interface SqliteGraphStore {
    * (see `withReadCheckpoint`), so a cancel is acted on at the next read.
    */
   readCheckpoint: (() => void) | undefined;
+  /** The writes' statements, each prepared once per connection (`writer`). */
+  statements: Map<string, StatementSync>;
 }
 
 /**
@@ -149,11 +157,28 @@ export interface SqliteGraphStore {
  */
 export function beforeWrite(store: SqliteGraphStore): void {
   if (store.path === undefined || store.db.isTransaction) return;
+  const version = store.sqliteVersion;
   store.writeAheadLog =
-    store.sqliteVersion === undefined
+    version === undefined
       ? openWriteAheadLog(store.db, store.path)
-      : openWriteAheadLog(store.db, store.path, store.sqliteVersion);
-  store.path = undefined;
+      : openWriteAheadLog(store.db, store.path, version);
+  // The switch into the log never waits (openWriteAheadLog): another
+  // connection inside a read refuses it, and the write goes on with the
+  // rollback journal. Every later write transaction tries again, so a run
+  // whose first write met a reader is not left without the log, and C-37's
+  // batches, for all of its writes.
+  if (
+    store.writeAheadLog ||
+    !isDatabaseFile(store.path) ||
+    !writeAheadLogSafe(
+      dirname(store.path),
+      version ??
+        String(
+          store.db.prepare("SELECT sqlite_version() AS version").get()!.version,
+        ),
+    )
+  )
+    store.path = undefined;
 }
 
 /** Opens the graph store at `path` (see `SqliteGraphStore`). */
@@ -197,6 +222,7 @@ export function openSqliteGraphStore(
     decodedContexts: new Map(),
     pathWrites: [],
     readCheckpoint: undefined,
+    statements: new Map(),
   };
   try {
     if (options.readOnly) {
@@ -302,8 +328,9 @@ export function leaveTurnstile(store: SqliteGraphStore): void {
   if (--store.turnstileDepth === 0) store.turnstile!.exec("ROLLBACK");
 }
 /**
- * Statements for one write operation, each prepared once and reused for
- * every row (C-2). A statement prepared per row holds native memory, with
+ * The writes' statements, each prepared once per connection and reused for
+ * every row and every write (C-2; preparing them again for each file written
+ * cost 35 s on a 32,000-file cold index). A statement prepared per row holds native memory, with
  * this schema's triggers compiled in, that V8 does not see, so it is not
  * freed promptly: hundreds of thousands per module write grew RSS by
  * gigabytes.
@@ -311,7 +338,7 @@ export function leaveTurnstile(store: SqliteGraphStore): void {
 export function writer(
   store: SqliteGraphStore,
 ): (sql: string) => StatementSync {
-  const statements = new Map<string, StatementSync>();
+  const { statements } = store;
   return (sql) => {
     let statement = statements.get(sql);
     if (!statement) statements.set(sql, (statement = store.db.prepare(sql)));
