@@ -159,3 +159,36 @@ export function moduleExportsOwner(
   }
   return owners.has(name);
 }
+
+/**
+ * The type alias of a mapped type that alone supplies `name` on a receiver:
+ * a mapped member has no declaration of its own, so the alias declaring the
+ * mapping, with the key, names it. A union receiver is dispatch, and a member
+ * another intersection part also supplies is not this one alone.
+ */
+export function mappedMemberOwner(
+  checker: ts.TypeChecker,
+  receiver: ts.Type,
+  name: string,
+): ts.TypeAliasDeclaration | undefined {
+  const type = checker.getApparentType(checker.getNonNullableType(receiver));
+  if (type.isUnion()) return undefined;
+  const owners = (type.isIntersection() ? type.types : [type]).filter((part) =>
+    checker.getPropertyOfType(part, name),
+  );
+  const [owner] = owners;
+  if (
+    owners.length !== 1 ||
+    !owner ||
+    !(owner.flags & ts.TypeFlags.Object) ||
+    !((owner as ts.ObjectType).objectFlags & ts.ObjectFlags.Mapped)
+  )
+    return undefined;
+  const declarations = owner.aliasSymbol?.declarations;
+  const declaration = declarations?.length === 1 ? declarations[0] : undefined;
+  return declaration &&
+    ts.isTypeAliasDeclaration(declaration) &&
+    ts.isMappedTypeNode(declaration.type)
+    ? declaration
+    : undefined;
+}

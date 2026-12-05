@@ -293,6 +293,24 @@ export function checkedResolution(state: ExtractionState) {
         );
         if (constructors.length) declarations = constructors;
       }
+      // A mapped member has no declaration: the mapping's alias names it.
+      const mapped =
+        !declarations.length &&
+        depth === 0 &&
+        receiver &&
+        found.name !== undefined &&
+        !incompleteConfig &&
+        importer.mappedMemberTarget(
+          checker.getTypeAtLocation(receiver),
+          found.name,
+          checker,
+        );
+      if (mapped) {
+        (libraryFacts ??= new Map()).set(importer.targetKey(mapped), mapped);
+        unmergedLibrary = true;
+        declaredSomewhere = true;
+        return;
+      }
       if (!declarations.length) external++;
       else declaredSomewhere = true;
       for (const declaration of declarations) {
