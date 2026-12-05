@@ -10,6 +10,7 @@ import { preludeTraitKeys, standardTraitsNamed } from "./library-std.js";
 import {
   rustStdTable,
   stdKeyStable,
+  stdPathItems,
   stdTraitMembers,
   type StdTraitItem,
 } from "./std-table.js";
@@ -166,4 +167,33 @@ export function referenceMethodNames(): ReadonlySet<string> {
     }
   reference = names;
   return names;
+}
+
+/**
+ * Every method name a std path brings into scope as a trait (all receiver
+ * forms, supertraits included); empty for a path that names no trait,
+ * undefined when the table cannot say.
+ */
+export function standardTraitNames(
+  unit: string,
+  parts: readonly string[],
+): ReadonlySet<string> | undefined {
+  const items = stdPathItems(unit, parts.join("::"));
+  if (!items.length) return undefined;
+  const traits = items.filter((p) => p.kind === "r");
+  const names = new Set<string>();
+  const seen = new Set<string>();
+  const visit = (key: string): boolean => {
+    if (seen.has(key)) return true;
+    seen.add(key);
+    if (hasUncertain(key) || !rustStdTable().types.get(key)) return false;
+    for (const item of stdTraitMembers(key))
+      if (item.receiver !== "type" && item.receiver !== "none")
+        names.add(item.name);
+    const supers =
+      /super: ([^;]*)/.exec(rustStdTable().types.get(key)?.flags ?? "")?.[1] ??
+      "";
+    return (supers.match(keyPattern) ?? []).every(visit);
+  };
+  return traits.every((t) => visit(t.key)) ? names : undefined;
 }
