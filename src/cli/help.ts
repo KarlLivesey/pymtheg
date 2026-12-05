@@ -10,6 +10,10 @@ const commands = [
     "Link requirements to Go, Rust and TypeScript symbols; check reports ok, changed, moved, missing and unverifiable links.",
   ],
   [
+    "plan status [VERSION]|item RECORD|drift|start ID|add RECORD... [--group NAME]|drop|carry|replan RECORD|finish NEXT_ID [--root DIRECTORY] [--json] [--no-sync]",
+    "Plan work in versions; built comes from requirement links to code, and finish starts the next version.",
+  ],
+  [
     "observe FILE.ts... [--root DIRECTORY] [--label VERSION] [--retain] [--out GRAPH.json] [--format text|json]",
     "observe --list [--root DIRECTORY] [--directory SUBFOLDER] [--format text|json]",
     "Capture an immutable graph of existing TypeScript/JavaScript code; does not execute it.",
