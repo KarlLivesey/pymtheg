@@ -326,15 +326,8 @@ export function projectModel(
   }
   const access = snapshotAccess(fs, dependencies);
   const { physicalWorkspace } = access;
-  const {
-    groups,
-    parsedConfigs,
-    emitConfigs,
-    incompleteConfigs,
-    claimed,
-    extended,
-    referenced,
-  } = readConfigs(files, contexts, fs, access);
+  const { groups, parsedConfigs, emitConfigs, claimed, extended, referenced } =
+    readConfigs(files, contexts, fs, access);
   const sharedBase = sharedBaseRule(files, contexts, extended, referenced);
   const owner = new Map<string, ProjectGroup>();
   const ties = new Map<string, ProjectGroup[]>();
@@ -450,14 +443,7 @@ export function projectModel(
   const syntaxFailures = new Map<string, SyntaxFailure>();
   const caches = new WeakMap<ts.CompilerHost, Map<string, ts.SourceFile>>();
   const asked = new WeakMap<ts.CompilerHost, Set<string>>();
-  const entries = workspaceEntries(
-    manifests,
-    emitConfigs,
-    fs.files,
-    originals,
-    parsedConfigs,
-    incompleteConfigs,
-  );
+  const entries = workspaceEntries(manifests, emitConfigs, fs.files, originals);
   const redirects = new WeakMap<
     ts.CompilerHost,
     Map<ts.ResolvedModuleFull, UnbuiltEntry>
