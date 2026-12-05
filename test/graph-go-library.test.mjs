@@ -579,7 +579,10 @@ test("a member of a dependency type is its declaring owner, read from the module
         `\tdep "${dep}"`,
         '\tgone "example.net/gone"',
         ")",
-        "func use(g *gone.T) {",
+        "type S struct{ *dep.Client }",
+        "func use(g *gone.T, s S) {",
+        "\t_ = s.Name",
+        "\ts.Close()",
         "\tc := dep.New()",
         "\t_ = c.Name",
         "\tc.Sub().Out.Write(nil)",
@@ -611,6 +614,13 @@ test("a member of a dependency type is its declaring owner, read from the module
     // not answered.
     assert.equal(at(links, "u/u.go", "c.Close").resolution, "unresolved");
     assert.equal(at(links, "u/u.go", "c.Fd").resolution, "unresolved");
+    // Through a checkout struct embedding it: its own field; not what is
+    // promoted inside it.
+    assert.deepEqual(
+      outcome(at(links, "u/u.go", "s.Name")),
+      owner("Client.Name"),
+    );
+    assert.equal(at(links, "u/u.go", "s.Close").resolution, "unresolved");
     // The type's module is not downloaded.
     assert.deepEqual(at(links, "u/u.go", "g.M").data.open, {
       reason: "dependency-not-downloaded",

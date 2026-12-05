@@ -225,11 +225,13 @@ export function stdSelect(
 }
 
 /**
- * An embedded standard-library type, for Go's selector rule on a project
- * type: its member `name` (and depth inside it), no such member, or
- * unknown from a depth (an uncertain entry, or one a release the module
- * may be built with lacks). Undefined when the table does not know the
- * type (the caller keeps it unknown).
+ * An embedded library type, for Go's selector rule on a project type: its
+ * member `name` (and depth inside it), no such member, or unknown from a
+ * depth (an uncertain entry, or one a release the module may be built with
+ * lacks). Only the standard-library table is complete: a name a dependency
+ * table lacks may be promoted or declared in a file it does not read, so it
+ * is unknown from the embedded type's own depth. Undefined when no table
+ * knows the type (the caller keeps it unknown).
  */
 export function stdEmbedded(
   r: GoResolver,
@@ -241,7 +243,7 @@ export function stdEmbedded(
   const named = namedOfType(r, type, from);
   if (!named) return undefined;
   const entry = named.members.get(name);
-  if (!entry) return {};
+  if (!entry) return stdTable().hasPackage(named.pkg) ? {} : { unknownAt: 0 };
   const member = stdMember(r, type, name, from);
   return member ? { member } : { unknownAt: entry.depth };
 }
