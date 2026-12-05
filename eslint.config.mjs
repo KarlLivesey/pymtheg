@@ -66,7 +66,7 @@ export default defineConfig(
     files: ["web/src/**/*.{ts,tsx}"],
     extends: [reactHooks.configs.flat.recommended],
     languageOptions: { globals: globals.browser },
-    // Use the same counted baseline and error gate for missing dependencies.
+    // Missing dependencies fail lint like every other finding.
     rules: { "react-hooks/exhaustive-deps": "error" },
   },
 

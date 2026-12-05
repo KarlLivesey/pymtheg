@@ -85,7 +85,7 @@ export function computeTaint(
     return unknown;
   }
   function walk(): Taint {
-    // program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
+    // program-reader: failed-file-walk (scoped-readers.ts PROGRAM_READERS)
     const sources = program.getSourceFiles().filter((source) => {
       const path = fromVirtual(source.fileName);
       return path !== undefined && captured.has(path) && !invalid(path);
