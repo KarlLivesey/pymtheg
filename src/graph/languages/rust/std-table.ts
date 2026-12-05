@@ -55,6 +55,8 @@ export interface StdMethod {
   implType: string;
   returns: string;
   generics: string;
+  /** Parameter types other than `self`. */
+  params: string[];
 }
 
 /** An associated item of a trait. */
@@ -66,6 +68,8 @@ export interface StdTraitItem {
   since: StdSince;
   returns: string;
   generics: string;
+  /** Parameter types other than `self`. */
+  params: string[];
   provided: boolean;
 }
 
@@ -73,6 +77,7 @@ export interface StdImpl {
   owner: string;
   trait: string;
   universal: string[] | undefined;
+  bounded: string[] | undefined;
   implType: string;
   bindings: string;
   since: StdSince;
@@ -85,6 +90,8 @@ export interface StdFunction {
   arity: number;
   returns: string;
   generics: string;
+  /** Parameter types other than `self`. */
+  params: string[];
 }
 
 export interface StdType {
@@ -104,6 +111,8 @@ export interface RustStdTable {
   impls: Map<string, StdImpl[]>;
   types: Map<string, StdType>;
   functions: Map<string, StdFunction>;
+  /** `enum|variant` -> the variant's field types (named ones as `name: type`). */
+  variants: Map<string, { tuple: boolean; fields: string[] }>;
   uncertain: Set<string>;
 }
 
@@ -129,6 +138,8 @@ const namesAfter = (prefix: string, text: string) =>
 const universalOf = (text: string) => namesAfter("U:", text);
 const boundedOf = (text: string) => namesAfter("B:", text);
 
+const paramsOf = (text: string | undefined) => (text ? text.split(" | ") : []);
+
 function push<T>(map: Map<string, T[]>, key: string, value: T) {
   const list = map.get(key);
   if (list) list.push(value);
@@ -145,6 +156,7 @@ export function parseRustStdTable(text: string): RustStdTable {
     impls: new Map(),
     types: new Map(),
     functions: new Map(),
+    variants: new Map(),
     uncertain: new Set(),
   };
   for (const line of text.split("\n")) {
@@ -175,6 +187,7 @@ export function parseRustStdTable(text: string): RustStdTable {
           implType: f[7]!,
           returns: f[8] ?? "",
           generics: f[9] ?? "",
+          params: paramsOf(f[10]),
         });
         break;
       case "R":
@@ -187,6 +200,7 @@ export function parseRustStdTable(text: string): RustStdTable {
           returns: f[6] ?? "",
           generics: f[7] ?? "",
           provided: f[8] === "provided",
+          params: paramsOf(f[9]),
         });
         break;
       case "I":
@@ -194,6 +208,7 @@ export function parseRustStdTable(text: string): RustStdTable {
           owner: f[1]!,
           trait: f[2]!,
           universal: universalOf(f[3]!),
+          bounded: boundedOf(f[3]!),
           implType: f[3]!,
           bindings: f[4] ?? "",
           since: sinceOf(f[5]!),
@@ -214,6 +229,13 @@ export function parseRustStdTable(text: string): RustStdTable {
           arity: Number(f[3]),
           returns: f[4] ?? "",
           generics: f[5] ?? "",
+          params: paramsOf(f[6]),
+        });
+        break;
+      case "W":
+        table.variants.set(`${f[1]}|${f[2]}`, {
+          tuple: f[3] === "tuple",
+          fields: paramsOf(f[4]),
         });
         break;
       case "?":

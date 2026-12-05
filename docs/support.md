@@ -850,7 +850,9 @@ checkout JSON file a captured config's `extends` names (a relative path, or a
 package name found among the checkout's manifests). Each file
 is analysed under its owning config (nearest containing directory, then
 `tsconfig` before `jsconfig`); genuinely tied configs are merged to the weakest
-answer. A shared base never owns a file that a project config also includes:
+answer. Files no config includes are analysed like an editor's inferred
+projects: one program per nearest `package.json` directory and import
+closure, so they do not see globals of unrelated loose files. A shared base never owns a file that a project config also includes:
 a config that other configs extend, that names no `files` or `include` of its
 own, that is not named `tsconfig.json` or `jsconfig.json`, and that no project
 reference or package script names and no checkout source or manifest value

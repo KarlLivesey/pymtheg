@@ -62,6 +62,9 @@ export type StdSelection = {
   returns: string;
   params: Map<string, string>;
   self: string;
+  /** The selected item's parameter types (not `self`) and its generics. */
+  inputs: readonly string[];
+  generics: string;
 };
 
 export type Site = { file: string; scope: string };
@@ -146,6 +149,8 @@ function selection(
     returns: method.returns,
     params: new Map(params.map((p, i) => [p, receiver.args[i] ?? "_"])),
     self: receiver.self,
+    inputs: method.params,
+    generics: method.generics,
   };
 }
 
@@ -264,6 +269,8 @@ function traitAt(
         : projected(sole.item.returns, receiver),
     params: new Map(),
     self: receiver.self,
+    inputs: sole.item.params,
+    generics: sole.item.generics,
   };
 }
 
