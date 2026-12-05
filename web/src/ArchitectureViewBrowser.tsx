@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { planKinds } from "../../src/architecture/schema";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useChanged } from "./useChanged";
 import { api } from "./api";
@@ -253,19 +254,13 @@ export function ArchitectureViewBrowser({
                   </option>
                 ),
               )}
-              {[
-                "requirement",
-                "decision",
-                "risk",
-                "component",
-                "milestone",
-                "test",
-                "evidence",
-              ].map((k) => (
-                <option key={k} value={k}>
-                  {k}
-                </option>
-              ))}
+              {planKinds
+                .filter((k) => k !== "function" && k !== "type")
+                .map((k) => (
+                  <option key={k} value={k}>
+                    {k}
+                  </option>
+                ))}
             </select>
           )}
           {view === "records" && (

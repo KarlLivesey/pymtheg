@@ -7,6 +7,7 @@
  * without syncing on this thread. When the update cannot finish in time, or
  * another job holds the graph, the answer says so and keeps
  * `graph.staleFiles`. */
+import { planKindSchema } from "../architecture/schema.js";
 import { z } from "zod";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { agentLimits } from "./limits.js";
@@ -210,17 +211,11 @@ export function registerPlanVersionTools(
                     .describe(
                       "what the item is for; replaces the record's note",
                     ),
-                  kind: z
-                    .enum([
-                      "requirement",
-                      "component",
-                      "decision",
-                      "risk",
-                      "milestone",
-                      "test",
-                    ])
+                  kind: planKindSchema
                     .optional()
-                    .describe("a new record's kind; default requirement"),
+                    .describe(
+                      "a new record's kind; default requirement. Code kinds (module, type, interface, function, method, field, constant) name what the item will be in code.",
+                    ),
                   connections: z
                     .array(
                       z

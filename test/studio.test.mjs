@@ -26,6 +26,11 @@ import {
 } from "../dist/architecture/draft-writer.js";
 import * as studio from "../dist/studio/service.js";
 import { executeGraph } from "../dist/graph/commands.js";
+import {
+  createCodeLink,
+  createRequirement,
+} from "../dist/architecture/code-links.js";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 
 const source =
   "op read() -> Unit cost calls exact 1; flow f() -> Unit { call read(); }";
@@ -418,6 +423,95 @@ test("the code graph shows a folder's children with their links counted, a file'
       path.nodes.map((n) => n.name),
       ["main", "ComputeTotal"],
     );
+    // The plan over the graph: what each planned item links to, and what is
+    // planned with no code yet.
+    assert.equal((await get("plan")).version, null);
+    const writer = {
+      origin: { machine: "m", actor: "a", author: "Plan Tester" },
+      now: () => "2026-12-05T12:00:00.000Z",
+    };
+    const options = { root: dir, writer };
+    await createRequirement({
+      ...options,
+      id: "R1",
+      title: "Price the cart",
+      text: "Totals include tax.",
+    });
+    await createRequirement({ ...options, id: "R2", title: "Refunds" });
+    await changePlanVersion({ ...options, action: "start", id: "v1" });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R1" }, { item: "R2" }],
+    });
+    await createCodeLink({
+      ...options,
+      record: "R1",
+      selector: "ComputeTotal",
+    });
+    const plan = await get("plan");
+    assert.deepEqual(
+      plan.version.items.map((i) => [
+        i.item,
+        i.state,
+        i.links.map((l) => l.path),
+      ]),
+      [
+        ["R1", "built", ["service/pricing/total.go"]],
+        ["R2", "planned", []],
+      ],
+    );
+    const r1 = await get("plan-item?item=R1");
+    assert.equal(r1.note, "Totals include tax.");
+    // Planning from the graph writes ordinary records into the open version.
+    const post = async (path, data) => {
+      const response = await fetch(
+        new URL("/api/code-graph/" + path, app.url),
+        {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + app.token,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(data),
+        },
+      );
+      assert.equal(response.status, 200, await response.clone().text());
+      return response.json();
+    };
+    const planned = await post("plan-here", {
+      title: "Tax table",
+      kind: "component",
+      note: "Rates per region.",
+      group: "service/pricing",
+      connect: { kind: "supports", to: "R1" },
+    });
+    assert.equal(planned.item, "R3");
+    await post("plan-edit", {
+      item: "R2",
+      note: "Refund once, in full.",
+      connect: { kind: "depends-on", to: "R3" },
+    });
+    const after = await get("plan");
+    assert.deepEqual(
+      after.version.items.map((i) => [i.item, i.group, i.state]),
+      [
+        ["R1", "", "built"],
+        ["R2", "", "planned"],
+        ["R3", "service/pricing", "planned"],
+      ],
+    );
+    // Drift compares planned connections between built items only.
+    const drift = await get("drift");
+    assert.deepEqual(
+      [drift.compared, drift.missing, drift.unplanned],
+      [0, [], []],
+    );
+    const r2 = await get("plan-item?item=R2");
+    assert.equal(r2.note, "Refund once, in full.");
+    assert.deepEqual(r2.connections, [
+      { direction: "out", kind: "depends-on", target: "plan:R3" },
+    ]);
   } finally {
     await app?.close();
     await rm(dir, { recursive: true, force: true });

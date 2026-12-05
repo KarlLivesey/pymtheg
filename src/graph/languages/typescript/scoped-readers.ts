@@ -46,7 +46,7 @@ export const PROGRAM_READERS: Record<
   },
   "object-producers": {
     where:
-      "object-producers.ts knownWrites, returned, binding; extract-checked.ts producerReaders and resolveChecked",
+      "object-producers.ts knownWrites, returned, binding; extract-checked.ts producerReaders and resolveChecked; extract-targets.ts provenLocalCall (the declaring file's writes and direct eval calls)",
     reads:
       "every file's writes with their values (assignments, ++, for-of, destructuring), property writes, Object.assign/defineProperty/Reflect.set, delete, returns and whether a function's end is reachable, initialisers and binding defaults, function declarations",
     feeds:

@@ -3,7 +3,13 @@ import { posix } from "node:path";
 import ts from "typescript";
 import { isDynamicImportCallee } from "./import-syntax.js";
 import { runtimeHashbang } from "./global-types.js";
-import type { Diagnostic, Json, ParseResult } from "../../types.js";
+import { docAbove, docAtStart } from "../../doc-comment.js";
+import type {
+  Diagnostic,
+  Json,
+  ParseResult,
+  SymbolDraft,
+} from "../../types.js";
 import { fromVirtual, LIB_ROOT } from "./project.js";
 import { bundledLibraryUnit, libraryReader, packageUnit } from "./library.js";
 import { restoreNames } from "./rename.js";
@@ -311,6 +317,9 @@ export function extractFile(
       diagnostic.message = restoreNames(diagnostic.message, fresh);
   }
 
+  addNotes(symbols, file.text, (note) =>
+    context.renamed ? restoreNames(note, context.fresh) : note,
+  );
   return {
     status: diagnostics.length ? "partial" : "clean",
     diagnostics,
@@ -318,4 +327,26 @@ export function extractFile(
     links,
     data,
   };
+}
+
+/** TSDoc and JSDoc: a `/** *\/` block above a declaration, past single-line decorators. */
+const TS_DOC = { block: "/**", skip: /^@[\w.$]+(?:\(.*\))?$/ };
+/**
+ * Each declaration's doc comment as `data.doc`, and the file's leading `//`
+ * comment (after a hashbang or licence tag) on the symbol spanning the file.
+ */
+function addNotes(
+  symbols: SymbolDraft[],
+  text: string,
+  restore: (note: string) => string,
+): void {
+  for (const symbol of symbols) {
+    const data = symbol.data as { [key: string]: Json } | undefined;
+    if (data?.scoped) continue;
+    const doc =
+      symbol.range.start === 0 && symbol.range.end >= text.length
+        ? docAtStart(text, "//", /^(?:#!|\/\/ SPDX-License-Identifier:)/)
+        : docAbove(text, symbol.range.start, TS_DOC);
+    if (doc) symbol.data = { ...data, doc: restore(doc) };
+  }
 }

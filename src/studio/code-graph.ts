@@ -29,6 +29,8 @@ export interface OpenCount {
 export interface SymbolNode {
   id: string;
   name: string;
+  /** The graph's scoped identity, e.g. `Cart.add` (what code links name). */
+  identity: string;
   kind: string;
   line: number;
   /** The shown declaration that contains this one, if any. */
@@ -130,6 +132,7 @@ export function lineOf(starts: number[], offset: number): number {
 interface Declaration {
   id: string;
   name: string;
+  identity: string;
   kind: string;
   start: number;
   end: number;
@@ -151,7 +154,8 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
   const starts = lineStarts(snapshot?.text ?? "");
   const declarations: Declaration[] = db
     .prepare(
-      `SELECT id,name,kind,json_extract(body,'$.range.start') AS start,
+      `SELECT id,name,kind,json_extract(body,'$.identity') AS identity,
+        json_extract(body,'$.range.start') AS start,
         json_extract(body,'$.range.end') AS end,
         COALESCE(json_extract(body,'$.data.scoped'),0) AS scoped,
         substr(json_extract(body,'$.data.doc'),1,240) AS note
@@ -161,6 +165,7 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
     .map((row) => ({
       id: row.id as string,
       name: row.name as string,
+      identity: row.identity as string,
       kind: row.kind as string,
       start: Number(row.start),
       end: Number(row.end),
@@ -340,6 +345,7 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
       .map((d) => ({
         id: d.id,
         name: d.name,
+        identity: d.identity,
         kind: d.kind,
         line: lineOf(starts, d.start),
         parent: parents.get(d.id) ?? null,

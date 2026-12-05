@@ -185,7 +185,6 @@ function runCargo(
       {
         cwd: dir,
         env: { ...cargo.env, ...env },
-        timeout: 600_000,
         maxBuffer: 16 * 1024 * 1024,
         ...(signal ? { signal } : {}),
       },
