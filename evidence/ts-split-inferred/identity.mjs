@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Row-for-row comparison of two cold stores (scripts/reindex/cold-once.mjs,
 // same project id): main, then this build. Allowed differences only: the
-// TypeScript module version and the inferred program's name
+// module versions (label and source hash) and the inferred program's name
 // (`loadedBy` "(inferred)" -> "(inferred) <first file>", `inferredProgram`).
 //   node evidence/ts-split-inferred/identity.mjs <main.sqlite> <build.sqlite>
 import { compareRows, storeRows } from "../../scripts/reindex/dump.mjs";
@@ -12,12 +12,11 @@ const normal = (rows) => ({
   graph_files: rows.graph_files.map((line) => {
     const row = JSON.parse(line);
     const file = JSON.parse(row.body);
-    if (file.module !== "typescript") return line;
-    file.version = file.version.replace(/^\d+(?:\+[0-9a-f]+)?\+/, "N+");
+    file.version = file.version.replace(/^\d+(?:\+[0-9a-f]{12})?/, "N");
     const data = file.result?.data;
     if (data) {
       if (typeof data.analyzer === "string")
-        data.analyzer = data.analyzer.replace(/^\d+(?:\+[0-9a-f]+)?\+/, "N+");
+        data.analyzer = data.analyzer.replace(/^\d+(?:\+[0-9a-f]{12})?/, "N");
       delete data.inferredProgram;
       if (Array.isArray(data.loadedBy))
         data.loadedBy = [
@@ -32,8 +31,8 @@ const normal = (rows) => ({
   }),
   graph_parse_failures: rows.graph_parse_failures.map((line) => {
     const row = JSON.parse(line);
-    if (row.module === "typescript")
-      row.version = row.version.replace(/^\d+(?:\+[0-9a-f]+)?\+/, "N+");
+    if (row.version)
+      row.version = row.version.replace(/^\d+(?:\+[0-9a-f]{12})?/, "N");
     return JSON.stringify(row);
   }),
 });
