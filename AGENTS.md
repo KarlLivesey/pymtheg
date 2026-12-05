@@ -28,6 +28,8 @@
   a user relies on, and is limited to what is needed. Do not add a test per
   review finding or a new test file per fix; show a fix with its reproducer's
   before/after result instead. No seeded matrices or every-write kill loops.
+  A flaky test (passes or fails without a code change) is not a useful test:
+  make it deterministic or delete it.
 - Merge bar (Karl, 4 December 2026): a pull request merges when it builds, its
   checks pass and the commands it touches work. Reviews block only for a broken
   command, a crash or hang, a failed check, or a wrong result shown by a
