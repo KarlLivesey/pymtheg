@@ -88,10 +88,12 @@ export function possibleCalls(
 }
 
 /**
- * Calls of an interface method that the target may answer at run time: the
- * target's receiver type has an `implements` link to the interface, which
- * contains a method of the target's name. The calls link to the interface
- * method; to the target they are possible, never definite.
+ * Calls of a declared member the target may answer at run time, through an
+ * `implements` link in any language: the target itself implements a member
+ * (a TypeScript object literal's function value), or the type that holds it
+ * (its container, or a Go method's receiver type) implements an interface or
+ * trait with a member of the target's name. The calls link to the declared
+ * member; to the target they are possible, never definite.
  */
 function interfaceCalls(
   store: SqliteGraphStore,
@@ -100,31 +102,48 @@ function interfaceCalls(
 ): GraphLink[] {
   const found: GraphLink[] = [];
   if (limit <= 0) return found;
-  for (const receiver of graphStore.outgoing(store, target.id, "receiver")) {
-    if (!receiver.targetId) continue;
-    for (const pair of graphStore.outgoing(
+  const seen = new Set<string>([target.id]);
+  // Every symbol an `implements` link names (one target or a set; a Go
+  // structural match keeps the interface in its data).
+  const implemented = (link: GraphLink) =>
+    [
+      link.targetId ?? "",
+      ...link.candidates.map((candidate) => candidate.id),
+      text(object(link.data).interfaceId),
+    ].filter(Boolean);
+  // Adds the calls of `member`; true when the limit is reached.
+  const callsOf = (member: string): boolean => {
+    if (seen.has(member)) return false;
+    seen.add(member);
+    for (const call of graphStore.callLinks(
       store,
-      receiver.targetId,
-      "implements",
+      member,
+      "incoming",
+      limit - found.length,
     )) {
-      const iface = pair.targetId ?? text(object(pair.data).interfaceId);
-      if (!iface) continue;
-      for (const member of graphStore.outgoing(store, iface, "contains")) {
-        const method = member.targetId
-          ? graphStore.getSymbol(store, member.targetId)
-          : undefined;
-        if (method?.name !== target.name) continue;
-        for (const call of graphStore.callLinks(
-          store,
-          method.id,
-          "incoming",
-          limit - found.length,
-        )) {
-          found.push(call);
-          if (found.length >= limit) return found;
-        }
-      }
+      found.push(call);
+      if (found.length >= limit) return true;
     }
-  }
+    return false;
+  };
+  for (const pair of graphStore.outgoing(store, target.id, "implements"))
+    for (const member of implemented(pair)) if (callsOf(member)) return found;
+  const holders = [
+    ...graphStore
+      .incoming(store, target.id, "contains")
+      .map((link) => link.sourceId),
+    ...graphStore
+      .outgoing(store, target.id, "receiver")
+      .map((link) => link.targetId),
+  ].filter((id): id is string => !!id);
+  for (const holder of new Set(holders))
+    for (const pair of graphStore.outgoing(store, holder, "implements"))
+      for (const declared of implemented(pair))
+        for (const member of graphStore.outgoing(store, declared, "contains")) {
+          const method = member.targetId
+            ? graphStore.getSymbol(store, member.targetId)
+            : undefined;
+          if (method?.name === target.name && callsOf(method.id)) return found;
+        }
   return found;
 }

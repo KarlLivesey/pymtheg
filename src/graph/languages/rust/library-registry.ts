@@ -8,6 +8,7 @@
  * library facts.
  */
 import type { Binding } from "./dependency-facts.js";
+import { standardTraitNames } from "./std-trait-methods.js";
 import {
   crateMacroExports,
   crateModule,
@@ -36,6 +37,8 @@ type Denotation = {
   std?: { unit: string; parts: string[] };
   /** For `macro_rules`: the crate that exports it and its name. */
   origin?: { key: string; name: string };
+  /** For a trait: where it is declared and what it declares. */
+  trait?: { place: Place; methods: string[] | null; supers: string[][] };
 };
 
 const MAX_DEPTH = 32;
@@ -60,7 +63,11 @@ function denote(
         },
       ];
     case "type":
-      return [{ atom: "type" }];
+      return [
+        binding.trait
+          ? { atom: "type", trait: { place, ...binding.trait } }
+          : { atom: "type" },
+      ];
     case "value":
       return [{ atom: "value" }];
     case "type-value":
@@ -135,7 +142,7 @@ function sysrootMeanings(std: {
     unit: { ecosystem: "rust-std", unit: std.unit },
     parts: std.parts,
   });
-  if (kind === "type") return [{ atom: "type" }];
+  if (kind === "type") return [{ atom: "type", std }];
   if (kind === "value") return [{ atom: "value" }];
   if (kind === "type-value") return [{ atom: "type" }, { atom: "value" }];
   if (kind === "bang") return [{ atom: "std-macro", std }];
@@ -302,4 +309,94 @@ export function sourceMacros(
       });
     else return undefined;
   return origins;
+}
+
+const traitNameCache = new WeakMap<
+  DependencyReader,
+  Map<string, Set<string> | null>
+>();
+
+/**
+ * The method names a third-party path brings into scope as a trait: every
+ * associated function of each trait it names and of their supertraits (a
+ * standard supertrait's from the std table). Empty when it names no trait;
+ * undefined when the source does not settle it.
+ */
+export function sourceTraitNames(
+  ref: SourceRef,
+  parts: readonly string[],
+): ReadonlySet<string> | undefined {
+  let cache = traitNameCache.get(ref.reader);
+  if (!cache) {
+    cache = new Map<string, Set<string> | null>();
+    traitNameCache.set(ref.reader, cache);
+  }
+  const key = `${ref.key}|${parts.join("::")}`;
+  if (cache.has(key)) return cache.get(key) ?? undefined;
+  cache.set(key, null);
+  const found = parts.length ? meanings(ref, parts) : undefined;
+  const names = found && traitNames(ref.reader, found, 0);
+  cache.set(key, names ?? null);
+  return names;
+}
+
+function traitNames(
+  reader: DependencyReader,
+  denotations: readonly Denotation[],
+  depth: number,
+): Set<string> | undefined {
+  const names = new Set<string>();
+  for (const d of denotations) {
+    if (d.atom !== "type") continue;
+    if (d.std) {
+      const std = standardTraitNames(d.std.unit, d.std.parts);
+      if (!std) return undefined;
+      for (const n of std) names.add(n);
+      continue;
+    }
+    if (!d.trait) continue;
+    if (!d.trait.methods || depth > MAX_DEPTH) return undefined;
+    for (const n of d.trait.methods) names.add(n);
+    for (const path of d.trait.supers) {
+      const supers = resolvePath(reader, d.trait.place, path, depth + 1);
+      const inner = supers && traitNames(reader, supers, depth + 1);
+      // A supertrait must be a trait; one the source cannot read is unknown.
+      if (!inner || !supers.some((x) => x.trait || x.std)) return undefined;
+      for (const n of inner) names.add(n);
+    }
+  }
+  return names;
+}
+
+/**
+ * The public names of a third-party module (with its globs), for a glob
+ * import; undefined when the module's names are not all known.
+ */
+export function sourceModuleNames(
+  ref: SourceRef,
+  parts: readonly string[],
+): string[] | undefined {
+  const found = parts.length
+    ? meanings(ref, parts)
+    : [{ atom: "module" as const, place: { key: ref.key, module: "" } }];
+  if (found?.length !== 1 || found[0]!.atom !== "module" || !found[0]!.place)
+    return undefined;
+  const names = new Set<string>();
+  const visit = (place: Place, depth: number): boolean => {
+    const crate = crateSource(ref.reader, place.key);
+    const module = crate && crateModule(crate, place.module);
+    if (!crate || !module || module.open || module.expanded || depth > 8)
+      return false;
+    if (!place.module && crateMacroExports(crate) === undefined) return false;
+    for (const [name, bindings] of module.names)
+      if (bindings.some((b) => b.public)) names.add(name);
+    for (const glob of module.globs) {
+      if (!glob.public) continue;
+      const targets = resolvePath(ref.reader, place, glob.path, depth + 1);
+      if (!targets?.every((t) => t.atom === "module" && t.place)) return false;
+      for (const t of targets) if (!visit(t.place!, depth + 1)) return false;
+    }
+    return true;
+  };
+  return visit(found[0]!.place, 0) ? [...names].sort() : undefined;
 }
