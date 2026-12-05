@@ -6,7 +6,8 @@ import { staticName } from "./object-producers.js";
  * Whether the checker's type for a receiver is written at the receiver
  * itself: an `as T` assertion, or the written type of the declaration that
  * types it (a variable, parameter, property or property signature, the
- * property a destructured name takes, a call's declared return type), with
+ * property a destructured name takes, a call's declared return type, or the
+ * class an unannotated declaration's `new C(…)` initializer names), with
  * no inference between that type and the receiver. A written type is never
  * a union the checker reduced from several producers (C-41), so a call
  * through it goes through the member that type declares.
@@ -54,12 +55,30 @@ export function writtenReceiver(
             name,
           )?.valueDeclaration;
   }
-  return (
-    !!declaration &&
-    (ts.isVariableDeclaration(declaration) ||
+  if (
+    !declaration ||
+    !(
+      ts.isVariableDeclaration(declaration) ||
       ts.isParameter(declaration) ||
       ts.isPropertyDeclaration(declaration) ||
-      ts.isPropertySignature(declaration)) &&
-    same(declaration.type)
+      ts.isPropertySignature(declaration)
+    )
+  )
+    return false;
+  if (declaration.type) return same(declaration.type);
+  // No annotation: `new C(…)` writes the type as `: C` would, the instance
+  // type of the class it names (with any type arguments).
+  let value = (declaration as { initializer?: ts.Expression }).initializer;
+  while (value && ts.isParenthesizedExpression(value)) value = value.expression;
+  if (!value || !ts.isNewExpression(value)) return false;
+  let named = checker.getSymbolAtLocation(value.expression);
+  if (named && named.flags & ts.SymbolFlags.Alias)
+    named = checker.getAliasedSymbol(named);
+  if (!named || !(named.flags & ts.SymbolFlags.Class)) return false;
+  const instance = checker.getDeclaredTypeOfSymbol(named);
+  return (
+    at === instance ||
+    (!!((at as ts.ObjectType).objectFlags & ts.ObjectFlags.Reference) &&
+      (at as ts.TypeReference).target === instance)
   );
 }
