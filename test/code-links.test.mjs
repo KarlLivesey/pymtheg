@@ -1018,6 +1018,17 @@ test("plan versions: built comes from code links; finish needs every item built,
       }),
       /built when its code is linked/,
     );
+    // Editing a record already in the open version is not new work: R1
+    // stays built.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R1", acceptance: "Starts once." }],
+    });
+    assert.deepEqual(
+      states(await planVersionStatus(options)).find(([item]) => item === "R1"),
+      ["R1", "built"],
+    );
     await changePlanVersion({ ...options, action: "drop", item: "R3" });
     const v1 = await changePlanVersion({
       ...options,
