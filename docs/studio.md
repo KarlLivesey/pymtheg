@@ -80,6 +80,17 @@ work, stubs, changed code/design and unknown coverage remain distinct. No code
 is executed during observation. Additional native language readers are pending;
 see the [implementation-gap scope](https://github.com/KarlLivesey/pymtheg/blob/main/docs/implementation-gap-map.md).
 
+## See the code as a graph
+
+**Code graph** shows the last `pymtheg graph index` of the project one level at
+a time: the folders and files in a folder, then the declarations of a file.
+Double-click a node (or press Enter) to open it; the path above the graph goes
+back out. Arrows count the links between two nodes by kind; dashed arrows are
+links to all of several targets. Unresolved and library-only links are counted
+on each node. Select a node to see its links in and out, its documentation
+comment where its language records one, and a declaration's stored source.
+It does not index; run `pymtheg graph index` to refresh it.
+
 ## Scenarios and reproducibility
 
 ```json

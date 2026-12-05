@@ -18,6 +18,8 @@ import { implementationRoutes } from "./server-implementation.js";
 import { architectureReadRoutes } from "./server-architecture-read.js";
 import { architectureWriteRoutes } from "./server-architecture-write.js";
 import { projectRoutes } from "./server-project.js";
+import { codeGraphRoutes } from "./server-code-graph.js";
+import { closeCodeGraph, codeGraphJobs } from "./code-graph-jobs.js";
 import * as studio from "./service.js";
 export async function startStudio(options: {
   path: string;
@@ -44,6 +46,7 @@ export async function startStudio(options: {
       options.assets ??
       fileURLToPath(new URL("../../dist-web/", import.meta.url));
   await studio.initializeRecovery(service);
+  const codeGraph = codeGraphJobs(root);
   const routes = [
     designRoutes,
     implementationRoutes,
@@ -51,6 +54,7 @@ export async function startStudio(options: {
     architectureWriteRoutes,
     projectRoutes(root),
     authoringRoutes,
+    codeGraphRoutes(codeGraph),
   ];
   const streams = new Set<ServerResponse>();
   let origin = "";
@@ -144,6 +148,7 @@ export async function startStudio(options: {
     service,
     close: async () => {
       await studio.close(service);
+      await closeCodeGraph(codeGraph);
       for (const stream of streams) stream.end();
       server.closeAllConnections();
       await new Promise<void>((yes, no) =>

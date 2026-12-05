@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  cp,
   mkdir,
   mkdtemp,
   writeFile,
@@ -24,6 +25,7 @@ import {
   draftBlocked,
 } from "../dist/architecture/draft-writer.js";
 import * as studio from "../dist/studio/service.js";
+import { executeGraph } from "../dist/graph/commands.js";
 
 const source =
   "op read() -> Unit cost calls exact 1; flow f() -> Unit { call read(); }";
@@ -348,5 +350,59 @@ test("draft saving keeps the latest local text, and a failed save or clear never
     const w = await setup();
     assert.equal(w.value.document.text, expected, name);
     assert.equal(draftBlocked(w), true, name);
+  }
+});
+
+test("the code graph shows a folder's children with the links between them counted, and a file's declarations", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "pym-studio-graph-"));
+  let app;
+  try {
+    await cp(
+      new URL("fixtures/acceptance/sample/service", import.meta.url),
+      join(dir, "service"),
+      { recursive: true },
+    );
+    await executeGraph({ command: "index", root: dir });
+    app = await startStudio({ path: dir });
+    const get = async (path) => {
+      const response = await fetch(
+        new URL("/api/code-graph/" + path, app.url),
+        {
+          headers: { Authorization: "Bearer " + app.token },
+        },
+      );
+      assert.equal(response.status, 200);
+      return response.json();
+    };
+    const folder = await get("folder?dir=service");
+    assert.deepEqual(
+      folder.nodes.map((n) => [n.label, n.type, n.files]),
+      [
+        ["main.go", "file", 1],
+        ["pricing", "dir", 3],
+      ],
+    );
+    const links = await get("folder-links?dir=service");
+    const calls = links.edges.find(
+      (e) => e.from === "main.go" && e.to === "pricing" && e.kind === "calls",
+    );
+    assert.ok(calls && calls.class === "resolved" && calls.count >= 3);
+    const file = await get("file?path=service/main.go");
+    assert.deepEqual(
+      file.symbols.map((s) => [s.name, s.kind, s.line]),
+      [
+        ["main", "package", 1],
+        ["main", "function", 9],
+      ],
+    );
+    const main = file.symbols.find((s) => s.kind === "function");
+    assert.ok(
+      file.edges.some(
+        (e) => e.from === main.id && e.to.startsWith("file:service/pricing/"),
+      ),
+    );
+  } finally {
+    await app?.close();
+    await rm(dir, { recursive: true, force: true });
   }
 });
