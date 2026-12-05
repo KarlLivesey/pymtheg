@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: MIT
+import { useEffect, useState } from "react";
+import { useChanged } from "./useChanged";
+import { api } from "./api";
+import {
+  workIssuesSchema,
+  type ArchitectureEntity,
+} from "../../src/architecture/schema";
+
+/** Loads the planning gaps of the shown revision while the work view is open. */
+export function useArchitectureWork(indexId: string | undefined, view: string) {
+  const [workLoading, setWorkLoading] = useState(false);
+  const [workRevision, setWorkRevision] = useState<string | null>(null);
+  const [workError, setWorkError] = useState("");
+  const [workRetry, setWorkRetry] = useState(0);
+  const [work, setWork] = useState<
+    import("zod").infer<typeof workIssuesSchema>
+  >([]);
+  // Opening the work view for another revision, or retrying, starts again.
+  if (useChanged([indexId, view, workRetry]) && indexId && view === "work") {
+    setWork([]);
+    setWorkRevision(null);
+    setWorkError("");
+    setWorkLoading(true);
+  }
+  useEffect(() => {
+    if (!indexId || view !== "work") return;
+    const controller = new AbortController();
+    void api(
+      "architecture/work?revision=" + indexId,
+      undefined,
+      controller.signal,
+    )
+      .then((raw) => {
+        if (!controller.signal.aborted) {
+          setWork(workIssuesSchema.parse(raw));
+          setWorkRevision(indexId);
+          setWorkLoading(false);
+        }
+      })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setWorkError(String(error));
+          setWorkRevision(indexId);
+          setWorkLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [indexId, view, workRetry]);
+  return { work, workLoading, workRevision, workError, setWorkRetry };
+}
+
+/** Planning gaps in the stored design, split into authored and imported. */
+export function ArchitectureViewWork({
+  work: { work, workLoading, workRevision, workError, setWorkRetry },
+  indexId,
+  byId,
+  visibleCount,
+  setVisibleCount,
+  setView,
+  inspect,
+  openDocument,
+}: {
+  work: ReturnType<typeof useArchitectureWork>;
+  indexId: string;
+  byId: Map<string, ArchitectureEntity>;
+  visibleCount: number;
+  setVisibleCount: React.Dispatch<React.SetStateAction<number>>;
+  setView: (view: string) => void;
+  inspect: (id: string) => Promise<void>;
+  openDocument: (path: string) => Promise<void>;
+}) {
+  return (
+    <section
+      className="architecture-import"
+      aria-label="Architecture work to review"
+    >
+      <h2>What needs attention?</h2>
+      <p>
+        These are gaps in the stored design and its evidence. Imported claims
+        have not been proved.
+      </p>
+      {workLoading || workRevision !== indexId ? (
+        <p role="status">Checking recorded planning gaps…</p>
+      ) : workError ? (
+        <div role="alert">
+          <p>Could not check planning gaps. {workError}</p>
+          <button onClick={() => setWorkRetry((n) => n + 1)}>
+            Retry planning checks
+          </button>
+        </div>
+      ) : work.length === 0 ? (
+        <p>
+          No gaps found by these structural checks. This does not establish that
+          the architecture is complete.
+        </p>
+      ) : (
+        (["authored", "imported"] as const).map((origin) => {
+          const items = work.filter((issue) => issue.origin === origin);
+          const content = (
+            <>
+              {items.slice(0, visibleCount).map((issue, i) => (
+                <article key={i}>
+                  <h3>{issue.kind.replaceAll("-", " ")}</h3>
+                  <button
+                    className="text-link"
+                    onClick={() => {
+                      setView("records");
+                      void inspect(issue.id);
+                    }}
+                  >
+                    {byId.get(issue.id)?.name ?? issue.id}
+                  </button>
+                  <p>{issue.message}</p>
+                  {issue.kind === "diverged-target" &&
+                    issue.target &&
+                    byId.has(issue.target) && (
+                      <button
+                        className="text-link"
+                        onClick={() => {
+                          const target = byId.get(issue.target!);
+                          if (target) {
+                            setView("documents");
+                            void openDocument(target.document);
+                          }
+                        }}
+                      >
+                        Open tracked copy
+                      </button>
+                    )}
+                </article>
+              ))}
+              {items.length > visibleCount && (
+                <button onClick={() => setVisibleCount((n) => n + 100)}>
+                  Show more items ({items.length - visibleCount} remaining)
+                </button>
+              )}
+            </>
+          );
+          return origin === "authored" ? (
+            <section key={origin} aria-label="Your planning work">
+              <h3>Your planning work ({items.length})</h3>
+              {items.length ? content : <p>No native planning gaps found.</p>}
+            </section>
+          ) : (
+            <details key={origin}>
+              <summary>
+                Imported records and mapping gaps ({items.length})
+              </summary>
+              <p>
+                These come from imported records. Unresolved type references may
+                reflect unsupported catalogue notation; review the original
+                documents. They are not proof of defects in your plans.
+              </p>
+              {content}
+            </details>
+          );
+        })
+      )}
+    </section>
+  );
+}

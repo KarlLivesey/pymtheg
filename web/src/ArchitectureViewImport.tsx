@@ -1,0 +1,274 @@
+// SPDX-License-Identifier: MIT
+import { identity as publicIdentity } from "../../src/shared/identity-values";
+import type { importSourceSchema } from "../../src/architecture/schema";
+import { ImportConflicts } from "./ImportConflicts";
+import type { ArchitectureImport } from "./ArchitectureViewImportData";
+
+/** Chooses documents or a folder to import and reviews the preview. */
+export function ArchitectureViewImport({
+  imports,
+  sources,
+  label,
+  onLabel: setLabel,
+  busy,
+  setError,
+}: {
+  imports: ArchitectureImport;
+  sources: import("zod").infer<typeof importSourceSchema>[];
+  label: string;
+  onLabel: (label: string) => void;
+  busy: boolean;
+  setError: (message: string) => void;
+}) {
+  const {
+    refreshSource,
+    setRefreshSource,
+    sourceName,
+    setSourceName,
+    historyPreview,
+    importPreview,
+    files,
+    setFiles,
+    folderMode,
+    setFolderMode,
+    folderSelection,
+    importFiles,
+    commitImport,
+    commitHistory,
+  } = imports;
+  return (
+    <section className="architecture-import">
+      <h2>Bring the existing design with you</h2>
+      <p>
+        Select a catalogue and any supporting Markdown, JSON or text documents.
+        All selected content is retained, including fields this tool does not
+        understand. Existing revisions remain available.
+      </p>
+      <label>
+        Import action
+        <select
+          aria-label="Import action"
+          value={refreshSource}
+          onChange={(e) => setRefreshSource(e.target.value)}
+        >
+          <option value="">
+            Add documents (keep existing sources and plans)
+          </option>
+          {sources.map((source) => (
+            <option key={source.id} value={source.id}>
+              Refresh {source.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p>
+        Refreshing replaces or removes only that source’s documents. Local plans
+        and other sources stay. Review the exact changes before saving.
+      </p>
+      {!refreshSource && (
+        <label>
+          Source name
+          <input
+            className="text-input"
+            value={sourceName}
+            maxLength={160}
+            placeholder="For example: Storage architecture"
+            onChange={(e) => setSourceName(e.target.value)}
+          />
+        </label>
+      )}
+      <label>
+        Revision name
+        <input
+          className="text-input"
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+        />
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={folderMode}
+          onChange={(e) => {
+            setFolderMode(e.target.checked);
+            setFiles([]);
+            setError("");
+          }}
+        />{" "}
+        Choose a folder
+      </label>
+      <label>
+        {folderMode ? "Architecture folder" : "Architecture files"}
+        <input
+          key={folderMode ? "folder" : "files"}
+          type="file"
+          multiple
+          {...(folderMode
+            ? { webkitdirectory: "" }
+            : {
+                accept: `.json,.md,.txt,.svg,.dot,.html,${publicIdentity.extension}`,
+              })}
+          onChange={(e) => {
+            setFiles(Array.from(e.target.files ?? []));
+            setError("");
+          }}
+        />
+      </label>
+      {folderMode && folderSelection?.kind === "error" ? (
+        <p role="alert">{folderSelection.message}</p>
+      ) : folderMode && folderSelection?.kind === "ready" ? (
+        <>
+          <p>
+            {folderSelection.inventory.included.length} documents will be
+            retained · {folderSelection.inventory.excluded.length} file entries
+            excluded. The complete inventory will be stored alongside the
+            documents.
+          </p>
+          <details>
+            <summary>Review folder selection</summary>
+            <p>
+              {folderSelection.inventory.bytes.toLocaleString()} bytes of
+              document content. Generated/private directories and unsupported
+              file formats are excluded.
+            </p>
+            <ul>
+              {folderSelection.inventory.excluded.slice(0, 50).map((path) => (
+                <li key={path}>{path}</li>
+              ))}
+            </ul>
+            {folderSelection.inventory.excluded.length > 50 && (
+              <p>
+                Showing the first 50 exclusions; all entries are retained in the
+                inventory.
+              </p>
+            )}
+          </details>
+        </>
+      ) : (
+        <p>
+          {files.length} {files.length === 1 ? "file" : "files"} selected
+        </p>
+      )}
+      <button
+        className="button primary"
+        disabled={
+          !files.length ||
+          busy ||
+          (folderMode &&
+            (folderSelection?.kind !== "ready" ||
+              !folderSelection.inventory.included.length))
+        }
+        onClick={() => void importFiles()}
+      >
+        {busy ? "Preparing preview…" : "Preview import"}
+      </button>
+      {historyPreview && (
+        <section aria-label="History import preview">
+          <h3>Review history archive</h3>
+          <p>
+            {historyPreview.revisions} named revisions ·{" "}
+            {historyPreview.documents} unique documents ·{" "}
+            {historyPreview.hasDraft
+              ? "unfinished draft included"
+              : "no unfinished draft"}
+          </p>
+          <p>
+            {historyPreview.keepsCurrent
+              ? "Your current architecture stays active. Archived revisions become available in history."
+              : "The archive’s current revision becomes active."}{" "}
+            Conflicting revision metadata or recovery text will stop the import
+            without discarding either version.
+          </p>
+          <button
+            className="button primary"
+            disabled={busy}
+            onClick={() => void commitHistory()}
+          >
+            Import reviewed history
+          </button>
+        </section>
+      )}
+      {importPreview && (
+        <section aria-label="Import preview">
+          <h3>Review before saving</h3>
+          {importPreview.conflicts.length > 0 && (
+            <ImportConflicts
+              key={importPreview.token}
+              conflicts={importPreview.conflicts}
+              busy={busy}
+              onReview={(choices) => void importFiles(choices)}
+            />
+          )}
+          <p>
+            {importPreview.summary.added.length} added ·{" "}
+            {importPreview.summary.changed.length} changed ·{" "}
+            {importPreview.summary.removed.length} removed ·{" "}
+            {importPreview.summary.keptNative.length} native documents retained
+          </p>
+          <p>
+            {importPreview.unresolvedLinks} unresolved links in the resulting
+            architecture. Existing revisions stay available.
+          </p>
+          {importPreview.warnings.length > 0 && (
+            <section aria-label="Import identity warnings">
+              <h4>Identity and coverage notices</h4>
+              {importPreview.warnings.slice(0, 100).map((warning, i) => (
+                <p key={i}>{warning}</p>
+              ))}
+            </section>
+          )}
+          {importPreview.newlyBrokenAuthoredLinks.length > 0 && (
+            <div role="alert">
+              <h4>New broken links in your plans</h4>
+              <ul>
+                {importPreview.newlyBrokenAuthoredLinks.map((link, i) => (
+                  <li key={i}>
+                    {link.name}: {link.target}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+          {(
+            [
+              ["Added", importPreview.summary.added],
+              ["Changed", importPreview.summary.changed],
+              ["Removed from this source", importPreview.summary.removed],
+              ["Native work retained", importPreview.summary.keptNative],
+              ["Local edits retained", importPreview.summary.keptLocal],
+              [
+                "Shared source documents retained",
+                importPreview.summary.keptShared,
+              ],
+              [
+                "Existing documents adopted by source",
+                importPreview.summary.adopted,
+              ],
+            ] as const
+          ).map(
+            ([title, paths]) =>
+              paths.length > 0 && (
+                <details key={title}>
+                  <summary>
+                    {title} ({paths.length})
+                  </summary>
+                  <ul>
+                    {paths.map((path) => (
+                      <li key={path}>{path}</li>
+                    ))}
+                  </ul>
+                </details>
+              ),
+          )}
+          <button
+            className="button primary"
+            disabled={busy || importPreview.conflicts.length > 0}
+            onClick={() => void commitImport()}
+          >
+            Save reviewed import
+          </button>
+        </section>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,242 @@
+// SPDX-License-Identifier: MIT
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useChanged } from "./useChanged";
+import { api } from "./api";
+import {
+  revisionSchema,
+  impactSchema,
+  type importSourceSchema,
+  overviewSchema,
+  differenceSchema,
+  entitySchema,
+  documentSchema,
+  type ArchitectureEntity,
+  type ArchitectureIndex,
+} from "../../src/architecture/schema";
+
+export const object = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === "object" && !Array.isArray(v);
+export const status = (s: string) =>
+  s.replaceAll("_", " ").replaceAll("-", " ");
+export interface Detail {
+  entity: ArchitectureEntity;
+  data: unknown;
+  dependents: string[];
+  impact: import("zod").infer<typeof impactSchema>;
+}
+/** The stored planning record an edit replaces. */
+export type PlanTarget = {
+  document: string;
+  originalId: string;
+  itemIndex?: number | undefined;
+};
+export interface OpenedDocument {
+  path: string;
+  text: string;
+  fragment?: string;
+}
+
+/**
+ * Loads the stored architecture overview and the record, document or
+ * revision comparison shown from it. Loading an overview replaces every
+ * request and view of the previous one.
+ */
+export function useArchitectureOverview({
+  refresh,
+  setError,
+}: {
+  refresh: number;
+  setError: (message: string) => void;
+}) {
+  const [activeRevision, setActiveRevision] = useState("");
+  const [sources, setSources] = useState<
+    import("zod").infer<typeof importSourceSchema>[]
+  >([]);
+  const [index, setIndex] = useState<ArchitectureIndex | null>(null),
+    [overviewPending, setOverviewPending] = useState(true),
+    [revisions, setRevisions] = useState<
+      import("zod").infer<typeof revisionSchema>[]
+    >([]),
+    [detail, setDetail] = useState<Detail | null>(null),
+    [openedDocument, setDocument] = useState<OpenedDocument | null>(null),
+    [baseline, setBaseline] = useState(""),
+    [difference, setDifference] = useState<
+      import("zod").infer<typeof differenceSchema> | null
+    >(null);
+  const [impactCount, setImpactCount] = useState(30);
+  const loading = useRef<AbortController | null>(null);
+  const selection = useRef<AbortController | null>(null);
+  const comparison = useRef<AbortController | null>(null);
+  // Loading an overview replaces every request and view of the previous one.
+  function startLoad() {
+    loading.current?.abort();
+    selection.current?.abort();
+    comparison.current?.abort();
+    const request = new AbortController();
+    loading.current = request;
+    return request;
+  }
+  function clearOverviewView() {
+    setDetail(null);
+    setDocument(null);
+    setDifference(null);
+    setBaseline("");
+    setOverviewPending(true);
+  }
+  async function fetchOverview(request: AbortController, revision?: string) {
+    return overviewSchema.parse(
+      await api(
+        "architecture" +
+          (revision ? "?revision=" + encodeURIComponent(revision) : ""),
+        undefined,
+        request.signal,
+      ),
+    );
+  }
+  function showOverview(
+    request: AbortController,
+    data: import("zod").infer<typeof overviewSchema>,
+  ) {
+    if (request.signal.aborted) return data;
+    selection.current?.abort();
+    setIndex(data.index);
+    setRevisions(data.revisions);
+    setActiveRevision(data.activeRevision ?? data.index?.id ?? "");
+    setSources(data.sources ?? []);
+    return data;
+  }
+  function overviewSettled(request: AbortController) {
+    if (!request.signal.aborted) setOverviewPending(false);
+  }
+  async function load(revision?: string) {
+    const request = startLoad();
+    clearOverviewView();
+    try {
+      return showOverview(request, await fetchOverview(request, revision));
+    } finally {
+      overviewSettled(request);
+    }
+  }
+  if (useChanged([refresh])) clearOverviewView();
+  const loadLatest = useEffectEvent(() => {
+    const request = startLoad();
+    void fetchOverview(request)
+      .then((data) => showOverview(request, data))
+      .catch((e: unknown) => {
+        if (!(e instanceof Error && e.name === "AbortError"))
+          setError(String(e));
+      })
+      .finally(() => overviewSettled(request));
+  });
+  useEffect(() => {
+    loadLatest();
+    return () => {
+      loading.current?.abort();
+      selection.current?.abort();
+      comparison.current?.abort();
+    };
+  }, [refresh]);
+  async function inspect(id: string, selectedIndex = index) {
+    if (!selectedIndex) return;
+    selection.current?.abort();
+    const request = new AbortController();
+    selection.current = request;
+    try {
+      setError("");
+      const raw = await api(
+        "architecture/record?revision=" +
+          selectedIndex.id +
+          "&id=" +
+          encodeURIComponent(id),
+        undefined,
+        request.signal,
+      );
+      if (
+        !object(raw) ||
+        !Object.hasOwn(raw, "data") ||
+        !Array.isArray(raw.dependents) ||
+        !raw.dependents.every((v) => typeof v === "string")
+      )
+        throw Error("Invalid architecture record response");
+      if (request.signal.aborted) return;
+      setImpactCount(30);
+      setDetail({
+        entity: entitySchema.parse(raw.entity),
+        data: raw.data,
+        dependents: raw.dependents,
+        impact: impactSchema.parse(raw.impact),
+      });
+      setDocument(null);
+    } catch (e) {
+      if (e instanceof Error && e.name === "AbortError") return;
+      setError(String(e));
+    }
+  }
+  async function openDocument(name: string, fragment = "") {
+    if (!index) return;
+    selection.current?.abort();
+    const request = new AbortController();
+    selection.current = request;
+    try {
+      const doc = documentSchema.parse(
+        await api(
+          "architecture/document?revision=" +
+            index.id +
+            "&path=" +
+            encodeURIComponent(name),
+          undefined,
+          request.signal,
+        ),
+      );
+      if (request.signal.aborted) return;
+      setDocument({ ...doc, fragment });
+      setDetail(null);
+    } catch (e) {
+      if (e instanceof Error && e.name === "AbortError") return;
+      setError(String(e));
+    }
+  }
+  function compareWith(current: string, previous: string) {
+    setBaseline(previous);
+    comparison.current?.abort();
+    const request = new AbortController();
+    comparison.current = request;
+    setDifference(null);
+    if (!previous) return;
+    void api(
+      "architecture/compare?current=" + current + "&previous=" + previous,
+      undefined,
+      request.signal,
+    )
+      .then((v) => {
+        if (!request.signal.aborted) setDifference(differenceSchema.parse(v));
+      })
+      .catch((e: unknown) => {
+        if (!(e instanceof Error && e.name === "AbortError"))
+          setError(String(e));
+      });
+  }
+  function cancelSelection() {
+    selection.current?.abort();
+  }
+  return {
+    index,
+    overviewPending,
+    revisions,
+    activeRevision,
+    sources,
+    detail,
+    setDetail,
+    openedDocument,
+    setDocument,
+    baseline,
+    difference,
+    impactCount,
+    setImpactCount,
+    load,
+    inspect,
+    openDocument,
+    compareWith,
+    cancelSelection,
+  };
+}

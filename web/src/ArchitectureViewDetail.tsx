@@ -1,0 +1,385 @@
+// SPDX-License-Identifier: MIT
+import { proposeContractChange } from "../../src/architecture/planning";
+import {
+  planItemSchema,
+  type ArchitectureEntity,
+  type ArchitectureIndex,
+  type PlanItem,
+} from "../../src/architecture/schema";
+import { DocumentReader } from "./DocumentReader";
+import {
+  object,
+  status,
+  type Detail,
+  type OpenedDocument,
+  type PlanTarget,
+} from "./ArchitectureViewData";
+
+/**
+ * The selected design record with its contract, connections and possible
+ * impact, or the selected document.
+ */
+export function ArchitectureViewDetail({
+  index,
+  view,
+  detail,
+  openedDocument,
+  byId,
+  impactCount,
+  setImpactCount,
+  inspect,
+  openDocument,
+  onOpenSource,
+  planBlocked,
+  editBlocked,
+  startPlanning,
+  editDocument,
+}: {
+  index: ArchitectureIndex;
+  view: string;
+  detail: Detail | null;
+  openedDocument: OpenedDocument | null;
+  byId: Map<string, ArchitectureEntity>;
+  impactCount: number;
+  setImpactCount: React.Dispatch<React.SetStateAction<number>>;
+  inspect: (id: string) => Promise<void>;
+  openDocument: (path: string, fragment?: string) => Promise<void>;
+  onOpenSource: ((file: string) => void) | undefined;
+  /** Whether another edit or draft recovery prevents planning. */
+  planBlocked: boolean;
+  /** Whether another edit or draft recovery prevents document editing. */
+  editBlocked: boolean;
+  startPlanning: (
+    initial: PlanItem | undefined,
+    target: PlanTarget | undefined,
+  ) => void;
+  editDocument: (
+    path: string,
+    text: string,
+    label: string,
+    createOnly: boolean,
+  ) => void;
+}) {
+  const data = detail && object(detail.data) ? detail.data : {};
+  const calls = detail
+    ? index.edges.filter((e) => e.from === detail.entity.id)
+    : [];
+  return (
+    <div className="architecture-detail">
+      {detail ? (
+        <>
+          <span className="eyebrow">
+            STORED DESIGN · STATUS IS A RECORDED CLAIM
+          </span>
+          <h2>{detail.entity.key}</h2>
+          {detail.entity.conflictOf && (
+            <p role="alert" className="message error-message">
+              Conflicting identity: {detail.entity.conflictOf}. This definition
+              comes from {detail.entity.document}; other definitions remain
+              separately visible.
+            </p>
+          )}
+          <p>{detail.entity.summary}</p>
+          <p className="badge pending">{status(detail.entity.status)}</p>
+          {!detail.entity.id.startsWith("plan:") && (
+            <>
+              <button
+                className="button secondary"
+                disabled={planBlocked}
+                onClick={() =>
+                  startPlanning(
+                    proposeContractChange(
+                      crypto.randomUUID(),
+                      detail.entity,
+                      index.id,
+                    ),
+                    undefined,
+                  )
+                }
+              >
+                Propose a change
+              </button>
+              <p className="muted">
+                Create a linked decision while keeping this original contract
+                intact.
+              </p>
+            </>
+          )}
+          {detail.entity.id.startsWith("plan:") ? (
+            <>
+              <p>
+                <strong>Owner:</strong> {detail.entity.owner}
+              </p>
+              {typeof data.originRevision === "string" && (
+                <p>
+                  Based on stored revision{" "}
+                  <code>{data.originRevision.slice(0, 12)}</code>. This is a
+                  proposal, not a rewritten imported contract.
+                </p>
+              )}
+              <h3>Done when</h3>
+              <p>
+                {(typeof data.acceptance === "string" && data.acceptance) ||
+                  "No acceptance criteria recorded yet."}
+              </p>
+              <h3>Evidence and review</h3>
+              <p>
+                {(typeof data.evidence === "string" && data.evidence) ||
+                  "No supporting evidence recorded."}
+              </p>
+              {typeof data.evidenceRevision === "string" &&
+                data.evidenceRevision && (
+                  <p>
+                    Concerns revision <code>{data.evidenceRevision}</code>
+                  </p>
+                )}
+              <button
+                className="button secondary"
+                disabled={planBlocked}
+                onClick={() =>
+                  startPlanning(planItemSchema.parse(detail.data), {
+                    document: detail.entity.document,
+                    originalId: planItemSchema.parse(detail.data).id,
+                    itemIndex:
+                      typeof detail.entity.pointer[1] === "number"
+                        ? detail.entity.pointer[1]
+                        : undefined,
+                  })
+                }
+              >
+                Edit planning record
+              </button>
+            </>
+          ) : detail.entity.id.startsWith("source:") ? (
+            <>
+              <h3>Retained source component</h3>
+              <p>
+                This is the source snapshot saved with a plan, not a live
+                verification result.
+              </p>
+              <pre>
+                {typeof data.source === "string"
+                  ? data.source
+                  : "Source unavailable"}
+              </pre>
+              {typeof data.file === "string" && onOpenSource && (
+                <button
+                  className="button secondary"
+                  onClick={() => onOpenSource(data.file as string)}
+                >
+                  Open {data.file} in source editor
+                </button>
+              )}
+            </>
+          ) : [
+              "type",
+              "document",
+              "heading",
+              "route",
+              "command",
+              "review",
+              "profile",
+              "release",
+            ].includes(detail.entity.kind) ? (
+            <>
+              <h3>
+                {detail.entity.kind === "type"
+                  ? "Type definition"
+                  : "Retained architecture record"}
+              </h3>
+              <pre>
+                {typeof detail.data === "string"
+                  ? detail.data
+                  : JSON.stringify(detail.data, null, 2)}
+              </pre>
+            </>
+          ) : (
+            <>
+              {" "}
+              <h3>Inputs</h3>
+              <dl>
+                {object(data.args) ? (
+                  Object.entries(data.args).map(([name, type]) => (
+                    <div key={name}>
+                      <dt>{name}</dt>
+                      <dd>
+                        {typeof type === "string" ? type : JSON.stringify(type)}
+                      </dd>
+                    </div>
+                  ))
+                ) : (
+                  <p>No structured inputs were recorded.</p>
+                )}
+              </dl>
+              <h3>Returns</h3>
+              <p>
+                {typeof data.returns === "string"
+                  ? data.returns
+                  : "See the source contract below."}
+              </p>
+            </>
+          )}
+          {detail.entity.kind === "function" && (
+            <details>
+              <summary>Failure, state and review contract</summary>
+              <dl>
+                {[
+                  ["errors", "Declared errors"],
+                  ["allowedErrors", "Allowed errors"],
+                  ["state", "State contract"],
+                  ["mode", "Execution mode"],
+                  ["scope", "Scope"],
+                  ["profile", "Ownership, cancellation and retry profile"],
+                  ["tests", "Recorded tests"],
+                  ["suite", "Test suite"],
+                  ["contractRevision", "Contract revision"],
+                ]
+                  .filter(([key]) => data[key!] !== undefined)
+                  .map(([key, title]) => (
+                    <div key={key}>
+                      <dt>{title}</dt>
+                      <dd>
+                        {typeof data[key!] === "string" ? (
+                          String(data[key!])
+                        ) : (
+                          <pre>{JSON.stringify(data[key!], null, 2)}</pre>
+                        )}
+                      </dd>
+                    </div>
+                  ))}
+              </dl>
+            </details>
+          )}
+          <h3>
+            {detail.entity.id.startsWith("plan:")
+              ? "Linked design records"
+              : "Connections from this record"}
+          </h3>
+          {calls.map((e, i) => (
+            <button
+              key={i}
+              className="architecture-call"
+              disabled={e.unresolved}
+              onClick={() => void inspect(e.to)}
+            >
+              <strong>{byId.get(e.to)?.key ?? e.targetName}</strong>
+              <span>
+                {e.kind}
+                {e.binding !== "not-applicable" && (
+                  <> · argument bindings {e.binding}</>
+                )}
+                {e.unresolved ? " · target missing or ambiguous" : ""}
+              </span>
+            </button>
+          ))}
+          {Array.isArray(data.edges) && data.edges.length > 0 && (
+            <details>
+              <summary>
+                Conditions, argument mappings and error handling for these calls
+              </summary>
+              {data.edges.map((edge, i) => (
+                <div key={i}>
+                  <h4>Call {i + 1}</h4>
+                  <pre>{JSON.stringify(edge, null, 2)}</pre>
+                </div>
+              ))}
+            </details>
+          )}
+          {!calls.length && <p>No outgoing relationships recorded.</p>}
+          <h3>{detail.dependents.length} potentially affected records</h3>
+          <p>
+            Recorded dependencies only. Type mentions are conservative
+            references; unsupported syntax and missing external contracts can
+            leave gaps.
+          </p>
+          {(["direct", "transitive", "planning"] as const).map((kind) => (
+            <section key={kind}>
+              <h4>
+                {kind === "direct"
+                  ? "Direct consumers"
+                  : kind === "transitive"
+                    ? "Transitive consumers"
+                    : "Planning records"}{" "}
+                ({detail.impact[kind].length})
+              </h4>
+              {detail.impact[kind].slice(0, impactCount).map((id) => (
+                <button
+                  className="text-link"
+                  key={id}
+                  onClick={() => void inspect(id)}
+                >
+                  {byId.get(id)?.key ?? id} ↗
+                </button>
+              ))}
+              {detail.impact[kind].length > impactCount && (
+                <button onClick={() => setImpactCount((n) => n + 100)}>
+                  Show more {kind} records
+                </button>
+              )}
+            </section>
+          ))}
+          <details>
+            <summary>Structured record and obligations</summary>
+            <p>
+              Exact numeric literals that cannot be represented by the runtime
+              use a <code>$exactNumber</code> record. Open the original document
+              for its unchanged text.
+            </p>
+            <pre>{JSON.stringify(detail.data, null, 2)}</pre>
+          </details>
+          <button
+            className="text-link"
+            onClick={() => void openDocument(detail.entity.document)}
+          >
+            Open original document ↗
+          </button>
+        </>
+      ) : openedDocument ? (
+        <>
+          <h2>{openedDocument.path}</h2>
+          {openedDocument.path.startsWith(".pymtheg") ? (
+            <p>
+              Managed by Pymtheg. Inspect or download this metadata; use
+              planning and import controls to change the workspace.
+            </p>
+          ) : (
+            <button
+              className="button secondary"
+              disabled={editBlocked}
+              onClick={() =>
+                editDocument(
+                  openedDocument.path,
+                  openedDocument.text,
+                  "Update " + openedDocument.path,
+                  false,
+                )
+              }
+            >
+              Edit stored copy
+            </button>
+          )}
+          <DocumentReader
+            key={index.id + openedDocument.path}
+            path={openedDocument.path}
+            text={openedDocument.text}
+            fragment={openedDocument.fragment ?? ""}
+            paths={new Set(index.documents.map((d) => d.path))}
+            onOpen={(path, fragment) => void openDocument(path, fragment)}
+          />
+        </>
+      ) : (
+        <div className="empty-state">
+          <h2>
+            {view === "records"
+              ? "Select a design record"
+              : "Choose a document"}
+          </h2>
+          <p>
+            Open a record to inspect its details and connections. Complete
+            source information is retained alongside this structured view.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
