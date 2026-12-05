@@ -28,6 +28,8 @@ export interface ToolchainModuleState {
    */
   state: "used" | "partial" | "unavailable" | "stale" | "not-indexed";
   reason?: string;
+  /** Rust, stale: the route has not run for this snapshot yet; an index runs it. */
+  pending?: true;
   /**
    * What the answers were computed from: the route's cache key, or
    * "unavailable:<reason>". A warm query recomputes it.
@@ -139,7 +141,12 @@ function rustState(
 ): ToolchainModuleState {
   const own = notesOf("rust", notes);
   const stale = own.find((note) => note.status === "stale");
-  if (stale) return { state: "stale", reason: String(stale.reason) };
+  if (stale)
+    return {
+      state: "stale",
+      reason: String(stale.reason),
+      ...(stale.pending === true ? { pending: true } : {}),
+    };
   const unavailable = own.find((note) => note.status === "unavailable");
   // A failure after the route's key was known records that key (fifth
   // review): an unchanged checkout is then current, not re-run per query.

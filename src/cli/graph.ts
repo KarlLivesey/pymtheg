@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { type GraphCommand, type GraphResponse } from "../graph/commands.js";
+import {
+  type GraphCommand,
+  type GraphRequest,
+  type GraphResponse,
+} from "../graph/commands.js";
 import { runGraphInWorker } from "./graph-runner.js";
 import type { Located } from "../graph/command-locations.js";
 import type { GraphLibrary, GraphLink, GraphSymbol } from "../graph/types.js";
@@ -252,22 +256,18 @@ export async function graphCommand(
     }
     // C-50: the command runs in a worker. An abort terminates it only inside
     // a module section; elsewhere the worker is asked to cancel.
-    const response = await runGraphInWorker(
-      {
-        command: positional[0] as GraphCommand,
-        args: positional.slice(1),
-        root: values.get("--root"),
-        noSync: flags.has("--no-sync"),
-        caseSensitive: flags.has("--case-sensitive"),
-        includePossible: flags.has("--include-possible"),
-        depth: values.has("--depth")
-          ? Number(values.get("--depth"))
-          : undefined,
-        limit: values.has("--limit")
-          ? Number(values.get("--limit"))
-          : undefined,
-      },
-      {
+    const request: GraphRequest = {
+      command: positional[0] as GraphCommand,
+      args: positional.slice(1),
+      root: values.get("--root"),
+      noSync: flags.has("--no-sync"),
+      caseSensitive: flags.has("--case-sensitive"),
+      includePossible: flags.has("--include-possible"),
+      depth: values.has("--depth") ? Number(values.get("--depth")) : undefined,
+      limit: values.has("--limit") ? Number(values.get("--limit")) : undefined,
+    };
+    const run = (next: GraphRequest) =>
+      runGraphInWorker(next, {
         signal,
         progress:
           positional[0] === "index"
@@ -276,8 +276,11 @@ export async function graphCommand(
                   `graph ${progress.phase}${progress.module ? " " + progress.module : ""}: ${progress.done}/${progress.total}${progress.path ? " " + quote(progress.path) : ""}\n`,
                 )
             : undefined,
-      },
-    );
+      });
+    const response =
+      request.command === "index"
+        ? await sourceFirstIndex(request, run, signal)
+        : await run(request);
     process.stdout.write(
       json ? JSON.stringify(response) + "\n" : formatGraph(response),
     );
@@ -309,4 +312,28 @@ export async function graphCommand(
     else process.stderr.write(`Graph error: ${message}\n`);
     return exitCode;
   }
+}
+
+/**
+ * An index publishes source-only Rust answers first, then runs the Rust
+ * toolchain route when its index is not cached, with progress. A checkout
+ * whose stored graph is current except for the route goes straight to it.
+ */
+async function sourceFirstIndex(
+  request: GraphRequest,
+  run: (request: GraphRequest) => Promise<GraphResponse>,
+  signal: AbortSignal,
+): Promise<GraphResponse> {
+  const pending = (response: GraphResponse) =>
+    response.toolchain?.rust?.state === "stale";
+  const before = await run({ ...request, command: "status" });
+  const first =
+    pending(before) && before.sync.complete && !before.staleFiles.length
+      ? before
+      : await run({ ...request, rustSourceFirst: true });
+  if (!pending(first) || signal.aborted) return first;
+  process.stderr.write(
+    "graph rust toolchain: source-only Rust links are ready; running cargo and rust-analyzer to upgrade them\n",
+  );
+  return run(request);
 }

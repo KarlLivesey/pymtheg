@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: MIT
+/**
+ * The MCP server's Rust toolchain upgrade. Graph jobs sync source first
+ * (`rustSourceFirst`): when the route's index is not cached they publish
+ * source-only Rust answers with state `stale`. The server then runs
+ * `pymtheg graph index` for the checkout in its own process, which runs the
+ * route and publishes its answers; later queries read them. The graph job
+ * slot stays free meanwhile. At most one upgrade runs; one that fails is
+ * not started again until the next explicit index. Closing the server stops
+ * it: the CLI ends its toolchain processes on SIGTERM.
+ */
+import { spawn, type ChildProcess } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+export interface RustUpgrade {
+  readonly root: string;
+  readonly launch: (root: string) => ChildProcess;
+  child: ChildProcess | undefined;
+  /** The last upgrade exited unsuccessfully. */
+  failed: boolean;
+  closed: boolean;
+  /** Settles when the running upgrade exits (tests wait on it). */
+  exited: Promise<void>;
+}
+
+const cliMain = () => fileURLToPath(new URL("../cli/main.js", import.meta.url));
+
+export function createRustUpgrade(
+  root: string,
+  launch?: (root: string) => ChildProcess,
+): RustUpgrade {
+  return {
+    root,
+    launch:
+      launch ??
+      ((at) =>
+        spawn(
+          process.execPath,
+          [cliMain(), "graph", "index", "--root", at, "--format", "json"],
+          { cwd: at, stdio: "ignore", detached: true },
+        )),
+    child: undefined,
+    failed: false,
+    closed: false,
+    exited: Promise.resolve(),
+  };
+}
+
+/** After a graph job: start the upgrade when its answer left the route pending. */
+export function upgradeAfter(
+  upgrade: RustUpgrade,
+  rustState: unknown,
+  explicitIndex: boolean,
+): void {
+  if (explicitIndex) upgrade.failed = false;
+  if (
+    rustState !== "stale" ||
+    upgrade.child ||
+    upgrade.failed ||
+    upgrade.closed
+  )
+    return;
+  const child = upgrade.launch(upgrade.root);
+  upgrade.child = child;
+  upgrade.exited = new Promise((resolve) => {
+    const done = (failed: boolean) => {
+      if (upgrade.child !== child) return;
+      upgrade.child = undefined;
+      upgrade.failed = failed;
+      resolve();
+    };
+    child.once("error", () => done(true));
+    child.once("exit", (code) => done(code !== 0));
+  });
+  child.unref();
+}
+
+/** Stops a running upgrade (its process group) and starts no more. */
+export async function closeRustUpgrade(upgrade: RustUpgrade): Promise<void> {
+  upgrade.closed = true;
+  const child = upgrade.child;
+  if (!child?.pid) return;
+  try {
+    process.kill(-child.pid, "SIGTERM");
+  } catch {
+    child.kill("SIGTERM");
+  }
+  await upgrade.exited;
+}
