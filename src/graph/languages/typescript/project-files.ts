@@ -2,7 +2,13 @@
 import { posix } from "node:path";
 import ts from "typescript";
 import { compare } from "../../index.js";
-import type { DependencyInputs } from "../../dependency-inputs.js";
+import {
+  type DependencyInputs,
+  dependencyDirectoryExists,
+  dependencyFileExists,
+  dependencyRealpath,
+  readDependency,
+} from "../../dependency-inputs.js";
 import {
   fromVirtual,
   hasNodeModulesSegment,
@@ -10,97 +16,130 @@ import {
 } from "./project-paths.js";
 
 /** The captured snapshot as virtual files, with workspace package links. */
-export class VirtualFileSystem {
-  readonly files = new Map<string, string>();
-  readonly directories = new Set<string>(["/"]);
+export interface VirtualFileSystem {
+  readonly files: Map<string, string>;
+  readonly directories: Set<string>;
   /** Virtual node_modules/<name> directory -> real workspace package directory. */
-  readonly links = new Map<string, string>();
-  readonly linkDirectories = new Set<string>();
-  readonly outputs = new Set<string>();
-  private readonly listings = new Map<
-    string,
-    { files: string[]; directories: string[] }
-  >();
-  add(path: string, text: string) {
-    const name = toVirtual(path);
-    this.files.set(name, text);
-    for (
-      let directory = posix.dirname(name);
-      !this.directories.has(directory);
-      directory = posix.dirname(directory)
-    )
-      this.directories.add(directory);
-  }
-  real(path: string): string {
-    const marker = "/node_modules/";
-    for (
-      let at = path.lastIndexOf(marker);
-      at >= 0;
-      at = path.lastIndexOf(marker, at - 1)
-    ) {
-      const start = at + marker.length;
-      let end = path.indexOf("/", start);
-      if (path[start] === "@" && end >= 0) end = path.indexOf("/", end + 1);
-      const link = end === -1 ? path : path.slice(0, end);
-      const target = this.links.get(link);
-      if (target !== undefined)
-        return end < 0 ? target : posix.join(target, path.slice(end));
-      if (at === 0) break;
-    }
-    return path;
-  }
-  link(path: string, target: string) {
-    this.links.set(path, target);
-    for (
-      let directory = posix.dirname(path);
-      !this.directories.has(directory) && !this.linkDirectories.has(directory);
-      directory = posix.dirname(directory)
-    )
-      this.linkDirectories.add(directory);
-  }
-  fileExists = (path: string) => this.files.has(this.real(path));
-  readFile = (path: string) => this.files.get(this.real(path));
-  directoryExists = (path: string) =>
-    this.directories.has(this.real(path)) || this.linkDirectories.has(path);
-  workspaceRoute(
-    specifier: string,
-    from: string,
-    physicalWorkspace: (link: string) => string | false | undefined,
-  ) {
-    const name = /^(@[^/]+\/[^/]+|[^/@#.][^/]*)/.exec(specifier)?.[1];
-    if (!name) return undefined;
-    for (
-      let directory = posix.dirname(toVirtual(from));
-      ;
-      directory = posix.dirname(directory)
-    ) {
-      const link = posix.join(directory, "node_modules", name);
-      const physical = physicalWorkspace(link);
-      if (physical === false) return undefined;
-      const target = physical ?? this.links.get(link);
-      if (target !== undefined)
-        return { link, target, installed: physical !== undefined };
-      if (directory === "/") return undefined;
-    }
-  }
-  entries = (path: string) => {
-    const directory = path === "/" ? "/" : path.replace(/\/$/, "");
-    const cached = this.listings.get(directory);
-    if (cached) return cached;
-    const files: string[] = [];
-    const directories: string[] = [];
-    for (const file of this.files.keys())
-      if (posix.dirname(file) === directory) files.push(posix.basename(file));
-    for (const child of this.directories)
-      if (child !== directory && posix.dirname(child) === directory)
-        directories.push(posix.basename(child));
-    const listing = {
-      files: files.sort(compare),
-      directories: directories.sort(compare),
-    };
-    this.listings.set(directory, listing);
-    return listing;
+  readonly links: Map<string, string>;
+  readonly linkDirectories: Set<string>;
+  readonly outputs: Set<string>;
+  readonly listings: Map<string, { files: string[]; directories: string[] }>;
+}
+
+export function createVirtualFileSystem(): VirtualFileSystem {
+  return {
+    files: new Map(),
+    directories: new Set(["/"]),
+    links: new Map(),
+    linkDirectories: new Set(),
+    outputs: new Set(),
+    listings: new Map(),
   };
+}
+
+export function addVirtualFile(
+  fs: VirtualFileSystem,
+  path: string,
+  text: string,
+) {
+  const name = toVirtual(path);
+  fs.files.set(name, text);
+  for (
+    let directory = posix.dirname(name);
+    !fs.directories.has(directory);
+    directory = posix.dirname(directory)
+  )
+    fs.directories.add(directory);
+}
+
+export function realVirtualPath(fs: VirtualFileSystem, path: string): string {
+  const marker = "/node_modules/";
+  for (
+    let at = path.lastIndexOf(marker);
+    at >= 0;
+    at = path.lastIndexOf(marker, at - 1)
+  ) {
+    const start = at + marker.length;
+    let end = path.indexOf("/", start);
+    if (path[start] === "@" && end >= 0) end = path.indexOf("/", end + 1);
+    const link = end === -1 ? path : path.slice(0, end);
+    const target = fs.links.get(link);
+    if (target !== undefined)
+      return end < 0 ? target : posix.join(target, path.slice(end));
+    if (at === 0) break;
+  }
+  return path;
+}
+
+export function linkVirtualPackage(
+  fs: VirtualFileSystem,
+  path: string,
+  target: string,
+) {
+  fs.links.set(path, target);
+  for (
+    let directory = posix.dirname(path);
+    !fs.directories.has(directory) && !fs.linkDirectories.has(directory);
+    directory = posix.dirname(directory)
+  )
+    fs.linkDirectories.add(directory);
+}
+
+export function virtualFileExists(fs: VirtualFileSystem, path: string) {
+  return fs.files.has(realVirtualPath(fs, path));
+}
+
+export function readVirtualFile(fs: VirtualFileSystem, path: string) {
+  return fs.files.get(realVirtualPath(fs, path));
+}
+
+export function virtualDirectoryExists(fs: VirtualFileSystem, path: string) {
+  return (
+    fs.directories.has(realVirtualPath(fs, path)) ||
+    fs.linkDirectories.has(path)
+  );
+}
+
+export function workspaceRoute(
+  fs: VirtualFileSystem,
+  specifier: string,
+  from: string,
+  physicalWorkspace: (link: string) => string | false | undefined,
+) {
+  const name = /^(@[^/]+\/[^/]+|[^/@#.][^/]*)/.exec(specifier)?.[1];
+  if (!name) return undefined;
+  for (
+    let directory = posix.dirname(toVirtual(from));
+    ;
+    directory = posix.dirname(directory)
+  ) {
+    const link = posix.join(directory, "node_modules", name);
+    const physical = physicalWorkspace(link);
+    if (physical === false) return undefined;
+    const target = physical ?? fs.links.get(link);
+    if (target !== undefined)
+      return { link, target, installed: physical !== undefined };
+    if (directory === "/") return undefined;
+  }
+}
+
+export function virtualEntries(fs: VirtualFileSystem, path: string) {
+  const directory = path === "/" ? "/" : path.replace(/\/$/, "");
+  const cached = fs.listings.get(directory);
+  if (cached) return cached;
+  const files: string[] = [];
+  const directories: string[] = [];
+  for (const file of fs.files.keys())
+    if (posix.dirname(file) === directory) files.push(posix.basename(file));
+  for (const child of fs.directories)
+    if (child !== directory && posix.dirname(child) === directory)
+      directories.push(posix.basename(child));
+  const listing = {
+    files: files.sort(compare),
+    directories: directories.sort(compare),
+  };
+  fs.listings.set(directory, listing);
+  return listing;
 }
 
 /**
@@ -138,18 +177,20 @@ export function snapshotAccess(
     declarationPath(name) || name.endsWith(".json");
   const real = (name: string) => {
     if (fs.files.has(name) || fs.directories.has(name)) return name;
-    const installed = dependencies?.realpath(dependencyPath(name));
+    const installed =
+      dependencies && dependencyRealpath(dependencies, dependencyPath(name));
     if (installed !== undefined) return toVirtual(installed);
-    return fs.real(name);
+    return realVirtualPath(fs, name);
   };
   const fileExists = (name: string) =>
     fs.files.has(real(name)) ||
     (dependencyFile(name) &&
-      (dependencies?.fileExists(dependencyPath(name)) ?? false));
+      dependencies !== undefined &&
+      dependencyFileExists(dependencies, dependencyPath(name)));
   const readFile = (name: string) =>
     fs.files.get(real(name)) ??
-    (dependencyFile(name)
-      ? dependencies?.read(dependencyPath(name))
+    (dependencyFile(name) && dependencies
+      ? readDependency(dependencies, dependencyPath(name))
       : undefined);
   const directoryExists = (name: string) => {
     // The resolver preserves a directory separator on probes for ".", ".."
@@ -157,8 +198,9 @@ export function snapshotAccess(
     const directory =
       name.length > 1 && name.endsWith("/") ? name.slice(0, -1) : name;
     return (
-      fs.directoryExists(directory) ||
-      (dependencies?.directoryExists(dependencyPath(directory)) ?? false)
+      virtualDirectoryExists(fs, directory) ||
+      (dependencies !== undefined &&
+        dependencyDirectoryExists(dependencies, dependencyPath(directory)))
     );
   };
   const configRead = { installed: false };
@@ -182,12 +224,13 @@ export function snapshotAccess(
         true,
         "/",
         depth,
-        fs.entries,
+        (path) => virtualEntries(fs, path),
         (path) => path,
       ),
   };
   const physicalWorkspace = (link: string): string | false | undefined => {
-    const physical = dependencies?.realpath(dependencyPath(link));
+    const physical =
+      dependencies && dependencyRealpath(dependencies, dependencyPath(link));
     if (physical === undefined) return undefined;
     if (hasNodeModulesSegment(physical)) return false;
     const path = toVirtual(physical);
