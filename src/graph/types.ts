@@ -318,6 +318,12 @@ export interface ScopedAnalysis {
   files: readonly AnalyzedFile[];
   /** All files whose decisions must be replaced, including every edited and analyzed file. */
   resolutionFiles: readonly string[];
+  /**
+   * The module's resolution of `resolutionFiles` over the records this
+   * analysis writes, when the analysis has already computed it: the
+   * indexer validates and writes it instead of calling `resolve` again.
+   */
+  resolution?: ResolutionResult;
 }
 export interface LanguageModule {
   /** Also accept source files marked as UTF-16, in either byte order. */
