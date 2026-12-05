@@ -10,6 +10,7 @@ export function TopBar({
   project,
   connected,
   architectureOpen,
+  codeGraphOpen,
   modalOpen,
   onHome,
   onSetup,
@@ -17,11 +18,13 @@ export function TopBar({
   onConnect,
   onDesignEditor,
   onArchitecture,
+  onCodeGraph,
   onGuide,
 }: {
   project: ProjectView | null;
   connected: boolean;
   architectureOpen: boolean;
+  codeGraphOpen: boolean;
   modalOpen: boolean;
   onHome: () => void;
   onSetup: () => void;
@@ -29,6 +32,7 @@ export function TopBar({
   onConnect: () => void;
   onDesignEditor: () => void;
   onArchitecture: () => void;
+  onCodeGraph: () => void;
   onGuide: () => void;
 }) {
   const reportInput = useRef<HTMLInputElement>(null);
@@ -97,17 +101,24 @@ export function TopBar({
         </button>
         <button
           className="quiet-action"
-          aria-pressed={!architectureOpen}
+          aria-pressed={!architectureOpen && !codeGraphOpen}
           onClick={onDesignEditor}
         >
           Design editor
         </button>
         <button
           className="quiet-action"
-          aria-pressed={architectureOpen}
+          aria-pressed={architectureOpen && !codeGraphOpen}
           onClick={onArchitecture}
         >
           Architecture
+        </button>
+        <button
+          className="quiet-action"
+          aria-pressed={codeGraphOpen}
+          onClick={onCodeGraph}
+        >
+          Code graph
         </button>
         <button className="quiet-action" onClick={onGuide}>
           Guide <kbd>?</kbd>

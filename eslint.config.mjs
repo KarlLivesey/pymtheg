@@ -48,6 +48,44 @@ export default defineConfig(
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 
+  // Tests must not depend on machine speed or load (AGENTS.md): no deadline,
+  // sleep or clock read. A wait that never ends is a hang for the runner to
+  // report; product timeouts under test run on a controlled clock. A
+  // condition with no event to wait on polls through test/until.mjs.
+  {
+    files: ["test/**/*.mjs"],
+    ignores: [
+      "test/fixtures/**",
+      "test/until.mjs",
+      // Lifts the MCP client's default request deadline for every test.
+      "test/isolated-config.mjs",
+      // Records event-loop delay as an observation; asserts nothing on it.
+      "test/browser-journey.mjs",
+    ],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "Property[key.name='timeout'][value.type='Literal'][value.value!=0], Property[key.name='timeout'][value.type!='Literal']",
+          message:
+            "No deadline in a test: a wait that never ends is the runner's to report.",
+        },
+        {
+          selector: "CallExpression[callee.name='setTimeout']",
+          message:
+            "No sleep in a test: wait for the event, or poll with test/until.mjs.",
+        },
+        {
+          selector:
+            "MemberExpression[object.name=/^(Date|performance)$/][property.name='now'], MemberExpression[object.name='AbortSignal'][property.name='timeout'], ImportDeclaration[source.value='node:timers/promises']",
+          message:
+            "No clock in a test: use an operation count or a controlled clock.",
+        },
+      ],
+    },
+  },
+
   // TypeScript: recommended rules with type information from the project's
   // own tsconfig files.
   {
