@@ -8,9 +8,9 @@
 import { createHash } from "node:crypto";
 import { readdir, stat } from "node:fs/promises";
 import { join, posix, relative } from "node:path";
+import { hashParts } from "../../../shared/identity.js";
 import {
   ANALYZER_CONFIG,
-  sha,
   type RustInstallation,
   type RustProbe,
 } from "./toolchain-install.js";
@@ -270,7 +270,7 @@ export async function routeKey(
   const lock = contexts.find((file) => file.path === lockPath(manifest))?.text;
   const crateCache = await crateCacheState(install.cargoHome, lock, signal);
   const standardImpls = await verifiedStandardImpls(install, signal);
-  const key = sha(
+  const key = hashParts(
     ROUTE_VERSION,
     ...(manifest === undefined ? [] : ["c75-3", manifest]),
     ...(prepared.macroConfigs ? ["c80", prepared.macroConfigs] : []),
@@ -297,7 +297,7 @@ export async function routeKey(
       .sort((a, b) => (a.path < b.path ? -1 : 1))
       .map(
         (file) =>
-          `${file.path}\u0000${file.text === undefined ? "\u0000absent" : sha(file.text)}`,
+          `${file.path}\u0000${file.text === undefined ? "\u0000absent" : hashParts(file.text)}`,
       ),
     ...[...sources]
       .sort((a, b) => (a.path < b.path ? -1 : 1))

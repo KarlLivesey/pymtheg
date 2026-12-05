@@ -1,110 +1,18 @@
 // SPDX-License-Identifier: MIT
 // A TypeScript re-index that extracts only the edited file must leave the
-// store identical, row for row, to a cold index of the edited tree. Each
-// cross-file shape below is edited three ways: a body-only edit and a comment
-// that moves every declaration (both may take the scoped path), and an edit
-// another file can see (which must not).
-import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+// store identical, row for row, to a cold index of the edited tree: edits to
+// a declaration another file uses. Imports, exports and project layouts are
+// in graph-typescript-reindex-modules.test.mjs; the harness is
+// typescript-reindex-harness.mjs.
 import { test } from "node:test";
+import { typescriptModule } from "../dist/graph/languages/typescript/index.js";
 import {
-  indexProject,
-  LanguageRegistry,
-  openSqliteGraphStore,
-} from "../dist/graph/index.js";
-import typescript, {
-  statistics,
-  typescriptModule,
-} from "../dist/graph/languages/typescript/index.js";
-import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
-import * as graphStore from "../dist/graph/store.js";
-
-const cold = new LanguageRegistry([typescript]);
-
-/**
- * Indexes `files`, then applies each step's edits (path → text) and indexes
- * again with `module`, comparing with a cold index after every index. A step
- * with `scoped` set asserts whether the module took the scoped path, and
- * with `reused` whether it reused every stored result without a program.
- */
-async function equalAfterEdits(files, steps, module, coldRegistry = cold) {
-  const base = mkdtempSync(join(tmpdir(), "c38-equality-"));
-  const root = join(base, "tree");
-  const write = (path, text) => {
-    mkdirSync(dirname(join(root, path)), { recursive: true });
-    writeFileSync(join(root, path), text);
-  };
-  for (const [path, text] of Object.entries(files)) write(path, text);
-  const incrementalPath = join(base, "incremental.sqlite");
-  const incremental = openSqliteGraphStore(incrementalPath);
-  const registry = new LanguageRegistry([module]);
-  let n = 0;
-  try {
-    const compare = async (name, scoped, reused) => {
-      const before = statistics.scoped;
-      const reusedBefore = statistics.reused;
-      const report = await indexProject(
-        root,
-        registry,
-        graphStore.graphStorage(incremental),
-      );
-      if (scoped !== undefined)
-        assert.equal(
-          statistics.scoped - before,
-          scoped ? 1 : 0,
-          `${name}: ${scoped ? "scoped" : "full"} path expected`,
-        );
-      if (reused !== undefined)
-        assert.equal(
-          statistics.reused - reusedBefore,
-          reused ? 1 : 0,
-          `${name}: stored results ${reused ? "" : "not "}reused`,
-        );
-      const coldPath = join(base, `cold-${n++}.sqlite`);
-      const store = openSqliteGraphStore(coldPath, incremental.projectId);
-      try {
-        await indexProject(root, coldRegistry, graphStore.graphStorage(store));
-      } finally {
-        graphStore.close(store);
-      }
-      assert.deepEqual(
-        compareRows(storeRows(incrementalPath), storeRows(coldPath)),
-        [],
-        `after ${name}`,
-      );
-      return report;
-    };
-    await compare("first index");
-    for (const step of steps) {
-      for (const [path, text] of Object.entries(step.edit)) write(path, text);
-      const report = await compare(step.name, step.scoped, step.reused);
-      step.check?.(incremental, report);
-    }
-  } finally {
-    graphStore.close(incremental);
-    rmSync(base, { recursive: true, force: true });
-  }
-}
-
-const tsconfig = (include = ["src"]) =>
-  JSON.stringify({
-    compilerOptions: {
-      strict: true,
-      target: "ES2022",
-      module: "ESNext",
-      moduleResolution: "Bundler",
-      allowJs: true,
-      checkJs: true,
-      noEmit: true,
-    },
-    include,
-  });
-
-/** A function in the edited file whose body the body-only edit changes. */
-const TOUCH = "\nexport function touch(): number {\n  return 0;\n}\n";
-const TOUCH_JS = "\nexport function touch() {\n  return 0;\n}\n";
+  equalAfterEdits,
+  shapeTest,
+  tsconfig,
+  TOUCH,
+  TOUCH_JS,
+} from "./typescript-reindex-harness.mjs";
 
 /**
  * Each shape: the files, the edited file, and its visible edit. The edited
@@ -138,16 +46,6 @@ const SHAPES = [
       TOUCH,
   },
   {
-    name: "a re-export chain",
-    file: "src/f.ts",
-    files: {
-      "src/f.ts": 'export function f(): string {\n  return "";\n}\n' + TOUCH,
-      "src/m.ts": 'export * from "./f";\n',
-      "src/g.ts": 'import { f } from "./m";\nf().toUpperCase();\n',
-    },
-    edit: "export function f(): number {\n  return 1;\n}\n" + TOUCH,
-  },
-  {
     name: "declaration merging",
     file: "src/f.ts",
     bodyScoped: false,
@@ -159,22 +57,6 @@ const SHAPES = [
     },
     edit:
       "export function f() {}\nexport namespace f {\n  export const x = { b() {} };\n}\n" +
-      TOUCH,
-  },
-  {
-    name: "a module augmentation",
-    file: "src/f.ts",
-    scoped: false,
-    files: {
-      "src/base.ts":
-        "export interface Box {\n  a(): void;\n}\nexport declare const box: Box;\n",
-      "src/f.ts":
-        'export {};\ndeclare module "./base" {\n  interface Box {\n    b(): void;\n  }\n}\n' +
-        TOUCH,
-      "src/g.ts": 'import { box } from "./base";\nbox.b();\n',
-    },
-    edit:
-      'export {};\ndeclare module "./base" {\n  interface Box {\n    c(): void;\n  }\n}\n' +
       TOUCH,
   },
   {
@@ -220,37 +102,6 @@ const SHAPES = [
       TOUCH,
   },
   {
-    name: "a default export",
-    file: "src/f.ts",
-    bodyScoped: false,
-    files: {
-      "src/f.ts": "export default {\n  a() {},\n};\n" + TOUCH,
-      "src/g.ts": 'import d from "./f";\nd.a();\n',
-    },
-    edit: "export default {\n  a: 1,\n};\n" + TOUCH,
-  },
-  {
-    name: "export *",
-    file: "src/f.ts",
-    files: {
-      "src/f.ts": "export const one = 1;\n" + TOUCH,
-      "src/m.ts": 'export * from "./f";\n',
-      "src/g.ts": 'import { two } from "./m";\ntwo;\n',
-    },
-    edit: "export const one = 1;\nexport const two = 2;\n" + TOUCH,
-  },
-  {
-    name: "a type-only import",
-    file: "src/f.ts",
-    bodyScoped: false,
-    files: {
-      "src/f.ts": "export interface T {\n  a(): void;\n}\n" + TOUCH,
-      "src/g.ts":
-        'import type { T } from "./f";\ndeclare const v: T;\nv.a().toString();\n',
-    },
-    edit: "export interface T {\n  a(): string;\n}\n" + TOUCH,
-  },
-  {
     name: "a JavaScript file with JSDoc types",
     file: "src/f.js",
     // In a JavaScript file every token of a body is compared (the binder
@@ -267,62 +118,9 @@ const SHAPES = [
       "/** @returns {number} */\nexport function f() {\n  return globalThis.value;\n}\n" +
       TOUCH_JS,
   },
-  {
-    name: "a workspace package",
-    file: "packages/lib/index.ts",
-    include: ["src", "packages"],
-    files: {
-      "package.json": JSON.stringify({
-        name: "fixture",
-        private: true,
-        workspaces: ["packages/*"],
-      }),
-      "packages/lib/package.json": JSON.stringify({
-        name: "@fixture/lib",
-        version: "1.0.0",
-        main: "index.ts",
-      }),
-      "packages/lib/index.ts":
-        'export function helper(): string {\n  return "h";\n}\n' + TOUCH,
-      "src/g.ts":
-        'import { helper } from "@fixture/lib";\nhelper().toUpperCase();\n',
-    },
-    edit: "export function helper(): number {\n  return 1;\n}\n" + TOUCH,
-  },
 ];
 
-for (const shape of SHAPES) {
-  const files = { "tsconfig.json": tsconfig(shape.include), ...shape.files };
-  const text = shape.files[shape.file];
-  const scoped = shape.scoped ?? true;
-  // C-41 can read body tokens in files that feed another file's receiver walk.
-  const bodyScoped = shape.bodyScoped ?? scoped;
-  test(`TypeScript re-index equals cold: ${shape.name}`, async () => {
-    await equalAfterEdits(
-      files,
-      [
-        {
-          name: "a body-only edit",
-          edit: {
-            [shape.file]: text.replace("  return 0;", "  void 0;\n  return 0;"),
-          },
-          scoped: bodyScoped,
-        },
-        {
-          name: "a comment that moves every declaration",
-          edit: {
-            [shape.file]:
-              "// moved\n" +
-              text.replace("  return 0;", "  void 0;\n  return 0;"),
-          },
-          scoped,
-        },
-        { name: shape.name, edit: { [shape.file]: shape.edit }, scoped: false },
-      ],
-      typescriptModule(),
-    );
-  });
-}
+for (const shape of SHAPES) shapeTest(shape);
 
 test("TypeScript re-index equals cold: the body of an exported arrow function", async () => {
   // Hono's shape: `export const splitPath = (path: string): string[] => {…}`.
@@ -344,129 +142,6 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
         name: "its returned value",
         edit: {
           "src/f.ts": f.replace('path.split("/")', 'path.split("/").reverse()'),
-        },
-        scoped: false,
-      },
-    ],
-    typescriptModule(),
-  );
-});
-
-test("TypeScript re-index equals cold: a file of two tied projects", async () => {
-  const f = "export function f(): string {\n  return 'f';\n}\n" + TOUCH;
-  // Hono's layout: a solution config references a build and a spec config,
-  // both of which include the sources.
-  await equalAfterEdits(
-    {
-      "tsconfig.json": JSON.stringify({
-        files: [],
-        references: [
-          { path: "./tsconfig.build.json" },
-          { path: "./tsconfig.spec.json" },
-        ],
-      }),
-      "tsconfig.build.json": tsconfig(),
-      "tsconfig.spec.json": tsconfig(),
-      "src/f.ts": f,
-      "src/g.ts": 'import { f } from "./f";\nf().toUpperCase();\n',
-    },
-    [
-      {
-        name: "a body-only edit",
-        edit: {
-          "src/f.ts": f.replace("  return 0;", "  void 0;\n  return 0;"),
-        },
-        scoped: true,
-      },
-      {
-        name: "its signature",
-        edit: { "src/f.ts": f.replace("(): string", "(): number") },
-        scoped: false,
-      },
-    ],
-    typescriptModule(),
-  );
-});
-
-test("TypeScript re-index equals cold: a broken config elsewhere, retried on every index", async () => {
-  // trpc's Nuxt examples: a config extends a generated file that is missing,
-  // so the files it governs fail, and the core retries them every time.
-  const f = "export function f(): string {\n  return 'f';\n}\n" + TOUCH;
-  await equalAfterEdits(
-    {
-      "tsconfig.json": tsconfig(),
-      "examples/tsconfig.json": JSON.stringify({
-        extends: "./.generated/tsconfig.json",
-        include: ["."],
-      }),
-      "examples/app.ts": "export const app = 1;\n",
-      "src/f.ts": f,
-      "src/g.ts": 'import { f } from "./f";\nf().toUpperCase();\n',
-    },
-    [
-      {
-        name: "a body-only edit beside the broken config",
-        edit: {
-          "src/f.ts": f.replace("  return 0;", "  void 0;\n  return 0;"),
-        },
-        scoped: true,
-      },
-      {
-        // Only the retried files changed: no program is built.
-        name: "a re-index with no edit",
-        edit: {},
-        scoped: false,
-        reused: true,
-      },
-      {
-        name: "an edit of the file the broken config governs",
-        edit: { "examples/app.ts": "export const app = 2;\n" },
-        scoped: false,
-      },
-    ],
-    typescriptModule(),
-  );
-});
-
-test("TypeScript re-index equals cold: a project reference reads the edited file's source", async () => {
-  // Excalidraw's layout: the app program reads the library through a
-  // project reference, so the compiler redirects to the library's source.
-  const lib = "export function helper(): string {\n  return 'h';\n}\n" + TOUCH;
-  const options = JSON.parse(tsconfig()).compilerOptions;
-  await equalAfterEdits(
-    {
-      "tsconfig.json": JSON.stringify({
-        files: [],
-        references: [{ path: "./packages/lib" }, { path: "./packages/app" }],
-      }),
-      "packages/lib/tsconfig.json": JSON.stringify({
-        compilerOptions: { ...options, composite: true, noEmit: false },
-        include: ["."],
-      }),
-      "packages/app/tsconfig.json": JSON.stringify({
-        compilerOptions: { ...options, composite: true, noEmit: false },
-        references: [{ path: "../lib" }],
-        include: ["."],
-      }),
-      "packages/lib/index.ts": lib,
-      "packages/app/main.ts":
-        'import { helper } from "../lib/index";\nhelper().toUpperCase();\n',
-    },
-    [
-      {
-        name: "a body-only edit in the library",
-        edit: {
-          "packages/lib/index.ts": lib.replace(
-            "  return 0;",
-            "  void 0;\n  return 0;",
-          ),
-        },
-        scoped: true,
-      },
-      {
-        name: "the library's signature",
-        edit: {
-          "packages/lib/index.ts": lib.replace("(): string", "(): number"),
         },
         scoped: false,
       },
