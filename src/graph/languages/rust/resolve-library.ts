@@ -13,7 +13,7 @@ import {
   valuePathKind,
 } from "./library.js";
 import { compilerFloor } from "./core-methods.js";
-import { standardFormatName } from "./macro-rules.js";
+import { FIRST_PIECE_ONLY, standardFormatName } from "./macro-rules-tokens.js";
 import { compact, data, str } from "./resolve-common.js";
 import { corePreludeUnavailable, find } from "./resolve-find.js";
 import { libraryOpaque, qualified, sitePlaces } from "./resolve-layout.js";
@@ -54,7 +54,7 @@ export function argumentsProven(
       i === 0
         ? site
         : { ...site, range: { start: starts[i]!, end: starts[i]! } };
-    if (standardFormatName(name) === "matches") {
+    if (FIRST_PIECE_ONLY.has(standardFormatName(name) ?? "")) {
       if (standardUnsafe(st, { name, scope, start: starts[i]! }, l.file, at))
         return false;
       continue;
