@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Read-only architecture queries for Studio: revisions and versions, records
 // and documents, search, open work, planning impact, exports and comparison.
+import type { BranchState } from "../architecture/store-revisions.js";
 import { setImmediate as yieldToCoordinator } from "node:timers/promises";
 import {
   sourceRegistry,
@@ -43,7 +44,10 @@ import {
   readStoreIndexAsync,
   searchStorePage,
   storeActiveRevisionId,
+  storeBranchCounts,
+  storeBranchPage,
   storeReviewHistory,
+  storeRevisionPage,
   storeRevisions,
   storeWithdrawalHistory,
 } from "../architecture/store.js";
@@ -104,6 +108,37 @@ export async function implementationVersions(
       error instanceof Error ? error.message : String(error),
     );
   }
+}
+/** One page of stored revisions, newest first, and the named ones that exist. */
+export async function architectureRevisionPage(
+  architecture: ArchitectureAccess,
+  offset = 0,
+  limit = 50,
+  query = "",
+) {
+  const store = await architectureAccess.open(architecture);
+  return store
+    ? storeRevisionPage(store, offset, limit, query)
+    : { items: [], total: 0 };
+}
+/** Separate branches relative to the current version, a page at a time. */
+export async function architectureBranches(
+  architecture: ArchitectureAccess,
+  state: BranchState,
+  offset = 0,
+  limit = 50,
+) {
+  const store = await architectureAccess.open(architecture);
+  return store
+    ? {
+        counts: storeBranchCounts(store),
+        ...storeBranchPage(store, state, offset, limit),
+      }
+    : {
+        counts: { unreviewed: 0, unknown: 0, reviewed: 0 },
+        items: [],
+        total: 0,
+      };
 }
 export async function branchReviewHistory(
   architecture: ArchitectureAccess,
