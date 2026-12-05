@@ -44,7 +44,9 @@ export const lookupMode = (st: RustResolver): string => {
   if (st.libraryLookup)
     key += `|L${st.libraryAttributeStart ?? "-"}|${keyPart(st, st.libraryImportScope)}|${
       st.libraryProbe ? 1 : 0
-    }${st.protectModuleImports ? 1 : 0}|${keyPart(st, st.activeMacroImports.at(-1)?.id)}`;
+    }${st.protectModuleImports ? 1 : 0}|${keyPart(st, st.activeMacroImports.at(-1)?.id)}|${
+      st.expansionLookup ? `E${keyPart(st, st.expansionPrelude)}` : "-"
+    }`;
   return key;
 };
 

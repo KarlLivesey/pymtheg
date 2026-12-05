@@ -17,6 +17,7 @@ import {
   bindingSpecifier,
   isLocalCallable,
   keyOf,
+  localBindingKind,
   objectMember,
   unwrap,
 } from "./symbols.js";
@@ -143,6 +144,24 @@ export function checkedResolution(state: ExtractionState) {
             ).length > 0))
           ? objectMember(declaration)
           : undefined;
+      // A call or type through a local binding (a parameter, a local or
+      // destructured name, a local type) names that binding; `typeof` and
+      // value names keep their existing outcome.
+      const local =
+        !anchor &&
+        !member &&
+        !found.receiver &&
+        !(found.at && insideWith(found.at)) &&
+        (meaning === "call" ||
+          meaning === "type" ||
+          (meaning === "value" && !found.typeQuery))
+          ? localBindingKind(declaration) && keyOf(declaration)
+          : undefined;
+      if (local) {
+        facts.set(`${target}\0${local}`, { file: target, key: local });
+        declarations.push(declaration);
+        return true;
+      }
       if (!anchor && !member) return false;
       if (anchor && meaning === "call") {
         if (
@@ -350,16 +369,11 @@ export function checkedResolution(state: ExtractionState) {
           const proved =
             !incompleteConfig &&
             (namespace ||
-              (!context.anyFailed &&
-                (importer.targetOf(declaration, unit, checker) ??
-                  (globals.hasInstalledTypes &&
-                    receiver &&
-                    importer.installedUnit(source) === unit &&
-                    importer.returnedMemberTarget(
-                      declaration,
-                      unit,
-                      checker,
-                    )))));
+              importer.targetOf(declaration, unit, checker) ||
+              (globals.hasInstalledTypes &&
+                receiver &&
+                importer.installedUnit(source) === unit &&
+                importer.returnedMemberTarget(declaration, unit, checker)));
           if (proved) {
             if (meaning === "type" && importer.installedUnit(source))
               installedType = true;
