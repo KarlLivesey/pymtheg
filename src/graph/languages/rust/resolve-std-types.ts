@@ -127,7 +127,9 @@ export function finishType(
   const ref = splitReference(st, resolveProjections(st, text));
   if (!ref) return { gap: "reference-to-reference" };
   if (/^[<_?]|\bas\b|\?/.test(ref.text)) return { gap: "generic-return" };
-  if (!(tuple && /^\(.*\)$/.test(ref.text))) {
+  // Where a pattern, loop or closure binds it, a tuple is kept to be taken
+  // apart and a slice (`&[T]`) is a receiver like any other.
+  if (!(tuple && /^\(.*\)$|^\[[^;]*\]$/.test(ref.text))) {
     const gap = shapeGap(st, ref.text, t.generics);
     if (gap) return { gap: gap === "generic" ? "generic-return" : gap };
   }
