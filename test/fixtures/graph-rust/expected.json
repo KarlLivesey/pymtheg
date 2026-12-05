@@ -1024,6 +1024,44 @@
     {
       "file": "app/src/lib.rs",
       "kind": "implements",
+      "targetName": "Speak::speak",
+      "source": {
+        "name": "speak",
+        "kind": "method"
+      },
+      "target": {
+        "file": "app/src/lib.rs",
+        "name": "speak",
+        "kind": "method"
+      },
+      "at": "speak",
+      "range": {
+        "start": 502,
+        "end": 507
+      }
+    },
+    {
+      "file": "app/src/lib.rs",
+      "kind": "implements",
+      "targetName": "Speak::speak",
+      "source": {
+        "name": "speak",
+        "kind": "method"
+      },
+      "target": {
+        "file": "app/src/lib.rs",
+        "name": "speak",
+        "kind": "method"
+      },
+      "at": "speak",
+      "range": {
+        "start": 542,
+        "end": 547
+      }
+    },
+    {
+      "file": "app/src/lib.rs",
+      "kind": "implements",
       "targetName": "Speak",
       "source": {
         "name": "impl Speak for B",

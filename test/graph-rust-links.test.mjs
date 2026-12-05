@@ -54,7 +54,8 @@ fn run(a: A, b: B, t: &dyn Speak) { A::new(); B::new(); A::missing(); a.method()
       ["one", "B::new", "impl B::new"],
       ["one", "a.method", "impl A::method"],
       ["unknown", "b.method"],
-      ["unknown", "t.f"],
+      // A trait object's method call goes through the trait's method.
+      ["one", "t.f", "Speak::f"],
       ["unknown", "A::missing"],
       ["unknown", "a.new"],
       [
