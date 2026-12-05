@@ -11,6 +11,7 @@ import { createHash, type Hash } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { recordChange } from "../storage/recorded-history.js";
 import { activeRevisionId } from "./store-records.js";
+import { ensureCodeLinkIndex } from "./plan-code.js";
 import type { ArchitectureStore } from "./store.js";
 import {
   entryProgress,
@@ -27,6 +28,7 @@ export function hasPlanVersionTables(db: Database): boolean {
 }
 
 function ensureTables(db: Database) {
+  ensureCodeLinkIndex(db);
   db.exec(
     "CREATE TABLE IF NOT EXISTS plan_versions (ordinal INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, title TEXT NOT NULL, note TEXT NOT NULL, status TEXT NOT NULL, started_from TEXT NOT NULL);" +
       "CREATE TABLE IF NOT EXISTS plan_version_entries (version TEXT NOT NULL, item TEXT NOT NULL, position INTEGER NOT NULL, grp TEXT NOT NULL, state TEXT NOT NULL, reason TEXT, baseline TEXT, links TEXT, PRIMARY KEY (version, item));" +
@@ -261,14 +263,14 @@ function planInto(
   w: Write,
   version: string,
   items: readonly { item: string; group?: string | undefined }[],
-  links: ReadonlyMap<string, readonly ItemLink[]>,
+  linksOf: (item: string) => readonly ItemLink[],
 ) {
   const latestGroup = w.db.prepare(
     "SELECT e.grp FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE e.item = ? ORDER BY (e.version = ?) DESC, v.ordinal DESC LIMIT 1",
   );
   for (const { item, group } of items) {
     const baseline = Object.fromEntries(
-      (links.get(item) ?? []).map((l) => [l.id, l.fingerprint]),
+      linksOf(item).map((l) => [l.id, l.fingerprint]),
     );
     putEntry(w, version, {
       item,
@@ -286,11 +288,11 @@ export function startVersion(
   store: ArchitectureStore,
   input: { id: string; title?: string; note?: string; startedFrom: string },
   items: readonly { item: string; group?: string | undefined }[],
-  links: ReadonlyMap<string, readonly ItemLink[]>,
+  linksOf: (item: string) => readonly ItemLink[],
 ): PlanVersion {
   return write(store, (w) => {
     const version = insertVersion(w, input);
-    planInto(w, version.id, items, links);
+    planInto(w, version.id, items, linksOf);
     return version;
   });
 }
@@ -298,11 +300,11 @@ export function startVersion(
 export function planItems(
   store: ArchitectureStore,
   items: readonly { item: string; group?: string | undefined }[],
-  links: ReadonlyMap<string, readonly ItemLink[]>,
+  linksOf: (item: string) => readonly ItemLink[],
 ): PlanVersion {
   return write(store, (w) => {
     const open = requireOpen(w.db);
-    planInto(w, open.id, items, links);
+    planInto(w, open.id, items, linksOf);
     return open;
   });
 }
@@ -344,7 +346,7 @@ const shownItems = 100;
  * built item's links and plan the carried ones into `next`. */
 export function finishVersion(
   store: ArchitectureStore,
-  links: ReadonlyMap<string, readonly ItemLink[]>,
+  linksOf: (item: string) => readonly ItemLink[],
   next: { id: string; title?: string; note?: string; startedFrom: string },
 ): PlanVersion {
   return write(store, (w) => {
@@ -353,7 +355,7 @@ export function finishVersion(
     const unfinished: string[] = [];
     let count = 0;
     for (const entry of versionEntries(db, open.id)) {
-      const state = entryProgress(entry, links.get(entry.item) ?? []);
+      const state = entryProgress(entry, linksOf(entry.item));
       if (state !== "planned" && state !== "unverified") continue;
       count++;
       if (unfinished.length < shownItems) unfinished.push(entry.item);
@@ -376,10 +378,10 @@ export function finishVersion(
           group: entry.group,
           ...(entry.reason ? { reason: entry.reason } : {}),
           state: "built",
-          links: (links.get(entry.item) ?? []).map((l) => l.id),
+          links: linksOf(entry.item).map((l) => l.id),
         });
       } else if (entry.state === "carried")
-        planInto(w, started.id, [entry], links);
+        planInto(w, started.id, [entry], linksOf);
     return started;
   });
 }
