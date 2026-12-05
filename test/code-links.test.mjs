@@ -649,6 +649,10 @@ pub extern "C" fn ffi_entry() -> u32 {
 pub fn platform() -> u32 {
     2
 }
+#[cfg(windows)]
+pub fn platform() -> u32 {
+    7
+}
 
 pub struct Disk;
 impl Disk {
@@ -728,7 +732,7 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
     for (const selector of [
       "Header",
       "ffi_entry",
-      "platform",
+      "rs/src/lib.rs:13",
       "impl Disk::read",
       "same_line",
       "multi",
@@ -745,6 +749,13 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
     }
     assert.deepEqual(await states(), allOk);
     await edit("#[repr(C)]\n", "", only("Header", "attributes"));
+    // Deleting the linked one of two #[cfg] variants: the remaining variant is
+    // a different declaration, never the linked one "changed".
+    await edit(
+      "#[cfg(unix)]\npub fn platform() -> u32 {\n    2\n}\n",
+      "",
+      only("platform", "ambiguous"),
+    );
     await edit(
       "    #[cfg(unix)]\n    #[inline(always)]",
       "    #[cfg(windows)]\n    #[inline(always)]",
