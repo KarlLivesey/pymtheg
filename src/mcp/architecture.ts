@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: MIT
 import type { BranchState } from "../architecture/store-revisions.js";
-import { planKindSchema } from "../architecture/schema.js";
+import {
+  planKindSchema,
+  type ArchitectureEntity,
+  type ArchitectureIndex,
+} from "../architecture/schema.js";
+import { codeKinds } from "../architecture/plan-status.js";
+import {
+  planCodeStatuses,
+  PlanVersionError,
+} from "../architecture/plan-versions-store.js";
 import { json } from "../shared/identity.js";
 import { sourceTargetsSchema } from "../shared/source-contracts.js";
 import { z } from "zod";
@@ -15,6 +24,36 @@ function withoutSearchText<T extends { searchText?: string | undefined }>(
   const copy = { ...entity };
   delete copy.searchText;
   return copy;
+}
+
+/** A record's status as shown. A code item's comes from its code links
+ * (built, planned, unverified, superseded) for the current plan; an earlier
+ * revision shows what it stored. */
+async function shownStatus(
+  workspace: AgentWorkspace,
+  index: ArchitectureIndex,
+  revision: string | undefined,
+): Promise<(e: ArchitectureEntity) => string> {
+  const stored = (e: ArchitectureEntity) => e.status;
+  if (
+    revision ||
+    !index.entities.some(
+      (e) => e.id.startsWith("plan:") && codeKinds.has(e.kind),
+    )
+  )
+    return stored;
+  let statuses: Record<string, string>;
+  try {
+    statuses = (await planCodeStatuses({ root: workspace.root, noSync: true }))
+      .statuses;
+  } catch (error) {
+    if (error instanceof PlanVersionError && error.code === "no-plan")
+      return stored;
+    throw error;
+  }
+  return (e) =>
+    (e.id.startsWith("plan:") ? statuses[e.id.slice(5)] : undefined) ??
+    e.status;
 }
 
 /** Read access only. Architecture status stays an authored/imported claim. */
@@ -241,10 +280,12 @@ export function registerArchitectureTools(
             totalRevisions: revisions.total,
           });
         }
-        case "records":
+        case "records": {
+          const shown = await shownStatus(workspace, index, a.revision);
           return output(
             paged(
               index.entities
+                .map((e) => ({ ...e, status: shown(e) }))
                 .filter(
                   (e) =>
                     (!a.owner || e.owner === a.owner) &&
@@ -261,6 +302,7 @@ export function registerArchitectureTools(
                 })),
             ),
           );
+        }
         case "documents":
           return output(paged(index.documents));
         case "record": {
@@ -280,7 +322,11 @@ export function registerArchitectureTools(
                   pointer: record.entity.pointer,
                 }
               : { data: record.data };
-          const entity = withoutSearchText(record.entity);
+          const shown = await shownStatus(workspace, index, a.revision);
+          const entity = {
+            ...withoutSearchText(record.entity),
+            status: shown(record.entity),
+          };
           return output({
             ...common,
             entity,

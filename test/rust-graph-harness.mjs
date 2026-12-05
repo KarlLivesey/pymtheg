@@ -9,7 +9,7 @@ import {
   contentHash,
   fileFacts,
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
   validateResult,
 } from "../dist/graph/index.js";
@@ -61,6 +61,8 @@ export async function graph(
   for (const a of await rust.analyze({
     projectId: "review",
     files,
+    // A root outside any checkout: the toolchain's standard macro facts.
+    root: tmpdir(),
     contextFiles,
     changedFiles: files.map((f) => f.path),
     changedContextFiles: [],
@@ -205,7 +207,7 @@ export async function indexed(t, files) {
   }
   const report = await indexProject(
     root,
-    new LanguageRegistry([rust]),
+    languageRegistry([rust]),
     graphStore.graphStorage(store),
   );
   assert.deepEqual(

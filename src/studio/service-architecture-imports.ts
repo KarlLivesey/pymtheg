@@ -198,7 +198,7 @@ export async function commitPreparedArchitectureImport(
         true,
       ))!;
       if (owned.aborted) throw new StudioError(409, "Import cancelled");
-      const result = saveStoreCheckpoint(
+      const result = await saveStoreCheckpoint(
         store,
         plan.preview.label,
         plan.preview.source.label,
@@ -206,6 +206,7 @@ export async function commitPreparedArchitectureImport(
         plan.index,
         plan.preview.baseRevision,
         { skipUnchanged: plan.preview.mode === "refresh" },
+        owned,
       );
       imports.preparedImport = null;
       return result;
@@ -240,6 +241,7 @@ async function commitArchitectureImport(
     index,
     head?.id ?? null,
     { skipUnchanged: mode === "refresh" },
+    owned,
   );
 }
 
@@ -378,7 +380,12 @@ export async function commitArchitectureHistory(
         true,
       ))!;
       if (owned.aborted) throw new StudioError(409, "History import cancelled");
-      const result = commitStoreHistory(store, prepared.archive, prepared.head);
+      const result = await commitStoreHistory(
+        store,
+        prepared.archive,
+        prepared.head,
+        owned,
+      );
       imports.preparedHistory = null;
       return result;
     },
@@ -402,7 +409,7 @@ export async function importArchitectureHistory(
       if (owned.aborted) throw new StudioError(409, "History import cancelled");
       const archive = await historyInWorker(raw, owned);
       if (owned.aborted) throw new StudioError(409, "History import cancelled");
-      return commitStoreHistory(store, archive);
+      return commitStoreHistory(store, archive, undefined, owned);
     },
   );
 }

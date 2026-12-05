@@ -9,7 +9,7 @@ import { test } from "node:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { LanguageRegistry } from "../dist/graph/index.js";
+import { languageRegistry } from "../dist/graph/index.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
 import go from "../dist/graph/languages/go/index.js";
@@ -258,7 +258,7 @@ test("graph uses finds a member by the exported type it is selected through", as
       await mkdir(dirname(join(root, path)), { recursive: true });
       await writeFile(join(root, path), text);
     }
-    const registry = new LanguageRegistry([go]);
+    const registry = languageRegistry([go]);
     const graph = (command, ...args) =>
       executeGraph({ command, args, root }, { registry });
     await graph("index");
