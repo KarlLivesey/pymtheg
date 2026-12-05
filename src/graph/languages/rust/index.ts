@@ -12,6 +12,8 @@ import {
   type RustRecord,
 } from "./index-input.js";
 import { rustPhases } from "./index-phases.js";
+import { cargoHome, dependencySources } from "./dependency-source.js";
+import { prepareDependencyParser } from "./dependency-facts.js";
 
 export {
   analysisInput,
@@ -21,9 +23,15 @@ export {
 } from "./index-input.js";
 export { rustPhases } from "./index-phases.js";
 
+/** The locked dependency sources the phases may read (docs/decisions.md). */
+async function sourcesFor(contextFiles: Parameters<typeof cargoInputs>[0]) {
+  await prepareDependencyParser();
+  return dependencySources(cargoInputs(contextFiles), cargoHome(process.env));
+}
+
 const rust: LanguageModule = {
   id: "rust",
-  version: "73",
+  version: "74",
   extensions: [".rs"],
   contextFiles: [
     "Cargo.toml",
@@ -96,6 +104,7 @@ const rust: LanguageModule = {
         };
       }),
       contextFiles: cargoInputs(contextFiles),
+      dependencySources: await sourcesFor(contextFiles),
       ...(route
         ? {
             toolchain: {
@@ -169,6 +178,7 @@ const rust: LanguageModule = {
             ({ path, module, result }) => ({ path, module, result }),
           ),
           cargoInputs(contextFiles),
+          await sourcesFor(contextFiles),
         ),
         scope: [...resolutionFiles],
       };
@@ -185,6 +195,7 @@ const rust: LanguageModule = {
     const input = {
       projectId,
       contextFiles: cargoInputs(contextFiles),
+      dependencySources: await sourcesFor(contextFiles),
       files: files
         .filter((file) => file.module === "rust")
         .map(({ path, module, result }) => {
