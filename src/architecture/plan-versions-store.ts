@@ -499,7 +499,10 @@ export interface PlanItemDetail {
   /** What the item is for (the record's detail text). */
   note: string;
   acceptance: string;
-  /** Planned connections: this record's links, and records linking to it. */
+  /** Where the item is meant to live in code, when the plan says. */
+  location?: PlanItem["location"];
+  /** Planned connections: this record's links, and records linking to it.
+   * part-of is the record's parent (out) and its parts (in). */
   connections: { direction: "out" | "in"; kind: string; target: string }[];
   /** Active code links now. */
   code: { id: string; state: string; identity: string; path: string }[];
@@ -522,6 +525,7 @@ export interface PlanItemDetailInput extends CodeLinkOptions {
   offset?: number;
   limit?: number;
 }
+const partOf = (item: PlanItem) => (item.parent ? [item.parent] : []);
 /** One planned item: its note, planned and code connections, and version history. */
 export async function planItemDetail(
   input: PlanItemDetailInput,
@@ -553,14 +557,23 @@ export async function planItemDetail(
       status: record.status,
       note: record.detail,
       acceptance: record.acceptance,
+      ...(record.location ? { location: record.location } : {}),
       connections: [
+        ...partOf(record).map((target) => ({
+          direction: "out" as const,
+          kind: "part-of",
+          target,
+        })),
         ...record.links.map((l) => ({
           direction: "out" as const,
           kind: l.kind,
           target: l.target,
         })),
         ...snapshot.plan.items.flatMap((other) =>
-          other.links
+          [
+            ...partOf(other).map((target) => ({ kind: "part-of", target })),
+            ...other.links,
+          ]
             .filter((l) => l.target === "plan:" + id)
             .map((l) => ({
               direction: "in" as const,
