@@ -172,6 +172,34 @@ export async function implementationVersions(
   );
 }
 
+export async function architectureRevisionPage(
+  service: StudioService,
+  offset?: number,
+  limit?: number,
+  query?: string,
+) {
+  return queries.architectureRevisionPage(
+    service.architecture,
+    offset,
+    limit,
+    query,
+  );
+}
+
+export async function architectureBranches(
+  service: StudioService,
+  state: import("../architecture/store-revisions.js").BranchState,
+  offset?: number,
+  limit?: number,
+) {
+  return queries.architectureBranches(
+    service.architecture,
+    state,
+    offset,
+    limit,
+  );
+}
+
 export async function branchReviewHistory(
   service: StudioService,
   checkpoint: string,
