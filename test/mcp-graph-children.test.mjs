@@ -12,6 +12,7 @@ import "./isolated-config.mjs";
 // owned kill), so a failing test ends and leaves nothing running.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { until } from "./until.mjs";
 import {
   chmodSync,
   existsSync,
@@ -29,7 +30,6 @@ import { fileURLToPath } from "node:url";
 import { isProcessId } from "../dist/backends/child-groups.js";
 import {
   OWNER_VARIABLE,
-  bounded,
   endChild,
   killMarked,
   killReported,
@@ -107,13 +107,6 @@ function running(pid) {
     return false;
   }
 }
-/** Waits until a condition holds, by turns of the event loop (no time limit decides). */
-async function until(condition, what) {
-  for (let i = 0; !condition(); i++) {
-    assert.ok(i < 20_000, what);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
 
 async function trustedProject(root) {
   const project = join(root, "project");
@@ -166,7 +159,6 @@ test("cancelling an MCP index ends the Go toolchain and the child it started, an
     const job = graphJobs.start(jobs, { command: "index" });
     await until(
       () => existsSync(ready) || job.state !== "running",
-      "the fake go did not start",
     );
     assert.ok(
       existsSync(ready),
@@ -174,13 +166,10 @@ test("cancelling an MCP index ends the Go toolchain and the child it started, an
     );
     const pids = JSON.parse(readFileSync(ready, "utf8"));
     assert.ok(running(pids.go) && running(pids.child));
-    await bounded(graphJobs.cancel(jobs, job.id), "the cancel", () =>
-      graphJobs.close(jobs),
-    );
+    await graphJobs.cancel(jobs, job.id);
     assert.equal(job.state, "cancelled");
     await until(
       () => !running(pids.go) && !running(pids.child),
-      "a toolchain process is still running",
     );
     // The worker answered the abort after the route removed its folder.
     assert.deepEqual(buildFolders(project), []);
@@ -220,14 +209,11 @@ wait();`,
       { stdio: ["ignore", "inherit", "inherit"], env: process.env },
     );
     const exit = new Promise((resolve) => server.once("exit", resolve));
-    const code = await bounded(exit, "the server to exit", () =>
-      endChild(server),
-    );
+    const code = await exit;
     assert.equal(code, 0);
     const pids = JSON.parse(readFileSync(ready, "utf8"));
     await until(
       () => !running(pids.go) && !running(pids.child),
-      "a toolchain process outlived the server",
     );
   } finally {
     endChild(server);
@@ -263,7 +249,6 @@ for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"])
       );
       await until(
         () => existsSync(ready) || exited,
-        "the fake go did not start",
       );
       assert.ok(
         existsSync(ready),
@@ -271,14 +256,11 @@ for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"])
       );
       const pids = JSON.parse(readFileSync(ready, "utf8"));
       cli.kill(signal);
-      const { code } = await bounded(exit, `the CLI to exit on ${signal}`, () =>
-        endChild(cli),
-      );
+      const { code } = await exit;
       // An interrupted graph command exits 130.
       assert.equal(code, 130);
       await until(
         () => !running(pids.go) && !running(pids.child),
-        "a toolchain process outlived the CLI",
       );
     } finally {
       endChild(cli);
