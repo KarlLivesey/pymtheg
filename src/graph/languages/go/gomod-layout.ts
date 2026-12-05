@@ -29,6 +29,13 @@ export interface GoModule extends GoModuleRoot {
   requires: Map<string, string>;
   /** The `go` directive, as written (absent: none). */
   go?: string;
+  /**
+   * Vendor mode (Go's default with a `go` directive of 1.14 or later and a
+   * `vendor/modules.txt`): each package `vendor/modules.txt` lists, with
+   * its module path. Go then loads every package outside the main module
+   * from `vendor/<import path>`, for vendored code as well.
+   */
+  vendored?: Map<string, string>;
 }
 /** A go.work in the snapshot: its `use` directories and its local replacements. */
 export interface GoWorkspace {
@@ -87,5 +94,8 @@ export function importPathOf(
     module.directory === ""
       ? directory
       : directory.slice(module.directory.length + 1);
+  // A vendored package's import path is its path below vendor/.
+  if (module.vendored && rest.startsWith("vendor/"))
+    return rest.slice("vendor/".length);
   return rest ? `${module.path}/${rest}` : module.path;
 }

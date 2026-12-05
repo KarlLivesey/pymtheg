@@ -483,7 +483,7 @@ export function transactionUnhooked(
       run.state = "written";
       run.version = claimVersion;
       run.claimed = { protected: protectedCompletion };
-      storeHooks.claimCommitted(store);
+      storeHooks.claimCommitted();
       // The transaction for the run's first rows, begun as any is,
       // through the turnstile (Opus review).
       const queued = enterTurnstile(store);
@@ -574,8 +574,7 @@ function commitTransaction(store: SqliteGraphStore): void {
  * that holds its capture check and first rows begins. Nothing here;
  * tests stop a run at this point.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function claimCommittedUnhooked(_store: SqliteGraphStore): void {}
+export function claimCommittedUnhooked(): void {}
 /** The store's data version (SQLite's `PRAGMA data_version`). */
 export function commandDataVersion(store: SqliteGraphStore): number {
   return storeHooks.commandDataVersion(store);
