@@ -262,6 +262,12 @@ export interface ProjectAnalysisContext {
   files: readonly GraphFile[];
   /** Present for a module that declares `readsAnalysisInput`. */
   input?: AnalysisInput;
+  /**
+   * Present for a module that declares `emitsAnalysisResults`: hands over
+   * one file's result, which is staged until the analysis returns. Results
+   * the module also returns follow the emitted ones.
+   */
+  emit?: (file: AnalyzedFile) => void;
   /** All matching declared context files, including unchanged ones. Missing files are absent. */
   contextFiles: readonly ContextFile[];
   changedFiles: readonly string[];
@@ -330,6 +336,11 @@ export interface LanguageModule {
    * time, instead of being handed every record in `context.files`.
    */
   readsAnalysisInput?: true;
+  /**
+   * Hands its analysis results over one file at a time through
+   * `context.emit` instead of returning them all at once.
+   */
+  emitsAnalysisResults?: true;
   /**
    * Reports its analysis path through `notePath` (C-38A). Only a module that
    * analyses in this process: a context cloned into a worker cannot carry

@@ -16,9 +16,14 @@ import {
 import toy from "../dist/graph/languages/toy/index.js";
 import * as graphStore from "../dist/graph/store.js";
 
-// Each row: the module is handed every record, or reads them by path.
-for (const reads of [false, true])
-  test(`a module that answers a file with the placeholder fails that file with a named cause${reads ? " (reading its input by path)" : ""}`, async () => {
+// Each row: the module is handed every record and returns its results, or
+// reads its input by path, or also emits each result as it has it.
+for (const [reads, emits] of [
+  [false, false],
+  [true, false],
+  [true, true],
+])
+  test(`a module that answers a file with the placeholder fails that file with a named cause${reads ? " (reading its input by path)" : ""}${emits ? " (emitting its results)" : ""}`, async () => {
     const scratch = await mkdtemp(join(tmpdir(), "c52-placeholder-"));
     const root = join(scratch, "project");
     await mkdir(root);
@@ -30,12 +35,13 @@ for (const reads of [false, true])
     const module = {
       ...rest,
       ...(reads ? { readsAnalysisInput: true } : {}),
+      ...(emits ? { emitsAnalysisResults: true } : {}),
       async analyze(context) {
         if (reads) assert.equal(context.files.length, 0);
         const files = reads
           ? await context.input.read(context.input.paths)
           : context.files;
-        return files.map((file) =>
+        const results = files.map((file) =>
           file.path === "a.toy"
             ? { path: file.path, result: file.result }
             : {
@@ -43,6 +49,9 @@ for (const reads of [false, true])
                 result: parse({ path: file.path, text: file.text }),
               },
         );
+        if (!emits) return results;
+        for (const result of results) context.emit(result);
+        return [];
       },
     };
     const store = openSqliteGraphStore(join(scratch, "graph.sqlite"), "c52");

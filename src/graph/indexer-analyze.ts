@@ -16,15 +16,23 @@ import {
   placeholder,
 } from "./indexer-common.js";
 import type { KeptAccess } from "./indexer-kept.js";
-import { analysisInput, pages } from "./indexer-analysis-input.js";
 import {
+  analysisInput,
+  emittedResults,
+  returnedResults,
+  type AnalysisResults,
+} from "./indexer-analysis-input.js";
+import {
+  clearResults,
   heldRecord,
   heldRecords,
   releaseHeld,
+  stageResult,
   type ParseStaging,
 } from "./indexer-staging.js";
 import { guard } from "./kept-input.js";
 import type {
+  ParseResult,
   AnalysisPath,
   AnalyzedFile,
   ContextFile,
@@ -161,7 +169,20 @@ export async function analyzeModule(
     }
     previousResultHashes = hashes;
   };
-  let results: readonly AnalyzedFile[];
+  let results: AnalysisResults;
+  // A module that emits its results hands each over as it has it; they
+  // are staged, and validated and written as returned ones are.
+  const emits = module.emitsAnalysisResults === true;
+  let emitting = emits;
+  const emit = (file: AnalyzedFile) => {
+    if (!emitting) throw Error("Analysis result emitted after the analysis");
+    if (typeof file?.path !== "string")
+      throw Error("Project analysis returned a duplicate or foreign file");
+    stageResult(staging, file);
+  };
+  if (emits) clearResults(staging);
+  /** C-52: the failure a placeholder answer is written as, once one is seen. */
+  let placeholderFailure: ParseResult | undefined;
   const inputs = module.dependencyInputs
     ? createDependencyInputs(root, module.id)
     : undefined;
@@ -194,51 +215,58 @@ export async function analyzeModule(
               (report.toolchains ??= []).push({ module: module.id, note }),
           };
     const output = await stage(`analyze.${module.id}`, () =>
-      module.analyze!({
-        projectId: store.projectId,
-        ...(options.signal ? { signal: options.signal } : {}),
-        ...(kept(module) ? { kept: kept(module)! } : {}),
-        ...(toolchain ? { toolchain } : {}),
-        ...(inputs && { dependencyInputs: inputs }),
-        files,
-        ...(reader
-          ? { input: { paths: reader.paths, read: reader.read } }
-          : {}),
-        contextFiles: ownContexts,
-        changedFiles: [...run.changed]
-          .filter((path) => inputSet.has(path) || oldPaths.has(path))
-          .sort(compare),
-        ...(reuse && !toolchain
-          ? {
-              previousFiles: new Map(
-                heldPaths.map((path) => [path, previousFiles.get(path)!]),
-              ),
-            }
-          : {}),
-        changedContextFiles: [
-          ...run.changedContexts.filter((path) => needsContext(module, path)),
-          ...checkedInputs.changed,
-        ],
-        firstIndex: !run.indexedBefore,
-        ...(!module.parse &&
-          !module.keepsInput &&
-          !reader &&
-          run.oldFiles.some((file) => file.module === module.id) && {
-            releaseStoredResults,
-          }),
-        // A module with no files in this index has no path to report.
-        ...(module.reportsAnalysisPath &&
-          inputPaths.length > 0 && {
-            notePath: (note: AnalysisPath) =>
-              (report.analysisPaths ??= []).push({
-                module: module.id,
-                ...note,
-              }),
-          }),
+      Promise.resolve(
+        module.analyze!({
+          projectId: store.projectId,
+          ...(options.signal ? { signal: options.signal } : {}),
+          ...(kept(module) ? { kept: kept(module)! } : {}),
+          ...(toolchain ? { toolchain } : {}),
+          ...(inputs && { dependencyInputs: inputs }),
+          files,
+          ...(reader
+            ? { input: { paths: reader.paths, read: reader.read } }
+            : {}),
+          ...(emits ? { emit } : {}),
+          contextFiles: ownContexts,
+          changedFiles: [...run.changed]
+            .filter((path) => inputSet.has(path) || oldPaths.has(path))
+            .sort(compare),
+          ...(reuse && !toolchain
+            ? {
+                previousFiles: new Map(
+                  heldPaths.map((path) => [path, previousFiles.get(path)!]),
+                ),
+              }
+            : {}),
+          changedContextFiles: [
+            ...run.changedContexts.filter((path) => needsContext(module, path)),
+            ...checkedInputs.changed,
+          ],
+          firstIndex: !run.indexedBefore,
+          ...(!module.parse &&
+            !module.keepsInput &&
+            !reader &&
+            run.oldFiles.some((file) => file.module === module.id) && {
+              releaseStoredResults,
+            }),
+          // A module with no files in this index has no path to report.
+          ...(module.reportsAnalysisPath &&
+            inputPaths.length > 0 && {
+              notePath: (note: AnalysisPath) =>
+                (report.analysisPaths ??= []).push({
+                  module: module.id,
+                  ...note,
+                }),
+            }),
+        }),
+      ).finally(() => {
+        emitting = false;
       }),
     );
+    const returned = "resolutionFiles" in output ? output.files : output;
+    if (emits) for (const file of returned) emit(file);
+    results = emits ? emittedResults(staging) : returnedResults(returned);
     if ("resolutionFiles" in output) {
-      results = output.files;
       scope = new Set(output.resolutionFiles);
       if (
         !reuse ||
@@ -246,12 +274,15 @@ export async function analyzeModule(
         scope.size !== output.resolutionFiles.length ||
         [...scope].some((path) => !inputSet.has(path)) ||
         heldPaths.some((path) => !scope!.has(path)) ||
-        results.some((file) => !scope!.has(file.path))
+        results.paths().some((path) => !scope!.has(path))
       )
         throw Error("Invalid scoped project analysis");
-    } else results = output;
+    }
     const seen = new Set<string>();
-    for (const page of pages(results)) {
+    const detail = `The ${module.id} module returned no result for this file (a defect in pymtheg, not a problem in this file; it is retried on the next index)`;
+    let placeholders = 0;
+    let named = 0;
+    for (const page of results.pages()) {
       const records = await recordsAt(page.map((item) => item.path));
       for (const item of page) {
         const file = inputSet.has(item.path)
@@ -263,26 +294,20 @@ export async function analyzeModule(
           throw Error("Project analysis cannot clean an unreadable source");
         validateResult(file.text, item.result);
         seen.add(item.path);
+        if (placeholder(item.result)) placeholders++;
+        else if (item.result.diagnostics[0]?.message === detail) named++;
       }
     }
     // A file answered with the placeholder fails with a named cause, and
     // the report says which module did it (C-52).
-    if (results.some((item) => placeholder(item.result))) {
-      const detail = `The ${module.id} module returned no result for this file (a defect in pymtheg, not a problem in this file; it is retried on the next index)`;
-      results = results.map((item) =>
-        placeholder(item.result)
-          ? {
-              path: item.path,
-              result: {
-                ...failure(detail),
-                failureKind: "transient" as const,
-              },
-            }
-          : item,
-      );
+    if (placeholders) {
+      placeholderFailure = {
+        ...failure(detail),
+        failureKind: "transient" as const,
+      };
       report.analysisErrors.push({
         module: module.id,
-        message: `returned no result for ${results.filter((item) => item.result.diagnostics[0]?.message === detail).length} files`,
+        message: `returned no result for ${placeholders + named} files`,
       });
     }
     // A validated scoped result keeps the stored results of the files it
@@ -308,7 +333,10 @@ export async function analyzeModule(
     analysisFailed = true;
     scope = undefined;
     report.analysisErrors.push({ module: module.id, message: detail });
-    results = inputPaths.map((path) => ({ path, result: failure(detail) }));
+    placeholderFailure = undefined;
+    results = returnedResults(
+      inputPaths.map((path) => ({ path, result: failure(detail) })),
+    );
   }
   if (inputs?.refreshed)
     run.dependencies.set(
@@ -326,16 +354,20 @@ export async function analyzeModule(
       // removes a still-valid derived symbol from an edited file between
       // parse and analysis (SQLite would clear incoming links that the
       // resolver has proved can be left alone).
-      const analyzedPaths = new Set(results.map((file) => file.path));
+      const analyzedPaths = new Set(results.paths());
       for (const path of heldPaths)
         if (!analyzedPaths.has(path))
           await run.writeParsed(heldRecord(staging, path)!);
       report.indexed += heldPaths.filter((path) =>
         analyzedPaths.has(path),
       ).length;
-      for (const page of pages(results)) {
+      for (const page of results.pages()) {
         const records = await recordsAt(page.map((item) => item.path));
-        for (const item of page) {
+        for (const answered of page) {
+          const item =
+            placeholderFailure && placeholder(answered.result)
+              ? { path: answered.path, result: placeholderFailure }
+              : answered;
           const file = records.get(item.path)!;
           const held = pendingPaths.has(file.path);
           const next = JSON.stringify(item.result);
@@ -368,5 +400,6 @@ export async function analyzeModule(
     }),
   );
   releaseHeld(staging, { only: module.id });
+  if (emits) clearResults(staging);
   for (const path of heldPaths) previousFiles.delete(path);
 }
