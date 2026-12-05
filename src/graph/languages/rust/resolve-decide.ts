@@ -14,7 +14,10 @@ import { ownerPlace, qualified } from "./resolve-layout.js";
 import { itemPresence, possible } from "./resolve-lazy.js";
 import { conditionsFor } from "./resolve-places.js";
 import { macroBodyCalls } from "./resolve-macro-bodies.js";
-import { traitImplMethods } from "./resolve-trait-objects.js";
+import {
+  objectLibraryMethod,
+  traitImplMethods,
+} from "./resolve-trait-objects.js";
 import {
   definiteMacro,
   projectNeutral,
@@ -85,6 +88,20 @@ export function decideLinks(st: RustResolver) {
           ),
         };
       } else if (library) {
+        st.resolutions.push({ linkId: l.id, library });
+        continue;
+      }
+    }
+    // A dependency trait object's method (resolve-trait-objects.ts).
+    if (
+      d.method &&
+      !found.complete &&
+      !found.symbols.length &&
+      !found.failedFiles?.length &&
+      !found.reason?.includes("failed-file-unseen-declarations")
+    ) {
+      const library = objectLibraryMethod(st, l, d);
+      if (library) {
         st.resolutions.push({ linkId: l.id, library });
         continue;
       }

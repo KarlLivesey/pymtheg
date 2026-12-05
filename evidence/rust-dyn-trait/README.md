@@ -26,3 +26,12 @@ method even with a blanket extension trait of the same method name in scope;
 `Box<dyn Saver>` and `&mut dyn Saver` calling a `&self` method reach the
 extension trait's (both withheld here); an inherent `impl dyn Saver` method of
 the trait method's name is ambiguous (E0034).
+
+## Dependency trait objects
+
+Same 19 pins and commands, main `ad81b4d5`: Level 2 49.30% → 49.31%. 150 calls
+resolved (122 checkout trait objects with generic arguments, `impl
+IntoResettable<Str>`, `dyn Output<'_>`, now read correctly; 28 dependency trait
+methods from the locked source, e.g. mdBook's `out: &mut dyn Output` →
+`handlebars::Output::write`, `fn write(&mut self, …)` in handlebars 6.4.1).
+0 symbol keys and 0 definite links changed or lost; sample of 30 right.
