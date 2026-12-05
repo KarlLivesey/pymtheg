@@ -200,7 +200,7 @@ test("redundant parentheses do not change the graph", async () => {
   }
 });
 
-test("a parenthesised struct type keeps its implementer and promoted dispatch target", async () => {
+test("a parenthesised struct type with a promoted method implements the interface", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "p/p.go": [
@@ -218,14 +218,10 @@ test("a parenthesised struct type keeps its implementer and promoted dispatch ta
       "",
     ].join("\n"),
   });
-  assert.ok(
-    links.some(
-      (link) => link.kind === "implements" && link.at.startsWith("W "),
-    ),
+  assert.equal(
+    links.find((link) => link.kind === "implements" && link.at.startsWith("W "))
+      ?.target,
+    "p/p.go:interface:I",
   );
-  assert.deepEqual(call(links, "p/p.go", "i.M").candidates, [
-    "p/p.go:method:(A).M",
-    "p/p.go:method:(B).M",
-    "p/p.go:method:I.M",
-  ]);
+  assert.equal(call(links, "p/p.go", "i.M").target, "p/p.go:method:I.M");
 });

@@ -301,10 +301,10 @@ test("exact library queries include imports and invocations of known macros", as
       expected,
       `${unit} ${symbol}`,
     );
-    assert.deepEqual(graphStore.libraryUseCounts(store, unit, symbol), {
-      library: expected.length,
-      candidateSet: 0,
-    });
+    assert.equal(
+      graphStore.libraryUseCount(store, unit, symbol),
+      expected.length,
+    );
   }
 });
 
@@ -488,4 +488,48 @@ test("workspace overrides only withhold the named dependency", async () => {
       },
     ]);
   }
+});
+
+test("a third-party trait in scope competes only for the methods its source declares", async (t) => {
+  const { pin } = await registrySource(t, [
+    [
+      "ext",
+      "1.0.0",
+      {
+        "Cargo.toml":
+          '[package]\nname="ext"\nversion="1.0.0"\nedition="2021"\n',
+        "src/lib.rs":
+          "pub trait Helper { fn help(&self) -> u8; }\npub trait Sub: Helper { fn extra(&self); }\npub struct Thing;\n",
+      },
+    ],
+  ]);
+  const lookup = await graph(
+    {
+      "src/lib.rs": `pub struct Foo;
+impl Foo { pub fn len(&self) -> usize { 0 } pub fn help(&self) -> u8 { 0 } }
+mod known {
+  use ext::{Sub, Thing};
+  fn f(s: String, foo: super::Foo) { s.len(); foo.len(); foo.help(); }
+}
+mod unread {
+  use unknown::Thing;
+  fn f(s: String) { s.capacity(); }
+}`,
+    },
+    {
+      "Cargo.toml": manifest("2021", '[dependencies]\next="1"\nunknown="1"\n'),
+      "Cargo.lock": pin(
+        macroLock([
+          ["ext", "1.0.0"],
+          ["unknown", "1.0.0"],
+        ]),
+      ),
+    },
+  );
+  assert.equal(lookup("calls", "s.len")[0]?.symbol, "string::String::len");
+  assert.deepEqual(lookup("calls", "foo.len"), ["impl Foo::len"]);
+  // `Sub` brings its supertrait's `help`, which comes before the autoref.
+  assert.deepEqual(lookup("calls", "foo.help"), [null]);
+  // An import whose source is absent may be any trait.
+  assert.deepEqual(lookup("calls", "s.capacity"), [null]);
 });

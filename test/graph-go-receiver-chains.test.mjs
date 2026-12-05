@@ -308,7 +308,11 @@ function calls(path) {
         file: link.file,
         name: link.targetName,
         target: link.targetId ? name(link.targetId) : null,
-        candidates: link.candidates.map((c) => name(c.id)).sort(),
+        // A resolved set's targets, or an open set's would-be targets.
+        candidates: (link.candidates.length
+          ? link.candidates.map((c) => name(c.id))
+          : (link.data?.targets ?? []).map(name)
+        ).sort(),
       }));
   } finally {
     graphStore.close(store);
@@ -419,11 +423,10 @@ test("a receiver typed through an alias, a field and inferred variables resolves
       ),
       ["alias/types.go:(Base).M", null],
     );
-    // Thirteen defined types ending in an interface: the dispatch set.
-    assert.ok(
-      find("chain/chain.go", "x.Done")[0]?.candidates.includes(
-        "chain/chain.go:(Impl).Done",
-      ),
+    // Thirteen defined types ending in an interface: its method.
+    assert.deepEqual(
+      find("chain/chain.go", "x.Done").map((c) => c.target),
+      ["chain/chain.go:I.Done"],
     );
   } finally {
     rmSync(base, { recursive: true, force: true });

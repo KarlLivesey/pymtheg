@@ -258,7 +258,7 @@ test("values of a function-local struct type resolve to its fields", async () =>
   assert.equal(target("row{}.Y"), "q/q.go:field:q.go:Other.row.Y");
 });
 
-test("never definite: equal-depth promotion, external element and embedded types, generics, interfaces", async () => {
+test("never definite: equal-depth promotion, external element and embedded types, generics; an interface element calls its method", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "q/q.go": lines(
@@ -314,13 +314,7 @@ test("never definite: equal-depth promotion, external element and embedded types
   assert.equal(get("s.Maxprot").target, null);
   assert.equal(get("s.sr").target, "q/q.go:field:Segment.sr");
   assert.equal(get("r.X").target, "q/q.go:field:q.go:Use.struct#2.X");
-  // Interface elements stay dispatch candidate sets.
-  const dispatch = get("is[0].M");
-  assert.equal(dispatch.target, null);
-  assert.deepEqual(dispatch.candidates, [
-    "q/q.go:method:(T).M",
-    "q/q.go:method:I.M",
-  ]);
+  assert.equal(get("is[0].M").target, "q/q.go:method:I.M");
 });
 
 test("a field-less struct{} is not a symbol", async () => {

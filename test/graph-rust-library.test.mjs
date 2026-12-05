@@ -158,6 +158,26 @@ mod competing {
   assert.deepEqual(lookup("calls", "s.capacity"), [null]);
 });
 
+test("pattern, for and closure bindings take their type from the bound value", async () => {
+  const lookup = await graph({
+    "src/lib.rs": `pub struct Foo;
+impl Foo { pub fn bar(&self) -> u32 { 0 } }
+pub enum Shape { One(Foo), Two { foo: Foo } }
+pub fn f(v: Vec<Foo>, o: Option<Foo>, s: Shape) {
+  if let Some(x) = &o { x.bar(); }
+  match s { Shape::One(q) => { q.bar(); } Shape::Two { foo: w } => { w.bar(); } }
+  for (index, item) in v.iter().enumerate() { item.bar(); }
+  v.iter().for_each(|c| { c.bar(); });
+  let _ = o.map(|d| d.bar());
+  let _ = v.iter().filter(|h| h.bar() > 0).count();
+}`,
+  });
+  for (const call of ["x.bar", "q.bar", "w.bar", "item.bar", "c.bar", "d.bar"])
+    assert.deepEqual(lookup("calls", call), ["impl Foo::bar"], call);
+  // `filter` passes `&&Foo`: a reference to a reference is not typed.
+  assert.deepEqual(lookup("calls", "h.bar"), [null]);
+});
+
 test("core slice methods require a proved slice at their first receiver probe", async () => {
   const lookup = await graph({
     "src/lib.rs": `#![no_std]

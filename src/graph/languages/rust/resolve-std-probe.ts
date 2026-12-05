@@ -62,6 +62,9 @@ export type StdSelection = {
   returns: string;
   params: Map<string, string>;
   self: string;
+  /** The selected item's parameter types (not `self`) and its generics. */
+  inputs: readonly string[];
+  generics: string;
 };
 
 export type Site = { file: string; scope: string };
@@ -146,6 +149,8 @@ function selection(
     returns: method.returns,
     params: new Map(params.map((p, i) => [p, receiver.args[i] ?? "_"])),
     self: receiver.self,
+    inputs: method.params,
+    generics: method.generics,
   };
 }
 
@@ -264,6 +269,8 @@ function traitAt(
         : projected(sole.item.returns, receiver),
     params: new Map(),
     self: receiver.self,
+    inputs: sole.item.params,
+    generics: sole.item.generics,
   };
 }
 
@@ -360,7 +367,9 @@ function competingTraitMethod(
 ): boolean {
   if (st.extensionNames.has(name)) return true;
   const risk = traitRisk(st, scope, loc);
-  return risk.other || risk.glob || risk.standard.size > 0;
+  return (
+    risk.other || risk.glob || risk.standard.size > 0 || risk.names.has(name)
+  );
 }
 
 /**
@@ -386,7 +395,7 @@ function scopeTraits(
   if (relevantFailures(st, loc.crate.root).length) return;
   if (loc.file !== site.file || !loc.crate.edition) return;
   const risk = traitRisk(st, site.scope, loc);
-  if (risk.other || risk.standardGlob) return;
+  if (risk.other || risk.standardGlob || risk.names.has(name)) return;
   const traits = new Set(preludeTraitKeys(loc.crate.edition));
   for (const n of risk.standard)
     for (const k of standardTraitsNamed(n)) traits.add(k);
