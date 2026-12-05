@@ -65,9 +65,12 @@ export function testdataProvides(
  * outside the checkout, and none of them is checkout code. An explicit
  * import name binds itself; a standard-library package's name is its last
  * path element (before a `/vN` suffix); an unnamed dependency import binds
- * the package clause of a package the checkout does not hold, which may be
- * any of the path's plausible names (`plausibleNames`). One such import:
- * the target; several: unresolved, since only one of them binds it.
+ * the package clause of a package the checkout does not hold. Only that
+ * package's source states its clause; the path does not. Such an import binds
+ * the qualifier only when it is the file's one import whose name is unproven
+ * (each import binds one distinct name, and Go rejects an unused import) and
+ * the qualifier is a plausible name of its path (`plausibleNames`). One
+ * binder: the target; several possible: unresolved, since only one binds it.
  */
 export function libraryImport(
   r: GoResolver,
@@ -79,6 +82,8 @@ export function libraryImport(
   if (!(entity.e === "none" || (entity.e === "pkg" && !entity.pkgs.length)))
     return undefined;
   const bound: { path: string; origin: LibraryOrigin }[] = [];
+  const unproven: { path: string; origin: LibraryOrigin | undefined }[] = [];
+  let plausible = false;
   for (const item of info.fact.imports) {
     if (item.alias === "." || item.alias === "_") continue;
     let names: string[];
@@ -87,11 +92,15 @@ export function libraryImport(
     else {
       const { pkgs } = importTargets(r, info, item.path);
       origin = pkgs.length ? undefined : originOf(r, info, item.path);
-      names = pkgs.length
-        ? pkgs.map((pkg) => pkg.name)
-        : origin?.ecosystem === "go-std"
-          ? [conventionalName(item.path)]
-          : plausibleNames(item.path);
+      if (pkgs.length) names = pkgs.map((pkg) => pkg.name);
+      else if (origin?.ecosystem === "go-std")
+        names = [conventionalName(item.path)];
+      else {
+        names = plausibleNames(item.path);
+        if (item.path !== "C") unproven.push({ path: item.path, origin });
+        if (names.includes(qualifier)) plausible = true;
+        continue;
+      }
     }
     if (!names.includes(qualifier)) continue;
     origin ??= originOf(r, info, item.path);
@@ -106,6 +115,17 @@ export function libraryImport(
     if (!bound.some((other) => other.path === item.path))
       bound.push({ path: item.path, origin });
   }
+  if (plausible)
+    for (const item of unproven) {
+      const entry = info.imports.get(qualifier);
+      if (
+        !item.origin ||
+        (entry && entry.path === item.path && (entry.uncertain || entry.failed))
+      )
+        return undefined;
+      if (!bound.some((other) => other.path === item.path))
+        bound.push({ path: item.path, origin: item.origin });
+    }
   return bound.length ? bound : undefined;
 }
 

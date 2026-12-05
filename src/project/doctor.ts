@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { printLegacyNotice } from "../storage/legacy.js";
 import { findProjectRoot, openDatabase } from "../storage/local.js";
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { identity } from "../shared/identity.js";
+import { rustRouteCheck } from "./doctor-rust-route.js";
 import { analyseFile } from "../analysis/index.js";
 import { runBackend, type BackendOptions } from "../backends/adapter.js";
 import { discoverLanguages } from "../graph/registry.js";
@@ -239,38 +240,16 @@ async function codeGraph(): Promise<Check[]> {
   }
 }
 /**
- * Optional: whether the packages the project's Cargo.lock pins have their
- * source in Cargo's cache, which the Rust graph reads. Nothing is fetched.
+ * Optional: whether the Cargo dependencies the project names have their
+ * source in Cargo's cache, which the Rust graph reads. Missing packages are
+ * fetched as an index run fetches them; a failed fetch is reported.
  */
 async function rustDependencySource(): Promise<Check | undefined> {
-  let text: string;
-  try {
-    text = await readFile(
-      join(findProjectRoot(process.cwd()), "Cargo.lock"),
-      "utf8",
-    );
-  } catch {
-    return undefined;
-  }
-  const { cargoHome, missingDependencySources } = await import(
-    "../graph/languages/rust/dependency-source.js"
+  const { checkDependencySources } = await import(
+    "../graph/languages/rust/dependency-check.js"
   );
-  const { locked, missing } = missingDependencySources(
-    [{ path: "Cargo.lock", status: "clean", text }],
-    cargoHome(process.env),
-  );
-  if (!locked) return undefined;
-  return missing
-    ? {
-        name: "Rust dependency source",
-        status: "missing",
-        detail: `${missing} of ${locked} packages pinned in Cargo.lock have no source in Cargo's cache, so links into them stay unresolved; \`cargo fetch\` would make them available (Pymtheg never fetches)`,
-      }
-    : {
-        name: "Rust dependency source",
-        status: "ready",
-        detail: `All ${locked} packages pinned in Cargo.lock have their source in Cargo's cache`,
-      };
+  const result = await checkDependencySources(findProjectRoot(process.cwd()));
+  return result && { name: "Rust dependency source", ...result };
 }
 export async function doctor(
   signal: AbortSignal,
@@ -283,6 +262,8 @@ export async function doctor(
   checks.push(...(await codeGraph()));
   const dependencySource = await rustDependencySource();
   if (dependencySource) checks.push(dependencySource);
+  const route = await rustRouteCheck(findProjectRoot(process.cwd()), signal);
+  if (route) checks.push(route);
   try {
     await stat(
       fileURLToPath(new URL("../../dist-web/index.html", import.meta.url)),
@@ -313,13 +294,15 @@ export async function doctor(
      * Every required check ready; the CLI exits 3 otherwise. The Studio build is
      * reported but optional: check, verify, simulate, MCP and the graph work
      * without it, and a source checkout has it only after `npm run build`.
-     * Missing Rust dependency source only withholds links into it.
+     * Missing Rust dependency source only withholds links into it; without
+     * the Rust toolchain route, Rust links are source-only.
      */
     ready: checks.every(
       (c) =>
         c.status === "ready" ||
         c.name === "Studio" ||
-        c.name === "Rust dependency source",
+        c.name === "Rust dependency source" ||
+        c.name === "Rust toolchain route",
     ),
     checks,
   };
