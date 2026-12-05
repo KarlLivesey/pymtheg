@@ -41,6 +41,6 @@ Per pin, Level 2: zod 94.68 → 96.07, floating-ui 71.13 → 76.32, hono 91.51 �
 react-hook-form 78.53 → 87.51, trpc 90.71 → 92.88, yargs 52.89 → 57.19.
 Sample of 30 newly resolved sites: 30 right (destructured hook results,
 `useState` setters, callback parameters such as `done`, `next` and `set`,
-local types). Cold index, main twice then candidate: hono 75.9 / 65.7 s →
+local types). Cold index, main twice then the rules 1–3 build: hono 75.9 / 65.7 s →
 73.4 s, peak 1.64 / 1.53 → 1.41 GB; zod 74.5 / 80.9 s → 86.0 s, peak 2.57 /
 2.56 → 2.56 GB (within main's own spread).
