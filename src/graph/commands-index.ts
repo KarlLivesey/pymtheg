@@ -25,6 +25,7 @@ import {
 import { indexProject, type IndexReport } from "./indexer.js";
 import type { LanguageRegistry } from "./registry.js";
 import type { SessionRun } from "./session.js";
+import type { SourceFilter } from "./source-filter.js";
 import type { SqliteGraphStore } from "./store.js";
 import type { LanguageModule, ToolchainRequest } from "./types.js";
 import { stage, stageSync } from "./work.js";
@@ -46,6 +47,7 @@ export interface CommandIndexInput {
   /** The module and settings configuration a completion is recorded under. */
   configuration: unknown;
   checkpointSettings: unknown;
+  sourceFilter: SourceFilter;
   toolchainDirectory: string;
   moduleCall: ModuleCall;
   rustSettingsCurrent: () => boolean;
@@ -163,7 +165,7 @@ export async function runCommandIndex(
   const run = sessionRun;
   try {
     const indexed = await indexProject(root, tracked, adapter, {
-      excludeDirectories: [".pymtheg"],
+      sourceFilter: input.sourceFilter,
       ...(run
         ? {
             kept: (module: LanguageModule) =>
@@ -211,7 +213,7 @@ export async function runCommandIndex(
     const durationMs = performance.now() - started;
     // A second hash check reports edits made during a long index instead of claiming freshness.
     inventory = await stage("command.inventory", () =>
-      captureInventory(root, registry, signal),
+      captureInventory(root, registry, signal, undefined, input.sourceFilter),
     );
     metadata = await stage("command.metadata", () =>
       readMetadata(currentStore),
