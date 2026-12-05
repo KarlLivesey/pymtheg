@@ -35,6 +35,7 @@ import {
 import {
   contentStorage,
   retainedBytes,
+  snapshotId,
   storageStats,
   storedVersion,
 } from "./store-accounting.js";
@@ -46,6 +47,7 @@ import {
   searchPage,
 } from "./store-content.js";
 import { commitValidatedHistory, exportHistory } from "./store-history.js";
+import { refreshPlanRows } from "./plan-rows.js";
 import {
   migrateSchema,
   prepareStorageFile,
@@ -137,6 +139,9 @@ export async function openArchitectureStore(
           throw Error("Recorded history exceeds retained-content quota");
       },
     );
+    // Fills the rows for a store made before they existed, and catches up
+    // after any change made while they were not refreshed.
+    refreshStorePlanRows(store);
     return store;
   } catch (e) {
     db.close();
@@ -175,7 +180,7 @@ export function saveStoreCheckpoint(
   options: { skipUnchanged?: boolean } = {},
 ) {
   writable(store);
-  return saveCheckpoint(
+  const saved = saveCheckpoint(
     store.db,
     store.recorded!,
     version(store),
@@ -189,6 +194,28 @@ export function saveStoreCheckpoint(
     expectedRevision,
     options,
   );
+  refreshStorePlanRows(store);
+  return saved;
+}
+/** Brings the planning-record rows up to the active revision (plan-rows.ts). */
+function refreshStorePlanRows(store: ArchitectureStore) {
+  const active = activeRevisionId(store.db);
+  refreshPlanRows(store.db, {
+    paths: () => {
+      const snapshot = active
+        ? snapshotId(store.db, version(store), active)
+        : null;
+      return snapshot
+        ? store.db
+            .prepare(
+              "SELECT path FROM documents WHERE revision = ? ORDER BY path",
+            )
+            .all(snapshot)
+            .map((r) => String(r.path))
+        : [];
+    },
+    text: (path) => readDocument(store.db, version(store), active!, path).text,
+  });
 }
 export function storeActiveRevisionId(store: ArchitectureStore): string | null {
   return activeRevisionId(store.db);
@@ -383,12 +410,14 @@ export function commitStoreHistory(
   expectedActive?: string | null,
 ) {
   writable(store);
-  return commitValidatedHistory(
+  const committed = commitValidatedHistory(
     store.db,
     version(store),
     archive,
     expectedActive,
   );
+  refreshStorePlanRows(store);
+  return committed;
 }
 export function searchStore(
   store: ArchitectureStore,
