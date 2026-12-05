@@ -1,0 +1,3965 @@
+{
+ "note": "test:full, concurrency 4, dev server, 2026-12-05",
+ "listFloorMs": 1000,
+ "units": 1368,
+ "totalMs": 2354821,
+ "files": [
+  {
+   "file": "test/graph-typescript-reindex.test.mjs",
+   "units": 17,
+   "ms": 143845,
+   "listed": [
+    {
+     "name": "TypeScript re-index equals cold: an exported signature",
+     "suites": [],
+     "ms": 14978
+    },
+    {
+     "name": "TypeScript re-index equals cold: a re-export chain",
+     "suites": [],
+     "ms": 13493
+    },
+    {
+     "name": "TypeScript re-index equals cold: an inferred return type changed by a body edit",
+     "suites": [],
+     "ms": 13278
+    },
+    {
+     "name": "TypeScript re-index equals cold: a module augmentation",
+     "suites": [],
+     "ms": 12303
+    },
+    {
+     "name": "TypeScript re-index equals cold: declaration merging",
+     "suites": [],
+     "ms": 11913
+    },
+    {
+     "name": "TypeScript re-index equals cold: an enum member",
+     "suites": [],
+     "ms": 11774
+    },
+    {
+     "name": "TypeScript re-index equals cold: a class member used through inheritance elsewhere",
+     "suites": [],
+     "ms": 8355
+    },
+    {
+     "name": "TypeScript re-index equals cold: a default export",
+     "suites": [],
+     "ms": 8237
+    },
+    {
+     "name": "TypeScript re-index equals cold: overloads",
+     "suites": [],
+     "ms": 7941
+    },
+    {
+     "name": "TypeScript re-index equals cold: export *",
+     "suites": [],
+     "ms": 6915
+    },
+    {
+     "name": "TypeScript re-index equals cold: a JavaScript file with JSDoc types",
+     "suites": [],
+     "ms": 6128
+    },
+    {
+     "name": "TypeScript re-index equals cold: a workspace package",
+     "suites": [],
+     "ms": 5741
+    },
+    {
+     "name": "TypeScript re-index equals cold: a file of two tied projects",
+     "suites": [],
+     "ms": 5398
+    },
+    {
+     "name": "TypeScript re-index equals cold: a project reference reads the edited file's source",
+     "suites": [],
+     "ms": 5173
+    },
+    {
+     "name": "TypeScript re-index equals cold: a type-only import",
+     "suites": [],
+     "ms": 4697
+    },
+    {
+     "name": "TypeScript re-index equals cold: a broken config elsewhere, retried on every index",
+     "suites": [],
+     "ms": 4185
+    },
+    {
+     "name": "TypeScript re-index equals cold: the body of an exported arrow function",
+     "suites": [],
+     "ms": 3336
+    }
+   ]
+  },
+  {
+   "file": "test/graph-index-ownership.test.mjs",
+   "units": 10,
+   "ms": 127090,
+   "listed": [
+    {
+     "name": "go: a run held after its capture check: a concurrent index never answers complete over a stale store",
+     "suites": [],
+     "ms": 39105
+    },
+    {
+     "name": "typescript: a run paused after parsing an export's removal writes nothing once the file is restored and a syncing query found it current",
+     "suites": [],
+     "ms": 14077
+    },
+    {
+     "name": "rust: a run paused after parsing an export's removal writes nothing once the file is restored and a syncing query found it current",
+     "suites": [],
+     "ms": 11581
+    },
+    {
+     "name": "three runs: an older capture and a taken-over run resumed B, A leave the third run's complete result",
+     "suites": [],
+     "ms": 11290
+    },
+    {
+     "name": "go: a run paused after parsing an export's removal writes nothing once the file is restored and a syncing query found it current",
+     "suites": [],
+     "ms": 10767
+    },
+    {
+     "name": "a run killed at before-publish needs at most one more index",
+     "suites": [],
+     "ms": 9847
+    },
+    {
+     "name": "a run killed at after-claim needs at most one more index",
+     "suites": [],
+     "ms": 9273
+    },
+    {
+     "name": "a run killed at after-parse needs at most one more index",
+     "suites": [],
+     "ms": 7796
+    },
+    {
+     "name": "go: a run paused after its walk never deletes a file another run indexed meanwhile",
+     "suites": [],
+     "ms": 7480
+    },
+    {
+     "name": "go: a run's late completion leaves a newer, still running run's mark alone",
+     "suites": [],
+     "ms": 5874
+    }
+   ]
+  },
+  {
+   "file": "test/mcp-links.test.mjs",
+   "units": 6,
+   "ms": 82844,
+   "listed": [
+    {
+     "name": "real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failures, move confirmation, queries, history and graph rebuild",
+     "suites": [],
+     "ms": 49079
+    },
+    {
+     "name": "MCP Go toolchain decisions/state/warnings agree with CLI JSON",
+     "suites": [],
+     "ms": 15882
+    },
+    {
+     "name": "graph and requirement-link selectors/file queries preview the requested failed file first",
+     "suites": [],
+     "ms": 6964
+    },
+    {
+     "name": "two stdio servers indexing the same project return completion or actionable retry, then recover",
+     "suites": [],
+     "ms": 4848
+    },
+    {
+     "name": "MCP impact names candidate callers it did not follow, and does not promote them",
+     "suites": [],
+     "ms": 4795
+    },
+    {
+     "name": "check_design first response includes bounded actionable findings, with read_run continuation",
+     "suites": [],
+     "ms": 1276
+    }
+   ]
+  },
+  {
+   "file": "test/graph-go-toolchain.test.mjs",
+   "units": 10,
+   "ms": 77476,
+   "listed": [
+    {
+     "name": "the project is never written, and no run directory is left behind",
+     "suites": [],
+     "ms": 14192
+    },
+    {
+     "name": "a disagreement is recorded and the toolchain's target used",
+     "suites": [],
+     "ms": 13107
+    },
+    {
+     "name": "upgrades: inferred types, generics, promotion, and a verified implementer set",
+     "suites": [],
+     "ms": 12834
+    },
+    {
+     "name": "a vendored module's import and calls are consistent definite links",
+     "suites": [],
+     "ms": 12742
+    },
+    {
+     "name": "a package with a type error: it and its importers stay source-only; no implementer sets",
+     "suites": [],
+     "ms": 11385
+    },
+    {
+     "name": "a cgo file and a build-tagged file are outside the configuration, source-only",
+     "suites": [],
+     "ms": 10370
+    },
+    {
+     "name": "go missing: the index succeeds source-only and the report says why",
+     "suites": [],
+     "ms": 1403
+    },
+    {
+     "name": "opt-in off: no toolchain fact anywhere, the same with no, empty or false settings",
+     "suites": [],
+     "ms": 1132
+    }
+   ]
+  },
+  {
+   "file": "test/graph-rust-toolchain-real.test.mjs",
+   "units": 2,
+   "ms": 76186,
+   "listed": [
+    {
+     "name": "real rust-analyzer: a cfg-selected name is decided for the active configuration and labelled seen; a warm re-index stores the cold index's rows",
+     "suites": [],
+     "ms": 49744
+    },
+    {
+     "name": "real rust-analyzer: a workspace with a proc macro and a build script is used, upgrades links and writes nothing to the project",
+     "suites": [],
+     "ms": 26442
+    }
+   ]
+  },
+  {
+   "file": "test/graph-rust-local-toolchain.test.mjs",
+   "units": 1,
+   "ms": 70236,
+   "listed": [
+    {
+     "name": "real Rust locals keep precise anchors across warm, edit and route-off",
+     "suites": [],
+     "ms": 70236
+    }
+   ]
+  },
+  {
+   "file": "test/graph-rust-toolchain-integrity.test.mjs",
+   "units": 4,
+   "ms": 61536,
+   "listed": [
+    {
+     "name": "with real tools: a warm index reuses only the verified graph and exact compiler cache",
+     "suites": [],
+     "ms": 58140
+    },
+    {
+     "name": "default indexing and queries never spawn tools from inside the checkout",
+     "suites": [],
+     "ms": 3099
+    }
+   ]
+  },
+  {
+   "file": "test/graph-reindex-equality.test.mjs",
+   "units": 7,
+   "ms": 60129,
+   "listed": [
+    {
+     "name": "TypeScript: incremental re-index equals a cold index after every kind of edit",
+     "suites": [],
+     "ms": 23284
+    },
+    {
+     "name": "TypeScript with installed declarations: a re-index equals a cold index, also after metadata-only changes",
+     "suites": [],
+     "ms": 12044
+    },
+    {
+     "name": "Go: incremental re-index equals a cold index after every kind of edit",
+     "suites": [],
+     "ms": 7701
+    },
+    {
+     "name": "Go: method sets, embedding, imports, test files and build variants agree with cold",
+     "suites": [],
+     "ms": 5627
+    },
+    {
+     "name": "Rust: incremental re-index equals a cold index after every kind of edit",
+     "suites": [],
+     "ms": 5065
+    },
+    {
+     "name": "Go: re-indexes see edits across saves with the same size and time, renames and checkouts",
+     "suites": [],
+     "ms": 3731
+    },
+    {
+     "name": "a no-edit index writes nothing and answers beside another writer",
+     "suites": [],
+     "ms": 2677
+    }
+   ]
+  },
+  {
+   "file": "test/graph-rust-toolchain.test.mjs",
+   "units": 14,
+   "ms": 50945,
+   "listed": [
+    {
+     "name": "partial: offline cargo metadata fails, or a build script does not finish; no answer is applied",
+     "suites": [],
+     "ms": 13857
+    },
+    {
+     "name": "unavailable: no rust-analyzer, no rust-src, no Cargo.toml, a missing configured binary",
+     "suites": [],
+     "ms": 6019
+    },
+    {
+     "name": "D24, D17 clarified: an answer in a dependency other than std, core and alloc is decided for this configuration and labelled dependency-on-trace",
+     "suites": [],
+     "ms": 4546
+    },
+    {
+     "name": "D24: an unresolved link answered with a standard-library item becomes a library target keyed by the unit and declaring path, with the written path",
+     "suites": [],
+     "ms": 4533
+    },
+    {
+     "name": "gates: a checkout answer at the link's own name site upgrades an unresolved link and records it; a confirming answer only marks the link",
+     "suites": [],
+     "ms": 4189
+    },
+    {
+     "name": "graph answers report the Rust route's state beside Go's",
+     "suites": [],
+     "ms": 2636
+    },
+    {
+     "name": "gates: a source-only target the toolchain disagrees with is kept and counted, whether a library or a checkout target",
+     "suites": [],
+     "ms": 2473
+    },
+    {
+     "name": "gates: two symbols at the site takes no answer",
+     "suites": [],
+     "ms": 2402
+    },
+    {
+     "name": "gates: a trait-method declaration (dispatch) takes no answer",
+     "suites": [],
+     "ms": 2364
+    },
+    {
+     "name": "gates: a symbol defined more than once in the index takes no answer",
+     "suites": [],
+     "ms": 2191
+    },
+    {
+     "name": "gates: a local binding takes no answer",
+     "suites": [],
+     "ms": 2168
+    },
+    {
+     "name": "gates: a symbol of the wrong kind (a module for a call) takes no answer",
+     "suites": [],
+     "ms": 2004
+    },
+    {
+     "name": "off: no setting stores no toolchain data and the same rows as an index before C-43 would",
+     "suites": [],
+     "ms": 1559
+    }
+   ]
+  },
+  {
+   "file": "test/graph-rust-selected-manifest.test.mjs",
+   "units": 1,
+   "ms": 49325,
+   "listed": [
+    {
+     "name": "trusted selected host binary reuses, invalidates and restores whole-checkout links",
+     "suites": [],
+     "ms": 49325
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-imports-calls.test.mjs",
+   "units": 15,
+   "ms": 40662,
+   "listed": [
+    {
+     "name": "deferred dynamic imports withhold targets for missing and failed modules",
+     "suites": [],
+     "ms": 5745
+    },
+    {
+     "name": "a directly invoked function literal owns its body and receives the call",
+     "suites": [],
+     "ms": 4632
+    },
+    {
+     "name": "overloads are one symbol with a definite target; repeated JS declarations keep ordinals",
+     "suites": [],
+     "ms": 3875
+    },
+    {
+     "name": "namespace imports and export * as ns resolve member calls to the original declaration",
+     "suites": [],
+     "ms": 2697
+    },
+    {
+     "name": "calls follow the checker: locals shadow imports, unions give candidates, any stays unresolved",
+     "suites": [],
+     "ms": 2671
+    },
+    {
+     "name": "default imports under another name resolve; a named import of a default-only export does not",
+     "suites": [],
+     "ms": 2659
+    },
+    {
+     "name": "calls to a constant factory can select its single returned literal",
+     "suites": [],
+     "ms": 2506
+    },
+    {
+     "name": "extends and implements resolve to checkout definitions and named outside imports",
+     "suites": [],
+     "ms": 2450
+    },
+    {
+     "name": "deferred dynamic imports resolve literal modules and keep ordinary calls",
+     "suites": [],
+     "ms": 2374
+    },
+    {
+     "name": "JSX components link to the component; intrinsic elements and unknown components do not resolve",
+     "suites": [],
+     "ms": 2353
+    },
+    {
+     "name": "barrel chains resolve to the original declaration, never to a same-named look-alike",
+     "suites": [],
+     "ms": 2134
+    },
+    {
+     "name": "relative imports resolve to the module; a missing relative file stays unresolved",
+     "suites": [],
+     "ms": 2088
+    },
+    {
+     "name": "tsconfig paths aliases resolve or stay unresolved when their targets are missing",
+     "suites": [],
+     "ms": 1966
+    },
+    {
+     "name": "declaration merging gives candidates; type positions select the type declaration",
+     "suites": [],
+     "ms": 1492
+    },
+    {
+     "name": "qualified TypeScript types use the compiler's namespace declaration",
+     "suites": [],
+     "ms": 1020
+    }
+   ]
+  },
+  {
+   "file": "test/graph-command-toolchain.test.mjs",
+   "units": 6,
+   "ms": 40223,
+   "listed": [
+    {
+     "name": "on: graph index reports the route; graph callers shows an upgraded link and its origin",
+     "suites": [],
+     "ms": 13428
+    },
+    {
+     "name": "toggling the setting on -> off -> on re-syncs each time",
+     "suites": [],
+     "ms": 12833
+    },
+    {
+     "name": "an edit only the toolchain sees (a replace target outside the project) shows in the next query",
+     "suites": [],
+     "ms": 10457
+    },
+    {
+     "name": "off: no settings file, no graph setting, or go: false give the same answers and graph",
+     "suites": [],
+     "ms": 1607
+    },
+    {
+     "name": "a change of trust re-syncs the next query, without source edits",
+     "suites": [],
+     "ms": 1428
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-keys.test.mjs",
+   "units": 5,
+   "ms": 38596,
+   "listed": [
+    {
+     "name": "inserting, removing and reordering same-named and anonymous siblings equals cold after every re-index",
+     "suites": [],
+     "ms": 18114
+    },
+    {
+     "name": "a body edit leaves the other files' stored rows and the file's other keys as they were",
+     "suites": [],
+     "ms": 7561
+    },
+    {
+     "name": "a file in two programs has the same keys, and links from both resolve to it",
+     "suites": [],
+     "ms": 4994
+    },
+    {
+     "name": "an unrelated edit leaves the keys, identities and ids of a renamed file's scoped symbols as they were",
+     "suites": [],
+     "ms": 4848
+    },
+    {
+     "name": "keys are unique name paths; later same-named and anonymous siblings, and renamed JavaScript names, take ~n in source order",
+     "suites": [],
+     "ms": 3079
+    }
+   ]
+  },
+  {
+   "file": "test/graph-rust-library-owners.test.mjs",
+   "units": 3,
+   "ms": 38545,
+   "listed": [
+    {
+     "name": "with rust-analyzer: a blanket impl is withheld and a concrete owner is offered",
+     "suites": [],
+     "ms": 38535
+    }
+   ]
+  },
+  {
+   "file": "test/graph-rust-toolchain-runs.test.mjs",
+   "units": 7,
+   "ms": 37157,
+   "listed": [
+    {
+     "name": "cache: unchanged inputs reuse the index; an edit to a Rust file, a manifest or another project file runs rust-analyzer again",
+     "suites": [],
+     "ms": 12526
+    },
+    {
+     "name": "C-109: verified Git-link contents reach only the compiler copy, under their own key; warm reuses it and no declaration keys as before",
+     "suites": [],
+     "ms": 8328
+    },
+    {
+     "name": "an edit that makes the route partial leaves no earlier outcome; the rows equal a cold index",
+     "suites": [],
+     "ms": 5812
+    },
+    {
+     "name": "C-109: Git-link contents that do not match the recorded commit are refused; source-only rows stand",
+     "suites": [],
+     "ms": 3561
+    },
+    {
+     "name": "C-43 source-first: removing all Rust source deactivates its route and never serves old toolchain facts",
+     "suites": [],
+     "ms": 3070
+    },
+    {
+     "name": "the run limit: a hang past the limit (a controlled clock) makes the route unavailable, not stuck",
+     "suites": [],
+     "ms": 2393
+    },
+    {
+     "name": "cancellation: aborting the index ends a rust-analyzer that never finishes and leaves nothing running",
+     "suites": [],
+     "ms": 1467
+    }
+   ]
+  },
+  {
+   "file": "test/mcp-docs.test.mjs",
+   "units": 6,
+   "ms": 35993,
+   "listed": [
+    {
+     "name": "every documented MCP call executes as written, including explicit legacy refusals",
+     "suites": [],
+     "ms": 15433
+    },
+    {
+     "name": "the code guide resource is served and every example in it runs as written",
+     "suites": [],
+     "ms": 12216
+    },
+    {
+     "name": "MCP-only design loop: ordinary source edits, diagnostic/hint, check, try without runId, verify and simulate",
+     "suites": [],
+     "ms": 4452
+    },
+    {
+     "name": "every MCP tool schema compiles with strict Ajv2020",
+     "suites": [],
+     "ms": 1568
+    },
+    {
+     "name": "MCP launched without a path recognizes an initialized empty project from its subfolder",
+     "suites": [],
+     "ms": 1283
+    },
+    {
+     "name": "every tool and action the code guide names exists in tools/list",
+     "suites": [],
+     "ms": 1041
+    }
+   ]
+  },
+  {
+   "file": "test/graph-rust-finishing.test.mjs",
+   "units": 6,
+   "ms": 34614,
+   "listed": [
+    {
+     "name": "graph index handles SIGINT during a CPU-bound Rust analyze worker",
+     "suites": [],
+     "ms": 15933
+    },
+    {
+     "name": "graph index handles SIGTERM during a CPU-bound Rust resolve worker",
+     "suites": [],
+     "ms": 14676
+    },
+    {
+     "name": "overlapping globs stay bounded during derive-helper and call lookup",
+     "suites": [],
+     "ms": 2161
+    },
+    {
+     "name": "a path beyond the existing import depth boundary has an explicit reason",
+     "suites": [],
+     "ms": 1062
+    }
+   ]
+  },
+  {
+   "file": "test/code-links.test.mjs",
+   "units": 8,
+   "ms": 33951,
+   "listed": [
+    {
+     "name": "link CLI: text and JSON shapes, exit codes, nothing created on ambiguity",
+     "suites": [],
+     "ms": 11217
+    },
+    {
+     "name": "requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and history",
+     "suites": [],
+     "ms": 5205
+    },
+    {
+     "name": "TypeScript links to nested callbacks and object members keep their declarations after unrelated insertions",
+     "suites": [],
+     "ms": 4316
+    },
+    {
+     "name": "a genuine file move is moved; check fails until refreshed unless --allow-moved",
+     "suites": [],
+     "ms": 3930
+    },
+    {
+     "name": "two link writers wait for a held planning lock and both succeed",
+     "suites": [],
+     "ms": 2728
+    },
+    {
+     "name": "attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc comments are not",
+     "suites": [],
+     "ms": 2450
+    },
+    {
+     "name": "errors carry machine-readable codes; impact names callers it did not follow",
+     "suites": [],
+     "ms": 2191
+    },
+    {
+     "name": "fingerprint: only line endings and trailing spaces are ignored",
+     "suites": [],
+     "ms": 1914
+    }
+   ]
+  },
+  {
+   "file": "test/graph-command.test.mjs",
+   "units": 4,
+   "ms": 32611,
+   "listed": [
+    {
+     "name": "mixed graph commands expose exact selections, certainty, failed files and JSON/text for every subcommand",
+     "suites": [],
+     "ms": 24105
+    },
+    {
+     "name": "missing index is read-only for status/no-sync; legacy state is ignored and invalid CLI invocations are explicit JSON errors",
+     "suites": [],
+     "ms": 4371
+    },
+    {
+     "name": "queries sync content changes; no-sync and status report hashes, additions, removals, context and version changes",
+     "suites": [],
+     "ms": 2155
+    },
+    {
+     "name": "bounds never turn candidate paths or a bounded absence into a definite result",
+     "suites": [],
+     "ms": 1980
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-installed-projects.test.mjs",
+   "units": 7,
+   "ms": 32190,
+   "listed": [
+    {
+     "name": "a config extended by package name through an installed workspace link is read; an absent one stays incomplete",
+     "suites": [],
+     "ms": 9815
+    },
+    {
+     "name": "an installed override wins over an inferred workspace package",
+     "suites": [],
+     "ms": 5232
+    },
+    {
+     "name": "a physical workspace link follows Astro's declaration-only subpath layout",
+     "suites": [],
+     "ms": 4836
+    },
+    {
+     "name": "a base config that projects only extend does not compete for their files (solution with build and spec configs)",
+     "suites": [],
+     "ms": 3240
+    },
+    {
+     "name": "a physical workspace link with an unbuilt entry names the missing output",
+     "suites": [],
+     "ms": 3226
+    },
+    {
+     "name": "two project configs that bind different test globals stay undecided, even beside a shared base",
+     "suites": [],
+     "ms": 3056
+    },
+    {
+     "name": "workspace resolution keeps installed versions separate and blocks escaping symlinks",
+     "suites": [],
+     "ms": 2785
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-workspaces.test.mjs",
+   "units": 12,
+   "ms": 30477,
+   "listed": [
+    {
+     "name": "pnpm subpath exports and checkout path dependencies use TypeScript's resolution mode",
+     "suites": [],
+     "ms": 4081
+    },
+    {
+     "name": "workspace packages resolve to project source; an undeclared package directory does not",
+     "suites": [],
+     "ms": 3670
+    },
+    {
+     "name": "directory imports follow NodeNext in a ts file in a commonjs package",
+     "suites": [],
+     "ms": 3448
+    },
+    {
+     "name": "directory imports follow Node16 in a ts file in a module package",
+     "suites": [],
+     "ms": 3385
+    },
+    {
+     "name": "a TypeScript project reference can redirect a missing workspace declaration to its source",
+     "suites": [],
+     "ms": 2760
+    },
+    {
+     "name": "directory imports follow Node16 in a cts file in a module package",
+     "suites": [],
+     "ms": 2042
+    },
+    {
+     "name": "Turborepo-style workspaces with identical package IDs keep their own imports",
+     "suites": [],
+     "ms": 2031
+    },
+    {
+     "name": "Yarn Plug'n'Play workspace access follows declared dependencies",
+     "suites": [],
+     "ms": 1952
+    },
+    {
+     "name": "workspace and relative imports retain the same declaration targets for calls",
+     "suites": [],
+     "ms": 1947
+    },
+    {
+     "name": "directory imports follow Node10 in a ts file in a commonjs package",
+     "suites": [],
+     "ms": 1862
+    },
+    {
+     "name": "directory imports follow Bundler in a ts file in a module package",
+     "suites": [],
+     "ms": 1666
+    },
+    {
+     "name": "directory imports follow NodeNext in a mts file in a commonjs package",
+     "suites": [],
+     "ms": 1633
+    }
+   ]
+  },
+  {
+   "file": "test/graph-reindex-kill.test.mjs",
+   "units": 3,
+   "ms": 27988,
+   "listed": [
+    {
+     "name": "TypeScript: a re-index killed at its first, middle or last write is repaired by the next one",
+     "suites": [],
+     "ms": 12039
+    },
+    {
+     "name": "Rust: a re-index killed at its first, middle or last write is repaired by the next one",
+     "suites": [],
+     "ms": 9445
+    },
+    {
+     "name": "Go: a re-index killed at its first, middle or last write is repaired by the next one",
+     "suites": [],
+     "ms": 6504
+    }
+   ]
+  },
+  {
+   "file": "test/graph-command-usability.test.mjs",
+   "units": 5,
+   "ms": 27638,
+   "listed": [
+    {
+     "name": "valid truncated, ambiguous, absent and bounded answers succeed, with explicit returned counts and final text notice",
+     "suites": [],
+     "ms": 16350
+    },
+    {
+     "name": "locations use 1-based UTF-16 columns and CRLF lines for symbols, links and nested endpoints",
+     "suites": [],
+     "ms": 4409
+    },
+    {
+     "name": "all symbol-taking routes accept path:line and recorded qualified identities; same-line siblings remain ambiguous",
+     "suites": [],
+     "ms": 3205
+    },
+    {
+     "name": "search folds ASCII by default and ranks exact, prefix, then substring deterministically",
+     "suites": [],
+     "ms": 2065
+    },
+    {
+     "name": "stale no-sync locations and position selectors refer to the stored snapshot, never current edited text",
+     "suites": [],
+     "ms": 1609
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-configs.test.mjs",
+   "units": 21,
+   "ms": 27401,
+   "listed": [
+    {
+     "name": "the nearest containing config owns a file: root depth is zero",
+     "suites": [],
+     "ms": 2897
+    },
+    {
+     "name": "a broken config fails only the files it governs and is never silently ignored",
+     "suites": [],
+     "ms": 2070
+    },
+    {
+     "name": "equally ranked configs with different settings give candidates or unresolved, never a pick",
+     "suites": [],
+     "ms": 1970
+    },
+    {
+     "name": "a config whose directory contains the file outranks one that includes it from elsewhere (app)",
+     "suites": [],
+     "ms": 1969
+    },
+    {
+     "name": "several tsconfig projects in one repository each resolve by their own settings",
+     "suites": [],
+     "ms": 1557
+    },
+    {
+     "name": "a config whose directory contains the file outranks one that includes it from elsewhere (zapp)",
+     "suites": [],
+     "ms": 1518
+    },
+    {
+     "name": "a config extending an external package is reported as a limitation on its files",
+     "suites": [],
+     "ms": 1517
+    },
+    {
+     "name": "a candidate set never omits a possible target outside the project",
+     "suites": [],
+     "ms": 1497
+    },
+    {
+     "name": "a config extending a base whose root is a number fails its files",
+     "suites": [],
+     "ms": 1365
+    },
+    {
+     "name": "a missing extends in one package fails only that package's files",
+     "suites": [],
+     "ms": 1309
+    },
+    {
+     "name": "unreadable sources are reported failed and never cleaned by analysis",
+     "suites": [],
+     "ms": 1282
+    },
+    {
+     "name": "a missing project reference fails nothing",
+     "suites": [],
+     "ms": 1210
+    },
+    {
+     "name": "an invalid extends value in one package fails only that package's files",
+     "suites": [],
+     "ms": 1016
+    },
+    {
+     "name": "an unparsable package manifest in one package fails only that package's files",
+     "suites": [],
+     "ms": 1001
+    }
+   ]
+  },
+  {
+   "file": "test/graph-write-ahead-log.test.mjs",
+   "units": 8,
+   "ms": 26960,
+   "listed": [
+    {
+     "name": "an index killed at \"file\" is repaired by the next run to exactly a clean index",
+     "suites": [],
+     "ms": 4943
+    },
+    {
+     "name": "an index killed at \"resolved\" is repaired by the next run to exactly a clean index",
+     "suites": [],
+     "ms": 4458
+    },
+    {
+     "name": "an index killed at \"complete\" is repaired by the next run to exactly a clean index",
+     "suites": [],
+     "ms": 3623
+    },
+    {
+     "name": "power loss: a cold index loses its unsynced log tail mid-frame, reports incomplete and is repaired",
+     "suites": [],
+     "ms": 3479
+    },
+    {
+     "name": "an index killed at \"open\" is repaired by the next run to exactly a clean index",
+     "suites": [],
+     "ms": 3477
+    },
+    {
+     "name": "power loss: an edit's re-index that loses its whole log returns to the previous complete index, which is reported stale and repaired",
+     "suites": [],
+     "ms": 3453
+    },
+    {
+     "name": "while a writer holds the write lock, readers keep reading and a second index waits, then succeeds",
+     "suites": [],
+     "ms": 1993
+    },
+    {
+     "name": "a completed index is readable from a storage directory the reader cannot write",
+     "suites": [],
+     "ms": 1534
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-deno.test.mjs",
+   "units": 6,
+   "ms": 26531,
+   "listed": [
+    {
+     "name": "an update that moves the Deno or TypeScript boundary matches a cold index",
+     "suites": [],
+     "ms": 8929
+    },
+    {
+     "name": "Deno self-imports preserve map precedence and refresh when an export changes",
+     "suites": [],
+     "ms": 5837
+    },
+    {
+     "name": "Deno exclusions that cannot be read exactly exclude nothing",
+     "suites": [],
+     "ms": 4921
+    },
+    {
+     "name": "a Deno-excluded file owned by a TypeScript config takes that config's route",
+     "suites": [],
+     "ms": 3691
+    },
+    {
+     "name": "Deno self-imports select only captured string exports",
+     "suites": [],
+     "ms": 1995
+    },
+    {
+     "name": "a Deno binding for an excluded file's import is withheld as a disagreement",
+     "suites": [],
+     "ms": 1158
+    }
+   ]
+  },
+  {
+   "file": "test/mcp-honesty.test.mjs",
+   "units": 8,
+   "ms": 25971,
+   "listed": [
+    {
+     "name": "E: the first MCP planning write initialises the project exactly as pymtheg init would",
+     "suites": [],
+     "ms": 5515
+    },
+    {
+     "name": "F: callers report the true possible-caller total over MCP, as the CLI does, with a bounded page",
+     "suites": [],
+     "ms": 4745
+    },
+    {
+     "name": "F: callers count definite and candidate-set totals each in full",
+     "suites": [],
+     "ms": 4310
+    },
+    {
+     "name": "near matches: a selector that selects nothing suggests, never selects",
+     "suites": [],
+     "ms": 4236
+    },
+    {
+     "name": "G: messages say what is true",
+     "suites": [],
+     "ms": 4175
+    },
+    {
+     "name": "C: read_source says it reads design files only and refuses code with that reason",
+     "suites": [],
+     "ms": 1016
+    },
+    {
+     "name": "E: the CLI link commands initialise the same way (shared path)",
+     "suites": [],
+     "ms": 1015
+    }
+   ]
+  },
+  {
+   "file": "test/project-init-clean.test.mjs",
+   "units": 8,
+   "ms": 25764,
+   "listed": [
+    {
+     "name": "after init in a mixed-code repository with legacy data, every entry point works",
+     "suites": [],
+     "ms": 12192
+    },
+    {
+     "name": "clean init writes only its metadata, is idempotent, and leaves legacy data alone",
+     "suites": [],
+     "ms": 4300
+    },
+    {
+     "name": "init recovers from interrupted publication steps without changing existing metadata",
+     "suites": [],
+     "ms": 4018
+    },
+    {
+     "name": "name and ownership errors never suggest repairing valid metadata",
+     "suites": [],
+     "ms": 1368
+    },
+    {
+     "name": "read-only and invalid metadata errors identify the path and corrective action",
+     "suites": [],
+     "ms": 1323
+    },
+    {
+     "name": "nested folders and monorepo packages open their parent; a nested Git root is independent",
+     "suites": [],
+     "ms": 1040
+    }
+   ]
+  },
+  {
+   "file": "test/project-trust-routes.test.mjs",
+   "units": 7,
+   "ms": 24723,
+   "listed": [
+    {
+     "name": "tool paths: a committed one is ignored, one inside the checkout is refused even from the user's answer",
+     "suites": [],
+     "ms": 13781
+    },
+    {
+     "name": "observe starts no Git when untrusted and no repository-configured program when trusted",
+     "suites": [],
+     "ms": 4751
+    },
+    {
+     "name": "committed settings turn routes off, and trusted routes follow the captured source inventory",
+     "suites": [],
+     "ms": 3022
+    },
+    {
+     "name": "graph answers report the trust on this machine, and a spy go on PATH starts only when trusted",
+     "suites": [],
+     "ms": 2539
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-literal-members.test.mjs",
+   "units": 10,
+   "ms": 24464,
+   "listed": [
+    {
+     "name": "a call on a member of a type literal links to that member, as an interface member's does",
+     "suites": [],
+     "ms": 3922
+    },
+    {
+     "name": "type literals with the same member names stay distinct; a written union is a candidate set",
+     "suites": [],
+     "ms": 2520
+    },
+    {
+     "name": "an unverified receiver keeps the interface declaration and withholds the class member",
+     "suites": [],
+     "ms": 2491
+    },
+    {
+     "name": "object-literal members: equal names stay distinct; spread, computed keys and reduced unions give no wrong definite link",
+     "suites": [],
+     "ms": 2437
+    },
+    {
+     "name": "a computed union of identical type literals is never one definite member",
+     "suites": [],
+     "ms": 2402
+    },
+    {
+     "name": "members of type literals in parameters and nested type positions are targets",
+     "suites": [],
+     "ms": 2320
+    },
+    {
+     "name": "no step kind gives a definite link to one of two producers",
+     "suites": [],
+     "ms": 2274
+    },
+    {
+     "name": "a member of a literal bound to a name, through a value that can change, is not one definite link",
+     "suites": [],
+     "ms": 2161
+    },
+    {
+     "name": "a call that is not on a declared member of a literal stays unlinked",
+     "suites": [],
+     "ms": 2029
+    },
+    {
+     "name": "member symbols of literals leave every contains link resolved",
+     "suites": [],
+     "ms": 1908
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-installed.test.mjs",
+   "units": 7,
+   "ms": 24425,
+   "listed": [
+    {
+     "name": "installed declarations prove members and versions without adding checkout facts",
+     "suites": [],
+     "ms": 7704
+    },
+    {
+     "name": "installed declarations prove a detached call, a mapped member and a factory's declared return type",
+     "suites": [],
+     "ms": 3755
+    },
+    {
+     "name": "Deno manual mode uses an installed ESM declaration when both routes agree",
+     "suites": [],
+     "ms": 3685
+    },
+    {
+     "name": "same-named installed factory declarations keep separate direct and union targets",
+     "suites": [],
+     "ms": 2744
+    },
+    {
+     "name": "a qualified installed type uses its declaration without a runtime receiver",
+     "suites": [],
+     "ms": 2384
+    },
+    {
+     "name": "a named re-exported namespace keeps its installed binding even beside a failed source",
+     "suites": [],
+     "ms": 2244
+    },
+    {
+     "name": "a manifest range the compiler cannot parse does not fail the importing file",
+     "suites": [],
+     "ms": 1909
+    }
+   ]
+  },
+  {
+   "file": "test/core.test.mjs",
+   "units": 29,
+   "ms": 24361,
+   "listed": [
+    {
+     "name": "incompatible result propagation and invalid lifecycle transitions have real failures",
+     "suites": [],
+     "ms": 1652
+    },
+    {
+     "name": "transfer is not cleanup; failing callee and use after move",
+     "suites": [],
+     "ms": 1578
+    },
+    {
+     "name": "call contracts distinguish literal violation, discharge, and pending proof",
+     "suites": [],
+     "ms": 1577
+    },
+    {
+     "name": "cost units and summaries reject negative/double-counting inputs",
+     "suites": [],
+     "ms": 1524
+    },
+    {
+     "name": "pure recursion explicitly rejected and literal false precondition is vacuous",
+     "suites": [],
+     "ms": 1518
+    },
+    {
+     "name": "outcome addition breaks consumer and valid propagation remains valid",
+     "suites": [],
+     "ms": 1517
+    },
+    {
+     "name": "nested resource containers cannot silently lose ownership obligations",
+     "suites": [],
+     "ms": 1071
+    },
+    {
+     "name": "repeated work remains a candidate until a stability contract exists",
+     "suites": [],
+     "ms": 1049
+    },
+    {
+     "name": "file success/error exits and cleanup correction",
+     "suites": [],
+     "ms": 1039
+    },
+    {
+     "name": "conjunctive integer/Bool feasibility exposes contradiction and witnesses",
+     "suites": [],
+     "ms": 1031
+    },
+    {
+     "name": "Result errors are closed unions and cannot override the success tag",
+     "suites": [],
+     "ms": 1024
+    }
+   ]
+  },
+  {
+   "file": "test/mcp-graph.test.mjs",
+   "units": 6,
+   "ms": 22453,
+   "listed": [
+    {
+     "name": "stdio mixed init-free graph: every action, certainty classes, failures, paging and auto-sync",
+     "suites": [],
+     "ms": 5742
+    },
+    {
+     "name": "bounded CLI and MCP file listings keep top-level declarations ahead of nested functions",
+     "suites": [],
+     "ms": 5417
+    },
+    {
+     "name": "MCP graph jobs are nonblocking, cancellable, bounded, session-owned and confined",
+     "suites": [],
+     "ms": 4927
+    },
+    {
+     "name": "oversized names are explicitly clipped, exact details page, and wire responses stay bounded",
+     "suites": [],
+     "ms": 4004
+    },
+    {
+     "name": "MCP code_graph uses: unit, unit and symbol, and argument rules",
+     "suites": [],
+     "ms": 1347
+    },
+    {
+     "name": "graph MCP confines uninitialized subdirectories rather than indexing their parent",
+     "suites": [],
+     "ms": 1016
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-failures.test.mjs",
+   "units": 9,
+   "ms": 20689,
+   "listed": [
+    {
+     "name": "a failed-file walk that reaches its budget leaves the program's links unresolved, and links into the failed file keep their cause",
+     "suites": [],
+     "ms": 3755
+    },
+    {
+     "name": "a file whose flow analysis would not return fails with that reason, and the rest is read",
+     "suites": [],
+     "ms": 3362
+    },
+    {
+     "name": "a compiler assertion fails only the file it was analysing; what it declares is never guessed",
+     "suites": [],
+     "ms": 3354
+    },
+    {
+     "name": "members of a namespace inside a block belong to the next container out",
+     "suites": [],
+     "ms": 2961
+    },
+    {
+     "name": "loops whose flow analysis returns are not failed",
+     "suites": [],
+     "ms": 2287
+    },
+    {
+     "name": "an internal exception is the module's fault, transient, distinct from a syntax error, and retried",
+     "suites": [],
+     "ms": 1796
+    },
+    {
+     "name": "a receiver that reaches a failed file at depth keeps that cause within the walk's budget",
+     "suites": [],
+     "ms": 1132
+    },
+    {
+     "name": "a program whose failed-file walk stays within its budget resolves as before",
+     "suites": [],
+     "ms": 1074
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-globals.test.mjs",
+   "units": 5,
+   "ms": 20528,
+   "listed": [
+    {
+     "name": "an expected missing global type package keeps overlapping runtime declarations open",
+     "suites": [],
+     "ms": 5889
+    },
+    {
+     "name": "Node evidence from sibling files and missing package types applies to the compiler program",
+     "suites": [],
+     "ms": 4784
+    },
+    {
+     "name": "test globals require program evidence and respect shadowing",
+     "suites": [],
+     "ms": 4706
+    },
+    {
+     "name": "Node runtime evidence in a JavaScript file keeps shared globals open",
+     "suites": [],
+     "ms": 3417
+    },
+    {
+     "name": "require in a JavaScript package without a type field supplies Node evidence",
+     "suites": [],
+     "ms": 1732
+    }
+   ]
+  },
+  {
+   "file": "test/hints.test.mjs",
+   "units": 9,
+   "ms": 20319,
+   "listed": [
+    {
+     "name": "printed verify commands keep --scenario only for the scenario's own machine, and run as pasted",
+     "suites": [],
+     "ms": 10482
+    },
+    {
+     "name": "check on a behaviourally broken machine says behaviour was not checked and points to verify",
+     "suites": [],
+     "ms": 1858
+    },
+    {
+     "name": "behaviour notice asks for errors to be fixed first and stays out of JSON",
+     "suites": [],
+     "ms": 1546
+    },
+    {
+     "name": "Nat subtraction in a flow suggests Int; other Nat mismatches get no subtraction hint",
+     "suites": [],
+     "ms": 1478
+    },
+    {
+     "name": "printed verify command is one POSIX shell word per argument and runs as pasted",
+     "suites": [],
+     "ms": 1454
+    },
+    {
+     "name": "Nat subtraction in machine state suggests a declaration that checks when pasted",
+     "suites": [],
+     "ms": 1388
+    },
+    {
+     "name": "more than five machines: the remainder is counted, singular for one",
+     "suites": [],
+     "ms": 1326
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-symbols-scope.test.mjs",
+   "units": 8,
+   "ms": 19675,
+   "listed": [
+    {
+     "name": "lexical references and calls use the declaration in the checker's scope",
+     "suites": [],
+     "ms": 4016
+    },
+    {
+     "name": "symbols cover the declaration kinds with scoped identities and exact UTF-16 ranges",
+     "suites": [],
+     "ms": 2860
+    },
+    {
+     "name": "recorded generic references identify their owner and the precise binding",
+     "suites": [],
+     "ms": 2621
+    },
+    {
+     "name": "unnamed JSDoc function type parameters do not stop symbol extraction",
+     "suites": [],
+     "ms": 2583
+    },
+    {
+     "name": "unresolved reasons say why",
+     "suites": [],
+     "ms": 2234
+    },
+    {
+     "name": "constructor parameter properties are class properties",
+     "suites": [],
+     "ms": 2228
+    },
+    {
+     "name": "triple-slash references are import links",
+     "suites": [],
+     "ms": 1598
+    },
+    {
+     "name": "usage meaning selects declarations: calls, types and values",
+     "suites": [],
+     "ms": 1535
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-analysis-path.test.mjs",
+   "units": 2,
+   "ms": 19660,
+   "listed": [
+    {
+     "name": "the real CLI reports each TypeScript path, and none for Go, in JSON and text",
+     "suites": [],
+     "ms": 17209
+    },
+    {
+     "name": "the index report names the TypeScript analysis path",
+     "suites": [],
+     "ms": 2451
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-installed-globals.test.mjs",
+   "units": 9,
+   "ms": 19299,
+   "listed": [
+    {
+     "name": "captured competing test types use the compiler's global symbol",
+     "suites": [],
+     "ms": 3566
+    },
+    {
+     "name": "an augmentation does not own a synthetic default export",
+     "suites": [],
+     "ms": 2848
+    },
+    {
+     "name": "a global whose variable declarations disagree on the type is not a merged global; one that agrees is",
+     "suites": [],
+     "ms": 2741
+    },
+    {
+     "name": "a merged global beside an unread file stays withheld",
+     "suites": [],
+     "ms": 2428
+    },
+    {
+     "name": "globals that competing test packages both declare are not a merged global",
+     "suites": [],
+     "ms": 2169
+    },
+    {
+     "name": "an installed directory augmentation keeps the original type identity",
+     "suites": [],
+     "ms": 1967
+    },
+    {
+     "name": "a global declared by the DOM library and by @types/node is one merged environment global; a shared member name is not",
+     "suites": [],
+     "ms": 1348
+    },
+    {
+     "name": "an augmentation contributes its members, not the installed module's identity",
+     "suites": [],
+     "ms": 1220
+    },
+    {
+     "name": "a call on a member merged from several declarations links the declaration its signature selects",
+     "suites": [],
+     "ms": 1012
+    }
+   ]
+  },
+  {
+   "file": "test/graph-cli-stop.test.mjs",
+   "units": 4,
+   "ms": 18433,
+   "listed": [
+    {
+     "name": "the CLI can always be stopped: a second signal while its output drains to a reader that never reads ends it with 130",
+     "suites": [],
+     "ms": 5748
+    },
+    {
+     "name": "a reader that closes during the drain: the command's own exit code, no error on stderr",
+     "suites": [],
+     "ms": 5496
+    },
+    {
+     "name": "a stop at after-completion: exit 0, status complete",
+     "suites": [],
+     "ms": 3616
+    },
+    {
+     "name": "a stop at after-metadata: exit 130, status incomplete",
+     "suites": [],
+     "ms": 3573
+    }
+   ]
+  },
+  {
+   "file": "test/implementation-mcp.test.mjs",
+   "units": 4,
+   "ms": 17888,
+   "listed": [
+    {
+     "name": "real MCP retains code versions, pages both graphs and records explicit stub links",
+     "suites": [],
+     "ms": 7362
+    },
+    {
+     "name": "C-44: a failing first observe or link initialises nothing and records no answer; project_info reports trust",
+     "suites": [],
+     "ms": 3708
+    },
+    {
+     "name": "CLI and MCP produce explicit implementation checks without writing source",
+     "suites": [],
+     "ms": 3414
+    },
+    {
+     "name": "MCP lists pinned candidate files before a workspace exists, then captures selected code",
+     "suites": [],
+     "ms": 3404
+    }
+   ]
+  },
+  {
+   "file": "test/mcp-interface.test.mjs",
+   "units": 10,
+   "ms": 17113,
+   "listed": [
+    {
+     "name": "interface search ignores workspace names and relative IDs survive opening the same design elsewhere",
+     "suites": [],
+     "ms": 2914
+    },
+    {
+     "name": "MCP pages a thousand types and callable IDs, then previews an edit with reverse callers",
+     "suites": [],
+     "ms": 2064
+    },
+    {
+     "name": "MCP reuses checked project types with explicit imports and previews body-preserving edits",
+     "suites": [],
+     "ms": 1974
+    },
+    {
+     "name": "agents can emit only the extra targets explicitly pinned at launch",
+     "suites": [],
+     "ms": 1537
+    },
+    {
+     "name": "agents preview standalone shape changes, see affected callers and retain source",
+     "suites": [],
+     "ms": 1534
+    },
+    {
+     "name": "agents preview create-only declarations from checked source, including virtual files",
+     "suites": [],
+     "ms": 1492
+    },
+    {
+     "name": "agents can inspect retained architecture and page its complete documents",
+     "suites": [],
+     "ms": 1490
+    },
+    {
+     "name": "agents can start from a recipe and see an actual returned value",
+     "suites": [],
+     "ms": 1386
+    },
+    {
+     "name": "agents can check new virtual source files and imports without creating files or folders",
+     "suites": [],
+     "ms": 1386
+    },
+    {
+     "name": "MCP builds rich interfaces and rejects malformed type shapes without saving",
+     "suites": [],
+     "ms": 1336
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-failed-files.test.mjs",
+   "units": 10,
+   "ms": 16842,
+   "listed": [
+    {
+     "name": "a config edit re-decides JavaScript syntax failures, and the update matches a cold index",
+     "suites": [],
+     "ms": 5083
+    },
+    {
+     "name": "TypeScript-only syntax in a JS file is a syntax error: the file fails",
+     "suites": [],
+     "ms": 1545
+    },
+    {
+     "name": "the program flag and the bundler assumption together",
+     "suites": [],
+     "ms": 1501
+    },
+    {
+     "name": "a syntax error fails the whole file; every link into it fails and names the file",
+     "suites": [],
+     "ms": 1432
+    },
+    {
+     "name": "the first syntax error's position is tsc's: a byte-order mark is not a column",
+     "suites": [],
+     "ms": 1413
+    },
+    {
+     "name": "only programs that would include a failed file are flagged",
+     "suites": [],
+     "ms": 1409
+    },
+    {
+     "name": "a name through export * from two failed files names both; fixing them restores everything with no flags",
+     "suites": [],
+     "ms": 1285
+    },
+    {
+     "name": "a parser stack overflow fails only that file, as a transient resource limit",
+     "suites": [],
+     "ms": 1235
+    },
+    {
+     "name": "a failed file reports its first syntax error with line, column, message and text",
+     "suites": [],
+     "ms": 1044
+    }
+   ]
+  },
+  {
+   "file": "test/mcp.test.mjs",
+   "units": 11,
+   "ms": 16737,
+   "listed": [
+    {
+     "name": "modern MCP discovery supports scaffolds and preserves incomplete independent results",
+     "suites": [],
+     "ms": 2296
+    },
+    {
+     "name": "MCP verify needs no installed integration and still reports an unsupported design slice",
+     "suites": [],
+     "ms": 1999
+    },
+    {
+     "name": "agent findings include a replay-confirmed bad input and clear it after a guarded buffer-only fix",
+     "suites": [],
+     "ms": 1792
+    },
+    {
+     "name": "real MCP discovery and check-fix-recheck preserve disk and evidence",
+     "suites": [],
+     "ms": 1711
+    },
+    {
+     "name": "agents can browse checked source targets before an architecture store exists",
+     "suites": [],
+     "ms": 1647
+    },
+    {
+     "name": "MCP summaries count source-replayed call and return failures as counterexamples",
+     "suites": [],
+     "ms": 1582
+    },
+    {
+     "name": "MCP emits all installed language targets without allowing executable plugin paths",
+     "suites": [],
+     "ms": 1383
+    },
+    {
+     "name": "old MCP results remain source-scoped after a file edit",
+     "suites": [],
+     "ms": 1350
+    },
+    {
+     "name": "MCP source reads refuse malformed UTF-8 without returning replacement text",
+     "suites": [],
+     "ms": 1029
+    },
+    {
+     "name": "MCP refuses escaped paths and invalid tool arguments",
+     "suites": [],
+     "ms": 1024
+    }
+   ]
+  },
+  {
+   "file": "test/r1a-builtin-only.test.mjs",
+   "units": 8,
+   "ms": 16701,
+   "listed": [
+    {
+     "name": "doctor exits 3 when the vendored Rust grammar is corrupt",
+     "suites": [],
+     "ms": 3749
+    },
+    {
+     "name": "MCP and Studio results carry the same exhaustive field",
+     "suites": [],
+     "ms": 3122
+    },
+    {
+     "name": "only a completed verify is exhaustive; sampled or stopped searches say they are not",
+     "suites": [],
+     "ms": 2801
+    },
+    {
+     "name": "doctor exits 3 when an engine probe fails",
+     "suites": [],
+     "ms": 2286
+    },
+    {
+     "name": "doctor reports the engines, storage and every code graph language as ready",
+     "suites": [],
+     "ms": 2216
+    },
+    {
+     "name": "options for another command and unknown options are refused by name with exit 3",
+     "suites": [],
+     "ms": 1344
+    },
+    {
+     "name": "a built-in worker error is a B104 failure with exit 3, never a verdict",
+     "suites": [],
+     "ms": 1182
+    }
+   ]
+  },
+  {
+   "file": "test/licences.test.mjs",
+   "units": 5,
+   "ms": 16137,
+   "listed": [
+    {
+     "name": "docs/licences.md and THIRD-PARTY-NOTICES are up to date with the lockfile and bundle",
+     "suites": [],
+     "ms": 10162
+    },
+    {
+     "name": "every origin of code in the built bundle is in the inventory, judged from source maps",
+     "suites": [],
+     "ms": 5969
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-deno-imports.test.mjs",
+   "units": 5,
+   "ms": 15779,
+   "listed": [
+    {
+     "name": "a manual-mode link to a captured workspace package gives its string export",
+     "suites": [],
+     "ms": 8870
+    },
+    {
+     "name": "absent to external and external to present updates match a cold index",
+     "suites": [],
+     "ms": 4884
+    },
+    {
+     "name": "Deno package aliases and scoped maps select the actual registry or checkout file",
+     "suites": [],
+     "ms": 1183
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-emit.test.mjs",
+   "units": 8,
+   "ms": 15456,
+   "listed": [
+    {
+     "name": "plain builds prove a declaration entry, and visible rollups and rewrites rule out the assumption",
+     "suites": [],
+     "ms": 3772
+    },
+    {
+     "name": "a missing declaration follows its exact emit path and the barrel's renamed exports",
+     "suites": [],
+     "ms": 2561
+    },
+    {
+     "name": "a visible bundler config must name the mapped source literally",
+     "suites": [],
+     "ms": 2115
+    },
+    {
+     "name": "the importer selects source conditions and existing outputs before considering emit proofs",
+     "suites": [],
+     "ms": 1905
+    },
+    {
+     "name": "conflicting emit configurations leave the missing package entry unresolved",
+     "suites": [],
+     "ms": 1637
+    },
+    {
+     "name": "only configured output directories establish that a workspace entry needs building",
+     "suites": [],
+     "ms": 1280
+    },
+    {
+     "name": "a JavaScript-only emit cannot lend the TypeScript source's types or values",
+     "suites": [],
+     "ms": 1152
+    },
+    {
+     "name": "a tsup CLI entry can override the manifest entry",
+     "suites": [],
+     "ms": 1034
+    }
+   ]
+  },
+  {
+   "file": "test/graph.test.mjs",
+   "units": 8,
+   "ms": 15250,
+   "listed": [
+    {
+     "name": "resolution failures stay unresolved and retry without reparsing; foreign/duplicate targets are rejected",
+     "suites": [],
+     "ms": 3195
+    },
+    {
+     "name": "failed and partial parses are recorded and reported, including unchanged partials",
+     "suites": [],
+     "ms": 2475
+    },
+    {
+     "name": "module revision invalidates cache, malformed facts fail explicitly, store rejects invalid replacements atomically",
+     "suites": [],
+     "ms": 2114
+    },
+    {
+     "name": "stable IDs exclude position and local keys; include project, path, kind and scoped identity",
+     "suites": [],
+     "ms": 1879
+    },
+    {
+     "name": "toy passes the reusable language conformance kit",
+     "suites": [],
+     "ms": 1736
+    },
+    {
+     "name": "toy project indexes, queries, persists, skips, replaces and invalidates incoming links",
+     "suites": [],
+     "ms": 1425
+    },
+    {
+     "name": "a partial target remains linkable and its status is visible",
+     "suites": [],
+     "ms": 1293
+    },
+    {
+     "name": "claim validation, ambiguity and symlink/exclusion boundaries",
+     "suites": [],
+     "ms": 1133
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-sources.test.mjs",
+   "units": 5,
+   "ms": 15204,
+   "listed": [
+    {
+     "name": "a project with more source than one program may hold leaves out its largest files, failed with the reason",
+     "suites": [],
+     "ms": 3289
+    },
+    {
+     "name": "a byte-order mark starts a manifest or a source; anywhere else a manifest is unreadable",
+     "suites": [],
+     "ms": 3184
+    },
+    {
+     "name": "the ordinary graph command preserves UTF-16 byte hashes and source spans",
+     "suites": [],
+     "ms": 3026
+    },
+    {
+     "name": "compiler baselines recover their sections; a bad section keeps its diagnostic; malformed JavaScript fails",
+     "suites": [],
+     "ms": 2908
+    },
+    {
+     "name": "the program budget counts the checkout files a program imports, not only its roots",
+     "suites": [],
+     "ms": 2797
+    }
+   ]
+  },
+  {
+   "file": "test/graph-index-session.test.mjs",
+   "units": 3,
+   "ms": 15064,
+   "listed": [
+    {
+     "name": "seeded edits through one production session each equal a cold index",
+     "suites": [],
+     "ms": 6418
+    },
+    {
+     "name": "a session's Go inputs follow added, renamed and rewritten files; each step equals cold",
+     "suites": [],
+     "ms": 5176
+    },
+    {
+     "name": "another process's complete index between the session's completion read and its baseline drops what the session kept",
+     "suites": [],
+     "ms": 3470
+    }
+   ]
+  },
+  {
+   "file": "test/implementation-gaps.test.mjs",
+   "units": 12,
+   "ms": 13957,
+   "listed": [
+    {
+     "name": "retained design source and live drift agree across gaps, comparison and MCP",
+     "suites": [],
+     "ms": 12079
+    },
+    {
+     "name": "administrative plan review updates preserve code intent while acceptance changes require review",
+     "suites": [],
+     "ms": 1377
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-commonjs.test.mjs",
+   "units": 11,
+   "ms": 13928,
+   "listed": [
+    {
+     "name": "createRequire is recognised by origin, not spelling",
+     "suites": [],
+     "ms": 1894
+    },
+    {
+     "name": "a require shadowed only inside one function is renamed only there",
+     "suites": [],
+     "ms": 1722
+    },
+    {
+     "name": "CommonJS destructuring proves the written export and leaves rest, nesting and defaults open",
+     "suites": [],
+     "ms": 1556
+    },
+    {
+     "name": "requiring an existing script file links to it and labels its bindings not-a-module",
+     "suites": [],
+     "ms": 1359
+    },
+    {
+     "name": "a locally declared module or exports is not read as CommonJS exports",
+     "suites": [],
+     "ms": 1219
+    },
+    {
+     "name": "CommonJS require binds in JS files; a computed require and a require in a .ts file do not",
+     "suites": [],
+     "ms": 1211
+    },
+    {
+     "name": "renamed names agree across files and never bind to a look-alike export",
+     "suites": [],
+     "ms": 1148
+    },
+    {
+     "name": "not-a-module means only that the target file has no exports",
+     "suites": [],
+     "ms": 1032
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-build-output.test.mjs",
+   "units": 7,
+   "ms": 13636,
+   "listed": [
+    {
+     "name": "rollup output.file names its source; unreadable roll-ups and entries give no route; stripInternal from any governing config withholds @internal",
+     "suites": [],
+     "ms": 2742
+    },
+    {
+     "name": "the src/ twin of a missing output: one or two output folders, any source extension",
+     "suites": [],
+     "ms": 2505
+    },
+    {
+     "name": "a config a script names with -c, and the compiler emit under Wireit or beside a roll-up",
+     "suites": [],
+     "ms": 2173
+    },
+    {
+     "name": "a bundler config's literal entries name the source, through a top-level const and a helper call",
+     "suites": [],
+     "ms": 1946
+    },
+    {
+     "name": "an API Extractor roll-up follows its main entry; trimmed @internal declarations are withheld, @beta trimming has no route",
+     "suites": [],
+     "ms": 1908
+    },
+    {
+     "name": "readable entries that list other outputs, two configs that disagree, or no source leave the link unresolved",
+     "suites": [],
+     "ms": 1201
+    },
+    {
+     "name": "existing output wins over every convention",
+     "suites": [],
+     "ms": 1161
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-packages.test.mjs",
+   "units": 5,
+   "ms": 13613,
+   "listed": [
+    {
+     "name": "bundled declarations prove the owner of an existing runtime use",
+     "suites": [],
+     "ms": 3257
+    },
+    {
+     "name": "npm aliases and captured workspace catalogs prove the registry name and exact pin",
+     "suites": [],
+     "ms": 3125
+    },
+    {
+     "name": "bare packages need positive route evidence and builtin polyfills keep both routes",
+     "suites": [],
+     "ms": 2765
+    },
+    {
+     "name": "missing packages prove imports and namespace exports at their lexical bindings",
+     "suites": [],
+     "ms": 2239
+    },
+    {
+     "name": "captured declarations prove an inherited package member and preserve project augmentations",
+     "suites": [],
+     "ms": 2227
+    }
+   ]
+  },
+  {
+   "file": "test/mcp-graph-children.test.mjs",
+   "units": 5,
+   "ms": 13516,
+   "listed": [
+    {
+     "name": "a CLI graph index stopped by SIGTERM kills its toolchain children",
+     "suites": [],
+     "ms": 3085
+    },
+    {
+     "name": "cancelling an MCP index ends the Go toolchain and the child it started, and its folder is removed",
+     "suites": [],
+     "ms": 2940
+    },
+    {
+     "name": "a server that exits with a job running kills its toolchain processes",
+     "suites": [],
+     "ms": 2778
+    },
+    {
+     "name": "a CLI graph index stopped by SIGINT kills its toolchain children",
+     "suites": [],
+     "ms": 2632
+    },
+    {
+     "name": "a CLI graph index stopped by SIGHUP kills its toolchain children",
+     "suites": [],
+     "ms": 2081
+    }
+   ]
+  },
+  {
+   "file": "test/implementation-observe.test.mjs",
+   "units": 13,
+   "ms": 13513,
+   "listed": [
+    {
+     "name": "oversized code is named and omitted while good files retain exact source and coverage",
+     "suites": [],
+     "ms": 7202
+    },
+    {
+     "name": "observation CLI captures real code without executing it or modifying the source",
+     "suites": [],
+     "ms": 4563
+    }
+   ]
+  },
+  {
+   "file": "test/implementation-storage.test.mjs",
+   "units": 10,
+   "ms": 13353,
+   "listed": [
+    {
+     "name": "retained parts deduplicate repeated captures and survive portable history and scope removal",
+     "suites": [],
+     "ms": 9661
+    },
+    {
+     "name": "hash-consistent corrupt code is refused before history commit and existing versions remain usable",
+     "suites": [],
+     "ms": 1859
+    },
+    {
+     "name": "legacy damaged active code does not block plan metadata, healthy historical code or recapture",
+     "suites": [],
+     "ms": 1517
+    }
+   ]
+  },
+  {
+   "file": "test/architecture-link-attention.test.mjs",
+   "units": 3,
+   "ms": 13283,
+   "listed": [
+    {
+     "name": "source links, code gaps and retained versions stay distinct through a design change",
+     "suites": [],
+     "ms": 6050
+    },
+    {
+     "name": "reviewed and newly added links are tracked separately, and any real change is reported",
+     "suites": [],
+     "ms": 4398
+    },
+    {
+     "name": "a link to a locally kept fork reports upstream changes until reviewed, across restart",
+     "suites": [],
+     "ms": 2835
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-members.test.mjs",
+   "units": 5,
+   "ms": 13260,
+   "listed": [
+    {
+     "name": "writes to a module binding withhold only the affected member names",
+     "suites": [],
+     "ms": 3833
+    },
+    {
+     "name": "package members use their declarations through returns and re-exports",
+     "suites": [],
+     "ms": 2658
+    },
+    {
+     "name": "object-member calls account for every explicit producer and withhold opaque ones",
+     "suites": [],
+     "ms": 2416
+    },
+    {
+     "name": "checkout member chains use typed declarations and preserve open receivers",
+     "suites": [],
+     "ms": 2190
+    },
+    {
+     "name": "static object destructuring follows factory members and reachable defaults",
+     "suites": [],
+     "ms": 2163
+    }
+   ]
+  },
+  {
+   "file": "test/graph-stable-failures.test.mjs",
+   "units": 6,
+   "ms": 12911,
+   "listed": [
+    {
+     "name": "warm Go/Rust/JS/TS content failures skip indexing, remain named, and each edit invalidates only that source",
+     "suites": [],
+     "ms": 3130
+    },
+    {
+     "name": "module-version changes retry stored JS/TS content failures; context changes rebuild analysis",
+     "suites": [],
+     "ms": 2237
+    },
+    {
+     "name": "unclassified/context-dependent analysis failures, thrown analysis and bad output remain retryable",
+     "suites": [],
+     "ms": 2100
+    },
+    {
+     "name": "real TypeScript operational failures are retried and never publish completion",
+     "suites": [],
+     "ms": 1899
+    },
+    {
+     "name": "undecodable source bytes are a named failure until repaired",
+     "suites": [],
+     "ms": 1784
+    },
+    {
+     "name": "configuration failures and Program-only JS syntax diagnostics are not certified as per-file content failures",
+     "suites": [],
+     "ms": 1761
+    }
+   ]
+  },
+  {
+   "file": "test/r1h-packaging.test.mjs",
+   "units": 8,
+   "ms": 12539,
+   "listed": [
+    {
+     "name": "doctor says how to restore a missing Studio build: reinstall a package, build a checkout",
+     "suites": [],
+     "ms": 6155
+    },
+    {
+     "name": "doctor names a crashed engine worker as a worker failure",
+     "suites": [],
+     "ms": 2255
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-config-bases.test.mjs",
+   "units": 11,
+   "ms": 11877,
+   "listed": [
+    {
+     "name": "settings from an uncaptured base config: workspace packages shadowed by paths",
+     "suites": [],
+     "ms": 1668
+    },
+    {
+     "name": "a sibling config whose root is an array never fails a healthy config's files",
+     "suites": [],
+     "ms": 1525
+    },
+    {
+     "name": "settings from an uncaptured base config: moduleResolution",
+     "suites": [],
+     "ms": 1522
+    },
+    {
+     "name": "settings from an uncaptured base config: paths alias",
+     "suites": [],
+     "ms": 1484
+    },
+    {
+     "name": "a tied file records its tied configs and no single project",
+     "suites": [],
+     "ms": 1343
+    },
+    {
+     "name": "a sibling config whose root is null never fails a healthy config's files",
+     "suites": [],
+     "ms": 1231
+    }
+   ]
+  },
+  {
+   "file": "test/project-documents.test.mjs",
+   "units": 6,
+   "ms": 11398,
+   "listed": [
+    {
+     "name": "init can resolve a real document conflict without switching workflows or losing either version",
+     "suites": [],
+     "ms": 3602
+    },
+    {
+     "name": "explicit documentation import retains source and preserves native planning across refresh",
+     "suites": [],
+     "ms": 2893
+    },
+    {
+     "name": "CLI init offers a preview, imports only on request and reports unchanged repeats",
+     "suites": [],
+     "ms": 2778
+    },
+    {
+     "name": "CLI refresh keeps the document selection established by init",
+     "suites": [],
+     "ms": 1620
+    }
+   ]
+  },
+  {
+   "file": "test/architecture-link-review.test.mjs",
+   "units": 3,
+   "ms": 11395,
+   "listed": [
+    {
+     "name": "a link reports target changes since it was added until the plan reviews it",
+     "suites": [],
+     "ms": 9746
+    },
+    {
+     "name": "link baselines and reviews must name a retained version that holds the target",
+     "suites": [],
+     "ms": 1648
+    }
+   ]
+  },
+  {
+   "file": "test/source-contracts.test.mjs",
+   "units": 7,
+   "ms": 11178,
+   "listed": [
+    {
+     "name": "stale source choices are refused, and no plan or new link acknowledges another link's change",
+     "suites": [],
+     "ms": 3186
+    },
+    {
+     "name": "a source-linked plan keeps its identity and snapshot; live review is read-only and acceptance clears it",
+     "suites": [],
+     "ms": 3176
+    },
+    {
+     "name": "moved and renamed source is only suggested, and a replacement keeps the other expectations",
+     "suites": [],
+     "ms": 1848
+    },
+    {
+     "name": "source detail limits changes to the selected component",
+     "suites": [],
+     "ms": 1011
+    }
+   ]
+  },
+  {
+   "file": "test/graph-go-incremental.test.mjs",
+   "units": 1,
+   "ms": 11021,
+   "listed": [
+    {
+     "name": "every edit re-indexes to what a cold index of the edited tree stores",
+     "suites": [],
+     "ms": 11021
+    }
+   ]
+  },
+  {
+   "file": "test/graph-go-modules.test.mjs",
+   "units": 10,
+   "ms": 10951,
+   "listed": [
+    {
+     "name": "imports follow the go command: required modules only, a go.mod at the replacement, one provider, a buildable file",
+     "suites": [],
+     "ms": 5514
+    }
+   ]
+  },
+  {
+   "file": "test/mcp-runs.test.mjs",
+   "units": 5,
+   "ms": 10328,
+   "listed": [
+    {
+     "name": "real MCP agrees with negative-list trials, surfaces mixed caller findings and retains partial code",
+     "suites": [],
+     "ms": 4017
+    },
+    {
+     "name": "large project inventories page consistently while source and configuration change",
+     "suites": [],
+     "ms": 2576
+    },
+    {
+     "name": "reading retained output never reruns a registered emitter",
+     "suites": [],
+     "ms": 1963
+    },
+    {
+     "name": "large MCP code output is delivered exactly through bounded artifact pages",
+     "suites": [],
+     "ms": 1730
+    }
+   ]
+  },
+  {
+   "file": "test/implementation-drift.test.mjs",
+   "units": 6,
+   "ms": 9464,
+   "listed": [
+    {
+     "name": "comparison HTTP is read-only and retains explicit legacy limits",
+     "suites": [],
+     "ms": 2905
+    },
+    {
+     "name": "compares exact retained source and repeated call sites; one review preserves the other warning",
+     "suites": [],
+     "ms": 2675
+    },
+    {
+     "name": "dependency drift persists, compares actual retained source and clears only on explicit link review",
+     "suites": [],
+     "ms": 2088
+    },
+    {
+     "name": "legacy, absent, inconsistent and stale baselines never report unchanged",
+     "suites": [],
+     "ms": 1728
+    }
+   ]
+  },
+  {
+   "file": "test/graph-go-resolution.test.mjs",
+   "units": 15,
+   "ms": 9434,
+   "listed": [
+    {
+     "name": "implicit interface satisfaction is structural and pointer-aware; signatures only annotate",
+     "suites": [],
+     "ms": 1492
+    },
+    {
+     "name": "a directory with two unconstrained package names proves neither: the import is unresolved",
+     "suites": [],
+     "ms": 1296
+    },
+    {
+     "name": "calls through interface values are candidates with the interface method, or unresolved",
+     "suites": [],
+     "ms": 1045
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-scope-oracle.test.mjs",
+   "units": 1,
+   "ms": 9398,
+   "listed": [
+    {
+     "name": "the require scope analysis and the emitted links agree with Node on every corpus site",
+     "suites": [],
+     "ms": 9398
+    }
+   ]
+  },
+  {
+   "file": "test/implementation-workspace.test.mjs",
+   "units": 6,
+   "ms": 9352,
+   "listed": [
+    {
+     "name": "new links retain their exact reviewed checkpoint without creating no-op history",
+     "suites": [],
+     "ms": 3137
+    },
+    {
+     "name": "versioned observations and explicit links survive restart and preserve earlier gaps",
+     "suites": [],
+     "ms": 2798
+    },
+    {
+     "name": "adding a second implementation declaration retains both links and the unfinished part",
+     "suites": [],
+     "ms": 1962
+    },
+    {
+     "name": "missing declarations, uninspected files and stale observations remain distinct",
+     "suites": [],
+     "ms": 1304
+    }
+   ]
+  },
+  {
+   "file": "test/architecture-import-cli.test.mjs",
+   "units": 2,
+   "ms": 8858,
+   "listed": [
+    {
+     "name": "CLI imports keep separate sources apart and follow a moved source by its ID",
+     "suites": [],
+     "ms": 5011
+    },
+    {
+     "name": "CLI refresh keeps native plans and needs consent to break their links",
+     "suites": [],
+     "ms": 3847
+    }
+   ]
+  },
+  {
+   "file": "test/project-trust.test.mjs",
+   "units": 10,
+   "ms": 8760,
+   "listed": [
+    {
+     "name": "command-line init: flags answer, no terminal records source only and says so, a clone is asked once",
+     "suites": [],
+     "ms": 3847
+    },
+    {
+     "name": "pymtheg trust lists answers and --revoke removes one, also for a deleted checkout",
+     "suites": [],
+     "ms": 1991
+    },
+    {
+     "name": "over MCP, the trust parameter answers an initialised checkout, and a failed first write creates no .pymtheg",
+     "suites": [],
+     "ms": 1207
+    }
+   ]
+  },
+  {
+   "file": "test/architecture-planning.test.mjs",
+   "units": 4,
+   "ms": 8481,
+   "listed": [
+    {
+     "name": "stale and recovered edits merge unrelated changes and refuse same-record conflicts",
+     "suites": [],
+     "ms": 4527
+    },
+    {
+     "name": "edits that would overwrite, duplicate or silently break records are refused",
+     "suites": [],
+     "ms": 2135
+    },
+    {
+     "name": "duplicate plan IDs keep every definition visible until one is resolved",
+     "suites": [],
+     "ms": 1780
+    }
+   ]
+  },
+  {
+   "file": "test/cli.test.mjs",
+   "units": 5,
+   "ms": 8102,
+   "listed": [
+    {
+     "name": "CLI and MCP report the same located design errors and pending obligations",
+     "suites": [],
+     "ms": 2872
+    },
+    {
+     "name": "invocation failures explain the action on stderr without raw errors",
+     "suites": [],
+     "ms": 2832
+    },
+    {
+     "name": "every command accepts help before validating its missing arguments",
+     "suites": [],
+     "ms": 1341
+    },
+    {
+     "name": "a full stdout fails the command with the reason; a full stderr does not",
+     "suites": [],
+     "ms": 1039
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript-bundler-require.test.mjs",
+   "units": 5,
+   "ms": 7267,
+   "listed": [
+    {
+     "name": "a free require in an ES module is linked but flagged as a bundler assumption",
+     "suites": [],
+     "ms": 2196
+    },
+    {
+     "name": "the bundler assumption travels through aliases, destructuring, re-exports and barrels",
+     "suites": [],
+     "ms": 1546
+    },
+    {
+     "name": "indirect loader forms emit untyped-require bindings and members",
+     "suites": [],
+     "ms": 1376
+    },
+    {
+     "name": "failed and invalid targets get their own reasons, never not-a-module",
+     "suites": [],
+     "ms": 1153
+    }
+   ]
+  },
+  {
+   "file": "test/architecture-import-studio.test.mjs",
+   "units": 3,
+   "ms": 7200,
+   "listed": [
+    {
+     "name": "a document shared by two sources stays until its last source drops it",
+     "suites": [],
+     "ms": 2849
+    },
+    {
+     "name": "a refresh that meets a local edit shows both versions and applies only the reviewed choice",
+     "suites": [],
+     "ms": 2559
+    },
+    {
+     "name": "import preview writes nothing; only the reviewed, current preview commits",
+     "suites": [],
+     "ms": 1792
+    }
+   ]
+  },
+  {
+   "file": "test/graph-typescript.test.mjs",
+   "units": 2,
+   "ms": 6774,
+   "listed": [
+    {
+     "name": "TypeScript module passes the conformance kit on the hard-case sample",
+     "suites": [],
+     "ms": 6579
+    }
+   ]
+  },
+  {
+   "file": "test/implementation-process.test.mjs",
+   "units": 2,
+   "ms": 6304,
+   "listed": [
+    {
+     "name": "a native fatal child signal falls back without aborting its caller or changing source",
+     "suites": [],
+     "ms": 6102
+    }
+   ]
+  },
+  {
+   "file": "test/mcp-plans.test.mjs",
+   "units": 2,
+   "ms": 6251,
+   "listed": [
+    {
+     "name": "MCP source comparison uses an explicit plan and never treats an absent baseline as unchanged",
+     "suites": [],
+     "ms": 3534
+    },
+    {
+     "name": "agent checks report affected plans against the proposed source and preserve uninspected scope",
+     "suites": [],
+     "ms": 2717
+    }
+   ]
+  },
+  {
+   "file": "test/storage-review.test.mjs",
+   "units": 7,
+   "ms": 6155,
+   "listed": [
+    {
+     "name": "file-scope check/verify/simulate leave new storage untouched; project-scope runs",
+     "suites": [],
+     "ms": 2645
+    },
+    {
+     "name": "file-scope check/verify/simulate leave old storage untouched; project-scope runs",
+     "suites": [],
+     "ms": 2434
+    }
+   ]
+  },
+  {
+   "file": "test/project-document-removal.test.mjs",
+   "units": 3,
+   "ms": 5946,
+   "listed": [
+    {
+     "name": "removing the last tracked document produces an explicit refresh instead of an empty-project result",
+     "suites": [],
+     "ms": 3068
+    },
+    {
+     "name": "human init output names removed documentation",
+     "suites": [],
+     "ms": 1927
+    }
+   ]
+  },
+  {
+   "file": "test/graph-go-methods.test.mjs",
+   "units": 11,
+   "ms": 5750,
+   "listed": [
+    {
+     "name": "calling an element of a function container is not a call of the container",
+     "suites": [],
+     "ms": 1275
+    }
+   ]
+  },
+  {
+   "file": "test/graph-review.test.mjs",
+   "units": 5,
+   "ms": 5659,
+   "listed": [
+    {
+     "name": "A10: production discovery hides test-only languages, including the toy, even from an unrelated working directory",
+     "suites": [],
+     "ms": 2066
+    },
+    {
+     "name": "A8: ordering is stable across locale environments",
+     "suites": [],
+     "ms": 1704
+    },
+    {
+     "name": "A2: kit checks exact Unicode positions and rejects zero, off-by-one and byte-offset variants",
+     "suites": [],
+     "ms": 1153
+    }
+   ]
+  },
+  {
+   "file": "test/mcp-graph-jobs.test.mjs",
+   "units": 3,
+   "ms": 5610,
+   "listed": [
+    {
+     "name": "a worker that crashes ends its job; the next job starts a new worker and equals cold",
+     "suites": [],
+     "ms": 2792
+    },
+    {
+     "name": "a cancel inside a module call ends the worker; the next job repairs the store",
+     "suites": [],
+     "ms": 2456
+    }
+   ]
+  },
+  {
+   "file": "test/graph-go-elements-fields.test.mjs",
+   "units": 12,
+   "ms": 5385,
+   "listed": [
+    {
+     "name": "a requirement link to an anonymous struct's field keeps its anchor; renaming the owner is missing",
+     "suites": [],
+     "ms": 2174
+    }
+   ]
+  },
+  {
+   "file": "test/source-attention.test.mjs",
+   "units": 3,
+   "ms": 5327,
+   "listed": [
+    {
+     "name": "source changes, deletions and parse failures each ask for the right attention, and a review clears it",
+     "suites": [],
+     "ms": 3990
+    },
+    {
+     "name": "detaching one source link drops only that link's expectations and keeps the retained broken one",
+     "suites": [],
+     "ms": 1299
+    }
+   ]
+  },
+  {
+   "file": "test/builtin-backend.test.mjs",
+   "units": 6,
+   "ms": 4951,
+   "listed": [
+    {
+     "name": "default CLI verify and simulate need no external program on PATH",
+     "suites": [],
+     "ms": 1455
+    },
+    {
+     "name": "production coordinator cancellation, controlled timeout and worker errors map every property to unresolved; worker errors are failures",
+     "suites": [],
+     "ms": 1383
+    }
+   ]
+  },
+  {
+   "file": "test/graph-go-stdlib.test.mjs",
+   "units": 5,
+   "ms": 4666,
+   "listed": [
+    {
+     "name": "project types embedding a standard-library type follow Go's depth rule",
+     "suites": [],
+     "ms": 1138
+    },
+    {
+     "name": "members of standard-library values resolve to their declaring owner",
+     "suites": [],
+     "ms": 1098
+    },
+    {
+     "name": "graph uses finds a member by the exported type it is selected through",
+     "suites": [],
+     "ms": 1001
+    }
+   ]
+  },
+  {
+   "file": "test/contracts-regeneration.test.mjs",
+   "units": 7,
+   "ms": 4528,
+   "listed": [
+    {
+     "name": "scaffold --manifest/--check: saves a baseline, reports drift and design errors, never replaces it from a broken design",
+     "suites": [],
+     "ms": 3219
+    },
+    {
+     "name": "initialized project contract IDs do not depend on the selected entry directory",
+     "suites": [],
+     "ms": 1104
+    }
+   ]
+  },
+  {
+   "file": "test/link-cli-cancel.test.mjs",
+   "units": 1,
+   "ms": 4258,
+   "listed": [
+    {
+     "name": "link check exits 130 on SIGINT during a stuck graph sync",
+     "suites": [],
+     "ms": 4258
+    }
+   ]
+  },
+  {
+   "file": "test/graph-rust-grammar.test.mjs",
+   "units": 4,
+   "ms": 4241,
+   "listed": [
+    {
+     "name": "every grammar fixture is valid Rust (rustc, its edition)",
+     "suites": [],
+     "ms": 2962
+    }
+   ]
+  },
+  {
+   "file": "test/graph-index-runs.test.mjs",
+   "units": 2,
+   "ms": 4090,
+   "listed": [
+    {
+     "name": "graph index launched twice at once from the command path: one completes, the other ends with a clear message",
+     "suites": [],
+     "ms": 2360
+    },
+    {
+     "name": "a status and a no-sync query by other connections do not stop a run",
+     "suites": [],
+     "ms": 1730
+    }
+   ]
+  },
+  {
+   "file": "test/imports.test.mjs",
+   "units": 3,
+   "ms": 3876,
+   "listed": [
+    {
+     "name": "cycles, duplicate declarations and ambiguous imports are diagnosed",
+     "suites": [],
+     "ms": 2219
+    }
+   ]
+  },
+  {
+   "file": "test/implementation-versions.test.mjs",
+   "units": 4,
+   "ms": 3860,
+   "listed": [
+    {
+     "name": "Studio and HTTP version search read metadata without changing retained history",
+     "suites": [],
+     "ms": 3691
+    }
+   ]
+  },
+  {
+   "file": "test/declarations.test.mjs",
+   "units": 5,
+   "ms": 3781,
+   "listed": [
+    {
+     "name": "over MCP, agents fill every declaration template and use unsaved type buffers without writing files",
+     "suites": [],
+     "ms": 2313
+    },
+    {
+     "name": "Studio pages unimported types and refuses a preview after the type's source changed",
+     "suites": [],
+     "ms": 1434
+    }
+   ]
+  },
+  {
+   "file": "test/studio-architecture-api.test.mjs",
+   "units": 3,
+   "ms": 3756,
+   "listed": [
+    {
+     "name": "imported records, documents, versions, search and plans round-trip through the API",
+     "suites": [],
+     "ms": 1544
+    },
+    {
+     "name": "plan saves refuse source choices the user did not review and concurrent plan edits",
+     "suites": [],
+     "ms": 1435
+    }
+   ]
+  },
+  {
+   "file": "test/package-contents.test.mjs",
+   "units": 3,
+   "ms": 3670,
+   "listed": [
+    {
+     "name": "no shipped file carries a private network address or host name",
+     "suites": [],
+     "ms": 3569
+    }
+   ]
+  },
+  {
+   "file": "test/locale-portability.test.mjs",
+   "units": 2,
+   "ms": 3653,
+   "listed": [
+    {
+     "name": "architecture, project and exported history identities are independent of locale",
+     "suites": [],
+     "ms": 1916
+    },
+    {
+     "name": "an unchanged folder refreshed under a different locale does not create a checkpoint",
+     "suites": [],
+     "ms": 1737
+    }
+   ]
+  },
+  {
+   "file": "test/graph-go-results.test.mjs",
+   "units": 4,
+   "ms": 3559,
+   "listed": [
+    {
+     "name": "results that must not become definite: interface, type parameter, external, unknown callee",
+     "suites": [],
+     "ms": 1174
+    }
+   ]
+  },
+  {
+   "file": "test/history-sharing.test.mjs",
+   "units": 8,
+   "ms": 3543,
+   "listed": []
+  },
+  {
+   "file": "test/architecture-mcp.test.mjs",
+   "units": 2,
+   "ms": 3534,
+   "listed": [
+    {
+     "name": "search pages stay pinned to their revision while the architecture changes",
+     "suites": [],
+     "ms": 2095
+    },
+    {
+     "name": "agents search every part of long records in a read-only store without changing it",
+     "suites": [],
+     "ms": 1439
+    }
+   ]
+  },
+  {
+   "file": "test/graph-cli-cancel.test.mjs",
+   "units": 3,
+   "ms": 3228,
+   "listed": [
+    {
+     "name": "an abort ends a run stuck inside a module call, and the next index repairs the store to a cold index's rows",
+     "suites": [],
+     "ms": 1296
+    },
+    {
+     "name": "an abort inside a module call kills the child processes the worker started",
+     "suites": [],
+     "ms": 1035
+    }
+   ]
+  },
+  {
+   "file": "test/architecture-store.test.mjs",
+   "units": 7,
+   "ms": 3078,
+   "listed": [
+    {
+     "name": "Studio versions: names, comparison, stale naming, legacy archives and size limits",
+     "suites": [],
+     "ms": 1875
+    }
+   ]
+  },
+  {
+   "file": "test/graph-go-dispatch.test.mjs",
+   "units": 10,
+   "ms": 3063,
+   "listed": []
+  },
+  {
+   "file": "test/retitled-link.test.mjs",
+   "units": 5,
+   "ms": 2940,
+   "listed": [
+    {
+     "name": "retitled linked heading asks for review; explicit acknowledgement preserves original proposal provenance",
+     "suites": [],
+     "ms": 1662
+    },
+    {
+     "name": "unchanged heading titles still require relationship review after subsection content changes",
+     "suites": [],
+     "ms": 1251
+    }
+   ]
+  },
+  {
+   "file": "test/graph-go-library.test.mjs",
+   "units": 7,
+   "ms": 2864,
+   "listed": []
+  },
+  {
+   "file": "test/architecture-heading-identity.test.mjs",
+   "units": 3,
+   "ms": 2784,
+   "listed": [
+    {
+     "name": "Studio keeps a section's links and evidence through anchored renames and edits",
+     "suites": [],
+     "ms": 2728
+    }
+   ]
+  },
+  {
+   "file": "test/graph-go-parens.test.mjs",
+   "units": 2,
+   "ms": 2735,
+   "listed": [
+    {
+     "name": "redundant parentheses do not change the graph",
+     "suites": [],
+     "ms": 2092
+    }
+   ]
+  },
+  {
+   "file": "test/design-edits.test.mjs",
+   "units": 6,
+   "ms": 2689,
+   "listed": [
+    {
+     "name": "over MCP, agents preview operation, resource and machine edits and recheck them unsaved",
+     "suites": [],
+     "ms": 1944
+    }
+   ]
+  },
+  {
+   "file": "test/feasibility-rendering.test.mjs",
+   "units": 3,
+   "ms": 2617,
+   "listed": [
+    {
+     "name": "text and JSON preserve the same exact positive feasibility witness",
+     "suites": [],
+     "ms": 1053
+    },
+    {
+     "name": "text and JSON preserve the same exact negative feasibility witness",
+     "suites": [],
+     "ms": 1024
+    }
+   ]
+  },
+  {
+   "file": "test/graph-rust-cfg-attr-path.test.mjs",
+   "units": 3,
+   "ms": 2613,
+   "listed": [
+    {
+     "name": "a macro two cfg_attr(path) alternatives define is never one definite target nor lets std claim a name it could shadow; an edit that moves it re-indexes to the cold rows",
+     "suites": [],
+     "ms": 1880
+    }
+   ]
+  },
+  {
+   "file": "test/studio.test.mjs",
+   "units": 7,
+   "ms": 2419,
+   "listed": []
+  },
+  {
+   "file": "test/storage-boundary.test.mjs",
+   "units": 5,
+   "ms": 2293,
+   "listed": []
+  },
+  {
+   "file": "test/interface.test.mjs",
+   "units": 7,
+   "ms": 2257,
+   "listed": [
+    {
+     "name": "new declarations use the shared snapshot preview API without writing source",
+     "suites": [],
+     "ms": 1291
+    }
+   ]
+  },
+  {
+   "file": "test/graph-rust.test.mjs",
+   "units": 6,
+   "ms": 2246,
+   "listed": [
+    {
+     "name": "Rust sample workspace passes exact-position conformance including Unicode, failed and candidate facts",
+     "suites": [],
+     "ms": 1600
+    }
+   ]
+  },
+  {
+   "file": "test/graph-go-build-variants.test.mjs",
+   "units": 7,
+   "ms": 2186,
+   "listed": []
+  },
+  {
+   "file": "test/schema.test.mjs",
+   "units": 2,
+   "ms": 2092,
+   "listed": [
+    {
+     "name": "CLI JSON satisfies independent published schema for errors, unknowns and costs",
+     "suites": [],
+     "ms": 1535
+    }
+   ]
+  },
+  {
+   "file": "test/session.test.mjs",
+   "units": 3,
+   "ms": 2084,
+   "listed": []
+  },
+  {
+   "file": "test/graph-go-grammar.test.mjs",
+   "units": 6,
+   "ms": 2033,
+   "listed": []
+  },
+  {
+   "file": "test/recovery.test.mjs",
+   "units": 6,
+   "ms": 1987,
+   "listed": []
+  },
+  {
+   "file": "test/graph-command-review.test.mjs",
+   "units": 3,
+   "ms": 1886,
+   "listed": [
+    {
+     "name": "real Rust and TypeScript stored unresolved target hints are visible as possible callers",
+     "suites": [],
+     "ms": 1807
+    }
+   ]
+  },
+  {
+   "file": "test/unused-scope.test.mjs",
+   "units": 3,
+   "ms": 1857,
+   "listed": [
+    {
+     "name": "MCP retains the real trace alongside an unused-scope warning",
+     "suites": [],
+     "ms": 1794
+    }
+   ]
+  },
+  {
+   "file": "test/domain.test.mjs",
+   "units": 4,
+   "ms": 1811,
+   "listed": [
+    {
+     "name": "MCP preserves a source-mapped range counterexample and its trace after a corrected run",
+     "suites": [],
+     "ms": 1776
+    }
+   ]
+  },
+  {
+   "file": "test/graph-go-failed-files.test.mjs",
+   "units": 4,
+   "ms": 1778,
+   "listed": []
+  },
+  {
+   "file": "test/operation-authoring.test.mjs",
+   "units": 4,
+   "ms": 1748,
+   "listed": [
+    {
+     "name": "an authored operation-rule change reaches every imported caller and their plans without tainting an independent plan",
+     "suites": [],
+     "ms": 1699
+    }
+   ]
+  },
+  {
+   "file": "test/emit.test.mjs",
+   "units": 3,
+   "ms": 1732,
+   "listed": []
+  },
+  {
+   "file": "test/graph-go.test.mjs",
+   "units": 2,
+   "ms": 1728,
+   "listed": [
+    {
+     "name": "Go module passes the conformance kit on the sample project",
+     "suites": [],
+     "ms": 1043
+    }
+   ]
+  },
+  {
+   "file": "test/graph-go-receiver-chains.test.mjs",
+   "units": 1,
+   "ms": 1552,
+   "listed": [
+    {
+     "name": "a receiver typed through an alias, a field and inferred variables resolves to its one method; cycles end",
+     "suites": [],
+     "ms": 1552
+    }
+   ]
+  },
+  {
+   "file": "test/declaration.test.mjs",
+   "units": 8,
+   "ms": 1551,
+   "listed": []
+  },
+  {
+   "file": "test/sweep-install.test.mjs",
+   "units": 4,
+   "ms": 1529,
+   "listed": [
+    {
+     "name": "an `omit=dev` project installs its dev typings, and without that it is caught as incomplete",
+     "suites": [],
+     "ms": 1474
+    }
+   ]
+  },
+  {
+   "file": "test/flow.test.mjs",
+   "units": 11,
+   "ms": 1473,
+   "listed": []
+  },
+  {
+   "file": "test/graph-rust-reindex.test.mjs",
+   "units": 4,
+   "ms": 1343,
+   "listed": []
+  },
+  {
+   "file": "test/related-scope.test.mjs",
+   "units": 5,
+   "ms": 1309,
+   "listed": []
+  },
+  {
+   "file": "test/graph-go-local-calls.test.mjs",
+   "units": 1,
+   "ms": 1268,
+   "listed": [
+    {
+     "name": "calls through one local func literal target the enclosing function; parameter calls are `local`",
+     "suites": [],
+     "ms": 1268
+    }
+   ]
+  },
+  {
+   "file": "test/format.test.mjs",
+   "units": 3,
+   "ms": 1267,
+   "listed": [
+    {
+     "name": "fmt reports the first syntax error by line and never writes a malformed file",
+     "suites": [],
+     "ms": 1251
+    }
+   ]
+  },
+  {
+   "file": "test/scaffold.test.mjs",
+   "units": 15,
+   "ms": 1235,
+   "listed": [
+    {
+     "name": "CLI emits the Go check for a mixed file and refuses the unresolved file",
+     "suites": [],
+     "ms": 1083
+    }
+   ]
+  },
+  {
+   "file": "test/shipped-docs-names.test.mjs",
+   "units": 3,
+   "ms": 1203,
+   "listed": [
+    {
+     "name": "every MCP tool a shipped doc names is in tools/list",
+     "suites": [],
+     "ms": 1066
+    }
+   ]
+  },
+  {
+   "file": "test/evidence-retention.test.mjs",
+   "units": 1,
+   "ms": 1182,
+   "listed": [
+    {
+     "name": "evidence reviewed at earlier revisions is stale only where its target changed",
+     "suites": [],
+     "ms": 1182
+    }
+   ]
+  },
+  {
+   "file": "test/cargo-units.test.mjs",
+   "units": 2,
+   "ms": 1156,
+   "listed": [
+    {
+     "name": "real Cargo: completed units are proved, and a failed rebuild's leftovers are not",
+     "suites": [],
+     "ms": 1135
+    }
+   ]
+  },
+  {
+   "file": "test/graph-rust-registration.test.mjs",
+   "units": 7,
+   "ms": 1134,
+   "listed": []
+  },
+  {
+   "file": "test/project-interface.test.mjs",
+   "units": 2,
+   "ms": 1099,
+   "listed": [
+    {
+     "name": "Studio and agent checks expose external callers before and after an interface edit",
+     "suites": [],
+     "ms": 1045
+    }
+   ]
+  },
+  {
+   "file": "test/workspace-init.test.mjs",
+   "units": 5,
+   "ms": 1089,
+   "listed": []
+  },
+  {
+   "file": "test/graph-rust-library.test.mjs",
+   "units": 10,
+   "ms": 1007,
+   "listed": []
+  },
+  {
+   "file": "test/graph-rust-failed-scope.test.mjs",
+   "units": 4,
+   "ms": 982,
+   "listed": []
+  },
+  {
+   "file": "test/graph-go-identity.test.mjs",
+   "units": 1,
+   "ms": 964,
+   "listed": []
+  },
+  {
+   "file": "test/graph-rust-dispatch.test.mjs",
+   "units": 22,
+   "ms": 948,
+   "listed": []
+  },
+  {
+   "file": "test/graph-library-targets.test.mjs",
+   "units": 2,
+   "ms": 757,
+   "listed": []
+  },
+  {
+   "file": "test/document-import.test.mjs",
+   "units": 10,
+   "ms": 748,
+   "listed": []
+  },
+  {
+   "file": "test/output-plugins.test.mjs",
+   "units": 8,
+   "ms": 736,
+   "listed": []
+  },
+  {
+   "file": "test/graph-go-anonymous.test.mjs",
+   "units": 1,
+   "ms": 727,
+   "listed": []
+  },
+  {
+   "file": "test/graph-rust-c24.test.mjs",
+   "units": 3,
+   "ms": 694,
+   "listed": []
+  },
+  {
+   "file": "test/type-authoring.test.mjs",
+   "units": 10,
+   "ms": 686,
+   "listed": []
+  },
+  {
+   "file": "test/output-registry.test.mjs",
+   "units": 5,
+   "ms": 670,
+   "listed": []
+  },
+  {
+   "file": "test/machine-authoring.test.mjs",
+   "units": 5,
+   "ms": 662,
+   "listed": []
+  },
+  {
+   "file": "test/block.test.mjs",
+   "units": 7,
+   "ms": 646,
+   "listed": []
+  },
+  {
+   "file": "test/explain.test.mjs",
+   "units": 20,
+   "ms": 631,
+   "listed": []
+  },
+  {
+   "file": "test/graph-rust-names.test.mjs",
+   "units": 25,
+   "ms": 631,
+   "listed": []
+  },
+  {
+   "file": "test/graph-rust-cfg.test.mjs",
+   "units": 13,
+   "ms": 624,
+   "listed": []
+  },
+  {
+   "file": "test/process.test.mjs",
+   "units": 5,
+   "ms": 599,
+   "listed": []
+  },
+  {
+   "file": "test/implementation-resolution.test.mjs",
+   "units": 19,
+   "ms": 596,
+   "listed": []
+  },
+  {
+   "file": "test/interface-editing.test.mjs",
+   "units": 6,
+   "ms": 536,
+   "listed": []
+  },
+  {
+   "file": "test/graph-rust-locals-receivers.test.mjs",
+   "units": 2,
+   "ms": 520,
+   "listed": []
+  },
+  {
+   "file": "test/graph-rust-macros.test.mjs",
+   "units": 42,
+   "ms": 520,
+   "listed": []
+  },
+  {
+   "file": "test/relationship-difference.test.mjs",
+   "units": 3,
+   "ms": 517,
+   "listed": []
+  },
+  {
+   "file": "test/graph-go-body-facts.test.mjs",
+   "units": 1,
+   "ms": 510,
+   "listed": []
+  },
+  {
+   "file": "test/graph-rust-macro-rules.test.mjs",
+   "units": 11,
+   "ms": 503,
+   "listed": []
+  },
+  {
+   "file": "test/graph-rust-macro-identity.test.mjs",
+   "units": 10,
+   "ms": 486,
+   "listed": []
+  },
+  {
+   "file": "test/assumed-guarantee-soundness.test.mjs",
+   "units": 2,
+   "ms": 446,
+   "listed": []
+  },
+  {
+   "file": "test/graph-rust-library-cargo.test.mjs",
+   "units": 8,
+   "ms": 444,
+   "listed": []
+  },
+  {
+   "file": "test/graph-rust-attributes.test.mjs",
+   "units": 7,
+   "ms": 424,
+   "listed": []
+  },
+  {
+   "file": "test/graph-rust-macro-scope.test.mjs",
+   "units": 10,
+   "ms": 378,
+   "listed": []
+  },
+  {
+   "file": "test/sweep-install-policy.test.mjs",
+   "units": 3,
+   "ms": 378,
+   "listed": []
+  },
+  {
+   "file": "test/graph-rust-use-head-extern-prelude.test.mjs",
+   "units": 2,
+   "ms": 367,
+   "listed": []
+  },
+  {
+   "file": "test/graph-analysis-placeholder.test.mjs",
+   "units": 1,
+   "ms": 356,
+   "listed": []
+  },
+  {
+   "file": "test/deleted-source.test.mjs",
+   "units": 1,
+   "ms": 354,
+   "listed": []
+  },
+  {
+   "file": "test/trial.test.mjs",
+   "units": 4,
+   "ms": 354,
+   "listed": []
+  },
+  {
+   "file": "test/state-range.test.mjs",
+   "units": 4,
+   "ms": 319,
+   "listed": []
+  },
+  {
+   "file": "test/source-inventory.test.mjs",
+   "units": 4,
+   "ms": 312,
+   "listed": []
+  },
+  {
+   "file": "test/graph-rust-links.test.mjs",
+   "units": 18,
+   "ms": 305,
+   "listed": []
+  },
+  {
+   "file": "test/grammar-vendored.test.mjs",
+   "units": 10,
+   "ms": 260,
+   "listed": []
+  },
+  {
+   "file": "test/document-reader.test.mjs",
+   "units": 2,
+   "ms": 211,
+   "listed": []
+  },
+  {
+   "file": "test/call-contracts.test.mjs",
+   "units": 32,
+   "ms": 179,
+   "listed": []
+  },
+  {
+   "file": "test/implementation-schema.test.mjs",
+   "units": 15,
+   "ms": 154,
+   "listed": []
+  },
+  {
+   "file": "test/licence-tags.test.mjs",
+   "units": 1,
+   "ms": 154,
+   "listed": []
+  },
+  {
+   "file": "test/compare-harness.test.mjs",
+   "units": 7,
+   "ms": 138,
+   "listed": []
+  },
+  {
+   "file": "test/analysis-contracts.test.mjs",
+   "units": 27,
+   "ms": 110,
+   "listed": []
+  },
+  {
+   "file": "test/compare.test.mjs",
+   "units": 7,
+   "ms": 79,
+   "listed": []
+  },
+  {
+   "file": "test/recipes.test.mjs",
+   "units": 3,
+   "ms": 73,
+   "listed": []
+  },
+  {
+   "file": "test/buffers.test.mjs",
+   "units": 4,
+   "ms": 69,
+   "listed": []
+  },
+  {
+   "file": "test/explore.test.mjs",
+   "units": 9,
+   "ms": 69,
+   "listed": []
+  },
+  {
+   "file": "test/snapshot-encoding.test.mjs",
+   "units": 2,
+   "ms": 63,
+   "listed": []
+  },
+  {
+   "file": "test/shared-interface.test.mjs",
+   "units": 4,
+   "ms": 55,
+   "listed": []
+  },
+  {
+   "file": "test/identity-rename.test.mjs",
+   "units": 1,
+   "ms": 54,
+   "listed": []
+  },
+  {
+   "file": "test/resource-authoring.test.mjs",
+   "units": 8,
+   "ms": 54,
+   "listed": []
+  },
+  {
+   "file": "test/block-editor.test.mjs",
+   "units": 6,
+   "ms": 52,
+   "listed": []
+  },
+  {
+   "file": "test/component-contract-edit.test.mjs",
+   "units": 3,
+   "ms": 45,
+   "listed": []
+  },
+  {
+   "file": "test/architecture-index.test.mjs",
+   "units": 8,
+   "ms": 40,
+   "listed": []
+  },
+  {
+   "file": "test/portable-empty.test.mjs",
+   "units": 4,
+   "ms": 39,
+   "listed": []
+  },
+  {
+   "file": "test/architecture-import.test.mjs",
+   "units": 4,
+   "ms": 35,
+   "listed": []
+  },
+  {
+   "file": "test/self-contract-authoring.test.mjs",
+   "units": 1,
+   "ms": 35,
+   "listed": []
+  },
+  {
+   "file": "test/cost-budgets.test.mjs",
+   "units": 4,
+   "ms": 34,
+   "listed": []
+  },
+  {
+   "file": "test/graph-typescript-entry-convention.test.mjs",
+   "units": 2,
+   "ms": 33,
+   "listed": []
+  },
+  {
+   "file": "test/worker-entries.test.mjs",
+   "units": 1,
+   "ms": 30,
+   "listed": []
+  },
+  {
+   "file": "test/numbered-heading.test.mjs",
+   "units": 2,
+   "ms": 28,
+   "listed": []
+  },
+  {
+   "file": "test/expression-recovery.test.mjs",
+   "units": 1,
+   "ms": 21,
+   "listed": []
+  },
+  {
+   "file": "test/document-move.test.mjs",
+   "units": 2,
+   "ms": 18,
+   "listed": []
+  },
+  {
+   "file": "test/config.test.mjs",
+   "units": 3,
+   "ms": 15,
+   "listed": []
+  },
+  {
+   "file": "test/markdown-relationship.test.mjs",
+   "units": 2,
+   "ms": 7,
+   "listed": []
+  },
+  {
+   "file": "test/package-version.test.mjs",
+   "units": 1,
+   "ms": 4,
+   "listed": []
+  },
+  {
+   "file": "test/buffer-base.test.mjs",
+   "units": 3,
+   "ms": 2,
+   "listed": []
+  },
+  {
+   "file": "test/status.test.mjs",
+   "units": 1,
+   "ms": 2,
+   "listed": []
+  }
+ ]
+}

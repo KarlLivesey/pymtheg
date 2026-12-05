@@ -15,7 +15,11 @@ import { graphPageSchema } from "../dist/implementation/protocol.js";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+} from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
@@ -162,13 +166,13 @@ test("administrative plan review updates preserve code intent while acceptance c
   const root = await mkdtemp(join(tmpdir(), "pym-plan-intent-"));
   let store;
   try {
-    store = await ArchitectureStore.open(root);
+    store = await openArchitectureStore(root);
     const item = {
       ...newPlanItem("P"),
       title: "Compute result",
       acceptance: "Return a positive number",
     };
-    let saved = store.save("Plan", "fixture", [
+    let saved = saveStoreCheckpoint(store, "Plan", "fixture", [
       {
         path: "plan.json",
         text: JSON.stringify({ schema: "pymtheg.plan/v1", items: [item] }),
@@ -202,7 +206,8 @@ test("administrative plan review updates preserve code intent while acceptance c
     );
     state = await readImplementation(store);
     const update = async (value) => {
-      store.save(
+      saveStoreCheckpoint(
+        store,
         "Update",
         "fixture",
         state.documents.map((d) =>
@@ -231,7 +236,7 @@ test("administrative plan review updates preserve code intent while acceptance c
     await update({ ...item, acceptance: "Return a negative number" });
     assert.equal(compareImplementation(state, state)[0].status, "plan-changed");
   } finally {
-    store?.close();
+    if (store) closeArchitectureStore(store);
     await rm(root, { recursive: true, force: true });
   }
 });

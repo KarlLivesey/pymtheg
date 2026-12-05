@@ -6,7 +6,11 @@ import { mkdtemp, writeFile, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+} from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.mjs";
@@ -16,8 +20,8 @@ const code =
   'export function send(n: number): boolean { throw new Error("Not implemented"); } export function record(): boolean { return true; }';
 let app, browser;
 try {
-  const store = await ArchitectureStore.open(root);
-  store.save("Plan v1", "fixture", [
+  const store = await openArchitectureStore(root);
+  saveStoreCheckpoint(store, "Plan v1", "fixture", [
     {
       path: "plan.json",
       text: JSON.stringify({
@@ -33,7 +37,7 @@ try {
       }),
     },
   ]);
-  store.close();
+  closeArchitectureStore(store);
   await writeFile(join(root, "main.ts"), code);
   app = await startStudio({ path: root });
   browser = await browserType().launch({

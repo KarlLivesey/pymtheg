@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
@@ -18,6 +18,7 @@ import { storagePath } from "../dist/storage/local.js";
 import typescript, {
   typescriptModule,
 } from "../dist/graph/languages/typescript/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 /**
  * Indexes `files` (twice when `twice` is set) and returns the report, the
@@ -30,7 +31,7 @@ async function indexFiles(
 ) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-ts-large-"));
   const root = join(scratch, "project");
-  const store = new SqliteGraphStore(join(scratch, "graph.sqlite"), "large");
+  const store = openSqliteGraphStore(join(scratch, "graph.sqlite"), "large");
   try {
     for (const [path, text] of Object.entries(files)) {
       await mkdir(dirname(join(root, path)), { recursive: true });
@@ -40,13 +41,15 @@ async function indexFiles(
       const report = await indexProject(
         root,
         new LanguageRegistry([language]),
-        store,
+        graphStore.graphStorage(store),
       );
       const symbols = new Map(
-        store.findSymbols().map((s) => [s.id, `${s.file}#${s.identity}`]),
+        graphStore
+          .findSymbols(store)
+          .map((s) => [s.id, `${s.file}#${s.identity}`]),
       );
-      const stored = new Map(store.files().map((f) => [f.path, f]));
-      const links = store.links().map((l) => {
+      const stored = new Map(graphStore.files(store).map((f) => [f.path, f]));
+      const links = graphStore.links(store).map((l) => {
         const text = stored.get(l.file).text;
         const lineStart = text.lastIndexOf("\n", l.range.start - 1) + 1;
         const lineEnd = text.indexOf("\n", l.range.start);
@@ -69,7 +72,7 @@ async function indexFiles(
     await between?.(store);
     return { first, second: await read() };
   } finally {
-    store.close();
+    graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 }
@@ -301,7 +304,7 @@ test("the ordinary graph command preserves UTF-16 byte hashes and source spans",
     assert.equal(warm.status, "ok");
     assert.equal(warm.sync.report.unchanged, 2);
     assert.equal(warm.sync.report.analyzed, 0);
-    const store = new SqliteGraphStore(storagePath(root, "graph"), undefined, {
+    const store = openSqliteGraphStore(storagePath(root, "graph"), undefined, {
       readOnly: true,
     });
     try {
@@ -309,21 +312,23 @@ test("the ordinary graph command preserves UTF-16 byte hashes and source spans",
         ["little", little],
         ["big", big],
       ]) {
-        const file = store.files().find((file) => file.path === `${name}.ts`);
+        const file = graphStore
+          .files(store)
+          .find((file) => file.path === `${name}.ts`);
         assert.equal(file.text, text(name));
         assert.equal(
           file.hash,
           createHash("sha256").update(bytes).digest("hex"),
         );
-        const call = store
-          .links()
+        const call = graphStore
+          .links(store)
           .find((link) => link.file === file.path && link.kind === "calls");
         assert.equal(call.resolution, "resolved");
         assert.equal(call.range.start, file.text.lastIndexOf(name));
         assert.equal(file.text.slice(call.range.start, call.range.end), name);
       }
     } finally {
-      store.close();
+      graphStore.close(store);
     }
     await writeFile(
       join(root, "malformed.ts"),

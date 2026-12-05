@@ -11,7 +11,7 @@ import {
 } from "./command-checkpoint.js";
 import { findProjectRoot, storagePath } from "../storage/local.js";
 import { discoverLanguages, type LanguageRegistry } from "./registry.js";
-import { SqliteGraphStore } from "./store.js";
+import { openSqliteGraphStore, SqliteGraphStore } from "./store.js";
 import type { IndexReport } from "./indexer.js";
 import type { IndexSession } from "./session.js";
 import { stage, stageSync } from "./work.js";
@@ -39,6 +39,7 @@ import {
   rustSettingsMatch,
 } from "./commands-settings.js";
 import { moduleCaller } from "./commands-tracking.js";
+import * as graphStore from "./store.js";
 
 export type GraphCommand = "index" | "status" | QueryCommand;
 export interface GraphProgress {
@@ -159,7 +160,10 @@ const arity: Record<GraphCommand, number> = {
   impact: 1,
   file: 1,
   uses: 1,
+  explore: 1,
 };
+/** explore takes one to this many selectors. */
+export const EXPLORE_SELECTORS = 8;
 
 /** Data-only entry point for CLI and future MCP wrappers. No stdout/stderr or module execution of project code. */
 export async function executeGraph(
@@ -172,7 +176,12 @@ export async function executeGraph(
     !(request.command in arity) ||
     ((request.args?.length ?? 0) !== arity[request.command] &&
       // uses <unit> [symbol]
-      !(request.command === "uses" && request.args?.length === 2))
+      !(request.command === "uses" && request.args?.length === 2) &&
+      !(
+        request.command === "explore" &&
+        (request.args?.length ?? 0) >= 1 &&
+        request.args!.length <= EXPLORE_SELECTORS
+      ))
   )
     throw Error("Invalid graph subcommand or argument count");
   const depth = request.depth ?? 5,
@@ -205,15 +214,13 @@ export async function executeGraph(
   let store: SqliteGraphStore | null = null;
   if (exists)
     try {
-      store = stageSync(
-        "command.sqliteOpen",
-        () =>
-          new SqliteGraphStore(path, undefined, {
-            readOnly:
-              request.command === "status" ||
-              (!!request.noSync && request.command !== "index") ||
-              verifyFirst,
-          }),
+      store = stageSync("command.sqliteOpen", () =>
+        openSqliteGraphStore(path, undefined, {
+          readOnly:
+            request.command === "status" ||
+            (!!request.noSync && request.command !== "index") ||
+            verifyFirst,
+        }),
       );
     } catch (error) {
       // The writable store reports it, or prepares the file, when indexing.
@@ -328,12 +335,11 @@ export async function executeGraph(
     let durationMs: number | null = null;
     if (shouldIndex) {
       if (verifyFirst && store) {
-        store.close();
+        graphStore.close(store);
         store = null;
       }
-      store ??= stageSync(
-        "command.sqliteOpen",
-        () => new SqliteGraphStore(storagePath(root, "graph", true)),
+      store ??= stageSync("command.sqliteOpen", () =>
+        openSqliteGraphStore(storagePath(root, "graph", true)),
       );
       const indexed = await runCommandIndex({
         request,
@@ -383,13 +389,17 @@ export async function executeGraph(
         rustSettingsCurrent,
         fingerprintOf,
       });
-    const response = store ? store.readCommandSnapshot(finish) : finish();
+    const response = store
+      ? graphStore.readCommandSnapshot(store, finish)
+      : finish();
     if (verifiedNoEdit && response.sync.report) {
       const total = response.sync.report.claimed;
       options.progress?.({ phase: "complete", done: total, total });
     }
     return response;
   } finally {
-    stageSync("command.sqliteClose", () => store?.close());
+    stageSync("command.sqliteClose", () => {
+      if (store) graphStore.close(store);
+    });
   }
 }

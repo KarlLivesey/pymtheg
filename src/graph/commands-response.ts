@@ -16,9 +16,9 @@ import type {
 import type { ToolchainState } from "./command-toolchain.js";
 import type { GraphRequest, GraphResponse } from "./commands.js";
 import type { CommandSettings } from "./commands-settings.js";
-import { checkpointedStore } from "./commands-tracking.js";
 import type { IndexReport } from "./indexer.js";
 import type { LanguageRegistry } from "./registry.js";
+import * as graphStore from "./store.js";
 import type { SqliteGraphStore } from "./store.js";
 import { trustAnswerHow } from "../project/trust.js";
 import { stageSync } from "./work.js";
@@ -128,7 +128,9 @@ export function commandResponse(input: ResponseInput): GraphResponse {
   const finalToolchain = finalState?.toolchain;
   const lastRust = finalState
     ? finalToolchain?.rust?.state
-    : store?.lastRustToolchainState();
+    : store
+      ? graphStore.lastRustToolchainState(store)
+      : undefined;
   // A no-sync query cannot rebuild known stale rows. An interrupted or
   // overtaken run can also leave rows with no matching completion.
   const withholdRust =
@@ -141,7 +143,8 @@ export function commandResponse(input: ResponseInput): GraphResponse {
         (!finalState && input.reportedToolchain?.rust?.state === "used") ||
         (!finalState &&
           files.some((file) => file.module === "rust") &&
-          store?.hasRustToolchainLinks() === true)));
+          !!store &&
+          graphStore.hasRustToolchainLinks(store))));
   if (toolchainOn) {
     const state = finalToolchain ?? input.reportedToolchain;
     const rust = state?.rust;
@@ -238,21 +241,31 @@ export function commandResponse(input: ResponseInput): GraphResponse {
         .map((f) => f.path),
     };
   else if (request.command !== "index" && store && !withholdRust) {
-    const query = queryGraph(
-      checkpointedStore(store, input.signal),
-      request.command,
-      request.args ?? [],
-      input.depth,
-      input.limit,
-      request.caseSensitive ?? false,
-      request.includePossible ?? false,
+    const command = request.command;
+    // C-48 review: every store read of a query is a checkpoint, so a cancel
+    // during query evaluation is acted on at the next read.
+    const query = graphStore.withReadCheckpoint(
+      store,
+      () => input.signal.throwIfAborted(),
+      () =>
+        queryGraph(
+          store,
+          command,
+          request.args ?? [],
+          input.depth,
+          input.limit,
+          request.caseSensitive ?? false,
+          request.includePossible ?? false,
+        ),
     );
     response.data = query.data;
     response.truncated = query.truncated;
     response.status = query.status;
   }
   if (
-    ["callers", "impact", "path", "uses"].includes(request.command) &&
+    ["callers", "impact", "path", "uses", "explore"].includes(
+      request.command,
+    ) &&
     response.counts.unresolved > 0
   )
     response.warnings.push({

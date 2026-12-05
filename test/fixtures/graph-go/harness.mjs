@@ -3,17 +3,18 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
-  LanguageRegistry,
-  SqliteGraphStore,
   indexProject,
+  LanguageRegistry,
+  openSqliteGraphStore,
 } from "../../../dist/graph/index.js";
 import go from "../../../dist/graph/languages/go/index.js";
+import * as graphStore from "../../../dist/graph/store.js";
 
 /** Indexes a small project and returns readable link facts. */
 export async function project(files, steps = []) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-graph-go-"));
   const root = join(scratch, "project");
-  const store = new SqliteGraphStore(join(scratch, "graph.sqlite"), "go-test");
+  const store = openSqliteGraphStore(join(scratch, "graph.sqlite"), "go-test");
   const write = async (path, text) => {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), text);
@@ -29,12 +30,12 @@ export async function project(files, steps = []) {
       const report = await indexProject(
         root,
         new LanguageRegistry([go]),
-        store,
+        graphStore.graphStorage(store),
       );
       assert.deepEqual(report.errors, []);
       assert.deepEqual(report.analysisErrors, []);
       assert.deepEqual(report.resolutionErrors, []);
-      const symbols = store.findSymbols();
+      const symbols = graphStore.findSymbols(store);
       const name = (id) => {
         const symbol = symbols.find((item) => item.id === id);
         return symbol
@@ -44,11 +45,12 @@ export async function project(files, steps = []) {
       // One read per file (a file's record can be large).
       const texts = new Map();
       const text = (path) => {
-        if (!texts.has(path)) texts.set(path, store.getFile(path).text);
+        if (!texts.has(path))
+          texts.set(path, graphStore.getFile(store, path).text);
         return texts.get(path);
       };
-      const links = store
-        .links()
+      const links = graphStore
+        .links(store)
         .sort(
           (a, b) =>
             (a.file < b.file ? -1 : a.file > b.file ? 1 : 0) ||
@@ -77,7 +79,7 @@ export async function project(files, steps = []) {
     }
     return steps.length ? snapshots : snapshots[0];
   } finally {
-    store.close();
+    graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 }

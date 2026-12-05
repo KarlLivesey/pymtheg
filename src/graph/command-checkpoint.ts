@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from "node:crypto";
+import * as graphStore from "./store.js";
 import type { SqliteGraphStore } from "./store.js";
 import type { CapturedPath } from "./command-snapshot.js";
 import type { ToolchainState } from "./command-toolchain.js";
 export const checkpointSchema = "pymtheg.graph-complete/v1";
 export interface CommandMetadata {
-  files: ReturnType<SqliteGraphStore["fileInventory"]>;
-  contexts: ReturnType<SqliteGraphStore["contextInventory"]>;
-  counts: ReturnType<SqliteGraphStore["counts"]>;
+  files: ReturnType<typeof graphStore.fileInventory>;
+  contexts: ReturnType<typeof graphStore.contextInventory>;
+  counts: ReturnType<typeof graphStore.counts>;
 }
 export interface CommandCheckpoint extends CommandMetadata {
   schema: typeof checkpointSchema;
@@ -30,9 +31,9 @@ export const zeroCounts = () => ({
 });
 export function readMetadata(store: SqliteGraphStore | null): CommandMetadata {
   return {
-    files: store?.fileInventory() ?? [],
-    contexts: store?.contextInventory() ?? [],
-    counts: store?.counts() ?? zeroCounts(),
+    files: store ? graphStore.fileInventory(store) : [],
+    contexts: store ? graphStore.contextInventory(store) : [],
+    counts: store ? graphStore.counts(store) : zeroCounts(),
   };
 }
 /** Only a small metadata record is read on the warm path, never graph_files.body. */
@@ -40,7 +41,10 @@ export function readCheckpoint(
   store: SqliteGraphStore | null,
 ): CommandCheckpoint | null {
   try {
-    return checkpointFrom(store?.graphCommandState(), store?.projectId);
+    return checkpointFrom(
+      store ? graphStore.graphCommandState(store) : undefined,
+      store?.projectId,
+    );
   } catch {
     return null;
   }

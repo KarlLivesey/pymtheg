@@ -11,9 +11,10 @@ import { join } from "node:path";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import toy from "../dist/graph/languages/toy/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 test("a module that answers a file with the placeholder fails that file with a named cause", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "c52-placeholder-"));
@@ -37,14 +38,14 @@ test("a module that answers a file with the placeholder fails that file with a n
       );
     },
   };
-  const store = new SqliteGraphStore(join(scratch, "graph.sqlite"), "c52");
+  const store = openSqliteGraphStore(join(scratch, "graph.sqlite"), "c52");
   try {
     const report = await indexProject(
       root,
       new LanguageRegistry([module]),
-      store,
+      graphStore.graphStorage(store),
     );
-    const a = store.getFile("a.toy").result;
+    const a = graphStore.getFile(store, "a.toy").result;
     assert.equal(a.status, "failed");
     assert.notEqual(a.diagnostics[0].message, "Awaiting project analysis");
     assert.match(
@@ -52,12 +53,12 @@ test("a module that answers a file with the placeholder fails that file with a n
       /module returned no result for this file/,
     );
     assert.equal(a.failureKind, "transient");
-    assert.equal(store.getFile("b.toy").result.status, "clean");
+    assert.equal(graphStore.getFile(store, "b.toy").result.status, "clean");
     assert.deepEqual(report.analysisErrors, [
       { module: module.id, message: "returned no result for 1 files" },
     ]);
   } finally {
-    store.close();
+    graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 });

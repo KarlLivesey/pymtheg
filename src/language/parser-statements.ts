@@ -1,7 +1,20 @@
 // SPDX-License-Identifier: MIT
 import type { Span } from "../shared/identity.js";
 import type { Meta, Stmt } from "./ast.js";
-import { ParseError, type Cursor } from "./parser-cursor.js";
+import {
+  ParseError,
+  eat,
+  id,
+  is,
+  names,
+  need,
+  peek,
+  qualified,
+  span,
+  str,
+  take,
+  type Cursor,
+} from "./parser-cursor.js";
 import { args, expr } from "./parser-expressions.js";
 export function meta(c: Cursor): Meta {
   const m: Meta = {
@@ -17,105 +30,105 @@ export function meta(c: Cursor): Meta {
     creates: false,
   };
   while (true) {
-    const start = c.peek().span,
-      k = c.peek().text;
-    if (c.eat("effects")) {
-      c.need("(");
-      if (!c.is(")")) m.effects.push(...c.names());
-      c.need(")");
-      m.effectSpans!.push(c.span(start));
+    const start = peek(c).span,
+      k = peek(c).text;
+    if (eat(c, "effects")) {
+      need(c, "(");
+      if (!is(c, ")")) m.effects.push(...names(c));
+      need(c, ")");
+      m.effectSpans!.push(span(c, start));
     } else if (k === "cost" || k === "overhead" || k === "budget") {
-      c.take();
-      const metric = c.id();
+      take(c);
+      const metric = id(c);
       let quality: "exact" | "upper" = "upper";
-      if (k === "budget") c.need("<=");
-      else if (c.eat("exact")) quality = "exact";
-      else c.need("upper");
+      if (k === "budget") need(c, "<=");
+      else if (eat(c, "exact")) quality = "exact";
+      else need(c, "upper");
       m.costs.push({
         kind: k,
         metric,
         quality,
         expr: expr(c),
-        span: c.span(start),
+        span: span(c, start),
       });
-    } else if (c.eat("bound")) {
-      const n = c.id();
-      c.need("<=");
-      const t = c.take();
+    } else if (eat(c, "bound")) {
+      const n = id(c);
+      need(c, "<=");
+      const t = take(c);
       if (t.kind !== "int")
         throw new ParseError(t, "Bound must be a nonnegative integer");
       m.bounds[n] = BigInt(t.text);
-    } else if (c.eat("requires")) m.requires.push(expr(c));
-    else if (c.eat("ensures")) m.ensures.push(expr(c));
-    else if (c.eat("settles")) {
-      const param = c.id();
-      c.need("on");
-      c.need("(");
-      const outcomes = c.names();
-      c.need(")");
+    } else if (eat(c, "requires")) m.requires.push(expr(c));
+    else if (eat(c, "ensures")) m.ensures.push(expr(c));
+    else if (eat(c, "settles")) {
+      const param = id(c);
+      need(c, "on");
+      need(c, "(");
+      const outcomes = names(c);
+      need(c, ")");
       m.settles.push({ param, outcomes });
-    } else if (c.eat("protocol")) {
-      const machine = c.id();
-      c.need("{");
-      c.need("submit");
-      const submit = c.id();
-      c.need(";");
+    } else if (eat(c, "protocol")) {
+      const machine = id(c);
+      need(c, "{");
+      need(c, "submit");
+      const submit = id(c);
+      need(c, ";");
       const outcomes: NonNullable<Meta["protocol"]>["outcomes"] = [];
-      while (!c.is("}") && c.peek().kind !== "eof") {
-        const start = c.peek().span;
-        c.need("outcome");
+      while (!is(c, "}") && peek(c).kind !== "eof") {
+        const start = peek(c).span;
+        need(c, "outcome");
         const value = expr(c);
-        c.need("when");
+        need(c, "when");
         const guard = expr(c);
-        c.need(";");
-        outcomes.push({ value, guard, span: c.span(start) });
+        need(c, ";");
+        outcomes.push({ value, guard, span: span(c, start) });
       }
-      c.need("}");
-      m.protocol = { machine, submit, outcomes, span: c.span(start) };
-    } else if (c.eat("creates")) {
-      c.need("result");
+      need(c, "}");
+      m.protocol = { machine, submit, outcomes, span: span(c, start) };
+    } else if (eat(c, "creates")) {
+      need(c, "result");
       m.creates = true;
-    } else if (c.eat("atomic")) m.atomic = true;
-    else if (c.eat("stable")) m.stable = true;
+    } else if (eat(c, "atomic")) m.atomic = true;
+    else if (eat(c, "stable")) m.stable = true;
     else break;
-    m.clauses!.push({ kind: k, span: c.span(start) });
+    m.clauses!.push({ kind: k, span: span(c, start) });
   }
   return m;
 }
 export function block(c: Cursor): { body: Stmt[]; span: Span } {
   if (++c.depth > 200)
-    throw new ParseError(c.peek(), "Block nesting exceeds 200");
-  const start = c.need("{").span;
+    throw new ParseError(peek(c), "Block nesting exceeds 200");
+  const start = need(c, "{").span;
   const a: Stmt[] = [];
-  while (!c.is("}") && c.peek().kind !== "eof") a.push(stmt(c));
-  c.need("}");
+  while (!is(c, "}") && peek(c).kind !== "eof") a.push(stmt(c));
+  need(c, "}");
   c.depth--;
-  return { body: a, span: c.span(start) };
+  return { body: a, span: span(c, start) };
 }
 export function stmt(c: Cursor): Stmt {
-  const t = c.take();
+  const t = take(c);
   let s: Stmt;
   switch (t.text) {
     case "let": {
-      const name = c.id();
-      c.need("=");
+      const name = id(c);
+      need(c, "=");
       const e = expr(c);
-      c.need(";");
-      s = { kind: "let", name, expr: e, span: c.span(t.span) };
+      need(c, ";");
+      s = { kind: "let", name, expr: e, span: span(c, t.span) };
       break;
     }
     case "call": {
-      const name = c.qualified(),
+      const name = qualified(c),
         a = args(c),
-        binding = c.eat("as") ? c.id() : null;
-      c.need(";");
-      s = { kind: "invoke", name, args: a, binding, span: c.span(t.span) };
+        binding = eat(c, "as") ? id(c) : null;
+      need(c, ";");
+      s = { kind: "invoke", name, args: a, binding, span: span(c, t.span) };
       break;
     }
     case "if": {
       const test = expr(c),
         yes = block(c),
-        no = c.eat("else") ? block(c) : null;
+        no = eat(c, "else") ? block(c) : null;
       s = {
         kind: "if",
         test,
@@ -123,39 +136,39 @@ export function stmt(c: Cursor): Stmt {
         no: no?.body ?? [],
         yesSpan: yes.span,
         ...(no ? { noSpan: no.span } : {}),
-        span: c.span(t.span),
+        span: span(c, t.span),
       };
       break;
     }
     case "match": {
       const e = expr(c);
-      c.need("{");
+      need(c, "{");
       const arms: Extract<Stmt, { kind: "match" }>["arms"] = [];
-      while (!c.is("}") && c.peek().kind !== "eof") {
-        const start = c.peek().span,
-          tag = c.id();
+      while (!is(c, "}") && peek(c).kind !== "eof") {
+        const start = peek(c).span,
+          tag = id(c);
         let binding: string | null = null;
-        if (c.eat("(")) {
-          binding = c.id();
-          c.need(")");
+        if (eat(c, "(")) {
+          binding = id(c);
+          need(c, ")");
         }
-        c.need("=>");
+        need(c, "=>");
         const body = block(c);
         arms.push({
           tag,
           binding,
           body: body.body,
           bodySpan: body.span,
-          span: c.span(start),
+          span: span(c, start),
         });
       }
-      c.need("}");
-      s = { kind: "match", expr: e, arms, span: c.span(t.span) };
+      need(c, "}");
+      s = { kind: "match", expr: e, arms, span: span(c, t.span) };
       break;
     }
     case "for": {
-      const name = c.id();
-      c.need("in");
+      const name = id(c);
+      need(c, "in");
       const count = expr(c),
         body = block(c);
       s = {
@@ -164,14 +177,14 @@ export function stmt(c: Cursor): Stmt {
         count,
         body: body.body,
         bodySpan: body.span,
-        span: c.span(t.span),
+        span: span(c, t.span),
       };
       break;
     }
     case "retry": {
       const count = expr(c);
-      c.need("on");
-      const outcome = c.id(),
+      need(c, "on");
+      const outcome = id(c),
         body = block(c);
       s = {
         kind: "retry",
@@ -179,7 +192,7 @@ export function stmt(c: Cursor): Stmt {
         outcome,
         body: body.body,
         bodySpan: body.span,
-        span: c.span(t.span),
+        span: span(c, t.span),
       };
       break;
     }
@@ -187,57 +200,57 @@ export function stmt(c: Cursor): Stmt {
     case "propagate":
     case "assert": {
       const e = expr(c);
-      c.need(";");
-      s = { kind: t.text, expr: e, span: c.span(t.span) };
+      need(c, ";");
+      s = { kind: t.text, expr: e, span: span(c, t.span) };
       break;
     }
     case "own": {
-      const nameSpan = c.peek().span;
-      const name = c.id();
-      c.need(":");
-      const resourceStart = c.peek().span;
-      const resource = c.qualified();
-      const resourceSpan = c.span(resourceStart);
-      c.need(";");
+      const nameSpan = peek(c).span;
+      const name = id(c);
+      need(c, ":");
+      const resourceStart = peek(c).span;
+      const resource = qualified(c);
+      const resourceSpan = span(c, resourceStart);
+      need(c, ";");
       s = {
         kind: "own",
         name,
         resource,
         nameSpan,
         resourceSpan,
-        span: c.span(t.span),
+        span: span(c, t.span),
       };
       break;
     }
     case "move": {
-      const nameSpan = c.peek().span;
-      const name = c.id();
-      c.need(";");
-      s = { kind: "move", name, nameSpan, span: c.span(t.span) };
+      const nameSpan = peek(c).span;
+      const name = id(c);
+      need(c, ";");
+      s = { kind: "move", name, nameSpan, span: span(c, t.span) };
       break;
     }
     case "transition": {
-      const nameSpan = c.peek().span;
-      const name = c.id();
-      c.need("->");
-      const stateSpan = c.peek().span;
-      const state = c.id();
-      c.need(";");
+      const nameSpan = peek(c).span;
+      const name = id(c);
+      need(c, "->");
+      const stateSpan = peek(c).span;
+      const state = id(c);
+      need(c, ";");
       s = {
         kind: "transition",
         name,
         state,
         nameSpan,
         stateSpan,
-        span: c.span(t.span),
+        span: span(c, t.span),
       };
       break;
     }
     case "unknown": {
-      const reasonSpan = c.peek().span,
-        reason = c.str();
-      c.need(";");
-      s = { kind: "unknown", reason, reasonSpan, span: c.span(t.span) };
+      const reasonSpan = peek(c).span,
+        reason = str(c);
+      need(c, ";");
+      s = { kind: "unknown", reason, reasonSpan, span: span(c, t.span) };
       break;
     }
     case "while":
@@ -251,12 +264,12 @@ export function stmt(c: Cursor): Stmt {
         "Use call operation(input) as result; for a component call. Model asynchronous delivery and uncertainty with a finite event machine; JavaScript-style await is not supported.",
       );
     default:
-      if (t.kind === "id" && c.is("("))
+      if (t.kind === "id" && is(c, "("))
         throw new ParseError(
           t,
           `Use call ${t.text}(input); for a component call, or call ${t.text}(input) as result; when it returns a value. For a pure rule, use its value in let or return.`,
         );
-      if (t.kind === "id" && c.is("="))
+      if (t.kind === "id" && is(c, "="))
         throw new ParseError(
           t,
           `Local values are immutable. Use let nextValue = ...; to name the next value, or an explicit state-machine event for a state change; '${t.text} = ...' is not a statement.`,

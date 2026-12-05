@@ -9,17 +9,18 @@ import { test } from "node:test";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 const registry = new LanguageRegistry([rust]);
 
 function snapshot(store) {
   const rows = {
-    files: store.files(),
-    symbols: store.findSymbols(),
-    links: store.links(),
+    files: graphStore.files(store),
+    symbols: graphStore.findSymbols(store),
+    links: graphStore.links(store),
   };
   for (const values of Object.values(rows))
     values.sort((a, b) => (a.id ?? a.path).localeCompare(b.id ?? b.path));
@@ -32,9 +33,9 @@ function snapshot(store) {
  */
 async function edits(t, files, steps) {
   const root = await mkdtemp(join(tmpdir(), "pym-rust-reindex-"));
-  const warm = new SqliteGraphStore(":memory:", "reindex");
+  const warm = openSqliteGraphStore(":memory:", "reindex");
   t.after(async () => {
-    warm.close();
+    graphStore.close(warm);
     await rm(root, { recursive: true, force: true });
   });
   const put = async (changes) => {
@@ -44,7 +45,11 @@ async function edits(t, files, steps) {
     }
   };
   const index = async (store) => {
-    const r = await indexProject(root, registry, store);
+    const r = await indexProject(
+      root,
+      registry,
+      graphStore.graphStorage(store),
+    );
     assert.deepEqual(
       [...r.errors, ...r.analysisErrors, ...r.resolutionErrors],
       [],
@@ -57,11 +62,11 @@ async function edits(t, files, steps) {
     await put(changes);
     const rows = await index(warm);
     check(rows);
-    const cold = new SqliteGraphStore(":memory:", "reindex");
+    const cold = openSqliteGraphStore(":memory:", "reindex");
     try {
       assert.deepEqual(await index(cold), rows);
     } finally {
-      cold.close();
+      graphStore.close(cold);
     }
   }
 }

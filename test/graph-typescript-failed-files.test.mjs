@@ -2,10 +2,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dirname, join } from "node:path";
-import { indexProject, SqliteGraphStore } from "../dist/graph/index.js";
+import { indexProject, openSqliteGraphStore } from "../dist/graph/index.js";
 import { project, registry } from "./graph-typescript-fixture.mjs";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import tsCompiler from "typescript";
+import * as graphStore from "../dist/graph/store.js";
 
 test("a parser stack overflow fails only that file, as a transient resource limit", async (t) => {
   // A nesting depth at which the parser overflows in THIS process (it
@@ -40,7 +41,7 @@ test("a parser stack overflow fails only that file, as a transient resource limi
     async (graph, report) => {
       assert.deepEqual(report.analysisErrors, []);
       assert.deepEqual(report.failed, ["nested.ts"]);
-      const result = graph.store.getFile("nested.ts").result;
+      const result = graphStore.getFile(graph.store, "nested.ts").result;
       // An environment limit, not invalid code and not a defect.
       assert.equal(result.failureKind, "transient");
       assert.match(
@@ -57,11 +58,11 @@ test("a parser stack overflow fails only that file, as a transient resource limi
 
 /** The single `calls` link whose text is `name` on the line containing `marker`. */
 function callOn(graph, file, marker, name) {
-  const text = graph.store.getFile(file).text;
+  const text = graphStore.getFile(graph.store, file).text;
   const lineStart = text.lastIndexOf("\n", text.indexOf(marker)) + 1;
   const lineEnd = text.indexOf("\n", lineStart);
-  const found = graph.store
-    .links()
+  const found = graphStore
+    .links(graph.store)
     .filter(
       (l) =>
         l.file === file &&
@@ -127,7 +128,10 @@ test("a syntax error fails the whole file; every link into it fails and names th
   await project(BROKEN_FILES, async (graph, report) => {
     assert.ok(report.failed.includes("maths.ts"));
     assert.ok(report.failed.includes("globals.js"));
-    assert.deepEqual(graph.store.findSymbols({ file: "maths.ts" }), []);
+    assert.deepEqual(
+      graphStore.findSymbols(graph.store, { file: "maths.ts" }),
+      [],
+    );
     const maths = { file: "maths.ts" };
     for (const edge of graph.links("use.ts", '"./maths"', "imports"))
       failedLink(edge, maths, "import");
@@ -171,7 +175,7 @@ test("a syntax error fails the whole file; every link into it fails and names th
       "unrelated",
     );
     // Where and why, like a compiler error.
-    const failure = graph.store.getFile("maths.ts");
+    const failure = graphStore.getFile(graph.store, "maths.ts");
     assert.equal(failure.result?.status ?? failure.status, "failed");
   });
 });
@@ -181,7 +185,7 @@ test("a failed file reports its first syntax error with line, column, message an
     { "bad.ts": "export const a = 1;\nexport const b = (;\n" },
     async (graph, report) => {
       assert.ok(report.failed.includes("bad.ts"));
-      const result = graph.store.getFile("bad.ts");
+      const result = graphStore.getFile(graph.store, "bad.ts");
       const diagnostics =
         result.result?.diagnostics ?? result.diagnostics ?? [];
       assert.ok(diagnostics.length > 0, "diagnostics");
@@ -218,7 +222,7 @@ test("a name through export * from two failed files names both; fixing them rest
     assert.deepEqual(report.failed ?? [], []);
     const call = callOn(graph, "use.ts", "// call", "fromA");
     assert.equal(graph.target(call), "a.ts#fromA");
-    for (const link of graph.store.links()) {
+    for (const link of graphStore.links(graph.store)) {
       assert.equal(link.data?.assumes, undefined, link.targetName);
       assert.equal(link.data?.cause, undefined, link.targetName);
     }
@@ -288,7 +292,10 @@ test("TypeScript-only syntax in a JS file is a syntax error: the file fails", as
     },
     async (graph, report) => {
       assert.ok(report.failed.includes("tsonly.js"));
-      assert.deepEqual(graph.store.findSymbols({ file: "tsonly.js" }), []);
+      assert.deepEqual(
+        graphStore.findSymbols(graph.store, { file: "tsonly.js" }),
+        [],
+      );
       failedLink(
         callOn(graph, "use.js", "// f", "f"),
         { file: "tsonly.js" },
@@ -302,7 +309,7 @@ test("the first syntax error's position is tsc's: a byte-order mark is not a col
   await project({ "bom.ts": "﻿let a = ;\n" }, async (graph, report) => {
     assert.ok(report.failed.includes("bom.ts"));
     assert.match(
-      graph.store.getFile("bom.ts").result.diagnostics[0].message,
+      graphStore.getFile(graph.store, "bom.ts").result.diagnostics[0].message,
       /^Syntax error at line 1, column 9: Expression expected\./,
     );
   });
@@ -363,11 +370,15 @@ test("a config edit re-decides JavaScript syntax failures, and the update matche
     const changed = await graph.reindex();
     assert.deepEqual(changed.failed, ["syntax.js"]);
     const cold = join(dirname(graph.database), "cold.sqlite");
-    const store = new SqliteGraphStore(cold, graph.store.projectId);
+    const store = openSqliteGraphStore(cold, graph.store.projectId);
     try {
-      await indexProject(graph.root, registry(), store);
+      await indexProject(
+        graph.root,
+        registry(),
+        graphStore.graphStorage(store),
+      );
     } finally {
-      store.close();
+      graphStore.close(store);
     }
     assert.deepEqual(
       compareRows(storeRows(graph.database), storeRows(cold)),

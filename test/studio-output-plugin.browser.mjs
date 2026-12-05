@@ -8,7 +8,7 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
-import { OutputRegistry } from "../dist/contracts/registry.js";
+import { loadOutputRegistry } from "../dist/contracts/registry.js";
 import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-output-plugin-ui-"));
@@ -18,7 +18,7 @@ try {
     join(root, "main.pym"),
     "flow main() -> Bool { return true; }",
   );
-  const registry = await OutputRegistry.load([
+  const registry = await loadOutputRegistry([
     "javascript=" + resolve("examples/plugins/javascript.mjs"),
   ]);
   app = await startStudio({

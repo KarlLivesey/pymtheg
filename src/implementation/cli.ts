@@ -4,7 +4,12 @@ import { resolve } from "node:path";
 import { captureImplementation } from "./capture.js";
 import { atomicWrite } from "../reporting/publish.js";
 import { json } from "../shared/identity.js";
-import { ArchitectureStore } from "../architecture/store.js";
+import {
+  closeArchitectureStore,
+  closeStoreReadWorkers,
+  openArchitectureStore,
+  readStoreIndexAsync,
+} from "../architecture/store.js";
 import { retainObservation } from "./workspace.js";
 import { discoverImplementationFiles } from "./files.js";
 
@@ -86,9 +91,9 @@ export async function observeCommand(args: string[], signal: AbortSignal) {
   let storage: Awaited<ReturnType<typeof retainObservation>>["storage"] | null =
     null;
   if (retain) {
-    const store = await ArchitectureStore.open(root);
+    const store = await openArchitectureStore(root);
     try {
-      const current = await store.readAsync();
+      const current = await readStoreIndexAsync(store);
       const retained = await retainObservation(
         store,
         graph,
@@ -98,8 +103,8 @@ export async function observeCommand(args: string[], signal: AbortSignal) {
       retainedRevision = retained.id;
       storage = retained.storage;
     } finally {
-      await store.closeReadWorkers();
-      store.close();
+      await closeStoreReadWorkers(store);
+      closeArchitectureStore(store);
     }
   }
   if (output) {

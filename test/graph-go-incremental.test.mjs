@@ -18,9 +18,10 @@ import {
   discoverLanguages,
   indexProject,
   IndexSession,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const files = {
   "go.mod": "module example.com/m\n\ngo 1.22\n",
@@ -105,13 +106,13 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
       assert.equal((await index()).sync.complete, true, name);
       const rows = storeRows(join(root, ".pymtheg/rebuildable/graph.sqlite"));
       const path = join(base, `cold-${step}.sqlite`);
-      const cold = new SqliteGraphStore(path, rows.project[0]);
+      const cold = openSqliteGraphStore(path, rows.project[0]);
       try {
-        await indexProject(root, registry, cold, {
+        await indexProject(root, registry, graphStore.graphStorage(cold), {
           excludeDirectories: [".pymtheg"],
         });
       } finally {
-        cold.close();
+        graphStore.close(cold);
       }
       assert.deepEqual(compareRows(rows, storeRows(path)), [], name);
       rmSync(path, { force: true });
