@@ -114,7 +114,10 @@ export interface GraphView {
   /** The fingerprint a new link records: token basis when the graph has it. */
   fingerprint(symbol: GraphSymbol): CodeFingerprint;
   /** The fingerprint on a recorded link's basis, for comparing with it. */
-  fingerprintAs(symbol: GraphSymbol, basis: CodeFingerprint["basis"]): CodeFingerprint;
+  fingerprintAs(
+    symbol: GraphSymbol,
+    basis: CodeFingerprint["basis"],
+  ): CodeFingerprint;
   inFile(path: string): GraphSymbol[];
   named(identity: string): GraphSymbol[];
   fileStatus(path: string): { status: string; reason: string } | null;
@@ -161,12 +164,11 @@ export function graphView(
     )
       return null;
     // Attributes and directives stay a text hash (they sit outside the range).
-    const { attributes } = textFingerprint(symbol);
     return {
       basis: "tokens",
       signature: hashes[0] as string,
       body: hashes[1] as string,
-      attributes,
+      attributes: textFingerprint(symbol).attributes ?? "",
     };
   };
   return {
