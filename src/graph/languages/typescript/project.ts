@@ -500,6 +500,7 @@ export function projectModel(
     syntaxFailures,
     caches,
     parses: sharedParses(),
+    libraries: new Map(),
     asked,
     redirects,
   };
