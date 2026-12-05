@@ -214,7 +214,17 @@ async function route(
       known.key = key;
     },
     previous?.key,
+    request.rustRefresh?.mode === "source-first",
   );
+  if ("pending" in run) {
+    request.note({
+      status: "stale",
+      pending: true,
+      reason:
+        "Rust toolchain answers are pending: the route runs after this index",
+    });
+    return undefined;
+  }
   if ("unavailable" in run) return unavailable(run.unavailable);
   known.key = run.key;
   const standardImpls = await verifiedStandardImpls(install, request.signal);
@@ -292,6 +302,13 @@ async function route(
     analyzerMs: Math.round(run.elapsedMs),
     documents: joined.documents,
     partial,
+    ...(run.failedScripts.length
+      ? {
+          degraded: run.failedScripts.map(
+            (name) => `build script of ${name} did not finish`,
+          ),
+        }
+      : {}),
     withheld: withheld as unknown as Json,
     join: joined.counts as unknown as Json,
   });

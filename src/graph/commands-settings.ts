@@ -12,6 +12,7 @@ import {
 import { readWorkspace } from "../project/workspace.js";
 import {
   committedToolPaths,
+  type GraphConfig,
   graphToolchains,
   localRustInputs,
   type RustInputs,
@@ -21,6 +22,11 @@ import {
 import { storagePath } from "../storage/local.js";
 import type { CapturedPath } from "./command-snapshot.js";
 import { contentHash } from "./identity.js";
+import {
+  alwaysExcluded,
+  loadSourceFilter,
+  type SourceFilter,
+} from "./source-filter.js";
 
 export interface CommandSettings {
   toolchains: Record<string, boolean | string>;
@@ -30,6 +36,8 @@ export interface CommandSettings {
   /** The digest of the settings file that named the Rust manifest. */
   rustSettingsHash: string | null;
   settingsError: string | null;
+  /** Remembered download answers (graph.dependencies). */
+  dependencies: GraphConfig["dependencies"];
   /**
    * D22: the trust that applies on this machine, reported for an
    * initialised project. Only the local answer can turn routes on.
@@ -55,6 +63,7 @@ export async function loadCommandSettings(
   let rustInputs: RustInputs | undefined;
   let rustSettingsHash: string | null = null;
   let settingsError: string | null = null;
+  let dependencies: GraphConfig["dependencies"];
   let trust: TrustState | undefined;
   let effectiveTrust: TrustState = "unanswered";
   let ignoredPaths: string[] = [];
@@ -64,6 +73,7 @@ export async function loadCommandSettings(
   try {
     const { config, hash } = await loadConfig(root);
     const local = await readLocalTrust(root);
+    dependencies = config.graph?.dependencies;
     effectiveTrust = trustState(config, local);
     toolchains = graphToolchains(config, local);
     rustInputs = localRustInputs(config, local);
@@ -109,6 +119,7 @@ export async function loadCommandSettings(
     rustInputs,
     rustSettingsHash,
     settingsError,
+    dependencies,
     trust,
     effectiveTrust,
     ignoredPaths,
@@ -134,12 +145,24 @@ export function rustSettingsMatch(
   }
 }
 
+/**
+ * The files the graph reads: Git's ignore rules and `graph.exclude`. An
+ * unreadable settings file adds no patterns; loadCommandSettings reports it.
+ */
+export async function projectSourceFilter(root: string): Promise<SourceFilter> {
+  const exclude = await loadConfig(root).then(
+    ({ config }) => config.graph?.exclude ?? [],
+    () => [],
+  );
+  return loadSourceFilter(root, exclude);
+}
+
 /** The settings a completion is recorded under (part of its fingerprint). */
 export function checkpointSettings(settings: CommandSettings) {
   const { toolchains, rustManifest, rustInputs } = settings;
   const toolchainOn = Object.keys(toolchains).length > 0;
   return {
-    excludes: [".git", "node_modules", ".codegraph", ".pymtheg"],
+    excludes: alwaysExcluded,
     // Trust is a session/checkpoint boundary even with no active routes.
     // Persist only the effective enum, never the local answer's details.
     trust: settings.effectiveTrust,

@@ -3,9 +3,10 @@
 // source"). A registry package that Cargo.lock pins by version and checksum
 // has fixed source. It is read from Cargo's registry checkout under
 // CARGO_HOME, and only when the cached archive there has that checksum, so the
-// text is the lock entry's and never changes for it. Nothing is fetched: a
-// package whose source is not present answers nothing. Files are read and
-// parsed when a lookup first needs them, once per phase.
+// text is the lock entry's and never changes for it. A package whose source
+// is not present (cargo-derived-lock.ts fetches it when it can) answers
+// nothing. Files are read and parsed when a lookup first needs them, once
+// per phase.
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
@@ -135,8 +136,16 @@ export const openDependencySources = (
   sources: DependencySources,
 ): DependencyReader => ({ sources, crates: new Map() });
 
-/** The registry checkout extracted from the archive with this checksum. */
-function registryDirectory(home: string, key: string, checksum: string) {
+/**
+ * The registry checkout extracted from the archive with this checksum (with
+ * `verify` off, from an archive of the package's name and version).
+ */
+function registryDirectory(
+  home: string,
+  key: string,
+  checksum: string,
+  verify = true,
+) {
   const at = key.lastIndexOf("@");
   const file = `${key.slice(0, at)}-${key.slice(at + 1)}`;
   let indexes: string[];
@@ -147,10 +156,12 @@ function registryDirectory(home: string, key: string, checksum: string) {
   }
   for (const index of indexes) {
     try {
-      const bytes = readFileSync(
-        join(home, "registry", "cache", index, `${file}.crate`),
-      );
-      if (createHash("sha256").update(bytes).digest("hex") !== checksum)
+      const archive = join(home, "registry", "cache", index, `${file}.crate`);
+      if (!verify) statSync(archive);
+      else if (
+        createHash("sha256").update(readFileSync(archive)).digest("hex") !==
+        checksum
+      )
         continue;
       const directory = join(home, "registry", "src", index, file);
       statSync(join(directory, ".cargo-ok"));
@@ -163,20 +174,27 @@ function registryDirectory(home: string, key: string, checksum: string) {
 }
 
 /**
- * How many locked registry packages have no source under `home` (for
- * `pymtheg doctor`; `cargo fetch` would make them available).
+ * How many locked registry packages have no source under `home` (and their
+ * names), which
+ * `cargo fetch` would make available. With `verify` off an archive's
+ * presence counts, unhashed (cheap enough for every index run).
  */
 export function missingDependencySources(
   contexts: Contexts,
   home: string,
-): { locked: number; missing: number } {
+  verify = true,
+): { locked: number; missing: number; names: string[] } {
   const { checksums } = dependencySources(contexts, home);
   const entries = Object.entries(checksums);
+  const absent = entries
+    .filter(
+      ([key, checksum]) => !registryDirectory(home, key, checksum, verify),
+    )
+    .map(([key]) => key.slice(0, key.lastIndexOf("@")));
   return {
     locked: entries.length,
-    missing: entries.filter(
-      ([key, checksum]) => !registryDirectory(home, key, checksum),
-    ).length,
+    missing: absent.length,
+    names: [...new Set(absent)].sort(),
   };
 }
 

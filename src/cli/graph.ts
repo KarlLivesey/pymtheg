@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { type GraphCommand, type GraphResponse } from "../graph/commands.js";
+import { resolve } from "node:path";
+import {
+  type GraphCommand,
+  type GraphProgress,
+  type GraphRequest,
+  type GraphResponse,
+} from "../graph/commands.js";
 import { runGraphInWorker } from "./graph-runner.js";
 import type { Located } from "../graph/command-locations.js";
 import type { GraphLibrary, GraphLink, GraphSymbol } from "../graph/types.js";
@@ -20,6 +26,28 @@ function libraryText(library: GraphLibrary) {
 function symbolText(symbol: DisplaySymbol) {
   return `${quote(symbol.name)}${symbol.identity !== symbol.name ? " [" + symbol.identity + "]" : ""} (${symbol.kind}) ${locationText(symbol.file, symbol)} ${symbol.id}`;
 }
+/** Index progress for a person: a line when a phase starts or ends and at
+ * each tenth of it, so a large index prints a few dozen lines, not one per
+ * file. */
+function progressLines(
+  write: (line: string) => void,
+): (progress: GraphProgress) => void {
+  // Phases interleave (inventory and parse alternate per file), so each
+  // phase keeps the last tenth it showed.
+  const shown = new Map<string, number>();
+  return (progress) => {
+    const key = `${progress.phase} ${progress.module ?? ""}`;
+    const tenth = progress.total
+      ? Math.floor((progress.done * 10) / progress.total)
+      : 10;
+    if (shown.get(key) === tenth) return;
+    shown.set(key, tenth);
+    write(
+      `graph ${progress.phase}${progress.module ? " " + progress.module : ""}: ${progress.done}/${progress.total}${progress.path ? " " + quote(progress.path) : ""}\n`,
+    );
+  };
+}
+
 export function formatGraph(response: GraphResponse): string {
   const lines = [
     `Graph ${response.command}: ${response.status}${response.indexExists ? "" : " (no index)"}`,
@@ -84,12 +112,22 @@ export function formatGraph(response: GraphResponse): string {
       lines.push(
         `  Module ${module.id}: current ${module.version}; indexed ${module.indexedVersions.join(", ") || "none"}; ${module.files} files`,
       );
-  for (const file of response.staleFiles)
+  // File lists in text are bounded; --json has every path.
+  const shown = 20;
+  for (const file of response.staleFiles.slice(0, shown))
     lines.push(`  Stale ${file.change}: ${quote(file.path)}`);
-  for (const warning of response.warnings)
+  if (response.staleFiles.length > shown)
     lines.push(
-      `Warning [${warning.code}]: ${warning.message}${warning.files.length ? " " + warning.files.map(quote).join(", ") : ""}`,
+      `  ${response.staleFiles.length - shown} more stale files; use --json for every path.`,
     );
+  for (const warning of response.warnings) {
+    const files = warning.files.slice(0, shown).map(quote);
+    if (warning.files.length > shown)
+      files.push(`and ${warning.files.length - shown} more (--json)`);
+    lines.push(
+      `Warning [${warning.code}]: ${warning.message}${files.length ? " " + files.join(", ") : ""}`,
+    );
+  }
   const data = response.data;
   const showSymbols = (items: unknown) => {
     for (const symbol of (items ?? []) as DisplaySymbol[])
@@ -136,7 +174,7 @@ export function formatGraph(response: GraphResponse): string {
         if (input.nearMatches?.length) {
           lines.push("  None. Near matches (not selected):");
           showSymbols(input.nearMatches);
-        }
+        } else if (!input.matches.length) lines.push("  None.");
       }
     if (data.library) {
       const library = data.library as {
@@ -250,34 +288,55 @@ export async function graphCommand(
         throw Error("Unknown graph option " + arg);
       else positional.push(arg);
     }
+    // Packages that aren't downloaded: asked on a terminal, before the
+    // index, whose run then knows the answers.
+    let dependencyAnswers: GraphRequest["dependencyAnswers"];
+    if (positional[0] === "index") {
+      const { settleDependencies, askDependencies } = await import(
+        "../project/dependency-answers.js"
+      );
+      const { findProjectRoot } = await import("../storage/local.js");
+      const interactive = process.stdin.isTTY && process.stderr.isTTY;
+      // A root that cannot be read is the index's error to report.
+      dependencyAnswers = await settleDependencies(
+        findProjectRoot(resolve(values.get("--root") ?? ".")),
+        {
+          ...(interactive && {
+            ask: (gaps) =>
+              askDependencies(gaps, process.stdin, process.stderr, signal),
+          }),
+          write: (text) => process.stderr.write(text),
+          signal,
+        },
+      )
+        .then(({ answers }) => answers)
+        .catch(() => undefined);
+    }
     // C-50: the command runs in a worker. An abort terminates it only inside
     // a module section; elsewhere the worker is asked to cancel.
-    const response = await runGraphInWorker(
-      {
-        command: positional[0] as GraphCommand,
-        args: positional.slice(1),
-        root: values.get("--root"),
-        noSync: flags.has("--no-sync"),
-        caseSensitive: flags.has("--case-sensitive"),
-        includePossible: flags.has("--include-possible"),
-        depth: values.has("--depth")
-          ? Number(values.get("--depth"))
-          : undefined,
-        limit: values.has("--limit")
-          ? Number(values.get("--limit"))
-          : undefined,
-      },
-      {
+    const request: GraphRequest = {
+      command: positional[0] as GraphCommand,
+      args: positional.slice(1),
+      root: values.get("--root"),
+      noSync: flags.has("--no-sync"),
+      caseSensitive: flags.has("--case-sensitive"),
+      includePossible: flags.has("--include-possible"),
+      depth: values.has("--depth") ? Number(values.get("--depth")) : undefined,
+      limit: values.has("--limit") ? Number(values.get("--limit")) : undefined,
+      ...(dependencyAnswers && { dependencyAnswers }),
+    };
+    const run = (next: GraphRequest) =>
+      runGraphInWorker(next, {
         signal,
         progress:
           positional[0] === "index"
-            ? (progress) =>
-                process.stderr.write(
-                  `graph ${progress.phase}${progress.module ? " " + progress.module : ""}: ${progress.done}/${progress.total}${progress.path ? " " + quote(progress.path) : ""}\n`,
-                )
+            ? progressLines((line) => process.stderr.write(line))
             : undefined,
-      },
-    );
+      });
+    const response =
+      request.command === "index"
+        ? await sourceFirstIndex(request, run, signal)
+        : await run(request);
     process.stdout.write(
       json ? JSON.stringify(response) + "\n" : formatGraph(response),
     );
@@ -309,4 +368,28 @@ export async function graphCommand(
     else process.stderr.write(`Graph error: ${message}\n`);
     return exitCode;
   }
+}
+
+/**
+ * An index publishes source-only Rust answers first, then runs the Rust
+ * toolchain route when its index is not cached, with progress. A checkout
+ * whose stored graph is current except for the route goes straight to it.
+ */
+async function sourceFirstIndex(
+  request: GraphRequest,
+  run: (request: GraphRequest) => Promise<GraphResponse>,
+  signal: AbortSignal,
+): Promise<GraphResponse> {
+  const pending = (response: GraphResponse) =>
+    response.toolchain?.rust?.state === "stale";
+  const before = await run({ ...request, command: "status" });
+  const first =
+    pending(before) && before.sync.complete && !before.staleFiles.length
+      ? before
+      : await run({ ...request, rustSourceFirst: true });
+  if (!pending(first) || signal.aborted) return first;
+  process.stderr.write(
+    "graph rust toolchain: source-only Rust links are ready; running cargo and rust-analyzer to upgrade them\n",
+  );
+  return run(request);
 }

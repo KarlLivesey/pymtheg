@@ -1,5 +1,22 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
+import {
+  closeRead,
+  cutReads,
+  noteCut,
+  noteDepth,
+  noteDepthCut,
+  noteExamined,
+  noteRead,
+  openRead,
+  rememberedRead,
+} from "./object-producers-cuts.js";
+import {
+  reachedBy,
+  type TargetReads,
+  type WriteTargets,
+  writeTargets,
+} from "./object-producers-writes.js";
 import { unwrap } from "./symbols.js";
 
 type Callable =
@@ -81,7 +98,23 @@ const MAX_DEPTH = 32;
  * file's lookups fill the memo other files' lookups read: a scoped
  * re-index is used only for an edited file that makes none.
  */
-export const producerStatistics = { cuts: 0, lookups: 0 };
+export const producerStatistics = { cuts: 0, lookups: 0, stopped: 0 };
+
+/**
+ * The reads one lookup may make. A read cut by the depth limit or a cycle is
+ * read again on every later visit, so on a large minified file one lookup
+ * can re-read the same cut subtrees millions of times (swc's checked-in
+ * bundles). Past this count the lookup stops: its link is unresolved with
+ * `analysis-budget`. A fixed count, so the outcome never depends on the
+ * machine. The largest finished lookup measured is 638,618 reads (this
+ * repository's tests); a runaway lookup on swc's `three.js` passes 100
+ * million.
+ */
+export const MAX_LOOKUP_READS = 10_000_000;
+/** A lookup stopped by MAX_LOOKUP_READS. */
+export const LOOKUP_BUDGET = Symbol("object producer lookup budget");
+/** Thrown (one shared object) to unwind a lookup that met its budget. */
+const budgetStop = new Error("object producer lookup budget");
 
 interface PropertyWrite {
   receivers: readonly ts.Expression[];
@@ -171,6 +204,13 @@ export function objectProducers(
    */
   const unknown = new WeakSet<ts.Node>();
   const active = new Set<ts.Node>();
+  /** Reads cut by a cycle, remembered with their context (object-producers-cuts.ts). */
+  const cutState = cutReads();
+  /** Reads made by the current lookup (MAX_LOOKUP_READS). */
+  let reads = 0;
+  /** The write targets of each key, and the open writes, indexed (`mayWrite`). */
+  const namedTargets = new Map<string, WriteTargets<ts.Expression, Producer>>();
+  let openTargets: WriteTargets<ts.Expression, Producer> | undefined;
   const returns = new WeakMap<Callable, ReturnValues>();
   let writes:
     | {
@@ -348,15 +388,41 @@ export function objectProducers(
   ): boolean {
     // A write to the same key matters if it can reach this literal or the
     // receiver is opaque. A different proven literal does not alias it.
+    // The targets are read in program order through their indexes
+    // (object-producers-writes.ts).
     const { properties, openProperties } = knownWrites();
-    for (const target of properties.get(name) ?? []) {
-      const objects = read(target, depth);
-      if (!objects || objects.includes(object)) return true;
+    const named = properties.get(name);
+    noteDepth(cutState, depth);
+    if (depth >= MAX_DEPTH) {
+      noteDepthCut(cutState);
+      // Every read is cut before it starts: the first write of this key
+      // stops the scan, or every open write is cut.
+      if (named?.size) {
+        producerStatistics.cuts++;
+        return true;
+      }
+      producerStatistics.cuts += openProperties.size;
+      return false;
+    }
+    const reads: TargetReads<ts.Expression, Producer> = {
+      settled: (target) =>
+        cache.get(target) ?? (unknown.has(target) ? null : undefined),
+      read: (target) => read(target, depth),
+      active,
+      cut: (target) => {
+        producerStatistics.cuts++;
+        noteCut(cutState, target);
+      },
+      examined: (index, end) => noteExamined(cutState, index, end),
+    };
+    if (named) {
+      let index = namedTargets.get(name);
+      if (!index) namedTargets.set(name, (index = writeTargets(named)));
+      if (reachedBy(index, object, reads, true)) return true;
     }
     // A direct dynamic write can also add a key absent from the target's type.
-    for (const target of openProperties)
-      if (read(target, depth)?.includes(object)) return true;
-    return false;
+    openTargets ??= writeTargets(openProperties);
+    return reachedBy(openTargets, object, reads, false);
   }
 
   function read(
@@ -373,22 +439,47 @@ export function objectProducers(
   }
 
   function readRaw(node: ts.Node, depth: number): Values | undefined {
-    if (depth >= MAX_DEPTH || active.has(node)) {
+    if (++reads > MAX_LOOKUP_READS) throw budgetStop;
+    noteRead(cutState, node, depth);
+    if (depth >= MAX_DEPTH) {
       producerStatistics.cuts++;
+      noteDepthCut(cutState);
+      return undefined;
+    }
+    if (active.has(node)) {
+      producerStatistics.cuts++;
+      noteCut(cutState, node);
       return undefined;
     }
     const previous = cache.get(node);
     if (previous) return previous;
     if (unknown.has(node)) return undefined;
+    if (
+      rememberedRead(
+        cutState,
+        node,
+        depth,
+        active,
+        (other) => cache.has(other) || unknown.has(other),
+        MAX_DEPTH,
+      )
+    ) {
+      producerStatistics.cuts++;
+      return undefined;
+    }
     active.add(node);
+    openRead(cutState, node, depth);
     const cutsBefore = producerStatistics.cuts;
+    let settled = true;
     try {
       const result = collect(node, depth + 1);
       if (result) cache.set(node, result);
       else if (producerStatistics.cuts === cutsBefore) unknown.add(node);
+      else settled = false;
       return result;
     } finally {
       active.delete(node);
+      closeRead(cutState, settled);
     }
   }
 
@@ -527,8 +618,22 @@ export function objectProducers(
   return (
     receiver: ts.Node,
     name: string,
-  ): readonly ts.Declaration[] | undefined => {
+  ): readonly ts.Declaration[] | undefined | typeof LOOKUP_BUDGET => {
     producerStatistics.lookups++;
+    reads = 0;
+    try {
+      return lookup(receiver, name);
+    } catch (error) {
+      if (error !== budgetStop) throw error;
+      producerStatistics.stopped++;
+      return LOOKUP_BUDGET;
+    }
+  };
+
+  function lookup(
+    receiver: ts.Node,
+    name: string,
+  ): readonly ts.Declaration[] | undefined {
     const values = read(receiver, 0);
     if (!values) return undefined;
     const declarations: ts.Declaration[] = [];
@@ -550,5 +655,5 @@ export function objectProducers(
       declarations.push(member);
     }
     return declarations.length ? declarations : undefined;
-  };
+  }
 }
