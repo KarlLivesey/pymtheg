@@ -87,24 +87,25 @@ export function trackedRegistry(
               context: Parameters<NonNullable<typeof module.analyze>>[0],
             ) => {
               signal.throwIfAborted();
-              progress?.({
-                phase: "analyze",
-                done: 0,
-                total: context.files.length,
-                module: module.id,
-              });
+              // A module that reads its files by path has none in `files`.
+              const total =
+                context.files.length || (context.input?.paths.length ?? 0);
+              // A module with no files in this project reports nothing.
+              const report = (done: number, path?: string) =>
+                total &&
+                progress?.({
+                  phase: "analyze",
+                  done,
+                  total,
+                  ...(path === undefined ? {} : { path }),
+                  module: module.id,
+                });
+              report(0);
               // A module that reports per-file progress moves the count on.
               let analyzed = 0;
               context = {
                 ...context,
-                progress: (path) =>
-                  progress?.({
-                    phase: "analyze",
-                    done: Math.min(++analyzed, context.files.length),
-                    total: context.files.length,
-                    path,
-                    module: module.id,
-                  }),
+                progress: (path) => report(Math.min(++analyzed, total), path),
               };
               const result = await inModule(() => {
                 const refresh = rustRefresh();
@@ -122,12 +123,7 @@ export function trackedRegistry(
                 void _previous;
                 return module.analyze!(full);
               });
-              progress?.({
-                phase: "analyze",
-                done: context.files.length,
-                total: context.files.length,
-                module: module.id,
-              });
+              report(total);
               return result;
             },
           }
@@ -138,19 +134,20 @@ export function trackedRegistry(
               context: Parameters<NonNullable<typeof module.resolve>>[0],
             ) => {
               signal.throwIfAborted();
-              progress?.({
-                phase: "resolve",
-                done: 0,
-                total: context.files.length,
-                module: module.id,
-              });
+              // Paged resolution input carries no count: such a phase, like
+              // a module with no files, reports nothing rather than 0/0.
+              const total = context.files.length;
+              const report = (done: number) =>
+                total &&
+                progress?.({
+                  phase: "resolve",
+                  done,
+                  total,
+                  module: module.id,
+                });
+              report(0);
               const result = await inModule(() => module.resolve!(context));
-              progress?.({
-                phase: "resolve",
-                done: context.files.length,
-                total: context.files.length,
-                module: module.id,
-              });
+              report(total);
               return result;
             },
           }
