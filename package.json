@@ -30,7 +30,7 @@
     "pymtheg": "dist/cli/main.js"
   },
   "scripts": {
-    "build": "node scripts/schema.mjs && tsc && tsc -p web/tsconfig.json && vite build --configLoader runner --config web/vite.config.ts",
+    "build": "node scripts/schema.mjs && tsc && node scripts/module-hashes.mjs && tsc -p web/tsconfig.json && vite build --configLoader runner --config web/vite.config.ts",
     "test": "npm run build:core && node scripts/test/run-fast.mjs",
     "test:full": "npm run build:core && node --import ./test/isolated-config.mjs --test --test-concurrency=4 test/*.test.mjs",
     "check": "node dist/cli/main.js check",
@@ -40,7 +40,7 @@
     "format:check": "prettier --check \"src/**/*.ts\" \"test/*.mjs\" \"web/src/**/*.{ts,tsx,css}\" eslint.config.mjs package.json tsconfig.json docs/report.schema.json",
     "lint": "eslint .",
     "capture": "npm run build && node test/capture.mjs",
-    "build:core": "tsc",
+    "build:core": "tsc && node scripts/module-hashes.mjs",
     "studio": "node dist/cli/main.js studio",
     "pack:local": "npm run build && npm pack --ignore-scripts --pack-destination /tmp",
     "test:gui": "node scripts/gui-check.mjs",
