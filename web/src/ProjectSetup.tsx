@@ -178,20 +178,28 @@ export function ProjectSetup({
                 {docs.changes && (
                   <section aria-label="Documentation changes">
                     <p>
-                      {docs.changes.added.length} added,{" "}
-                      {docs.changes.changed.length} changed,{" "}
-                      {docs.changes.removed.length} removed.
+                      {docs.status === "imported"
+                        ? `${docs.changes.added.length} added, ${docs.changes.changed.length} changed, ${docs.changes.removed.length} removed.`
+                        : `Importing would add ${docs.changes.added.length}, change ${docs.changes.changed.length} and remove ${docs.changes.removed.length}.`}
                     </p>
                     {(["added", "changed", "removed"] as const).map(
                       (kind) =>
                         docs.changes![kind].length > 0 && (
                           <div key={kind}>
                             <strong>
-                              {kind === "added"
-                                ? "Added"
-                                : kind === "changed"
-                                  ? "Changed"
-                                  : "Removed"}
+                              {
+                                (docs.status === "imported"
+                                  ? {
+                                      added: "Added",
+                                      changed: "Changed",
+                                      removed: "Removed",
+                                    }
+                                  : {
+                                      added: "Would add",
+                                      changed: "Would change",
+                                      removed: "Would remove",
+                                    })[kind]
+                              }
                             </strong>
                             <ul>
                               {docs.changes![kind].slice(0, 20).map((path) => (
