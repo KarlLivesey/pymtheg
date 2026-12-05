@@ -7,7 +7,7 @@ import { possibleCalls } from "./command-possible.js";
 import type { SqliteGraphStore } from "./store.js";
 import type { Located } from "./command-locations.js";
 import type { GraphSymbol } from "./types.js";
-import { callRoute } from "./command-queries-path.js";
+import { callRoute, ROUTE_SEARCH_BOUND } from "./command-queries-path.js";
 import {
   queryResult,
   type QueryResult,
@@ -103,7 +103,14 @@ export function exploreQuery(
         visited: new Set([from.id]),
         truncated: false,
       };
-      const route = callRoute(store, search, from.id, to.id, depth, limit);
+      const route = callRoute(
+        store,
+        search,
+        from.id,
+        to.id,
+        depth,
+        Math.max(limit, ROUTE_SEARCH_BOUND),
+      );
       if (route)
         routes.push({
           from: from.id,
