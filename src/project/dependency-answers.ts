@@ -48,9 +48,10 @@ export function dependencyQuestion(gaps: readonly DependencyGap[]): string {
     gap.directory === "." ? "the project" : `${gap.directory}/`;
   return [
     `These ${first.language} packages aren't downloaded: ${packageList(missing)}. Do you want me to download them?`,
-    ...gaps.map(
-      (gap) =>
-        `  [y] yes, run \`${gap.command}\` in ${where(gap)} (writes ${gap.writes})`,
+    ...gaps.map((gap) =>
+      gap.notInstalled
+        ? `  [y] yes: not possible here, ${gap.notInstalled} is not installed (for ${where(gap)})`
+        : `  [y] yes, run \`${gap.command}\` in ${where(gap)} (writes ${gap.writes})`,
     ),
     first.tempCopy
       ? `  [t] temp copy, into ${first.tempCopy} only (your project isn't changed)`
@@ -222,6 +223,8 @@ export async function settleDependencies(
     ask?: (
       gaps: readonly DependencyGap[],
     ) => Promise<{ answer: DependencyAnswer; always: boolean } | undefined>;
+    /** The gaps a graph command already found (no walk of its own). */
+    gaps?: readonly DependencyGap[] | undefined;
     /** Answers chosen already (MCP), which win over remembered ones. */
     given?: DependencyAnswers | undefined;
     /** Keep the given answers in .pymtheg/settings.json. */
@@ -231,7 +234,7 @@ export async function settleDependencies(
   },
 ): Promise<{ answers: DependencyAnswers; failures: DownloadFailure[] }> {
   const failures: DownloadFailure[] = [];
-  const gaps = await dependencyGaps(root);
+  const gaps = options.gaps ?? (await dependencyGaps(root));
   if (!gaps.length) return { answers: {}, failures };
   const { write, signal } = options;
   let remembered: DependencyAnswers = {};

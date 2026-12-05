@@ -267,7 +267,10 @@ export function openArchitectureWork(
     if (edge.unresolved)
       issues.push({
         id: edge.from,
-        kind: edge.kind === "uses-type" ? "unresolved-type" : "broken-link",
+        kind:
+          edge.kind === "uses-type" && !edge.from.startsWith("plan:")
+            ? "unresolved-type"
+            : "broken-link",
         origin: authored.has(current.get(edge.from)?.document ?? "")
           ? "authored"
           : "imported",

@@ -15,6 +15,7 @@ import {
 } from "@modelcontextprotocol/server/stdio";
 import { readFile } from "node:fs/promises";
 import { identity } from "../shared/identity.js";
+import { packageVersion } from "../shared/package-version.js";
 import { AgentWorkspace } from "./workspace.js";
 import { output } from "./server-shared.js";
 import { registerDesignTools } from "./server-design.js";
@@ -23,7 +24,7 @@ import { registerResultTools } from "./server-results.js";
 import * as agentWorkspace from "./workspace.js";
 export function createAgentServer(workspace: AgentWorkspace) {
   const server = new McpServer(
-    { name: identity.cli, version: identity.version },
+    { name: identity.cli, version: packageVersion },
     {
       maxToolInputElements: 50000,
       instructions:
