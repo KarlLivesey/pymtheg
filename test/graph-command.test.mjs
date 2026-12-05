@@ -104,14 +104,11 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
       callees.data.links.find((l) => l.target?.name === "LeafGo").certainty,
       "definite",
     );
-    // Interface dispatch: its implementers are possible targets, not links.
+    // A call through an interface value calls the interface method.
     const dispatch = await run("callees", "DispatchGo");
     broken(dispatch);
-    assert.equal(dispatch.data.links[0].certainty, "unresolved");
-    assert.equal(dispatch.data.links[0].target, null);
-    assert.deepEqual(dispatch.data.links[0].targets, []);
-    assert.equal(dispatch.data.links[0].data.targets.length, 3);
-    assert.ok(dispatch.data.links[0].data.open);
+    assert.equal(dispatch.data.links[0].certainty, "definite");
+    assert.equal(dispatch.data.links[0].target.identity, "Runner.Run");
     const unknown = await run("callees", "UnknownGo");
     broken(unknown);
     assert.equal(unknown.data.links[0].certainty, "unresolved");
@@ -255,15 +252,10 @@ test("bounds never turn unresolved calls or a bounded absence into a definite re
     assert.equal(bounded.status, "bounded");
     assert.equal(bounded.truncated, true);
     assert.equal(bounded.data.depth, 1);
-    const dispatch = await executeGraph({
-      command: "callees",
-      args: ["DispatchGo"],
-      root,
-    });
-    const target = dispatch.data.links[0].data.targets[0];
+    // An implementer is reached through `implements`, not as a callee.
     const possible = await executeGraph({
       command: "path",
-      args: ["DispatchGo", target],
+      args: ["DispatchGo", "(A).Run"],
       root,
     });
     assert.equal(possible.data.found, false);

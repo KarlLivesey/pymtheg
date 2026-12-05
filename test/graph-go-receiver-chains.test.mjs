@@ -423,11 +423,10 @@ test("a receiver typed through an alias, a field and inferred variables resolves
       ),
       ["alias/types.go:(Base).M", null],
     );
-    // Thirteen defined types ending in an interface: the dispatch set.
-    assert.ok(
-      find("chain/chain.go", "x.Done")[0]?.candidates.includes(
-        "chain/chain.go:(Impl).Done",
-      ),
+    // Thirteen defined types ending in an interface: its method.
+    assert.deepEqual(
+      find("chain/chain.go", "x.Done").map((c) => c.target),
+      ["chain/chain.go:I.Done"],
     );
   } finally {
     rmSync(base, { recursive: true, force: true });
