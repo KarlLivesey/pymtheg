@@ -91,14 +91,16 @@ test("Studio and HTTP version search read metadata without changing retained his
   let store, app;
   try {
     store = await openArchitectureStore(root);
-    const wanted = saveStoreCheckpoint(
-      store,
-      "Launch contract",
-      "Edited planning record",
-      [{ path: "plan.md", text: "first" }],
+    const wanted = (
+      await saveStoreCheckpoint(
+        store,
+        "Launch contract",
+        "Edited planning record",
+        [{ path: "plan.md", text: "first" }],
+      )
     ).id;
     for (let i = 0; i < 60; i++)
-      saveStoreCheckpoint(
+      await saveStoreCheckpoint(
         store,
         "Checkpoint " + i,
         i % 2 ? "Implementation link" : "Code observation",

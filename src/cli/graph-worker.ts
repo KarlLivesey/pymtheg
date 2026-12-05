@@ -14,7 +14,7 @@
 // signal on the main thread did before.
 import { parentPort } from "node:worker_threads";
 import { useChildGroups } from "../backends/child-groups.js";
-import { waitForWriteLocks } from "../graph/store-lock.js";
+import { waitForWriteLocks } from "../storage/write-lock.js";
 import {
   executeGraph,
   type GraphExecutionOptions,

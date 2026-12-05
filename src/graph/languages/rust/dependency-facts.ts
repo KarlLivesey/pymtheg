@@ -66,6 +66,8 @@ export type Binding = {
   };
   /** For a struct, enum or union: how many generic parameters it declares. */
   params?: number;
+  /** For a type alias to a path: the path's segments and the written type. */
+  alias?: { path: string[]; text: string };
   /** An attribute macro on the item itself may rewrite or remove it. */
   rewritten?: true;
 };
@@ -250,6 +252,15 @@ function add(module: ModuleFacts, name: string, binding: Binding): void {
   const bindings = module.names.get(key);
   if (bindings) bindings.push(binding);
   else module.names.set(key, [binding]);
+}
+/** A type alias's target, when it is a path (`core::result::Result<T, E>`). */
+function aliasOf(item: Node): { alias?: { path: string[]; text: string } } {
+  const type = field(item, "type");
+  const head = type?.type === "generic_type" ? field(type, "type") : type;
+  return head &&
+    ["type_identifier", "scoped_type_identifier"].includes(head.type)
+    ? { alias: { path: usePath(head.text), text: compact(type!.text) } }
+    : {};
 }
 function usePath(text: string): string[] {
   const path = compact(text);
@@ -466,6 +477,7 @@ export function fileFacts(
           ...(item.type === "enum_item" || item.type === "union_item"
             ? { params: genericCount(item) }
             : {}),
+          ...(item.type === "type_item" ? aliasOf(item) : {}),
         });
       else if (valueItems.has(item.type) && name) {
         const proc = procMacroCrate

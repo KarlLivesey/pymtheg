@@ -276,12 +276,15 @@ export function makeLinkView(
         id: p.id,
         title: preview(p.title),
         kind: p.kind,
+        ...(p.location ? { location: p.location } : {}),
         type: "planned",
         suggestions: p.suggestions.map(symbol),
         suggestionsTruncated: p.suggestionsTruncated,
         next: p.suggestions.length
           ? "If a suggestion is the planned item, call add with this record and its ref. Suggestions are never applied."
-          : "No symbol of this name yet; it is still planned.",
+          : p.location
+            ? "Nothing at the planned location yet; it is still planned."
+            : "No symbol of this name yet; it is still planned.",
       })),
     ];
   else if (action === "requirement")

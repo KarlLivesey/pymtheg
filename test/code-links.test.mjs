@@ -333,6 +333,23 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       kind: "function",
     });
     await createRequirement({ root, id: "T1", title: "Ledger", kind: "type" });
+    // A planned method with an intended location is matched there, not by title.
+    assert.equal((await pym(root, "plan", "start", "v1")).code, 0);
+    const placed = await pym(
+      root,
+      "plan",
+      "add",
+      "M1",
+      "--kind",
+      "method",
+      "--title",
+      "Loads a repo",
+      "--path",
+      "gopkg/persist.go",
+      "--symbol",
+      "(*Repo).Load",
+    );
+    assert.equal(placed.code, 0, placed.stdout + placed.stderr);
     await createCodeLink({
       ...options,
       record: "R2",
@@ -370,6 +387,7 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       [
         ["plan:F1", "function", ["function begin ts/app.ts"]],
         ["plan:T1", "type", []],
+        ["plan:M1", "method", ["method (*Repo).Load gopkg/persist.go"]],
       ],
     );
     assert.match(unlinked.planned[0].suggestions[0].graphId, /^symbol:/);
