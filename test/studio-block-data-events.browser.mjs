@@ -76,7 +76,15 @@ try {
   );
   await page.getByRole("button", { name: /Simulate/ }).click();
   await expect(
-    page.getByText("No violation in sampled runs", { exact: true }),
+    page
+      .locator("article.evidence-card")
+      .filter({
+        has: page.getByRole("heading", {
+          name: "Counter · bounded",
+          exact: true,
+        }),
+      })
+      .getByText("No violation in sampled runs", { exact: true }),
   ).toBeVisible();
   await expect(page.locator(".cm-content")).toContainText(
     "Preserve this design note.",
