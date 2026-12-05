@@ -5,6 +5,9 @@
 // golang/tools' `gob.NewDecoder(r).Decode(v)`, samber/lo's `is.NoError(err)`
 // on `is := assert.New(t)`, esbuild's `t.Run(fmt.Sprintf(...), ...)`.
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { project } from "./fixtures/graph-go/harness.mjs";
 
@@ -457,34 +460,71 @@ test("a replace to any filesystem path is never a library", async () => {
   );
 });
 
-test("a qualifier two unnamed imports may declare is unresolved", async () => {
-  const { links } = await project({
-    "go.mod": lines(
-      "module example.com/m",
-      "",
-      "go 1.22",
-      "",
-      "require (",
-      "\texample.org/client-go v1.0.0",
-      "\texample.net/client v1.0.0",
-      "\tgithub.com/hashicorp/golang-lru/v2 v2.0.7",
-      ")",
-    ),
-    "c/c.go": lines(
-      "package c",
-      "import (",
-      '\t"example.org/client-go"',
-      '\t"example.net/client"',
-      '\t"github.com/hashicorp/golang-lru/v2"',
-      ")",
-      "func use() { client.New(); _ = lru.New }",
-    ),
-  });
-  assert.deepEqual(at(links, "c/c.go", "client.New").data.open, {
-    reason: "qualifier-package-unproven",
-  });
-  // `lru` is no plausible name of `golang-lru/v2`: not followed.
-  assert.deepEqual(outcome(at(links, "c/c.go", "lru.New")), {
-    unresolved: null,
-  });
+test("a dependency's package name comes from its verified module-cache source", async () => {
+  // A module cache holding golang-lru/v2 at the go.sum version; the two
+  // client modules are not downloaded.
+  const cache = await mkdtemp(join(tmpdir(), "pymtheg-go-modcache-"));
+  const lru = "github.com/hashicorp/golang-lru";
+  await mkdir(join(cache, "cache/download", lru, "v2/@v"), { recursive: true });
+  await writeFile(
+    join(cache, "cache/download", lru, "v2/@v/v2.0.7.ziphash"),
+    "h1:lru=\n",
+  );
+  await mkdir(join(cache, `${lru}/v2@v2.0.7`), { recursive: true });
+  await writeFile(
+    join(cache, `${lru}/v2@v2.0.7/lru.go`),
+    "// Package lru.\npackage lru\n",
+  );
+  await writeFile(
+    join(cache, `${lru}/v2@v2.0.7/gen.go`),
+    "//go:build ignore\n\npackage main\n",
+  );
+  const previous = process.env.GOMODCACHE;
+  process.env.GOMODCACHE = cache;
+  try {
+    const { links } = await project({
+      "go.mod": lines(
+        "module example.com/m",
+        "",
+        "go 1.22",
+        "",
+        "require (",
+        "\texample.org/client-go v1.0.0",
+        "\texample.net/client v1.0.0",
+        "\tgithub.com/hashicorp/golang-lru/v2 v2.0.7",
+        ")",
+      ),
+      "go.sum": lines(
+        "example.org/client-go v1.0.0 h1:a=",
+        "example.net/client v1.0.0 h1:b=",
+        `${lru}/v2 v2.0.7 h1:lru=`,
+      ),
+      "c/c.go": lines(
+        "package c",
+        "import (",
+        '\t"example.org/client-go"',
+        '\t"example.net/client"',
+        '\t"github.com/hashicorp/golang-lru/v2"',
+        ")",
+        "func use() { client.New(); _ = lru.New }",
+      ),
+    });
+    // Either client module may be `client`; their source is not downloaded.
+    assert.deepEqual(at(links, "c/c.go", "client.New").data.open, {
+      reason: "dependency-not-downloaded",
+    });
+    // `lru` is no plausible name of `golang-lru/v2`; its source states it.
+    assert.deepEqual(outcome(at(links, "c/c.go", "lru.New")), {
+      ecosystem: "go",
+      unit: `${lru}/v2`,
+      symbol: "New",
+      version: "v2.0.7",
+      versionSource: "go.mod",
+      evidence: "import-binding",
+    });
+  } finally {
+    if (previous === undefined) delete process.env.GOMODCACHE;
+    else process.env.GOMODCACHE = previous;
+    await rm(cache, { recursive: true, force: true });
+  }
 });
