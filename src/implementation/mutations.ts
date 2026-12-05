@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
+import {
+  callable,
+  exportTarget,
+  reflective,
+  safeUse,
+  targets,
+  unwrap,
+} from "./mutations-syntax.js";
 
 /** The lexical instance owns this; nested ordinary functions and static members do not. */
 export function instanceClassForThis(
@@ -60,17 +68,6 @@ export function codeMutations(
   >();
   const queue: ts.Symbol[] = [],
     queued = new Set<ts.Symbol>();
-  const unwrap = (value: ts.Expression): ts.Expression => {
-    while (
-      ts.isParenthesizedExpression(value) ||
-      ts.isAsExpression(value) ||
-      ts.isTypeAssertionExpression(value) ||
-      ts.isNonNullExpression(value) ||
-      ts.isSatisfiesExpression(value)
-    )
-      value = value.expression;
-    return value;
-  };
   function mark(symbol: ts.Symbol) {
     mutated.add(symbol);
     if (!queued.has(symbol)) {
@@ -78,150 +75,9 @@ export function codeMutations(
       queue.push(symbol);
     }
   }
-  function targets(
-    value: ts.Expression,
-    emit: (symbol: ts.Symbol | undefined, target: ts.Expression) => void,
-  ) {
-    value = unwrap(value);
-    if (ts.isArrayLiteralExpression(value)) {
-      for (const element of value.elements)
-        if (!ts.isOmittedExpression(element))
-          targets(
-            ts.isSpreadElement(element) ? element.expression : element,
-            emit,
-          );
-    } else if (ts.isObjectLiteralExpression(value)) {
-      for (const property of value.properties) {
-        if (ts.isPropertyAssignment(property))
-          targets(property.initializer, emit);
-        else if (ts.isShorthandPropertyAssignment(property)) {
-          const symbol = symbolAt(property.name);
-          emit(symbol, property.name);
-        } else if (ts.isSpreadAssignment(property))
-          targets(property.expression, emit);
-      }
-    } else if (
-      ts.isBinaryExpression(value) &&
-      value.operatorToken.kind === ts.SyntaxKind.EqualsToken
-    )
-      targets(value.left, emit);
-    else {
-      const symbol = symbolAt(value);
-      emit(symbol, value);
-    }
-  }
-  function exportTarget(value: ts.Expression) {
-    const parts: string[] = [];
-    value = unwrap(value);
-    while (
-      ts.isPropertyAccessExpression(value) ||
-      ts.isElementAccessExpression(value)
-    ) {
-      if (ts.isPropertyAccessExpression(value)) parts.unshift(value.name.text);
-      else if (ts.isStringLiteral(value.argumentExpression))
-        parts.unshift(value.argumentExpression.text);
-      else return false;
-      value = unwrap(value.expression);
-    }
-    return (
-      ts.isIdentifier(value) &&
-      (value.text === "exports" ||
-        (value.text === "module" && parts[0] === "exports"))
-    );
-  }
+  const safeUseRules = { scalar, capturedCallable, forwardedNamespace };
   const sites: { left: ts.Expression; site: ts.Node; owner: string }[] = [];
   const escapes: ts.Node[] = [];
-  function safeUse(value: ts.Expression): boolean {
-    const p = value.parent;
-    if (!p) return false;
-    if (ts.isExpressionStatement(p)) return true; // discarded value; children are classified separately
-    if (ts.isShorthandPropertyAssignment(p) && p.name === value) return false;
-    for (
-      let node: ts.Node | undefined = p;
-      node && !ts.isSourceFile(node);
-      node = node.parent
-    ) {
-      if (
-        ts.isTypeNode(node) ||
-        ts.isImportDeclaration(node) ||
-        ts.isExportDeclaration(node)
-      )
-        return true;
-      if (ts.isStatement(node) || ts.isExpression(node)) break;
-    }
-    if (
-      ("name" in p && p.name === value && !ts.isComputedPropertyName(p)) ||
-      (ts.isBindingElement(p) && p.propertyName === value)
-    )
-      return true;
-    if (ts.isVariableDeclaration(p) && p.initializer === value) return true; // tracked local alias
-    if (
-      ts.isBinaryExpression(p) &&
-      p.right === value &&
-      p.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-      exportTarget(p.left) &&
-      forwardedNamespace(value)
-    )
-      return true;
-    if (
-      ts.isBinaryExpression(p) &&
-      p.left === value &&
-      p.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-      p.operatorToken.kind <= ts.SyntaxKind.LastAssignment
-    )
-      return true;
-    if (
-      ts.isBinaryExpression(p) &&
-      p.right === value &&
-      p.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-      ts.isIdentifier(p.left)
-    )
-      return true;
-    if (
-      (ts.isCallExpression(p) || ts.isNewExpression(p)) &&
-      p.expression === value
-    )
-      return true; // callable identity, not object escape
-    if (
-      (ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) &&
-      p.expression === value
-    ) {
-      if (scalar(p)) return true;
-      const call = p.parent;
-      if (
-        (ts.isCallExpression(call) || ts.isNewExpression(call)) &&
-        call.expression === p
-      )
-        return capturedCallable(p);
-      return safeUse(p);
-    }
-    if (
-      ts.isParenthesizedExpression(p) ||
-      ts.isAsExpression(p) ||
-      ts.isTypeAssertionExpression(p) ||
-      ts.isNonNullExpression(p) ||
-      ts.isSatisfiesExpression(p)
-    )
-      return safeUse(p);
-    if (ts.isIfStatement(p) && p.expression === value) return true;
-    if (ts.isTypeOfExpression(p) || ts.isVoidExpression(p)) return true;
-    if (
-      ts.isPrefixUnaryExpression(p) &&
-      p.operator === ts.SyntaxKind.ExclamationToken
-    )
-      return true;
-    if (
-      ts.isBinaryExpression(p) &&
-      [
-        ts.SyntaxKind.EqualsEqualsToken,
-        ts.SyntaxKind.EqualsEqualsEqualsToken,
-        ts.SyntaxKind.ExclamationEqualsToken,
-        ts.SyntaxKind.ExclamationEqualsEqualsToken,
-      ].includes(p.operatorToken.kind)
-    )
-      return true;
-    return false;
-  }
   for (const file of files) {
     begin(file);
     const visit = (node: ts.Node) => {
@@ -246,7 +102,7 @@ export function codeMutations(
                 : undefined;
       if (left && !exportTarget(left)) {
         sites.push({ left, site: node, owner: owners.get(node)! });
-        targets(left, (symbol) => {
+        targets(left, symbolAt, (symbol) => {
           if (!symbol) return;
           mark(symbol);
           if (ts.isBinaryExpression(node)) {
@@ -278,7 +134,8 @@ export function codeMutations(
         node.expression.kind === ts.SyntaxKind.ImportKeyword
       )
         escapes.push(node);
-      if (ts.isExpression(node) && !safeUse(node)) escapes.push(node);
+      if (ts.isExpression(node) && !safeUse(node, safeUseRules))
+        escapes.push(node);
       ts.forEachChild(node, visit);
     };
     visit(file);
@@ -542,7 +399,7 @@ export function codeMutations(
   for (const item of sites) {
     begin(item.site.getSourceFile());
     const left = unwrap(item.left);
-    targets(left, (symbol, target) =>
+    targets(left, symbolAt, (symbol, target) =>
       writes.push({ symbol, target, site: item.site, owner: item.owner }),
     );
     function properties(value: ts.Expression) {
@@ -577,78 +434,12 @@ export function codeMutations(
     }
     properties(left);
   }
-  function callable(
-    expression: ts.Expression,
-    seen = new Set<ts.Symbol>(),
-  ): ts.SignatureDeclaration | undefined {
-    expression = unwrap(expression);
-    if (ts.isFunctionExpression(expression) || ts.isArrowFunction(expression))
-      return expression;
-    const symbol = symbolAt(expression);
-    if (!symbol || seen.has(symbol)) return undefined;
-    seen.add(symbol);
-    for (const declaration of symbol.declarations ?? []) {
-      if (
-        (ts.isFunctionDeclaration(declaration) ||
-          ts.isMethodDeclaration(declaration)) &&
-        declaration.body
-      )
-        return declaration;
-      if (ts.isVariableDeclaration(declaration) && declaration.initializer) {
-        const fn = callable(declaration.initializer, seen);
-        if (fn) return fn;
-      }
-    }
-    return undefined;
-  }
-  function reflective(
-    expression: ts.Expression,
-    seen = new Set<ts.Symbol>(),
-  ): boolean {
-    expression = unwrap(expression);
-    if (ts.isIdentifier(expression)) {
-      const symbol = symbolAt(expression);
-      if (!symbol || seen.has(symbol)) return false;
-      seen.add(symbol);
-      return (
-        symbol.declarations?.some(
-          (d) =>
-            ts.isVariableDeclaration(d) &&
-            !!d.initializer &&
-            reflective(d.initializer, seen),
-        ) ?? false
-      );
-    }
-    if (
-      !ts.isPropertyAccessExpression(expression) &&
-      !ts.isElementAccessExpression(expression)
-    )
-      return false;
-    const root = unwrap(expression.expression),
-      key = ts.isPropertyAccessExpression(expression)
-        ? expression.name.text
-        : ts.isStringLiteral(expression.argumentExpression)
-          ? expression.argumentExpression.text
-          : "";
-    return (
-      ts.isIdentifier(root) &&
-      ["Object", "Reflect"].includes(root.text) &&
-      [
-        "assign",
-        "defineProperty",
-        "defineProperties",
-        "setPrototypeOf",
-        "set",
-        "deleteProperty",
-      ].includes(key)
-    );
-  }
   for (const call of calls) {
     begin(call.getSourceFile());
     const owner = owners.get(call)!;
-    if (reflective(call.expression) && call.arguments[0])
+    if (reflective(call.expression, symbolAt) && call.arguments[0])
       receiver(call.arguments[0], call, owner);
-    const fn = callable(call.expression);
+    const fn = callable(call.expression, symbolAt);
     if (!fn) continue;
     for (const [index, parameter] of fn.parameters.entries()) {
       if (!ts.isIdentifier(parameter.name) || !call.arguments[index]) continue;
