@@ -18,6 +18,7 @@ import type { moduleLinks } from "./extract-modules.js";
 import type { nameLookups } from "./extract-lookup.js";
 import type { callLinks } from "./extract-calls.js";
 import type { nodeVisitor } from "./extract-visit.js";
+import type { valueReferences } from "./extract-values.js";
 
 /** Per-file context for module-system names (see rename.ts). */
 export interface RenameContext {
@@ -341,6 +342,7 @@ type ModulePart = ReturnType<typeof moduleLinks>;
 type LookupPart = ReturnType<typeof nameLookups>;
 type CallPart = ReturnType<typeof callLinks>;
 type VisitPart = ReturnType<typeof nodeVisitor>;
+type ValuePart = ReturnType<typeof valueReferences>;
 /** One file's extraction: its shared values and every part's functions. */
 export interface Extraction
   extends ExtractionState,
@@ -352,4 +354,5 @@ export interface Extraction
     ModulePart,
     LookupPart,
     CallPart,
-    VisitPart {}
+    VisitPart,
+    ValuePart {}
