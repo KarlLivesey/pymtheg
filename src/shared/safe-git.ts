@@ -70,14 +70,16 @@ export async function safeGit(
   options: {
     cwd: string;
     signal?: AbortSignal;
-    timeoutMs: number;
+    timeoutMs?: number;
     maxBytes: number;
   },
 ): Promise<ProcessResult | null> {
   const run = (argv: string[], pairs: [string, string][], maxBytes: number) =>
     runProcess("git", argv, {
       cwd: options.cwd,
-      timeoutMs: options.timeoutMs,
+      ...(options.timeoutMs === undefined
+        ? {}
+        : { timeoutMs: options.timeoutMs }),
       maxBytes,
       env: environment(pairs),
       ...(options.signal ? { signal: options.signal } : {}),

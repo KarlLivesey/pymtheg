@@ -15,7 +15,7 @@ import {
   liveChildGroups,
   releaseJobChildGroups,
 } from "../backends/child-groups.js";
-import type { ProcessClock } from "../backends/process.js";
+import { type ProcessClock, systemClock } from "../backends/process.js";
 import type { ChildProcess } from "node:child_process";
 import {
   closeRustUpgrade,
@@ -32,10 +32,6 @@ import {
  * groups are killed either way.
  */
 export const CANCEL_GRACE_MS = 30_000;
-const systemClock: ProcessClock = {
-  schedule: (callback, milliseconds) => setTimeout(callback, milliseconds),
-  cancel: (handle) => clearTimeout(handle as NodeJS.Timeout),
-};
 export interface GraphJob {
   id: string;
   command: GraphRequest["command"];

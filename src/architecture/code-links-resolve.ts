@@ -36,7 +36,7 @@ export function resolveOne(
     mayBeHiddenBy: [] as string[],
   };
   const compare = (symbol: GraphSymbol) => {
-    const now = view.fingerprint(symbol);
+    const now = view.fingerprintAs(symbol, link.fingerprint.basis);
     const differs: ResolvedCodeLink["differs"] = [];
     if ((now.attributes ?? "") !== (link.fingerprint.attributes ?? null))
       differs.push("attributes");
@@ -155,7 +155,8 @@ export function resolveOne(
       if (
         s.module === ref.language &&
         s.kind === ref.kind &&
-        view.fingerprint(s).body === link.fingerprint.body
+        view.fingerprintAs(s, link.fingerprint.basis).body ===
+          link.fingerprint.body
       )
         suggestions.push(
           view.summarize(

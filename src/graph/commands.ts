@@ -23,8 +23,14 @@ import {
 } from "./command-snapshot.js";
 import type { QueryCommand } from "./command-queries.js";
 import type { ToolchainState } from "./command-toolchain.js";
-import type { TrustState } from "../shared/config.js";
+import type { DependencyAnswer, TrustState } from "../shared/config.js";
 import { toolchainWorkDirectory } from "../project/local-trust.js";
+import {
+  dependencyGaps,
+  dependencyWarning,
+  type DependencyGap,
+  type DependencyLanguage,
+} from "../project/dependencies.js";
 import {
   routesCurrent,
   staleFilesOf,
@@ -67,6 +73,16 @@ export interface GraphRequest {
   includePossible?: boolean;
   depth?: number | undefined;
   limit?: number | undefined;
+  /**
+   * This run's answers to the download question, per language; they win
+   * over the remembered ones (graph.dependencies). Rust's "no" keeps the
+   * index from fetching into Cargo's cache.
+   */
+  dependencyAnswers?: {
+    [language in DependencyLanguage]?: DependencyAnswer | undefined;
+  };
+  /** MCP: keep the given answers in .pymtheg/settings.json. */
+  rememberDependencies?: boolean;
 }
 export interface GraphResponse {
   schema: "pymtheg.graph/v1";
@@ -127,6 +143,11 @@ export interface GraphResponse {
    */
   trust?: TrustState;
   trustAnswer?: string;
+  /**
+   * graph index: install roots whose declared packages are not downloaded,
+   * with the project's own command to download them (absent when none).
+   */
+  dependencies?: DependencyGap[];
 }
 export interface GraphExecutionOptions {
   signal?: AbortSignal;
@@ -408,6 +429,15 @@ export async function executeGraph(
     const response = store
       ? graphStore.readCommandSnapshot(store, finish)
       : finish();
+    if (request.command === "index") {
+      const gaps = await stage("command.dependencies", () =>
+        dependencyGaps(root),
+      );
+      if (gaps.length) {
+        response.dependencies = gaps;
+        response.warnings.push(dependencyWarning(gaps));
+      }
+    }
     if (verifiedNoEdit && response.sync.report) {
       const total = response.sync.report.claimed;
       options.progress?.({ phase: "complete", done: total, total });

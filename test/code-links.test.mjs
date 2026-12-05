@@ -26,6 +26,7 @@ import {
 } from "../dist/architecture/code-links.js";
 import {
   changePlanVersion,
+  planItemDetail,
   planVersionStatus,
 } from "../dist/architecture/plan-versions-store.js";
 import { planDrift } from "../dist/architecture/plan-drift.js";
@@ -514,7 +515,7 @@ test("a genuine file move is moved; check fails until refreshed unless --allow-m
   }
 });
 
-test("fingerprint: only line endings and trailing spaces are ignored", async () => {
+test("fingerprint: formatting and comments are ignored, literal contents are not", async () => {
   const root = await goProject({
     "one/a.go": 'package one\n\nfunc Name() string {\n\treturn "a b"\n}\n',
   });
@@ -537,7 +538,12 @@ test("fingerprint: only line endings and trailing spaces are ignored", async () 
       'package one\n\nfunc Name() string {\n    return "a b"\n}\n',
     );
     ({ link } = await only(root));
-    assert.equal(link.state, "changed"); // reformatting is a change (refresh it)
+    assert.equal(link.state, "ok"); // reformatting builds nothing
+    await writeFile(
+      join(root, "one", "a.go"),
+      'package one\n\n// Name names.\nfunc Name() string { /* why */ return "a b" }\n',
+    );
+    assert.equal((await only(root)).link.state, "ok"); // comments are notes
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -827,18 +833,31 @@ test("plan versions: built comes from code links; finish needs every item built,
   const app = join(root, "ts", "app.ts");
   const states = (s) => s.version.items.map((i) => [i.item, i.state]);
   try {
-    for (const [id, title] of [
-      ["R1", "Start"],
-      ["R2", "Later"],
-      ["R3", "Not needed"],
-    ])
-      await createRequirement({ ...options, id, title });
-    await changePlanVersion({ ...options, action: "start", id: "v1" });
+    // One call on a project with no plan: start v1, creating its records
+    // with notes and a planned connection.
     await changePlanVersion({
       ...options,
-      action: "plan",
-      items: [{ item: "R1", group: "core" }, { item: "R2" }, { item: "R3" }],
+      action: "start",
+      id: "v1",
+      items: [
+        {
+          item: "R1",
+          title: "Start",
+          note: "Starts the count.",
+          group: "core",
+        },
+        { item: "R2", title: "Later" },
+        {
+          item: "R3",
+          title: "Not needed",
+          connections: [{ kind: "depends-on", to: "R1" }],
+        },
+      ],
     });
+    assert.equal(
+      (await planItemDetail({ ...options, item: "R1" })).note,
+      "Starts the count.",
+    );
     await assert.rejects(
       changePlanVersion({ ...options, action: "finish", next: { id: "v2" } }),
       { code: "unfinished-items", items: ["R1", "R2", "R3"] },
@@ -894,31 +913,6 @@ test("plan versions: built comes from code links; finish needs every item built,
     ]);
     assert.equal(history.version.items[0].links.length, 1);
     // Drift: code connections the plan lacks, planned ones the code lacks.
-    const studio = await import("../dist/studio/service.js");
-    const service = studio.createStudioService(root);
-    try {
-      const head = (await studio.architectureOverview(service)).index.id;
-      const plan = JSON.parse(
-        (
-          await studio.architectureDocument(
-            service,
-            head,
-            "architecture/plan.json",
-          )
-        ).text,
-      );
-      const r3 = plan.items.find((i) => i.id === "R3");
-      await studio.savePlanItem(
-        service,
-        head,
-        { ...r3, links: [{ kind: "depends-on", target: "plan:R1" }] },
-        "Link R3",
-        new AbortController().signal,
-        { document: "architecture/plan.json", originalId: "R3" },
-      );
-    } finally {
-      await studio.close(service);
-    }
     await createCodeLink({ ...options, record: "R2", selector: "inner" });
     await createCodeLink({ ...options, record: "R3", selector: "ts/app.ts:4" });
     const drift = await planDrift(options);
@@ -937,10 +931,12 @@ test("plan versions: built comes from code links; finish needs every item built,
       /^Version v2 \(open\): 2 of 2 built/,
     );
     assert.equal((await pym(root, "plan", "finish", "v3")).code, 0);
-    assert.equal((await pym(root, "plan", "add", "R3")).code, 0);
+    // R1's link still reads "changed" from v2; planned again, it is not
+    // built until its code changes again.
+    assert.equal((await pym(root, "plan", "add", "R3", "R1")).code, 0);
     const refused = await pym(root, "plan", "finish", "v4", "--json");
     assert.equal(refused.code, 1);
-    assert.deepEqual(JSON.parse(refused.stdout).error.items, ["R3"]);
+    assert.deepEqual(JSON.parse(refused.stdout).error.items, ["R3", "R1"]);
     // A linked type holds its methods (graph ownership links): Repo's Load
     // calls Save, and a new Repo method makes the type's item built.
     for (const [id, selector] of [
@@ -970,6 +966,29 @@ test("plan versions: built comes from code links; finish needs every item built,
       goSource + "\nfunc (r *Repo) Count() int { return 0 }\n",
     );
     assert.equal(await r4(), "built");
+    // A Rust impl belongs to its type too: editing a method in `impl Index`
+    // makes the item linked to the struct built.
+    await createRequirement({ ...options, id: "R6", title: "R6" });
+    await createCodeLink({
+      ...options,
+      record: "R6",
+      selector: "rs/src/lib.rs:1",
+    });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R6" }],
+    });
+    const r6 = async () =>
+      (await planVersionStatus(options)).version.items.find(
+        (i) => i.item === "R6",
+      ).state;
+    assert.equal(await r6(), "planned");
+    await writeFile(
+      join(root, "rs", "src", "lib.rs"),
+      rustSource.replace("k * 2", "k * 3"),
+    );
+    assert.equal(await r6(), "built");
   } finally {
     await rm(root, { recursive: true, force: true });
   }
