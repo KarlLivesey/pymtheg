@@ -659,7 +659,7 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
   t.after(() => rm(bin, { recursive: true, force: true }));
   await writeFile(
     join(bin, "cargo"),
-    `#!/bin/sh\necho "$PWD|$*" >> "$PYM_TEST_CARGO_LOG"\n[ "$1" = fetch ] || exit 101\nif [ -n "$PYM_TEST_CARGO_FAIL" ]; then echo "error: failed to download ext" >&2; exit 101; fi\ncp -R '${fetched}/registry' "$CARGO_HOME/"\n`,
+    `#!/bin/sh\necho "$PWD|$*" >> "$PYM_TEST_CARGO_LOG"\n[ "$1" = fetch ] || exit 101\nif [ "$PYM_TEST_CARGO_FAIL" = stale ]; then [ "$2" = --locked ] && { echo "error: cannot update the lock file Cargo.lock because --locked was passed to prevent this" >&2; exit 101; }\nelif [ -n "$PYM_TEST_CARGO_FAIL" ]; then echo "error: failed to download ext" >&2; exit 101; fi\ncp -R '${fetched}/registry' "$CARGO_HOME/"\n`,
   );
   await chmod(join(bin, "cargo"), 0o755);
   const files = {
@@ -683,11 +683,26 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
       await writeFile(join(root, path), text);
     }
     // A failed fetch is reported; the next run, with nothing changed,
-    // retries it, and the fetched source is read.
-    for (const [fail, uses, notices] of [
-      ["1", [], ["dependency-fetch-failed"]],
-      ["", ["imports"], undefined],
+    // retries it, and the fetched source is read. A lock that no longer
+    // matches its manifest (Cargo refuses --locked) is brought up to date
+    // on the copy, as a build would, and the fetched source is read.
+    for (const [fail, uses, notices, fetches] of [
+      ["1", [], ["dependency-fetch-failed"], ["fetch --locked"]],
+      ["", ["imports"], undefined, ["fetch --locked"]],
+      [
+        "stale",
+        ["imports"],
+        undefined,
+        ["fetch --locked", "fetch --manifest-path"],
+      ],
     ]) {
+      if (fail === "stale") {
+        await rm(join(home, "registry"), { recursive: true, force: true });
+        await writeFile(
+          join(root, "Cargo.toml"),
+          files["Cargo.toml"] + "# changed\n",
+        );
+      }
       Object.assign(process.env, {
         CARGO_HOME: home,
         PATH: `${bin}${delimiter}${saved[1]}`,
@@ -708,13 +723,15 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
         uses,
       );
       // Cargo ran on a copy with the project's lock; the checkout is as it was.
-      const [cwd, args] = (await readFile(join(bin, "log"), "utf8"))
+      const calls = (await readFile(join(bin, "log"), "utf8"))
         .trim()
         .split("\n")
-        .at(-1)
-        .split("|");
-      assert.match(args, /^fetch --locked --manifest-path /);
-      assert.ok(!cwd.startsWith(root) && !args.includes(root), args);
+        .slice(-fetches.length)
+        .map((line) => line.split("|"));
+      calls.forEach(([cwd, args], i) => {
+        assert.ok(args.startsWith(fetches[i] + " "), args);
+        assert.ok(!cwd.startsWith(root) && !args.includes(root), args);
+      });
       assert.deepEqual((await readdir(root, { recursive: true })).sort(), [
         "Cargo.lock",
         "Cargo.toml",
