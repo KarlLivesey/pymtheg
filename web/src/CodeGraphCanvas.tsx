@@ -9,6 +9,8 @@ export interface DrawnNode {
   id: string;
   label: string;
   detail: string;
+  /** The first line of its documentation comment, shown on hover. */
+  note?: string | null;
   type: "dir" | "file" | "symbol" | "elsewhere";
   /** Links whose target is unknown, and links that only reach libraries. */
   unresolved: number;
@@ -239,7 +241,7 @@ export function CodeGraphCanvas({
                     }
                   }}
                 >
-                  <title>{`${node.label}\n${node.detail}`}</title>
+                  <title>{`${node.label}\n${node.detail}${node.note ? "\n\n" + node.note : ""}`}</title>
                   <rect width={NODE_WIDTH} height={NODE_HEIGHT} rx="8" />
                   <text x="10" y="20" className="label">
                     {clip(node.label, 24)}

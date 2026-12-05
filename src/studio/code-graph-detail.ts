@@ -245,5 +245,24 @@ export function searchNodes(
         file: row.path as string,
       }),
     );
-  return [...files, ...symbols];
+  // Then declarations whose note mentions the text.
+  store.readCheckpoint?.();
+  const named = new Set(symbols.map((hit) => (hit.node as { id: string }).id));
+  const noted = store.db
+    .prepare(
+      `SELECT id,name,kind,file FROM graph_symbols
+       WHERE instr(lower(json_extract(body,'$.data.doc')),lower(?))>0
+       ORDER BY file,id LIMIT ?`,
+    )
+    .all(text, SEARCH_LIMIT / 2)
+    .filter((row) => !named.has(row.id as string))
+    .map(
+      (row): SearchHit => ({
+        node: { type: "symbol", id: row.id as string },
+        name: row.name as string,
+        kind: `${row.kind as string}, note mentions it`,
+        file: row.file as string,
+      }),
+    );
+  return [...files, ...symbols, ...noted];
 }

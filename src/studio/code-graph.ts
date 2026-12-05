@@ -35,6 +35,8 @@ export interface SymbolNode {
   parent: string | null;
   /** Nested declarations folded into this node (locals, members, parameters). */
   folded: number;
+  /** The first line of the declaration's documentation comment, if recorded. */
+  note: string | null;
 }
 export interface FileNode {
   id: string;
@@ -132,6 +134,7 @@ interface Declaration {
   start: number;
   end: number;
   scoped: boolean;
+  note: string | null;
 }
 
 export function fileView(store: SqliteGraphStore, path: string): FileView {
@@ -150,7 +153,8 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
     .prepare(
       `SELECT id,name,kind,json_extract(body,'$.range.start') AS start,
         json_extract(body,'$.range.end') AS end,
-        COALESCE(json_extract(body,'$.data.scoped'),0) AS scoped
+        COALESCE(json_extract(body,'$.data.scoped'),0) AS scoped,
+        substr(json_extract(body,'$.data.doc'),1,240) AS note
        FROM graph_symbols WHERE file=?`,
     )
     .all(path)
@@ -161,6 +165,7 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
       start: Number(row.start),
       end: Number(row.end),
       scoped: !!row.scoped,
+      note: (row.note as string | null)?.split("\n")[0] ?? null,
     }))
     .sort((a, b) => a.start - b.start || b.end - a.end);
   // A declaration spanning the whole file stands for the file itself; nested
@@ -315,6 +320,7 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
         line: lineOf(starts, d.start),
         parent: parents.get(d.id) ?? null,
         folded: folded.get(d.id) ?? 0,
+        note: d.note,
       })),
     more: visible.length - shown.size,
     files: files.map((other) => ({ id: "file:" + other, path: other })),
