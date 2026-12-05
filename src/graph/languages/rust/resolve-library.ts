@@ -11,6 +11,7 @@ import {
   sharedCorePrelude,
   valuePathKind,
 } from "./library.js";
+import { compilerFloor } from "./core-methods.js";
 import { standardFormatName } from "./macro-rules.js";
 import { compact, data, str } from "./resolve-common.js";
 import { corePreludeUnavailable, find } from "./resolve-find.js";
@@ -267,7 +268,10 @@ export function libraryAt(
       };
     }
     if (!st.libraryProbe && l.kind !== "imports" && namespace === "value") {
-      const kind = valuePathKind(path);
+      const kind = valuePathKind(
+        path,
+        compilerFloor(loc.crate.edition, loc.crate.rustVersionMinor),
+      );
       if (!kind) return refuseLibrary(st, "associated-owner-unverified");
       if (kind === "owner") {
         if (

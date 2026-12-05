@@ -4,13 +4,14 @@ import type { GraphLink, LibraryTarget } from "../../types.js";
 import {
   compilerFloor,
   coreMethod,
-  coreMethodNames,
+  coreMethodName,
   primitiveReceiver,
+  tableMinor,
 } from "./core-methods.js";
 import { base, compact, data, str } from "./resolve-common.js";
 import { corePreludeUnavailable, find } from "./resolve-find.js";
 import { libraryOpaque, qualified, sitePlaces } from "./resolve-layout.js";
-import { itemPresence } from "./resolve-lazy.js";
+import { itemPresence, possible } from "./resolve-lazy.js";
 import { libraryAt } from "./resolve-library.js";
 import { parentScope } from "./resolve-methods.js";
 import type { RustResolver } from "./resolve-state.js";
@@ -20,6 +21,7 @@ import {
   isGap,
   splitReference,
 } from "./resolve-typing-steps.js";
+import { traitRisk } from "./resolve-trait-risk.js";
 import { typing } from "./resolve-typing.js";
 
 export function clearReceiverScope(
@@ -149,7 +151,7 @@ export function coreMethodFor(
   const written = str(d.receiverType);
   const arity = Number(d.argumentCount);
   if (
-    !coreMethodNames.has(name) ||
+    !coreMethodName(name) ||
     (!literal && !written && !d.receiverExpr) ||
     d.receiverStructLiteral ||
     d.namespaceUnknown ||
@@ -206,23 +208,62 @@ export function coreMethodFor(
     // A borrow, reborrow, or deref to another receiver form needs its own
     // proof of what Rust would find at the earlier steps.
     if (!receiver) return;
-    const method = coreMethod(receiver.owner, name, receiver.borrow, arity);
-    if (method)
-      return {
-        symbol: method.symbol,
-        available:
-          compilerFloor(edition, loc.crate.rustVersionMinor) >= method.since,
-      };
+    const method = coreMethod(
+      receiver.owner,
+      name,
+      receiver.borrow as "owned" | "shared" | "mutable",
+      arity,
+    );
+    if (!method) return;
+    const floor = compilerFloor(edition, loc.crate.rustVersionMinor);
+    const noStd = mayBeNoStd(st, loc);
+    // Without std, a method alloc or std declares is not the crate's to call.
+    if (noStd && method.unit !== "core") return;
+    return {
+      symbol: method.symbol,
+      unit: method.unit,
+      available:
+        floor >= method.since &&
+        (!noStd ||
+          floor >= tableMinor() ||
+          !competingTraitMethod(st, name, loc, scope)),
+    };
   });
-  const symbol = targets[0]?.symbol;
-  if (symbol && targets.every((t) => t?.symbol === symbol)) {
+  const first = targets[0];
+  if (
+    first &&
+    targets.every((t) => t?.symbol === first.symbol && t.unit === first.unit)
+  ) {
     if (targets.some((t) => !t?.available))
       return "core-method-owner-version-unverified";
     return {
       ecosystem: "rust-std",
-      unit: "core",
-      symbol,
+      unit: first.unit,
+      symbol: first.symbol,
       evidence: "declaring-owner",
     };
   }
+}
+
+function mayBeNoStd(st: RustResolver, loc: Place): boolean {
+  const root = data(st.units.get(loc.crate.root) ?? {});
+  return ((root.noStdConditions ?? []) as string[][]).some((cs) =>
+    possible(st, [...(loc.conditions ?? []), ...cs]),
+  );
+}
+
+/**
+ * Whether a trait in scope could supply a method of this name. The table
+ * records where a method is declared in the pinned release, not when it
+ * reached core: before then a `no_std` crate's call found the trait's method.
+ */
+function competingTraitMethod(
+  st: RustResolver,
+  name: string,
+  loc: Place,
+  scope: string,
+): boolean {
+  if (st.extensionNames.has(name)) return true;
+  const risk = traitRisk(st, scope, loc);
+  return risk.other || risk.glob || risk.standard.size > 0;
 }

@@ -43,11 +43,13 @@ export async function installRelease(scratch) {
  * package.json, the lockfile, dist and grammars; they do not show the Go
  * files were present (C-117).
  */
-export const graphBuildDigestScheme = "graph-runtime-v2";
+export const graphBuildDigestScheme = "graph-runtime-v3";
 const goRuntimeFiles = ["src/graph/languages/go/toolchain/golinks.go", "src/graph/languages/go/stdlib/table.txt.gz"];
-export const graphBuildInputs = ["package.json", "package-lock.json", "dist", "grammars", ...goRuntimeFiles];
+// The Rust standard library table, read on first Rust use.
+const rustRuntimeFiles = ["src/graph/languages/rust/std/table.txt.gz"];
+export const graphBuildInputs = ["package.json", "package-lock.json", "dist", "grammars", ...goRuntimeFiles, ...rustRuntimeFiles];
 export const requiredGraphBuildFiles = ["package.json", "dist/cli/main.js",
-  "grammars/go/tree-sitter-go.wasm", "grammars/rust/tree-sitter-rust.wasm", ...goRuntimeFiles];
+  "grammars/go/tree-sitter-go.wasm", "grammars/rust/tree-sitter-rust.wasm", ...goRuntimeFiles, ...rustRuntimeFiles];
 
 /**
  * The real path of `name` under the real build `root`, or undefined when it

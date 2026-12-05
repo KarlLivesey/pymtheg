@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: MIT
+/**
+ * The Rust standard library's API (core, alloc and std): a table generated
+ * from the pinned toolchain's own library source by scripts/rust-std and
+ * shipped with the package (`std/table.txt.gz`). Read on first use only, so a
+ * project without Rust never loads it. It holds API facts (public paths,
+ * namespaces, signatures, stability), no source text. The format is
+ * described in the generator. Facts that differ between targets are kept
+ * only as uncertain names, and an uncertain name answers nothing.
+ */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { gunzipSync } from "node:zlib";
+
+export const RUST_STD_TABLE = fileURLToPath(
+  new URL(
+    "../../../../src/graph/languages/rust/std/table.txt.gz",
+    import.meta.url,
+  ),
+);
+
+export type StdUnit = "core" | "alloc" | "std";
+/** The minor release that stabilized a fact, or why it has none. */
+export type StdSince = number | "unstable" | "unrecorded";
+export type StdReceiver =
+  | "owned"
+  | "shared"
+  | "mutable"
+  | "other"
+  | "none"
+  | "type";
+
+/** One item at a public path. */
+export interface StdPath {
+  /** The generator's kind letter (m module, s struct, f function …). */
+  kind: string;
+  /** The declaring path, or the primitive's name. */
+  key: string;
+  since: StdSince;
+}
+
+/** An inherent associated function of a type. */
+export interface StdMethod {
+  owner: string;
+  name: string;
+  /** The crate whose impl declares it. */
+  unit: StdUnit;
+  receiver: StdReceiver;
+  arity: number;
+  since: StdSince;
+  /** The impl's parameters in the owner's order, when it covers every instance. */
+  universal: string[] | undefined;
+  implType: string;
+  returns: string;
+  generics: string;
+}
+
+/** An associated item of a trait. */
+export interface StdTraitItem {
+  trait: string;
+  name: string;
+  receiver: StdReceiver;
+  arity: number;
+  since: StdSince;
+  returns: string;
+  generics: string;
+  provided: boolean;
+}
+
+export interface StdImpl {
+  owner: string;
+  trait: string;
+  universal: string[] | undefined;
+  implType: string;
+  bindings: string;
+  since: StdSince;
+}
+
+export interface StdType {
+  key: string;
+  kind: string;
+  generics: string;
+  flags: string;
+}
+
+export interface RustStdTable {
+  /** The toolchain the table was generated from (`rustc 1.N.P (...)`). */
+  version: string;
+  minor: number;
+  paths: Map<string, StdPath[]>;
+  methods: Map<string, StdMethod[]>;
+  traitItems: Map<string, StdTraitItem[]>;
+  impls: Map<string, StdImpl[]>;
+  types: Map<string, StdType>;
+  uncertain: Set<string>;
+}
+
+const receivers: Record<string, StdReceiver> = {
+  o: "owned",
+  s: "shared",
+  m: "mutable",
+  x: "other",
+  "-": "none",
+  type: "type",
+};
+
+const sinceOf = (text: string): StdSince =>
+  text === "u" ? "unstable" : text === "-" ? "unrecorded" : Number(text);
+
+const universalOf = (text: string) =>
+  text.startsWith("U:")
+    ? text
+        .slice(2)
+        .split(",")
+        .filter((p) => p)
+    : undefined;
+
+function push<T>(map: Map<string, T[]>, key: string, value: T) {
+  const list = map.get(key);
+  if (list) list.push(value);
+  else map.set(key, [value]);
+}
+
+export function parseRustStdTable(text: string): RustStdTable {
+  const table: RustStdTable = {
+    version: "",
+    minor: 0,
+    paths: new Map(),
+    methods: new Map(),
+    traitItems: new Map(),
+    impls: new Map(),
+    types: new Map(),
+    uncertain: new Set(),
+  };
+  for (const line of text.split("\n")) {
+    if (!line) continue;
+    const f = line.split("\t");
+    switch (f[0]) {
+      case "#":
+        table.version = f[2] ?? "";
+        table.minor = Number(/^rustc 1\.(\d+)\./.exec(table.version)?.[1]);
+        break;
+      case "P":
+        push(table.paths, `${f[1]}|${f[2]}`, {
+          kind: f[3]!,
+          key: f[4]!,
+          since: sinceOf(f[5]!),
+        });
+        break;
+      case "M":
+        push(table.methods, `${f[1]}|${f[2]}`, {
+          owner: f[1]!,
+          name: f[2]!,
+          unit: f[3] as StdUnit,
+          receiver: receivers[f[4]!] ?? "other",
+          arity: Number(f[5]),
+          since: sinceOf(f[6]!),
+          universal: universalOf(f[7]!),
+          implType: f[7]!,
+          returns: f[8] ?? "",
+          generics: f[9] ?? "",
+        });
+        break;
+      case "R":
+        push(table.traitItems, `${f[1]}|${f[2]}`, {
+          trait: f[1]!,
+          name: f[2]!,
+          receiver: receivers[f[3]!] ?? "other",
+          arity: Number(f[4]),
+          since: sinceOf(f[5]!),
+          returns: f[6] ?? "",
+          generics: f[7] ?? "",
+          provided: f[8] === "provided",
+        });
+        break;
+      case "I":
+        push(table.impls, f[1]!, {
+          owner: f[1]!,
+          trait: f[2]!,
+          universal: universalOf(f[3]!),
+          implType: f[3]!,
+          bindings: f[4] ?? "",
+          since: sinceOf(f[5]!),
+        });
+        break;
+      case "Y":
+        table.types.set(f[1]!, {
+          key: f[1]!,
+          kind: f[2]!,
+          generics: f[3] ?? "",
+          flags: f[4] ?? "",
+        });
+        break;
+      case "?":
+        table.uncertain.add(f.slice(1).join("|"));
+        break;
+    }
+  }
+  return table;
+}
+
+let loaded: RustStdTable | undefined;
+
+export function rustStdTable(): RustStdTable {
+  loaded ??= parseRustStdTable(
+    gunzipSync(readFileSync(RUST_STD_TABLE)).toString(),
+  );
+  return loaded;
+}
+
+/** The items at a public path of a standard crate; none when uncertain. */
+export function stdPathItems(unit: string, path: string): readonly StdPath[] {
+  const t = rustStdTable();
+  if (t.uncertain.has(`P|${unit}|${path}`)) return [];
+  return t.paths.get(`${unit}|${path}`) ?? [];
+}
+
+/** A type's inherent associated functions of one name; none when uncertain. */
+export function stdMethods(owner: string, name: string): readonly StdMethod[] {
+  const t = rustStdTable();
+  if (t.uncertain.has(`M|${owner}|${name}`)) return [];
+  return t.methods.get(`${owner}|${name}`) ?? [];
+}
+
+/** Whether the table cannot say what a type's inherent items of a name are. */
+export function stdMethodUncertain(owner: string, name: string): boolean {
+  return rustStdTable().uncertain.has(`M|${owner}|${name}`);
+}
+
+/** A trait's associated items of one name; none when uncertain. */
+export function stdTraitItems(
+  trait: string,
+  name: string,
+): readonly StdTraitItem[] {
+  const t = rustStdTable();
+  if (t.uncertain.has(`R|${trait}|${name}`)) return [];
+  return t.traitItems.get(`${trait}|${name}`) ?? [];
+}
+
+/** Whether a fact is available at a compiler floor (`1.N` -> N). */
+export function stableBy(since: StdSince, floor: number): boolean {
+  return typeof since === "number" && since <= floor;
+}
