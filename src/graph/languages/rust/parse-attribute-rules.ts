@@ -77,16 +77,22 @@ export const attributeRules = new Map<string, AttributeRule>([
   ["miri", { category: "tool", effect: "inert" }],
   ["rust_analyzer", { category: "tool", effect: "inert" }],
 ]);
-/** E4: only captured bindings shadow these two heads; other heads stay strict. */
+/**
+ * E4: whether a scope's bindings shadow an attribute head. A written binding
+ * does. A macro-expanded one cannot: rustc rejects an expanded name that
+ * competes with the tool or standard prelude binding (E0659). A
+ * `#[macro_use]` import fills the macro_use prelude, which a prelude head
+ * meets first, except for the two heads only captured bindings shadow.
+ */
 export function attributeBindingShadows(
   name: string,
   visible: boolean,
-  unseen: boolean,
+  macroUse: boolean,
 ): boolean {
+  const rule = attributeRules.get(name.split("::")[0]!);
   return (
     visible ||
-    (attributeRules.get(name.split("::")[0]!)?.shadowing !== "visible" &&
-      unseen)
+    (rule?.category === "prelude" && rule.shadowing !== "visible" && macroUse)
   );
 }
 export type MacroUseImport = { crate: string; names: string[] | null };
