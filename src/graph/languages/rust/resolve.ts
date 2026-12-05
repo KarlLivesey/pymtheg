@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { DependencyReader } from "./dependency-source.js";
 import type {
   AddedLink,
   GraphLink,
@@ -25,6 +26,7 @@ import { finishSetup, prepareScopeEffects } from "./resolve-scope-effects.js";
 import { indexStandardMacroUses } from "./resolve-standard-macros.js";
 import { RustResolver } from "./resolve-state.js";
 import { indexMacrosAndImports } from "./resolve-text-macros.js";
+import { libraryTraitImplMethods } from "./resolve-trait-objects.js";
 
 /**
  * C-36: the files whose links a pass decides (all when `files` is absent).
@@ -52,6 +54,8 @@ export const rustDecisionOrder: {
 export function resolveRust(
   ctx: Pick<ResolutionContext, "projectId" | "symbols" | "links"> & {
     contextFiles: Parameters<typeof crates>[0];
+    /** Locked dependency source of this index (dependency-source.ts). */
+    dependencyReader?: DependencyReader;
     files: readonly {
       path: string;
       module: string;
@@ -113,5 +117,7 @@ export function resolveRust(
   indexAttributeSites(st);
   st.libraryRefusals = [];
   decideLinks(st);
-  return retryAndReport(st);
+  const resolutions = retryAndReport(st);
+  if (st.derived) libraryTraitImplMethods(st, resolutions, st.derived);
+  return resolutions;
 }

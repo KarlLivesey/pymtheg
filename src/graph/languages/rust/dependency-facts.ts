@@ -1,0 +1,476 @@
+// SPDX-License-Identifier: MIT
+// What one file of a dependency crate's source declares, read from its syntax
+// alone: each module's bindings by name, its globs, and whether something in
+// it (an item macro, an attribute macro, a non-standard derive) can add names
+// that were not read. Every cfg alternative is kept; nothing is evaluated.
+import type { Node } from "web-tree-sitter";
+import { fileURLToPath } from "node:url";
+import { createTagsParser } from "../../tree-sitter.js";
+import { preludeDerives } from "./library-std.js";
+import { attributeRules } from "./parse-attribute-rules.js";
+import { meta, payloads, type Meta } from "./parse-meta.js";
+import { compact, field, receiverInfo, useTree } from "./parse-syntax.js";
+import { isScopeNeutralMacro } from "./macro-rules-tokens.js";
+import { macroProfile } from "./macro-rules.js";
+import { macroInput } from "./macro-rules-scope.js";
+import type { MacroScopeProfile } from "./macro-rules-scope.js";
+
+/** What an exported `macro_rules!` emits into the scope it is invoked in. */
+export type DependencyMacro = {
+  scope: MacroScopeProfile;
+  /** Macros invoked at the top level of some arm, as written. */
+  nested: string[];
+};
+
+/** The namespaces one binding occupies; `use` is resolved at query time. */
+export type BindingKind =
+  | "module"
+  | "type"
+  | "value"
+  | "type-value"
+  | "bang"
+  | "derive"
+  | "attribute"
+  | "use";
+export type Binding = {
+  kind: BindingKind;
+  /** Plain `pub`: visible from other crates when its module is. */
+  public: boolean;
+  /**
+   * For `use`: the written path's segments (`crate`, `self`, `super`, `::`;
+   * `$extern` for an `extern crate`).
+   */
+  path?: string[];
+  /** For a derive: its helper attributes, inert in the item it derives. */
+  helpers?: string[];
+  /**
+   * For a trait: the associated functions its body declares (null when a
+   * macro there may declare more) and its supertraits' written paths.
+   */
+  trait?: {
+    methods: string[] | null;
+    supers: string[][];
+    /** How each method takes `self`: owned, shared, mutable, none, unknown. */
+    forms?: Record<string, string>;
+  };
+};
+export type ModuleFacts = {
+  names: Map<string, Binding[]>;
+  globs: { path: string[]; public: boolean }[];
+  /** Names may exist here that the source walk could not read. */
+  open: boolean;
+  /** Names a local `macro_rules!` expansion here may define; not read. */
+  expanded?: Set<string>;
+};
+export type FileFacts = {
+  /** Module facts by path below the file's own module (`""` is the file). */
+  modules: Map<string, ModuleFacts>;
+  /** `#[macro_export]` macros anywhere in the file (they live at the root). */
+  macroExports: string[];
+  /** Each exported macro's definitions, every cfg alternative. */
+  macroProfiles: [string, DependencyMacro][];
+  /**
+   * The file can export macros that were not read: `macro_export` inside a
+   * macro body, or an item-level `include!`.
+   */
+  unreadMacros: boolean;
+  /**
+   * Out-of-line `mod name;` declarations to read, with candidate files;
+   * `modRs` when the file's own children live in its directory.
+   */
+  files: { module: string; candidates: string[]; modRs: boolean }[];
+  /** The file did not parse cleanly. */
+  failed: boolean;
+};
+
+const GRAMMAR = fileURLToPath(
+  new URL("../../../../grammars/rust/tree-sitter-rust.wasm", import.meta.url),
+);
+type Helper = Awaited<ReturnType<typeof createTagsParser>>;
+let loading: Promise<Helper> | undefined;
+let helper: Helper | undefined;
+let pending: ((root: Node) => void) | undefined;
+
+/** Loads the grammar once per thread, before any synchronous `fileFacts`. */
+export async function prepareDependencyParser(): Promise<void> {
+  loading ??= createTagsParser({
+    wasmPath: GRAMMAR,
+    query: "(source_file) @file",
+    mapDefinition: () => undefined,
+    secondPass: ({ tree }) => pending?.(tree.rootNode),
+  });
+  helper = await loading;
+}
+const exported = (attrs: readonly Meta[]) =>
+  attrs.some(
+    (m) =>
+      m.name === "macro_export" ||
+      (m.name === "cfg_attr" && /\bmacro_export\b/.test(m.args?.text ?? "")),
+  );
+
+const valueItems = new Set(["function_item", "const_item", "static_item"]);
+const typeItems = new Set([
+  "enum_item",
+  "union_item",
+  "trait_item",
+  "type_item",
+]);
+
+/**
+ * A trait's declared associated functions and supertrait paths. A macro in
+ * its body may declare more functions; a bound that is not a plain path
+ * (beyond `?Sized` and lifetimes) leaves the supertraits unknown.
+ */
+function traitFacts(item: Node): {
+  methods: string[] | null;
+  supers: string[][];
+  forms: Record<string, string>;
+} {
+  let methods: string[] | null = [];
+  const forms: Record<string, string> = {};
+  for (const member of field(item, "body")?.namedChildren ?? []) {
+    if (
+      member.type === "function_item" ||
+      member.type === "function_signature_item"
+    ) {
+      const name = field(member, "name")?.text;
+      if (name) {
+        methods?.push(compact(name));
+        const info = receiverInfo(member);
+        forms[compact(name)] = info.kind === "none" ? "none" : info.borrow;
+      }
+    } else if (member.type === "macro_invocation") methods = null;
+  }
+  const supers: string[][] = [];
+  const bounds = [
+    ...(field(item, "bounds")?.namedChildren ?? []),
+    ...item.namedChildren
+      .filter((c) => c.type === "where_clause")
+      .flatMap((w) => w.namedChildren)
+      .filter((p) => compact(field(p, "left")?.text ?? "") === "Self")
+      .flatMap((p) => field(p, "bounds")?.namedChildren ?? []),
+  ];
+  for (const bound of bounds) {
+    if (bound.type === "lifetime" || /^\?/.test(bound.text)) continue;
+    const path = bound.type === "generic_type" ? field(bound, "type") : bound;
+    if (
+      !path ||
+      !["type_identifier", "scoped_type_identifier"].includes(path.type)
+    )
+      return { methods: null, supers, forms };
+    supers.push(usePath(path.text));
+  }
+  return { methods, supers, forms };
+}
+
+/** A non-builtin attribute on an item may be a macro that adds names. */
+function attributeMayAddNames(m: Meta, module: ModuleFacts): boolean {
+  // A tool attribute (`rustfmt::skip`) is inert; any other path may be a
+  // macro.
+  const head = attributeRules.get(m.name.split("::")[0]!);
+  const rule = !m.name.includes("::")
+    ? attributeRules.get(m.name)
+    : head?.category === "tool"
+      ? head
+      : undefined;
+  if (m.name === "derive")
+    return (m.args ? payloads(m.args) : []).some(
+      (derive) => !standardDerive(derive.name, module),
+    );
+  // The builtin `proc_macro*` attributes declare a macro; they add no name.
+  return (
+    !rule ||
+    (rule.effect === "macro" && rule.category !== "builtin") ||
+    rule.effect === "opaque" ||
+    (m.name === "cfg_attr" && !!m.args && cfgAttrMayAddNames(m.args, module))
+  );
+}
+function cfgAttrMayAddNames(args: Node, module: ModuleFacts): boolean {
+  return payloads(args)
+    .slice(1)
+    .some((m) => m.name === "path" || attributeMayAddNames(m, module));
+}
+/** A standard derive names only impls, unless a binding here may shadow it. */
+function standardDerive(path: string, module: ModuleFacts): boolean {
+  const parts = path.replace(/^::/, "").split("::");
+  const name = parts.at(-1)!;
+  if (!preludeDerives.has(name)) return false;
+  if (parts.length > 1)
+    return (
+      ["std", "core"].includes(parts[0]!) &&
+      (parts.length === 2 || parts[1] === preludeDerives.get(name))
+    );
+  return !module.names.has(name) && !module.globs.length;
+}
+function visibility(item: Node): boolean {
+  const v = item.namedChildren.find((c) => c.type === "visibility_modifier");
+  return compact(v?.text ?? "") === "pub";
+}
+function attributesBefore(item: Node): Meta[] {
+  const out: Meta[] = [];
+  for (let p = item.previousNamedSibling; p; p = p.previousNamedSibling) {
+    if (p.type === "line_comment" || p.type === "block_comment") continue;
+    if (p.type !== "attribute_item") break;
+    out.push(meta(p));
+  }
+  return out.reverse();
+}
+function add(module: ModuleFacts, name: string, binding: Binding): void {
+  const key = compact(name);
+  const bindings = module.names.get(key);
+  if (bindings) bindings.push(binding);
+  else module.names.set(key, [binding]);
+}
+function usePath(text: string): string[] {
+  const path = compact(text);
+  return path.startsWith("::")
+    ? ["::", ...path.slice(2).split("::")]
+    : path.split("::");
+}
+
+/**
+ * The facts of one file. `fileModule` is the module the file is, `fileDir`
+ * the file's directory and `directory` where its out-of-line child modules
+ * live (crate-relative posix paths ending in `/`, or empty).
+ */
+export function fileFacts(
+  text: string,
+  fileModule: string,
+  fileDir: string,
+  directory: string,
+  procMacroCrate: boolean,
+): FileFacts {
+  if (!helper) throw Error("Dependency parser used before it was prepared");
+  const facts: FileFacts = {
+    modules: new Map(),
+    macroExports: [],
+    macroProfiles: [],
+    unreadMacros: false,
+    files: [],
+    failed: false,
+  };
+  /**
+   * The names an item-level invocation of a macro in textual scope may
+   * define, read from its definition; undefined when not bounded.
+   */
+  const expansion = (
+    macro: string,
+    input: Node | undefined,
+    textual: ReadonlyMap<string, Node>,
+    depth: number,
+  ): Set<string> | undefined => {
+    const definition = textual.get(macro);
+    if (!definition || depth > 8) return undefined;
+    const profile = macroProfile(definition);
+    if (!profile.readable || profile.scope.opaque) return undefined;
+    const names = new Set(profile.scope.names);
+    if (profile.scope.inputCanBind && input) {
+      const read = macroInput([input]);
+      if (read.mayIntroduceUnknownNames) return undefined;
+      for (const name of read.names) names.add(name);
+    }
+    for (const nested of profile.nested) {
+      if (textual.has(nested)) {
+        const inner = expansion(nested, undefined, textual, depth + 1);
+        if (!inner) return undefined;
+        for (const name of inner) names.add(name);
+      } else if (!isScopeNeutralMacro(nested)) return undefined;
+    }
+    return names;
+  };
+  const walk = (
+    container: Node,
+    path: string,
+    dir: string,
+    inline: boolean,
+    inherited: ReadonlyMap<string, Node> = new Map(),
+  ) => {
+    // `macro_rules!` definitions in textual scope, latest first.
+    const textual = new Map(inherited);
+    let module = facts.modules.get(path);
+    if (!module) {
+      module = { names: new Map(), globs: [], open: false };
+      facts.modules.set(path, module);
+    }
+    const join = (name: string) => (path ? `${path}::${name}` : name);
+    for (const item of container.namedChildren) {
+      if (item.type === "inner_attribute_item") {
+        if (attributeMayAddNames(meta(item), module)) module.open = true;
+        continue;
+      }
+      if (/comment$|^attribute_item$/.test(item.type)) continue;
+      const attrs = attributesBefore(item);
+      if (attrs.some((m) => attributeMayAddNames(m, module)))
+        module.open = true;
+      const pub = visibility(item);
+      const name = field(item, "name")?.text;
+      const invocation =
+        item.type === "macro_invocation"
+          ? item
+          : item.type === "expression_statement" &&
+              item.namedChildren[0]?.type === "macro_invocation"
+            ? item.namedChildren[0]
+            : undefined;
+      if (invocation) {
+        const macro = compact(field(invocation, "macro")?.text ?? "");
+        if (/^(?:(?:::)?(?:std|core)::)?include$/.test(macro))
+          facts.unreadMacros = true;
+        const expanded = textual.has(macro)
+          ? expansion(
+              macro,
+              invocation.namedChildren.find((c) => c.type === "token_tree"),
+              textual,
+              0,
+            )
+          : undefined;
+        if (expanded) {
+          module.expanded ??= new Set();
+          for (const added of expanded) module.expanded.add(added);
+        } else if (!isScopeNeutralMacro(macro.split("::").at(-1)!))
+          module.open = true;
+      } else if (item.type === "mod_item" && name) {
+        add(module, name, { kind: "module", public: pub });
+        const body = field(item, "body");
+        const pathAttr = attrs.find((m) => m.name === "path");
+        const written = pathAttr?.value?.text.slice(1, -1);
+        const child = join(compact(name));
+        if (
+          pathAttr &&
+          (inline || !written || /^\/|\\|(^|\/)\.\.?(\/|$)/.test(written))
+        )
+          module.open = true;
+        else if (body)
+          walk(body, child, `${dir}${compact(name)}/`, true, textual);
+        else
+          facts.files.push(
+            written
+              ? {
+                  module: child,
+                  candidates: [`${fileDir}${written}`],
+                  modRs: true,
+                }
+              : {
+                  module: child,
+                  candidates: [
+                    `${dir}${compact(name)}.rs`,
+                    `${dir}${compact(name)}/mod.rs`,
+                  ],
+                  modRs: false,
+                },
+          );
+      } else if (item.type === "struct_item" && name) {
+        const body = field(item, "body");
+        add(module, name, {
+          kind: body?.type === "field_declaration_list" ? "type" : "type-value",
+          public: pub,
+        });
+      } else if (item.type === "trait_item" && name)
+        add(module, name, {
+          kind: "type",
+          public: pub,
+          trait: traitFacts(item),
+        });
+      else if (typeItems.has(item.type) && name)
+        add(module, name, { kind: "type", public: pub });
+      else if (valueItems.has(item.type) && name) {
+        const proc = procMacroCrate
+          ? attrs.find((m) => m.name.startsWith("proc_macro"))
+          : undefined;
+        if (proc?.name === "proc_macro")
+          add(module, name, { kind: "bang", public: pub });
+        else if (proc?.name === "proc_macro_attribute")
+          add(module, name, { kind: "attribute", public: pub });
+        else if (proc?.name === "proc_macro_derive" && proc.args) {
+          const [derive, attributes] = payloads(proc.args);
+          if (derive)
+            add(module, derive.name, {
+              kind: "derive",
+              public: pub,
+              helpers:
+                attributes?.name === "attributes" && attributes.args
+                  ? payloads(attributes.args).map((h) => h.name)
+                  : [],
+            });
+        } else if (proc) module.open = true;
+        else add(module, name, { kind: "value", public: pub });
+      } else if (item.type === "use_declaration") {
+        const argument = field(item, "argument");
+        if (argument)
+          useTree(argument, "", (leaf, written, alias) => {
+            if (leaf.type === "use_wildcard")
+              module.globs.push({
+                path: usePath(written.replace(/::\*$/, "")),
+                public: pub,
+              });
+            else
+              add(module, alias, {
+                kind: "use",
+                public: pub,
+                path: usePath(written),
+              });
+          });
+      } else if (item.type === "extern_crate_declaration") {
+        const crate = field(item, "name")?.text;
+        const alias = field(item, "alias")?.text ?? crate;
+        if (crate && alias)
+          add(module, alias, {
+            kind: "use",
+            public: pub,
+            path:
+              compact(crate) === "self"
+                ? ["crate"]
+                : ["$extern", compact(crate)],
+          });
+      } else if (item.type === "foreign_mod_item") {
+        for (const inner of field(item, "body")?.namedChildren ?? []) {
+          const innerName = field(inner, "name")?.text;
+          if (
+            inner.type === "function_signature_item" ||
+            inner.type === "static_item"
+          ) {
+            if (innerName)
+              add(module, innerName, {
+                kind: "value",
+                public: visibility(inner),
+              });
+          } else if (inner.type === "macro_invocation") module.open = true;
+        }
+      } else if (item.type === "macro_definition") {
+        if (name) textual.set(compact(name), item);
+      } else if (!["impl_item", "empty_statement"].includes(item.type))
+        module.open = true;
+    }
+  };
+  pending = (root) => {
+    facts.failed = root.hasError;
+    walk(root, fileModule, directory, false);
+    for (const definition of root.descendantsOfType("macro_definition")) {
+      const name = field(definition, "name")?.text;
+      if (name && exported(attributesBefore(definition))) {
+        facts.macroExports.push(compact(name));
+        const profile = macroProfile(definition);
+        facts.macroProfiles.push([
+          compact(name),
+          {
+            scope: profile.readable
+              ? profile.scope
+              : { ...profile.scope, opaque: true },
+            nested: profile.nested,
+          },
+        ]);
+      }
+      if (
+        definition
+          .descendantsOfType("token_tree")
+          .some((tree) => /\bmacro_export\b/.test(tree.text))
+      )
+        facts.unreadMacros = true;
+    }
+  };
+  try {
+    helper.parse(text);
+  } finally {
+    pending = undefined;
+  }
+  return facts;
+}

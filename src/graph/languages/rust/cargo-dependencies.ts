@@ -15,6 +15,7 @@ import {
   type ManifestDoc,
 } from "./cargo-manifest.js";
 import {
+  lockKey,
   lockedPackage,
   registryImplementations,
   unlockedSourcesFixed,
@@ -256,6 +257,12 @@ export function dependencyEdges(scope: DependencyScope): {
               ? { registryRequirement: requirement }
               : {}
           : {};
+      // The lock entry's checksum pins the registry source it names.
+      const sourceKey =
+        registry.registryVersion &&
+        typeof selectedPackage?.checksum === "string"
+          ? lockKey(packageName, registry.registryVersion)
+          : undefined;
       const macroRegistry = withConfigOverrides(
         config,
         selectedPackage
@@ -362,7 +369,9 @@ export function dependencyEdges(scope: DependencyScope): {
           packageName,
           ...(features.length ? { features } : {}),
           ...(macroRegistry ? { macroRegistry } : {}),
-          ...(vendor !== undefined ? {} : { ...registry, ...version }),
+          ...(vendor !== undefined
+            ? {}
+            : { ...registry, ...version, ...(sourceKey ? { sourceKey } : {}) }),
         });
       }
     }

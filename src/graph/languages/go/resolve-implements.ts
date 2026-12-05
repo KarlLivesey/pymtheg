@@ -369,6 +369,13 @@ export function applyImplements(
     push2(r.implementers, ifaceId, type);
     if (r.context.resolutionFiles && !r.context.resolutionFiles.has(type.file))
       continue;
+    // Every interface method matched by name, with a signature identical by
+    // Go type identity (counting methods promoted through embedding; any
+    // part not known leaves `unknown`): the type implements the interface.
+    // A generic interface is implemented only by instantiations: withheld.
+    const proven =
+      identity === "identical" &&
+      !(iface.data as { generic?: boolean } | undefined)?.generic;
     added.push({
       key: `implements:${type.key}:${iface.id}`,
       file: type.file,
@@ -376,13 +383,16 @@ export function applyImplements(
       kind: "implements",
       targetName: iface.name,
       range: type.range,
-      data: {
-        pointerReceiver,
-        structural: true,
-        unverified: "structural-match-unverified",
-        interfaceId: iface.id,
-        identity,
-      },
+      ...(proven ? { targetId: iface.id } : {}),
+      data: proven
+        ? { pointerReceiver, interfaceId: iface.id, identity }
+        : {
+            pointerReceiver,
+            structural: true,
+            unverified: "structural-match-unverified",
+            interfaceId: iface.id,
+            identity,
+          },
     });
   }
 }

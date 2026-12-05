@@ -12,7 +12,7 @@ import type { IndexOptions, IndexReport } from "./indexer.js";
 import {
   failure,
   message,
-  needsContext,
+  ownsContext,
   placeholder,
 } from "./indexer-common.js";
 import type { KeptAccess } from "./indexer-kept.js";
@@ -34,6 +34,7 @@ import { guard } from "./kept-input.js";
 import type {
   ParseResult,
   AnalysisPath,
+  ResolutionResult,
   AnalyzedFile,
   ContextFile,
   GraphFile,
@@ -55,6 +56,8 @@ export interface AnalysisRun {
   contexts: readonly ContextFile[];
   changed: ReadonlySet<string>;
   changedContexts: readonly string[];
+  /** Followed context paths (before or now) and the module following each. */
+  followedContexts: ReadonlyMap<string, string>;
   indexedBefore: boolean;
   /** Each analysing module's held parse records (C-53). */
   staging: ParseStaging;
@@ -66,6 +69,8 @@ export interface AnalysisRun {
   cacheableFailures: ReadonlySet<string>;
   /** Filled with each module's validated resolution scope. */
   resolutionScopes: Map<string, ReadonlySet<string>>;
+  /** Filled with a scoped analysis's own resolution of its scope. */
+  scopedResolutions: Map<string, ResolutionResult>;
   writeParsed: (file: GraphFile) => Promise<void>;
   batched: <T>(action: () => Promise<T>) => Promise<T>;
 }
@@ -154,9 +159,7 @@ export async function analyzeModule(
       .filter((file) => file.module === module.id)
       .map((file) => file.path),
   );
-  const ownContexts = run.contexts.filter((file) =>
-    needsContext(module, file.path),
-  );
+  const ownContexts = run.contexts.filter((file) => ownsContext(module, file));
   let previousResultHashes: Map<string, string> | undefined;
   const releaseStoredResults = () => {
     if (previousResultHashes) return;
@@ -201,6 +204,7 @@ export async function analyzeModule(
   const checkedInputs = checkDependencyInputs(root, previousInputs);
   let analysisFailed = false;
   let scope: ReadonlySet<string> | undefined;
+  let resolution: ResolutionResult | undefined;
   try {
     if (ownContexts.some((file) => file.status === "failed"))
       throw Error("Project context could not be captured");
@@ -233,7 +237,13 @@ export async function analyzeModule(
           ...(inputs && { dependencyInputs: inputs }),
           files,
           ...(reader
-            ? { input: { paths: reader.paths, read: reader.read } }
+            ? {
+                input: {
+                  paths: reader.paths,
+                  read: reader.read,
+                  readFacts: reader.readFacts,
+                },
+              }
             : {}),
           ...(emits ? { emit } : {}),
           contextFiles: ownContexts,
@@ -248,7 +258,14 @@ export async function analyzeModule(
               }
             : {}),
           changedContextFiles: [
-            ...run.changedContexts.filter((path) => needsContext(module, path)),
+            ...run.changedContexts.filter((path) =>
+              ownsContext(module, {
+                path,
+                ...(run.followedContexts.has(path) && {
+                  followedBy: run.followedContexts.get(path)!,
+                }),
+              }),
+            ),
             ...checkedInputs.changed,
           ],
           firstIndex: !run.indexedBefore,
@@ -277,6 +294,7 @@ export async function analyzeModule(
     results = emits ? emittedResults(staging) : returnedResults(returned);
     if ("resolutionFiles" in output) {
       scope = new Set(output.resolutionFiles);
+      resolution = output.resolution;
       if (
         !reuse ||
         toolchain ||
@@ -341,6 +359,7 @@ export async function analyzeModule(
     const detail = message(error);
     analysisFailed = true;
     scope = undefined;
+    resolution = undefined;
     report.analysisErrors.push({ module: module.id, message: detail });
     placeholderFailure = undefined;
     results = returnedResults(
@@ -355,6 +374,7 @@ export async function analyzeModule(
   else if (checkedInputs.restamped)
     run.dependencies.set(module.id, checkedInputs.current);
   if (scope) run.resolutionScopes.set(module.id, scope);
+  if (scope && resolution) run.scopedResolutions.set(module.id, resolution);
   const pendingPaths = new Set(heldPaths);
   await stage(`analyze.${module.id}.write`, () =>
     run.batched(async () => {

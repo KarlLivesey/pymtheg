@@ -55,7 +55,7 @@
     { "module": "typescript", "reason": "(unit only)", "id": "ts-unit-only", "title": "Review TypeScript links that name modules alone", "status": "Whole-unit links included" },
     { "module": "typescript", "reason": "ambiguous-project", "id": "ts-ambiguous-project", "title": "Select the applicable TypeScript project when configurations overlap", "status": "Open" },
     { "module": "typescript", "reason": "any-receiver", "id": "ts-any-receiver", "title": "Trace the origin of receivers typed as any", "status": "Open" },
-    { "module": "typescript", "reason": "competing-test-globals", "id": "ts-competing-test-globals", "title": "Identify the test framework that supplies the global", "status": "Open" },
+    { "module": "typescript", "reason": "competing-test-globals", "id": "ts-competing-test-globals", "title": "Identify the test framework that supplies the global", "status": "Withdrawn (reason no longer stored)" },
     { "module": "typescript", "reason": "compiler-limit", "id": "ts-compiler-limit", "title": "Recover lookups that exhaust the compiler's stack", "status": "Open" },
     { "module": "typescript", "reason": "computed-specifier", "id": "ts-computed-specifier", "title": "Resolve statically known computed module names", "status": "Open" },
     { "module": "typescript", "reason": "deno-import-unverified", "id": "ts-deno-import-unverified", "title": "Verify Deno import map resolution", "status": "Open" },

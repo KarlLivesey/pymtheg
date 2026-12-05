@@ -53,6 +53,8 @@ export interface ContextFile extends SourceInput {
   status: "clean" | "failed";
   diagnostics: Diagnostic[];
   dependency?: import("./dependency-inputs.js").DependencyStamp;
+  /** The module whose `followContexts` named this checkout file. */
+  followedBy?: string;
 }
 export interface GraphFile extends SourceInput {
   hash: string;
@@ -84,7 +86,7 @@ export type LibraryEvidence =
   | "declared-builtin"
   /** A reference directive naming a declaration unit (`/// <reference lib>`). */
   | "reference-directive"
-  /** A glob/dot import puts the unit in scope; the symbol is only possible. Candidate sets only. */
+  /** A glob/dot import puts the unit in scope; the symbol is only possible. Never a link target. */
   | "glob-import"
   /**
    * The member's declaring owner is proven: the declaration was established
@@ -130,11 +132,15 @@ export interface GraphLink extends LinkDraft {
   sourceId: string | null;
   targetId: string | null;
   /**
-   * resolved: a target in the checkout; library: exactly one library target
-   * and nothing else; ambiguous: a candidate set of at least two targets,
-   * which may mix checkout symbols and library targets.
+   * Two states: the complete target set is known, or it is not.
+   * resolved: one target in the checkout (`targetId`), or a set of several
+   * targets that are all real (build or cfg alternatives of one declaration,
+   * union members, overloads), whose checkout members are `candidates` and
+   * may be joined by library targets; library: exactly one library target
+   * and nothing else; unresolved: the target set cannot be known.
    */
-  resolution: "resolved" | "library" | "unresolved" | "ambiguous";
+  resolution: "resolved" | "library" | "unresolved";
+  /** The checkout members of a resolved set of several targets (else empty). */
   candidates: { id: string; status: ParseStatus }[];
   /** Present only when the link has library targets (sorted by id). */
   libraries?: GraphLibrary[];
@@ -155,7 +161,11 @@ export type LinkResolution = { linkId: string } & (
       libraries?: never;
     }
   | {
-      /** Checkout candidates; with libraries, at least two targets in total. */
+      /**
+       * A complete set of several targets, all real (resolved): its
+       * checkout members; with libraries, at least two targets in total.
+       * Never a set of possibilities of which only one is right.
+       */
       candidateIds: readonly string[];
       libraries?: readonly LibraryTarget[];
       targetId?: never;
@@ -175,7 +185,7 @@ export interface AddedLink {
   candidateIds?: readonly string[];
   /** A definite library target. */
   library?: LibraryTarget;
-  /** Library members of a candidate set (with candidateIds). */
+  /** Library members of a set of several targets (with candidateIds). */
   libraries?: readonly LibraryTarget[];
 }
 export interface ResolutionResult {
@@ -253,6 +263,18 @@ export interface AnalysisInput {
   readonly paths: readonly string[];
   /** The records at these paths that are input, in path order. */
   readonly read: (paths: readonly string[]) => Promise<GraphFile[]>;
+  /**
+   * The same records' path, module and result, the result as its stored
+   * JSON text: nothing is decoded, so a module can hand it to a worker as
+   * text (no source text either). In path order.
+   */
+  readonly readFacts: (paths: readonly string[]) => Promise<FactsText[]>;
+}
+/** One record's path, module and parse result as JSON text. */
+export interface FactsText {
+  path: string;
+  module: string;
+  result: string;
 }
 export interface ProjectAnalysisContext {
   projectId: string;
@@ -316,6 +338,12 @@ export interface ScopedAnalysis {
   files: readonly AnalyzedFile[];
   /** All files whose decisions must be replaced, including every edited and analyzed file. */
   resolutionFiles: readonly string[];
+  /**
+   * The module's resolution of `resolutionFiles` over the records this
+   * analysis writes, when the analysis has already computed it: the
+   * indexer validates and writes it instead of calling `resolve` again.
+   */
+  resolution?: ResolutionResult;
 }
 export interface LanguageModule {
   /** Also accept source files marked as UTF-16, in either byte order. */
@@ -332,6 +360,16 @@ export interface LanguageModule {
   accepts?: (path: string) => boolean;
   /** Snapshot-only project context. Same glob rules as patterns, independent of source claims. */
   contextFiles?: readonly string[];
+  /**
+   * Further walked checkout paths that the module's captured context files
+   * name (a config's `extends`), captured as its context too. Pure: the
+   * same contexts and walk give the same paths. Asked again with each new
+   * capture until it names nothing new.
+   */
+  followContexts?: (
+    contexts: readonly ContextFile[],
+    walked: ReadonlySet<string>,
+  ) => readonly string[];
   /** Requests a read-only, resolver-driven snapshot of installed declarations. */
   dependencyInputs?: true;
   /** Accepts previousFiles and can prove that some files' decisions still hold. */
@@ -425,6 +463,8 @@ export interface GraphStorage {
   getFile(path: string): StorageResult<GraphFile | undefined>;
   /** Optional: the stored files at these paths (absent paths are skipped), decoding no others. */
   filesAt?(paths: readonly string[]): StorageResult<GraphFile[]>;
+  /** Optional: as `filesAt`, each result as its stored JSON text, decoding nothing. */
+  factsTextAt?(paths: readonly string[]): StorageResult<FactsText[]>;
   /** Compact resolution input, with only the requested parsed link kinds. */
   resolutionFiles?(
     linkKinds: readonly string[],
@@ -485,7 +525,6 @@ export interface GraphStorage {
     symbols: number;
     links: number;
     unresolved: number;
-    ambiguous: number;
     library?: number;
   }>;
   contexts(): StorageResult<ContextFile[]>;
@@ -542,10 +581,9 @@ export interface GraphStorage {
   symbolReferences?(ids: ReadonlySet<string>): StorageResult<SymbolReference[]>;
   links(): StorageResult<GraphLink[]>;
   outgoing(id: string, kind?: string): StorageResult<GraphLink[]>;
-  /** Includes candidate mentions, explicitly marked ambiguous. */
+  /** Includes links where the symbol is one of several targets. */
   incoming(id: string, kind?: string): StorageResult<GraphLink[]>;
   unresolved(): StorageResult<GraphLink[]>;
-  ambiguous(): StorageResult<GraphLink[]>;
   resolveLinks(resolutions: readonly LinkResolution[]): StorageResult<void>;
   /**
    * Atomically replace this module's derived links and all its target

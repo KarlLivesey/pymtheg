@@ -185,7 +185,14 @@ test("locals and generic parameters: a proved binding targets its enclosing item
     ]) {
       assert.equal(target.name, "locals");
       assert.equal(target.kind, "function");
-      assert.deepEqual(link.data.localBinding, binding);
+      // `typed`: declared with a type no path pattern can have.
+      const { typed, ...facts } = link.data.localBinding;
+      assert.deepEqual(facts, binding);
+      assert.equal(
+        typed,
+        ["input", "v"].includes(binding.name) || undefined,
+        binding.name,
+      );
     }
     const me = g.at(file, "values", "self", "        self\n");
     assert.equal(g.target(me).name, "me");
@@ -332,10 +339,8 @@ test("method calls on checkout types: proved receivers are definite; calls whose
     const clone = g.call("src/lib.rs", "literal.name.clone()", "clone");
     assert.equal(g.target(clone), undefined);
     assert.deepEqual(clone.data.receiverTyping, { outside: "String" });
-    // A pattern binding without a written type is not typed.
-    const other = g.call("src/db.rs", "other.commit()", "commit");
-    assert.equal(g.target(other), undefined);
-    assert.equal(other.data.receiverGap, "pattern-binding");
+    // A pattern binding takes its type from the scrutinee (`Some(other)`).
+    definite("src/db.rs", "other.commit()", "commit", "src/db.rs");
   }
   {
     const file = "src/negative.rs";

@@ -32,6 +32,8 @@ export interface ResolutionRun {
   contexts: readonly ContextFile[];
   dependencies: ReadonlyMap<string, readonly ContextFile[]>;
   resolutionScopes: ReadonlyMap<string, ReadonlySet<string>>;
+  /** A scoped analysis's own resolution of its scope, by module. */
+  scopedResolutions: ReadonlyMap<string, ResolutionResult>;
   /** The modules that own at least one stored file, after analysis. */
   modules: ReadonlySet<string>;
   batched: <T>(action: () => Promise<T>) => Promise<T>;
@@ -78,17 +80,23 @@ export async function resolveModule(
     // link one of its files. Its resolver is not handed the whole graph.
     const owns = run.modules.has(module.id);
     if (scope?.size === 0) return;
-    const output = owns
-      ? await runResolve(
-          module,
-          store,
-          ownContexts,
-          options.signal,
-          scope,
-          run.keptAccess.kept(module),
-          run.keptAccess.keptInput(module),
-        )
-      : [];
+    // A scoped analysis that already resolved its scope hands that over;
+    // it is validated and written like a returned one.
+    const handed = scope ? run.scopedResolutions.get(module.id) : undefined;
+    if (handed) count(`resolve.${module.id}.handedOver`);
+    const output = handed
+      ? handed
+      : owns
+        ? await runResolve(
+            module,
+            store,
+            ownContexts,
+            options.signal,
+            scope,
+            run.keptAccess.kept(module),
+            run.keptAccess.keptInput(module),
+          )
+        : [];
     count(
       `resolve.${module.id}.resolutions`,
       Array.isArray(output)

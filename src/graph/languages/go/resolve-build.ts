@@ -83,7 +83,13 @@ export function computeCalledVariants(
 export function constraintOf(r: GoResolver, path: string): Formula | undefined {
   if (!r.constraints.has(path)) {
     const info = r.files.get(path);
-    const formula = info ? fileConstraint(info.fact) : undefined;
+    // The go command ignores files whose names begin with `_` or `.`.
+    const ignored = /^[_.]/.test(path.slice(path.lastIndexOf("/") + 1));
+    const formula = !info
+      ? undefined
+      : ignored
+        ? ({ k: "not", x: { k: "t" } } as Formula)
+        : fileConstraint(info.fact);
     r.constraints.set(
       path,
       formula && info ? releaseFloor(r, formula, info.directory) : formula,
@@ -172,6 +178,21 @@ export function includedWith(
   const x = constraintOf(r, from);
   const y = constraintOf(r, path);
   return !!x && !!y && impliesAnyTags(x, y) === true;
+}
+
+/**
+ * Can these two files be in one ordinary build (a real port, real cgo,
+ * custom tags free; false only when proved not)? A build that exists only
+ * because a GOOS or GOARCH name is set by hand does not count.
+ */
+export function buildTogetherOrdinary(
+  r: GoResolver,
+  a: string,
+  b: string,
+): boolean | undefined {
+  const x = constraintOf(r, a);
+  const y = constraintOf(r, b);
+  return x && y ? satisfiableOrdinary([x, y]) : undefined;
 }
 
 /** Can these two files be in one build (false only when proved not)? */
