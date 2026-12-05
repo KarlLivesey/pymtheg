@@ -47,10 +47,18 @@ test("core inherent dot calls need a proven receiver and first probe", async () 
       call,
     );
   assert.equal(lookup("calls", "custom.unwrap")[0]?.unit, undefined);
+  // The one trait method of the name in scope: str declares no `to_string`.
+  assert.deepEqual(lookup("calls", '"words".to_string'), [
+    {
+      ecosystem: "rust-std",
+      unit: "alloc",
+      symbol: "string::ToString::to_string",
+      evidence: "declaring-owner",
+    },
+  ]);
   for (const call of [
     "changed.len",
     "text.parse().unwrap",
-    '"words".to_string',
     'b"words".len',
     'br"words".len',
     'c"words".as_ptr',
@@ -66,6 +74,58 @@ test("core inherent dot calls need a proven receiver and first probe", async () 
   ])
     assert.deepEqual(lookup("calls", call), [null], call);
   assert.deepEqual(lookup("calls", "switching.choose"), [null, null]);
+});
+
+test("std calls carry declared return types through chains", async () => {
+  const lookup = await graph({
+    "src/lib.rs": `use std::collections::HashMap;
+pub struct Foo;
+impl Foo {
+  pub fn bar(&self) -> u32 { 0 }
+  pub fn make() -> Option<Foo> { None }
+}
+pub fn chains(v: Vec<Foo>, m: HashMap<u32, Foo>, s: String) -> std::io::Result<usize> {
+  Foo::make().unwrap().bar();
+  m.get(&1).unwrap().bar();
+  v.first().unwrap().bar();
+  v.iter().next().unwrap().bar();
+  s.chars().count();
+  Ok(std::fs::read_to_string("x")?.len())
+}
+mod competing {
+  trait Capacity { fn capacity(self) -> usize; }
+  impl Capacity for String { fn capacity(self) -> usize { 0 } }
+  fn check(s: String) { s.capacity(); }
+}`,
+  });
+  const std = (unit, symbol) => [
+    { ecosystem: "rust-std", unit, symbol, evidence: "declaring-owner" },
+  ];
+  for (const call of [
+    "Foo::make().unwrap().bar",
+    "m.get(&1).unwrap().bar",
+    "v.first().unwrap().bar",
+    "v.iter().next().unwrap().bar",
+  ])
+    assert.deepEqual(lookup("calls", call), ["impl Foo::bar"], call);
+  assert.deepEqual(
+    lookup("calls", "m.get"),
+    std("std", "collections::HashMap::get"),
+  );
+  assert.deepEqual(
+    lookup("calls", "v.first"),
+    std("core", "slice::[T]::first"),
+  );
+  assert.deepEqual(
+    lookup("calls", "s.chars().count"),
+    std("core", "iter::Iterator::count"),
+  );
+  assert.deepEqual(
+    lookup("calls", 'std::fs::read_to_string("x")?.len'),
+    std("alloc", "string::String::len"),
+  );
+  // A checkout trait's by-value method comes before String's `&self` one.
+  assert.deepEqual(lookup("calls", "s.capacity"), [null]);
 });
 
 test("core slice methods require a proved slice at their first receiver probe", async () => {

@@ -16,7 +16,11 @@ import {
   tableMinor,
   inherentMethod,
 } from "./core-methods.js";
-import { preludeTraitKeys, standardTraitsNamed } from "./library-std.js";
+import {
+  preludeTraitKeys,
+  standardHome,
+  standardTraitsNamed,
+} from "./library-std.js";
 import {
   blanketRefMethods,
   blanketValueMethods,
@@ -29,7 +33,14 @@ import { referenceMethodNames } from "./resolve-methods.js";
 import { scopedMembers, unknownMethods } from "./resolve-members.js";
 import { relevantFailures } from "./resolve-scope-effects.js";
 import type { RustResolver } from "./resolve-state.js";
-import { parameterNames, stdResult, stdText } from "./resolve-std-types.js";
+import {
+  instantiate,
+  parameterNames,
+  parseStdText,
+  protect,
+  stdResult,
+  stdText,
+} from "./resolve-std-types.js";
 import { traitRisk } from "./resolve-trait-risk.js";
 import type { Place, Typed, Typing } from "./resolve-types.js";
 import {
@@ -39,63 +50,264 @@ import {
   stdFunction,
   stdMayImplement,
   stdMethods,
+  stdMethodUncertain,
   stdPathItems,
   stdTraitItems,
 } from "./std-table.js";
 
 export type StdSelection = {
-  method: StdMethod;
-  /** The impl's parameters, in the receiver type's order. */
-  params: string[];
   symbol: string;
   unit: string;
   /** False when the compiler floor cannot prove the method is the one called. */
   available: boolean;
+  /** The declared result, its parameters' values and `Self`. */
+  returns: string;
+  params: Map<string, string>;
+  self: string;
 };
 
-/** The inherent method a call on a std receiver selects, if provable. */
+type Site = { file: string; scope: string };
+const derefTrait = "core::ops::deref::Deref";
+
+/**
+ * The method a call on a std receiver selects, if provable: an inherent
+ * method of the receiver's type (first step or autoref), else, when the
+ * type declares nothing of the name, an inherent method of a deref target
+ * or the one trait method of the name in scope.
+ */
 export function stdMethodAt(
   st: RustResolver,
   receiver: StdReceiver,
   name: string,
   arity: number,
   loc: Place,
-  site: { file: string; scope: string },
+  site: Site,
 ): StdSelection | undefined {
   const edition = loc.crate.edition;
   if (!edition) return;
+  const own = inherentAt(st, receiver, name, arity, loc, site);
+  if (own !== "none") return own;
+  return (
+    derefAt(st, receiver, name, arity, loc, site, 0) ??
+    traitAt(st, receiver, name, arity, loc, site)
+  );
+}
+
+/** "none" when the receiver's type declares no inherent item of the name. */
+function inherentAt(
+  st: RustResolver,
+  receiver: StdReceiver,
+  name: string,
+  arity: number,
+  loc: Place,
+  site: Site,
+): StdSelection | undefined | "none" {
+  if (!stdMethods(receiver.key, name).length)
+    return stdMethodUncertain(receiver.key, name) ? undefined : "none";
   const found = inherentMethod(receiver.key, name, arity);
   if (!found) return;
   const { method, params, bounded } = found;
   const form = method.receiver,
     borrow = receiver.borrow;
   const reached =
-    ((!bounded || soleCandidate(st, name, receiver.key, loc, site)) &&
-      form === borrow) ||
-    (borrow === "owned" &&
-      (form === "shared" || form === "mutable") &&
-      autorefClear(st, name, form, receiver.key, loc, site)) ||
-    (borrow === "mutable" &&
-      form === "shared" &&
-      !referenceMethodNames.has(name) &&
-      autorefClear(st, name, "mutable", receiver.key, loc, site));
+    (!bounded || soleCandidate(st, name, receiver.key, loc, site)) &&
+    (form === borrow ||
+      (borrow === "owned" &&
+        (form === "shared" || form === "mutable") &&
+        autorefClear(st, name, form, receiver.key, loc, site)) ||
+      (borrow === "mutable" &&
+        form === "shared" &&
+        !referenceMethodNames.has(name) &&
+        autorefClear(st, name, "mutable", receiver.key, loc, site)));
   if (!reached) return;
-  const floor = compilerFloor(edition, loc.crate.rustVersionMinor);
+  return selection(st, receiver.key, receiver, method, params, loc, site);
+}
+
+function selection(
+  st: RustResolver,
+  key: string,
+  receiver: StdReceiver,
+  method: StdMethod,
+  params: readonly string[],
+  loc: Place,
+  site: Site,
+): StdSelection | undefined {
+  const floor = compilerFloor(loc.crate.edition!, loc.crate.rustVersionMinor);
   const noStd = mayBeNoStd(st, loc);
   // Without std, a method alloc or std declares is not the crate's to call.
   if (noStd && method.unit !== "core") return;
   return {
-    method,
-    params,
-    symbol: methodSymbol(receiver.key, method),
+    symbol: methodSymbol(key, method),
     unit: method.unit,
     available:
-      floor >= methodSince(receiver.key, method) &&
+      floor >= methodSince(key, method) &&
       (!noStd ||
         floor >= tableMinor() ||
-        !stdSplitOwner(receiver.key) ||
-        !competingTraitMethod(st, name, loc, site.scope)),
+        !stdSplitOwner(key) ||
+        !competingTraitMethod(st, method.name, loc, site.scope)),
+    returns: method.returns,
+    params: new Map(params.map((p, i) => [p, receiver.args[i] ?? "_"])),
+    self: receiver.self,
   };
+}
+
+/**
+ * The target of the receiver type's one `Deref` impl, when it covers every
+ * instance and is a std type, `str` or a slice.
+ */
+function derefTarget(
+  st: RustResolver,
+  receiver: StdReceiver,
+): StdReceiver | undefined {
+  const impls = (rustStdTable().impls.get(receiver.key) ?? []).filter(
+    (i) => i.trait.replace(/<.*$/, "") === derefTrait,
+  );
+  const impl = impls[0];
+  const binding = impl?.bindings
+    .split("; ")
+    .find((b) => b.startsWith("Target="));
+  if (impls.length !== 1 || !impl?.universal || !binding) return;
+  if (rustStdTable().uncertain.has(`I|${receiver.key}|${derefTrait}`)) return;
+  const text = instantiate(
+    binding.slice("Target=".length),
+    new Map(impl.universal.map((p, i) => [p, receiver.args[i] ?? "_"])),
+    receiver.self,
+  );
+  const borrow = receiver.borrow === "shared" ? "shared" : "owned";
+  if (text === "str") return { key: "str", args: [], borrow, self: text };
+  if (/^\[[^;]*\]$/.test(text))
+    return { key: "slice", args: [text.slice(1, -1)], borrow, self: text };
+  const std = parseStdText(st, text);
+  return std ? { ...std, borrow, self: text } : undefined;
+}
+
+/**
+ * A `&self` or `&mut self` inherent method of a deref target, reached after
+ * every step of the receiver's own type. With no trait in scope having an
+ * item of the name and the receiver's type declaring none, nothing comes
+ * first; a `&mut self` method needs a receiver not behind `&`.
+ */
+function derefAt(
+  st: RustResolver,
+  receiver: StdReceiver,
+  name: string,
+  arity: number,
+  loc: Place,
+  site: Site,
+  depth: number,
+): StdSelection | undefined {
+  const target = depth < 3 ? derefTarget(st, receiver) : undefined;
+  if (
+    !target ||
+    referenceMethodNames.has(name) ||
+    !autorefClear(st, name, "mutable", receiver.key, loc, site)
+  )
+    return;
+  if (!stdMethods(target.key, name).length)
+    return stdMethodUncertain(target.key, name)
+      ? undefined
+      : derefAt(st, target, name, arity, loc, site, depth + 1);
+  const found = inherentMethod(target.key, name, arity);
+  if (
+    !found ||
+    (found.bounded && stdMayImplement(target.key, derefTrait)) ||
+    !(
+      found.method.receiver === "shared" ||
+      (found.method.receiver === "mutable" && target.borrow === "owned")
+    )
+  )
+    return;
+  return selection(
+    st,
+    target.key,
+    target,
+    found.method,
+    found.params,
+    loc,
+    site,
+  );
+}
+
+/**
+ * The one trait method of the name in scope, when no inherent method of the
+ * name exists on the receiver's type or its deref targets: whatever step
+ * finds it, every candidate is that trait's item.
+ */
+function traitAt(
+  st: RustResolver,
+  receiver: StdReceiver,
+  name: string,
+  arity: number,
+  loc: Place,
+  site: Site,
+): StdSelection | undefined {
+  for (
+    let t: StdReceiver | undefined = derefTarget(st, receiver), depth = 0;
+    t;
+    t = derefTarget(st, t), depth++
+  )
+    if (
+      depth > 3 ||
+      stdMethods(t.key, name).length ||
+      stdMethodUncertain(t.key, name)
+    )
+      return;
+  const traits = scopeTraits(st, name, loc, site);
+  if (!traits) return;
+  const candidates = [...traits].filter((trait) =>
+    stdTraitItems(trait, name).some(
+      (i) => i.receiver !== "type" && i.receiver !== "none",
+    ),
+  );
+  const trait = candidates[0];
+  const item = trait && stdTraitItems(trait, name)[0];
+  if (
+    candidates.length !== 1 ||
+    !trait ||
+    !item ||
+    stdTraitItems(trait, name).length !== 1 ||
+    item.arity !== arity
+  )
+    return;
+  const unit = trait.slice(0, trait.indexOf("::"));
+  const floor = compilerFloor(loc.crate.edition!, loc.crate.rustVersionMinor);
+  if (mayBeNoStd(st, loc) && unit !== "core") return;
+  return {
+    symbol: `${standardHome(unit, trait) ?? trait}::${name}`,
+    unit,
+    available: stableBy(item.since, floor),
+    returns: projected(item.returns, receiver),
+    params: new Map(),
+    self: receiver.self,
+  };
+}
+
+/**
+ * `<Self as Trait>::Name` in a trait item's result, from the receiver type's
+ * one impl of that trait covering every instance.
+ */
+function projected(returns: string, receiver: StdReceiver): string {
+  return returns.replace(
+    /<Self as ((?:core|alloc|std)(?:::\w+)+)(?:<[^<>]*>)?>::(\w+)/g,
+    (whole, trait: string, assoc: string) => {
+      const impls = (rustStdTable().impls.get(receiver.key) ?? []).filter(
+        (i) => i.trait.replace(/<.*$/, "") === trait,
+      );
+      const binding = impls[0]?.bindings
+        .split("; ")
+        .find((b) => b.startsWith(`${assoc}=`));
+      if (impls.length !== 1 || !impls[0]!.universal || !binding) return whole;
+      return protect(
+        instantiate(
+          binding.slice(assoc.length + 1),
+          new Map(
+            impls[0]!.universal.map((p, i) => [p, receiver.args[i] ?? "_"]),
+          ),
+          receiver.self,
+        ),
+      );
+    },
+  );
 }
 
 export function mayBeNoStd(st: RustResolver, loc: Place): boolean {
@@ -124,11 +336,43 @@ function competingTraitMethod(
 }
 
 /**
+ * The std traits in scope at a site (the edition's preludes and the scope's
+ * std imports), or undefined when another trait source could supply a
+ * method of the name: a checkout trait, an unread file, an import the
+ * module cannot place, or a std glob.
+ */
+function scopeTraits(
+  st: RustResolver,
+  name: string,
+  loc: Place,
+  site: Site,
+): Set<string> | undefined {
+  st.checkoutTraitMethodNames ??= new Set(
+    st.symbols
+      .filter((s) => s.kind === "trait")
+      .flatMap((s) => scopedMembers(st, s))
+      .map((m) => m.name),
+  );
+  if (st.checkoutTraitMethodNames.has(name)) return;
+  if (unknownMethods(st, loc.crate.root, name).length) return;
+  if (relevantFailures(st, loc.crate.root).length) return;
+  if (loc.file !== site.file || !loc.crate.edition) return;
+  const risk = traitRisk(st, site.scope, loc);
+  if (risk.other || risk.standardGlob) return;
+  const traits = new Set(preludeTraitKeys(loc.crate.edition));
+  for (const n of risk.standard)
+    for (const k of standardTraitsNamed(n)) traits.add(k);
+  const table = rustStdTable();
+  for (const trait of traits)
+    if (table.uncertain.has(`R|${trait}|${name}`)) return;
+  return traits;
+}
+
+/**
  * No trait method in scope comes before the autoref step: none taking the
  * receiver by value (`shared`, `mutable` forms of an owned receiver), or,
  * for a `&mut` receiver reaching a `&self` method (`mutable` here), none of
- * that name at all. Standard traits come from the edition's preludes and
- * the scope's std imports; any other trait source refuses.
+ * that name at all.
  */
 function autorefClear(
   st: RustResolver,
@@ -136,35 +380,19 @@ function autorefClear(
   form: string,
   key: string,
   loc: Place,
-  site: { file: string; scope: string },
+  site: Site,
 ): boolean {
   if (blanketValueMethods.has(name)) return false;
   if (form === "mutable" && blanketRefMethods.has(name)) return false;
-  st.checkoutTraitMethodNames ??= new Set(
-    st.symbols
-      .filter((s) => s.kind === "trait")
-      .flatMap((s) => scopedMembers(st, s))
-      .map((m) => m.name),
-  );
-  if (st.checkoutTraitMethodNames.has(name)) return false;
-  if (unknownMethods(st, loc.crate.root, name).length) return false;
-  if (relevantFailures(st, loc.crate.root).length) return false;
-  if (loc.file !== site.file || !loc.crate.edition) return false;
-  const risk = traitRisk(st, site.scope, loc);
-  if (risk.other || risk.standardGlob) return false;
-  const traits = new Set(preludeTraitKeys(loc.crate.edition));
-  for (const n of risk.standard)
-    for (const k of standardTraitsNamed(n)) traits.add(k);
-  const table = rustStdTable();
-  for (const trait of traits) {
-    if (table.uncertain.has(`R|${trait}|${name}`)) return false;
+  const traits = scopeTraits(st, name, loc, site);
+  if (!traits) return false;
+  for (const trait of traits)
     for (const item of stdTraitItems(trait, name)) {
       if (item.receiver === "none" || item.receiver === "type") continue;
       if (form === "mutable") return false;
       if (item.receiver !== "shared" && stdMayImplement(key, trait))
         return false;
     }
-  }
   return true;
 }
 
@@ -179,7 +407,7 @@ function soleCandidate(
   name: string,
   key: string,
   loc: Place,
-  site: { file: string; scope: string },
+  site: Site,
 ): boolean {
   return (
     !referenceMethodNames.has(name) &&
@@ -195,17 +423,14 @@ export function stdMethodType(
   name: string,
   arity: number,
   loc: Place,
-  site: { file: string; scope: string },
+  site: Site,
 ): Typing {
   const receiver = coreReceiver(st, t);
   if (!receiver) return { gap: "receiver-method-unresolved" };
   const selected = stdMethodAt(st, receiver, name, arity, loc, site);
   if (!selected) return { gap: "receiver-method-unresolved" };
   if (!selected.available) return { gap: "std-method-version-unverified" };
-  const params = new Map(
-    selected.params.map((p, i) => [p, receiver.args[i] ?? "_"]),
-  );
-  return stdResult(st, selected.method.returns, params, receiver.self, t);
+  return stdResult(st, selected.returns, selected.params, selected.self, t);
 }
 
 /**
@@ -218,7 +443,7 @@ export function stdPathType(
   arity: number,
   loc: Place,
   scope: string,
-  site: { file: string; scope: string },
+  site: Site,
 ): Typing {
   const edition = loc.crate.edition;
   if (!edition || /[<(]/.test(path)) return { gap: "callee-unresolved" };

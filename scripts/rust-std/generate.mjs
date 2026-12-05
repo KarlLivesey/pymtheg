@@ -360,7 +360,8 @@ function facts(docs) {
   function coverage(crate, impl, owner) {
     const own = ownerParams(owner.key);
     if (!own) return undefined;
-    const written = owner.args?.angle_bracketed?.args ?? [];
+    // Lifetime arguments do not select instances.
+    const written = (owner.args?.angle_bracketed?.args ?? []).filter((a) => !a.lifetime);
     const { params, extra } = generics(crate, impl.generics);
     let bounded = extra.length > 0;
     const names = [];
