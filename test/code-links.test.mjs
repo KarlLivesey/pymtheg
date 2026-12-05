@@ -1037,3 +1037,62 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test("plan versions: a decision or risk is done when settled; a requirement when what satisfies it is built", async () => {
+  const root = await project();
+  const options = { root, writer };
+  const states = async () =>
+    Object.fromEntries(
+      (await planVersionStatus(options)).version.items.map((i) => [
+        i.item,
+        i.state,
+      ]),
+    );
+  try {
+    await changePlanVersion({
+      ...options,
+      action: "start",
+      id: "v1",
+      items: [
+        { item: "D1", title: "Count from one", kind: "decision" },
+        { item: "K1", title: "Overflow", kind: "risk" },
+        { item: "R1", title: "Starts the count" },
+        {
+          item: "F1",
+          title: "start()",
+          kind: "function",
+          connections: [{ kind: "satisfies", to: "R1" }],
+        },
+      ],
+    });
+    assert.deepEqual(await states(), {
+      D1: "planned",
+      K1: "planned",
+      R1: "planned",
+      F1: "planned",
+    });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "D1", status: "accepted" },
+        { item: "K1", status: "implemented" },
+      ],
+    });
+    await createCodeLink({ ...options, record: "F1", selector: "start" });
+    assert.deepEqual(await states(), {
+      D1: "built",
+      K1: "built",
+      R1: "built",
+      F1: "built",
+    });
+    const next = await changePlanVersion({
+      ...options,
+      action: "finish",
+      next: { id: "v2" },
+    });
+    assert.equal(next.version.id, "v2");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
