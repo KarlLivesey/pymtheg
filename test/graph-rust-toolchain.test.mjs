@@ -136,6 +136,20 @@ test("gates: a checkout answer at the link's own name site upgrades an unresolve
   assert.equal(dump.state.confirmedLinks, 1);
 });
 
+test("gates: no answer inside code rust-analyzer reports inactive for its configuration", async () => {
+  const { caller, gated } = await gateCase(
+    undefined,
+    {},
+    {
+      diagnostics:
+        'at crate gates, file @ROOT@/src/lib.rs: WeakWarning Ra("inactive-code", WeakWarning) from LineCol { line: 9, col: 0 } to LineCol { line: 12, col: 1 }: code is inactive due to #[cfg] directives: feature = "extra" is disabled\nat crate gates, file @ROOT@/src/lib.rs: WeakWarning Ra("inactive-code", WeakWarning) from LineCol { line: 4, col: 0 } to LineCol { line: 7, col: 1 }: code is inactive due to #[cfg] directives: test is disabled\ndiagnostic scan complete\n',
+    },
+  );
+  assert.equal(caller.resolution, "resolved");
+  assert.equal(gated.resolution, "unresolved");
+  assert.equal(gated.data.toolchain, undefined);
+});
+
 for (const [name, answer, overrides, why] of [
   [
     "a symbol of the wrong kind (a module for a call)",
@@ -337,7 +351,10 @@ test("unavailable: no rust-analyzer, no rust-src, no Cargo.toml, a missing confi
       environment: { PATH: empty, HOME: root },
     });
     assert.equal(none.state.state, "unavailable");
-    assert.equal(none.state.reason, "rust-analyzer was not found on PATH");
+    assert.equal(
+      none.state.reason,
+      "rust-analyzer was not found on PATH (rustup component add rust-analyzer)",
+    );
     const noSrc = fakeToolchain(join(root, "nosrc"), {
       scip,
       metadata: metadata(),
@@ -383,29 +400,11 @@ test("unavailable: no rust-analyzer, no rust-src, no Cargo.toml, a missing confi
   });
 });
 
-test("partial: offline cargo metadata fails, or a build script does not finish; no answer is applied", async () => {
+test("partial: offline cargo metadata fails, or a proc macro fails to expand; no answer is applied", async () => {
   for (const [behaviour, reason] of [
     [
       { metadata: null },
       /^cargo metadata failed offline \(dependencies not in the crate cache\?\): error: failed to get `dep`/,
-    ],
-    [
-      {
-        metadata: metadata({
-          targets: [
-            {
-              kind: ["custom-build"],
-              name: "build-script-build",
-              src_path: "@ROOT@/build.rs",
-            },
-          ],
-        }),
-        buildOutputs: [
-          { dir: "gates-0123456789abcdef", output: false },
-          { dir: "gates-fedcba9876543210", output: false },
-        ],
-      },
-      /^build script of gates did not finish$/,
     ],
     [
       {
@@ -439,6 +438,91 @@ test("partial: offline cargo metadata fails, or a build script does not finish; 
       });
       assert.equal(again.state.cached, false);
       assert.equal(again.state.state, "partial");
+    });
+  }
+});
+
+test("build scripts: an unfinished one withholds only the answers in or through its package", async () => {
+  const sys = (manifest) => ({
+    packages: [
+      {
+        id: "dep-sys 0.1.0",
+        name: "dep-sys",
+        version: "0.1.0",
+        manifest_path: "/registry/dep-sys/Cargo.toml",
+        targets: [
+          {
+            kind: ["lib"],
+            name: "dep_sys",
+            src_path: "/registry/dep-sys/src/lib.rs",
+          },
+          {
+            kind: ["custom-build"],
+            name: "build-script-build",
+            src_path: "/registry/dep-sys/build.rs",
+          },
+        ],
+      },
+    ],
+    deps: [{ pkg: "dep-sys 0.1.0", dep_kinds: [{ kind: null }] }],
+    nodes: [{ id: "dep-sys 0.1.0", deps: [] }],
+    ...(manifest ? { manifest } : {}),
+  });
+  for (const [gap, behaviour, answered] of [
+    // A dependency's script (a missing system library): the checkout answer is kept.
+    [
+      "dep-sys",
+      {
+        metadata: sys(),
+        buildOutputs: [{ dir: "dep-sys-0123456789abcdef", output: false }],
+      },
+      true,
+    ],
+    // The checkout package's own script: its files give no answers.
+    [
+      "gates",
+      {
+        metadata: {
+          targets: [
+            {
+              kind: ["custom-build"],
+              name: "build-script-build",
+              src_path: "@ROOT@/build.rs",
+            },
+          ],
+          manifest: "@ROOT@/Cargo.toml",
+        },
+        buildOutputs: [{ dir: "gates-0123456789abcdef", output: false }],
+      },
+      false,
+    ],
+  ]) {
+    await scratch(async (root) => {
+      const project = join(root, "project");
+      writeProject(project, GATES);
+      const scip = join(root, "answer.scip");
+      writeFileSync(scip, gateScip());
+      const tools = fakeToolchain(join(root, "tools"), {
+        scip,
+        ...behaviour,
+        metadata: metadata(behaviour.metadata),
+      });
+      // The second index reuses the kept index, gaps included: queries
+      // need it to treat the answers as current.
+      for (const cached of [false, true]) {
+        const dump = await index(project, root, {
+          environment: environment(tools),
+        });
+        assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+        assert.equal(dump.state.cached, cached);
+        assert.deepEqual(dump.state.degraded, [
+          `build script of ${gap} did not finish`,
+        ]);
+        const [caller] = goLinks(dump).sort(
+          (x, y) => x.range.start - y.range.start,
+        );
+        assert.equal(!!caller.data.toolchain, answered, gap);
+      }
     });
   }
 });

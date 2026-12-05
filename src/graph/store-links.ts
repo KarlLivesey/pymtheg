@@ -26,6 +26,7 @@ export function selectLinkRows(
   where: string,
   values: string[],
   limit: number | undefined,
+  order = "l.id",
 ): GraphLink[] {
   return Array.from(
     db
@@ -44,7 +45,7 @@ export function selectLinkRows(
          }
       FROM graph_links l JOIN graph_files f${statusIndex} ON f.path=l.file
       LEFT JOIN graph_symbols ts ON ts.id=l.target LEFT JOIN graph_files tf${statusIndex} ON tf.path=ts.file
-      ${where ? `WHERE ${where}` : ""} ORDER BY l.id${limit === undefined ? "" : ` LIMIT ${limit}`}`,
+      ${where ? `WHERE ${where}` : ""} ORDER BY ${order}${limit === undefined ? "" : ` LIMIT ${limit}`}`,
       )
       .iterate(...values),
     (row) => {

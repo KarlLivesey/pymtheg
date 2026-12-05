@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: MIT
+// Planning from the code graph: add a planned item where you are looking,
+// and write or connect an existing one. Both write ordinary planning records
+// and plan versions, the same ones the design documents and MCP tools use.
+import { useState } from "react";
+import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
+import { api } from "./api";
+
+const KINDS = [
+  ["component", "Component (module, type or function)"],
+  ["requirement", "Requirement"],
+  ["decision", "Decision"],
+  ["test", "Test"],
+] as const;
+const CONNECTIONS = [
+  ["depends-on", "depends on"],
+  ["supports", "supports"],
+  ["implements", "implements"],
+  ["satisfies", "satisfies"],
+  ["tests", "tests"],
+] as const;
+
+function Connect({
+  items,
+  value,
+  onChange,
+}: {
+  items: PlanVersionItem[];
+  value: { kind: string; to: string };
+  onChange: (value: { kind: string; to: string }) => void;
+}) {
+  return (
+    <div className="code-graph-connect">
+      <select
+        aria-label="How it connects"
+        value={value.kind}
+        onChange={(e) => onChange({ ...value, kind: e.target.value })}
+      >
+        {CONNECTIONS.map(([id, label]) => (
+          <option key={id} value={id}>
+            {label}
+          </option>
+        ))}
+      </select>
+      <select
+        aria-label="Planned item it connects to"
+        value={value.to}
+        onChange={(e) => onChange({ ...value, to: e.target.value })}
+      >
+        <option value="">(nothing)</option>
+        {items.map((i) => (
+          <option key={i.item} value={i.item}>
+            {i.title || i.item}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+export function PlanHereForm({
+  group,
+  items,
+  onPlanned,
+}: {
+  /** Where it is planned: the folder or file being viewed. */
+  group: string;
+  items: PlanVersionItem[];
+  onPlanned: (item: string) => void;
+}) {
+  const [form, setForm] = useState({
+    title: "",
+    kind: "component",
+    note: "",
+    acceptance: "",
+  });
+  const [connect, setConnect] = useState({ kind: "depends-on", to: "" });
+  const [state, setState] = useState<{ busy: boolean; error: string }>({
+    busy: false,
+    error: "",
+  });
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setState({ busy: true, error: "" });
+    try {
+      const result = (await api("code-graph/plan-here", {
+        ...form,
+        group,
+        ...(connect.to ? { connect } : {}),
+      })) as { item: string };
+      setForm({ title: "", kind: form.kind, note: "", acceptance: "" });
+      setConnect({ kind: "depends-on", to: "" });
+      setState({ busy: false, error: "" });
+      onPlanned(result.item);
+    } catch (error) {
+      setState({ busy: false, error: String(error) });
+    }
+  }
+  return (
+    <details className="code-graph-plan-form">
+      <summary>Plan something here</summary>
+      <form onSubmit={(e) => void submit(e)}>
+        <label>
+          What it is
+          <select
+            value={form.kind}
+            onChange={(e) => setForm({ ...form, kind: e.target.value })}
+          >
+            {KINDS.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Name
+          <input
+            required
+            value={form.title}
+            onChange={(e) => setForm({ ...form, title: e.target.value })}
+          />
+        </label>
+        <label>
+          Note: what it is for
+          <textarea
+            rows={3}
+            value={form.note}
+            onChange={(e) => setForm({ ...form, note: e.target.value })}
+          />
+        </label>
+        <label>
+          Done when
+          <input
+            value={form.acceptance}
+            onChange={(e) => setForm({ ...form, acceptance: e.target.value })}
+          />
+        </label>
+        {items.length > 0 && (
+          <Connect items={items} value={connect} onChange={setConnect} />
+        )}
+        <p className="muted">
+          Planned in {group || "the project"}; added to the open plan version.
+        </p>
+        {state.error && <p className="message error-message">{state.error}</p>}
+        <button className="button primary" disabled={state.busy || !form.title}>
+          {state.busy ? "Planning…" : "Add to the plan"}
+        </button>
+      </form>
+    </details>
+  );
+}
+
+export function PlannedEdit({
+  item,
+  note,
+  items,
+  onSaved,
+}: {
+  item: string;
+  note: string;
+  items: PlanVersionItem[];
+  onSaved: () => void;
+}) {
+  const [text, setText] = useState(note);
+  const [connect, setConnect] = useState({ kind: "depends-on", to: "" });
+  const [state, setState] = useState<{ busy: boolean; error: string }>({
+    busy: false,
+    error: "",
+  });
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setState({ busy: true, error: "" });
+    try {
+      await api("code-graph/plan-edit", {
+        item,
+        note: text,
+        ...(connect.to ? { connect } : {}),
+      });
+      setConnect({ kind: "depends-on", to: "" });
+      setState({ busy: false, error: "" });
+      onSaved();
+    } catch (error) {
+      setState({ busy: false, error: String(error) });
+    }
+  }
+  return (
+    <details className="code-graph-plan-form">
+      <summary>Write the note or connect it</summary>
+      <form onSubmit={(e) => void save(e)}>
+        <label>
+          Note: what it is for
+          <textarea
+            rows={4}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+          />
+        </label>
+        <Connect
+          items={items.filter((i) => i.item !== item)}
+          value={connect}
+          onChange={setConnect}
+        />
+        {state.error && <p className="message error-message">{state.error}</p>}
+        <button className="button primary" disabled={state.busy}>
+          {state.busy ? "Saving…" : "Save"}
+        </button>
+      </form>
+    </details>
+  );
+}
