@@ -828,7 +828,9 @@ is the installed compiler's standard-library declarations. The snapshot host
 models checkout-local package links in a virtual `node_modules`. Claims
 `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`; context
 `*tsconfig*.json`, `*jsconfig*.json`, `package.json`, `pnpm-workspace.yaml`,
-`deno.json`, `deno.jsonc` and conventional import-map filenames. Each file
+`deno.json`, `deno.jsonc`, conventional import-map filenames, and any
+checkout JSON file a captured config's `extends` names (a relative path, or a
+package name found among the checkout's manifests). Each file
 is analysed under its owning config (nearest containing directory, then
 `tsconfig` before `jsconfig`); genuinely tied configs are merged to the weakest
 answer. A shared base never owns a file that a project config also includes:
