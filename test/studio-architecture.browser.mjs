@@ -100,6 +100,11 @@ try {
   await page
     .getByRole("button", { name: "Add planning record", exact: true })
     .click();
+  // A code kind keeps only design statuses; built comes from code links.
+  await form.getByLabel("Kind").selectOption("function");
+  await expect(
+    form.getByLabel("Status", { exact: true }).locator("option"),
+  ).toHaveText(["proposed", "accepted", "superseded"]);
   await form.getByLabel("Kind").selectOption("data-store");
   await form.getByLabel("Short title").fill("Cart store");
   await form.getByLabel("Owner or team").fill("storage");
