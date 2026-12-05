@@ -23,12 +23,13 @@ import {
 } from "./command-snapshot.js";
 import type { QueryCommand } from "./command-queries.js";
 import type { ToolchainState } from "./command-toolchain.js";
-import type { TrustState } from "../shared/config.js";
+import type { DependencyAnswer, TrustState } from "../shared/config.js";
 import { toolchainWorkDirectory } from "../project/local-trust.js";
 import {
   dependencyGaps,
   dependencyWarning,
   type DependencyGap,
+  type DependencyLanguage,
 } from "../project/dependencies.js";
 import {
   routesCurrent,
@@ -63,6 +64,12 @@ export interface GraphRequest {
   includePossible?: boolean;
   depth?: number | undefined;
   limit?: number | undefined;
+  /**
+   * This run's answers to the download question, per language; they win
+   * over the remembered ones (graph.dependencies). Rust's "no" keeps the
+   * index from fetching into Cargo's cache.
+   */
+  dependencyAnswers?: Partial<Record<DependencyLanguage, DependencyAnswer>>;
 }
 export interface GraphResponse {
   schema: "pymtheg.graph/v1";

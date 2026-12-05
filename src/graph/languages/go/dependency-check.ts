@@ -70,6 +70,23 @@ export function readGoMod(text: string): {
   return { requires, replaces };
 }
 
+/** Direct requirements of a go.mod not in the cache: name and `path@version` to fetch. */
+export function missingModules(
+  text: string,
+  cache: string,
+): { requires: Requirement[]; absent: { name: string; target: string }[] } {
+  const { requires, replaces } = readGoMod(text);
+  const absent: { name: string; target: string }[] = [];
+  for (const requirement of requires) {
+    const replaced = replaces.get(requirement.path);
+    if (replaced === "local") continue;
+    const { path: module, version } = replaced ?? requirement;
+    if (!existsSync(join(cache, `${escape(module)}@${escape(version)}`)))
+      absent.push({ name: requirement.path, target: `${module}@${version}` });
+  }
+  return { requires, absent };
+}
+
 export function goGaps(
   root: string,
   paths: readonly string[],
@@ -91,15 +108,8 @@ export function goGaps(
     } catch {
       continue;
     }
-    const { requires, replaces } = readGoMod(text);
-    const missing: string[] = [];
-    for (const requirement of requires) {
-      const replaced = replaces.get(requirement.path);
-      if (replaced === "local") continue;
-      const { path: module, version } = replaced ?? requirement;
-      if (!existsSync(join(cache, `${escape(module)}@${escape(version)}`)))
-        missing.push(requirement.path);
-    }
+    const { requires, absent } = missingModules(text, cache);
+    const missing = absent.map(({ name }) => name);
     gaps.push({
       language: "go",
       directory: folder,
@@ -107,6 +117,7 @@ export function goGaps(
       checked: requires.length,
       command: "go mod download",
       writes: "Go's module cache (and any missing go.sum lines)",
+      tempCopy: `Go's module cache (${cache})`,
     });
   }
   return gaps;

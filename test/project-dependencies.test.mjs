@@ -3,11 +3,23 @@
 // them, per install root, with the project's own command and what it writes.
 import "./isolated-config.mjs";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { PassThrough, Readable } from "node:stream";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
+import { initializeWorkspace } from "../dist/project/workspace.js";
+import {
+  askDependencies,
+  settleDependencies,
+} from "../dist/project/dependency-answers.js";
 
 function project(files) {
   const root = mkdtempSync(join(tmpdir(), "pym-deps-"));
@@ -84,4 +96,51 @@ test("graph index names the packages that aren't downloaded and the command for 
     if (saved === undefined) delete process.env.GOMODCACHE;
     else process.env.GOMODCACHE = saved;
   }
+});
+
+test("the question names the packages and each answer; a capital remembers it; nothing is written without a yes", async () => {
+  const root = project({
+    "package.json": JSON.stringify({ dependencies: { "left-pad": "1" } }),
+    "package-lock.json": "{}",
+  });
+  await initializeWorkspace(root, undefined, { trust: "trusted" });
+  const shown = new PassThrough();
+  let text = "";
+  shown.on("data", (chunk) => (text += chunk));
+  const asked = [];
+  const ask = async (gaps) => {
+    asked.push(gaps);
+    // "t" has no temp copy here and is asked again; "N" is no, always.
+    return askDependencies(gaps, Readable.from(["t\nN\n"]), shown);
+  };
+  const written = [];
+  const settle = (options = {}) =>
+    settleDependencies(root, { write: (t) => written.push(t), ...options });
+  assert.deepEqual(await settle({ ask }), { typescript: "no" });
+  assert.match(
+    text,
+    /These typescript packages aren't downloaded: left-pad\. Do you want me to download them\?/,
+  );
+  assert.match(
+    text,
+    /\[y\] yes, run `npm ci` in the project \(writes node_modules\/\)/,
+  );
+  assert.match(text, /\[n\] no, index without them/);
+  const settings = JSON.parse(
+    readFileSync(join(root, ".pymtheg/settings.json"), "utf8"),
+  );
+  assert.equal(settings.graph.dependencies.typescript, "no");
+  // Remembered: not asked again. Without a terminal: no for TypeScript.
+  assert.deepEqual(await settle({ ask }), { typescript: "no" });
+  assert.equal(asked.length, 1);
+  assert.equal(existsSync(join(root, "node_modules")), false);
+  const fresh = project({
+    "package.json": JSON.stringify({ dependencies: { "left-pad": "1" } }),
+  });
+  await initializeWorkspace(fresh, undefined, { trust: "trusted" });
+  assert.deepEqual(await settleDependencies(fresh, { write: () => {} }), {
+    typescript: "no",
+  });
+  assert.equal(existsSync(join(fresh, "node_modules")), false);
+  assert.equal(existsSync(join(fresh, "package-lock.json")), false);
 });
