@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The Rust phases' inputs: the analysis pass's starting facts, the resolve
 // phase's records, and the link data both read.
-import type { ContextFile, GraphFile, Json } from "../../types.js";
+import type { ContextFile, FactsText, GraphFile, Json } from "../../types.js";
 import { crates } from "./cargo.js";
 import type {
   DependencyReader,
@@ -12,6 +12,11 @@ import { fileFacts } from "../../identity.js";
 export type RustAnalysisInput = {
   projectId: string;
   files: readonly Pick<GraphFile, "path" | "module" | "result">[];
+  /**
+   * The files as stored JSON text, for a phase that runs in a worker: they
+   * cross as text and are decoded there (`decodedInput`), not cloned.
+   */
+  facts?: readonly FactsText[];
   contextFiles: Parameters<typeof crates>[0];
   /** Locked dependency source read for this index (dependency-source.ts). */
   dependencySources?: DependencySources;
@@ -34,6 +39,25 @@ export type RustAnalysisInput = {
   /** C-36: annotate only these files; every file still supplies facts. */
   scope?: readonly string[];
 };
+
+/** The input with its text-encoded files (`facts`) decoded into `files`. */
+export function decodedInput<T extends RustAnalysisInput>(
+  input: T,
+): Omit<T, "facts"> {
+  if (!input.facts) return input;
+  const { facts, ...rest } = input;
+  return {
+    ...rest,
+    files: [
+      ...rest.files,
+      ...facts.map(({ path, module, result }) => ({
+        path,
+        module,
+        result: JSON.parse(result) as GraphFile["result"],
+      })),
+    ],
+  };
+}
 
 /** Toolchain answers by outcome, and the first disagreements. */
 export interface ToolchainDecisions {
