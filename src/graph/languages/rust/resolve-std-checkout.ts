@@ -84,5 +84,7 @@ export function checkoutTraitAt(
         : sole.item.returns,
     params: new Map(),
     self,
+    inputs: sole.item.params,
+    generics: sole.item.generics,
   };
 }

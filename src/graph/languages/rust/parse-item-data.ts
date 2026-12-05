@@ -155,7 +155,8 @@ export function itemData(
             : {}),
         }
       : {}),
-    ...(n.type === "struct_item"
+    // Field types of a struct, and of an enum variant (for patterns).
+    ...(n.type === "struct_item" || n.type === "enum_variant"
       ? (() => {
           const named = n.namedChildren.find(
               (c) => c.type === "field_declaration_list",
@@ -224,7 +225,10 @@ export function itemData(
             fields,
             ...(gatedFields.length ? { gatedFields } : {}),
             typeGenerics:
-              field(n, "type_parameters")?.namedChildren.map((p) =>
+              field(
+                n.type === "enum_variant" ? (n.parent?.parent ?? n) : n,
+                "type_parameters",
+              )?.namedChildren.map((p) =>
                 compact((field(p, "name") ?? field(p, "left") ?? p).text),
               ) ?? [],
           };
