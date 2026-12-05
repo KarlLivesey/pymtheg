@@ -17,6 +17,13 @@ import { planSchema } from "../architecture/schema.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
+import {
+  readStoreDocument,
+  readStoreIndexAsync,
+  reviewStoreBranch,
+  saveStoreCheckpoint,
+  withdrawStoreBranchReview,
+} from "../architecture/store.js";
 
 export async function reviewArchitectureBranch(
   architecture: ArchitectureAccess,
@@ -27,7 +34,7 @@ export async function reviewArchitectureBranch(
 ) {
   return architectureAccess.write(architecture, signal, async () => {
     const store = (await architectureAccess.open(architecture, true))!;
-    return store.reviewBranch(tip, active, metadata);
+    return reviewStoreBranch(store, tip, active, metadata);
   });
 }
 export async function withdrawArchitectureReview(
@@ -39,7 +46,7 @@ export async function withdrawArchitectureReview(
 ) {
   return architectureAccess.write(architecture, signal, async () => {
     const store = (await architectureAccess.open(architecture, true))!;
-    return store.withdrawBranchReview(id, active, metadata);
+    return withdrawStoreBranchReview(store, id, active, metadata);
   });
 }
 export async function editArchitectureDocument(
@@ -53,10 +60,10 @@ export async function editArchitectureDocument(
 ) {
   return architectureAccess.write(architecture, signal, async (owned) => {
     const store = await architectureAccess.open(architecture, true),
-      index = await store?.readAsync(revision);
+      index = store ? await readStoreIndexAsync(store, revision) : undefined;
     if (!store || !index)
       throw new StudioError(404, "Architecture revision not found");
-    const head = (await store.readAsync())!;
+    const head = (await readStoreIndexAsync(store))!;
     if (createOnly && head.documents.some((d) => d.path === path))
       throw new ArchitectureConflict(
         "A document already exists at this path. Choose a new path; the existing document was preserved.",
@@ -71,7 +78,7 @@ export async function editArchitectureDocument(
       );
     const documents = head.documents
       .filter((d) => d.path !== path)
-      .map((d) => store.document(head.id, d.path));
+      .map((d) => readStoreDocument(store, head.id, d.path));
     if (
       path === sourceRegistryPath ||
       path === headingRegistryPath ||
@@ -87,7 +94,10 @@ export async function editArchitectureDocument(
         storedPlan =
           (
             JSON.parse(
-              store.document(head.id, path).text.replace(/^\uFEFF/, ""),
+              readStoreDocument(store, head.id, path).text.replace(
+                /^\uFEFF/,
+                "",
+              ),
             ) as { schema?: unknown }
           ).schema === "pymtheg.plan/v1";
       } catch {
@@ -114,7 +124,7 @@ export async function editArchitectureDocument(
         ? documents
         : withNativeDocuments(documents, [path]);
     const prepared = await prepareAndIndexInWorker(
-      head.documents.map((d) => store.document(head.id, d.path)),
+      head.documents.map((d) => readStoreDocument(store, head.id, d.path)),
       nextDocuments,
       owned,
     );
@@ -122,7 +132,8 @@ export async function editArchitectureDocument(
     if (regression) throw new ArchitectureConflict(regression);
     if (owned.aborted)
       throw new StudioError(409, "Architecture save cancelled");
-    return store.save(
+    return saveStoreCheckpoint(
+      store,
       label,
       "Edited in Studio",
       prepared.documents,
@@ -141,17 +152,24 @@ export async function nameArchitectureVersion(
     throw new StudioError(400, "Choose a version name of 1–160 characters");
   return architectureAccess.write(architecture, signal, async (owned) => {
     const store = (await architectureAccess.open(architecture, true))!,
-      head = await store.readAsync();
+      head = await readStoreIndexAsync(store);
     if (!head) throw new StudioError(404, "No architecture has been saved yet");
     if (head.id !== revision)
       throw new ArchitectureConflict(
         "The current architecture changed. Return to the current version before naming it.",
       );
     const documents = head.documents.map((document) =>
-      store.document(head.id, document.path),
+      readStoreDocument(store, head.id, document.path),
     );
     if (owned.aborted)
       throw new StudioError(409, "Naming the version was cancelled");
-    return store.save(label, "Named in Studio", documents, head, revision);
+    return saveStoreCheckpoint(
+      store,
+      label,
+      "Named in Studio",
+      documents,
+      head,
+      revision,
+    );
   });
 }

@@ -21,6 +21,7 @@ import {
   type ResolvedCodeLink,
   type SymbolSummary,
 } from "./code-links-types.js";
+import { exportStoreRecordedHistory, storeCodeLinkRows } from "./store.js";
 
 export interface ListCodeLinksInput extends CodeLinkOptions {
   /** Planning record (`R1`, `plan:R1` or title). */
@@ -371,14 +372,14 @@ export async function codeLinkHistory(
   const root = await projectRoot(input.root);
   return withStore(root, false, input.writer, (store) => {
     if (!store) return { schema: codeLinkSchema, entries: [] };
-    const exported = store.exportRecordedHistory();
+    const exported = exportStoreRecordedHistory(store);
     const linkRecords = new Map(
       exported.records
         .filter((r) => r.kind === "code-link")
         .map((r) => [r.id, r]),
     );
     const bodies = new Map(readLinks(store, true).map((l) => [l.id, l]));
-    const rows = new Map(store.codeLinkRows().map((row) => [row.id, row]));
+    const rows = new Map(storeCodeLinkRows(store).map((row) => [row.id, row]));
     const entries: CodeLinkHistoryEntry[] = [];
     for (const change of exported.changes)
       for (const delta of change.changes) {

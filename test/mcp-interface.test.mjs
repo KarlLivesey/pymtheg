@@ -67,8 +67,12 @@ test("agents can start from a recipe and see an actual returned value", async ()
   }));
 test("agents can inspect retained architecture and page its complete documents", async () =>
   fixture(async (client, root) => {
-    const { ArchitectureStore } = await import("../dist/architecture/store.js");
-    const store = await ArchitectureStore.open(root);
+    const {
+      openArchitectureStore,
+      closeArchitectureStore,
+      saveStoreCheckpoint,
+    } = await import("../dist/architecture/store.js");
+    const store = await openArchitectureStore(root);
     const text = JSON.stringify({
       schema: "pymtheg.plan/v1",
       items: [
@@ -86,10 +90,10 @@ test("agents can inspect retained architecture and page its complete documents",
         },
       ],
     });
-    const revision = store.save("Design", "test", [
+    const revision = saveStoreCheckpoint(store, "Design", "test", [
       { path: "plan.json", text },
     ]).id;
-    store.close();
+    closeArchitectureStore(store);
     const summary = await call(client, "read_architecture");
     assert.equal(summary.revision, revision);
     const records = await call(client, "read_architecture", {

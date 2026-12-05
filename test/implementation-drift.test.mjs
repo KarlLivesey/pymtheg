@@ -5,7 +5,11 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+} from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { observeTypescript } from "../dist/implementation/typescript.js";
 import { hash, json } from "../dist/shared/identity.js";
@@ -35,8 +39,8 @@ const after =
   "function close() {}\nfunction send() {}\nexport function run() { send(); send(); }\nexport function other() { send(); }";
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), "pym-code-review-"));
-  const store = await ArchitectureStore.open(root);
-  const plan = store.save("Plan", "fixture", [
+  const store = await openArchitectureStore(root);
+  const plan = saveStoreCheckpoint(store, "Plan", "fixture", [
     {
       path: "plan.json",
       text: json({
@@ -171,7 +175,7 @@ test("compares exact retained source and repeated call sites; one review preserv
       /Architecture changed/,
     );
   } finally {
-    f.store.close();
+    closeArchitectureStore(f.store);
     await rm(f.root, { recursive: true, force: true });
   }
 });
@@ -220,7 +224,7 @@ test("legacy, absent, inconsistent and stale baselines never report unchanged", 
       /absent/,
     );
   } finally {
-    f.store.close();
+    closeArchitectureStore(f.store);
     await rm(f.root, { recursive: true, force: true });
   }
 });
@@ -243,8 +247,13 @@ test("comparison HTTP is read-only and retains explicit legacy limits", async ()
           }
         : d,
     );
-    const legacy = f.store.save("Legacy links", "fixture", documents);
-    f.store.close();
+    const legacy = saveStoreCheckpoint(
+      f.store,
+      "Legacy links",
+      "fixture",
+      documents,
+    );
+    closeArchitectureStore(f.store);
     const db = join(f.root, ".pymtheg/shared/architecture.sqlite");
     const old = await readFile(db);
     app = await startStudio({ path: f.root });
@@ -274,7 +283,7 @@ test("comparison HTTP is read-only and retains explicit legacy limits", async ()
   } finally {
     await app?.close();
     try {
-      f.store.close();
+      closeArchitectureStore(f.store);
     } catch {
       /* already closed by the test */
     }
@@ -328,8 +337,8 @@ test("dependency drift persists, compares actual retained source and clears only
   const root = await mkdtemp(join(tmpdir(), "pym-dependency-review-"));
   let store;
   try {
-    store = await ArchitectureStore.open(root);
-    const initial = store.save("Plan", "fixture", [
+    store = await openArchitectureStore(root);
+    const initial = saveStoreCheckpoint(store, "Plan", "fixture", [
       {
         path: "plan.json",
         text: json({
@@ -390,7 +399,7 @@ test("dependency drift persists, compares actual retained source and clears only
       "body-present",
     ]);
   } finally {
-    store?.close();
+    if (store) closeArchitectureStore(store);
     await rm(root, { recursive: true, force: true });
   }
 });
