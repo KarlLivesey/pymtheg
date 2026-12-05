@@ -18,6 +18,7 @@ import {
 import { exportNamespace } from "./library.js";
 
 export type SourceRef = { key: string; reader: DependencyReader };
+const procKinds = new Set(["derive", "attribute", "bang"]);
 /** One namespace meaning; `proc-*` come from a proc-macro declaration. */
 export type ExportAtom =
   | "module"
@@ -37,6 +38,8 @@ type Denotation = {
   std?: { unit: string; parts: string[] };
   /** For `macro_rules`: the crate that exports it and its name. */
   origin?: { key: string; name: string };
+  /** For a struct, enum or union: where it is declared, by its own name. */
+  item?: { place: Place; name: string; params?: number };
   /** For a trait: where it is declared and what it declares. */
   trait?: {
     place: Place;
@@ -72,12 +75,19 @@ function denote(
       return [
         binding.trait
           ? { atom: "type", trait: { place, ...binding.trait } }
-          : { atom: "type" },
+          : binding.params !== undefined
+            ? { atom: "type", item: { place, name, params: binding.params } }
+            : { atom: "type" },
       ];
     case "value":
       return [{ atom: "value" }];
     case "type-value":
-      return [{ atom: "type" }, { atom: "value" }];
+      return [
+        binding.params !== undefined
+          ? { atom: "type", item: { place, name, params: binding.params } }
+          : { atom: "type" },
+        { atom: "value" },
+      ];
     case "bang":
       return [{ atom: "proc-bang" }];
     case "attribute":
@@ -453,6 +463,36 @@ export function sourceTraitMember(
 }
 
 /**
+ * How a dependency type's public inherent method of this name takes `self`,
+ * when one impl block written for every instance of the type in its own
+ * module declares it, with no bounds to prove. Another inherent method of
+ * the name for an overlapping instance is E0592, wherever it is written.
+ */
+export function sourceInherentMethod(
+  ref: SourceRef,
+  parts: readonly string[],
+  name: string,
+): string | undefined {
+  const found = parts.length ? meanings(ref, parts) : undefined;
+  const types = found?.filter((d) => d.atom === "type");
+  const item = types?.length === 1 ? types[0]!.item : undefined;
+  if (!item) return undefined;
+  const crate = crateSource(ref.reader, item.place.key);
+  const module = crate && crateModule(crate, item.place.module);
+  if (!module || module.open || module.failed) return undefined;
+  let form: string | undefined;
+  for (const impl of module.inherent?.get(item.name) ?? []) {
+    if (!impl.methods || impl.hidden.includes(name)) return undefined;
+    const declared = impl.methods[name];
+    if (declared === undefined) continue;
+    if (impl.bounded || impl.parameters !== item.params) return undefined;
+    if (form !== undefined && form !== declared) return undefined;
+    form = declared;
+  }
+  return form === "none" || form === "unknown" ? undefined : form;
+}
+
+/**
  * The public names of a third-party module (with its globs), for a glob
  * import; undefined when the module's names are not all known.
  */
@@ -483,4 +523,57 @@ export function sourceModuleNames(
     return true;
   };
   return visit(found[0]!.place, 0) ? [...names].sort() : undefined;
+}
+
+/**
+ * The proc macros a locked package and its locked dependencies declare, or
+ * undefined when one of them is not read. Only a proc-macro crate declares a
+ * derive or attribute macro, and it exports nothing else, so one another
+ * crate re-exports comes from one of these.
+ */
+export function sourceProcMacroNames(
+  reader: DependencyReader,
+  key: string,
+  seen = new Set<string>(),
+): Set<string> | undefined {
+  const names = new Set<string>();
+  if (seen.has(key)) return names;
+  seen.add(key);
+  const crate = crateSource(reader, key);
+  if (!crate) return undefined;
+  if (crate.procMacro) {
+    const root = crateModule(crate, "");
+    // A local `macro_rules!` there declares only names its tokens hold, and
+    // an attribute or derive macro comes from a proc-macro dependency;
+    // anything else could declare more.
+    if (
+      !root ||
+      root.failed ||
+      root.procWordsUnbounded ||
+      (root.open && !root.procWordsOnly) ||
+      (root.attributeOpen && !noProcMacroDependency(reader, key))
+    )
+      return undefined;
+    for (const [name, bindings] of root.names)
+      if (bindings.some((b) => procKinds.has(b.kind))) names.add(name);
+    for (const word of root.procWords ?? []) names.add(word);
+    return names;
+  }
+  if (reader.sources.partial?.[key]) return undefined;
+  for (const dependency of reader.sources.links[key]?.values() ?? []) {
+    const found = sourceProcMacroNames(reader, dependency, seen);
+    if (!found) return undefined;
+    for (const name of found) names.add(name);
+  }
+  return names;
+}
+
+/** Every locked dependency is read and none is a proc-macro crate. */
+function noProcMacroDependency(reader: DependencyReader, key: string) {
+  if (reader.sources.partial?.[key]) return false;
+  for (const dependency of reader.sources.links[key]?.values() ?? []) {
+    const crate = crateSource(reader, dependency);
+    if (!crate || crate.procMacro) return false;
+  }
+  return true;
 }
