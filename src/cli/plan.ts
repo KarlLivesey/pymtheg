@@ -158,7 +158,9 @@ export async function planCommand(
       const s = await changePlanVersion({ ...common, ...change });
       data = s;
       lines = [
-        `Saved checkpoint ${s.checkpoint.slice(0, 12)}.`,
+        s.checkpoint
+          ? `Saved; plan checkpoint ${s.checkpoint.slice(0, 12)}.`
+          : "Saved.",
         ...statusText(s),
       ];
     }

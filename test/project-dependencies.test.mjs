@@ -148,6 +148,26 @@ test("the question names the packages and each answer; a capital remembers it; n
   );
   assert.equal(existsSync(join(fresh, "node_modules")), false);
   assert.equal(existsSync(join(fresh, "package-lock.json")), false);
+  // Yes with the lockfile's package manager missing: said plainly, and no
+  // other package manager runs in its place.
+  const yarn = project({
+    "package.json": JSON.stringify({ dependencies: { "left-pad": "1" } }),
+    "yarn.lock": "# yarn lockfile v1\n",
+  });
+  await initializeWorkspace(yarn, undefined, { trust: "trusted" });
+  const path = process.env.PATH;
+  process.env.PATH = mkdtempSync(join(tmpdir(), "pym-empty-path-"));
+  try {
+    const { failures } = await settleDependencies(yarn, {
+      given: { typescript: "yes" },
+      write: () => {},
+    });
+    assert.match(failures[0].error, /^yarn is not installed/);
+  } finally {
+    process.env.PATH = path;
+  }
+  assert.equal(existsSync(join(yarn, "node_modules")), false);
+  assert.equal(existsSync(join(yarn, "package-lock.json")), false);
 });
 
 test("MCP: the index summary lists what isn't downloaded, and download on index applies and keeps an answer", async () => {

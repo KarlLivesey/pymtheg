@@ -341,6 +341,9 @@ export class RustResolver {
   // `#[macro_use] mod m;` cannot change a derive. A named extern-crate import
   // list risks only the names it lists; a bare one risks every name (strict).
   readonly macroUseCrates = new Map<string, Set<string> | null>();
+  // The derive and attribute macros among them: only proc macros, which come
+  // from proc-macro crates in the imported crate's dependency closure.
+  readonly macroUseProcNames = new Map<string, Set<string> | null>();
 
   readonly sysrootNames = new Set(["std", "core", "alloc"]);
 
@@ -472,6 +475,8 @@ export class RustResolver {
   libraryRefusals: Refusal[] = [];
 
   diagnosingLibrary = false;
+  /** The last library lookup named a crate whose source is not downloaded. */
+  libraryUndownloaded = false;
 
   libraryDiagnostic: string | undefined;
 
