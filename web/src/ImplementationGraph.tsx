@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { VersionPicker } from "./VersionPicker";
 import type { ImplementationDraft } from "../../src/studio/implementation-draft";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
@@ -9,10 +8,13 @@ import {
   type GraphPage,
 } from "../../src/implementation/protocol";
 import { ImplementationGraphCapture } from "./ImplementationGraphCapture";
+import { ImplementationGraphControls } from "./ImplementationGraphControls";
 import { useImplementationDetail } from "./ImplementationGraphDetailData";
 import { ImplementationGraphDiagram } from "./ImplementationGraphDiagram";
 import { ImplementationGraphRecord } from "./ImplementationGraphRecord";
-import { statusLabels, statusText } from "./ImplementationGraphStatus";
+import { ImplementationGraphDrafts } from "./ImplementationGraphDrafts";
+import { ImplementationGraphList } from "./ImplementationGraphList";
+import { ImplementationGraphSummary } from "./ImplementationGraphSummary";
 const version = z.object({
   id: z.string(),
   label: z.string(),
@@ -311,6 +313,15 @@ export function ImplementationGraph({
       "Reviewed this link. Other links and unfinished drafts are unchanged.",
     );
   }
+  function resumeDraft(planId: string) {
+    pendingSelection.current = planId;
+    setMode("gaps");
+    setQuery(planId);
+    setOffset(0);
+    setPlanVersion(versions?.activeRevision ?? "");
+    setCodeVersion(versions?.observations[0]?.id ?? "");
+    setRefresh((r) => r + 1);
+  }
   return (
     <section
       className="implementation-workspace"
@@ -333,42 +344,12 @@ export function ImplementationGraph({
         </button>
       </div>
       {!!drafts.length && (
-        <section
-          className="message"
-          aria-label="Unfinished implementation links"
-        >
-          <h3>Unfinished links</h3>
-          <p role="status">
-            {recoverySaved
-              ? "Link drafts saved locally."
-              : "Saving link drafts locally…"}{" "}
-            Review source again before saving a link.
-          </p>
-          {drafts.map((saved) => (
-            <div key={saved.planId}>
-              <button
-                className="text-link"
-                onClick={() => {
-                  pendingSelection.current = saved.planId;
-                  setMode("gaps");
-                  setQuery(saved.planId);
-                  setOffset(0);
-                  setPlanVersion(versions?.activeRevision ?? "");
-                  setCodeVersion(versions?.observations[0]?.id ?? "");
-                  setRefresh((r) => r + 1);
-                }}
-              >
-                Resume link: {saved.planName}
-              </button>
-              <button
-                className="text-link"
-                onClick={() => discardDraft(saved.planId)}
-              >
-                Discard link draft: {saved.planName}
-              </button>
-            </div>
-          ))}
-        </section>
+        <ImplementationGraphDrafts
+          drafts={drafts}
+          recoverySaved={recoverySaved}
+          onResume={resumeDraft}
+          onDiscard={discardDraft}
+        />
       )}
       {captureOpen && (
         <ImplementationGraphCapture
@@ -408,61 +389,29 @@ export function ImplementationGraph({
         </div>
       ) : (
         <>
-          <div className="implementation-controls">
-            <button
-              className="button secondary"
-              onClick={() =>
-                void reloadVersions()
-                  .then(() => setRefresh((n) => n + 1))
-                  .catch((e) => setError(String(e)))
-              }
-            >
-              Refresh versions
-            </button>
-            <VersionPicker
-              kind="plan"
-              value={planVersion}
-              onChange={(id) => {
-                setPlanVersion(id);
-                setOffset(0);
-              }}
-              refresh={`${refresh}:${versions.activeRevision}`}
-            />
-            <VersionPicker
-              kind="code"
-              value={codeVersion}
-              onChange={(id) => {
-                setCodeVersion(id);
-                setOffset(0);
-              }}
-              refresh={`${refresh}:${versions.activeRevision}`}
-            />
-          </div>
-          <div
-            className="implementation-tabs"
-            role="group"
-            aria-label="System graph view"
-          >
-            {(
-              [
-                ["planned", "Planned system"],
-                ["existing", "Existing code"],
-                ["gaps", "Implementation gaps"],
-              ] as const
-            ).map(([id, title]) => (
-              <button
-                className="button secondary"
-                key={id}
-                aria-pressed={mode === id}
-                onClick={() => {
-                  setMode(id);
-                  setOffset(0);
-                }}
-              >
-                {title}
-              </button>
-            ))}
-          </div>
+          <ImplementationGraphControls
+            planVersion={planVersion}
+            codeVersion={codeVersion}
+            mode={mode}
+            pickerRefresh={`${refresh}:${versions.activeRevision}`}
+            onRefresh={() =>
+              void reloadVersions()
+                .then(() => setRefresh((n) => n + 1))
+                .catch((e) => setError(String(e)))
+            }
+            onPlanVersion={(id) => {
+              setPlanVersion(id);
+              setOffset(0);
+            }}
+            onCodeVersion={(id) => {
+              setCodeVersion(id);
+              setOffset(0);
+            }}
+            onMode={(id) => {
+              setMode(id);
+              setOffset(0);
+            }}
+          />
           {!currentPage && (
             <p role="status">
               {error
@@ -472,35 +421,7 @@ export function ImplementationGraph({
           )}
           {page && currentPage && (
             <>
-              <div className="implementation-counts">
-                {Object.entries(page.counts)
-                  .filter(([, n]) => n > 0)
-                  .map(([s, n]) => (
-                    <span key={s}>
-                      <b>{n}</b> {statusLabels[s] ?? s}
-                    </span>
-                  ))}
-              </div>
-              {mode !== "existing" && (
-                <p className="implementation-boundary">
-                  Counts show every condition; one record can appear in more
-                  than one count.
-                </p>
-              )}
-              <p className="implementation-boundary">
-                {page.coverage
-                  ? `Code declaration coverage: ${page.coverage.declarations}. Relationship coverage: ${page.coverage.relationships}.`
-                  : "No code observed for this comparison."}{" "}
-                {page.meaning}
-              </p>
-              <details className="implementation-limits">
-                <summary>Observation limits</summary>
-                <ul>
-                  {page.limitations.map((limit, i) => (
-                    <li key={i}>{limit}</li>
-                  ))}
-                </ul>
-              </details>
+              <ImplementationGraphSummary page={page} mode={mode} />
               <label className="implementation-search">
                 Find a record or declaration
                 <input
@@ -521,60 +442,15 @@ export function ImplementationGraph({
                     selected={selected}
                     onChoose={choose}
                   />
-                  <div
-                    className="implementation-list"
-                    ref={recordList}
-                    role="list"
-                    aria-label="System records"
-                  >
-                    {page.items.map((n) => (
-                      <div role="listitem" key={n.id}>
-                        <button
-                          disabled={busy || !currentPage}
-                          className={selected === n.id ? "selected" : ""}
-                          data-record-id={n.id}
-                          onClick={() => {
-                            setSelected(n.id);
-                            setCodeOffset(0);
-                            setCodeSearch("");
-                          }}
-                        >
-                          <strong>{n.name}</strong>
-                          <span>
-                            {statusText(n)}
-                            {!!n.linkCount &&
-                              ` · ${n.linkCount} link${n.linkCount === 1 ? "" : "s"}`}
-                          </span>
-                          <small>{n.id}</small>
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                  {!page.items.length && (
-                    <p>No matching records in this version and scope.</p>
-                  )}
-                  <div className="implementation-pagination">
-                    <button
-                      className="button secondary"
-                      disabled={offset === 0}
-                      onClick={() => setOffset(Math.max(0, offset - 20))}
-                    >
-                      Previous
-                    </button>
-                    <span>
-                      {page.total
-                        ? `${offset + 1}–${offset + page.items.length}`
-                        : "0"}{" "}
-                      of {page.total}
-                    </span>
-                    <button
-                      className="button secondary"
-                      disabled={page.nextOffset === null}
-                      onClick={() => setOffset(page.nextOffset!)}
-                    >
-                      Next
-                    </button>
-                  </div>
+                  <ImplementationGraphList
+                    page={page}
+                    offset={offset}
+                    selected={selected}
+                    disabled={busy || !currentPage}
+                    listRef={recordList}
+                    onChoose={choose}
+                    onOffset={setOffset}
+                  />
                 </div>
                 <aside
                   className="implementation-detail"
