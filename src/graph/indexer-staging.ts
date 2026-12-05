@@ -72,6 +72,31 @@ export function* heldRecords(
   for (const row of rows) yield JSON.parse(row.body as string) as GraphFile;
 }
 
+/** One module's staged paths, in staging order. */
+export function heldModulePaths(
+  staging: ParseStaging,
+  module: string,
+): string[] {
+  return staging.db
+    .prepare("SELECT path FROM graph_pending WHERE module=? ORDER BY rowid")
+    .all(module)
+    .map((row) => row.path as string);
+}
+
+/** The staged records at these paths, decoded afresh, in staging order. */
+export function heldRecordsAt(
+  staging: ParseStaging,
+  paths: readonly string[],
+): GraphFile[] {
+  if (!paths.length) return [];
+  return staging.db
+    .prepare(
+      "SELECT body FROM graph_pending WHERE path IN (SELECT value FROM json_each(?)) ORDER BY rowid",
+    )
+    .all(JSON.stringify(paths))
+    .map((row) => JSON.parse(row.body as string) as GraphFile);
+}
+
 /** The staged record at `path`, decoded afresh. */
 export function heldRecord(
   staging: ParseStaging,
