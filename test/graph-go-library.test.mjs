@@ -466,10 +466,19 @@ test("a dependency's package name comes from its verified module-cache source", 
   const cache = await mkdtemp(join(tmpdir(), "pymtheg-go-modcache-"));
   const lru = "github.com/hashicorp/golang-lru";
   await mkdir(join(cache, "cache/download", lru, "v2/@v"), { recursive: true });
-  await writeFile(join(cache, "cache/download", lru, "v2/@v/v2.0.7.ziphash"), "h1:lru=\n");
+  await writeFile(
+    join(cache, "cache/download", lru, "v2/@v/v2.0.7.ziphash"),
+    "h1:lru=\n",
+  );
   await mkdir(join(cache, `${lru}/v2@v2.0.7`), { recursive: true });
-  await writeFile(join(cache, `${lru}/v2@v2.0.7/lru.go`), "// Package lru.\npackage lru\n");
-  await writeFile(join(cache, `${lru}/v2@v2.0.7/gen.go`), "//go:build ignore\n\npackage main\n");
+  await writeFile(
+    join(cache, `${lru}/v2@v2.0.7/lru.go`),
+    "// Package lru.\npackage lru\n",
+  );
+  await writeFile(
+    join(cache, `${lru}/v2@v2.0.7/gen.go`),
+    "//go:build ignore\n\npackage main\n",
+  );
   const previous = process.env.GOMODCACHE;
   process.env.GOMODCACHE = cache;
   try {
