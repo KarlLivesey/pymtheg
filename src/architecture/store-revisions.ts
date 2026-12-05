@@ -347,4 +347,3 @@ export function revisionLabelCount(
       ?.n ?? 0,
   );
 }
-
