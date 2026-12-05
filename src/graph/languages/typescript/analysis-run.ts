@@ -87,6 +87,22 @@ function retraction(
   };
 }
 
+/** For each file, the names of the programs that loaded (or asked for) it. */
+function programsByFile(
+  programs: ReadonlyMap<ProjectGroup, ReadonlySet<string>>,
+): Map<string, Set<string>> {
+  const byFile = new Map<string, Set<string>>();
+  for (const [group, paths] of programs) {
+    const name = groupName(group);
+    for (const path of paths) {
+      const names = byFile.get(path);
+      if (names) names.add(name);
+      else byFile.set(path, new Set([name]));
+    }
+  }
+  return byFile;
+}
+
 /**
  * Analyses every project group. With a sink (a full analysis), each valid
  * result is emitted when its project is done, so the results of the whole
@@ -207,6 +223,11 @@ export function runAnalysis(
         .filter((file) => model.syntaxFailures.has(file.path))
         .map((file) => [file.path, file.hash] as const),
     );
+  // Each file's programs, by path, built once when the results are
+  // finished: asking every project for every result was quadratic in a
+  // checkout of thousands of inferred projects.
+  let loading: Map<string, Set<string>> | undefined;
+  let asking: Map<string, Set<string>> | undefined;
   const finish = (item: AnalyzedFile): AnalyzedFile => {
     let result = item.result;
     // Every result names the programs that loaded its file (C-38): an
@@ -216,11 +237,11 @@ export function runAnalysis(
     if (!scope) {
       const data = result.data as { [key: string]: Json } | undefined;
       if (data?.analyzer === MODULE_VERSION) {
-        const names = new Set<string>();
-        for (const [group, loaded] of result.status === "failed"
-          ? askedBy
-          : loadedBy)
-          if (loaded.has(item.path)) names.add(groupName(group));
+        const programs =
+          result.status === "failed"
+            ? (asking ??= programsByFile(askedBy))
+            : (loading ??= programsByFile(loadedBy));
+        const names = programs.get(item.path) ?? new Set<string>();
         result = {
           ...result,
           data: { ...data, loadedBy: [...names].sort() },
