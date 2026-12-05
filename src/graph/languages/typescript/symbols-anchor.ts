@@ -32,8 +32,24 @@ function holderOf(expression: ts.Node): ts.Node | undefined {
   return undefined;
 }
 
+/**
+ * Each node's anchor (null: none). The answer reads only the node and its
+ * syntax tree, which never change after parsing, so it is computed once per
+ * node: extraction asks for the same declarations' anchors at every
+ * reference, and each answer scans the declaration's siblings.
+ */
+const anchors = new WeakMap<ts.Node, ts.Node | null>();
+
 /** Canonical symbol node for a declaration, or undefined when it is not a graph symbol. */
 export function anchorOf(node: ts.Node): ts.Node | undefined {
+  const known = anchors.get(node);
+  if (known !== undefined) return known ?? undefined;
+  const anchor = computeAnchor(node);
+  anchors.set(node, anchor ?? null);
+  return anchor;
+}
+
+function computeAnchor(node: ts.Node): ts.Node | undefined {
   if (ts.isSourceFile(node)) return node;
   if (ts.isParameter(node)) {
     // Constructor parameter properties are class properties. Compiler
