@@ -80,9 +80,10 @@ async function readSnapshot(
       );
     // A `versions` key written by development builds before versions had
     // their own tables is not read and is dropped on the next record write.
-    const { versions: _old, ...plan } = parsed.data as PlanSnapshot["plan"] & {
+    const plan = { ...parsed.data } as PlanSnapshot["plan"] & {
       versions?: unknown;
     };
+    delete plan.versions;
     const stored = readLinks(store);
     const links = new Map<string, ItemLink[]>();
     let graph: GraphSummary | null = null;
@@ -305,7 +306,11 @@ const emptyCounts = (): ProgressCounts => ({
 });
 const listedGroups = 100;
 const listedToBuild = 100;
-function pageArgument(value: number | undefined, fallback: number, max: number) {
+function pageArgument(
+  value: number | undefined,
+  fallback: number,
+  max: number,
+) {
   const n = value ?? fallback;
   if (!Number.isSafeInteger(n) || n < 0 || n > max)
     throw new PlanVersionError(
@@ -386,7 +391,8 @@ function statusFrom(
       items,
       itemsTotal: matching,
       offset,
-      nextOffset: offset + items.length < matching ? offset + items.length : null,
+      nextOffset:
+        offset + items.length < matching ? offset + items.length : null,
     };
   }
   return {
