@@ -30,6 +30,8 @@ import { moduleLinks } from "./extract-modules.js";
 import { nameLookups } from "./extract-lookup.js";
 import { callLinks } from "./extract-calls.js";
 import { nodeVisitor } from "./extract-visit.js";
+import { valueReferences } from "./extract-values.js";
+import { objectImplements } from "./extract-implements.js";
 
 export {
   CheckerLimit,
@@ -67,6 +69,8 @@ export function extractFile(
   Object.assign(ex, moduleLinks(ex));
   Object.assign(ex, nameLookups(ex));
   Object.assign(ex, callLinks(ex));
+  Object.assign(ex, valueReferences(ex));
+  Object.assign(ex, objectImplements(ex));
   Object.assign(ex, nodeVisitor(ex));
   const {
     globals,

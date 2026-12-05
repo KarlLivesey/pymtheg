@@ -55,20 +55,23 @@ async function indexOutcomes(files, byName = false) {
         .map((s) => [s.id, `${s.file}#${s.identity}`]),
     );
     const result = {};
-    for (const link of graphStore.links(store)) {
-      if (link.kind !== "calls") continue;
+    // By position: the last call on a line is its outermost member call.
+    const calls = graphStore
+      .links(store)
+      .filter((link) => link.kind === "calls")
+      .sort((a, b) => a.range.start - b.range.start);
+    for (const link of calls) {
       const text = graphStore.getFile(store, link.file).text;
       const start = text.lastIndexOf("\n", link.range.start - 1) + 1;
       const end = text.indexOf("\n", link.range.start);
       const site = text.slice(start, end < 0 ? undefined : end).trim();
       (result[link.file] ??= {})[
         byName ? `${site} @${link.targetName}` : site
-      ] =
-        link.resolution === "resolved"
-          ? symbols.get(link.targetId)
-          : link.resolution === "ambiguous"
-            ? link.candidates.map(({ id }) => symbols.get(id)).sort()
-            : `${link.resolution}:${link.data?.reason ?? ""}`;
+      ] = link.targetId
+        ? symbols.get(link.targetId)
+        : link.resolution === "resolved"
+          ? link.candidates.map(({ id }) => symbols.get(id)).sort()
+          : `${link.resolution}:${link.data?.reason ?? ""}`;
     }
     return result;
   } finally {
@@ -104,6 +107,14 @@ test("a call on a member of a type literal links to that member, as an interface
         "holder.inner.q();",
         "box.get();",
         "plain.m();",
+        "export function f() {",
+        "  const { query, run: go } = api;",
+        "  query();",
+        "  go();",
+        "}",
+        'export function g({ query: ask }: import("./api").Api) {',
+        "  ask();",
+        "}",
         "",
       ].join("\n"),
     },
@@ -119,6 +130,11 @@ test("a call on a member of a type literal links to that member, as an interface
     "box.get();": "src/api.ts#Box.[type].get",
     // An interface member, as before.
     "plain.m();": "src/api.ts#Plain.m",
+    // A const destructured name is the member it takes.
+    "query();": "src/api.ts#Api.[type].query",
+    "go();": "src/api.ts#Api.[type].run",
+    // So is one destructured from a parameter with a written type.
+    "ask();": "src/api.ts#Api.[type].query",
   });
 });
 
@@ -347,8 +363,8 @@ test("a call that is not on a declared member of a literal stays unlinked", asyn
   assert.deepEqual(got, {
     "keyed.run();": "unresolved:index-signature",
     "mapped.a();": got["mapped.a();"],
-    "cb();": "unresolved:local",
-    "factory();": "unresolved:local",
+    "cb();": "src/use.ts#f.[param].cb",
+    "factory();": "src/use.ts#f.[local].factory",
   });
   assert.ok(
     typeof got["mapped.a();"] === "string" &&

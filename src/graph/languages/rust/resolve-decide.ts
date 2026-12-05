@@ -10,11 +10,14 @@ import { decided } from "./resolve-attributes.js";
 import { checkoutFound } from "./resolve-checkout.js";
 import { data, str, unique } from "./resolve-common.js";
 import { coreMethodFor } from "./resolve-core-receiver.js";
-import { ecosystemProven } from "./resolve-ecosystem.js";
 import { ownerPlace, qualified } from "./resolve-layout.js";
-import { itemPresence } from "./resolve-lazy.js";
-import { libraryFor } from "./resolve-library.js";
+import { itemPresence, possible } from "./resolve-lazy.js";
+import { conditionsFor } from "./resolve-places.js";
 import { macroBodyCalls } from "./resolve-macro-bodies.js";
+import {
+  objectLibraryMethod,
+  traitImplMethods,
+} from "./resolve-trait-objects.js";
 import {
   definiteMacro,
   projectNeutral,
@@ -23,6 +26,7 @@ import {
 } from "./resolve-macro-safety.js";
 import { prepareIsolatedScopeEffects } from "./resolve-macro-scope.js";
 import { adjustBindings } from "./resolve-scope-audit.js";
+import { stdPathLibrary } from "./resolve-std-paths.js";
 import { relevantFailures } from "./resolve-scope-effects.js";
 import { auditReads, lookupReads } from "./resolve-scope-reads.js";
 import type { RustResolver } from "./resolve-state.js";
@@ -58,25 +62,59 @@ export function decideLinks(st: RustResolver) {
       ? lookupReads(st, () => adjustBindings(st, l, original))
       : { result: adjustBindings(st, l, original) };
     const d = adjustedBinding.result;
+    // A local binding's own module lookup (C-10) takes the scope retry too.
+    const scoped = !d.method && (!original.blocked || !!original.localBinding);
     const captured =
-      selected || (!d.method && !original.blocked)
+      selected || scoped
         ? lookupReads(st, () => checkoutFound(st, l, d))
         : { result: checkoutFound(st, l, d) };
     let found = captured.result;
     if (
       d.method &&
       !found.complete &&
-      found.reason?.startsWith("receiver-type-unverified") &&
+      /^(?:receiver-type-unverified|trait-dispatch)\b/.test(
+        found.reason ?? "",
+      ) &&
       !found.failedFiles?.length &&
-      !found.reason.includes("failed-file-unseen-declarations")
+      !found.reason!.includes("failed-file-unseen-declarations")
     ) {
       const library = coreMethodFor(st, l, d);
       if (typeof library === "string") {
         found = {
           ...found,
-          reason: found.reason.replace("receiver-type-unverified", library),
+          reason: found.reason!.replace(
+            /^(?:receiver-type-unverified|trait-dispatch)/,
+            library,
+          ),
         };
       } else if (library) {
+        st.resolutions.push({ linkId: l.id, library });
+        continue;
+      }
+    }
+    // A dependency trait object's method (resolve-trait-objects.ts).
+    if (
+      d.method &&
+      !found.complete &&
+      !found.symbols.length &&
+      !found.failedFiles?.length &&
+      !found.reason?.includes("failed-file-unseen-declarations")
+    ) {
+      const library = objectLibraryMethod(st, l, d);
+      if (library) {
+        st.resolutions.push({ linkId: l.id, library });
+        continue;
+      }
+    }
+    if (
+      !d.method &&
+      l.kind === "calls" &&
+      !found.complete &&
+      found.reason?.startsWith("trait-dispatch") &&
+      !found.failedFiles?.length
+    ) {
+      const library = stdPathLibrary(st, l, d);
+      if (library) {
         st.resolutions.push({ linkId: l.id, library });
         continue;
       }
@@ -87,11 +125,13 @@ export function decideLinks(st: RustResolver) {
       !((d.conditions ?? []) as string[]).some((c) => c.includes("?")) &&
       (l.kind !== "imports" || !itemPresence(st, l).length);
     const retry =
-      !d.method &&
-      !original.blocked &&
+      scoped &&
       !found.failedFiles?.length &&
       !(found.complete && found.symbols.length) &&
-      (found.reason?.includes("opaque-item-may-shadow-name") === true ||
+      (!!original.blocked ||
+        // The retry reads the written path without the associated fallback.
+        !!found.associatedFallback ||
+        found.reason?.includes("opaque-item-may-shadow-name") === true ||
         (d !== original && !!(d.blocked || d.conditionalBinding)) ||
         (l.kind === "macros" &&
           ownerPlace(st, l.file, str(d.scope)).some((loc) => {
@@ -177,23 +217,25 @@ export function decideLinks(st: RustResolver) {
       );
       continue;
     }
-    const targets = unique(found.symbols);
-    // One import can bind several namespaces simultaneously. The interface's
-    // one-of relation cannot assert such a multi-binding as one candidate set.
-    if (l.kind === "imports" && new Set(targets.map((s) => s.kind)).size > 1) {
-      st.uncertain?.(
-        l,
-        targets,
-        "Simultaneous namespace bindings cannot be represented as one-of",
-      );
-      continue;
-    }
+    let targets = unique(found.symbols);
+    // One import can bind several namespaces at once (a struct and its
+    // constructor): every binding is a target, so it resolves to all of them.
     if (d.method && targets.length > 1) {
       st.uncertain?.(l, targets, "receiver-type-unverified");
       continue;
     }
+    // cfg alternatives of one name: the ones whose conditions can hold with
+    // the referencing site's (features as free names: never a guess); all of
+    // them when none can be ruled out or every one is.
     if (targets.length > 1) {
-      st.uncertain?.(l, [], "multiple-checkout-candidates");
+      const site = conditionsFor(st, l);
+      const together = targets.filter((s) =>
+        possible(st, [...site, ...conditionsFor(st, s)]),
+      );
+      if (together.length) targets = together;
+    }
+    if (targets.length > 1) {
+      // Every remaining alternative (or binding) is a target.
       st.resolutions.push({
         linkId: l.id,
         candidateIds: targets.map((s) => s.id),
@@ -226,7 +268,10 @@ export function decideLinks(st: RustResolver) {
     }
   }
 
-  if (st.derived) macroBodyCalls(st, st.derived);
+  if (st.derived) {
+    macroBodyCalls(st, st.derived);
+    traitImplMethods(st, st.derived);
+  }
 
   st.pathCallCache.clear();
 
@@ -247,25 +292,16 @@ export function assessMacro(
   if (attribute) {
     const sites = st.attributesByStart.get(`${loc.file}|${start}`) ?? [];
     if (sites.length)
-      result = sites.map((site) => {
-        const target = libraryFor(st, site, data(site));
-        return {
-          file: loc.file,
-          name: site.targetName,
-          start: site.range.start,
-          ...(target?.unit === "thiserror" &&
-          target.symbol === "#[derive(Error)]"
-            ? { known: "thiserror derive" as const }
-            : {}),
-        };
-      });
+      result = sites.map((site) => ({
+        file: loc.file,
+        name: site.targetName,
+        start: site.range.start,
+      }));
   } else {
     const site = st.macroSites.get(`${loc.file}|${start}`);
     if (site) {
       const at = siteLoc(st, site, loc);
       if (standardSafe(st, name, site, at, scope)) macro.known = "standard";
-      else if (ecosystemProven(st, { name, scope, start }, loc))
-        macro.known = "audited dependency";
       else if (
         definiteMacro(st, name, site, at, scope) &&
         projectNeutral(st, name, site, at, scope, undefined, new Set(), true)

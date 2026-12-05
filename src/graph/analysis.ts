@@ -64,8 +64,10 @@ export class LinkDecider {
       ];
       next.resolution = "library";
     } else if (decision.candidateIds !== undefined) {
+      // Every member of a resolved set is a target: library members need
+      // definite evidence, as a single library target does.
       const libraries = (decision.libraries ?? []).map((item) =>
-        libraryTarget(item, false, this.versionSource),
+        libraryTarget(item, true, this.versionSource),
       );
       const libraryIds = new Set(libraries.map((item) => item.id));
       if (
@@ -75,16 +77,16 @@ export class LinkDecider {
         libraryIds.size !== libraries.length
       )
         throw Error(
-          "Candidates must contain at least two distinct targets, without a definite target",
+          "A target set must contain at least two distinct targets, without a single target",
         );
       next.candidates = [...decision.candidateIds]
         .sort(compare)
         .map((id) => ({ id, status: target(id).status }));
       if (libraries.length)
         next.libraries = libraries.sort((a, b) => compare(a.id, b.id));
-      next.resolution = "ambiguous";
+      next.resolution = "resolved";
     } else if (decision.libraries !== undefined)
-      throw Error("Library candidates need candidateIds");
+      throw Error("Library set members need candidateIds");
     else if (decision.targetId !== null && decision.targetId !== undefined) {
       const symbol = target(decision.targetId);
       next.targetId = symbol.id;
@@ -143,7 +145,7 @@ export class LinkDecider {
    * - `library:agrees`: the stored library target has the identical key;
    * - `library:kept-other-key`: a source-only library target under another key;
    * - `library:kept-checkout`: a source-only checkout target;
-   * - `library:kept-candidates`: a candidate set without the identical target;
+   * - `library:kept-set`: a set of several targets without the identical one;
    * - `library:not-applied`: anything else (no stored answer).
    */
   private settleLibraryOffer(link: GraphLink): GraphLink {
@@ -174,10 +176,10 @@ export class LinkDecider {
       : link.resolution === "library"
         ? "library:kept-other-key"
         : link.resolution === "resolved"
-          ? "library:kept-checkout"
-          : link.resolution === "ambiguous"
-            ? "library:kept-candidates"
-            : "library:not-applied";
+          ? link.targetId === null
+            ? "library:kept-set"
+            : "library:kept-checkout"
+          : "library:not-applied";
     const { toolchainLibrary: _offer, ...data } = d;
     void _offer;
     link.data = { ...data, toolchainOutcome: outcome };

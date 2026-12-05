@@ -157,6 +157,120 @@ test("standard test and tool attributes have their own lookup rules", async () =
   assert.deepEqual(at("types", "Option", "// rebound tool name"), proved(null));
 });
 
+test("macro output cannot change names rustc resolves before expansion", async () => {
+  // rustc rejects an expanded binding that competes with one found
+  // otherwise (E0659), and an expanded unit struct or constant named like a
+  // `mut`, `ref` or `@` binding (E0530). A plain binding can become a path
+  // pattern, so it stays withheld, unless its declared type is one no
+  // irrefutable path pattern can have (a primitive, `&mut T`, a type
+  // parameter, `impl Trait`).
+  const at = await observations(
+    `
+    mod opaque {
+      unknown!();
+      fn own() -> u8 { 1 }
+      #[derive(Debug)]
+      struct Item;
+      #[rustfmt::skip]
+      fn skipped() -> u8 { own() } // tool attribute
+      #[test]
+      fn case() { assert_eq!(own(), 1); } // test attribute
+      fn locals<T>(plain: u8, mut fresh: u8, item: Item, g: T, m: &mut u8) -> u8 {
+        let untyped = fresh;
+        fresh = fresh + plain + untyped; // locals
+        let _ = (item, g, m); // typed params
+        let again = fresh;
+        let again = again + 1;
+        let fresh = fresh + 1;
+        fresh + again // shadowing locals
+      }
+    }
+    mod glob {
+      mod inner { pub struct Unit; }
+      use inner::*;
+      #[derive(Clone)]
+      struct Item;
+      fn f(plain: u8) -> u8 { plain } // beside a glob
+    }
+  `,
+    'facade = "1"',
+  );
+  assert.deepEqual(
+    at("macros", "Debug", "#[derive(Debug)]"),
+    proved("#[derive(fmt::Debug)]"),
+  );
+  assert.deepEqual(
+    at("calls", "own", "// tool attribute"),
+    proved("opaque::own"),
+  );
+  assert.deepEqual(
+    at("calls", "own", "// test attribute"),
+    proved("opaque::own"),
+  );
+  assert.deepEqual(
+    at("macros", "assert_eq", "// test attribute"),
+    proved("assert_eq!"),
+  );
+  assert.deepEqual(
+    at("values", "fresh", "// locals"),
+    proved("opaque::locals"),
+  );
+  assert.deepEqual(
+    at("values", "plain", "// locals"),
+    proved("opaque::locals"),
+  );
+  assert.deepEqual(at("values", "untyped", "// locals"), proved(null));
+  assert.deepEqual(at("values", "item", "// typed params"), proved(null));
+  for (const name of ["g", "m"])
+    assert.deepEqual(
+      at("values", name, "// typed params"),
+      proved("opaque::locals"),
+      name,
+    );
+  // A plain `let` written where the name already means a `mut` local is a
+  // binding too; one shadowing a plain `let` is not proved.
+  assert.deepEqual(
+    at("values", "fresh", "// shadowing locals"),
+    proved("opaque::locals"),
+  );
+  assert.deepEqual(at("values", "again", "// shadowing locals"), proved(null));
+  assert.deepEqual(
+    at("values", "plain", "// beside a glob"),
+    proved("glob::f"),
+  );
+  // A `use` head naming a workspace crate, beside an unknown attribute macro.
+  const files = await projectObservations(
+    {
+      "w/src/lib.rs":
+        "pub struct Block; impl Block { pub fn new() -> Self { Block } }",
+      "src/lib.rs": `
+        mod widgets {
+          pub use w::Block; // crate head
+          #[facade::unstable]
+          pub fn later() {}
+        }
+        pub fn run() { let _ = widgets::Block::new(); } // type path
+      `,
+    },
+    manifestWith('w = { path = "w" }\nfacade = "1"'),
+    [
+      [
+        "w/Cargo.toml",
+        '[package]\nname="w"\nversion="0.0.0"\nedition="2021"\n',
+      ],
+    ],
+  );
+  const lib = files("src/lib.rs");
+  assert.deepEqual(
+    lib("imports", "w::Block", "// crate head"),
+    proved("Block"),
+  );
+  assert.deepEqual(
+    lib("calls", "widgets::Block::new", "// type path"),
+    proved("impl Block::new"),
+  );
+});
+
 test("the built-in test attribute is established through a parent glob", async () => {
   const at = await observations(
     `

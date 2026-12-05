@@ -1,0 +1,356 @@
+// SPDX-License-Identifier: MIT
+// Dependency source as an index input (docs/decisions.md, "Rust dependency
+// source"). A registry package that Cargo.lock pins by version and checksum
+// has fixed source. It is read from Cargo's registry checkout under
+// CARGO_HOME, and only when the cached archive there has that checksum, so the
+// text is the lock entry's and never changes for it. Nothing is fetched: a
+// package whose source is not present answers nothing. Files are read and
+// parsed when a lookup first needs them, once per phase.
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, posix } from "node:path";
+import type { ContextFile } from "../../types.js";
+import type { DependencyMacro, ModuleFacts } from "./dependency-facts.js";
+import { keptFileFacts, type KeptFactsPlace } from "./dependency-cache.js";
+import { readToml, table, type TomlTable } from "./toml.js";
+import { lockSource } from "./cargo-sources.js";
+import { lockKey } from "./cargo-lock.js";
+
+type Contexts = readonly Pick<ContextFile, "path" | "status" | "text">[];
+
+/** The index's locked registry packages: plain data, read from lockfiles. */
+export type DependencySources = {
+  home: string;
+  /** Lock key (`name@version`) -> checksum, when every lockfile agrees. */
+  checksums: Record<string, string>;
+  /** Lock key -> dependency package name -> lock key, when unique. */
+  links: Record<string, Map<string, string>>;
+  /** Where parsed dependency facts are kept between runs (dependency-cache.ts). */
+  factsFolder?: string;
+};
+/** One package's source as read so far. */
+export type CrateSource = {
+  key: string;
+  directory: string;
+  procMacro: boolean;
+  edition: string;
+  /** The library root file, crate-relative. */
+  root: string;
+  /** Extern name used in the source -> lock key. */
+  externs: Map<string, string>;
+  /** Modules read so far; `null` when a module could not be read. */
+  modules: Map<string, ModuleFacts | null>;
+  /** Out-of-line modules declared by the files read so far. */
+  declared: Map<string, { candidates: string[]; modRs: boolean }>;
+  /** `#[macro_export]` names, or null when they cannot all be read. */
+  macroExports?: string[] | null;
+  /** Their definitions by name, read with them. */
+  macroProfiles?: Map<string, DependencyMacro[]>;
+  /** Where this crate's parsed file facts are kept, when they are. */
+  kept?: KeptFactsPlace;
+};
+/** A phase's reading state over the index's dependency sources. */
+export type DependencyReader = {
+  sources: DependencySources;
+  crates: Map<string, CrateSource | null>;
+};
+
+const MAX_FILE = 4 * 1024 * 1024;
+const MAX_SCAN = 4000;
+
+export function cargoHome(env: NodeJS.ProcessEnv): string {
+  return env.CARGO_HOME || join(env.HOME || homedir(), ".cargo");
+}
+
+type LockRow = TomlTable & { name: string; version: string };
+
+/** The locked registry packages of every captured lockfile. */
+export function dependencySources(
+  contexts: Contexts,
+  home: string,
+): DependencySources {
+  const checksums = new Map<string, string | null>();
+  const links = new Map<string, Map<string, string | null>>();
+  for (const context of contexts) {
+    if (posix.basename(context.path) !== "Cargo.lock") continue;
+    const lock = context.status === "clean" ? readToml(context.text) : null;
+    const rows = (Array.isArray(lock?.package) ? lock.package : [])
+      .map((row) => table(row))
+      .filter(
+        (row): row is LockRow =>
+          typeof row?.name === "string" && typeof row.version === "string",
+      );
+    const versions = new Map<string, string[]>();
+    for (const row of rows)
+      versions.set(row.name, [...(versions.get(row.name) ?? []), row.version]);
+    for (const row of rows) {
+      const key = lockKey(row.name, row.version);
+      const identity = lockSource(row.source);
+      if (
+        typeof row.checksum !== "string" ||
+        !(identity === "crates-io" || identity?.startsWith("registry:"))
+      )
+        continue;
+      const previous = checksums.get(key);
+      checksums.set(
+        key,
+        previous === undefined || previous === row.checksum
+          ? row.checksum
+          : null,
+      );
+      // Each dependency descriptor names one locked package.
+      const edges = links.get(key) ?? new Map<string, string | null>();
+      links.set(key, edges);
+      for (const descriptor of Array.isArray(row.dependencies)
+        ? row.dependencies
+        : []) {
+        if (typeof descriptor !== "string") continue;
+        const [name, version] = descriptor.split(" ");
+        const candidates = version ? [version] : (versions.get(name!) ?? []);
+        const target =
+          candidates.length === 1 ? lockKey(name!, candidates[0]!) : null;
+        const known = edges.get(name!);
+        edges.set(
+          name!,
+          known === undefined || known === target ? target : null,
+        );
+      }
+    }
+  }
+  const sources: DependencySources = { home, checksums: {}, links: {} };
+  for (const [key, checksum] of checksums)
+    if (checksum) {
+      sources.checksums[key] = checksum;
+      sources.links[key] = new Map(
+        [...(links.get(key) ?? [])].filter(
+          (edge): edge is [string, string] => edge[1] !== null,
+        ),
+      );
+    }
+  return sources;
+}
+
+export const openDependencySources = (
+  sources: DependencySources,
+): DependencyReader => ({ sources, crates: new Map() });
+
+/** The registry checkout extracted from the archive with this checksum. */
+function registryDirectory(home: string, key: string, checksum: string) {
+  const at = key.lastIndexOf("@");
+  const file = `${key.slice(0, at)}-${key.slice(at + 1)}`;
+  let indexes: string[];
+  try {
+    indexes = readdirSync(join(home, "registry", "cache")).sort();
+  } catch {
+    return undefined;
+  }
+  for (const index of indexes) {
+    try {
+      const bytes = readFileSync(
+        join(home, "registry", "cache", index, `${file}.crate`),
+      );
+      if (createHash("sha256").update(bytes).digest("hex") !== checksum)
+        continue;
+      const directory = join(home, "registry", "src", index, file);
+      statSync(join(directory, ".cargo-ok"));
+      return directory;
+    } catch {
+      continue;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * How many locked registry packages have no source under `home` (for
+ * `pymtheg doctor`; `cargo fetch` would make them available).
+ */
+export function missingDependencySources(
+  contexts: Contexts,
+  home: string,
+): { locked: number; missing: number } {
+  const { checksums } = dependencySources(contexts, home);
+  const entries = Object.entries(checksums);
+  return {
+    locked: entries.length,
+    missing: entries.filter(
+      ([key, checksum]) => !registryDirectory(home, key, checksum),
+    ).length,
+  };
+}
+
+function readText(directory: string, path: string): string | undefined {
+  try {
+    const absolute = join(directory, path);
+    const stat = statSync(absolute);
+    if (!stat.isFile() || stat.size > MAX_FILE) return undefined;
+    return new TextDecoder("utf-8", { fatal: true }).decode(
+      readFileSync(absolute),
+    );
+  } catch {
+    return undefined;
+  }
+}
+
+/** Dependency tables that apply to the library: normal, any target. */
+function normalDependencies(manifest: TomlTable): [string, TomlTable][] {
+  const tables = [table(manifest.dependencies)];
+  for (const target of Object.values(table(manifest.target) ?? {}))
+    tables.push(table(table(target)?.dependencies));
+  return tables.flatMap((t) =>
+    Object.entries(t ?? {}).map(
+      ([alias, value]) => [alias, table(value) ?? {}] as [string, TomlTable],
+    ),
+  );
+}
+
+/** The package's source, when its lock entry's archive is present. */
+export function crateSource(
+  reader: DependencyReader,
+  key: string,
+): CrateSource | undefined {
+  const cached = reader.crates.get(key);
+  if (cached !== undefined) return cached ?? undefined;
+  reader.crates.set(key, null);
+  const checksum = Object.hasOwn(reader.sources.checksums, key)
+    ? reader.sources.checksums[key]
+    : undefined;
+  const directory =
+    checksum && registryDirectory(reader.sources.home, key, checksum);
+  const text = directory ? readText(directory, "Cargo.toml") : undefined;
+  const manifest = text ? readToml(text) : null;
+  if (!directory || !manifest) return undefined;
+  const lib = table(manifest.lib);
+  const pkg = table(manifest.package);
+  const links = Object.hasOwn(reader.sources.links, key)
+    ? reader.sources.links[key]!
+    : new Map<string, string>();
+  const externs = new Map<string, string>();
+  for (const [alias, value] of normalDependencies(manifest)) {
+    const packageName =
+      typeof value.package === "string" ? value.package : alias;
+    const target = links.get(packageName);
+    if (target) externs.set(alias.replace(/-/g, "_"), target);
+  }
+  const crate: CrateSource = {
+    key,
+    directory,
+    procMacro: lib?.["proc-macro"] === true || lib?.proc_macro === true,
+    edition: typeof pkg?.edition === "string" ? pkg.edition : "2015",
+    root: posix.normalize(
+      typeof lib?.path === "string" ? lib.path : "src/lib.rs",
+    ),
+    externs,
+    modules: new Map(),
+    declared: new Map(),
+    ...(reader.sources.factsFolder && checksum
+      ? { kept: { folder: reader.sources.factsFolder, checksum } }
+      : {}),
+  };
+  reader.crates.set(key, crate);
+  return crate;
+}
+
+function readModuleFile(
+  crate: CrateSource,
+  module: string,
+  candidates: readonly string[],
+  modRs: boolean,
+): void {
+  const texts = candidates
+    .map((path) => posix.normalize(path))
+    .map((path) => [path, readText(crate.directory, path)] as const)
+    .filter((entry): entry is readonly [string, string] => !!entry[1]);
+  if (texts.length !== 1) {
+    crate.modules.set(module, null);
+    return;
+  }
+  const [path, text] = texts[0]!;
+  const fileDir = posix.dirname(path) === "." ? "" : `${posix.dirname(path)}/`;
+  const stem = posix.basename(path, ".rs");
+  const read = keptFileFacts(
+    crate.kept,
+    text,
+    module,
+    fileDir,
+    modRs || stem === "mod" || path === crate.root
+      ? fileDir
+      : `${fileDir}${stem}/`,
+    crate.procMacro,
+  );
+  for (const [name, found] of read.modules) {
+    if (read.failed) found.open = true;
+    crate.modules.set(name, found);
+  }
+  for (const declared of read.files)
+    crate.declared.set(declared.module, declared);
+}
+
+/** One module's facts, reading its file and its parents' when needed. */
+export function crateModule(
+  crate: CrateSource,
+  module: string,
+): ModuleFacts | undefined {
+  if (!crate.modules.has(module)) {
+    if (!module) readModuleFile(crate, "", [crate.root], true);
+    else {
+      const parent = module.includes("::")
+        ? module.slice(0, module.lastIndexOf("::"))
+        : "";
+      crateModule(crate, parent);
+      const declared = crate.declared.get(module);
+      if (declared && !crate.modules.has(module))
+        readModuleFile(crate, module, declared.candidates, declared.modRs);
+    }
+  }
+  return crate.modules.get(module) ?? undefined;
+}
+
+/**
+ * The crate's `#[macro_export]` macros. Only files that mention
+ * `macro_export` or `include!` are parsed; a mention inside a macro body, an
+ * item-level `include!` or a `#[path]` leaving the library directory leaves
+ * them unknown. A proc-macro crate exports none.
+ */
+export function crateMacroExports(crate: CrateSource): string[] | undefined {
+  if (crate.macroExports !== undefined) return crate.macroExports ?? undefined;
+  crate.macroExports = crate.procMacro ? [] : null;
+  if (crate.procMacro) return [];
+  const files: string[] = [];
+  const walk = (dir: string): boolean => {
+    let entries;
+    try {
+      entries = readdirSync(join(crate.directory, dir), {
+        withFileTypes: true,
+      });
+    } catch {
+      return false;
+    }
+    for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      const path = posix.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!walk(path)) return false;
+      } else if (entry.name.endsWith(".rs")) files.push(path);
+      if (files.length > MAX_SCAN) return false;
+    }
+    return true;
+  };
+  if (!walk(posix.dirname(crate.root))) return undefined;
+  const names = new Set<string>();
+  const profiles = new Map<string, DependencyMacro[]>();
+  for (const path of files) {
+    const text = readText(crate.directory, path);
+    if (text === undefined || /#\s*\[\s*path\s*=\s*"[^"]*\.\./.test(text))
+      return undefined;
+    if (!/\bmacro_export\b|\binclude\s*!/.test(text)) continue;
+    const read = keptFileFacts(crate.kept, text, "", "", "", false);
+    if (read.unreadMacros) return undefined;
+    for (const name of read.macroExports) names.add(name);
+    for (const [name, profile] of read.macroProfiles)
+      profiles.set(name, [...(profiles.get(name) ?? []), profile]);
+  }
+  crate.macroProfiles = profiles;
+  crate.macroExports = [...names].sort();
+  return crate.macroExports;
+}

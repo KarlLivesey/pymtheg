@@ -2,6 +2,7 @@
 // What the TypeScript module's analysis files share: its version, counters,
 // options, compiler-failure wording and small program readings.
 import ts from "typescript";
+import { moduleVersion } from "../module-version.js";
 import type { LanguageModule } from "../../types.js";
 import { judgeStatistics } from "./judge.js";
 import type { ProjectGroup } from "./project.js";
@@ -12,8 +13,9 @@ export type AnalyzeContext = Parameters<
   NonNullable<LanguageModule["analyze"]>
 >[0];
 
-// Bump the leading number whenever extraction or resolution semantics change.
-export const MODULE_VERSION = `88+typescript-${ts.version}`;
+// The leading number is a readable label; bumping it is no longer required:
+// the module version carries a hash of its source (../module-version.ts).
+export const MODULE_VERSION = `${moduleVersion("typescript", "100")}+typescript-${ts.version}`;
 
 /** Observation counters for tests (programs built, files extracted). Not a correctness input. */
 export const statistics = {
@@ -94,8 +96,14 @@ export interface TypeScriptModuleOptions {
 export const sharedBudgetQueries = () =>
   judgeStatistics.judgements + judgeStatistics.graphQueries;
 
-/** A program's name in `loadedBy`: its config, or "(inferred)". */
-export const groupName = (group: ProjectGroup) => group.config ?? "(inferred)";
+/** A program's name in `loadedBy`: its config, or its inferred project's name. */
+export const groupName = (group: ProjectGroup) =>
+  group.config ?? group.name ?? "(inferred)";
+/** The name of the program a result's file was extracted in (not for a tie). */
+export const resultProgram = (data: {
+  project?: string | null;
+  inferredProgram?: string;
+}) => data.project ?? data.inferredProgram ?? "(inferred)";
 
 /** Whether a bound source file is an ES or CommonJS module, as `moduleKind` reads it. */
 export const moduleKindOf = (source: ts.SourceFile | undefined) => {

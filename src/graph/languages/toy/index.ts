@@ -6,11 +6,12 @@ import type {
   LinkResolution,
   ParseResult,
 } from "../../types.js";
+import { moduleVersion } from "../module-version.js";
 
 /** A deliberately tiny fixture language. It is not a production language support claim. */
 const module: LanguageModule = {
   id: "toy",
-  version: "2",
+  version: moduleVersion("toy", "2"),
   testOnly: true,
   extensions: [".toy"],
   parse({ path, text }) {
@@ -133,7 +134,9 @@ const module: LanguageModule = {
                   link.targetName.slice(0, dot),
             )
           : [];
-      // A glob import makes a plain name possible, never proven.
+      // Toy rule: a glob import binds every name of its unit, so a plain
+      // name defined in a visible file and globbed (or globbed from several
+      // units) refers to all of them: a resolved set of several targets.
       const globbed: LibraryTarget[] =
         dot < 0
           ? uses
@@ -142,7 +145,7 @@ const module: LanguageModule = {
                 ecosystem: used(other).library,
                 unit: other.targetName,
                 symbol: link.targetName,
-                evidence: "glob-import",
+                evidence: "import-binding",
               }))
           : [];
       if (!candidates.length && bound.length === 1)

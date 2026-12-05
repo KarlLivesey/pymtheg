@@ -26,6 +26,7 @@ import { readCommandSnapshot } from "./store-runs.js";
 import * as symbolRows from "./store-symbols.js";
 import type {
   ContextFile,
+  FactsText,
   FailedFile,
   GraphFile,
   GraphLink,
@@ -122,6 +123,14 @@ export function filesAtUnhooked(
     if (row) files.push(fileRows.decodeFile(row.body as string));
   }
   return files;
+}
+/** The stored result of each path as JSON text, decoding no record. */
+export function factsTextAt(
+  store: SqliteGraphStore,
+  paths: readonly string[],
+): FactsText[] {
+  store.readCheckpoint?.();
+  return fileRows.factsText(store.db, paths);
 }
 export function resolutionFiles(
   store: SqliteGraphStore,
@@ -355,12 +364,8 @@ export function unresolved(store: SqliteGraphStore): GraphLink[] {
   store.readCheckpoint?.();
   return selectLinks(store, "l.resolution='unresolved'");
 }
-export function ambiguous(store: SqliteGraphStore): GraphLink[] {
-  store.readCheckpoint?.();
-  return selectLinks(store, "l.resolution='ambiguous'");
-}
 /**
- * Project links whose target, or one of whose candidates, is library unit
+ * Project links whose target, or one of whose several targets, is library unit
  * `unit` (any ecosystem), or exactly symbol `symbol` in it.
  */
 export function libraryUses(
@@ -400,17 +405,15 @@ export function hasLibraryUnit(
         .get(unit, ecosystem),
   );
 }
-/** Exact counts of the same links as libraryUses, by class. */
-export function libraryUseCounts(
+/** Exact count of the same links as libraryUses. */
+export function libraryUseCount(
   store: SqliteGraphStore,
   unit: string,
   symbol: string | undefined,
-): { library: number; candidateSet: number } {
+): number {
   store.readCheckpoint?.();
   return snapshot(store, () =>
-    !libraryTable(store)
-      ? { library: 0, candidateSet: 0 }
-      : linkRows.libraryUseCounts(store.db, unit, symbol),
+    !libraryTable(store) ? 0 : linkRows.libraryUseCount(store.db, unit, symbol),
   );
 }
 /**
@@ -602,7 +605,6 @@ export function counts(store: SqliteGraphStore) {
     failed: count("graph_files", "WHERE status='failed'"),
     partial: count("graph_files", "WHERE status='partial'"),
     unresolved: count("graph_links", "WHERE resolution='unresolved'"),
-    ambiguous: count("graph_links", "WHERE resolution='ambiguous'"),
     library: count("graph_links", "WHERE resolution='library'"),
   }));
 }
@@ -736,15 +738,11 @@ export function callLinksUnhooked(
         limit,
       );
 }
-/** Exact counts of a symbol's incoming calls by class, the same rows as
- * callLinks(id, "incoming"): definite (a target) and candidate set (no
- * target, with candidates). Counting only; no link bodies are decoded. */
-export function incomingCallCounts(
-  store: SqliteGraphStore,
-  id: string,
-): { definite: number; candidateSet: number } {
+/** Exact count of a symbol's incoming calls, the same rows as
+ * callLinks(id, "incoming"). Counting only; no link bodies are decoded. */
+export function incomingCallCount(store: SqliteGraphStore, id: string): number {
   store.readCheckpoint?.();
-  return linkRows.incomingCallCounts(store.db, id);
+  return linkRows.incomingCallCount(store.db, id);
 }
 /** Stream only unresolved call rows with a relevant spelling or explicit target hint.
  * SQL is a broad prefilter; the caller must classify the stored evidence. */
