@@ -61,6 +61,14 @@ test("stdio mixed init-free graph: every action, certainty classes, failures, pa
     assert.equal(ambiguous.answer.summary.status, "ambiguous");
     assert.equal(ambiguous.answer.items.length, 3);
     const callers = await s.graph("callers", leaf.ref);
+    assert.ok(
+      callers.answer.items.some(
+        (i) =>
+          i.type === "caller" &&
+          i.name === "MidGo" &&
+          i.certainty === "definite",
+      ),
+    );
     assert.equal(
       (await callers.page("links")).failedFiles.items[0].path,
       "broken/bad.go",
