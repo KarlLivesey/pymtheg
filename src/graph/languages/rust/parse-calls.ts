@@ -1,0 +1,264 @@
+// SPDX-License-Identifier: MIT
+// Call links: a written call expression, or a call in a macro invocation's
+// argument tokens, with the receiver, binding and impl facts the resolver
+// needs to choose its target.
+import type { Node } from "web-tree-sitter";
+import type { argumentCalls } from "./macro-rules.js";
+import type { ReceiverType } from "./parse-bindings.js";
+import type { ParseContext } from "./parse-context.js";
+import {
+  arity,
+  compact,
+  field,
+  genericShadow,
+  receiverInfo,
+} from "./parse-syntax.js";
+
+export function createCallLinks(cx: ParseContext) {
+  const { text, bindings, receiverData } = cx;
+  const { link } = cx.linker;
+  const { argumentSyntax, genericBindings } = cx.memo;
+  const { localData } = cx.locals;
+  /**
+   * A call written in a macro invocation's argument tokens. The link data
+   * mirrors a `call_expression` at the same place; `macroArguments` names
+   * the invocations whose expansion must be proved to evaluate these
+   * tokens as an expression, else the resolver leaves it unverified.
+   */
+  function tokenCall(
+    call: ReturnType<typeof argumentCalls>[number],
+    owner: string,
+    scope: string,
+    fn: Node | null,
+    implType: string,
+    implNode: Node | null,
+    implScope: string,
+  ) {
+    const anchor = call.anchor;
+    const empty = {
+      blocked: new Set<string>(),
+      types: new Map<string, ReceiverType>(),
+      invalidated: false,
+      conditional: new Set<string>(),
+    };
+    const macroData = {
+      macroArguments: call.macros,
+      macroArgumentNames: call.macroNames,
+    };
+    const range = { start: call.start, end: call.end };
+    const targetName = text.slice(call.start, call.end).replace(/\br#/g, "");
+    if (call.method) {
+      const receiver = call.receiver;
+      const name = receiver ? compact(receiver.text) : "";
+      const b = fn && receiver ? bindings(fn, receiver, name) : empty;
+      const old = fn && receiver ? bindings(fn, receiver, name, true) : b;
+      const self = name === "self";
+      const receiverType = !receiver
+        ? ""
+        : self
+          ? b.invalidated
+            ? ""
+            : implType
+          : (b.types.get(name)?.name ?? "");
+      link(
+        anchor,
+        owner,
+        scope,
+        "calls",
+        targetName,
+        {
+          genericBindings: genericBindings(fn ?? anchor),
+          argumentCount: call.argumentCount,
+          argumentMinimum: call.argumentCount,
+          method: call.method,
+          ...(!!receiverType && (self ? old.invalidated : !old.types.has(name))
+            ? { stdFallbackReceiverUnknown: true }
+            : {}),
+          receiverType,
+          receiverArgumentSyntax: self
+            ? argumentSyntax(implNode && field(implNode, "type"))
+            : (b.types.get(name)?.argumentSyntax ?? "[]"),
+          receiverBorrow: self
+            ? receiverInfo(fn).borrow
+            : (b.types.get(name)?.borrow ?? "owned"),
+          receiverMutable: self
+            ? receiverInfo(fn).mutable
+            : (b.types.get(name)?.mutable ?? false),
+          implKey: implNode ? `item:${implNode.startIndex}` : "",
+          typeScope: self ? implScope : (b.types.get(name)?.scope ?? scope),
+          implType,
+          implScope,
+          blocked:
+            !receiverType ||
+            genericShadow(anchor, receiverType.split("::")[0]!),
+          ...macroData,
+        },
+        range,
+      );
+      return;
+    }
+    const path = call.path!.join("::");
+    const head = compact(call.path![0]!);
+    const b = fn ? bindings(fn, anchor, head) : empty;
+    const old = fn ? bindings(fn, anchor, head, true) : b;
+    link(
+      anchor,
+      owner,
+      scope,
+      "calls",
+      path,
+      {
+        ...(old.blocked.has(head) && !b.blocked.has(head)
+          ? { stdFallbackBlocked: true }
+          : {}),
+        ...(old.conditional.has(head) && !b.conditional.has(head)
+          ? { stdFallbackConditional: true }
+          : {}),
+        pathSyntax: path,
+        pathArgumentSyntax: "[]",
+        implArgumentSyntax: argumentSyntax(implNode && field(implNode, "type")),
+        genericBindings: genericBindings(fn ?? anchor),
+        argumentCount: call.argumentCount,
+        argumentMinimum: call.argumentCount,
+        ...(b.conditional.has(head) ? { conditionalBinding: true } : {}),
+        blocked: b.blocked.has(head) || genericShadow(anchor, head),
+        implType,
+        implScope,
+        implKey: implNode ? `item:${implNode.startIndex}` : "",
+        ...macroData,
+      },
+      range,
+    );
+  }
+  /** The link for a written `call_expression`. */
+  function callLinks(
+    n: Node,
+    owner: string,
+    scope: string,
+    fn: Node | null,
+    implType: string,
+    implNode: Node | null,
+    implScope: string,
+  ) {
+    let f = field(n, "function");
+    if (f?.type === "generic_function") f = field(f, "function");
+    if (f) {
+      const b = fn
+        ? bindings(
+            fn,
+            n,
+            f.type === "field_expression"
+              ? field(f, "value")!.text
+              : f.text.split("::")[0]!,
+          )
+        : {
+            blocked: new Set<string>(),
+            types: new Map<string, ReceiverType>(),
+            invalidated: false,
+            conditional: new Set<string>(),
+          };
+      const old = fn
+        ? bindings(
+            fn,
+            n,
+            f.type === "field_expression"
+              ? field(f, "value")!.text
+              : f.text.split("::")[0]!,
+            true,
+          )
+        : b;
+      const fallbackBlocked = old.blocked.has(compact(f.text.split("::")[0]!));
+      if (f.type === "field_expression") {
+        const receiver = field(f, "value")!;
+        const method = field(f, "field")!;
+        const receiverType =
+          receiver.text === "self"
+            ? b.invalidated
+              ? ""
+              : implType
+            : (b.types.get(compact(receiver.text))?.name ??
+              (receiver.type === "struct_expression"
+                ? (field(receiver, "name")?.text ?? "")
+                : ""));
+        link(f, owner, scope, "calls", f.text.replace(/\br#/g, ""), {
+          genericBindings: genericBindings(fn ?? n),
+          argumentCount: arity(field(n, "arguments")).maximum,
+          argumentMinimum: arity(field(n, "arguments")).minimum,
+          method: method.text,
+          ...(!!receiverType &&
+          receiver.type !== "struct_expression" &&
+          (receiver.text === "self"
+            ? old.invalidated
+            : !old.types.has(compact(receiver.text)))
+            ? { stdFallbackReceiverUnknown: true }
+            : {}),
+          receiverType,
+          receiverArgumentSyntax:
+            receiver.text === "self"
+              ? argumentSyntax(implNode && field(implNode, "type"))
+              : (b.types.get(compact(receiver.text))?.argumentSyntax ??
+                argumentSyntax(
+                  receiver.type === "struct_expression"
+                    ? field(receiver, "name")
+                    : null,
+                )),
+          receiverBorrow:
+            receiver.text === "self"
+              ? receiverInfo(fn).borrow
+              : (b.types.get(compact(receiver.text))?.borrow ?? "owned"),
+          receiverMutable:
+            receiver.text === "self"
+              ? receiverInfo(fn).mutable
+              : (b.types.get(compact(receiver.text))?.mutable ?? false),
+          implKey: implNode ? `item:${implNode.startIndex}` : "",
+          typeScope:
+            receiver.text === "self"
+              ? implScope
+              : (b.types.get(compact(receiver.text))?.scope ?? scope),
+          implType,
+          implScope,
+          blocked:
+            !receiverType || genericShadow(n, receiverType.split("::")[0]!),
+          ...(receiver.type === "struct_expression"
+            ? { receiverStructLiteral: true }
+            : {}),
+          ...(receiverType
+            ? {}
+            : receiverData(receiver, fn, scope, {
+                type: implType,
+                node: implNode,
+                scope: implScope,
+              })),
+        });
+      } else
+        link(f, owner, scope, "calls", compact(f.text), {
+          ...(fallbackBlocked && !b.blocked.has(compact(f.text.split("::")[0]!))
+            ? { stdFallbackBlocked: true }
+            : {}),
+          ...(old.conditional.has(compact(f.text.split("::")[0]!)) &&
+          !b.conditional.has(compact(f.text.split("::")[0]!))
+            ? { stdFallbackConditional: true }
+            : {}),
+          pathSyntax: f.text,
+          pathArgumentSyntax: argumentSyntax(field(f, "path")),
+          implArgumentSyntax: argumentSyntax(
+            implNode && field(implNode, "type"),
+          ),
+          genericBindings: genericBindings(fn ?? n),
+          argumentCount: arity(field(n, "arguments")).maximum,
+          argumentMinimum: arity(field(n, "arguments")).minimum,
+          ...(b.conditional.has(compact(f.text.split("::")[0]!))
+            ? { conditionalBinding: true }
+            : {}),
+          blocked:
+            b.blocked.has(compact(f.text.split("::")[0]!)) ||
+            genericShadow(n, f.text.split("::")[0]!),
+          implType,
+          implScope,
+          implKey: implNode ? `item:${implNode.startIndex}` : "",
+          ...(f.type === "identifier" ? localData(fn, owner, n, f.text) : {}),
+        });
+    }
+  }
+  return { tokenCall, callLinks };
+}

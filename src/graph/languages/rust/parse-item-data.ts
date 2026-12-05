@@ -1,0 +1,350 @@
+// SPDX-License-Identifier: MIT
+// The data a declared Rust item's symbol carries: cfg gates, attribute
+// context, proc-macro roles and the written signature, field, module-path,
+// alias and impl facts the resolver reads.
+import type { Node } from "web-tree-sitter";
+import type { Json } from "../../types.js";
+import { implies, possible } from "./cfg.js";
+import { macroProfile } from "./macro-rules.js";
+import type { ParseContext } from "./parse-context.js";
+import { arity, compact, field, receiverInfo } from "./parse-syntax.js";
+
+// Rust's directory ownership changes across block-local modules.
+// Record the class only for file declarations; inline text stays written
+// in the same file, while descendants in other files inherit uncertainty.
+function blockModuleLocation(
+  n: Node,
+  explicitConditionsOn: (n: Node) => string[],
+): "inline" | "direct" | undefined {
+  if (
+    n.type !== "mod_item" ||
+    field(n, "body") ||
+    !possible(explicitConditionsOn(n))
+  )
+    return;
+  let inlineAncestor = false,
+    blockAncestor = false;
+  for (let a = n.parent; a && a.type !== "source_file"; a = a.parent) {
+    // Inline module bodies are declaration_list nodes, not blocks.
+    // A real block between an inline module and its module scope makes
+    // it block-local, regardless of the expression/item owning the block.
+    if (a.type === "mod_item") inlineAncestor = true;
+    if (a.type === "block") {
+      blockAncestor = true;
+      if (inlineAncestor) return "inline";
+    }
+  }
+  return blockAncestor ? "direct" : undefined;
+}
+
+export type ProcMacroRole = {
+  kind: string;
+  name?: string | undefined;
+  conditional: boolean;
+};
+
+export function itemData(
+  cx: ParseContext,
+  n: Node,
+  item: {
+    actualKind: string;
+    scope: string;
+    moduleScope: string;
+    conditions: string[];
+    nameNode: Node | null;
+    type: Node | null;
+    trait: Node | null;
+    transformations: ProcMacroRole[];
+    transformed: ProcMacroRole | undefined;
+    attrs: string[];
+  },
+): Json {
+  const {
+    actualKind,
+    scope,
+    moduleScope,
+    conditions,
+    nameNode,
+    type,
+    trait,
+    transformations,
+    transformed,
+    attrs,
+  } = item;
+  const {
+    attributesOn,
+    conditionsOn,
+    effectiveAttributes,
+    explicitConditionsOn,
+    macroUseConditions,
+    modulePath,
+    noImplicitPrelude,
+  } = cx.attributes;
+  const { attributeContext, presenceAttributes } = cx.contexts;
+  const { argumentSyntax, genericBindings } = cx.memo;
+  return {
+    scope,
+    moduleScope,
+    conditions,
+    ...attributeContext(n),
+    ...(transformations.length
+      ? {
+          procMacroKinds: transformations.map((p) => p.kind),
+          ...(transformed
+            ? {
+                sourceFunctionName: nameNode?.text ?? "",
+                semanticKind: "macro",
+                exportedMacroName: transformed.name ?? nameNode?.text ?? "",
+              }
+            : {
+                namespaceUnverified: true,
+                exportedMacroNames: transformations.flatMap((p) =>
+                  p.name ? [p.name] : [],
+                ),
+              }),
+        }
+      : {}),
+    ...(presenceAttributes(n).length
+      ? { opaqueItemAttributes: presenceAttributes(n) }
+      : {}),
+    ...(["struct", "variant"].includes(actualKind)
+      ? {
+          constructorForm: n.namedChildren.some(
+            (c) => c.type === "field_declaration_list",
+          )
+            ? "named"
+            : n.namedChildren.some(
+                  (c) => c.type === "ordered_field_declaration_list",
+                )
+              ? "tuple"
+              : "unit",
+        }
+      : {}),
+    // C-10: written signature and field types for receiver typing.
+    ...(actualKind === "function" || actualKind === "method"
+      ? {
+          returnType: field(n, "return_type")?.text ?? "",
+          signatureGenerics: genericBindings(n),
+          ...(n.namedChildren.some(
+            (c) =>
+              c.type === "function_modifiers" &&
+              c.children.some((x) => x.type === "async"),
+          )
+            ? { async: true }
+            : {}),
+        }
+      : {}),
+    ...(n.type === "struct_item"
+      ? (() => {
+          const named = n.namedChildren.find(
+              (c) => c.type === "field_declaration_list",
+            ),
+            ordered = n.namedChildren.find(
+              (c) => c.type === "ordered_field_declaration_list",
+            );
+          const gated = (c: Node) =>
+            attributesOn(c).some((a) => /\bcfg/.test(a.text));
+          const visibility = (c: Node) =>
+            c.namedChildren.find((x) => x.type === "visibility_modifier")
+              ?.text ?? "private";
+          const fields: Json[] = named
+            ? named.namedChildren
+                .filter(
+                  (c) =>
+                    c.type === "field_declaration" &&
+                    !gated(c) &&
+                    field(c, "name") &&
+                    field(c, "type"),
+                )
+                .map((c) => [
+                  compact(field(c, "name")!.text),
+                  field(c, "type")!.text,
+                  visibility(c),
+                ])
+            : [];
+          if (ordered) {
+            let index = 0,
+              blocked = false;
+            let pending: Node[] = [];
+            for (const c of ordered.namedChildren) {
+              if (c.type === "attribute_item") {
+                blocked ||= /\bcfg/.test(c.text);
+                continue;
+              }
+              if (c.type === "visibility_modifier") {
+                pending.push(c);
+                continue;
+              }
+              if (c.type.endsWith("comment")) continue;
+              // A cfg-gated tuple field shifts later indices.
+              if (blocked) break;
+              fields.push([
+                String(index++),
+                c.text,
+                pending[0]?.text ?? "private",
+              ]);
+              pending = [];
+            }
+          }
+          // C-43 design B: named fields under a cfg, which a
+          // method or field through this type may meet in
+          // another configuration.
+          const gatedFields = named
+            ? named.namedChildren
+                .filter(
+                  (c) =>
+                    c.type === "field_declaration" &&
+                    gated(c) &&
+                    field(c, "name"),
+                )
+                .map((c) => compact(field(c, "name")!.text))
+            : [];
+          return {
+            fields,
+            ...(gatedFields.length ? { gatedFields } : {}),
+            typeGenerics:
+              field(n, "type_parameters")?.namedChildren.map((p) =>
+                compact((field(p, "name") ?? field(p, "left") ?? p).text),
+              ) ?? [],
+          };
+        })()
+      : {}),
+    ...(actualKind === "method"
+      ? {
+          arity: arity(field(n, "parameters")).maximum,
+          arityMinimum: arity(field(n, "parameters")).minimum,
+          receiverKind: receiverInfo(n).kind,
+          receiverConditions: (() => {
+            const p = field(n, "parameters")?.namedChildren.find(
+              (p) =>
+                p.type === "self_parameter" ||
+                field(p, "pattern")?.type === "self",
+            );
+            return p ? conditionsOn(p) : [];
+          })(),
+          receiverSyntax: receiverInfo(n).syntax,
+          receiverType: receiverInfo(n).type,
+          receiverMutable: receiverInfo(n).mutable,
+          defaultBody: !!field(n, "body"),
+          methodBounded:
+            n.namedChildren.some((c) => c.type === "where_clause") ||
+            !!field(n, "type_parameters")?.descendantsOfType("trait_bounds")
+              .length,
+        }
+      : {}),
+    ...(actualKind === "macro"
+      ? {
+          macroRules: true,
+          macroProfile: macroProfile(n) as unknown as Json,
+          macroExportConditions: effectiveAttributes(n)
+            .filter((a) => a.meta.name === "macro_export")
+            .map((a) => a.guards),
+          // `#[macro_export(local_inner_macros)]`: every bare
+          // macro name in the transcriber means `$crate::name`.
+          ...(effectiveAttributes(n).some(
+            (a) =>
+              a.meta.name === "macro_export" &&
+              /\blocal_inner_macros\b/.test(a.meta.args?.text ?? ""),
+          )
+            ? { localInnerMacros: true }
+            : {}),
+        }
+      : {}),
+    visibility:
+      actualKind === "macro" &&
+      effectiveAttributes(n).some(
+        (a) =>
+          a.meta.name === "macro_export" &&
+          a.guards.every((c) => implies(explicitConditionsOn(n), c)),
+      )
+        ? "pub"
+        : (n.namedChildren.find((c) => c.type === "visibility_modifier")
+            ?.text ??
+          (n.type === "enum_variant" || n.parent?.parent?.type === "trait_item"
+            ? "inherited"
+            : "private")),
+    attributes: attrs,
+    ...(actualKind === "method"
+      ? {
+          receiver:
+            field(n, "parameters")?.namedChildren.some(
+              (p) =>
+                p.type === "self_parameter" ||
+                field(p, "pattern")?.type === "self",
+            ) ?? false,
+        }
+      : {}),
+    ...(n.type === "mod_item"
+      ? {
+          inline: !!field(n, "body"),
+          ...(() => {
+            const location = blockModuleLocation(n, explicitConditionsOn);
+            return location ? { blockModuleLocation: location } : {};
+          })(),
+          macroUseConditions: macroUseConditions(n),
+          ...(noImplicitPrelude(n) ? { noImplicitPrelude: true } : {}),
+          ...modulePath(n),
+        }
+      : {}),
+    ...(n.type === "type_item"
+      ? {
+          aliasType:
+            type?.type === "tuple_type" &&
+            type.namedChildren.length === 1 &&
+            !type.children.some((c) => c.type === ",")
+              ? type.namedChildren[0]!.text
+              : (type?.text ?? ""),
+          aliasShape:
+            type?.type === "tuple_type" &&
+            type.namedChildren.length === 1 &&
+            !type.children.some((c) => c.type === ",")
+              ? "parenthesized_type"
+              : (type?.type ?? ""),
+          generics:
+            field(n, "type_parameters")?.namedChildren.map((p) =>
+              compact(field(p, "name")?.text ?? p.text),
+            ) ?? [],
+          // C-10: written defaults (`type Result<T = ()>`).
+          genericDefaults:
+            field(n, "type_parameters")?.namedChildren.map(
+              (p) =>
+                (field(p, "default_type") ?? field(p, "value"))?.text ?? null,
+            ) ?? [],
+        }
+      : {}),
+    ...(n.type === "impl_item"
+      ? {
+          implType: type?.text ?? "",
+          universal:
+            !!type &&
+            type.type === "generic_type" &&
+            (() => {
+              const parameters =
+                field(n, "type_parameters")
+                  ?.namedChildren.filter((p) => p.type !== "lifetime_parameter")
+                  .map((p) => compact(field(p, "name")?.text ?? p.text)) ?? [];
+              const args =
+                field(type, "type_arguments")
+                  ?.namedChildren.filter((c) => c.type !== "lifetime")
+                  .map((c) => compact(c.text)) ?? [];
+              return (
+                parameters.length > 0 &&
+                new Set(args).size === args.length &&
+                parameters.length === args.length &&
+                parameters.every((p, i) => p === args[i])
+              );
+            })(),
+          bounded:
+            !!n.namedChildren.find((c) => c.type === "where_clause") ||
+            !!field(n, "type_parameters")?.descendantsOfType("trait_bounds")
+              .length,
+          argumentSyntax: argumentSyntax(type),
+          trait: trait?.text ?? "",
+          generics:
+            field(n, "type_parameters")?.namedChildren.map((p) =>
+              compact(field(p, "name")?.text ?? p.text),
+            ) ?? [],
+        }
+      : {}),
+  };
+}
