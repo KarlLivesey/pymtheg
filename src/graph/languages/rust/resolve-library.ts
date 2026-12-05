@@ -19,7 +19,11 @@ import { libraryOpaque, qualified, sitePlaces } from "./resolve-layout.js";
 import { possible } from "./resolve-lazy.js";
 import { findUsePath } from "./resolve-lookup-path.js";
 import { forwardShadow, rebound, siteLoc } from "./resolve-macro-safety.js";
-import { macroUseDerive, standardUnsafe } from "./resolve-standard-macros.js";
+import {
+  macroUseDerive,
+  macroUseProcMacro,
+  standardUnsafe,
+} from "./resolve-standard-macros.js";
 import type { RustResolver } from "./resolve-state.js";
 import { textualMacro } from "./resolve-text-macros.js";
 import type { Data, Found, Place } from "./resolve-types.js";
@@ -111,7 +115,11 @@ export function libraryAt(
   // has no such binding on stable Rust. The outer `derive` must itself be
   // the built-in attribute rather than an imported proc macro.
   if (!st.libraryProbe && namespace === "macro" && bare) {
-    if (macroUseDerive(st, loc.crate.root, head))
+    if (
+      flavor === "derive" || flavor === "attribute"
+        ? macroUseProcMacro(st, loc.crate.root, head)
+        : macroUseDerive(st, loc.crate.root, head)
+    )
       return refuseLibrary(st, "macro-use-exports-unverified");
     if (!flavor && textualMacro(st, head, l, loc, scope))
       return refuseLibrary(st, "competing macro import");
@@ -119,7 +127,7 @@ export function libraryAt(
   if (
     !st.libraryProbe &&
     flavor === "derive" &&
-    macroUseDerive(st, loc.crate.root, "derive")
+    macroUseProcMacro(st, loc.crate.root, "derive")
   )
     return refuseLibrary(st, "macro-use-exports-unverified");
 
