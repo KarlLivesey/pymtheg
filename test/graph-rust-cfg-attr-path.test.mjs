@@ -15,10 +15,11 @@ import { dirname, join } from "node:path";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const CARGO =
   '[package]\nname = "choice"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\nfast = []\n';
@@ -46,13 +47,19 @@ async function write(dir, files) {
   }
 }
 async function indexInto(dir, storePath) {
-  const store = new SqliteGraphStore(storePath, "c57");
+  const store = openSqliteGraphStore(storePath, "c57");
   try {
-    await indexProject(dir, new LanguageRegistry([rust]), store);
-    const symbols = new Map(store.findSymbols().map((s) => [s.id, s]));
-    return { links: store.links(), symbols };
+    await indexProject(
+      dir,
+      new LanguageRegistry([rust]),
+      graphStore.graphStorage(store),
+    );
+    const symbols = new Map(
+      graphStore.findSymbols(store).map((s) => [s.id, s]),
+    );
+    return { links: graphStore.links(store), symbols };
   } finally {
-    store.close();
+    graphStore.close(store);
   }
 }
 async function scratch(use) {

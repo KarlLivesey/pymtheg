@@ -11,9 +11,10 @@ import { test } from "node:test";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 const crate = (name, deps = "") =>
   `[package]\nname = "${name}"\nedition = "2021"\nversion = "0.1.0"\n${deps}`;
@@ -60,7 +61,7 @@ mod shadow {
 
 async function index(project = files) {
   const root = await mkdtemp(join(tmpdir(), "pym-rust-use-head-"));
-  const store = new SqliteGraphStore(":memory:", "use-head");
+  const store = openSqliteGraphStore(":memory:", "use-head");
   try {
     for (const [path, text] of Object.entries(project)) {
       await mkdir(dirname(join(root, path)), { recursive: true });
@@ -69,14 +70,16 @@ async function index(project = files) {
     const report = await indexProject(
       root,
       new LanguageRegistry([rust]),
-      store,
+      graphStore.graphStorage(store),
     );
     assert.deepEqual(report.analysisErrors, []);
     assert.deepEqual(report.resolutionErrors, []);
-    const symbols = new Map(store.findSymbols().map((s) => [s.id, s]));
-    return { failed: report.failed, links: store.links(), symbols };
+    const symbols = new Map(
+      graphStore.findSymbols(store).map((s) => [s.id, s]),
+    );
+    return { failed: report.failed, links: graphStore.links(store), symbols };
   } finally {
-    store.close();
+    graphStore.close(store);
     await rm(root, { recursive: true, force: true });
   }
 }

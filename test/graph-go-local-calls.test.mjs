@@ -13,8 +13,9 @@ import { test } from "node:test";
 import {
   discoverLanguages,
   indexProject,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 const source = `package p
 
@@ -182,16 +183,20 @@ function tree(text) {
 
 test("calls through one local func literal target the enclosing function; parameter calls are `local`", async () => {
   const { base, root } = tree(source);
-  const store = new SqliteGraphStore(join(base, "graph.sqlite"));
+  const store = openSqliteGraphStore(join(base, "graph.sqlite"));
   try {
-    await indexProject(root, await discoverLanguages(), store);
+    await indexProject(
+      root,
+      await discoverLanguages(),
+      graphStore.graphStorage(store),
+    );
     const symbols = new Map(
-      store
-        .findSymbols({ file: "p/p.go" })
+      graphStore
+        .findSymbols(store, { file: "p/p.go" })
         .map((symbol) => [symbol.id, symbol]),
     );
-    const calls = store
-      .links()
+    const calls = graphStore
+      .links(store)
       .filter((link) => link.file === "p/p.go" && link.kind === "calls")
       .map((link) => ({
         name: link.targetName,
@@ -339,7 +344,7 @@ test("calls through one local func literal target the enclosing function; parame
       ],
     );
   } finally {
-    store.close();
+    graphStore.close(store);
     rmSync(base, { recursive: true, force: true });
   }
 });

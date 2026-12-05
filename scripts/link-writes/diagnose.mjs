@@ -18,20 +18,21 @@ const [dist, root, graph, out] = process.argv.slice(2);
 if (!out)
   throw Error("usage: diagnose.mjs <dist> <root> <graph.sqlite> <out.json>");
 const load = (path) => import(pathToFileURL(resolve(dist, path)).href);
-const { discoverLanguages, indexProject, SqliteGraphStore } =
+const graphStore = await load("graph/store.js");
+const { discoverLanguages, indexProject, openSqliteGraphStore, storeHooks } =
   await load("graph/index.js");
 
 let phase = "parse";
-const proto = SqliteGraphStore.prototype;
+const proto = storeHooks;
 const filesAt = proto.filesAt;
 proto.filesAt = function (...args) {
   if (phase === "parse") phase = "analysis";
-  return filesAt.apply(this, args);
+  return filesAt(...args);
 };
 const replaceAnalysis = proto.replaceAnalysis;
 proto.replaceAnalysis = function (...args) {
   phase = "resolution";
-  return replaceAnalysis.apply(this, args);
+  return replaceAnalysis(...args);
 };
 
 const totals = {};
@@ -63,7 +64,7 @@ db.prepare = function (sql, ...rest) {
   const bodyUpdate = /^UPDATE graph_links SET body=\? WHERE id=\?/.test(sql);
   const run = statement.run;
   statement.run = function (...args) {
-    const result = run.apply(this, args);
+    const result = run(...args);
     let bytes = 0;
     for (const arg of args)
       if (typeof arg === "string") bytes += Buffer.byteLength(arg);
@@ -75,15 +76,20 @@ db.prepare = function (sql, ...rest) {
   return statement;
 };
 
-const store = new SqliteGraphStore(graph, "c53-diagnose");
+const store = openSqliteGraphStore(graph, "c53-diagnose");
 const started = performance.now();
 try {
-  await indexProject(root, await discoverLanguages(), store, {
-    excludeDirectories: [".pymtheg"],
-    signal: new AbortController().signal,
-  });
+  await indexProject(
+    root,
+    await discoverLanguages(),
+    graphStore.graphStorage(store),
+    {
+      excludeDirectories: [".pymtheg"],
+      signal: new AbortController().signal,
+    },
+  );
 } finally {
-  store.close();
+  graphStore.close(store);
 }
 const wallMs = Math.round(performance.now() - started);
 

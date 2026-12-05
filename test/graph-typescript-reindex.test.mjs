@@ -12,13 +12,14 @@ import { test } from "node:test";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript, {
   statistics,
   typescriptModule,
 } from "../dist/graph/languages/typescript/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const cold = new LanguageRegistry([typescript]);
 
@@ -37,14 +38,18 @@ async function equalAfterEdits(files, steps, module, coldRegistry = cold) {
   };
   for (const [path, text] of Object.entries(files)) write(path, text);
   const incrementalPath = join(base, "incremental.sqlite");
-  const incremental = new SqliteGraphStore(incrementalPath);
+  const incremental = openSqliteGraphStore(incrementalPath);
   const registry = new LanguageRegistry([module]);
   let n = 0;
   try {
     const compare = async (name, scoped, reused) => {
       const before = statistics.scoped;
       const reusedBefore = statistics.reused;
-      const report = await indexProject(root, registry, incremental);
+      const report = await indexProject(
+        root,
+        registry,
+        graphStore.graphStorage(incremental),
+      );
       if (scoped !== undefined)
         assert.equal(
           statistics.scoped - before,
@@ -58,11 +63,11 @@ async function equalAfterEdits(files, steps, module, coldRegistry = cold) {
           `${name}: stored results ${reused ? "" : "not "}reused`,
         );
       const coldPath = join(base, `cold-${n++}.sqlite`);
-      const store = new SqliteGraphStore(coldPath, incremental.projectId);
+      const store = openSqliteGraphStore(coldPath, incremental.projectId);
       try {
-        await indexProject(root, coldRegistry, store);
+        await indexProject(root, coldRegistry, graphStore.graphStorage(store));
       } finally {
-        store.close();
+        graphStore.close(store);
       }
       assert.deepEqual(
         compareRows(storeRows(incrementalPath), storeRows(coldPath)),
@@ -78,7 +83,7 @@ async function equalAfterEdits(files, steps, module, coldRegistry = cold) {
       step.check?.(incremental, report);
     }
   } finally {
-    incremental.close();
+    graphStore.close(incremental);
     rmSync(base, { recursive: true, force: true });
   }
 }

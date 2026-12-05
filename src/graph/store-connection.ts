@@ -25,130 +25,37 @@ import {
   graphSchema,
   schemaCurrent,
 } from "./store-schema.js";
+import { storeHooks, storeSettings } from "./store-hooks.js";
+import type { ContextFile } from "./types.js";
 import { count } from "./work.js";
 
 /**
- * The graph store's SQLite connection: its open and schema, the journal and
- * turnstile its writes go through, and the write transactions, batches and
- * index-run ownership checks every graph write commits with.
+ * The SQLite graph store's state: its connection and schema facts, the
+ * journal and turnstile its writes go through, the open write batch, its
+ * index run and what its last finished run recorded. The functions of
+ * store-connection.ts (open, transactions, batches and index-run ownership
+ * checks), store-runs.ts (the index-run lifecycle) and store.ts (the
+ * graph's reads and writes) take it as their first parameter.
  */
-export class GraphStoreConnection {
-  protected readonly db: DatabaseSync;
-  readonly projectId: string;
+export interface SqliteGraphStore {
+  readonly db: DatabaseSync;
+  projectId: string;
+  /** files, getFile, filesAt, findSymbols, links and moduleLinks decode fresh records every call. */
+  readonly independentReads: true;
   /** " INDEXED BY graph_file_status" when that covering index exists, else ""
    * (see `fileStatusIndex`). */
-  protected fileStatusIndex = "";
+  fileStatusIndex: string;
   /** This writable connection uses a write-ahead log (see openWriteAheadLog). */
-  protected writeAheadLog = false;
+  writeAheadLog: boolean;
   /** A writable connection's file, until its first graph write chooses the journal. */
-  private path: string | undefined;
+  path: string | undefined;
   /** A SQLite version a test supplies instead of the engine's own. */
-  private readonly sqliteVersion: string | undefined;
-  /**
-   * Before the first graph write: commits without a sync on a local disk
-   * (C-6). Trust comes only from the completion record: every write after it
-   * deletes it (the triggers made at open) and it is written last, with a full sync.
-   * A store cut short is some prefix of its commits, so it is either the
-   * previous completed state or reports incomplete; the next run repairs it.
-   * Chosen at the first write, not at open: a query that writes nothing
-   * leaves the file's bytes and journal mode as they were.
-   */
-  protected beforeWrite(): void {
-    if (this.path === undefined || this.db.isTransaction) return;
-    this.writeAheadLog =
-      this.sqliteVersion === undefined
-        ? openWriteAheadLog(this.db, this.path)
-        : openWriteAheadLog(this.db, this.path, this.sqliteVersion);
-    this.path = undefined;
-  }
+  readonly sqliteVersion: string | undefined;
   /**
    * Known to have library targets (schema 4). A graph never returns to
    * schema 3, so once true it stays true; a writable store migrates on open.
    */
-  protected libraryKnown = false;
-  constructor(
-    path: string,
-    projectId?: string,
-    options: { readOnly?: boolean; sqliteVersion?: string } = {},
-  ) {
-    this.sqliteVersion = options.sqliteVersion;
-    this.db = countStatements(
-      openDatabase(path, { readOnly: options.readOnly ?? false }),
-      (rows, meta) => {
-        this.rowsWritten += rows;
-        if (!meta) this.graphRowsWritten += rows;
-      },
-    );
-    try {
-      if (options.readOnly) {
-        const schema = graphSchema(this.db);
-        // Schema 3 (0.1.0) has no library targets; it reads as having none.
-        if (schema !== "3" && schema !== "4")
-          throw Error("Unsupported graph schema; rebuild the index");
-        const saved = this.db
-          .prepare("SELECT value FROM graph_meta WHERE key='project'")
-          .get()?.value;
-        if (
-          typeof saved !== "string" ||
-          (projectId !== undefined && saved !== projectId)
-        )
-          throw Error(
-            "Graph belongs to a different project or has no identity",
-          );
-        this.projectId = saved;
-        this.fileStatusIndex = fileStatusIndex(this.db);
-        this.libraryKnown = schema === "4";
-        return;
-      }
-      this.path = path;
-      // Connection-local and allocated as pages are touched. Use at most
-      // 1/64 of available system/container memory, with a 64 MiB ceiling.
-      // Keep explicit SQLite defaults and the standard cache on readers.
-      const memory = Math.min(
-        totalmem(),
-        process.constrainedMemory() || Infinity,
-      );
-      const cacheKiB = Math.min(64 * 1024, Math.floor(memory / (64 * 1024)));
-      if (
-        cacheKiB > 2000 &&
-        this.db.prepare("PRAGMA cache_size").get()?.cache_size === -2000
-      )
-        this.db.exec(`PRAGMA cache_size=-${cacheKiB}`);
-      this.db.exec("PRAGMA foreign_keys=ON");
-      // No turnstile for a database in memory or named by a URI: only one
-      // connection writes it, and the name is no path beside it.
-      if (isDatabaseFile(path)) this.turnstileFile = `${path}-turnstile`;
-      // C-37: an open that finds its schema and identity in place writes
-      // nothing, so a query opened writable takes no write lock. Otherwise
-      // the schema work is written before this connection has fixed its
-      // journal, so it takes no turnstile, as before C-37.
-      const inPlace =
-        schemaCurrent(this.db) &&
-        !!this.db.prepare("SELECT 1 FROM graph_meta WHERE key='project'").get();
-      const entered = !inPlace && this.enterTurnstile();
-      try {
-        if (!inPlace)
-          createGraphSchema(
-            this.db,
-            (action) => this.transaction(action),
-            projectId,
-          );
-        this.fileStatusIndex = fileStatusIndex(this.db);
-        this.libraryKnown = true;
-      } finally {
-        if (entered) this.leaveTurnstile();
-      }
-      this.projectId = this.db
-        .prepare("SELECT value FROM graph_meta WHERE key='project'")
-        .get()!.value as string;
-      if (projectId !== undefined && projectId !== this.projectId)
-        throw Error("Graph belongs to a different project");
-    } catch (error) {
-      this.turnstile?.close();
-      this.db.close();
-      throw error;
-    }
-  }
+  libraryKnown: boolean;
   /**
    * C-37: the turnstile, a lock-only database beside the store. Every write
    * of this store takes it before it asks for the write lock and leaves it
@@ -160,358 +67,538 @@ export class GraphStoreConnection {
    * until first needed; null where it cannot be opened, and then no batch
    * forms (each write commits on its own).
    */
-  private turnstile: DatabaseSync | null | undefined;
-  private turnstileFile: string | undefined;
-  private turnstileDepth = 0;
-  protected openTurnstile(): DatabaseSync | null {
-    if (this.turnstileFile === undefined) return null;
-    if (this.turnstile === undefined)
-      try {
-        this.turnstile = openDatabase(this.turnstileFile);
-        // SQLite opens a file it cannot write read-only, and a lock taken
-        // through it does not exclude another writer: no turnstile then.
-        accessSync(this.turnstileFile, constants.W_OK);
-      } catch {
-        this.turnstile?.close();
-        this.turnstile = null;
-      }
-    return this.turnstile;
-  }
-  protected enterTurnstile(): boolean {
-    // Only a connection that writes through the write-ahead log can batch,
-    // so only it takes turns: with a rollback journal every write commits
-    // alone, as before C-37, and taking the turnstile would only add a lock
-    // to each write. A connection fixes its journal at its first write
-    // (beforeWrite) and keeps that decision for its life, so it never holds
-    // the turnstile under one journal and asks for it under another. The
-    // constructor's schema work comes before that and takes no turn. One
-    // gap is accepted: a connection that kept the rollback journal because
-    // another connection blocked its switch takes no turn even if a later
-    // connection moves the file to the write-ahead log; its writes are then
-    // correct but wait without the one-batch bound.
-    if (!this.writeAheadLog || !this.openTurnstile()) return false;
-    if (this.turnstileDepth === 0) this.turnstile!.exec("BEGIN IMMEDIATE");
-    this.turnstileDepth++;
-    return true;
-  }
-  protected leaveTurnstile(): void {
-    if (--this.turnstileDepth === 0) this.turnstile!.exec("ROLLBACK");
-  }
-  /**
-   * Statements for one write operation, each prepared once and reused for
-   * every row (C-2). A statement prepared per row holds native memory, with
-   * this schema's triggers compiled in, that V8 does not see, so it is not
-   * freed promptly: hundreds of thousands per module write grew RSS by
-   * gigabytes.
-   */
-  protected writer(): (sql: string) => StatementSync {
-    const statements = new Map<string, StatementSync>();
-    return (sql) => {
-      let statement = statements.get(sql);
-      if (!statement) statements.set(sql, (statement = this.db.prepare(sql)));
-      return statement;
-    };
-  }
+  turnstile: DatabaseSync | null | undefined;
+  turnstileFile: string | undefined;
+  turnstileDepth: number;
   /** This connection's index run (C-22; see `IndexRun`). */
-  protected indexRun: IndexRun = { state: "idle" };
-  /**
-   * C-37: rows a batched write may add before it commits, counted as the
-   * direct changes each write statement reports (the rows it inserts,
-   * updates or deletes itself). Rows that triggers and cascades change are
-   * not counted, so a batch holds more rows than its budget: on restic a
-   * resolution batch cut at 50,000 direct changes held about 93,000 rows
-   * as SQLite's total_changes() counts them. A cold cli/cli index on disk
-   * took 224.5 s committing each file and 128.7 s in batches of 50,000
-   * (with checkpoints every 100,000 pages); 20,000 was measured slower.
-   * Tests lower it to put batch boundaries inside small fixtures.
-   */
-  static writeBatchRows = 50_000;
+  indexRun: IndexRun;
   /** Inside writeBatch: writes share one transaction until the budget is met. */
-  protected batching = false;
+  batching: boolean;
   /** The count of rows written (rowsWritten) when the open batch began. */
-  private batchOpen: number | undefined;
-  /**
-   * C-37: runs `action` with its graph writes grouped into transactions of
-   * about writeBatchRows rows (each one write, so a batch can end up to one
-   * write over). A batch is one commit: the run's ownership checks, mark and
-   * data-version bookkeeping happen at its BEGIN and COMMIT, as for any
-   * other commit. Each batch begins through the turnstile, so a writer that
-   * is waiting stops the next batch from beginning: it waits for at most the
-   * batch in progress. A write
-   * that fails undoes the open batch with it: the store is then the state
-   * after the run's earlier commits, as after a crash, and the run's mark
-   * (from its first commit) makes the next run redo the work. Savepoints
-   * per write would keep the others, but made each link insert inside them
-   * several times slower (C-37 measurements). A batch only forms
-   * under the write-ahead log, where readers are never blocked, and with a
-   * turnstile; otherwise each write commits on its own as before (C-6). The
-   * open batch commits when `action` ends, also when it throws; then an
-   * error of that commit does not replace the action's own.
-   */
-  async writeBatch<T>(action: () => Promise<T>): Promise<T> {
-    if (this.batching) return await action();
-    this.batching = true;
-    let result: T;
-    try {
-      result = await action();
-    } catch (error) {
-      this.endBatch(true);
-      throw error;
-    }
-    this.endBatch(false);
-    return result;
-  }
-  /**
-   * Ends `writeBatch`, committing the open batch. A commit error is thrown
-   * only when the action succeeded, so it never replaces the action's own.
-   */
-  private endBatch(actionFailed: boolean): void {
-    this.batching = false;
-    if (this.batchOpen === undefined) return;
-    try {
-      this.commitTransaction();
-    } catch (error) {
-      if (!actionFailed) throw error;
-    }
-  }
+  batchOpen: number | undefined;
   /**
    * Rows written by this connection's statements, as SQLite reports each
    * statement's direct changes (rows changed by triggers and cascades are
    * not among them), summed
    * as the statements run, so counting a batch takes no SQL of its own.
    */
-  private rowsWritten = 0;
+  rowsWritten: number;
   /**
    * C-62: the rows of graph tables other than graph_meta written by this
    * connection, and their count when the open transaction began: a claim's
    * undo snapshot is kept until a transaction that wrote graph rows commits.
    */
-  private graphRowsWritten = 0;
-  private transactionGraphRows = 0;
-  private totalChanges(): number {
-    return this.rowsWritten;
-  }
+  graphRowsWritten: number;
+  transactionGraphRows: number;
   /**
-   * Undoes the open write transaction. SQLite may already have rolled it
-   * back itself (a full disk, an I/O error); then there is nothing to undo,
-   * and the error that caused it is the one the caller reports.
+   * The data version at which this connection's last finished run was
+   * current. A completion record is written only while it still is (C-22).
    */
-  private rollback(): void {
-    this.batchOpen = undefined;
-    if (this.db.isTransaction)
-      try {
-        this.db.exec("ROLLBACK");
-      } catch {
-        // The original error is reported.
-      }
-    // C-62: a claim whose first rows never committed is released.
-    releaseClaim(this.db, this.indexRun);
-  }
-  /** A write that fails before it reaches SQL undoes the open batch too. */
-  protected failedWrite(): void {
-    if (this.batchOpen !== undefined) this.rollback();
-  }
-  protected transaction(action: () => void): void {
-    if (this.batchOpen !== undefined) return this.batchedWrite(action);
-    this.beforeWrite();
-    const entered = this.enterTurnstile();
-    // C-35: the invalidation triggers write, so each graph write statement in
-    // a transaction keeps a statement journal. SQLite keeps it in a temporary
-    // file once it outgrows a small buffer, which cost hundreds of
-    // microseconds per row: a cold restic index spent 50 of 64 s in SQL in
-    // memory-backed storage, 12 s with these journals in memory. SQLite
-    // chooses where they go when the write transaction begins, so temporary
-    // storage is in memory only for the BEGIN. Sorts, which would otherwise
-    // be held in memory whole, keep their temporary files. A statement
-    // journal only undoes one statement and is never used to recover from a
-    // crash; it holds at most the pages one statement changes.
-    try {
-      this.db.exec("PRAGMA temp_store=MEMORY");
-      try {
-        this.db.exec("BEGIN IMMEDIATE");
-      } catch (error) {
-        this.db.exec("PRAGMA temp_store=DEFAULT");
-        throw error;
-      }
-    } finally {
-      if (entered) this.leaveTurnstile();
-    }
-    try {
-      this.db.exec("PRAGMA temp_store=DEFAULT");
-      const run = this.indexRun;
-      // Every commit of an index run first proves, under the write lock,
-      // that no other run has written since it began: its first commit that
-      // no other connection has committed at all since it began reading;
-      // each later one that the mark is still its own. Otherwise it writes
-      // nothing more.
-      if (run.state === "pending") {
-        if (
-          this.commandDataVersion() !== run.version ||
-          (!run.takeOver && indexRunMark(this.db) !== undefined)
-        )
-          throw new GraphIndexTakenOver();
-        // C-62 (Sol review): the claim commits on its own, before the
-        // capture check: a verified no-edit run that reads after it finds no
-        // completion and indexes; one that read before it read the disk
-        // before this run's check, which then sees any change since its
-        // capture. What the check protects (R5) is read here, in the
-        // claim's own transaction: a published completion, which the claim
-        // removes. A crashed claimer's state is never protection: its claim
-        // already removed the completion.
-        const protectedCompletion =
-          this.db
-            .prepare("SELECT 1 FROM graph_meta WHERE key='command-complete'")
-            .get() !== undefined;
-        this.db
-          .prepare(
-            "INSERT INTO graph_meta VALUES ('index-run',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-          )
-          .run(run.id);
-        // C-62: the claim starts a new generation; only the run holding the
-        // newest one publishes (finishIndexRun, completeGraphCommandState).
-        this.db
-          .prepare(
-            "INSERT INTO graph_meta VALUES ('index-generation','1') ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1",
-          )
-          .run();
-        run.generation = indexGeneration(this.db);
-        advanceSequence(this.db);
-        run.claimSequence = Number(
-          this.db
-            .prepare("SELECT value FROM graph_meta WHERE key='index-sequence'")
-            .get()!.value,
-        );
-        // Only what must go now, for safety: the command completion (so no
-        // verified reader takes the shortcut). `analysis-complete` stays
-        // true until the run writes a graph row: the first one deletes it,
-        // in that same transaction, through the invalidation trigger (and
-        // explicitly below). A refused claim never touches it, so the next
-        // index is incremental (manager's ruling after the measured cost).
-        this.db
-          .prepare(
-            "DELETE FROM graph_meta WHERE key IN ('command-complete','completion-sequence')",
-          )
-          .run();
-        const claimVersion = this.commandDataVersion();
-        this.db.exec("COMMIT");
-        count("index.claimCommits");
-        run.state = "written";
-        run.version = claimVersion;
-        run.claimed = { protected: protectedCompletion };
-        this.claimCommitted();
-        // The transaction for the run's first rows, begun as any is,
-        // through the turnstile (Opus review).
-        const queued = this.enterTurnstile();
-        this.db.exec("PRAGMA temp_store=MEMORY");
-        try {
-          this.db.exec("BEGIN IMMEDIATE");
-        } finally {
-          this.db.exec("PRAGMA temp_store=DEFAULT");
-          if (queued) this.leaveTurnstile();
-        }
-        // Another connection may have committed between the two.
-        if (indexRunMark(this.db) !== run.id) throw new GraphIndexTakenOver();
-        checkClaimedCapture(this.indexRun);
-        if (this.commandDataVersion() !== run.version) run.interleaved = true;
-      } else if (run.state === "written") {
-        if (indexRunMark(this.db) !== run.id) throw new GraphIndexTakenOver();
-        if (run.claimed) checkClaimedCapture(this.indexRun);
-        else verifyCapture(this.indexRun);
-        // A writer that is not an index run: this run's result is no longer
-        // its own, so it publishes no completion.
-        if (this.commandDataVersion() !== run.version) run.interleaved = true;
-      }
-    } catch (error) {
-      this.rollback();
-      throw error;
-    }
-    this.transactionGraphRows = this.graphRowsWritten;
-    if (this.batching && this.writeAheadLog && this.turnstile) {
-      this.batchOpen = this.totalChanges();
-      return this.batchedWrite(action);
-    }
-    try {
-      action();
-    } catch (error) {
-      this.rollback();
-      throw error;
-    }
-    this.commitTransaction();
-  }
-  /** One write inside the open batch, then its commit once the budget is met. */
-  private batchedWrite(action: () => void): void {
-    try {
-      action();
-    } catch (error) {
-      this.rollback();
-      throw error;
-    }
-    if (
-      this.totalChanges() - this.batchOpen! >=
-      (this.constructor as typeof GraphStoreConnection).writeBatchRows
-    )
-      this.commitTransaction();
-  }
-  /** Commits the open write transaction and records it for the run. */
-  private commitTransaction(): void {
-    this.batchOpen = undefined;
-    count("store.writeCommits");
-    const run = this.indexRun;
-    try {
-      // Read under the write lock, before the commit: this connection's own
-      // commit does not change it, another connection's later one does.
-      // C-62: the first transaction that wrote graph rows ends the claim's
-      // release on failure; an empty or meta-only one does not.
-      const rows =
-        run.state !== "idle" &&
-        run.claimed !== undefined &&
-        this.graphRowsWritten > this.transactionGraphRows;
-      // The run's first graph rows: the stored analysis is no longer the
-      // last finished run's (the trigger has removed the record already).
-      if (rows)
-        this.db
-          .prepare("DELETE FROM graph_meta WHERE key='analysis-complete'")
-          .run();
-      const version =
-        run.state === "idle" ? undefined : this.commandDataVersion();
-      this.db.exec("COMMIT");
-      if (run.state !== "idle") {
-        run.state = "written";
-        run.version = version!;
-        if (rows) run.claimed = undefined;
-      }
-    } catch (error) {
-      this.rollback();
-      throw error;
-    }
-  }
+  finishedVersion: number | undefined;
   /**
-   * C-62: called once a run's claim has committed, before the transaction
-   * that holds its capture check and first rows begins. Nothing here;
-   * tests stop a run at this point.
+   * C-62: the run generation this connection's last finished run held. A
+   * newer run has claimed the store when it differs: then this connection
+   * publishes nothing, not even the interleaved mark, which would replace
+   * the newer run's own.
    */
-  protected claimCommitted(): void {}
-  commandDataVersion(): number {
-    return Number(this.db.prepare("PRAGMA data_version").get()!.data_version);
-  }
-  close(): void {
-    try {
-      // A writable connection that wrote nothing but found a log left by a
-      // killed run still leaves the store at rest (C-6): a healthy store is
-      // not touched.
+  finishedGeneration: number | undefined;
+  /**
+   * C-62 (Opus review): whether this connection's last finished run wrote
+   * anything. One that wrote nothing, overtaken by another run's completion
+   * published after its baseline, leaves that completion as it is.
+   */
+  finishedWrote: boolean;
+  /** C-62: that run's capture no longer matched the disk: it publishes nothing. */
+  finishedStale: boolean;
+  /** C-62 (R3): whether that run claimed the store (its claim removed the completion it saw). */
+  finishedClaimed: boolean;
+  /** C-62 (R3): the sequence value of the completion that run's baseline saw (null: none, or one without a value). */
+  finishedObserved: string | null | undefined;
+  /** C-62: the `index-sequence` value that run's claim set, if it claimed. */
+  finishedClaimSequence: number | undefined;
+  /** Decoded context records by stored body (see `contexts`). */
+  readonly decodedContexts: Map<string, ContextFile>;
+  /**
+   * C-55: the paths this connection has passed to `replaceFile`, in order.
+   * Every file-level fact (record, symbols, resolver projection) is written
+   * only by `replaceFile` and `removeFile`, so a reader that kept decoded
+   * facts knows what to read again. Removals are not listed: a reader keeps
+   * facts only for paths the store lists now, and a removed path that comes
+   * back is written by `replaceFile`. A write rolled back later is still
+   * listed: the list may name a path that need not be re-read, never miss
+   * one that must.
+   */
+  readonly pathWrites: string[];
+  /**
+   * C-48 review: called by each of the store's reads while a query runs
+   * (see `withReadCheckpoint`), so a cancel is acted on at the next read.
+   */
+  readCheckpoint: (() => void) | undefined;
+}
+
+/**
+ * Before the first graph write: commits without a sync on a local disk
+ * (C-6). Trust comes only from the completion record: every write after it
+ * deletes it (the triggers made at open) and it is written last, with a full sync.
+ * A store cut short is some prefix of its commits, so it is either the
+ * previous completed state or reports incomplete; the next run repairs it.
+ * Chosen at the first write, not at open: a query that writes nothing
+ * leaves the file's bytes and journal mode as they were.
+ */
+export function beforeWrite(store: SqliteGraphStore): void {
+  if (store.path === undefined || store.db.isTransaction) return;
+  store.writeAheadLog =
+    store.sqliteVersion === undefined
+      ? openWriteAheadLog(store.db, store.path)
+      : openWriteAheadLog(store.db, store.path, store.sqliteVersion);
+  store.path = undefined;
+}
+
+/** Opens the graph store at `path` (see `SqliteGraphStore`). */
+export function openSqliteGraphStore(
+  path: string,
+  projectId?: string,
+  options: { readOnly?: boolean; sqliteVersion?: string } = {},
+): SqliteGraphStore {
+  const db = countStatements(
+    openDatabase(path, { readOnly: options.readOnly ?? false }),
+    (rows, meta) => {
+      store.rowsWritten += rows;
+      if (!meta) store.graphRowsWritten += rows;
+    },
+  );
+  const store: SqliteGraphStore = {
+    db,
+    projectId: "",
+    independentReads: true,
+    fileStatusIndex: "",
+    writeAheadLog: false,
+    path: undefined,
+    sqliteVersion: options.sqliteVersion,
+    libraryKnown: false,
+    turnstile: undefined,
+    turnstileFile: undefined,
+    turnstileDepth: 0,
+    indexRun: { state: "idle" },
+    batching: false,
+    batchOpen: undefined,
+    rowsWritten: 0,
+    graphRowsWritten: 0,
+    transactionGraphRows: 0,
+    finishedVersion: undefined,
+    finishedGeneration: undefined,
+    finishedWrote: false,
+    finishedStale: false,
+    finishedClaimed: false,
+    finishedObserved: undefined,
+    finishedClaimSequence: undefined,
+    decodedContexts: new Map(),
+    pathWrites: [],
+    readCheckpoint: undefined,
+  };
+  try {
+    if (options.readOnly) {
+      const schema = graphSchema(db);
+      // Schema 3 (0.1.0) has no library targets; it reads as having none.
+      if (schema !== "3" && schema !== "4")
+        throw Error("Unsupported graph schema; rebuild the index");
+      const saved = db
+        .prepare("SELECT value FROM graph_meta WHERE key='project'")
+        .get()?.value;
       if (
-        !this.writeAheadLog &&
-        this.path !== undefined &&
-        this.db.isOpen &&
-        this.db.prepare("PRAGMA journal_mode").get()?.journal_mode === "wal"
+        typeof saved !== "string" ||
+        (projectId !== undefined && saved !== projectId)
       )
-        this.beforeWrite();
-      // The last connection checkpoints the log into the database (synced)
-      // and the store is left with a rollback journal, as at rest before C-6.
-      if (this.writeAheadLog && this.db.isOpen) closeWriteAheadLog(this.db);
-    } finally {
-      this.turnstile?.close();
-      this.db.close();
+        throw Error("Graph belongs to a different project or has no identity");
+      store.projectId = saved;
+      store.fileStatusIndex = fileStatusIndex(db);
+      store.libraryKnown = schema === "4";
+      return store;
     }
+    store.path = path;
+    // Connection-local and allocated as pages are touched. Use at most
+    // 1/64 of available system/container memory, with a 64 MiB ceiling.
+    // Keep explicit SQLite defaults and the standard cache on readers.
+    const memory = Math.min(
+      totalmem(),
+      process.constrainedMemory() || Infinity,
+    );
+    const cacheKiB = Math.min(64 * 1024, Math.floor(memory / (64 * 1024)));
+    if (
+      cacheKiB > 2000 &&
+      db.prepare("PRAGMA cache_size").get()?.cache_size === -2000
+    )
+      db.exec(`PRAGMA cache_size=-${cacheKiB}`);
+    db.exec("PRAGMA foreign_keys=ON");
+    // No turnstile for a database in memory or named by a URI: only one
+    // connection writes it, and the name is no path beside it.
+    if (isDatabaseFile(path)) store.turnstileFile = `${path}-turnstile`;
+    // C-37: an open that finds its schema and identity in place writes
+    // nothing, so a query opened writable takes no write lock. Otherwise
+    // the schema work is written before this connection has fixed its
+    // journal, so it takes no turnstile, as before C-37.
+    const inPlace =
+      schemaCurrent(db) &&
+      !!db.prepare("SELECT 1 FROM graph_meta WHERE key='project'").get();
+    const entered = !inPlace && enterTurnstile(store);
+    try {
+      if (!inPlace)
+        createGraphSchema(
+          db,
+          (action) => storeHooks.transaction(store, action),
+          projectId,
+        );
+      store.fileStatusIndex = fileStatusIndex(db);
+      store.libraryKnown = true;
+    } finally {
+      if (entered) leaveTurnstile(store);
+    }
+    store.projectId = db
+      .prepare("SELECT value FROM graph_meta WHERE key='project'")
+      .get()!.value as string;
+    if (projectId !== undefined && projectId !== store.projectId)
+      throw Error("Graph belongs to a different project");
+    return store;
+  } catch (error) {
+    store.turnstile?.close();
+    db.close();
+    throw error;
+  }
+}
+export function openTurnstile(store: SqliteGraphStore): DatabaseSync | null {
+  if (store.turnstileFile === undefined) return null;
+  if (store.turnstile === undefined)
+    try {
+      store.turnstile = openDatabase(store.turnstileFile);
+      // SQLite opens a file it cannot write read-only, and a lock taken
+      // through it does not exclude another writer: no turnstile then.
+      accessSync(store.turnstileFile, constants.W_OK);
+    } catch {
+      store.turnstile?.close();
+      store.turnstile = null;
+    }
+  return store.turnstile;
+}
+export function enterTurnstile(store: SqliteGraphStore): boolean {
+  // Only a connection that writes through the write-ahead log can batch,
+  // so only it takes turns: with a rollback journal every write commits
+  // alone, as before C-37, and taking the turnstile would only add a lock
+  // to each write. A connection fixes its journal at its first write
+  // (beforeWrite) and keeps that decision for its life, so it never holds
+  // the turnstile under one journal and asks for it under another. The
+  // constructor's schema work comes before that and takes no turn. One
+  // gap is accepted: a connection that kept the rollback journal because
+  // another connection blocked its switch takes no turn even if a later
+  // connection moves the file to the write-ahead log; its writes are then
+  // correct but wait without the one-batch bound.
+  if (!store.writeAheadLog || !openTurnstile(store)) return false;
+  if (store.turnstileDepth === 0) store.turnstile!.exec("BEGIN IMMEDIATE");
+  store.turnstileDepth++;
+  return true;
+}
+export function leaveTurnstile(store: SqliteGraphStore): void {
+  if (--store.turnstileDepth === 0) store.turnstile!.exec("ROLLBACK");
+}
+/**
+ * Statements for one write operation, each prepared once and reused for
+ * every row (C-2). A statement prepared per row holds native memory, with
+ * this schema's triggers compiled in, that V8 does not see, so it is not
+ * freed promptly: hundreds of thousands per module write grew RSS by
+ * gigabytes.
+ */
+export function writer(
+  store: SqliteGraphStore,
+): (sql: string) => StatementSync {
+  const statements = new Map<string, StatementSync>();
+  return (sql) => {
+    let statement = statements.get(sql);
+    if (!statement) statements.set(sql, (statement = store.db.prepare(sql)));
+    return statement;
+  };
+}
+/**
+ * C-37: runs `action` with its graph writes grouped into transactions of
+ * about writeBatchRows rows (each one write, so a batch can end up to one
+ * write over). A batch is one commit: the run's ownership checks, mark and
+ * data-version bookkeeping happen at its BEGIN and COMMIT, as for any
+ * other commit. Each batch begins through the turnstile, so a writer that
+ * is waiting stops the next batch from beginning: it waits for at most the
+ * batch in progress. A write
+ * that fails undoes the open batch with it: the store is then the state
+ * after the run's earlier commits, as after a crash, and the run's mark
+ * (from its first commit) makes the next run redo the work. Savepoints
+ * per write would keep the others, but made each link insert inside them
+ * several times slower (C-37 measurements). A batch only forms
+ * under the write-ahead log, where readers are never blocked, and with a
+ * turnstile; otherwise each write commits on its own as before (C-6). The
+ * open batch commits when `action` ends, also when it throws; then an
+ * error of that commit does not replace the action's own.
+ */
+export function writeBatch<T>(
+  store: SqliteGraphStore,
+  action: () => Promise<T>,
+): Promise<T> {
+  return storeHooks.writeBatch(store, action);
+}
+export async function writeBatchUnhooked<T>(
+  store: SqliteGraphStore,
+  action: () => Promise<T>,
+): Promise<T> {
+  if (store.batching) return await action();
+  store.batching = true;
+  let result: T;
+  try {
+    result = await action();
+  } catch (error) {
+    endBatch(store, true);
+    throw error;
+  }
+  endBatch(store, false);
+  return result;
+}
+/**
+ * Ends `writeBatch`, committing the open batch. A commit error is thrown
+ * only when the action succeeded, so it never replaces the action's own.
+ */
+function endBatch(store: SqliteGraphStore, actionFailed: boolean): void {
+  store.batching = false;
+  if (store.batchOpen === undefined) return;
+  try {
+    commitTransaction(store);
+  } catch (error) {
+    if (!actionFailed) throw error;
+  }
+}
+function totalChanges(store: SqliteGraphStore): number {
+  return store.rowsWritten;
+}
+/**
+ * Undoes the open write transaction. SQLite may already have rolled it
+ * back itself (a full disk, an I/O error); then there is nothing to undo,
+ * and the error that caused it is the one the caller reports.
+ */
+function rollback(store: SqliteGraphStore): void {
+  store.batchOpen = undefined;
+  if (store.db.isTransaction)
+    try {
+      store.db.exec("ROLLBACK");
+    } catch {
+      // The original error is reported.
+    }
+  // C-62: a claim whose first rows never committed is released.
+  releaseClaim(store.db, store.indexRun);
+}
+/** A write that fails before it reaches SQL undoes the open batch too. */
+export function failedWrite(store: SqliteGraphStore): void {
+  if (store.batchOpen !== undefined) rollback(store);
+}
+export function transactionUnhooked(
+  store: SqliteGraphStore,
+  action: () => void,
+): void {
+  if (store.batchOpen !== undefined) return batchedWrite(store, action);
+  beforeWrite(store);
+  const entered = enterTurnstile(store);
+  // C-35: the invalidation triggers write, so each graph write statement in
+  // a transaction keeps a statement journal. SQLite keeps it in a temporary
+  // file once it outgrows a small buffer, which cost hundreds of
+  // microseconds per row: a cold restic index spent 50 of 64 s in SQL in
+  // memory-backed storage, 12 s with these journals in memory. SQLite
+  // chooses where they go when the write transaction begins, so temporary
+  // storage is in memory only for the BEGIN. Sorts, which would otherwise
+  // be held in memory whole, keep their temporary files. A statement
+  // journal only undoes one statement and is never used to recover from a
+  // crash; it holds at most the pages one statement changes.
+  try {
+    store.db.exec("PRAGMA temp_store=MEMORY");
+    try {
+      store.db.exec("BEGIN IMMEDIATE");
+    } catch (error) {
+      store.db.exec("PRAGMA temp_store=DEFAULT");
+      throw error;
+    }
+  } finally {
+    if (entered) leaveTurnstile(store);
+  }
+  try {
+    store.db.exec("PRAGMA temp_store=DEFAULT");
+    const run = store.indexRun;
+    // Every commit of an index run first proves, under the write lock,
+    // that no other run has written since it began: its first commit that
+    // no other connection has committed at all since it began reading;
+    // each later one that the mark is still its own. Otherwise it writes
+    // nothing more.
+    if (run.state === "pending") {
+      if (
+        storeHooks.commandDataVersion(store) !== run.version ||
+        (!run.takeOver && indexRunMark(store.db) !== undefined)
+      )
+        throw new GraphIndexTakenOver();
+      // C-62 (Sol review): the claim commits on its own, before the
+      // capture check: a verified no-edit run that reads after it finds no
+      // completion and indexes; one that read before it read the disk
+      // before this run's check, which then sees any change since its
+      // capture. What the check protects (R5) is read here, in the
+      // claim's own transaction: a published completion, which the claim
+      // removes. A crashed claimer's state is never protection: its claim
+      // already removed the completion.
+      const protectedCompletion =
+        store.db
+          .prepare("SELECT 1 FROM graph_meta WHERE key='command-complete'")
+          .get() !== undefined;
+      store.db
+        .prepare(
+          "INSERT INTO graph_meta VALUES ('index-run',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+        )
+        .run(run.id);
+      // C-62: the claim starts a new generation; only the run holding the
+      // newest one publishes (finishIndexRun, completeGraphCommandState).
+      store.db
+        .prepare(
+          "INSERT INTO graph_meta VALUES ('index-generation','1') ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1",
+        )
+        .run();
+      run.generation = indexGeneration(store.db);
+      advanceSequence(store.db);
+      run.claimSequence = Number(
+        store.db
+          .prepare("SELECT value FROM graph_meta WHERE key='index-sequence'")
+          .get()!.value,
+      );
+      // Only what must go now, for safety: the command completion (so no
+      // verified reader takes the shortcut). `analysis-complete` stays
+      // true until the run writes a graph row: the first one deletes it,
+      // in that same transaction, through the invalidation trigger (and
+      // explicitly below). A refused claim never touches it, so the next
+      // index is incremental (manager's ruling after the measured cost).
+      store.db
+        .prepare(
+          "DELETE FROM graph_meta WHERE key IN ('command-complete','completion-sequence')",
+        )
+        .run();
+      const claimVersion = storeHooks.commandDataVersion(store);
+      store.db.exec("COMMIT");
+      count("index.claimCommits");
+      run.state = "written";
+      run.version = claimVersion;
+      run.claimed = { protected: protectedCompletion };
+      storeHooks.claimCommitted(store);
+      // The transaction for the run's first rows, begun as any is,
+      // through the turnstile (Opus review).
+      const queued = enterTurnstile(store);
+      store.db.exec("PRAGMA temp_store=MEMORY");
+      try {
+        store.db.exec("BEGIN IMMEDIATE");
+      } finally {
+        store.db.exec("PRAGMA temp_store=DEFAULT");
+        if (queued) leaveTurnstile(store);
+      }
+      // Another connection may have committed between the two.
+      if (indexRunMark(store.db) !== run.id) throw new GraphIndexTakenOver();
+      checkClaimedCapture(store.indexRun);
+      if (storeHooks.commandDataVersion(store) !== run.version)
+        run.interleaved = true;
+    } else if (run.state === "written") {
+      if (indexRunMark(store.db) !== run.id) throw new GraphIndexTakenOver();
+      if (run.claimed) checkClaimedCapture(store.indexRun);
+      else verifyCapture(store.indexRun);
+      // A writer that is not an index run: this run's result is no longer
+      // its own, so it publishes no completion.
+      if (storeHooks.commandDataVersion(store) !== run.version)
+        run.interleaved = true;
+    }
+  } catch (error) {
+    rollback(store);
+    throw error;
+  }
+  store.transactionGraphRows = store.graphRowsWritten;
+  if (store.batching && store.writeAheadLog && store.turnstile) {
+    store.batchOpen = totalChanges(store);
+    return batchedWrite(store, action);
+  }
+  try {
+    action();
+  } catch (error) {
+    rollback(store);
+    throw error;
+  }
+  commitTransaction(store);
+}
+/** One write inside the open batch, then its commit once the budget is met. */
+function batchedWrite(store: SqliteGraphStore, action: () => void): void {
+  try {
+    action();
+  } catch (error) {
+    rollback(store);
+    throw error;
+  }
+  if (totalChanges(store) - store.batchOpen! >= storeSettings.writeBatchRows)
+    commitTransaction(store);
+}
+/** Commits the open write transaction and records it for the run. */
+function commitTransaction(store: SqliteGraphStore): void {
+  store.batchOpen = undefined;
+  count("store.writeCommits");
+  const run = store.indexRun;
+  try {
+    // Read under the write lock, before the commit: this connection's own
+    // commit does not change it, another connection's later one does.
+    // C-62: the first transaction that wrote graph rows ends the claim's
+    // release on failure; an empty or meta-only one does not.
+    const rows =
+      run.state !== "idle" &&
+      run.claimed !== undefined &&
+      store.graphRowsWritten > store.transactionGraphRows;
+    // The run's first graph rows: the stored analysis is no longer the
+    // last finished run's (the trigger has removed the record already).
+    if (rows)
+      store.db
+        .prepare("DELETE FROM graph_meta WHERE key='analysis-complete'")
+        .run();
+    const version =
+      run.state === "idle" ? undefined : storeHooks.commandDataVersion(store);
+    store.db.exec("COMMIT");
+    if (run.state !== "idle") {
+      run.state = "written";
+      run.version = version!;
+      if (rows) run.claimed = undefined;
+    }
+  } catch (error) {
+    rollback(store);
+    throw error;
+  }
+}
+/**
+ * C-62: called once a run's claim has committed, before the transaction
+ * that holds its capture check and first rows begins. Nothing here;
+ * tests stop a run at this point.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function claimCommittedUnhooked(_store: SqliteGraphStore): void {}
+/** The store's data version (SQLite's `PRAGMA data_version`). */
+export function commandDataVersion(store: SqliteGraphStore): number {
+  return storeHooks.commandDataVersion(store);
+}
+export function commandDataVersionUnhooked(store: SqliteGraphStore): number {
+  return Number(store.db.prepare("PRAGMA data_version").get()!.data_version);
+}
+export function close(store: SqliteGraphStore): void {
+  try {
+    // A writable connection that wrote nothing but found a log left by a
+    // killed run still leaves the store at rest (C-6): a healthy store is
+    // not touched.
+    if (
+      !store.writeAheadLog &&
+      store.path !== undefined &&
+      store.db.isOpen &&
+      store.db.prepare("PRAGMA journal_mode").get()?.journal_mode === "wal"
+    )
+      beforeWrite(store);
+    // The last connection checkpoints the log into the database (synced)
+    // and the store is left with a rollback journal, as at rest before C-6.
+    if (store.writeAheadLog && store.db.isOpen) closeWriteAheadLog(store.db);
+  } finally {
+    store.turnstile?.close();
+    store.db.close();
   }
 }

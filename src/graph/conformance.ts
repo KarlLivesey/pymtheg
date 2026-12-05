@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { LanguageRegistry, matchesPattern } from "./registry.js";
-import { SqliteGraphStore } from "./store.js";
+import { openSqliteGraphStore, SqliteGraphStore } from "./store.js";
 import { indexProject } from "./indexer.js";
 import { compare, validateResult } from "./identity.js";
 import type {
@@ -13,6 +13,7 @@ import type {
   ParseStatus,
   SourceRange,
 } from "./types.js";
+import * as graphStore from "./store.js";
 
 export interface ConformanceFixture {
   path: string;
@@ -22,8 +23,7 @@ export interface ConformanceFixture {
 }
 /** Every expected symbol/link must check exact source text and/or an exact UTF-16 range. */
 export type PositionExpectation =
-  | { at: string; range?: SourceRange }
-  | { range: SourceRange; at?: string };
+  { at: string; range?: SourceRange } | { range: SourceRange; at?: string };
 type Selector = { file: string; name: string; kind: string };
 export interface ConformanceExpectations {
   /** Explicit exceptions for source fixtures with other position-sensitive preambles. */
@@ -136,11 +136,15 @@ export async function checkLanguageConformance(
       await mkdir(dirname(join(root, fixture.path)), { recursive: true });
       await writeFile(join(root, fixture.path), fixture.text);
     }
-    store = new SqliteGraphStore(
+    store = openSqliteGraphStore(
       join(scratch, "graph.sqlite"),
       "conformance-project",
     );
-    const report = await indexProject(root, registry, store);
+    const report = await indexProject(
+      root,
+      registry,
+      graphStore.graphStorage(store),
+    );
     assert.equal(
       report.indexed,
       fixtures.filter((fixture) => !fixture.context).length,
@@ -149,11 +153,11 @@ export async function checkLanguageConformance(
     assert.deepEqual(report.resolutionErrors, []);
     for (const fixture of fixtures.filter((fixture) => !fixture.context))
       assert.equal(
-        store.getFile(fixture.path)!.result.status,
+        graphStore.getFile(store, fixture.path)!.result.status,
         fixture.status ?? "clean",
       );
-    const symbols = store.findSymbols();
-    const links = store.links();
+    const symbols = graphStore.findSymbols(store);
+    const links = graphStore.links(store);
     const selector = (id: string | null) => {
       const symbol = symbols.find((symbol) => symbol.id === id);
       return symbol
@@ -166,7 +170,7 @@ export async function checkLanguageConformance(
       );
     const location = (file: string, range: SourceRange) => ({
       range,
-      at: store!.getFile(file)!.text.slice(range.start, range.end),
+      at: graphStore.getFile(store!, file)!.text.slice(range.start, range.end),
     });
     checkPositions(
       symbols.map((symbol) => ({
@@ -212,27 +216,41 @@ export async function checkLanguageConformance(
       })),
     );
     assert.equal(
-      store.unresolved().length,
+      graphStore.unresolved(store).length,
       expected.links.filter(unresolved).length,
     );
-    const retryCount = store
-      .files()
+    const retryCount = graphStore
+      .files(store)
       .filter(
         (file) =>
-          file.result.status === "failed" && !store!.isParseFailure(file.path),
+          file.result.status === "failed" &&
+          !graphStore.isParseFailure(store!, file.path),
       ).length;
-    const repeat = await indexProject(root, registry, store);
+    const repeat = await indexProject(
+      root,
+      registry,
+      graphStore.graphStorage(store),
+    );
     assert.equal(repeat.indexed, retryCount);
     assert.equal(
       repeat.unchanged,
       fixtures.filter((fixture) => !fixture.context).length - retryCount,
     );
-    assert.deepEqual(store.findSymbols(), symbols);
-    assert.deepEqual(store.links(), links);
-    for (const file of store.files()) store.replaceFile(file);
-    await indexProject(root, registry, store);
-    assert.deepEqual(store.findSymbols(), symbols, "IDs survive replacement");
-    assert.deepEqual(store.links(), links, "Resolution is deterministic");
+    assert.deepEqual(graphStore.findSymbols(store), symbols);
+    assert.deepEqual(graphStore.links(store), links);
+    for (const file of graphStore.files(store))
+      graphStore.replaceFile(store, file);
+    await indexProject(root, registry, graphStore.graphStorage(store));
+    assert.deepEqual(
+      graphStore.findSymbols(store),
+      symbols,
+      "IDs survive replacement",
+    );
+    assert.deepEqual(
+      graphStore.links(store),
+      links,
+      "Resolution is deterministic",
+    );
     const exclusions = new Set<string>();
     for (const exclusion of expected.identityEditExclusions ?? []) {
       assert.ok(
@@ -266,16 +284,20 @@ export async function checkLanguageConformance(
         `${text.slice(0, offset)}${blankLine}${text.slice(offset)}`,
       );
     }
-    const edited = await indexProject(root, registry, store);
+    const edited = await indexProject(
+      root,
+      registry,
+      graphStore.graphStorage(store),
+    );
     assert.deepEqual(edited.analysisErrors, []);
     assert.deepEqual(edited.resolutionErrors, []);
     assert.deepEqual(
-      store.findSymbols().map((symbol) => symbol.id),
+      graphStore.findSymbols(store).map((symbol) => symbol.id),
       symbols.map((symbol) => symbol.id),
       "IDs survive an edit above every symbol",
     );
   } finally {
-    store?.close();
+    if (store) graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 }

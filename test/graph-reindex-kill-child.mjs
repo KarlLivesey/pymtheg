@@ -12,13 +12,13 @@
 // usage: node graph-reindex-kill-child.mjs <root> <n> [batch rows]
 import { DatabaseSync } from "node:sqlite";
 import { executeGraph } from "../dist/graph/commands.js";
-import { SqliteGraphStore } from "../dist/graph/store.js";
+import { storeHooks, storeSettings } from "../dist/graph/store.js";
 import { statistics } from "../dist/graph/languages/typescript/index.js";
 import { graphWork } from "../dist/graph/work.js";
 
 const [root, limit, batchRows] = process.argv.slice(2);
-if (batchRows) SqliteGraphStore.writeBatchRows = Number(batchRows);
-const proto = SqliteGraphStore.prototype;
+if (batchRows) storeSettings.writeBatchRows = Number(batchRows);
+const proto = storeHooks;
 let writes = 0;
 // Write commits, to show that batches of several writes formed.
 let commits = 0;
@@ -35,7 +35,7 @@ DatabaseSync.prototype.exec = function (sql) {
 const writeBatch = proto.writeBatch;
 proto.writeBatch = async function (...args) {
   try {
-    return await writeBatch.apply(this, args);
+    return await writeBatch(...args);
   } finally {
     if (++writes === Number(limit)) process.kill(process.pid, "SIGKILL");
   }
@@ -48,13 +48,13 @@ for (const name of [
   const original = proto[name];
   proto[name] = function (...args) {
     // A transaction inside another write counts once, at the outer one.
-    const outer = !this.c22Writing;
-    this.c22Writing = true;
+    const outer = !args[0].c22Writing;
+    args[0].c22Writing = true;
     try {
-      return original.apply(this, args);
+      return original(...args);
     } finally {
       if (outer) {
-        this.c22Writing = false;
+        args[0].c22Writing = false;
         if (++writes === Number(limit)) process.kill(process.pid, "SIGKILL");
       }
     }

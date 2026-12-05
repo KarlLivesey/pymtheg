@@ -9,9 +9,10 @@ import { test } from "node:test";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 const manifest = (edition = "2024") =>
   `[package]\nname = "example"\nedition = "${edition}"\nversion = "0.1.0"\n`;
@@ -27,16 +28,20 @@ const write = async (root, file, text) => {
 
 async function fixture(t, files) {
   const root = await mkdtemp(join(tmpdir(), "pymtheg-registration-"));
-  const store = new SqliteGraphStore(":memory:", "registration");
+  const store = openSqliteGraphStore(":memory:", "registration");
   t.after(async () => {
-    store.close();
+    graphStore.close(store);
     await rm(root, { recursive: true, force: true });
   });
   for (const [file, text] of Object.entries(files))
     await write(root, file, text);
   const registry = new LanguageRegistry([rust]);
   const index = async () => {
-    const report = await indexProject(root, registry, store);
+    const report = await indexProject(
+      root,
+      registry,
+      graphStore.graphStorage(store),
+    );
     assert.deepEqual(
       [...report.errors, ...report.analysisErrors, ...report.resolutionErrors],
       [],
@@ -48,8 +53,8 @@ async function fixture(t, files) {
 }
 
 function attributes(store, file, key = "file") {
-  const symbol = store
-    .findSymbols()
+  const symbol = graphStore
+    .findSymbols(store)
     .find((s) => s.file === file && s.key === key);
   assert.ok(symbol, file);
   return symbol.data?.opaqueAttributes ?? [];
@@ -62,7 +67,7 @@ test("paired registration is bound to a verified crate, survives warm reuse and 
     [file]: paired + "\n" + body,
     "src/helpers.rs": helpers,
   });
-  const links = () => store.links();
+  const links = () => graphStore.links(store);
   const imported = () =>
     links().find((link) => link.targetName === "helpers::Helper");
   assert.deepEqual(attributes(store, file), []);
@@ -186,8 +191,8 @@ test("the registration proof validates cfg token shape before comparing the guar
       name,
     );
     assert.equal(
-      store
-        .links()
+      graphStore
+        .links(store)
         .find((link) => link.kind === "calls" && link.targetName === "target")
         ?.resolution,
       eligible ? "resolved" : "unresolved",

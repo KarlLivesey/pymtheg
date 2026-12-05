@@ -22,6 +22,7 @@ import {
   type ResolvedCodeLink,
   type StoredCodeLink,
 } from "./code-links-types.js";
+import * as graphStore from "../graph/store.js";
 import { storeCodeLinkRows, writeStoreCodeLink } from "./store.js";
 
 export interface CreateRequirementInput extends CodeLinkOptions {
@@ -33,12 +34,7 @@ export interface CreateRequirementInput extends CodeLinkOptions {
   text?: string;
   /** Planning kind; default `requirement`. */
   kind?:
-    | "requirement"
-    | "decision"
-    | "component"
-    | "risk"
-    | "milestone"
-    | "test";
+    "requirement" | "decision" | "component" | "risk" | "milestone" | "test";
   owner?: string;
 }
 
@@ -170,22 +166,25 @@ export async function refreshCodeLink(
       ref: CodeSymbolRef,
       twins: StoredCodeLink["twins"];
     try {
-      ({ fingerprint, ref, twins } = graph.readCommandSnapshot(() => {
-        const s = graph.getSymbol(before.current!.graphId);
-        if (!s)
-          throw new CodeLinkError(
-            "graph-changed",
-            "Graph changed while refreshing; retry.",
-          );
-        const view = graphView(graph, []);
-        return {
-          ref: symbolReference(view, s),
-          fingerprint: view.fingerprint(s),
-          twins: recordTwins(view, s),
-        };
-      }));
+      ({ fingerprint, ref, twins } = graphStore.readCommandSnapshot(
+        graph,
+        () => {
+          const s = graphStore.getSymbol(graph, before.current!.graphId);
+          if (!s)
+            throw new CodeLinkError(
+              "graph-changed",
+              "Graph changed while refreshing; retry.",
+            );
+          const view = graphView(graph, []);
+          return {
+            ref: symbolReference(view, s),
+            fingerprint: view.fingerprint(s),
+            twins: recordTwins(view, s),
+          };
+        },
+      ));
     } finally {
-      graph.close();
+      graphStore.close(graph);
     }
     if (
       before.state === "ok" &&

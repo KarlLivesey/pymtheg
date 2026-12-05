@@ -17,6 +17,7 @@ import { checkDependencyInputs } from "./dependency-inputs.js";
 import type { LanguageRegistry } from "./registry.js";
 import type { SqliteGraphStore } from "./store.js";
 import { stageSync } from "./work.js";
+import * as graphStore from "./store.js";
 
 /**
  * The captured files that differ from the stored ones. An installed input
@@ -71,7 +72,7 @@ export async function verifiedCompletion(
   const rustSetting = settings.toolchains.rust;
   const verifyCompletion = () => {
     const snapshot = stageSync("command.checkpointRead", () =>
-      reader.verifiedCommandState(),
+      graphStore.verifiedCommandState(reader),
     );
     if (!snapshot) return null;
     const state = checkpointFrom(snapshot.state, reader.projectId);

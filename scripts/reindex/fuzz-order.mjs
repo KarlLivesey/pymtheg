@@ -166,7 +166,10 @@ export function render(model) {
     "util/Cargo.toml":
       '[package]\nname = "util"\nversion = "0.1.0"\nedition = "2021"\n',
     "util/src/lib.rs": model.utilMacros
-      .map((m) => `#[macro_export]\nmacro_rules! ${m} {\n    () => {\n        0\n    };\n}\n`)
+      .map(
+        (m) =>
+          `#[macro_export]\nmacro_rules! ${m} {\n    () => {\n        0\n    };\n}\n`,
+      )
       .join("\n"),
     "app/Cargo.toml":
       '[package]\nname = "app"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\nutil = { path = "../util" }\nserde = { version = "1", features = ["derive"] }\n\n[features]\na = []\nb = []\n',
@@ -179,7 +182,10 @@ export function render(model) {
     if (model.cfgVariant) {
       lib +=
         '\n#[cfg_attr(feature = "a", path = "imp_unix.rs")]\n#[cfg_attr(feature = "b", path = "imp_other.rs")]\nmod imp;\n\n#[allow(unused_imports)]\npub(crate) use imp::*;\n\npub struct Event;\npub struct Task;\n\npub fn use_it() {\n    configure();\n}\n';
-      for (const [file, v] of [["imp_unix.rs", 0], ["imp_other.rs", 1]])
+      for (const [file, v] of [
+        ["imp_unix.rs", 0],
+        ["imp_other.rs", 1],
+      ])
         files[`app/src/${file}`] =
           `use super::{Event, Task};\n\npub(crate) fn configure() {}\n\npub fn run() -> u32 {\n    ${v}\n}\n\nimpl Event {\n    fn reg_val(&self) -> u32 {\n        ${v}\n    }\n}\n\nfn f(_: Task) {}\n`;
     } else {
@@ -202,7 +208,7 @@ export function render(model) {
     // The trait lives outside the glob chain: in scope only where imported.
     if (c.traitInScope)
       files["app/src/traits.rs"] =
-      "use crate::shapes::Rect;\n\npub trait Area {\n    fn area(&self) -> u32;\n}\n\nimpl Area for Rect {\n    fn area(&self) -> u32 {\n        0\n    }\n}\n";
+        "use crate::shapes::Rect;\n\npub trait Area {\n    fn area(&self) -> u32;\n}\n\nimpl Area for Rect {\n    fn area(&self) -> u32 {\n        0\n    }\n}\n";
     files["app/src/widget.rs"] =
       "use crate::prelude::*;\n" +
       (c.traitInScope ? "use crate::traits::Area;\n" : "") +
@@ -304,9 +310,7 @@ export function edit(model, r) {
       break;
     }
     case "add-glob":
-      m.uses.push(
-        r.pick([`pub use super::m${j}::*;`, `use crate::m${j}::*;`]),
-      );
+      m.uses.push(r.pick([`pub use super::m${j}::*;`, `use crate::m${j}::*;`]));
       break;
     case "remove-use":
       if (m.uses.length) m.uses.splice(r.int(m.uses.length), 1);
@@ -316,7 +320,9 @@ export function edit(model, r) {
       break;
     case "rename-fn": {
       const f = r.pick(m.fns);
-      f.name = f.name.startsWith("f") ? `h${f.name.slice(1)}` : `f${f.name.slice(1)}`;
+      f.name = f.name.startsWith("f")
+        ? `h${f.name.slice(1)}`
+        : `f${f.name.slice(1)}`;
       break;
     }
     case "add-macro":
@@ -387,9 +393,9 @@ export async function fuzz({
   base: baseArg,
 }) {
   const url = (path) => pathToFileURL(resolve(dist, path)).href;
-  const { discoverLanguages, indexProject, SqliteGraphStore } = await import(
-    url("graph/index.js")
-  );
+  const graphStore = await import(url("graph/store.js"));
+  const { discoverLanguages, indexProject, openSqliteGraphStore } =
+    await import(url("graph/index.js"));
   // A build without the hook (before C-36 round 4) is still compared,
   // incremental against cold, in forward order only (permutedLoops stays 0).
   const rustDecisionOrder =
@@ -422,16 +428,18 @@ export async function fuzz({
         : order === "reversed"
           ? (count) => Array.from({ length: count }, (_, i) => count - 1 - i)
           : (count) => r.shuffle(Array.from({ length: count }, (_, i) => i));
-    rustDecisionOrder.permute = permute && ((count) => {
-      counts.permutedLoops++;
-      return permute(count);
-    });
+    rustDecisionOrder.permute =
+      permute &&
+      ((count) => {
+        counts.permutedLoops++;
+        return permute(count);
+      });
   };
   const index = async (root, store, order) => {
     setOrder(order);
     try {
       resetGraphWork();
-      await indexProject(root, registry, store, {
+      await indexProject(root, registry, graphStore.graphStorage(store), {
         excludeDirectories: [".pymtheg"],
       });
       return { ...graphWork.counts };
@@ -441,11 +449,11 @@ export async function fuzz({
   };
   const coldRows = async (root, projectId, order, name) => {
     const path = join(base, `${name}.sqlite`);
-    const store = new SqliteGraphStore(path, projectId);
+    const store = openSqliteGraphStore(path, projectId);
     try {
       await index(root, store, order);
     } finally {
-      store.close();
+      graphStore.close(store);
     }
     const rows = storeRows(path);
     for (const suffix of ["", "-wal", "-shm"])
@@ -472,7 +480,7 @@ export async function fuzz({
       };
       sync();
       const incrementalPath = join(base, `case-${c}.sqlite`);
-      const incremental = new SqliteGraphStore(incrementalPath);
+      const incremental = openSqliteGraphStore(incrementalPath);
       try {
         await index(root, incremental, "forward");
         const forward = storeRows(incrementalPath);
@@ -486,14 +494,25 @@ export async function fuzz({
           );
           const diff = compareRows(forward, other);
           if (diff.length)
-            mismatches.push({ seed, case: c, step: 0, edit: `cold ${order}`, diff });
+            mismatches.push({
+              seed,
+              case: c,
+              step: 0,
+              edit: `cold ${order}`,
+              diff,
+            });
         }
-        for (let step = 1; step <= editsPerCase && counts.edits < edits; step++) {
+        for (
+          let step = 1;
+          step <= editsPerCase && counts.edits < edits;
+          step++
+        ) {
           const kind = edit(model, r);
           counts.edits++;
           counts.kinds[kind] = (counts.kinds[kind] ?? 0) + 1;
           sync();
-          const [incOrder, coldOrder] = PAIRS[(counts.edits - 1) % PAIRS.length];
+          const [incOrder, coldOrder] =
+            PAIRS[(counts.edits - 1) % PAIRS.length];
           const work = await index(root, incremental, incOrder);
           if (work["analyze.rust.scopedFiles"]) counts.scopedEdits++;
           if (work["analyze.rust.lookupCuts"]) counts.cutEdits++;
@@ -538,7 +557,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const text = JSON.stringify(result, null, 1) + "\n";
   if (out) writeFileSync(out, text);
   process.stdout.write(
-    JSON.stringify({ counts: result.counts, mismatches: result.mismatches.length }) + "\n",
+    JSON.stringify({
+      counts: result.counts,
+      mismatches: result.mismatches.length,
+    }) + "\n",
   );
   if (result.mismatches.length) process.exitCode = 1;
 }
