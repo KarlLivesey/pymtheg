@@ -17,7 +17,7 @@
  * worktree is its own path and is asked once.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, mkdirSync, realpathSync } from "node:fs";
+import { chmodSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import {
   chmod,
   link,
@@ -30,7 +30,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { identity, json } from "../shared/identity.js";
 import {
   projectTrustValues,
@@ -154,6 +154,26 @@ export async function toolInsideCheckout(
     /* the route reports a missing tool */
   }
   return insideCheckout(dirname(path), root);
+}
+/**
+ * A tool on the user's PATH by name, as an absolute file path, unless it
+ * resolves inside the checkout (never run: it is the repository's code).
+ */
+export async function toolOnPath(
+  name: string,
+  root: string,
+): Promise<string | undefined> {
+  const file = process.platform === "win32" ? `${name}.exe` : name;
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    if (!isAbsolute(dir)) continue;
+    const path = join(dir, file);
+    try {
+      if (!statSync(path).isFile()) continue;
+    } catch {
+      continue;
+    }
+    return (await toolInsideCheckout(path, root)) ? undefined : path;
+  }
 }
 /** The user's trust answers. */
 export const trustFile = () => join(userConfigDirectory(), "trust.json");

@@ -244,6 +244,29 @@ async function codeGraph(): Promise<Check[]> {
  * source in Cargo's cache, which the Rust graph reads. Missing packages are
  * fetched as an index run fetches them; a failed fetch is reported.
  */
+/** The remembered answers to "Do you want me to download them?". */
+async function dependencyDownloads(): Promise<Check> {
+  const { loadConfig } = await import("./config.js");
+  const how =
+    'Change it in .pymtheg/settings.json, graph.dependencies: {"rust" | "go" | "typescript": "yes" | "temp" | "no"}; remove an entry to be asked again.';
+  try {
+    const { config } = await loadConfig(findProjectRoot(process.cwd()));
+    const kept = Object.entries(config.graph?.dependencies ?? {});
+    return {
+      name: "Dependency downloads",
+      status: "ready",
+      detail: kept.length
+        ? `Always: ${kept.map(([language, answer]) => `${language} ${answer}`).join(", ")}. ${how}`
+        : `Asked when packages aren't downloaded (graph index or init on a terminal); otherwise the temp copy where there is one. ${how}`,
+    };
+  } catch (error) {
+    return {
+      name: "Dependency downloads",
+      status: "failed",
+      detail: `.pymtheg/settings.json could not be read: ${error instanceof Error ? error.message : String(error)}`,
+    };
+  }
+}
 async function rustDependencySource(): Promise<Check | undefined> {
   const { checkDependencySources } = await import(
     "../graph/languages/rust/dependency-check.js"
@@ -264,6 +287,7 @@ export async function doctor(
   if (dependencySource) checks.push(dependencySource);
   const route = await rustRouteCheck(findProjectRoot(process.cwd()), signal);
   if (route) checks.push(route);
+  checks.push(await dependencyDownloads());
   try {
     await stat(
       fileURLToPath(new URL("../../dist-web/index.html", import.meta.url)),
