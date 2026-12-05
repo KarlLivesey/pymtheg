@@ -7,6 +7,7 @@
  * called through `w`.
  */
 import ts from "typescript";
+import { identifiersNamed } from "./identifier-index.js";
 import { staticName } from "./object-producers.js";
 import type { Walk } from "./receiver-arms-walk.js";
 
@@ -233,47 +234,42 @@ export function referenceSteps(w: Walk) {
     if (!symbol) return undefined;
     const members = new Map<string, ts.Expression[]>();
     let escaped = false;
-    const visit = (node: ts.Node): void => {
-      if (escaped) return;
-      if (
-        ts.isIdentifier(node) &&
-        node !== binding.name &&
-        node.text === binding.name.text
-      ) {
-        const parent = node.parent;
-        const target = ts.isShorthandPropertyAssignment(parent)
-          ? checker.getShorthandAssignmentValueSymbol(parent)
-          : ts.isExportSpecifier(parent) &&
-              !parent.parent.parent.moduleSpecifier
-            ? checker.getExportSpecifierLocalTargetSymbol(parent)
-            : checker.getSymbolAtLocation(node);
-        if (target === symbol) {
-          const use = w.outerOf(node);
-          const access = use.parent;
-          const key =
-            ts.isPropertyAccessExpression(access) && access.expression === use
-              ? access.name.text
-              : ts.isElementAccessExpression(access) &&
-                  access.expression === use &&
-                  ts.isStringLiteralLike(access.argumentExpression)
-                ? access.argumentExpression.text
-                : undefined;
-          if (key !== undefined && ts.isExpression(access)) {
-            const items = members.get(key) ?? [];
-            items.push(access);
-            members.set(key, items);
-          } else if (
-            !ts.isTypeQueryNode(access) &&
-            !ts.isQualifiedName(access) &&
-            !ts.isTypeOfExpression(access) &&
-            !ts.isVoidExpression(access)
-          )
-            escaped = true;
-        }
+    // The uses of its name, in file order (identifier-index.ts).
+    for (const node of identifiersNamed(binding.getSourceFile(), [
+      binding.name.text,
+    ])) {
+      if (escaped) break;
+      if (node === binding.name) continue;
+      const parent = node.parent;
+      const target = ts.isShorthandPropertyAssignment(parent)
+        ? checker.getShorthandAssignmentValueSymbol(parent)
+        : ts.isExportSpecifier(parent) && !parent.parent.parent.moduleSpecifier
+          ? checker.getExportSpecifierLocalTargetSymbol(parent)
+          : checker.getSymbolAtLocation(node);
+      if (target === symbol) {
+        const use = w.outerOf(node);
+        const access = use.parent;
+        const key =
+          ts.isPropertyAccessExpression(access) && access.expression === use
+            ? access.name.text
+            : ts.isElementAccessExpression(access) &&
+                access.expression === use &&
+                ts.isStringLiteralLike(access.argumentExpression)
+              ? access.argumentExpression.text
+              : undefined;
+        if (key !== undefined && ts.isExpression(access)) {
+          const items = members.get(key) ?? [];
+          items.push(access);
+          members.set(key, items);
+        } else if (
+          !ts.isTypeQueryNode(access) &&
+          !ts.isQualifiedName(access) &&
+          !ts.isTypeOfExpression(access) &&
+          !ts.isVoidExpression(access)
+        )
+          escaped = true;
       }
-      ts.forEachChild(node, visit);
-    };
-    visit(binding.getSourceFile());
+    }
     namespaceCache.set(binding, escaped ? null : members);
     return escaped ? undefined : members;
   }
@@ -320,9 +316,10 @@ export function referenceSteps(w: Walk) {
     if (modifiers.some((item) => item.kind === ts.SyntaxKind.ExportKeyword))
       exportNames.add(name.text);
     const scan = (source: ts.SourceFile, texts: ReadonlySet<string>) => {
-      const visit = (child: ts.Node): void => {
-        if (escaped) return;
-        if (ts.isIdentifier(child) && texts.has(child.text) && child !== name) {
+      // The uses of these names, in file order (identifier-index.ts).
+      for (const child of identifiersNamed(source, texts)) {
+        if (escaped) break;
+        if (child !== name) {
           let target = checker.getSymbolAtLocation(child);
           if (target && target.flags & ts.SymbolFlags.Alias)
             target = checker.getAliasedSymbol(target);
@@ -347,9 +344,7 @@ export function referenceSteps(w: Walk) {
             else found.add(child);
           }
         }
-        ts.forEachChild(child, visit);
-      };
-      visit(source);
+      }
     };
     scan(file, new Set([name.text]));
     if (escaped) return undefined;
