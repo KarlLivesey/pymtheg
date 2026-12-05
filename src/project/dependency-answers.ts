@@ -184,11 +184,14 @@ async function carryOut(
     return run(tool, args, join(root, gap.directory), write, signal);
   // Go's temp copy: the missing modules by version, from an empty folder,
   // so nothing of the project (go.mod, go.work, toolchain lines) applies.
-  const { goModuleCache, missingModules } = await import(
+  const { missingModules } = await import(
     "../graph/languages/go/dependency-check.js"
   );
+  const { goModCache } = await import(
+    "../graph/languages/go/dependency-names.js"
+  );
   const text = await readFile(join(root, gap.directory, "go.mod"), "utf8");
-  const targets = missingModules(text, goModuleCache(process.env)).absent.map(
+  const targets = missingModules(text, goModCache(process.env)).absent.map(
     (m) => m.target,
   );
   const folder = await mkdtemp(join(tmpdir(), "pymtheg-go-"));
