@@ -37,7 +37,7 @@ import {
   storeHooks,
 } from "../dist/graph/index.js";
 import * as graphStore from "../dist/graph/store.js";
-import { waitForWriteLocks } from "../dist/graph/store-lock.js";
+import { waitForWriteLocks } from "../dist/storage/write-lock.js";
 
 const [root, how, gate] = process.argv.slice(2);
 // Loaded before any gate: loading the modules reads directories too.

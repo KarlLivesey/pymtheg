@@ -121,10 +121,10 @@ export async function removeCodeLink(
   input: CodeLinkIdInput,
 ): Promise<RemoveCodeLinkResult> {
   const root = await projectRoot(input.root);
-  return withStore(root, true, input.writer, (store) => {
+  return withStore(root, true, input.writer, async (store) => {
     const link = findLink(readLinks(store), input.link);
     const row = storeCodeLinkRows(store!).find((r) => r.id === link.id)!;
-    writeStoreCodeLink(store!, row.key, null);
+    await writeStoreCodeLink(store!, row.key, null);
     return {
       schema: codeLinkSchema,
       status: "removed" as const,
@@ -231,7 +231,7 @@ export async function refreshCodeLink(
       StoredCodeLink,
       "id" | "removed"
     >;
-    writeStoreCodeLink(store!, row.key, {
+    await writeStoreCodeLink(store!, row.key, {
       ...stored,
       pathHistory: { ...stored.pathHistory, [sha(row.body)]: stored.symbol },
       symbol: ref,
@@ -292,7 +292,7 @@ async function relink(
     );
   const row = storeCodeLinkRows(store).find((r) => r.id === link.id)!;
   const stored = JSON.parse(row.body) as Omit<StoredCodeLink, "id" | "removed">;
-  writeStoreCodeLink(store, row.key, {
+  await writeStoreCodeLink(store, row.key, {
     ...stored,
     pathHistory: { ...stored.pathHistory, [sha(row.body)]: stored.symbol },
     symbol: captured.ref,
