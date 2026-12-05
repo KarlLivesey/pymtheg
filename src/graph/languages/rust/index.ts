@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MIT
-import type { LanguageModule, ModuleNotice } from "../../types.js";
+import type {
+  ContextFile,
+  LanguageModule,
+  ModuleNotice,
+  ResolutionInput,
+  ResolutionPage,
+} from "../../types.js";
 import type { Json } from "../../types.js";
 import { rustRoute } from "./toolchain-route.js";
 import { parseRust } from "./parse.js";
@@ -87,6 +93,9 @@ const rust: LanguageModule = {
     "**/.cargo/config",
   ],
   incrementalAnalysis: true,
+  // Its unscoped resolution input is read a page of files at a time and
+  // sent on to the resolve worker, never held whole by this thread.
+  readsResolutionInput: true,
   // Read by path: without the toolchain route only the facts are read, as
   // text, and decoded where the phase runs (no source text, no deep clone).
   readsAnalysisInput: true,
@@ -234,7 +243,10 @@ const rust: LanguageModule = {
     links,
     signal,
     resolutionFiles,
+    input: paged,
   }) {
+    if (paged)
+      return await resolvePaged(projectId, contextFiles, paged, signal);
     if (!links.length) return [];
     const contexts = await rustContexts(contextFiles);
     if (resolutionFiles) {
@@ -295,3 +307,82 @@ const rust: LanguageModule = {
   },
 };
 export default rust;
+
+/** One page of resolution input as the resolve phase takes it. */
+const phasePart = (page: ResolutionPage) => ({
+  files: page.files.map(({ path, module, result }) => {
+    const { status, diagnostics, data } = result;
+    return {
+      path,
+      module,
+      result: { status, diagnostics, ...(data === undefined ? {} : { data }) },
+    };
+  }),
+  symbols: page.symbols,
+  links: page.links,
+});
+
+/**
+ * The unscoped resolution, its input read a page of files at a time. In a
+ * worker each page is sent on as it is read; inline, the pages are joined.
+ * Either way the phase takes the same lists as from whole input: its own
+ * order (C-24) sorts them by path and position. As with whole input, a
+ * module with no parsed links decides nothing and reads no Cargo context:
+ * pages are held back until the first one with a link.
+ */
+async function resolvePaged(
+  projectId: string,
+  contextFiles: readonly ContextFile[],
+  paged: ResolutionInput,
+  signal: AbortSignal | undefined,
+) {
+  const pages = paged.pages();
+  const held: ResolutionPage[] = [];
+  let files = 0;
+  for await (const page of pages) {
+    held.push(page);
+    files += page.files.length;
+    if (page.links.length) break;
+  }
+  if (!held.some((page) => page.links.length)) return [];
+  const contexts = await rustContexts(contextFiles);
+  const base = {
+    projectId,
+    contextFiles: contexts,
+    dependencySources: await sourcesFor(contexts),
+  };
+  async function* parts() {
+    while (held.length) yield phasePart(held.shift()!);
+    for await (const page of pages) {
+      files += page.files.length;
+      yield phasePart(page);
+    }
+  }
+  let output: ReturnType<typeof rustPhases.resolve>;
+  if (signal)
+    output = await runRustPhase(
+      {
+        phase: "resolve",
+        context: { ...base, files: [], symbols: [], links: [] },
+      },
+      signal,
+      parts(),
+    );
+  else {
+    const input = {
+      ...base,
+      files: [] as ReturnType<typeof phasePart>["files"],
+      symbols: [] as ResolutionPage["symbols"],
+      links: [] as ResolutionPage["links"],
+    };
+    for await (const part of parts()) {
+      for (const file of part.files) input.files.push(file);
+      for (const symbol of part.symbols) input.symbols.push(symbol);
+      for (const link of part.links) input.links.push(link);
+    }
+    output = rustPhases.resolve(input);
+  }
+  count("resolve.rust.decisionFiles", files);
+  count("resolve.rust.lookupCuts", output.cuts);
+  return output.result;
+}
