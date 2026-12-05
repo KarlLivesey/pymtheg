@@ -20,14 +20,13 @@
  */
 import { operationError } from "./operation-errors.js";
 import { parentPort, workerData } from "node:worker_threads";
-import { realpath } from "node:fs/promises";
 import { executeGraph, type GraphRequest } from "../graph/commands.js";
 import {
   settleDependencies,
   type DownloadFailure,
 } from "../project/dependency-answers.js";
-import { findProjectRoot } from "../storage/local.js";
-import { IndexSession } from "../graph/session.js";
+import type { DependencyGap } from "../project/dependencies.js";
+import { indexSession } from "../graph/session.js";
 import type { LanguageRegistry } from "../graph/registry.js";
 import { agentLimits } from "./limits.js";
 import { graphWork, resetGraphWork } from "../graph/work.js";
@@ -93,7 +92,7 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
   // runProcess kills the process groups it waits on and the command
   // unwinds; the worker answers `cancelled` and lives on.
   let current: AbortController | undefined;
-  const session = new IndexSession(
+  const session = indexSession(
     options.registry ? { registry: options.registry } : {},
   );
   let running = false;
@@ -142,32 +141,34 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
     try {
       // graph index: packages that aren't downloaded get the answer the
       // call gave, else the remembered one, else the temp copy where there
-      // is one; nothing is asked here.
+      // is one; nothing is asked here. The index's own inventory finds them.
       let failures: DownloadFailure[] = [];
-      if (request.command === "index") {
-        const settled = await settleDependencies(
-          findProjectRoot(await realpath(request.root ?? ".")),
-          {
-            given: request.dependencyAnswers,
-            remember: request.rememberDependencies,
-            write: (text) =>
-              parentPort!.postMessage({
-                kind: "progress",
-                id,
-                progress: {
-                  phase: "download",
-                  done: 0,
-                  total: 0,
-                  path: text.trim().slice(-400),
-                },
-              }),
-            signal,
-          },
-        );
+      const settle = async (
+        root: string,
+        gaps: readonly DependencyGap[],
+      ): Promise<GraphRequest["dependencyAnswers"]> => {
+        const settled = await settleDependencies(root, {
+          gaps,
+          given: request.dependencyAnswers,
+          remember: request.rememberDependencies,
+          write: (text) =>
+            parentPort!.postMessage({
+              kind: "progress",
+              id,
+              progress: {
+                phase: "download",
+                done: 0,
+                total: 0,
+                path: text.trim().slice(-400),
+              },
+            }),
+          signal,
+        });
         failures = settled.failures;
-        request = { ...request, dependencyAnswers: settled.answers };
-      }
+        return settled.answers;
+      };
       const response = await executeGraph(request, {
+        settleDependencies: settle,
         signal,
         session,
         progress: (progress) =>

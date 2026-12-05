@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript, {
@@ -20,7 +20,7 @@ import typescript, {
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import * as graphStore from "../dist/graph/store.js";
 
-const cold = new LanguageRegistry([typescript]);
+const cold = languageRegistry([typescript]);
 
 /**
  * Indexes `files`, then applies each step's edits (path → text) and indexes
@@ -43,7 +43,7 @@ export async function equalAfterEdits(
   for (const [path, text] of Object.entries(files)) write(path, text);
   const incrementalPath = join(base, "incremental.sqlite");
   const incremental = openSqliteGraphStore(incrementalPath);
-  const registry = new LanguageRegistry([module]);
+  const registry = languageRegistry([module]);
   let n = 0;
   try {
     const compare = async (name, scoped, reused) => {

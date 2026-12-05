@@ -13,6 +13,7 @@
  * stdout/stderr, so CLI and MCP wrappers only format. */
 import type { GraphSymbol } from "../graph/types.js";
 import { graphView, openGraph } from "./code-links-graph.js";
+import { plannedItems, type PlannedItem } from "./code-links-planned.js";
 import { resolveAll } from "./code-links-resolve.js";
 import { captureSymbol, chooseSymbol } from "./code-links-select.js";
 import {
@@ -207,6 +208,9 @@ export interface UnlinkedResult {
   schema: typeof codeLinkSchema;
   /** Requirement records with no active code link. */
   requirements: { id: string; title: string }[];
+  /** Planned code items (module, type, function… records) with no active
+   * code link, each with symbols that could be it (never applied). */
+  planned: PlannedItem[];
   /** Present only with `symbols: true`. Public by a per-language rule (see `publicRule`). */
   symbols: SymbolSummary[] | null;
   symbolsTruncated: boolean;
@@ -244,6 +248,7 @@ export async function unlinkedWork(
         (r) => r.kind === "requirement" && !linked.has(r.id) && !r.conflictOf,
       )
       .map((r) => ({ id: r.id, title: r.name }));
+    const fromPlan = await plannedItems(root, records, linked, input);
     const publicRule =
       "Go: name starts with an upper-case letter (methods included); Rust: recorded visibility starts with `pub` (methods in `impl` blocks included); TypeScript/JavaScript: declaration text starts with `export`, plus methods of such an exported class in the same file whose text does not start with `private`, `protected` or `#`. Kinds: " +
       [...publicKinds].join(", ") +
@@ -252,10 +257,11 @@ export async function unlinkedWork(
       return {
         schema: codeLinkSchema,
         requirements,
+        planned: fromPlan.planned,
         symbols: null,
         symbolsTruncated: false,
         publicRule,
-        graph: null,
+        graph: fromPlan.graph,
       };
     const { resolved, graph } = await resolveAll(root, links, records, input);
     const linkedIds = new Set(
@@ -327,6 +333,7 @@ export async function unlinkedWork(
     return {
       schema: codeLinkSchema,
       requirements,
+      planned: fromPlan.planned,
       symbols,
       symbolsTruncated: truncated,
       publicRule,
