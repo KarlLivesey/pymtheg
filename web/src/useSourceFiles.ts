@@ -1,0 +1,419 @@
+// SPDX-License-Identifier: MIT
+// Project source files and editor buffers: the open file, edits and their
+// revision, opening, saving and reloading files, and disk conflicts.
+import type React from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { Report } from "../../src/reporting/report";
+import type { Span } from "../../src/shared/identity";
+import { SourceBufferBases } from "../../src/studio/buffer-base";
+import type { SourceEditPreview } from "../../src/studio/interface-data";
+import type { ProjectView, StudioFile } from "../../src/studio/protocol";
+import { unsavedBuffers } from "../../src/studio/unsaved-buffers";
+import {
+  api,
+  ApiError,
+  project as readProject,
+  sourceFile as readSourceFile,
+} from "./api";
+import {
+  basename,
+  object,
+  relativePath,
+  type RunCheck,
+  type ScenarioSettings,
+} from "./app-helpers";
+
+type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
+export type SourceFiles = ReturnType<typeof useSourceFiles>;
+
+export function useSourceFiles({
+  frozen,
+  setFrozen,
+  setRange,
+  setEntry,
+  setSettings,
+  setNotice,
+  setError,
+  setAppliedFocus,
+  report,
+  runCheck,
+}: {
+  frozen: boolean;
+  setFrozen: SetState<boolean>;
+  setRange: SetState<{ start: number; end: number } | null>;
+  setEntry: SetState<string>;
+  setSettings: SetState<ScenarioSettings>;
+  setNotice: SetState<string>;
+  setError: SetState<string>;
+  setAppliedFocus: (
+    focus: { file: string; text: string; name?: string | undefined } | null,
+  ) => void;
+  report: Report | null;
+  runCheck: RunCheck;
+}) {
+  const [project, setProject] = useState<ProjectView | null>(null),
+    [buffers, setBuffers] = useState<Record<string, string>>({}),
+    [file, setFile] = useState(""),
+    [revision, setRevision] = useState(0),
+    [lastSave, setLastSave] = useState<{ path: string; newer: boolean } | null>(
+      null,
+    ),
+    [diskConflict, setDiskConflict] = useState<StudioFile | null>(null);
+  // Mutable bookkeeping kept for the life of the app; render reads it to
+  // flag stale buffers.
+  const [bufferBases] = useState(() => new SourceBufferBases());
+  const pendingSaves = useRef(
+    new Map<string, { text: string; expectedHash: string | null }>(),
+  );
+  const revisionRef = useRef(0),
+    buffersRef = useRef(buffers),
+    fileRef = useRef(file),
+    sourceOpenRequest = useRef(0),
+    sourceFilesRef = useRef<StudioFile[]>([]);
+  // Handlers update these eagerly; each commit realigns them with state.
+  useLayoutEffect(() => {
+    if (project) sourceFilesRef.current = project.files;
+    buffersRef.current = buffers;
+    fileRef.current = file;
+  });
+  const relative = (name: string) => relativePath(project?.root, name);
+  const dirty =
+    !!project &&
+    project.files.find((f) => f.path === file)?.text !==
+      (buffers[file] ?? project.files.find((f) => f.path === file)?.text);
+  const sourceByPath = new Map(
+    project?.files.map((source) => [source.path, source]) ?? [],
+  );
+  const selectedDisk = sourceByPath.get(file);
+  const staleBuffer =
+    !!selectedDisk &&
+    !frozen &&
+    buffers[file] !== undefined &&
+    bufferBases.expected(file, selectedDisk.hash) !== selectedDisk.hash;
+  // Unsaved buffers with the disk version each was edited from.
+  const unsavedDrafts = project
+    ? Object.entries(unsavedBuffers(buffers, project.files)).map(
+        ([path, text]) => {
+          const file = sourceByPath.get(path);
+          return {
+            path,
+            text,
+            baseHash: bufferBases.expected(
+              path,
+              file?.exists === false ? null : (file?.hash ?? null),
+            ),
+          };
+        },
+      )
+    : [];
+  function edit(text: string) {
+    if (frozen) return;
+    setBuffers((old) => ({ ...old, [file]: text }));
+    buffersRef.current = { ...buffersRef.current, [file]: text };
+    const next = revisionRef.current + 1;
+    revisionRef.current = next;
+    setRevision(next);
+    setRange(null);
+  }
+  function rememberDeletedFile(path: string) {
+    const prior = sourceFilesRef.current.find((source) => source.path === path);
+    const missing = {
+      ...(prior ?? { path, text: "", hash: "" }),
+      exists: false,
+    };
+    const update = (files: typeof sourceFilesRef.current) =>
+      files.map((source) => (source.path === path ? missing : source));
+    sourceFilesRef.current = update(sourceFilesRef.current);
+    setProject((old) => (old ? { ...old, files: update(old.files) } : old));
+    setDiskConflict(missing);
+    return missing;
+  }
+  async function openFile(path: string, check = true) {
+    const request = ++sourceOpenRequest.current;
+    let notice = "";
+    if (sourceFilesRef.current.find((f) => f.path === path)?.exists !== false) {
+      try {
+        const loaded = readSourceFile(
+          await api("source?file=" + encodeURIComponent(path)),
+        );
+        if (request !== sourceOpenRequest.current) return;
+        const prior = sourceFilesRef.current.find((f) => f.path === path);
+        const buffer = buffersRef.current[path];
+        const changedBuffer = buffer !== undefined && buffer !== prior?.text;
+        if (changedBuffer && prior?.hash !== loaded.hash) {
+          // Keep the old base until the user explicitly resolves both versions.
+          setDiskConflict(loaded);
+          if (!check) return false;
+        } else {
+          const update = (files: typeof sourceFilesRef.current) =>
+            files.some((f) => f.path === path)
+              ? files.map((f) => (f.path === path ? loaded : f))
+              : [...files, loaded];
+          sourceFilesRef.current = update(sourceFilesRef.current);
+          setProject((old) =>
+            old ? { ...old, files: update(old.files) } : old,
+          );
+          if (!changedBuffer) {
+            bufferBases.loaded(path, loaded.hash);
+            setBuffers((old) => ({ ...old, [path]: loaded.text }));
+            buffersRef.current = { ...buffersRef.current, [path]: loaded.text };
+            if (prior?.loaded !== false && prior?.hash !== loaded.hash)
+              notice = "Reloaded external changes in " + basename(path);
+          }
+        }
+      } catch (error) {
+        if (
+          error instanceof ApiError &&
+          error.status === 404 &&
+          buffersRef.current[path] !== undefined
+        ) {
+          rememberDeletedFile(path);
+          setError("");
+          if (!check) return false;
+        } else {
+          setError(String(error));
+          return;
+        }
+      }
+    }
+    setFile(path);
+    fileRef.current = path;
+    setEntry("");
+    setSettings((old) => ({ ...old, scope: "{}" }));
+    setRange(null);
+    setFrozen(false);
+    setNotice(notice);
+    if (check) void runCheck("check", path);
+    return true;
+  }
+  function jump(span: Span) {
+    sourceOpenRequest.current++;
+    const path = relative(span.file);
+    setFile(path);
+    fileRef.current = path;
+    const original = report?.snapshot.files.find(
+      (f) => f.file === span.file,
+    )?.text;
+    setFrozen(original !== buffersRef.current[path]);
+    setRange({ start: span.start, end: span.end });
+  }
+  function acknowledgeSave(saved: StudioFile, expectedHash: string | null) {
+    bufferBases.acknowledged(saved.path, expectedHash, saved.hash);
+    setProject((old) => {
+      if (!old) return old;
+      const known = old.files.find((file) => file.path === saved.path);
+      // A late response must not replace a newer disk event in the file list.
+      if (known && known.hash !== expectedHash && known.hash !== saved.hash)
+        return { ...old };
+      return {
+        ...old,
+        files: [
+          ...old.files.filter((file) => file.path !== saved.path),
+          saved,
+        ].sort((a, b) => a.path.localeCompare(b.path)),
+      };
+    });
+  }
+  async function save() {
+    if (!project || frozen) return;
+    setError("");
+    const target = file;
+    const original = project.files.find((f) => f.path === target);
+    const text = buffersRef.current[target] ?? original?.text ?? "";
+    const expectedHash = bufferBases.expected(
+      target,
+      original?.exists === false ? null : (original?.hash ?? null),
+    );
+    const pending = { text, expectedHash };
+    pendingSaves.current.set(target, pending);
+    try {
+      const saved = readSourceFile(
+        await api("save", { path: target, text, expectedHash }),
+      );
+      acknowledgeSave(saved, expectedHash);
+      setLastSave({ path: target, newer: buffersRef.current[target] !== text });
+    } catch (e) {
+      setError(String(e));
+      if (String(e).includes("File was deleted on disk")) {
+        rememberDeletedFile(target);
+        return;
+      }
+      if (String(e).includes("File changed on disk")) {
+        try {
+          const latest = readProject(await api("project")).files.find(
+            (f) => f.path === target,
+          );
+          if (latest) setDiskConflict(latest);
+        } catch {
+          /* Original save error remains visible. */
+        }
+      }
+    } finally {
+      if (pendingSaves.current.get(target) === pending)
+        pendingSaves.current.delete(target);
+    }
+  }
+  async function reloadFile() {
+    const target = fileRef.current;
+    const request = ++sourceOpenRequest.current;
+    try {
+      const data = readProject(await api("project"));
+      let fresh = data.files.find((f) => f.path === target);
+      if (!fresh)
+        throw Error("File no longer exists on disk; your buffer is preserved.");
+      if (fresh.loaded === false)
+        fresh = readSourceFile(
+          await api("source?file=" + encodeURIComponent(target)),
+        );
+      if (request !== sourceOpenRequest.current || target !== fileRef.current)
+        return;
+      if (
+        buffersRef.current[target] !== undefined &&
+        buffersRef.current[target] !==
+          project?.files.find((f) => f.path === target)?.text
+      ) {
+        setDiskConflict(fresh);
+        return;
+      }
+      bufferBases.loaded(target, fresh.hash);
+      setProject({
+        ...data,
+        files: data.files.map((entry) =>
+          entry.path === target ? fresh : entry,
+        ),
+      });
+      edit(fresh.text);
+      setNotice("Reloaded " + basename(target));
+      void runCheck("check", target);
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+  async function applySourcePreview(
+    preview: SourceEditPreview,
+    message: string,
+    name?: string,
+  ) {
+    const baseRevision = revisionRef.current;
+    if (preview.importedSources?.length) {
+      await api("declaration/imports", {
+        sources: preview.importedSources,
+        buffers: unsavedBuffers(buffersRef.current, project?.files ?? []),
+      });
+      if (revisionRef.current !== baseRevision)
+        throw Error(
+          "The design changed while its imported types were being checked. Preview again before applying.",
+        );
+    }
+    for (const change of preview.files) {
+      const target = relative(change.file);
+      const current =
+        buffersRef.current[target] ??
+        project?.files.find((file) => file.path === target)?.text;
+      if (current !== change.before)
+        throw Error(
+          "The file " +
+            target +
+            " changed while this form was open. Close and resume the form to review both changes. No files were applied.",
+        );
+    }
+    const target = relative(preview.file),
+      next = { ...buffersRef.current };
+    for (const change of preview.files)
+      next[relative(change.file)] = change.text;
+    buffersRef.current = next;
+    setBuffers(next);
+    setFile(target);
+    fileRef.current = target;
+    revisionRef.current++;
+    setRevision(revisionRef.current);
+    await runCheck("check", target);
+    setNotice(message);
+    setAppliedFocus({ file: target, text: preview.text, name });
+  }
+  // Format and save a new source file, then open its buffer.
+  async function createSourceFile(path: string, text: string) {
+    const prepared = await api("format", { file: path, text });
+    if (!object(prepared) || typeof prepared.text !== "string")
+      throw Error("Could not prepare the recipe source.");
+    const source = prepared.text;
+    const saved = await api("save", {
+      path,
+      text: source,
+      expectedHash: null,
+    });
+    if (
+      !object(saved) ||
+      typeof saved.path !== "string" ||
+      typeof saved.text !== "string" ||
+      typeof saved.hash !== "string"
+    )
+      throw Error("The saved file response could not be read.");
+    const sourceFile = { path: saved.path, text: saved.text, hash: saved.hash };
+    bufferBases.loaded(sourceFile.path, sourceFile.hash);
+    setProject((old) =>
+      old
+        ? {
+            ...old,
+            files: [
+              ...old.files.filter((f) => f.path !== sourceFile.path),
+              sourceFile,
+            ].sort((a, b) => a.path.localeCompare(b.path)),
+          }
+        : old,
+    );
+    setBuffers((old) => ({ ...old, [path]: source }));
+    buffersRef.current = { ...buffersRef.current, [path]: source };
+    setFile(path);
+    fileRef.current = path;
+    return source;
+  }
+  // Replace the buffer with the disk version of a conflicting file.
+  function takeDiskVersion(disk: StudioFile) {
+    bufferBases.loaded(disk.path, disk.hash);
+    setProject((p) =>
+      p
+        ? {
+            ...p,
+            files: p.files.map((f) => (f.path === disk.path ? disk : f)),
+          }
+        : p,
+    );
+    edit(disk.text);
+    setAppliedFocus({ file: disk.path, text: disk.text });
+    setDiskConflict(null);
+    void runCheck("check", disk.path);
+  }
+  return {
+    project,
+    setProject,
+    buffers,
+    setBuffers,
+    file,
+    setFile,
+    revision,
+    setRevision,
+    lastSave,
+    diskConflict,
+    setDiskConflict,
+    bufferBases,
+    pendingSaves,
+    revisionRef,
+    buffersRef,
+    fileRef,
+    sourceFilesRef,
+    edit,
+    rememberDeletedFile,
+    openFile,
+    jump,
+    acknowledgeSave,
+    save,
+    reloadFile,
+    applySourcePreview,
+    createSourceFile,
+    takeDiskVersion,
+    dirty,
+    staleBuffer,
+    unsavedDrafts,
+  };
+}
