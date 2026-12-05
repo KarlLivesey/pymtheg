@@ -7,11 +7,7 @@ export type LibraryBlocker =
   | "Cargo edge uncertainty"
   | "unknown associated owner"
   | "other";
-export type KnownMacro =
-  | "standard"
-  | "audited dependency"
-  | "thiserror derive"
-  | "workspace macro_rules";
+export type KnownMacro = "standard" | "workspace macro_rules";
 export type BlockingMacro = {
   file: string;
   start: number;
