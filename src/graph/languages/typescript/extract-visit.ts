@@ -15,6 +15,7 @@ import {
   keyOf,
   MODULE_KEY,
   kindOf,
+  localBinding,
   nameOf,
   objectMember,
   overloadHead,
@@ -55,6 +56,20 @@ export function nodeVisitor(state: ExtractionState) {
       // An overload's later signatures share the first one's symbol.
       const member = overloadHead(node) === node && objectMember(node);
       if (member) symbols.push(member);
+      else {
+        // A leaf: links inside it keep the enclosing owner.
+        const local = localBinding(node);
+        if (local) {
+          symbols.push(local);
+          links.push({
+            sourceKey: keyOf(enclosingAnchor(node)),
+            kind: "contains",
+            targetName: local.identity,
+            range: local.range,
+            data: { targets: [{ file: path, key: local.key }] },
+          });
+        }
+      }
     }
     if (anchor === node) {
       const key = keyOf(node);
