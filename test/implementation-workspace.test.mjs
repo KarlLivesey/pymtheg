@@ -6,7 +6,11 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+} from "../dist/architecture/store.js";
 import { observeTypescript } from "../dist/implementation/typescript.js";
 import { hash, json } from "../dist/shared/identity.js";
 import {
@@ -30,8 +34,8 @@ test("versioned observations and explicit links survive restart and preserve ear
   const root = await mkdtemp(join(tmpdir(), "pym-gap-store-"));
   let store;
   try {
-    store = await ArchitectureStore.open(root);
-    const plan = store.save("Plan v1", "test", [
+    store = await openArchitectureStore(root);
+    const plan = saveStoreCheckpoint(store, "Plan v1", "test", [
       {
         path: "plan.json",
         text: json({
@@ -100,8 +104,8 @@ test("versioned observations and explicit links survive restart and preserve ear
       )[0].status,
       "fail-fast",
     );
-    store.close();
-    store = await ArchitectureStore.open(root);
+    closeArchitectureStore(store);
+    store = await openArchitectureStore(root);
     const reopened = await readImplementation(store);
     assert.equal(reopened.graph.version.label, "Code v2");
     assert.equal(
@@ -127,7 +131,7 @@ test("versioned observations and explicit links survive restart and preserve ear
       /Architecture changed/,
     );
   } finally {
-    store?.close();
+    if (store) closeArchitectureStore(store);
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -136,8 +140,8 @@ test("missing declarations, uninspected files and stale observations remain dist
   const root = await mkdtemp(join(tmpdir(), "pym-gap-scope-"));
   let store;
   try {
-    store = await ArchitectureStore.open(root);
-    const plan = store.save("Intent", "fixture", [
+    store = await openArchitectureStore(root);
+    const plan = saveStoreCheckpoint(store, "Intent", "fixture", [
       {
         path: "plan.json",
         text: json({
@@ -215,7 +219,7 @@ test("missing declarations, uninspected files and stale observations remain dist
       "plan-changed",
     );
   } finally {
-    store?.close();
+    if (store) closeArchitectureStore(store);
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -261,8 +265,8 @@ test("new links retain their exact reviewed checkpoint without creating no-op hi
   const root = await mkdtemp(join(tmpdir(), "pym-reviewed-code-"));
   let store;
   try {
-    store = await ArchitectureStore.open(root);
-    const plan = store.save("Intent", "fixture", [
+    store = await openArchitectureStore(root);
+    const plan = saveStoreCheckpoint(store, "Intent", "fixture", [
       {
         path: "plan.json",
         text: json({
@@ -328,7 +332,7 @@ test("new links retain their exact reviewed checkpoint without creating no-op hi
       "fail-fast",
     );
   } finally {
-    store?.close();
+    if (store) closeArchitectureStore(store);
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -361,8 +365,8 @@ test("adding a second implementation declaration retains both links and the unfi
   const root = await mkdtemp(join(tmpdir(), "pym-multiple-links-"));
   let store;
   try {
-    store = await ArchitectureStore.open(root);
-    const initial = store.save("Plan", "fixture", [
+    store = await openArchitectureStore(root);
+    const initial = saveStoreCheckpoint(store, "Plan", "fixture", [
       {
         path: "plan.json",
         text: JSON.stringify({
@@ -446,7 +450,7 @@ test("adding a second implementation declaration retains both links and the unfi
       /Architecture changed/,
     );
   } finally {
-    store?.close();
+    if (store) closeArchitectureStore(store);
     await rm(root, { recursive: true, force: true });
   }
 });

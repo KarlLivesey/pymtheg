@@ -94,7 +94,9 @@ mean the same across tools (`call`, `reference`, `heritage`, `import`,
 
 - Pymtheg: `definite`, `candidate` (one edge per member of a candidate set, with
   `set: { size, open }`; a set is never turned into a definite link),
-  `unresolved` or `failed` with Pymtheg's reason.
+  `library` (an external target naming the library unit and symbol),
+  `unresolved` or `failed` with Pymtheg's reason. Pymtheg's written target
+  expression keeps only the called name (`f(x).g` is `g`).
 - CodeGraph: its `resolvedBy` and `confidence`, plus `heuristic` when CodeGraph
   marks the edge so (for example `instance-method@0.7`, `exact-match@0.4+heuristic`).
 - graphify: `EXTRACTED`, `INFERRED` or `AMBIGUOUS`, with its score when present.
