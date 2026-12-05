@@ -890,6 +890,18 @@ test("plan versions: built comes from code links; finish needs every item built,
       }),
       /part of itself/,
     );
+    // null removes the parent; R1's progress is then its own code again.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R2", parent: null }],
+    });
+    assert.deepEqual(
+      (await planItemDetail({ ...options, item: "R1" })).connections.filter(
+        (c) => c.kind === "part-of",
+      ),
+      [],
+    );
     await assert.rejects(
       changePlanVersion({ ...options, action: "finish", next: { id: "v2" } }),
       { code: "unfinished-items", items: ["R1", "R2", "R3"] },
