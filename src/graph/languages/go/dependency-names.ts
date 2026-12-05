@@ -101,16 +101,17 @@ export function goHeader(
   return { name: clause[1]!, ...(build === undefined ? {} : { build }) };
 }
 
-/** Why a dependency package's source is not read. */
-export type SourceMissing = { missing: "not-downloaded" | "unreadable" };
+/** Where a package's verified source is, or why it cannot be read. */
+export type PackageDirectory =
+  | { directory: string; entries: string[] }
+  | { missing: "not-downloaded" | "unreadable" };
 
 /**
- * The directory of the package at `importPath` in module `module@version`
- * in the module cache, with its entries, when the go command's record of the
- * module's zip hash equals go.sum's. Undefined when go.sum does not pin the
- * version (the source cannot be checked); `not-downloaded` when the verified
- * module is not in the cache; `unreadable` when the hash differs or the
- * package is not in the module's zip.
+ * The directory of the package at `importPath` in module `module@version` in
+ * the module cache, with its entries. Undefined when go.sum does not pin the
+ * version (the source cannot be checked); `not-downloaded` when the module is
+ * not in the cache; `unreadable` when the cached zip is not go.sum's or the
+ * module has no such directory (a nested module, or no such package).
  */
 export function verifiedPackageDirectory(
   cache: string,
@@ -118,7 +119,7 @@ export function verifiedPackageDirectory(
   module: string,
   version: string,
   importPath: string,
-): { directory: string; entries: string[] } | SourceMissing | undefined {
+): PackageDirectory | undefined {
   const sum = sums.get(`${module} ${version}`);
   if (!sum) return undefined;
   let recorded: string;
@@ -145,19 +146,18 @@ export function verifiedPackageDirectory(
   } catch {
     return { missing: "not-downloaded" };
   }
+  const directory = join(root, sub);
   try {
-    const directory = join(root, sub);
     return { directory, entries: readdirSync(directory) };
   } catch {
-    // Not in this module's zip (a nested module, or no such package).
     return { missing: "unreadable" };
   }
 }
 
 /**
  * The name of the package at `importPath` in module `module@version`, read
- * from its verified source (`verifiedPackageDirectory`): `unreadable` when
- * its files do not give one name for every ordinary build.
+ * from its verified directory (`verifiedPackageDirectory`): `unreadable` when
+ * its files there do not give one name for every ordinary build.
  */
 export function cachedPackageName(
   cache: string,
@@ -166,7 +166,13 @@ export function cachedPackageName(
   version: string,
   importPath: string,
 ): PackageName | undefined {
-  const found = verifiedPackageDirectory(cache, sums, module, version, importPath);
+  const found = verifiedPackageDirectory(
+    cache,
+    sums,
+    module,
+    version,
+    importPath,
+  );
   if (!found || "missing" in found) return found;
   const { directory, entries } = found;
   /** Each package name with the builds that compile one of its files. */
