@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: MIT
+// Small shared helpers for the Studio shell: value guards, display names,
+// source paths and the call graph used to scope behaviour checks.
+import type { Report } from "../../src/reporting/report";
+import type { StudioRun, SymbolView } from "../../src/studio/protocol";
+
+export const object = (x: unknown): x is Record<string, unknown> =>
+  typeof x === "object" && x !== null && !Array.isArray(x);
+export const short = (id: string) => id.split("#").at(-1) ?? id;
+export const basename = (path: string) => path.split("/").at(-1) ?? path;
+// Callees of each caller through call and rule dependencies.
+export function callGraph(report: Report | null) {
+  const outgoing = new Map<string, string[]>();
+  for (const edge of report?.dependencies ?? [])
+    if (edge.kind === "call" || edge.kind === "rule") {
+      const list = outgoing.get(edge.from) ?? [];
+      list.push(edge.to);
+      outgoing.set(edge.from, list);
+    }
+  return outgoing;
+}
+// Operations reachable from an entry point.
+export function reachableOperations(
+  symbols: SymbolView[],
+  outgoing: Map<string, string[]>,
+  entryId: string | undefined,
+) {
+  const seen = new Set<string>(),
+    queue = entryId ? [entryId] : [];
+  for (let i = 0; i < queue.length; i++) {
+    const id = queue[i]!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    queue.push(...(outgoing.get(id) ?? []));
+  }
+  return symbols.filter((s) => s.kind === "op" && seen.has(s.id));
+}
+// Project-relative and absolute source paths; without a project root,
+// names are kept as given.
+export const absolutePath = (root: string | undefined, name: string) =>
+  name.startsWith("/") ? name : `${root ?? ""}/${name}`;
+export const relativePath = (root: string | undefined, name: string) =>
+  root !== undefined && name.startsWith(root + "/")
+    ? name.slice(root.length + 1)
+    : name;
+export const analysisViews = [
+  ["findings", "Findings"],
+  ["costs", "Work"],
+  ["trace", "Trace"],
+  ["structure", "Structure"],
+  ["code", "Code"],
+  ["evidence", "Evidence"],
+  ["history", "History"],
+  ["compare", "Compare"],
+] as const;
+// Behaviour-check limits and scope as edited in the scenario dialog.
+export type ScenarioSettings = {
+  seed: string;
+  maxSteps: number;
+  maxSamples: number;
+  timeoutMs: number;
+  scope: string;
+};
+// Offer a value as a downloaded, indented JSON file.
+export function downloadJson(value: unknown, fileName: string) {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }),
+  );
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+// Starts a check, simulation or verification of a source file.
+export type RunCheck = (
+  kind?: "check" | "simulate" | "verify",
+  target?: string,
+) => Promise<StudioRun | undefined>;
