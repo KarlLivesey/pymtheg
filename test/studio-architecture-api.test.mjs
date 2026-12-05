@@ -8,6 +8,12 @@ import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import { initializeWorkspace } from "../dist/project/workspace.js";
+import {
+  closeArchitectureStore,
+  openArchitectureStore,
+  saveStoreCheckpoint,
+} from "../dist/architecture/store.js";
 import {
   checkCodeLinks,
   createCodeLink,
@@ -348,3 +354,33 @@ test("a planning record shows its requirement links to code and their state afte
     const after = await ok("architecture/code-links?record=plan:R1");
     assert.equal(after.links[0].state, "changed");
   }));
+
+test("the overview lists the newest revisions and pages older ones from the store", () =>
+  withStudio(
+    async ({ ok }) => {
+      const overview = await ok("architecture");
+      assert.equal(overview.revisions.length, 100);
+      assert.equal(overview.revisionTotal, 101);
+      assert.equal(overview.revisionNextOffset, 100);
+      assert.equal(overview.revisions[0].label, "r100");
+      const older = await ok("architecture/revisions?offset=100&limit=100");
+      assert.deepEqual(
+        older.items.map((r) => r.label),
+        ["r0"],
+      );
+    },
+    async (root) => {
+      await initializeWorkspace(root, "Many revisions", {
+        trust: "source-only",
+      });
+      const store = await openArchitectureStore(root);
+      try {
+        for (let i = 0; i <= 100; i++)
+          saveStoreCheckpoint(store, "r" + i, "test", [
+            { path: "notes.md", text: "version " + i + "\n" },
+          ]);
+      } finally {
+        await closeArchitectureStore(store);
+      }
+    },
+  ));
