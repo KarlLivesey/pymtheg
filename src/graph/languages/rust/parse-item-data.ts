@@ -6,6 +6,7 @@ import type { Node } from "web-tree-sitter";
 import type { Json } from "../../types.js";
 import { implies, possible } from "./cfg.js";
 import { macroProfile } from "./macro-rules.js";
+import { boundPaths } from "./parse-bounds.js";
 import type { ParseContext } from "./parse-context.js";
 import { arity, compact, field, receiverInfo } from "./parse-syntax.js";
 
@@ -118,6 +119,19 @@ export function itemData(
                 )
               ? "tuple"
               : "unit",
+        }
+      : {}),
+    // Written supertraits, whose methods a bound on this trait also brings.
+    ...(n.type === "trait_item"
+      ? {
+          supertraits: [
+            ...boundPaths(field(n, "bounds")),
+            ...n.namedChildren
+              .filter((c) => c.type === "where_clause")
+              .flatMap((w) => w.namedChildren)
+              .filter((p) => compact(field(p, "left")?.text ?? "") === "Self")
+              .flatMap((p) => boundPaths(field(p, "bounds"))),
+          ],
         }
       : {}),
     // C-10: written signature and field types for receiver typing.
