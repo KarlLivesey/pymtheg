@@ -2,11 +2,23 @@
 // Cargo dependency targets: library links name the dependency crate and its locked version
 // only along a proven Cargo edge, including vendored and overridden sources.
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
-import { indexProject, LanguageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
+import {
+  indexProject,
+  LanguageRegistry,
+  openSqliteGraphStore,
+} from "../dist/graph/index.js";
 import { graph as index, indexed, rust } from "./rust-graph-harness.mjs";
 import { macroLock, registrySource } from "./graph-rust-macro-lock.mjs";
 import * as graphStore from "../dist/graph/store.js";
@@ -503,7 +515,9 @@ test("a third-party trait in scope competes only for the methods its source decl
         "Cargo.toml":
           '[package]\nname="ext"\nversion="1.0.0"\nedition="2021"\n',
         "src/lib.rs":
-          "pub trait Helper { fn help(&self) -> u8; }\npub trait Sub: Helper { fn extra(&self); }\npub struct Thing;\npub trait Encode { fn encode(self) -> u8; fn peek(&self) -> u8; }\n",
+          "pub trait Helper { fn help(&self) -> u8; }\npub trait Sub: Helper { fn extra(&self); }\npub struct Thing;\npub trait Encode { fn encode(self) -> u8; fn peek(&self) -> u8; }\n" +
+          // A macro call may add names here, but not a second `Open`.
+          "pub mod open { other::make!(); pub trait Open { fn open(&self); } #[other::wrap] pub trait Wrapped { fn w(&self); } }\n",
       },
     ],
   ]);
@@ -518,6 +532,14 @@ mod known {
 mod unread {
   use unknown::Thing;
   fn f(s: String) { s.capacity(); }
+}
+mod opened {
+  use ext::open::Open;
+  fn f(s: String) { s.is_empty(); }
+}
+mod wrapped {
+  use ext::open::Wrapped;
+  fn f(s: String) { s.as_str(); }
 }
 mod objects {
   use ext::Encode;
@@ -541,6 +563,12 @@ mod objects {
   assert.deepEqual(lookup("calls", "foo.help"), [null]);
   // An import whose source is absent may be any trait.
   assert.deepEqual(lookup("calls", "s.capacity"), [null]);
+  assert.equal(
+    lookup("calls", "s.is_empty")[0]?.symbol,
+    "string::String::is_empty",
+  );
+  // An attribute macro on the trait itself may rewrite it.
+  assert.deepEqual(lookup("calls", "s.as_str"), [null]);
   // A dependency trait object's method, taking `self` as the value is held.
   assert.equal(lookup("calls", "h.peek")[0]?.symbol, "Encode::peek");
   assert.equal(lookup("calls", "i.encode")[0]?.symbol, "Encode::encode");
@@ -582,13 +610,14 @@ fn f(s: String) { s.len(); }`,
   assert.equal(lookup("calls", "s.len")[0]?.symbol, "string::String::len");
 });
 
-test("missing packages are fetched on a copy of the manifests; a failed fetch is reported", async (t) => {
+test("missing packages are fetched on a copy of the manifests; a failed fetch is reported and retried", async (t) => {
   const { pin } = await registrySource(t, [
     [
       "ext",
       "1.0.0",
       {
-        "Cargo.toml": '[package]\nname="ext"\nversion="1.0.0"\nedition="2021"\n',
+        "Cargo.toml":
+          '[package]\nname="ext"\nversion="1.0.0"\nedition="2021"\n',
         "src/lib.rs": "pub struct Thing;\n",
       },
     ],
@@ -607,42 +636,68 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
     "Cargo.lock": pin(macroLock([["ext", "1.0.0"]], "0.1.0")),
     "src/lib.rs": "use ext::Thing;\n",
   };
-  for (const [fail, uses, notices] of [
-    ["", ["imports"], undefined],
-    ["1", [], ["dependency-fetch-failed"]],
-  ]) {
-    const root = await mkdtemp(join(tmpdir(), "pymtheg-fetch-"));
-    const home = await mkdtemp(join(tmpdir(), "pymtheg-fetch-home-"));
-    const store = openSqliteGraphStore(":memory:", "fixture");
-    const names = ["CARGO_HOME", "PATH", "PYM_TEST_CARGO_LOG", "PYM_TEST_CARGO_FAIL"];
-    const saved = names.map((name) => process.env[name]);
-    try {
-      for (const [path, text] of Object.entries(files)) {
-        await mkdir(join(root, path, ".."), { recursive: true });
-        await writeFile(join(root, path), text);
-      }
+  const root = await mkdtemp(join(tmpdir(), "pymtheg-fetch-"));
+  const home = await mkdtemp(join(tmpdir(), "pymtheg-fetch-home-"));
+  const store = openSqliteGraphStore(":memory:", "fixture");
+  const names = [
+    "CARGO_HOME",
+    "PATH",
+    "PYM_TEST_CARGO_LOG",
+    "PYM_TEST_CARGO_FAIL",
+  ];
+  const saved = names.map((name) => process.env[name]);
+  try {
+    for (const [path, text] of Object.entries(files)) {
+      await mkdir(join(root, path, ".."), { recursive: true });
+      await writeFile(join(root, path), text);
+    }
+    // A failed fetch is reported; the next run, with nothing changed,
+    // retries it, and the fetched source is read.
+    for (const [fail, uses, notices] of [
+      ["1", [], ["dependency-fetch-failed"]],
+      ["", ["imports"], undefined],
+    ]) {
       Object.assign(process.env, {
         CARGO_HOME: home,
-        PATH: `${bin}${delimiter}${process.env.PATH}`,
+        PATH: `${bin}${delimiter}${saved[1]}`,
         PYM_TEST_CARGO_LOG: join(bin, "log"),
         PYM_TEST_CARGO_FAIL: fail,
       });
-      const report = await indexProject(root, new LanguageRegistry([rust]), graphStore.graphStorage(store));
-      assert.deepEqual(report.notices?.map((n) => n.code), notices);
-      assert.deepEqual(graphStore.libraryUses(store, "ext", "Thing", 10).map((u) => u.kind), uses);
+      const report = await indexProject(
+        root,
+        new LanguageRegistry([rust]),
+        graphStore.graphStorage(store),
+      );
+      assert.deepEqual(
+        report.notices?.map((n) => n.code),
+        notices,
+      );
+      assert.deepEqual(
+        graphStore.libraryUses(store, "ext", "Thing", 10).map((u) => u.kind),
+        uses,
+      );
       // Cargo ran on a copy with the project's lock; the checkout is as it was.
-      const [cwd, args] = (await readFile(join(bin, "log"), "utf8")).trim().split("\n").at(-1).split("|");
+      const [cwd, args] = (await readFile(join(bin, "log"), "utf8"))
+        .trim()
+        .split("\n")
+        .at(-1)
+        .split("|");
       assert.match(args, /^fetch --locked --manifest-path /);
       assert.ok(!cwd.startsWith(root) && !args.includes(root), args);
-      assert.deepEqual((await readdir(root, { recursive: true })).sort(), ["Cargo.lock", "Cargo.toml", "src", "src/lib.rs"]);
-    } finally {
-      names.forEach((name, i) => {
-        if (saved[i] === undefined) delete process.env[name];
-        else process.env[name] = saved[i];
-      });
-      graphStore.close(store);
-      await rm(root, { recursive: true, force: true });
-      await rm(home, { recursive: true, force: true });
+      assert.deepEqual((await readdir(root, { recursive: true })).sort(), [
+        "Cargo.lock",
+        "Cargo.toml",
+        "src",
+        "src/lib.rs",
+      ]);
     }
+  } finally {
+    names.forEach((name, i) => {
+      if (saved[i] === undefined) delete process.env[name];
+      else process.env[name] = saved[i];
+    });
+    graphStore.close(store);
+    await rm(root, { recursive: true, force: true });
+    await rm(home, { recursive: true, force: true });
   }
 });

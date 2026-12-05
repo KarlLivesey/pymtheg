@@ -33,10 +33,7 @@ async function session(run) {
     client = new Client({ name: "links-agent", version: "1" });
     await client.connect(transport);
     const raw = async (name, args) => {
-      const r = await client.callTool(
-        { name, arguments: args },
-        { timeout: 3600000 },
-      );
+      const r = await client.callTool({ name, arguments: args });
       assert.ok(
         Buffer.byteLength(JSON.stringify(r)) <= 65536 ||
           !["requirement_links", "link_result"].includes(name),
@@ -95,6 +92,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       const added = await link("add", { record: `R${i}`, selector: ref });
       assert.equal(added.items[0].symbol.ref, ref);
       assert.equal(added.summary.status, "created");
+      assert.equal(added.progress.phase, "complete");
       const id = added.items[0].id;
       ids.push(id);
       assert.match(added.items[0].symbol.ref, /^symbol:[0-9a-f]{64}$/);
@@ -437,13 +435,10 @@ test("two stdio servers indexing the same project return completion or actionabl
           jobId: left.structuredContent.jobId,
           wait: true,
         }),
-        second.callTool(
-          {
-            name: "graph_result",
-            arguments: { jobId: right.structuredContent.jobId, wait: true },
-          },
-          { timeout: 3600000 },
-        ),
+        second.callTool({
+          name: "graph_result",
+          arguments: { jobId: right.structuredContent.jobId, wait: true },
+        }),
       ]);
       for (const r of replies)
         if (r.isError) {
