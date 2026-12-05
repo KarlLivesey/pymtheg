@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 /**
  * The compiler configurations that build each workspace package: a literal
- * `tsc` build script and the configs it reaches, or an emitting config the
- * package holds without one (assumed).
+ * `tsc` build script and the configs it reaches.
  */
 import { posix } from "node:path";
 import ts from "typescript";
@@ -85,8 +84,7 @@ export interface Config {
   commonRootProven?: boolean;
 }
 
-/** Each package's emitting configs, the packages a literal tsc build
- * decides, and the build trees whose configs did not all read. */
+/** Each package's emitting configs: those its literal tsc build reaches. */
 export function packageConfigs(
   packages: ReadonlyMap<string, Manifest>,
   parsedConfigs: ReadonlyMap<string, ts.ParsedCommandLine>,
@@ -94,12 +92,9 @@ export function packageConfigs(
   packageOf: (file: string) => string | undefined,
 ) {
   const configs = new Map<string, Config[]>();
-  const plainPackages = new Set<string>();
-  const invalidBuildTrees = new Set<string>();
   for (const [root, manifest] of packages) {
     const build = plainBuild(root, manifest);
     if (!build) continue;
-    plainPackages.add(root);
     const clean = build.clean;
     if (
       clean &&
@@ -133,10 +128,7 @@ export function packageConfigs(
       )
         selected.push({ path, parsed, build: manifest.path });
     }
-    if (!valid) {
-      if (build.build) invalidBuildTrees.add(root);
-      continue;
-    }
+    if (!valid) continue;
     for (const config of selected) {
       const owner = packageOf(config.path);
       if (owner === undefined) continue;
@@ -152,23 +144,5 @@ export function packageConfigs(
       configs.set(owner, list);
     }
   }
-  for (const [path, parsed] of parsedConfigs) {
-    const root = packageOf(path);
-    if (
-      root === undefined ||
-      plainPackages.has(root) ||
-      (!scriptsOf(packages.get(root)!)?.build &&
-        [...invalidBuildTrees].some((parent) => below(root, parent))) ||
-      parsed.options.noEmit ||
-      !(parsed.options.declaration || parsed.options.composite) ||
-      !parsed.fileNames.length ||
-      (!parsed.options.outDir && !parsed.options.declarationDir)
-    )
-      continue;
-    const list = configs.get(root) ?? [];
-    if (list.some((config) => config.path === path)) continue;
-    list.push({ path, parsed, build: packages.get(root)!.path, assumed: true });
-    configs.set(root, list);
-  }
-  return { configs, plainPackages, invalidBuildTrees };
+  return { configs };
 }
