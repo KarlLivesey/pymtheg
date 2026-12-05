@@ -48,6 +48,7 @@ const rust: LanguageModule = {
   parse: parseRust,
   async analyze({
     projectId,
+    files: given,
     input,
     contextFiles,
     signal,
@@ -55,10 +56,16 @@ const rust: LanguageModule = {
     changedContextFiles,
     toolchain,
   }) {
-    if (!input?.paths.length) return [];
+    // A caller with records at hand (not the indexer) passes them as `files`.
+    if (!(input ? input.paths.length : given.length)) return [];
     // C-43: the toolchain route reads source text, so it reads whole records.
-    const files = toolchain ? await input.read(input.paths) : [];
-    const facts = toolchain ? undefined : await input.readFacts(input.paths);
+    const files = !input
+      ? given
+      : toolchain
+        ? await input.read(input.paths)
+        : [];
+    const facts =
+      input && !toolchain ? await input.readFacts(input.paths) : undefined;
     // C-43: the opt-in toolchain route's answers, joined to the parsed links.
     const route = toolchain
       ? await rustRoute(toolchain, projectId, files, contextFiles)
