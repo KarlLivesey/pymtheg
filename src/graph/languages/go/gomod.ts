@@ -23,11 +23,7 @@ export type {
   GoReplacement,
   GoWorkspace,
 } from "./gomod-layout.js";
-export {
-  directoryOfImport,
-  libraryOrigin,
-  STD_ROOTS,
-} from "./gomod-imports.js";
+export { directoryOfImport, libraryOrigin } from "./gomod-imports.js";
 export type {
   ImportDestinations,
   ImportProvider,
