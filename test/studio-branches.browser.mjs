@@ -6,7 +6,15 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  closeArchitectureStore,
+  exportStoreHistory,
+  importStoreHistory,
+  openArchitectureStore,
+  readStoreIndex,
+  saveStoreCheckpoint,
+  withdrawStoreBranchReview,
+} from "../dist/architecture/store.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 });
@@ -14,23 +22,23 @@ const root = await mkdtemp(join(tmpdir(), "pym-branches-ui-"));
 let a, b, peer, app, browser;
 try {
   for (const path of ["local", "remote", "peer"]) await mkdir(join(root, path));
-  a = await ArchitectureStore.open(join(root, "local"));
-  b = await ArchitectureStore.open(join(root, "remote"));
-  a.save("Base design", "test", [
+  a = await openArchitectureStore(join(root, "local"));
+  b = await openArchitectureStore(join(root, "remote"));
+  saveStoreCheckpoint(a, "Base design", "test", [
     { path: "decision.md", text: "## Storage\nChoose a journal." },
   ]);
-  b.importHistory(a.exportHistory());
-  const current = a.save("Local WAL decision", "test", [
+  importStoreHistory(b, exportStoreHistory(a));
+  const current = saveStoreCheckpoint(a, "Local WAL decision", "test", [
     { path: "decision.md", text: "## Storage\nChoose WAL." },
   ]);
-  const other = b.save("Remote journal decision", "test", [
+  const other = saveStoreCheckpoint(b, "Remote journal decision", "test", [
     { path: "decision.md", text: "## Storage\nChoose journal." },
   ]);
-  a.importHistory(b.exportHistory());
-  assert.equal(a.read().id, current.id);
-  a.close();
+  importStoreHistory(a, exportStoreHistory(b));
+  assert.equal(readStoreIndex(a).id, current.id);
+  closeArchitectureStore(a);
   a = null;
-  b.close();
+  closeArchitectureStore(b);
   b = null;
   app = await startStudio({ path: join(root, "local") });
   browser = await browserType().launch({
@@ -90,9 +98,10 @@ try {
     archive.revisions.find((r) => r.id === other.id).reviewedAgainst,
     [current.id],
   );
-  peer = await ArchitectureStore.open(join(root, "peer"));
-  peer.importHistory(archive);
-  peer.withdrawBranchReview(
+  peer = await openArchitectureStore(join(root, "peer"));
+  importStoreHistory(peer, archive);
+  withdrawStoreBranchReview(
+    peer,
     archive.revisions.find((r) => r.id === other.id).reviewRecords[0].id,
     current.id,
     { reviewer: "Second reviewer", reason: "Independent availability concern" },
@@ -121,7 +130,7 @@ try {
   );
   await studio.importArchitectureHistory(
     app.service,
-    peer.exportHistory(),
+    exportStoreHistory(peer),
     new AbortController().signal,
   );
   await page.reload();
@@ -150,9 +159,9 @@ try {
     "Branch acknowledgement survives restart and export, keeps the local head, and clears only the reviewed tip.",
   );
 } finally {
-  peer?.close();
-  a?.close();
-  b?.close();
+  if (peer) closeArchitectureStore(peer);
+  if (a) closeArchitectureStore(a);
+  if (b) closeArchitectureStore(b);
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });

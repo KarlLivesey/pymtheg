@@ -4,7 +4,11 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { hash } from "../shared/identity.js";
 import { sharedProjectPath, sharedSourceLabel } from "../storage/paths.js";
-import type { RecordedHistory } from "../storage/recorded-history.js";
+import {
+  recordedNow,
+  captureIndex,
+  type RecordedHistory,
+} from "../storage/recorded-history.js";
 import { documentSetHash } from "./history.js";
 import { ArchitectureConflict } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
@@ -111,7 +115,7 @@ export function saveCheckpoint(
             .filter((d) => !existingBlob.get(hashes.get(d.path)!))
             .map((d) => [hashes.get(d.path)!, d.text]),
     );
-    const created = recorded.now(),
+    const created = recordedNow(recorded),
       id = hash("checkpoint:" + randomUUID());
     const additional =
       [...novel.values()].reduce(
@@ -153,7 +157,7 @@ export function saveCheckpoint(
     db.prepare(
       "INSERT INTO meta VALUES('active',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
     ).run(id);
-    recorded.capture(index, id, created);
+    captureIndex(recorded, index, id, created);
     db.exec("COMMIT");
     return present(id, snapshotId, index, documentSetHash(index.documents));
   } catch (error) {

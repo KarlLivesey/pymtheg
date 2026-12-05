@@ -5,15 +5,19 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+} from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { startStudio } from "../dist/studio/server.js";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-link-draft-"));
 let app, browser;
 try {
-  const store = await ArchitectureStore.open(root);
-  store.save("Two plans", "fixture", [
+  const store = await openArchitectureStore(root);
+  saveStoreCheckpoint(store, "Two plans", "fixture", [
     {
       path: "plan.json",
       text: JSON.stringify({
@@ -26,7 +30,7 @@ try {
       }),
     },
   ]);
-  store.close();
+  closeArchitectureStore(store);
   await writeFile(
     join(root, "main.ts"),
     "export function first() { return 1; } export function second() { return 2; }",

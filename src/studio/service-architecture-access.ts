@@ -3,7 +3,13 @@
 // reopened when another process changes the snapshot, and the one import or
 // save that may run at a time, which closing Studio aborts and awaits.
 import { existsSync } from "node:fs";
-import { ArchitectureStore } from "../architecture/store.js";
+import {
+  type ArchitectureStore,
+  closeArchitectureStore,
+  closeStoreReadWorkers,
+  openArchitectureStore,
+  storeSnapshotChanged,
+} from "../architecture/store.js";
 import { initializeBeforeWrite } from "../project/workspace.js";
 import type { ProjectTrust } from "../shared/config.js";
 import { storagePath } from "../storage/local.js";
@@ -70,19 +76,19 @@ export async function open(access: ArchitectureAccess, create = false) {
     const firstWrite = access.host.firstWrite();
     if (!access.architectureStore && firstWrite.initialize)
       await initializeBeforeWrite(access.root, firstWrite.trust);
-    return (access.architectureStore ??= ArchitectureStore.open(access.root));
+    return (access.architectureStore ??= openArchitectureStore(access.root));
   }
   if (access.architectureStore) return access.architectureStore;
   if (!existsSync(storagePath(access.root, "planning"))) return null;
   if (access.architectureReader) {
     const reader = await access.architectureReader;
-    if (await reader.snapshotChanged()) {
-      await reader.closeReadWorkers();
-      reader.close();
+    if (await storeSnapshotChanged(reader)) {
+      await closeStoreReadWorkers(reader);
+      closeArchitectureStore(reader);
       access.architectureReader = null;
     }
   }
-  return (access.architectureReader ??= ArchitectureStore.open(access.root, {
+  return (access.architectureReader ??= openArchitectureStore(access.root, {
     readOnly: true,
   }));
 }
@@ -95,12 +101,12 @@ export async function close(access: ArchitectureAccess): Promise<void> {
   }
   if (access.architectureReader) {
     const reader = await access.architectureReader;
-    await reader.closeReadWorkers();
-    reader.close();
+    await closeStoreReadWorkers(reader);
+    closeArchitectureStore(reader);
   }
   if (access.architectureStore) {
     const writer = await access.architectureStore;
-    await writer.closeReadWorkers();
-    writer.close();
+    await closeStoreReadWorkers(writer);
+    closeArchitectureStore(writer);
   }
 }

@@ -7,15 +7,19 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+} from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { browserEvidence } from "./browser-evidence.mjs";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-code-file-picker-"));
 let app, browser;
 try {
-  const store = await ArchitectureStore.open(root);
-  store.save("Plan", "fixture", [
+  const store = await openArchitectureStore(root);
+  saveStoreCheckpoint(store, "Plan", "fixture", [
     {
       path: "plan.json",
       text: JSON.stringify({
@@ -24,7 +28,7 @@ try {
       }),
     },
   ]);
-  store.close();
+  closeArchitectureStore(store);
   await mkdir(join(root, "src"));
   const source = "export function main(): boolean { return true; }";
   await writeFile(join(root, "main.ts"), source);

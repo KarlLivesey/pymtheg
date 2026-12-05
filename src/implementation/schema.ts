@@ -3,7 +3,9 @@ import { z } from "zod";
 import { libraryEvidence } from "../graph/identity.js";
 import type { LibraryEvidence } from "../graph/types.js";
 import {
-  ObservedGraphV2Validator,
+  createObservedGraphV2Validator,
+  type ObservedGraphV2Validator,
+  validateObservedPartV2,
   validateObservedGraphProvenance,
   validateObservedGraphV2Header,
 } from "./schema-provenance.js";
@@ -267,6 +269,7 @@ export interface ObservedSource {
 
 export { validateObservedGraphProvenance };
 export {
+  finishObservedGraphV2,
   observedNodeId,
   parseObservedNodeId,
   type ObservedGraphV2Totals,
@@ -428,11 +431,15 @@ export function readObservedGraphV2Header(
  * alone against the header, and only per-file facts and counters are kept,
  * so memory follows the largest part, not the project.
  */
-export class ObservedGraphV2Reader extends ObservedGraphV2Validator {
-  constructor(header: unknown) {
-    super(readObservedGraphV2Header(header));
-  }
-  readPart(value: unknown): ObservedPartV2 {
-    return this.validatePart(observedPartV2Schema.parse(value));
-  }
+export type ObservedGraphV2Reader = ObservedGraphV2Validator;
+export function createObservedGraphV2Reader(
+  header: unknown,
+): ObservedGraphV2Reader {
+  return createObservedGraphV2Validator(readObservedGraphV2Header(header));
+}
+export function readObservedPartV2(
+  reader: ObservedGraphV2Reader,
+  value: unknown,
+): ObservedPartV2 {
+  return validateObservedPartV2(reader, observedPartV2Schema.parse(value));
 }

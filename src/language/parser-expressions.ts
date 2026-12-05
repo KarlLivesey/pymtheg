@@ -1,7 +1,20 @@
 // SPDX-License-Identifier: MIT
 import { finding } from "../shared/identity.js";
 import type { Expr, Arg, TypeRef, Param } from "./ast.js";
-import { ParseError, type Cursor } from "./parser-cursor.js";
+import {
+  ParseError,
+  eat,
+  id,
+  is,
+  list,
+  need,
+  peek,
+  qualified,
+  span,
+  str,
+  take,
+  type Cursor,
+} from "./parser-cursor.js";
 const precedence: Record<string, number> = {
   "||": 1,
   "&&": 2,
@@ -16,39 +29,43 @@ const precedence: Record<string, number> = {
   "*": 6,
 };
 export function typeRef(c: Cursor): TypeRef {
-  const start = c.peek().span,
-    name = c.qualified(),
+  const start = peek(c).span,
+    name = qualified(c),
     args: TypeRef[] = [];
-  if (c.eat("<"))
-    c.list(">", () => {
+  if (eat(c, "<"))
+    list(c, ">", () => {
       args.push(typeRef(c));
     });
-  if (c.is("["))
+  if (is(c, "["))
     throw new ParseError(
-      c.peek(),
+      peek(c),
       `Use List<${name}> for a list type instead of ${name}[]`,
     );
-  if (c.is("?"))
+  if (is(c, "?"))
     throw new ParseError(
-      c.peek(),
+      peek(c),
       `Optional results use an explicit outcome type, for example type MaybeValue = None | Some(${name}); then return MaybeValue. The '?' shorthand is not supported.`,
     );
-  return { name, args, span: c.span(start) };
+  return { name, args, span: span(c, start) };
 }
 export function args(c: Cursor): Arg[] {
-  c.need("(");
+  need(c, "(");
   const a: Arg[] = [];
-  c.list(")", () => {
-    const mode = c.eat("take") ? "take" : c.eat("borrow") ? "borrow" : "value";
+  list(c, ")", () => {
+    const mode = eat(c, "take")
+      ? "take"
+      : eat(c, "borrow")
+        ? "borrow"
+        : "value";
     a.push({ mode, expr: expr(c) });
   });
   return a;
 }
 export function expr(c: Cursor, min = 0): Expr {
   if (++c.depth > 200)
-    throw new ParseError(c.peek(), "Expression nesting exceeds 200");
-  if (["{", ";", ")", "]", ",", "}"].includes(c.peek().text)) {
-    const token = c.peek();
+    throw new ParseError(peek(c), "Expression nesting exceeds 200");
+  if (["{", ";", ")", "]", ",", "}"].includes(peek(c).text)) {
+    const token = peek(c);
     c.diagnostics.push(
       finding(
         "P002",
@@ -63,7 +80,7 @@ export function expr(c: Cursor, min = 0): Expr {
       span: { ...token.span, end: token.span.start },
     };
   }
-  const t = c.take();
+  const t = take(c);
   let e: Expr;
   if (t.kind === "int")
     e = { kind: "literal", value: BigInt(t.text), span: t.span };
@@ -82,78 +99,78 @@ export function expr(c: Cursor, min = 0): Expr {
       span: t.span,
     };
   else if (t.text === "unknown")
-    e = { kind: "unknown", reason: c.str(), span: c.span(t.span) };
-  else if (t.text === "await" && c.peek().kind === "id")
+    e = { kind: "unknown", reason: str(c), span: span(c, t.span) };
+  else if (t.text === "await" && peek(c).kind === "id")
     throw new ParseError(
       t,
-      `Describe this as a separate call statement, for example call ${c.peek().text}(input) as result; then use result. Model delayed outcomes with an event machine; JavaScript-style await is not supported.`,
+      `Describe this as a separate call statement, for example call ${peek(c).text}(input) as result; then use result. Model delayed outcomes with an event machine; JavaScript-style await is not supported.`,
     );
   else if (t.text === "!" || t.text === "-")
-    e = { kind: "unary", op: t.text, expr: expr(c, 7), span: c.span(t.span) };
+    e = { kind: "unary", op: t.text, expr: expr(c, 7), span: span(c, t.span) };
   else if (t.text === "(") {
     e = expr(c);
-    c.need(")");
-    e = { ...e, span: c.span(t.span) };
+    need(c, ")");
+    e = { ...e, span: span(c, t.span) };
   } else if (t.text === "[") {
     const items: Expr[] = [];
-    c.list("]", () => {
+    list(c, "]", () => {
       items.push(expr(c));
     });
-    e = { kind: "list", items, span: c.span(t.span) };
+    e = { kind: "list", items, span: span(c, t.span) };
   } else if (t.kind === "id") {
     let name = t.text;
-    while (c.eat(".")) name += "." + c.id();
-    if (c.is("("))
-      e = { kind: "call", name, args: args(c), span: c.span(t.span) };
+    while (eat(c, ".")) name += "." + id(c);
+    if (is(c, "("))
+      e = { kind: "call", name, args: args(c), span: span(c, t.span) };
     else if (
-      c.is("{") &&
+      is(c, "{") &&
       c.tokens[c.p + 1]?.kind === "id" &&
       c.tokens[c.p + 2]?.text === ":"
     ) {
-      c.take();
+      take(c);
       const fields: { name: string; value: Expr }[] = [];
-      c.list("}", () => {
-        const name = c.id();
-        c.need(":");
+      list(c, "}", () => {
+        const name = id(c);
+        need(c, ":");
         fields.push({ name, value: expr(c) });
       });
-      e = { kind: "record", name, fields, span: c.span(t.span) };
+      e = { kind: "record", name, fields, span: span(c, t.span) };
     } else {
       const parts = name.split(".");
       e = { kind: "name", name: parts[0]!, span: t.span };
       for (const n of parts.slice(1))
-        e = { kind: "field", base: e, name: n, span: c.span(t.span) };
+        e = { kind: "field", base: e, name: n, span: span(c, t.span) };
     }
   } else throw new ParseError(t, `Expected expression, found '${t.text}'`);
   while (true) {
-    if (c.eat(".")) {
-      e = { kind: "field", base: e, name: c.id(), span: c.span(t.span) };
+    if (eat(c, ".")) {
+      e = { kind: "field", base: e, name: id(c), span: span(c, t.span) };
       continue;
     }
-    const op = c.peek().text,
+    const op = peek(c).text,
       prec = precedence[op];
     if (prec === undefined || prec < min) break;
-    c.take();
+    take(c);
     const right = expr(c, prec + 1);
-    e = { kind: "binary", op, left: e, right, span: c.span(t.span) };
+    e = { kind: "binary", op, left: e, right, span: span(c, t.span) };
   }
   c.depth--;
   return e;
 }
 export function params(c: Cursor): Param[] {
-  c.need("(");
+  need(c, "(");
   const a: Param[] = [];
-  c.list(")", () => {
-    const start = c.peek().span,
-      mode = c.eat("take") ? "take" : c.eat("borrow") ? "borrow" : "value",
-      name = c.id();
-    if (c.is("?"))
+  list(c, ")", () => {
+    const start = peek(c).span,
+      mode = eat(c, "take") ? "take" : eat(c, "borrow") ? "borrow" : "value",
+      name = id(c);
+    if (is(c, "?"))
       throw new ParseError(
-        c.peek(),
+        peek(c),
         "Optional inputs use an explicit outcome type, for example type MaybeValue = None | Some(Nat); then value: MaybeValue. The '?' shorthand is not supported.",
       );
-    c.need(":");
-    a.push({ mode, name, type: typeRef(c), span: c.span(start) });
+    need(c, ":");
+    a.push({ mode, name, type: typeRef(c), span: span(c, start) });
   });
   return a;
 }

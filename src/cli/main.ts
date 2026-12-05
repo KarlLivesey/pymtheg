@@ -4,7 +4,7 @@
 import "./quiet-warnings.js";
 import { FormatSyntaxError } from "../language/format.js";
 import {
-  OutputRegistry,
+  loadOutputRegistry,
   outputPluginArguments,
 } from "../contracts/registry.js";
 import { invocationMessage } from "./errors.js";
@@ -133,7 +133,7 @@ try {
       throw Error(
         `Use ${identity.cli} mcp [PROJECT_DIRECTORY] [--plugin TARGET=PATH]`,
       );
-    const outputs = await OutputRegistry.load(
+    const outputs = await loadOutputRegistry(
       launch.specifications,
       cancel.signal,
       { timeoutMs: launch.timeoutMs },
@@ -193,7 +193,7 @@ try {
     const port = rest.length ? Number(rest[1]) : 0;
     if (!Number.isInteger(port) || port < 0 || port > 65535)
       throw Error("Invalid port");
-    const outputRegistry = await OutputRegistry.load(
+    const outputRegistry = await loadOutputRegistry(
       launch.specifications,
       cancel.signal,
       { timeoutMs: launch.timeoutMs },

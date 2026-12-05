@@ -41,6 +41,10 @@ import type { ArchitectureAccess } from "./service-architecture-access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { implementationDesignAttention } from "./service-source-attention.js";
 import * as architectureAccess from "./service-architecture-access.js";
+import {
+  readStoreDocument,
+  readStoreIndexAsync,
+} from "../architecture/store.js";
 
 /** What implementation queries borrow from the Studio service that owns them. */
 export interface ImplementationQueryContext {
@@ -63,7 +67,7 @@ export async function implementationGraph(
       throw new StudioError(404, "Implementation revision not found");
     return null;
   }
-  const active = await store.readAsync();
+  const active = await readStoreIndexAsync(store);
   const plan = await readImplementationDocuments(
     store,
     query.planRevision,
@@ -80,12 +84,14 @@ export async function implementationGraph(
       .map((entity) => entity.document),
   )) {
     if (!plan.documents.some((d) => d.path === document))
-      plan.documents.push(store.document(plan.index.id, document));
+      plan.documents.push(readStoreDocument(store, plan.index.id, document));
   }
   if (query.detailId && query.mode !== "existing") {
     const entity = plan.index.entities.find((e) => e.id === query.detailId);
     if (entity && !plan.documents.some((d) => d.path === entity.document))
-      plan.documents.push(store.document(plan.index.id, entity.document));
+      plan.documents.push(
+        readStoreDocument(store, plan.index.id, entity.document),
+      );
   }
   const code = query.codeRevision
     ? await readImplementationDocuments(store, query.codeRevision, false)
@@ -134,7 +140,7 @@ export async function implementationComparison(
   const store = await architectureAccess.open(context.architecture);
   if (!store)
     throw new StudioError(404, "No retained architecture is available.");
-  const active = await store.readAsync();
+  const active = await readStoreIndexAsync(store);
   const plan = await readImplementationDocuments(
     store,
     query.planRevision,
@@ -148,7 +154,9 @@ export async function implementationComparison(
     throw new StudioError(404, "A selected retained version is unavailable.");
   const entity = plan.index.entities.find((e) => e.id === query.planId);
   if (entity && !plan.documents.some((d) => d.path === entity.document))
-    plan.documents.push(store.document(plan.index.id, entity.document));
+    plan.documents.push(
+      readStoreDocument(store, plan.index.id, entity.document),
+    );
   // Decode and search large graphs in the owned worker, not on the event loop.
   const links = plan.documents.find((d) => d.path === bindingsPath);
   const binding = links

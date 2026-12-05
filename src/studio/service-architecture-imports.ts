@@ -30,6 +30,12 @@ import {
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
+import {
+  commitStoreHistory,
+  readStoreDocument,
+  readStoreIndexAsync,
+  saveStoreCheckpoint,
+} from "../architecture/store.js";
 export interface ArchitectureImports {
   preparedHistory: {
     token: string;
@@ -119,9 +125,9 @@ export async function previewArchitectureImport(
       if (mode !== "add" && mode !== "refresh")
         throw new StudioError(400, "Choose add or refresh");
       const store = await architectureAccess.open(imports.architecture),
-        head = await store?.readAsync();
+        head = store ? await readStoreIndexAsync(store) : undefined;
       const current = head
-        ? head.documents.map((d) => store!.document(head.id, d.path))
+        ? head.documents.map((d) => readStoreDocument(store!, head.id, d.path))
         : [];
       if (
         mode === "refresh" &&
@@ -192,7 +198,8 @@ export async function commitPreparedArchitectureImport(
         true,
       ))!;
       if (owned.aborted) throw new StudioError(409, "Import cancelled");
-      const result = store.save(
+      const result = saveStoreCheckpoint(
+        store,
         plan.preview.label,
         plan.preview.source.label,
         plan.documents,
@@ -216,16 +223,17 @@ async function commitArchitectureImport(
 ) {
   if (owned.aborted) throw new StudioError(409, "Import cancelled");
   const store = (await architectureAccess.open(imports.architecture, true))!,
-    head = await store.readAsync(),
+    head = await readStoreIndexAsync(store),
     current = head
-      ? head.documents.map((d) => store.document(head.id, d.path))
+      ? head.documents.map((d) => readStoreDocument(store, head.id, d.path))
       : [];
   source = { ...source, label: sharedSourceLabel(imports.root, source.label) };
   const merged = mergeArchitectureImport(current, documents, source, mode),
     prepared = await prepareAndIndexInWorker(current, merged.documents, owned),
     index = prepared.index;
   if (owned.aborted) throw new StudioError(409, "Import cancelled");
-  return store.save(
+  return saveStoreCheckpoint(
+    store,
     label,
     source.label,
     prepared.documents,
@@ -333,7 +341,8 @@ export async function previewArchitectureHistory(
         );
       }
       const store = await architectureAccess.open(imports.architecture),
-        head = (await store?.readAsync())?.id ?? null;
+        head =
+          (store ? await readStoreIndexAsync(store) : undefined)?.id ?? null;
       if (owned.aborted)
         throw new StudioError(409, "History preview cancelled");
       const token = randomUUID();
@@ -369,10 +378,7 @@ export async function commitArchitectureHistory(
         true,
       ))!;
       if (owned.aborted) throw new StudioError(409, "History import cancelled");
-      const result = store.commitValidatedHistory(
-        prepared.archive,
-        prepared.head,
-      );
+      const result = commitStoreHistory(store, prepared.archive, prepared.head);
       imports.preparedHistory = null;
       return result;
     },
@@ -396,7 +402,7 @@ export async function importArchitectureHistory(
       if (owned.aborted) throw new StudioError(409, "History import cancelled");
       const archive = await historyInWorker(raw, owned);
       if (owned.aborted) throw new StudioError(409, "History import cancelled");
-      return store.commitValidatedHistory(archive);
+      return commitStoreHistory(store, archive);
     },
   );
 }

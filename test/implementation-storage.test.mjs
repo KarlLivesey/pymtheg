@@ -14,7 +14,14 @@ import {
   retainObservation,
   readImplementation,
 } from "../dist/implementation/workspace.js";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+  closeStoreReadWorkers,
+  exportStoreHistory,
+  importStoreHistory,
+} from "../dist/architecture/store.js";
 import { isObservationPart } from "../dist/architecture/limits.js";
 import { hash } from "../dist/shared/identity.js";
 import { documentSetHash } from "../dist/architecture/history.js";
@@ -39,7 +46,7 @@ const observe = (a, label = "First") =>
 
 test("hash-consistent corrupt code is refused before history commit and existing versions remain usable", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-invalid-code-history-"));
-  const store = await ArchitectureStore.open(root);
+  const store = await openArchitectureStore(root);
   try {
     const signal = new AbortController().signal;
     const first = await retainObservation(
@@ -48,7 +55,7 @@ test("hash-consistent corrupt code is refused before history commit and existing
       null,
       signal,
     );
-    const valid = store.exportHistory();
+    const valid = exportStoreHistory(store);
     const bad = structuredClone(valid);
     const snapshot = bad.snapshots[0];
     const manifestRef = snapshot.documents.find(
@@ -78,11 +85,11 @@ test("hash-consistent corrupt code is refused before history commit and existing
       record.contentHash = documentSetHash(record.documents);
     }
     assert.throws(
-      () => store.importHistory(bad, first.id),
+      () => importStoreHistory(store, bad, first.id),
       /invalid code version.*Nothing was imported/,
     );
     assert.equal((await readImplementation(store)).index.id, first.id);
-    assert.deepEqual(store.exportHistory(), valid);
+    assert.deepEqual(exportStoreHistory(store), valid);
     const next = await retainObservation(
       store,
       observe("export function f() { return 2; }", "After refusal"),
@@ -95,7 +102,7 @@ test("hash-consistent corrupt code is refused before history commit and existing
       "First",
     );
   } finally {
-    store.close();
+    closeArchitectureStore(store);
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -135,7 +142,7 @@ test("retained parts deduplicate repeated captures and survive portable history 
   const importedRoot = await mkdtemp(join(tmpdir(), "pym-code-parts-import-"));
   let store, imported;
   try {
-    store = await ArchitectureStore.open(root);
+    store = await openArchitectureStore(root);
     let current = null;
     const versions = [];
     for (let i = 0; i < 9; i++) {
@@ -154,15 +161,15 @@ test("retained parts deduplicate repeated captures and survive portable history 
       current = saved.id;
       versions.push({ revision: current, graph });
     }
-    const archive = store.exportHistory();
+    const archive = exportStoreHistory(store);
     const partHashes = new Set(
       archive.snapshots.flatMap((s) =>
         s.documents.filter((d) => isObservationPart(d.path)).map((d) => d.hash),
       ),
     );
     assert.equal(partHashes.size, 3, "two original files and one changed file");
-    imported = await ArchitectureStore.open(importedRoot);
-    imported.importHistory(archive);
+    imported = await openArchitectureStore(importedRoot);
+    importStoreHistory(imported, archive);
     for (const version of versions)
       assert.deepEqual(
         (await readImplementation(imported, version.revision)).graph,
@@ -193,8 +200,8 @@ test("retained parts deduplicate repeated captures and survive portable history 
       versions[0].graph,
     );
   } finally {
-    store?.close();
-    imported?.close();
+    if (store) closeArchitectureStore(store);
+    if (imported) closeArchitectureStore(imported);
     await rm(root, { recursive: true, force: true });
     await rm(importedRoot, { recursive: true, force: true });
   }
@@ -202,7 +209,7 @@ test("retained parts deduplicate repeated captures and survive portable history 
 
 test("legacy damaged active code does not block plan metadata, healthy historical code or recapture", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-legacy-damaged-code-"));
-  const store = await ArchitectureStore.open(root);
+  const store = await openArchitectureStore(root);
   try {
     const signal = new AbortController().signal;
     const graph = observe("export function f() { return 1; }");
@@ -213,7 +220,12 @@ test("legacy damaged active code does not block plan metadata, healthy historica
         ? { ...d, text: '{"schema":"broken"}' }
         : d,
     );
-    const bad = store.save("Legacy damaged version", "old importer", damaged);
+    const bad = saveStoreCheckpoint(
+      store,
+      "Legacy damaged version",
+      "old importer",
+      damaged,
+    );
     await assert.rejects(readImplementation(store), /./);
     assert.equal((await readImplementation(store, bad.id, false)).graph, null);
     assert.equal(
@@ -233,8 +245,8 @@ test("legacy damaged active code does not block plan metadata, healthy historica
       "present",
     );
   } finally {
-    await store.closeReadWorkers();
-    store.close();
+    await closeStoreReadWorkers(store);
+    closeArchitectureStore(store);
     await rm(root, { recursive: true, force: true });
   }
 });
