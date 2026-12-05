@@ -161,7 +161,7 @@ export function nameDeltaScope(
       file.result.data,
     ]),
   }));
-  for (let grew = true; grew;) {
+  for (let grew = true; grew; ) {
     grew = false;
     const spells = spelling(names);
     for (const file of facts) {
