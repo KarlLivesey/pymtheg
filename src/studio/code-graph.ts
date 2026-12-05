@@ -114,8 +114,8 @@ function openCounts(
 /** Line starts of a text (LF lines, as editors count them). */
 export function lineStarts(text: string): number[] {
   const starts = [0];
-  for (let i = 0; i < text.length; i++)
-    if (text.charCodeAt(i) === 10) starts.push(i + 1);
+  for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1))
+    starts.push(i + 1);
   return starts;
 }
 export function lineOf(starts: number[], offset: number): number {
@@ -144,9 +144,11 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
   checkedPath(path);
   const db = store.db;
   store.readCheckpoint?.();
+  // The status and module from the file's summary index: the stored body
+  // (the whole source text) is not parsed for them.
   const file = db
     .prepare(
-      "SELECT status,json_extract(body,'$.module') AS module FROM graph_files WHERE path=?",
+      "SELECT status,json_extract(body,'$.module') AS module FROM graph_files INDEXED BY graph_file_summary WHERE path=?",
     )
     .get(path);
   const snapshot = graphStore.fileSnapshot(store, path);
@@ -154,24 +156,27 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
   const starts = lineStarts(snapshot?.text ?? "");
   const declarations: Declaration[] = db
     .prepare(
-      `SELECT id,name,kind,json_extract(body,'$.identity') AS identity,
-        json_extract(body,'$.range.start') AS start,
-        json_extract(body,'$.range.end') AS end,
-        COALESCE(json_extract(body,'$.data.scoped'),0) AS scoped,
-        substr(json_extract(body,'$.data.doc'),1,240) AS note
+      // One parse of each body for all the fields read from it.
+      `SELECT id,name,kind,json_extract(body,'$.identity','$.range.start',
+        '$.range.end','$.data.scoped','$.data.doc') AS fields
        FROM graph_symbols WHERE file=?`,
     )
     .all(path)
-    .map((row) => ({
-      id: row.id as string,
-      name: row.name as string,
-      identity: row.identity as string,
-      kind: row.kind as string,
-      start: Number(row.start),
-      end: Number(row.end),
-      scoped: !!row.scoped,
-      note: (row.note as string | null)?.split("\n")[0] ?? null,
-    }))
+    .map((row) => {
+      const [identity, start, end, scoped, doc] = JSON.parse(
+        row.fields as string,
+      ) as [string, number, number, unknown, string | null];
+      return {
+        id: row.id as string,
+        name: row.name as string,
+        identity,
+        kind: row.kind as string,
+        start: Number(start),
+        end: Number(end),
+        scoped: !!scoped,
+        note: doc?.split("\n")[0]?.slice(0, 240) ?? null,
+      };
+    })
     .sort((a, b) => a.start - b.start || b.end - a.end);
   // A declaration spanning the whole file stands for the file itself; nested
   // (scoped) declarations fold into the declaration that contains them.
@@ -240,16 +245,18 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
   store.readCheckpoint?.();
   for (const row of db
     .prepare(
-      `SELECT l.source AS source,t.id AS target,t.file AS file,l.kind AS kind,'resolved' AS class,count(*) AS n
+      // A target in another file is counted per file, not per declaration.
+      `SELECT l.source AS source,CASE WHEN t.file=:path THEN t.id END AS target,
+         t.file AS file,l.kind AS kind,'resolved' AS class,count(*) AS n
        FROM graph_links l JOIN graph_symbols t ON t.id=l.target
-       WHERE l.file=? AND l.kind<>'${STRUCTURE}' GROUP BY l.source,t.id,l.kind
+       WHERE l.file=:path AND l.kind<>'${STRUCTURE}' GROUP BY l.source,2,t.file,l.kind
        UNION ALL
        SELECT l.source,t.id,t.file,l.kind,'all-of',count(*) FROM graph_links l
        JOIN graph_candidates c ON c.link=l.id JOIN graph_symbols t ON t.id=c.symbol
-       WHERE l.file=? AND l.target IS NULL AND l.resolution='resolved' AND l.kind<>'${STRUCTURE}'
+       WHERE l.file=:path AND +l.target IS NULL AND +l.resolution='resolved' AND l.kind<>'${STRUCTURE}'
        GROUP BY l.source,t.id,l.kind`,
     )
-    .iterate(path, path)) {
+    .iterate({ path })) {
     const from = local(row.source as string | null),
       target = row.file as string;
     const [a, b] =
@@ -272,14 +279,17 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
     JOIN graph_links l ON l.id=c.link
     WHERE t.file=:path AND l.file<>:path AND l.kind<>'${STRUCTURE}'`;
   store.readCheckpoint?.();
-  const busiest = db
+  // The busiest files, and (in the same read) how many files link in.
+  const busiestRows = db
     .prepare(
-      `SELECT file,sum(n) AS n FROM (SELECT l.file AS file,count(*) AS n ${incoming} GROUP BY l.file
-       UNION ALL SELECT l.file,count(*) ${incomingAllOf} GROUP BY l.file)
+      `SELECT file,sum(n) AS n,count(*) OVER () AS files FROM
+       (SELECT l.file AS file,count(*) AS n ${incoming} GROUP BY l.file
+        UNION ALL SELECT l.file,count(*) ${incomingAllOf} GROUP BY l.file)
        GROUP BY file ORDER BY n DESC,file LIMIT ${FILE_LIMIT}`,
     )
-    .all({ path })
-    .map((row) => row.file as string);
+    .all({ path });
+  const busiest = busiestRows.map((row) => row.file as string);
+  const incomingFiles = Number(busiestRows[0]?.files ?? 0);
   const top = JSON.stringify(busiest);
   const fromTop = "l.file IN (SELECT value FROM json_each(:top))";
   store.readCheckpoint?.();
@@ -308,12 +318,6 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
       Number(row.n),
     ]);
   }
-  store.readCheckpoint?.();
-  const [{ n: incomingFiles }] = db
-    .prepare(
-      `SELECT count(*) AS n FROM (SELECT l.file ${incoming} UNION SELECT l.file ${incomingAllOf})`,
-    )
-    .all({ path }) as [{ n: number }];
   // The files with the most links are shown; the rest share one node.
   const files = [...fileCounts]
     .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
@@ -330,7 +334,7 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
       `SELECT l.source AS node,l.kind AS kind,
         CASE WHEN l.resolution='unresolved' THEN 'unresolved' ELSE 'library' END AS resolution,
         count(*) AS n FROM graph_links l
-       WHERE l.file=? AND l.kind<>'${STRUCTURE}' AND l.target IS NULL
+       WHERE l.file=? AND l.kind<>'${STRUCTURE}' AND +l.target IS NULL
          AND NOT EXISTS (SELECT 1 FROM graph_candidates c WHERE c.link=l.id)
        GROUP BY node,kind,resolution`,
     )
