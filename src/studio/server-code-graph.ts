@@ -3,7 +3,7 @@
 import {
   planItemDetail,
   planVersionStatus,
-  requirePlanSnapshot,
+  planVersionConnections,
 } from "../architecture/plan-versions-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import { planDrift } from "../architecture/plan-drift.js";
@@ -153,20 +153,21 @@ async function plan(root: string, version: string | undefined) {
       next = page.version?.nextOffset ?? null;
     }
     // The planned connections between the version's items, as their
-    // records state them (the graph draws them between planned nodes).
-    const { snapshot } = await requirePlanSnapshot({ root, noSync: true });
-    const inVersion = new Set(status.version?.items.map((i) => i.item) ?? []);
-    const connections = snapshot.plan.items
-      .filter((record) => inVersion.has(record.id))
-      .flatMap((record) =>
-        record.links
-          .filter((l) => inVersion.has(l.target.replace(/^plan:/, "")))
-          .map((l) => ({
-            from: record.id,
-            to: l.target.replace(/^plan:/, ""),
-            kind: l.kind,
-          })),
-      );
+    // records state them (the graph draws them between planned nodes),
+    // read a page at a time from the plan's rows.
+    const connections: { from: string; to: string; kind: string }[] = [];
+    for (let offset = 0; status.version; ) {
+      const page = await planVersionConnections({
+        root,
+        noSync: true,
+        version: status.version.id,
+        offset,
+        limit: PLAN_PAGE,
+      });
+      connections.push(...page.items.filter((c) => c.kind !== "part-of"));
+      offset += page.items.length;
+      if (!page.items.length || offset >= page.total) break;
+    }
     return { ...status, connections };
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")

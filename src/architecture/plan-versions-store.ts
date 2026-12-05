@@ -14,7 +14,12 @@ import { lockError, projectRoot, withStore } from "./code-links-store.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
 import { planSchema, type PlanItem } from "./schema.js";
-import { readStoreDocument, readStoreIndex } from "./store.js";
+import {
+  readStoreDocument,
+  readStoreIndex,
+  storeActiveRevisionId,
+  storeHasDocument,
+} from "./store.js";
 import { planRecords, type PlanRecordInput } from "./plan-records.js";
 import { newPlanItem } from "./planning.js";
 import {
@@ -26,6 +31,7 @@ import {
 import * as table from "./plan-versions-table.js";
 import { progressContext } from "./plan-progress.js";
 import { withPlanCode, type PlanCode } from "./plan-code.js";
+import { planRecordsReader, type PlanRecords } from "./plan-records-read.js";
 import type { ArchitectureStore } from "./store.js";
 
 export {
@@ -40,10 +46,18 @@ export interface PlanSnapshot {
   revision: string;
   plan: { items: PlanItem[] } & Record<string, unknown>;
 }
+/** What a plan-version read needs: the revision and the records, read from
+ * the rows when they are current (`plan-records-read.ts`). */
+export interface PlanReading {
+  revision: string;
+  records: PlanRecords;
+}
 
 /** The head plan from an open store; null when there is none. Code links
  * are read separately, a record at a time (`plan-code.ts`). */
-function readSnapshot(store: ArchitectureStore | null): PlanSnapshot | null {
+function readPlanDocument(
+  store: ArchitectureStore | null,
+): PlanSnapshot | null {
   const index = store ? readStoreIndex(store) : null;
   if (!store || !index?.documents.some((d) => d.path === nativePlanPath))
     return null;
@@ -71,26 +85,32 @@ export async function withPlan<T>(
   write: boolean,
   use: (
     store: ArchitectureStore,
-    snapshot: PlanSnapshot,
+    plan: PlanReading,
     code: PlanCode,
     root: string,
   ) => T,
 ): Promise<T> {
   const root = await projectRoot(input.root);
   return withStore(root, write, input.writer, async (store) => {
-    const snapshot = readSnapshot(store);
-    if (!store || !snapshot)
+    if (!store || !storeHasDocument(store, nativePlanPath))
       throw new PlanVersionError(
         "no-plan",
         "This project has no planning records yet. Start a version with items that have titles (they are created), or create a record first.",
       );
-    const ids = new Set(snapshot.plan.items.map((i) => "plan:" + i.id));
+    let items: readonly PlanItem[] | undefined;
+    const plan: PlanReading = {
+      revision: storeActiveRevisionId(store) ?? "",
+      records: planRecordsReader(
+        store.db,
+        () => (items ??= readPlanDocument(store)?.plan.items ?? []),
+      ),
+    };
     return withPlanCode(
       root,
       store.db,
-      (record) => ids.has(record),
+      (record) => !!plan.records.record(record),
       input,
-      (code) => use(store, snapshot, code, root),
+      (code) => use(store, plan, code, root),
     );
   });
 }
@@ -100,7 +120,7 @@ export async function withPlan<T>(
 export async function requirePlanSnapshot(input: CodeLinkOptions) {
   const root = await projectRoot(input.root);
   const snapshot = await withStore(root, false, input.writer, (store) =>
-    readSnapshot(store),
+    readPlanDocument(store),
   );
   if (!snapshot)
     throw new PlanVersionError(
@@ -240,7 +260,7 @@ function pageArgument(
  * still to build and one page of rows. Memory is one page plus the groups. */
 function statusFrom(
   store: ArchitectureStore,
-  snapshot: PlanSnapshot,
+  snapshot: PlanReading,
   code: PlanCode,
   page: StatusPage,
 ): PlanVersionStatus {
@@ -253,10 +273,9 @@ function statusFrom(
       "invalid-input",
       `No plan version ${page.version}.`,
     );
-  const records = new Map(snapshot.plan.items.map((i) => [i.id, i]));
   let version: PlanVersionStatus["version"] = null;
   if (chosen) {
-    const judge = progressContext(snapshot.plan.items, code.linksOf, (id) =>
+    const judge = progressContext(snapshot.records, code.linksOf, (id) =>
       table.versionEntry(db, chosen.id, id),
     );
     const progress = emptyCounts();
@@ -282,7 +301,8 @@ function statusFrom(
       const shown = entry.links
         ? current.filter((l) => entry.links!.includes(l.id))
         : current;
-      const record = records.get(entry.item);
+      // Only the page's rows are looked up (one row each).
+      const record = snapshot.records.record(entry.item);
       items.push({
         item: entry.item,
         record: "plan:" + entry.item,
@@ -431,8 +451,9 @@ export async function changePlanVersion(
       checkpoint = written.revision;
   }
   return withPlan(input, true, (store, snapshot, code) => {
-    const known = new Set(snapshot.plan.items.map((i) => i.id));
-    const unknown = items.filter((i) => !known.has(i.item)).map((i) => i.item);
+    const unknown = items
+      .filter((i) => !snapshot.records.record(i.item))
+      .map((i) => i.item);
     if (unknown.length)
       throw new PlanVersionError(
         "item-not-found",
@@ -470,7 +491,7 @@ export async function changePlanVersion(
           store,
           code.linksOf,
           (version) =>
-            progressContext(snapshot.plan.items, code.linksOf, (item) =>
+            progressContext(snapshot.records, code.linksOf, (item) =>
               table.versionEntry(store.db, version, item),
             ),
           {
@@ -532,7 +553,7 @@ export async function planItemDetail(
 ): Promise<PlanItemDetail> {
   return withPlan(input, false, (store, snapshot, code) => {
     const id = bare(input.item);
-    const record = snapshot.plan.items.find((i) => i.id === id);
+    const record = snapshot.records.record(id);
     if (!record)
       throw new PlanVersionError(
         "item-not-found",
@@ -569,18 +590,11 @@ export async function planItemDetail(
           kind: l.kind,
           target: l.target,
         })),
-        ...snapshot.plan.items.flatMap((other) =>
-          [
-            ...partOf(other).map((target) => ({ kind: "part-of", target })),
-            ...other.links,
-          ]
-            .filter((l) => l.target === "plan:" + id)
-            .map((l) => ({
-              direction: "in" as const,
-              kind: l.kind,
-              target: "plan:" + other.id,
-            })),
-        ),
+        ...snapshot.records.connectionsInto(id).map((c) => ({
+          direction: "in" as const,
+          kind: c.kind,
+          target: c.from,
+        })),
       ],
       code: links.map(({ id, state, identity, path }) => ({
         id,
@@ -592,7 +606,7 @@ export async function planItemDetail(
         version,
         status,
         group: entry.group,
-        state: progressContext(snapshot.plan.items, code.linksOf, (item) =>
+        state: progressContext(snapshot.records, code.linksOf, (item) =>
           table.versionEntry(store.db, version, item),
         ).state(id),
         ...(entry.reason ? { reason: entry.reason } : {}),
@@ -601,4 +615,60 @@ export async function planItemDetail(
       graph: code.summary,
     };
   });
+}
+
+export interface PlanPageInput extends CodeLinkOptions {
+  /** Page (default 0 and 100, at most 1000). */
+  offset?: number;
+  limit?: number;
+}
+const pageOf = (input: PlanPageInput) => ({
+  offset: pageArgument(input.offset, 0, Number.MAX_SAFE_INTEGER),
+  limit: Math.max(1, pageArgument(input.limit, 100, 1000)),
+});
+
+/** One page of the planned connections between items of a version (the
+ * open one, else the latest), a record's parent as `part-of`; IDs as `R1`. */
+export async function planVersionConnections(
+  input: PlanPageInput & { version?: string },
+): Promise<{
+  total: number;
+  items: { from: string; to: string; kind: string }[];
+}> {
+  const { offset, limit } = pageOf(input);
+  return withPlan(input, false, (store, plan) => {
+    const version = table.chooseVersion(store.db, input.version);
+    if (!version) return { total: 0, items: [] };
+    const inVersion = (id: string) =>
+      !!table.versionEntry(store.db, version.id, bare(id));
+    let total = 0;
+    const items: { from: string; to: string; kind: string }[] = [];
+    for (const c of plan.records.planned()) {
+      if (!inVersion(c.from) || !inVersion(c.to)) continue;
+      if (total >= offset && items.length < limit)
+        items.push({ from: bare(c.from), to: bare(c.to), kind: c.kind });
+      total++;
+    }
+    return { total, items };
+  });
+}
+
+/** One page of the records planned at a project path, or under a folder. */
+export async function plannedAtPath(
+  input: PlanPageInput & { path: string },
+): Promise<{ total: number; items: PlanItem[] }> {
+  const { offset, limit } = pageOf(input);
+  return withPlan(input, false, (_store, plan) =>
+    plan.records.atPath(input.path, offset, limit),
+  );
+}
+
+/** One page of a record's parts (records whose parent is it). */
+export async function plannedParts(
+  input: PlanPageInput & { item: string },
+): Promise<{ total: number; items: PlanItem[] }> {
+  const { offset, limit } = pageOf(input);
+  return withPlan(input, false, (_store, plan) =>
+    plan.records.parts(input.item, offset, limit),
+  );
 }
