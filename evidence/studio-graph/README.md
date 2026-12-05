@@ -27,3 +27,11 @@ nodes 1.5–6 s.
 Search a declaration, then **What this touches** (2 links away) and **What
 touches this**: `6-touches`, `7-touched-by` for restic (`NewIndex`) and Vector
 (`TopologyPieces`). Observed: restic 0.5 s and 0.8 s, Vector 0.8 s and 1.0 s.
+
+## Store-backed folder levels
+
+Folder levels read a rollup kept in SQLite beside the graph (per-file
+declaration counts and links per file pair), not memory. Vector, two Studio
+sessions in a row (`/api/code-graph/*`, load ~90): first session root links
+28 s (rollup build), then root links 0.16 s, `src` 0.13 s, `src/sinks` 0.07 s,
+root nodes 0.6 s. Rollup file 4.2 MB.

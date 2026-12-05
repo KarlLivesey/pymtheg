@@ -259,24 +259,42 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
       Number(row.n),
     ]);
   }
+  // Links into this file: the files with the most are read one by one; any
+  // number of others are counted together, per declaration, in SQL.
+  const incoming = `FROM graph_symbols t JOIN graph_links l ON l.target=t.id
+    WHERE t.file=:path AND l.file<>:path AND l.kind<>'${STRUCTURE}'`;
+  const incomingAllOf = `FROM graph_symbols t JOIN graph_candidates c ON c.symbol=t.id
+    JOIN graph_links l ON l.id=c.link
+    WHERE t.file=:path AND l.file<>:path AND l.kind<>'${STRUCTURE}'`;
+  store.readCheckpoint?.();
+  const busiest = db
+    .prepare(
+      `SELECT file,sum(n) AS n FROM (SELECT l.file AS file,count(*) AS n ${incoming} GROUP BY l.file
+       UNION ALL SELECT l.file,count(*) ${incomingAllOf} GROUP BY l.file)
+       GROUP BY file ORDER BY n DESC,file LIMIT ${FILE_LIMIT}`,
+    )
+    .all({ path })
+    .map((row) => row.file as string);
+  const top = JSON.stringify(busiest);
+  const fromTop = "l.file IN (SELECT value FROM json_each(:top))";
   store.readCheckpoint?.();
   for (const row of db
     .prepare(
       `SELECT l.file AS file,t.id AS target,l.kind AS kind,'resolved' AS class,count(*) AS n
-       FROM graph_symbols t JOIN graph_links l ON l.target=t.id
-       WHERE t.file=? AND l.file<>? AND l.kind<>'${STRUCTURE}' GROUP BY l.file,t.id,l.kind
-       UNION ALL
-       SELECT l.file,t.id,l.kind,'all-of',count(*) FROM graph_symbols t
-       JOIN graph_candidates c ON c.symbol=t.id JOIN graph_links l ON l.id=c.link
-       WHERE t.file=? AND l.file<>? AND l.kind<>'${STRUCTURE}' GROUP BY l.file,t.id,l.kind`,
+       ${incoming} AND ${fromTop} GROUP BY l.file,t.id,l.kind
+       UNION ALL SELECT l.file,t.id,l.kind,'all-of',count(*)
+       ${incomingAllOf} AND ${fromTop} GROUP BY l.file,t.id,l.kind
+       UNION ALL SELECT NULL,t.id,l.kind,'resolved',count(*)
+       ${incoming} AND NOT ${fromTop} GROUP BY t.id,l.kind
+       UNION ALL SELECT NULL,t.id,l.kind,'all-of',count(*)
+       ${incomingAllOf} AND NOT ${fromTop} GROUP BY t.id,l.kind`,
     )
-    .iterate(path, path, path, path)) {
-    const source = row.file as string;
-    const [a, b] = outside(
-      source,
-      "file:" + source,
-      local(row.target as string),
-    );
+    .iterate({ path, top })) {
+    const source = row.file as string | null;
+    const [a, b] =
+      source === null
+        ? [OTHERS, local(row.target as string)]
+        : outside(source, "file:" + source, local(row.target as string));
     pending.push([
       a,
       b,
@@ -285,6 +303,12 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
       Number(row.n),
     ]);
   }
+  store.readCheckpoint?.();
+  const [{ n: incomingFiles }] = db
+    .prepare(
+      `SELECT count(*) AS n FROM (SELECT l.file ${incoming} UNION SELECT l.file ${incomingAllOf})`,
+    )
+    .all({ path }) as [{ n: number }];
   // The files with the most links are shown; the rest share one node.
   const files = [...fileCounts]
     .sort(([a, x], [b, y]) => y - x || a.localeCompare(b))
@@ -324,7 +348,12 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
       })),
     more: visible.length - shown.size,
     files: files.map((other) => ({ id: "file:" + other, path: other })),
-    otherFiles: fileCounts.size - files.length,
+    // Files linked either way beyond those shown (in, out, or both).
+    otherFiles: Math.max(
+      fileCounts.size - files.length,
+      Number(incomingFiles) -
+        busiest.filter((f) => shownFiles.has("file:" + f)).length,
+    ),
     edges: [...edges.values()],
     open: openCounts(openRows, (id) => local(id || null)),
   };

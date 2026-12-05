@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
-// The folder levels of Studio's code graph. Two small aggregates of the
-// stored graph are read once per index: every file with its declaration
-// count, and the links between each pair of files counted by kind and class.
-// Their size follows the number of files and of linked file pairs, not the
-// number of links. Every folder level is then counted from them in memory.
-import type { SqliteGraphStore } from "../graph/store.js";
+// The folder levels of Studio's code graph. A rebuildable rollup of the
+// stored graph, kept in its own SQLite file beside the graph, holds each
+// file's declaration count and the links between each pair of files counted
+// by kind and class. It is built inside SQLite once per index (nothing is
+// held in memory) and kept across Studio sessions. A folder level is one
+// bounded query of the rollup: its children (the largest, up to a limit) and
+// the counted links between them.
+import { DatabaseSync } from "node:sqlite";
+import { createHash } from "node:crypto";
 import {
   checkedPath,
   MORE,
@@ -37,213 +40,239 @@ export interface FolderLinks {
   edges: CodeGraphEdge[];
   open: OpenCount[];
 }
-/** Every indexed file (sorted) with its declaration count. */
-export interface ProjectFiles {
-  paths: string[];
-  symbols: number[];
-}
-type PairClass = EdgeClass | OpenCount["resolution"];
-/** Links counted per (source file, target file, kind, class); `to` -1 for none. */
-export interface FilePairs {
-  from: number[];
-  to: number[];
-  kind: string[];
-  class: PairClass[];
-  count: number[];
-}
 
 const NODE_LIMIT = 80;
+const ROLLUP_VERSION = "1";
 
-export function projectFiles(store: SqliteGraphStore): ProjectFiles {
-  store.readCheckpoint?.();
-  const counts = new Map<string, number>();
-  for (const row of store.db
-    .prepare("SELECT file,count(*) AS n FROM graph_symbols GROUP BY file")
-    .iterate())
-    counts.set(row.file as string, Number(row.n));
-  store.readCheckpoint?.();
-  const paths = store.db
-    .prepare("SELECT path FROM graph_files ORDER BY path")
-    .all()
-    .map((row) => row.path as string);
-  return { paths, symbols: paths.map((path) => counts.get(path) ?? 0) };
-}
-
-export function filePairs(
-  store: SqliteGraphStore,
-  files: ProjectFiles,
-): FilePairs {
-  const index = new Map(files.paths.map((path, i) => [path, i]));
-  const pairs: FilePairs = {
-    from: [],
-    to: [],
-    kind: [],
-    class: [],
-    count: [],
-  };
-  const add = (
-    from: unknown,
-    to: unknown,
-    kind: unknown,
-    pairClass: PairClass,
-    count: number,
-  ) => {
-    const a = index.get(from as string);
-    if (a === undefined || count <= 0) return;
-    pairs.from.push(a);
-    pairs.to.push(to === null ? -1 : (index.get(to as string) ?? -1));
-    pairs.kind.push(kind as string);
-    pairs.class.push(pairClass);
-    pairs.count.push(count);
-  };
-  // Links of a complete set of several targets: one per target file.
-  const allOf = `FROM graph_candidates c JOIN graph_links l ON l.id=c.link
-    WHERE l.target IS NULL AND l.resolution='resolved' AND l.kind<>'${STRUCTURE}'`;
-  store.readCheckpoint?.();
-  for (const row of store.db
-    .prepare(
-      `SELECT l.file AS a,t.file AS b,l.kind AS kind,count(DISTINCT l.id) AS n ${allOf.replace(
-        "WHERE",
-        "JOIN graph_symbols t ON t.id=c.symbol WHERE",
-      )} GROUP BY l.file,t.file,l.kind`,
-    )
-    .iterate())
-    add(row.a, row.b, row.kind, "all-of", Number(row.n));
-  const sets = new Map<string, number>();
-  store.readCheckpoint?.();
-  for (const row of store.db
-    .prepare(
-      `SELECT l.file AS a,l.kind AS kind,count(DISTINCT l.id) AS n ${allOf} GROUP BY l.file,l.kind`,
-    )
-    .iterate())
-    sets.set(JSON.stringify([row.a, row.kind]), Number(row.n));
-  store.readCheckpoint?.();
-  for (const row of store.db
-    .prepare(
-      `SELECT l.file AS a,t.file AS b,l.kind AS kind,l.resolution AS resolution,count(*) AS n
-       FROM graph_links l LEFT JOIN graph_symbols t ON t.id=l.target
-       WHERE l.kind<>'${STRUCTURE}' GROUP BY l.file,t.file,l.kind,l.resolution`,
-    )
-    .iterate()) {
-    const n = Number(row.n);
-    if (row.b !== null) add(row.a, row.b, row.kind, "resolved", n);
-    else if (row.resolution === "unresolved")
-      add(row.a, null, row.kind, "unresolved", n);
-    // A resolved link without one target is a set of several targets; the
-    // sets with no checkout member reach only libraries.
-    else
-      add(
-        row.a,
-        null,
-        row.kind,
-        "library",
-        row.resolution === "resolved"
-          ? n - (sets.get(JSON.stringify([row.a, row.kind])) ?? 0)
-          : n,
-      );
+/**
+ * Opens the rollup beside the graph (in memory if that folder cannot be
+ * written) and rebuilds it if the graph changed since it was built.
+ */
+export function openRollup(
+  graphPath: string,
+  rollupPath: string,
+): DatabaseSync {
+  let db: DatabaseSync;
+  try {
+    db = new DatabaseSync(rollupPath);
+    db.exec("PRAGMA journal_mode=WAL");
+  } catch {
+    db = new DatabaseSync(":memory:");
   }
-  return pairs;
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS rollup_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+  );
+  // Read only by this connection: the rollup never writes the graph.
+  db.prepare("ATTACH DATABASE ? AS g").run(graphPath);
+  return db;
 }
 
-/** Each file's node in `dir`: its first path segment below it, or OUTSIDE. */
-function childrenOf(files: ProjectFiles, dir: string): string[] {
+/** What identifies the graph's current contents, read without scanning it. */
+function graphStamp(db: DatabaseSync): string {
+  const meta = db
+    .prepare("SELECT key,value FROM g.graph_meta ORDER BY key")
+    .all()
+    .map((row) => `${row.key as string}=${row.value as string}`)
+    .join("\n");
+  const sizes = db
+    .prepare(
+      "SELECT (SELECT max(rowid) FROM g.graph_links) AS links,(SELECT max(rowid) FROM g.graph_files) AS files,(SELECT max(rowid) FROM g.graph_symbols) AS symbols",
+    )
+    .get()!;
+  return createHash("sha256")
+    .update(
+      `${ROLLUP_VERSION}\n${meta}\n${JSON.stringify([sizes.links, sizes.files, sizes.symbols])}`,
+    )
+    .digest("hex");
+}
+
+/** The rollup's two parts: files first (cheap), then the link pairs. */
+const PARTS = {
+  files: [
+    "DROP TABLE IF EXISTS files",
+    "CREATE TABLE files(path TEXT PRIMARY KEY,symbols INTEGER NOT NULL) WITHOUT ROWID",
+    `INSERT INTO files SELECT f.path,(SELECT count(*) FROM g.graph_symbols s WHERE s.file=f.path)
+     FROM g.graph_files f`,
+  ],
+  pairs: [
+    "DROP TABLE IF EXISTS pairs",
+    "CREATE TABLE pairs(src TEXT NOT NULL,dst TEXT,kind TEXT NOT NULL,class TEXT NOT NULL,n INTEGER NOT NULL)",
+    // One target: the link's own target.
+    `INSERT INTO pairs SELECT l.file,t.file,l.kind,'resolved',count(*)
+     FROM g.graph_links l JOIN g.graph_symbols t ON t.id=l.target
+     WHERE l.kind<>'${STRUCTURE}' GROUP BY l.file,t.file,l.kind`,
+    // A complete set of several targets: counted once per target file.
+    `INSERT INTO pairs SELECT l.file,t.file,l.kind,'all-of',count(DISTINCT l.id)
+     FROM g.graph_links l JOIN g.graph_candidates c ON c.link=l.id
+     JOIN g.graph_symbols t ON t.id=c.symbol
+     WHERE l.target IS NULL AND l.resolution='resolved' AND l.kind<>'${STRUCTURE}'
+     GROUP BY l.file,t.file,l.kind`,
+    // No target in the project: unknown, or libraries only.
+    `INSERT INTO pairs SELECT l.file,NULL,l.kind,
+       CASE WHEN l.resolution='unresolved' THEN 'unresolved' ELSE 'library' END,count(*)
+     FROM g.graph_links l
+     WHERE l.target IS NULL AND l.kind<>'${STRUCTURE}'
+       AND NOT EXISTS (SELECT 1 FROM g.graph_candidates c WHERE c.link=l.id)
+     GROUP BY l.file,l.kind,4`,
+    "CREATE INDEX pairs_src ON pairs(src)",
+    "CREATE INDEX pairs_dst ON pairs(dst)",
+  ],
+};
+
+/** Rebuilds one part of the rollup if the graph changed since it was built. */
+export function refreshRollup(
+  db: DatabaseSync,
+  part: keyof typeof PARTS,
+  check?: () => void,
+): void {
+  const stamp = graphStamp(db);
+  const built = db
+    .prepare("SELECT value FROM rollup_meta WHERE key=?")
+    .get(part)?.value;
+  if (built === stamp) return;
+  db.exec("BEGIN");
+  try {
+    for (const step of PARTS[part]) {
+      check?.();
+      db.exec(step);
+    }
+    db.prepare(
+      "INSERT INTO rollup_meta(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+    ).run(part, stamp);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+/** The node a path belongs to in the folder (`:prefix` is `dir/` or empty), as SQL. */
+const childOf = (column: string) =>
+  `CASE WHEN ${column} IS NULL THEN NULL
+    WHEN substr(${column},1,:width)<>:prefix THEN '${OUTSIDE}'
+    WHEN instr(substr(${column},:width+1),'/')>0
+    THEN substr(${column},:width+1,instr(substr(${column},:width+1),'/')-1)
+    ELSE substr(${column},:width+1) END`;
+
+function folderBounds(dir: string) {
+  checkedPath(dir);
   const prefix = dir ? dir + "/" : "";
-  return files.paths.map((path) => {
-    if (!path.startsWith(prefix)) return OUTSIDE;
-    const rest = path.slice(prefix.length),
-      slash = rest.indexOf("/");
-    return slash < 0 ? rest : rest.slice(0, slash);
-  });
+  return {
+    // '0' follows '/': [prefix, end) is every path under the folder.
+    values: { prefix, width: prefix.length, end: dir ? dir + "0" : "" },
+    inside: (column: string) =>
+      dir ? `${column}>=:prefix AND ${column}<:end` : "1",
+  };
+}
+
+/** SQLite refuses named values a statement does not use. */
+function run(
+  db: DatabaseSync,
+  sql: string,
+  values: Record<string, string | number>,
+) {
+  return db
+    .prepare(sql)
+    .all(
+      Object.fromEntries(
+        Object.entries(values).filter(([name]) => sql.includes(":" + name)),
+      ),
+    );
 }
 
 /** The children shown at this level: the largest, up to the node limit. */
-function shownChildren(files: ProjectFiles, children: string[]) {
-  const sizes = new Map<string, { files: number[]; symbols: number }>();
-  children.forEach((child, i) => {
-    if (child === OUTSIDE) return;
-    const size = sizes.get(child) ?? { files: [], symbols: 0 };
-    size.files.push(i);
-    size.symbols += files.symbols[i]!;
-    sizes.set(child, size);
-  });
-  const ranked = [...sizes].sort(
-    ([a, x], [b, y]) => y.symbols - x.symbols || a.localeCompare(b),
+function shownChildren(db: DatabaseSync, dir: string) {
+  const { values, inside } = folderBounds(dir);
+  const rows = run(
+    db,
+    `SELECT ${childOf("path")} AS id,count(*) AS files,sum(symbols) AS symbols,
+       min(path) AS first,max(path) AS last
+     FROM files WHERE ${inside("path")} GROUP BY id
+     ORDER BY symbols DESC,id LIMIT ${NODE_LIMIT}`,
+    values,
   );
-  return {
-    sizes,
-    shown: new Set(ranked.slice(0, NODE_LIMIT).map(([id]) => id)),
-  };
+  const [{ n }] = run(
+    db,
+    `SELECT count(DISTINCT ${childOf("path")}) AS n FROM files WHERE ${inside("path")}`,
+    values,
+  ) as [{ n: number }];
+  return { rows, total: Number(n), prefix: values.prefix };
 }
 
-export function folderNodes(files: ProjectFiles, dir: string): FolderNodes {
-  checkedPath(dir);
-  const prefix = dir ? dir + "/" : "";
-  const { sizes, shown } = shownChildren(files, childrenOf(files, dir));
-  const nodes = [...shown]
-    .map((id): FolderNode => {
-      const size = sizes.get(id)!;
-      const paths = size.files.map((i) => files.paths[i]!);
-      const file = paths.length === 1 && paths[0] === prefix + id;
-      const path = file ? paths[0]! : commonFolder(paths);
+export function folderNodes(db: DatabaseSync, dir: string): FolderNodes {
+  const { rows, total, prefix } = shownChildren(db, dir);
+  const nodes = rows
+    .map((row): FolderNode => {
+      const id = row.id as string,
+        first = row.first as string,
+        files = Number(row.files);
+      const file = files === 1 && first === prefix + id;
+      // The paths' common folder: a one-child folder chain is one node.
+      const path = file ? first : commonFolder(first, row.last as string);
       return {
         id,
         label: path.slice(prefix.length),
         path,
         type: file ? "file" : "dir",
-        files: paths.length,
-        symbols: size.symbols,
+        files,
+        symbols: Number(row.symbols),
       };
     })
     .sort((a, b) => a.label.localeCompare(b.label));
-  return { dir, nodes, more: sizes.size - shown.size };
+  return { dir, nodes, more: total - nodes.length };
 }
 
-export function folderLinks(
-  files: ProjectFiles,
-  pairs: FilePairs,
-  dir: string,
-): FolderLinks {
-  checkedPath(dir);
-  const children = childrenOf(files, dir);
-  const { shown } = shownChildren(files, children);
-  const node = (file: number) => {
-    const child = children[file]!;
-    return child === OUTSIDE || shown.has(child) ? child : MORE;
-  };
+export function folderLinks(db: DatabaseSync, dir: string): FolderLinks {
+  const { values, inside } = folderBounds(dir);
+  const shown = new Set(
+    shownChildren(db, dir).rows.map((row) => row.id as string),
+  );
+  const node = (id: string) => (id === OUTSIDE || shown.has(id) ? id : MORE);
+  const sums = `SELECT ${childOf("src")} AS a,${childOf("dst")} AS b,kind,class,sum(n) AS n FROM pairs`;
+  const rows = [
+    ...run(
+      db,
+      `${sums} WHERE ${inside("src")} GROUP BY a,b,kind,class`,
+      values,
+    ),
+    // Links into the folder from outside it.
+    ...(dir
+      ? run(
+          db,
+          `${sums} WHERE ${inside("dst")} AND NOT (${inside("src")}) GROUP BY a,b,kind,class`,
+          values,
+        )
+      : []),
+  ];
   const edges = new Map<string, CodeGraphEdge>();
   const open = new Map<string, OpenCount>();
-  for (let i = 0; i < pairs.from.length; i++) {
-    const a = node(pairs.from[i]!),
-      kind = pairs.kind[i]!,
-      pairClass = pairs.class[i]!,
-      count = pairs.count[i]!;
-    if (pairClass === "unresolved" || pairClass === "library") {
-      if (a === OUTSIDE) continue;
-      const key = JSON.stringify([a, kind, pairClass]);
+  for (const row of rows) {
+    const a = node(row.a as string),
+      kind = row.kind as string,
+      count = Number(row.n);
+    if (row.class === "unresolved" || row.class === "library") {
+      const resolution = row.class;
+      const key = JSON.stringify([a, kind, resolution]);
       const seen = open.get(key);
       if (seen) seen.count += count;
-      else open.set(key, { node: a, kind, resolution: pairClass, count });
+      else open.set(key, { node: a, kind, resolution, count });
       continue;
     }
-    const b = node(pairs.to[i]!);
-    if (a === OUTSIDE && b === OUTSIDE) continue;
-    const key = JSON.stringify([a, b, kind, pairClass]);
+    const b = node(row.b as string),
+      edgeClass = row.class as EdgeClass;
+    const key = JSON.stringify([a, b, kind, edgeClass]);
     const seen = edges.get(key);
     if (seen) seen.count += count;
-    else edges.set(key, { from: a, to: b, kind, class: pairClass, count });
+    else edges.set(key, { from: a, to: b, kind, class: edgeClass, count });
   }
   return { dir, edges: [...edges.values()], open: [...open.values()] };
 }
 
-/** The deepest folder holding every path (a one-child folder chain is one node). */
-function commonFolder(paths: string[]): string {
-  let parts = paths[0]!.split("/").slice(0, -1);
-  for (const path of paths) {
-    const other = path.split("/");
-    let i = 0;
-    while (i < parts.length && i < other.length - 1 && parts[i] === other[i])
-      i++;
-    parts = parts.slice(0, i);
-  }
-  return parts.join("/");
+/** The deepest folder holding two paths (the first and last of a sorted set hold all). */
+function commonFolder(first: string, last: string): string {
+  const a = first.split("/").slice(0, -1),
+    b = last.split("/").slice(0, -1);
+  let i = 0;
+  while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  return a.slice(0, i).join("/");
 }

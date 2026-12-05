@@ -30,13 +30,15 @@ export interface FocusView {
   depth: number;
   nodes: FocusNode[];
   edges: CodeGraphEdge[];
-  /** Declarations reached but not shown (beyond the node limit). */
+  /** Declarations reached but not shown (beyond the node limit; at least this many). */
   more: number;
   /** For a path: whether a call path was found within the depth. */
   found?: boolean;
 }
 
 const NODE_LIMIT = 60,
+  /** Neighbours read per declaration, busiest first. */
+  NEIGHBOUR_LIMIT = 200,
   MAX_DEPTH = 4;
 
 function located(
@@ -75,61 +77,68 @@ export function focusView(
   depth: number,
 ): FocusView {
   depth = Math.max(1, Math.min(MAX_DEPTH, Math.floor(depth) || 1));
-  const next =
+  // Each declaration's links, counted per neighbour, busiest first.
+  const links =
     direction === "out"
       ? `SELECT l.target AS other,l.kind AS kind,'resolved' AS class FROM graph_links l
-         WHERE l.source=? AND l.target IS NOT NULL AND l.kind<>'${STRUCTURE}'
+         WHERE l.source=:id AND l.target IS NOT NULL AND l.kind<>'${STRUCTURE}'
          UNION ALL SELECT c.symbol,l.kind,'all-of' FROM graph_links l
-         JOIN graph_candidates c ON c.link=l.id WHERE l.source=? AND l.kind<>'${STRUCTURE}'`
+         JOIN graph_candidates c ON c.link=l.id WHERE l.source=:id AND l.kind<>'${STRUCTURE}'`
       : `SELECT l.source AS other,l.kind AS kind,'resolved' AS class FROM graph_links l
-         WHERE l.target=? AND l.source IS NOT NULL AND l.kind<>'${STRUCTURE}'
+         WHERE l.target=:id AND l.source IS NOT NULL AND l.kind<>'${STRUCTURE}'
          UNION ALL SELECT l.source,l.kind,'all-of' FROM graph_candidates c
          JOIN graph_links l ON l.id=c.link
-         WHERE c.symbol=? AND l.source IS NOT NULL AND l.kind<>'${STRUCTURE}'`;
-  const statement = store.db.prepare(next);
+         WHERE c.symbol=:id AND l.source IS NOT NULL AND l.kind<>'${STRUCTURE}'`;
+  const statement = store.db.prepare(
+    `SELECT other,kind,class,count(*) AS n FROM (${links})
+     WHERE other<>:id GROUP BY other,kind,class ORDER BY n DESC,other LIMIT ${NEIGHBOUR_LIMIT}`,
+  );
+  // Declarations are added nearest first until the node limit; links are
+  // kept between the declarations shown, and the others are only counted.
   const hops = new Map<string, number>([[id, 0]]);
+  const unshown = new Set<string>();
   const edges = new Map<string, CodeGraphEdge>();
   let frontier = [id];
   for (let hop = 1; hop <= depth && frontier.length; hop++) {
     const reached: string[] = [];
     for (const from of frontier) {
       store.readCheckpoint?.();
-      for (const row of statement.iterate(from, from)) {
+      for (const row of statement.iterate({ id: from })) {
         const other = row.other as string;
-        if (other === from) continue;
+        if (!hops.has(other)) {
+          if (hops.size >= NODE_LIMIT) {
+            unshown.add(other);
+            continue;
+          }
+          hops.set(other, hop);
+          reached.push(other);
+        }
         const [a, b] = direction === "out" ? [from, other] : [other, from];
         const key = JSON.stringify([a, b, row.kind, row.class]);
         const edge = edges.get(key);
-        if (edge) edge.count++;
+        if (edge) edge.count += Number(row.n);
         else
           edges.set(key, {
             from: a,
             to: b,
             kind: row.kind as string,
             class: row.class as EdgeClass,
-            count: 1,
+            count: Number(row.n),
           });
-        if (!hops.has(other)) {
-          hops.set(other, hop);
-          reached.push(other);
-        }
       }
     }
     frontier = reached;
   }
-  // The nearest declarations are shown; links to the rest are left out.
-  const shown = [...hops]
-    .sort((a, b) => a[1] - b[1])
-    .slice(0, NODE_LIMIT)
-    .map(([node, hop]) => ({ id: node, hop }));
-  const ids = new Set(shown.map((s) => s.id));
   return {
     focus: id,
     direction,
     depth,
-    nodes: located(store, shown),
-    edges: [...edges.values()].filter((e) => ids.has(e.from) && ids.has(e.to)),
-    more: hops.size - shown.length,
+    nodes: located(
+      store,
+      [...hops].map(([node, hop]) => ({ id: node, hop })),
+    ),
+    edges: [...edges.values()],
+    more: unshown.size,
   };
 }
 

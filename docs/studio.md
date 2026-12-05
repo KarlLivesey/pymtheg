@@ -89,7 +89,10 @@ back out. Arrows count the links between two nodes by kind; dashed arrows are
 links to all of several targets. Unresolved and library-only links are counted
 on each node. Select a node to see its links in and out, its documentation
 comment where its language records one, and a declaration's stored source.
-It does not index; run `pymtheg graph index` to refresh it.
+It does not index; run `pymtheg graph index` to refresh it. Folder levels read
+a rollup Studio rebuilds beside the graph
+(`.pymtheg/rebuildable/code-graph-rollup.sqlite`) the first time the graph is
+opened after an index; every view reads a bounded page of it or of the graph.
 
 ## Scenarios and reproducibility
 
