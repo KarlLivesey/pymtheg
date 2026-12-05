@@ -255,7 +255,13 @@ modules are discovered from `src/graph/languages/*/`;
 production discovery offers `go`, `rust` and `typescript` (the `toy` fixture is
 test-only). Each module's current version, and the versions the index was built
 with, are in every graph answer (`modules`: `id`, `version`, `indexedVersions`;
-MCP section `modules`); a changed module version makes the next query sync the index. Interface: [W1-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W1-C.md), [W2-I](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-I.md).
+MCP section `modules`); a changed module version makes the next query sync the index.
+The index reads the files Git would list: inside a Git work tree it applies
+`.gitignore` files (nested too), `.git/info/exclude` and the global excludes
+file, read as files (Git is not run), and keeps every file Git tracks. It
+also leaves out the project's `graph.exclude` patterns in
+`.pymtheg/settings.json` (`.gitignore` syntax, relative to the project root),
+and always skips `.git`, `node_modules`, `.codegraph` and `.pymtheg`. Interface: [W1-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W1-C.md), [W2-I](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-I.md).
 
 Link outcomes:
 
@@ -1420,15 +1426,23 @@ older than 1.22; `not-indexed`). Turning it on or off makes the next query sync.
 An unreadable `.pymtheg/settings.json` keeps every route off with a
 `settings-unreadable` warning.
 
-**Rust toolchain route (opt-in, C-43; decisions D17, D21, D22).** On a
+**Rust toolchain route (opt-in, C-43; decisions D17, D21, D22).** Source
+first: when the route's index is not cached, `pymtheg graph index` first
+publishes source-only Rust answers (`toolchain.rust.state` `stale`,
+`pending: true`), then runs the route and publishes its answers, with
+progress. Over MCP every sync publishes source first, and the server then
+runs the route as a separate `pymtheg graph index` process; later queries
+read its answers. On a
 checkout trusted on this machine (below), indexing runs `rust-analyzer` from
 `PATH`, or the absolute path named in your own trust answer file (never one
 that resolves inside the checkout), as `rust-analyzer scip`, and joins its
 index to the parsed Rust links. `cargo` and `rustc` are taken beside it, then
 from `PATH`; every process is pinned (`RUSTUP_TOOLCHAIN`) to the toolchain
-`rustc` names outside the project, by its rustup name, or by its sysroot path
-when it is not under rustup's `toolchains/` folder (a linked or standalone
-toolchain), so a toolchain file in the project cannot choose another; that
+`rustc` names at the project root (the project's `rust-toolchain` file when
+that toolchain is installed, as a build would use; one that is not installed
+makes the route `unavailable`, and rustup is never asked to install
+anything), by its rustup name, or by its sysroot path when it is not under
+rustup's `toolchains/` folder (a linked or standalone toolchain); that
 toolchain needs `rust-src`. Policy: offline (`CARGO_NET_OFFLINE`); one
 configuration (the host target, or the one build target Cargo reports from
 its configuration, `cargo config get build.target`; default features, all
@@ -1699,7 +1713,7 @@ and TypeScript/JavaScript graph symbols. A link stores the symbol's language,
 project-relative path, kind, scoped identity, ordinal and a source fingerprint in
 shared planning data, and records history. States are computed against the synced
 graph: `ok`, `changed`, `moved` (only with established continuity: the
-recorded file gone, and identical text at a single new path that held no
+symbol gone from its recorded file, and identical text at a single new path that held no
 same-name symbol before; never when identical copies existed at link time),
 `missing` (with suggestions, never applied) and
 `unverifiable` (failed file named). `link check` exits 1 on `missing`,
@@ -1718,6 +1732,27 @@ initialises it as `pymtheg init` would (R1-J). Not yet built: `.pym` declaration
 links, Studio display, carrying links in archive bundles,
 comment- or format-insensitive fingerprints, and safe concurrent first-time graph
 indexing. Source: [R1-D](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/R1-D.md).
+
+#### Plan versions
+
+Implemented: named versions of planned records, stored in the native plan
+(`architecture/plan.json`, key `versions`), so each change is a plan checkpoint.
+One version is open at a time. An item is `planned`, `dropped` or `carried` by
+request; `built` is computed from its code links: at least one link whose
+symbol is present and that is new or changed since the item entered the
+version. A link the graph cannot confirm makes the item `unverified`. Finishing a version is refused
+until every item is built, dropped or carried; it records the outcome and
+starts the next version with the carried items. Progress is given per version
+and per group. A linked symbol stands for its members too, by the graph's
+ownership links (`receiver`, `contains`), so a Go type counts its methods for
+built and drift; Rust methods count when their `impl` block is linked. Drift
+compares planned record connections with resolved graph links between their
+code: `unplanned`, `missing`, and `unconfirmed`
+when an unresolved link or a failed file could be the connection. MCP:
+`plan_versions` (syncs changed files first, waiting a bounded time; otherwise reports them stale). CLI: `pymtheg plan`
+(`finish` exits 1 while items remain). Studio: Architecture → Plan versions shows versions, progress per group, item
+states with their code links and drift, and can carry, drop, finish and
+start (reads use the last code index).
 
 ## Architecture and interactive authoring
 

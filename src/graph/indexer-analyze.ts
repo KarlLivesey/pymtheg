@@ -35,6 +35,7 @@ import { guard } from "./kept-input.js";
 import type {
   ParseResult,
   AnalysisPath,
+  ModuleNotice,
   ResolutionResult,
   AnalyzedFile,
   ContextFile,
@@ -209,7 +210,9 @@ export async function analyzeModule(
   const previousInputs = run.dependencies.get(module.id) ?? [];
   // Inputs whose bytes are unchanged keep counting as unchanged however
   // their metadata moved; their records take the stamps they have now.
-  const checkedInputs = checkDependencyInputs(root, previousInputs);
+  const checkedInputs = checkDependencyInputs(root, previousInputs, {
+    retry: true,
+  });
   let analysisFailed = false;
   let scope: ReadonlySet<string> | undefined;
   let resolution: ResolutionResult | undefined;
@@ -239,6 +242,7 @@ export async function analyzeModule(
       Promise.resolve(
         module.analyze!({
           projectId: store.projectId,
+          root,
           ...(options.signal ? { signal: options.signal } : {}),
           ...(kept(module) ? { kept: kept(module)! } : {}),
           ...(toolchain ? { toolchain } : {}),
@@ -277,6 +281,8 @@ export async function analyzeModule(
             ...checkedInputs.changed,
           ],
           firstIndex: !run.indexedBefore,
+          notice: (notice: ModuleNotice) =>
+            (report.notices ??= []).push({ module: module.id, ...notice }),
           ...(!module.parse &&
             !module.keepsInput &&
             !reader &&
