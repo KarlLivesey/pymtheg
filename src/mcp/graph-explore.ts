@@ -53,6 +53,22 @@ function linkLine(link: Row, direction: "caller" | "callee"): string {
     : `  - ${at} → ${target(link)} [${text(link.certainty)}]`;
 }
 
+/** Project links before library ones, each in source order. */
+function bySite(links: unknown[]): Row[] {
+  const order = (l: Row) => [
+    l.certainty === "library" ? 1 : 0,
+    text(l.file),
+    Number(l.line),
+    Number(l.column),
+  ];
+  return links.map(record).sort((a, b) => {
+    const [x, y] = [order(a), order(b)];
+    for (let i = 0; i < x.length; i++)
+      if (x[i] !== y[i]) return x[i]! < y[i]! ? -1 : 1;
+    return 0;
+  });
+}
+
 /** The whole explore answer as text; the MCP answer pages it. */
 export function exploreText(explore: unknown, inputs: unknown): string {
   const data = record(explore);
@@ -84,10 +100,10 @@ export function exploreText(explore: unknown, inputs: unknown): string {
       `## ${text(symbol.identity || symbol.name)} — ${text(symbol.kind)} ${text(symbol.file)}:${text(symbol.line)}-${text(symbol.endLine)} (ref ${text(symbol.id)})`,
       `Callers: ${text(counts.definite)} definite, ${text(counts.candidateSet)} candidate-set, ${text(counts.possible)}${item.possibleCallersTruncated ? "+" : ""} possible (unresolved calls with this name; not shown, use action callers)`,
     );
-    for (const link of list(item.callers).map(record))
+    for (const link of bySite(list(item.callers)))
       out.push(linkLine(link, "caller"));
     out.push(`Callees${item.calleesTruncated ? " (first ones only)" : ""}:`);
-    for (const link of list(item.callees).map(record))
+    for (const link of bySite(list(item.callees)))
       out.push(linkLine(link, "callee"));
     const source = record(item.source);
     if (!item.source) {
