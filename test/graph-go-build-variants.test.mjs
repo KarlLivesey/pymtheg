@@ -113,6 +113,9 @@ test("a link in a constrained file sees only the variants built with it", async 
       "type WS uint32",
       "func (WS) E() {}",
     ),
+    // The go command ignores `_` and `.` files (templates kept beside code).
+    "u/_frame.go": lines("package u", "type frame struct{}"),
+    "u/frame.go": lines("package u", "type frame struct{}", "var f frame"),
   });
   // Resolved to the variants that are its declaration in some build of the
   // referencing file: one, or every one that can be.
@@ -127,6 +130,10 @@ test("a link in a constrained file sees only the variants built with it", async 
   assert.equal(
     at(links, "u/ws_zos_s390x.go", "WS", "receiver").target,
     "u/ws_zos_s390x.go:type:WS",
+  );
+  assert.equal(
+    at(links, "u/frame.go", "frame", "references").target,
+    "u/frame.go:struct:frame",
   );
   const openbsd = at(links, "u/use_openbsd.go", "addr");
   assert.equal(openbsd.resolution, "resolved");
