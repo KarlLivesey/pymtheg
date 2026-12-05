@@ -4,10 +4,7 @@ import { documentSchema } from "./schema.js";
 import { maxStoredDocuments, documentCountsWithinLimits } from "./limits.js";
 import { historySchema } from "./history.js";
 import { Worker } from "node:worker_threads";
-import {
-  indexSchema,
-  type ArchitectureDocument,
-} from "./model.js";
+import { indexSchema, type ArchitectureDocument } from "./model.js";
 /** Work posted to the architecture worker thread. */
 export type ArchitectureWorkerInput =
   | ArchitectureDocument[]
