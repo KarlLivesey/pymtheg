@@ -5,6 +5,7 @@
  * checkpoint as the version change. */
 import { newPlanItem } from "./planning.js";
 import { parentLoops } from "./planning-integrity.js";
+import { refusedStatus } from "./plan-status.js";
 import { PlanVersionError } from "./plan-versions.js";
 import { planItemSchema, type PlanItem } from "./schema.js";
 
@@ -95,7 +96,11 @@ export function planRecords(
       record.parent = "plan:" + bare(input.parent);
     if (input.location === null) delete record.location;
     else if (input.location !== undefined) record.location = input.location;
-    if (input.status !== undefined) record.status = input.status;
+    if (input.status !== undefined) {
+      const refused = refusedStatus(record.kind, input.status);
+      if (refused) throw new PlanVersionError("invalid-input", refused, [id]);
+      record.status = input.status;
+    }
   }
   const ids = new Set(next.map((i) => i.id));
   const unknown = inputs

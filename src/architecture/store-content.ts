@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Saving checkpoints and reading their documents and indexes. */
+import { beginImmediate } from "../storage/write-lock.js";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { hash } from "../shared/identity.js";
@@ -58,7 +59,7 @@ export function saveCheckpoint(
   // The source documents are authoritative. Persist a tiny rebuild marker,
   // not another multi-megabyte derived projection for every small edit.
   const hashes = new Map(index.documents.map((d) => [d.path, d.hash]));
-  db.exec("BEGIN IMMEDIATE");
+  beginImmediate(db);
   try {
     const active =
       db.prepare("SELECT value FROM meta WHERE key='active'").get()?.value ??

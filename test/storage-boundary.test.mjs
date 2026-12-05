@@ -87,8 +87,8 @@ test("deleting rebuildable state preserves history, decisions, links, settings a
         text: "# R1\nPreserve [decision](decisions.md).",
       },
     ];
-    saveStoreCheckpoint(planning, "first", "project", documents);
-    saveStoreCheckpoint(planning, "second", "project", [
+    await saveStoreCheckpoint(planning, "first", "project", documents);
+    await saveStoreCheckpoint(planning, "second", "project", [
       ...documents,
       { path: "notes.md", text: "History" },
     ]);

@@ -4,9 +4,10 @@
 // it (a `.cargo/config.toml`, a `rust-toolchain.toml`) steers the call. The
 // copy holds every Cargo.toml, the lockfile when there is one, and an empty
 // file for each target a manifest names (Cargo wants a target per package;
-// their contents do not change what resolves).
+// their contents do not change what resolves). One copy serves many calls,
+// one at a time: each call's lockfiles are removed when it ends.
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, posix } from "node:path";
@@ -22,6 +23,19 @@ export type HostCargo = {
 /** Every captured Cargo.toml: path and text (null when unreadable). */
 export type Manifests = readonly (readonly [string, string | null])[];
 type Outcome = { ok: true } | { ok: false; error: string };
+/** A copy of the manifests, written when first used. */
+export type ManifestCopy = { manifests: Manifests; dir?: string };
+
+/** A copy of `manifests` for Cargo calls made one at a time. */
+export const manifestCopy = (manifests: Manifests): ManifestCopy => ({
+  manifests,
+});
+
+/** Removes the copy, if it was written. */
+export async function removeManifestCopy(copy: ManifestCopy): Promise<void> {
+  if (copy.dir) await rm(copy.dir, { recursive: true, force: true });
+  delete copy.dir;
+}
 
 /** The user's cargo on PATH, unless it resolves inside the checkout. */
 export async function hostCargo(root: string): Promise<HostCargo | undefined> {
@@ -42,12 +56,12 @@ export type Written = { lock: string } | { member: true };
  */
 export async function offlineLock(
   root: string,
-  manifests: Manifests,
+  copy: ManifestCopy,
   home: string,
   cargo: HostCargo,
   signal?: AbortSignal,
 ): Promise<Written | null> {
-  return await inCopy(root, manifests, undefined, async (dir, manifest) => {
+  return await inCopy(root, copy, undefined, async (dir, manifest) => {
     const run = await runCargo(
       cargo,
       ["generate-lockfile", "--offline", "--manifest-path", manifest],
@@ -69,7 +83,7 @@ export async function offlineLock(
  */
 export async function fetchDependencies(
   root: string,
-  manifests: Manifests,
+  copy: ManifestCopy,
   lock: string | undefined,
   home: string,
   cargo: HostCargo,
@@ -77,7 +91,7 @@ export async function fetchDependencies(
   update = false,
 ): Promise<Written | { error: string }> {
   try {
-    return await inCopy(root, manifests, lock, async (dir, manifest) => {
+    return await inCopy(root, copy, lock, async (dir, manifest) => {
       const run = await runCargo(
         cargo,
         [
@@ -115,15 +129,33 @@ async function written(dir: string, manifest: string): Promise<Written> {
   }
 }
 
-/** Runs `use` on a fresh copy, which is removed afterwards. */
+/**
+ * Runs `use` on the copy, holding `lock` beside the root's manifest. The
+ * copy is as fresh afterwards: Cargo writes lockfiles only at workspace
+ * roots, which hold a manifest, and those are removed.
+ */
 async function inCopy<T>(
   root: string,
-  manifests: Manifests,
+  copy: ManifestCopy,
   lock: string | undefined,
   use: (dir: string, manifest: string) => Promise<T>,
 ): Promise<T> {
+  const { manifests } = copy;
   if (manifests.some(([, text]) => text === null))
     throw Error("a Cargo.toml could not be read");
+  const dir = (copy.dir ??= await writeCopy(manifests));
+  try {
+    const manifest = join(dir, root);
+    if (lock !== undefined) await writeFile(lockBeside(manifest), lock);
+    return await use(dir, manifest);
+  } finally {
+    for (const [path] of manifests)
+      rmSync(lockBeside(join(dir, path)), { force: true });
+  }
+}
+
+/** Writes every manifest and an empty file for each target it names. */
+async function writeCopy(manifests: Manifests): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "pymtheg-cargo-"));
   try {
     for (const [path, text] of manifests) {
@@ -136,11 +168,10 @@ async function inCopy<T>(
         await writeFile(at, "", { flag: "a" });
       }
     }
-    const manifest = join(dir, root);
-    if (lock !== undefined) await writeFile(lockBeside(manifest), lock);
-    return await use(dir, manifest);
-  } finally {
+    return dir;
+  } catch (error) {
     await rm(dir, { recursive: true, force: true });
+    throw error;
   }
 }
 
@@ -168,9 +199,11 @@ function targets(text: string): string[] {
         found.push(`${DEFAULT_DIRECTORY[key]}/${name}.rs`);
     }
   }
+  // Without `build`, Cargo takes a build.rs beside the manifest; a package
+  // that `links` a native library must have one, so one is always given.
   const build = pkg.build;
   if (typeof build === "string") found.push(build);
-  else if (build === true) found.push("build.rs");
+  else if (build !== false) found.push("build.rs");
   return found;
 }
 

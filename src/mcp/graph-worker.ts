@@ -34,7 +34,7 @@ import { getHeapStatistics, setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { CONTROL, SECTION } from "./graph-control.js";
 import { useChildGroups } from "../backends/child-groups.js";
-import { waitForWriteLocks } from "../graph/store-lock.js";
+import { waitForWriteLocks } from "../storage/write-lock.js";
 import * as graphView from "./graph-view.js";
 
 export interface GraphWorkerOptions {

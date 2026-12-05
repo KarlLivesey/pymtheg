@@ -21,7 +21,7 @@ const code =
 let app, browser;
 try {
   const store = await openArchitectureStore(root);
-  saveStoreCheckpoint(store, "Plan v1", "fixture", [
+  await saveStoreCheckpoint(store, "Plan v1", "fixture", [
     {
       path: "plan.json",
       text: JSON.stringify({
