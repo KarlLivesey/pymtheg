@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { ArchitectureIndex } from "./schema.js";
+import { refusedStatus } from "./plan-status.js";
 /** Imported conflicts remain inspectable; native editing may not introduce new ones. */
 export function planningIntegrityRegression(
   before: ArchitectureIndex,
@@ -17,6 +18,15 @@ export function planningIntegrityRegression(
   for (const [id, total] of count(after))
     if (total > 1 && total > (old.get(id) ?? 0))
       return `The ID ${id.slice(5)} is already used by another planning record. Choose a unique ID; the saved plan was preserved.`;
+  const previous = new Map(before.entities.map((e) => [e.id, e]));
+  for (const e of after.entities) {
+    if (!e.id.startsWith("plan:")) continue;
+    const was = previous.get(e.id);
+    const refused =
+      (!was || was.status !== e.status || was.kind !== e.kind) &&
+      refusedStatus(e.kind, e.status);
+    if (refused) return `${refused} The saved plan was preserved.`;
+  }
   const looped = partOfLoops(after).filter(
     (id) => !partOfLoops(before).includes(id),
   );

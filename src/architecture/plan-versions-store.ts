@@ -25,6 +25,11 @@ import {
 } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
 import { progressContext } from "./plan-progress.js";
+import {
+  codeItemStatuses,
+  codeKinds,
+  type CodeItemStatus,
+} from "./plan-status.js";
 import { withPlanCode, type PlanCode } from "./plan-code.js";
 import type { ArchitectureStore } from "./store.js";
 
@@ -526,6 +531,19 @@ export interface PlanItemDetailInput extends CodeLinkOptions {
   limit?: number;
 }
 const partOf = (item: PlanItem) => (item.parent ? [item.parent] : []);
+/** The shown status of each code item (module, type, function, …): built,
+ * planned or unverified from its code links, or superseded. */
+export async function planCodeStatuses(
+  input: CodeLinkOptions,
+): Promise<{ revision: string; statuses: Record<string, CodeItemStatus> }> {
+  return withPlan(input, false, (_store, snapshot, code) => ({
+    revision: snapshot.revision,
+    statuses: Object.fromEntries(
+      codeItemStatuses(snapshot.plan.items, code.linksOf),
+    ),
+  }));
+}
+
 /** One planned item: its note, planned and code connections, and version history. */
 export async function planItemDetail(
   input: PlanItemDetailInput,
@@ -554,7 +572,13 @@ export async function planItemDetail(
       title: record.title,
       kind: record.kind,
       owner: record.owner,
-      status: record.status,
+      status: codeKinds.has(record.kind)
+        ? (codeItemStatuses(
+            snapshot.plan.items,
+            code.linksOf,
+            new Set([id]),
+          ).get(id) ?? record.status)
+        : record.status,
       note: record.detail,
       acceptance: record.acceptance,
       ...(record.location ? { location: record.location } : {}),
