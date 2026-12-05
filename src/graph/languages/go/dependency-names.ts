@@ -101,20 +101,24 @@ export function goHeader(
   return { name: clause[1]!, ...(build === undefined ? {} : { build }) };
 }
 
+/** Why a dependency package's source is not read. */
+export type SourceMissing = { missing: "not-downloaded" | "unreadable" };
+
 /**
- * The name of the package at `importPath` in module `module@version`, read
- * from the module cache. Undefined when go.sum does not pin the version (the
- * source cannot be checked); `not-downloaded` when the verified module is
- * not in the cache; `unreadable` when its files there do not give one name
- * for every ordinary build.
+ * The directory of the package at `importPath` in module `module@version`
+ * in the module cache, with its entries, when the go command's record of the
+ * module's zip hash equals go.sum's. Undefined when go.sum does not pin the
+ * version (the source cannot be checked); `not-downloaded` when the verified
+ * module is not in the cache; `unreadable` when the hash differs or the
+ * package is not in the module's zip.
  */
-export function cachedPackageName(
+export function verifiedPackageDirectory(
   cache: string,
   sums: ReadonlyMap<string, string>,
   module: string,
   version: string,
   importPath: string,
-): PackageName | undefined {
+): { directory: string; entries: string[] } | SourceMissing | undefined {
   const sum = sums.get(`${module} ${version}`);
   if (!sum) return undefined;
   let recorded: string;
@@ -136,19 +140,35 @@ export function cachedPackageName(
   if (recorded !== sum) return { missing: "unreadable" };
   const root = join(cache, `${escape(module)}@${escape(version)}`);
   const sub = importPath === module ? "" : importPath.slice(module.length + 1);
-  let entries: string[];
   try {
     statSync(root);
   } catch {
     return { missing: "not-downloaded" };
   }
   try {
-    entries = readdirSync(join(root, sub));
+    const directory = join(root, sub);
+    return { directory, entries: readdirSync(directory) };
   } catch {
     // Not in this module's zip (a nested module, or no such package).
     return { missing: "unreadable" };
   }
-  const directory = join(root, sub);
+}
+
+/**
+ * The name of the package at `importPath` in module `module@version`, read
+ * from its verified source (`verifiedPackageDirectory`): `unreadable` when
+ * its files do not give one name for every ordinary build.
+ */
+export function cachedPackageName(
+  cache: string,
+  sums: ReadonlyMap<string, string>,
+  module: string,
+  version: string,
+  importPath: string,
+): PackageName | undefined {
+  const found = verifiedPackageDirectory(cache, sums, module, version, importPath);
+  if (!found || "missing" in found) return found;
+  const { directory, entries } = found;
   /** Each package name with the builds that compile one of its files. */
   const names = new Map<string, Formula>();
   for (const entry of entries) {

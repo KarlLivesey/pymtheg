@@ -117,6 +117,27 @@ function addNotes(
   }
 }
 
+/**
+ * A synchronous parse of a dependency's file for the resolver
+ * (dependency-table.ts), when the snapshot has a go.sum whose modules'
+ * source may be read; the parser is loaded here, before resolution.
+ */
+async function dependencyParser(
+  contextFiles: readonly { path: string }[],
+): Promise<((path: string, text: string) => ParseResult) | undefined> {
+  if (!contextFiles.some((file) => file.path.endsWith("go.sum")))
+    return undefined;
+  const tags = await parser();
+  return (path, text) => {
+    pending = { path, text };
+    try {
+      return tags.parse(text);
+    } finally {
+      pending = undefined;
+    }
+  };
+}
+
 async function parse(source: SourceInput): Promise<ParseResult> {
   const tags = await parser();
   pending = source;
@@ -393,6 +414,7 @@ async function analyze(
   count("analyze.go.decisionFiles", scope?.size ?? files.length);
   // C-50: project-wide synchronous work after the toolchain's await is
   // inside the module call, so a cancel can end it.
+  const dependencySource = await dependencyParser(contextFiles);
   const notes = await stage("analyze.go.notes", () =>
     synchronousStretch(() =>
       linkNotes(
@@ -406,6 +428,7 @@ async function analyze(
         contextFiles,
         scope,
         context.kept,
+        dependencySource,
       ),
     ),
   );
@@ -522,13 +545,14 @@ const go: LanguageModule = {
   scopedFileLinkKinds: ["embeds"],
   parse,
   analyze,
-  resolve: (context) => {
+  resolve: async (context) => {
     count(
       "resolve.go.decisionFiles",
       context.resolutionFiles?.size ??
         context.files.filter((file) => file.module === ID).length,
     );
-    return resolveGo(ID, context);
+    const dependencySource = await dependencyParser(context.contextFiles);
+    return resolveGo(ID, context, dependencySource);
   },
 };
 export default go;

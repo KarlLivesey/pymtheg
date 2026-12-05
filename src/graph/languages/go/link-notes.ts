@@ -4,6 +4,7 @@ import type {
   GraphFile,
   GraphSymbol,
   GraphLink,
+  ParseResult,
 } from "../../types.js";
 import { fileFacts } from "../../identity.js";
 import type { KeptState } from "../../session.js";
@@ -73,6 +74,7 @@ export function linkNotes(
   contextFiles: readonly ContextFile[],
   resolutionFiles?: ReadonlySet<string>,
   kept?: KeptState,
+  parse?: (path: string, text: string) => ParseResult,
 ): Map<string, Map<number, LinkNote>> {
   const symbols: GraphSymbol[] = [];
   const links: GraphLink[] = [];
@@ -128,7 +130,7 @@ export function linkNotes(
           },
         }
       : {}),
-  });
+  }, false, parse);
   runGoResolver(resolver);
   const output = new Map<string, Map<number, LinkNote>>();
   const note = (linkId: string): LinkNote => {

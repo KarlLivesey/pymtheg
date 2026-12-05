@@ -528,3 +528,87 @@ test("a dependency's package name comes from its verified module-cache source", 
     await rm(cache, { recursive: true, force: true });
   }
 });
+
+test("a member of a dependency type is its declaring owner, read from the module's verified source", async () => {
+  const cache = await mkdtemp(join(tmpdir(), "pymtheg-go-modcache-"));
+  const dep = "example.org/dep";
+  await mkdir(join(cache, "cache/download", dep, "@v"), { recursive: true });
+  await writeFile(join(cache, "cache/download", dep, "@v/v1.0.0.ziphash"), "h1:dep=\n");
+  await mkdir(join(cache, `${dep}@v1.0.0`), { recursive: true });
+  await writeFile(
+    join(cache, `${dep}@v1.0.0/dep.go`),
+    lines(
+      "package dep",
+      'import "io"',
+      "type Base struct{}",
+      "func (Base) Close() error { return nil }",
+      "type Client struct {",
+      "\tBase",
+      "\tName string",
+      "\tOut  io.Writer",
+      "}",
+      "func New() *Client { return nil }",
+      "func (c *Client) Sub() *Client { return c }",
+    ),
+  );
+  await writeFile(
+    join(cache, `${dep}@v1.0.0/dep_linux.go`),
+    lines("package dep", "func (c *Client) Fd() int { return 0 }"),
+  );
+  const previous = process.env.GOMODCACHE;
+  process.env.GOMODCACHE = cache;
+  try {
+    const { links } = await project({
+      "go.mod": lines(
+        "module example.com/m",
+        "",
+        "go 1.22",
+        "",
+        "require (",
+        `\t${dep} v1.0.0`,
+        "\texample.net/gone v1.0.0",
+        ")",
+      ),
+      "go.sum": lines(`${dep} v1.0.0 h1:dep=`, "example.net/gone v1.0.0 h1:g="),
+      "u/u.go": lines(
+        "package u",
+        "import (",
+        `\tdep "${dep}"`,
+        '\tgone "example.net/gone"',
+        ")",
+        "func use(g *gone.T) {",
+        "\tc := dep.New()",
+        "\t_ = c.Name",
+        "\tc.Sub().Out.Write(nil)",
+        "\tc.Close()",
+        "\tc.Fd()",
+        "\tg.M()",
+        "}",
+      ),
+    });
+    const owner = (symbol) => ({
+      ecosystem: "go",
+      unit: dep,
+      symbol,
+      version: "v1.0.0",
+      versionSource: "go.mod",
+      evidence: "declaring-owner",
+    });
+    assert.deepEqual(outcome(at(links, "u/u.go", "c.Name")), owner("Client.Name"));
+    assert.deepEqual(outcome(at(links, "u/u.go", "c.Sub")), owner("Client.Sub"));
+    // A field's type from the dependency's source: io.Writer's method.
+    assert.equal(outcome(at(links, "u/u.go", "c.Sub().Out.Write")).unit, "io");
+    // Promoted through an embedded field, or declared only for some builds:
+    // not answered.
+    assert.equal(at(links, "u/u.go", "c.Close").resolution, "unresolved");
+    assert.equal(at(links, "u/u.go", "c.Fd").resolution, "unresolved");
+    // The type's module is not downloaded.
+    assert.deepEqual(at(links, "u/u.go", "g.M").data.open, {
+      reason: "dependency-not-downloaded",
+    });
+  } finally {
+    if (previous === undefined) delete process.env.GOMODCACHE;
+    else process.env.GOMODCACHE = previous;
+    await rm(cache, { recursive: true, force: true });
+  }
+});
