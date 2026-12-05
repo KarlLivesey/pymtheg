@@ -295,6 +295,12 @@ export interface ProjectAnalysisContext {
    * the module also returns follow the emitted ones.
    */
   emit?: (file: AnalyzedFile) => void;
+  /**
+   * Present with `emit`: rewrites the emitted results, in the order they
+   * were emitted, one at a time. `revise` returns the result to keep (the
+   * same object when it is unchanged).
+   */
+  reviseEmitted?: (revise: (file: AnalyzedFile) => AnalyzedFile) => void;
   /** All matching declared context files, including unchanged ones. Missing files are absent. */
   contextFiles: readonly ContextFile[];
   changedFiles: readonly string[];
