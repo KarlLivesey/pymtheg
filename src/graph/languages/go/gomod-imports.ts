@@ -344,8 +344,12 @@ export const STD_ROOTS = new Set([
 /** Where an imported package outside the checkout comes from. */
 export interface LibraryOrigin {
   ecosystem: "go" | "go-std";
+  /** The providing module, with `version` when that is proven. */
+  module?: string;
   version?: string;
   versionSource?: string;
+  /** The module's source, which states the package name, is not downloaded. */
+  notDownloaded?: true;
 }
 
 /**
@@ -401,6 +405,7 @@ export function libraryOrigin(
   return only?.version !== undefined && only.versionSource !== undefined
     ? {
         ecosystem: "go",
+        module: only.path,
         version: only.version,
         versionSource: only.versionSource,
       }

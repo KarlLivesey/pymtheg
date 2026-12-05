@@ -50,6 +50,7 @@ test("Go module is discovered in production and claims only Go sources and conte
   assert.deepEqual(go.contextFiles, [
     "go.mod",
     "go.work",
+    "go.sum",
     "**/vendor/modules.txt",
   ]);
   assert.equal(go.testOnly, undefined);

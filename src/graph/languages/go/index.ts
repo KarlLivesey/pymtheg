@@ -515,7 +515,7 @@ const go: LanguageModule = {
   id: ID,
   version: GO_MODULE_VERSION,
   extensions: [".go"],
-  contextFiles: ["go.mod", "go.work", "**/vendor/modules.txt"],
+  contextFiles: ["go.mod", "go.work", "go.sum", "**/vendor/modules.txt"],
   incrementalAnalysis: true,
   // C-55: in a session the indexer keeps the decoded inputs.
   keepsInput: true,

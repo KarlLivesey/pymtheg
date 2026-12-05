@@ -16,6 +16,7 @@ import {
   readLayout,
 } from "./gomod.js";
 import type { Formula } from "./constraints.js";
+import type { PackageName } from "./dependency-names.js";
 import {
   AMBIGUOUS_IMPORT,
   CANDIDATE_LIMIT,
@@ -164,6 +165,12 @@ export interface GoResolver extends HopBudget {
   directives: Map<string, string | undefined>;
   stdPackages: Map<string, string | null>;
   originMemo: Map<string, LibraryOrigin | null>;
+  /** Dependency package names read from the module cache, by import path. */
+  dependencyNames: Map<string, PackageName | undefined>;
+  /** go.sum hashes, and the module cache (read lazily). */
+  dependencySums?: { cache: string | undefined; sums: Map<string, string> };
+  /** Unproven qualifier links that a not-downloaded module's source would decide. */
+  notDownloaded: Set<string>;
   importMemo: Map<string, ImportTargets>;
   buildableMemo: Map<string, boolean>;
   variantMemo: Map<string, GraphSymbol[] | undefined>;
@@ -227,6 +234,8 @@ export function createGoResolver(
     directives: new Map(),
     stdPackages: new Map(),
     originMemo: new Map(),
+    dependencyNames: new Map(),
+    notDownloaded: new Set(),
     importMemo: new Map(),
     buildableMemo: new Map(),
     variantMemo: new Map(),
@@ -333,8 +342,13 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
           );
         if (Array.isArray(library))
           // Several imports may declare the qualifier, and only one does:
-          // which is not proven, so the link is unresolved with that reason.
-          r.open.set(link.id, ["qualifier-package-unproven"]);
+          // which is not proven, so the link is unresolved with that reason
+          // (a module whose source would prove it is not downloaded).
+          r.open.set(link.id, [
+            r.notDownloaded.has(link.id)
+              ? "dependency-not-downloaded"
+              : "qualifier-package-unproven",
+          ]);
         else resolutions.push({ linkId: link.id, library });
         continue;
       }
