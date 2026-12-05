@@ -159,29 +159,28 @@ export function methods(
       if (receiverConditions.some((c) => !implies(st, caller, c)))
         return "unknown";
     }
-    return data(m.symbol).methodBounded
-      ? "unknown"
-      : m.implKey === sameImpl ||
-          (m.universal && !m.bounded) ||
-          (m.universal &&
-            !instance &&
-            !withoutLifetimes(typeName).includes("<"))
-        ? "yes"
-        : m.bounded
-          ? "unknown"
-          : compatibility(
-              st,
-              typeName,
-              m.implType,
-              m.generics,
-              typeLoc,
-              scope,
-              m.argumentPlace,
-              m.argumentScope,
-              callerGenerics,
-              receiverSyntax,
-              m.argumentSyntax,
-            );
+    // Only the impl's bounds select: rustc picks the inherent candidate and
+    // then checks the method's own bounds and `where` clauses (E0277), so
+    // those never send the call elsewhere (confirmed with rustc 1.98).
+    return m.implKey === sameImpl ||
+      (m.universal && !m.bounded) ||
+      (m.universal && !instance && !withoutLifetimes(typeName).includes("<"))
+      ? "yes"
+      : m.bounded
+        ? "unknown"
+        : compatibility(
+            st,
+            typeName,
+            m.implType,
+            m.generics,
+            typeLoc,
+            scope,
+            m.argumentPlace,
+            m.argumentScope,
+            callerGenerics,
+            receiverSyntax,
+            m.argumentSyntax,
+          );
   };
   const matches = type.symbols
     .flatMap((t) => st.methodIndex.get(`${t.id}|${name}`) ?? [])
