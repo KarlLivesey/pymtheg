@@ -15,6 +15,7 @@ import { operationError } from "./operation-errors.js";
 import type { AgentWorkspace } from "./workspace.js";
 import * as graphJobs from "./graph-jobs.js";
 import * as linkJobs from "./links-jobs.js";
+import * as agentWorkspace from "./workspace.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import {
   changePlanVersion,
@@ -36,6 +37,15 @@ const actions = [
   "finish",
 ] as const;
 const id = z.string().min(1).max(120);
+/** Actions that change plan versions. */
+const changing = new Set([
+  "start",
+  "plan",
+  "drop",
+  "carry",
+  "replan",
+  "finish",
+]);
 /** Actions whose answer depends on built-ness, so they sync the graph first. */
 const syncing = new Set(["status", "item", "drift", "finish"]);
 
@@ -274,7 +284,12 @@ export function registerPlanVersionTools(
         .strict(),
     },
     async (a, ctx) => {
+      // Changes run in the connection's planning-write order (item 11).
+      const slot = changing.has(a.action)
+        ? agentWorkspace.reservePlanningWrite(workspace)
+        : null;
       try {
+        await slot?.ready;
         const update = syncing.has(a.action)
           ? await updateGraph(workspace)
           : null;
@@ -382,6 +397,8 @@ export function registerPlanVersionTools(
           },
           true,
         );
+      } finally {
+        slot?.release();
       }
     },
   );
