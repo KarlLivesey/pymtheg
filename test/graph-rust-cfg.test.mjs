@@ -210,9 +210,13 @@ test("conditional names cannot silently fall back to a different value", async (
     ),
   );
   assert.equal(twins.targets("f")[0].length, 2);
-  // Nothing else can bind `f`: where it is absent the call does not build.
-  const only = await graph(lib('#[cfg(feature="x")]fn f(){}fn run(){f();}'));
-  only.one("f", "f");
+  // Nothing else can bind `S`: where it is absent `run` does not build. A
+  // bare value could be a local the lookup did not see, so it stays open.
+  const only = await graph(
+    lib('#[cfg(feature="x")]struct S;#[cfg(test)]fn f(){}fn run(_:S){f();}'),
+  );
+  only.one("S", "S", "types");
+  only.unknown("f");
   // An import's sibling may be a library item: the gated module does not decide.
   const sibling = await graph(
     lib(

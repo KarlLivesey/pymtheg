@@ -298,6 +298,8 @@ export function lookupPath(
         : dependencyResult;
       if (
         found &&
+        // A bare value name may be a local binding this lookup did not see.
+        (parts.length > 0 || (ns !== "value" && ns !== "any")) &&
         absenceBreaksBuild(st, found, dependencyResult, first, loc, ns)
       ) {
         result = { ...found, complete: true };
