@@ -26,7 +26,6 @@ export type {
 export {
   directoryOfImport,
   libraryOrigin,
-  STD_ROOTS,
 } from "./gomod-imports.js";
 export type {
   ImportDestinations,
