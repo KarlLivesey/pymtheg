@@ -836,8 +836,8 @@ is analysed under its owning config (nearest containing directory, then
 answer. A shared base never owns a file that a project config also includes:
 a config that other configs extend, that names no `files` or `include` of its
 own, that is not named `tsconfig.json` or `jsconfig.json`, and that no project
-reference, package script or test runner config (Vitest `typecheck.tsconfig`,
-ts-jest `tsconfig`) names. A call on a member merged from several
+reference or package script names and no checkout source or manifest value
+mentions by file name. A call on a member merged from several
 declarations of one receiver type links the declaration of the signature
 the checker selects, when no declaration from another body could also
 accept the arguments. A const assertion (`as const`, `<const>x`) stores no link.
@@ -990,7 +990,10 @@ positions. Project configuration files continue to use UTF-8.
   exact TypeScript source export. [C-99](changes/C-99.md)
   npm aliases name their registry package. An exact pin in the importing
   manifest or its captured pnpm or Bun catalog can supply its version.
-  An ambient type request can establish Vitest, Jest or Mocha globals. A
+  Test-runner and other ambient globals come only from declarations the
+  program reads; a requested type entry that is missing, or a hashbang naming
+  an interpreter other than node, withholds global answers
+  (`missing-global-types`). A
   receiver explicitly annotated with an unavailable imported type can name
   its package unit. A named library object can supply checker-selected
   members through immutable aliases and constant literal selectors.
@@ -1051,44 +1054,21 @@ positions. Project configuration files continue to use UTF-8.
 - **Unbuilt checkout packages:** The configured compiler emit can identify
   a unique source of a missing declaration entry. A plain `tsc` build can
   prove that mapping, including through `tsc -b` for a referenced child.
-  An unproved build yields a link carrying
-  `ts-unbuilt-entry-is-compiler-emit` in `data.assumes` if the checkout has
-  no contrary evidence. Known declaration rollups, different command-line
-  entries, opaque or mismatched bundler configs, compiler mapping overrides,
-  entry rewrites, missing JavaScript-only emit and stripped internal
-  declarations leave the affected links unresolved. Normal compiler
+  Without one, a package config's own outDir/rootDir emit maps only an
+  entry the manifest declares (`types`, `main`, `exports`, `typesVersions`,
+  or the JavaScript file a declaration accompanies), with
+  `ts-unbuilt-entry-is-compiler-emit` in `data.assumes`; no build script or
+  bundler config is read. Stripped internal declarations leave the affected
+  links unresolved. Normal compiler
   lookup handles `paths`, export conditions and built entries first.
   Followed links expose the manifest, config, output and source in
   `data.unbuiltEntry`. An assumption-backed member link records the entry
   that supplied its receiver type when the declaring file is also imported
   directly.
   [C-25](changes/C-25.md)
-  Where no compiler proof exists, a stated convention can name the source,
-  each link carrying its own assumption: the bundler config's literal entry
-  list (`ts-unbuilt-entry-is-bundler-entry`), an API Extractor roll-up's main
-  entry (`ts-unbuilt-entry-is-rollup-entry`), the `src/` twin of the output
-  path (`ts-unbuilt-entry-is-src-twin`), or the package's own compiler
-  configuration under a Wireit wrapper or beside a roll-up
-  (`ts-unbuilt-entry-is-wrapped-compiler-emit`). Existing output wins; a plain
-  `tsc` build, the compiler's own refusals, rewrites and conflicting configs
-  leave the link unresolved. A bundler entry that is not data, or a roll-up
-  tool with no readable config, blocks the `src/` twin; `stripInternal` is
-  read from every completely read config covering the source; a package
-  config not read completely (an unread or missing base, a JSON syntax
-  error) gives no route. An entry that is not data includes one taken
-  from a shared config, even when a callback returns it. Spreads without
-  an entry after them, glob patterns and output names that are not the
-  entry's key leave the route opaque. A named `dts-bundle-generator`
-  blocks declaration conventions. A named API Extractor needs readable,
-  enabled roll-up output information. The differential pass tracks direct
-  augmentations of routed modules alongside imports and references. A
-  reached file or a file brought into the program by the route that declares
-  globals or augments a module sends every file through. [C-46](changes/C-46.md)
 - **Unresolved:** outside members whose receiver or declaration is unverified
   (`external`, `external-package`); computed `require`, `import()` or
   `import.defer()` specifiers;
-  bare test globals with an overlapping unmodelled type request
-  (`competing-test-globals`);
   calls through parameters, import shadows, and reassigned local functions;
   member calls without a named target through `any`, `unknown` or an open index
   (`any-receiver`, `unknown-receiver`, `index-signature`);

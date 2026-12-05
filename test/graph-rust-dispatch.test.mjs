@@ -227,8 +227,12 @@ test("fully generic inherent impls apply to all instantiations", async () => {
       "W::new",
       `${impl.includes("Copy>") ? "impl<T:Copy>" : "impl<T>"} W<T>::new`,
     );
-    if (impl === "impl<T>W<T>") g.one("x.get", "impl<T> W<T>::get");
-    else g.unknown("x.get");
+    // A bounded impl's method is the probe's only candidate here: a failed
+    // bound would leave no other method, so compiling code selects it.
+    g.one(
+      "x.get",
+      `${impl.includes("Copy>") ? "impl<T:Copy>" : "impl<T>"} W<T>::get`,
+    );
   }
   for (const specialised of ["impl<T>W<Vec<T>>", "impl W<u8>"]) {
     const g = await graph(
@@ -424,6 +428,17 @@ test("first probes alone prove dot calls; trait and cfg choices never close", as
   inherent.unknown("a.f");
   inherent.unknown("A::f");
   assert.equal(inherent.would("a.f")[0].length, 2);
+  // A type parameter's bound traits (and supertraits) are its first-step
+  // candidates; a later step or a name in two bounds stays open.
+  const bound = await graph(
+    lib(
+      `trait B{fn b(&self);}trait V:B{fn v(&self);fn l(&self);}trait O{fn o(&self);}trait P{fn o(&self);}fn r<T:V>(t:&T){t.v();t.b();}fn s<T>(t:T)where T:V{t.l();}fn u<T:O+P>(t:&T){t.o();}`,
+    ),
+  );
+  bound.one("t.v", "V::v");
+  bound.one("t.b", "B::b");
+  bound.unknown("t.l");
+  bound.unknown("t.o");
 });
 
 test("inaccessible inherent methods cannot prove dot or path calls", async () => {
