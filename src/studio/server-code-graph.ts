@@ -82,13 +82,7 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
     if (!url.pathname.startsWith("/api/code-graph/")) return false;
     // Planning from the graph: ordinary planning records and plan versions.
     if (req.method === "POST" && url.pathname === "/api/code-graph/plan-here")
-      return send(
-        await planHere(
-          service,
-          planHereInput(await body(req)),
-          abortOnClose(res).signal,
-        ),
-      );
+      return send(await planHere(service, planHereInput(await body(req))));
     if (req.method === "POST" && url.pathname === "/api/code-graph/plan-edit")
       return send(
         await editPlanned(
@@ -131,13 +125,33 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
  * code they link to. It never indexes (`noSync`); a project without
  * planning records has no version.
  */
+const PLAN_PAGE = 1000;
+
 async function plan(root: string, version: string | undefined) {
   try {
+    // The version's items arrive a page at a time; the overlay places each
+    // one, so every page is read (the progress counts come with any page).
     const status = await planVersionStatus({
       root,
       noSync: true,
+      limit: PLAN_PAGE,
       ...(version ? { version } : {}),
     });
+    for (
+      let next = status.version?.nextOffset ?? null;
+      next !== null && status.version;
+
+    ) {
+      const page = await planVersionStatus({
+        root,
+        noSync: true,
+        version: status.version.id,
+        offset: next,
+        limit: PLAN_PAGE,
+      });
+      status.version.items.push(...(page.version?.items ?? []));
+      next = page.version?.nextOffset ?? null;
+    }
     // The planned connections between the version's items, as their
     // records state them (the graph draws them between planned nodes).
     const { snapshot } = await requirePlanSnapshot({ root, noSync: true });
