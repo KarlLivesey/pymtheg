@@ -100,25 +100,21 @@ export function commitValidatedHistory(
     const knownParent = db.prepare(
       "SELECT parent FROM checkpoint_parents WHERE checkpoint=?",
     );
-    const reviewRows = new Set(
-      db
-        .prepare("SELECT checkpoint,against FROM checkpoint_reviews")
-        .all()
-        .map((row) => String(row.checkpoint) + ":" + String(row.against)),
+    // Look each pair up rather than loading every stored review.
+    const storedReview = db.prepare(
+      "SELECT 1 AS found FROM checkpoint_reviews WHERE checkpoint=? AND against=?",
     );
+    const newReviews = new Set<string>();
     let reviewBytes = 0;
     for (const checkpoint of archive.revisions)
       for (const against of checkpoint.reviewedAgainst ?? []) {
         const key = checkpoint.id + ":" + against;
-        if (!reviewRows.has(key)) {
-          reviewRows.add(key);
+        if (!newReviews.has(key) && !storedReview.get(checkpoint.id, against)) {
+          newReviews.add(key);
           reviewBytes += Buffer.byteLength(checkpoint.id + against);
         }
       }
-    if (reviewRows.size > 10000)
-      throw Error("Branch review limit (10000) exceeded");
     let lineageBytes = reviewBytes;
-    let novelCheckpoints = 0;
     for (const checkpoint of archive.revisions) {
       const old = knownCheckpoint.get(checkpoint.id);
       if (
@@ -144,7 +140,6 @@ export function commitValidatedHistory(
         lineageBytes += Buffer.byteLength(
           checkpoint.id + (checkpoint.parentId ?? ""),
         );
-      if (!old) novelCheckpoints++;
     }
     const combinedParents = new Map<string, string | null | undefined>(
       db
@@ -169,16 +164,6 @@ export function commitValidatedHistory(
         combinedParents.set(checkpoint.id, checkpoint.parentId);
     }
     validateParentGraph(combinedParents);
-    if (
-      Number(
-        db.prepare("SELECT count(*) AS n FROM checkpoints").get()?.n ?? 0,
-      ) +
-        novelCheckpoints >
-      architectureLimits.maxRevisions
-    )
-      throw Error(
-        "History import exceeds 10,000 checkpoints; existing history was preserved.",
-      );
     const known = new Set(
       db
         .prepare("SELECT hash FROM blobs")
@@ -310,13 +295,6 @@ export function commitValidatedHistory(
         ).run(merged.id, checkpoint.id, merged.against, JSON.stringify(merged));
       }
     }
-    if (
-      Number(
-        db.prepare("SELECT count(*) AS n FROM acknowledgement_records").get()
-          ?.n,
-      ) > 10000
-    )
-      throw Error("Branch review record limit (10000) exceeded");
     syncAcknowledgements(db);
     if (retainedBytes(db, version) > architectureLimits.retainedBytes)
       throw Error("Retained-content quota exceeded");

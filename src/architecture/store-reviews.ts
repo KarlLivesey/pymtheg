@@ -226,13 +226,6 @@ export function reviewBranch(
       throw new ArchitectureConflict(
         "Choose a separate branch with recorded lineage. Unknown history cannot be classified as a conflicting branch.",
       );
-    if (
-      Number(
-        db.prepare("SELECT count(*) AS n FROM checkpoint_reviews").get()?.n,
-      ) >= 10000 &&
-      !branch.reviewed
-    )
-      throw Error("Branch review limit (10000) exceeded");
     if (retainedBytes(db, version) + 128 > architectureLimits.retainedBytes)
       throw Error("Retained-content quota exceeded");
     if (!branch.reviewed) {
@@ -242,13 +235,6 @@ export function reviewBranch(
         ...metadata,
         created: recordedNow(recorded),
       });
-      if (
-        Number(
-          db.prepare("SELECT count(*) AS n FROM acknowledgement_records").get()
-            ?.n,
-        ) >= 10000
-      )
-        throw Error("Branch review record limit (10000) exceeded");
       if (
         retainedBytes(db, version) + Buffer.byteLength(JSON.stringify(record)) >
         architectureLimits.retainedBytes
@@ -345,13 +331,6 @@ export function withdrawBranchReview(
       }
       syncAcknowledgements(db);
     }
-    if (
-      Number(
-        db.prepare("SELECT count(*) AS n FROM acknowledgement_records").get()
-          ?.n,
-      ) > 10000
-    )
-      throw Error("Branch review record limit (10000) exceeded");
     if (retainedBytes(db, version) > architectureLimits.retainedBytes)
       throw Error("Retained-content quota exceeded");
     db.exec("COMMIT");
@@ -364,15 +343,12 @@ export function withdrawBranchReview(
 
 /** Rebuilds the reviewed pairs from the acknowledgement records that are not withdrawn. */
 export function syncAcknowledgements(db: Database) {
-  let withdrawals = 0;
   db.exec("DELETE FROM checkpoint_reviews");
+  // One record at a time: any number of records and withdrawals.
   for (const row of db
     .prepare("SELECT checkpoint,against,record FROM acknowledgement_records")
-    .all()) {
+    .iterate()) {
     const record = acknowledgementSchema.parse(JSON.parse(String(row.record)));
-    withdrawals += withdrawalEvents(record).length;
-    if (withdrawals > 10000)
-      throw Error("Branch withdrawal limit (10000) exceeded");
     if (!record.withdrawal)
       db.prepare("INSERT OR IGNORE INTO checkpoint_reviews VALUES(?,?)").run(
         String(row.checkpoint),
