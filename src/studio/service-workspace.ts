@@ -302,6 +302,7 @@ export function interfaceResource(
 ) {
   return editing.interfaceResource(
     studioRunner.model(service.runner, runId),
+    service.root,
     symbolId,
   );
 }
@@ -315,6 +316,7 @@ export function previewResource(
 ) {
   return editing.previewResource(
     studioRunner.model(service.runner, runId),
+    service.root,
     symbolId,
     value,
     sourceHash,
