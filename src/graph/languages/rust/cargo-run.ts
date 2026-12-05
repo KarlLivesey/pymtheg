@@ -62,7 +62,10 @@ export async function offlineLock(
 /**
  * `cargo fetch` for the root: with `--locked` and the project's lock when
  * it has one, else unlocked, when Cargo also writes the lock it resolved
- * (returned). Cargo's own offline setting applies.
+ * (returned). `update` fetches from the project's lock without `--locked`,
+ * so Cargo first brings a lock that no longer matches its manifests up to
+ * date, as it would before a build (on the copy; the lock it writes is
+ * returned). Cargo's own offline setting applies.
  */
 export async function fetchDependencies(
   root: string,
@@ -71,6 +74,7 @@ export async function fetchDependencies(
   home: string,
   cargo: HostCargo,
   signal?: AbortSignal,
+  update = false,
 ): Promise<Written | { error: string }> {
   try {
     return await inCopy(root, manifests, lock, async (dir, manifest) => {
@@ -78,7 +82,7 @@ export async function fetchDependencies(
         cargo,
         [
           "fetch",
-          ...(lock === undefined ? [] : ["--locked"]),
+          ...(lock === undefined || update ? [] : ["--locked"]),
           "--manifest-path",
           manifest,
         ],

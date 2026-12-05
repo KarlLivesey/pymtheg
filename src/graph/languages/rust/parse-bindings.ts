@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Lexical binding evidence inside one function: which local, parameter or
 // block item a name means at a node, and what written type it has.
-import type { Node } from "web-tree-sitter";
+import { descendantsOfType, type SyntaxNode as Node } from "./syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import { implies, possible } from "./cfg.js";
 import { knownAttributeName } from "./parse-attribute-rules.js";
@@ -116,7 +116,7 @@ export function createBindings(
         const names = scopes!.get(region.id) ?? new Map<string, Binding[]>();
         // C-10: a macro in a pattern can bind any name (or none): its
         // whole region is unproved, as after an unknown statement macro.
-        if (pattern.descendantsOfType("macro_invocation").length) {
+        if (descendantsOfType(pattern, "macro_invocation").length) {
           const list = names.get("*") ?? [];
           list.push({
             pattern,
@@ -234,7 +234,7 @@ export function createBindings(
             : []
           )
             .filter((c) => c.type === "token_tree")
-            .flatMap((c) => c.descendantsOfType(["identifier", "self"])))
+            .flatMap((c) => descendantsOfType(c, ["identifier", "self"])))
             if (!["self", "Self"].includes(compact(token.text)))
               add(token, null, parentOf(parentOf(n))!, n.endIndex, true);
           return;

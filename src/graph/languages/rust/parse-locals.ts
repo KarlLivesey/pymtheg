@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // C-10 local references: a name that means a binding of the enclosing
 // function, or a generic parameter of an enclosing item.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import type { Json } from "../../types.js";
 import type { AttributeAnalysis } from "./parse-attributes.js";

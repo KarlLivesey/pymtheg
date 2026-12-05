@@ -483,6 +483,16 @@ test("first probes alone prove dot calls; trait and cfg choices never close", as
   bound.one("t.b", "B::b");
   bound.unknown("t.l");
   bound.unknown("t.o");
+  // The same for std bound traits, beside a checkout `clone` in scope.
+  const std = await graph(
+    lib(
+      `struct X;impl Clone for X{fn clone(&self)->X{X}}fn c<T:Copy>(t:&T)->T{t.clone()}fn i<S:Into<String>>(s:S)->String{s.into()}fn o<T:Clone>(t:T)->T{t.clone()}`,
+    ),
+  );
+  assert.deepEqual(
+    ["t.clone", "s.into"].map((n) => std.library("calls", n)[0]?.symbol),
+    ["clone::Clone::clone", "convert::Into::into"],
+  );
 });
 
 test("inaccessible inherent methods cannot prove dot or path calls", async () => {
