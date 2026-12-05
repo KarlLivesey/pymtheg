@@ -194,7 +194,14 @@ export async function runAnalyzer(
         (expectedKey === undefined || current === expectedKey) &&
         (now === undefined || now === record.inputsFingerprint)
       ) {
-        const documents = analyzerDocuments(scip!, record.facts, manifest);
+        // An entry from before inactive ranges were kept is a miss.
+        if (!record.inactive) throw Error("no inactive ranges");
+        const documents = analyzerDocuments(
+          scip!,
+          record.facts,
+          manifest,
+          record.inactive,
+        );
         if (manifest && (!documents.length || record.target !== install.host))
           throw Error("cached SCIP has no verified selected Rust target");
         if (manifest && originalConfigs() !== outside) return configChanged;
@@ -398,12 +405,13 @@ export async function runAnalyzer(
       signal,
     });
     if ("unavailable" in indexed) return indexed;
-    const { scip, scipHash, missing, failures, withheld, elapsedMs } = indexed;
+    const { scip, scipHash, missing, failures, withheld, inactive, elapsedMs } =
+      indexed;
     // Sixth review D: decoded before anything is cached; an index that
     // cannot be read is reported and never kept.
     let documents: ScipDocument[];
     try {
-      documents = analyzerDocuments(scip, facts, manifest);
+      documents = analyzerDocuments(scip, facts, manifest, inactive);
     } catch (error) {
       return {
         unavailable: `rust-analyzer's index cannot be read: ${error instanceof Error ? error.message : String(error)}`,
@@ -490,6 +498,7 @@ export async function runAnalyzer(
           partial,
           facts,
           withheld,
+          inactive,
           target: buildFor,
           cfgFlags,
           inputs,
