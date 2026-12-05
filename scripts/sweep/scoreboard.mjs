@@ -6,7 +6,7 @@
 // reported in both modes. Every run reads one fixed private CARGO_HOME, because
 // Rust results depend on the crate cache.
 //   node scripts/sweep/scoreboard.mjs --build <built checkout> --out <dir> [--manifest sweep/repos.json]
-//     [--parallel 4] [--cargo-home <dir>] [--score-only]
+//     [--parallel 4] [--wall-minutes 60] [--cargo-home <dir>] [--score-only]
 import { execFileSync, spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -17,7 +17,7 @@ import { libraryScore } from "./coverage-rules.mjs";
 const here = dirname(new URL(import.meta.url).pathname);
 const { values } = parseArgs({ options: {
   build: { type: "string" }, out: { type: "string" }, manifest: { type: "string", default: "sweep/repos.json" },
-  parallel: { type: "string", default: "4" }, "cargo-home": { type: "string" }, "score-only": { type: "boolean" },
+  parallel: { type: "string", default: "4" }, "wall-minutes": { type: "string", default: "60" }, "cargo-home": { type: "string" }, "score-only": { type: "boolean" },
 } });
 if (!values.build || !values.out) throw Error("Use --build <built checkout> and --out <dir>");
 const out = resolve(values.out);
@@ -43,7 +43,7 @@ if (!values["score-only"]) {
   // An unfinished pin is a row of the scoreboard, so a run's exit status only gets logged.
   await Promise.all(runs.map(({ name, flags }) => new Promise((done) => {
     const child = spawn(process.execPath, [join(here, "run.mjs"), "--manifest", values.manifest, "--local-build", build,
-      "--parallel", values.parallel, "--scratch", join(out, name), "--output", join(out, `${name}-run.json`), ...flags],
+      "--parallel", values.parallel, "--wall-minutes", values["wall-minutes"], "--scratch", join(out, name), "--output", join(out, `${name}-run.json`), ...flags],
     { env, stdio: ["ignore", "inherit", "inherit"] });
     child.on("exit", (code) => { if (code) console.error(`${name} run exited ${code}`); done(); });
   })));
@@ -77,18 +77,22 @@ for (const pin of pins) {
   }
   if (pin.language === "rust") {
     rows.push({ id: pin.id, language: "rust", mode: "source", ...score(source, "rust") });
-    rows.push({ id: pin.id, language: "rust", mode: "toolchain", ...score(exported["rust-toolchain"].get(pin.id), "rust") });
+    // Like TypeScript: an unfinished toolchain run is scored from the source-only graph.
+    const toolchain = score(exported["rust-toolchain"].get(pin.id), "rust");
+    rows.push({ id: pin.id, language: "rust", ...(toolchain.outcome === "finished"
+      ? { mode: "toolchain", ...toolchain } : { mode: "toolchain, else source", ...score(source, "rust") }) });
   }
 }
 const percent = (level2, links) => (links ? `${(100 * level2 / links).toFixed(2)}%` : "–");
 const total = (list) => list.reduce((sum, row) => ({ links: sum.links + row.links, level2: sum.level2 + row.level2 }), { links: 0, level2: 0 });
 const groups = [["go", "source"], ["typescript", null], ["rust", "source"], ["rust", "toolchain"]];
+const inMode = (row, mode) => !mode || row.mode.startsWith(mode);
 const summary = groups.map(([language, mode]) => {
-  const list = rows.filter((row) => row.language === language && (!mode || row.mode === mode));
-  return { language, mode: mode ?? "installed, else source", pins: list.length,
+  const list = rows.filter((row) => row.language === language && inMode(row, mode));
+  return { language, mode: language === "typescript" ? "installed, else source" : mode === "toolchain" ? "toolchain, else source" : mode, pins: list.length,
     finished: list.filter((row) => row.outcome === "finished").length, ...total(list) };
 });
-const overall = (rustMode) => total(rows.filter((row) => row.language !== "rust" || row.mode === rustMode));
+const overall = (rustMode) => total(rows.filter((row) => row.language !== "rust" || inMode(row, rustMode)));
 const lines = ["| Language | Mode | Finished | Links | Level 2 |", "| --- | --- | ---: | ---: | ---: |",
   ...summary.map((s) => `| ${s.language} | ${s.mode} | ${s.finished}/${s.pins} | ${s.links.toLocaleString("en")} | ${percent(s.level2, s.links)} |`),
   ...["source", "toolchain"].map((mode) => { const o = overall(mode); return `| **overall** | Rust ${mode} | | ${o.links.toLocaleString("en")} | **${percent(o.level2, o.links)}** |`; }),
