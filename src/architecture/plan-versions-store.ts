@@ -18,13 +18,13 @@ import { readStoreDocument, readStoreIndex } from "./store.js";
 import { planRecords, type PlanRecordInput } from "./plan-records.js";
 import { newPlanItem } from "./planning.js";
 import {
-  entryProgress,
   planVersionsSchema,
   PlanVersionError,
   type EntryProgressState,
   type PlanVersion,
 } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
+import { progressContext } from "./plan-progress.js";
 import { withPlanCode, type PlanCode } from "./plan-code.js";
 import type { ArchitectureStore } from "./store.js";
 
@@ -129,7 +129,7 @@ async function firstRecordIfNoPlan(input: ChangePlanVersionInput) {
   const studio = await import("../studio/service.js");
   const service = input.studio ?? studio.createStudioService(root);
   try {
-    const head = (await studio.architectureOverview(service))?.index?.id ?? "";
+    const head = (await studio.architectureHead(service)) ?? "";
     const id = first.item.replace(/^plan:/, "");
     await studio.savePlanItem(
       service,
@@ -256,6 +256,9 @@ function statusFrom(
   const records = new Map(snapshot.plan.items.map((i) => [i.id, i]));
   let version: PlanVersionStatus["version"] = null;
   if (chosen) {
+    const judge = progressContext(snapshot.plan.items, code.linksOf, (id) =>
+      table.versionEntry(db, chosen.id, id),
+    );
     const progress = emptyCounts();
     const groups = new Map<string, ProgressCounts>();
     const toBuild: string[] = [];
@@ -263,7 +266,7 @@ function statusFrom(
     let matching = 0;
     for (const entry of table.versionEntries(db, chosen.id)) {
       const current = code.linksOf(entry.item);
-      const state = entryProgress(entry, current);
+      const state = judge.state(entry.item);
       const counts = groups.get(entry.group) ?? emptyCounts();
       for (const c of [progress, counts]) {
         c.total++;
@@ -463,10 +466,18 @@ export async function changePlanVersion(
         );
         break;
       case "finish":
-        changed = table.finishVersion(store, code.linksOf, {
-          ...input.next,
-          startedFrom: snapshot.revision,
-        });
+        changed = table.finishVersion(
+          store,
+          code.linksOf,
+          (version) =>
+            progressContext(snapshot.plan.items, code.linksOf, (item) =>
+              table.versionEntry(store.db, version, item),
+            ),
+          {
+            ...input.next,
+            startedFrom: snapshot.revision,
+          },
+        );
         break;
     }
     return {
@@ -488,7 +499,10 @@ export interface PlanItemDetail {
   /** What the item is for (the record's detail text). */
   note: string;
   acceptance: string;
-  /** Planned connections: this record's links, and records linking to it. */
+  /** Where the item is meant to live in code, when the plan says. */
+  location?: PlanItem["location"];
+  /** Planned connections: this record's links, and records linking to it.
+   * part-of is the record's parent (out) and its parts (in). */
   connections: { direction: "out" | "in"; kind: string; target: string }[];
   /** Active code links now. */
   code: { id: string; state: string; identity: string; path: string }[];
@@ -511,6 +525,7 @@ export interface PlanItemDetailInput extends CodeLinkOptions {
   offset?: number;
   limit?: number;
 }
+const partOf = (item: PlanItem) => (item.parent ? [item.parent] : []);
 /** One planned item: its note, planned and code connections, and version history. */
 export async function planItemDetail(
   input: PlanItemDetailInput,
@@ -542,14 +557,23 @@ export async function planItemDetail(
       status: record.status,
       note: record.detail,
       acceptance: record.acceptance,
+      ...(record.location ? { location: record.location } : {}),
       connections: [
+        ...partOf(record).map((target) => ({
+          direction: "out" as const,
+          kind: "part-of",
+          target,
+        })),
         ...record.links.map((l) => ({
           direction: "out" as const,
           kind: l.kind,
           target: l.target,
         })),
         ...snapshot.plan.items.flatMap((other) =>
-          other.links
+          [
+            ...partOf(other).map((target) => ({ kind: "part-of", target })),
+            ...other.links,
+          ]
             .filter((l) => l.target === "plan:" + id)
             .map((l) => ({
               direction: "in" as const,
@@ -568,7 +592,9 @@ export async function planItemDetail(
         version,
         status,
         group: entry.group,
-        state: entryProgress(entry, links),
+        state: progressContext(snapshot.plan.items, code.linksOf, (item) =>
+          table.versionEntry(store.db, version, item),
+        ).state(id),
         ...(entry.reason ? { reason: entry.reason } : {}),
       })),
       versionsTotal: history.total,

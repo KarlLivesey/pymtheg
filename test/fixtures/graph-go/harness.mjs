@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../../../dist/graph/index.js";
 import go from "../../../dist/graph/languages/go/index.js";
@@ -29,7 +29,7 @@ export async function project(files, steps = []) {
           await write(path, text);
       const report = await indexProject(
         root,
-        new LanguageRegistry([go]),
+        languageRegistry([go]),
         graphStore.graphStorage(store),
       );
       assert.deepEqual(report.errors, []);

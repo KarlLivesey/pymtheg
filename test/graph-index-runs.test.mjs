@@ -13,7 +13,7 @@ import { executeGraph } from "../dist/graph/commands.js";
 import {
   discoverLanguages,
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
@@ -38,7 +38,7 @@ function gate() {
 }
 /** Production modules, with one module's analysis (TypeScript by default) pausing at `pause` (once). */
 function pausing(pause, language = "typescript") {
-  return new LanguageRegistry(
+  return languageRegistry(
     production.modules.map((module) =>
       module.id !== language
         ? module

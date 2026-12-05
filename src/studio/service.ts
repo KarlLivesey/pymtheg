@@ -151,6 +151,10 @@ export async function sourceContractDetail(
 }
 
 // Architecture records and versions.
+export async function architectureHead(service: StudioService) {
+  return queries.architectureHead(service.architecture);
+}
+
 export async function architectureOverview(
   service: StudioService,
   revision?: string,
@@ -169,6 +173,34 @@ export async function implementationVersions(
     offset,
     limit,
     options,
+  );
+}
+
+export async function architectureRevisionPage(
+  service: StudioService,
+  offset?: number,
+  limit?: number,
+  query?: string,
+) {
+  return queries.architectureRevisionPage(
+    service.architecture,
+    offset,
+    limit,
+    query,
+  );
+}
+
+export async function architectureBranches(
+  service: StudioService,
+  state: import("../architecture/store-revisions.js").BranchState,
+  offset?: number,
+  limit?: number,
+) {
+  return queries.architectureBranches(
+    service.architecture,
+    state,
+    offset,
+    limit,
   );
 }
 
