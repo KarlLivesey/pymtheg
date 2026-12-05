@@ -303,11 +303,14 @@ export function libraryAt(
       );
       if (!kind)
         return (
-          undownloadedCrate(
-            st,
-            path,
-            path.imported ? "import-binding" : "qualified-path",
-          ) ?? refuseLibrary(st, "associated-owner-unverified")
+          // A checkout trait declaring this name may supply the item.
+          (st.extensionNames.has(path.parts.at(-1)!)
+            ? undefined
+            : undownloadedCrate(
+                st,
+                path,
+                path.imported ? "import-binding" : "qualified-path",
+              )) ?? refuseLibrary(st, "associated-owner-unverified")
         );
       if (kind === "owner") {
         if (
