@@ -8,6 +8,9 @@
  * - through the records that `satisfies` it: built when one of them is, or
  * - through its parts (records whose `parent` is it): built when every part
  *   that was not dropped is built.
+ * An item that entered the version with code already counts only the
+ * satisfiers and parts planned in the same version, so planning it again
+ * is not done by earlier work.
  * Each rule is generic over kinds and links; none names a record. */
 import type { PlanItem } from "./schema.js";
 import type {
@@ -93,9 +96,16 @@ export function progressContext(
       return settled.has(record.status) ? "built" : "planned";
     const code = codeProgress(entry?.baseline, linksOf(item));
     if (code !== "planned") return code;
-    if ((satisfiers.get(item) ?? []).some((s) => remembered(s) === "built"))
+    // An item that entered the version with code already (a baseline) is
+    // new work: only satisfiers and parts planned in this version count.
+    // An item with no code yet counts whatever already satisfies or makes it.
+    const counted = (ids: readonly string[]) =>
+      entry?.baseline ? ids.filter((id) => entryOf(id) !== undefined) : ids;
+    if (
+      counted(satisfiers.get(item) ?? []).some((s) => remembered(s) === "built")
+    )
       return "built";
-    const live = (parts.get(item) ?? []).filter(
+    const live = counted(parts.get(item) ?? []).filter(
       (p) => remembered(p) !== "dropped",
     );
     if (live.length && live.every((p) => remembered(p) === "built"))

@@ -6,7 +6,7 @@ import { parentPort, workerData } from "node:worker_threads";
 import * as library from "../architecture/code-links.js";
 import { makeLinkView } from "./links-view.js";
 import { useChildGroups } from "../backends/child-groups.js";
-import { waitForWriteLocks } from "../graph/store-lock.js";
+import { waitForWriteLocks } from "../storage/write-lock.js";
 /** A link library result and input, as the link view reads them. */
 type LinkResult = Parameters<typeof makeLinkView>[1];
 type LinkInput = NonNullable<Parameters<typeof makeLinkView>[2]>;

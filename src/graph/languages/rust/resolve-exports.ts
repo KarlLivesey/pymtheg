@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: MIT
 /** Captured module exports of the library crates. */
 import type { Crate } from "./cargo.js";
-import {
-  attributeRules,
-  type MacroUseImport,
-  scopeNeutralStandardMacros,
-} from "./parse.js";
+import { attributeRules, type MacroUseImport } from "./parse.js";
+import { neutralStandardMacros } from "./resolve-standard-names.js";
 import { compact, data, str } from "./resolve-common.js";
 import { ownerPlace } from "./resolve-layout.js";
 import { possible } from "./resolve-lazy.js";
@@ -58,7 +55,7 @@ export function captureExports(
       const rule = attributeRules.get(name);
       return (
         (helpersOnly && st.inferredHelperNames.has(name)) ||
-        scopeNeutralStandardMacros.has(name) ||
+        neutralStandardMacros(st).has(name) ||
         (!!rule && rule.category !== "builtin")
       );
     };
