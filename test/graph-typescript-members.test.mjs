@@ -185,6 +185,9 @@ test("checkout member chains use typed declarations and preserve open receivers"
     "api.save();",
     "api[7]();",
     "api[key]();",
+    // A key whose type is one literal names that member, as `api.load` does.
+    'const KEYS = { load: "load" } as const;',
+    "api[KEYS.load]();",
     "fromLib?.trim();",
     'fromLib?.["trim"]();',
     // An `any` parameter is what its visible calls pass in.
@@ -234,6 +237,7 @@ test("checkout member chains use typed declarations and preserve open receivers"
         ["api.load();", "api.load"],
         ["api.save();", "save"],
         ["api[7]();", "api.[7]"],
+        ["api[KEYS.load]();", "api.load"],
         ["ops.write();", "local.[local].ops.[object].write"],
         // C-41: the receiver's declaration writes the type literal.
         ["inferred.run();", "inferred.[type].run"],

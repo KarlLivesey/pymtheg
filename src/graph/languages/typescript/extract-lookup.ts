@@ -204,25 +204,37 @@ export function nameLookups(state: ExtractionState) {
     return path !== undefined && captured.has(path);
   }
 
-  /** Only literal member lookups can identify a named declaration. */
+  /**
+   * Only literal member lookups can identify a named declaration: a literal
+   * key, or (`typed`) a key expression whose type is one string or number
+   * literal, which the compiler reads as that property's name.
+   */
   function memberCallLookup(
     access: ts.PropertyAccessExpression | ts.ElementAccessExpression,
     key:
       | ts.Identifier
       | ts.PrivateIdentifier
       | ts.StringLiteralLike
-      | ts.NumericLiteral,
+      | ts.NumericLiteral
+      | ts.Expression,
+    typed?: string,
   ): Lookup {
+    const name = typed ?? (key as ts.StringLiteralLike).text;
     // Numeric keys had no checker lookup on main. In particular, keep the
     // existing outcome when the newly queried declaration is outside.
-    const numeric = ts.isNumericLiteral(key);
-    const previous = numeric ? {} : lookup(key);
+    const numeric = typed === undefined && ts.isNumericLiteral(key);
+    const previous: Lookup =
+      typed !== undefined
+        ? typedKeyMember(access.expression, typed)
+        : numeric
+          ? {}
+          : lookup(key);
     if (
       previous.reason ||
       previous.symbol === LIMIT ||
       (!previous.symbol && insideWith(key))
     )
-      return { ...previous, name: key.text };
+      return { ...previous, name };
     const receiver = access.expression;
     const literal = ts.isElementAccessExpression(access);
     let symbol = numeric ? symbolOf(key) : previous.symbol;
@@ -233,7 +245,7 @@ export function nameLookups(state: ExtractionState) {
     const member = (selected: ts.Symbol): Lookup => ({
       symbol: selected,
       receiver,
-      name: key.text,
+      name,
       memberCall: true,
       recoveredMember: selected !== previous.symbol,
     });
@@ -259,7 +271,7 @@ export function nameLookups(state: ExtractionState) {
     )
       type = checker.getNonNullableType(type);
     if (!symbol && literal && ts.isOptionalChain(access)) {
-      const member = checker.getPropertyOfType(type, key.text);
+      const member = checker.getPropertyOfType(type, name);
       if (
         member?.declarations?.length &&
         member.declarations.every(
@@ -273,16 +285,16 @@ export function nameLookups(state: ExtractionState) {
     if (!symbol) {
       if (type === checker.getAnyType()) {
         // What flows into the receiver decides, when all of it is known.
-        const flowed = ex.flowedMembers(receiver, key.text);
+        const flowed = ex.flowedMembers(receiver, name);
         return flowed?.length
           ? {
               symbol: flowed[0],
               flowed,
               receiver,
-              name: key.text,
+              name,
               memberCall: true,
             }
-          : { reason: "any-receiver", receiver, name: key.text };
+          : { reason: "any-receiver", receiver, name };
       }
       if (type.flags & ts.TypeFlags.Unknown)
         return { reason: "unknown-receiver", receiver };
@@ -294,11 +306,11 @@ export function nameLookups(state: ExtractionState) {
         (type.isUnion() ? type.types : [type]).some((part) => {
           // A union property symbol can omit an arm supplied only by an
           // index signature. That arm has no named declaration to link.
-          if (symbol && checker.getPropertyOfType(part, key.text)) return false;
-          const name = checker.getStringLiteralType(key.text);
-          const number = Number(key.text);
+          if (symbol && checker.getPropertyOfType(part, name)) return false;
+          const literal = checker.getStringLiteralType(name);
+          const number = Number(name);
           const numericName =
-            String(number) === key.text
+            String(number) === name
               ? checker.getNumberLiteralType(number)
               : undefined;
           return checker
@@ -308,7 +320,7 @@ export function nameLookups(state: ExtractionState) {
                 (symbol?.declarations?.length ||
                   !declaration ||
                   inCheckout(declaration)) &&
-                (checker.isTypeAssignableTo(name, keyType) ||
+                (checker.isTypeAssignableTo(literal, keyType) ||
                   (numericName &&
                     checker.isTypeAssignableTo(numericName, keyType))),
             );
@@ -328,12 +340,18 @@ export function nameLookups(state: ExtractionState) {
       };
     if (ts.isElementAccessExpression(expression)) {
       const key = expression.argumentExpression;
+      const typed =
+        ts.isStringLiteralLike(key) || ts.isNumericLiteral(key)
+          ? undefined
+          : literalKeyName(key);
       return {
         at: expression,
         symbol:
           ts.isStringLiteralLike(key) || ts.isNumericLiteral(key)
             ? memberCallLookup(expression, key)
-            : computedLibraryMember(expression),
+            : typed !== undefined
+              ? memberCallLookup(expression, key, typed)
+              : computedLibraryMember(expression),
       };
     }
     if (
@@ -342,6 +360,25 @@ export function nameLookups(state: ExtractionState) {
     )
       return { at: expression, symbol: { symbol: symbolOf(expression) } };
     return { at: callee, symbol: {} };
+  }
+  /** The property name a key expression's single string or number literal type gives. */
+  function literalKeyName(key: ts.Expression): string | undefined {
+    if (ex.limited || insideWith(key)) return undefined;
+    const type = checker.getTypeAtLocation(key);
+    if (type.isStringLiteral()) return type.value;
+    if (type.isNumberLiteral()) return String(type.value);
+    return undefined;
+  }
+  /** The receiver's property of that name, as a literal key reads it. */
+  function typedKeyMember(receiver: ts.Expression, name: string): Lookup {
+    const type = checker.getNonNullableType(
+      checker.getTypeAtLocation(receiver),
+    );
+    const symbol = checker.getPropertyOfType(
+      checker.getApparentType(type),
+      name,
+    );
+    return symbol ? { symbol } : {};
   }
   /** A computed selector can still be one checker-proven library property. */
   function computedLibraryMember(access: ts.ElementAccessExpression): Lookup {
