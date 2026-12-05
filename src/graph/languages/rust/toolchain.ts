@@ -214,7 +214,7 @@ export async function runAnalyzer(
           documents,
           partial: record.partial,
           withheld: record.withheld ?? {},
-          scriptGaps: [],
+          scriptGaps: record.scriptGaps ?? [],
           target: record.target,
           cfgFlags: record.cfgFlags ?? [],
           facts: record.facts,
@@ -513,10 +513,13 @@ export async function runAnalyzer(
             .filter((dir): dir is string => dir !== undefined),
         });
     }
-    // Kept only when complete: a partial index, a failed proc macro or an
-    // unfinished build script may come from the environment (a missing
-    // system library), which the key does not see, so it is run again.
-    if (!partial.length && !failures.files.size && !scriptGaps.length) {
+    // Kept only when complete: a partial index or a failed proc macro may
+    // come from the environment (a missing system library), which the key
+    // does not see, so it is run again next time. An unfinished build
+    // script is kept with its gaps: what the run answers stays right, and
+    // queries need the kept index to treat it as current; the missing
+    // answers come once a Rust input changes the key.
+    if (!partial.length && !failures.files.size) {
       cacheIdentity = await writeAnalyzerCache(
         workDir,
         stem,
@@ -524,6 +527,7 @@ export async function runAnalyzer(
           partial,
           facts,
           withheld,
+          ...(scriptGaps.length ? { scriptGaps } : {}),
           target: buildFor,
           cfgFlags,
           inputs,
