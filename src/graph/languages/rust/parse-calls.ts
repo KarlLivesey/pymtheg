@@ -2,7 +2,7 @@
 // Call links: a written call expression, or a call in a macro invocation's
 // argument tokens, with the receiver, binding and impl facts the resolver
 // needs to choose its target.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import type { Json } from "../../types.js";
 import type { argumentCalls } from "./macro-rules.js";
 import type { ReceiverType } from "./parse-bindings.js";
