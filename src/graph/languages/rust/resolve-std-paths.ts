@@ -66,13 +66,19 @@ export function stdTraitPathTarget(
     loc.uncertain ||
     loc.directoryUnverified ||
     relevantFailures(st, loc.crate.root).length ||
-    corePreludeUnavailable(st, loc) ||
-    !clearReceiverScope(st, loc, scope)
+    corePreludeUnavailable(st, loc)
   )
     return undefined;
   const type = checkoutType(st, typePath, loc, scope, str(d.genericBindings));
   if (!type) return undefined;
   const { symbol: t } = type;
+  // A macro at the call could write an inherent impl only in the type's own
+  // crate (E0116); a trait it brings into scope would be ambiguous (E0034).
+  if (
+    type.place.crate.root === loc.crate.root &&
+    !clearReceiverScope(st, loc, scope)
+  )
+    return undefined;
   // An inherent function of the name, or a source that could write one.
   const own = st.methodIndex.get(`${t.id}|${name}`) ?? [];
   if (own.some((m) => m.inherent)) return undefined;
@@ -187,7 +193,7 @@ function checkoutType(
   loc: Place,
   scope: string,
   callerGenerics: string,
-): { symbol: GraphSymbol } | undefined {
+): { symbol: GraphSymbol; place: Place } | undefined {
   const ex = expandType(
     st,
     typePath,
@@ -212,7 +218,7 @@ function checkoutType(
   const place = declarationPlace(st, t);
   if (!place || !clearReceiverScope(st, place, str(data(t).scope)))
     return undefined;
-  return { symbol: t };
+  return { symbol: t, place };
 }
 
 /**
@@ -237,7 +243,7 @@ function writtenImpl(
     !m.inherent &&
     !m.declarationPlace.uncertain &&
     !m.declarationPlace.directoryUnverified &&
-    selfTypeIs(st, impl, m.declarationPlace) === t.id &&
+    selfType(st, impl, m.declarationPlace) === t.id &&
     !m.bounded &&
     !m.generics.some((g) => !g.startsWith("'")) &&
     lastSegment(head) === traitName &&
@@ -254,25 +260,50 @@ function writtenImpl(
   );
 }
 
-/** The checkout type an impl is written for, by its symbol id. */
-function selfTypeIs(
+/**
+ * The type an impl is written for: a checkout type's symbol id, `other` for
+ * a type that is no checkout struct, enum or union (a reference, tuple,
+ * array, primitive or library type), or undefined when unknown.
+ */
+function selfType(
   st: RustResolver,
   impl: GraphSymbol,
   place: Place,
 ): string | undefined {
-  const written = str(data(impl).implType);
-  if (!written || /^&/.test(written.trim())) return undefined;
-  const ex = expandType(st, written, place, str(data(impl).scope));
+  const written = str(data(impl).implType).trim();
+  if (!written) return undefined;
+  if (/^(?:&|\(|\[|\*|fn\b|dyn\b|impl\b)/.test(written)) return "other";
+  // A written head no checkout item answers is a library or primitive type.
+  const writtenHead = withoutLifetimes(written)
+    .replace(/<[\s\S]*$/, "")
+    .trim();
+  if (((data(impl).generics ?? []) as string[]).includes(writtenHead))
+    return undefined;
+  const direct = find(st, writtenHead, place, str(data(impl).scope), "type");
+  if (direct.complete && !direct.failedFiles?.length && !direct.symbols.length)
+    return "other";
+  const ex = expandType(
+    st,
+    written,
+    place,
+    str(data(impl).scope),
+    new Set(),
+    new Set((data(impl).generics ?? []) as string[]),
+  );
   if (ex.unknown || ex.externalShape) return undefined;
-  const found = find(st, ex.text, ex.loc, ex.scope, "type");
+  if (/^(?:&|\(|\[|\*)/.test(ex.text)) return "other";
+  // The type constructor alone decides which type the impl is for.
+  const head = withoutLifetimes(ex.text)
+    .replace(/<[\s\S]*$/, "")
+    .trim();
+  const found = find(st, head, ex.loc, ex.scope, "type");
+  if (!found.complete || found.failedFiles?.length) return undefined;
   const t = found.symbols[0];
-  return found.complete &&
-    !found.failedFiles?.length &&
-    found.symbols.length === 1 &&
-    t &&
-    ["struct", "enum", "union"].includes(t.kind)
-    ? t.id
-    : undefined;
+  if (t && found.symbols.length === 1)
+    return ["struct", "enum", "union"].includes(t.kind) ? t.id : undefined;
+  // Nothing in the checkout has that name here: a library or primitive type.
+  if (!found.symbols.length) return "other";
+  return undefined;
 }
 
 /** A trait impl member whose impl is provably for a type other than `t`. */
@@ -287,7 +318,7 @@ function otherTypeImpl(
   return (
     places.length > 0 &&
     places.every((p) => {
-      const id = selfTypeIs(st, impl, p);
+      const id = selfType(st, impl, p);
       return !!id && id !== t.id;
     })
   );
