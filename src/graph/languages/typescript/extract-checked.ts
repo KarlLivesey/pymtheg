@@ -469,10 +469,22 @@ export function checkedResolution(state: ExtractionState) {
       // receiver type (C-66).
       if (verdict === "unverified") {
         const declarations = found.symbol.declarations ?? [];
+        // A member of the receiver's declared type (an interface or type
+        // literal signature, a typed class field, a declaration file's
+        // member) is what the call goes through, whatever value flows in:
+        // the checker's answer stands. A function value (an object
+        // literal's member, a class method's body) is named only when its
+        // producers are known.
+        const declaredMember = (declaration: ts.Declaration) =>
+          ts.isPropertySignature(declaration) ||
+          ts.isMethodSignature(declaration) ||
+          (ts.isPropertyDeclaration(declaration) && !!declaration.type) ||
+          declaration.getSourceFile().isDeclarationFile;
         const needsProducer = (declaration: ts.Declaration) =>
-          ts.isObjectLiteralExpression(declaration.parent) ||
-          ts.isTypeLiteralNode(declaration.parent) ||
-          ts.isClassLike(declaration.parent);
+          (ts.isObjectLiteralExpression(declaration.parent) ||
+            ts.isTypeLiteralNode(declaration.parent) ||
+            ts.isClassLike(declaration.parent)) &&
+          !declaredMember(declaration);
         if (!declarations.length || declarations.some(needsProducer))
           return { targets: [], reason: "receiver-unverified", receiver };
         receiverStatistics.keptOther++;
