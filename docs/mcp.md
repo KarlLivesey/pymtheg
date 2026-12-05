@@ -47,7 +47,8 @@ with your own file tools), **check_design** after edits, and
 **read_run** for findings, costs, properties, traces or planning impact.
 The first check response includes up to 10 findings with reason, location and
 nextStep, bounded by a 32 KiB preview budget; `findings.nextOffset` continues with
-read_run. Full findings stay immutable there. Check scope defaults to entry/imports
+read_run. Full findings stay immutable there. `results.unresolvedClaims` names
+the first five unresolved claims and why. Check scope defaults to entry/imports
 and related callers; `entry`/`project` are explicit
 alternatives. Buffers can check unsaved/new files without writing disk.
 
@@ -187,7 +188,9 @@ namespace; retain file/qualifiedName/kind for human recovery, not automatic reli
 
 Graph results carry `summary` (core status/exitCode, sync completion, project
 counts, failedFileCount, staleFileCount, truncation, query certainty and class
-counts) plus `items`, `total`, `offset`, `nextOffset`. Default answer includes
+counts) plus `items`, `total`, `offset`, `nextOffset`. For `callers` and
+`callees` the answer items are the calls (type `caller` or `callee`), each
+with the symbol at its other end, its certainty and the call site `callAt`. Default answer includes
 short certainty/failure previews. Every completed page also carries
 `failedFiles:{total,items,nextOffset}` (one named preview; follow the failed_files
 section to retrieve all names). Completion of a **job** is not semantic success.
