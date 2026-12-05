@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { project, clean } from "./graph-typescript-fixture.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 test("a broken config fails only the files it governs and is never silently ignored", async () => {
   await project(
@@ -16,7 +17,7 @@ test("a broken config fails only the files it governs and is never silently igno
       assert.deepEqual(report.analysisErrors, []);
       assert.deepEqual(report.failed, ["a.ts"]);
       assert.match(
-        graph.store.getFile("a.ts").result.diagnostics[0].message,
+        graphStore.getFile(graph.store, "a.ts").result.diagnostics[0].message,
         /extends "\.\/tsconfig\.base\.json".*missing/,
       );
       // Adding the base repairs the analysis.
@@ -33,7 +34,7 @@ test("a broken config fails only the files it governs and is never silently igno
       const malformed = await graph.reindex();
       assert.deepEqual(malformed.failed, ["a.ts"]);
       assert.match(
-        graph.store.getFile("a.ts").result.diagnostics[0].message,
+        graphStore.getFile(graph.store, "a.ts").result.diagnostics[0].message,
         /Unreadable TypeScript config tsconfig\.json/,
       );
       // A malformed base config fails the config that extends it.
@@ -45,7 +46,7 @@ test("a broken config fails only the files it governs and is never silently igno
       const badBase = await graph.reindex();
       assert.deepEqual(badBase.failed, ["a.ts"]);
       assert.match(
-        graph.store.getFile("a.ts").result.diagnostics[0].message,
+        graphStore.getFile(graph.store, "a.ts").result.diagnostics[0].message,
         /extends tsconfig\.base\.json, which is unreadable/,
       );
       // A config that is not valid UTF-8 fails capture (core-reported, module-wide).
@@ -61,9 +62,12 @@ test("a broken config fails only the files it governs and is never silently igno
       const reference = await graph.reindex();
       clean(reference);
       assert.deepEqual(reference.failed, []);
-      assert.equal(graph.store.getFile("a.ts").result.status, "clean");
+      assert.equal(
+        graphStore.getFile(graph.store, "a.ts").result.status,
+        "clean",
+      );
       assert.match(
-        graph.store.getFile("a.ts").result.data.configNotes[0],
+        graphStore.getFile(graph.store, "a.ts").result.data.configNotes[0],
         /references "\.\/pkg", which is missing/,
       );
     },
@@ -122,12 +126,12 @@ for (const [name, overrides, cause] of [
       assert.deepEqual(report.resolutionErrors, []);
       assert.deepEqual(report.failed, ["packages/a/src/index.ts"]);
       assert.match(
-        graph.store.getFile("packages/a/src/index.ts").result.diagnostics[0]
-          .message,
+        graphStore.getFile(graph.store, "packages/a/src/index.ts").result
+          .diagnostics[0].message,
         cause,
       );
       assert.equal(
-        graph.store.getFile("packages/b/src/use.ts").result.status,
+        graphStore.getFile(graph.store, "packages/b/src/use.ts").result.status,
         "clean",
       );
       assert.equal(
@@ -171,7 +175,10 @@ test("a broken config fails its subtree but not files owned by a deeper valid co
     async (graph, report) => {
       assert.deepEqual(report.analysisErrors, []);
       assert.deepEqual(report.failed, ["top.ts"]);
-      assert.equal(graph.store.getFile("inner/ok.ts").result.status, "clean");
+      assert.equal(
+        graphStore.getFile(graph.store, "inner/ok.ts").result.status,
+        "clean",
+      );
     },
   );
 });
@@ -190,11 +197,15 @@ test("a config extending an external package is reported as a limitation on its 
       assert.deepEqual(report.analysisErrors, []);
       assert.deepEqual(report.partial, ["src/a.ts"]);
       assert.match(
-        graph.store.getFile("src/a.ts").result.diagnostics[0].message,
+        graphStore.getFile(graph.store, "src/a.ts").result.diagnostics[0]
+          .message,
         /external package; node_modules is never captured/,
       );
       // other.ts is not included by any config: inferred project, clean.
-      assert.equal(graph.store.getFile("other.ts").result.data.project, null);
+      assert.equal(
+        graphStore.getFile(graph.store, "other.ts").result.data.project,
+        null,
+      );
     },
   );
 });
@@ -238,11 +249,13 @@ test("several tsconfig projects in one repository each resolve by their own sett
         "packages/b/lib/dep.ts#dep",
       );
       assert.equal(
-        graph.store.getFile("packages/a/src/main.ts").result.data.project,
+        graphStore.getFile(graph.store, "packages/a/src/main.ts").result.data
+          .project,
         "packages/a/tsconfig.json",
       );
       assert.equal(
-        graph.store.getFile("packages/b/src/main.ts").result.data.project,
+        graphStore.getFile(graph.store, "packages/b/src/main.ts").result.data
+          .project,
         "packages/b/tsconfig.json",
       );
     },
@@ -258,7 +271,10 @@ test("unreadable sources are reported failed and never cleaned by analysis", asy
     async (graph, report) => {
       assert.deepEqual(report.analysisErrors, []);
       assert.deepEqual(report.failed, ["bad.ts"]);
-      assert.equal(graph.store.getFile("ok.ts").result.status, "clean");
+      assert.equal(
+        graphStore.getFile(graph.store, "ok.ts").result.status,
+        "clean",
+      );
     },
   );
 });
@@ -300,7 +316,7 @@ test("the nearest containing config owns a file: root depth is zero", async () =
     async (graph, report) => {
       clean(report);
       assert.equal(
-        graph.store.getFile("z/use.ts").result.data.project,
+        graphStore.getFile(graph.store, "z/use.ts").result.data.project,
         "z/tsconfig.json",
       );
       assert.equal(
@@ -331,7 +347,8 @@ for (const app of ["app", "zapp"])
     await project(sharedLayout(app), async (graph, report) => {
       clean(report);
       assert.equal(
-        graph.store.getFile("packages/shared/src/s.ts").result.data.project,
+        graphStore.getFile(graph.store, "packages/shared/src/s.ts").result.data
+          .project,
         "packages/shared/tsconfig.json",
       );
       assert.equal(
@@ -368,7 +385,7 @@ test("equally ranked configs with different settings give candidates or unresolv
     },
     async (graph, report) => {
       assert.deepEqual(report.analysisErrors, []);
-      const file = graph.store.getFile("pkg/src/use.ts").result;
+      const file = graphStore.getFile(graph.store, "pkg/src/use.ts").result;
       assert.deepEqual(file.data.projects, [
         "pkg/tsconfig.a.json",
         "pkg/tsconfig.b.json",
@@ -403,7 +420,10 @@ test("the nearest package manifest governs a file", async () => {
     },
     async (graph, report) => {
       assert.deepEqual(report.failed, ["root.ts"]);
-      assert.equal(graph.store.getFile("z/a.ts").result.status, "clean");
+      assert.equal(
+        graphStore.getFile(graph.store, "z/a.ts").result.status,
+        "clean",
+      );
     },
   );
 });
@@ -428,7 +448,7 @@ for (const [label, text] of [
       async (graph, report) => {
         assert.deepEqual(report.failed, ["a.ts"]);
         assert.match(
-          graph.store.getFile("a.ts").result.diagnostics[0].message,
+          graphStore.getFile(graph.store, "a.ts").result.diagnostics[0].message,
           /extends tsconfig\.base\.json, which is unreadable: not an object/,
         );
       },

@@ -2,17 +2,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { project } from "./graph-typescript-fixture.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const dep6 = "export function real() {}\nexport class K { run() {} }\n";
 const linksInto = (graph, file, target = "dep.ts") =>
-  graph.store
-    .links()
+  graphStore
+    .links(graph.store)
     .filter(
       (l) =>
         l.file === file &&
         [l.targetId, ...l.candidates.map((c) => c.id)].some(
           (id) =>
-            graph.store.findSymbols().find((s) => s.id === id)?.file === target,
+            graphStore.findSymbols(graph.store).find((s) => s.id === id)
+              ?.file === target,
         ),
     )
     .map((l) => `${l.kind} ${l.targetName}`)
@@ -32,13 +34,13 @@ test("a free require in an ES module is linked but flagged as a bundler assumpti
       assert.deepEqual(graph.link("esm.js", "d", "imports").data.assumes, [
         "bundler-require",
       ]);
-      const member = graph.store
-        .links()
+      const member = graphStore
+        .links(graph.store)
         .find((l) => l.file === "esm.js" && l.targetName === "d.real");
       assert.equal(graph.target(member), "dep.ts#real");
       assert.deepEqual(member.data.assumes, ["bundler-require"]);
-      const destructured = graph.store
-        .links()
+      const destructured = graphStore
+        .links(graph.store)
         .find(
           (l) =>
             l.file === "esm.js" &&
@@ -116,13 +118,15 @@ test("the bundler assumption travels through aliases, destructuring, re-exports 
     },
     async (graph) => {
       const dep = new Set(
-        graph.store.findSymbols({ file: "dep.cjs" }).map((s) => s.id),
+        graphStore
+          .findSymbols(graph.store, { file: "dep.cjs" })
+          .map((s) => s.id),
       );
       const intoDep = (l) =>
         dep.has(l.targetId) || l.candidates.some((c) => dep.has(c.id));
       for (const file of ["a.mjs", "consumer.ts", "c.js"]) {
-        const reached = graph.store
-          .links()
+        const reached = graphStore
+          .links(graph.store)
           .filter(
             (l) => l.file === file && intoDep(l) && l.kind !== "contains",
           );
@@ -137,8 +141,8 @@ test("the bundler assumption travels through aliases, destructuring, re-exports 
       // The consumer's bindings and calls are among them.
       for (const name of ["d.real", "real", "dflt.real", "viaBarrel.real"])
         assert.ok(
-          graph.store
-            .links()
+          graphStore
+            .links(graph.store)
             .some(
               (l) =>
                 l.file === "consumer.ts" && l.targetName === name && intoDep(l),
@@ -163,8 +167,8 @@ test("indirect loader forms emit untyped-require bindings and members", async ()
         graph.link("p.js", "real", "imports").data.reason,
         "untyped-require",
       );
-      const member = graph.store
-        .links()
+      const member = graphStore
+        .links(graph.store)
         .find((l) => l.file === "p.js" && l.targetName === "p.real");
       assert.equal(member.data.reason, "untyped-require");
     },

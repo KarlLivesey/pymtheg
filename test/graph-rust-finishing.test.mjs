@@ -8,8 +8,9 @@ import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { executeGraph } from "../dist/graph/commands.js";
-import { SqliteGraphStore } from "../dist/graph/store.js";
+import { openSqliteGraphStore } from "../dist/graph/store.js";
 import { SAFETY_BOUND_MS, closing, endChild } from "./owned-processes.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 async function project(t, files) {
   const root = await mkdtemp(join(tmpdir(), "pym-rust-finishing-"));
@@ -44,12 +45,12 @@ async function graph(t, files) {
   const response = await executeGraph({ command: "index", root });
   assert.deepEqual(response.sync.report.analysisErrors, []);
   assert.deepEqual(response.sync.report.resolutionErrors, []);
-  const store = new SqliteGraphStore(
+  const store = openSqliteGraphStore(
     join(root, ".pymtheg", "rebuildable", "graph.sqlite"),
     undefined,
     { readOnly: true },
   );
-  t.after(() => store.close());
+  t.after(() => graphStore.close(store));
   return store;
 }
 
@@ -73,7 +74,7 @@ test("overlapping globs stay bounded during derive-helper and call lookup", asyn
       "pub fn entry() { unavailable(); local(); }",
     ].join("\n"),
   });
-  const calls = store.links().filter((link) => link.kind === "calls");
+  const calls = graphStore.links(store).filter((link) => link.kind === "calls");
   assert.deepEqual(
     calls.map((call) => [call.targetName, call.resolution]).sort(),
     [
@@ -82,7 +83,10 @@ test("overlapping globs stay bounded during derive-helper and call lookup", asyn
     ],
   );
   const local = calls.find((call) => call.targetName === "local");
-  assert.equal(store.findSymbols({ name: "local" })[0].id, local.targetId);
+  assert.equal(
+    graphStore.findSymbols(store, { name: "local" })[0].id,
+    local.targetId,
+  );
   assert.ok(
     calls.find((call) => call.targetName === "unavailable").data.uncertainty,
   );
@@ -109,12 +113,12 @@ pub mod nested {
 }
 pub fn accept(_: crate::nested::Item) {}`,
   });
-  const item = store
-    .findSymbols({ name: "Item" })
+  const item = graphStore
+    .findSymbols(store, { name: "Item" })
     .find((s) => s.file === "src/lib.rs");
   assert.ok(item);
-  const reference = store
-    .links()
+  const reference = graphStore
+    .links(store)
     .find(
       (link) =>
         link.kind === "types" && link.targetName === "crate::nested::Item",
@@ -136,7 +140,7 @@ fn local() {}
 `,
     "serde_derive/src/internals/mod.rs": "pub fn helper() {}\n",
   });
-  const calls = store.links().filter((link) => link.kind === "calls");
+  const calls = graphStore.links(store).filter((link) => link.kind === "calls");
   assert.deepEqual(
     calls.map((call) => [call.targetName, call.resolution]).sort(),
     [
@@ -163,8 +167,8 @@ test("a path beyond the existing import depth boundary has an explicit reason", 
       "pub fn entry() { let _ = Link140::Variant; }",
     ].join("\n"),
   });
-  const value = store
-    .links()
+  const value = graphStore
+    .links(store)
     .find((link) => link.targetName === "Link140::Variant");
   assert.equal(value.resolution, "unresolved");
   assert.match(value.data.uncertainty, /import-lookup-depth-unverified/);
@@ -258,15 +262,15 @@ for (const [phase, signal] of [
 
     // Use the same project identity so the query can compare IDs as stored.
     const database = ".pymtheg/rebuildable/graph.sqlite";
-    const recovered = new SqliteGraphStore(join(root, database), undefined, {
+    const recovered = openSqliteGraphStore(join(root, database), undefined, {
       readOnly: true,
     });
     const projectId = recovered.projectId;
-    recovered.close();
+    graphStore.close(recovered);
     const cleanRoot = await project(t, sources);
     const cleanPath = join(cleanRoot, database);
     await mkdir(dirname(cleanPath), { recursive: true });
-    new SqliteGraphStore(cleanPath, projectId).close();
+    graphStore.close(openSqliteGraphStore(cleanPath, projectId));
     assert.equal(graphCli(cleanRoot, "index").sync.complete, true);
     const clean = graphCli(cleanRoot, "file", file, "--no-sync");
     assert.equal(clean.sync.complete, true);

@@ -19,11 +19,12 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import {
-  LanguageRegistry,
-  SqliteGraphStore,
   indexProject,
+  LanguageRegistry,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 const fixture = new URL("./fixtures/rust-grammar/", import.meta.url).pathname;
 const read = (dir, name) => readFileSync(join(fixture, dir, name), "utf8");
@@ -37,7 +38,7 @@ const rustc = spawnSync("rustc", ["--version"], { encoding: "utf8" });
 /** Index a project; links are reported by their source text in src/lib.rs. */
 async function index(project) {
   const root = mkdtempSync(join(tmpdir(), "pymtheg-rust-grammar-"));
-  const store = new SqliteGraphStore(":memory:", "grammar");
+  const store = openSqliteGraphStore(":memory:", "grammar");
   try {
     for (const [path, text] of Object.entries(project)) {
       mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -46,13 +47,13 @@ async function index(project) {
     const report = await indexProject(
       root,
       new LanguageRegistry([rust]),
-      store,
+      graphStore.graphStorage(store),
     );
-    const symbols = store.findSymbols();
+    const symbols = graphStore.findSymbols(store);
     const byId = new Map(symbols.map((s) => [s.id, s]));
     const text = project["src/lib.rs"];
-    const links = store
-      .links()
+    const links = graphStore
+      .links(store)
       .filter((l) => l.file === "src/lib.rs" && l.kind !== "contains")
       .map((l) => {
         const target = byId.get(l.targetId);
@@ -67,7 +68,7 @@ async function index(project) {
       });
     return { report, symbols, links };
   } finally {
-    store.close();
+    graphStore.close(store);
     rmSync(root, { recursive: true, force: true });
   }
 }

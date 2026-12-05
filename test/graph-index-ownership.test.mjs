@@ -21,9 +21,10 @@ import { afterEach, test } from "node:test";
 import {
   discoverLanguages,
   indexProject,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 /** `promise`, or after a safety bound `onExpiry` runs and the wait fails; the bound decides nothing when a test passes. */
 async function bounded(promise, what, onExpiry) {
@@ -188,13 +189,13 @@ async function stopped(root, how, gate, prepare, env) {
 async function differencesFromCold(base, root) {
   const graph = graphAt(root);
   const cold = join(base, `cold-${Math.random().toString(36).slice(2)}.sqlite`);
-  const store = new SqliteGraphStore(cold, storeRows(graph).project[0]);
+  const store = openSqliteGraphStore(cold, storeRows(graph).project[0]);
   try {
-    await indexProject(root, production, store, {
+    await indexProject(root, production, graphStore.graphStorage(store), {
       excludeDirectories: [".pymtheg"],
     });
   } finally {
-    store.close();
+    graphStore.close(store);
   }
   return compareRows(storeRows(graph), storeRows(cold));
 }

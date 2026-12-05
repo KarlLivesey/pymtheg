@@ -19,10 +19,11 @@ import { dirname, join } from "node:path";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
 import { clean, project } from "./graph-typescript-fixture.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const kit = (label) => ({
   "package.json": JSON.stringify({
@@ -79,17 +80,21 @@ const baseTree = (deno = manual) => ({
 });
 
 async function graphOf(root) {
-  const store = new SqliteGraphStore(
+  const store = openSqliteGraphStore(
     join(root, "..", `${Math.random()}.sqlite`),
     "c99",
   );
-  const report = await indexProject(root, registry(), store);
+  const report = await indexProject(
+    root,
+    registry(),
+    graphStore.graphStorage(store),
+  );
   return { store, report };
 }
 function answer(store, file, at) {
-  const text = store.getFile(file).text;
-  const links = store
-    .links()
+  const text = graphStore.getFile(store, file).text;
+  const links = graphStore
+    .links(store)
     .filter(
       (link) =>
         link.file === file &&
@@ -99,15 +104,15 @@ function answer(store, file, at) {
   assert.equal(links.length, 1, `${file} ${at}`);
   const symbol =
     links[0].targetId &&
-    store.findSymbols().find((s) => s.id === links[0].targetId);
+    graphStore.findSymbols(store).find((s) => s.id === links[0].targetId);
   return symbol
     ? `${symbol.file}#${symbol.identity}`
     : `${links[0].resolution}:${links[0].data?.reason ?? ""}`;
 }
 function outcomes(store) {
-  const symbols = new Map(store.findSymbols().map((s) => [s.id, s]));
-  return store
-    .links()
+  const symbols = new Map(graphStore.findSymbols(store).map((s) => [s.id, s]));
+  return graphStore
+    .links(store)
     .map((l) =>
       [
         l.file,
@@ -206,7 +211,7 @@ test("a manual-mode link to a captured workspace package gives its string export
           label,
         );
       } finally {
-        store.close();
+        graphStore.close(store);
       }
     }
   });
@@ -232,7 +237,7 @@ test("absent to external and external to present updates match a cold index", as
       // absent -> external: a nearer link outside the checkout appears.
       mkdirSync(dirname(close), { recursive: true });
       symlinkSync(join(base, "outside"), close);
-      await indexProject(root, registry(), store);
+      await indexProject(root, registry(), graphStore.graphStorage(store));
       assert.equal(
         answer(store, "packages/app/src/main.ts", "helper"),
         unverified,
@@ -247,10 +252,10 @@ test("absent to external and external to present updates match a cold index", as
       );
       const externalGraph = await graphOf(external);
       assert.deepEqual(outcomes(store), outcomes(externalGraph.store));
-      externalGraph.store.close();
+      graphStore.close(externalGraph.store);
       // external -> present: the nearer link is removed again.
       unlinkSync(close);
-      await indexProject(root, registry(), store);
+      await indexProject(root, registry(), graphStore.graphStorage(store));
       assert.equal(
         answer(store, "packages/app/src/main.ts", "helper"),
         linked.helper,
@@ -261,17 +266,16 @@ test("absent to external and external to present updates match a cold index", as
       });
       const presentGraph = await graphOf(present);
       assert.deepEqual(outcomes(store), outcomes(presentGraph.store));
-      presentGraph.store.close();
+      graphStore.close(presentGraph.store);
     } finally {
-      store.close();
+      graphStore.close(store);
     }
   });
 });
 
 test("the linked route applies to checkout modules, not to an npm package's own files", async () => {
-  const { denoImports } = await import(
-    "../dist/graph/languages/typescript/deno.js"
-  );
+  const { denoImports } =
+    await import("../dist/graph/languages/typescript/deno.js");
   const contexts = [
     {
       path: "deno.json",
