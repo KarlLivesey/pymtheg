@@ -76,21 +76,9 @@ export const PROGRAM_READERS: Record<
     where: "global-types.ts programTypes",
     reads:
       "every file's /// <reference> directives and hashbang, the program's resolved type directives",
-    feeds: "which test-framework and runtime globals the program has",
+    feeds:
+      "whether the program's requested global types and runtime are complete",
     surface: ["types", "path", "lib", "hashbang"],
-  },
-  "test-setups": {
-    where: "extract-targets.ts programTestSetups and ambientGlobal",
-    reads:
-      "every file's side-effect imports (top-level statements) and require calls",
-    feeds: "the test framework units of bare test globals",
-    surface: ["shallow", "call-module"],
-  },
-  "test-globals": {
-    where: "extract-targets.ts capturedTestGlobals",
-    reads: "the declarations of installed test-framework packages",
-    feeds: "the library targets of test globals",
-    outside: "only installed declaration files, never a checkout source",
   },
   "typings-conflicts": {
     where:

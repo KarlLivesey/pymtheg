@@ -60,6 +60,12 @@ export class RustResolver {
 
   macroIdentityPrelude: string | undefined;
 
+  /** A library lookup of a macro path, which rustc resolves at expansion. */
+  expansionLookup = false;
+
+  /** That macro path's bare name, when the standard prelude binds it. */
+  expansionPrelude: string | undefined;
+
   auditingMacroIdentity = false;
 
   auditedMacroRefusal: string | undefined;
