@@ -13,6 +13,7 @@ import { ProjectInventories, type InventoryQuery } from "./inventories.js";
 import { agentLimits } from "./limits.js";
 import { EmissionStore } from "./emissions.js";
 import { traceSteps } from "../reporting/trace.js";
+import { agentSource } from "./identities.js";
 import {
   closeOutputRegistry,
   emptyOutputRegistry,
@@ -435,6 +436,8 @@ export async function get(
   return run;
 }
 
+const unresolvedClaimPreview = 5;
+
 export function summary(workspace: AgentWorkspace, run: AgentRun) {
   const r = run.report;
   return {
@@ -494,6 +497,18 @@ export function summary(workspace: AgentWorkspace, run: AgentRun) {
         : null,
       complete: r.results.filter((p) => p.completion === "complete").length,
       unresolved: r.results.filter((p) => p.completion !== "complete").length,
+      /** The first unresolved claims and why, so a caller need not page properties to learn them. */
+      unresolvedClaims: r.results
+        .filter((p) => p.completion !== "complete")
+        .slice(0, unresolvedClaimPreview)
+        .map((p) => ({
+          propertyId: agentSource(workspace.root, p.propertyId),
+          analysisKind: p.analysisKind,
+          reason:
+            p.outstandingObligations[0] ??
+            p.diagnostics[0]?.message ??
+            p.outcome,
+        })),
       counterexamples: r.results.filter(
         (p) =>
           p.outcome === "counterexample" &&
@@ -516,7 +531,7 @@ export function summary(workspace: AgentWorkspace, run: AgentRun) {
         : exitStatus(r) === 1
           ? "The model has problems to investigate. Read the findings and their related declarations."
           : exitStatus(r) === 2
-            ? "Some requested claims remain unresolved. Do not treat them as passed."
+            ? "Some requested claims remain unresolved; results.unresolvedClaims names the first of them and why. Do not treat them as passed."
             : r.session.state === "Cancelled"
               ? "The run was cancelled. Only completed evidence is usable."
               : "The tool could not complete the requested analysis.",
