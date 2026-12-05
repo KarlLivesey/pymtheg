@@ -78,6 +78,14 @@ version.
 | rollup/rollup | 154,575 | 1 Rust link | 0 | 3:06 → 2:56 |
 | this repository | 278,776 | 0 | 0 | 5:58 → 4:56 |
 
-Rollup's one differing link is `rust/parse_ast/src/error_emit.rs`. Its
+After merging main `22d99df7`, all six were checked again against it with
+`build:core` builds of both. Every row is identical, rollup included, and
+no link is `analysis-budget`. Cold times: zustand 0:08.8 → 0:08.7, hono
+0:53.8 → 0:49.2, zod 1:04.0 → 1:01.3, yargs 0:11.2 → 0:12.2, rollup
+3:13.6 → 3:31.6, this repository 8:48.4 → 5:56.2.
+
+`npm run test:full` on the merged head `5f5c6819`: 1,362 tests, 0 failures.
+
+In the earlier run, rollup's one differing link was `rust/parse_ast/src/error_emit.rs`. Its
 resolution also changes between two cold runs of main, so it is not from this
 change: the Rust module is nondeterministic there.
