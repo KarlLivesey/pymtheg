@@ -6,7 +6,7 @@ import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import { test } from "node:test";
-import { indexProject, LanguageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
+import { indexProject, languageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
 import { graph as index, indexed, rust } from "./rust-graph-harness.mjs";
 import { macroLock, registrySource } from "./graph-rust-macro-lock.mjs";
 import * as graphStore from "../dist/graph/store.js";
@@ -627,7 +627,7 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
         PYM_TEST_CARGO_LOG: join(bin, "log"),
         PYM_TEST_CARGO_FAIL: fail,
       });
-      const report = await indexProject(root, new LanguageRegistry([rust]), graphStore.graphStorage(store));
+      const report = await indexProject(root, languageRegistry([rust]), graphStore.graphStorage(store));
       assert.deepEqual(report.notices?.map((n) => n.code), notices);
       assert.deepEqual(graphStore.libraryUses(store, "ext", "Thing", 10).map((u) => u.kind), uses);
       // Cargo ran on a copy with the project's lock; the checkout is as it was.
