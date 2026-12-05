@@ -3,6 +3,7 @@
 import { validateResult } from "./identity.js";
 import type { IndexOptions, IndexReport } from "./indexer.js";
 import { AWAITING_ANALYSIS, failure, message } from "./indexer-common.js";
+import { holdParsed, type ParseStaging } from "./indexer-staging.js";
 import type {
   ContextFile,
   GraphFile,
@@ -31,10 +32,11 @@ export interface ParseInput {
   canReuse: boolean;
   unfinished: boolean;
   onFileCompared: IndexOptions["onFileCompared"];
+  /** Receives each changed file's parsed record. */
+  staging: ParseStaging;
 }
 
 export interface ParseOutput {
-  updates: GraphFile[];
   cacheableFailures: Set<string>;
   changed: Set<string>;
   /** The previous records of reusing modules' changed files (C-27). */
@@ -49,7 +51,6 @@ export async function parseChanged(
   report: IndexReport,
 ): Promise<ParseOutput> {
   const { store, completed, canReuse } = input;
-  const updates: GraphFile[] = [];
   const cacheableFailures = new Set<string>();
   const changed = new Set<string>();
   const previousFiles = new Map<string, GraphFile>();
@@ -98,7 +99,7 @@ export async function parseChanged(
         result = failure(detail);
       }
     }
-    updates.push({
+    holdParsed(input.staging, {
       path,
       text: source.text,
       hash: source.hash,
@@ -108,7 +109,7 @@ export async function parseChanged(
     });
     changed.add(path);
   }
-  return { updates, cacheableFailures, changed, previousFiles, incompatible };
+  return { cacheableFailures, changed, previousFiles, incompatible };
 }
 
 /** Keep decoded old facts only for edits that might use scoped analysis. */
