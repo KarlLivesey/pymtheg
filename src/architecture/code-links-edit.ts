@@ -55,14 +55,14 @@ export async function createRequirement(
   input: CreateRequirementInput,
 ): Promise<CreateRequirementResult> {
   const root = await projectRoot(input.root);
-  const { StudioService } = await import("../studio/service.js");
-  const service = new StudioService(root);
+  const studio = await import("../studio/service.js");
+  const service = studio.createStudioService(root);
   service.initializeOnFirstWrite = true;
   // D22: the answer recorded when this write initialises the project, which
   // it does only once the item has validated and is being saved.
   service.firstWriteTrust = input.trust;
   try {
-    const head = (await service.architectureOverview())?.index?.id ?? "";
+    const head = (await studio.architectureOverview(service))?.index?.id ?? "";
     const item = {
       ...newPlanItem(input.id.replace(/^plan:/, "")),
       kind: input.kind ?? "requirement",
@@ -72,7 +72,8 @@ export async function createRequirement(
     };
     let saved: { id: string };
     try {
-      saved = await service.savePlanItem(
+      saved = await studio.savePlanItem(
+        service,
         head,
         item,
         `Add ${item.kind} ${item.id}`,
@@ -97,7 +98,7 @@ export async function createRequirement(
       checkpoint: saved.id,
     };
   } finally {
-    await service.close();
+    await studio.close(service);
   }
 }
 

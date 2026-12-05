@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { StudioError } from "./service.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
+import * as studio from "./service.js";
 // Architecture POST routes: drafts, imports, history, reviews, plans and documents.
 export async function architectureWriteRoutes({
   req,
@@ -15,7 +16,11 @@ export async function architectureWriteRoutes({
       if (!object(data) || !Number.isSafeInteger(data.version))
         throw new StudioError(400, "Draft revision is required");
       return send(
-        await service.saveArchitectureDraft(Number(data.version), data.draft),
+        await studio.saveArchitectureDraft(
+          service,
+          Number(data.version),
+          data.draft,
+        ),
       );
     }
     if (url.pathname === "/api/architecture/import-commit") {
@@ -23,7 +28,8 @@ export async function architectureWriteRoutes({
         throw new StudioError(400, "Import preview token is required");
       const cancel = abortOnClose(res);
       return send(
-        await service.commitPreparedArchitectureImport(
+        await studio.commitPreparedArchitectureImport(
+          service,
           data.token,
           cancel.signal,
         ),
@@ -36,17 +42,23 @@ export async function architectureWriteRoutes({
       const cancel = abortOnClose(res);
       if (url.pathname.endsWith("preview"))
         return send(
-          await service.previewArchitectureHistory(data, cancel.signal),
+          await studio.previewArchitectureHistory(service, data, cancel.signal),
         );
       if (!object(data) || typeof data.token !== "string")
         throw new StudioError(400, "History preview is required");
       return send(
-        await service.commitArchitectureHistory(data.token, cancel.signal),
+        await studio.commitArchitectureHistory(
+          service,
+          data.token,
+          cancel.signal,
+        ),
       );
     }
     if (url.pathname === "/api/architecture/history") {
       const cancel = abortOnClose(res);
-      return send(await service.importArchitectureHistory(data, cancel.signal));
+      return send(
+        await studio.importArchitectureHistory(service, data, cancel.signal),
+      );
     }
     if (
       url.pathname === "/api/architecture/review-branch" ||
@@ -77,13 +89,15 @@ export async function architectureWriteRoutes({
       const cancel = abortOnClose(res);
       return send(
         url.pathname.endsWith("withdraw-review")
-          ? await service.withdrawArchitectureReview(
+          ? await studio.withdrawArchitectureReview(
+              service,
               data.tip,
               data.active,
               cancel.signal,
               metadata,
             )
-          : await service.reviewArchitectureBranch(
+          : await studio.reviewArchitectureBranch(
+              service,
               data.tip,
               data.active,
               cancel.signal,
@@ -96,7 +110,8 @@ export async function architectureWriteRoutes({
     const cancel = abortOnClose(res);
     if (url.pathname === "/api/architecture/import-preview")
       return send(
-        await service.previewArchitectureImport(
+        await studio.previewArchitectureImport(
+          service,
           data.label,
           data,
           cancel.signal,
@@ -105,7 +120,8 @@ export async function architectureWriteRoutes({
     if (url.pathname === "/api/architecture/import") {
       if (data.bundle)
         return send(
-          await service.importArchitectureBundle(
+          await studio.importArchitectureBundle(
+            service,
             data.label,
             data.bundle,
             cancel.signal,
@@ -114,7 +130,8 @@ export async function architectureWriteRoutes({
       if (!Array.isArray(data.documents))
         throw new StudioError(400, "Choose documents to import");
       return send(
-        await service.importArchitecture(
+        await studio.importArchitecture(
+          service,
           data.label,
           data.documents as import("../architecture/schema.js").ArchitectureDocument[],
           cancel.signal,
@@ -125,7 +142,8 @@ export async function architectureWriteRoutes({
       if (typeof data.revision !== "string")
         throw new StudioError(400, "Choose the current architecture version");
       return send(
-        await service.nameArchitectureVersion(
+        await studio.nameArchitectureVersion(
+          service,
           data.revision,
           data.label,
           cancel.signal,
@@ -146,7 +164,8 @@ export async function architectureWriteRoutes({
       )
         throw new StudioError(400, "Planning record source is invalid");
       return send(
-        await service.savePlanItem(
+        await studio.savePlanItem(
+          service,
           data.revision,
           data.item,
           data.label,
@@ -172,7 +191,8 @@ export async function architectureWriteRoutes({
           "Document and previous revision are required",
         );
       return send(
-        await service.editArchitectureDocument(
+        await studio.editArchitectureDocument(
+          service,
           data.revision,
           data.path,
           data.text,

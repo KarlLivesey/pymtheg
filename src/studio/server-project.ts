@@ -11,6 +11,7 @@ import { resolve } from "node:path";
 import { hash } from "../shared/identity.js";
 import { StudioError } from "./service.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
+import * as studio from "./service.js";
 // Project setup, project details and editor recovery. The setup preview is
 // kept between requests so an import commits only the reviewed documents.
 export function projectRoutes(root: string) {
@@ -93,8 +94,9 @@ export function projectRoutes(root: string) {
               409,
               "Review the broken planning links and explicitly accept them before importing.",
             );
-          const current = await service.architectureOverview();
-          const saved = await service.commitPreparedArchitectureImport(
+          const current = await studio.architectureOverview(service);
+          const saved = await studio.commitPreparedArchitectureImport(
+            service,
             prepared.token,
             abort.signal,
           );
@@ -154,15 +156,16 @@ export function projectRoutes(root: string) {
       return send(result);
     }
     if (req.method === "GET" && url.pathname === "/api/project")
-      return send(await service.project());
+      return send(await studio.project(service));
     if (req.method === "GET" && url.pathname === "/api/recovery")
-      return send(service.readRecovery());
+      return send(studio.readRecovery(service));
     if (req.method === "POST" && url.pathname === "/api/recovery") {
       const data = await body(req);
       if (!object(data) || !Number.isSafeInteger(data.expectedRevision))
         throw new StudioError(400, "Expected recovery revision");
       return send(
-        await service.saveRecovery(
+        await studio.saveRecovery(
+          service,
           Number(data.expectedRevision),
           data.workspace,
           typeof data.owner === "string" && data.owner.length <= 120

@@ -9,6 +9,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-recover-ui-"));
 let app, browser, page;
@@ -43,14 +44,14 @@ try {
   await expect
     .poll(
       async () =>
-        (await app.service.project()).runs.some(
+        (await studio.project(app.service)).runs.some(
           (r) =>
             r.request.buffers["main.pym"] === draft && r.status === "completed",
         ),
       { timeout: 0 },
     )
     .toBe(true);
-  const before = (await app.service.project()).runs.find(
+  const before = (await studio.project(app.service)).runs.find(
     (r) => r.request.buffers["main.pym"] === draft,
   );
   if (!before) throw Error("Expected checked draft history");
@@ -65,7 +66,7 @@ try {
   await expect(page.getByRole("status")).toContainText("Recovered");
   if ((await readFile(join(root, "main.pym"), "utf8")) !== original)
     throw Error("Recovery overwrote source");
-  if (!(await app.service.project()).runs.some((r) => r.id === before.id))
+  if (!(await studio.project(app.service)).runs.some((r) => r.id === before.id))
     throw Error("Frozen run history did not survive restart");
   await waitForRecovery(
     app,
@@ -101,8 +102,8 @@ try {
     (r) => r.drafts.find((d) => d.path === "main.pym")?.text,
     draft,
   );
-  const current = app.service.readRecovery();
-  await app.service.saveRecovery(current.revision, {
+  const current = studio.readRecovery(app.service);
+  await studio.saveRecovery(app.service, current.revision, {
     drafts: [
       {
         path: "main.pym",
@@ -155,7 +156,7 @@ try {
     next,
   );
   if (
-    app.service.readRecovery().drafts.find((d) => d.path === "main.pym")
+    studio.readRecovery(app.service).drafts.find((d) => d.path === "main.pym")
       .text !== next
   )
     throw Error("Explicit conflict resolution did not save the chosen buffer");

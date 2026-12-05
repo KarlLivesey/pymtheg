@@ -18,6 +18,7 @@ import { analyseFile } from "../dist/analysis/index.js";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
 
 // ---- block-data-events
 const file = "/tmp/pym-data-event-blocks.pym";
@@ -182,7 +183,7 @@ test("block API projects the checked unsaved snapshot without source writes", as
     await writeFile(file, original);
     app = await startStudio({ path: root });
     const done = new Promise((resolve) => {
-      const off = app.service.subscribe((e) => {
+      const off = studio.subscribe(app.service, (e) => {
         if (e.kind === "run" && e.run.status === "completed") {
           off();
           resolve(e.run);
@@ -190,7 +191,7 @@ test("block API projects the checked unsaved snapshot without source writes", as
       });
     });
     const text = "flow main() -> Unit { for i in 7 { return unit; } }";
-    await app.service.start({
+    await studio.start(app.service, {
       clientId: "blocks",
       revision: 1,
       file: "main.pym",
@@ -217,11 +218,11 @@ test("block API projects the checked unsaved snapshot without source writes", as
     assert.equal(model.text.slice(f.span.start, f.span.end), "7");
     assert.equal(await readFile(file, "utf8"), original);
     await assert.rejects(
-      app.service.blockDocument(run.id, "../outside.pym"),
+      studio.blockDocument(app.service, run.id, "../outside.pym"),
       /outside project root/,
     );
     await assert.rejects(
-      app.service.blockDocument("expired", "main.pym"),
+      studio.blockDocument(app.service, "expired", "main.pym"),
       /Check the current source/,
     );
   } finally {

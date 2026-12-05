@@ -6,7 +6,7 @@ import { readFileSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 import type { GraphRequest, GraphProgress } from "../graph/commands.js";
-import { GraphView } from "./graph-view.js";
+import type { GraphView } from "./graph-view.js";
 import { agentLimits } from "./limits.js";
 import { CONTROL, SECTION, controlLength } from "./graph-control.js";
 import {
@@ -148,262 +148,283 @@ type WorkerMessage = {
  * job's start-up.
  */
 export const defaultRestingBytes = 512 * 1024 * 1024;
-export class GraphJobs {
-  private readonly jobs = new Map<string, GraphJob>();
-  private closed = false;
-  private readonly launch: (
+export interface GraphJobs {
+  readonly jobs: Map<string, GraphJob>;
+  closed: boolean;
+  readonly launch: (
     control: SharedArrayBuffer,
     childGroups: SharedArrayBuffer,
   ) => Worker;
-  private readonly cancelClock: ProcessClock;
-  private readonly graceMs: number;
+  readonly cancelClock: ProcessClock;
+  readonly graceMs: number;
   /** The process groups the current worker started, owned by this server. */
-  private childGroups: SharedArrayBuffer | undefined;
-  private readonly clock: () => number;
-  private readonly idleMs: number;
-  private readonly restingBytes: number;
-  private readonly codeVersion: () => string;
+  childGroups: SharedArrayBuffer | undefined;
+  readonly clock: () => number;
+  readonly idleMs: number;
+  readonly restingBytes: number;
+  readonly codeVersion: () => string;
   /** The code version the current worker was started under. */
-  private workerCode: string | undefined;
-  private worker: Worker | undefined;
-  private control: Int32Array | undefined;
-  private current: GraphJob | undefined;
-  private finishedAt: number | undefined;
-  private timer: ReturnType<typeof setTimeout> | undefined;
+  workerCode: string | undefined;
+  worker: Worker | undefined;
+  control: Int32Array | undefined;
+  current: GraphJob | undefined;
+  finishedAt: number | undefined;
+  timer: ReturnType<typeof setTimeout> | undefined;
   /** Workers started so far: a job that reuses the worker leaves it unchanged. */
-  generation = 0;
-  constructor(
-    private readonly root: string,
-    options: GraphJobsOptions = {},
-  ) {
-    this.launch =
+  generation: number;
+  readonly root: string;
+  readonly settlers: WeakMap<GraphJob, () => void>;
+}
+export function createGraphJobs(
+  root: string,
+  options: GraphJobsOptions = {},
+): GraphJobs {
+  return {
+    jobs: new Map<string, GraphJob>(),
+    closed: false,
+    launch:
       options.launch ??
       ((control, childGroups) =>
         new Worker(new URL("./graph-worker-main.js", import.meta.url), {
           workerData: { control, childGroups },
           stdout: true,
           stderr: true,
-        }));
-    this.clock = options.clock ?? Date.now;
-    this.idleMs = options.idleMs ?? 10 * 60_000;
-    this.restingBytes = options.restingBytes ?? defaultRestingBytes;
-    this.codeVersion = options.codeVersion ?? installedCodeVersion;
-    this.cancelClock = options.cancelClock ?? systemClock;
-    this.graceMs = options.graceMs ?? CANCEL_GRACE_MS;
-  }
-  activeId() {
-    return this.current && !this.current.exited ? this.current.id : null;
-  }
-  start(request: Omit<GraphRequest, "root">) {
-    if (findProjectRoot(this.root) !== this.root)
-      throw Error(
-        "Graph boundary differs from the MCP launch root. Launch at the project root or initialize this directory before indexing; parent projects are never indexed implicitly.",
-      );
-    if (this.closed) throw Error("Graph session closed; reconnect.");
-    if (this.activeId())
-      throw Error(
-        "A graph job is running. Read or cancel its jobId with graph_result before starting another.",
-      );
-    this.releaseIfIdle();
-    // A worker started under other code (an upgrade or rebuild on disk) is
-    // ended; the job starts one with the code installed now.
-    const code = this.codeVersion();
-    if (this.worker && this.workerCode !== code) void this.retire();
-    const worker = this.worker ?? this.startWorker(code);
-    Atomics.store(this.control!, CONTROL.cancel, 0);
-    let settle!: () => void;
-    const job: GraphJob = {
-      id: randomUUID(),
-      state: "running",
-      progress: null,
-      exited: false,
-      worker,
-      done: new Promise((r) => {
-        settle = r;
-      }),
-      listeners: new Set(),
-    };
-    this.settlers.set(job, settle);
-    this.current = job;
-    worker.postMessage({
-      kind: "request",
-      id: job.id,
-      request: { ...request, root: this.root },
-    });
-    this.jobs.set(job.id, job);
-    while (this.jobs.size > agentLimits.graphJobs)
-      this.jobs.delete(this.jobs.keys().next().value!);
-    return job;
-  }
-  private readonly settlers = new WeakMap<GraphJob, () => void>();
-  private finish(job: GraphJob): void {
-    if (job.exited) return;
-    job.exited = true;
-    if (this.current === job) this.current = undefined;
-    this.finishedAt = this.clock();
-    this.settlers.get(job)?.();
-    if (this.timer) clearTimeout(this.timer);
-    if (!this.closed && this.worker) {
-      this.timer = setTimeout(() => this.releaseIfIdle(), this.idleMs);
-      this.timer.unref?.();
-    }
-  }
-  private startWorker(code: string): Worker {
-    const control = new Int32Array(
-      new SharedArrayBuffer(controlLength * Int32Array.BYTES_PER_ELEMENT),
+        })),
+    cancelClock: options.cancelClock ?? systemClock,
+    graceMs: options.graceMs ?? CANCEL_GRACE_MS,
+    childGroups: undefined,
+    clock: options.clock ?? Date.now,
+    idleMs: options.idleMs ?? 10 * 60_000,
+    restingBytes: options.restingBytes ?? defaultRestingBytes,
+    codeVersion: options.codeVersion ?? installedCodeVersion,
+    workerCode: undefined,
+    worker: undefined,
+    control: undefined,
+    current: undefined,
+    finishedAt: undefined,
+    timer: undefined,
+    generation: 0,
+    root,
+    settlers: new WeakMap<GraphJob, () => void>(),
+  };
+}
+export function activeId(jobs: GraphJobs) {
+  return jobs.current && !jobs.current.exited ? jobs.current.id : null;
+}
+
+export function start(jobs: GraphJobs, request: Omit<GraphRequest, "root">) {
+  if (findProjectRoot(jobs.root) !== jobs.root)
+    throw Error(
+      "Graph boundary differs from the MCP launch root. Launch at the project root or initialize this directory before indexing; parent projects are never indexed implicitly.",
     );
-    // The worker's own registry; a server that exits kills it (C-54).
-    const childGroups = jobChildGroups();
-    const worker = this.launch(control.buffer, childGroups);
-    this.childGroups = childGroups;
-    this.generation++;
-    this.worker = worker;
-    this.workerCode = code;
-    this.control = control;
-    // Only parentPort messages enter the protocol; module logging must not corrupt stdio.
-    worker.stdout?.resume();
-    worker.stderr?.resume();
-    worker.on("message", (m: WorkerMessage) => {
-      const job = this.current;
-      if (!job || job.worker !== worker || m.id !== job.id) return;
-      if (m.kind === "progress") {
-        job.progress = m.progress!;
-        for (const listener of job.listeners) listener(job.progress);
-        return;
-      }
-      job.answer =
-        m.kind === "result"
-          ? "result"
-          : m.kind === "cancelled"
-            ? "cancelled"
-            : "error";
-      if (m.abortedAt !== undefined) job.abortedAt = m.abortedAt;
-      if (m.kind === "result") {
-        job.view = Object.assign(
-          Object.create(GraphView.prototype) as GraphView,
-          m.view,
-        );
-        if (job.state === "running") job.state = "complete";
-      } else if (m.kind === "cancelled") job.state = "cancelled";
-      else {
-        job.error = m.error ?? m.message ?? "Graph worker failed";
-        if (job.state === "running") job.state = "error";
-      }
-      if (m.session) job.session = m.session;
-      if (m.work) job.work = m.work;
-      if (m.memory) job.memory = m.memory;
-      // A worker that keeps more than its bound between jobs is ended now,
-      // not when it has been idle: only the next job's start-up is lost.
-      if (m.memory && m.memory.liveBytes > this.restingBytes) {
-        job.workerEnded = true;
-        void this.retire();
-      }
-      this.finish(job);
-    });
-    worker.on("error", (e: Error) => {
-      const job = this.current;
-      if (job && job.worker === worker && job.state === "running") {
-        job.error = e.message;
+  if (jobs.closed) throw Error("Graph session closed; reconnect.");
+  if (activeId(jobs))
+    throw Error(
+      "A graph job is running. Read or cancel its jobId with graph_result before starting another.",
+    );
+  releaseIfIdle(jobs);
+  // A worker started under other code (an upgrade or rebuild on disk) is
+  // ended; the job starts one with the code installed now.
+  const code = jobs.codeVersion();
+  if (jobs.worker && jobs.workerCode !== code) void retire(jobs);
+  const worker = jobs.worker ?? startWorker(jobs, code);
+  Atomics.store(jobs.control!, CONTROL.cancel, 0);
+  let settle!: () => void;
+  const job: GraphJob = {
+    id: randomUUID(),
+    state: "running",
+    progress: null,
+    exited: false,
+    worker,
+    done: new Promise((r) => {
+      settle = r;
+    }),
+    listeners: new Set(),
+  };
+  jobs.settlers.set(job, settle);
+  jobs.current = job;
+  worker.postMessage({
+    kind: "request",
+    id: job.id,
+    request: { ...request, root: jobs.root },
+  });
+  jobs.jobs.set(job.id, job);
+  while (jobs.jobs.size > agentLimits.graphJobs)
+    jobs.jobs.delete(jobs.jobs.keys().next().value!);
+  return job;
+}
+
+function finish(jobs: GraphJobs, job: GraphJob): void {
+  if (job.exited) return;
+  job.exited = true;
+  if (jobs.current === job) jobs.current = undefined;
+  jobs.finishedAt = jobs.clock();
+  jobs.settlers.get(job)?.();
+  if (jobs.timer) clearTimeout(jobs.timer);
+  if (!jobs.closed && jobs.worker) {
+    jobs.timer = setTimeout(() => releaseIfIdle(jobs), jobs.idleMs);
+    jobs.timer.unref?.();
+  }
+}
+
+function startWorker(jobs: GraphJobs, code: string): Worker {
+  const control = new Int32Array(
+    new SharedArrayBuffer(controlLength * Int32Array.BYTES_PER_ELEMENT),
+  );
+  // The worker's own registry; a server that exits kills it (C-54).
+  const childGroups = jobChildGroups();
+  const worker = jobs.launch(control.buffer, childGroups);
+  jobs.childGroups = childGroups;
+  jobs.generation++;
+  jobs.worker = worker;
+  jobs.workerCode = code;
+  jobs.control = control;
+  // Only parentPort messages enter the protocol; module logging must not corrupt stdio.
+  worker.stdout?.resume();
+  worker.stderr?.resume();
+  worker.on("message", (m: WorkerMessage) => {
+    const job = jobs.current;
+    if (!job || job.worker !== worker || m.id !== job.id) return;
+    if (m.kind === "progress") {
+      job.progress = m.progress!;
+      for (const listener of job.listeners) listener(job.progress);
+      return;
+    }
+    job.answer =
+      m.kind === "result"
+        ? "result"
+        : m.kind === "cancelled"
+          ? "cancelled"
+          : "error";
+    if (m.abortedAt !== undefined) job.abortedAt = m.abortedAt;
+    if (m.kind === "result") {
+      // A structured clone of the worker's record: plain data, no methods.
+      if (m.view) job.view = m.view;
+      if (job.state === "running") job.state = "complete";
+    } else if (m.kind === "cancelled") job.state = "cancelled";
+    else {
+      job.error = m.error ?? m.message ?? "Graph worker failed";
+      if (job.state === "running") job.state = "error";
+    }
+    if (m.session) job.session = m.session;
+    if (m.work) job.work = m.work;
+    if (m.memory) job.memory = m.memory;
+    // A worker that keeps more than its bound between jobs is ended now,
+    // not when it has been idle: only the next job's start-up is lost.
+    if (m.memory && m.memory.liveBytes > jobs.restingBytes) {
+      job.workerEnded = true;
+      void retire(jobs);
+    }
+    finish(jobs, job);
+  });
+  worker.on("error", (e: Error) => {
+    const job = jobs.current;
+    if (job && job.worker === worker && job.state === "running") {
+      job.error = e.message;
+      job.state = "error";
+    }
+  });
+  worker.on("exit", (code) => {
+    // Whatever the worker left running, this server kills (C-54).
+    releaseJobChildGroups(childGroups);
+    if (jobs.worker === worker) {
+      jobs.worker = undefined;
+      jobs.control = undefined;
+      jobs.childGroups = undefined;
+    }
+    const job = jobs.current;
+    if (job && job.worker === worker) {
+      if (job.state === "running") {
         job.state = "error";
+        job.error ??= `Graph worker exited (${code}); restart indexing. Completion may be missing.`;
       }
-    });
-    worker.on("exit", (code) => {
-      // Whatever the worker left running, this server kills (C-54).
-      releaseJobChildGroups(childGroups);
-      if (this.worker === worker) {
-        this.worker = undefined;
-        this.control = undefined;
-        this.childGroups = undefined;
-      }
-      const job = this.current;
-      if (job && job.worker === worker) {
-        if (job.state === "running") {
-          job.state = "error";
-          job.error ??= `Graph worker exited (${code}); restart indexing. Completion may be missing.`;
-        }
-        this.finish(job);
-      }
-    });
-    return worker;
-  }
-  /** Ends the worker, and with it its session. */
-  private async retire(): Promise<void> {
-    const worker = this.worker;
-    if (!worker) return;
-    this.worker = undefined;
-    this.control = undefined;
-    await worker.terminate();
-  }
-  /** Ends a worker that has had no job for `idleMs`, with its session. */
-  releaseIfIdle(): boolean {
-    if (
-      this.worker &&
-      !this.activeId() &&
-      this.finishedAt !== undefined &&
-      this.clock() - this.finishedAt >= this.idleMs
-    ) {
-      void this.retire();
-      return true;
+      finish(jobs, job);
     }
-    return false;
+  });
+  return worker;
+}
+
+/** Ends the worker, and with it its session. */
+async function retire(jobs: GraphJobs): Promise<void> {
+  const worker = jobs.worker;
+  if (!worker) return;
+  jobs.worker = undefined;
+  jobs.control = undefined;
+  await worker.terminate();
+}
+
+/** Ends a worker that has had no job for `idleMs`, with its session. */
+export function releaseIfIdle(jobs: GraphJobs): boolean {
+  if (
+    jobs.worker &&
+    !activeId(jobs) &&
+    jobs.finishedAt !== undefined &&
+    jobs.clock() - jobs.finishedAt >= jobs.idleMs
+  ) {
+    void retire(jobs);
+    return true;
   }
-  get(id: string) {
-    const job = this.jobs.get(id);
-    if (!job)
-      throw Error(
-        "Unknown or expired graph job. Start code_graph again; jobs last only for this connection.",
-      );
-    return job;
-  }
-  async cancel(id: string) {
-    const job = this.get(id);
-    if (!job.exited) {
-      job.state = "cancelled";
-      const control = job.worker === this.worker ? this.control : undefined;
-      const groups = job.worker === this.worker ? this.childGroups : undefined;
-      if (control) {
-        Atomics.store(control, CONTROL.cancel, 1);
-        // Wakes a worker waiting on the flag (tests do).
-        Atomics.notify(control, CONTROL.cancel);
-        // C-54: the job's children are killed at once, by this server, and
-        // the worker is asked to abort through its signal, which unwinds
-        // the command and lets the toolchain route remove its folder.
-        const live = groups ? liveChildGroups(groups).length : 0;
-        const section = Atomics.load(control, CONTROL.section);
-        job.worker.postMessage({ kind: "abort" });
-        if (groups) killChildGroups(groups);
-        if (live || section === SECTION.awaiting) {
-          // The worker awaits its children, or a promise a module returned.
-          // The abort reaches a module that honours the signal at its next
-          // await (it may still be running synchronous code between awaits:
-          // Go's analysis with the toolchain route), and the worker answers.
-          // A worker that does not answer in time is ended when the grace
-          // ends.
-          let timer: unknown;
-          await Promise.race([
-            job.done,
-            new Promise<void>((resolve) => {
-              timer = this.cancelClock.schedule(resolve, this.graceMs);
-            }),
-          ]);
-          this.cancelClock.cancel(timer);
-          if (!job.exited) await this.retire();
-        } else if (section === SECTION.module)
-          // Inside a module call there may be no checkpoint for long.
-          await this.retire();
-      } else await job.worker.terminate();
-      await job.done;
+  return false;
+}
+
+export function get(jobs: GraphJobs, id: string) {
+  const job = jobs.jobs.get(id);
+  if (!job)
+    throw Error(
+      "Unknown or expired graph job. Start code_graph again; jobs last only for this connection.",
+    );
+  return job;
+}
+
+export async function cancel(jobs: GraphJobs, id: string) {
+  const job = get(jobs, id);
+  if (!job.exited) {
+    job.state = "cancelled";
+    const control = job.worker === jobs.worker ? jobs.control : undefined;
+    const groups = job.worker === jobs.worker ? jobs.childGroups : undefined;
+    if (control) {
+      Atomics.store(control, CONTROL.cancel, 1);
+      // Wakes a worker waiting on the flag (tests do).
+      Atomics.notify(control, CONTROL.cancel);
+      // C-54: the job's children are killed at once, by this server, and
+      // the worker is asked to abort through its signal, which unwinds
+      // the command and lets the toolchain route remove its folder.
+      const live = groups ? liveChildGroups(groups).length : 0;
+      const section = Atomics.load(control, CONTROL.section);
+      job.worker.postMessage({ kind: "abort" });
       if (groups) killChildGroups(groups);
-    }
-    return job;
+      if (live || section === SECTION.awaiting) {
+        // The worker awaits its children, or a promise a module returned.
+        // The abort reaches a module that honours the signal at its next
+        // await (it may still be running synchronous code between awaits:
+        // Go's analysis with the toolchain route), and the worker answers.
+        // A worker that does not answer in time is ended when the grace
+        // ends.
+        let timer: unknown;
+        await Promise.race([
+          job.done,
+          new Promise<void>((resolve) => {
+            timer = jobs.cancelClock.schedule(resolve, jobs.graceMs);
+          }),
+        ]);
+        jobs.cancelClock.cancel(timer);
+        if (!job.exited) await retire(jobs);
+      } else if (section === SECTION.module)
+        // Inside a module call there may be no checkpoint for long.
+        await retire(jobs);
+    } else await job.worker.terminate();
+    await job.done;
+    if (groups) killChildGroups(groups);
   }
-  async close() {
-    this.closed = true;
-    if (this.timer) clearTimeout(this.timer);
-    const job = this.current;
-    if (job && !job.exited) job.state = "cancelled";
-    await this.retire();
-    if (job) await job.done;
-    this.jobs.clear();
-  }
+  return job;
+}
+
+export async function close(jobs: GraphJobs) {
+  jobs.closed = true;
+  if (jobs.timer) clearTimeout(jobs.timer);
+  const job = jobs.current;
+  if (job && !job.exited) job.state = "cancelled";
+  await retire(jobs);
+  if (job) await job.done;
+  jobs.jobs.clear();
 }

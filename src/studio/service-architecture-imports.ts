@@ -29,42 +29,56 @@ import {
 } from "../architecture/schema.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
+import * as architectureAccess from "./service-architecture-access.js";
 import {
   commitStoreHistory,
   readStoreDocument,
   readStoreIndexAsync,
   saveStoreCheckpoint,
 } from "../architecture/store.js";
-
-export class ArchitectureImports {
-  private preparedHistory: {
+export interface ArchitectureImports {
+  preparedHistory: {
     token: string;
     archive: ReturnType<typeof validateHistory>;
     head: string | null;
-  } | null = null;
-  private preparedImport: {
+  } | null;
+  preparedImport: {
     preview: import("zod").infer<typeof importPreviewSchema>;
     documents: ArchitectureDocument[];
     index: import("../architecture/schema.js").ArchitectureIndex;
-  } | null = null;
-  constructor(
-    private readonly root: string,
-    private readonly architecture: ArchitectureAccess,
-  ) {}
-  async previewArchitectureImport(
-    label: string,
-    raw: {
-      documents?: unknown;
-      bundle?: unknown;
-      source?: unknown;
-      mode?: unknown;
-      resolutions?: unknown;
-    },
-    signal: AbortSignal,
-  ) {
-    return this.architecture.write(signal, async (owned) => {
-      this.preparedImport = null;
-      this.preparedHistory = null;
+  } | null;
+  readonly root: string;
+  readonly architecture: ArchitectureAccess;
+}
+export function createArchitectureImports(
+  root: string,
+  architecture: ArchitectureAccess,
+): ArchitectureImports {
+  return {
+    preparedHistory: null,
+    preparedImport: null,
+    root,
+    architecture,
+  };
+}
+export async function previewArchitectureImport(
+  imports: ArchitectureImports,
+  label: string,
+  raw: {
+    documents?: unknown;
+    bundle?: unknown;
+    source?: unknown;
+    mode?: unknown;
+    resolutions?: unknown;
+  },
+  signal: AbortSignal,
+) {
+  return architectureAccess.write(
+    imports.architecture,
+    signal,
+    async (owned) => {
+      imports.preparedImport = null;
+      imports.preparedHistory = null;
       if (!label.trim() || label.length > 160)
         throw new StudioError(
           400,
@@ -106,11 +120,11 @@ export class ArchitectureImports {
               kind: bundle ? ("bundle" as const) : ("upload" as const),
             }
           : importSourceSchema.parse(raw.source);
-      source.label = sharedSourceLabel(this.root, source.label);
+      source.label = sharedSourceLabel(imports.root, source.label);
       const mode = raw.mode ?? "add";
       if (mode !== "add" && mode !== "refresh")
         throw new StudioError(400, "Choose add or refresh");
-      const store = await this.architecture.open(),
+      const store = await architectureAccess.open(imports.architecture),
         head = store ? await readStoreIndexAsync(store) : undefined;
       const current = head
         ? head.documents.map((d) => readStoreDocument(store!, head.id, d.path))
@@ -156,21 +170,33 @@ export class ArchitectureImports {
         ),
         warnings: index.warnings,
       });
-      this.preparedImport = merged.conflicts.length
+      imports.preparedImport = merged.conflicts.length
         ? null
         : { preview, documents: prepared.documents, index };
       return preview;
-    });
-  }
-  async commitPreparedArchitectureImport(token: string, signal: AbortSignal) {
-    return this.architecture.write(signal, async (owned) => {
-      const plan = this.preparedImport;
+    },
+  );
+}
+
+export async function commitPreparedArchitectureImport(
+  imports: ArchitectureImports,
+  token: string,
+  signal: AbortSignal,
+) {
+  return architectureAccess.write(
+    imports.architecture,
+    signal,
+    async (owned) => {
+      const plan = imports.preparedImport;
       if (!plan || plan.preview.token !== token)
         throw new StudioError(
           409,
           "This import preview is no longer available. Preview the files again.",
         );
-      const store = (await this.architecture.open(true))!;
+      const store = (await architectureAccess.open(
+        imports.architecture,
+        true,
+      ))!;
       if (owned.aborted) throw new StudioError(409, "Import cancelled");
       const result = saveStoreCheckpoint(
         store,
@@ -181,91 +207,99 @@ export class ArchitectureImports {
         plan.preview.baseRevision,
         { skipUnchanged: plan.preview.mode === "refresh" },
       );
-      this.preparedImport = null;
+      imports.preparedImport = null;
       return result;
-    });
-  }
-  private async commitArchitectureImport(
-    label: string,
-    documents: ArchitectureDocument[],
-    owned: AbortSignal,
-    source: ImportSource,
-    mode: "add" | "refresh",
-  ) {
-    if (owned.aborted) throw new StudioError(409, "Import cancelled");
-    const store = (await this.architecture.open(true))!,
-      head = await readStoreIndexAsync(store),
-      current = head
-        ? head.documents.map((d) => readStoreDocument(store, head.id, d.path))
-        : [];
-    source = { ...source, label: sharedSourceLabel(this.root, source.label) };
-    const merged = mergeArchitectureImport(current, documents, source, mode),
-      prepared = await prepareAndIndexInWorker(
-        current,
-        merged.documents,
-        owned,
+    },
+  );
+}
+
+async function commitArchitectureImport(
+  imports: ArchitectureImports,
+  label: string,
+  documents: ArchitectureDocument[],
+  owned: AbortSignal,
+  source: ImportSource,
+  mode: "add" | "refresh",
+) {
+  if (owned.aborted) throw new StudioError(409, "Import cancelled");
+  const store = (await architectureAccess.open(imports.architecture, true))!,
+    head = await readStoreIndexAsync(store),
+    current = head
+      ? head.documents.map((d) => readStoreDocument(store, head.id, d.path))
+      : [];
+  source = { ...source, label: sharedSourceLabel(imports.root, source.label) };
+  const merged = mergeArchitectureImport(current, documents, source, mode),
+    prepared = await prepareAndIndexInWorker(current, merged.documents, owned),
+    index = prepared.index;
+  if (owned.aborted) throw new StudioError(409, "Import cancelled");
+  return saveStoreCheckpoint(
+    store,
+    label,
+    source.label,
+    prepared.documents,
+    index,
+    head?.id ?? null,
+    { skipUnchanged: mode === "refresh" },
+  );
+}
+
+export async function importArchitecture(
+  imports: ArchitectureImports,
+  label: string,
+  documents: ArchitectureDocument[],
+  signal: AbortSignal,
+  options?: { source: ImportSource; mode: "add" | "refresh" },
+) {
+  const source = options?.source ?? {
+    id:
+      "upload:" +
+      hash(
+        documents
+          .map((d) => d.path)
+          .sort()
+          .join("\n"),
       ),
-      index = prepared.index;
-    if (owned.aborted) throw new StudioError(409, "Import cancelled");
-    return saveStoreCheckpoint(
-      store,
+    label: "Uploaded documents",
+    kind: "upload" as const,
+  };
+  return architectureAccess.write(imports.architecture, signal, (owned) =>
+    commitArchitectureImport(
+      imports,
       label,
-      source.label,
-      prepared.documents,
-      index,
-      head?.id ?? null,
-      { skipUnchanged: mode === "refresh" },
+      documents,
+      owned,
+      source,
+      options?.mode ?? "add",
+    ),
+  );
+}
+
+export async function importArchitectureBundle(
+  imports: ArchitectureImports,
+  label: string,
+  raw: unknown,
+  signal: AbortSignal,
+) {
+  const bundle = bundleSchema.parse(raw);
+  try {
+    decodeObservation(bundle.documents);
+  } catch {
+    throw new StudioError(
+      400,
+      "Bundle contains an invalid code version. Nothing was imported; re-export a healthy version.",
     );
   }
-  async importArchitecture(
-    label: string,
-    documents: ArchitectureDocument[],
-    signal: AbortSignal,
-    options?: { source: ImportSource; mode: "add" | "refresh" },
-  ) {
-    const source = options?.source ?? {
-      id:
-        "upload:" +
-        hash(
-          documents
-            .map((d) => d.path)
-            .sort()
-            .join("\n"),
-        ),
-      label: "Uploaded documents",
-      kind: "upload" as const,
-    };
-    return this.architecture.write(signal, (owned) =>
-      this.commitArchitectureImport(
-        label,
-        documents,
-        owned,
-        source,
-        options?.mode ?? "add",
-      ),
-    );
-  }
-  async importArchitectureBundle(
-    label: string,
-    raw: unknown,
-    signal: AbortSignal,
-  ) {
-    const bundle = bundleSchema.parse(raw);
-    try {
-      decodeObservation(bundle.documents);
-    } catch {
-      throw new StudioError(
-        400,
-        "Bundle contains an invalid code version. Nothing was imported; re-export a healthy version.",
-      );
-    }
-    return this.architecture.write(signal, async (owned) => {
+  return architectureAccess.write(
+    imports.architecture,
+    signal,
+    async (owned) => {
       if (!bundleContentMatches(bundle))
         throw new StudioError(
           400,
           "Bundle content does not match its recorded identity",
         );
-      return this.commitArchitectureImport(
+      return commitArchitectureImport(
+        imports,
         label,
         bundle.documents,
         owned,
@@ -276,12 +310,21 @@ export class ArchitectureImports {
         },
         "add",
       );
-    });
-  }
-  async previewArchitectureHistory(raw: unknown, signal: AbortSignal) {
-    return this.architecture.write(signal, async (owned) => {
-      this.preparedImport = null;
-      this.preparedHistory = null;
+    },
+  );
+}
+
+export async function previewArchitectureHistory(
+  imports: ArchitectureImports,
+  raw: unknown,
+  signal: AbortSignal,
+) {
+  return architectureAccess.write(
+    imports.architecture,
+    signal,
+    async (owned) => {
+      imports.preparedImport = null;
+      imports.preparedHistory = null;
       let archive: Awaited<ReturnType<typeof historyInWorker>>;
       try {
         archive = await historyInWorker(raw, owned);
@@ -297,13 +340,13 @@ export class ArchitectureImports {
             errorMessage(error),
         );
       }
-      const store = await this.architecture.open(),
+      const store = await architectureAccess.open(imports.architecture),
         head =
           (store ? await readStoreIndexAsync(store) : undefined)?.id ?? null;
       if (owned.aborted)
         throw new StudioError(409, "History preview cancelled");
       const token = randomUUID();
-      this.preparedHistory = { token, archive, head };
+      imports.preparedHistory = { token, archive, head };
       return {
         token,
         revisions: archive.revisions.length,
@@ -311,36 +354,61 @@ export class ArchitectureImports {
         hasDraft: !!archive.draft,
         keepsCurrent: head !== null,
       };
-    });
-  }
-  async commitArchitectureHistory(token: string, signal: AbortSignal) {
-    return this.architecture.write(signal, async (owned) => {
-      const prepared = this.preparedHistory;
+    },
+  );
+}
+
+export async function commitArchitectureHistory(
+  imports: ArchitectureImports,
+  token: string,
+  signal: AbortSignal,
+) {
+  return architectureAccess.write(
+    imports.architecture,
+    signal,
+    async (owned) => {
+      const prepared = imports.preparedHistory;
       if (!prepared || prepared.token !== token)
         throw new StudioError(
           409,
           "Preview this history archive again before importing.",
         );
-      const store = (await this.architecture.open(true))!;
+      const store = (await architectureAccess.open(
+        imports.architecture,
+        true,
+      ))!;
       if (owned.aborted) throw new StudioError(409, "History import cancelled");
       const result = commitStoreHistory(store, prepared.archive, prepared.head);
-      this.preparedHistory = null;
+      imports.preparedHistory = null;
       return result;
-    });
-  }
-  async importArchitectureHistory(raw: unknown, signal: AbortSignal) {
-    return this.architecture.write(signal, async (owned) => {
+    },
+  );
+}
+
+export async function importArchitectureHistory(
+  imports: ArchitectureImports,
+  raw: unknown,
+  signal: AbortSignal,
+) {
+  return architectureAccess.write(
+    imports.architecture,
+    signal,
+    async (owned) => {
       if (owned.aborted) throw new StudioError(409, "History import cancelled");
-      const store = (await this.architecture.open(true))!;
+      const store = (await architectureAccess.open(
+        imports.architecture,
+        true,
+      ))!;
       if (owned.aborted) throw new StudioError(409, "History import cancelled");
       const archive = await historyInWorker(raw, owned);
       if (owned.aborted) throw new StudioError(409, "History import cancelled");
       return commitStoreHistory(store, archive);
-    });
-  }
-  /** Forgets prepared previews, so a closed Studio commits nothing. */
-  clear(): void {
-    this.preparedImport = null;
-    this.preparedHistory = null;
-  }
+    },
+  );
+}
+
+/** Forgets prepared previews, so a closed Studio commits nothing. */
+export function clear(imports: ArchitectureImports): void {
+  imports.preparedImport = null;
+  imports.preparedHistory = null;
 }

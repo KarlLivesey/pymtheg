@@ -27,6 +27,7 @@ import { hash } from "../dist/shared/identity.js";
 import { documentSetHash } from "../dist/architecture/history.js";
 import { deflateRawSync } from "node:zlib";
 import { decodePart } from "../dist/implementation/part-codec.js";
+import * as studio from "../dist/studio/service.js";
 
 const observe = (a, label = "First") =>
   observeTypescript(
@@ -251,10 +252,9 @@ test("legacy damaged active code does not block plan metadata, healthy historica
 });
 
 test("bundle previews reject valid-checksum corrupt observations before saving", async () => {
-  const { StudioService } = await import("../dist/studio/service.js");
   const { indexArchitecture } = await import("../dist/architecture/model.js");
   const root = await mkdtemp(join(tmpdir(), "pym-corrupt-bundle-"));
-  const service = new StudioService(root);
+  const service = studio.createStudioService(root);
   try {
     const documents = [
       { path: ".pymtheg-observed-code.json", text: '{"schema":"broken"}' },
@@ -268,7 +268,8 @@ test("bundle previews reject valid-checksum corrupt observations before saving",
       documents,
     };
     await assert.rejects(
-      service.previewArchitectureImport(
+      studio.previewArchitectureImport(
+        service,
         "Bad",
         { bundle },
         new AbortController().signal,
@@ -276,16 +277,17 @@ test("bundle previews reject valid-checksum corrupt observations before saving",
       (e) => e.status === 400 && /invalid code version/.test(e.message),
     );
     await assert.rejects(
-      service.importArchitectureBundle(
+      studio.importArchitectureBundle(
+        service,
         "Bad",
         bundle,
         new AbortController().signal,
       ),
       (e) => e.status === 400 && /invalid code version/.test(e.message),
     );
-    assert.equal((await service.architectureOverview()).index, null);
+    assert.equal((await studio.architectureOverview(service)).index, null);
   } finally {
-    await service.close();
+    await studio.close(service);
     await rm(root, { recursive: true, force: true });
   }
 });

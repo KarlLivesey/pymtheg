@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { setupProject } from "../dist/project/setup.js";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
 const root = await mkdtemp(join(tmpdir(), "pym-source-profile-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -26,13 +27,13 @@ try {
     new AbortController().signal,
   );
   app = await startStudio({ path: root });
-  const retained = await app.service.architectureOverview();
+  const retained = await studio.architectureOverview(app.service);
   assert.ok(
     !retained.index.documents.some(
       (d) => d.path === ".hidden.md" || d.path === "docs/.private.md",
     ),
   );
-  const overview = await app.service.architectureOverview();
+  const overview = await studio.architectureOverview(app.service);
   browser = await browserType().launch({
     headless: true,
     executablePath: browserExecutable(),
@@ -66,7 +67,8 @@ try {
     console.log(
       "Inventory before:",
       (
-        await app.service.architectureDocument(
+        await studio.architectureDocument(
+          app.service,
           initial.documentation.revision,
           path,
         )
@@ -88,7 +90,7 @@ try {
     page.getByText("Architecture updated.", { exact: false }),
   ).toBeVisible();
   assert.equal(
-    (await app.service.architectureOverview()).activeRevision,
+    (await studio.architectureOverview(app.service)).activeRevision,
     initial.documentation.revision,
   );
   console.log(

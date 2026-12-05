@@ -29,7 +29,7 @@ import { openDatabase, storagePath } from "../dist/storage/local.js";
 import { sharedProjectPath } from "../dist/storage/paths.js";
 import { compareRecordedChanges } from "../dist/storage/recorded-history.js";
 import { localHistoryWriter } from "../dist/storage/writer.js";
-import { StudioService } from "../dist/studio/service.js";
+import * as studio from "../dist/studio/service.js";
 
 async function withRoot(run) {
   const root = await mkdtemp(join(tmpdir(), "pymtheg-history-"));
@@ -316,8 +316,8 @@ test("shared history and Studio recovery store project-relative paths only", () 
     assert.throws(() => sharedProjectPath(root, root), /Shared paths/);
     assert.equal(sharedProjectPath(root, ""), "");
 
-    const service = new StudioService(root);
-    await service.initializeRecovery();
+    const service = studio.createStudioService(root);
+    await studio.initializeRecovery(service);
     try {
       const context = {
         file: join(root, "unsaved.pym"),
@@ -331,21 +331,21 @@ test("shared history and Studio recovery store project-relative paths only", () 
           scope: "",
         },
       };
-      const saved = await service.saveRecovery(0, {
+      const saved = await studio.saveRecovery(service, 0, {
         drafts: [{ path: context.file, text: "unfinished", baseHash: null }],
         context,
       });
       assert.equal(saved.drafts[0].path, "unsaved.pym");
       assert.equal(saved.context.file, "unsaved.pym");
       await assert.rejects(
-        service.saveRecovery(1, {
+        studio.saveRecovery(service, 1, {
           drafts: [],
           context: { ...context, file: join(root, "..", "escape.pym") },
         }),
         (error) => error.status === 400 && /Shared paths/.test(error.message),
       );
     } finally {
-      await service.close();
+      await studio.close(service);
     }
   }));
 

@@ -19,6 +19,7 @@ import { output } from "./server-shared.js";
 import { registerDesignTools } from "./server-design.js";
 import { registerInterfaceTool } from "./server-interface.js";
 import { registerResultTools } from "./server-results.js";
+import * as agentWorkspace from "./workspace.js";
 export function createAgentServer(workspace: AgentWorkspace) {
   const server = new McpServer(
     { name: identity.cli, version: identity.version },
@@ -106,7 +107,7 @@ export async function runAgentStdio(
   signal: AbortSignal,
   outputs: OutputRegistry = emptyOutputRegistry(),
 ) {
-  const workspace = await AgentWorkspace.open(root, outputs);
+  const workspace = await agentWorkspace.openAgentWorkspace(root, outputs);
   let resolveClosed: () => void = () => {};
   const closed = new Promise<void>((resolve) => {
     resolveClosed = resolve;
@@ -120,7 +121,7 @@ export async function runAgentStdio(
     onerror: (error) => process.stderr.write(String(error) + "\n"),
   });
   const close = () => {
-    closing ??= workspace.close().finally(async () => {
+    closing ??= agentWorkspace.close(workspace).finally(async () => {
       await handle.close();
       resolveClosed();
     });

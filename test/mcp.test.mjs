@@ -6,6 +6,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { mkdtemp, writeFile, readFile, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import * as agentWorkspace from "../dist/mcp/workspace.js";
 async function fixture(fn, modern = false, plugins = []) {
   const root = await mkdtemp(join(tmpdir(), "pym-mcp-"));
   const original =
@@ -236,7 +237,6 @@ test("old MCP results remain source-scoped after a file edit", async () =>
 test("MCP cancellation reaches the production CPU-worker coordinator", async () => {
   const { InMemoryTransport } = await import("@modelcontextprotocol/server");
   const { createAgentServer } = await import("../dist/mcp/server.js");
-  const { AgentWorkspace } = await import("../dist/mcp/workspace.js");
   const { analyseInWorker } = await import("../dist/cli/coordinator.js");
   const { pathToFileURL } = await import("node:url");
   const root = await mkdtemp(join(tmpdir(), "pym-mcp-cancel-"));
@@ -249,7 +249,7 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
   let observed = false;
   let resolveObserved;
   const cancelled = new Promise((r) => (resolveObserved = r));
-  const workspace = new AgentWorkspace(root, (options) => {
+  const workspace = agentWorkspace.createAgentWorkspace(root, (options) => {
     options.signal.addEventListener(
       "abort",
       () => {
@@ -280,7 +280,7 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
     );
     await assert.rejects(request);
     await cancelled;
-    await workspace.waitForIdle();
+    await agentWorkspace.waitForIdle(workspace);
     assert.equal(ready, true);
     assert.equal(observed, true);
     const project = await call(client, "project_info");
@@ -289,7 +289,7 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
     assert.equal(result.session.state, "Cancelled");
     assert.equal(result.exitStatus, 130);
   } finally {
-    await workspace.close();
+    await agentWorkspace.close(workspace);
     await client.close();
     await server.close();
     await rm(root, { recursive: true, force: true });

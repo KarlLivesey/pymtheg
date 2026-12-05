@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import * as studio from "../dist/studio/service.js";
 
 async function withStudio(run, prepare = async () => {}) {
   const root = await mkdtemp(join(tmpdir(), "pym-arch-api-"));
@@ -130,7 +131,10 @@ test("invalid requests, missing content and busy stores return actionable errors
         JSON.stringify(r.body),
       );
     const empty = async () =>
-      assert.equal((await app.service.architectureOverview()).index, null);
+      assert.equal(
+        (await studio.architectureOverview(app.service)).index,
+        null,
+      );
     for (const [path, data, status, error] of [
       [
         "implementation/observe",
@@ -215,20 +219,26 @@ test("invalid requests, missing content and busy stores return actionable errors
         JSON.stringify(query),
       );
 
-    app.service.exportArchitectureHistory = async () => {
-      throw Error(
-        "Portable history exceeds the 64 MiB archive limit. Existing history was not changed.",
-      );
-    };
-    const quota = await call("architecture/history");
-    assert.equal(quota.status, 413);
-    assert.match(quota.body.error, /individual revision/);
-    app.service.observeImplementation = async () => {
-      throw Error("database is locked");
-    };
-    const busy = await call("implementation/observe", {});
-    assert.equal(busy.status, 503);
-    assert.match(busy.body.error, /another writer.*Retry/);
+    const hooks = studio.storageHooks,
+      original = { ...hooks };
+    try {
+      hooks.exportArchitectureHistory = async () => {
+        throw Error(
+          "Portable history exceeds the 64 MiB archive limit. Existing history was not changed.",
+        );
+      };
+      const quota = await call("architecture/history");
+      assert.equal(quota.status, 413);
+      assert.match(quota.body.error, /individual revision/);
+      hooks.observeImplementation = async () => {
+        throw Error("database is locked");
+      };
+      const busy = await call("implementation/observe", {});
+      assert.equal(busy.status, 503);
+      assert.match(busy.body.error, /another writer.*Retry/);
+    } finally {
+      Object.assign(hooks, original);
+    }
   }));
 
 test("plan saves refuse source choices the user did not review and concurrent plan edits", () =>
@@ -263,7 +273,8 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       const saved = await save();
       assert.equal(saved.status, 200, JSON.stringify(saved.body));
 
-      const record = await app.service.architectureRecord(
+      const record = await studio.architectureRecord(
+        app.service,
         saved.body.id,
         "plan:R1",
       );
@@ -276,7 +287,8 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       });
       assert.equal(forged.status, 409);
       assert.match(forged.body.error, /source choices expired/);
-      await app.service.savePlanItem(
+      await studio.savePlanItem(
+        app.service,
         saved.body.id,
         { ...record.data, title: "Concurrent edit" },
         "Other editor",

@@ -7,12 +7,14 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-create-only-ui-"));
 let app, browser;
 try {
   app = await startStudio({ path: root });
-  await app.service.savePlanItem(
+  await studio.savePlanItem(
+    app.service,
     "",
     {
       ...newPlanItem("REQ-1"),
@@ -76,9 +78,10 @@ try {
   await expect(
     form.getByRole("button", { name: "Save planning record", exact: true }),
   ).toBeDisabled();
-  const state = (await app.service.architectureOverview()).index;
+  const state = (await studio.architectureOverview(app.service)).index;
   assert.equal(
-    (await app.service.architectureRecord(state.id, "plan:REQ-1")).data.detail,
+    (await studio.architectureRecord(app.service, state.id, "plan:REQ-1")).data
+      .detail,
     "Important reasoning",
   );
   await form.getByLabel("Record ID", { exact: true }).fill("REQ-2");
@@ -97,17 +100,20 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
-  const after = (await app.service.architectureOverview()).index;
+  const after = (await studio.architectureOverview(app.service)).index;
   assert.equal(
-    (await app.service.architectureRecord(after.id, "plan:REQ-1")).data.detail,
+    (await studio.architectureRecord(app.service, after.id, "plan:REQ-1")).data
+      .detail,
     "Important reasoning",
   );
   assert.equal(
-    (await app.service.architectureRecord(after.id, "plan:REQ-2")).data.title,
+    (await studio.architectureRecord(app.service, after.id, "plan:REQ-2")).data
+      .title,
     "Unrelated new idea",
   );
   assert.deepEqual(
-    (await app.service.architectureRecord(after.id, "plan:REQ-2")).data.links,
+    (await studio.architectureRecord(app.service, after.id, "plan:REQ-2")).data
+      .links,
     [{ kind: "depends-on", target: "plan:REQ-1" }],
   );
   console.log(

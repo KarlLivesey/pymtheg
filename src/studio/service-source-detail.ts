@@ -24,6 +24,8 @@ import {
   sourceMetadata,
   type SourceCatalogues,
 } from "./service-source-catalogue.js";
+import * as sourceCatalogues from "./service-source-catalogue.js";
+import * as architectureAccess from "./service-architecture-access.js";
 import {
   readStoreDocument,
   readStoreIndexAsync,
@@ -43,7 +45,7 @@ export async function sourceContractDetail(
   signal: AbortSignal,
 ) {
   signal.throwIfAborted();
-  const current = sources.get(options.snapshotId);
+  const current = sourceCatalogues.get(sources, options.snapshotId);
   if (!current)
     throw new StudioError(
       409,
@@ -81,7 +83,7 @@ export async function sourceContractDetail(
     !!expectations && Object.hasOwn(expectations, options.id);
   let recorded: SourceCatalogue | undefined;
   if (revision) {
-    const store = await architecture.open();
+    const store = await architectureAccess.open(architecture);
     const index = store
       ? await readStoreIndexAsync(store, revision)
       : undefined;

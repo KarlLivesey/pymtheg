@@ -34,6 +34,8 @@ import { StudioError } from "./errors.js";
 import type { StudioFile } from "./protocol.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
+import * as architectureAccess from "./service-architecture-access.js";
+import * as sourceCatalogues from "./service-source-catalogue.js";
 import {
   readStoreDocument,
   readStoreIndexAsync,
@@ -55,8 +57,8 @@ export async function savePlanItem(
   },
 ) {
   const item = planItemSchema.parse(raw);
-  return architecture.write(signal, async (owned) => {
-    const store = (await architecture.open(true))!,
+  return architectureAccess.write(architecture, signal, async (owned) => {
+    const store = (await architectureAccess.open(architecture, true))!,
       head = await readStoreIndexAsync(store);
     const base = revision ? await readStoreIndexAsync(store, revision) : null;
     const path = target?.document ?? nativePlanPath,
@@ -167,10 +169,10 @@ export async function savePlanItem(
     const selectionSnapshots = new Map(
       [item.sourceReviewSnapshot, item.sourceSelectionSnapshot]
         .filter((id): id is string => !!id)
-        .map((id) => [id, sources.get(id)]),
+        .map((id) => [id, sourceCatalogues.get(sources, id)]),
     );
     const captured = capturedTargets.length
-      ? await sources.captureSelection(owned, capturedTargets)
+      ? await sourceCatalogues.captureSelection(sources, owned, capturedTargets)
       : null;
     if (captured) {
       const available = new Map(captured.entries.map((e) => [e.id, e]));

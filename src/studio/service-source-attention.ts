@@ -19,6 +19,7 @@ import { implementationDesignPlans } from "../implementation/design-attention.js
 import type { queryImplementation } from "../implementation/query-runner.js";
 import { StudioError } from "./errors.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
+import * as sourceCatalogues from "./service-source-catalogue.js";
 
 async function sourceAttentionCatalogue(
   sources: SourceCatalogues,
@@ -90,10 +91,15 @@ async function sourceAttentionCatalogue(
     }
     if (!present.length) return;
     try {
-      const catalogue = await sources.capture(signal, present[0], {
-        project,
-        additionalFiles: present.slice(1),
-      });
+      const catalogue = await sourceCatalogues.capture(
+        sources,
+        signal,
+        present[0],
+        {
+          project,
+          additionalFiles: present.slice(1),
+        },
+      );
       const additions = catalogue.entries.filter(
         (entry) =>
           !entries.has(entry.id) ||

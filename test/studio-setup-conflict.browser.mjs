@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { setupProject } from "../dist/project/setup.js";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.mjs";
+import * as studio from "../dist/studio/service.js";
 const root = await mkdtemp(join(tmpdir(), "pym-setup-conflict-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -20,7 +21,8 @@ try {
     new AbortController().signal,
   );
   app = await startStudio({ path: root });
-  await app.service.editArchitectureDocument(
+  await studio.editArchitectureDocument(
+    app.service,
     initialized.documentation.revision,
     "README.md",
     "# Decision\nLocal review",
@@ -66,10 +68,10 @@ try {
     .getByRole("button", { name: "Import 1 document", exact: true })
     .click();
   await expect(dialog).toContainText("imported into this project");
-  const overview = await app.service.architectureOverview();
+  const overview = await studio.architectureOverview(app.service);
   const documents = await Promise.all(
     overview.index.documents.map((d) =>
-      app.service.architectureDocument(overview.index.id, d.path),
+      studio.architectureDocument(app.service, overview.index.id, d.path),
     ),
   );
   assert.ok(documents.some((d) => d.text === "# Decision\nLocal review"));

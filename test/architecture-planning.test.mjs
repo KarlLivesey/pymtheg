@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { StudioService } from "../dist/studio/service.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import * as studioService from "../dist/studio/service.js";
 
 const signal = new AbortController().signal;
 const planPath = "architecture/plan.json";
@@ -29,34 +29,37 @@ async function inRoot(run) {
     open = [];
   try {
     await run(() => {
-      const app = new StudioService(root);
+      const app = studioService.createStudioService(root);
       open.push(app);
       return app;
     });
   } finally {
-    for (const app of open) await app.close();
+    for (const app of open) await studioService.close(app);
     await rm(root, { recursive: true, force: true });
   }
 }
 const planText = async (app, revision) =>
-  (await app.architectureDocument(revision, planPath)).text;
+  (await studioService.architectureDocument(app, revision, planPath)).text;
 
 test("edits that would overwrite, duplicate or silently break records are refused", () =>
   inRoot(async (studio) => {
     const app = studio();
-    let state = await app.savePlanItem(
+    let state = await studioService.savePlanItem(
+      app,
       "",
       item("R1", "Referenced", { detail: "Important reasoning" }),
       "First",
       signal,
     );
-    state = await app.savePlanItem(
+    state = await studioService.savePlanItem(
+      app,
       state.id,
       item("R2", "Consumer", dependsOn("plan:R1")),
       "Link",
       signal,
     );
-    state = await app.importArchitecture(
+    state = await studioService.importArchitecture(
+      app,
       "Other plan",
       [
         {
@@ -69,7 +72,8 @@ test("edits that would overwrite, duplicate or silently break records are refuse
       ],
       signal,
     );
-    state = await app.editArchitectureDocument(
+    state = await studioService.editArchitectureDocument(
+      app,
       state.id,
       "notes/decision.md",
       "Keep this",
@@ -85,12 +89,20 @@ test("edits that would overwrite, duplicate or silently break records are refuse
       };
     const refusals = [
       [
-        () => app.savePlanItem(state.id, item("R1", "New idea"), "New", signal),
+        () =>
+          studioService.savePlanItem(
+            app,
+            state.id,
+            item("R1", "New idea"),
+            "New",
+            signal,
+          ),
         /already exists/,
       ],
       [
         () =>
-          app.savePlanItem(
+          studioService.savePlanItem(
+            app,
             state.id,
             item("OTHER", "x"),
             "Rename",
@@ -101,7 +113,8 @@ test("edits that would overwrite, duplicate or silently break records are refuse
       ],
       [
         () =>
-          app.savePlanItem(
+          studioService.savePlanItem(
+            app,
             state.id,
             item("RENAMED", "x"),
             "Rename",
@@ -112,7 +125,8 @@ test("edits that would overwrite, duplicate or silently break records are refuse
       ],
       [
         () =>
-          app.savePlanItem(
+          studioService.savePlanItem(
+            app,
             state.id,
             item("R3", "x", dependsOn("R03")),
             "Bad link",
@@ -122,7 +136,8 @@ test("edits that would overwrite, duplicate or silently break records are refuse
       ],
       [
         () =>
-          app.savePlanItem(
+          studioService.savePlanItem(
+            app,
             state.id,
             item("R4", "x", { evidenceRevision: "nonexistent" }),
             "Bad",
@@ -132,7 +147,8 @@ test("edits that would overwrite, duplicate or silently break records are refuse
       ],
       [
         () =>
-          app.editArchitectureDocument(
+          studioService.editArchitectureDocument(
+            app,
             state.id,
             planPath,
             raw((items) => (items[0].id = "RENAMED")),
@@ -143,7 +159,8 @@ test("edits that would overwrite, duplicate or silently break records are refuse
       ],
       [
         () =>
-          app.editArchitectureDocument(
+          studioService.editArchitectureDocument(
+            app,
             state.id,
             planPath,
             raw((items) => (items[0].id = "R2")),
@@ -154,7 +171,8 @@ test("edits that would overwrite, duplicate or silently break records are refuse
       ],
       [
         () =>
-          app.editArchitectureDocument(
+          studioService.editArchitectureDocument(
+            app,
             state.id,
             planPath,
             "{broken",
@@ -165,7 +183,8 @@ test("edits that would overwrite, duplicate or silently break records are refuse
       ],
       [
         () =>
-          app.editArchitectureDocument(
+          studioService.editArchitectureDocument(
+            app,
             state.id,
             "notes/decision.md",
             "Replace",
@@ -178,15 +197,17 @@ test("edits that would overwrite, duplicate or silently break records are refuse
     ];
     for (const [edit, error] of refusals) await assert.rejects(edit(), error);
     assert.equal(
-      (await app.architectureOverview()).index.id,
+      (await studioService.architectureOverview(app)).index.id,
       state.id,
       "nothing was committed",
     );
     assert.equal(
-      (await app.architectureRecord(state.id, "plan:R1")).data.detail,
+      (await studioService.architectureRecord(app, state.id, "plan:R1")).data
+        .detail,
       "Important reasoning",
     );
-    const renamed = await app.savePlanItem(
+    const renamed = await studioService.savePlanItem(
+      app,
       state.id,
       item("R1", "Safe new title"),
       "Title",
@@ -200,28 +221,31 @@ test("stale and recovered edits merge unrelated changes and refuse same-record c
   inRoot(async (studio) => {
     let app = studio();
     const other = studio();
-    const initial = await app.savePlanItem(
+    const initial = await studioService.savePlanItem(
+      app,
       "",
       item("R1", "Original"),
       "Initial",
       signal,
     );
-    await app.saveArchitectureDraft(0, {
+    await studioService.saveArchitectureDraft(app, 0, {
       kind: "plan",
       baseRevision: initial.id,
       item: item("R1", "Recovered draft"),
       target: target("R1"),
     });
-    await other.savePlanItem(
+    await studioService.savePlanItem(
+      other,
       initial.id,
       item("R2", "Unrelated"),
       "Other session",
       signal,
     );
-    await app.close();
+    await studioService.close(app);
     app = studio();
-    const recovered = (await app.architectureDraft()).draft;
-    let merged = await app.savePlanItem(
+    const recovered = (await studioService.architectureDraft(app)).draft;
+    let merged = await studioService.savePlanItem(
+      app,
       recovered.baseRevision,
       recovered.item,
       "Recovered edit",
@@ -235,7 +259,8 @@ test("stale and recovered edits merge unrelated changes and refuse same-record c
       ["Recovered draft", "Unrelated"],
     );
     await assert.rejects(
-      other.savePlanItem(
+      studioService.savePlanItem(
+        other,
         initial.id,
         item("R1", "Stale edit"),
         "Conflict",
@@ -244,26 +269,32 @@ test("stale and recovered edits merge unrelated changes and refuse same-record c
       ),
       /planning record changed/,
     );
-    assert.equal((await other.architectureOverview()).index.id, merged.id);
     assert.equal(
-      (await app.architectureDraft()).draft.item.title,
+      (await studioService.architectureOverview(other)).index.id,
+      merged.id,
+    );
+    assert.equal(
+      (await studioService.architectureDraft(app)).draft.item.title,
       "Recovered draft",
     );
 
-    const noteBase = await app.editArchitectureDocument(
+    const noteBase = await studioService.editArchitectureDocument(
+      app,
       merged.id,
       "notes.md",
       "Original",
       "Add note",
       signal,
     );
-    await other.savePlanItem(
+    await studioService.savePlanItem(
+      other,
       noteBase.id,
       item("R3", "Later work"),
       "Later",
       signal,
     );
-    merged = await app.editArchitectureDocument(
+    merged = await studioService.editArchitectureDocument(
+      app,
       noteBase.id,
       "notes.md",
       "Updated",
@@ -272,7 +303,8 @@ test("stale and recovered edits merge unrelated changes and refuse same-record c
     );
     assert.ok(merged.entities.some((e) => e.id === "plan:R3"));
     await assert.rejects(
-      other.editArchitectureDocument(
+      studioService.editArchitectureDocument(
+        other,
         noteBase.id,
         "notes.md",
         "Conflicting",
@@ -282,16 +314,19 @@ test("stale and recovered edits merge unrelated changes and refuse same-record c
       /document changed/,
     );
     assert.equal(
-      (await other.architectureDocument(merged.id, "notes.md")).text,
+      (await studioService.architectureDocument(other, merged.id, "notes.md"))
+        .text,
       "Updated",
     );
     assert.equal(
-      (await other.architectureDocument(noteBase.id, "notes.md")).text,
+      (await studioService.architectureDocument(other, noteBase.id, "notes.md"))
+        .text,
       "Original",
     );
 
     // A reviewed deletion can be undone against the new base only.
-    const deleted = await app.editArchitectureDocument(
+    const deleted = await studioService.editArchitectureDocument(
+      app,
       merged.id,
       planPath,
       JSON.stringify({ schema: "pymtheg.plan/v1", items: [] }),
@@ -299,7 +334,8 @@ test("stale and recovered edits merge unrelated changes and refuse same-record c
       signal,
     );
     await assert.rejects(
-      app.savePlanItem(
+      studioService.savePlanItem(
+        app,
         merged.id,
         item("R1", "Restore"),
         "Stale",
@@ -308,7 +344,8 @@ test("stale and recovered edits merge unrelated changes and refuse same-record c
       ),
       /record changed/,
     );
-    const restored = await app.savePlanItem(
+    const restored = await studioService.savePlanItem(
+      app,
       deleted.id,
       item("R1", "Restore"),
       "Restore",
@@ -334,8 +371,15 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
         title: "Second definition",
         detail: "Different purpose",
       };
-    let state = await app.savePlanItem("", first, "First", signal);
-    state = await app.importArchitecture(
+    let state = await studioService.savePlanItem(
+      app,
+      "",
+      first,
+      "First",
+      signal,
+    );
+    state = await studioService.importArchitecture(
+      app,
       "Copied plan",
       [{ path: "notes/copied-plan.json", text: await planText(app, state.id) }],
       signal,
@@ -343,7 +387,8 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
     const conflicts = () =>
       state.entities.filter((e) => e.conflictOf === "plan:REQ-1").length;
     assert.equal(conflicts(), 2);
-    state = await app.savePlanItem(
+    state = await studioService.savePlanItem(
+      app,
       state.id,
       item("REQ-9", "Unrelated"),
       "Unrelated",
@@ -352,7 +397,8 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
     assert.equal(conflicts(), 2);
     assert.ok(state.entities.some((e) => e.id === "plan:REQ-9"));
     await assert.rejects(
-      app.savePlanItem(
+      studioService.savePlanItem(
+        app,
         state.id,
         item("REQ-10", "x", dependsOn("plan:REQ-1")),
         "Link",
@@ -360,7 +406,8 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
       ),
       /missing or ambiguous/,
     );
-    state = await app.savePlanItem(
+    state = await studioService.savePlanItem(
+      app,
       state.id,
       item("REQ-2", "Distinct"),
       "Resolve copy",
@@ -376,7 +423,8 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
 
     // Two definitions in one file: the edit must name which one.
     const file = "notes/dup.json";
-    state = await app.importArchitecture(
+    state = await studioService.importArchitecture(
+      app,
       "Same-file duplicate",
       [
         {
@@ -390,7 +438,8 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
       signal,
     );
     await assert.rejects(
-      app.savePlanItem(
+      studioService.savePlanItem(
+        app,
         state.id,
         { ...second, id: "REQ-3" },
         "Ambiguous",
@@ -402,7 +451,8 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
       ),
       /particular conflicting definition/,
     );
-    const fixed = await app.savePlanItem(
+    const fixed = await studioService.savePlanItem(
+      app,
       state.id,
       { ...second, id: "REQ-3" },
       "Resolve",
@@ -415,13 +465,14 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
     );
     assert.deepEqual(
       JSON.parse(
-        (await app.architectureDocument(fixed.id, file)).text,
+        (await studioService.architectureDocument(app, fixed.id, file)).text,
       ).items.map((i) => i.title),
       [first.title, second.title],
     );
     assert.equal(
-      JSON.parse((await app.architectureDocument(fixed.id, file)).text).items[1]
-        .id,
+      JSON.parse(
+        (await studioService.architectureDocument(app, fixed.id, file)).text,
+      ).items[1].id,
       "REQ-3",
     );
   }));
@@ -429,19 +480,23 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
 test("an invalid draft keeps the saved recovery copy; a closed session refuses changes", () =>
   inRoot(async (studio) => {
     const app = studio();
-    const saved = await app.saveArchitectureDraft(0, {
+    const saved = await studioService.saveArchitectureDraft(app, 0, {
       kind: "document",
       baseRevision: "",
       label: "Unfinished",
       document: { path: "notes.md", text: "The still-needed decision" },
     });
     await assert.rejects(
-      app.saveArchitectureDraft(saved.version, { kind: "plan", item: {} }),
+      studioService.saveArchitectureDraft(app, saved.version, {
+        kind: "plan",
+        item: {},
+      }),
     );
-    assert.deepEqual(await app.architectureDraft(), saved);
-    await app.close();
+    assert.deepEqual(await studioService.architectureDraft(app), saved);
+    await studioService.close(app);
     await assert.rejects(
-      app.importArchitecture(
+      studioService.importArchitecture(
+        app,
         "Too late",
         [{ path: "notes.md", text: "Closed" }],
         signal,
@@ -449,7 +504,7 @@ test("an invalid draft keeps the saved recovery copy; a closed session refuses c
       /closing/,
     );
     await assert.rejects(
-      app.saveArchitectureDraft(saved.version, null),
+      studioService.saveArchitectureDraft(app, saved.version, null),
       /closing/,
     );
   }));

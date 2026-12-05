@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { browserEvidence } from "./browser-evidence.mjs";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-subset-ui-"));
 let app, browser;
@@ -21,7 +22,8 @@ try {
     "type Asset = { id: Nat }; flow b(x: Asset) -> Bool { return true; }",
   );
   app = await startStudio({ path: root });
-  await app.service.savePlanItem(
+  await studio.savePlanItem(
+    app.service,
     "",
     {
       ...newPlanItem("P"),
@@ -74,15 +76,19 @@ try {
   const result = await complete;
   assert.equal(result.status(), 200, await result.text());
   await expect(form).toHaveCount(0);
-  const current = await app.service.architectureOverview(),
-    record = await app.service.architectureRecord(
+  const current = await studio.architectureOverview(app.service),
+    record = await studio.architectureRecord(
+      app.service,
       current.activeRevision,
       "plan:P",
     );
   assert.equal(record.data.status, "superseded");
   assert.equal(record.data.sourceExpectations["source:b.pym#Asset"], undefined);
   assert.ok(record.data.sourceExpectations["source:a.pym#Customer"]);
-  const work = await app.service.architectureWork(current.activeRevision);
+  const work = await studio.architectureWork(
+    app.service,
+    current.activeRevision,
+  );
   assert.ok(
     work.some((i) => i.kind === "broken-link" && i.target === "source:a.pym#a"),
   );

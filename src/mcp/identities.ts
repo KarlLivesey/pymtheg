@@ -3,6 +3,7 @@ import { identity } from "../shared/identity-values.js";
 import { relativeSource } from "../studio/interface-search.js";
 import type { AgentWorkspace } from "./workspace.js";
 import type { AnalysisResult } from "../reporting/report.js";
+import * as studio from "../studio/service.js";
 export function agentSource(root: string, value: string): string {
   return value === root ? "." : relativeSource(root, value);
 }
@@ -72,7 +73,7 @@ export async function resolveSymbolId(
   if (split < 1 || !/^\w+$/.test(value.slice(split + 1)))
     throw Error(`Use a symbol ID such as file${identity.extension}#component`);
   return (
-    (await workspace.access.path(value.slice(0, split), "buffer")) +
+    (await studio.path(workspace.access, value.slice(0, split), "buffer")) +
     value.slice(split)
   );
 }

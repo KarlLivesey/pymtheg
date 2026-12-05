@@ -6,12 +6,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
 const root = await mkdtemp(join(tmpdir(), "pym-search-ui-"));
 const expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
 try {
   app = await startStudio({ path: root });
-  await app.service.importArchitecture(
+  await studio.importArchitecture(
+    app.service,
     "Search collection",
     Array.from({ length: 125 }, (_, i) => ({
       path: `doc${String(i).padStart(3, "0")}.md`,

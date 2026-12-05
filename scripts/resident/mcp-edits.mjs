@@ -24,7 +24,7 @@ const restingBytes =
 const [distArg, scratch, id, outArg] = args;
 const dist = resolve(distArg);
 const load = (path) => import(pathToFileURL(join(dist, path)).href);
-const { GraphJobs } = await load("mcp/graph-jobs.js");
+const graphJobs = await load("mcp/graph-jobs.js");
 const { discoverLanguages, indexProject, SqliteGraphStore } =
   await load("graph/index.js");
 const here = new URL(".", import.meta.url).pathname;
@@ -52,11 +52,14 @@ const variants = {
   })(),
   export: original + pin.export,
 };
-const jobs = new GraphJobs(root, restingBytes ? { restingBytes } : {});
+const jobs = graphJobs.createGraphJobs(
+  root,
+  restingBytes ? { restingBytes } : {},
+);
 const step = async (label) => {
   const cpu = process.cpuUsage();
   const wall = performance.now();
-  const job = jobs.start({ command: "index" });
+  const job = graphJobs.start(jobs, { command: "index" });
   await job.done;
   const used = process.cpuUsage(cpu);
   const record = {
@@ -93,7 +96,7 @@ try {
     await step(`${edit}-revert`);
   }
 } finally {
-  await jobs.close();
+  await graphJobs.close(jobs);
 }
 const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
 const rows = storeRows(graph);
