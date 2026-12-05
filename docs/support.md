@@ -918,7 +918,9 @@ positions. Project configuration files continue to use UTF-8.
   Multiple visible producers supply candidate declarations when each has a
   graph anchor. Opaque producers stay unresolved (`object-producer-unverified`).
   Several visible producers with missing anchors stay unresolved
-  (`multiple-object-producers`).
+  (`multiple-object-producers`). A producer lookup that passes its fixed
+  read budget (10 million reads, met only in large minified bundles) stays
+  unresolved (`analysis-budget`).
 - **Reduced receivers:** every member call's receiver chain is walked to
   its producers (conditionals, `??`, `||`, array elements, `for…of`
   variables, array callbacks' parameters, initialisers, a `let`'s
