@@ -206,18 +206,19 @@ test("implements is definite exactly when every signature is identical by type i
   ]) {
     files[`${dir}/i.go`] = lines(
       `package ${dir}`,
-      "type I interface{ M(R) }",
-      "func Use(x I) { x.M() }",
+      `type I interface{ M${dir}(R) }`,
+      `func Use(x I) { x.M${dir}() }`,
       "type T struct{}",
-      "func (T) M(R) {}",
+      `func (T) M${dir}(R) {}`,
     );
     files[`${dir}/r_linux.go`] = lines(`package ${dir}`, "type R struct{}");
     files[`${dir}/r_windows.go`] = lines(`package ${dir}`, other);
   }
   const { links } = await project(files);
   const variant = (dir) =>
-    links.find((link) => link.kind === "implements" && link.file === `${dir}/i.go`)
-      ?.data.identity;
+    links.find(
+      (link) => link.kind === "implements" && link.file === `${dir}/i.go`,
+    )?.data.identity;
   assert.equal(variant("v"), "identical");
   assert.equal(variant("w"), UNKNOWN);
   for (const [index, [label, , , expected, options = {}]] of CASES.entries()) {
