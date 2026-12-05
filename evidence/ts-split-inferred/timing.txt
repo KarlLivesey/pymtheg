@@ -1,0 +1,16 @@
+Cold index (scripts/reindex/cold-once.mjs, all modules), one session, run one
+after another: main, final build, main again. Wall time, peak RSS (GNU time).
+
+pin      main (1st)        final             main (2nd)
+zustand  0:12.04  444 MB   0:09.06  501 MB   0:07.98  446 MB
+hono     0:51.16  1366 MB  0:50.80  1256 MB  0:47.43  1311 MB
+zod      0:57.58  1468 MB  0:54.83  1570 MB  0:54.69  2113 MB
+
+After merging main 7379ecea: main and merged head, two streams side by side.
+
+pin      main      head
+zustand  0:08.50   0:08.51
+hono     0:47.07   0:49.36
+zod      0:52.09   0:51.02
+yargs    0:08.34   0:08.91
+rollup   2:23.11   2:19.60

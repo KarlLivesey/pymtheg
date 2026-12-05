@@ -20,6 +20,7 @@ import {
   type AnalyzeContext,
   groupName,
   MODULE_VERSION,
+  resultProgram,
   type TypeScriptModuleOptions,
 } from "./analysis-common.js";
 import { analyzeGroup, type GroupRun } from "./analysis-group.js";
@@ -79,13 +80,16 @@ export function runAnalysis(
    * unreadable: unverified, W2-D).
    */
   const retract = (path: string, message: string) => {
-    const readers = new Set<string | null>();
+    const readers = new Set<string>();
     for (const [group, loaded] of loadedBy)
-      if (loaded.has(path)) readers.add(group.config);
+      if (loaded.has(path)) readers.add(groupName(group));
     const redecide = (result: ParseResult): ParseResult => {
       if (result.status === "failed") return result;
-      const project = (result.data as { project?: string | null })?.project;
-      const read = project !== undefined && readers.has(project);
+      const data = result.data as
+        | { project?: string | null; inferredProgram?: string }
+        | undefined;
+      const read =
+        data?.project !== undefined && readers.has(resultProgram(data));
       return {
         ...result,
         links: result.links.map((link) => {

@@ -20,6 +20,11 @@ import {
   scopeTraceOf,
 } from "./resolve-scope-reads.js";
 import type { RustResolver } from "./resolve-state.js";
+import {
+  closureParamType,
+  iterItemType,
+  patternType,
+} from "./resolve-binding-types.js";
 import { stdMethodType, stdPathType } from "./resolve-std-probe.js";
 import { isStdText, stdTry } from "./resolve-std-types.js";
 import type { Data, Found, Place, Typing } from "./resolve-types.js";
@@ -225,7 +230,7 @@ export function typing(
   // The call site's scope matters only to an inner method call's autoref
   // check; other recipes carry their own scopes.
   const text = JSON.stringify(r);
-  const key = `${site.file}|${text.includes(`"k":"m"`) ? site.scope : ""}|${placeId(st, loc)}|${text}|${lookupMode(st)}`;
+  const key = `${site.file}|${/"k":"(?:m|cl)"/.test(text) ? site.scope : ""}|${placeId(st, loc)}|${text}|${lookupMode(st)}`;
   const cached = lazyHit(st, st.typingCache, "typing", key);
   if (cached) return cached;
   return lazyCompute(st, st.typingCache, "typing", key, () => {
@@ -364,6 +369,42 @@ export function typing(
           : isStdText(t.text)
             ? { gap: "field-owner" }
             : fieldOf(st, t, str(r.n), loc);
+        break;
+      }
+      case "pat": {
+        const t = inner();
+        result = isGap(st, t)
+          ? t
+          : patternType(
+              st,
+              t,
+              (r.st ?? []) as Data[],
+              str(r.r),
+              r.mb === true,
+              loc,
+            );
+        break;
+      }
+      case "item": {
+        const t = inner();
+        result = isGap(st, t) ? t : iterItemType(st, t);
+        break;
+      }
+      case "cl": {
+        const t = inner();
+        result = isGap(st, t)
+          ? t
+          : closureParamType(
+              st,
+              t,
+              str(r.n),
+              Number(r.c),
+              Number(r.cm),
+              Number(r.ai),
+              Number(r.pi),
+              loc,
+              site,
+            );
         break;
       }
       case "ref": {
