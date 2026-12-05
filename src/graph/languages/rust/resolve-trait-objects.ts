@@ -16,7 +16,8 @@
  *   come first: definite only when none can.
  * An inherent `impl dyn Trait` method of that name comes first: withheld.
  */
-import type { GraphSymbol } from "../../types.js";
+import type { AddedLink, GraphSymbol } from "../../types.js";
+import { decided } from "./resolve-attributes.js";
 import { compact, data, str, unique } from "./resolve-common.js";
 import { find } from "./resolve-find.js";
 import { itemPresence } from "./resolve-lazy.js";
@@ -280,21 +281,40 @@ function laterStepClear(
 }
 
 /**
- * A trait impl's method implements the trait's method of its name: the
- * checkout trait's member, or (no checkout trait) nothing here, so the
- * library route names `Trait::method`.
+ * A trait impl's method implements the trait's method of its name: once the
+ * impl's `implements` link resolves to a checkout trait, each of its methods
+ * gets its own `implements` link to the trait's method (derived, so an impl
+ * whose trait is not known adds nothing).
  */
-export function traitMember(st: RustResolver, f: Found, name: string): Found {
-  if (!f.symbols.length) return f;
-  const traits = unique(f.symbols);
-  const members = unique(
-    traits.flatMap((t) =>
-      t.kind === "trait"
-        ? scopedMembers(st, t).filter((m) => m.name === name)
-        : [],
-    ),
-  );
-  return traits.every((t) => t.kind === "trait") && members.length
-    ? { ...f, symbols: members }
-    : { ...f, symbols: [], complete: false, reason: "trait-member-unverified" };
+export function traitImplMethods(
+  st: RustResolver,
+  emit: (link: AddedLink) => void,
+): void {
+  const byId = new Map(st.symbols.map((s) => [s.id, s]));
+  const targets = new Map<string, string>();
+  for (const r of st.resolutions)
+    if ("targetId" in r && r.targetId) targets.set(r.linkId, r.targetId);
+  for (const l of st.ctx.links) {
+    if (l.kind !== "implements" || !decided(st, l.file)) continue;
+    const trait = byId.get(targets.get(l.id) ?? "");
+    const impl = byId.get(l.sourceId ?? "");
+    if (trait?.kind !== "trait" || impl?.kind !== "impl") continue;
+    const declared = scopedMembers(st, trait);
+    for (const m of scopedMembers(st, impl)) {
+      if (m.kind !== "method") continue;
+      const own = declared.filter(
+        (t) => t.name === m.name && t.kind === "method",
+      );
+      if (own.length !== 1) continue;
+      emit({
+        key: `trait-method:${m.range.start}`,
+        file: m.file,
+        sourceId: m.id,
+        kind: "implements",
+        targetName: `${compact(l.targetName)}::${m.name}`,
+        range: m.range,
+        targetId: own[0]!.id,
+      });
+    }
+  }
 }
