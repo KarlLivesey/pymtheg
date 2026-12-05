@@ -11,7 +11,9 @@ export interface DrawnNode {
   detail: string;
   /** The first line of its documentation comment, shown on hover. */
   note?: string | null;
-  type: "dir" | "file" | "symbol" | "elsewhere";
+  type: "dir" | "file" | "symbol" | "elsewhere" | "planned";
+  /** Planned items whose code is in this node, and how many are built. */
+  plan?: { items: number; built: number };
   /** Links whose target is unknown, and links that only reach libraries. */
   unresolved: number;
   library: number;
@@ -23,6 +25,8 @@ export interface DrawnEdge {
   kinds: Record<string, number>;
   /** Every counted link is one of a complete set of several targets. */
   allOf: boolean;
+  /** A connection the plan states (not a link in the code). */
+  planned?: boolean;
 }
 export const KIND_GROUPS: { id: string; label: string; kinds: string[] }[] = [
   { id: "calls", label: "Calls", kinds: ["calls"] },
@@ -46,6 +50,7 @@ export function CodeGraphCanvas({
   edges,
   selected,
   showOpen,
+  planOnly,
   onSelect,
   onOpen,
 }: {
@@ -53,6 +58,8 @@ export function CodeGraphCanvas({
   edges: DrawnEdge[];
   selected: string | null;
   showOpen: boolean;
+  /** Dim the nodes that hold no planned item. */
+  planOnly: boolean;
   onSelect: (id: string | null) => void;
   onOpen: (id: string) => void;
 }) {
@@ -204,14 +211,21 @@ export function CodeGraphCanvas({
                 selected && edge.from !== selected && edge.to !== selected;
               return (
                 <path
-                  key={edge.from + "\u0000" + edge.to}
-                  className={`code-graph-edge kind-${groupOf(kinds[0]![0])} ${edge.allOf ? "all-of" : ""} ${dim ? "dim" : ""}`}
+                  key={
+                    (edge.planned ? "plan\u0000" : "") +
+                    edge.from +
+                    "\u0000" +
+                    edge.to
+                  }
+                  className={`code-graph-edge ${edge.planned ? "planned" : `kind-${groupOf(kinds[0]![0])}`} ${edge.allOf ? "all-of" : ""} ${dim ? "dim" : ""}`}
                   d={`M ${x1} ${y1} C ${x1} ${y1 + bend}, ${x2} ${y2 - bend}, ${x2} ${y2}`}
                   strokeWidth={1 + 5 * Math.sqrt(count / heaviest)}
                   markerEnd="url(#code-graph-arrow)"
                 >
                   <title>
-                    {`${count} link${count === 1 ? "" : "s"}${edge.allOf ? " (all of several targets)" : ""}: ` +
+                    {(edge.planned
+                      ? "Planned: "
+                      : `${count} link${count === 1 ? "" : "s"}${edge.allOf ? " (all of several targets)" : ""}: `) +
                       kinds.map(([k, n]) => `${n} ${k}`).join(", ")}
                   </title>
                 </path>
@@ -225,7 +239,7 @@ export function CodeGraphCanvas({
               return (
                 <g
                   key={node.id}
-                  className={`code-graph-node type-${node.type} ${node.id === selected ? "selected" : ""} ${dim ? "dim" : ""}`}
+                  className={`code-graph-node type-${node.type} ${node.plan ? "in-plan" : ""} ${node.id === selected ? "selected" : ""} ${dim || (planOnly && !node.plan && node.type !== "planned") ? "dim" : ""}`}
                   transform={`translate(${p.x} ${p.y})`}
                   role="button"
                   tabIndex={0}
@@ -244,8 +258,18 @@ export function CodeGraphCanvas({
                   <title>{`${node.label}\n${node.detail}${node.note ? "\n\n" + node.note : ""}`}</title>
                   <rect width={NODE_WIDTH} height={NODE_HEIGHT} rx="8" />
                   <text x="10" y="20" className="label">
-                    {clip(node.label, 24)}
+                    {clip(node.label, node.plan ? 18 : 24)}
                   </text>
+                  {node.plan && (
+                    <text
+                      x={NODE_WIDTH - 8}
+                      y="20"
+                      className="plan-tag"
+                      textAnchor="end"
+                    >
+                      {`plan ${node.plan.built}/${node.plan.items}`}
+                    </text>
+                  )}
                   <text x="10" y="38" className="detail">
                     {clip(node.detail, 30)}
                   </text>

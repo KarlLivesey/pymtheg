@@ -33,7 +33,8 @@ const settingsSchema = z
     seed: z.string().max(80),
     maxSteps: z.number().finite(),
     maxSamples: z.number().finite(),
-    timeoutMs: z.number().finite(),
+    // null: no time budget (the default).
+    timeoutMs: z.number().finite().nullable(),
     scope: z.string().max(2 * 1024 * 1024),
   })
   .strict();

@@ -8,13 +8,18 @@ import type {
   NodeDetail,
   SymbolSource,
 } from "../../src/studio/code-graph-detail";
+import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { api } from "./api";
+import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
+import { PlanDrift, PlannedNotes, PlanProgress } from "./CodeGraphPlan";
+import { PlanHereForm } from "./CodeGraphPlanForms";
 import { short, type DrawnEdge, type DrawnNode } from "./CodeGraphCanvas";
 
 export type PanelNode =
   | { type: "symbol"; id: string }
   | { type: "file"; path: string }
-  | { type: "group"; node: DrawnNode; fan: FanCount[] };
+  | { type: "group"; node: DrawnNode; fan: FanCount[] }
+  | { type: "plan"; item: string };
 
 export interface FocusTarget {
   id: string;
@@ -35,6 +40,9 @@ export function CodeGraphPanel({
   pathStart,
   onPathStart,
   onPath,
+  plan,
+  planItems,
+  planning,
 }: {
   selected: PanelNode | null;
   nodes: DrawnNode[];
@@ -45,6 +53,17 @@ export function CodeGraphPanel({
   pathStart: FocusTarget | null;
   onPathStart: (node: FocusTarget) => void;
   onPath: (to: string) => void;
+  /** The plan version over the graph, when the overlay is on. */
+  plan: PlanStatus | null;
+  /** The planned items whose code is in the selected node. */
+  planItems: PlanVersionItem[];
+  /** Planning here: the group a new item joins, the version's items, and a refresh. */
+  planning: {
+    group: string;
+    revision: string;
+    items: PlanVersionItem[];
+    onChanged: (select?: string) => void;
+  };
 }) {
   const key =
     selected?.type === "symbol"
@@ -92,7 +111,9 @@ export function CodeGraphPanel({
   }, [key]);
   if (!selected) {
     const degree = new Map<string, number>();
-    for (const e of edges)
+    // Code links only: planned connections are not links in the code.
+    const code = edges.filter((e) => !e.planned);
+    for (const e of code)
       if (e.from !== e.to)
         for (const id of [e.from, e.to])
           degree.set(id, (degree.get(id) ?? 0) + sum(e));
@@ -100,13 +121,20 @@ export function CodeGraphPanel({
       .filter((n) => n.type !== "elsewhere")
       .sort((a, b) => (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0));
     const label = (id: string) => nodes.find((n) => n.id === id)?.label ?? id;
-    const ties = edges
+    const ties = code
       .filter((e) => e.from !== e.to)
       .sort((a, b) => sum(b) - sum(a))
       .slice(0, 6);
     const isolated = ranked.filter((n) => !degree.get(n.id));
     return (
       <aside className="code-graph-panel" aria-label="Level summary">
+        {plan?.version && <PlanProgress plan={plan} onSelect={onSelect} />}
+        {plan?.version && <PlanDrift plan={plan} onSelect={onSelect} />}
+        <PlanHereForm
+          group={planning.group}
+          items={planning.items}
+          onPlanned={(item) => planning.onChanged("plan:" + item)}
+        />
         <h3>Most connected</h3>
         <ol className="code-graph-ranking">
           {ranked
@@ -148,6 +176,25 @@ export function CodeGraphPanel({
           Select a node to see its note and links. Double-click or press Enter
           to open it.
         </p>
+      </aside>
+    );
+  }
+  if (selected.type === "plan") {
+    const item = plan?.version?.items.find((i) => i.item === selected.item);
+    return (
+      <aside
+        className="code-graph-panel"
+        aria-label={`Planned ${selected.item}`}
+      >
+        <h3>{item?.title || selected.item}</h3>
+        <p className="muted">
+          {item ? STATE_LABEL[item.state] : "planned"}; no code links to it yet.
+        </p>
+        <PlannedNotes
+          items={[selected.item]}
+          revision={planning.revision}
+          edit={{ items: planning.items, onSaved: () => planning.onChanged() }}
+        />
       </aside>
     );
   }
@@ -221,16 +268,28 @@ export function CodeGraphPanel({
           )}
         </div>
       )}
-      {selected.type !== "group" && (
-        <section aria-label="Note">
-          <h4>In the code</h4>
-          <p className={detail?.note ? "code-graph-note" : "muted"}>
-            {detail
-              ? (detail.note ?? "No documentation comment recorded.")
-              : "Loading…"}
-          </p>
-        </section>
-      )}
+      <div className={plan?.version ? "code-graph-notes" : undefined}>
+        {plan?.version && (
+          <PlannedNotes
+            items={planItems.map((i) => i.item)}
+            revision={planning.revision}
+            edit={{
+              items: planning.items,
+              onSaved: () => planning.onChanged(),
+            }}
+          />
+        )}
+        {selected.type !== "group" && (
+          <section aria-label="Note">
+            <h4>In the code</h4>
+            <p className={detail?.note ? "code-graph-note" : "muted"}>
+              {detail
+                ? (detail.note ?? "No documentation comment recorded.")
+                : "Loading…"}
+            </p>
+          </section>
+        )}
+      </div>
       <FanTable fan={fan} />
       {error && <p className="message error-message">{error}</p>}
       {source && (
@@ -260,7 +319,9 @@ const selectedId = (node: PanelNode) =>
     ? node.node.id
     : node.type === "file"
       ? "file:" + node.path
-      : node.id;
+      : node.type === "plan"
+        ? "plan:" + node.item
+        : node.id;
 
 function FanTable({ fan }: { fan: FanCount[] }) {
   if (!fan.length)
