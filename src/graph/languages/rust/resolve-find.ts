@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Scoped name lookup: dependency crates and the memoised `find`. */
 import { dependencyUnit, sysroot } from "./library.js";
+import { preludePath } from "./library-std.js";
 import {
   absorbTrace,
   createLookupTrace,
@@ -11,7 +12,13 @@ import {
 } from "./lookup-memo.js";
 import { implies, parentIdentity } from "./resolve-attributes.js";
 import { conditional } from "./resolve-children.js";
-import { accepts, base, data, withoutFailedFiles } from "./resolve-common.js";
+import {
+  accepts,
+  base,
+  data,
+  str,
+  withoutFailedFiles,
+} from "./resolve-common.js";
 import { broken } from "./resolve-layout.js";
 import { possible } from "./resolve-lazy.js";
 import { lookupPath } from "./resolve-lookup-path.js";
@@ -429,3 +436,55 @@ export function find(
   }
   return result;
 }
+
+/**
+ * A module-scope binding whose only doubt is that its cfg may leave it out,
+ * when nothing else could bind the name there: no other binding in the
+ * scope or its globs (they would carry their own doubt), no extern-prelude
+ * crate, std prelude entry or primitive type. Where the binding is absent
+ * the name does not resolve (E0412, E0425, E0433), so wherever the code
+ * builds the binding is there: every captured alternative is a target.
+ */
+export function absenceBreaksBuild(
+  st: RustResolver,
+  found: Found,
+  dependency: Found,
+  name: string,
+  loc: Place,
+  ns: Namespace,
+): boolean {
+  return (
+    ns !== "macro" &&
+    found.symbols.length > 0 &&
+    !found.library &&
+    !found.failedFiles?.length &&
+    !found.opaqueAttributes?.length &&
+    (found.reason ?? "")
+      .split(/;\s*/)
+      .every((r) => r === "conditional-name-may-be-absent") &&
+    dependency.complete &&
+    !dependency.symbols.length &&
+    !dependency.library &&
+    !dependency.failedFiles?.length &&
+    loc.crate.dependencyGraphKnown === true &&
+    !loc.crate.deps.has(name) &&
+    !sysroot.has(name) &&
+    !primitiveTypes.has(name) &&
+    !(["type", "value", "macro", "derive"] as const).some((n) =>
+      (["2015", "2018", "2021", "2024"] as const).some(
+        (edition) => !!preludePath(name, edition, n),
+      ),
+    ) &&
+    ![...st.externCratesByFile.values()].some((links) =>
+      links.some(
+        (l) => str(data(l).alias) === name || base(l.targetName) === name,
+      ),
+    )
+  );
+}
+
+const primitiveTypes = new Set(
+  "bool char str u8 u16 u32 u64 u128 usize i8 i16 i32 i64 i128 isize f16 f32 f64 f128".split(
+    " ",
+  ),
+);
