@@ -7,6 +7,7 @@
  * called through `w`.
  */
 import ts from "typescript";
+import { identifiersNamed } from "./identifier-index.js";
 import { staticName } from "./object-producers.js";
 import {
   type Arms,
@@ -135,65 +136,56 @@ export function parameterSteps(w: Walk) {
     const values: ts.Expression[] = [];
     let omitted = false;
     let escapes = false;
-    const visit = (node: ts.Node): void => {
-      if (escapes) return;
-      if (
-        ts.isIdentifier(node) &&
-        node !== fn.name &&
-        node.text === fn.name!.text
-      ) {
-        // Every reference counts, through `export { f }` and `{ f }` too; one
-        // the checker cannot place is taken as an escape (C-41 review 3).
-        const parent = node.parent;
-        let symbol = ts.isExportSpecifier(parent)
-          ? checker.getExportSpecifierLocalTargetSymbol(parent)
-          : ts.isShorthandPropertyAssignment(parent) && parent.name === node
-            ? checker.getShorthandAssignmentValueSymbol(parent)
-            : checker.getSymbolAtLocation(node);
-        if (symbol && symbol.flags & ts.SymbolFlags.Alias)
-          symbol = checker.getAliasedSymbol(symbol);
-        if (!symbol) {
-          escapes = true;
-          return;
-        }
-        if (symbol !== own) {
-          ts.forEachChild(node, visit);
-          return;
-        }
-        const call = node.parent;
-        if (
-          !ts.isCallExpression(call) ||
-          call.expression !== node ||
-          call.arguments.some(ts.isSpreadElement)
-        ) {
-          escapes = true;
-          return;
-        }
-        const argument = call.arguments[index];
-        if (!argument) omitted = true;
-        else {
-          values.push(argument);
-          // `f(undefined)`, or an argument that may be undefined: the
-          // default applies there too (C-41 review 4).
-          const type = checker.getTypeAtLocation(argument);
-          if (
-            (type.isUnion() ? type.types : [type]).some(
-              (part) =>
-                !!(
-                  part.flags &
-                  (ts.TypeFlags.Undefined |
-                    ts.TypeFlags.Void |
-                    ts.TypeFlags.Any |
-                    ts.TypeFlags.Unknown)
-                ),
-            )
-          )
-            omitted = true;
-        }
+    // The uses of its name, in file order (identifier-index.ts).
+    for (const node of identifiersNamed(file, [fn.name.text])) {
+      if (escapes) break;
+      if (node === fn.name) continue;
+      // Every reference counts, through `export { f }` and `{ f }` too; one
+      // the checker cannot place is taken as an escape (C-41 review 3).
+      const parent = node.parent;
+      let symbol = ts.isExportSpecifier(parent)
+        ? checker.getExportSpecifierLocalTargetSymbol(parent)
+        : ts.isShorthandPropertyAssignment(parent) && parent.name === node
+          ? checker.getShorthandAssignmentValueSymbol(parent)
+          : checker.getSymbolAtLocation(node);
+      if (symbol && symbol.flags & ts.SymbolFlags.Alias)
+        symbol = checker.getAliasedSymbol(symbol);
+      if (!symbol) {
+        escapes = true;
+        continue;
       }
-      ts.forEachChild(node, visit);
-    };
-    visit(file);
+      if (symbol !== own) continue;
+      const call = node.parent;
+      if (
+        !ts.isCallExpression(call) ||
+        call.expression !== node ||
+        call.arguments.some(ts.isSpreadElement)
+      ) {
+        escapes = true;
+        continue;
+      }
+      const argument = call.arguments[index];
+      if (!argument) omitted = true;
+      else {
+        values.push(argument);
+        // `f(undefined)`, or an argument that may be undefined: the
+        // default applies there too (C-41 review 4).
+        const type = checker.getTypeAtLocation(argument);
+        if (
+          (type.isUnion() ? type.types : [type]).some(
+            (part) =>
+              !!(
+                part.flags &
+                (ts.TypeFlags.Undefined |
+                  ts.TypeFlags.Void |
+                  ts.TypeFlags.Any |
+                  ts.TypeFlags.Unknown)
+              ),
+          )
+        )
+          omitted = true;
+      }
+    }
     // `export { f }` or `export default f` are references too.
     if (escapes) return undefined;
     if (omitted || !values.length) {

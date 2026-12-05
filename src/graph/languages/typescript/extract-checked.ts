@@ -6,7 +6,7 @@ import { fromVirtual, LIB_ROOT, toVirtual } from "./project.js";
 import { receiverArms, receiverStatistics } from "./receiver-arms.js";
 import { writtenReceiver } from "./receiver-written.js";
 import { libraryKey } from "./library.js";
-import { objectProducers } from "./object-producers.js";
+import { LOOKUP_BUDGET, objectProducers } from "./object-producers.js";
 import {
   anchorOf,
   bindingSpecifier,
@@ -517,10 +517,14 @@ export function checkedResolution(state: ExtractionState) {
         );
         producerReaders.set(program, producers);
       }
-      const members =
+      const looked =
         receiver && found.name !== undefined
           ? producers(receiver, found.name)
           : undefined;
+      // The lookup stopped at its read budget: unresolved, said so.
+      if (looked === LOOKUP_BUDGET)
+        return { targets: [], reason: "analysis-budget", receiver };
+      const members = looked;
       const verified =
         members &&
         declarations.every((declaration) => members.includes(declaration));
