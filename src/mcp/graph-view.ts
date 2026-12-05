@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from "node:crypto";
 import type { GraphResponse } from "../graph/commands.js";
+import type { ToolchainModuleState } from "../graph/command-toolchain.js";
 import {
   macroScopeAssumption,
   macroScopeAssumptionText,
@@ -347,49 +348,45 @@ export function createGraphView(response: GraphResponse): GraphView {
       symbols: list(record(data.possiblePath).symbols).map(symbol),
       links: list(record(data.possiblePath).links).map((l) => record(l).id),
     };
+  // The route's state and what it did, not its cache keys, binary paths or
+  // compiler probe: those are in section detail (ref "toolchain") and doctor.
   const toolchain = response.toolchain;
-  const toolchainClipped =
-    toolchain && Buffer.byteLength(JSON.stringify(toolchain)) > 4096;
-  const toolchainView = toolchainClipped
+  const toolchainView = toolchain
     ? {
         setting: toolchain.setting,
-        ...(toolchain.go
-          ? {
-              go: {
-                state: toolchain.go.state,
-                reason: clip(toolchain.go.reason, 400),
-                errorCount: toolchain.go.errors?.length ?? 0,
-              },
-            }
-          : {}),
-        ...(toolchain.rust
-          ? {
-              rust: {
-                state: toolchain.rust.state,
-                reason: clip(toolchain.rust.reason, 400),
-                partialCount: toolchain.rust.partial?.length ?? 0,
-              },
-            }
-          : {}),
+        ...(toolchain.go ? { go: toolchainSummary(toolchain.go) } : {}),
+        ...(toolchain.rust ? { rust: toolchainSummary(toolchain.rust) } : {}),
         detailRef: detail(view, "toolchain", toolchain),
       }
-    : (toolchain ?? null);
+    : null;
   view.summary = {
     command: response.command,
-    toolchain: toolchainView,
-    toolchainTruncated: !!toolchainClipped,
+    // Defaults (no toolchain, nothing clipped, no sync report, empty
+    // sections) are left out, so each reply carries only what is true of it.
+    ...(toolchainView ? { toolchain: toolchainView } : {}),
     // D22: the trust that applies on this machine, and how to answer it.
     ...(response.trust ? { trust: response.trust } : {}),
     ...(response.trustAnswer ? { trustAnswer: response.trustAnswer } : {}),
+    // graph index: packages that aren't downloaded and what each answer does
+    // (the full text is in the dependencies-missing warning).
+    ...(response.dependencies
+      ? {
+          dependencies: response.dependencies.map(({ missing, ...gap }) => ({
+            ...gap,
+            missing: missing.slice(0, 20),
+            missingCount: missing.length,
+          })),
+        }
+      : {}),
     status: response.status,
     exitCode: response.exitCode,
     indexExists: response.indexExists,
     sync: {
       mode: response.sync.mode,
       complete: response.sync.complete,
-      reportRef: response.sync.report
-        ? detail(view, "sync-report", response.sync.report)
-        : null,
+      ...(response.sync.report
+        ? { reportRef: detail(view, "sync-report", response.sync.report) }
+        : {}),
     },
     counts: response.counts,
     failedFileCount: response.failedFiles.length,
@@ -401,16 +398,62 @@ export function createGraphView(response: GraphResponse): GraphView {
     coreLimit: response.limit,
     sectionCounts: {
       ...Object.fromEntries(
-        Object.entries(view.tables).map(([k, v]) => [k, v.length]),
+        Object.entries(view.tables)
+          .filter(([, v]) => v.length)
+          .map(([k, v]) => [k, v.length]),
       ),
       detail: view.details.size,
     },
-    locationBasis:
-      "indexed snapshot; 1-based UTF-16 columns; current files may differ when stale",
-    next: "Repair named failed files first. If the index is absent/incomplete, start code_graph index (or a query with noSync:false) and await completion. Read named sections with graph_result; follow nextOffset. A link resolved to several targets lists them in targets (filter ref=link ref). Narrow code_graph selectors/limit/depth if core truncated; pages do not recover core omissions.",
+    ...(nextSteps(response).length ? { next: nextSteps(response) } : {}),
   };
   return view;
 }
+/** What the reader should do about this answer; none for a complete one. */
+function nextSteps(response: GraphResponse): string[] {
+  const steps = [];
+  if (response.failedFiles.length)
+    steps.push(
+      "Repair the named failed files: answers touching them are incomplete.",
+    );
+  if (!response.indexExists || !response.sync.complete)
+    steps.push(
+      "The index is absent or incomplete: run code_graph index (or a query without noSync) and await completion.",
+    );
+  if (response.truncated)
+    steps.push(
+      "Truncated: narrow the selector, depth or file, or raise limit; later pages cannot recover what the query left out.",
+    );
+  return steps;
+}
+
+/** One language route's state, version and link counts. */
+function toolchainSummary(state: ToolchainModuleState) {
+  const kept: Record<string, unknown> = { state: state.state };
+  if (state.reason !== undefined) kept.reason = clip(state.reason, 400);
+  for (const key of [
+    "pending",
+    "go",
+    "version",
+    "configuration",
+    "upgradedLinks",
+    "upgradedSeen",
+    "upgradedNoneSeen",
+    "confirmedLinks",
+    "disagreements",
+    "withheld",
+    "libraryAnswers",
+    "libraryOffered",
+  ] as const)
+    if (state[key] !== undefined) kept[key] = state[key];
+  for (const [key, items] of [
+    ["errorCount", state.errors],
+    ["partialCount", state.partial],
+    ["degradedCount", state.degraded],
+  ] as const)
+    if (items?.length) kept[key] = items.length;
+  return kept;
+}
+
 /** A library target: unit and symbol outside this project, clipped. */
 function library(view: GraphView, value: unknown) {
   const l = record(value);
@@ -443,7 +486,7 @@ function location(view: GraphView, s: Record<string, unknown>) {
     column: s.column,
     endLine: s.endLine,
     endColumn: s.endColumn,
-    range: s.range,
+    // UTF-16 offsets stay in section detail, not on every row.
   };
 }
 

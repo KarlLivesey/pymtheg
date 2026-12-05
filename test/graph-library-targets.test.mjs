@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { executeGraph } from "../dist/graph/commands.js";
@@ -17,7 +17,7 @@ import * as graphStore from "../dist/graph/store.js";
 import * as graphView from "../dist/mcp/graph-view.js";
 
 const fixture = new URL("./fixtures/graph-library-targets/", import.meta.url);
-const registry = new LanguageRegistry([toy]);
+const registry = languageRegistry([toy]);
 async function project(run) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-library-targets-"));
   const root = join(scratch, "project");
@@ -98,7 +98,7 @@ test("CLI and MCP show library targets as outside the project and answer uses", 
         "Failed files (0):",
         "Warning [unresolved-coverage]: Unresolved links may hide additional callers or paths; returned routes are observations, not a completeness proof.",
         'Uses of library "zod" symbol "string" (outside this project): {"library":1}',
-        '  library calls: "main" (function) a.toy:3:1-3:9 [UTF-16 29..37] symbol:ID -> library npm "zod" symbol "string" (outside this project; import-binding) at a.toy:4:1-4:16 [UTF-16 38..53]',
+        '  library calls: "main" (function) a.toy:3:1 -> library npm "zod" symbol "string" (outside this project; import-binding) at a.toy:4:1',
         "",
       ],
     );
@@ -107,7 +107,7 @@ test("CLI and MCP show library targets as outside the project and answer uses", 
     assert.deepEqual(mixed.data.classCounts, { library: 1 });
     assert.match(
       ids(formatGraph(mixed)),
-      /definite calls: "main" .* -> all of \["map" \(function\) a\.toy:7:1-7:8 \[UTF-16 82\.\.89\] symbol:ID; library npm "lodash" symbol "map" \(outside this project; import-binding\)\]/,
+      /definite calls: "main" .* -> all of \["map" \(function\) a\.toy:7:1; library npm "lodash" symbol "map" \(outside this project; import-binding\)\]/,
     );
     const none = await graph(root, "uses", "nothere");
     assert.deepEqual(

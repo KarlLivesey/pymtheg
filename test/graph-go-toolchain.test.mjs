@@ -19,7 +19,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import go from "../dist/graph/languages/go/index.js";
@@ -42,7 +42,7 @@ async function index(fixture, options = {}, scratch) {
   try {
     const report = await indexProject(
       join(FIXTURES, fixture),
-      new LanguageRegistry([go]),
+      languageRegistry([go]),
       graphStore.graphStorage(store),
       { toolchainDirectory: join(scratch, "toolchain"), ...options },
     );
@@ -378,9 +378,10 @@ test(
   async () => {
     const off = await index("vendored");
     const dump = await index("vendored", on);
+    // Vendor mode: source-only resolves the import as go/types does.
     assert.equal(
       link(off, "use/use.go", "example.com/dep", "imports").target,
-      null,
+      "vendor/example.com/dep/dep.go:dep",
     );
     const imp = link(dump, "use/use.go", "example.com/dep", "imports");
     assert.equal(imp.target, "vendor/example.com/dep/dep.go:dep");

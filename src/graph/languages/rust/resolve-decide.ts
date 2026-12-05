@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** The first decision pass over the links, and macro assessments for it. */
+import { boundLibraryMethod } from "./resolve-bound-library.js";
 import type { GraphLink, LibraryTarget } from "../../types.js";
 import {
   type BlockingMacro,
@@ -8,12 +9,14 @@ import {
 } from "./library-audit.js";
 import { decided } from "./resolve-attributes.js";
 import { checkoutFound } from "./resolve-checkout.js";
+import { dependencyMethodFor } from "./resolve-dependency-methods.js";
 import { data, str, unique } from "./resolve-common.js";
 import { coreMethodFor } from "./resolve-core-receiver.js";
 import { ownerPlace, qualified } from "./resolve-layout.js";
 import { itemPresence, possible } from "./resolve-lazy.js";
 import { conditionsFor } from "./resolve-places.js";
 import { macroBodyCalls } from "./resolve-macro-bodies.js";
+import { implReceivers } from "./resolve-members.js";
 import {
   objectLibraryMethod,
   traitImplMethods,
@@ -24,7 +27,7 @@ import {
   siteLoc,
   standardSafe,
 } from "./resolve-macro-safety.js";
-import { prepareIsolatedScopeEffects } from "./resolve-macro-scope.js";
+import { startScopeEffects } from "./resolve-macro-scope.js";
 import { adjustBindings } from "./resolve-scope-audit.js";
 import { stdPathLibrary } from "./resolve-std-paths.js";
 import { relevantFailures } from "./resolve-scope-effects.js";
@@ -47,7 +50,7 @@ export function decideLinks(st: RustResolver) {
     : undefined;
 
   if (!st.scopeAudit && !st.libraryAudit && st.opaqueOrigins.size)
-    prepareIsolatedScopeEffects(st);
+    startScopeEffects(st);
   st.decisionCuts = st.cycleCuts;
 
   const permutation = rustDecisionOrder.permute?.(st.ctx.links.length);
@@ -92,7 +95,24 @@ export function decideLinks(st: RustResolver) {
         continue;
       }
     }
-    // A dependency trait object's method (resolve-trait-objects.ts).
+    // A type parameter's std or dependency bound (resolve-bound-library.ts)
+    // comes before any checkout trait merely in scope, so checkout hints of
+    // the name do not stand in its way.
+    if (
+      d.method &&
+      d.receiverBounds &&
+      !found.complete &&
+      !found.failedFiles?.length &&
+      !found.reason?.includes("failed-file-unseen-declarations")
+    ) {
+      const library = boundLibraryMethod(st, l, d);
+      if (library) {
+        st.resolutions.push({ linkId: l.id, library });
+        continue;
+      }
+    }
+    // A dependency trait object's method (resolve-trait-objects.ts), or a
+    // dependency type's inherent method (resolve-dependency-methods.ts).
     if (
       d.method &&
       !found.complete &&
@@ -100,7 +120,8 @@ export function decideLinks(st: RustResolver) {
       !found.failedFiles?.length &&
       !found.reason?.includes("failed-file-unseen-declarations")
     ) {
-      const library = objectLibraryMethod(st, l, d);
+      const library =
+        objectLibraryMethod(st, l, d) ?? dependencyMethodFor(st, l, d);
       if (library) {
         st.resolutions.push({ linkId: l.id, library });
         continue;
@@ -271,6 +292,7 @@ export function decideLinks(st: RustResolver) {
   if (st.derived) {
     macroBodyCalls(st, st.derived);
     traitImplMethods(st, st.derived);
+    implReceivers(st, st.derived);
   }
 
   st.pathCallCache.clear();

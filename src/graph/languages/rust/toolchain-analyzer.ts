@@ -14,7 +14,11 @@ import type { CargoFacts } from "./toolchain-cargo.js";
 import type { RunOptions } from "./toolchain-cargo-run.js";
 import { cancelled, type Unavailable } from "./toolchain-install.js";
 import { selectedDocument } from "./toolchain-join.js";
-import { procMacroFailures } from "./toolchain-macros.js";
+import {
+  inactiveRanges,
+  procMacroFailures,
+  type InactiveRanges,
+} from "./toolchain-macros.js";
 
 /** The fresh index of a run, and why it is partial so far. */
 export interface AnalyzerIndex {
@@ -23,6 +27,7 @@ export interface AnalyzerIndex {
   missing: Awaited<ReturnType<typeof unfinished>> | undefined;
   failures: ReturnType<typeof procMacroFailures>;
   withheld: Record<string, string>;
+  inactive: InactiveRanges;
   /** An observation only. */
   elapsedMs: number;
 }
@@ -34,7 +39,7 @@ export interface AnalyzerIndex {
 export async function analyzerIndex(
   analyzer: string,
   options: RunOptions,
-  limitMs: number,
+  limitMs: number | undefined,
   {
     run,
     config,
@@ -84,8 +89,8 @@ export async function analyzerIndex(
   const captured = await readCacheFile(output, SCIP_LIMIT, true, signal);
   const scip = captured.bytes!;
   const missing = units && (await unfinished(target, units));
-  // A build script that did not finish is handled by the caller: only the
-  // packages that depend on it lose their answers (toolchain.ts).
+  // An unfinished build script leaves only its own package's output
+  // missing; the route withholds what depends on it (toolchain-script-gaps).
   if (missing)
     partial.push(
       ...missing.macros.map((name) => `proc macro ${name} was not built`),
@@ -99,6 +104,7 @@ export async function analyzerIndex(
   );
   cancelled(diagnostics);
   const failures = procMacroFailures(diagnostics.stdout, cwd);
+  const inactive = inactiveRanges(diagnostics.stdout, cwd);
   // The analyzer emits the marker at the end for both ordinary exits:
   // 0 for a clean scan, 1 for a scan that reported source errors.
   if (
@@ -137,6 +143,7 @@ export async function analyzerIndex(
     missing,
     failures,
     withheld,
+    inactive,
     elapsedMs,
   };
 }
@@ -145,9 +152,10 @@ export async function analyzerIndex(
 export function analyzerDocuments(
   scip: Uint8Array,
   facts: CargoFacts,
-  manifest?: string,
+  manifest: string | undefined,
+  inactive: InactiveRanges,
 ): ScipDocument[] {
-  const documents = readScip(scip);
+  const documents = withoutInactive(readScip(scip), inactive);
   if (!manifest) return documents;
   const target = facts.selected;
   if (
@@ -157,4 +165,27 @@ export function analyzerDocuments(
     return [];
   const verified = selectedDocument(documents, target);
   return verified ? [verified] : [];
+}
+
+/** The index without occurrences in code rust-analyzer reported inactive. */
+function withoutInactive(
+  documents: ScipDocument[],
+  inactive: InactiveRanges,
+): ScipDocument[] {
+  const before = (a: number, b: number, c: number, d: number) =>
+    a < c || (a === c && b < d);
+  return documents.map((doc) => {
+    const ranges = inactive[doc.path];
+    if (!ranges) return doc;
+    return {
+      ...doc,
+      occurrences: doc.occurrences.filter(
+        ({ range: [line, col] }) =>
+          !ranges.some(
+            ([l0, c0, l1, c1]) =>
+              !before(line, col, l0, c0) && before(line, col, l1, c1),
+          ),
+      ),
+    };
+  });
 }

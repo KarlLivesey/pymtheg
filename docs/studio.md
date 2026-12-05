@@ -80,6 +80,20 @@ work, stubs, changed code/design and unknown coverage remain distinct. No code
 is executed during observation. Additional native language readers are pending;
 see the [implementation-gap scope](https://github.com/KarlLivesey/pymtheg/blob/main/docs/implementation-gap-map.md).
 
+## See the code as a graph
+
+**Code graph** shows the last `pymtheg graph index` of the project one level at
+a time: the folders and files in a folder, then the declarations of a file.
+Double-click a node (or press Enter) to open it; the path above the graph goes
+back out. Arrows count the links between two nodes by kind; dashed arrows are
+links to all of several targets. Unresolved and library-only links are counted
+on each node. Select a node to see its links in and out, its documentation
+comment where its language records one, and a declaration's stored source.
+It does not index; run `pymtheg graph index` to refresh it. Folder levels read
+a rollup Studio rebuilds beside the graph
+(`.pymtheg/rebuildable/code-graph-rollup.sqlite`) the first time the graph is
+opened after an index; every view reads a bounded page of it or of the graph.
+
 ## Scenarios and reproducibility
 
 ```json
@@ -204,8 +218,9 @@ import that JSON bundle to move the snapshot. Other retained revisions remain in
 the local database; the snapshot export does not include the entire history.
 
 The database is `.pymtheg/shared/architecture.sqlite`. Unchanged document
-content is shared between revisions. Limits are explicit: 64 MiB/import,
-16 MiB/document, 10,000 revisions and 512 MiB retained content/indexes, plus one
+content is shared between revisions. There is no limit on the number of
+revisions or reviews. Limits are explicit: 64 MiB/import,
+16 MiB/document and 512 MiB retained content/indexes, plus one
 16 MiB recovery draft. Quotas reject new writes; they do not evict old designs.
 
 From a stored contract, **Propose a change** creates a linked decision with its

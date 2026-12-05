@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // C-10 local references: a name that means a binding of the enclosing
 // function, or a generic parameter of an enclosing item.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
+import { parentOf } from "./parse-parents.js";
 import type { Json } from "../../types.js";
 import type { AttributeAnalysis } from "./parse-attributes.js";
 import type { Bindings } from "./parse-bindings.js";
@@ -47,7 +48,11 @@ export function createLocalReferences(
     const body = field(fn, "body");
     if (!body || at.startIndex < body.startIndex) return {};
     // Nor a closure's own parameter list (its types are not in scope).
-    for (let a: Node | null = at.parent; a && a.id !== fn.id; a = a.parent)
+    for (
+      let a: Node | null = parentOf(at);
+      a && a.id !== fn.id;
+      a = parentOf(a)
+    )
       if (a.type === "closure_parameters") return {};
     const name = compact(raw);
     if (name === "self") {
@@ -63,27 +68,31 @@ export function createLocalReferences(
         ? { localBinding: { name, ...span(token) } }
         : {};
     }
-    const b = bindings(fn, at, name),
+    const b = bindings(fn, at, name, false, true),
       x = b.binding;
     if (!x?.node || x.macro || b.invalidated || b.conditional.has(name))
       return {};
-    // A block item or import of the same name could make the pattern a
-    // path; the resolver checks only module-level items.
-    for (let a: Node | null = at.parent; a && a.id !== fn.id; a = a.parent)
-      if (
-        a.type === "block" &&
-        a.namedChildren.some(
-          (c) =>
-            c.type === "use_declaration" ||
-            (["const_item", "static_item", "struct_item", "enum_item"].includes(
+    // A block item of the same name could make the pattern a path. A block
+    // import could too: the resolver then looks the name up where it is
+    // used, which sees every import the pattern sees.
+    let blockImports = false;
+    for (
+      let a: Node | null = parentOf(at);
+      a && a.id !== fn.id;
+      a = parentOf(a)
+    )
+      if (a.type === "block")
+        for (const c of a.namedChildren)
+          if (c.type === "use_declaration") blockImports = true;
+          else if (
+            ["const_item", "static_item", "struct_item", "enum_item"].includes(
               c.type,
             ) &&
-              compact(field(c, "name")?.text ?? "") === name),
-        )
-      )
-        return {};
+            compact(field(c, "name")?.text ?? "") === name
+          )
+            return {};
     // The conservative binding facts differ only under a macro statement.
-    const old = macroAround(at, fn) ? bindings(fn, at, name, true) : b;
+    const old = macroAround(at, fn) ? bindings(fn, at, name, true, true) : b;
     const fresh = freshBinding(fn, x.node, name);
     // A `mut`, `ref` or `@` binding cannot become a path pattern, so an
     // item a macro writes matters only in a block between the binding and
@@ -100,7 +109,9 @@ export function createLocalReferences(
           ? { fresh: true }
           : typedBinding(x.node, fn)
             ? { typed: true }
-            : {}),
+            : blockImports
+              ? { blockImports: true }
+              : {}),
       },
       ...(stable ? {} : { stdFallbackLocalUnknown: true }),
     };
@@ -114,7 +125,7 @@ export function createLocalReferences(
    * may be shadowed (no item scope of a block or macro may lie between).
    */
   function freshBinding(fn: Node, id: Node, name: string, depth = 0): boolean {
-    const p = id.parent;
+    const p = parentOf(id);
     if (!p) return false;
     if (p.type === "mut_pattern" || p.type === "ref_pattern") return true;
     if (p.type === "captured_pattern" && p.namedChildren[0]?.id === id.id)
@@ -155,7 +166,7 @@ export function createLocalReferences(
    * has it as its type); a non-empty tuple of these.
    */
   function typedBinding(id: Node, fn: Node): boolean {
-    const p = id.parent;
+    const p = parentOf(id);
     if (
       !p ||
       !["let_declaration", "parameter"].includes(p.type) ||
@@ -195,7 +206,7 @@ export function createLocalReferences(
     // The function's own parameters, then those of the impl or trait it is
     // directly declared in; an outer function's are not visible (E0401).
     const owner =
-      fn.parent?.type === "declaration_list" ? fn.parent.parent : null;
+      parentOf(fn)?.type === "declaration_list" ? parentOf(parentOf(fn)) : null;
     for (const a of [fn, owner]) {
       if (
         !a ||
@@ -228,7 +239,7 @@ export function createLocalReferences(
   ): Record<string, Json> {
     const name = compact(raw);
     if (!name || name.includes("::") || name === "Self") return {};
-    for (let a: Node | null = n.parent; a; a = a.parent) {
+    for (let a: Node | null = parentOf(n); a; a = parentOf(a)) {
       if (
         a.type === "block" &&
         a.namedChildren.some(
@@ -283,8 +294,10 @@ export function createLocalReferences(
       if (
         itemTypes.has(a.type) &&
         !(
-          a.parent?.type === "declaration_list" &&
-          ["impl_item", "trait_item"].includes(a.parent.parent?.type ?? "")
+          parentOf(a)?.type === "declaration_list" &&
+          ["impl_item", "trait_item"].includes(
+            parentOf(parentOf(a))?.type ?? "",
+          )
         )
       )
         return {};

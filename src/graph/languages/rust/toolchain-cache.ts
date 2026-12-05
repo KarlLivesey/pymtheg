@@ -7,10 +7,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { constants, existsSync, readFileSync, statSync } from "node:fs";
 import { open, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { hashParts } from "../../../shared/identity.js";
 import type { ProcessClock } from "../../../backends/process.js";
 import type { CargoFacts } from "./toolchain-cargo.js";
-import { sha } from "./toolchain-install.js";
 import { folderListing } from "./toolchain-prepare.js";
+import type { ScriptGap } from "./toolchain-script-gaps.js";
 
 /** The SCIP index is read whole; a larger one is reported. */
 export const SCIP_LIMIT = 1024 * 1024 * 1024;
@@ -60,7 +61,7 @@ export function inputsFingerprint(inputs: ResolvedInputs): string {
     }
     return `${info.size}\u0000${info.mtimeMs}\u0000${content}`;
   };
-  return sha(
+  return hashParts(
     ...[...inputs.folders]
       .sort()
       .map((dir) =>
@@ -79,6 +80,9 @@ interface CacheRecord {
   partial: string[];
   facts: CargoFacts;
   withheld?: Record<string, string>;
+  /** Packages whose build script did not finish (toolchain-script-gaps). */
+  scriptGaps?: ScriptGap[];
+  inactive?: import("./toolchain-macros.js").InactiveRanges;
   target: string;
   cfgFlags?: string[];
   inputs?: ResolvedInputs;
@@ -176,7 +180,7 @@ export async function readAnalyzerCache(
     return {
       record,
       scip: scip.bytes,
-      identity: sha(metadata.hash, scip.hash),
+      identity: hashParts(metadata.hash, scip.hash),
     };
   } catch {
     signal?.throwIfAborted();
@@ -212,7 +216,7 @@ export async function resolvedKey(
       return null;
     if (!entry) return key;
     return entry.record.inputs
-      ? sha(key, inputsFingerprint(entry.record.inputs))
+      ? hashParts(key, inputsFingerprint(entry.record.inputs))
       : key;
   } catch {
     signal?.throwIfAborted();
@@ -220,19 +224,34 @@ export async function resolvedKey(
   }
 }
 
-/** Keeps the newest KEEP cached indexes. */
+/**
+ * Keeps the newest KEEP cached indexes. Records written in the same clock
+ * tick (likelier on a fast machine) are ordered by name, so which index is
+ * kept never depends on how the tie fell.
+ */
 async function prune(workDir: string, keep: string): Promise<void> {
-  const entries: { stem: string; time: number }[] = [];
+  const entries: { stem: string; time: bigint }[] = [];
   for (const name of await readdir(workDir)) {
     if (!/^scip-[0-9a-f]{32}\.json$/.test(name)) continue;
     const stem = join(workDir, name.slice(0, -5));
     try {
-      entries.push({ stem, time: (await stat(join(workDir, name))).mtimeMs });
+      const { mtimeNs } = await stat(join(workDir, name), { bigint: true });
+      entries.push({ stem, time: mtimeNs });
     } catch {
       /* gone */
     }
   }
-  entries.sort((a, b) => b.time - a.time);
+  entries.sort((a, b) =>
+    a.time === b.time
+      ? a.stem < b.stem
+        ? -1
+        : a.stem > b.stem
+          ? 1
+          : 0
+      : a.time > b.time
+        ? -1
+        : 1,
+  );
   for (const entry of entries.slice(KEEP)) {
     if (entry.stem === keep) continue;
     await rm(`${entry.stem}.json`, { force: true });
@@ -257,7 +276,7 @@ export async function writeAnalyzerCache(
   await writeFile(`${stem}.json.${tmp}.partial`, metadata);
   await rename(`${stem}.json.${tmp}.partial`, `${stem}.json`);
   const metadataHash = createHash("sha256").update(metadata).digest("hex");
-  const cacheIdentity = sha(metadataHash, record.scipHash);
+  const cacheIdentity = hashParts(metadataHash, record.scipHash);
   await prune(workDir, stem);
   return cacheIdentity;
 }

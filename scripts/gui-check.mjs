@@ -58,6 +58,7 @@ const files = [
   "test/studio-type-authoring.browser.mjs",
   "test/studio-type-choices.browser.mjs",
   "test/studio-implementation-graph.browser.mjs",
+  "test/studio-plan-versions.browser.mjs",
   "test/studio-simultaneous-gaps.browser.mjs",
   "test/studio-save-basics.browser.mjs",
   "test/studio-two-tabs.browser.mjs",
@@ -134,6 +135,7 @@ const files = [
   "test/studio-contracts-regeneration.browser.mjs",
   "test/studio-implementation-check.browser.mjs",
   "test/studio-committed-recovery.browser.mjs",
+  "test/studio-code-graph.browser.mjs",
 ];
 const from = process.argv.indexOf("--from");
 const start = from < 0 ? 0 : files.indexOf(process.argv[from + 1]);

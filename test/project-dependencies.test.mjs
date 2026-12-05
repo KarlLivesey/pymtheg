@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: MIT
+// Packages a project declares that are not downloaded: graph index names
+// them, per install root, with the project's own command and what it writes.
+import "./isolated-config.mjs";
+import assert from "node:assert/strict";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
+import { PassThrough, Readable } from "node:stream";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { executeGraph } from "../dist/graph/commands.js";
+import { connect } from "./fixtures/mcp-graph/client.mjs";
+import { initializeWorkspace } from "../dist/project/workspace.js";
+import {
+  askDependencies,
+  dependencyQuestion,
+  settleDependencies,
+} from "../dist/project/dependency-answers.js";
+import { dependencyGaps } from "../dist/project/dependencies.js";
+
+function project(files) {
+  const root = mkdtempSync(join(tmpdir(), "pym-deps-"));
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    writeFileSync(join(root, path), text);
+  }
+  return root;
+}
+
+test("graph index names the packages that aren't downloaded and the command for each install root", async () => {
+  const cache = mkdtempSync(join(tmpdir(), "pym-gomod-"));
+  mkdirSync(join(cache, "example.com/!there@v1.0.0"), { recursive: true });
+  const saved = process.env.GOMODCACHE;
+  process.env.GOMODCACHE = cache;
+  try {
+    const root = project({
+      "package.json": JSON.stringify({
+        name: "app",
+        workspaces: ["packages/*"],
+        dependencies: { "left-pad": "^1.3.0", "is-odd": "^3.0.0" },
+      }),
+      "package-lock.json": "{}",
+      "node_modules/is-odd/package.json": "{}",
+      "packages/lib/package.json": JSON.stringify({
+        name: "lib",
+        devDependencies: { app: "*", "@scope/util": "1.0.0" },
+      }),
+      "src/a.ts": "export const a = 1;\n",
+      "tools/go.mod":
+        "module example.com/tools\n\nrequire (\n\texample.com/There v1.0.0\n\texample.com/missing v0.2.0\n\texample.com/side v1.0.0 // indirect\n\texample.com/local v1.0.0\n)\n\nreplace example.com/local => ../local\n",
+      "tools/main.go": "package main\n\nfunc main() {}\n",
+    });
+    const response = await executeGraph({ command: "index", root });
+    assert.deepEqual(
+      response.dependencies.map(
+        ({ language, directory, missing, command }) => ({
+          language,
+          directory,
+          missing,
+          command,
+        }),
+      ),
+      [
+        {
+          language: "go",
+          directory: "tools",
+          missing: ["example.com/missing"],
+          command: "go mod download",
+        },
+        {
+          language: "typescript",
+          directory: ".",
+          missing: ["@scope/util", "left-pad"],
+          command: "npm ci",
+        },
+      ],
+    );
+    const warning = response.warnings.find(
+      (w) => w.code === "dependencies-missing",
+    );
+    assert.match(
+      warning.message,
+      /these packages aren't downloaded: @scope\/util, left-pad/,
+    );
+    // Not trusted on this machine: no package manager runs, and it says how
+    // to trust the checkout rather than offering a yes that cannot run.
+    assert.match(
+      warning.message,
+      /yes: not run, this checkout is not trusted on this machine/,
+    );
+    assert.match(warning.message, /pymtheg init --trust/);
+    // A query does not look; only graph index does.
+    const query = await executeGraph({ command: "status", root });
+    assert.equal(query.dependencies, undefined);
+    // A Cargo.lock its manifests have outgrown (a path dependency at a
+    // version the lock does not pin): Cargo would update it, so what the
+    // manifests declare is checked, not the stale pins.
+    const lock = (rows) =>
+      "version = 3\n" +
+      rows
+        .map(
+          ([name, version, source]) =>
+            `\n[[package]]\nname = "${name}"\nversion = "${version}"\n` +
+            (source
+              ? 'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
+              : ""),
+        )
+        .join("");
+    const stale = project({
+      "fuzz/Cargo.toml":
+        '[package]\nname = "fuzz"\nversion = "0.0.1"\n\n[dependencies]\npym-fixture-wanted = "1"\nglob = { path = "../glob" }\n\n[workspace]\nmembers = ["."]\n',
+      "fuzz/Cargo.lock": lock([
+        ["fuzz", "0.0.1"],
+        ["glob", "0.1.0"],
+        ["pym-fixture-wanted", "1.0.0", true],
+        ["pym-fixture-dropped", "0.4.4", true],
+      ]),
+      "glob/Cargo.toml": '[package]\nname = "glob"\nversion = "0.2.0"\n',
+    });
+    assert.deepEqual(
+      (await dependencyGaps(stale)).map(({ language, directory, missing }) => ({
+        language,
+        directory,
+        missing,
+      })),
+      [
+        {
+          language: "rust",
+          directory: "fuzz",
+          missing: ["pym-fixture-wanted"],
+        },
+      ],
+    );
+  } finally {
+    if (saved === undefined) delete process.env.GOMODCACHE;
+    else process.env.GOMODCACHE = saved;
+  }
+});
+
+test("the question names the packages and each answer; a capital remembers it; nothing is written without a yes", async () => {
+  const root = project({
+    "package.json": JSON.stringify({ dependencies: { "left-pad": "1" } }),
+    "package-lock.json": "{}",
+  });
+  await initializeWorkspace(root, undefined, { trust: "trusted" });
+  const shown = new PassThrough();
+  let text = "";
+  shown.on("data", (chunk) => (text += chunk));
+  const asked = [];
+  const ask = async (gaps) => {
+    asked.push(gaps);
+    // "t" has no temp copy here and is asked again; "N" is no, always.
+    return askDependencies(gaps, Readable.from(["t\nN\n"]), shown);
+  };
+  const written = [];
+  const settle = (options = {}) =>
+    settleDependencies(root, {
+      write: (t) => written.push(t),
+      ...options,
+    }).then(({ answers }) => answers);
+  assert.deepEqual(await settle({ ask }), { typescript: "no" });
+  assert.match(
+    text,
+    /These typescript packages aren't downloaded: left-pad\. Do you want me to download them\?/,
+  );
+  assert.match(
+    text,
+    /\[y\] yes, run `npm ci` in the project \(writes node_modules\/\)/,
+  );
+  assert.match(text, /\[n\] no, index without them/);
+  const settings = JSON.parse(
+    readFileSync(join(root, ".pymtheg/settings.json"), "utf8"),
+  );
+  assert.equal(settings.graph.dependencies.typescript, "no");
+  // Remembered: not asked again. Without a terminal: no for TypeScript.
+  assert.deepEqual(await settle({ ask }), { typescript: "no" });
+  assert.equal(asked.length, 1);
+  assert.equal(existsSync(join(root, "node_modules")), false);
+  const fresh = project({
+    "package.json": JSON.stringify({ dependencies: { "left-pad": "1" } }),
+  });
+  await initializeWorkspace(fresh, undefined, { trust: "trusted" });
+  assert.deepEqual(
+    (await settleDependencies(fresh, { write: () => {} })).answers,
+    { typescript: "no" },
+  );
+  assert.equal(existsSync(join(fresh, "node_modules")), false);
+  assert.equal(existsSync(join(fresh, "package-lock.json")), false);
+  // Yes with the lockfile's package manager missing: said plainly, and no
+  // other package manager runs in its place.
+  const yarn = project({
+    "package.json": JSON.stringify({ dependencies: { "left-pad": "1" } }),
+    "yarn.lock": "# yarn lockfile v1\n",
+  });
+  await initializeWorkspace(yarn, undefined, { trust: "trusted" });
+  const path = process.env.PATH;
+  process.env.PATH = mkdtempSync(join(tmpdir(), "pym-empty-path-"));
+  try {
+    // The question says so before anyone answers.
+    assert.match(
+      dependencyQuestion(await dependencyGaps(yarn)),
+      /\[y\] yes: not possible here, yarn is not installed/,
+    );
+    const { failures } = await settleDependencies(yarn, {
+      given: { typescript: "yes" },
+      write: () => {},
+    });
+    assert.match(failures[0].error, /^yarn is not installed/);
+  } finally {
+    process.env.PATH = path;
+  }
+  assert.equal(existsSync(join(yarn, "node_modules")), false);
+  assert.equal(existsSync(join(yarn, "package-lock.json")), false);
+});
+
+test("MCP: the index summary lists what isn't downloaded, and download on index applies and keeps an answer", async () => {
+  const root = project({
+    "package.json": JSON.stringify({ dependencies: { "left-pad": "1" } }),
+    "package-lock.json": "{}",
+    "src/a.ts": "export const a = 1;\n",
+  });
+  await initializeWorkspace(root, undefined, { trust: "trusted" });
+  const s = await connect(root);
+  try {
+    const index = async (args = {}) =>
+      (await s.graph("index", undefined, args)).answer;
+    const [gap] = (await index()).summary.dependencies;
+    assert.deepEqual(
+      [gap.language, gap.missing, gap.command],
+      ["typescript", ["left-pad"], "npm ci"],
+    );
+    await index({ download: { typescript: "no" }, remember: true });
+    const settings = JSON.parse(
+      readFileSync(join(root, ".pymtheg/settings.json"), "utf8"),
+    );
+    assert.equal(settings.graph.dependencies.typescript, "no");
+    assert.equal(existsSync(join(root, "node_modules")), false);
+  } finally {
+    await s.close();
+  }
+});

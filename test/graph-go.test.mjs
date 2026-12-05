@@ -5,6 +5,7 @@ import { join, relative } from "node:path";
 import { test } from "node:test";
 import {
   checkLanguageConformance,
+  claimLanguage,
   discoverLanguages,
 } from "../dist/graph/index.js";
 import go from "../dist/graph/languages/go/index.js";
@@ -44,13 +45,48 @@ test("Go module passes the conformance kit on the sample project", async () => {
 test("Go module is discovered in production and claims only Go sources and context", async () => {
   const registry = await discoverLanguages();
   assert.ok(registry.modules.some((module) => module.id === "go"));
-  assert.equal(registry.claim("pkg/a.go")?.id, "go");
-  assert.equal(registry.claim("pkg/a_test.go")?.id, "go");
-  assert.equal(registry.claim("go.mod"), undefined);
+  assert.equal(claimLanguage(registry, "pkg/a.go")?.id, "go");
+  assert.equal(claimLanguage(registry, "pkg/a_test.go")?.id, "go");
+  assert.equal(claimLanguage(registry, "go.mod"), undefined);
   assert.deepEqual(go.contextFiles, [
     "go.mod",
     "go.work",
+    "go.sum",
     "**/vendor/modules.txt",
   ]);
   assert.equal(go.testOnly, undefined);
+});
+
+test("Go declarations carry their doc comment as a note, and the file its package comment", async () => {
+  const text = [
+    "// Copyright notice, separated by a blank line.",
+    "",
+    "// Package shop sells things.",
+    "package shop",
+    "",
+    "// Cart holds items.",
+    "//",
+    "// It is not safe for concurrent use.",
+    "type Cart struct{ n int }",
+    "",
+    "/* Total adds the items. */",
+    "//go:noinline",
+    "func Total(c Cart) int { return c.n }",
+    "",
+    "// Unrelated comment.",
+    "",
+    "func Bare() {}",
+    "",
+  ].join("\n");
+  const result = await go.parse({ path: "shop/cart.go", text });
+  const notes = Object.fromEntries(
+    result.symbols.map((s) => [`${s.kind} ${s.name}`, s.data?.doc]),
+  );
+  assert.equal(notes["file cart.go"], "Package shop sells things.");
+  assert.equal(
+    notes["struct Cart"],
+    "Cart holds items.\n\nIt is not safe for concurrent use.",
+  );
+  assert.equal(notes["function Total"], "Total adds the items.");
+  assert.equal(notes["function Bare"], undefined);
 });

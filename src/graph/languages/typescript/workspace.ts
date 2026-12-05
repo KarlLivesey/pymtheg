@@ -8,12 +8,12 @@ export interface Manifest {
   json: Record<string, unknown>;
 }
 
-const record = (value: unknown): Record<string, unknown> =>
+export const record = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
 const packageName = /^(?:@[\w.-]+\/)?[\w.-]+$/;
-const validPackageName = (name: string) =>
+export const validPackageName = (name: string) =>
   packageName.test(name) &&
   name.split("/").every((part) => part !== "." && part !== "..");
 // The compiler uses these semver parsers for its own package metadata.
@@ -163,7 +163,7 @@ const checkoutPath = (directory: string, path: string): string | undefined => {
 };
 
 /** Read only the pnpm settings that establish package membership and linking. */
-function pnpmSettings(text: string) {
+export function pnpmSettings(text: string) {
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
   const headings = lines.filter((line) => /^packages\s*:/.test(line));
   const header = headings[0];
@@ -202,7 +202,7 @@ function pnpmSettings(text: string) {
   return { patterns, linkVersions };
 }
 
-function workspaceMember(
+export function workspaceMember(
   root: string,
   patterns: readonly string[],
   directory: string,

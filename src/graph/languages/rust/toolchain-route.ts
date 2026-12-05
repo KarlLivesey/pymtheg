@@ -28,6 +28,7 @@ import {
   type RootRun,
 } from "./toolchain-roots.js";
 import type { RustProbe } from "./toolchain-install.js";
+import { gapOf, withoutScriptOutputs } from "./toolchain-script-gaps.js";
 import { inputsReport, verifyRustInputs } from "./toolchain-inputs.js";
 import {
   cargoHomeFor,
@@ -147,6 +148,8 @@ async function route(
     probe: RustProbe | undefined;
     /** The root's probe, once its installation is known. */
     onProbe: (probe: RustProbe) => void;
+    /** A cache-only run missed: the root's index is not cached. */
+    onPending: () => void;
   },
 ): Promise<RouteAnswers | undefined> {
   const previous =
@@ -245,10 +248,21 @@ async function route(
       known.key = key;
     },
     previous?.key,
-    sub?.cacheOnly,
+    sub?.cacheOnly || request.rustRefresh?.mode === "source-first",
   );
-  if ("pending" in run)
+  if ("pending" in run && sub) {
+    sub.onPending();
     return unavailable("the root's index is not cached; an index runs it");
+  }
+  if ("pending" in run) {
+    request.note({
+      status: "stale",
+      pending: true,
+      reason:
+        "Rust toolchain answers are pending: the route runs after this index",
+    });
+    return undefined;
+  }
   if ("unavailable" in run) return unavailable(run.unavailable);
   known.key = run.key;
   const standardImpls = await verifiedStandardImpls(install, request.signal);
@@ -275,8 +289,17 @@ async function route(
         .map((path) => `crate root ${path} is not in the index`),
     ]),
   ];
-  // Files where a proc macro failed to expand give no answers.
-  const withheld = run.withheld;
+  // Files where a proc macro failed to expand give no answers, nor do the
+  // files of a package whose build script did not finish.
+  const withheld = { ...run.withheld };
+  const gapSymbols = new Set<string>();
+  for (const file of rust) {
+    const gap = gapOf(run.scriptGaps, file.path);
+    if (!gap) continue;
+    withheld[file.path] ??= `build script of ${gap.package} did not finish`;
+    for (const symbol of fileFacts(projectId, file).symbols)
+      gapSymbols.add(symbol.id);
+  }
   const binary = run.facts.selected;
   const configuration =
     configurationFor(install, run.target, run.cfgFlags) +
@@ -318,6 +341,11 @@ async function route(
       })),
     { ...run.facts, standardImpls: standardImpls.methods },
   );
+  const scriptWithheld = withoutScriptOutputs(
+    joined,
+    run.scriptGaps,
+    gapSymbols,
+  );
   request.note({
     status: "available",
     rustAnalyzer: install.analyzer,
@@ -335,11 +363,12 @@ async function route(
     analyzerMs: Math.round(run.elapsedMs),
     documents: joined.documents,
     partial,
-    ...(run.failedScripts.length
+    ...(run.scriptGaps.length
       ? {
-          degraded: run.failedScripts.map(
-            (name) => `build script of ${name} did not finish`,
+          degraded: run.scriptGaps.map(
+            (gap) => `build script of ${gap.package} did not finish`,
           ),
+          buildScriptWithheld: scriptWithheld,
         }
       : {}),
     withheld: withheld as unknown as Json,
@@ -456,6 +485,10 @@ async function rootlessRoute(
   const parts: (RootPart & { dir: string; covers: string[] })[] = [];
   const failed: { dir: string; reason: string; key?: string }[] = [];
   const probes: Record<string, RustProbe> = {};
+  // Source first: every run loads its cache only; a miss leaves the route
+  // pending for a later index (as one root's route does).
+  const sourceFirst = request.rustRefresh?.mode === "source-first";
+  let pending = false;
   // Observations only: each run's wall time, for the slowest in the note.
   const times: { root: string; ms: number }[] = [];
   const started = performance.now();
@@ -512,7 +545,10 @@ async function rootlessRoute(
         runContexts,
         {},
         {
-          cacheOnly: check !== undefined,
+          cacheOnly: check !== undefined || sourceFirst,
+          onPending: () => {
+            pending = true;
+          },
           // Each root reuses only its own probe: the stamp covers the root's
           // own toolchain file.
           probe: check?.probe.roots?.[run.dir],
@@ -540,6 +576,15 @@ async function rootlessRoute(
   // Joined in root order, whatever order the runs finished in.
   const order = (part: { covers: string[] }) => roots.indexOf(part.covers[0]!);
   parts.sort((a, b) => order(a) - order(b));
+  if (sourceFirst && pending) {
+    request.note({
+      status: "stale",
+      pending: true,
+      reason:
+        "Rust toolchain answers are pending: the route runs after this index",
+    });
+    return undefined;
+  }
   const keyOf = (f: { reason: string; key?: string }) =>
     f.key ?? `unavailable:${f.reason}`;
   if (!parts.length) {

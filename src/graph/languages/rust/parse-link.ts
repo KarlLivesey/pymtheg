@@ -2,7 +2,7 @@
 // Every link a Rust file emits goes through `link`: it classifies the
 // reference's namespace by syntax and attaches the active cfg gates and the
 // attribute context of the referencing node.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import type { Json, ParseResult } from "../../types.js";
 import type { AttributeContexts } from "./parse-attribute-context.js";
 import {

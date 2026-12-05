@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Syntax facts that many references ask for, memoised per parse by node id.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
+import { parentOf } from "./parse-parents.js";
 import { compact, field } from "./parse-syntax.js";
 
 export type SyntaxMemo = ReturnType<typeof createSyntaxMemo>;
@@ -68,7 +69,7 @@ export function createSyntaxMemo() {
         const name = compact(field(parameter, "name")?.text ?? parameter.text);
         if (!name.startsWith("'")) names.add(name);
       }
-      parent = parent.parent;
+      parent = parentOf(parent);
     }
     const value = [...names].join(",");
     genericBindingsCache.set(n.id, value);
@@ -78,7 +79,7 @@ export function createSyntaxMemo() {
   // then can the conservative binding facts differ from the others.
   const macroBlocks = new Map<number, boolean>();
   function macroAround(at: Node, fn: Node): boolean {
-    for (let a: Node | null = at.parent; a; a = a.parent) {
+    for (let a: Node | null = parentOf(at); a; a = parentOf(a)) {
       if (a.type === "block") {
         let found = macroBlocks.get(a.id);
         if (found === undefined) {

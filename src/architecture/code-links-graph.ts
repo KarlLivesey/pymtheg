@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 /** Graph requests and the read-only graph view the code-link commands resolve against. */
+import { existsSync } from "node:fs";
 import {
   executeGraph,
   type GraphRequest,
   type GraphResponse,
 } from "../graph/commands.js";
-import { GraphLocations } from "../graph/command-locations.js";
+import { graphLocations, locate } from "../graph/command-locations.js";
 import { openSqliteGraphStore, SqliteGraphStore } from "../graph/store.js";
 import type { GraphSymbol } from "../graph/types.js";
 import { storagePath } from "../storage/local.js";
@@ -100,6 +101,9 @@ export async function syncGraph(root: string, options: CodeLinkOptions) {
 
 export function openGraph(root: string): SqliteGraphStore | null {
   const path = storagePath(root, "graph");
+  // No index yet: a read-only open cannot create one, and SQLite reports a
+  // missing file as "unable to open database file", not ENOENT.
+  if (!existsSync(path)) return null;
   try {
     return openSqliteGraphStore(path, undefined, { readOnly: true });
   } catch (error) {
@@ -111,7 +115,13 @@ export function openGraph(root: string): SqliteGraphStore | null {
 export interface GraphView {
   hasIncomplete(language: string): boolean;
   summarize(symbol: GraphSymbol, reason?: string): SymbolSummary;
+  /** The fingerprint a new link records: token basis when the graph has it. */
   fingerprint(symbol: GraphSymbol): CodeFingerprint;
+  /** The fingerprint on a recorded link's basis, for comparing with it. */
+  fingerprintAs(
+    symbol: GraphSymbol,
+    basis: CodeFingerprint["basis"],
+  ): CodeFingerprint;
   inFile(path: string): GraphSymbol[];
   named(identity: string): GraphSymbol[];
   fileStatus(path: string): { status: string; reason: string } | null;
@@ -128,7 +138,7 @@ export function graphView(
       .filter((f) => f.status !== "clean")
       .map((f) => f.module),
   );
-  const locations = new GraphLocations(store);
+  const locations = graphLocations(store);
   const sources = new Map<string, ReturnType<typeof graphStore.fileSnapshot>>();
   const source = (path: string) => {
     if (!sources.has(path))
@@ -137,6 +147,34 @@ export function graphView(
   };
   const failedByPath = new Map(failed.map((f) => [f.path, f.reason]));
   const fileSymbols = new Map<string, GraphSymbol[]>();
+  const textFingerprint = (symbol: GraphSymbol) => {
+    const text = source(symbol.file)?.text ?? "";
+    if (!fileSymbols.has(symbol.file))
+      fileSymbols.set(
+        symbol.file,
+        graphStore.findSymbols(store, { file: symbol.file }),
+      );
+    return fingerprintText(
+      text.slice(symbol.range.start, symbol.range.end),
+      attachedAttributes(text, symbol, fileSymbols.get(symbol.file)!),
+    );
+  };
+  const tokenFingerprint = (symbol: GraphSymbol): CodeFingerprint | null => {
+    const hashes = (symbol.data as { tokenHash?: unknown } | null)?.tokenHash;
+    if (
+      !Array.isArray(hashes) ||
+      hashes.length !== 2 ||
+      !hashes.every((h) => typeof h === "string")
+    )
+      return null;
+    // Attributes and directives stay a text hash (they sit outside the range).
+    return {
+      basis: "tokens",
+      signature: hashes[0] as string,
+      body: hashes[1] as string,
+      attributes: textFingerprint(symbol).attributes ?? "",
+    };
+  };
   return {
     hasIncomplete: (language) =>
       incomplete.has(language) ||
@@ -148,21 +186,15 @@ export function graphView(
       kind: symbol.kind,
       identity: symbol.identity,
       name: symbol.name,
-      line: locations.locate(symbol.file, symbol.range)?.line ?? null,
+      line: locate(locations, symbol.file, symbol.range)?.line ?? null,
       ...(reason ? { reason } : {}),
     }),
-    fingerprint: (symbol) => {
-      const text = source(symbol.file)?.text ?? "";
-      if (!fileSymbols.has(symbol.file))
-        fileSymbols.set(
-          symbol.file,
-          graphStore.findSymbols(store, { file: symbol.file }),
-        );
-      return fingerprintText(
-        text.slice(symbol.range.start, symbol.range.end),
-        attachedAttributes(text, symbol, fileSymbols.get(symbol.file)!),
-      );
-    },
+    fingerprint: (symbol) =>
+      tokenFingerprint(symbol) ?? textFingerprint(symbol),
+    fingerprintAs: (symbol, basis) =>
+      basis === "tokens"
+        ? (tokenFingerprint(symbol) ?? textFingerprint(symbol))
+        : textFingerprint(symbol),
     inFile: (path) => graphStore.findSymbols(store, { file: path }),
     named: (identity) => graphStore.namedSymbols(store, identity, 10001),
     fileHash: (path) => source(path)?.hash,

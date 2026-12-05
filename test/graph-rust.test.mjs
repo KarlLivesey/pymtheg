@@ -14,7 +14,7 @@ import { dirname, join } from "node:path";
 import {
   checkLanguageConformance,
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
@@ -52,7 +52,7 @@ async function project(inputs, run) {
     }
     const report = await indexProject(
       scratch,
-      new LanguageRegistry([rust]),
+      languageRegistry([rust]),
       graphStore.graphStorage(store),
     );
     assert.deepEqual(
@@ -212,7 +212,7 @@ test("Rust sample: module layouts, private sibling calls, imports, distinct impl
       process.env.PATH = "/nonexistent";
       await indexProject(
         root,
-        new LanguageRegistry([rust]),
+        languageRegistry([rust]),
         graphStore.graphStorage(store),
       );
     } finally {
@@ -356,7 +356,7 @@ test("Rust Cargo context changes re-resolve cached sources and workspace depende
     );
     const repeat = await indexProject(
       root,
-      new LanguageRegistry([rust]),
+      languageRegistry([rust]),
       graphStore.graphStorage(store),
     );
     assert.equal(repeat.indexed, 0);
@@ -406,7 +406,7 @@ test("Rust failed-file causes clear when the file is fixed and reindexed", async
       await writeFile(join(root, "src/broken.rs"), "pub fn f(){}");
       const fixed = await indexProject(
         root,
-        new LanguageRegistry([rust]),
+        languageRegistry([rust]),
         graphStore.graphStorage(store),
       );
       assert.deepEqual(fixed.failed, []);
@@ -415,4 +415,34 @@ test("Rust failed-file causes clear when the file is fixed and reindexed", async
       assert.equal(calls(store, "broken::f")[0].data.uncertainty, undefined);
     },
   );
+});
+
+test("Rust items carry their doc comment as a note, and the file its inner doc", async () => {
+  const text = [
+    "// Licence header.",
+    "#![allow(dead_code)]",
+    "//! The shop crate.",
+    "//! Sells things.",
+    "",
+    "/// A cart.",
+    "///",
+    "/// Not thread-safe.",
+    "#[derive(Debug)]",
+    "pub struct Cart { n: u32 }",
+    "",
+    '#[doc = "Adds the items."]',
+    "pub fn total(c: &Cart) -> u32 { c.n }",
+    "",
+    "// A plain comment.",
+    "fn bare() {}",
+    "",
+  ].join("\n");
+  const result = await rust.parse({ path: "src/lib.rs", text });
+  const notes = Object.fromEntries(
+    result.symbols.map((s) => [`${s.kind} ${s.name}`, s.data?.doc]),
+  );
+  assert.equal(notes["module src/lib.rs"], "The shop crate.\nSells things.");
+  assert.equal(notes["struct Cart"], "A cart.\n\nNot thread-safe.");
+  assert.equal(notes["function total"], "Adds the items.");
+  assert.equal(notes["function bare"], undefined);
 });

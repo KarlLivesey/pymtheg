@@ -13,7 +13,7 @@ import { findProjectRoot, storagePath } from "../storage/local.js";
 import { discoverLanguages, type LanguageRegistry } from "./registry.js";
 import { openSqliteGraphStore, SqliteGraphStore } from "./store.js";
 import type { IndexReport } from "./indexer.js";
-import type { IndexSession } from "./session.js";
+import { sessionRegistry, type IndexSession } from "./session.js";
 import { stage, stageSync } from "./work.js";
 import {
   captureInventory,
@@ -23,8 +23,14 @@ import {
 } from "./command-snapshot.js";
 import type { QueryCommand } from "./command-queries.js";
 import type { ToolchainState } from "./command-toolchain.js";
-import type { TrustState } from "../shared/config.js";
+import type { DependencyAnswer, TrustState } from "../shared/config.js";
 import { toolchainWorkDirectory } from "../project/local-trust.js";
+import {
+  dependencyGaps,
+  dependencyWarning,
+  type DependencyGap,
+  type DependencyLanguage,
+} from "../project/dependencies.js";
 import {
   routesCurrent,
   staleFilesOf,
@@ -37,8 +43,10 @@ import { commandResponse } from "./commands-response.js";
 import {
   checkpointSettings,
   loadCommandSettings,
+  projectSourceFilter,
   rustSettingsMatch,
 } from "./commands-settings.js";
+import { filterSettings } from "./source-filter.js";
 import { moduleCaller } from "./commands-tracking.js";
 import * as graphStore from "./store.js";
 
@@ -55,10 +63,28 @@ export interface GraphRequest {
   args?: readonly string[];
   root?: string | undefined;
   noSync?: boolean;
+  /**
+   * A sync that would start the Rust toolchain route publishes source-only
+   * Rust answers instead (state `stale`, pending) unless the route's index
+   * is cached; a later `index` without this runs the route.
+   */
+  rustSourceFirst?: boolean;
   caseSensitive?: boolean;
   includePossible?: boolean;
   depth?: number | undefined;
   limit?: number | undefined;
+  /**
+   * This run's answers to the download question, per language; they win
+   * over the remembered ones (graph.dependencies). Rust's "no" keeps the
+   * index from fetching into Cargo's cache.
+   */
+  dependencyAnswers?: {
+    [language in DependencyLanguage]?: DependencyAnswer | undefined;
+  };
+  /** MCP: keep the given answers in .pymtheg/settings.json. */
+  rememberDependencies?: boolean;
+  /** status: also report packages that are not downloaded (the CLI asks before it indexes). */
+  dependencyCheck?: boolean;
 }
 export interface GraphResponse {
   schema: "pymtheg.graph/v1";
@@ -119,9 +145,23 @@ export interface GraphResponse {
    */
   trust?: TrustState;
   trustAnswer?: string;
+  /**
+   * graph index: install roots whose declared packages are not downloaded,
+   * with the project's own command to download them (absent when none).
+   */
+  dependencies?: DependencyGap[];
 }
 export interface GraphExecutionOptions {
   signal?: AbortSignal;
+  /**
+   * graph index: settles the packages the inventory shows are not
+   * downloaded (downloading as answered) and returns the answers the run
+   * uses. Called before anything is indexed.
+   */
+  settleDependencies?: (
+    root: string,
+    gaps: readonly DependencyGap[],
+  ) => Promise<GraphRequest["dependencyAnswers"]>;
   progress?: ((progress: GraphProgress) => void) | undefined;
   /** Tests/embedders may supply a registry; the CLI always discovers production modules. */
   registry?: LanguageRegistry;
@@ -202,7 +242,7 @@ export async function executeGraph(
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
   const registry = options.session
-    ? await stage("command.modules", () => options.session!.registry())
+    ? await stage("command.modules", () => sessionRegistry(options.session!))
     : (options.registry ?? (await stage("command.modules", discoverLanguages)));
   // An explicit index first verifies on a read-only connection, which
   // writes nothing to the file (C-33). It opens the writable store only if
@@ -232,14 +272,38 @@ export async function executeGraph(
       unclaimed: [],
       ignoredSymlinks: [],
     };
+    const sourceFilter = await projectSourceFilter(root);
     let inventory = await stage("command.inventory", () =>
       captureInventory(
         root,
         registry,
         signal,
-        request.command === "index" ? listing : undefined,
+        request.command === "index" || request.dependencyCheck
+          ? listing
+          : undefined,
+        sourceFilter,
       ),
     );
+    // The files the inventory walked are the ones dependency detection
+    // reads: the walk is not repeated for it.
+    const walked = [
+      ...inventory.map((file) => file.path),
+      ...listing.unclaimed,
+    ];
+    if (request.command === "index" && options.settleDependencies) {
+      const gaps = await stage("command.dependencies", () =>
+        dependencyGaps(root, walked),
+      );
+      const answers = gaps.length
+        ? await options.settleDependencies(root, gaps)
+        : undefined;
+      if (answers) request = { ...request, dependencyAnswers: answers };
+      // A download in the project may have written captured files.
+      if (Object.values(answers ?? {}).includes("yes"))
+        inventory = await stage("command.inventory", () =>
+          captureInventory(root, registry, signal, undefined, sourceFilter),
+        );
+    }
     const previousState = stageSync("command.checkpointRead", () =>
       readCheckpoint(store),
     );
@@ -256,7 +320,10 @@ export async function executeGraph(
     const toolchainOn = Object.keys(toolchains).length > 0;
     const rustSettingsCurrent = () =>
       rustSettingsMatch(root, settings.rustSettingsHash);
-    const recordedSettings = checkpointSettings(settings);
+    const recordedSettings = {
+      ...checkpointSettings(settings),
+      ...filterSettings(sourceFilter),
+    };
     const configuration = registry.modules.map((m) => ({
       id: m.id,
       version: m.version,
@@ -357,6 +424,7 @@ export async function executeGraph(
         settings,
         configuration,
         checkpointSettings: recordedSettings,
+        sourceFilter,
         toolchainDirectory: route.toolchainDirectory,
         moduleCall,
         rustSettingsCurrent,
@@ -394,6 +462,17 @@ export async function executeGraph(
     const response = store
       ? graphStore.readCommandSnapshot(store, finish)
       : finish();
+    if (request.command === "index" || request.dependencyCheck) {
+      const gaps = await stage("command.dependencies", () =>
+        dependencyGaps(root, walked),
+      );
+      if (gaps.length) {
+        response.dependencies = gaps;
+        response.warnings.push(
+          dependencyWarning(gaps, settings.effectiveTrust === "trusted"),
+        );
+      }
+    }
     if (verifiedNoEdit && response.sync.report) {
       const total = response.sync.report.claimed;
       options.progress?.({ phase: "complete", done: total, total });

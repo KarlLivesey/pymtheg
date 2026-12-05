@@ -12,6 +12,7 @@ import {
 export interface LinkJob {
   id: string;
   state: "running" | "complete" | "error" | "cancelled";
+  /** The job is over: its worker returned to idle or ended. */
   exited: boolean;
   worker: Worker;
   done: Promise<void>;
@@ -27,11 +28,20 @@ type LinkWorkerMessage =
   | { kind: "progress"; phase: string; action: string }
   | { kind: "result"; view: LinkView }
   | { kind: "error"; error: NonNullable<LinkJob["error"]> };
+/** A link worker kept between jobs, with the registry of the processes it starts. */
+interface LinkWorker {
+  worker: Worker;
+  childGroups: SharedArrayBuffer;
+  /** Settles when the thread exits. */
+  exit: Promise<number>;
+}
 export interface LinkJobs {
   jobs: Map<string, LinkJob>;
   closed: boolean;
   root: string;
   launch: (data: unknown) => Worker;
+  /** The idle worker the next job reuses: its modules and caches are already loaded. */
+  idle: LinkWorker | null;
 }
 export function createLinkJobs(
   root: string,
@@ -47,7 +57,30 @@ export function createLinkJobs(
     closed: false,
     root,
     launch,
+    idle: null,
   };
+}
+function launchWorker(jobs: LinkJobs): LinkWorker {
+  // C-54: a link job can index (the Go route runs `go`), so its worker
+  // records its children in a registry this server kills.
+  const childGroups = jobChildGroups();
+  const worker = jobs.launch({ childGroups });
+  worker.stdout?.resume();
+  worker.stderr?.resume();
+  const exit = new Promise<number>((resolve) =>
+    worker.once("exit", (code) => {
+      if (jobs.idle?.worker === worker) jobs.idle = null;
+      // Whatever the worker left running, this server kills.
+      releaseJobChildGroups(childGroups);
+      resolve(code);
+    }),
+  );
+  return { worker, childGroups, exit };
+}
+/** Ends a worker that will not be reused, and waits for it. */
+async function retire(linkWorker: LinkWorker) {
+  await linkWorker.worker.terminate();
+  await linkWorker.exit;
 }
 export function start(
   jobs: LinkJobs,
@@ -69,16 +102,10 @@ export function start(
     throw Error(
       "Link boundary differs from the MCP launch root; launch at the project root or initialize this directory. Parent projects are never used implicitly.",
     );
-  // C-54: a link job can index (the Go route runs `go`), so its worker
-  // records its children in a registry this server kills.
-  const childGroups = jobChildGroups();
-  const worker = jobs.launch({
-    action,
-    input: { ...input, root: jobs.root },
-    childGroups,
-  });
-  worker.stdout?.resume();
-  worker.stderr?.resume();
+  const linkWorker = jobs.idle ?? launchWorker(jobs);
+  jobs.idle = null;
+  const { worker, childGroups } = linkWorker;
+  worker.ref();
   let settle!: () => void;
   const job: LinkJob = {
     id: randomUUID(),
@@ -92,7 +119,20 @@ export function start(
     listeners: new Set(),
     childGroups,
   };
-  worker.on("message", (m: LinkWorkerMessage) => {
+  const finish = (reuse: boolean) => {
+    if (job.exited) return;
+    job.exited = true;
+    worker.off("message", onMessage);
+    worker.off("error", onError);
+    // Processes a finished job left behind are killed before the next job.
+    killChildGroups(childGroups);
+    if (reuse && !jobs.closed && !jobs.idle) {
+      worker.unref();
+      jobs.idle = linkWorker;
+      settle();
+    } else void retire(linkWorker).then(settle);
+  };
+  const onMessage = (m: LinkWorkerMessage) => {
     if (job.state !== "running") return;
     if (m.kind === "progress") {
       job.progress = m;
@@ -100,22 +140,30 @@ export function start(
     } else if (m.kind === "result") {
       job.view = m.view;
       job.state = "complete";
+      // The last progress was the worker's "starting"; say the job finished.
+      job.progress = { kind: "progress", phase: "complete", action };
+      finish(true);
     } else {
       job.error = m.error;
       job.state = "error";
+      // A failed job may have left its thread in any state: start afresh.
+      finish(false);
     }
-  });
-  worker.on("error", (e: Error) => {
+  };
+  const onError = (e: Error) => {
     job.state = "error";
     job.error = {
       code: "worker-error",
       message: e.message,
       action: "Inspect list/history before retrying a mutation.",
     };
-  });
-  worker.on("exit", (code) => {
-    job.exited = true;
-    if (job.state === "running" || (code !== 0 && job.state !== "cancelled")) {
+    finish(false);
+  };
+  const onExit = (code: number) => {
+    if (
+      job.state === "running" ||
+      (code !== 0 && job.state !== "cancelled" && !job.exited)
+    ) {
       job.state = "error";
       job.error ??= {
         code: "worker-exit",
@@ -123,10 +171,12 @@ export function start(
         action: "Inspect list/history, then explicitly retry if needed.",
       };
     }
-    // Whatever the worker left running, this server kills.
-    releaseJobChildGroups(childGroups);
-    settle();
-  });
+    finish(false);
+  };
+  worker.on("message", onMessage);
+  worker.on("error", onError);
+  void linkWorker.exit.then(onExit);
+  worker.postMessage({ action, input: { ...input, root: jobs.root } });
   jobs.jobs.set(job.id, job);
   while (jobs.jobs.size > agentLimits.linkJobs)
     jobs.jobs.delete(jobs.jobs.keys().next().value!);
@@ -163,4 +213,7 @@ export async function close(jobs: LinkJobs) {
   jobs.closed = true;
   await Promise.all([...jobs.jobs.keys()].map((id) => cancel(jobs, id)));
   jobs.jobs.clear();
+  const idle = jobs.idle;
+  jobs.idle = null;
+  if (idle) await retire(idle);
 }

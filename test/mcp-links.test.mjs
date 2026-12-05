@@ -33,10 +33,7 @@ async function session(run) {
     client = new Client({ name: "links-agent", version: "1" });
     await client.connect(transport);
     const raw = async (name, args) => {
-      const r = await client.callTool(
-        { name, arguments: args },
-        { timeout: 3600000 },
-      );
+      const r = await client.callTool({ name, arguments: args });
       assert.ok(
         Buffer.byteLength(JSON.stringify(r)) <= 65536 ||
           !["requirement_links", "link_result"].includes(name),
@@ -78,6 +75,23 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
         : first;
     };
     assert.equal((await graph("index")).summary.sync.complete, true);
+    // Planning writes land in call order: a version planned right after a
+    // requirement (its reply not awaited) finds the requirement.
+    const [created, version] = await Promise.all([
+      call("requirement_links", {
+        action: "requirement",
+        id: "R0",
+        title: "Created first",
+      }),
+      call("plan_versions", {
+        action: "start",
+        id: "v0",
+        title: "First",
+        items: [{ item: "R0" }],
+      }),
+    ]);
+    assert.equal(created.items[0].id, "plan:R0");
+    assert.equal(version.error, undefined, JSON.stringify(version.error));
     const ids = [];
     for (const [i, path, selector] of [
       [1, "a.go", "SaveGo"],
@@ -95,6 +109,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       const added = await link("add", { record: `R${i}`, selector: ref });
       assert.equal(added.items[0].symbol.ref, ref);
       assert.equal(added.summary.status, "created");
+      assert.equal(added.progress.phase, "complete");
       const id = added.items[0].id;
       ids.push(id);
       assert.match(added.items[0].symbol.ref, /^symbol:[0-9a-f]{64}$/);
@@ -341,7 +356,15 @@ test("MCP Go toolchain decisions/state/warnings agree with CLI JSON", async () =
         )
       ).stdout,
     );
-    assert.deepEqual(mcp.summary.toolchain, cli.toolchain);
+    // MCP carries the route's state and counts; the cache key and probe are
+    // in section detail.
+    assert.equal(mcp.summary.toolchain.go.state, cli.toolchain.go.state);
+    assert.equal(
+      mcp.summary.toolchain.go.upgradedLinks,
+      cli.toolchain.go.upgradedLinks,
+    );
+    assert.equal(mcp.summary.toolchain.go.key, undefined);
+    assert.equal(mcp.summary.toolchain.detailRef, "toolchain");
     assert.ok(cli.data.links.some((l) => l.decidedBy === "toolchain"));
     for (const l of cli.data.links) {
       const row = mcp.items.find((r) => r.ref === l.id);
@@ -371,7 +394,7 @@ test("MCP Go toolchain decisions/state/warnings agree with CLI JSON", async () =
         )
       ).stdout,
     );
-    assert.deepEqual(stale.summary.toolchain, raw.toolchain);
+    assert.equal(stale.summary.toolchain.go.state, raw.toolchain.go.state);
     assert.ok(
       raw.warnings.some((w) => w.code === "toolchain-inputs-not-rechecked"),
     );
@@ -437,13 +460,10 @@ test("two stdio servers indexing the same project return completion or actionabl
           jobId: left.structuredContent.jobId,
           wait: true,
         }),
-        second.callTool(
-          {
-            name: "graph_result",
-            arguments: { jobId: right.structuredContent.jobId, wait: true },
-          },
-          { timeout: 3600000 },
-        ),
+        second.callTool({
+          name: "graph_result",
+          arguments: { jobId: right.structuredContent.jobId, wait: true },
+        }),
       ]);
       for (const r of replies)
         if (r.isError) {

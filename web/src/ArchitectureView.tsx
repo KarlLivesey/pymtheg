@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
+import { PlanVersionsPanel } from "./PlanVersionsPanel";
 import type { ImplementationDraft } from "../../src/studio/implementation-draft";
-import { branchReview } from "../../src/architecture/branches";
 import type { PlanItem } from "../../src/architecture/schema";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useChanged } from "./useChanged";
@@ -91,6 +91,8 @@ export function ArchitectureView({
     index,
     overviewPending,
     revisions,
+    revisionSummary,
+    loadOlderRevisions,
     activeRevision,
     sources,
     detail,
@@ -143,16 +145,13 @@ export function ArchitectureView({
     index?.entities.filter((e) => e.conflictOf).map((e) => e.conflictOf) ?? [],
   ).size;
   const selectedRevision = revisions.find((r) => r.id === index?.id);
-  const branchCandidates = branchReview(revisions, activeRevision);
-  const otherBranches = branchCandidates.filter(
-    (b) => b.lineage === "recorded" && !b.reviewed,
-  );
-  const unknownHistory = branchCandidates.filter(
-    (b) => b.lineage === "unknown",
-  );
-  const displayedBranch = branchCandidates.find(
-    (b) => b.id === index?.id && b.lineage === "recorded",
-  );
+  // Branches come from the store; the picker lists a page of revisions.
+  const otherBranches = revisionSummary.branches.unreviewed;
+  const unknownHistory = revisionSummary.branches.unknown;
+  const displayedBranch =
+    revisionSummary.displayedBranch?.lineage === "recorded"
+      ? revisionSummary.displayedBranch
+      : undefined;
   const displayedBranchId = displayedBranch?.id;
   const [branchAudit, setBranchAudit] = useBranchAudit(
     selectedRevision,
@@ -484,7 +483,8 @@ export function ArchitectureView({
               revisions={revisions}
               activeRevision={activeRevision}
               selectedRevision={selectedRevision}
-              branchCandidates={branchCandidates}
+              revisionSummary={revisionSummary}
+              loadOlderRevisions={loadOlderRevisions}
               otherBranches={otherBranches}
               unknownHistory={unknownHistory}
               displayedBranch={displayedBranch}
@@ -505,6 +505,7 @@ export function ArchitectureView({
                 ["documents", "Documents and decisions"],
                 ["changes", "Revision changes"],
                 ["work", "Needs attention"],
+                ["versions", "Plan versions"],
               ].map(([id, title]) => (
                 <button
                   key={id}
@@ -517,7 +518,13 @@ export function ArchitectureView({
                 </button>
               ))}
             </nav>
-            {view === "work" ? (
+            {view === "versions" ? (
+              <PlanVersionsPanel
+                onChanged={() => {
+                  void load().catch((e) => setError(String(e)));
+                }}
+              />
+            ) : view === "work" ? (
               <ArchitectureViewWork
                 work={work}
                 indexId={index.id}

@@ -143,7 +143,9 @@ exact names, recorded qualified names, `path:line[:column]` or an unchanged
 `symbol:<64 hex digits>` ref. Search folds ASCII case by default; opt out with
 `caseSensitive:true`. Name ambiguity lists matches, never picks one. A selector
 that selects nothing answers `not-found` with up to five `near-match` rows
-(for example `impl SearcherBuilder::new` for `SearcherBuilder::new`), never selected.
+(symbols with the same last name, else names containing it in any case),
+never selected. A Rust `Type::method` selects `impl Type::method` and the
+type's trait implementations of `method`.
 
 By default `code_graph` waits **up to 5 seconds** for its owned worker to exit.
 A finished job returns its first result page **inline**, in exactly the same shape
@@ -181,7 +183,7 @@ returns the historical index with stale/incomplete warnings; a missing completed
 index is explicitly unverified. Queries with `noSync:true` withhold graph
 results when the stored Rust toolchain rows are known stale. `status` never
 indexes. Locations describe indexed
-snapshots, using 1-based lines and UTF-16 columns; offsets are retained. Reuse a
+snapshots, using 1-based lines and UTF-16 columns; offsets are in section `detail`. Reuse a
 symbol's `ref` unchanged in later queries and in `requirement_links`. Refs
 survive ordinary reindexing, but deleting/replacing graph.sqlite can reset its
 namespace; retain file/qualifiedName/kind for human recovery, not automatic relinking.
@@ -191,7 +193,9 @@ counts, failedFileCount, staleFileCount, truncation, query certainty and class
 counts) plus `items`, `total`, `offset`, `nextOffset`. For `callers` and
 `callees` the answer items are the calls (type `caller` or `callee`), each
 with the symbol at its other end, its certainty and the call site `callAt`. Default answer includes
-short certainty/failure previews. Every completed page also carries
+short certainty/failure previews. Defaults are left out: `summary.next` appears
+only when something needs doing, `sectionCounts` lists non-empty sections.
+Every completed page with a failed file also carries
 `failedFiles:{total,items,nextOffset}` (one named preview; follow the failed_files
 section to retrieve all names). Completion of a **job** is not semantic success.
 A failed file makes the answer incomplete and is named in the preview; retrieve
@@ -369,19 +373,26 @@ open version, progress per group and `toBuild`; `item` shows one record's note,
 planned connections, code links and version history; `drift` lists code
 connections the plan lacks and planned ones the code lacks. `start`, `plan`, `drop`,
 `carry`, `replan` and `finish` change it. Built is read from code links, never
-claimed. `finish` is refused while `toBuild` is not empty; it starts the next
-version with the carried items. Reads use the graph as last synced
-(`graph.staleFiles`).
+claimed. Items given to `start` or `plan` are planned in one checkpoint: a new
+record needs a `title`, `note` replaces the record's note, and `connections`
+add planned links to other records. `finish` is refused while `toBuild` is not empty; it starts the next
+version with the carried items. `status`, `item`, `drift` and `finish` first
+sync changed files into the graph, waiting up to five seconds; `graphUpdate`
+says whether that finished (`running` names the graph job to wait on), and
+`graph.staleFiles` lists files still out of date. Status rows are compact;
+`linkIds: true` adds each code link's ID (for `requirement_links` refresh or
+remove).
 
 ```js
 // verified-mcp
 // plan-versions
-await reqDemo("requirement", { id: "MCPPLAN1", title: "Demo doubles values", text: "Doubles its input." });
-await call("plan_versions", { action: "start", id: "v1", title: "First cut" });
-const planned = await call("plan_versions", { action: "plan", items: [{ item: "MCPPLAN1", group: "demo" }, { item: "MCPDOC1" }] });
+const planned = await call("plan_versions", { action: "start", id: "v1", title: "First cut", items: [
+  { item: "MCPPLAN1", title: "Demo doubles values", note: "Doubles its input.", group: "demo" },
+  { item: "MCPDOC1", connections: [{ kind: "depends-on", to: "MCPPLAN1" }] },
+] });
 expect(planned.version.toBuild.length === 2);
 const early = await refuse("plan_versions", { action: "finish", next: { id: "v2" } });
-expect(early.body.error.code === "unfinished-items");
+expect(early.body.error.code === "unfinished-items" && early.body.error.action.includes("dropped or carried"));
 await write("mcp-plan-demo.go", "package p\nfunc McpPlanDemo(n int) int { return n * 2 }\n");
 expect((await reqDemo("add", { record: "MCPPLAN1", selector: "McpPlanDemo" })).summary.status === "created");
 const planItem = await call("plan_versions", { action: "item", item: "MCPPLAN1" });
@@ -389,13 +400,26 @@ expect(planItem.note === "Doubles its input." && planItem.code[0].state === "ok"
 await call("plan_versions", { action: "drop", item: "MCPDOC1", reason: "Not needed now" });
 const planDone = await call("plan_versions", {});
 expect(planDone.version.toBuild.length === 0 && planDone.version.progress.built === 1);
+expect(planDone.version.items[0].code[0].id === undefined);
+expect((await call("plan_versions", { linkIds: true })).version.items[0].code[0].id.length > 0);
+const planDriftReply = await call("plan_versions", { action: "drift" });
+expect(planDriftReply.graph.syncMode === undefined && Array.isArray(planDriftReply.unplanned));
 const planNext = await call("plan_versions", { action: "finish", next: { id: "v2" } });
-expect(planNext.version.id === "v2" && planNext.versions[0].status === "finished");
+expect(planNext.version.id === "v2" && planNext.versions.find((v) => v.id === "v1").status === "finished");
+await call("plan_versions", { action: "plan", items: [{ item: "MCPPLAN1" }] });
+await write("mcp-plan-demo.go", "package p\nfunc McpPlanDemo(n int) int { return n * 3 }\n");
+let planEdited = await call("plan_versions", {});
+if (planEdited.graphUpdate.state === "running") {
+  await call("graph_result", { jobId: planEdited.graphUpdate.jobId, wait: true });
+  planEdited = await call("plan_versions", {});
+}
+expect(planEdited.version.items[0].state === "built" && planEdited.graph.staleFiles.length === 0);
 ```
 
 Graph links retain `decidedBy: "toolchain"` when the core records it, beside their
-certainty. `summary.toolchain` carries the route state; unusually large state is
-marked `toolchainTruncated` with an exact detail reference. The core's
+certainty. `summary.toolchain` carries each route's state, version and link
+counts; its cache key, tool paths and compiler probe are in section `detail`
+(ref `toolchain`) and in `pymtheg doctor`. The core's
 `toolchain-inputs-not-rechecked` warning is preserved on no-sync answers: stored
 toolchain decisions are not a fresh compiler check. These fields do not promote
 a candidate or unresolved call to definite.

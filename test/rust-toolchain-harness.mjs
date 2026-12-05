@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
@@ -265,6 +265,7 @@ export const metadata = (extra = {}) => ({
       id: "gates 0.1.0",
       name: "gates",
       version: "0.1.0",
+      ...(extra.manifest ? { manifest_path: extra.manifest } : {}),
       targets: [
         { kind: ["lib"], name: "gates", src_path: "@ROOT@/src/lib.rs" },
         ...(extra.targets ?? []),
@@ -342,6 +343,23 @@ export function writeProject(root, files) {
   }
 }
 
+/**
+ * A Cargo cache of this test's own for the rest of the test. The route
+ * refuses a run during which its Cargo cache changed, so a real-tool test
+ * must not share one that other processes write.
+ */
+export async function ownCargoHome(t) {
+  const home = await mkdtemp(join(tmpdir(), "pym-test-cargo-home-"));
+  const previous = process.env.CARGO_HOME;
+  process.env.CARGO_HOME = home;
+  t.after(async () => {
+    if (previous === undefined) delete process.env.CARGO_HOME;
+    else process.env.CARGO_HOME = previous;
+    await rm(home, { recursive: true, force: true });
+  });
+  return home;
+}
+
 export async function scratch(use) {
   const root = await mkdtemp(join(tmpdir(), "pym-rust-tc-"));
   try {
@@ -366,7 +384,7 @@ export async function index(project, work, options = {}) {
   try {
     const report = await indexProject(
       project,
-      new LanguageRegistry([rust]),
+      languageRegistry([rust]),
       graphStore.graphStorage(store),
       {
         toolchainDirectory: join(

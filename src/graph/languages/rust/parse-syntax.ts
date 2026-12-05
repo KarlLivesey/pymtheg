@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Syntax queries over one Rust tree that need no per-parse state.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
+import { parentOf } from "./parse-parents.js";
 
-export const field = (n: Node, name: string) => n.childForFieldName(name);
+import { field } from "./syntax-tree.js";
+export { field };
 export const span = (n: Node) => ({ start: n.startIndex, end: n.endIndex });
 export const compact = (s: string) =>
   s.replace(/\s+/g, "").replace(/\br#/g, "");
@@ -32,14 +34,14 @@ export function referencePosition(n: Node):
   | undefined {
   let head = n;
   while (
-    head.parent &&
+    parentOf(head) &&
     ["generic_type", "generic_type_with_turbofish"].includes(
-      head.parent.type,
+      parentOf(head)!.type,
     ) &&
-    field(head.parent, "type")?.id === head.id
+    field(parentOf(head)!, "type")?.id === head.id
   )
-    head = head.parent;
-  const parent = head.parent;
+    head = parentOf(head)!;
+  const parent = parentOf(head);
   if (!parent) return undefined;
   if (
     parent.type === "macro_invocation" &&
@@ -103,7 +105,7 @@ export function referencePosition(n: Node):
       )
         break;
       child = ancestor;
-      ancestor = ancestor.parent;
+      ancestor = parentOf(ancestor);
     }
     if (
       [
@@ -148,7 +150,7 @@ export const lexicalItemContainer = (n: Node | null): boolean =>
   !!n &&
   (["source_file", "block"].includes(n.type) ||
     (n.type === "declaration_list" &&
-      !["impl_item", "trait_item"].includes(n.parent?.type ?? "")));
+      !["impl_item", "trait_item"].includes(parentOf(n)?.type ?? "")));
 
 /** Parenthesized/bracketed final macros are expressions; braces can still emit items. */
 export function tailMacro(n: Node): boolean {
@@ -157,9 +159,11 @@ export function tailMacro(n: Node): boolean {
     !n.namedChildren.some(
       (c) => c.type === "token_tree" && c.text.startsWith("{"),
     ) &&
-    n.parent?.type === "block" &&
-    n.parent.children
-      .filter((c) => c.startIndex >= n.endIndex && !c.type.endsWith("comment"))
+    parentOf(n)?.type === "block" &&
+    parentOf(n)!
+      .children.filter(
+        (c) => c.startIndex >= n.endIndex && !c.type.endsWith("comment"),
+      )
       .every((c) => c.type === "}")
   );
 }
@@ -186,7 +190,7 @@ export function genericShadow(n: Node, name: string): boolean {
       )
     )
       return true;
-    parent = parent.parent;
+    parent = parentOf(parent);
   }
   return false;
 }

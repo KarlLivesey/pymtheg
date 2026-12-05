@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: MIT
+// Planning from Studio's code graph. A new planned item is an ordinary
+// planning record of the code kind it will be (module, type, function, …),
+// created in the open plan version by changePlanVersion; a planned item's
+// note and connections are edited as Studio's planning form edits a record
+// (savePlanItem). The design documents and the MCP design tools see the same
+// records; nothing here is a second model.
+import { nativePlanPath } from "../architecture/import-merge.js";
+import {
+  changePlanVersion,
+  planVersionStatus,
+  requirePlanSnapshot,
+} from "../architecture/plan-versions-store.js";
+import { PlanVersionError } from "../architecture/plan-versions.js";
+import { planKindSchema, type PlanItem } from "../architecture/schema.js";
+import { StudioError, type StudioService } from "./service.js";
+import * as studio from "./service.js";
+
+type Kind = PlanItem["kind"];
+type Connection = PlanItem["links"][number];
+const CONNECTIONS: readonly Connection["kind"][] = [
+  "depends-on",
+  "supports",
+  "implements",
+  "satisfies",
+  "tests",
+];
+
+export interface PlanHere {
+  title: string;
+  kind: Kind;
+  note: string;
+  /** The version group, e.g. the folder the item was planned in. */
+  group: string;
+  /** Where it was planned: the folder or file viewed (its planned place). */
+  path?: string | undefined;
+  /** The planned item it is part of, when planned inside one. */
+  parent?: string | undefined;
+  connect?: { kind: Connection["kind"]; to: string } | undefined;
+}
+export interface PlanEdit {
+  item: string;
+  note?: string | undefined;
+  acceptance?: string | undefined;
+  connect?: { kind: Connection["kind"]; to: string } | undefined;
+}
+
+const text = (value: unknown, name: string, max: number, required = false) => {
+  if (value === undefined && !required) return undefined;
+  if (
+    typeof value !== "string" ||
+    value.length > max ||
+    (required && !value.trim())
+  )
+    throw new StudioError(
+      400,
+      `${name} is required (at most ${max} characters)`,
+    );
+  return value;
+};
+const connection = (value: unknown) => {
+  if (value === undefined || value === null) return undefined;
+  const v = value as { kind?: unknown; to?: unknown };
+  if (
+    !CONNECTIONS.includes(v.kind as Connection["kind"]) ||
+    typeof v.to !== "string" ||
+    !/^R?[\w.-]{1,120}$/.test(v.to)
+  )
+    throw new StudioError(400, "Choose a planned item and how they connect");
+  return { kind: v.kind as Connection["kind"], to: v.to.replace(/^plan:/, "") };
+};
+
+export function planHereInput(raw: unknown): PlanHere {
+  const v = (raw ?? {}) as Record<string, unknown>;
+  const kind = planKindSchema.safeParse(v.kind);
+  if (!kind.success)
+    throw new StudioError(400, "Choose what kind of item this is");
+  return {
+    title: text(v.title, "A title", 240, true)!.trim(),
+    kind: kind.data,
+    note: text(v.note, "The note", 20000) ?? "",
+    group: text(v.group, "The group", 240) ?? "",
+    path: text(v.path, "The place", 4096) || undefined,
+    parent:
+      text(v.parent, "The planned item it is part of", 120)?.replace(
+        /^plan:/,
+        "",
+      ) || undefined,
+    connect: connection(v.connect),
+  };
+}
+
+export function planEditInput(raw: unknown): PlanEdit {
+  const v = (raw ?? {}) as Record<string, unknown>;
+  return {
+    item: text(v.item, "The planned item", 120, true)!.replace(/^plan:/, ""),
+    note: text(v.note, "The note", 20000),
+    acceptance: text(v.acceptance, "Done when", 20000),
+    connect: connection(v.connect),
+  };
+}
+
+/** A new planned item, added to the open version (a first version is started). */
+export async function planHere(
+  service: StudioService,
+  input: PlanHere,
+): Promise<{ item: string; version: string }> {
+  const index = (await studio.architectureOverview(service))?.index;
+  const used = new Set(index?.entities.map((e) => e.id) ?? []);
+  let n = 1;
+  while (used.has(`plan:R${n}`)) n++;
+  const id = `R${n}`;
+  const root = service.root;
+  // The record and its place in the open version, in one plan checkpoint;
+  // a first version is started with it when none is open.
+  const item = {
+    item: id,
+    title: input.title,
+    kind: input.kind,
+    note: input.note,
+    ...(input.group ? { group: input.group } : {}),
+    ...(input.parent ? { parent: input.parent } : {}),
+    ...(input.path ? { location: { path: input.path } } : {}),
+    ...(input.connect
+      ? { connections: [{ kind: input.connect.kind, to: input.connect.to }] }
+      : {}),
+  };
+  // A project with no planning records yet has no version: start the first.
+  const current = await planVersionStatus({
+    root,
+    noSync: true,
+    limit: 1,
+  }).catch((error: unknown) => {
+    if (error instanceof PlanVersionError && error.code === "no-plan")
+      return { version: null, versionsTotal: 0 };
+    throw error;
+  });
+  const open = current.version?.status === "open" ? current.version : null;
+  const result = open
+    ? await changePlanVersion({
+        root,
+        noSync: true,
+        action: "plan",
+        items: [item],
+      })
+    : await changePlanVersion({
+        root,
+        noSync: true,
+        action: "start",
+        // Versions are paged; their total numbers the next one.
+        id: `v${current.versionsTotal + 1}`,
+        items: [item],
+      });
+  return { item: id, version: result.version!.id };
+}
+
+/** A planned item's note, its acceptance, or one more planned connection. */
+export async function editPlanned(
+  service: StudioService,
+  input: PlanEdit,
+  signal: AbortSignal,
+): Promise<{ item: string }> {
+  const { snapshot } = await requirePlanSnapshot({
+    root: service.root,
+    noSync: true,
+  });
+  const record = snapshot.plan.items.find((i) => i.id === input.item);
+  if (!record)
+    throw new PlanVersionError(
+      "item-not-found",
+      `No planning record ${input.item}.`,
+      [input.item],
+    );
+  const links = [...record.links];
+  if (
+    input.connect &&
+    !links.some(
+      (l) =>
+        l.kind === input.connect!.kind &&
+        l.target === "plan:" + input.connect!.to,
+    )
+  )
+    links.push({
+      kind: input.connect.kind,
+      target: "plan:" + input.connect.to,
+    });
+  await studio.savePlanItem(
+    service,
+    snapshot.revision,
+    {
+      ...record,
+      ...(input.note !== undefined ? { detail: input.note } : {}),
+      ...(input.acceptance !== undefined
+        ? { acceptance: input.acceptance }
+        : {}),
+      links,
+    },
+    `Edit planned ${record.kind} ${record.id} from the code graph`,
+    signal,
+    { document: nativePlanPath, originalId: record.id },
+  );
+  return { item: record.id };
+}

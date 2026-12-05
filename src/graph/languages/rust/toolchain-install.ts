@@ -4,11 +4,11 @@
  * asked about itself in a closed environment outside the project, and the
  * one rust-analyzer configuration every run uses.
  */
-import { createHash } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { toolInsideCheckout } from "../../../project/local-trust.js";
+import { hashParts } from "../../../shared/identity.js";
 import { runProcess, type ProcessResult } from "../../../backends/process.js";
 
 export type Unavailable = { unavailable: string };
@@ -90,7 +90,10 @@ function locate(
     }
     analyzer = setting;
   } else analyzer = find("rust-analyzer", path);
-  if (!analyzer) return { unavailable: "rust-analyzer was not found on PATH" };
+  if (!analyzer)
+    return {
+      unavailable: `rust-analyzer was not found on PATH (${addAnalyzer})`,
+    };
   // cargo and rustc beside rust-analyzer first (one toolchain), then PATH.
   const dirs = [dirname(analyzer), ...path];
   const cargo = find("cargo", dirs);
@@ -99,6 +102,9 @@ function locate(
   if (!rustc) return { unavailable: "rustc was not found on PATH" };
   return { analyzer, cargo, rustc };
 }
+
+/** How a rustup user installs the missing tool; Pymtheg never installs it. */
+const addAnalyzer = "rustup component add rust-analyzer";
 
 export const firstLine = (result: ProcessResult) =>
   (result.stderr.trim() || result.stdout.trim()).split("\n")[0] ?? "";
@@ -176,7 +182,7 @@ export async function installation(
       join(root, "rust-toolchain.toml"),
       join(root, "rust-toolchain"),
     ];
-    return sha(
+    return hashParts(
       JSON.stringify(environment),
       cargoHome,
       ...paths.map((path) => {
@@ -209,7 +215,6 @@ export async function installation(
   const ask = (command: string, args: string[], extra = {}, cwd = scratch) =>
     runProcess(command, args, {
       cwd,
-      timeoutMs: 120_000,
       ...(signal ? { signal } : {}),
       env: { ...base, ...extra },
     });
@@ -255,7 +260,7 @@ export async function installation(
     !analyzerVersion.startsWith("rust-analyzer")
   )
     return {
-      unavailable: `${tools.analyzer} did not answer --version: ${firstLine(version)}`,
+      unavailable: `${tools.analyzer} did not answer --version: ${firstLine(version)} (${addAnalyzer})`,
     };
   const cargoVersion = await ask(tools.cargo, ["-vV"]);
   cancelled(cargoVersion);
@@ -279,9 +284,3 @@ export async function installation(
     base,
   };
 }
-
-export const sha = (...parts: (string | Uint8Array)[]) => {
-  const hash = createHash("sha256");
-  for (const part of parts) hash.update(part).update("\u0000");
-  return hash.digest("hex");
-};

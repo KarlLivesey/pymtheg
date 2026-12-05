@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 /** Pure helpers and tables of the Rust resolver that need no resolver state. */
 import type { GraphSymbol, Json } from "../../types.js";
+import { compact } from "./parse-syntax.js";
 import type { Data, Found, Namespace } from "./resolve-types.js";
+
+export { compact };
 
 export const data = (x: { data?: Json }) => (x.data ?? {}) as Data;
 
 export const str = (x: unknown) => (typeof x === "string" ? x : "");
-
-export const compact = (s: string) =>
-  s.replace(/\s+/g, "").replace(/\br#/g, "");
 
 export const identifiers = (s: string): string[] =>
   s.match(/[_\p{ID_Start}][_\p{ID_Continue}]*/gu) ?? [];
@@ -65,8 +65,17 @@ export const withoutFailedFiles = (found: Found): Found => {
   return rest;
 };
 
-export const unique = (ss: readonly GraphSymbol[]) =>
-  ss.length < 2 ? ss.slice() : [...new Map(ss.map((s) => [s.id, s])).values()];
+/** Symbols by id, at each id's first position, holding its last occurrence. */
+export const unique = (ss: readonly GraphSymbol[]) => {
+  if (ss.length > 1) {
+    const ids = new Set<string>();
+    for (const s of ss) {
+      if (ids.has(s.id)) return [...new Map(ss.map((s) => [s.id, s])).values()];
+      ids.add(s.id);
+    }
+  }
+  return ss.slice();
+};
 
 export const emptyLookupList: readonly never[] = Object.freeze([]);
 

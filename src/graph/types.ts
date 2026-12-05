@@ -197,9 +197,30 @@ export interface ResolutionResult {
 export type ResolutionFile = Pick<GraphFile, "path" | "module"> & {
   result: Pick<ParseResult, "status" | "diagnostics" | "data" | "links">;
 };
+/** One page of a module's resolution input: a group of its files. */
+export interface ResolutionPage {
+  /** The files' records, without their text, symbols or links. */
+  files: ResolutionFile[];
+  /** The files' symbols. */
+  symbols: GraphSymbol[];
+  /** The files' parsed links, presented unresolved as `links` presents them. */
+  links: GraphLink[];
+}
+/**
+ * A module's unscoped resolution input read a page at a time
+ * (`readsResolutionInput`): the module's own files, in path order.
+ */
+export interface ResolutionInput {
+  readonly pages: () => AsyncGenerator<ResolutionPage>;
+}
 export interface ResolutionContext {
   projectId: string;
   signal?: AbortSignal;
+  /**
+   * Present, for an unscoped resolution, to a module that declares
+   * `readsResolutionInput`; `files`, `symbols` and `links` are then empty.
+   */
+  input?: ResolutionInput;
   /**
    * Every captured file: this module's with their facts, other modules' as
    * path, module and status only. Resolve from facts or the program
@@ -242,14 +263,19 @@ export interface ToolchainRequest {
   workDir: string;
   /** The caller's environment, for locating the user's own toolchain only. */
   environment: Readonly<Record<string, string | undefined>>;
-  /** Command policy for Rust, read from the index run's ownership baseline. */
+  /**
+   * Command policy for Rust, read from the index run's ownership baseline.
+   * `source-first` uses a cached index and otherwise leaves the run for a
+   * later index (state `stale`, pending).
+   */
   rustRefresh?:
     | {
         mode: "check";
         key: string;
         probe: import("./languages/rust/toolchain.js").RustProbe;
       }
-    | { mode: "defer" };
+    | { mode: "defer" }
+    | { mode: "source-first" };
   signal?: AbortSignal;
   /** Adds a note to the index report (`toolchains`). */
   note(note: Json): void;
@@ -297,6 +323,12 @@ export interface ProjectAnalysisContext {
    * the module also returns follow the emitted ones.
    */
   emit?: (file: AnalyzedFile) => void;
+  /**
+   * Present with `emit`: rewrites the emitted results, in the order they
+   * were emitted, one at a time. `revise` returns the result to keep (the
+   * same object when it is unchanged).
+   */
+  reviseEmitted?: (revise: (file: AnalyzedFile) => AnalyzedFile) => void;
   /** All matching declared context files, including unchanged ones. Missing files are absent. */
   contextFiles: readonly ContextFile[];
   changedFiles: readonly string[];
@@ -324,6 +356,10 @@ export interface ProjectAnalysisContext {
   notice?: (notice: ModuleNotice) => void;
   /** C-38A: no run finished completely before this one (the store's record). */
   firstIndex?: boolean;
+  /** False when the user chose not to download missing dependencies. */
+  fetchDependencies?: boolean;
+  /** Reports each file whose analysis is done, for index progress. */
+  progress?: (path: string) => void;
 }
 /** A module's problem the run went on past, for the index result. */
 export interface ModuleNotice {
@@ -392,6 +428,11 @@ export interface LanguageModule {
    * time, instead of being handed every record in `context.files`.
    */
   readsAnalysisInput?: true;
+  /**
+   * Reads its unscoped resolution input a page of files at a time from
+   * `context.input` instead of being handed every record, symbol and link.
+   */
+  readsResolutionInput?: true;
   /**
    * Hands its analysis results over one file at a time through
    * `context.emit` instead of returning them all at once.
@@ -533,6 +574,11 @@ export interface GraphStorage {
     module: string,
     paths: ReadonlySet<string>,
   ): StorageResult<GraphLink[]>;
+  /**
+   * Optional: write transactions this connection began with the rollback
+   * journal because another connection refused it the write-ahead log.
+   */
+  writesWithoutLog?(): number;
   /** Optional row counts; the indexer otherwise counts decoded reads. */
   counts?(): StorageResult<{
     symbols: number;

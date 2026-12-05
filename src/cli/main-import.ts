@@ -164,6 +164,7 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
       loaded.root,
       loaded.excluded,
       source.id,
+      loaded.excludedOmitted,
     );
     const merged = mergeArchitectureImport(
       current,
@@ -203,7 +204,7 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
       });
       process.exitCode = merged.conflicts.length || brokenLinks.length ? 2 : 0;
     } else {
-      const index = saveStoreCheckpoint(
+      const index = await saveStoreCheckpoint(
         store,
         named >= 0
           ? (args[named + 1] ?? "Imported architecture")
@@ -225,6 +226,7 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
         sourceStatus: "imported_unverified",
         changes: merged.summary,
         excluded: loaded.excluded,
+        excludedOmitted: loaded.excludedOmitted,
         warnings: index.warnings,
         measurements: index.measurements,
       });

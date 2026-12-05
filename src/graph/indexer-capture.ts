@@ -2,12 +2,17 @@
 // The run's capture of the tree: claims, read sources and context files, and
 // the C-62 check that the capture is still the tree on disk.
 import { readdirSync, readFileSync } from "node:fs";
+import {
+  alwaysExcluded,
+  walkEntry,
+  type SourceFilter,
+} from "./source-filter.js";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { compare, contentHash } from "./identity.js";
 import type { IndexReport } from "./indexer.js";
 import { message, needsContext, ownsContext } from "./indexer-common.js";
-import type { LanguageRegistry } from "./registry.js";
+import { claimLanguage, type LanguageRegistry } from "./registry.js";
 import { graphSourceDecoder, sourceEncodingError } from "./source-encoding.js";
 import type { ContextFile, GraphStorage, LanguageModule } from "./types.js";
 import { count, stage } from "./work.js";
@@ -23,7 +28,7 @@ export function claimPaths(
     report.discovered++;
     let module;
     try {
-      module = registry.claim(path);
+      module = claimLanguage(registry, path);
     } catch (error) {
       report.failed.push(path);
       report.errors.push({ path, message: message(error) });
@@ -43,27 +48,43 @@ export function claimPaths(
  * project's own Pymtheg storage are never source.
  */
 export const excludedDirectories = (extra: readonly string[] = []) =>
-  new Set([".git", "node_modules", ".codegraph", ".pymtheg", ...extra]);
+  new Set([...alwaysExcluded, ...extra]);
 
-/** Every file under `root`, in walk order; links are reported, never followed. */
+/**
+ * Every file under `root` the filter keeps (Git's ignore rules and
+ * `graph.exclude`), in walk order; links are reported, never followed.
+ */
 export async function walkFiles(
   root: string,
   excluded: ReadonlySet<string>,
   options: {
     excludeFiles?: readonly string[] | undefined;
     onSymlink?: (path: string) => void;
+    filter?: SourceFilter | undefined;
   } = {},
 ): Promise<string[]> {
   const paths: string[] = [];
-  async function walk(directory: string): Promise<void> {
+  async function walk(directory: string, ignored = false): Promise<void> {
     const entries = await readdir(join(root, directory), {
       withFileTypes: true,
     });
     for (const entry of entries.sort((a, b) => compare(a.name, b.name))) {
       const path = directory ? `${directory}/${entry.name}` : entry.name;
-      if (entry.isSymbolicLink()) options.onSymlink?.(path);
-      else if (entry.isDirectory()) {
-        if (!excluded.has(entry.name)) await walk(path);
+      if (entry.isSymbolicLink()) {
+        options.onSymlink?.(path);
+        continue;
+      }
+      const folder = entry.isDirectory();
+      const decision = walkEntry(
+        options.filter,
+        path,
+        entry.name,
+        folder,
+        ignored,
+      );
+      if (decision.skip) continue;
+      if (folder) {
+        if (!excluded.has(entry.name)) await walk(path, decision.ignored);
       } else if (entry.isFile() && !options.excludeFiles?.includes(path))
         paths.push(path);
     }
@@ -189,6 +210,7 @@ export function changedContextPaths(
 export interface WalkScope {
   root: string;
   excluded: ReadonlySet<string>;
+  filter: SourceFilter | undefined;
   excludeFiles: readonly string[] | undefined;
   paths: readonly string[];
 }
@@ -216,7 +238,7 @@ export function verifyCapture(
   // journal) may come and go.
   const relevant = (path: string): boolean => {
     try {
-      if (registry.claim(path)) return true;
+      if (claimLanguage(registry, path)) return true;
     } catch {
       return true;
     }
@@ -231,6 +253,7 @@ export function verifyCapture(
       sameWalk(
         root,
         walked.excluded,
+        walked.filter,
         walked.excludeFiles,
         walked.paths,
         relevant,
@@ -257,13 +280,14 @@ export function verifyCapture(
 function sameWalk(
   root: string,
   excluded: ReadonlySet<string>,
+  filter: SourceFilter | undefined,
   excludeFiles: readonly string[] | undefined,
   walked: readonly string[],
   relevant: (path: string) => boolean,
 ): boolean {
   const paths = walked.filter(relevant);
   const found: string[] = [];
-  const walk = (directory: string): void => {
+  const walk = (directory: string, ignored = false): void => {
     // C-62 (Opus review): the walk again, under the write lock, counted.
     count("index.verifiedDirectories");
     const entries = readdirSync(join(root, directory), { withFileTypes: true });
@@ -271,8 +295,11 @@ function sameWalk(
       count("index.verifiedEntries");
       const path = directory ? `${directory}/${entry.name}` : entry.name;
       if (entry.isSymbolicLink()) continue;
-      if (entry.isDirectory()) {
-        if (!excluded.has(entry.name)) walk(path);
+      const folder = entry.isDirectory();
+      const decision = walkEntry(filter, path, entry.name, folder, ignored);
+      if (decision.skip) continue;
+      if (folder) {
+        if (!excluded.has(entry.name)) walk(path, decision.ignored);
       } else if (entry.isFile() && !excludeFiles?.includes(path))
         found.push(path);
     }

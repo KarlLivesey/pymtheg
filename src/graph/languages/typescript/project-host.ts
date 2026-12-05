@@ -17,6 +17,16 @@ import {
   virtualEntries,
 } from "./project-files.js";
 import { grouped, LIB_ROOT, libFile, toVirtual } from "./project-paths.js";
+import {
+  beginProgram,
+  keepParse,
+  optionsKey,
+  parseKey,
+  reuseParse,
+  sharedLibraryResolution,
+  type LibraryResolutions,
+  type SharedParses,
+} from "./project-parses.js";
 import { installResolvers } from "./project-resolution.js";
 import {
   heritageErrors,
@@ -54,6 +64,10 @@ export interface HostState {
   parseFailures: Map<string, string>;
   syntaxFailures: Map<string, SyntaxFailure>;
   caches: WeakMap<ts.CompilerHost, Map<string, ts.SourceFile>>;
+  /** Parsed files the next project's program may reuse. */
+  parses: SharedParses;
+  /** Library resolutions every program of the analysis shares. */
+  libraries: LibraryResolutions;
   asked: WeakMap<ts.CompilerHost, Set<string>>;
   redirects: WeakMap<ts.CompilerHost, Map<ts.ResolvedModuleFull, UnbuiltEntry>>;
 }
@@ -97,6 +111,10 @@ export function createHost(
   const sources = new Map<string, ts.SourceFile>();
   const failures = variant?.failures ?? parseFailures;
   const shared = variant?.sharedSources;
+  // Only a project's own program shares parses with the next project's.
+  const parses = variant ? undefined : state.parses;
+  if (parses) beginProgram(parses, group);
+  const options = parses && optionsKey(group);
   const requested = new Set<string>();
   const created: ts.CompilerHost & {
     useSourceOfProjectReferenceRedirect: () => boolean;
@@ -121,6 +139,13 @@ export function createHost(
             return undefined;
           }
         }
+        const key = options && parseKey(options, languageVersion);
+        const reused =
+          parses && key ? reuseParse(parses, name, key, text) : undefined;
+        if (reused) {
+          sources.set(name, reused);
+          return reused;
+        }
         const source = ts.createSourceFile(name, text, languageVersion, true);
         if (
           (source as ts.SourceFile & { parseDiagnostics?: unknown[] })
@@ -128,6 +153,7 @@ export function createHost(
         )
           return undefined;
         sources.set(name, source);
+        if (parses && key) keepParse(parses, name, key, text, source);
         return source;
       }
       const text = captured;
@@ -162,9 +188,11 @@ export function createHost(
         }
       }
       // An unchanged file reuses the base host's parse (and binding).
+      const key = options && parseKey(options, languageVersion);
       let file =
         sources.get(path) ??
-        (override === undefined ? shared?.get(path) : undefined);
+        (override === undefined ? shared?.get(path) : undefined) ??
+        (parses && key ? reuseParse(parses, path, key, text) : undefined);
       if (!file) {
         // Each file parses in its own guard: a parser stack overflow (e.g.
         // thousands of nested parentheses) fails that file only.
@@ -198,6 +226,7 @@ export function createHost(
           requested.add(relative);
           return undefined;
         }
+        if (parses && key) keepParse(parses, path, key, text, file);
       }
       sources.set(path, file);
       return file;
@@ -239,6 +268,10 @@ export function createHost(
     },
     realpath: real,
   };
+  // An internal host hook: the compiler resolves `lib` replacement packages
+  // through it when it is present.
+  (created as { resolveLibrary?: unknown }).resolveLibrary =
+    sharedLibraryResolution(state.libraries, created);
   installResolvers(state, created, group, variant);
   caches.set(created, sources);
   asked.set(created, requested);

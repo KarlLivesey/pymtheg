@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript, {
@@ -38,7 +38,7 @@ async function indexFiles(
     const read = async () => {
       const report = await indexProject(
         root,
-        new LanguageRegistry([language]),
+        languageRegistry([language]),
         graphStore.graphStorage(store),
       );
       const symbols = new Map(
@@ -325,9 +325,7 @@ test("a receiver that reaches a failed file at depth keeps that cause within the
 // microsoft/TypeScript's tests/cases/compiler/unreachableFlowAfterThrowing-
 // ForHead1.ts, reduced: a `for` head of throwing, immediately invoked
 // (generator) functions. The compiler's flow analysis of `console` in the
-// body follows a cycle of flow nodes without a limit and never returns. The
-// test is given a generous timeout only so that a regression fails instead
-// of hanging the run; nothing is asserted about time.
+// body follows a cycle of flow nodes without a limit and never returns.
 const NON_RETURNING = {
   "loop.ts": [
     "for ((function () { throw 1; })(); (function* () { throw 2; })(); (function* () { throw 3; })()) {",
@@ -338,20 +336,16 @@ const NON_RETURNING = {
   "other.ts": "export function fine() {}\nfine(); // fine-call\n",
 };
 
-test(
-  "a file whose flow analysis would not return fails with that reason, and the rest is read",
-  { timeout: 120_000 },
-  async () => {
-    const result = await indexFiles(NON_RETURNING);
-    assert.deepEqual(Object.keys(failedReasons(result)), ["loop.ts"]);
-    assert.equal(
-      failedReasons(result)["loop.ts"],
-      "The TypeScript compiler failed while analysing this file: its control-flow analysis would not return (the compiler follows a cycle of flow nodes from line 1, column 1 without a limit)",
-    );
-    const fine = linkOn(result, "other.ts", "// fine-call", "fine");
-    assert.equal(fine.target, "other.ts#fine");
-  },
-);
+test("a file whose flow analysis would not return fails with that reason, and the rest is read", async () => {
+  const result = await indexFiles(NON_RETURNING);
+  assert.deepEqual(Object.keys(failedReasons(result)), ["loop.ts"]);
+  assert.equal(
+    failedReasons(result)["loop.ts"],
+    "The TypeScript compiler failed while analysing this file: its control-flow analysis would not return (the compiler follows a cycle of flow nodes from line 1, column 1 without a limit)",
+  );
+  const fine = linkOn(result, "other.ts", "// fine-call", "fine");
+  assert.equal(fine.target, "other.ts#fine");
+});
 
 test("loops whose flow analysis returns are not failed", async () => {
   const result = await indexFiles({

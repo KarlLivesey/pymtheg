@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
@@ -45,7 +45,7 @@ async function indexOutcomes(files, byName = false) {
     }
     const report = await indexProject(
       root,
-      new LanguageRegistry([typescript]),
+      languageRegistry([typescript]),
       graphStore.graphStorage(store),
     );
     assert.deepEqual(report.analysisErrors, []);
@@ -232,10 +232,16 @@ test("object-literal members: equal names stay distinct; spread, computed keys a
         "declare const pick: boolean;",
         "export const chosen = pick ? one : two;",
         "export const nested = { inner: { go() {} } };",
+        "export function make() {",
+        "  function go() {}",
+        "  let moved = () => {};",
+        "  moved = () => {};",
+        "  return { go, moved };",
+        "}",
         "",
       ].join("\n"),
       "src/use.ts": [
-        'import { one, two, spread, computed, chosen, nested } from "./objects";',
+        'import { one, two, spread, computed, chosen, nested, make } from "./objects";',
         "one.run();",
         "two.run();",
         "spread.start();",
@@ -244,6 +250,9 @@ test("object-literal members: equal names stay distinct; spread, computed keys a
         "computed.plain();",
         "chosen.run();",
         "nested.inner.go();",
+        "const made = make();",
+        "made.go();",
+        "made.moved();",
         "",
       ].join("\n"),
     },
@@ -263,6 +272,11 @@ test("object-literal members: equal names stay distinct; spread, computed keys a
     "computed.dyn();": "src/objects.ts#computed.[key]",
     "computed.plain();": "src/objects.ts#computed.plain",
     "nested.inner.go();": "src/objects.ts#nested.[object].inner.go",
+    "const made = make();": "src/objects.ts#make",
+    // A factory's shorthand member, from another file: its declaring file
+    // writes `go` nowhere; `moved` is reassigned there.
+    "made.go();": "src/objects.ts#make.[return].[object].go",
+    "made.moved();": "unresolved:local",
   });
 });
 
@@ -315,7 +329,7 @@ test("member symbols of literals leave every contains link resolved", async () =
     );
     const report = await indexProject(
       root,
-      new LanguageRegistry([typescript]),
+      languageRegistry([typescript]),
       graphStore.graphStorage(store),
     );
     assert.deepEqual(report.analysisErrors, []);
@@ -458,6 +472,12 @@ test("an unverified receiver keeps the interface declaration and withholds the c
         "async function inspect() {",
         "  for await (const store of stores) store.getState();",
         "}",
+        // An open computed write leaves an escaping instance's field unverified;
+        // `new Logger()` still writes its type, as `: Logger` would.
+        "function fill(items: unknown[], i: number) { const copy = items.slice(); copy[i] = 1; }",
+        "class Logger { error() {} }",
+        "class Adapter { private readonly logger = new Logger(); fail() { this.logger.error(); } }",
+        "export function makeAdapter() { return new Adapter(); }",
         "",
       ].join("\n"),
     },
@@ -475,5 +495,11 @@ test("an unverified receiver keeps the interface declaration and withholds the c
   assert.equal(
     got["for await (const store of stores) store.getState(); @store.getState"],
     "unresolved:receiver-unverified",
+  );
+  assert.equal(
+    got[
+      "class Adapter { private readonly logger = new Logger(); fail() { this.logger.error(); } } @this.logger.error"
+    ],
+    "src/use.ts#Logger.error",
   );
 });

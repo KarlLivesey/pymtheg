@@ -2,7 +2,7 @@
 // Call links: a written call expression, or a call in a macro invocation's
 // argument tokens, with the receiver, binding and impl facts the resolver
 // needs to choose its target.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import type { Json } from "../../types.js";
 import type { argumentCalls } from "./macro-rules.js";
 import type { ReceiverType } from "./parse-bindings.js";
@@ -17,7 +17,7 @@ import {
 } from "./parse-syntax.js";
 
 export function createCallLinks(cx: ParseContext) {
-  const { text, bindings, receiverData } = cx;
+  const { text, bindings, receiverData, chainData } = cx;
   const { link } = cx.linker;
   const { argumentSyntax, genericBindings } = cx.memo;
   const { localData } = cx.locals;
@@ -49,6 +49,7 @@ export function createCallLinks(cx: ParseContext) {
     };
     const range = { start: call.start, end: call.end };
     const targetName = text.slice(call.start, call.end).replace(/\br#/g, "");
+    const impl = { type: implType, node: implNode, scope: implScope };
     if (call.method) {
       const receiver = call.receiver;
       const name = receiver ? compact(receiver.text) : "";
@@ -96,12 +97,10 @@ export function createCallLinks(cx: ParseContext) {
           // A local with no written type: its value's recipe, as outside
           // the macro (the arguments' expansion is proved separately).
           ...(!receiverType && !self && fn && receiver?.type === "identifier"
-            ? receiverData(receiver, fn, scope, {
-                type: implType,
-                node: implNode,
-                scope: implScope,
-              })
-            : {}),
+            ? receiverData(receiver, fn, scope, impl)
+            : fn && call.chain
+              ? chainData(call.chain, fn, scope, impl)
+              : {}),
           ...macroData,
         },
         range,
@@ -140,6 +139,49 @@ export function createCallLinks(cx: ParseContext) {
       },
       range,
     );
+  }
+  /**
+   * The bounds of the type parameters written as a receiver type's
+   * arguments (`Decoder<R>`), from where each is declared: what a generic
+   * impl's predicates are proved against.
+   */
+  function argumentBounds(
+    at: Node,
+    receiverType: string,
+  ): Record<string, Json> {
+    const t = compact(receiverType);
+    const open = t.indexOf("<");
+    if (open < 0 || !t.endsWith(">")) return {};
+    const args: string[] = [];
+    let depth = 0,
+      start = open + 1;
+    for (let i = start; i < t.length - 1; i++) {
+      const c = t[i]!;
+      if ("<([".includes(c)) depth++;
+      else if (">)]".includes(c)) depth--;
+      else if (c === "," && depth === 0) {
+        args.push(t.slice(start, i));
+        start = i + 1;
+      }
+    }
+    args.push(t.slice(start, -1));
+    const out: Record<string, Json> = {};
+    for (const arg of args) {
+      if (
+        !/^[_\p{ID_Start}][_\p{ID_Continue}]*$/u.test(arg) ||
+        !genericShadow(at, arg)
+      )
+        continue;
+      const relaxed = { unsized: false };
+      const bounds = parameterBounds(
+        at,
+        arg,
+        (x) => cx.lexicalScopes.get(x.id),
+        relaxed,
+      );
+      if (bounds) out[arg] = { bounds, unsized: relaxed.unsized };
+    }
+    return Object.keys(out).length ? { receiverArgumentBounds: out } : {};
   }
   /**
    * The typing recipe of an associated function call's one argument
@@ -263,6 +305,9 @@ export function createCallLinks(cx: ParseContext) {
                     cx.lexicalScopes.get(x.id),
                   ) ?? [],
               }
+            : {}),
+          ...(receiver.text !== "self" && receiverType
+            ? argumentBounds(n, receiverType)
             : {}),
           ...(receiver.type === "struct_expression"
             ? { receiverStructLiteral: true }

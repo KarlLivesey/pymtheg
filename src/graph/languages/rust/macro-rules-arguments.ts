@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Calls written in a macro invocation's arguments, read as a format-style
 // argument list without expanding the macro (R1-K).
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import {
   FIRST_PIECE_ONLY,
   inner,
@@ -40,6 +40,8 @@ export type ArgumentCall = {
   method?: string;
   /** Simple receiver token (identifier or `self`), when the receiver is one. */
   receiver?: Node;
+  /** Otherwise the receiver chain's tokens, head first. */
+  chain?: Node[];
   /** Text range of the callee as written (path, or receiver chain + method). */
   start: number;
   end: number;
@@ -157,7 +159,9 @@ export function argumentCalls(invocation: {
           k === j && ["identifier", "self"].includes(receiverEnd.type);
         out.push({
           method: word(last),
-          ...(simple ? { receiver: receiverEnd } : {}),
+          ...(simple
+            ? { receiver: receiverEnd }
+            : { chain: seq.slice(k, j + 1) }),
           start: head.startIndex,
           end: last.endIndex,
           anchor: simple ? receiverEnd : last,

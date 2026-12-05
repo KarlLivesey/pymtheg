@@ -36,7 +36,7 @@ export function resolveOne(
     mayBeHiddenBy: [] as string[],
   };
   const compare = (symbol: GraphSymbol) => {
-    const now = view.fingerprint(symbol);
+    const now = view.fingerprintAs(symbol, link.fingerprint.basis);
     const differs: ResolvedCodeLink["differs"] = [];
     if ((now.attributes ?? "") !== (link.fingerprint.attributes ?? null))
       differs.push("attributes");
@@ -155,7 +155,8 @@ export function resolveOne(
       if (
         s.module === ref.language &&
         s.kind === ref.kind &&
-        view.fingerprint(s).body === link.fingerprint.body
+        view.fingerprintAs(s, link.fingerprint.basis).body ===
+          link.fingerprint.body
       )
         suggestions.push(
           view.summarize(
@@ -178,10 +179,13 @@ export function resolveOne(
         (link.fingerprint.attributes ?? null),
   );
   const recordedFileGone = status === null;
+  // The symbol left its recorded file (deleted file, or moved out of a file
+  // that remains) and its identical text appears at exactly one path that
+  // held no same-identity symbol when the link was made.
   if (
     twins !== null &&
     !identicalTwin &&
-    recordedFileGone &&
+    !here.length &&
     sameText.length === 1 &&
     !mayBeHiddenBy.length
   ) {
@@ -192,7 +196,7 @@ export function resolveOne(
       current: view.summarize(moved),
       differs: ["path"],
       suggestions,
-      message: `Symbol ${ref.identity} is now in ${moved.file} with identical text (${ref.path} no longer exists). Not verified until refreshed.`,
+      message: `Symbol ${ref.identity} is now in ${moved.file} with identical text (${recordedFileGone ? `${ref.path} no longer exists` : `no longer in ${ref.path}`}). Not verified until refreshed.`,
     };
   }
   for (const s of elsewhere)
@@ -205,11 +209,13 @@ export function resolveOne(
             ? "a different symbol with the same name already existed here when the link was made"
             : !equalText(s)
               ? "same name in another file, different text"
-              : !recordedFileGone
-                ? "identical text at another path, but the linked file still exists (rename or copy?)"
+              : here.length
+                ? "identical text at another path, but same-name declarations remain in the linked file"
                 : twins === null
                   ? "identical text at another path; this link has no record of same-name symbols at link time"
-                  : "identical text at another path; not unique",
+                  : mayBeHiddenBy.length
+                    ? "identical text at another path; failed or partial files may hide another copy"
+                    : "identical text at another path; not unique",
       ),
     );
   return {

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { refreshRollup } from "./store-rollup.js";
 import { randomUUID } from "node:crypto";
 import { compare } from "./identity.js";
 import type { CommandCheckpoint } from "./command-checkpoint.js";
@@ -9,6 +10,7 @@ import {
   type SqliteGraphStore,
 } from "./store-connection.js";
 import { storeHooks } from "./store-hooks.js";
+import { beginImmediate } from "../storage/write-lock.js";
 import {
   advanceSequence,
   indexGeneration,
@@ -137,7 +139,7 @@ export function invalidateGraphCommandStateUnhooked(
   beforeWrite(store);
   const entered = enterTurnstile(store);
   try {
-    store.db.exec("BEGIN IMMEDIATE");
+    beginImmediate(store.db);
     try {
       const sequence = store.db
         .prepare("SELECT value FROM graph_meta WHERE key='completion-sequence'")
@@ -315,7 +317,10 @@ export function finishIndexRunUnhooked(
             .run(
               JSON.stringify([...completed].sort(([a], [b]) => compare(a, b))),
             );
+        // The files this run changed, rolled up with the run's last write.
+        refreshRollup(store.db);
       });
+
     // What the run read and wrote is current while no other connection
     // commits after the version taken under its last write lock (or at
     // its beginning if it wrote nothing); the completion checks it under

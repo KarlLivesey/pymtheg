@@ -21,7 +21,12 @@
 import { operationError } from "./operation-errors.js";
 import { parentPort, workerData } from "node:worker_threads";
 import { executeGraph, type GraphRequest } from "../graph/commands.js";
-import { IndexSession } from "../graph/session.js";
+import {
+  settleDependencies,
+  type DownloadFailure,
+} from "../project/dependency-answers.js";
+import type { DependencyGap } from "../project/dependencies.js";
+import { indexSession } from "../graph/session.js";
 import type { LanguageRegistry } from "../graph/registry.js";
 import { agentLimits } from "./limits.js";
 import { graphWork, resetGraphWork } from "../graph/work.js";
@@ -29,6 +34,7 @@ import { getHeapStatistics, setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { CONTROL, SECTION } from "./graph-control.js";
 import { useChildGroups } from "../backends/child-groups.js";
+import { waitForWriteLocks } from "../storage/write-lock.js";
 import * as graphView from "./graph-view.js";
 
 export interface GraphWorkerOptions {
@@ -86,7 +92,7 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
   // runProcess kills the process groups it waits on and the command
   // unwinds; the worker answers `cancelled` and lives on.
   let current: AbortController | undefined;
-  const session = new IndexSession(
+  const session = indexSession(
     options.registry ? { registry: options.registry } : {},
   );
   let running = false;
@@ -122,9 +128,47 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
       }
       check();
     };
+    // A write waits for another writer's lock with no deadline, waking at
+    // once when the server sets the cancel flag (a checkpoint only then).
+    const previousWait = waitForWriteLocks({
+      check: () => {
+        if (Atomics.load(control, CONTROL.cancel) === 1)
+          signal.throwIfAborted();
+      },
+      pause: (ms) => void Atomics.wait(control, CONTROL.cancel, 0, ms),
+    });
     let answer: Record<string, unknown>;
     try {
+      // graph index: packages that aren't downloaded get the answer the
+      // call gave, else the remembered one, else the temp copy where there
+      // is one; nothing is asked here. The index's own inventory finds them.
+      let failures: DownloadFailure[] = [];
+      const settle = async (
+        root: string,
+        gaps: readonly DependencyGap[],
+      ): Promise<GraphRequest["dependencyAnswers"]> => {
+        const settled = await settleDependencies(root, {
+          gaps,
+          given: request.dependencyAnswers,
+          remember: request.rememberDependencies,
+          write: (text) =>
+            parentPort!.postMessage({
+              kind: "progress",
+              id,
+              progress: {
+                phase: "download",
+                done: 0,
+                total: 0,
+                path: text.trim().slice(-400),
+              },
+            }),
+          signal,
+        });
+        failures = settled.failures;
+        return settled.answers;
+      };
       const response = await executeGraph(request, {
+        settleDependencies: settle,
         signal,
         session,
         progress: (progress) =>
@@ -146,6 +190,12 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
           if (inside === true) signal.throwIfAborted();
         },
       });
+      for (const { language, directory, error } of failures)
+        response.warnings.push({
+          code: "dependency-download-failed",
+          message: `${language} in ${directory}: ${error}. Indexed with what is downloaded.`,
+          files: [],
+        });
       const view = graphView.createGraphView(response);
       if (graphView.bytes(view) > agentLimits.graphResultBytes)
         throw Error(
@@ -168,6 +218,7 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
               error: operationError(error, "GRAPH_REQUEST_FAILED"),
             };
     } finally {
+      waitForWriteLocks(previousWait);
       Atomics.store(control, CONTROL.section, 0);
       current = undefined;
     }

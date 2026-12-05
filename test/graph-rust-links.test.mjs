@@ -79,12 +79,16 @@ fn run(t: &dyn Speak, b: Box<dyn Speak>, i: impl Speak, x: Box<dyn Speak2>) { t.
     ],
   ],
   [
-    "a local's method called in std macro arguments is typed from its value",
-    lib(`pub struct A; impl A { pub fn new() -> A { A } pub fn f(&self) -> u8 { 1 } }
+    "a method called in std macro arguments is typed from its receiver's value",
+    lib(`pub struct A; impl A { pub fn new() -> A { A } pub fn f(&self) -> u8 { 1 } pub fn b(&self) -> B { B } }
 pub struct B; impl B { pub fn f(&self) -> u8 { 2 } }
-fn run() { let a = A::new(); assert_eq!(1, a.f()); }`),
+fn run() { let a = A::new(); assert_eq!(1, a.f()); assert_eq!(2, a.b().f()); assert_eq!(2, A::new().b().f()); }`),
     undefined,
-    [["one", "a.f", "impl A::f"]],
+    [
+      ["one", "a.f", "impl A::f"],
+      ["one", "a.b().f", "impl B::f"],
+      ["one", "A::new().b().f", "impl B::f"],
+    ],
   ],
   [
     "#[path] modules bind the named file, never a similarly named one",

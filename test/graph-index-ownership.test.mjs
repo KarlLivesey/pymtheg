@@ -6,7 +6,7 @@
 // waits on an event. Every case must end equal to a cold index of the tree,
 // with its completion intact, with no further index.
 import assert from "node:assert/strict";
-import { fork, spawn, spawnSync } from "node:child_process";
+import { fork, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -25,28 +25,6 @@ import {
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import * as graphStore from "../dist/graph/store.js";
-
-/** `promise`, or after a safety bound `onExpiry` runs and the wait fails; the bound decides nothing when a test passes. */
-async function bounded(promise, what, onExpiry) {
-  let timer;
-  let expired = false;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise((_, reject) => {
-        timer = setTimeout(() => {
-          expired = true;
-          reject(Error(`Safety budget exhausted waiting for ${what}`));
-        }, 180_000);
-      }),
-    ]);
-  } catch (error) {
-    if (expired) onExpiry();
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 const child = new URL("graph-index-ownership-child.mjs", import.meta.url)
   .pathname;
@@ -108,8 +86,7 @@ const cli = (root, command = "index", ...args) => {
       root,
       "--json",
     ],
-    // A bound: a run that waits on a stopped child fails instead of hanging.
-    { encoding: "utf8", timeout: 180_000, killSignal: "SIGKILL" },
+    { encoding: "utf8" },
   );
   assert.ok(result.status <= 2, result.stderr);
   return JSON.parse(result.stdout);
@@ -163,11 +140,7 @@ async function stopped(root, how, gate, prepare, env) {
       done({ code, signal });
     }),
   );
-  // Bounded, so a run that never reaches its gate (or never exits) fails
-  // the test instead of hanging it, and is killed.
-  const bound = (promise, what) =>
-    bounded(promise, what, () => run.kill("SIGKILL"));
-  const message = await bound(at, `the run to reach ${gate}`);
+  const message = await at;
   assert.ok(message, `the run reached ${gate}`);
   // Stopped for certain, not only about to be.
   while (!/^State:\s+T/m.test(readFileSync(`/proc/${run.pid}/status`, "utf8")))
@@ -175,13 +148,13 @@ async function stopped(root, how, gate, prepare, env) {
   return {
     async resume() {
       run.kill("SIGCONT");
-      const result = await bound(exited, "the resumed run to exit");
+      const result = await exited;
       assert.equal(result.code, 0);
       return reply;
     },
     async kill() {
       run.kill("SIGKILL");
-      await bound(exited, "the killed run to exit");
+      await exited;
     },
   };
 }
@@ -287,30 +260,24 @@ for (const language of Object.keys(LANGUAGES)) {
     );
 }
 
-/** B: `graph index` in another process, started now; resolves to its answer. */
-function concurrentIndex(root) {
-  const child = spawn(
-    process.execPath,
-    [resolve("dist/cli/main.js"), "graph", "index", "--root", root, "--json"],
-    { stdio: ["ignore", "pipe", "pipe"] },
-  );
-  let stdout = "";
-  let stderr = "";
-  child.stdout.setEncoding("utf8").on("data", (text) => (stdout += text));
-  child.stderr.setEncoding("utf8").on("data", (text) => (stderr += text));
-  const bound = setTimeout(() => child.kill("SIGKILL"), 180_000);
-  return new Promise((done) =>
-    child.on("close", (code) => {
-      clearTimeout(bound);
-      let answer;
-      try {
-        answer = JSON.parse(stdout);
-      } catch {
-        answer = undefined;
-      }
-      done({ code, answer, stderr });
+/**
+ * B: a `graph index` run in another process that waits for the write lock
+ * as a graph worker does (no deadline). `waiting` resolves when it first has
+ * to wait for another writer; `done` with its exit code and answer.
+ */
+function waitingRun(root) {
+  const run = fork(child, [root, "command", "lock-wait"]);
+  let reply;
+  const waiting = new Promise((ready) =>
+    run.on("message", (message) => {
+      if (message.waiting) ready();
+      if (message.reply) reply = message.reply;
     }),
   );
+  const done = new Promise((finished) =>
+    run.once("exit", (code) => finished({ code, reply })),
+  );
+  return { waiting, done };
 }
 
 // The Sol reviewer's window: A has passed its capture check (after its
@@ -331,17 +298,15 @@ for (const language of ["go"])
         write(L.exported, L.removeExport(original));
         const A = await stopped(root, "command", "after-capture");
         write(L.exported, original);
-        // B runs to its end while A is held: it cannot verify the old
-        // completion (the claim removed it), and it cannot write while A
-        // holds the lock, so it ends without answering complete.
-        const b = await concurrentIndex(root);
-        assert.notEqual(
-          b.answer?.sync?.complete,
-          true,
-          `B answered complete over A's held claim: ${b.stderr}`,
-        );
+        // B runs while A is held: it cannot verify the old completion (the
+        // claim removed it), and its first write waits for the lock A
+        // holds. A then finishes, and B writes after it.
+        const B = waitingRun(root);
+        await B.waiting;
         await A.resume();
-        if (b.answer?.sync?.complete === true)
+        const b = await B.done;
+        assert.equal(b.code, 0, JSON.stringify(b.reply));
+        if (b.reply?.complete === true)
           await settled(base, root, "B answered complete");
         else {
           assert.equal(cli(root).sync.complete, true);
