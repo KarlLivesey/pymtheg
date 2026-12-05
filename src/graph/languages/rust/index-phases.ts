@@ -12,6 +12,7 @@ import { fileFacts } from "../../identity.js";
 import { resolveRust, type RustDecisionScope } from "./resolve.js";
 import { macroScopeAssumption } from "./macro-scope.js";
 import { rustFingerprint } from "./incremental.js";
+import { nameDeltaScope, surfaceNameDelta } from "./name-delta.js";
 import { linkOrder, pathOrder, symbolOrder } from "./order.js";
 import {
   analysisInput,
@@ -36,7 +37,9 @@ const TARGET_HINT_LIMIT = 16;
  * with their analyzed results when they can. Every other file keeps its
  * stored annotations and decisions only when (1) each edited file is clean
  * before and after, (2) its surface is unchanged, before and after analysis,
- * and (3) no lookup cut was met while deciding its links, with its new facts
+ * except for by-name items (name-delta.ts), whose names put every file that
+ * spells one in the scope, and (3) no lookup cut was met while deciding the
+ * scope's links, with its new facts
  * and with its old ones, in the analysis and the resolution pass. Answers
  * met without a cut do not depend on which lookups ran before them, so the
  * edited file's decisions equal a cold index's, and adding or removing its
@@ -48,11 +51,18 @@ function scopedAnalysis(request: ScopedRequest):
   | { reason: string }
   | {
       files: Pick<GraphFile, "path" | "result">[];
+      scope: readonly string[];
       cuts: number;
       isomorphic: boolean;
     } {
-  const { projectId, files, contextFiles, dependencySources, scope, previous } =
-    request;
+  const {
+    projectId,
+    files,
+    contextFiles,
+    dependencySources,
+    scope: edited,
+    previous,
+  } = request;
   const sources = dependencySources ? { dependencySources } : {};
   const before = new Map(previous.map((file) => [file.path, file]));
   const current = new Map(files.map((file) => [file.path, file]));
@@ -60,7 +70,10 @@ function scopedAnalysis(request: ScopedRequest):
   // Isomorphic: every fact of the file is the same up to offset ranks, so
   // its old and new lookups are the same and one check covers both.
   let isomorphic = true;
-  for (const path of scope) {
+  // Names of by-name items the edits added, removed or changed: the files
+  // that spell one are decided again with the edited ones.
+  const names = new Set<string>();
+  for (const path of edited) {
     const old = before.get(path),
       now = current.get(path);
     if (!old || !now) return { reason: "previous-record" };
@@ -71,10 +84,19 @@ function scopedAnalysis(request: ScopedRequest):
     if (
       rustFingerprint(oldInput, "surface") !==
       rustFingerprint(newInput, "surface")
-    )
-      return { reason: "surface" };
+    ) {
+      const delta = surfaceNameDelta(oldInput, newInput);
+      if (!delta) return { reason: "surface" };
+      for (const name of delta) names.add(name);
+    }
     isomorphic &&=
       rustFingerprint(oldInput, "all") === rustFingerprint(newInput, "all");
+  }
+  let scope = edited;
+  if (names.size) {
+    const widened = nameDeltaScope(files, edited, names);
+    if (!widened) return { reason: "name-delta" };
+    scope = widened;
   }
   const restored = files.map((file) => before.get(file.path) ?? file);
   const analysis = rustPhases.analyze({
@@ -97,11 +119,14 @@ function scopedAnalysis(request: ScopedRequest):
   )
     return { reason: "lookup-cut" };
   const analyzed = new Map(analysis.files.map((file) => [file.path, file]));
-  for (const path of scope) {
+  for (const path of edited) {
     const now = analyzed.get(path)!.result,
       old = before.get(path)!.result;
-    if (rustFingerprint(now, "surface") !== rustFingerprint(old, "surface"))
-      return { reason: "analyzed-surface" };
+    if (rustFingerprint(now, "surface") !== rustFingerprint(old, "surface")) {
+      const delta = surfaceNameDelta(old, now);
+      if (!delta || [...delta].some((name) => !names.has(name)))
+        return { reason: "analyzed-surface" };
+    }
     isomorphic &&= rustFingerprint(now, "all") === rustFingerprint(old, "all");
   }
   const after = files.map((file) => {
@@ -116,7 +141,7 @@ function scopedAnalysis(request: ScopedRequest):
       }).decisionCuts
     )
       return { reason: "lookup-cut" };
-  return { files: analysis.files, cuts: analysis.cuts, isomorphic };
+  return { files: analysis.files, scope, cuts: analysis.cuts, isomorphic };
 }
 
 export const rustPhases = {
