@@ -16,49 +16,56 @@ import {
 import toy from "../dist/graph/languages/toy/index.js";
 import * as graphStore from "../dist/graph/store.js";
 
-test("a module that answers a file with the placeholder fails that file with a named cause", async () => {
-  const scratch = await mkdtemp(join(tmpdir(), "c52-placeholder-"));
-  const root = join(scratch, "project");
-  await mkdir(root);
-  await writeFile(join(root, "a.toy"), "def a\n");
-  await writeFile(join(root, "b.toy"), "def b\ncall a\n");
-  // Analyse-only: answers b.toy properly, and hands a.toy's stored input
-  // (the placeholder) back.
-  const { parse, ...rest } = toy;
-  const module = {
-    ...rest,
-    analyze(context) {
-      return context.files.map((file) =>
-        file.path === "a.toy"
-          ? { path: file.path, result: file.result }
-          : {
-              path: file.path,
-              result: parse({ path: file.path, text: file.text }),
-            },
+// Each row: the module is handed every record, or reads them by path.
+for (const reads of [false, true])
+  test(`a module that answers a file with the placeholder fails that file with a named cause${reads ? " (reading its input by path)" : ""}`, async () => {
+    const scratch = await mkdtemp(join(tmpdir(), "c52-placeholder-"));
+    const root = join(scratch, "project");
+    await mkdir(root);
+    await writeFile(join(root, "a.toy"), "def a\n");
+    await writeFile(join(root, "b.toy"), "def b\ncall a\n");
+    // Analyse-only: answers b.toy properly, and hands a.toy's stored input
+    // (the placeholder) back.
+    const { parse, ...rest } = toy;
+    const module = {
+      ...rest,
+      ...(reads ? { readsAnalysisInput: true } : {}),
+      async analyze(context) {
+        if (reads) assert.equal(context.files.length, 0);
+        const files = reads
+          ? await context.input.read(context.input.paths)
+          : context.files;
+        return files.map((file) =>
+          file.path === "a.toy"
+            ? { path: file.path, result: file.result }
+            : {
+                path: file.path,
+                result: parse({ path: file.path, text: file.text }),
+              },
+        );
+      },
+    };
+    const store = openSqliteGraphStore(join(scratch, "graph.sqlite"), "c52");
+    try {
+      const report = await indexProject(
+        root,
+        new LanguageRegistry([module]),
+        graphStore.graphStorage(store),
       );
-    },
-  };
-  const store = openSqliteGraphStore(join(scratch, "graph.sqlite"), "c52");
-  try {
-    const report = await indexProject(
-      root,
-      new LanguageRegistry([module]),
-      graphStore.graphStorage(store),
-    );
-    const a = graphStore.getFile(store, "a.toy").result;
-    assert.equal(a.status, "failed");
-    assert.notEqual(a.diagnostics[0].message, "Awaiting project analysis");
-    assert.match(
-      a.diagnostics[0].message,
-      /module returned no result for this file/,
-    );
-    assert.equal(a.failureKind, "transient");
-    assert.equal(graphStore.getFile(store, "b.toy").result.status, "clean");
-    assert.deepEqual(report.analysisErrors, [
-      { module: module.id, message: "returned no result for 1 files" },
-    ]);
-  } finally {
-    graphStore.close(store);
-    await rm(scratch, { recursive: true, force: true });
-  }
-});
+      const a = graphStore.getFile(store, "a.toy").result;
+      assert.equal(a.status, "failed");
+      assert.notEqual(a.diagnostics[0].message, "Awaiting project analysis");
+      assert.match(
+        a.diagnostics[0].message,
+        /module returned no result for this file/,
+      );
+      assert.equal(a.failureKind, "transient");
+      assert.equal(graphStore.getFile(store, "b.toy").result.status, "clean");
+      assert.deepEqual(report.analysisErrors, [
+        { module: module.id, message: "returned no result for 1 files" },
+      ]);
+    } finally {
+      graphStore.close(store);
+      await rm(scratch, { recursive: true, force: true });
+    }
+  });

@@ -16,6 +16,7 @@ import {
   placeholder,
 } from "./indexer-common.js";
 import type { KeptAccess } from "./indexer-kept.js";
+import { analysisInput, pages } from "./indexer-analysis-input.js";
 import {
   heldRecord,
   heldRecords,
@@ -72,27 +73,34 @@ export async function analyzeModule(
 ): Promise<void> {
   const { root, store, options, report, staging, previousFiles } = run;
   const kept = run.keptAccess.kept;
+  const claimed = [...run.claims]
+    .filter(([, owner]) => owner.id === module.id)
+    .map(([path]) => path);
+  // A module that reads its input by path is handed no records: each is
+  // read when a page of them is needed.
+  const reader = module.readsAnalysisInput
+    ? await analysisInput(store, staging, module.id, claimed)
+    : undefined;
   // Only this module's records are decoded when the store can list them.
   const keeping = run.keptAccess.keptInput(module);
   const files = await stage(`analyze.${module.id}.input`, async () =>
-    keeping
-      ? await keeping.analysisInput(
-          [...run.claims]
-            .filter(([, owner]) => owner.id === module.id)
-            .map(([path]) => path),
-          async (paths) => await store.filesAt!(paths),
-          store.writeMark!(),
-        )
-      : store.filesAt && store.fileSummaries
-        ? await store.filesAt(
-            [...run.claims]
-              .filter(([, owner]) => owner.id === module.id)
-              .map(([path]) => path),
+    reader
+      ? []
+      : keeping
+        ? await keeping.analysisInput(
+            claimed,
+            async (paths) => await store.filesAt!(paths),
+            store.writeMark!(),
           )
-        : (await store.files()).filter((file) => file.module === module.id),
+        : store.filesAt && store.fileSummaries
+          ? await store.filesAt(claimed)
+          : (await store.files()).filter((file) => file.module === module.id),
   );
-  count(`analyze.${module.id}.inputFiles`, files.length);
-  const pending = [...heldRecords(staging, { only: module.id })];
+  count(
+    `analyze.${module.id}.inputFiles`,
+    reader ? reader.paths.length : files.length,
+  );
+  const pending = reader ? [] : [...heldRecords(staging, { only: module.id })];
   if (pending.length) {
     // A held file replaces its stored record; a new one joins in path
     // order, the order the store lists records in.
@@ -113,6 +121,26 @@ export async function analyzeModule(
   if (module.keepsInput) guard(files);
   const reuse = run.reusing.has(module.id);
   const filesByPath = new Map(files.map((file) => [file.path, file]));
+  // The input's paths and the held ones among them, in path order.
+  const inputPaths = reader?.paths ?? files.map((file) => file.path);
+  const inputSet = new Set(inputPaths);
+  const heldPaths = reader
+    ? inputPaths.filter((path) => reader.held.has(path))
+    : pending.map((file) => file.path);
+  /** The input records of a page of results, by path. */
+  const recordsAt = async (page: readonly AnalyzedFile[]) =>
+    reader
+      ? new Map(
+          (
+            await reader.read(
+              // A malformed item fails in the checks, in its turn.
+              page
+                .map((item) => (item as AnalyzedFile | undefined)?.path)
+                .filter((path) => typeof path === "string"),
+            )
+          ).map((file) => [file.path, file]),
+        )
+      : filesByPath;
   const oldPaths = new Set(
     run.oldFiles
       .filter((file) => file.module === module.id)
@@ -182,17 +210,17 @@ export async function analyzeModule(
         ...(toolchain ? { toolchain } : {}),
         ...(inputs && { dependencyInputs: inputs }),
         files,
+        ...(reader
+          ? { input: { paths: reader.paths, read: reader.read } }
+          : {}),
         contextFiles: ownContexts,
         changedFiles: [...run.changed]
-          .filter((path) => filesByPath.has(path) || oldPaths.has(path))
+          .filter((path) => inputSet.has(path) || oldPaths.has(path))
           .sort(compare),
-        ...(reuse && pending && !toolchain
+        ...(reuse && !toolchain
           ? {
               previousFiles: new Map(
-                pending.map((file) => [
-                  file.path,
-                  previousFiles.get(file.path)!,
-                ]),
+                heldPaths.map((path) => [path, previousFiles.get(path)!]),
               ),
             }
           : {}),
@@ -203,12 +231,13 @@ export async function analyzeModule(
         firstIndex: !run.indexedBefore,
         ...(!module.parse &&
           !module.keepsInput &&
+          !reader &&
           run.oldFiles.some((file) => file.module === module.id) && {
             releaseStoredResults,
           }),
         // A module with no files in this index has no path to report.
         ...(module.reportsAnalysisPath &&
-          files.length > 0 && {
+          inputPaths.length > 0 && {
             notePath: (note: AnalysisPath) =>
               (report.analysisPaths ??= []).push({
                 module: module.id,
@@ -222,24 +251,28 @@ export async function analyzeModule(
       scope = new Set(output.resolutionFiles);
       if (
         !reuse ||
-        !pending ||
         toolchain ||
         scope.size !== output.resolutionFiles.length ||
-        [...scope].some((path) => !filesByPath.has(path)) ||
-        pending.some((file) => !scope!.has(file.path)) ||
+        [...scope].some((path) => !inputSet.has(path)) ||
+        heldPaths.some((path) => !scope!.has(path)) ||
         results.some((file) => !scope!.has(file.path))
       )
         throw Error("Invalid scoped project analysis");
     } else results = output;
     const seen = new Set<string>();
-    for (const item of results) {
-      const file = filesByPath.get(item.path);
-      if (!file || seen.has(item.path))
-        throw Error("Project analysis returned a duplicate or foreign file");
-      if (run.unreadable.has(item.path))
-        throw Error("Project analysis cannot clean an unreadable source");
-      validateResult(file.text, item.result);
-      seen.add(item.path);
+    for (const page of pages(results)) {
+      const records = await recordsAt(page);
+      for (const item of page) {
+        const file = inputSet.has(item.path)
+          ? records.get(item.path)
+          : undefined;
+        if (!file || seen.has(item.path))
+          throw Error("Project analysis returned a duplicate or foreign file");
+        if (run.unreadable.has(item.path))
+          throw Error("Project analysis cannot clean an unreadable source");
+        validateResult(file.text, item.result);
+        seen.add(item.path);
+      }
     }
     // A file answered with the placeholder fails with a named cause, and
     // the report says which module did it (C-52).
@@ -265,11 +298,11 @@ export async function analyzeModule(
     // does not name, as it does for a module with a parser (C-38).
     if (
       !module.parse &&
-      files.some(
-        (file) =>
-          (!scope || scope.has(file.path)) &&
-          !run.unreadable.has(file.path) &&
-          !seen.has(file.path),
+      inputPaths.some(
+        (path) =>
+          (!scope || scope.has(path)) &&
+          !run.unreadable.has(path) &&
+          !seen.has(path),
       )
     )
       throw Error(
@@ -284,10 +317,7 @@ export async function analyzeModule(
     analysisFailed = true;
     scope = undefined;
     report.analysisErrors.push({ module: module.id, message: detail });
-    results = files.map((file) => ({
-      path: file.path,
-      result: failure(detail),
-    }));
+    results = inputPaths.map((path) => ({ path, result: failure(detail) }));
   }
   if (inputs?.refreshed)
     run.dependencies.set(
@@ -297,7 +327,7 @@ export async function analyzeModule(
   else if (checkedInputs.restamped)
     run.dependencies.set(module.id, checkedInputs.current);
   if (scope) run.resolutionScopes.set(module.id, scope);
-  const pendingPaths = new Set(pending.map((file) => file.path));
+  const pendingPaths = new Set(heldPaths);
   await stage(`analyze.${module.id}.write`, () =>
     run.batched(async () => {
       // Each held file is written once: with its analysed result when the
@@ -306,43 +336,46 @@ export async function analyzeModule(
       // parse and analysis (SQLite would clear incoming links that the
       // resolver has proved can be left alone).
       const analyzedPaths = new Set(results.map((file) => file.path));
-      for (const file of pending)
-        if (!analyzedPaths.has(file.path))
-          await run.writeParsed(heldRecord(staging, file.path)!);
-      report.indexed += pending.filter((file) =>
-        analyzedPaths.has(file.path),
+      for (const path of heldPaths)
+        if (!analyzedPaths.has(path))
+          await run.writeParsed(heldRecord(staging, path)!);
+      report.indexed += heldPaths.filter((path) =>
+        analyzedPaths.has(path),
       ).length;
-      for (const item of results) {
-        const file = filesByPath.get(item.path)!;
-        const held = pendingPaths.has(file.path);
-        const next = JSON.stringify(item.result);
-        const differs =
-          previousResultHashes === undefined
-            ? JSON.stringify(file.result) !== next
-            : previousResultHashes.get(item.path) !== contentHash(next);
-        if (held || differs) {
-          if ((scope && held) || differs)
-            count(`analyze.${module.id}.filesChanged`);
-          // A held file's parse failure is cacheable exactly when its
-          // parse write would have recorded it.
-          const parseFailure = held
-            ? run.cacheableFailures.has(file.path)
-            : (await store.isParseFailure?.(file.path)) === true;
-          await store.replaceFile(
-            { ...file, result: item.result },
-            !analysisFailed &&
-              item.result.status === "failed" &&
-              item.result.failureKind !== "transient" &&
-              // Analyze-only modules may explicitly certify a file-local content
-              // failure. Unclassified analysis failures are never cached.
-              (item.result.failureKind === "content" ||
-                (file.result.status === "failed" && parseFailure)),
-          );
+      for (const page of pages(results)) {
+        const records = await recordsAt(page);
+        for (const item of page) {
+          const file = records.get(item.path)!;
+          const held = pendingPaths.has(file.path);
+          const next = JSON.stringify(item.result);
+          const differs =
+            previousResultHashes === undefined
+              ? JSON.stringify(file.result) !== next
+              : previousResultHashes.get(item.path) !== contentHash(next);
+          if (held || differs) {
+            if ((scope && held) || differs)
+              count(`analyze.${module.id}.filesChanged`);
+            // A held file's parse failure is cacheable exactly when its
+            // parse write would have recorded it.
+            const parseFailure = held
+              ? run.cacheableFailures.has(file.path)
+              : (await store.isParseFailure?.(file.path)) === true;
+            await store.replaceFile(
+              { ...file, result: item.result },
+              !analysisFailed &&
+                item.result.status === "failed" &&
+                item.result.failureKind !== "transient" &&
+                // Analyze-only modules may explicitly certify a file-local content
+                // failure. Unclassified analysis failures are never cached.
+                (item.result.failureKind === "content" ||
+                  (file.result.status === "failed" && parseFailure)),
+            );
+          }
+          report.analyzed++;
         }
-        report.analyzed++;
       }
     }),
   );
   releaseHeld(staging, { only: module.id });
-  for (const file of pending) previousFiles.delete(file.path);
+  for (const path of heldPaths) previousFiles.delete(path);
 }
