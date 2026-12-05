@@ -41,7 +41,11 @@ export function typescriptTokens(
         kind === ts.SyntaxKind.OpenBraceToken ||
         kind === ts.SyntaxKind.CloseBraceToken
       )
-        push(start, start + 1, kind === ts.SyntaxKind.OpenBraceToken ? "{" : "}");
+        push(
+          start,
+          start + 1,
+          kind === ts.SyntaxKind.OpenBraceToken ? "{" : "}",
+        );
     }
   };
   const visit = (node: ts.Node) => {
@@ -63,7 +67,10 @@ export function typescriptTokens(
     }
     if (ts.isIdentifier(node) || ts.isPrivateIdentifier(node))
       stream.values[entry] = `${kind}:${restore(node.text)}`;
-    else if (ts.isLiteralKind(node.kind) || ts.isTemplateLiteralKind(node.kind))
+    else if (
+      node.kind >= ts.SyntaxKind.FirstLiteralToken &&
+      node.kind <= ts.SyntaxKind.LastTemplateToken
+    )
       stream.values[entry] = `${kind}:${(node as ts.LiteralLikeNode).text}`;
     else if (!ts.isTokenKind(node.kind)) braces(start, node.end); // e.g. `{}`
   };

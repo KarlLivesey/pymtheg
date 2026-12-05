@@ -45,8 +45,7 @@ export function treeSitterTokens(root: Node, text: string): TokenStream {
         stream.ends.push(cursor.endIndex);
         stream.values.push(text.slice(cursor.startIndex, cursor.endIndex));
       }
-      while (!cursor.gotoNextSibling())
-        if (!cursor.gotoParent()) return stream;
+      while (!cursor.gotoNextSibling()) if (!cursor.gotoParent()) return stream;
     }
   } finally {
     cursor.delete();
