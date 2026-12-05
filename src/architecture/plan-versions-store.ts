@@ -43,7 +43,7 @@ export {
   type PlanVersionErrorCode,
 } from "./plan-versions.js";
 
-interface PlanSnapshot {
+export interface PlanSnapshot {
   revision: string;
   plan: { items: PlanItem[]; versions?: unknown } & Record<string, unknown>;
   versions: PlanVersion[];
@@ -91,6 +91,7 @@ async function readSnapshot(
           fingerprint: fingerprintHash(r.link.fingerprint),
           identity: r.current?.identity ?? r.link.symbol.identity,
           path: r.current?.path ?? r.link.symbol.path,
+          graphId: r.current?.graphId ?? null,
         });
         links.set(item, list);
       }
@@ -99,7 +100,8 @@ async function readSnapshot(
   });
 }
 
-async function requireSnapshot(input: CodeLinkOptions) {
+/** The head plan snapshot; refuses when the project has no plan. */
+export async function requirePlanSnapshot(input: CodeLinkOptions) {
   const root = await projectRoot(input.root);
   const snapshot = await readSnapshot(root, input);
   if (!snapshot)
@@ -237,7 +239,7 @@ export interface PlanVersionStatusInput extends CodeLinkOptions {
 export async function planVersionStatus(
   input: PlanVersionStatusInput = {},
 ): Promise<PlanVersionStatus> {
-  const { snapshot } = await requireSnapshot(input);
+  const { snapshot } = await requirePlanSnapshot(input);
   return status(snapshot, input.version);
 }
 
@@ -260,7 +262,7 @@ export type ChangePlanVersionInput = CodeLinkOptions & PlanVersionChange;
 export async function changePlanVersion(
   input: ChangePlanVersionInput,
 ): Promise<PlanVersionStatus & { checkpoint: string }> {
-  const { root, snapshot } = await requireSnapshot(input);
+  const { root, snapshot } = await requirePlanSnapshot(input);
   const { versions, revision, links } = snapshot;
   const bare = (id: string) => id.replace(/^plan:/, "");
   let next: PlanVersion[];
@@ -366,7 +368,7 @@ export interface PlanItemDetailInput extends CodeLinkOptions {
 export async function planItemDetail(
   input: PlanItemDetailInput,
 ): Promise<PlanItemDetail> {
-  const { snapshot } = await requireSnapshot(input);
+  const { snapshot } = await requirePlanSnapshot(input);
   const id = input.item.replace(/^plan:/, "");
   const record = snapshot.plan.items.find((i) => i.id === id);
   if (!record)

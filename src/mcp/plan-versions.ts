@@ -11,6 +11,7 @@ import { agentLimits } from "./limits.js";
 import { operationError } from "./operation-errors.js";
 import type { AgentWorkspace } from "./workspace.js";
 import * as graphJobs from "./graph-jobs.js";
+import { planDrift } from "../architecture/plan-drift.js";
 import {
   changePlanVersion,
   planItemDetail,
@@ -22,6 +23,7 @@ import {
 const actions = [
   "status",
   "item",
+  "drift",
   "start",
   "plan",
   "drop",
@@ -103,7 +105,7 @@ export function registerPlanVersionTools(
     "plan_versions",
     {
       description:
-        "Plan versions: a named set of planned records (requirements, components, …) on top of what is built. status (default) shows the open version (or version), progress per group and toBuild. item shows one record's note, planned connections, code links and version history. start opens a version (id, title, note); plan adds records (items, each with an optional group); drop, carry or replan mark one item (reason optional); finish closes the open version (refused while toBuild is not empty) and opens next. Built is read from code links, never claimed: link each item's code with requirement_links add. Create records with requirement_links requirement. Reads use the graph as last synced (see graph.staleFiles).",
+        "Plan versions: a named set of planned records (requirements, components, …) on top of what is built. status (default) shows the open version (or version), progress per group and toBuild. item shows one record's note, planned connections, code links and version history. drift compares planned connections between records with the code: unplanned (code connects records the plan does not), missing (planned, both built, no code link) and unconfirmed (an unresolved call or failed file could be the link). start opens a version (id, title, note); plan adds records (items, each with an optional group); drop, carry or replan mark one item (reason optional); finish closes the open version (refused while toBuild is not empty) and opens next. Built is read from code links, never claimed: link each item's code with requirement_links add. Create records with requirement_links requirement. Reads use the graph as last synced (see graph.staleFiles).",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -175,6 +177,7 @@ export function registerPlanVersionTools(
             a.offset,
             a.limit,
           );
+        else if (a.action === "drift") body = { ...(await planDrift(options)) };
         else if (a.action === "item")
           body = {
             ...(await planItemDetail({
