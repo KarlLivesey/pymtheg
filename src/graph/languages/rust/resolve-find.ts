@@ -456,7 +456,7 @@ export function absenceBreaksBuild(
 ): boolean {
   return (
     ns !== "macro" &&
-    found.onlyDeclarations === true &&
+    found.onlyDeclarations === `${loc.file}|${loc.local}` &&
     found.symbols.length > 0 &&
     !found.library &&
     !found.failedFiles?.length &&
