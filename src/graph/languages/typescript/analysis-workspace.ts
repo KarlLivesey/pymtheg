@@ -10,19 +10,12 @@ import type {
   ParseResult,
 } from "../../types.js";
 import { unbuiltEntryAssumption } from "./entry-build.js";
-import { type Convention, conventionAssumptions } from "./entry-convention.js";
 import type { TargetFact } from "./extract.js";
 import { fromVirtual } from "./project.js";
 import { assume, outcomeOf, siteOf } from "./analysis-results.js";
 
-/** Every assumption an unbuilt workspace entry can rest on (C-25, C-46). */
-export const unbuiltAssumptions = new Set([
-  unbuiltEntryAssumption,
-  ...Object.values(conventionAssumptions),
-]);
-/** The assumption a projected entry rests on: its convention, or C-25's. */
-const entryAssumption = (entry: { proof?: string } | undefined) =>
-  conventionAssumptions[entry?.proof as Convention] ?? unbuiltEntryAssumption;
+/** Every assumption an unbuilt workspace entry can rest on (C-25). */
+export const unbuiltAssumptions = new Set([unbuiltEntryAssumption]);
 
 /**
  * The checkout files that can see an assumed workspace entry (C-25, C-46):
@@ -171,7 +164,7 @@ export function withWorkspaceAssumptions(
           data.reason = "workspace-build-output-missing";
           return { ...link, data };
         }
-        assume(data, entryAssumption(entry));
+        assume(data, unbuiltEntryAssumption);
         return { ...link, data };
       }
       return link;
