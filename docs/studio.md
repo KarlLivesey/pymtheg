@@ -220,6 +220,10 @@ Historical views identify themselves. Independent edits rebase; conflicting
 edits offer a comparison before choosing the version to continue editing.
 Closing a form keeps its unfinished draft.
 
+A planning record's **Linked code** lists its requirement links (made with
+`pymtheg link add` or MCP `requirement_links`) and each link's state from the
+last code index; `pymtheg link check` re-indexes.
+
 Needs attention lists missing acceptance checks, broken targets and evidence
 whose linked records changed. Export this revision saves one snapshot; Export all
 history saves revision labels, original documents and recovery text in a
