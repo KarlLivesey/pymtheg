@@ -17,6 +17,7 @@ import { resolvedRustRouteKey } from "./languages/rust/toolchain-route.js";
 import {
   combinedKey,
   rootManifests,
+  rootRuns,
   rootWorkDir,
   underRoot,
 } from "./languages/rust/toolchain-roots.js";
@@ -321,6 +322,8 @@ export async function rustToolchainKey(
   rustManifest?: string,
   rustInputs?: RustInputs,
   expectedCacheIdentity?: string,
+  /** A group of roots run as one workspace (toolchain-roots.ts `rootRuns`). */
+  group?: { covers: readonly string[]; manifest: string },
 ): Promise<string | null> {
   try {
     const contexts: { path: string; text: string }[] = [];
@@ -338,9 +341,12 @@ export async function rustToolchainKey(
         text: new TextDecoder("utf-8", { fatal: true }).decode(bytes),
       });
     }
-    if (!inventory.some((file) => file.module === "rust"))
+    if (group) contexts.push({ path: "Cargo.toml", text: group.manifest });
+    const inGroup = (path: string) =>
+      !group || group.covers.some((dir) => path.startsWith(dir + "/"));
+    if (!inventory.some((file) => file.module === "rust" && inGroup(file.path)))
       return "unavailable:no Rust files";
-    // No root manifest: one key per root manifest, combined as the route
+    // No root manifest: one key per run, combined per root as the route
     // combines them (toolchain-roots.ts).
     if (
       rustManifest === undefined &&
@@ -348,21 +354,27 @@ export async function rustToolchainKey(
     ) {
       const roots = rootManifests(contexts);
       if (roots.length) {
-        const entries: [string, string][] = [];
-        for (const dir of roots) {
+        const keys = new Map<string, string>();
+        for (const run of rootRuns(contexts, roots)) {
           const key = await rustToolchainKey(
-            join(root, dir),
+            "manifest" in run ? root : join(root, run.dir),
             setting,
-            underRoot(inventory, dir),
+            "manifest" in run ? inventory : underRoot(inventory, run.dir),
             contextPatterns,
-            rootWorkDir(workDir, dir),
+            rootWorkDir(workDir, run.dir),
             signal,
             recordedProbe,
+            undefined,
+            undefined,
+            undefined,
+            "manifest" in run
+              ? { covers: run.covers, manifest: run.manifest }
+              : undefined,
           );
           if (key === null) return null;
-          entries.push([dir, key]);
+          for (const dir of run.covers) keys.set(dir, key);
         }
-        return combinedKey(entries);
+        return combinedKey(roots.map((dir) => [dir, keys.get(dir)!]));
       }
     }
     const real = await realpath(root);
@@ -391,7 +403,12 @@ export async function rustToolchainKey(
     if ("unavailable" in install) return `unavailable:${install.unavailable}`;
     const sources: { path: string; hash: string }[] = [];
     for (const file of inventory) {
-      if (file.module !== "rust" || !file.path.endsWith(".rs")) continue;
+      if (
+        file.module !== "rust" ||
+        !file.path.endsWith(".rs") ||
+        !inGroup(file.path)
+      )
+        continue;
       if (file.reason) return null;
       sources.push({ path: file.path, hash: file.hash });
     }

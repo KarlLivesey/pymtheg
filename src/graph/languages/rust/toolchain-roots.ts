@@ -15,6 +15,7 @@ import { fileFacts } from "../../identity.js";
 import { joinScip } from "./toolchain-join.js";
 import type { ScipDocument } from "./scip.js";
 import type { CargoFacts } from "./toolchain-cargo.js";
+import { readToml, table } from "./toml.js";
 
 /** What one root's run gives the join (toolchain-route.ts `route`, sub mode). */
 export interface RootPart {
@@ -63,6 +64,64 @@ export function rootManifests(
     .sort();
 }
 
+/** One run of the route: a root alone, or a group of roots in one workspace. */
+export type RootRun =
+  | { dir: string; covers: string[] }
+  | { dir: ""; covers: string[]; manifest: string };
+
+/** Where a group's synthetic workspace lives in the run's copy (never the checkout). */
+export const GROUP = "";
+
+/**
+ * The runs for these roots. Packages that bring nothing of their own to a
+ * build (no workspace, no Cargo.lock beside them, no Cargo configuration
+ * under their folder) and have distinct names share one run: a workspace
+ * of them written into the run's copy, so rust-analyzer analyses their
+ * shared dependencies once. Every other root runs alone. The group's
+ * answers are for that workspace's configuration (its unified features),
+ * which the route records.
+ */
+export function rootRuns(
+  contexts: readonly { path: string; text?: string | undefined }[],
+  roots: readonly string[],
+): RootRun[] {
+  const text = (path: string) =>
+    contexts.find((file) => file.path === path)?.text;
+  const names = new Map<string, number>();
+  const candidates = roots.filter((dir) => {
+    if (dir === "") return false;
+    const manifest = text(`${dir}/Cargo.toml`) ?? "";
+    if (!/^\s*\[package\]/m.test(manifest)) return false;
+    if (/^\s*\[workspace\]/m.test(manifest)) return false;
+    if (text(`${dir}/Cargo.lock`) !== undefined) return false;
+    if (
+      contexts.some(
+        (file) =>
+          file.path.startsWith(dir + "/") &&
+          /(^|\/)\.cargo\/config(\.toml)?$/.test(file.path),
+      )
+    )
+      return false;
+    const name = table(readToml(manifest)?.package)?.name;
+    if (typeof name !== "string") return false;
+    names.set(name, (names.get(name) ?? 0) + 1);
+    return true;
+  });
+  const nameOf = (dir: string) =>
+    table(readToml(text(`${dir}/Cargo.toml`) ?? "")?.package)?.name as string;
+  const grouped = candidates.filter((dir) => names.get(nameOf(dir)) === 1);
+  const runs: RootRun[] = roots
+    .filter((dir) => grouped.length < 2 || !grouped.includes(dir))
+    .map((dir) => ({ dir, covers: [dir] }));
+  if (grouped.length >= 2)
+    runs.unshift({
+      dir: GROUP,
+      covers: grouped,
+      manifest: `[workspace]\nresolver = "2"\nmembers = [${grouped.map((dir) => JSON.stringify(dir)).join(", ")}]\n`,
+    });
+  return runs;
+}
+
 /** Items under a root's folder, with paths relative to it. */
 export function underRoot<T extends { path: string }>(
   items: readonly T[],
@@ -104,23 +163,26 @@ export interface RootlessOutcome {
 export function joinRoots(
   projectId: string,
   roots: readonly string[],
-  parts: readonly (RootPart & { dir: string })[],
+  parts: readonly (RootPart & { dir: string; covers: string[] })[],
   failed: readonly { dir: string; reason: string; key?: string }[],
   rust: readonly GraphFile[],
 ): RootlessOutcome {
   const withheld: Record<string, string> = {};
   const usable = new Set(
-    parts.filter((part) => !part.partial.length).map((part) => part.dir),
+    parts.filter((part) => !part.partial.length).flatMap((part) => part.covers),
   );
   const why = new Map<string, string>([
     ...failed.map((root) => [root.dir, root.reason] as [string, string]),
     ...parts
       .filter((part) => part.partial.length)
-      .map((part) => [part.dir, part.partial[0]!] as [string, string]),
+      .flatMap((part) =>
+        part.covers.map((dir) => [dir, part.partial[0]!] as [string, string]),
+      ),
   ]);
   for (const part of parts)
     for (const [path, reason] of Object.entries(part.withheld))
       withheld[posix.join(part.dir, path)] = reason;
+  // A group's run indexes the whole copy: only its members' files answer.
   for (const file of rust) {
     const dir = rootOf(roots, file.path);
     if (dir === undefined) withheld[file.path] = "in no root manifest";
@@ -164,7 +226,7 @@ export function joinRoots(
     { ...facts, standardImpls: parts[0]!.standardImpls },
   );
   const keys: [string, string][] = roots.map((dir) => {
-    const part = parts.find((p) => p.dir === dir);
+    const part = parts.find((p) => p.covers.includes(dir));
     const failure = failed.find((f) => f.dir === dir);
     return [
       dir,

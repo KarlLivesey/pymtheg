@@ -6,6 +6,7 @@
  * happened. Source-only links stand wherever there is no answer.
  */
 import { mkdir, realpath } from "node:fs/promises";
+import { availableParallelism } from "node:os";
 import { posix, resolve } from "node:path";
 import type {
   ContextFile,
@@ -13,15 +14,17 @@ import type {
   Json,
   ToolchainRequest,
 } from "../../types.js";
-import { fileFacts } from "../../identity.js";
+import { contentHash, fileFacts } from "../../identity.js";
 import { joinScip, type JoinOutcome } from "./toolchain-join.js";
 import {
   combinedKey,
   joinRoots,
   rootManifests,
   rootRequest,
+  rootRuns,
   underRoot,
   type RootPart,
+  type RootRun,
 } from "./toolchain-roots.js";
 import type { RustProbe } from "./toolchain-install.js";
 import { inputsReport, verifyRustInputs } from "./toolchain-inputs.js";
@@ -414,6 +417,9 @@ function routeAnswers(
   };
 }
 
+/** Root manifests run at once (each is a rust-analyzer process and its build). */
+const ROOT_WORKERS = Math.max(1, Math.min(4, availableParallelism() >> 2));
+
 /**
  * A checkout with no root Cargo.toml: one run per root manifest, joined
  * together (toolchain-roots.ts). A query's sync loads cached indexes only
@@ -425,12 +431,11 @@ async function rootlessRoute(
   files: readonly GraphFile[],
   contextFiles: readonly ContextFile[],
 ): Promise<RouteAnswers | undefined> {
-  const roots = rootManifests(
-    contextFiles.map((file) => ({
-      path: file.path,
-      text: file.status === "clean" ? file.text : undefined,
-    })),
-  );
+  const plainContexts = contextFiles.map((file) => ({
+    path: file.path,
+    text: file.status === "clean" ? file.text : undefined,
+  }));
+  const roots = rootManifests(plainContexts);
   const check =
     request.rustRefresh?.mode === "check" ? request.rustRefresh : undefined;
   if (!roots.length) {
@@ -440,46 +445,77 @@ async function rootlessRoute(
     });
     return undefined;
   }
-  const parts: (RootPart & { dir: string })[] = [];
+  const parts: (RootPart & { dir: string; covers: string[] })[] = [];
   const failed: { dir: string; reason: string; key?: string }[] = [];
   let probe = check?.probe;
-  for (const dir of roots) {
+  const runRoot = async (run: RootRun) => {
     request.signal?.throwIfAborted();
-    const sub = rootRequest(request, dir, (note) => {
+    const fail = (reason: string, key?: string) => {
+      for (const dir of run.covers)
+        failed.push({ dir, reason, ...(key === undefined ? {} : { key }) });
+    };
+    const sub = rootRequest(request, run.dir, (note) => {
       const n = note as Record<string, unknown>;
       if (n.status === "unavailable" || n.status === "stale")
-        failed.push({
-          dir,
-          reason: String(n.reason),
-          ...(typeof n.key === "string" ? { key: n.key } : {}),
-        });
+        fail(String(n.reason), typeof n.key === "string" ? n.key : undefined);
     });
     const { rustRefresh: _refresh, ...plain } = sub;
     void _refresh;
+    // A group runs at the checkout root over its members' files, with its
+    // workspace manifest written into the run's copy only.
+    const inGroup = (path: string) =>
+      run.covers.some((dir) => path.startsWith(dir + "/"));
+    const runFiles =
+      "manifest" in run
+        ? files.filter((file) => inGroup(file.path))
+        : underRoot(files, run.dir);
+    const runContexts =
+      "manifest" in run
+        ? [
+            ...contextFiles,
+            {
+              path: "Cargo.toml",
+              text: run.manifest,
+              hash: contentHash(Buffer.from(run.manifest)),
+              status: "clean" as const,
+              diagnostics: [],
+            },
+          ]
+        : underRoot(contextFiles, run.dir);
     try {
       await route(
         plain,
         projectId,
-        underRoot(files, dir),
-        underRoot(contextFiles, dir),
+        runFiles,
+        runContexts,
         {},
         {
           cacheOnly: check !== undefined,
           probe,
           collect: (part) => {
-            parts.push({ ...part, dir });
+            parts.push({ ...part, dir: run.dir, covers: run.covers });
             probe ??= part.probe as unknown as RustProbe;
           },
         },
       );
     } catch (error) {
       if (request.signal?.aborted) throw error;
-      failed.push({
-        dir,
-        reason: error instanceof Error ? error.message : String(error),
-      });
+      fail(error instanceof Error ? error.message : String(error));
     }
-  }
+  };
+  // The first run alone (it probes the toolchain for the rest), then the
+  // others ROOT_WORKERS at a time.
+  const queue = rootRuns(plainContexts, roots);
+  while (probe === undefined && queue.length) await runRoot(queue.shift()!);
+  await Promise.all(
+    Array.from({ length: Math.min(ROOT_WORKERS, queue.length) }, async () => {
+      for (let run = queue.shift(); run !== undefined; run = queue.shift())
+        await runRoot(run);
+    }),
+  );
+  // Joined in root order, whatever order the runs finished in.
+  const order = (part: { covers: string[] }) => roots.indexOf(part.covers[0]!);
+  parts.sort((a, b) => order(a) - order(b));
   const keyOf = (f: { reason: string; key?: string }) =>
     f.key ?? `unavailable:${f.reason}`;
   if (!parts.length) {
