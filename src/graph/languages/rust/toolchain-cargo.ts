@@ -25,6 +25,11 @@ export interface CargoFacts {
    */
   ambiguousCrates?: string[];
   selected?: SelectedTarget;
+  /**
+   * Each workspace member's folder (relative; "" for the root) and the
+   * names of every package it depends on through any edge, itself included.
+   */
+  members?: { dir: string; uses: string[] }[];
 }
 
 export interface MetadataTarget {
@@ -258,6 +263,7 @@ export function cargoFacts(metadata: Metadata, project: string): CargoFacts {
     keys.set(key, (keys.get(key) ?? 0) + 1);
   }
   return {
+    members: memberUses(metadata, project),
     procMacroPackages: sorted(procMacroPackages),
     procMacroTargets: sorted(procMacroTargets),
     libraryRoots: sorted(libraryRoots),
@@ -266,4 +272,62 @@ export function cargoFacts(metadata: Metadata, project: string): CargoFacts {
       .map(([key]) => key)
       .sort(),
   };
+}
+
+/** CargoFacts.members: what each workspace member reaches in the resolve. */
+function memberUses(
+  metadata: Metadata,
+  project: string,
+): NonNullable<CargoFacts["members"]> {
+  const nodes = new Map(
+    (metadata.resolve?.nodes ?? []).map((node) => [node.id, node]),
+  );
+  const names = new Map(metadata.packages.map((pkg) => [pkg.id, pkg.name]));
+  const members: NonNullable<CargoFacts["members"]> = [];
+  for (const pkg of metadata.packages) {
+    if (!metadata.workspace_members.includes(pkg.id) || !pkg.manifest_path)
+      continue;
+    const dir = posix.dirname(pkg.manifest_path);
+    if (dir !== project && !dir.startsWith(project + "/")) continue;
+    const seen = new Set<string>();
+    const stack = [pkg.id];
+    while (stack.length) {
+      const id = stack.pop()!;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      for (const dep of nodes.get(id)?.deps ?? []) stack.push(dep.pkg);
+    }
+    members.push({
+      dir: dir === project ? "" : dir.slice(project.length + 1),
+      uses: [...new Set([...seen].map((id) => names.get(id) ?? id))].sort(),
+    });
+  }
+  return members;
+}
+
+/**
+ * Rust files whose answers a build script that did not finish may change:
+ * every file of a member that depends on that package, and every file in
+ * no member. With why, by path.
+ */
+export function failedScriptFiles(
+  paths: readonly string[],
+  members: CargoFacts["members"],
+  failed: readonly string[],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!failed.length) return out;
+  for (const path of paths) {
+    const owner = (members ?? [])
+      .filter((m) => m.dir === "" || path.startsWith(m.dir + "/"))
+      .sort((a, b) => b.dir.length - a.dir.length)[0];
+    const reached = owner
+      ? failed.filter((name) => owner.uses.includes(name))
+      : failed;
+    if (reached.length)
+      out[path] =
+        `depends on ${reached[0]}, whose build script did not finish` +
+        (reached.length > 1 ? ` (and ${reached.length - 1} more)` : "");
+  }
+  return out;
 }

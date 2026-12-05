@@ -22,6 +22,11 @@ import {
 import { storagePath } from "../storage/local.js";
 import type { CapturedPath } from "./command-snapshot.js";
 import { contentHash } from "./identity.js";
+import {
+  alwaysExcluded,
+  loadSourceFilter,
+  type SourceFilter,
+} from "./source-filter.js";
 
 export interface CommandSettings {
   toolchains: Record<string, boolean | string>;
@@ -140,12 +145,24 @@ export function rustSettingsMatch(
   }
 }
 
+/**
+ * The files the graph reads: Git's ignore rules and `graph.exclude`. An
+ * unreadable settings file adds no patterns; loadCommandSettings reports it.
+ */
+export async function projectSourceFilter(root: string): Promise<SourceFilter> {
+  const exclude = await loadConfig(root).then(
+    ({ config }) => config.graph?.exclude ?? [],
+    () => [],
+  );
+  return loadSourceFilter(root, exclude);
+}
+
 /** The settings a completion is recorded under (part of its fingerprint). */
 export function checkpointSettings(settings: CommandSettings) {
   const { toolchains, rustManifest, rustInputs } = settings;
   const toolchainOn = Object.keys(toolchains).length > 0;
   return {
-    excludes: [".git", "node_modules", ".codegraph", ".pymtheg"],
+    excludes: alwaysExcluded,
     // Trust is a session/checkpoint boundary even with no active routes.
     // Persist only the effective enum, never the local answer's details.
     trust: settings.effectiveTrust,

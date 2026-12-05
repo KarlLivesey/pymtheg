@@ -19,10 +19,10 @@ import {
   statSync,
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { hashParts } from "../../../shared/identity.js";
 import { readToml } from "./toml.js";
 import type { VerifiedInputs } from "./toolchain-inputs.js";
 import {
-  sha,
   type RustInstallation,
   type Unavailable,
 } from "./toolchain-install.js";
@@ -250,14 +250,14 @@ export function directCargoConfigKey(
         };
       if (aliasOnly && Object.keys(config).some((key) => key !== "alias"))
         return unreadable;
-      digests.push(sha(text));
+      digests.push(hashParts(text));
     } catch {
       return unreadable;
     } finally {
       closeSync(fd);
     }
   }
-  return sha(...digests);
+  return hashParts(...digests);
 }
 
 /**
@@ -338,7 +338,7 @@ export function prepareRun(
     const folder = statSync(at, { throwIfNoEntry: false })?.isDirectory();
     const cargo = folder ? read(join(at, "Cargo.toml")) : read(at);
     outsideDependencies.push(
-      `${at}\u0000${existsSync(at)}\u0000${cargo === undefined ? "\u0000absent" : sha(cargo)}\u0000${folder ? folderListing(at) : ""}`,
+      `${at}\u0000${existsSync(at)}\u0000${cargo === undefined ? "\u0000absent" : hashParts(cargo)}\u0000${folder ? folderListing(at) : ""}`,
     );
     if (folder && cargo !== undefined)
       for (const { value } of pathDependencies([
@@ -355,7 +355,7 @@ export function prepareRun(
   );
   return {
     ...(typeof macroConfigs === "string" ? { macroConfigs } : {}),
-    outside: sha(
+    outside: hashParts(
       ...[...read2, userPlain, userToml].map((text) => text ?? "\u0000absent"),
       ...outsideDependencies.sort(),
     ),

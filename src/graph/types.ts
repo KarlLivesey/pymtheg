@@ -242,14 +242,19 @@ export interface ToolchainRequest {
   workDir: string;
   /** The caller's environment, for locating the user's own toolchain only. */
   environment: Readonly<Record<string, string | undefined>>;
-  /** Command policy for Rust, read from the index run's ownership baseline. */
+  /**
+   * Command policy for Rust, read from the index run's ownership baseline.
+   * `source-first` uses a cached index and otherwise leaves the run for a
+   * later index (state `stale`, pending).
+   */
   rustRefresh?:
     | {
         mode: "check";
         key: string;
         probe: import("./languages/rust/toolchain.js").RustProbe;
       }
-    | { mode: "defer" };
+    | { mode: "defer" }
+    | { mode: "source-first" };
   signal?: AbortSignal;
   /** Adds a note to the index report (`toolchains`). */
   note(note: Json): void;

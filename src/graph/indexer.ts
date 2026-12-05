@@ -2,6 +2,7 @@
 // The index run: captures the tree, parses what changed, then runs each
 // module's project analysis and resolution, and records the run's completion.
 import { compare } from "./identity.js";
+import type { SourceFilter } from "./source-filter.js";
 import { analyzeModule } from "./indexer-analyze.js";
 import {
   captureSources,
@@ -70,6 +71,8 @@ export interface IndexReport {
 }
 export interface IndexOptions {
   excludeDirectories?: readonly string[];
+  /** Git's ignore rules and `graph.exclude` (no filter: every file). */
+  sourceFilter?: SourceFilter;
   excludeFiles?: readonly string[];
   /**
    * Opt-in toolchain routes, by module id (`graph.toolchain` in
@@ -146,6 +149,7 @@ async function indexStaged(
       ...(await walkFiles(root, excluded, {
         excludeFiles: options.excludeFiles,
         onSymlink: (path) => report.ignoredSymlinks.push(path),
+        filter: options.sourceFilter,
       })),
     );
   };
@@ -254,7 +258,13 @@ async function indexStaged(
   verifyCapture(
     store,
     registry,
-    { root, excluded, excludeFiles: options.excludeFiles, paths },
+    {
+      root,
+      excluded,
+      filter: options.sourceFilter,
+      excludeFiles: options.excludeFiles,
+      paths,
+    },
     heldPaths(staging),
     captures,
     contexts,
