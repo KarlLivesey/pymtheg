@@ -11,9 +11,9 @@ import { uncheckedBehaviourNotice } from "../reporting/explain.js";
 import { atomicWrite } from "../reporting/publish.js";
 import { exitStatus, result } from "../reporting/report.js";
 import { scopeIssueResult } from "../reporting/scope-issues.js";
-import { finding, json } from "../shared/identity.js";
+import { finding, identity, json } from "../shared/identity.js";
 import { analyseInWorker } from "./coordinator.js";
-import { commandNames } from "./help.js";
+import { commandNames, graphActionNames } from "./help.js";
 import { writeReport, type CliRun } from "./main-run.js";
 export async function sourceCommand(run: CliRun): Promise<void> {
   const { args, wantsJson, signal } = run;
@@ -25,7 +25,9 @@ export async function sourceCommand(run: CliRun): Promise<void> {
     file.startsWith("--")
   )
     throw Error(
-      `Unknown command or missing file. Commands: ${commandNames.join(", ")}. See --help.`,
+      graphActionNames.includes(command!)
+        ? `Unknown command ${JSON.stringify(command)}. Did you mean: ${identity.cli} graph ${args.join(" ")}? See ${identity.cli} graph --help.`
+        : `Unknown command or missing file. Commands: ${commandNames.join(", ")}. See --help.`,
     );
   const options = new Map<string, string>();
   let verbose = false;
