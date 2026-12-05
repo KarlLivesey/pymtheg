@@ -7,7 +7,7 @@ import type {
   ProjectAnalysisContext,
   SymbolDraft,
 } from "../../types.js";
-import { directoryOf, directoryOfImport, readLayout } from "./gomod.js";
+import { directoryOf } from "./gomod.js";
 import type { FileFact } from "./model.js";
 
 type Surface = { global: string; functions: string };
@@ -74,16 +74,60 @@ export function surface(result: ParseResult, fact: FileFact): Surface {
   };
 }
 
-function functionsByName(file: GraphFile) {
+/** Each name's symbol facts, in source order, over the chosen symbols. */
+function symbolsByName(
+  file: GraphFile,
+  chosen: (symbol: SymbolDraft) => boolean,
+) {
   const byName = new Map<string, ReturnType<typeof symbolFacts>[]>();
   for (const symbol of file.result.symbols) {
-    if (!ordinaryFunction(symbol)) continue;
+    if (!chosen(symbol)) continue;
     const group = byName.get(symbol.name) ?? [];
     group.push(symbolFacts(symbol));
     byName.set(symbol.name, group);
   }
   return byName;
 }
+
+/**
+ * What the global hash covers besides the symbols themselves, apart from
+ * positions: parse status, package, imports, build facts and embedding
+ * (each embed named by its owner's identity rather than its position).
+ */
+function frame(result: ParseResult, fact: FileFact): string {
+  const owners = new Map(result.symbols.map((symbol) => [symbol.key, symbol]));
+  const embeds = result.links
+    .filter((link) => link.kind === "embeds")
+    .sort(
+      (a, b) =>
+        a.range.start - b.range.start ||
+        a.range.end - b.range.end ||
+        compare(a.targetName, b.targetName),
+    );
+  return JSON.stringify([
+    result.status,
+    fact.package,
+    fact.imports,
+    fact.build,
+    fact.goos,
+    fact.goarch,
+    fact.test,
+    embeds.map((link, index) => {
+      const owner = owners.get(link.sourceKey ?? "");
+      return [
+        owner ? [owner.kind, owner.identity] : null,
+        link.targetName,
+        link.range.start === embeds[index - 1]?.range.start,
+        embedFacts(link.data),
+      ];
+    }),
+  ]);
+}
+
+const methodData = (symbol: SymbolDraft) =>
+  symbol.kind === "method"
+    ? (symbol.data as { receiver?: string; owner?: string } | undefined)
+    : undefined;
 
 /** Could resolving a type, method set, or embedding read a changed name? */
 function mentions(data: unknown, names: ReadonlySet<string>): boolean {
@@ -95,12 +139,22 @@ function mentions(data: unknown, names: ReadonlySet<string>): boolean {
   );
 }
 
+/** Matches any of the names as a whole Go identifier. */
+function spelling(names: ReadonlySet<string>): RegExp {
+  const alternatives = [...names].map((name) =>
+    name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+  );
+  return new RegExp(
+    `(?<![\\p{L}\\p{N}_])(?:${alternatives.join("|")})(?![\\p{L}\\p{N}_])`,
+    "u",
+  );
+}
+
 /** Files whose notes and link decisions need rebuilding. Undefined means all. */
 export function affectedFiles({
   files,
   previousFiles,
   changedContextFiles,
-  contextFiles,
 }: ProjectAnalysisContext): ReadonlySet<string> | undefined {
   if (
     !previousFiles ||
@@ -110,63 +164,129 @@ export function affectedFiles({
     return;
   const dirty = new Set(previousFiles.keys());
   const changedDirectories = new Set<string>();
+  const edited = new Set<string>();
   const names = new Set<string>();
   for (const file of files) {
     const old = previousFiles.get(file.path);
     if (!old) continue;
     const before = dataOf(old.result)?.surface;
     const after = dataOf(file.result)?.surface;
+    const oldFact = dataOf(old.result)?.go;
+    const newFact = dataOf(file.result)?.go;
     if (
       !before ||
       !after ||
+      !oldFact ||
+      !newFact ||
       dataOf(old.result)?.toolchain ||
-      before.global !== after.global ||
       file.path.split("/").includes("vendor")
     )
       return;
-    if (before.functions === after.functions) continue;
-    const earlier = functionsByName(old);
-    const later = functionsByName(file);
+    if (before.global === after.global && before.functions === after.functions)
+      continue;
+    // Only ordinary functions changed, or the frame is the same and the
+    // change is to named declarations: either way it is a set of names.
+    const chosen =
+      before.global === after.global
+        ? ordinaryFunction
+        : frame(old.result, oldFact) === frame(file.result, newFact)
+          ? () => true
+          : undefined;
+    if (!chosen) return;
+    const earlier = symbolsByName(old, chosen);
+    const later = symbolsByName(file, chosen);
     for (const name of new Set([...earlier.keys(), ...later.keys()]))
       if (JSON.stringify(earlier.get(name)) !== JSON.stringify(later.get(name)))
         names.add(name);
     changedDirectories.add(directoryOf(file.path));
+    edited.add(file.path);
   }
   if (!changedDirectories.size) return dirty;
-  // A function can hide a name used as a type or as an import qualifier, even
-  // in invalid code. That can change global method sets and unrelated callers.
+  // A declaration whose facts mention a changed name (a signature, field,
+  // variable or type that reads it) changes meaning with it: its own name
+  // joins, since every file that reads it spells it. Repeat until no more.
+  const changed: SymbolDraft[] = [];
+  for (const path of edited)
+    for (const file of [
+      previousFiles.get(path)!,
+      files.find((item) => item.path === path)!,
+    ])
+      for (const symbol of file.result.symbols)
+        if (names.has(symbol.name)) changed.push(symbol);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const file of files)
+      for (const symbol of file.result.symbols)
+        if (!names.has(symbol.name) && mentions(symbol.data, names)) {
+          names.add(symbol.name);
+          changed.push(symbol);
+          grew = true;
+        }
+  }
+  // A changed method changes its receiver's method set, and a changed
+  // interface method its interface's. A method set is read without naming
+  // the method when it is promoted through embedding (then the full pass),
+  // or when an interface is matched: a call on that interface names one of
+  // its methods, so every method name of an interface that has a changed
+  // method name, or whose methods changed, joins the names.
+  const receivers = new Set<string>();
+  const interfaces = new Set<string>();
+  const changedMethods = new Set<string>();
+  for (const symbol of changed) {
+    const method = methodData(symbol);
+    if (!method) continue;
+    changedMethods.add(symbol.name);
+    if (method.owner !== undefined) interfaces.add(method.owner);
+    else if (method.receiver && method.receiver !== "?")
+      receivers.add(method.receiver);
+    else return;
+  }
+  if (changedMethods.size) {
+    for (const file of files)
+      for (const symbol of file.result.symbols) {
+        const owner = methodData(symbol)?.owner;
+        if (owner !== undefined && changedMethods.has(symbol.name))
+          interfaces.add(owner);
+      }
+    for (const file of files)
+      for (const symbol of file.result.symbols) {
+        const owner = methodData(symbol)?.owner;
+        if (owner !== undefined && interfaces.has(owner))
+          names.add(symbol.name);
+      }
+    // Whether a type implements such an interface is decided in the type's
+    // own package, whose files need not spell the method: every directory
+    // with a method of one of those names is decided again.
+    for (const file of files)
+      for (const symbol of file.result.symbols)
+        if (
+          methodData(symbol)?.receiver !== undefined &&
+          names.has(symbol.name)
+        )
+          changedDirectories.add(directoryOf(file.path));
+  }
+  // Embedding promotes members and method sets without naming them.
+  const embedded = new Set([...receivers, ...interfaces, ...names]);
   if (
-    files.some(
-      (file) =>
-        file.result.symbols.some(
-          (symbol) => !ordinaryFunction(symbol) && mentions(symbol.data, names),
-        ) ||
-        file.result.links.some(
-          (link) =>
-            link.kind === "embeds" && mentions(embedFacts(link.data), names),
-        ),
+    files.some((file) =>
+      file.result.links.some(
+        (link) =>
+          link.kind === "embeds" && mentions(embedFacts(link.data), embedded),
+      ),
     )
   )
     return;
 
-  const layout = readLayout(contextFiles);
-  const importers = new Map<string, Set<string>>();
-  for (const file of files) {
-    const importer = directoryOf(file.path);
-    for (const item of dataOf(file.result)?.go?.imports ?? [])
-      for (const directory of directoryOfImport(layout, importer, item.path)
-        .directories) {
-        const group = importers.get(directory) ?? new Set<string>();
-        group.add(importer);
-        importers.set(directory, group);
-      }
-  }
-  // Set iteration visits additions. Directory scope includes every package
-  // name and build variant in the directory, including same-directory tests.
-  for (const directory of changedDirectories)
-    for (const importer of importers.get(directory) ?? [])
-      changedDirectories.add(importer);
+  // What is left is read only through its name: by the files of its own
+  // directory (package scope and predeclared shadowing), and by a file
+  // elsewhere only where that file spells the name: any declaration whose
+  // facts mention it has joined the names above.
+  const spells = spelling(names);
   for (const file of files)
-    if (changedDirectories.has(directoryOf(file.path))) dirty.add(file.path);
+    if (
+      changedDirectories.has(directoryOf(file.path)) ||
+      spells.test(file.text)
+    )
+      dirty.add(file.path);
   return dirty;
 }

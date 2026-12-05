@@ -53,6 +53,8 @@ export interface ContextFile extends SourceInput {
   status: "clean" | "failed";
   diagnostics: Diagnostic[];
   dependency?: import("./dependency-inputs.js").DependencyStamp;
+  /** The module whose `followContexts` named this checkout file. */
+  followedBy?: string;
 }
 export interface GraphFile extends SourceInput {
   hash: string;
@@ -316,6 +318,12 @@ export interface ScopedAnalysis {
   files: readonly AnalyzedFile[];
   /** All files whose decisions must be replaced, including every edited and analyzed file. */
   resolutionFiles: readonly string[];
+  /**
+   * The module's resolution of `resolutionFiles` over the records this
+   * analysis writes, when the analysis has already computed it: the
+   * indexer validates and writes it instead of calling `resolve` again.
+   */
+  resolution?: ResolutionResult;
 }
 export interface LanguageModule {
   /** Also accept source files marked as UTF-16, in either byte order. */
@@ -332,6 +340,16 @@ export interface LanguageModule {
   accepts?: (path: string) => boolean;
   /** Snapshot-only project context. Same glob rules as patterns, independent of source claims. */
   contextFiles?: readonly string[];
+  /**
+   * Further walked checkout paths that the module's captured context files
+   * name (a config's `extends`), captured as its context too. Pure: the
+   * same contexts and walk give the same paths. Asked again with each new
+   * capture until it names nothing new.
+   */
+  followContexts?: (
+    contexts: readonly ContextFile[],
+    walked: ReadonlySet<string>,
+  ) => readonly string[];
   /** Requests a read-only, resolver-driven snapshot of installed declarations. */
   dependencyInputs?: true;
   /** Accepts previousFiles and can prove that some files' decisions still hold. */

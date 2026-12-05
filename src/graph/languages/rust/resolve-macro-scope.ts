@@ -5,11 +5,11 @@ import {
   cargoMacroSourceKnown,
   librarySymbol,
   scopeMacroExport,
+  type LibraryPath,
 } from "./library.js";
 import { createLookupMemo } from "./lookup-memo.js";
 import {
-  canAssumeMacroScope,
-  identifierComponents,
+  dependencyMacroScope,
   isScopeNeutralMacro,
   type MacroScopeEffect,
 } from "./macro-scope.js";
@@ -122,6 +122,7 @@ export function scopeMacroTarget(
   loc: Place,
   scope: string,
   site: GraphLink | undefined,
+  found?: { binding?: LibraryPath },
 ): LibraryTarget | "standard derive" | undefined {
   const parts = path.replace(/^::/, "").split("::");
   if (
@@ -181,6 +182,7 @@ export function scopeMacroTarget(
     (competingPrelude && exported !== flavor)
   )
     return undefined;
+  if (found) found.binding = binding;
   return {
     ...binding.unit,
     symbol: librarySymbol(binding, flavor),
@@ -293,9 +295,7 @@ export function macroScopeEffect(
         (site): site is GraphLink => !!site,
       );
   if (!sites.length && (!origin.attribute || name === "derive")) return;
-  let assumed = false;
   const names = new Set<string>();
-  const derivedNames = new Set<string>();
   const lookups = new Set<string>();
   for (const site of sites.length ? sites : [undefined]) {
     const at = site ? siteLoc(st, site, loc) : attributeAt;
@@ -328,7 +328,8 @@ export function macroScopeEffect(
         continue;
       }
     }
-    const macro = scopeMacroTarget(st, path, flavor, at, scope, site);
+    const found: { binding?: LibraryPath } = {};
+    const macro = scopeMacroTarget(st, path, flavor, at, scope, site, found);
     if (macro === "standard derive") continue;
     if (!macro?.symbol) return;
     if (
@@ -348,25 +349,30 @@ export function macroScopeEffect(
       isScopeNeutralMacro(macro.symbol.slice(0, -1))
     )
       continue;
-    if (
-      macro.ecosystem !== "cargo" ||
-      input.mayIntroduceUnknownNames ||
-      (!origin.attribute && !input.hasItemIdentifier) ||
-      !canAssumeMacroScope()
-    )
-      return;
-    assumed = true;
-    for (const binding of input.names) names.add(binding);
-    if (origin.attribute)
-      for (const item of input.itemNames ?? []) {
-        const components = identifierComponents(item);
-        if (components) derivedNames.add(components);
-      }
+    // A dependency's macro_rules! is read from its locked source.
+    const source = found.binding?.source;
+    const introduced =
+      !origin.attribute && site && source
+        ? dependencyMacroScope(source, found.binding!.parts, (nested) => {
+            recordMacroHead(st, lookups, nested);
+            return (
+              standardScopeMacro(st, nested, site, at, scope) ||
+              standardThreadLocal(st, nested, at)
+            );
+          })
+        : undefined;
+    if (introduced) {
+      if (input.identifierList && introduced.implOnly) continue;
+      for (const binding of introduced.names) names.add(binding);
+      if (introduced.takesName)
+        for (const binding of input.names) names.add(binding);
+      continue;
+    }
+    // Without the macro's source its expansion is not known.
+    return;
   }
   return {
     names: names.size ? names : st.noMacroNames,
-    ...(derivedNames.size ? { derivedNames } : {}),
-    ...(assumed ? { assumed: true } : {}),
     ...(lookups.size ? { lookups } : {}),
   };
 }

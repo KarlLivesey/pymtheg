@@ -85,16 +85,8 @@ export function receiverArms(
   Object.assign(w, steps);
   const { active, checking, membersActive, arraysActive, nullish } = w;
 
-  /**
-   * Whether the checker's `symbol` for `receiver.name` stands, and if not,
-   * the members that replace it.
-   */
-  return (
-    receiver: ts.Expression,
-    name: string,
-    symbol: ts.Symbol,
-  ): ReceiverVerdict => {
-    if (name.startsWith("#")) return undefined;
+  /** The receiver's arms; undefined when the walk cannot follow it or stops at a limit. */
+  function walkArms(receiver: ts.Expression): Arms {
     receiverStatistics.calls++;
     w.steps = 0;
     w.deepest = 0;
@@ -123,7 +115,58 @@ export function receiverArms(
     }
     // The budget or the depth limit was reached: whatever was found is not
     // all the walk would follow.
-    if (w.overBudget || w.overDepth) return "unverified";
+    return w.overBudget || w.overDepth ? undefined : found;
+  }
+
+  /**
+   * The members of `receiver.name` when the checker types the receiver
+   * `any`: the values that flow into it decide. Every arm must have a known
+   * type with a named member; any arm that is `any`, unknown, nullish or
+   * open leaves the receiver unknown (undefined).
+   */
+  function flowed(
+    receiver: ts.Expression,
+    name: string,
+  ): readonly ts.Symbol[] | undefined {
+    if (name.startsWith("#")) return undefined;
+    const found = walkArms(receiver);
+    if (!found?.length) return undefined;
+    const members: ts.Symbol[] = [];
+    for (const arm of found) {
+      if (arm.generic) return undefined;
+      for (const part of arm.type.isUnion() ? arm.type.types : [arm.type]) {
+        if (
+          nullish(part) ||
+          part.flags &
+            (ts.TypeFlags.Any |
+              ts.TypeFlags.Unknown |
+              ts.TypeFlags.Never |
+              ts.TypeFlags.TypeParameter |
+              ts.TypeFlags.IndexedAccess)
+        )
+          return undefined;
+        const member = checker.getPropertyOfType(
+          checker.getApparentType(part),
+          name,
+        );
+        if (!member?.declarations?.length) return undefined;
+        if (!members.includes(member)) members.push(member);
+      }
+    }
+    return members;
+  }
+
+  /**
+   * Whether the checker's `symbol` for `receiver.name` stands, and if not,
+   * the members that replace it.
+   */
+  function verdict(
+    receiver: ts.Expression,
+    name: string,
+    symbol: ts.Symbol,
+  ): ReceiverVerdict {
+    if (name.startsWith("#")) return undefined;
+    const found = walkArms(receiver);
     if (!found) return "unverified";
     if (!found.length) return undefined;
     // Control flow narrows the value at the receiver (`typeof r === "string"
@@ -236,5 +279,6 @@ export function receiverArms(
     )
       return undefined;
     return members;
-  };
+  }
+  return { verdict, flowed };
 }
