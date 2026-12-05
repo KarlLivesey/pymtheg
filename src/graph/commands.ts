@@ -55,6 +55,12 @@ export interface GraphRequest {
   args?: readonly string[];
   root?: string | undefined;
   noSync?: boolean;
+  /**
+   * A sync that would start the Rust toolchain route publishes source-only
+   * Rust answers instead (state `stale`, pending) unless the route's index
+   * is cached; a later `index` without this runs the route.
+   */
+  rustSourceFirst?: boolean;
   caseSensitive?: boolean;
   includePossible?: boolean;
   depth?: number | undefined;
