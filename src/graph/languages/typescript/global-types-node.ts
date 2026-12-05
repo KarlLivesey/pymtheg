@@ -262,7 +262,7 @@ export const nodeCanDeclare = (owner: string) =>
   nodeGlobals.has(owner) || nodeWebTypes.has(owner);
 
 type NodeReceiver = { type: ts.Type; name: string };
-// program-reader: checker-caches (scoped.ts PROGRAM_READERS)
+// program-reader: checker-caches (scoped-readers.ts PROGRAM_READERS)
 const receiverCache = new WeakMap<
   ts.TypeChecker,
   WeakMap<ts.Type, NodeReceiver[]>
