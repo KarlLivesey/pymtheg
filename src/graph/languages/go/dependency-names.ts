@@ -51,8 +51,8 @@ export function goSums(
   );
 }
 
-/** The module cache's case encoding of a path or version. */
-const escape = (path: string) =>
+/** The module cache's case encoding of a path or version: each capital becomes !lower. */
+export const escapeModulePath = (path: string) =>
   path.replace(/[A-Z]/g, (c) => `!${c.toLowerCase()}`);
 
 const MAX_FILE = 4 * 1024 * 1024;
@@ -129,9 +129,9 @@ export function verifiedPackageDirectory(
         cache,
         "cache",
         "download",
-        escape(module),
+        escapeModulePath(module),
         "@v",
-        `${escape(version)}.ziphash`,
+        `${escapeModulePath(version)}.ziphash`,
       ),
       "utf8",
     ).trim();
@@ -139,7 +139,10 @@ export function verifiedPackageDirectory(
     return { missing: "not-downloaded" };
   }
   if (recorded !== sum) return { missing: "unreadable" };
-  const root = join(cache, `${escape(module)}@${escape(version)}`);
+  const root = join(
+    cache,
+    `${escapeModulePath(module)}@${escapeModulePath(version)}`,
+  );
   const sub = importPath === module ? "" : importPath.slice(module.length + 1);
   try {
     statSync(root);
