@@ -6,11 +6,12 @@ import type {
   LinkResolution,
   ParseResult,
 } from "../../types.js";
+import { moduleVersion } from "../module-version.js";
 
 /** A deliberately tiny fixture language. It is not a production language support claim. */
 const module: LanguageModule = {
   id: "toy",
-  version: "2",
+  version: moduleVersion("toy", "2"),
   testOnly: true,
   extensions: [".toy"],
   parse({ path, text }) {

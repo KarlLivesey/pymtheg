@@ -312,7 +312,7 @@ test("derives stay transparent unless an unseen crate's macros are in scope", as
     "matcher/Cargo.toml": '[package]\nname="grep-matcher"\nedition="2021"\n',
   });
   const lines =
-    "use grep_matcher::Match;\n#[derive(Debug)]\npub struct Step;\npub fn run() -> Match { Match::new(0) }";
+    "use grep_matcher::Match;\n#[derive(Debug)]\npub struct Step;\npub fn run() -> Match { Match::new(0) }\npub fn none() -> Option<u8> { None }";
   const module = await r1k(
     {
       "src/main.rs":
@@ -325,6 +325,7 @@ test("derives stay transparent unless an unseen crate's macros are in scope", as
   );
   module.one("grep_matcher::Match", "Match", "imports");
   module.one("Match::new", "impl Match::new");
+  assert.equal(module.library("types", "Option")[0]?.symbol, "option::Option");
   const external = await r1k(
     {
       "src/main.rs":
@@ -334,7 +335,10 @@ test("derives stay transparent unless an unseen crate's macros are in scope", as
     },
     manifests('serde_derive="1"\n'),
   );
-  external.unresolved("Match::new");
+  // The unseen derive may generate any name, but not one that competes
+  // with an explicit import (E0255) or a `use` head's crate (E0659).
+  external.one("Match::new", "impl Match::new");
+  assert.deepEqual(external.library("types", "Option"), [null]);
 });
 
 test("imports: an inner import shadows an outer one; a facade's extern crate alias resolves", async () => {

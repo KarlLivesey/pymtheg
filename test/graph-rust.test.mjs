@@ -173,7 +173,8 @@ test("Rust sample: module layouts, private sibling calls, imports, distinct impl
         .links(store)
         .filter((l) => l.kind === "implements" && l.resolution === "resolved")
         .length,
-      2,
+      // Each impl, and each impl's method to the trait's method.
+      4,
     );
     assert.equal(
       graphStore
@@ -283,13 +284,19 @@ fn unknown() { missing::T::new(); std::f(); }
   );
 });
 
-test("Rust globs and duplicate layouts remain candidates; an opaque glob with one known target remains unresolved", async () => {
+test("Rust globs, duplicate layouts, cfg alternatives and multi-namespace imports resolve to their set; an opaque glob with one known target remains unresolved", async () => {
   await project(
     [
       manifest,
       lib(`mod a { pub fn f() {} } mod b { pub fn f() {} }
 mod both; use crate::a::*; use crate::b::*; fn run() { f(); both::g(); }
 mod uncertain { use crate::a::*; use external::*; fn run() { f(); } }
+#[cfg(feature = "x")] fn h() {}
+#[cfg(not(feature = "x"))] fn h() {}
+fn any_build() { h(); }
+#[cfg(feature = "x")] fn x_build() { h(); }
+mod ns { pub struct S {} #[allow(non_snake_case)] pub fn S() {} }
+use ns::S;
 `),
       { path: "src/both.rs", text: "pub fn g() {}" },
       { path: "src/both/mod.rs", text: "pub fn g() {}" },
@@ -302,6 +309,20 @@ mod uncertain { use crate::a::*; use external::*; fn run() { f(); } }
         ["resolved", "unresolved"],
       );
       assert.equal(calls(store, "both::g")[0].resolution, "resolved");
+      // cfg alternatives: every one, or the one that can build with the site.
+      const h = calls(store, "h").map((l) => l.candidates.length || l.targetId);
+      assert.equal(h.length, 2);
+      assert.ok(h.includes(2), JSON.stringify(h));
+      assert.ok(
+        h.some((x) => typeof x === "string"),
+        JSON.stringify(h),
+      );
+      // `use ns::S` binds the struct and the function: both.
+      const use = graphStore
+        .links(store)
+        .find((l) => l.kind === "imports" && l.targetName.endsWith("ns::S"));
+      assert.equal(use.resolution, "resolved");
+      assert.equal(use.candidates.length, 2);
     },
   );
 });

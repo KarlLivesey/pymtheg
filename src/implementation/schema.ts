@@ -317,7 +317,7 @@ const libraryTargetSchema = z
     ),
   })
   .strict();
-const candidate = z.union([
+const setTarget = z.union([
   z.object({ id: nodeId, availability }).strict(),
   z.object({ library: libraryTargetSchema }).strict(),
 ]);
@@ -370,27 +370,21 @@ const nodeV2 = z
 const edgeV2 = z
   .object({
     from: nodeId,
-    /** Set exactly when `resolution` is `resolved`. */
+    /** A resolved edge's one target (else `targets` lists several). */
     to: nodeId.nullable(),
     availability: availability.optional(),
     targetName: z.string(),
     kind: z.enum([...edgeKindsV1, "implements", "uses-macro"]),
     graphKind,
-    resolution: z.enum([
-      "resolved",
-      "library",
-      "ambiguous",
-      "unresolved",
-      "failed",
-    ]),
+    /** Two states: the complete target set is known, or it is not. */
+    resolution: z.enum(["resolved", "library", "unresolved", "failed"]),
     library: libraryTargetSchema.optional(),
-    candidates: z
+    /** A resolved edge with several targets, all real (build variants, union members). */
+    targets: z
       .object({
-        /** The first 16 candidates; `count` is the true size of the set. */
-        items: z.array(candidate).min(1).max(16),
+        /** The first 16 targets; `count` is the true size of the set. */
+        items: z.array(setTarget).min(1).max(16),
         count: z.number().int().min(2),
-        closure: z.enum(["open", "closed"]),
-        reasons: z.array(label).max(16),
       })
       .strict()
       .optional(),
