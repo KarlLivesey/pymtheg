@@ -11,7 +11,10 @@ import { sourceContractsPath } from "../shared/source-contracts.js";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
 import { sourceRegistryPath } from "../architecture/import-merge.js";
-import type { ArchitectureStore } from "../architecture/store.js";
+import {
+  type ArchitectureStore,
+  readStoreDocument,
+} from "../architecture/store.js";
 import { implementationDesignPlans } from "../implementation/design-attention.js";
 import type { queryImplementation } from "../implementation/query-runner.js";
 import { StudioError } from "./errors.js";
@@ -207,12 +210,14 @@ export async function implementationDesignAttention(
     plan.index.documents.some((d) => d.path === sourceRegistryPath) &&
     !plan.documents.some((d) => d.path === sourceRegistryPath)
   )
-    plan.documents.push(store.document(plan.index.id, sourceRegistryPath));
+    plan.documents.push(
+      readStoreDocument(store, plan.index.id, sourceRegistryPath),
+    );
   if (
     plan.index.documents.some((d) => d.path === path) &&
     !plan.documents.some((d) => d.path === path)
   )
-    plan.documents.push(store.document(plan.index.id, path));
+    plan.documents.push(readStoreDocument(store, plan.index.id, path));
   let plans: ReturnType<typeof implementationDesignPlans>;
   try {
     plans = implementationDesignPlans(plan);

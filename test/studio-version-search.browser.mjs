@@ -6,7 +6,11 @@ import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+} from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import {
   retainObservation,
@@ -22,18 +26,23 @@ const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-version-ui-"));
 let store, app, browser, release, page;
 try {
-  store = await ArchitectureStore.open(root);
+  store = await openArchitectureStore(root);
   const item = {
     ...newPlanItem("Original requirement"),
     id: "R1",
     title: "Original requirement",
   };
-  const original = store.save("Original intent", "Edited planning record", [
-    {
-      path: "plan.json",
-      text: json({ schema: "pymtheg.plan/v1", items: [item] }),
-    },
-  ]);
+  const original = saveStoreCheckpoint(
+    store,
+    "Original intent",
+    "Edited planning record",
+    [
+      {
+        path: "plan.json",
+        text: json({ schema: "pymtheg.plan/v1", items: [item] }),
+      },
+    ],
+  );
   const observe = (text, label) =>
     observeTypescript([{ path: "main.ts", text, hash: hash(text) }], {
       label,
@@ -82,7 +91,8 @@ try {
   );
   state = await readImplementation(store);
   for (let i = 0; i < 25; i++)
-    store.save(
+    saveStoreCheckpoint(
+      store,
       "Plan update " + i,
       "Edited planning record",
       state.documents.map((d) =>
@@ -97,7 +107,7 @@ try {
           : d,
       ),
     );
-  store.close();
+  closeArchitectureStore(store);
   store = null;
   await writeFile(
     join(root, "main.ts"),
@@ -241,7 +251,7 @@ try {
   throw error;
 } finally {
   release?.();
-  store?.close();
+  if (store) closeArchitectureStore(store);
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });

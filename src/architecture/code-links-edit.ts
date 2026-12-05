@@ -23,6 +23,7 @@ import {
   type StoredCodeLink,
 } from "./code-links-types.js";
 import * as graphStore from "../graph/store.js";
+import { storeCodeLinkRows, writeStoreCodeLink } from "./store.js";
 
 export interface CreateRequirementInput extends CodeLinkOptions {
   /** Record ID, e.g. `R1` (stored as `plan:R1`). */
@@ -33,7 +34,12 @@ export interface CreateRequirementInput extends CodeLinkOptions {
   text?: string;
   /** Planning kind; default `requirement`. */
   kind?:
-    "requirement" | "decision" | "component" | "risk" | "milestone" | "test";
+    | "requirement"
+    | "decision"
+    | "component"
+    | "risk"
+    | "milestone"
+    | "test";
   owner?: string;
 }
 
@@ -114,8 +120,8 @@ export async function removeCodeLink(
   const root = await projectRoot(input.root);
   return withStore(root, true, input.writer, (store) => {
     const link = findLink(readLinks(store), input.link);
-    const row = store!.codeLinkRows().find((r) => r.id === link.id)!;
-    store!.writeCodeLink(row.key, null);
+    const row = storeCodeLinkRows(store!).find((r) => r.id === link.id)!;
+    writeStoreCodeLink(store!, row.key, null);
     return {
       schema: codeLinkSchema,
       status: "removed" as const,
@@ -196,14 +202,14 @@ export async function refreshCodeLink(
         link,
         message: "Link is already up to date.",
       };
-    const row = store!.codeLinkRows().find((r) => r.id === link.id)!;
+    const row = storeCodeLinkRows(store!).find((r) => r.id === link.id)!;
     // Pair a receipt hash with its actual body, not the link selected before
     // the asynchronous graph sync (another writer may have refreshed it).
     const stored = JSON.parse(row.body) as Omit<
       StoredCodeLink,
       "id" | "removed"
     >;
-    store!.writeCodeLink(row.key, {
+    writeStoreCodeLink(store!, row.key, {
       ...stored,
       pathHistory: { ...stored.pathHistory, [sha(row.body)]: stored.symbol },
       symbol: ref,
