@@ -113,7 +113,14 @@ export async function planHere(
       ? { connections: [{ kind: input.connect.kind, to: input.connect.to }] }
       : {}),
   };
-  const current = await planVersionStatus({ root, noSync: true });
+  // A project with no planning records yet has no version: start the first.
+  const current = await planVersionStatus({ root, noSync: true, limit: 1 }).catch(
+    (error: unknown) => {
+      if (error instanceof PlanVersionError && error.code === "no-plan")
+        return { version: null, versions: [] };
+      throw error;
+    },
+  );
   const open = current.version?.status === "open" ? current.version : null;
   const result = open
     ? await changePlanVersion({
