@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: MIT
+// The Trace analysis view: steps through the witness of a behaviour result
+// and jumps to the source event of each step.
+import { outcomeLabel } from "../../src/reporting/status";
+import type { Report } from "../../src/reporting/report";
+import type { Span } from "../../src/shared/identity";
+import { object, short } from "./app-helpers";
+import { displayValue } from "./display";
+
+export function TraceView({
+  report,
+  selectedResult,
+  onSelectResult,
+  traceIndex,
+  onTraceIndex,
+  onJump,
+}: {
+  report: Report | null;
+  selectedResult: string;
+  onSelectResult: (propertyId: string) => void;
+  traceIndex: number;
+  onTraceIndex: (index: number) => void;
+  onJump: (span: Span) => void;
+}) {
+  const behaviour =
+    report?.results.filter((r) => r.analysisKind === "behaviour") ?? [];
+  const traceResult =
+    behaviour.find((r) => r.propertyId === selectedResult) ??
+    behaviour.find(
+      (r) =>
+        object(r.witnessOrDerivation) &&
+        Array.isArray(r.witnessOrDerivation.states),
+    );
+  const witness =
+    traceResult && object(traceResult.witnessOrDerivation)
+      ? traceResult.witnessOrDerivation
+      : null;
+  const states =
+      witness && Array.isArray(witness.states)
+        ? witness.states.filter(object)
+        : [],
+    traceEvents =
+      witness && Array.isArray(witness.events)
+        ? witness.events.filter(object)
+        : [];
+  const lastStateValues = states.at(-1)?.values;
+  const lastValues = object(lastStateValues) ? lastStateValues : null;
+  const index = Math.min(traceIndex, Math.max(0, states.length - 1)),
+    state = states[index],
+    previous = states[index - 1];
+  function traceStep(next: number) {
+    onTraceIndex(next);
+    const event =
+      traceEvents[
+        states.slice(1, next + 1).filter((s) => s.event !== -1).length - 1
+      ];
+    if (
+      event &&
+      object(event.span) &&
+      typeof event.span.file === "string" &&
+      typeof event.span.start === "number" &&
+      typeof event.span.end === "number"
+    )
+      onJump(event.span as unknown as Span);
+  }
+  return (
+    <>
+      <div className="view-intro">
+        <h2>Walk the counterexample</h2>
+        <p>
+          Inspect what happened, what changed, and where it happened in the
+          source.
+        </p>
+      </div>
+      {behaviour.length > 0 && (
+        <select
+          aria-label="Trace property"
+          value={traceResult?.propertyId ?? ""}
+          onChange={(e) => {
+            onSelectResult(e.target.value);
+            onTraceIndex(0);
+          }}
+        >
+          {behaviour.map((r) => (
+            <option value={r.propertyId} key={r.propertyId}>
+              {short(r.propertyId)} · {r.outcome}
+            </option>
+          ))}
+        </select>
+      )}
+      {traceResult && states.length > 0 && (
+        <section className="trace-summary">
+          <div>
+            <strong>{outcomeLabel(traceResult)}</strong>
+            <p>
+              {typeof lastValues?.violation === "string"
+                ? lastValues.violation
+                : (traceResult.diagnostics[0]?.message ??
+                  "Inspect the state changes and original source below.")}
+            </p>
+            <small>
+              {traceResult.method === "simulation"
+                ? "Found by sampling within the recorded limits."
+                : "Found in the selected finite model."}{" "}
+              Witness: {traceResult.witnessValidation.replaceAll("_", " ")}.
+            </small>
+          </div>
+          <button
+            className="button secondary"
+            onClick={() => traceStep(states.length - 1)}
+          >
+            Show where it fails
+          </button>
+        </section>
+      )}
+      {states.length > 0 ? (
+        <>
+          <div className="trace-controls">
+            <button
+              className="button secondary"
+              disabled={index === 0}
+              onClick={() => traceStep(index - 1)}
+            >
+              ← Previous
+            </button>
+            <strong>
+              Step {index} of {states.length - 1}
+            </strong>
+            <button
+              className="button primary"
+              disabled={index === states.length - 1}
+              onClick={() => traceStep(index + 1)}
+            >
+              Next →
+            </button>
+          </div>
+          <div className="trace-timeline">
+            {states.map((_, i) => (
+              <button
+                key={i}
+                aria-label={`Go to trace step ${i}`}
+                aria-current={index === i ? "step" : undefined}
+                className={i === index ? "selected" : ""}
+                onClick={() => traceStep(i)}
+              >
+                {i}
+              </button>
+            ))}
+          </div>
+          <div className="trace-event">
+            <span className="eyebrow">
+              {index === 0 ? "INITIAL STATE" : "SOURCE EVENT"}
+            </span>
+            <h3>
+              {index === 0
+                ? "Before execution"
+                : displayValue(
+                    traceEvents[
+                      states.slice(1, index + 1).filter((s) => s.event !== -1)
+                        .length - 1
+                    ]?.operation ?? "Stutter",
+                  )}
+            </h3>
+            <span className="badge">{traceResult?.witnessValidation}</span>
+          </div>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>State</th>
+                <th>Previous</th>
+                <th>Current</th>
+              </tr>
+            </thead>
+            <tbody>
+              {object(state?.values) &&
+                Object.entries(state.values).map(([key, val]) => {
+                  const old = object(previous?.values)
+                    ? previous.values[key]
+                    : undefined;
+                  return (
+                    <tr
+                      key={key}
+                      className={
+                        old !== undefined && old !== val ? "changed" : ""
+                      }
+                    >
+                      <th>{key}</th>
+                      <td>{old === undefined ? "—" : displayValue(old)}</td>
+                      <td>{displayValue(val)}</td>
+                    </tr>
+                  );
+                })}
+            </tbody>
+          </table>
+        </>
+      ) : (
+        <div className="empty-state">
+          <span className="empty-symbol">↝</span>
+          <h2>No counterexample selected</h2>
+          <p>
+            Select a machine or supported flow and run Simulate or Verify. A
+            no-counterexample result describes its explored scope, not all
+            possible programs.
+          </p>
+        </div>
+      )}
+    </>
+  );
+}
