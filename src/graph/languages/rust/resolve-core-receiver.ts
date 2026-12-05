@@ -4,7 +4,13 @@ import type { GraphLink, LibraryTarget } from "../../types.js";
 import { coreMethodName, primitiveReceiver } from "./core-methods.js";
 import { preludePath } from "./library-std.js";
 import { splitArguments } from "./resolve-arguments.js";
-import { base, compact, data, str } from "./resolve-common.js";
+import {
+  base,
+  compact,
+  data,
+  str,
+  withoutLifetimes,
+} from "./resolve-common.js";
 import { corePreludeUnavailable, find } from "./resolve-find.js";
 import { libraryOpaque, qualified, sitePlaces } from "./resolve-layout.js";
 import { itemPresence } from "./resolve-lazy.js";
@@ -153,15 +159,15 @@ export function coreReceiver(
   );
   if (target?.ecosystem !== "rust-std" || !target.symbol) return;
   const items = stdPathItems(target.unit, target.symbol);
-  const args = written.includes("<")
-    ? splitArguments(st, written.slice(written.indexOf("<")))
-    : [];
-  if (
-    items.length !== 1 ||
-    !["s", "S", "e", "u"].includes(items[0]!.kind) ||
-    !args
-  )
+  if (items.length !== 1 || !["s", "S", "e", "u"].includes(items[0]!.kind))
     return;
+  // Arguments only fill in results; lifetimes would read as quotes here,
+  // and arguments that cannot be split stay unknown.
+  const plain = withoutLifetimes(written);
+  const args =
+    (plain.includes("<")
+      ? splitArguments(st, plain.slice(plain.indexOf("<")))
+      : []) ?? [];
   const key = items[0]!.key;
   return { key, args, borrow, self: stdText(key, args) };
 }

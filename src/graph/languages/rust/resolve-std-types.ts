@@ -8,6 +8,7 @@
  * (a method's own parameters, an omitted default) becomes `_`, unknown.
  */
 import { splitArguments } from "./resolve-arguments.js";
+import { withoutLifetimes } from "./resolve-common.js";
 import type { RustResolver } from "./resolve-state.js";
 import type { Typed, Typing } from "./resolve-types.js";
 import { payload, shapeGap, splitReference } from "./resolve-typing-steps.js";
@@ -34,7 +35,7 @@ export function parseStdText(
       text.trim(),
     );
   if (!m) return;
-  const rest = text.trim().slice(m[0].length);
+  const rest = withoutLifetimes(text.trim().slice(m[0].length));
   const args = rest ? splitArguments(st, rest) : [];
   if (!args || (rest && !rest.endsWith(">"))) return;
   const alias = rustStdTable().types.get(m[1]!);
