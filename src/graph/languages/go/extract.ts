@@ -409,6 +409,10 @@ function walkCall(ex: GoExtractor, node: Node): void {
         expr: describe(ex.scopes, callee) as unknown as Json,
       });
       if (operand && unparen(operand).type !== "identifier") walk(ex, operand);
+    } else if (predeclaredPointer(ex, callee)) {
+      // `(*byte)(p)`: a conversion to a pointer to a predeclared type, as
+      // `byte(p)` is to the type (linked only where a package declares it).
+      walkPredeclared(ex, predeclaredPointer(ex, callee)!, "call");
     } else {
       // Not described (`(*p.T)(x)`, `f()()`): keeps what is written in it.
       addLink(ex, "calls", compact(callee), range(callee), {
@@ -419,6 +423,27 @@ function walkCall(ex: GoExtractor, node: Node): void {
   }
   if (typeArguments) walk(ex, typeArguments);
   if (args) walk(ex, args);
+}
+
+/** The unbound predeclared type name under one or more `*` of a callee, `(*byte)`. */
+function predeclaredPointer(ex: GoExtractor, callee: Node): Node | undefined {
+  let current = callee;
+  let stars = 0;
+  for (;;) {
+    const operand =
+      current.type === "unary_expression" && current.child(0)?.text === "*"
+        ? fieldOf(current, "operand")
+        : undefined;
+    if (!operand) break;
+    current = unparen(operand);
+    stars++;
+  }
+  return stars &&
+    current.type === "identifier" &&
+    PREDECLARED_TYPES.has(current.text) &&
+    !lookupLocal(ex.scopes, current.text)
+    ? current
+    : undefined;
 }
 
 function walkConversion(ex: GoExtractor, node: Node): void {
