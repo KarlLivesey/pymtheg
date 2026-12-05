@@ -85,7 +85,12 @@ const rust: LanguageModule = {
       ? await rustRoute(toolchain, projectId, files, contextFiles)
       : undefined;
     if (!files.length) return [];
-    const contexts = await rustContexts(contextFiles, toolchain);
+    // Only a route that answers this run may run Cargo; a stale or deferred
+    // one runs nothing.
+    const contexts = await rustContexts(
+      contextFiles,
+      route ? toolchain : undefined,
+    );
     const context: RustAnalysisInput = {
       projectId,
       files: files.map(({ path, module, result }) => {
