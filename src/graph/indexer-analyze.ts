@@ -274,6 +274,9 @@ export async function analyzeModule(
             ...checkedInputs.changed,
           ],
           firstIndex: !run.indexedBefore,
+          ...(options.fetchDependencies === false && {
+            fetchDependencies: false,
+          }),
           notice: (notice: ModuleNotice) =>
             (report.notices ??= []).push({ module: module.id, ...notice }),
           ...(!module.parse &&

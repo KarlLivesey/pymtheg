@@ -310,15 +310,15 @@ test("receivers: a type declared in the failed file withholds; a closure paramet
     ].join("\n"),
   });
   assert.deepEqual(g.failed, ["src/display/window.rs"]);
-  const monitor = g.links.find((l) => l.data.method === "current_monitor");
+  const monitor = g.links.find((l) => l.data?.method === "current_monitor");
   assert.equal(monitor.resolution, "unresolved");
   assert.ok(monitor.data.uncertainty.split("; ").includes("invalid-code"));
-  const width = g.links.find((l) => l.data.method === "width");
+  const width = g.links.find((l) => l.data?.method === "width");
   assert.equal(width.resolution, "resolved");
   assert.equal(g.symbols.get(width.targetId).identity, "impl Size::width");
   // The closure parameter is `&Size` from `Iterator::for_each`'s bound; an
   // impl of `Size` in the unread window.rs could add a `height`.
-  const height = g.links.find((l) => l.data.method === "height");
+  const height = g.links.find((l) => l.data?.method === "height");
   assert.equal(height.resolution, "unresolved");
   assert.equal(height.data.uncertainty.includes(FAILED), true);
 });

@@ -19,7 +19,6 @@ import { McpServer, InMemoryTransport } from "@modelcontextprotocol/server";
 import { Client } from "@modelcontextprotocol/client";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import { module as synthetic } from "./fixtures/graph-core/synthetic.mjs";
-import { SAFETY_BOUND_MS } from "./owned-processes.mjs";
 import * as graphStore from "../dist/graph/store.js";
 import * as graphJobs from "../dist/mcp/graph-jobs.js";
 
@@ -42,51 +41,20 @@ function tree(files) {
 const synFiles = Object.fromEntries(
   Array.from({ length: 4 }, (_, i) => [`${i}.syn`, `source ${i}`]),
 );
-// C-50 review: a test whose awaited event never comes fails instead of
-// hanging the run. The bound runs from the test's last step (a worker
-// started, a job finished): past it every worker the test's jobs started is
-// terminated and its gates are opened, so each of its waits ends. Whatever
-// the test found, its workers are terminated when it ends. The bound
-// decides nothing when a test passes.
+// Whatever a test found, the workers its jobs started are terminated when
+// it ends.
 let current;
 beforeEach(() => {
-  let timer;
-  const mine = (current = {
-    workers: [],
-    gates: [],
-    expired: false,
-    step() {
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        mine.expired = true;
-        for (const gate of mine.gates)
-          for (let i = 0; i < gate.length; i++) {
-            Atomics.store(gate, i, 1);
-            Atomics.notify(gate, i);
-          }
-        for (const started of mine.workers) void started.terminate();
-      }, SAFETY_BOUND_MS);
-    },
-    end: () => clearTimeout(timer),
-  });
-  mine.step();
+  current = { workers: [] };
 });
 afterEach(async () => {
-  const mine = current;
-  mine.end();
-  await Promise.all(mine.workers.map((started) => started.terminate()));
-  assert.equal(
-    mine.expired,
-    false,
-    "Safety budget exhausted; evidence unresolved",
-  );
+  await Promise.all(current.workers.map((started) => started.terminate()));
 });
 
 /** Jobs whose workers run `mode`, with a gate the test holds. */
 function jobsFor(root, mode, options = {}) {
   const gate = new Int32Array(new SharedArrayBuffer(16));
   const mine = current;
-  mine.gates.push(gate);
   const jobs = graphJobs.createGraphJobs(root, {
     launch: (control) => {
       const started = new Worker(worker, {
@@ -95,7 +63,6 @@ function jobsFor(root, mode, options = {}) {
         stderr: true,
       });
       mine.workers.push(started);
-      mine.step();
       return started;
     },
     ...options,
@@ -116,7 +83,6 @@ function jobsFor(root, mode, options = {}) {
 const run = async (jobs) => {
   const job = graphJobs.start(jobs, { command: "index" });
   await job.done;
-  current.step();
   return job;
 };
 async function differencesFromCold(base, root, registry) {

@@ -48,6 +48,7 @@ import {
   toVirtual,
   underDirectory,
 } from "./project-paths.js";
+import { sharedParses } from "./project-parses.js";
 import { workspaceOutput } from "./project-resolution.js";
 import { sharedBaseRule } from "./project-shared-base.js";
 import {
@@ -498,6 +499,7 @@ export function projectModel(
     parseFailures,
     syntaxFailures,
     caches,
+    parses: sharedParses(),
     asked,
     redirects,
   };

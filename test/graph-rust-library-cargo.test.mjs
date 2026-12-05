@@ -515,7 +515,9 @@ test("a third-party trait in scope competes only for the methods its source decl
         "Cargo.toml":
           '[package]\nname="ext"\nversion="1.0.0"\nedition="2021"\n',
         "src/lib.rs":
-          "pub trait Helper { fn help(&self) -> u8; }\npub trait Sub: Helper { fn extra(&self); }\npub struct Thing;\npub trait Encode { fn encode(self) -> u8; fn peek(&self) -> u8; }\n",
+          "pub trait Helper { fn help(&self) -> u8; }\npub trait Sub: Helper { fn extra(&self); }\npub struct Thing;\npub trait Encode { fn encode(self) -> u8; fn peek(&self) -> u8; }\n" +
+          // A macro call may add names here, but not a second `Open`.
+          "pub mod open { other::make!(); pub trait Open { fn open(&self); } #[other::wrap] pub trait Wrapped { fn w(&self); } }\n",
       },
     ],
   ]);
@@ -530,6 +532,14 @@ mod known {
 mod unread {
   use unknown::Thing;
   fn f(s: String) { s.capacity(); }
+}
+mod opened {
+  use ext::open::Open;
+  fn f(s: String) { s.is_empty(); }
+}
+mod wrapped {
+  use ext::open::Wrapped;
+  fn f(s: String) { s.as_str(); }
 }
 mod objects {
   use ext::Encode;
@@ -553,6 +563,12 @@ mod objects {
   assert.deepEqual(lookup("calls", "foo.help"), [null]);
   // An import whose source is absent may be any trait.
   assert.deepEqual(lookup("calls", "s.capacity"), [null]);
+  assert.equal(
+    lookup("calls", "s.is_empty")[0]?.symbol,
+    "string::String::is_empty",
+  );
+  // An attribute macro on the trait itself may rewrite it.
+  assert.deepEqual(lookup("calls", "s.as_str"), [null]);
   // A dependency trait object's method, taking `self` as the value is held.
   assert.equal(lookup("calls", "h.peek")[0]?.symbol, "Encode::peek");
   assert.equal(lookup("calls", "i.encode")[0]?.symbol, "Encode::encode");
@@ -684,4 +700,52 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
     await rm(root, { recursive: true, force: true });
     await rm(home, { recursive: true, force: true });
   }
+});
+
+test("a package pinned by two lockfiles reads its dependencies through the importer's", async (t) => {
+  const { pin } = await registrySource(t, [
+    [
+      "ext",
+      "1.0.0",
+      {
+        "Cargo.toml":
+          '[package]\nname="ext"\nversion="1.0.0"\nedition="2021"\n[dependencies]\ninner="1"\n',
+        "src/lib.rs": "pub use inner::Thing;\n",
+      },
+    ],
+    [
+      "inner",
+      "1.0.0",
+      {
+        "Cargo.toml":
+          '[package]\nname="inner"\nversion="1.0.0"\nedition="2021"\n',
+        "src/lib.rs": "pub struct Thing;\n",
+      },
+    ],
+    [
+      "inner",
+      "2.0.0",
+      {
+        "Cargo.toml":
+          '[package]\nname="inner"\nversion="2.0.0"\nedition="2021"\n',
+        "src/lib.rs": "pub struct Other;\n",
+      },
+    ],
+  ]);
+  // A separate workspace in the checkout pins `ext` with another `inner`.
+  const lookup = await graph(
+    { "src/lib.rs": "use ext::Thing;\n" },
+    {
+      "Cargo.toml": manifest("2021", '[dependencies]\next="1"\n'),
+      "Cargo.lock": pin(
+        macroLock([["ext", "1.0.0", ["inner", "1.0.0"]]], "0.1.0"),
+      ),
+      "tool/Cargo.toml":
+        '[package]\nname="tool"\nversion="0.1.0"\nedition="2021"\n[dependencies]\next="1"\n[workspace]\n',
+      "tool/Cargo.lock": pin(
+        macroLock([["ext", "1.0.0", ["inner", "2.0.0"]]], "0.1.0"),
+      ),
+    },
+  );
+  assert.equal(lookup("imports", "ext::Thing")[0]?.unit, "ext");
 });

@@ -6,11 +6,11 @@
 // file for each target a manifest names (Cargo wants a target per package;
 // their contents do not change what resolves).
 import { execFile } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, isAbsolute, join, posix } from "node:path";
-import { toolInsideCheckout } from "../../../project/local-trust.js";
+import { join, posix } from "node:path";
+import { toolOnPath } from "../../../project/local-trust.js";
 import { string } from "./cargo-manifest.js";
 import { readToml, table } from "./toml.js";
 
@@ -25,20 +25,8 @@ type Outcome = { ok: true } | { ok: false; error: string };
 
 /** The user's cargo on PATH, unless it resolves inside the checkout. */
 export async function hostCargo(root: string): Promise<HostCargo | undefined> {
-  const name = process.platform === "win32" ? "cargo.exe" : "cargo";
-  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
-    if (!isAbsolute(dir)) continue;
-    const path = join(dir, name);
-    try {
-      if (!statSync(path).isFile()) continue;
-    } catch {
-      continue;
-    }
-    // Never run a tool found in the working tree.
-    return (await toolInsideCheckout(path, root))
-      ? undefined
-      : { path, env: process.env };
-  }
+  const path = await toolOnPath("cargo", root);
+  return path === undefined ? undefined : { path, env: process.env };
 }
 
 /**
@@ -197,7 +185,6 @@ function runCargo(
       {
         cwd: dir,
         env: { ...cargo.env, ...env },
-        timeout: 600_000,
         maxBuffer: 16 * 1024 * 1024,
         ...(signal ? { signal } : {}),
       },
