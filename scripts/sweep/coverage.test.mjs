@@ -350,6 +350,7 @@ test("artifact rules are explicit and sample keys survive graph ID changes", () 
   assert.equal(sourceScope("pocketbase/pocketbase", "ui/dist/assets/file.js", "x()"), "bundle");
   assert.equal(sourceScope("pocketbase/pocketbase", "ui/public/libs/uplot/uplot.iife.js", "x".repeat(900)), "bundle");
   assert.equal(sourceScope("pocketbase/pocketbase", "ui/public/libs/readable.js", "x()"), "source");
+  assert.equal(sourceScope("babel/babel", ".yarn/releases/yarn-4.0.0.cjs", "x".repeat(900)), "bundle");
   assert.equal(sourceScope("vitejs/vite", "src/SyntaxError.ts", "x()"), "source");
   assert.equal(sourceScope("vitejs/vite", "test/fixtures/SyntaxError.ts", "x()"), "broken-fixture");
   assert.equal(sourceScope("tauri-apps/tauri", "a/templates/plugin.rs", "{{#if a}}"), "template");

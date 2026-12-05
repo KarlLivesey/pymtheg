@@ -55,8 +55,9 @@ export const rustTaint = (reason, uncertainty) => [reason, uncertainty].some((va
 
 export function sourceScope(repo, file, text) {
   if (repo === "golang/tools" && knownInvalidGo.has(file)) return "broken-fixture";
-  if (/\.(?:m?js|cjs)$/.test(file) && (/\.min\./.test(file) ||
-      /(?:^|\/)(?:dist|public\/libs|static)\//.test(file) && /[^\n]{900}/.test(text) ||
+  // A minified bundle is told by the file's own text (a 900-character line),
+  // in whatever folder it is checked in.
+  if (/\.(?:m?js|cjs)$/.test(file) && (/\.min\./.test(file) || /[^\n]{900}/.test(text) ||
       repo === "pocketbase/pocketbase" && file.startsWith("ui/dist/"))) {
     return "bundle";
   }
