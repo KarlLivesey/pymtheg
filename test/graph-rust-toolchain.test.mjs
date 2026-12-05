@@ -136,6 +136,20 @@ test("gates: a checkout answer at the link's own name site upgrades an unresolve
   assert.equal(dump.state.confirmedLinks, 1);
 });
 
+test("gates: no answer inside code rust-analyzer reports inactive for its configuration", async () => {
+  const { caller, gated } = await gateCase(
+    undefined,
+    {},
+    {
+      diagnostics:
+        'at crate gates, file @ROOT@/src/lib.rs: WeakWarning Ra("inactive-code", WeakWarning) from LineCol { line: 9, col: 0 } to LineCol { line: 12, col: 1 }: code is inactive due to #[cfg] directives: feature = "extra" is disabled\nat crate gates, file @ROOT@/src/lib.rs: WeakWarning Ra("inactive-code", WeakWarning) from LineCol { line: 4, col: 0 } to LineCol { line: 7, col: 1 }: code is inactive due to #[cfg] directives: test is disabled\ndiagnostic scan complete\n',
+    },
+  );
+  assert.equal(caller.resolution, "resolved");
+  assert.equal(gated.resolution, "unresolved");
+  assert.equal(gated.data.toolchain, undefined);
+});
+
 for (const [name, answer, overrides, why] of [
   [
     "a symbol of the wrong kind (a module for a call)",
@@ -337,7 +351,10 @@ test("unavailable: no rust-analyzer, no rust-src, no Cargo.toml, a missing confi
       environment: { PATH: empty, HOME: root },
     });
     assert.equal(none.state.state, "unavailable");
-    assert.equal(none.state.reason, "rust-analyzer was not found on PATH");
+    assert.equal(
+      none.state.reason,
+      "rust-analyzer was not found on PATH (rustup component add rust-analyzer)",
+    );
     const noSrc = fakeToolchain(join(root, "nosrc"), {
       scip,
       metadata: metadata(),
@@ -383,29 +400,11 @@ test("unavailable: no rust-analyzer, no rust-src, no Cargo.toml, a missing confi
   });
 });
 
-test("partial: offline cargo metadata fails, or a build script does not finish; no answer is applied", async () => {
+test("partial: offline cargo metadata fails, or a proc macro fails to expand; no answer is applied", async () => {
   for (const [behaviour, reason] of [
     [
       { metadata: null },
       /^cargo metadata failed offline \(dependencies not in the crate cache\?\): error: failed to get `dep`/,
-    ],
-    [
-      {
-        metadata: metadata({
-          targets: [
-            {
-              kind: ["custom-build"],
-              name: "build-script-build",
-              src_path: "@ROOT@/build.rs",
-            },
-          ],
-        }),
-        buildOutputs: [
-          { dir: "gates-0123456789abcdef", output: false },
-          { dir: "gates-fedcba9876543210", output: false },
-        ],
-      },
-      /^build script of gates did not finish$/,
     ],
     [
       {
@@ -516,7 +515,9 @@ test("build scripts: an unfinished one withholds only the answers in or through 
         });
         assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
         assert.equal(dump.state.cached, cached);
-        assert.deepEqual(dump.state.buildScriptsMissing, [gap]);
+        assert.deepEqual(dump.state.degraded, [
+          `build script of ${gap} did not finish`,
+        ]);
         const [caller] = goLinks(dump).sort(
           (x, y) => x.range.start - y.range.start,
         );

@@ -14,7 +14,7 @@ import {
 import { corePreludeUnavailable, find } from "./resolve-find.js";
 import { libraryOpaque, qualified, sitePlaces } from "./resolve-layout.js";
 import { itemPresence } from "./resolve-lazy.js";
-import { libraryAt } from "./resolve-library.js";
+import { argumentsProven, libraryAt } from "./resolve-library.js";
 import { parentScope } from "./resolve-methods.js";
 import type { RustResolver } from "./resolve-state.js";
 import { checkoutTraitAt } from "./resolve-std-checkout.js";
@@ -66,10 +66,12 @@ export function coreReceiver(
     t.future ||
     t.loc.uncertain ||
     t.loc.directoryUnverified ||
-    corePreludeUnavailable(st, t.loc) ||
-    !clearReceiverScope(st, t.loc, t.scope)
+    corePreludeUnavailable(st, t.loc)
   )
     return;
+  // The written name needs no macro-free scope: each lookup below withholds
+  // where a macro could shadow it (a primitive, a prelude or library name),
+  // and an explicit import or a declared alias wins over macro output.
   const borrow = ref.borrow === "owned" ? t.borrow : ref.borrow;
   const written = compact(ref.text);
   const std = parseStdText(st, written);
@@ -188,7 +190,6 @@ export function coreMethodFor(
     d.receiverStructLiteral ||
     d.namespaceUnknown ||
     d.conditionalBinding ||
-    d.macroArguments ||
     itemPresence(st, l).length ||
     Number(d.argumentMinimum ?? arity) !== arity
   )
@@ -212,7 +213,8 @@ export function coreMethodFor(
       loc.directoryUnverified ||
       conditions.some((c) => c.includes("?")) ||
       corePreludeUnavailable(st, loc) ||
-      !clearReceiverScope(st, loc, scope)
+      !clearReceiverScope(st, loc, scope) ||
+      (d.macroArguments && !argumentsProven(st, l, d, loc))
     )
       return;
     const typed = literal

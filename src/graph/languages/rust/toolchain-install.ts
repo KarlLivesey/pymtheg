@@ -4,11 +4,11 @@
  * asked about itself in a closed environment outside the project, and the
  * one rust-analyzer configuration every run uses.
  */
-import { createHash } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { toolInsideCheckout } from "../../../project/local-trust.js";
+import { hashParts } from "../../../shared/identity.js";
 import { runProcess, type ProcessResult } from "../../../backends/process.js";
 
 export type Unavailable = { unavailable: string };
@@ -85,7 +85,10 @@ function locate(
     }
     analyzer = setting;
   } else analyzer = find("rust-analyzer", path);
-  if (!analyzer) return { unavailable: "rust-analyzer was not found on PATH" };
+  if (!analyzer)
+    return {
+      unavailable: `rust-analyzer was not found on PATH (${addAnalyzer})`,
+    };
   // cargo and rustc beside rust-analyzer first (one toolchain), then PATH.
   const dirs = [dirname(analyzer), ...path];
   const cargo = find("cargo", dirs);
@@ -94,6 +97,9 @@ function locate(
   if (!rustc) return { unavailable: "rustc was not found on PATH" };
   return { analyzer, cargo, rustc };
 }
+
+/** How a rustup user installs the missing tool; Pymtheg never installs it. */
+const addAnalyzer = "rustup component add rust-analyzer";
 
 export const firstLine = (result: ProcessResult) =>
   (result.stderr.trim() || result.stdout.trim()).split("\n")[0] ?? "";
@@ -146,6 +152,8 @@ export async function installation(
     ...(env.RUSTUP_TOOLCHAIN ? { RUSTUP_TOOLCHAIN: env.RUSTUP_TOOLCHAIN } : {}),
     CARGO_TERM_COLOR: "never",
     RUST_BACKTRACE: "0",
+    // rustup never installs a toolchain or component on Pymtheg's behalf.
+    RUSTUP_AUTO_INSTALL: "0",
   };
   const cargoHome = cargoHomeFor(env);
   if (!cargoHome)
@@ -165,8 +173,11 @@ export async function installation(
         join(sysroot, "bin", name),
       ),
       ...(rustupHome ? [join(rustupHome, "settings.toml")] : []),
+      // The project's own toolchain choice (rustup reads it from the root).
+      join(root, "rust-toolchain.toml"),
+      join(root, "rust-toolchain"),
     ];
-    return sha(
+    return hashParts(
       JSON.stringify(environment),
       cargoHome,
       ...paths.map((path) => {
@@ -196,22 +207,28 @@ export async function installation(
   }
   await mkdir(scratch, { recursive: true });
   const unpinned = { ...base };
-  const ask = (command: string, args: string[], extra = {}) =>
+  const ask = (command: string, args: string[], extra = {}, cwd = scratch) =>
     runProcess(command, args, {
-      cwd: scratch,
+      cwd,
       timeoutMs: 120_000,
       ...(signal ? { signal } : {}),
       env: { ...base, ...extra },
     });
-  const sysrootRun = await ask(tools.rustc, ["--print", "sysroot"]);
+  // Asked at the project root, so rustup applies the project's toolchain
+  // file (as building the project would) when that toolchain is installed.
+  const sysrootRun = await ask(tools.rustc, ["--print", "sysroot"], {}, root);
   cancelled(sysrootRun);
   if (sysrootRun.kind !== "exited" || sysrootRun.code !== 0)
     return {
-      unavailable: `${tools.rustc} did not answer --print sysroot: ${firstLine(sysrootRun)}`,
+      unavailable: /is not installed/.test(firstLine(sysrootRun))
+        ? `the Rust toolchain rustup selects for this project is not installed (${firstLine(sysrootRun)}); Pymtheg never installs it`
+        : `${tools.rustc} did not answer --print sysroot: ${firstLine(sysrootRun)}`,
     };
   const sysroot = sysrootRun.stdout.trim();
-  // rustup: pin every process to this toolchain, so a toolchain file in the
-  // project cannot choose another. A toolchain rustup installed is named by
+  if (await toolInsideCheckout(sysroot, root))
+    return { unavailable: "the Rust toolchain resolves inside the checkout" };
+  // rustup: pin every process to this toolchain (the project's choice, or
+  // the user's), so every process of the run uses the same one. A toolchain rustup installed is named by
   // its folder under `toolchains/`; any other (`rustup toolchain link`, a
   // standalone install) is pinned by its sysroot path, which rustup accepts
   // as a toolchain and which a direct install ignores.
@@ -239,7 +256,7 @@ export async function installation(
     !analyzerVersion.startsWith("rust-analyzer")
   )
     return {
-      unavailable: `${tools.analyzer} did not answer --version: ${firstLine(version)}`,
+      unavailable: `${tools.analyzer} did not answer --version: ${firstLine(version)} (${addAnalyzer})`,
     };
   const cargoVersion = await ask(tools.cargo, ["-vV"]);
   cancelled(cargoVersion);
@@ -263,9 +280,3 @@ export async function installation(
     base,
   };
 }
-
-export const sha = (...parts: (string | Uint8Array)[]) => {
-  const hash = createHash("sha256");
-  for (const part of parts) hash.update(part).update("\u0000");
-  return hash.digest("hex");
-};
