@@ -439,10 +439,10 @@ export function find(
 }
 
 /**
- * A module-scope binding whose only doubt is that its cfg may leave it out,
- * when nothing else could bind the name there: no other binding in the
- * scope or its globs (they would carry their own doubt), no extern-prelude
- * crate, std prelude entry or primitive type. Where the binding is absent
+ * Module-scope checkout declarations whose only doubt is that their cfg may
+ * leave them out, when nothing else could bind the name there: no import or
+ * glob in the scope (an import's library target is not visible in this
+ * pass), no extern-prelude crate, std prelude entry or primitive type. Where the binding is absent
  * the name does not resolve (E0412, E0425, E0433), so wherever the code
  * builds the binding is there: every captured alternative is a target.
  */
@@ -456,6 +456,7 @@ export function absenceBreaksBuild(
 ): boolean {
   return (
     ns !== "macro" &&
+    found.onlyDeclarations === true &&
     found.symbols.length > 0 &&
     !found.library &&
     !found.failedFiles?.length &&

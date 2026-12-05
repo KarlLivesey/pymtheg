@@ -238,21 +238,29 @@ export function inScope(
     const bound = present(st, bindings, loc);
     if (bound || found.complete || found.failedFiles?.length)
       return { ...found, bound };
-    const fallback =
-      inScope(
-        st,
-        name,
-        rest,
-        loc,
-        local,
-        q,
-        ns,
-        seen,
-        allowGlobs,
-        accessFrom,
-        true,
-        useHead,
-      ) ?? empty(st);
+    const supplier = inScope(
+      st,
+      name,
+      rest,
+      loc,
+      local,
+      q,
+      ns,
+      seen,
+      allowGlobs,
+      accessFrom,
+      true,
+      useHead,
+    );
+    // Only checkout declarations bind the name here and nothing else in the
+    // scope could: where they are absent the lookup leaves the scope.
+    if (!supplier && bindings.every((binding) => !("targetName" in binding)))
+      return {
+        ...merge(st, [found, empty(st)]),
+        bound: false,
+        onlyDeclarations: true,
+      };
+    const fallback = supplier ?? empty(st);
     // This route is only possible while the primary namespace is unproved.
     // Its failed module cannot establish which binding the name actually uses.
     const { failedFiles: possibleFiles, ...possibleFallback } = fallback;
