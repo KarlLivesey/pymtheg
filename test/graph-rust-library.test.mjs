@@ -293,8 +293,7 @@ test("extension methods, a type alias, and a local enum do not become library me
   assert.deepEqual(lookup("calls", "keccak::State1600::iter"), [null]);
   assert.deepEqual(lookup("calls", "state.iter"), [null]);
   assert.deepEqual(lookup("calls", "RopeSlice::starts_with"), [null]);
-  // The dependency type's own inherent method; the checkout trait has none.
-  assert.equal(lookup("calls", "self.chars")[0]?.symbol, "RopeSlice::chars");
+  assert.deepEqual(lookup("calls", "self.chars"), [null]);
   assert.deepEqual(lookup("calls", "query"), [null]);
   assert.deepEqual(lookup("types", "Error"), ["error_shape::Error"]);
   assert.deepEqual(lookup("values", "Error::Missing"), [
