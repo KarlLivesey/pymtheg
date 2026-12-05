@@ -23,3 +23,10 @@ grep rust dist/graph/languages/source-hashes.json
 step "rebuild after one Rust source line changed"
 cp "$PYM_SCRATCH/keep.ts" "$F"
 npm run build:core >/dev/null
+C=src/graph/indexer.ts
+cp "$C" "$PYM_SCRATCH/keep-core.ts"
+echo "// reproducer: one changed core line" >> "$C"
+npm run build:core >/dev/null
+step "rebuild after one shared graph core line changed"
+cp "$PYM_SCRATCH/keep-core.ts" "$C"
+npm run build:core >/dev/null
