@@ -336,13 +336,17 @@ async function resolvePaged(
   paged: ResolutionInput,
   signal: AbortSignal | undefined,
 ) {
+  // Pages are taken with `next()`: leaving a `for await` loop early would
+  // close the reader, and the pages after the first link would be lost.
   const pages = paged.pages();
   const held: ResolutionPage[] = [];
   let files = 0;
-  for await (const page of pages) {
-    held.push(page);
-    files += page.files.length;
-    if (page.links.length) break;
+  for (;;) {
+    const next = await pages.next();
+    if (next.done) break;
+    held.push(next.value);
+    files += next.value.files.length;
+    if (next.value.links.length) break;
   }
   if (!held.some((page) => page.links.length)) return [];
   const contexts = await rustContexts(contextFiles);
@@ -353,9 +357,11 @@ async function resolvePaged(
   };
   async function* parts() {
     while (held.length) yield phasePart(held.shift()!);
-    for await (const page of pages) {
-      files += page.files.length;
-      yield phasePart(page);
+    for (;;) {
+      const next = await pages.next();
+      if (next.done) return;
+      files += next.value.files.length;
+      yield phasePart(next.value);
     }
   }
   let output: ReturnType<typeof rustPhases.resolve>;
