@@ -190,9 +190,14 @@ export type ResolutionFile = Pick<GraphFile, "path" | "module"> & {
 export interface ResolutionContext {
   projectId: string;
   signal?: AbortSignal;
-  /** Entire captured graph. Resolve from facts or the program constructed by analyze, never disk. */
+  /**
+   * Every captured file: this module's with their facts, other modules' as
+   * path, module and status only. Resolve from facts or the program
+   * constructed by analyze, never disk.
+   */
   files: readonly ResolutionFile[];
   contextFiles: readonly ContextFile[];
+  /** This module's symbols. */
   symbols: readonly GraphSymbol[];
   /** Parsed links to decide, presented unresolved. Other files' parse facts remain available in files. */
   links: readonly GraphLink[];
@@ -239,14 +244,35 @@ export interface ToolchainRequest {
   /** Adds a note to the index report (`toolchains`). */
   note(note: Json): void;
 }
+/**
+ * A module's analysis input read by path (`readsAnalysisInput`): each
+ * record as `files` would hold it, decoded afresh on every read.
+ */
+export interface AnalysisInput {
+  /** Every input path, in path order. */
+  readonly paths: readonly string[];
+  /** The records at these paths that are input, in path order. */
+  readonly read: (paths: readonly string[]) => Promise<GraphFile[]>;
+}
 export interface ProjectAnalysisContext {
   projectId: string;
   signal?: AbortSignal;
   /** Present only when the project opted in for this module's toolchain. */
   toolchain?: ToolchainRequest;
   dependencyInputs?: import("./dependency-inputs.js").DependencyInputs;
-  /** All this module's captured sources, including unchanged/reopened files. */
+  /**
+   * All this module's captured sources, including unchanged/reopened files.
+   * Empty for a module that reads them by path from `input`.
+   */
   files: readonly GraphFile[];
+  /** Present for a module that declares `readsAnalysisInput`. */
+  input?: AnalysisInput;
+  /**
+   * Present for a module that declares `emitsAnalysisResults`: hands over
+   * one file's result, which is staged until the analysis returns. Results
+   * the module also returns follow the emitted ones.
+   */
+  emit?: (file: AnalyzedFile) => void;
   /** All matching declared context files, including unchanged ones. Missing files are absent. */
   contextFiles: readonly ContextFile[];
   changedFiles: readonly string[];
@@ -310,6 +336,16 @@ export interface LanguageModule {
   dependencyInputs?: true;
   /** Accepts previousFiles and can prove that some files' decisions still hold. */
   incrementalAnalysis?: true;
+  /**
+   * Reads its analysis input by path from `context.input`, a page at a
+   * time, instead of being handed every record in `context.files`.
+   */
+  readsAnalysisInput?: true;
+  /**
+   * Hands its analysis results over one file at a time through
+   * `context.emit` instead of returning them all at once.
+   */
+  emitsAnalysisResults?: true;
   /**
    * Reports its analysis path through `notePath` (C-38A). Only a module that
    * analyses in this process: a context cloned into a worker cannot carry
