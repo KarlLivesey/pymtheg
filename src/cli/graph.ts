@@ -136,7 +136,7 @@ export function formatGraph(response: GraphResponse): string {
         if (input.nearMatches?.length) {
           lines.push("  None. Near matches (not selected):");
           showSymbols(input.nearMatches);
-        }
+        } else if (!input.matches.length) lines.push("  None.");
       }
     if (data.library) {
       const library = data.library as {
