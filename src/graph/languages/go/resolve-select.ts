@@ -27,6 +27,7 @@ import {
 } from "./resolve-scope.js";
 import { goDirective, stdEmbedded } from "./resolve-std.js";
 import { typeFromRef } from "./resolve-typeof.js";
+import { cut, kept, memoGet, memoSet, over } from "./resolve-memo.js";
 import type { GoResolver } from "./resolve.js";
 
 /** Embedding depth and per-depth path limits for selector search; beyond them: not known. */
@@ -78,7 +79,7 @@ export function embedded(
 export function viewOf(r: GoResolver, type: GraphSymbol, depth = 0): View {
   // C-67: kept with the hops below it; a cycle (`type A B; type B A`,
   // invalid Go) is a structure that cannot be determined.
-  return r.kept(r.views, `w\u0000${type.id}`, depth, CYCLE_VIEW, () =>
+  return kept(r, r.views, `w\u0000${type.id}`, depth, CYCLE_VIEW, () =>
     computeView(r, type, depth),
   );
 }
@@ -137,7 +138,7 @@ export function computeView(
     ...(externalOnly ? { externalOnly: true } : {}),
   });
   let result: View;
-  if (r.over(depth)) result = r.cut(unknown());
+  if (over(r, depth)) result = cut(r, unknown());
   else if (
     pkg &&
     r.uncertainMethodSets.has(pkg.key) &&
@@ -252,7 +253,7 @@ export function selectName(
   // Selection can prefer a declaration in the reader's own file, even
   // when another reader in the same package has the same build constraint.
   const memoKey = `${stdKey}${skipExternal ? "x" : ""}${types.map((type) => type.id).join(",")}\u0000${name}\u0000${access ?? ""}\u0000${from ?? ""}`;
-  const cached = r.selections.get(memoKey);
+  const cached = memoGet(r.selections, memoKey);
   if (cached) return cached;
   const cutoffs = r.cutoffs;
   // A type declared in several build variants is a different type in each
@@ -284,7 +285,7 @@ export function selectName(
     else results.push(run);
   }
   result ??= combineVariants(results);
-  if (r.cutoffs === cutoffs) r.selections.set(memoKey, result);
+  if (r.cutoffs === cutoffs) memoSet(r.selections, memoKey, result);
   return result;
 }
 
@@ -466,13 +467,11 @@ export function selectIn(
           }
           // An external type cannot declare a project package's unexported name;
           // an unresolvable one could be anything.
-          if (
-            !(
-              item.value.kind === "external" &&
-              !item.value.shadowable &&
-              skipExternal
-            )
-          )
+          if (!(
+            item.value.kind === "external" &&
+            !item.value.shadowable &&
+            skipExternal
+          ))
             externalAt ??= depth + 1;
           continue;
         }

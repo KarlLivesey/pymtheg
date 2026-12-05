@@ -14,7 +14,7 @@ import type {
   SourceInput,
 } from "../../types.js";
 import { count, stage } from "../../work.js";
-import { GoExtractor } from "./extract.js";
+import { createGoExtractor, extractGoFile } from "./extract.js";
 import { syntaxFailure } from "./failure.js";
 import { directoryOf, importPathOf, readLayout } from "./gomod.js";
 import { affectedFiles, surface } from "./incremental.js";
@@ -68,8 +68,8 @@ function parser(): Promise<Helper> {
         };
         const failure = syntaxFailure(tree.rootNode, source.text);
         if (failure) return fail(failure);
-        const extractor = new GoExtractor(source.path, source.text);
-        extractor.run(tree.rootNode);
+        const extractor = createGoExtractor(source.path, source.text);
+        extractGoFile(extractor, tree.rootNode);
         if (extractor.truncated) return fail(extractor.truncated);
         result.status = "clean";
         result.symbols = extractor.symbols;
