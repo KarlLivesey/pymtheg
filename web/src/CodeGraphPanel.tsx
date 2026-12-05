@@ -11,7 +11,7 @@ import type {
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { api } from "./api";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
-import { PlannedNotes, PlanProgress } from "./CodeGraphPlan";
+import { PlanDrift, PlannedNotes, PlanProgress } from "./CodeGraphPlan";
 import { PlanHereForm } from "./CodeGraphPlanForms";
 import { short, type DrawnEdge, type DrawnNode } from "./CodeGraphCanvas";
 
@@ -127,6 +127,7 @@ export function CodeGraphPanel({
     return (
       <aside className="code-graph-panel" aria-label="Level summary">
         {plan?.version && <PlanProgress plan={plan} onSelect={onSelect} />}
+        {plan?.version && <PlanDrift plan={plan} onSelect={onSelect} />}
         <PlanHereForm
           group={planning.group}
           items={planning.items}
