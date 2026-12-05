@@ -5,6 +5,7 @@ import { rustRoute } from "./toolchain-route.js";
 import { parseRust } from "./parse.js";
 import { count } from "../../work.js";
 import { runRustPhase } from "./phase-runner.js";
+import { runResident } from "./resident.js";
 import {
   cargoInputs,
   resolutionInput,
@@ -102,9 +103,16 @@ const rust: LanguageModule = {
     changedContextFiles,
     toolchain,
     notice,
+    kept,
   }) {
     // A caller with records at hand (not the indexer) passes them as `files`.
     if (!(input ? input.paths.length : given.length)) return [];
+    // In a session, the analysis runs in a kept worker that holds the
+    // decoded records and is sent only what changed (resident.ts).
+    const resident =
+      kept && input && signal && !toolchain
+        ? { kept, input, signal }
+        : undefined;
     // C-43: the toolchain route reads source text, so it reads whole records.
     const files = !input
       ? given
@@ -112,7 +120,9 @@ const rust: LanguageModule = {
         ? await input.read(input.paths)
         : [];
     const facts =
-      input && !toolchain ? await input.readFacts(input.paths) : undefined;
+      input && !toolchain && !resident
+        ? await input.readFacts(input.paths)
+        : undefined;
     // C-43: the opt-in toolchain route's answers, joined to the parsed links.
     const route = toolchain
       ? await rustRoute(toolchain, projectId, files, contextFiles)
@@ -195,12 +205,21 @@ const rust: LanguageModule = {
           ({ path, module, result }) => ({ path, module, result }),
         ),
       };
-      const output = signal
-        ? await runRustPhase(
-            { phase: "analyzeScoped", context: request },
-            signal,
+      const output = resident
+        ? await runResident(
+            resident.kept,
+            VERSION,
+            resident.input,
+            "analyzeScoped",
+            request,
+            resident.signal,
           )
-        : rustPhases.analyzeScoped(request);
+        : signal
+          ? await runRustPhase(
+              { phase: "analyzeScoped", context: request },
+              signal,
+            )
+          : rustPhases.analyzeScoped(request);
       count("analyze.rust.lookupCuts", output.cuts);
       if (output.scoped) {
         count("analyze.rust.scopedFiles", output.scope.length);
@@ -214,9 +233,18 @@ const rust: LanguageModule = {
       count(`analyze.rust.fullPass.${output.reason}`);
       return output.files;
     }
-    const output = signal
-      ? await runRustPhase({ phase: "analyze", context }, signal)
-      : rustPhases.analyze(context);
+    const output = resident
+      ? await runResident(
+          resident.kept,
+          VERSION,
+          resident.input,
+          "analyze",
+          context,
+          resident.signal,
+        )
+      : signal
+        ? await runRustPhase({ phase: "analyze", context }, signal)
+        : rustPhases.analyze(context);
     count("analyze.rust.lookupCuts", output.cuts);
     if (toolchain && output.toolchain)
       toolchain.note({
