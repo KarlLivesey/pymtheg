@@ -345,25 +345,6 @@ export class RustResolver {
   // from proc-macro crates in the imported crate's dependency closure.
   readonly macroUseProcNames = new Map<string, Set<string> | null>();
 
-  // Visible captured bindings defeat the std assumption. Checking the whole
-  // project for definitions is intentionally conservative; imports are checked
-  // in the caller's lexical module. Unseen output is ignored under E4.
-  readonly coreStatementMacros = new Set([
-    "assert",
-    "assert_eq",
-    "assert_ne",
-    "debug_assert",
-    "debug_assert_eq",
-    "debug_assert_ne",
-    "panic",
-    "todo",
-    "unreachable",
-    "unimplemented",
-    "matches",
-    "write",
-    "writeln",
-  ]);
-
   readonly sysrootNames = new Set(["std", "core", "alloc"]);
 
   macroSites!: Map<string, GraphLink>;
