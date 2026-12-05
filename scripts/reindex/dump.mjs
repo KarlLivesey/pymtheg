@@ -107,17 +107,17 @@ export function withoutGoSurface(rows) {
 
 /**
  * Cold comparisons across builds: each module version carries a hash of the
- * module's source, so a changed module's version string differs; everything
- * else is compared.
+ * module's source, so a changed module's version string differs (a record
+ * can repeat it, as its analyzer); everything else is compared.
  */
 export function withoutVersions(rows) {
   return {
     ...rows,
     graph_files: rows.graph_files.map((line) => {
       const row = JSON.parse(line);
-      const file = JSON.parse(row.body);
-      file.version = "*";
-      return JSON.stringify({ ...row, body: JSON.stringify(file) });
+      const { version } = JSON.parse(row.body);
+      const body = version ? row.body.split(version).join("*") : row.body;
+      return JSON.stringify({ ...row, body });
     }),
     graph_parse_failures: rows.graph_parse_failures.map((line) => {
       const row = JSON.parse(line);
