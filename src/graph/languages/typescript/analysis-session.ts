@@ -237,7 +237,7 @@ export function openSession(
     program: ts.Program,
     checker: ts.TypeChecker,
   ): ({ path: string; blame: string | undefined } & Thrown) | undefined => {
-    // program-reader: warm-up (scoped.ts PROGRAM_READERS)
+    // program-reader: warm-up (scoped-readers.ts PROGRAM_READERS)
     const owned = fullWarmup ? undefined : new Set(program.getRootFileNames());
     for (const source of program.getSourceFiles()) {
       const path = fromVirtual(source.fileName);
@@ -298,7 +298,7 @@ export function openSession(
   /** Source files already checked for non-returning flow. */
   const flowChecked = new WeakSet<ts.SourceFile>();
   /** Fails the captured files whose flow analysis would not return; true if any. */
-  // program-reader: own-file (scoped.ts PROGRAM_READERS)
+  // program-reader: own-file (scoped-readers.ts PROGRAM_READERS)
   const failNonReturning = (program: ts.Program): boolean => {
     let failedAny = false;
     for (const source of program.getSourceFiles()) {
@@ -364,7 +364,7 @@ export function openSession(
       // The binder completes a file by setting classifiableNames; the
       // file it was inside when the stack ran out (or the compiler
       // threw) has locals but not that. Otherwise, reproduce file by file.
-      // program-reader: compiler-limits (scoped.ts PROGRAM_READERS)
+      // program-reader: compiler-limits (scoped-readers.ts PROGRAM_READERS)
       const unfinished = (lastProgram?.getSourceFiles() ?? [])
         .filter((source) => {
           const state = source as ts.SourceFile & {
