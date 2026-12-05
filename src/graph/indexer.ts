@@ -80,6 +80,8 @@ export interface IndexOptions {
    */
   toolchains?: Readonly<Record<string, Json>>;
   rustManifest?: string;
+  /** Whether modules may download missing dependencies into a shared cache (default true). */
+  fetchDependencies?: boolean;
   /** C-109: this machine's declared Rust compiler inputs. */
   rustInputs?: import("../shared/config.js").RustInputs;
   /** Rebuildable directory for toolchain routes (default <root>/.pymtheg/rebuildable/toolchain). */

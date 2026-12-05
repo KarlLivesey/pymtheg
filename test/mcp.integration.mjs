@@ -18,10 +18,7 @@ for (const method of ["simulate", "verify"])
     });
     const client = new Client({ name: "agent-journey", version: "1" });
     const tool = async (name, args) => {
-      const r = await client.callTool(
-        { name, arguments: args },
-        { timeout: 120000 },
-      );
+      const r = await client.callTool({ name, arguments: args });
       assert.equal(r.isError, undefined, JSON.stringify(r));
       return r.structuredContent;
     };
