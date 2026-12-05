@@ -10,6 +10,7 @@ import {
 import type { LibraryTarget } from "../../types.js";
 import { fromVirtual, LIB_ROOT, toVirtual } from "./project.js";
 import { receiverArms, receiverStatistics } from "./receiver-arms.js";
+import { writtenReceiver } from "./receiver-written.js";
 import { libraryKey } from "./library.js";
 import { objectProducers } from "./object-producers.js";
 import {
@@ -477,10 +478,23 @@ export function checkedResolution(state: ExtractionState) {
       // receiver type (C-66).
       if (verdict === "unverified") {
         const declarations = found.symbol.declarations ?? [];
+        // A member of the receiver's written type (an interface, type
+        // literal or class member) is what the call goes through, whatever
+        // value flows in: the checker's answer stands. An object literal's
+        // member is a function value, named only when its producers are
+        // known; an inferred receiver type can be a union the checker
+        // reduced (C-41).
+        const written =
+          declarations.length > 0 &&
+          !declarations.some((declaration) =>
+            ts.isObjectLiteralExpression(declaration.parent),
+          ) &&
+          writtenReceiver(checker, receiver);
         const needsProducer = (declaration: ts.Declaration) =>
-          ts.isObjectLiteralExpression(declaration.parent) ||
-          ts.isTypeLiteralNode(declaration.parent) ||
-          ts.isClassLike(declaration.parent);
+          !written &&
+          (ts.isObjectLiteralExpression(declaration.parent) ||
+            ts.isTypeLiteralNode(declaration.parent) ||
+            ts.isClassLike(declaration.parent));
         if (!declarations.length || declarations.some(needsProducer))
           return { targets: [], reason: "receiver-unverified", receiver };
         receiverStatistics.keptOther++;

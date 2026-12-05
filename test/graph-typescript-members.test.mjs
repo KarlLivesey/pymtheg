@@ -191,6 +191,13 @@ test("checkout member chains use typed declarations and preserve open receivers"
     "start(new A());",
     "export function open(port: any) { port.run(); }",
     "open(new A());",
+    // A member of a written type, whatever value flows in.
+    "type Checker = { htmlEqual(a: string): void };",
+    "interface Config { test?: (args: { check: Checker }) => void }",
+    "function makeSuite() { return { test: (config: Config) => config }; }",
+    "const suite = makeSuite();",
+    "Object.assign(suite, (globalThis as any).extra);",
+    "suite.test({ test({ check }) { check.htmlEqual('x'); } });",
   ].join("\n");
   await project(
     {
@@ -225,6 +232,7 @@ test("checkout member chains use typed declarations and preserve open receivers"
         // C-41: the receiver's declaration writes the type literal.
         ["inferred.run();", "inferred.[type].run"],
         ["app.run();", "A.run"],
+        ["check.htmlEqual('x');", "Checker.[type].htmlEqual"],
       ])
         assert.equal(graph.target(callOn(line)), `use.ts#${identity}`, line);
       assert.deepEqual(graph.candidates(callOn("variant.b.run();")), [
