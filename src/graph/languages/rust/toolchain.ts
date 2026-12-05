@@ -101,8 +101,6 @@ export {
 } from "./toolchain-cargo.js";
 export { procMacroFailures } from "./toolchain-macros.js";
 
-/** A bound on one rust-analyzer run; a project needing more is reported, not hung on. */
-const RUN_LIMIT_MS = 60 * 60 * 1000;
 /** rust-analyzer's own output (progress and duplicate-symbol reports). */
 const OUTPUT_LIMIT = 256 * 1024 * 1024;
 
@@ -255,9 +253,11 @@ export async function runAnalyzer(
     CARGO_TARGET_DIR: target,
     CARGO_NET_OFFLINE: "true",
   };
-  const options = (timeoutMs: number) => ({
+  // No deadline unless a test sets one (setRunControls): the route's answer
+  // must not depend on machine speed; the index's signal cancels a run.
+  const options = (timeoutMs?: number) => ({
     cwd,
-    timeoutMs,
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
     maxBytes: controls.outputLimit ?? OUTPUT_LIMIT,
     env,
     ...(signal ? { signal } : {}),
@@ -403,7 +403,7 @@ export async function runAnalyzer(
       });
       if (unchecked) return unchecked;
     }
-    const limitMs = controls.limitMs ?? RUN_LIMIT_MS;
+    const limitMs = controls.limitMs;
     const indexed = await analyzerIndex(install.analyzer, options, limitMs, {
       run,
       config,

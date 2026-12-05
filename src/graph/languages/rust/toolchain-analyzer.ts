@@ -39,7 +39,7 @@ export interface AnalyzerIndex {
 export async function analyzerIndex(
   analyzer: string,
   options: RunOptions,
-  limitMs: number,
+  limitMs: number | undefined,
   {
     run,
     config,
