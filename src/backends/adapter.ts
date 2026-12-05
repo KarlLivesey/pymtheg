@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { scopeIssueResult } from "../reporting/scope-issues.js";
 import { readFile, stat } from "node:fs/promises";
-import { hash, finding, json, identity } from "../shared/identity.js";
+import { hash, finding, json } from "../shared/identity.js";
+import { packageVersion } from "../shared/package-version.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import {
@@ -241,7 +242,7 @@ export async function runBackend(
               ]
             : [],
         toolVersions: {
-          pymtheg: identity.version,
+          pymtheg: packageVersion,
           engine: "builtin",
           node: process.versions.node,
         },
