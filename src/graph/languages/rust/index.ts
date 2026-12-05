@@ -42,22 +42,29 @@ const rust: LanguageModule = {
     "**/.cargo/config",
   ],
   incrementalAnalysis: true,
+  // Read by path: without the toolchain route only the facts are read, as
+  // text, and decoded where the phase runs (no source text, no deep clone).
+  readsAnalysisInput: true,
   parse: parseRust,
   async analyze({
     projectId,
-    files,
+    input,
     contextFiles,
     signal,
     previousFiles,
     changedContextFiles,
     toolchain,
   }) {
+    if (!input?.paths.length) return [];
+    // C-43: the toolchain route reads source text, so it reads whole records.
+    const files = toolchain ? await input.read(input.paths) : [];
+    const facts = toolchain ? undefined : await input.readFacts(input.paths);
     // C-43: the opt-in toolchain route's answers, joined to the parsed links.
     const route = toolchain
       ? await rustRoute(toolchain, projectId, files, contextFiles)
       : undefined;
-    if (!files.length) return [];
     const context: RustAnalysisInput = {
+      ...(facts ? { facts } : {}),
       projectId,
       files: files.map(({ path, module, result }) => {
         const answers = route?.answers.get(path);

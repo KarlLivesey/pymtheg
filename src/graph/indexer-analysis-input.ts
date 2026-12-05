@@ -13,6 +13,7 @@ import {
 import type {
   AnalysisInput,
   AnalyzedFile,
+  FactsText,
   GraphFile,
   GraphStorage,
 } from "./types.js";
@@ -64,6 +65,29 @@ export async function analysisInput(
         ...(fromStore.length ? await filesAt(store, fromStore) : []),
       ];
       return records.sort((a, b) => compare(a.path, b.path));
+    },
+    readFacts: async (wanted) => {
+      const fromStore = wanted.filter((path) => !held.has(path));
+      const asText = (records: readonly GraphFile[]): FactsText[] =>
+        records.map(({ path, module, result }) => ({
+          path,
+          module,
+          result: JSON.stringify(result),
+        }));
+      const facts: FactsText[] = [
+        ...asText(
+          heldRecordsAt(
+            staging,
+            wanted.filter((path) => held.has(path)),
+          ),
+        ),
+        ...(!fromStore.length
+          ? []
+          : store.factsTextAt
+            ? await store.factsTextAt(fromStore)
+            : asText(await filesAt(store, fromStore))),
+      ];
+      return facts.sort((a, b) => compare(a.path, b.path));
     },
   };
 }
