@@ -31,7 +31,7 @@ try {
     title: "Archive safely",
     acceptance: "Close the file",
   };
-  let revision = saveStoreCheckpoint(store, "Original plan", "test", [
+  let revision = await saveStoreCheckpoint(store, "Original plan", "test", [
     {
       path: "plan.json",
       text: JSON.stringify({ schema: "pymtheg.plan/v1", items: [item] }),
@@ -65,7 +65,7 @@ try {
     new AbortController().signal,
   );
   state = await readImplementation(store);
-  revision = saveStoreCheckpoint(
+  revision = await saveStoreCheckpoint(
     store,
     "Changed plan",
     "test",

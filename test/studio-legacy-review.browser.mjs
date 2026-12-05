@@ -24,18 +24,18 @@ try {
   for (const folder of ["local", "peer"]) await mkdir(join(root, folder));
   local = await openArchitectureStore(join(root, "local"));
   peer = await openArchitectureStore(join(root, "peer"));
-  saveStoreCheckpoint(local, "Base", "test", [
+  await saveStoreCheckpoint(local, "Base", "test", [
     { path: "decision.md", text: "base" },
   ]);
-  importStoreHistory(peer, exportStoreHistory(local));
-  const current = saveStoreCheckpoint(local, "Current design", "test", [
+  await importStoreHistory(peer, exportStoreHistory(local));
+  const current = await saveStoreCheckpoint(local, "Current design", "test", [
       { path: "decision.md", text: "keep local decision" },
     ]),
-    other = saveStoreCheckpoint(peer, "Other design", "test", [
+    other = await saveStoreCheckpoint(peer, "Other design", "test", [
       { path: "decision.md", text: "other decision" },
     ]);
-  importStoreHistory(local, exportStoreHistory(peer));
-  reviewStoreBranch(local, other.id, current.id);
+  await importStoreHistory(local, exportStoreHistory(peer));
+  await reviewStoreBranch(local, other.id, current.id);
   closeArchitectureStore(local);
   local = null;
   closeArchitectureStore(peer);
