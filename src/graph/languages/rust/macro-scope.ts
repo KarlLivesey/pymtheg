@@ -49,32 +49,10 @@ export function identifierComponents(name: string): string {
   return separated ? `_${separated}_` : "";
 }
 
-// These macros can construct identifiers or bring declarations from outside
-// the input tokens. Keep the exclusion even through an explicit import alias.
-const nameBuildingPackages = new Set([
-  "automod",
-  "concat-idents",
-  "duplicate",
-  "error-chain",
-  "paste",
-  "pastey",
-  "seq-macro",
-  "slint",
-  "tonic",
-  "uniffi",
-  "wit-bindgen",
-]);
-const opaqueMacroNames = new Set([
-  "concat_idents",
-  "duplicate",
-  "include",
-  "macro_rules",
-  "paste",
-]);
-
-export function canAssumeMacroScope(unit: string, symbol: string): boolean {
-  return (
-    !nameBuildingPackages.has(unit.replaceAll("_", "-")) &&
-    !opaqueMacroNames.has(symbol.split("::").at(-1)!.replace(/!$/, ""))
-  );
-}
+/**
+ * Whether an external macro may be assumed to introduce only names from its
+ * input. Some crates build identifiers or read files, and only a crate's own
+ * source can show which. The source-only graph does not read dependency
+ * sources, so no external macro qualifies.
+ */
+export const canAssumeMacroScope = (): boolean => false;

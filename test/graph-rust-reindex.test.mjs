@@ -73,30 +73,31 @@ async function edits(t, files, steps) {
 const calls = (rows, name) =>
   rows.links.filter((l) => l.kind === "calls" && l.targetName === name);
 
-test("a Cargo.lock change re-resolves the names an external macro may define", async (t) => {
-  // Only a registry release's macro may be assumed to define only its input.
-  const lock = (source) =>
-    `version=4\n[[package]]\nname="app"\nversion="0.0.0"\ndependencies=["tracing"]\n[[package]]\nname="tracing"\nversion="0.1.44"\n${source}`;
-  const registry =
-    'source="registry+https://github.com/rust-lang/crates.io-index"\n';
-  const assumes = (expected) => (rows) => {
-    const [helper] = calls(rows, "helper");
-    assert.equal(!!helper.targetId, !!expected.length);
-    assert.deepEqual(helper.data.assumes ?? [], expected);
+test("a Cargo.lock change re-resolves the library version a link names", async (t) => {
+  const lock = (version) =>
+    `version=4\n[[package]]\nname="app"\nversion="0.0.0"\ndependencies=["tracing"]\n[[package]]\nname="tracing"\nversion="${version}"\nsource="registry+https://github.com/rust-lang/crates.io-index"\n`;
+  const names = (version) => (rows) => {
+    const [level] = rows.links.filter(
+      (l) => l.kind === "types" && l.targetName === "tracing::Level",
+    );
+    assert.deepEqual(
+      level.libraries?.map((l) => [l.unit, l.symbol, l.version]),
+      [["tracing", "Level", version]],
+    );
   };
   await edits(
     t,
     {
       "Cargo.toml":
         '[package]\nname="app"\nversion="0.0.0"\nedition="2024"\n[dependencies]\ntracing=">=0.1"\n',
-      "Cargo.lock": lock(registry),
+      "Cargo.lock": lock("0.1.44"),
       "src/lib.rs":
-        '#[cfg(feature="x")]pub mod child;pub fn helper()->u32{11}pub fn run()->u32{let value=1;tracing::info!("{}",value);helper()}',
+        '#[cfg(feature="x")]pub mod child;pub fn helper()->u32{11}pub fn run(_:tracing::Level)->u32{helper()}',
       "src/child.rs": '#![cfg(feature="x")] pub fn f(){}',
     },
     [
-      [{ "Cargo.lock": lock("") }, assumes([])],
-      [{ "Cargo.lock": lock(registry) }, assumes(["rust-external-macro-name"])],
+      [{ "Cargo.lock": lock("0.2.0") }, names("0.2.0")],
+      [{ "Cargo.lock": lock("0.1.41") }, names("0.1.41")],
       // A child file's own gate does not leak into its parent's declaration.
       [{ "src/child.rs": '#![cfg(feature="y")] pub fn f(){}' }, () => {}],
     ],
