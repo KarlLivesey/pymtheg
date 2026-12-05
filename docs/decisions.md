@@ -4646,3 +4646,10 @@ manifests (a cargo on PATH outside the checkout), or else the highest cached
 version meeting each requirement and its features. It is asked again on every
 run, nothing of it is kept, and the checkout is never written. It selects
 the source to read only; links name the package but no version. Rust module 83.
+
+Missing packages are now fetched (Rust module 84). A committed lock gets
+`cargo fetch --locked`. Without one, if the offline resolve fails, plain
+`cargo fetch` resolves and downloads. Both run on the temporary copy, with
+Cargo's own offline setting in force. A failed fetch shows as a
+`dependency-fetch-failed` warning in the index result and as a
+`pymtheg doctor` finding, and the index continues with what is cached.
