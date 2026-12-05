@@ -290,7 +290,15 @@ test("extension methods, a type alias, and a local enum do not become library me
   const lookup = await graph({ "src/lib.rs": text }, { "Cargo.toml": cargo });
   assert.deepEqual(lookup("calls", "std::path::Path::into"), [null]);
   assert.deepEqual(lookup("calls", "path.into"), [null]);
-  assert.deepEqual(lookup("calls", "keccak::State1600::iter"), [null]);
+  assert.deepEqual(lookup("calls", "keccak::State1600::iter"), [
+    {
+      ecosystem: "cargo",
+      unit: "keccak",
+      version: "0.2.2",
+      versionSource: "Cargo.toml",
+      evidence: "qualified-path",
+    },
+  ]);
   assert.deepEqual(lookup("calls", "state.iter"), [null]);
   assert.deepEqual(lookup("calls", "RopeSlice::starts_with"), [null]);
   assert.deepEqual(lookup("calls", "self.chars"), [null]);
@@ -549,7 +557,7 @@ test("Rust links name shared prelude and known imports or explain the blocker", 
   ]);
   assert.equal(
     ref("imports", "wire::Bytes").data.uncertainty,
-    "import-export-namespace-unverified",
+    "dependency-not-downloaded",
   );
   assert.equal(ref("patterns", "Some", "shadow::f").resolution, "resolved");
   assert.equal(ref("types", "Result", "shadow").resolution, "resolved");

@@ -138,8 +138,17 @@ test("library paths, imports, preludes, Cargo aliases and version sources", asyn
       versionSource: "Cargo.lock",
     },
   ]);
-  // A registry crate's item namespace is unknown without its source.
-  assert.deepEqual(lookup("imports", "regex_automata::meta::Regex"), [null]);
+  // A registry crate's item namespace is unknown without its source: the
+  // crate alone, since its source is not downloaded.
+  assert.deepEqual(lookup("imports", "regex_automata::meta::Regex"), [
+    {
+      ecosystem: "cargo",
+      unit: "regex-automata",
+      version: "0.4.14",
+      versionSource: "Cargo.lock",
+      evidence: "import-path",
+    },
+  ]);
   const serde = (symbol) => ({
     ecosystem: "cargo",
     unit: "serde",
@@ -466,7 +475,10 @@ test("an independent type reference is credited without claiming its unproven as
       evidence: "import-binding",
     },
   ]);
-  assert.deepEqual(lookup("calls", "Token::Str"), [null]);
+  // The crate, never the unproven member: its source is not downloaded.
+  assert.deepEqual(lookup("calls", "Token::Str"), [
+    { ecosystem: "cargo", unit: "serde_test", evidence: "import-binding" },
+  ]);
 });
 
 test("workspace overrides only withhold the named dependency", async () => {
