@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Written trait bounds: of a type parameter, and a trait's supertraits. */
 import type { Node } from "web-tree-sitter";
+import { parentOf } from "./parse-parents.js";
 import { compact, field } from "./parse-syntax.js";
 
 /** The trait paths written in one `trait_bounds` list; `?Sized` and lifetimes are not traits. */
@@ -95,7 +96,7 @@ export function parameterBounds(
     if (list && scope !== undefined)
       for (const path of boundPaths(list)) bounds.push([path, scope]);
   };
-  for (let item: Node | null = at; item; item = item.parent) {
+  for (let item: Node | null = at; item; item = parentOf(item)) {
     for (const where of item.namedChildren.filter(
       (c) => c.type === "where_clause",
     ))

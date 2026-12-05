@@ -304,7 +304,7 @@ test("F: callers count direct calls and calls resolved to several targets in ful
   });
 });
 
-test("near matches: a selector that selects nothing suggests, never selects", async () =>
+test("near matches: a selector that selects nothing suggests, never selects; a Rust path selects its impl method", async () =>
   project(
     {
       "Cargo.toml":
@@ -319,23 +319,30 @@ test("near matches: a selector that selects nothing suggests, never selects", as
           ? s.call("graph_result", { jobId: first.jobId, wait: true })
           : first;
       };
+      // A Rust path as written in source selects the impl method.
       const plain = await ask("B::new");
-      assert.equal(plain.summary.status, "not-found");
+      assert.equal(plain.summary.status, "ok");
       assert.deepEqual(
         plain.items.map((i) => [i.type, i.qualifiedName]),
-        [["near-match", "impl B::new"]],
+        [["selected", "impl B::new"]],
       );
       const generic = await ask("W::get");
       assert.deepEqual(
         generic.items.map((i) => i.qualifiedName),
         ["impl<T:Clone> W<T>::get"],
       );
+      const near = await ask("A::new");
+      assert.equal(near.summary.status, "not-found");
+      assert.deepEqual(
+        near.items.map((i) => [i.type, i.qualifiedName]),
+        [["near-match", "impl B::new"]],
+      );
       assert.deepEqual(
         (await ask("NEW")).items.map((i) => [i.type, i.qualifiedName]),
         [["near-match", "impl B::new"]],
       );
       assert.deepEqual((await ask("nothing_like_it")).items, []);
-      const text = cli(root, "graph", "symbol", "B::new");
+      const text = cli(root, "graph", "symbol", "A::new");
       assert.match(
         text.stdout,
         /Near matches \(not selected\):\n {2}.*impl B::new/,
