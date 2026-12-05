@@ -293,7 +293,7 @@ export async function linkCommand(
         );
         for (const p of result.planned) {
           text.push(
-            `  ${p.id} ${p.kind} “${p.title}”${p.suggestions.length ? "" : " (no symbol of that name yet)"}`,
+            `  ${p.id} ${p.kind} “${p.title}”${p.location ? ` planned as ${[p.location.symbol, p.location.path && `in ${p.location.path}`].filter(Boolean).join(" ") || "(signature only)"}` : ""}${p.suggestions.length ? "" : p.location ? " (nothing at the planned location yet)" : " (no symbol of that name yet)"}`,
           );
           for (const s of p.suggestions)
             text.push(

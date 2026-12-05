@@ -13,6 +13,8 @@ import {
   branchPage,
   childCount,
   listRevisions,
+  revisionLabelCount,
+  revisionMetadata,
   revisionPage,
   revisionsById,
   type BranchState,
@@ -194,22 +196,24 @@ export async function saveStoreCheckpoint(
   signal?: AbortSignal,
 ) {
   writable(store);
-  const saved = await withWriteLock(store.db, () =>
-    saveCheckpoint(
+  const saved = await withWriteLock(
     store.db,
-    store.recorded!,
-    version(store),
-    store.projectRoot,
-    (chosen, snapshot, index, expected) =>
-      presentIndex(store.cache, chosen, snapshot, index, expected),
-    label,
-    source,
-    documents,
-    prepared,
-    expectedRevision,
-    options,
-  ),
-  signal,
+    () =>
+      saveCheckpoint(
+        store.db,
+        store.recorded!,
+        version(store),
+        store.projectRoot,
+        (chosen, snapshot, index, expected) =>
+          presentIndex(store.cache, chosen, snapshot, index, expected),
+        label,
+        source,
+        documents,
+        prepared,
+        expectedRevision,
+        options,
+      ),
+    signal,
   );
   await refreshStorePlanRowsLocked(store, signal);
   return saved;
@@ -258,6 +262,17 @@ export function storeRevisionPage(
   query = "",
 ) {
   return revisionPage(store.db, version(store), offset, limit, query);
+}
+/** Stored revisions' metadata, newest first, one at a time. */
+export function storeRevisionMetadata(store: ArchitectureStore) {
+  return revisionMetadata(store.db, version(store));
+}
+/** How many stored revisions carry a label. */
+export function storeRevisionLabelCount(
+  store: ArchitectureStore,
+  label: string,
+) {
+  return revisionLabelCount(store.db, version(store), label);
 }
 export function storeRevisionsById(
   store: ArchitectureStore,
