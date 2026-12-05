@@ -7,7 +7,15 @@ import { existsSync } from "node:fs";
 import { dirname, join, relative, resolve, parse, sep } from "node:path";
 import { tmpdir } from "node:os";
 import { reviewEmbedded, uncoveredNotices } from "./inventory-embedded.mjs";
-import { declaredLicence, injectedOrigins, licenceFiles, ownLicence, root, sourceUrl, vendoredInside } from "./inventory-packages.mjs";
+import {
+  declaredLicence,
+  injectedOrigins,
+  licenceFiles,
+  ownLicence,
+  root,
+  sourceUrl,
+  vendoredInside,
+} from "./inventory-packages.mjs";
 
 /** Packages and build-tool code Vite actually puts into dist-web, from the bundle's module graph. */
 export async function bundled() {

@@ -2,7 +2,7 @@
 // The state of a repository checkout before and after a run.
 
 import { createHash } from "node:crypto";
-import { lstat, readdir, readFile, readlink, realpath, stat } from "node:fs/promises";
+import { lstat, readdir, readFile, readlink, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { compare } from "./run-env.mjs";
 

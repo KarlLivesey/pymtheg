@@ -16,13 +16,34 @@ import { createHash } from "node:crypto";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assets, bundled, goHelper, vendored } from "./inventory-bundled.mjs";
-import { copyrights, dependencies, noticeFile, root } from "./inventory-packages.mjs";
-import { allowed, classify, explanations, satisfiable, spdxIds } from "./inventory-policy.mjs";
+import {
+  copyrights,
+  dependencies,
+  noticeFile,
+  root,
+} from "./inventory-packages.mjs";
+import {
+  allowed,
+  classify,
+  explanations,
+  satisfiable,
+  spdxIds,
+} from "./inventory-policy.mjs";
 import { render } from "./inventory-render.mjs";
 
-export { embeddedNotices, reviewEmbedded, sourceNotices, uncoveredNotices } from "./inventory-embedded.mjs";
+export {
+  embeddedNotices,
+  reviewEmbedded,
+  sourceNotices,
+  uncoveredNotices,
+} from "./inventory-embedded.mjs";
 export { injectedOrigins, root } from "./inventory-packages.mjs";
-export { allowed, classify, satisfiable, spdxIds } from "./inventory-policy.mjs";
+export {
+  allowed,
+  classify,
+  satisfiable,
+  spdxIds,
+} from "./inventory-policy.mjs";
 export { render } from "./inventory-render.mjs";
 
 /**

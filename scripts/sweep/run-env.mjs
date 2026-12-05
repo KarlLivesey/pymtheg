@@ -4,7 +4,6 @@
 import { spawn } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { lstat, open, readFile, rename, writeFile } from "node:fs/promises";
-import { relative } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
 export const version = "0.1.0";

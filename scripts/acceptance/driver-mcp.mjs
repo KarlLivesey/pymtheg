@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BROKEN_CODE, BROKEN_MESSAGE, PROJECT, UNLINKED_PUBLIC, baseEnv } from "./driver-env.mjs";
-import { behaviour, exit, same } from "./driver-expect.mjs";
+import { exit, same } from "./driver-expect.mjs";
 import { killGroup } from "./driver-process.mjs";
 import { excerpt, parseJson, step } from "./driver-record.mjs";
 

@@ -6,7 +6,7 @@ import { lstat, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promise
 import { join, relative, resolve } from "node:path";
 import { installation, installerCommand, missingPackages } from "./install.mjs";
 import { changedPaths, checkoutState, nestedDependencyDirectories } from "./run-checkout.mjs";
-import { clean, environment, exists, gitEnvironment, languageExtensions, measured, processFailure, tail, version } from "./run-env.mjs";
+import { clean, environment, exists, gitEnvironment, languageExtensions, measured, processFailure, tail } from "./run-env.mjs";
 import { installRootProblem } from "./run-install-root.mjs";
 import { lineForOffset, selectSearchSample, summarizeIndex } from "./run-summary.mjs";
 

@@ -4,9 +4,14 @@
 import { readFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { assets } from "./inventory-bundled.mjs";
 import { declaredLicence, noticeFile, root } from "./inventory-packages.mjs";
-import { allowed, classify, obligations, satisfiable, spdxIds } from "./inventory-policy.mjs";
+import {
+  allowed,
+  classify,
+  obligations,
+  satisfiable,
+  spdxIds,
+} from "./inventory-policy.mjs";
 
 /** The licence a component is grouped under: its declared expression. */
 const group = (c) => c.declared ?? "(none declared)";

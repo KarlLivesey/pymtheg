@@ -2,7 +2,7 @@
 // Where each repository's dependencies are installed, and whether that
 // install may be used.
 
-import { lstat, readFile, realpath, stat } from "node:fs/promises";
+import { lstat, readFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { exists } from "./run-env.mjs";
 
