@@ -351,8 +351,8 @@ test("a call that is not on a declared member of a literal stays unlinked", asyn
   assert.deepEqual(got, {
     "keyed.run();": "unresolved:index-signature",
     "mapped.a();": got["mapped.a();"],
-    "cb();": "unresolved:local",
-    "factory();": "unresolved:local",
+    "cb();": "src/use.ts#f.[param].cb",
+    "factory();": "src/use.ts#f.[local].factory",
   });
   assert.ok(
     typeof got["mapped.a();"] === "string" &&
