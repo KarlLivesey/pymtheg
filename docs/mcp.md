@@ -187,7 +187,9 @@ namespace; retain file/qualifiedName/kind for human recovery, not automatic reli
 
 Graph results carry `summary` (core status/exitCode, sync completion, project
 counts, failedFileCount, staleFileCount, truncation, query certainty and class
-counts) plus `items`, `total`, `offset`, `nextOffset`. Default answer includes
+counts) plus `items`, `total`, `offset`, `nextOffset`. For `callers` and
+`callees` the answer items are the calls (type `caller` or `callee`), each
+with the symbol at its other end, its certainty and the call site `callAt`. Default answer includes
 short certainty/failure previews. Every completed page also carries
 `failedFiles:{total,items,nextOffset}` (one named preview; follow the failed_files
 section to retrieve all names). Completion of a **job** is not semantic success.
