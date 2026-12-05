@@ -27,6 +27,8 @@ export interface DependencyGap {
    * cannot make packages visible without writing into the project.
    */
   tempCopy?: string;
+  /** The command's program, when it is not installed (outside the project). */
+  notInstalled?: string;
 }
 
 /**
@@ -49,7 +51,14 @@ export async function dependencyGaps(
     ...goGaps(root, paths),
     ...nodeGaps(root, paths),
   ];
-  return gaps.filter((gap) => gap.missing.length > 0);
+  const { toolOnPath } = await import("./local-trust.js");
+  const found = gaps.filter((gap) => gap.missing.length > 0);
+  // "yes" runs only the project's own tool: say up front when it is absent.
+  for (const gap of found) {
+    const name = gap.command.split(" ")[0]!;
+    if (!(await toolOnPath(name, root))) gap.notInstalled = name;
+  }
+  return found;
 }
 
 /** The files an index reads: Git's ignore rules and graph.exclude apply. */
@@ -79,7 +88,9 @@ export function dependencyWarning(gaps: readonly DependencyGap[]): {
   const parts = gaps.map(
     (gap) =>
       `${gap.language} in ${where(gap)}: these packages aren't downloaded: ${packageList(gap.missing)}. ` +
-      `yes: runs \`${gap.command}\` in ${where(gap)} and writes ${gap.writes}; ` +
+      (gap.notInstalled
+        ? `yes: not possible here, ${gap.notInstalled} is not installed; `
+        : `yes: runs \`${gap.command}\` in ${where(gap)} and writes ${gap.writes}; `) +
       (gap.tempCopy
         ? `temp copy: downloads into ${gap.tempCopy}, the project is unchanged; `
         : "temp copy: not available here; ") +
