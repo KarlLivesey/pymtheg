@@ -28,6 +28,12 @@ const isStackLimit = (error: unknown) =>
   error instanceof RangeError && /call stack/i.test(error.message);
 /** Files a session fails for compiler exceptions before failing the rest. */
 const MAX_COMPILER_FAILURES = 100;
+/**
+ * Source files whose flow analysis returns (flow.ts). The answer reads only
+ * the file's bound flow graph, which a file gets once, and projects share
+ * parsed files, so each is checked once, not once per program.
+ */
+const returningFlow = new WeakSet<ts.SourceFile>();
 /** The node the module last passed to a checker method (see `attributed`). */
 let lastAsked: ts.Node | undefined;
 /**
@@ -305,12 +311,16 @@ export function openSession(
   const failNonReturning = (program: ts.Program): boolean => {
     let failedAny = false;
     for (const source of program.getSourceFiles()) {
+      if (returningFlow.has(source)) continue;
       const path = fromVirtual(source.fileName);
       if (path === undefined || !captured.has(path) || flowChecked.has(source))
         continue;
       flowChecked.add(source);
       const at = nonReturningFlow(source, flowMemo);
-      if (!at) continue;
+      if (!at) {
+        returningFlow.add(source);
+        continue;
+      }
       const { line, character } = source.getLineAndCharacterOfPosition(
         at.getStart(source),
       );
