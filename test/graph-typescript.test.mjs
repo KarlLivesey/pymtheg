@@ -285,6 +285,15 @@ const links = [
     format,
     nth("src/legacy.js", "format", 1),
   ),
+  // A checkout function named as a value (here, exported in an object).
+  link(
+    "src/legacy.js",
+    "references",
+    "legacy",
+    { name: "module.exports", kind: "constant" },
+    target("src/legacy.js", "legacy", "function"),
+    nth("src/legacy.js", "legacy", 1),
+  ),
   // Class extending a base and implementing an interface; `this` call to an inherited method.
   link(
     API,

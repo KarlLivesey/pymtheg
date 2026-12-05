@@ -871,9 +871,17 @@ positions. Project configuration files continue to use UTF-8.
   one symbol); direct calls of an arrow or function literal at the call site;
   calls of the written function literal returned by a verified, immutable,
   synchronous arrow or non-generator function expression with a single return;
-  `contains`.
+  `contains`; a checkout function, class, enum or variable named as a value
+  (callback argument, property value, assignment, returned or compared value):
+  one `references` link per enclosing symbol and declaration.
 - **Lexical declarations:** nested functions, function-valued `const` and
-  `let` declarations, and local classes and enums have scoped symbols.
+  `let` declarations, and local classes and enums have scoped symbols. A
+  parameter, local or destructured name its file calls, and a local interface
+  or type alias its file names as a type, is a leaf symbol (`Owner.[param].x`,
+  `Owner.[local].x`); calls, type references and `extends` through it link to it.
+  A call through a function-local `const` destructured name with no default
+  (`const { add } = useList()`) links to the member it takes, as the member
+  call would, or else to the binding.
   References record the first expression use per enclosing symbol and target.
   Existing `typeof` references to plain local bindings identify the enclosing
   symbol and record the binding name and declaration span in `data.localBinding`.
