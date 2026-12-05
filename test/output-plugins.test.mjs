@@ -34,10 +34,11 @@ async function fixture(fn) {
 // Waits for a plugin's readiness file (`stop` ends the wait).
 function readiness(path) {
   const stopped = new AbortController();
-  const ready = () => access(path).then(
-    () => true,
-    () => false,
-  );
+  const ready = () =>
+    access(path).then(
+      () => true,
+      () => false,
+    );
   return Object.assign(until(ready, stopped.signal), {
     stop: () => stopped.abort(),
   });
