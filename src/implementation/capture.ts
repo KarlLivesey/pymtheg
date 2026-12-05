@@ -115,7 +115,8 @@ export async function captureImplementation(
   const workspace = await findWorkspace(root);
   // D22: the commit is read from the repository's files; Git runs only for
   // a trusted folder, and then only to ask whether the files have changes.
-  // Otherwise that is unknown, never clean.
+  // Otherwise that is unknown, never clean. No deadline: the answer must not
+  // depend on machine speed; the caller's signal cancels it.
   const commit = await gitCommitFromFiles(root, signal);
   const trusted =
     commit !== null &&
@@ -124,7 +125,7 @@ export async function captureImplementation(
   const status = trusted
     ? await safeGit(
         ["status", "--porcelain", "--", ...files.map((file) => file.path)],
-        { cwd: root, signal, timeoutMs: 5000, maxBytes: 65536 },
+        { cwd: root, signal, maxBytes: 65536 },
       )
     : null;
   const version = {

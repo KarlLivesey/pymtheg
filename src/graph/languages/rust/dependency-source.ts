@@ -23,9 +23,9 @@ type Contexts = readonly Pick<ContextFile, "path" | "status" | "text">[];
 /** The index's locked registry packages: plain data, read from lockfiles. */
 export type DependencySources = {
   home: string;
-  /** Lock key (`name@version`) -> checksum, when every lockfile agrees. */
+  /** Scoped lock key (`scopedKey`) -> checksum. */
   checksums: Record<string, string>;
-  /** Lock key -> dependency package name -> lock key, when unique. */
+  /** Scoped lock key -> dependency package name -> scoped key, when unique. */
   links: Record<string, Map<string, string>>;
   /** Where parsed dependency facts are kept between runs (dependency-cache.ts). */
   factsFolder?: string;
@@ -66,7 +66,17 @@ export function cargoHome(env: NodeJS.ProcessEnv): string {
 
 type LockRow = TomlTable & { name: string; version: string };
 
-/** The locked registry packages of every captured lockfile. */
+/**
+ * A lock entry as one lockfile resolves it. Cargo resolves each workspace
+ * through its own lock, so the entry's dependencies are that lockfile's:
+ * the same `name@version` in two lockfiles may depend on different versions.
+ */
+export const scopedKey = (lockPath: string, key: string) =>
+  `${key}\n${lockPath}`;
+/** The lock entry (`name@version`) of a scoped key. */
+const lockEntry = (scoped: string) => scoped.slice(0, scoped.indexOf("\n"));
+
+/** The locked registry packages of every captured lockfile, per lockfile. */
 export function dependencySources(
   contexts: Contexts,
   home: string,
@@ -86,7 +96,7 @@ export function dependencySources(
     for (const row of rows)
       versions.set(row.name, [...(versions.get(row.name) ?? []), row.version]);
     for (const row of rows) {
-      const key = lockKey(row.name, row.version);
+      const key = scopedKey(context.path, lockKey(row.name, row.version));
       const identity = lockSource(row.source);
       if (
         typeof row.checksum !== "string" ||
@@ -110,7 +120,9 @@ export function dependencySources(
         const [name, version] = descriptor.split(" ");
         const candidates = version ? [version] : (versions.get(name!) ?? []);
         const target =
-          candidates.length === 1 ? lockKey(name!, candidates[0]!) : null;
+          candidates.length === 1
+            ? scopedKey(context.path, lockKey(name!, candidates[0]!))
+            : null;
         const known = edges.get(name!);
         edges.set(
           name!,
@@ -185,7 +197,15 @@ export function missingDependencySources(
   verify = true,
 ): { locked: number; missing: number; names: string[] } {
   const { checksums } = dependencySources(contexts, home);
-  const entries = Object.entries(checksums);
+  // A package pinned by several lockfiles is one package.
+  const entries = [
+    ...new Map(
+      Object.entries(checksums).map(([key, checksum]) => [
+        `${lockEntry(key)} ${checksum}`,
+        [lockEntry(key), checksum] as const,
+      ]),
+    ).values(),
+  ];
   const absent = entries
     .filter(
       ([key, checksum]) => !registryDirectory(home, key, checksum, verify),
@@ -235,7 +255,8 @@ export function crateSource(
     ? reader.sources.checksums[key]
     : undefined;
   const directory =
-    checksum && registryDirectory(reader.sources.home, key, checksum);
+    checksum &&
+    registryDirectory(reader.sources.home, lockEntry(key), checksum);
   const text = directory ? readText(directory, "Cargo.toml") : undefined;
   const manifest = text ? readToml(text) : null;
   if (!directory || !manifest) return undefined;

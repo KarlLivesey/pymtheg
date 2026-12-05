@@ -209,6 +209,7 @@ export async function refreshCodeLink(
     // brought up to date even when its code is unchanged.
     if (
       before.state === "ok" &&
+      JSON.stringify(fingerprint) === JSON.stringify(link.fingerprint) &&
       JSON.stringify(ref) === JSON.stringify(link.symbol) &&
       JSON.stringify(twins) === JSON.stringify(link.twins)
     )
