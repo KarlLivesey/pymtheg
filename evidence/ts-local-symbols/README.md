@@ -44,3 +44,13 @@ Sample of 30 newly resolved sites: 30 right (destructured hook results,
 local types). Cold index, main twice then the rules 1–3 build: hono 75.9 / 65.7 s →
 73.4 s, peak 1.64 / 1.53 → 1.41 GB; zod 74.5 / 80.9 s → 86.0 s, peak 2.57 /
 2.56 → 2.56 GB (within main's own spread).
+
+## Rule 3: calls through const destructured names
+
+Level 2 is unchanged (the call already resolved to the binding). Against rule 1,
+2,915 calls move from the binding to the member: 2,808 checkout members, 106
+library members, 1 complete candidate set (`createHash` overloads). Against main,
+0 symbol keys and 0 definite links change: module-level destructured bindings
+keep their own symbol as the target. Sample of 30 retargeted calls: 30 right
+(`await import(...)` exports, `getLogger()` → `Logger.debug`, `useForm()` →
+`UseFormReturn.register`, `const { parse } = schema` → `ZodType.parse`).
