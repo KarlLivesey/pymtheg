@@ -24,9 +24,10 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { executeGraph } from "../dist/graph/commands.js";
 import { LanguageRegistry } from "../dist/graph/registry.js";
-import { SqliteGraphStore } from "../dist/graph/store.js";
+import { openSqliteGraphStore } from "../dist/graph/store.js";
 import { writeAheadLogSafe } from "../dist/storage/local.js";
 import { fixtureFiles, fixtureModule } from "./graph-kill-fixture.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const child = new URL("graph-kill-child.mjs", import.meta.url).pathname;
 const wal = writeAheadLogSafe(tmpdir());
@@ -89,7 +90,7 @@ async function cleanRows(files, id) {
   const root = await project(files);
   try {
     await mkdir(join(root, ".pymtheg/rebuildable"), { recursive: true });
-    new SqliteGraphStore(graphPath(root), id).close();
+    graphStore.close(openSqliteGraphStore(graphPath(root), id));
     const response = await run(root, "index");
     assert.equal(response.sync.complete, true);
     return rows(root);
@@ -148,7 +149,7 @@ test(
     const root = await project(files);
     try {
       await mkdir(join(root, ".pymtheg/rebuildable"), { recursive: true });
-      new SqliteGraphStore(graphPath(root)).close();
+      graphStore.close(openSqliteGraphStore(graphPath(root)));
       const before = await walAtRest(root);
       assert.equal((await killAt(root, "resolved")).signal, "SIGKILL");
       // Nothing of this run reached the database file: every commit is still
@@ -206,9 +207,9 @@ test("while a writer holds the write lock, readers keep reading and a second ind
   const root = await project();
   try {
     assert.equal((await run(root, "index")).sync.complete, true);
-    const store = new SqliteGraphStore(graphPath(root));
+    const store = openSqliteGraphStore(graphPath(root));
     try {
-      store.removeFile("absent.x");
+      graphStore.removeFile(store, "absent.x");
       const holder = spawn(
         process.execPath,
         [
@@ -256,7 +257,7 @@ test("while a writer holds the write lock, readers keep reading and a second ind
       assert.equal(result.code, 0, result.out);
       assert.equal(result.out, "not killed\n");
     } finally {
-      store.close();
+      graphStore.close(store);
     }
     const status = await run(root);
     assert.equal(status.sync.complete, true);

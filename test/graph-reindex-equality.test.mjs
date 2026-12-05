@@ -25,9 +25,10 @@ import { executeGraph } from "../dist/graph/commands.js";
 import {
   discoverLanguages,
   indexProject,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const registry = await discoverLanguages();
 
@@ -44,17 +45,17 @@ async function equalAfterEveryStep(files, steps) {
     writeFileSync(join(root, path), text);
   };
   for (const [path, text] of Object.entries(files)) write(path, text);
-  const incremental = new SqliteGraphStore(join(base, "incremental.sqlite"));
+  const incremental = openSqliteGraphStore(join(base, "incremental.sqlite"));
   const compared = [];
   try {
     const compare = async (name) => {
-      await indexProject(root, registry, incremental);
+      await indexProject(root, registry, graphStore.graphStorage(incremental));
       const cold = join(base, `cold-${compared.length}.sqlite`);
-      const store = new SqliteGraphStore(cold, incremental.projectId);
+      const store = openSqliteGraphStore(cold, incremental.projectId);
       try {
-        await indexProject(root, registry, store);
+        await indexProject(root, registry, graphStore.graphStorage(store));
       } finally {
-        store.close();
+        graphStore.close(store);
       }
       assert.deepEqual(
         compareRows(
@@ -84,7 +85,7 @@ async function equalAfterEveryStep(files, steps) {
       step.check?.(incremental);
     }
   } finally {
-    incremental.close();
+    graphStore.close(incremental);
     rmSync(base, { recursive: true, force: true });
   }
   return compared;
@@ -92,13 +93,15 @@ async function equalAfterEveryStep(files, steps) {
 
 /** The file of the definite target of the link named `name` from `file`. */
 function targetFile(store, file, name) {
-  const links = store
-    .links()
+  const links = graphStore
+    .links(store)
     .filter((link) => link.file === file && link.targetName === name);
   assert.ok(links.length > 0, `a link to ${name} from ${file}`);
   const targets = new Set(
     links.map((link) =>
-      link.targetId === null ? null : store.getSymbol(link.targetId)?.file,
+      link.targetId === null
+        ? null
+        : graphStore.getSymbol(store, link.targetId)?.file,
     ),
   );
   assert.equal(targets.size, 1, `one outcome for ${name} from ${file}`);
@@ -264,14 +267,16 @@ func Use(w producer.Wrap) {
       "package producer\nfunc ForTest() error { return nil }\n",
   };
   const target = (store, file, name) => {
-    const link = store
-      .links()
+    const link = graphStore
+      .links(store)
       .find((link) => link.file === file && link.targetName === name);
-    return link?.targetId ? store.getSymbol(link.targetId)?.identity : null;
+    return link?.targetId
+      ? graphStore.getSymbol(store, link.targetId)?.identity
+      : null;
   };
   const implementsRunner = (store) =>
-    store
-      .links()
+    graphStore
+      .links(store)
       .some(
         (link) =>
           link.kind === "implements" &&
@@ -402,11 +407,11 @@ test("Go: re-indexes see edits across saves with the same size and time, renames
     assert.equal(answer.sync.report.indexed, indexed);
     const warm = storeRows(graph);
     const path = join(base, `cold-${step++}.sqlite`);
-    const cold = new SqliteGraphStore(path, warm.project[0]);
+    const cold = openSqliteGraphStore(path, warm.project[0]);
     try {
-      await indexProject(root, registry, cold);
+      await indexProject(root, registry, graphStore.graphStorage(cold));
     } finally {
-      cold.close();
+      graphStore.close(cold);
     }
     assert.deepEqual(compareRows(warm, storeRows(path)), []);
   };
@@ -673,8 +678,8 @@ test("TypeScript with installed declarations: a re-index equals a cold index, al
   const kit =
     "export declare class Page {\n  locate(): string;\n}\nexport declare function open(): Page;\n";
   const named = (store) =>
-    store
-      .links()
+    graphStore
+      .links(store)
       .some(
         (link) =>
           link.file === "src/main.ts" &&
@@ -777,11 +782,11 @@ let coldStep = 0;
 async function differencesFromCold({ base, root, graph }) {
   const warm = storeRows(graph);
   const path = join(base, `cold-${coldStep++}.sqlite`);
-  const cold = new SqliteGraphStore(path, warm.project[0]);
+  const cold = openSqliteGraphStore(path, warm.project[0]);
   try {
-    await indexProject(root, registry, cold);
+    await indexProject(root, registry, graphStore.graphStorage(cold));
   } finally {
-    cold.close();
+    graphStore.close(cold);
   }
   return compareRows(warm, storeRows(path));
 }

@@ -10,8 +10,9 @@ import { test } from "node:test";
 import {
   discoverLanguages,
   indexProject,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 // Sol's fixture (C-56 review): one compatibility alias, an embedded field
 // and inferred package variables.
@@ -277,25 +278,31 @@ function tree() {
 }
 
 const index = async (root, path, projectId) => {
-  const store = new SqliteGraphStore(path, projectId);
+  const store = openSqliteGraphStore(path, projectId);
   try {
-    await indexProject(root, await discoverLanguages(), store);
+    await indexProject(
+      root,
+      await discoverLanguages(),
+      graphStore.graphStorage(store),
+    );
     return store.projectId;
   } finally {
-    store.close();
+    graphStore.close(store);
   }
 };
 
 function calls(path) {
-  const store = new SqliteGraphStore(path);
+  const store = openSqliteGraphStore(path);
   try {
-    const symbols = new Map(store.findSymbols().map((s) => [s.id, s]));
+    const symbols = new Map(
+      graphStore.findSymbols(store).map((s) => [s.id, s]),
+    );
     const name = (id) => {
       const symbol = symbols.get(id);
       return symbol ? `${symbol.file}:${symbol.identity}` : id;
     };
-    return store
-      .links()
+    return graphStore
+      .links(store)
       .filter((link) => link.module === "go" && link.kind === "calls")
       .map((link) => ({
         file: link.file,
@@ -304,7 +311,7 @@ function calls(path) {
         candidates: link.candidates.map((c) => name(c.id)).sort(),
       }));
   } finally {
-    store.close();
+    graphStore.close(store);
   }
 }
 

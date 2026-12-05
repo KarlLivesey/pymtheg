@@ -108,7 +108,7 @@ function bounded<T>(
 }
 
 /** Bounds other than QUERY_INSTANTIATIONS, per checker (tests pass one in). */
-// program-reader: instantiation-bound (scoped.ts PROGRAM_READERS)
+// program-reader: instantiation-bound (scoped-readers.ts PROGRAM_READERS)
 const boundFor = new WeakMap<ts.TypeChecker, number>();
 /** Sets the per-call bound of `checker`'s bounded phases. */
 export function setCallBound(checker: ts.TypeChecker, instantiations: number) {

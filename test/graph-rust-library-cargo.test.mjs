@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { graph as index, indexed } from "./rust-graph-harness.mjs";
 import { macroLock } from "./graph-rust-macro-lock.mjs";
+import * as graphStore from "../dist/graph/store.js";
 const manifest = (edition = "2021", body = "") =>
   `[package]\nname="app"\nversion="0.1.0"\nedition="${edition}"\n${body}`;
 /** Each site's library answer, project target identity, or null. */
@@ -250,14 +251,14 @@ test("exact library queries include imports and invocations of known macros", as
     ["unknown", "Export", []],
   ]) {
     assert.deepEqual(
-      store
-        .libraryUses(unit, symbol, 10)
+      graphStore
+        .libraryUses(store, unit, symbol, 10)
         .map(({ kind }) => kind)
         .sort(),
       expected,
       `${unit} ${symbol}`,
     );
-    assert.deepEqual(store.libraryUseCounts(unit, symbol), {
+    assert.deepEqual(graphStore.libraryUseCounts(store, unit, symbol), {
       library: expected.length,
       candidateSet: 0,
     });
@@ -272,14 +273,15 @@ test("a guessed placement does not put a cfg on a known module declaration", asy
     "src/elsewhere.rs": '#[path="./alternate/chosen.rs"] mod chosen;',
     "src/alternate/chosen.rs": "pub fn alternate() {}",
   });
-  const chosen = store
-    .links()
+  const chosen = graphStore
+    .links(store)
     .find(
       (link) => link.kind === "imports" && link.targetName === "crate::chosen",
     );
   assert.equal(chosen.resolution, "resolved");
   assert.equal(
-    store.findSymbols().find(({ id }) => id === chosen.targetId).identity,
+    graphStore.findSymbols(store).find(({ id }) => id === chosen.targetId)
+      .identity,
     "chosen",
   );
   assert.equal(chosen.data.uncertainty, undefined);
@@ -310,10 +312,13 @@ test("a directory source resolves a versioned vendor crate and withholds an unca
     "vendor/itoa-1.0.18/Cargo.toml":
       '[package]\nname="itoa"\nversion="1.0.18"\nedition="2021"\n',
   });
-  const types = store.links().filter(({ kind }) => kind === "types");
+  const types = graphStore.links(store).filter(({ kind }) => kind === "types");
   const buffer = types.find(({ targetName }) => targetName === "itoa::Buffer");
   assert.equal(buffer.resolution, "resolved");
-  assert.equal(store.findSymbols({ name: "Buffer" })[0].id, buffer.targetId);
+  assert.equal(
+    graphStore.findSymbols(store, { name: "Buffer" })[0].id,
+    buffer.targetId,
+  );
   assert.equal(
     types.find(({ targetName }) => targetName === "missing::Type").resolution,
     "unresolved",
@@ -372,14 +377,14 @@ test("Cargo vendor uses the locked Git source and selector", async (t) => {
     "vendor/unlocked/src/lib.rs": "pub struct Type;",
   });
   const links = new Map(
-    store
-      .links()
+    graphStore
+      .links(store)
       .filter(({ kind }) => kind === "types")
       .map((link) => [link.targetName, link]),
   );
   assert.equal(
     links.get("itoa::Buffer").targetId,
-    store.findSymbols({ name: "Buffer" })[0].id,
+    graphStore.findSymbols(store, { name: "Buffer" })[0].id,
   );
   assert.equal(links.get("other::Buffer").resolution, "library");
   assert.equal(links.get("missing::Type").resolution, "unresolved");

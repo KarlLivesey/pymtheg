@@ -95,19 +95,29 @@ export function operationContract(
       409,
       "Check the current source before inspecting this operation contract.",
     );
-  if (!["op", "flow"].includes(ir.symbols.get(symbolId)?.kind ?? "")) {
-    const split = symbolId.lastIndexOf("#");
-    const name = symbolId.slice(split + 1);
-    const file =
-      split >= 0
-        ? relative(root, symbolId.slice(0, split)).replaceAll("\\", "/")
-        : "this design";
-    throw new StudioError(
-      409,
-      `The operation ${name} is no longer available in ${file}; it may have been renamed or removed. Your saved form is kept. Download it before discarding, or restore the original operation in Text and check again.`,
-    );
-  }
+  requireKind(ir, root, symbolId, ["op", "flow"], "operation");
   return describeOperationContract(ir, symbolId);
+}
+// A form opened on an older check names a symbol the current check may no
+// longer have; that is a conflict with the current source, not a bad request.
+function requireKind(
+  ir: ProjectIR,
+  root: string,
+  symbolId: string,
+  kinds: string[],
+  noun: string,
+) {
+  if (kinds.includes(ir.symbols.get(symbolId)?.kind ?? "")) return;
+  const split = symbolId.lastIndexOf("#");
+  const name = symbolId.slice(split + 1);
+  const file =
+    split >= 0
+      ? relative(root, symbolId.slice(0, split)).replaceAll("\\", "/")
+      : "this design";
+  throw new StudioError(
+    409,
+    `The ${noun} ${name} is no longer available in ${file}; it may have been renamed or removed. Your saved form is kept. Download it before discarding, or restore the original ${noun} in Text and check again.`,
+  );
 }
 export function previewOperationContract(
   ir: ProjectIR | undefined,
@@ -136,16 +146,22 @@ export function previewOperationContract(
     );
   }
 }
-export function interfaceResource(ir: ProjectIR | undefined, symbolId: string) {
+export function interfaceResource(
+  ir: ProjectIR | undefined,
+  root: string,
+  symbolId: string,
+) {
   if (!ir)
     throw new StudioError(
       409,
       "Check the current source before inspecting its resource lifecycle.",
     );
+  requireKind(ir, root, symbolId, ["resource"], "resource");
   return describeResourceDefinition(ir, symbolId);
 }
 export function previewResource(
   ir: ProjectIR | undefined,
+  root: string,
   symbolId: string,
   value: unknown,
   sourceHash: string,
@@ -155,7 +171,7 @@ export function previewResource(
       409,
       "Check the current source before editing its resource lifecycle.",
     );
-  const description = describeResourceDefinition(ir, symbolId);
+  const description = interfaceResource(ir, root, symbolId);
   if (description.sourceHash !== sourceHash)
     throw new StudioError(
       409,

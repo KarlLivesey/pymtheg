@@ -4,12 +4,14 @@ import type { SqliteGraphStore } from "./store.js";
 import { stdDeclaredBy } from "./languages/go/stdlib.js";
 import { impactQuery } from "./command-queries-impact.js";
 import { pathQuery } from "./command-queries-path.js";
+import { exploreQuery } from "./command-queries-explore.js";
 import { nearMatches, selectSymbols } from "./command-queries-select.js";
 import {
   queryResult as result,
   queryView,
   type QueryResult,
 } from "./command-queries-view.js";
+import * as graphStore from "./store.js";
 
 export type { QueryResult } from "./command-queries-view.js";
 
@@ -24,7 +26,8 @@ export type QueryCommand =
   | "path"
   | "impact"
   | "file"
-  | "uses";
+  | "uses"
+  | "explore";
 /** Queries decode only matching facts and visited endpoints. No full graph snapshot. */
 export function queryGraph(
   store: SqliteGraphStore,
@@ -38,7 +41,12 @@ export function queryGraph(
   const view = queryView(store, limit);
   const { located, links, displayPossible } = view;
   if (command === "search") {
-    const found = store.searchSymbols(args[0]!, limit + 1, caseSensitive);
+    const found = graphStore.searchSymbols(
+      store,
+      args[0]!,
+      limit + 1,
+      caseSensitive,
+    );
     return result(
       {
         matches: found.slice(0, limit).map(located),
@@ -58,9 +66,9 @@ export function queryGraph(
       path.split("/").some((part) => !part || part === "." || part === "..")
     )
       throw Error("Expected a project-relative POSIX file path");
-    const exists = store.hasFile(path);
-    const symbols = store.symbolsForFile(path, limit + 1);
-    const found = store.linksForFile(path, limit + 1);
+    const exists = graphStore.hasFile(store, path);
+    const symbols = graphStore.symbolsForFile(store, path, limit + 1);
+    const found = graphStore.linksForFile(store, path, limit + 1);
     return result(
       {
         path,
@@ -84,11 +92,17 @@ export function queryGraph(
       // Only where the graph holds Go standard-library targets of that
       // unit: another ecosystem's `testing` is queried as written, and the
       // table is not read.
-      librarySymbol === undefined || !store.hasLibraryUnit(unit, "go-std")
+      librarySymbol === undefined ||
+      !graphStore.hasLibraryUnit(store, unit, "go-std")
         ? undefined
         : stdDeclaredBy(unit, librarySymbol);
     const queried = declaredBy ?? { unit, symbol: librarySymbol };
-    const found = store.libraryUses(queried.unit, queried.symbol, limit + 1);
+    const found = graphStore.libraryUses(
+      store,
+      queried.unit,
+      queried.symbol,
+      limit + 1,
+    );
     return result(
       {
         library: {
@@ -98,7 +112,11 @@ export function queryGraph(
           ...(declaredBy ? { declaredBy } : {}),
         },
         links: links(found.slice(0, limit)),
-        classCounts: store.libraryUseCounts(queried.unit, queried.symbol),
+        classCounts: graphStore.libraryUseCounts(
+          store,
+          queried.unit,
+          queried.symbol,
+        ),
         limit,
       },
       found.length > limit,
@@ -114,6 +132,9 @@ export function queryGraph(
       ...(found.length ? {} : { nearMatches: nearMatches(store, view, input) }),
     };
   });
+  // explore takes every symbol its selectors name, within its own bounds.
+  if (command === "explore")
+    return exploreQuery(store, view, inputs, depth, limit);
   if (inputs.some((item) => item.matches.length !== 1 || item.truncated))
     return result(
       { inputs },
@@ -123,7 +144,8 @@ export function queryGraph(
   const start = inputs[0]!.matches[0]!;
   if (command === "symbol") return result({ symbol: start });
   if (command === "callers" || command === "callees") {
-    const found = store.callLinks(
+    const found = graphStore.callLinks(
+      store,
       start.id,
       command === "callers" ? "incoming" : "outgoing",
       limit + 1,
@@ -146,7 +168,7 @@ export function queryGraph(
               possibleCallers: displayPossible(possible.slice(0, limit)),
               hasPossibleCallers: possible.length > 0,
               classCounts: {
-                ...store.incomingCallCounts(start.id),
+                ...graphStore.incomingCallCounts(store, start.id),
                 unresolved: Math.min(possible.length, countBound),
               },
               countsTruncated: possible.length > countBound,

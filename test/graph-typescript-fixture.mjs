@@ -8,16 +8,17 @@ import { dirname, join } from "node:path";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 export const registry = () => new LanguageRegistry([typescript]);
 export async function project(files, run) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-graph-typescript-"));
   const root = join(scratch, "project");
   const database = join(scratch, "graph.sqlite");
-  let store = new SqliteGraphStore(database, "typescript-rules");
+  let store = openSqliteGraphStore(database, "typescript-rules");
   const write = async (path, text) => {
     await mkdir(dirname(join(root, path)), { recursive: true });
     await writeFile(join(root, path), text);
@@ -25,7 +26,11 @@ export async function project(files, run) {
   try {
     await mkdir(root);
     for (const [path, text] of Object.entries(files)) await write(path, text);
-    const report = await indexProject(root, registry(), store);
+    const report = await indexProject(
+      root,
+      registry(),
+      graphStore.graphStorage(store),
+    );
     const graph = {
       root,
       database,
@@ -35,15 +40,16 @@ export async function project(files, run) {
         return store;
       },
       reopen() {
-        store.close();
-        store = new SqliteGraphStore(database);
+        graphStore.close(store);
+        store = openSqliteGraphStore(database);
       },
-      reindex: () => indexProject(root, registry(), store),
+      reindex: () =>
+        indexProject(root, registry(), graphStore.graphStorage(store)),
       /** Links in `file` whose range text is `at` (optionally of `kind`). */
       links(file, at, kind) {
-        const text = store.getFile(file).text;
-        return store
-          .links()
+        const text = graphStore.getFile(store, file).text;
+        return graphStore
+          .links(store)
           .filter(
             (link) =>
               link.file === file &&
@@ -61,8 +67,8 @@ export async function project(files, run) {
         return found[0];
       },
       symbol(file, identity, kind) {
-        const found = store
-          .findSymbols({ file })
+        const found = graphStore
+          .findSymbols(store, { file })
           .filter(
             (symbol) =>
               symbol.identity === identity &&
@@ -73,13 +79,13 @@ export async function project(files, run) {
       },
       /** "file#identity" of a link's definite target or null. */
       target(link) {
-        const symbol = store
-          .findSymbols()
+        const symbol = graphStore
+          .findSymbols(store)
           .find((symbol) => symbol.id === link.targetId);
         return symbol ? `${symbol.file}#${symbol.identity}` : null;
       },
       candidates(link) {
-        const all = store.findSymbols();
+        const all = graphStore.findSymbols(store);
         return link.candidates
           .map(({ id }) => all.find((symbol) => symbol.id === id))
           .map((symbol) => `${symbol.file}#${symbol.identity}`)
@@ -88,7 +94,7 @@ export async function project(files, run) {
     };
     await run(graph, report);
   } finally {
-    store.close();
+    graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 }

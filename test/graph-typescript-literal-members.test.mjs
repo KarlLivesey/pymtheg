@@ -11,9 +11,10 @@ import { dirname, join } from "node:path";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 const tsconfig = JSON.stringify({
   compilerOptions: {
@@ -33,7 +34,7 @@ const tsconfig = JSON.stringify({
 async function indexOutcomes(files, byName = false) {
   const scratch = await mkdtemp(join(tmpdir(), "ts-members-"));
   const root = join(scratch, "project");
-  const store = new SqliteGraphStore(join(scratch, "graph.sqlite"), "members");
+  const store = openSqliteGraphStore(join(scratch, "graph.sqlite"), "members");
   try {
     for (const [path, text] of Object.entries({
       "tsconfig.json": tsconfig,
@@ -45,16 +46,18 @@ async function indexOutcomes(files, byName = false) {
     const report = await indexProject(
       root,
       new LanguageRegistry([typescript]),
-      store,
+      graphStore.graphStorage(store),
     );
     assert.deepEqual(report.analysisErrors, []);
     const symbols = new Map(
-      store.findSymbols().map((s) => [s.id, `${s.file}#${s.identity}`]),
+      graphStore
+        .findSymbols(store)
+        .map((s) => [s.id, `${s.file}#${s.identity}`]),
     );
     const result = {};
-    for (const link of store.links()) {
+    for (const link of graphStore.links(store)) {
       if (link.kind !== "calls") continue;
-      const text = store.getFile(link.file).text;
+      const text = graphStore.getFile(store, link.file).text;
       const start = text.lastIndexOf("\n", link.range.start - 1) + 1;
       const end = text.indexOf("\n", link.range.start);
       const site = text.slice(start, end < 0 ? undefined : end).trim();
@@ -69,7 +72,7 @@ async function indexOutcomes(files, byName = false) {
     }
     return result;
   } finally {
-    store.close();
+    graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 }
@@ -280,7 +283,7 @@ test("a member of a literal bound to a name, through a value that can change, is
 test("member symbols of literals leave every contains link resolved", async () => {
   const scratch = await mkdtemp(join(tmpdir(), "c41-contains-"));
   const root = join(scratch, "project");
-  const store = new SqliteGraphStore(join(scratch, "graph.sqlite"), "c41");
+  const store = openSqliteGraphStore(join(scratch, "graph.sqlite"), "c41");
   try {
     await mkdir(join(root, "src"), { recursive: true });
     await writeFile(join(root, "tsconfig.json"), tsconfig);
@@ -297,15 +300,19 @@ test("member symbols of literals leave every contains link resolved", async () =
     const report = await indexProject(
       root,
       new LanguageRegistry([typescript]),
-      store,
+      graphStore.graphStorage(store),
     );
     assert.deepEqual(report.analysisErrors, []);
-    const symbols = new Map(store.findSymbols().map((s) => [s.id, s]));
+    const symbols = new Map(
+      graphStore.findSymbols(store).map((s) => [s.id, s]),
+    );
     const members = [...symbols.values()].filter((s) =>
       s.identity.includes(".[type]."),
     );
     assert.ok(members.length >= 4, "type-literal member symbols");
-    const contains = store.links().filter((l) => l.kind === "contains");
+    const contains = graphStore
+      .links(store)
+      .filter((l) => l.kind === "contains");
     assert.ok(contains.length > 0);
     for (const link of contains) {
       assert.equal(link.resolution, "resolved", link.targetName);
@@ -313,7 +320,7 @@ test("member symbols of literals leave every contains link resolved", async () =
       assert.ok(symbols.has(link.sourceId), link.targetName);
     }
   } finally {
-    store.close();
+    graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 });

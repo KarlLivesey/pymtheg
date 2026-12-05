@@ -3,6 +3,7 @@ import type { SqliteGraphStore } from "./store.js";
 import type { Located } from "./command-locations.js";
 import type { GraphSymbol } from "./types.js";
 import type { QueryView } from "./command-queries-view.js";
+import * as graphStore from "./store.js";
 
 /** Symbols a selector names: a symbol id, a name, or a `path:line[:column]`
  * place, innermost declarations first. */
@@ -16,7 +17,7 @@ export function selectSymbols(
     const value = symbol(input);
     return value ? [value] : [];
   }
-  const named = store.namedSymbols(input, limit + 1);
+  const named = graphStore.namedSymbols(store, input, limit + 1);
   if (named.length) return named.map(located);
   const match = /^(.*?):(\d+)(?::(\d+))?$/.exec(input);
   if (!match) return [];
@@ -39,7 +40,8 @@ export function selectSymbols(
   if (!range) return [];
   const offset = column === null ? null : locations.offset(path, line, column);
   if (column !== null && offset === null) return [];
-  const found = store.symbolsAt(
+  const found = graphStore.symbolsAt(
+    store,
     path,
     offset ?? range.start,
     offset ?? range.end,
@@ -115,7 +117,7 @@ export function nearMatches(
   const wanted = parts(input);
   const name = wanted.at(-1);
   if (!name) return [];
-  const named = store.namedSymbols(name, 1000);
+  const named = graphStore.namedSymbols(store, name, 1000);
   const tail = named.filter((s) => {
     const have = parts(s.identity);
     return (
