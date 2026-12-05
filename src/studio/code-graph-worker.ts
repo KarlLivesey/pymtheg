@@ -3,6 +3,7 @@
 // connection to the project's graph store and the answers it gave for the
 // store's current data version, so a large project's folder aggregates run
 // once per index and never block Studio's server thread.
+import "../shared/quiet-warnings.js";
 import { parentPort, workerData } from "node:worker_threads";
 import { openGraph } from "../architecture/code-links-graph.js";
 import * as graphStore from "../graph/store.js";
