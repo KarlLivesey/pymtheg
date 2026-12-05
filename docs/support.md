@@ -255,7 +255,13 @@ modules are discovered from `src/graph/languages/*/`;
 production discovery offers `go`, `rust` and `typescript` (the `toy` fixture is
 test-only). Each module's current version, and the versions the index was built
 with, are in every graph answer (`modules`: `id`, `version`, `indexedVersions`;
-MCP section `modules`); a changed module version makes the next query sync the index. Interface: [W1-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W1-C.md), [W2-I](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-I.md).
+MCP section `modules`); a changed module version makes the next query sync the index.
+The index reads the files Git would list: inside a Git work tree it applies
+`.gitignore` files (nested too), `.git/info/exclude` and the global excludes
+file, read as files (Git is not run), and keeps every file Git tracks. It
+also leaves out the project's `graph.exclude` patterns in
+`.pymtheg/settings.json` (`.gitignore` syntax, relative to the project root),
+and always skips `.git`, `node_modules`, `.codegraph` and `.pymtheg`. Interface: [W1-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W1-C.md), [W2-I](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-I.md).
 
 Link outcomes:
 
