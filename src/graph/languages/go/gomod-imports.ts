@@ -12,6 +12,7 @@ import {
   parseVersion,
   prunedGraph,
 } from "./gomod-versions.js";
+import { unique } from "./resolver-types.js";
 
 /**
  * The modules that may provide an import path's package, as the go command
@@ -405,4 +406,3 @@ export function libraryOrigin(
       }
     : { ecosystem: "go" };
 }
-const unique = <T>(items: T[]) => [...new Set(items)];
