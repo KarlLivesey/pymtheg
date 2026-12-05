@@ -161,9 +161,7 @@ export function coreReceiver(
       followAlias && lib.source && lib.parts.length
         ? sourceAliasStd(lib.source, lib.parts)
         : undefined;
-    const items = alias
-      ? stdPathItems(alias.unit, alias.parts.join("::"))
-      : [];
+    const items = alias ? stdPathItems(alias.unit, alias.parts.join("::")) : [];
     if (items.length !== 1 || !["s", "S", "e", "u"].includes(items[0]!.kind))
       return;
     const target = withoutLifetimes(alias!.text);
