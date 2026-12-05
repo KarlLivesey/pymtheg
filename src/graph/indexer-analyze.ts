@@ -16,6 +16,12 @@ import {
   placeholder,
 } from "./indexer-common.js";
 import type { KeptAccess } from "./indexer-kept.js";
+import {
+  heldRecord,
+  heldRecords,
+  releaseHeld,
+  type ParseStaging,
+} from "./indexer-staging.js";
 import { guard } from "./kept-input.js";
 import type {
   AnalysisPath,
@@ -41,8 +47,8 @@ export interface AnalysisRun {
   changed: ReadonlySet<string>;
   changedContexts: readonly string[];
   indexedBefore: boolean;
-  /** Each analysing module's held parse records, as JSON (C-53). */
-  deferred: Map<string, string[]>;
+  /** Each analysing module's held parse records (C-53). */
+  staging: ParseStaging;
   reusing: ReadonlySet<string>;
   previousFiles: Map<string, GraphFile>;
   /** Each dependency-input module's stored input records. */
@@ -64,7 +70,7 @@ export async function analyzeModule(
   run: AnalysisRun,
   module: LanguageModule,
 ): Promise<void> {
-  const { root, store, options, report, deferred, previousFiles } = run;
+  const { root, store, options, report, staging, previousFiles } = run;
   const kept = run.keptAccess.kept;
   // Only this module's records are decoded when the store can list them.
   const keeping = run.keptAccess.keptInput(module);
@@ -86,12 +92,8 @@ export async function analyzeModule(
         : (await store.files()).filter((file) => file.module === module.id),
   );
   count(`analyze.${module.id}.inputFiles`, files.length);
-  const heldRecords = deferred.get(module.id);
-  const pending = heldRecords?.map((text) => JSON.parse(text) as GraphFile);
-  const heldRecord = new Map(
-    pending?.map((file, index) => [file.path, heldRecords![index]!]),
-  );
-  if (pending?.length) {
+  const pending = [...heldRecords(staging, { only: module.id })];
+  if (pending.length) {
     // A held file replaces its stored record; a new one joins in path
     // order, the order the store lists records in.
     const updatesByPath = new Map(pending.map((file) => [file.path, file]));
@@ -295,7 +297,7 @@ export async function analyzeModule(
   else if (checkedInputs.restamped)
     run.dependencies.set(module.id, checkedInputs.current);
   if (scope) run.resolutionScopes.set(module.id, scope);
-  const pendingPaths = new Set(pending?.map((file) => file.path));
+  const pendingPaths = new Set(pending.map((file) => file.path));
   await stage(`analyze.${module.id}.write`, () =>
     run.batched(async () => {
       // Each held file is written once: with its analysed result when the
@@ -304,14 +306,12 @@ export async function analyzeModule(
       // parse and analysis (SQLite would clear incoming links that the
       // resolver has proved can be left alone).
       const analyzedPaths = new Set(results.map((file) => file.path));
-      for (const file of pending ?? [])
+      for (const file of pending)
         if (!analyzedPaths.has(file.path))
-          await run.writeParsed(
-            JSON.parse(heldRecord.get(file.path)!) as GraphFile,
-          );
-      report.indexed += pending
-        ? pending.filter((file) => analyzedPaths.has(file.path)).length
-        : 0;
+          await run.writeParsed(heldRecord(staging, file.path)!);
+      report.indexed += pending.filter((file) =>
+        analyzedPaths.has(file.path),
+      ).length;
       for (const item of results) {
         const file = filesByPath.get(item.path)!;
         const held = pendingPaths.has(file.path);
@@ -343,6 +343,6 @@ export async function analyzeModule(
       }
     }),
   );
-  deferred.delete(module.id);
-  if (pending) for (const file of pending) previousFiles.delete(file.path);
+  releaseHeld(staging, { only: module.id });
+  for (const file of pending) previousFiles.delete(file.path);
 }
