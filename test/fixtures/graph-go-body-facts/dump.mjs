@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../../../dist/graph/index.js";
 import go from "../../../dist/graph/languages/go/index.js";
@@ -32,7 +32,7 @@ export async function dump(directory) {
   try {
     await indexProject(
       root,
-      new LanguageRegistry([go]),
+      languageRegistry([go]),
       graphStore.graphStorage(store),
     );
     const symbols = graphStore.findSymbols(store);

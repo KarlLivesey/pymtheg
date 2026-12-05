@@ -12,7 +12,12 @@ import {
   StorageRead,
 } from "./indexer-common.js";
 import type { KeptAccess } from "./indexer-kept.js";
-import { guard, type KeptInputs } from "./kept-input.js";
+import {
+  allRecords,
+  guard,
+  resolverInput,
+  type KeptInputs,
+} from "./kept-input.js";
 import type { KeptState } from "./session.js";
 import type {
   ContextFile,
@@ -218,7 +223,8 @@ async function runResolve(
       : undefined;
   const fromKept = keptInput
     ? await stage(`resolve.${module.id}.input`, async () => {
-        const value = await keptInput.resolverInput(
+        const value = await resolverInput(
+          keptInput,
           scopedKinds,
           {
             allPaths: async () =>
@@ -253,7 +259,8 @@ async function runResolve(
             : (fromKept?.projection ??
               (keptInput && !scopedKinds
                 ? await input("Files", async () =>
-                    keptInput.allRecords(
+                    allRecords(
+                      keptInput,
                       (await read(() => store.fileSummaries!())).map(
                         (file) => file.path,
                       ),

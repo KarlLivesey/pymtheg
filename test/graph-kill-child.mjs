@@ -8,7 +8,7 @@
 //   complete  completion record committed, store not yet closed
 //   none      not killed: prints "not killed" when the index returns
 import { executeGraph } from "../dist/graph/commands.js";
-import { LanguageRegistry } from "../dist/graph/registry.js";
+import { languageRegistry } from "../dist/graph/registry.js";
 import { storeHooks } from "../dist/graph/store.js";
 import { fixtureModule } from "./graph-kill-fixture.mjs";
 const [root, point] = process.argv.slice(2);
@@ -38,6 +38,6 @@ else if (point === "complete") wrap("completeGraphCommandState", true);
 else if (point !== "none") throw Error("unknown kill point " + point);
 await executeGraph(
   { command: "index", root },
-  { registry: new LanguageRegistry([fixtureModule()]) },
+  { registry: languageRegistry([fixtureModule()]) },
 );
 process.stdout.write("not killed\n");

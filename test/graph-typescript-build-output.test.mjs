@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
@@ -37,7 +37,7 @@ async function calls(files) {
     }
     const report = await indexProject(
       dir,
-      new LanguageRegistry([typescript]),
+      languageRegistry([typescript]),
       graphStore.graphStorage(store),
     );
     assert.deepEqual(report.analysisErrors, []);

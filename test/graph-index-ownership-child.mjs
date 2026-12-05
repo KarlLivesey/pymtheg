@@ -29,7 +29,7 @@ import { executeGraph } from "../dist/graph/commands.js";
 import {
   discoverLanguages,
   indexProject,
-  IndexSession,
+  indexSession,
   openSqliteGraphStore,
   storeHooks,
 } from "../dist/graph/index.js";
@@ -106,7 +106,7 @@ if (process.env.PYM_TEST_EDIT_AT_FINISH) {
 let reply;
 try {
   if (how === "session") {
-    const session = new IndexSession({ registry: languages });
+    const session = indexSession({ registry: languages });
     const warm = await executeGraph({ command: "index", root }, { session });
     // What the session keeps after the first run, by module.
     const kept = [...(session["kept"]?.keys() ?? [])];

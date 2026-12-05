@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { executeGraph } from "../dist/graph/commands.js";
@@ -17,7 +17,7 @@ import * as graphStore from "../dist/graph/store.js";
 import * as graphView from "../dist/mcp/graph-view.js";
 
 const fixture = new URL("./fixtures/graph-library-targets/", import.meta.url);
-const registry = new LanguageRegistry([toy]);
+const registry = languageRegistry([toy]);
 async function project(run) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-library-targets-"));
   const root = join(scratch, "project");

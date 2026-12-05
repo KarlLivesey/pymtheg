@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
@@ -366,7 +366,7 @@ export async function index(project, work, options = {}) {
   try {
     const report = await indexProject(
       project,
-      new LanguageRegistry([rust]),
+      languageRegistry([rust]),
       graphStore.graphStorage(store),
       {
         toolchainDirectory: join(

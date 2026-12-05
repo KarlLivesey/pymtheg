@@ -11,7 +11,7 @@ import { Worker } from "node:worker_threads";
 import { executeGraph } from "../dist/graph/commands.js";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { registerGraphTools } from "../dist/mcp/graph.js";
@@ -135,7 +135,7 @@ async function differencesFromCold(base, root, registry) {
 
 test("a cancel inside a module call ends the worker; the next job repairs the store", async () => {
   const { base, root } = tree(synFiles);
-  const registry = new LanguageRegistry([synthetic]);
+  const registry = languageRegistry([synthetic]);
   const { jobs, stopped } = jobsFor(root, "pause-module");
   try {
     const job = graphJobs.start(jobs, { command: "index" });
@@ -155,7 +155,7 @@ test("a cancel inside a module call ends the worker; the next job repairs the st
 
 test("a worker that crashes ends its job; the next job starts a new worker and equals cold", async () => {
   const { base, root, write } = tree({ ...synFiles, "crash.syn": "boom" });
-  const registry = new LanguageRegistry([synthetic]);
+  const registry = languageRegistry([synthetic]);
   const { jobs } = jobsFor(root, "crash-module");
   try {
     const crashed = await run(jobs);

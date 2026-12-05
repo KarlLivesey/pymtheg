@@ -11,14 +11,14 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import * as graphStore from "../dist/graph/store.js";
 
-const registry = new LanguageRegistry([typescript]);
+const registry = languageRegistry([typescript]);
 
 async function withTree(files, run) {
   const base = mkdtempSync(join(tmpdir(), "c49-keys-"));

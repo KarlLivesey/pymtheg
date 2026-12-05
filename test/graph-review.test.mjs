@@ -9,9 +9,10 @@ import { pathToFileURL } from "node:url";
 import {
   checkLanguageConformance,
   contentHash,
+  claimLanguage,
   discoverLanguages,
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import toy from "../dist/graph/languages/toy/index.js";
@@ -40,7 +41,7 @@ async function sandbox(run) {
     await rm(scratch, { recursive: true, force: true });
   }
 }
-const registry = () => new LanguageRegistry([toy]);
+const registry = () => languageRegistry([toy]);
 
 test("A1: edits above a symbol preserve IDs; repeated identities use source-order ordinals", async () => {
   await sandbox(async ({ root, store }) => {
@@ -255,7 +256,7 @@ test("A8: ordering is stable across locale environments", async (t) => {
       await writeFile(join(root, path), "def x\n");
     for (const path of ["\uE000.cfg", "😀.cfg"])
       await writeFile(join(root, path), "context");
-    const contextRegistry = new LanguageRegistry([
+    const contextRegistry = languageRegistry([
       { ...toy, contextFiles: ["*.cfg"] },
     ]);
     await indexProject(root, contextRegistry, graphStore.graphStorage(store));
@@ -265,7 +266,7 @@ test("A8: ordering is stable across locale environments", async (t) => {
     const url = pathToFileURL(
       join(process.cwd(), "dist/graph/registry.js"),
     ).href;
-    const code = `import {LanguageRegistry} from ${JSON.stringify(url)}; console.log(new LanguageRegistry([${["z", "a", "b"].map((id) => `{id:'${id}',version:'1',extensions:['.${id}'],parse(){}}`).join(",")}]).modules.map(m=>m.id).join(','));`;
+    const code = `import {languageRegistry} from ${JSON.stringify(url)}; console.log(languageRegistry([${["z", "a", "b"].map((id) => `{id:'${id}',version:'1',extensions:['.${id}'],parse(){}}`).join(",")}]).modules.map(m=>m.id).join(','));`;
     const run = (locale) =>
       execFileSync(process.execPath, ["--input-type=module", "-e", code], {
         env: { ...process.env, LANG: locale, LC_ALL: locale },
@@ -286,12 +287,12 @@ test("A8: ordering is stable across locale environments", async (t) => {
     `import {mkdtemp,rm,writeFile} from "node:fs/promises";`,
     `import {tmpdir} from "node:os";`,
     `import {join} from "node:path";`,
-    `import {openSqliteGraphStore,graphStorage,files,close,indexProject,LanguageRegistry} from ${JSON.stringify(graphUrl)};`,
+    `import {openSqliteGraphStore,graphStorage,files,close,indexProject,languageRegistry} from ${JSON.stringify(graphUrl)};`,
     `import toy from ${JSON.stringify(toyUrl)};`,
     `const root = await mkdtemp(join(tmpdir(), "pymtheg-a8-"));`,
     `for (const name of ["ä.toy","z.toy","a.toy","Z.toy"]) await writeFile(join(root, name), "def x\\n");`,
     `const store = openSqliteGraphStore(":memory:", "a8");`,
-    `await indexProject(root, new LanguageRegistry([toy]), graphStorage(store));`,
+    `await indexProject(root, languageRegistry([toy]), graphStorage(store));`,
     `console.log(JSON.stringify({locale: new Intl.Collator().resolvedOptions().locale, files: files(store).map((f) => f.path)}));`,
     `close(store); await rm(root, { recursive: true, force: true });`,
   ].join("\n");
@@ -348,13 +349,13 @@ test("A10: production discovery hides test-only languages, including the toy, ev
     includeTestOnly: true,
   });
   check(describe(production), describe(testMode));
-  assert.equal(production.claim("x.toy"), undefined);
-  assert.equal(testMode.claim("x.toy").id, "toy");
+  assert.equal(claimLanguage(production, "x.toy"), undefined);
+  assert.equal(claimLanguage(testMode, "x.toy").id, "toy");
   await sandbox(async ({ scratch }) => {
     const url = pathToFileURL(
       join(process.cwd(), "dist/graph/registry.js"),
     ).href;
-    const code = `import {discoverLanguages} from ${JSON.stringify(url)}; const d = (r) => r.modules.map((m) => ({ id: m.id, testOnly: m.testOnly === true })); const p = await discoverLanguages(); const t = await discoverLanguages(undefined, { includeTestOnly: true }); console.log(JSON.stringify({ production: d(p), testMode: d(t), productionToy: p.claim('x.toy')?.id ?? null, testToy: t.claim('x.toy')?.id ?? null }));`;
+    const code = `import {claimLanguage,discoverLanguages} from ${JSON.stringify(url)}; const d = (r) => r.modules.map((m) => ({ id: m.id, testOnly: m.testOnly === true })); const p = await discoverLanguages(); const t = await discoverLanguages(undefined, { includeTestOnly: true }); console.log(JSON.stringify({ production: d(p), testMode: d(t), productionToy: claimLanguage(p, 'x.toy')?.id ?? null, testToy: claimLanguage(t, 'x.toy')?.id ?? null }));`;
     const output = JSON.parse(
       execFileSync(process.execPath, ["--input-type=module", "-e", code], {
         cwd: scratch,

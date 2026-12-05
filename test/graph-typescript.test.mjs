@@ -6,6 +6,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   checkLanguageConformance,
+  claimLanguage,
   discoverLanguages,
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
@@ -633,7 +634,7 @@ test("TypeScript module is discovered in production and claims declaration files
     "a.mjs",
     "a.cjs",
   ])
-    assert.equal(registry.claim(path)?.id, "typescript", path);
-  assert.equal(registry.claim("tsconfig.json"), undefined);
-  assert.equal(registry.claim("a.json"), undefined);
+    assert.equal(claimLanguage(registry, path)?.id, "typescript", path);
+  assert.equal(claimLanguage(registry, "tsconfig.json"), undefined);
+  assert.equal(claimLanguage(registry, "a.json"), undefined);
 });

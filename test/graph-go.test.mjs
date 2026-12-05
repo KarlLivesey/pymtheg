@@ -5,6 +5,7 @@ import { join, relative } from "node:path";
 import { test } from "node:test";
 import {
   checkLanguageConformance,
+  claimLanguage,
   discoverLanguages,
 } from "../dist/graph/index.js";
 import go from "../dist/graph/languages/go/index.js";
@@ -44,9 +45,9 @@ test("Go module passes the conformance kit on the sample project", async () => {
 test("Go module is discovered in production and claims only Go sources and context", async () => {
   const registry = await discoverLanguages();
   assert.ok(registry.modules.some((module) => module.id === "go"));
-  assert.equal(registry.claim("pkg/a.go")?.id, "go");
-  assert.equal(registry.claim("pkg/a_test.go")?.id, "go");
-  assert.equal(registry.claim("go.mod"), undefined);
+  assert.equal(claimLanguage(registry, "pkg/a.go")?.id, "go");
+  assert.equal(claimLanguage(registry, "pkg/a_test.go")?.id, "go");
+  assert.equal(claimLanguage(registry, "go.mod"), undefined);
   assert.deepEqual(go.contextFiles, [
     "go.mod",
     "go.work",

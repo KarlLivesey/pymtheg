@@ -9,7 +9,7 @@ import {
   contentHash,
   fileFacts,
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
   validateResult,
 } from "../dist/graph/index.js";
@@ -205,7 +205,7 @@ export async function indexed(t, files) {
   }
   const report = await indexProject(
     root,
-    new LanguageRegistry([rust]),
+    languageRegistry([rust]),
     graphStore.graphStorage(store),
   );
   assert.deepEqual(

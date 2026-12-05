@@ -21,7 +21,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
-import { LanguageRegistry } from "../dist/graph/registry.js";
+import { languageRegistry } from "../dist/graph/registry.js";
 import { openSqliteGraphStore } from "../dist/graph/store.js";
 import go from "../dist/graph/languages/go/index.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
@@ -80,7 +80,7 @@ async function settings(root, go) {
 const run = (root, command, args = [], extra = {}) =>
   executeGraph(
     { command, args, root, ...extra },
-    { registry: new LanguageRegistry([go]) },
+    { registry: languageRegistry([go]) },
   );
 /** Every stored link, readable (the graph, not the answer). */
 function stored(root) {
@@ -320,7 +320,7 @@ test("a change of trust re-syncs the next query, without source edits", async ()
   try {
     await writeFile(join(root, "a.k"), "k=alpha");
     await initializeWorkspace(root, undefined, { trust: "source-only" });
-    const registry = new LanguageRegistry([tableModule]);
+    const registry = languageRegistry([tableModule]);
     const search = (noSync = false) =>
       executeGraph(
         { command: "search", root, noSync, args: ["alpha"] },

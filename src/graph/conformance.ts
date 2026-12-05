@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { LanguageRegistry, matchesPattern } from "./registry.js";
+import { claimLanguage, languageRegistry, matchesPattern } from "./registry.js";
 import { openSqliteGraphStore, SqliteGraphStore } from "./store.js";
 import { indexProject } from "./indexer.js";
 import { compare, validateResult } from "./identity.js";
@@ -23,7 +23,8 @@ export interface ConformanceFixture {
 }
 /** Every expected symbol/link must check exact source text and/or an exact UTF-16 range. */
 export type PositionExpectation =
-  { at: string; range?: SourceRange } | { range: SourceRange; at?: string };
+  | { at: string; range?: SourceRange }
+  | { range: SourceRange; at?: string };
 type Selector = { file: string; name: string; kind: string };
 export interface ConformanceExpectations {
   /** Explicit exceptions for source fixtures with other position-sensitive preambles. */
@@ -84,7 +85,7 @@ export async function checkLanguageConformance(
   fixtures: readonly ConformanceFixture[],
   expected: ConformanceExpectations,
 ): Promise<void> {
-  const registry = new LanguageRegistry([module]);
+  const registry = languageRegistry([module]);
   assert.ok(fixtures.length, "Provide a sample project");
   const unresolved = (link: ConformanceExpectations["links"][number]) =>
     link.target === null && !link.candidates?.length && !link.libraries?.length;
@@ -116,7 +117,7 @@ export async function checkLanguageConformance(
         );
       else {
         assert.equal(
-          registry.claim(fixture.path),
+          claimLanguage(registry, fixture.path),
           module,
           "Fixture must be claimed",
         );

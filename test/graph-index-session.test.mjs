@@ -15,8 +15,8 @@ import { executeGraph } from "../dist/graph/commands.js";
 import {
   discoverLanguages,
   indexProject,
-  IndexSession,
-  LanguageRegistry,
+  indexSession,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
@@ -67,7 +67,7 @@ test("seeded edits through one production session each equal a cold index", asyn
       'package q\n\nimport "example.com/m/p"\n\nfunc Q() int { return p.P() }\n',
   });
   try {
-    const session = new IndexSession();
+    const session = indexSession();
     const edits = [
       ["src/a.ts", "export function a(): number {\n  return 2;\n}\n"],
       [
@@ -120,8 +120,8 @@ function storedNames(root) {
 test("another process's complete index between the session's completion read and its baseline drops what the session kept", async () => {
   const { base, root, write } = tree({ "a.k": "k=alpha", "b.k": "k=beta" });
   try {
-    const registry = new LanguageRegistry([tableModule]);
-    const session = new IndexSession({ registry });
+    const registry = languageRegistry([tableModule]);
+    const session = indexSession({ registry });
     assert.equal((await index(root, session)).sync.complete, true);
     write("a.k", "k=ALPHA2");
     // The gate: the inventory event just before the run begins, after the
@@ -216,7 +216,7 @@ test("a session's Go inputs follow added, renamed and rewritten files; each step
   ];
   try {
     const registry = await discoverLanguages();
-    const session = new IndexSession({ registry });
+    const session = indexSession({ registry });
     assert.equal((await index(root, session)).sync.complete, true);
     for (const [name, edit] of steps) {
       edit();

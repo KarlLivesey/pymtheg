@@ -17,7 +17,7 @@ import { executeGraph } from "../dist/graph/commands.js";
 import {
   discoverLanguages,
   indexProject,
-  IndexSession,
+  indexSession,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
@@ -98,7 +98,7 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
   ];
   try {
     const registry = await discoverLanguages();
-    const session = new IndexSession({ registry });
+    const session = indexSession({ registry });
     const index = () => executeGraph({ command: "index", root }, { session });
     assert.equal((await index()).sync.complete, true);
     for (const [step, [name, change]] of steps.entries()) {

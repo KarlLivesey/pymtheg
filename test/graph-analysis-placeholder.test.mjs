@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import toy from "../dist/graph/languages/toy/index.js";
@@ -42,7 +42,7 @@ test("a module that answers a file with the placeholder fails that file with a n
   try {
     const report = await indexProject(
       root,
-      new LanguageRegistry([module]),
+      languageRegistry([module]),
       graphStore.graphStorage(store),
     );
     const a = graphStore.getFile(store, "a.toy").result;
