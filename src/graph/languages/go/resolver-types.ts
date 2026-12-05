@@ -5,12 +5,7 @@
  * helpers over them that need no resolver state.
  */
 import type { GraphSymbol } from "../../types.js";
-import {
-  stdTable,
-  type StdMember,
-  type StdNamed,
-  type StdType,
-} from "./stdlib.js";
+import type { StdMember, StdType } from "./stdlib.js";
 import { TYPE_KINDS, type Desc, type FileFact, type TypeRef } from "./model.js";
 import type { Identity } from "./type-identity.js";
 

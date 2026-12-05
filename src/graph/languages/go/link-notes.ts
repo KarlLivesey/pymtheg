@@ -113,24 +113,29 @@ export function linkNotes(
     );
   }
   notesProbe.symbols?.(symbols);
-  const resolver = createGoResolver(moduleId, {
-    projectId,
-    files,
-    contextFiles,
-    symbols,
-    links,
-    ...(resolutionFiles ? { resolutionFiles } : {}),
-    // C-56: the notes build's own values (it is given only Go files, so its
-    // directory facts differ from the resolution build's).
-    ...(kept
-      ? {
-          kept: {
-            get: (name, key) => kept.get(`notes:${name}`, key),
-            set: (name, key, value) => kept.set(`notes:${name}`, key, value),
-          },
-        }
-      : {}),
-  }, false, parse);
+  const resolver = createGoResolver(
+    moduleId,
+    {
+      projectId,
+      files,
+      contextFiles,
+      symbols,
+      links,
+      ...(resolutionFiles ? { resolutionFiles } : {}),
+      // C-56: the notes build's own values (it is given only Go files, so its
+      // directory facts differ from the resolution build's).
+      ...(kept
+        ? {
+            kept: {
+              get: (name, key) => kept.get(`notes:${name}`, key),
+              set: (name, key, value) => kept.set(`notes:${name}`, key, value),
+            },
+          }
+        : {}),
+    },
+    false,
+    parse,
+  );
   runGoResolver(resolver);
   const output = new Map<string, Map<number, LinkNote>>();
   const note = (linkId: string): LinkNote => {
