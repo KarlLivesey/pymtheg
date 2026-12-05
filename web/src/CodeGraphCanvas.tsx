@@ -11,7 +11,9 @@ export interface DrawnNode {
   detail: string;
   /** The first line of its documentation comment, shown on hover. */
   note?: string | null;
-  type: "dir" | "file" | "symbol" | "elsewhere";
+  type: "dir" | "file" | "symbol" | "elsewhere" | "planned";
+  /** Planned items whose code is in this node, and how many are built. */
+  plan?: { items: number; built: number };
   /** Links whose target is unknown, and links that only reach libraries. */
   unresolved: number;
   library: number;
@@ -46,6 +48,7 @@ export function CodeGraphCanvas({
   edges,
   selected,
   showOpen,
+  planOnly,
   onSelect,
   onOpen,
 }: {
@@ -53,6 +56,8 @@ export function CodeGraphCanvas({
   edges: DrawnEdge[];
   selected: string | null;
   showOpen: boolean;
+  /** Dim the nodes that hold no planned item. */
+  planOnly: boolean;
   onSelect: (id: string | null) => void;
   onOpen: (id: string) => void;
 }) {
@@ -225,7 +230,7 @@ export function CodeGraphCanvas({
               return (
                 <g
                   key={node.id}
-                  className={`code-graph-node type-${node.type} ${node.id === selected ? "selected" : ""} ${dim ? "dim" : ""}`}
+                  className={`code-graph-node type-${node.type} ${node.plan ? "in-plan" : ""} ${node.id === selected ? "selected" : ""} ${dim || (planOnly && !node.plan && node.type !== "planned") ? "dim" : ""}`}
                   transform={`translate(${p.x} ${p.y})`}
                   role="button"
                   tabIndex={0}
@@ -244,8 +249,18 @@ export function CodeGraphCanvas({
                   <title>{`${node.label}\n${node.detail}${node.note ? "\n\n" + node.note : ""}`}</title>
                   <rect width={NODE_WIDTH} height={NODE_HEIGHT} rx="8" />
                   <text x="10" y="20" className="label">
-                    {clip(node.label, 24)}
+                    {clip(node.label, node.plan ? 18 : 24)}
                   </text>
+                  {node.plan && (
+                    <text
+                      x={NODE_WIDTH - 8}
+                      y="20"
+                      className="plan-tag"
+                      textAnchor="end"
+                    >
+                      {`plan ${node.plan.built}/${node.plan.items}`}
+                    </text>
+                  )}
                   <text x="10" y="38" className="detail">
                     {clip(node.detail, 30)}
                   </text>
