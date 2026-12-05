@@ -34,7 +34,12 @@ export interface CreateRequirementInput extends CodeLinkOptions {
   text?: string;
   /** Planning kind; default `requirement`. */
   kind?:
-    "requirement" | "decision" | "component" | "risk" | "milestone" | "test";
+    | "requirement"
+    | "decision"
+    | "component"
+    | "risk"
+    | "milestone"
+    | "test";
   owner?: string;
 }
 
