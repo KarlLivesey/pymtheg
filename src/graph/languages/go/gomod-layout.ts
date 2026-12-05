@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: MIT
+/** The Go project layout: its modules and workspaces, and which owns a directory. */
+import { posix } from "node:path";
+
+/** A module path mapped to a project directory ("" is the project root). */
+export interface GoModuleRoot {
+  directory: string;
+  path: string;
+  /** A version-specific `replace` applies only to that version. */
+  version?: string;
+}
+/**
+ * A `replace` directive. `directory`: its destination inside the project; absent
+ * when the destination is a module path (outside the project) or a directory
+ * outside it. Every directive is kept, so precedence is decided before the
+ * destination is looked at.
+ */
+export interface GoReplacement {
+  path: string;
+  version?: string;
+  directory?: string;
+  /** The destination is a filesystem path (relative or absolute), not a module path. */
+  filesystem?: true;
+}
+/** A go.mod in the snapshot, with its requirements and `replace` directives. */
+export interface GoModule extends GoModuleRoot {
+  replacements: GoReplacement[];
+  /** `require` path -> version, as written. */
+  requires: Map<string, string>;
+  /** The `go` directive, as written (absent: none). */
+  go?: string;
+}
+/** A go.work in the snapshot: its `use` directories and its local replacements. */
+export interface GoWorkspace {
+  directory: string;
+  uses: string[];
+  replacements: GoReplacement[];
+  /**
+   * A `use` directory is outside the checkout: that main module's
+   * requirements are not seen, so no selected version is proven.
+   */
+  outside?: true;
+}
+export interface GoProjectLayout {
+  /** Deepest directory first, so the first enclosing module is the nearest. */
+  modules: GoModule[];
+  workspaces: GoWorkspace[];
+}
+
+export const directoryOf = (path: string) => {
+  const directory = posix.dirname(path);
+  return directory === "." ? "" : directory;
+};
+/** Joins a project-relative directory with a relative path; undefined if it leaves the project. */
+export function joinDirectory(
+  base: string,
+  relative: string,
+): string | undefined {
+  // `examples/../` normalizes to `./`: the project root, "" like `.`.
+  const joined = posix
+    .normalize(posix.join(base || ".", relative))
+    .replace(/(.)\/$/, "$1");
+  if (joined === ".." || joined.startsWith("../") || posix.isAbsolute(joined))
+    return undefined;
+  return joined === "." ? "" : joined;
+}
+/** `directory` is `root` or below it. */
+export const within = (directory: string, root: string): boolean =>
+  root === "" || directory === root || directory.startsWith(`${root}/`);
+
+/** The module owning a project directory: the nearest enclosing go.mod. */
+export function moduleOf(
+  layout: GoProjectLayout,
+  directory: string,
+): GoModule | undefined {
+  return layout.modules.find((item) => within(directory, item.directory));
+}
+
+/** The import path of a project directory: nearest enclosing go.mod module. */
+export function importPathOf(
+  layout: GoProjectLayout,
+  directory: string,
+): string | undefined {
+  const module = moduleOf(layout, directory);
+  if (!module) return undefined;
+  const rest =
+    module.directory === ""
+      ? directory
+      : directory.slice(module.directory.length + 1);
+  return rest ? `${module.path}/${rest}` : module.path;
+}

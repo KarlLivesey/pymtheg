@@ -28,96 +28,29 @@
  * (`libraryPath`). Fields, blanket impls and crate roots are not keyed.
  */
 import type { ParseResult } from "../../types.js";
-import { posix } from "node:path";
-import { parseSymbol, type ParsedSymbol, type ScipDocument } from "./scip.js";
+import { parseSymbol, type ScipDocument } from "./scip.js";
+import {
+  category,
+  GRAPH_KINDS,
+  KINDS,
+  libraryPath,
+  nameSite,
+  STD,
+} from "./toolchain-join-symbols.js";
+import { FileText, type Occurrence } from "./toolchain-join-text.js";
+import {
+  indexOccurrences,
+  symbolAt,
+  symbolsByFile,
+  TraceRecorder,
+} from "./toolchain-join-trace.js";
 
-/** One file's text with UTF-16 <-> UTF-8 conversion. */
-class FileText {
-  /** Byte offset of each line start. */
-  readonly lines: number[] = [0];
-  /** UTF-16 index -> byte offset, or null when the text is ASCII. */
-  private readonly units: Int32Array | null = null;
-  private readonly length: number;
-  constructor(readonly text: string) {
-    let ascii = true;
-    for (let i = 0; i < text.length; i++)
-      if (text.charCodeAt(i) >= 0x80) {
-        ascii = false;
-        break;
-      }
-    if (!ascii) {
-      const units = new Int32Array(text.length + 1);
-      let b = 0;
-      for (let i = 0; i < text.length; i++) {
-        units[i] = b;
-        const c = text.charCodeAt(i);
-        if (c < 0x80) b += 1;
-        else if (c < 0x800) b += 2;
-        else if (c >= 0xd800 && c <= 0xdbff && i + 1 < text.length) {
-          b += 4;
-          units[++i] = b;
-        } else b += 3;
-      }
-      units[text.length] = b;
-      this.units = units;
-      this.length = b;
-    } else this.length = text.length;
-    for (let i = 0; i < text.length; i++)
-      if (text.charCodeAt(i) === 10) this.lines.push(this.byte(i + 1));
-  }
-  byte(unit: number): number {
-    return this.units
-      ? this.units[Math.max(0, Math.min(unit, this.units.length - 1))]!
-      : unit;
-  }
-  /** The UTF-16 index of a byte offset (the first unit at or after it). */
-  unit(byte: number): number {
-    if (!this.units) return byte;
-    let lo = 0;
-    let hi = this.units.length - 1;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if (this.units[mid]! < byte) lo = mid + 1;
-      else hi = mid;
-    }
-    return lo;
-  }
-  /** Absolute byte offset of a SCIP (line, byte column), or -1 outside the text. */
-  offset(line: number, column: number, exact = false): number {
-    if (
-      line < 0 ||
-      line >= this.lines.length ||
-      (exact && !Number.isSafeInteger(line))
-    )
-      return -1;
-    const at = this.lines[line]! + column;
-    if (
-      exact &&
-      (!Number.isSafeInteger(column) ||
-        column < 0 ||
-        at >= (this.lines[line + 1] ?? this.length + 1) ||
-        this.byte(this.unit(at)) !== at)
-    )
-      return -1;
-    return at > this.length ? -1 : at;
-  }
-  slice(startByte: number, endByte: number): string {
-    return this.text.slice(this.unit(startByte), this.unit(endByte));
-  }
-  lineAt(unit: number): string {
-    const start = this.text.lastIndexOf("\n", unit - 1) + 1;
-    const end = this.text.indexOf("\n", unit);
-    return this.text.slice(start, end < 0 ? this.text.length : end);
-  }
-}
-
-interface Occurrence {
-  s: number;
-  e: number;
-  key: string;
-  symbol: string;
-  def: boolean;
-}
+export {
+  lastSegment,
+  libraryPath,
+  nameSite,
+  selectedDocument,
+} from "./toolchain-join-symbols.js";
 
 export interface JoinFile {
   path: string;
@@ -198,40 +131,6 @@ export interface JoinOutcome {
   documents: number;
 }
 
-/** A SCIP symbol's category. Locals cover bindings and generic parameters. */
-function category(p: ParsedSymbol): string {
-  if (p.local) return "local";
-  if (p.path.length === 1 && p.path[0] === "crate") return "crate-root";
-  return (
-    (
-      {
-        namespace: "module",
-        type: "type",
-        term: "value",
-        method: "fn",
-        macro: "macro",
-        meta: "attr-macro",
-        typeparam: "type",
-        param: "local",
-      } as Record<string, string>
-    )[p.kinds[p.kinds.length - 1] ?? ""] ?? "other"
-  );
-}
-/**
- * C-43 review: the graph symbol kinds a SCIP descriptor category can name.
- * The declaration's name is not enough: `pub mod e_width { accessor!(e_width); }`
- * declares a module and, inside it, a function of the same name at one
- * position, and `e_width::e_width()` names the function.
- */
-const GRAPH_KINDS: Record<string, ReadonlySet<string>> = {
-  module: new Set(["module"]),
-  type: new Set(["struct", "enum", "variant", "trait", "type", "union"]),
-  fn: new Set(["function", "method"]),
-  value: new Set(["const", "static", "variant", "struct", "function", "field"]),
-  macro: new Set(["macro", "function"]),
-  "attr-macro": new Set(["macro", "function"]),
-};
-
 /** A library answer's key (D24), before the analysis gates and the version. */
 export interface LibraryKey {
   ecosystem: "cargo" | "rust-std";
@@ -239,141 +138,6 @@ export interface LibraryKey {
   symbol: string;
   /** The version SCIP names (the resolved one for a dependency; a URL for std). */
   scipVersion: string;
-}
-
-const STD = new Set(["std", "core", "alloc", "proc_macro", "test"]);
-
-/** Rebase exactly the one verified binary root. Other paths make no offers. */
-export function selectedDocument(
-  documents: readonly ScipDocument[],
-  target: SelectedTarget,
-): ScipDocument | undefined {
-  const matches = documents.filter(
-    (doc) => posix.normalize(doc.path) === target.document,
-  );
-  const doc = matches[0];
-  if (
-    matches.length !== 1 ||
-    doc?.path !== target.document ||
-    STD.has(target.package.replace(/-/g, "_"))
-  )
-    return;
-  const definitions = doc.occurrences.filter(
-    (o) => o.roles & 1 && !o.symbol.startsWith("local "),
-  );
-  const owner = `rust-analyzer cargo ${target.package} ${target.version} `;
-  if (
-    !definitions.length ||
-    !definitions.every((o) => o.symbol.startsWith(owner))
-  )
-    return;
-  return { ...doc, path: target.source };
-}
-const bare = (name: string) => name.replace(/<.*$/s, "").trim();
-
-/**
- * D24: the normalised declaring path of a SCIP symbol in its crate. Module
- * segments are joined with `::`. An inherent impl's item is
- * `module::Type::item`, a trait impl's `<module::Type as Trait>::item`, with
- * generic arguments dropped. A trait impl's bare self name is ambiguous:
- * SCIP encodes a concrete type and a blanket parameter identically. Such
- * owners are withheld, whatever their spelling. Inherent impls cannot be
- * on a type parameter (Rust E0118), so their owner is concrete. A trait impl
- * with a simple type constructor (`Type<...>`) is also concrete;
- * Rust has no higher-kinded type parameters. The exact core/alloc inherent
- * slice owner `[T]` is retained literally; other structural forms are withheld.
- */
-export function libraryPath(p: ParsedSymbol): string | undefined {
-  const modules: string[] = [];
-  let i = 0;
-  while (i < p.path.length && p.kinds[i] === "namespace")
-    modules.push(p.path[i++]!);
-  if (i >= p.path.length) return undefined;
-  const prefix = (name: string) => [...modules, name].join("::");
-  if (p.path[i] === "impl" && p.kinds[i] === "type") {
-    const writtenSelf = p.kinds[i + 1] === "typeparam" ? p.path[i + 1]! : "";
-    const self = bare(writtenSelf);
-    if (!self) return undefined;
-    const trait =
-      p.kinds[i + 2] === "typeparam" ? bare(p.path[i + 2]!) : undefined;
-    // The pinned compiler names core/alloc slice inherent methods with
-    // this structural owner. It cannot be a blanket type parameter
-    // (E0118). Keep the owner literal and require the exact descriptor
-    // positions; other structural and trait forms remain withheld.
-    if (
-      (p.crate === "core" || p.crate === "alloc") &&
-      p.version === `https://github.com/rust-lang/rust/library/${p.crate}` &&
-      p.descriptorsComplete === true &&
-      modules.length === 1 &&
-      modules[0] === "slice" &&
-      writtenSelf === "[T]" &&
-      p.path.length === i + 3 &&
-      p.kinds.length === p.path.length &&
-      p.kinds[i + 2] === "method"
-    )
-      return `${prefix(writtenSelf)}::${p.path[i + 2]!}`;
-    // A same-named type occurrence elsewhere cannot disambiguate a generic
-    // parameter shadowing it in this impl. The index has no external impl
-    // declarations, so a bare trait-impl owner has no proof here.
-    const nominal = /^[A-Za-z_][A-Za-z0-9_]*(?:<.*>)?$/s;
-    if (!nominal.test(writtenSelf)) return undefined;
-    if (trait && !writtenSelf.includes("<")) return undefined;
-    const rest = p.path.slice(i + (trait ? 3 : 2));
-    if (!rest.length) return undefined;
-    const owner = trait ? `<${prefix(self)} as ${trait}>` : prefix(self);
-    return [owner, ...rest].join("::");
-  }
-  return [...modules, ...p.path.slice(i)].join("::");
-}
-
-/** What each link kind may name (C-19). Other kinds take no answer. */
-const KINDS: Record<string, ReadonlySet<string>> = {
-  calls: new Set(["fn", "type"]),
-  macros: new Set(["macro", "attr-macro"]),
-  types: new Set(["type"]),
-  values: new Set(["value", "type", "fn"]),
-  patterns: new Set(["type", "value"]),
-  implements: new Set(["type"]),
-  imports: new Set(["type", "value", "fn", "macro", "attr-macro"]),
-};
-
-export const lastSegment = (name: string): string => {
-  let n = name.replace(/!$/, "");
-  n = n.replace(/<[^<>]*>/g, "").replace(/<[^<>]*>/g, "");
-  const parts = n.split(/::|\./);
-  return (parts[parts.length - 1] ?? "").replace(/^r#/, "").trim();
-};
-
-/** The UTF-16 range of the written name's last segment at the end of a link. */
-export function nameSite(
-  text: string,
-  range: { start: number; end: number },
-  targetName: string,
-): { s: number; e: number } | null {
-  let s = text.slice(range.start, range.end);
-  for (;;) {
-    const before = s;
-    s = s
-      .replace(/\s+$/, "")
-      .replace(/!$/, "")
-      .replace(/\s+as\s+(r#)?\w+$/, "");
-    if (s.endsWith(">")) {
-      let d = 0;
-      let k = s.length - 1;
-      for (; k >= 0; k--) {
-        if (s[k] === ">") d++;
-        else if (s[k] === "<") d--;
-        if (d === 0) break;
-      }
-      if (k > 0) s = s.slice(0, k).replace(/::$/, "");
-    }
-    if (s === before) break;
-  }
-  const want = lastSegment(targetName);
-  const m = /(r#)?([A-Za-z_][A-Za-z0-9_]*)$/.exec(s);
-  if (!m || m[2] !== want) return null;
-  const end = range.start + s.length;
-  return { s: end - m[0].length, e: end };
 }
 
 export function joinScip(
@@ -390,204 +154,11 @@ export function joinScip(
   // Sol review of 3d7fe37e, item 1: a `name version` more than one package
   // has (a checkout package and a registry one): SCIP names both alike.
   const ambiguous = new Set(facts.ambiguousCrates ?? []);
-  // ---- SCIP occurrences, by file, as byte ranges
-  const defs = new Map<string, { path: string; s: number; e: number }>();
-  const defCount = new Map<string, number>();
-  const occurrences = new Map<string, Occurrence[]>();
-  const checkoutCrates = new Set<string>();
-  const fileCrate = new Map<string, string>();
-  const seen = new Set<string>();
-  const duplicateDocuments = new Set<string>();
-  for (const doc of documents) {
-    const t = texts.get(doc.path);
-    if (!t) continue;
-    if (seen.has(doc.path)) {
-      duplicateDocuments.add(doc.path);
-      continue;
-    }
-    seen.add(doc.path);
-    const list: Occurrence[] = [];
-    for (const o of doc.occurrences) {
-      const local = o.symbol.startsWith("local ");
-      const key = local ? `${doc.path}\u0000${o.symbol}` : o.symbol;
-      const def = (o.roles & 1) !== 0;
-      // An invalid second local definition still makes the ID ambiguous.
-      if (def && local) defCount.set(key, (defCount.get(key) ?? 0) + 1);
-      const s = t.offset(o.range[0], o.range[1], local);
-      const e = t.offset(o.range[2], o.range[3], local);
-      if (s < 0 || e < s) continue;
-      if (def) {
-        if (!local) defCount.set(key, (defCount.get(key) ?? 0) + 1);
-        if (!defs.has(key)) defs.set(key, { path: doc.path, s, e });
-        if (!local) {
-          const q = parseSymbol(o.symbol);
-          checkoutCrates.add(`${q.crate} ${q.version}`);
-          if (!fileCrate.has(doc.path)) fileCrate.set(doc.path, q.crate);
-        }
-      }
-      list.push({ s, e, key, symbol: o.symbol, def });
-    }
-    list.sort((x, y) => x.s - y.s || x.e - y.e);
-    occurrences.set(doc.path, list);
-  }
-  // ---- Pymtheg symbols, by file, as byte ranges
-  const symbolsByFile = new Map<
-    string,
-    { id: string; name: string; kind: string; start: number; end: number }[]
-  >();
-  for (const f of files) {
-    const t = texts.get(f.path)!;
-    symbolsByFile.set(
-      f.path,
-      f.result.symbols.map((symbol, i) => ({
-        id: f.symbolIds[i]!,
-        name: symbol.name,
-        kind: symbol.kind,
-        start: t.byte(symbol.range.start),
-        end: t.byte(symbol.range.end),
-      })),
-    );
-  }
-  const symbolAt = (
-    path: string,
-    at: number,
-    name: string,
-    kinds: ReadonlySet<string> | undefined,
-  ) => {
-    let best: { id: string; kind: string; start: number; end: number } | null =
-      null;
-    for (const sym of symbolsByFile.get(path) ?? [])
-      if (
-        sym.start <= at &&
-        at < sym.end &&
-        sym.name === name &&
-        (!kinds || kinds.has(sym.kind)) &&
-        (!best || sym.end - sym.start < best.end - best.start)
-      )
-        best = sym;
-    return best ?? undefined;
-  };
-  // ---- design B: what one occurrence binds
-  const entryOf = (o: Occurrence, path: string): TraceEntry | null => {
-    if (o.symbol.startsWith("local "))
-      return { k: "local", defined: defs.has(o.key) };
-    const p = parseSymbol(o.symbol);
-    // A crate root (`crate::`, `self::` at the root) always exists.
-    if (category(p) === "crate-root") return null;
-    // Which package an ambiguous key names cannot be told: unseen.
-    if (ambiguous.has(`${p.crate} ${p.version}`)) return { k: "generated" };
-    if (!checkoutCrates.has(`${p.crate} ${p.version}`))
-      return { k: "library", crate: p.crate };
-    const def = defs.get(o.key);
-    if (!def) return { k: "generated" };
-    const name = texts.get(def.path)!.slice(def.s, def.e).replace(/^r#/, "");
-    const found = symbolAt(def.path, def.s, name, undefined);
-    // With the name written at the site (Sol review item 7: a renamed
-    // re-export binds the written name, not the declaration's).
-    if (found)
-      return {
-        k: "item",
-        id: found.id,
-        written: texts.get(path)!.slice(o.s, o.e).replace(/^r#/, ""),
-      };
-    // A named field (a term of a type) is no graph symbol: its entry is the
-    // type that declares it and the field's name, so the label reads the
-    // type's own selection and whether the field itself is under a cfg
-    // (manager's review of 90c66e77, items 2 and 6).
-    const n = p.kinds.length;
-    if (n >= 2 && p.kinds[n - 1] === "term" && p.kinds[n - 2] === "type") {
-      let owner: { id: string; start: number; end: number } | undefined;
-      for (const sym of symbolsByFile.get(def.path) ?? [])
-        if (
-          sym.start <= def.s &&
-          def.s < sym.end &&
-          sym.name === p.path[n - 2] &&
-          (!owner || sym.end - sym.start < owner.end - owner.start)
-        )
-          owner = sym;
-      if (owner) return { k: "field", owner: owner.id, name };
-    }
-    return { k: "generated" };
-  };
-  const traceOf = (path: string, from: number, to: number): TraceEntry[] => {
-    const list = occurrences.get(path) ?? [];
-    const seenKeys = new Set<string>();
-    const out: TraceEntry[] = [];
-    for (const o of list) {
-      if (o.s < from) continue;
-      if (o.s >= to) break;
-      // A definition is no binding the site passes through (a module's
-      // definition sits at the start of its file, inside the first item).
-      if (o.def) continue;
-      if (o.e > to || seenKeys.has(o.key)) continue;
-      seenKeys.add(o.key);
-      const entry = entryOf(o, path);
-      if (entry) out.push(entry);
-    }
-    return out;
-  };
-  const traces = new Map<string, Map<number, LinkTrace>>();
-  const functionTraces = new Map<
-    string,
-    { entries: TraceEntry[]; at: number[] }
-  >();
-  const functionTrace = (
-    path: string,
-    fn: { id: string; start: number; end: number },
-  ) => {
-    let found = functionTraces.get(fn.id);
-    if (found) return found;
-    const list = occurrences.get(path) ?? [];
-    const seenKeys = new Set<string>();
-    found = { entries: [], at: [] };
-    for (const o of list) {
-      if (o.s < fn.start) continue;
-      if (o.s >= fn.end) break;
-      if (o.def) continue;
-      if (seenKeys.has(o.key)) continue;
-      seenKeys.add(o.key);
-      const entry = entryOf(o, path);
-      if (!entry) continue;
-      found.entries.push(entry);
-      found.at.push(o.s);
-    }
-    functionTraces.set(fn.id, found);
-    return found;
-  };
-  /** Design B: the trace of one answered site (checkout or library). */
-  const recordTrace = (
-    f: JoinFile,
-    link: JoinFile["result"]["links"][number],
-    index: number,
-    siteStart: number,
-    e: number,
-  ) => {
-    const t = texts.get(f.path)!;
-    const start = t.byte(link.range.start);
-    const receiver = /\./.test(
-      f.text.slice(link.range.start, siteStart).replace(/\.\.|"[^"]*"/g, ""),
-    );
-    let enclosing: { id: string; start: number; end: number } | undefined;
-    if (receiver)
-      for (const sym of symbolsByFile.get(f.path) ?? [])
-        if (
-          (sym.kind === "function" || sym.kind === "method") &&
-          sym.start <= start &&
-          e <= sym.end &&
-          (!enclosing || sym.start > enclosing.start)
-        )
-          enclosing = sym;
-    let traceGroup = traces.get(f.path);
-    if (!traceGroup)
-      traces.set(f.path, (traceGroup = new Map<number, LinkTrace>()));
-    if (enclosing) {
-      const fn = functionTrace(f.path, enclosing);
-      let upTo = 0;
-      while (upTo < fn.at.length && fn.at[upTo]! < e) upTo++;
-      traceGroup.set(index, { receiver, enclosing: enclosing.id, upTo });
-    } else
-      traceGroup.set(index, { receiver, entries: traceOf(f.path, start, e) });
-  };
+  const scip = indexOccurrences(documents, texts);
+  const { defs, defCount, occurrences, checkoutCrates, fileCrate } = scip;
+  const { seen, duplicateDocuments } = scip;
+  const symbols = symbolsByFile(files, texts);
+  const tracer = new TraceRecorder(scip, texts, symbols, ambiguous);
   // ---- every parsed link
   const answers = new Map<string, Map<number, string>>();
   const localAnswers = new Map<string, Set<number>>();
@@ -695,7 +266,7 @@ export function joinScip(
           let locals = localAnswers.get(f.path);
           if (!locals) localAnswers.set(f.path, (locals = new Set()));
           locals.add(index);
-          recordTrace(f, link, index, site.s, e);
+          tracer.record(f, link, index, site.s, e);
           return binding
             ? "answer:local-binding"
             : `answer:${namespace === "type" ? "type" : "const"}-parameter`;
@@ -765,17 +336,23 @@ export function joinScip(
             scipVersion: p.version,
           });
           // Design B governs library answers too.
-          recordTrace(f, link, index, site.s, e);
+          tracer.record(f, link, index, site.s, e);
           return "library";
         }
         const name = texts
           .get(def.path)!
           .slice(def.s, def.e)
           .replace(/^r#/, "");
-        const found = symbolAt(def.path, def.s, name, GRAPH_KINDS[cat]);
+        const found = symbolAt(
+          symbols,
+          def.path,
+          def.s,
+          name,
+          GRAPH_KINDS[cat],
+        );
         if (!found) return "none:no-graph-symbol";
         offer(f.path, index, found.id);
-        recordTrace(f, link, index, site.s, e);
+        tracer.record(f, link, index, site.s, e);
         // C-43 review: an associated type or const named through a trait
         // (`S::Error`, `Self::SIDES` in generic code) is answered with the
         // trait's declaration, which is what the code names; counted apart.
@@ -799,8 +376,8 @@ export function joinScip(
     answers,
     localAnswers,
     libraryAnswers,
-    traces,
-    functionTraces,
+    traces: tracer.traces,
+    functionTraces: tracer.functionTraces,
     counts,
     documents: seen.size,
     ...(reasons ? { reasons } : {}),
