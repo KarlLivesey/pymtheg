@@ -1,15 +1,37 @@
 // SPDX-License-Identifier: MIT
 // Fetching one repository and running each tool on it.
 
-import { existsSync, mkdirSync, readFileSync, rmSync, readdirSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  readdirSync,
+  statSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import * as pymtheg from "./adapters/pymtheg.mjs";
 import * as codegraph from "./adapters/codegraph.mjs";
 import * as graphify from "./adapters/graphify.mjs";
-import { repoDir, languageOf, readNormalised, summarise, writeNormalised } from "./lib/common.mjs";
+import {
+  repoDir,
+  languageOf,
+  readNormalised,
+  summarise,
+  writeNormalised,
+} from "./lib/common.mjs";
 import { diff } from "./lib/match.mjs";
 import { ADAPTERS } from "./run-args.mjs";
-import { binFor, log, readJson, run, sameIsolation, scrub, tail, writeJson } from "./run-process.mjs";
+import {
+  binFor,
+  log,
+  readJson,
+  run,
+  sameIsolation,
+  scrub,
+  tail,
+  writeJson,
+} from "./run-process.mjs";
 
 async function fetchRepo(repo, o) {
   const src = join(o.work, repoDir(repo.id), "src");

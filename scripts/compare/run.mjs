@@ -55,11 +55,22 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeReport } from "./lib/report.mjs";
 import { loadRepos, parseArgs } from "./run-args.mjs";
-import { Pool, isolationMismatches, log, requireIsolation, writeJson } from "./run-process.mjs";
+import {
+  Pool,
+  isolationMismatches,
+  log,
+  requireIsolation,
+  writeJson,
+} from "./run-process.mjs";
 import { runRepo } from "./run-tool.mjs";
 
 export { loadRepos } from "./run-args.mjs";
-export { isolationMismatches, probeIsolation, requireIsolation, sameIsolation } from "./run-process.mjs";
+export {
+  isolationMismatches,
+  probeIsolation,
+  requireIsolation,
+  sameIsolation,
+} from "./run-process.mjs";
 
 async function main() {
   const o = parseArgs(process.argv.slice(2));
