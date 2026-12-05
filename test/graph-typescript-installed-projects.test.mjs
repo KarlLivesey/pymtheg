@@ -300,7 +300,8 @@ test("a physical workspace link follows Astro's declaration-only subpath layout"
       );
     });
   check(false);
-  await write("checkout-helpers/package.json", manifest("tsdown"));
+  // Without a plain tsc build, the declared entry is assumed compiler emit.
+  await write("checkout-helpers/package.json", manifest("pack-tool"));
   await request("index");
   check(true);
 });

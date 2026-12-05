@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Deciding one link against the checkout's own symbols. */
 import type { GraphLink, Json } from "../../types.js";
+import { boundMethod } from "./resolve-bounds.js";
 import { base, compact, str, withoutFailedFiles } from "./resolve-common.js";
 import { find } from "./resolve-find.js";
 import { broken, ownerPlace, sitePlaces } from "./resolve-layout.js";
@@ -165,6 +166,8 @@ export function checkoutFound(st: RustResolver, l: GraphLink, d: Data): Found {
               );
             }
           }
+          const bound = boundMethod(st, d, loc);
+          if (bound) return guard(bound);
           return guard(
             methods(
               st,
