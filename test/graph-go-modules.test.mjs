@@ -447,3 +447,49 @@ test("imports follow the go command: required modules only, a go.mod at the repl
     { imp: null, reason: null, call: null },
   );
 });
+
+test("vendor mode: imports outside the main module are vendor/<path> when vendor/modules.txt lists them", async () => {
+  const files = (go) => ({
+    "go.mod": lines(
+      "module example.com/app",
+      "",
+      `go ${go}`,
+      "require example.com/dep v1.0.0",
+    ),
+    "vendor/modules.txt": lines(
+      "# example.com/dep v1.0.0",
+      "## explicit; go 1.20",
+      "example.com/dep",
+      "example.com/dep/inner",
+    ),
+    "vendor/example.com/dep/d.go": lines(
+      "package dep",
+      'import "example.com/dep/inner"',
+      "func F() { inner.G() }",
+    ),
+    "vendor/example.com/dep/inner/i.go": lines("package inner", "func G() {}"),
+    "vendor/example.com/dep/unlisted/u.go": lines(
+      "package unlisted",
+      "func U() {}",
+    ),
+    "main.go": lines(
+      "package main",
+      'import (\n\t"example.com/dep"\n\t"example.com/dep/unlisted"\n)',
+      "func main() { dep.F(); unlisted.U() }",
+    ),
+  });
+  const { links } = await project(files("1.22"));
+  assert.equal(
+    call(links, "main.go", "dep.F").target,
+    "vendor/example.com/dep/d.go:function:F",
+  );
+  assert.equal(
+    call(links, "vendor/example.com/dep/d.go", "inner.G").target,
+    "vendor/example.com/dep/inner/i.go:function:G",
+  );
+  // Not in vendor/modules.txt: Go fails the import.
+  assert.equal(call(links, "main.go", "unlisted.U").target, null);
+  // Before go 1.14 vendor mode is not the default.
+  const old = await project(files("1.13"));
+  assert.equal(call(old.links, "main.go", "dep.F").target, null);
+});

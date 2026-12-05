@@ -15,6 +15,7 @@ import { sendError, type StudioRoute } from "./server-http.js";
 import { designRoutes } from "./server-design.js";
 import { authoringRoutes } from "./server-authoring.js";
 import { implementationRoutes } from "./server-implementation.js";
+import { planVersionRoutes } from "./server-plan-versions.js";
 import { architectureReadRoutes } from "./server-architecture-read.js";
 import { architectureWriteRoutes } from "./server-architecture-write.js";
 import { projectRoutes } from "./server-project.js";
@@ -50,6 +51,7 @@ export async function startStudio(options: {
   const routes = [
     designRoutes,
     implementationRoutes,
+    planVersionRoutes,
     architectureReadRoutes,
     architectureWriteRoutes,
     projectRoutes(root),

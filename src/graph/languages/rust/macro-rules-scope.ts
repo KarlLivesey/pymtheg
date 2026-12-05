@@ -2,8 +2,8 @@
 // What a macro_rules! expansion can bind in the surrounding scope: the names
 // in an invocation's input and the names and shapes its transcribers emit.
 import type { Node } from "web-tree-sitter";
+import { compact } from "./parse-syntax.js";
 import {
-  compact,
   inner,
   invocations,
   isGroup,

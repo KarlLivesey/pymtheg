@@ -12,8 +12,9 @@ import {
   stat,
 } from "node:fs/promises";
 import { delimiter, isAbsolute, join } from "node:path";
+import { hashParts } from "../../../shared/identity.js";
 import { insideCheckout } from "../../../project/local-trust.js";
-import { byName, sha256, type Unavailable } from "./toolchain-inputs-git.js";
+import { byName, type Unavailable } from "./toolchain-inputs-git.js";
 
 /** Whether two real folders overlap either way, by file identity. */
 export const overlaps = async (a: string, b: string) =>
@@ -85,7 +86,7 @@ export async function nativeDigest(
     const problem = await walk(real);
     if (problem) return problem;
   }
-  return sha256("c109-native", ...parts);
+  return hashParts("c109-native", ...parts);
 }
 
 /**
@@ -126,7 +127,7 @@ export async function effectivePkgConfig(
         "the pkg-config on the Rust route's PATH lies inside the checkout",
     };
   try {
-    return sha256(
+    return hashParts(
       "c109-pkg-config",
       found,
       real,
