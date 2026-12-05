@@ -92,16 +92,20 @@ export async function cargoGaps(
     }));
   const byPath = new Map(docs.map((d) => [d.path, d]));
   const listing = cacheListing(home);
+  // Each package's workspace root, worked out once (not once per root).
+  const members = new Map<string, ManifestDoc[]>();
+  for (const doc of docs) {
+    if (!table(doc.value?.package)) continue;
+    const owner = workspaceFor(doc, docs, byPath).doc?.path ?? doc.path;
+    members.set(owner, [...(members.get(owner) ?? []), doc]);
+  }
   for (const manifest of unlockedRoots(contexts)) {
     const workspaceDeps = table(
       table(byPath.get(manifest)?.value?.workspace)?.dependencies,
     );
     const missing = new Set<string>();
     let checked = 0;
-    for (const doc of docs) {
-      if (!table(doc.value?.package)) continue;
-      if ((workspaceFor(doc, docs, byPath).doc?.path ?? doc.path) !== manifest)
-        continue;
+    for (const doc of members.get(manifest) ?? []) {
       for (const { values } of dependencyTables(doc.value))
         for (const [alias, value] of Object.entries(values)) {
           const wanted = request(

@@ -29,12 +29,16 @@ export interface DependencyGap {
   tempCopy?: string;
 }
 
-/** Every install root with packages that are not downloaded. */
-export async function dependencyGaps(root: string): Promise<DependencyGap[]> {
-  // The files an index reads: Git's ignore rules and graph.exclude apply.
-  const { projectSourceFilter } = await import("../graph/commands-settings.js");
-  const filter = await projectSourceFilter(root);
-  const paths = await walkFiles(root, excludedDirectories(), { filter });
+/**
+ * Every install root with packages that are not downloaded. `paths` are the
+ * files an index reads, when a walk already listed them (a graph command's
+ * inventory); otherwise they are walked here.
+ */
+export async function dependencyGaps(
+  root: string,
+  paths?: readonly string[],
+): Promise<DependencyGap[]> {
+  paths ??= await walkedFiles(root);
   const [{ cargoGaps }, { goGaps }, { nodeGaps }] = await Promise.all([
     import("../graph/languages/rust/dependency-check.js"),
     import("../graph/languages/go/dependency-check.js"),
@@ -46,6 +50,13 @@ export async function dependencyGaps(root: string): Promise<DependencyGap[]> {
     ...nodeGaps(root, paths),
   ];
   return gaps.filter((gap) => gap.missing.length > 0);
+}
+
+/** The files an index reads: Git's ignore rules and graph.exclude apply. */
+async function walkedFiles(root: string): Promise<string[]> {
+  const { projectSourceFilter } = await import("../graph/commands-settings.js");
+  const filter = await projectSourceFilter(root);
+  return walkFiles(root, excludedDirectories(), { filter });
 }
 
 /** "xyz, abc (+N more)": the first few names. */
