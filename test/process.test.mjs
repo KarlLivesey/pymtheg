@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { randomUUID } from "node:crypto";
-import { within, processState, killFixtureGroups } from "./process-safety.mjs";
+import { processState } from "./process-safety.mjs";
 import { controlledClock as manualClock } from "./controlled-clock.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -10,26 +9,12 @@ import { join } from "node:path";
 import { runProcess as productionRunProcess } from "../dist/backends/process.js";
 import { atomicWrite } from "../dist/reporting/publish.js";
 const opts = { cwd: process.cwd(), timeoutMs: 2000 };
-function runProcess(command, args, options) {
-  const clock = options.clock ?? manualClock();
-  const token = randomUUID();
-  const running = productionRunProcess(command, args, {
+/** The production runner on a controlled clock unless the test gives one. */
+const runProcess = (command, args, options) =>
+  productionRunProcess(command, args, {
     ...options,
-    clock,
-    env: { ...(options.env ?? process.env), PYM_TEST_PROCESS_OWNER: token },
+    clock: options.clock ?? manualClock(),
   });
-  return within(
-    running,
-    "process leader reaping and output pipe closure",
-    async () => {
-      // Do not rely on production signaling/escalation to clean a failed test.
-      killFixtureGroups(token);
-      // Deliver any finish callback after independently killing the group.
-      while (clock.pending) clock.fireNext();
-      await within(running, "forced process cleanup after safety failure");
-    },
-  );
-}
 test("process distinguishes success, crash, spawn failure and nonzero result", async () => {
   assert.equal(
     (await runProcess(process.execPath, ["-e", 'console.log("ok")'], opts))
@@ -74,12 +59,8 @@ test("timeout and cancellation terminate group, including retained pipes and chi
   assert.equal(p.kind, "timed_out");
   const pid = Number(p.stdout.trim());
   assert.ok(pid > 0);
-  await processState(
-    pid,
-    ["Z"],
-    "descendant termination after group SIGKILL",
-    true,
-  );
+  // The descendant is gone after the group SIGKILL.
+  await processState(pid, ["Z"], true);
   const c = new AbortController();
   const cancelClock = manualClock();
   const running = runProcess(

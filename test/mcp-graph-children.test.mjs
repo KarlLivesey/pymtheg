@@ -157,9 +157,7 @@ test("cancelling an MCP index ends the Go toolchain and the child it started, an
     const { project, ready } = await trustedProject(root);
     jobs = graphJobs.createGraphJobs(project);
     const job = graphJobs.start(jobs, { command: "index" });
-    await until(
-      () => existsSync(ready) || job.state !== "running",
-    );
+    await until(() => existsSync(ready) || job.state !== "running");
     assert.ok(
       existsSync(ready),
       `job ${job.state}: ${JSON.stringify(job.error)}`,
@@ -168,9 +166,7 @@ test("cancelling an MCP index ends the Go toolchain and the child it started, an
     assert.ok(running(pids.go) && running(pids.child));
     await graphJobs.cancel(jobs, job.id);
     assert.equal(job.state, "cancelled");
-    await until(
-      () => !running(pids.go) && !running(pids.child),
-    );
+    await until(() => !running(pids.go) && !running(pids.child));
     // The worker answered the abort after the route removed its folder.
     assert.deepEqual(buildFolders(project), []);
   } finally {
@@ -212,9 +208,7 @@ wait();`,
     const code = await exit;
     assert.equal(code, 0);
     const pids = JSON.parse(readFileSync(ready, "utf8"));
-    await until(
-      () => !running(pids.go) && !running(pids.child),
-    );
+    await until(() => !running(pids.go) && !running(pids.child));
   } finally {
     endChild(server);
     killFake(join(root, "tools", "ready.json"));
@@ -247,9 +241,7 @@ for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"])
           resolve({ code, sig });
         }),
       );
-      await until(
-        () => existsSync(ready) || exited,
-      );
+      await until(() => existsSync(ready) || exited);
       assert.ok(
         existsSync(ready),
         "the CLI ended before the fake go was ready",
@@ -259,9 +251,7 @@ for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"])
       const { code } = await exit;
       // An interrupted graph command exits 130.
       assert.equal(code, 130);
-      await until(
-        () => !running(pids.go) && !running(pids.child),
-      );
+      await until(() => !running(pids.go) && !running(pids.child));
     } finally {
       endChild(cli);
       killFake(join(root, "tools", "ready.json"));
