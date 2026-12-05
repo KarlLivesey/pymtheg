@@ -23,6 +23,7 @@ import { withPlan } from "./plan-versions-store.js";
 import { planVersionsSchema, PlanVersionError } from "./plan-versions.js";
 import * as graphStore from "../graph/store.js";
 import { ownedSymbols } from "./plan-ownership.js";
+import { codeKinds as codeRecordKinds } from "./plan-status.js";
 import type { GraphLink, GraphSymbol } from "../graph/types.js";
 
 export interface DriftPair {
@@ -172,7 +173,8 @@ export async function planDrift(
     // when large): which record owns each symbol, which records have code,
     // and the record pairs the code connects.
     db.exec(
-      "CREATE TEMP TABLE drift_owner (symbol TEXT NOT NULL, record TEXT NOT NULL, direct INTEGER NOT NULL, PRIMARY KEY (symbol, record));" +
+      "CREATE TEMP TABLE drift_owner (symbol TEXT NOT NULL, record TEXT NOT NULL, rank INTEGER NOT NULL, PRIMARY KEY (symbol, record));" +
+        "CREATE INDEX temp.drift_owner_record ON drift_owner (record, symbol);" +
         "CREATE TEMP TABLE drift_record (record TEXT PRIMARY KEY, uncertain TEXT);" +
         "CREATE TEMP TABLE drift_gap (list TEXT NOT NULL, body TEXT NOT NULL);" +
         "CREATE TEMP TABLE drift_seen (a TEXT NOT NULL, b TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (a, b, kind));" +
@@ -180,12 +182,23 @@ export async function planDrift(
     );
     try {
       const own = db.prepare(
-        "INSERT INTO drift_owner VALUES (?, ?, ?) ON CONFLICT (symbol, record) DO UPDATE SET direct = MAX(direct, excluded.direct)",
+        "INSERT INTO drift_owner VALUES (?, ?, ?) ON CONFLICT (symbol, record) DO UPDATE SET rank = MAX(rank, excluded.rank)",
       );
-      // A symbol's owners: every record that links it directly, or, when
-      // none does, every record whose linked symbol holds it.
+      // A symbol's owners are the records of its highest rank: a code-kind
+      // record (module, type, function, …) before a design record
+      // (requirement, decision, …), and within each, a direct link before
+      // holding it as a member or nested symbol. So a requirement linked to
+      // a function's code does not take that code's connections.
+      const rankOf = (record: string, direct: boolean) =>
+        (codeRecordKinds.has(snapshot.records.record(record)?.kind ?? "")
+          ? 2
+          : 0) + (direct ? 1 : 0);
       const ownersQuery = db.prepare(
-        "SELECT record FROM drift_owner o WHERE symbol = ? AND direct = (SELECT MAX(direct) FROM drift_owner WHERE symbol = o.symbol) ORDER BY record",
+        "SELECT record FROM drift_owner o WHERE symbol = ? AND rank = (SELECT MAX(rank) FROM drift_owner WHERE symbol = o.symbol) ORDER BY record",
+      );
+      // Two records that link the same symbol directly are the same code.
+      const shareCode = db.prepare(
+        "SELECT 1 FROM drift_owner x JOIN drift_owner y ON y.symbol = x.symbol WHERE x.record = ? AND y.record = ? AND x.rank % 2 = 1 AND y.rank % 2 = 1 LIMIT 1",
       );
       const ownersOf = (symbol: string) =>
         ownersQuery.all(symbol).map((r) => String(r.record));
@@ -210,9 +223,10 @@ export async function planDrift(
         for (const symbol of symbols) {
           if (view.fileStatus(symbol.file)?.status !== "clean")
             markUncertain.run(`${symbol.file} did not parse cleanly`, record);
-          own.run(symbol.id, record, 1);
+          own.run(symbol.id, record, rankOf(record, true));
           for (const s of ownedSymbols(graph, symbol))
-            if (s.id !== symbol.id) own.run(s.id, record, 0);
+            if (s.id !== symbol.id)
+              own.run(s.id, record, rankOf(record, false));
         }
       }
       // Pass 2: the graph links leaving each record's own code.
@@ -277,6 +291,11 @@ export async function planDrift(
       const coded = db.prepare(
         "SELECT uncertain FROM drift_record WHERE record = ?",
       );
+      const sameCode =
+        "SELECT ? AS r UNION SELECT y.record FROM drift_owner x JOIN drift_owner y ON y.symbol = x.symbol WHERE x.record = ? AND x.rank % 2 = 1 AND y.rank % 2 = 1";
+      const pairsBetween = db.prepare(
+        `WITH f(r) AS (${sameCode}), t(r) AS (${sameCode}) SELECT p.a, p.b, p.kinds FROM drift_pair p JOIN f JOIN t ON (p.a = f.r AND p.b = t.r) OR (p.a = t.r AND p.b = f.r) ORDER BY p.rowid`,
+      );
       const markPlanned = db.prepare(
         "UPDATE drift_pair SET planned = 1 WHERE a = ? AND b = ?",
       );
@@ -295,15 +314,22 @@ export async function planDrift(
         const [a, b] = from < to ? [from, to] : [to, from];
         if (!firstSeen.run(a, b, kind).changes) continue;
         result.compared++;
-        const row = pairOf.get(a, b);
-        if (row) markPlanned.run(a, b);
-        const codeKinds = row
-          ? (JSON.parse(String(row.kinds)) as string[])
-          : [];
+        // The code pairs between the two records, or records linked to the
+        // same code as either of them (the same code, whoever owns it).
+        const rows = pairsBetween.all(from, from, to, to);
+        for (const r of rows) markPlanned.run(String(r.a), String(r.b));
+        const row = rows.length ? rows[0] : undefined;
+        const codeKinds = [
+          ...new Set(
+            rows.flatMap((r) => JSON.parse(String(r.kinds)) as string[]),
+          ),
+        ].sort();
         // A general kind (depends-on, supports, …) is met by any code
         // connection; a code kind only by a connection of that kind.
         if (row && (!byCodeKind.has(kind) || codeKinds.includes(kind)))
           continue;
+        // Records linked to the same code are connected in any planned way.
+        if (shareCode.get(from, to)) continue;
         const reason = (fromCode.uncertain ?? toCode.uncertain) as
           | string
           | null;

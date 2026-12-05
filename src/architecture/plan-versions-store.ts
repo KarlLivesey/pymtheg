@@ -809,3 +809,38 @@ export async function plannedPartsInVersion(
     };
   });
 }
+
+/** One page of a version's items (the open one, else the latest) that have
+ * no place yet: no active code link, no `location.path` and no parent (a
+ * part goes with its parent). Rows as `plannedAtPath` gives them. */
+export async function plannedUnplaced(
+  input: PlanPageInput & { version?: string },
+): Promise<{
+  version: string | null;
+  total: number;
+  items: (PlanVersionItem & { inVersion: boolean })[];
+}> {
+  const { offset, limit } = pageOf(input);
+  return withPlan(input, false, (store, plan, code) => {
+    const version = table.chooseVersion(store.db, input.version);
+    if (!version) return { version: null, total: 0, items: [] };
+    let total = 0;
+    const page: PlanItem[] = [];
+    for (const entry of table.versionEntries(store.db, version.id)) {
+      const record = plan.records.record(entry.item);
+      if (
+        !record ||
+        record.parent ||
+        record.location?.path ||
+        code.linksOf(entry.item).length
+      )
+        continue;
+      if (total >= offset && page.length < limit) page.push(record);
+      total++;
+    }
+    return {
+      ...inVersionRows(store, plan, code, version.id, page),
+      total,
+    };
+  });
+}
