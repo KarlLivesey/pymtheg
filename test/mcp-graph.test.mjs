@@ -109,8 +109,8 @@ test("stdio mixed init-free graph: every action, certainty classes, failures, pa
       .answer.explore.text;
     assert.match(explore, /\[definite\] TopGo .* → MidGo .* → LeafGo /);
     assert.match(explore, /^10 {2}func TopGo\(\) \{ MidGo\(\) \}$/m);
-    // Interface dispatch: unresolved here; the interface method with #267.
-    assert.match(explore, /go\/code\.go:11 → unknown \(written r\.Run\) \[unresolved\]/);
+    // A call through an interface value: the interface method.
+    assert.match(explore, /go\/code\.go:11 → Runner\.Run .*\[definite\]/);
     const file = await s.graph("file", "go/code.go", { limit: 1 });
     assert.equal(file.answer.summary.truncated, true);
     await writeFile(
