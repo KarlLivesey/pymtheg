@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+// What the analysis pane shows: the selected view and, per view, its finding
+// filter and search, compared run, trace property and step, and whether an
+// exported report includes source text. Kept while the views switch. On
+// narrow screens a chosen view is scrolled into sight and focused.
+import { useLayoutEffect, useRef, useState } from "react";
+
+export type AnalysisSelection = ReturnType<typeof useAnalysisSelection>;
+
+export function useAnalysisSelection() {
+  const contentRef = useRef<HTMLDivElement>(null);
+  const revealAnalysis = useRef(false);
+  function focusAnalysis() {
+    contentRef.current?.focus({ preventScroll: true });
+    contentRef.current?.scrollIntoView({ block: "start" });
+  }
+  const [tab, setTab] = useState("findings"),
+    [query, setQuery] = useState(""),
+    [filter, setFilter] = useState("all"),
+    [selectedResult, setSelectedResult] = useState(""),
+    [traceIndex, setTraceIndex] = useState(0),
+    [baseline, setBaseline] = useState(""),
+    [includeSource, setIncludeSource] = useState(false);
+  useLayoutEffect(() => {
+    if (!revealAnalysis.current) return;
+    revealAnalysis.current = false;
+    focusAnalysis();
+  }, [tab]);
+  function selectTab(id: string) {
+    if (window.matchMedia("(max-width: 920px)").matches) {
+      if (tab === id) focusAnalysis();
+      else revealAnalysis.current = true;
+    }
+    setTab(id);
+  }
+  return {
+    contentRef,
+    tab,
+    setTab,
+    selectTab,
+    query,
+    setQuery,
+    filter,
+    setFilter,
+    selectedResult,
+    setSelectedResult,
+    traceIndex,
+    setTraceIndex,
+    baseline,
+    setBaseline,
+    includeSource,
+    setIncludeSource,
+  };
+}

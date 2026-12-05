@@ -2,7 +2,7 @@
 import ts from "typescript";
 import { boundedPhase } from "./checker-bound.js";
 import { fromVirtual } from "./project.js";
-import { TaintRetry } from "./taint-retry.js";
+import { createTaintRetry, taintReadSite } from "./taint-retry.js";
 import { computeTaint } from "./taint-walk.js";
 import {
   BUDGET_REACHED,
@@ -83,11 +83,11 @@ export function taintOf(input: TaintInput, failed: boolean): Taint {
   try {
     // Each checker call has an instantiation bound; past it the call stops
     // as a stack limit does (checker-bound.ts).
-    const retry = new TaintRetry(input.checker);
+    const retry = createTaintRetry(input.checker);
     return (result = boundedPhase(
       input.checker,
       () => computeTaint(input, step, grow, retry),
-      () => retry.site(),
+      () => taintReadSite(retry),
     ));
   } finally {
     taintStatistics.maxSteps = Math.max(taintStatistics.maxSteps, steps);
