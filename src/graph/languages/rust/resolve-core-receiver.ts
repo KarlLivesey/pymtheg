@@ -66,10 +66,12 @@ export function coreReceiver(
     t.future ||
     t.loc.uncertain ||
     t.loc.directoryUnverified ||
-    corePreludeUnavailable(st, t.loc) ||
-    !clearReceiverScope(st, t.loc, t.scope)
+    corePreludeUnavailable(st, t.loc)
   )
     return;
+  // The written name needs no macro-free scope: each lookup below withholds
+  // where a macro could shadow it (a primitive, a prelude or library name),
+  // and an explicit import or a declared alias wins over macro output.
   const borrow = ref.borrow === "owned" ? t.borrow : ref.borrow;
   const written = compact(ref.text);
   const std = parseStdText(st, written);
