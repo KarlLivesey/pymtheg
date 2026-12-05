@@ -559,7 +559,8 @@ test("a module behind a non-default feature is answered by an all-features pass,
       environment: environment(tools),
     });
     assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
-    assert.deepEqual(dump.state.allFeatures, { files: 1, state: "used" });
+    // src/x.rs, and src/w.rs, which the default index has no document for.
+    assert.deepEqual(dump.state.allFeatures, { files: 2, state: "used" });
     const [inX] = dump.links.filter(
       (l) => l.file === "src/x.rs" && l.targetName === "a::helper",
     );

@@ -125,7 +125,7 @@ export function decideToolchain(
           written: l.targetName,
           rustAnalyzer: toolchain.rustAnalyzer,
           configuration:
-            toolchain.configurations?.get(file) ?? toolchain.configuration,
+            toolchain.configurations?.[file] ?? toolchain.configuration,
           selection: selection ? "seen" : "none-seen",
           ...(selection ? { selectionReason: selection } : {}),
           // The complete route-off data (D17 clarified).
@@ -262,7 +262,7 @@ export function decideToolchain(
         origin: "toolchain",
         rustAnalyzer: toolchain.rustAnalyzer,
         configuration:
-          toolchain.configurations?.get(f.path) ?? toolchain.configuration,
+          toolchain.configurations?.[f.path] ?? toolchain.configuration,
         upgrade: "definite",
         from,
         ...(from === "definite" ? {} : { target }),

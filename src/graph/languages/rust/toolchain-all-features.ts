@@ -143,25 +143,31 @@ export async function allFeaturesPass(
       reason: partial[0]!,
       partial: partial.slice(0, 20),
     };
-  const pass = joinPass(run, files, args.projectId, args.standardImpls);
-  for (const [file, group] of pass.joined.answers) {
-    joined.answers.set(file, group);
-    configurations.set(file, configuration);
-  }
-  for (const [file, group] of pass.joined.libraryAnswers) {
-    joined.libraryAnswers.set(file, group);
-    configurations.set(file, configuration);
-  }
+  // Every file supplies definitions; only `files` take this pass's answers.
+  const pass = joinPass(run, args.rust, args.projectId, args.standardImpls);
+  const answered = new Set(files.map((file) => file.path));
+  for (const [file, group] of pass.joined.answers)
+    if (answered.has(file)) {
+      joined.answers.set(file, group);
+      configurations.set(file, configuration);
+    }
+  for (const [file, group] of pass.joined.libraryAnswers)
+    if (answered.has(file)) {
+      joined.libraryAnswers.set(file, group);
+      configurations.set(file, configuration);
+    }
   for (const [file, set] of pass.joined.localAnswers)
-    joined.localAnswers.set(file, set);
+    if (answered.has(file)) joined.localAnswers.set(file, set);
   for (const [file, group] of pass.joined.traces)
-    joined.traces.set(file, group);
+    if (answered.has(file)) joined.traces.set(file, group);
+  // A receiver's trace is its enclosing function's, kept by function id.
   for (const [id, trace] of pass.joined.functionTraces)
-    joined.functionTraces.set(id, trace);
+    if (!joined.functionTraces.has(id)) joined.functionTraces.set(id, trace);
   return {
     ...common,
     state: "used",
     documents: pass.joined.documents,
+    answeredFiles: answered.size,
     buildScriptWithheld: pass.scriptWithheld,
     join: pass.joined.counts as unknown as Json,
   };

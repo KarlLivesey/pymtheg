@@ -215,6 +215,9 @@ const rust: LanguageModule = {
               rustAnalyzer: route.rustAnalyzer,
               configuration: route.configuration,
               functionTraces: Object.fromEntries(route.functionTraces),
+              ...(route.configurations
+                ? { configurations: Object.fromEntries(route.configurations) }
+                : {}),
             },
           }
         : {}),

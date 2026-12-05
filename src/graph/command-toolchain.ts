@@ -200,13 +200,18 @@ function rustState(
     ...(available.allFeatures && typeof available.allFeatures === "object"
       ? {
           allFeatures: (({ files, state, reason, degraded }) => ({
-            files: Number(files),
-            state: String(state),
-            ...(reason === undefined ? {} : { reason: String(reason) }),
-            ...(Array.isArray(degraded)
-              ? { degraded: degraded.slice(0, 20).map(String) }
-              : {}),
-          }))(available.allFeatures as Record<string, Json>),
+            files,
+            state,
+            ...(reason === undefined ? {} : { reason }),
+            ...(degraded ? { degraded: degraded.slice(0, 20) } : {}),
+          }))(
+            available.allFeatures as {
+              files: number;
+              state: string;
+              reason?: string;
+              degraded?: string[];
+            },
+          ),
         }
       : {}),
     ...(Array.isArray(available.degraded)
