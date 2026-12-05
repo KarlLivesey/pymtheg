@@ -7,6 +7,8 @@ import {
   type GraphResponse,
 } from "../graph/commands.js";
 import { runGraphInWorker } from "./graph-runner.js";
+import { graphActionNames } from "./help.js";
+import { identity } from "../shared/identity.js";
 import type { Located } from "../graph/command-locations.js";
 import type { GraphLibrary, GraphLink, GraphSymbol } from "../graph/types.js";
 const quote = (value: unknown) => JSON.stringify(value);
@@ -320,6 +322,10 @@ export async function graphCommand(
     // Packages that aren't downloaded: asked on a terminal, before the
     // index, whose run then knows the answers.
     let dependencyAnswers: GraphRequest["dependencyAnswers"];
+    if (!graphActionNames.includes(positional[0] ?? ""))
+      throw Error(
+        `${positional.length ? `Unknown graph action ${quote(positional[0])}` : "No graph action"}. Actions: ${graphActionNames.join(", ")}. See ${identity.cli} graph --help.`,
+      );
     if (positional[0] === "index") {
       const { settleDependencies, askDependencies } = await import(
         "../project/dependency-answers.js"

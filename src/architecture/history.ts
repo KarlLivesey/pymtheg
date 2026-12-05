@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import { errorMessage } from "../shared/error-message.js";
-import { withdrawalEvents } from "./acknowledgements.js";
 import { documentSetHash } from "./manifest.js";
 export { documentSetHash } from "./manifest.js";
 import { compareText } from "../shared/order.js";
@@ -33,10 +32,7 @@ export const legacyHistorySchema = z
   .object({
     schema: z.literal("pymtheg.architecture-history/v1"),
     active: digest,
-    revisions: z
-      .array(revisionSchema.extend({ documents }))
-      .min(1)
-      .max(limits.maxRevisions),
+    revisions: z.array(revisionSchema.extend({ documents })).min(1),
     blobs,
     draft: architectureDraftSchema.nullable(),
   })
@@ -45,18 +41,14 @@ const historyV2Schema = z
   .object({
     schema: z.literal("pymtheg.architecture-history/v2"),
     active: digest,
-    snapshots: z
-      .array(z.object({ id: digest, documents }).strict())
-      .min(1)
-      .max(limits.maxRevisions),
+    snapshots: z.array(z.object({ id: digest, documents }).strict()).min(1),
     revisions: z
       .array(
         revisionSchema
           .omit({ snapshotHash: true })
           .extend({ id: digest, snapshot: digest }),
       )
-      .min(1)
-      .max(limits.maxRevisions),
+      .min(1),
     blobs,
     draft: architectureDraftSchema.nullable(),
   })
@@ -66,8 +58,7 @@ export const historySchema = historyV2Schema.extend({
   schema: z.literal("pymtheg.architecture-history/v3"),
   snapshots: z
     .array(z.object({ id: digest, contentHash: digest, documents }).strict())
-    .min(1)
-    .max(limits.maxRevisions),
+    .min(1),
 });
 export type ArchitectureHistory = z.infer<typeof historySchema>;
 /** Normalize old archives before validating content. Checkpoints and content identity are distinct. */
@@ -179,15 +170,11 @@ export function validateHistory(raw: unknown): ArchitectureHistory {
     if (!snapshots.has(revision.snapshot))
       throw Error("History checkpoint refers to a missing snapshot");
   }
-  const reviewPairs = new Set<string>();
   for (const revision of archive.revisions)
-    for (const against of revision.reviewedAgainst ?? []) {
+    for (const against of revision.reviewedAgainst ?? [])
       if (!revisions.has(against))
         throw Error("Branch review refers to a missing revision");
-      reviewPairs.add(revision.id + ":" + against);
-    }
   const acknowledgementIds = new Set<string>();
-  let withdrawalCount = 0;
   for (const revision of archive.revisions)
     for (const record of revision.reviewRecords ?? []) {
       if (!revisions.has(record.against))
@@ -195,14 +182,7 @@ export function validateHistory(raw: unknown): ArchitectureHistory {
       if (acknowledgementIds.has(record.id))
         throw Error("Duplicate branch acknowledgement identity");
       acknowledgementIds.add(record.id);
-      withdrawalCount += withdrawalEvents(record).length;
     }
-  if (withdrawalCount > 10000)
-    throw Error("Branch withdrawal limit (10000) exceeded");
-  if (acknowledgementIds.size > 10000)
-    throw Error("Branch review record limit (10000) exceeded");
-  if (reviewPairs.size > 10000)
-    throw Error("Branch review limit (10000) exceeded");
   validateParentGraph(
     new Map(archive.revisions.map((r) => [r.id, r.parentId])),
   );

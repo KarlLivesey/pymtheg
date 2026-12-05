@@ -36,6 +36,8 @@ import { moduleLinks } from "./extract-modules.js";
 import { nameLookups } from "./extract-lookup.js";
 import { callLinks } from "./extract-calls.js";
 import { nodeVisitor } from "./extract-visit.js";
+import { typescriptTokens } from "./token-stream.js";
+import { addTokenHashes } from "../../token-fingerprint.js";
 import { valueReferences } from "./extract-values.js";
 import { objectImplements } from "./extract-implements.js";
 
@@ -317,9 +319,10 @@ export function extractFile(
       diagnostic.message = restoreNames(diagnostic.message, fresh);
   }
 
-  addNotes(symbols, file.text, (note) =>
-    context.renamed ? restoreNames(note, context.fresh) : note,
-  );
+  const restore = (note: string) =>
+    context.renamed ? restoreNames(note, context.fresh) : note;
+  addTokenHashes(typescriptTokens(file, restore), symbols);
+  addNotes(symbols, file.text, restore);
   return {
     status: diagnostics.length ? "partial" : "clean",
     diagnostics,
