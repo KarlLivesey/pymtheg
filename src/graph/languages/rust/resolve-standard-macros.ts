@@ -14,7 +14,7 @@ import {
 import { implies } from "./resolve-attributes.js";
 import { data, str } from "./resolve-common.js";
 import { readableMacroUseBinds } from "./resolve-exports.js";
-import { find } from "./resolve-find.js";
+import { corePreludeUnavailable, find } from "./resolve-find.js";
 import { ownerPlace } from "./resolve-layout.js";
 import { itemPresence, possible, shadowFromParents } from "./resolve-lazy.js";
 import { importBindsNoMacro } from "./resolve-macro-safety.js";
@@ -134,7 +134,7 @@ export function opaqueAttribute(
               local,
               b.macroUseImports ?? [],
             ),
-          b.unknown || (rule.category === "prelude" && !!b.macroUse),
+          !!b.macroUse,
         )
       )
         shadow = true;
@@ -159,10 +159,17 @@ export function opaqueAttribute(
     )
   )
     return true;
+  // A glob cannot supply a standard derive name while the prelude does:
+  // rustc rejects a glob-imported macro competing with an outer binding
+  // (E0659). Without the prelude the glob may be the only binding.
+  const globsCompete = loc.noImplicitPrelude || corePreludeUnavailable(st, loc);
   let local = scope;
   while (true) {
     const uses = st.importsByScope.get(`${loc.file}|${local}`);
-    if (uses?.globs.length || names.some((n) => uses?.explicit.has(n)))
+    if (
+      (globsCompete && uses?.globs.length) ||
+      names.some((n) => uses?.explicit.has(n))
+    )
       return true;
     if (local === loc.local || !local) break;
     local = local.includes("::") ? local.slice(0, local.lastIndexOf("::")) : "";

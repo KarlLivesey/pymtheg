@@ -58,9 +58,19 @@ export function inScope(
   const headNs: Namespace = rest.length ? "type" : ns;
   const uses = st.importsByScope.get(`${loc.file}|${local}`);
   const scopeKey = `${loc.crate.root}|${q}`;
+  // A macro path is resolved during expansion, where rustc rejects a
+  // macro-expanded binding that competes with one found otherwise (E0659,
+  // E0428, E0255). The scope's macros cannot change what this lexical walk
+  // finds, and an absent name is then the prelude's or the extern prelude's.
+  const expansionTime =
+    st.expansionLookup &&
+    !st.macroIdentityFlavor &&
+    ns === "macro" &&
+    !loc.libraryModuleMember;
   const opaqueLibraryScope =
     st.libraryLookup &&
     !st.libraryProbe &&
+    !expansionTime &&
     st.libraryImportScope !== scopeKey &&
     scopeOpaque(st, scopeKey, name, true, !uses?.globs.length);
   if (opaqueLibraryScope && (!st.protectModuleImports || local !== loc.local))

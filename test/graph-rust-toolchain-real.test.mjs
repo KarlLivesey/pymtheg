@@ -70,14 +70,13 @@ test(
         assert.equal(l?.targetSymbol?.identity, identity, name);
         assert.equal(l.data.toolchain.selectionReason, "selected-receiver");
       }
-      // An opaque item may shadow the derive path: decided, labelled.
-      assert.equal(
-        dump.links.find(
-          (l) =>
-            l.file === "app/src/lib.rs" && l.targetName === "macros::Hello",
-        )?.data?.toolchain?.selectionReason,
-        "opaque-shadow",
+      // A derive path is resolved before expansion, so the module's
+      // include! cannot shadow it (E0659): decided with no selection.
+      const derive = dump.links.find(
+        (l) => l.file === "app/src/lib.rs" && l.targetName === "macros::Hello",
       );
+      assert.equal(derive?.targetSymbol?.identity, "derive_hello");
+      assert.equal(derive.data.toolchain.selection, "none-seen");
       // Dispatch on a trait object stays open: the toolchain names the declaration.
       const dispatch = dump.links.find(
         (l) => l.file === "app/src/lib.rs" && l.targetName === "s.area",

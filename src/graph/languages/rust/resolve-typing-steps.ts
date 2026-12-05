@@ -304,26 +304,29 @@ export function bindsLocally(
   // binding (`Some`, `Ok`, `Err`, E0530).
   if (!name || ["None", "Some", "Ok", "Err"].includes(name)) return false;
   const places = ownerPlace(st, l.file, str(d.scope));
+  // A `mut`, `ref` or `@` binding cannot be a path pattern (E0530).
+  const fresh = (d.localBinding as Data).fresh === true;
   return (
     places.length > 0 &&
-    places.every((loc) => {
-      // Block items are checked by the parser; one lookup per module.
-      const f = find(st, name, loc, loc.local, "value");
-      unread?.(f);
-      return (
-        f.complete &&
-        !f.failedFiles?.length &&
-        !f.possibleImportNames?.length &&
-        !f.symbols.some(
-          (s) =>
-            s.kind === "const" ||
-            s.kind === "static" ||
-            // Unit forms are path patterns; tuple forms cannot be shadowed.
-            ((s.kind === "struct" || s.kind === "variant") &&
-              data(s).constructorForm !== "named"),
-        )
-      );
-    })
+    (fresh ||
+      places.every((loc) => {
+        // Block items are checked by the parser; one lookup per module.
+        const f = find(st, name, loc, loc.local, "value");
+        unread?.(f);
+        return (
+          f.complete &&
+          !f.failedFiles?.length &&
+          !f.possibleImportNames?.length &&
+          !f.symbols.some(
+            (s) =>
+              s.kind === "const" ||
+              s.kind === "static" ||
+              // Unit forms are path patterns; tuple forms cannot be shadowed.
+              ((s.kind === "struct" || s.kind === "variant") &&
+                data(s).constructorForm !== "named"),
+          )
+        );
+      }))
   );
 }
 

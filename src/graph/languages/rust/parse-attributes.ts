@@ -325,14 +325,7 @@ export function createAttributeAnalysis(root: Node) {
     let node: Node | null = n.type === "source_file" ? n : n.parent;
     while (node) {
       const b = attributeBindings.get(node.id);
-      if (
-        b &&
-        attributeBindingShadows(
-          head,
-          b.names.has(head),
-          b.unknown || (rule.category === "prelude" && b.macroUse),
-        )
-      )
+      if (b && attributeBindingShadows(head, b.names.has(head), b.macroUse))
         return true;
       node = node.parent;
     }
