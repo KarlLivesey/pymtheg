@@ -4,15 +4,17 @@
 // same rules as members of standard-library types. The source is the
 // module's files in Go's module cache at the version go.sum pins
 // (`verifiedPackageDirectory`); it is parsed with the Go extractor, once per
-// resolver run. Only what every ordinary build declares is certain: a type
-// declared in a build-constrained file is left out, and a member declared in
-// one is uncertain. Members are those declared on the type itself (depth 0),
-// which Go's selector rule always prefers to promoted ones; a promoted
-// member is not known here, so it is not answered.
+// resolver run. Only what every ordinary build declares is answered: a file
+// with a build constraint (a `//go:build` line, a GOOS/GOARCH file name, or
+// cgo) is not read, so what it declares is unknown and never answered.
+// Members are those declared on the type itself (depth 0), which Go's
+// selector rule always prefers to promoted ones; a promoted member is not
+// known here, so it is not answered.
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { contentHash } from "../../identity.js";
 import type { Json, ParseResult } from "../../types.js";
-import { fileConstraint, satisfiableOrdinary } from "./constraints.js";
+import { fileConstraint } from "./constraints.js";
 import {
   goHeader,
   goModCache,
@@ -20,6 +22,7 @@ import {
   type PackageDirectory,
   verifiedPackageDirectory,
 } from "./dependency-names.js";
+import { fileFacts } from "./extract-base.js";
 import { libraryOrigin, type LibraryOrigin } from "./gomod.js";
 import { conventionalName } from "./import-names.js";
 import type { Desc, FileFact, TypeTerm } from "./model.js";
@@ -56,6 +59,8 @@ export interface DependencyReader {
   sums?: { cache: string | undefined; sums: Map<string, string> };
   /** A dependency package's name from its source, for qualifiers in it. */
   packageName: (origin: LibraryOrigin, path: string) => string | undefined;
+  /** What kept tables are valid for (`keptTables`). */
+  keptKey?: string;
 }
 
 const UNKNOWN: StdType = { k: "unknown" };
@@ -75,9 +80,35 @@ export function dependencyPackage(
   const key = `${moduleDirectory}\u0000${path}`;
   if (reader.packages.has(key)) return reader.packages.get(key);
   reader.packages.set(key, undefined);
-  const found = readPackage(reader, moduleDirectory, path);
+  const tables = keptTables(reader);
+  let found: DependencyLookup = tables.get(key);
+  if (!found) {
+    found = readPackage(reader, moduleDirectory, path);
+    if (found && !("missing" in found)) tables.set(key, found);
+  }
   reader.packages.set(key, found);
   return found;
+}
+
+/**
+ * Tables read from verified source, kept between resolver runs (the notes
+ * and resolution builds, and later indexes) while the project's module files
+ * and the module cache location are the same: a verified module version's
+ * source never changes, and the tables depend on nothing else. Only tables
+ * are kept; a missing package is looked up again, so a download is seen.
+ */
+let kept: { key: string; tables: Map<string, DependencyPackage> } | undefined;
+
+function keptTables(reader: DependencyReader): Map<string, DependencyPackage> {
+  reader.keptKey ??= contentHash(
+    JSON.stringify([
+      goModCache(process.env) ?? "",
+      reader.contextFiles.map((file) => [file.path, file.status, file.text]),
+    ]),
+  );
+  if (kept?.key !== reader.keptKey)
+    kept = { key: reader.keptKey, tables: new Map() };
+  return kept.tables;
 }
 
 function readPackage(
@@ -110,7 +141,7 @@ function readPackage(
   if (!found || "missing" in found) return found;
   const name = reader.packageName(origin, path);
   if (!name) return { missing: "unreadable" };
-  const files: { result: ParseResult; fact: FileFact; certain: boolean }[] = [];
+  const files: { result: ParseResult; fact: FileFact }[] = [];
   for (const entry of found.entries.sort()) {
     if (
       !entry.endsWith(".go") ||
@@ -129,17 +160,19 @@ function readPackage(
     } catch {
       return { missing: "unreadable" };
     }
-    // Another package's file (a `//go:build ignore` generator) is not part of it.
-    if (goHeader(text)?.name !== name) continue;
+    // Only files every ordinary build compiles: no `//go:build` line, no
+    // GOOS/GOARCH file name, no cgo. Another package's file (a `//go:build
+    // ignore` generator) is not part of it.
+    const header = goHeader(text);
+    if (header?.name !== name || header.build !== undefined) continue;
+    const named = fileFacts(entry);
+    if (named.goos !== undefined || named.goarch !== undefined) continue;
     const result = reader.parse(entry, text);
     if (result.status !== "clean") return { missing: "unreadable" };
     const fact = (result.data as { go?: FileFact } | undefined)?.go;
     if (!fact) return { missing: "unreadable" };
-    const formula = fileConstraint(fact);
-    if (!formula) return { missing: "unreadable" };
-    const builds = satisfiableOrdinary([formula]);
-    if (builds === undefined) return { missing: "unreadable" };
-    if (builds) files.push({ result, fact, certain: formula.k === "t" });
+    if (fileConstraint(fact)?.k !== "t") continue;
+    files.push({ result, fact });
   }
   return tableOf(reader, moduleDirectory, path, origin, files);
 }
@@ -153,7 +186,7 @@ function tableOf(
   moduleDirectory: string,
   path: string,
   origin: LibraryOrigin,
-  files: { result: ParseResult; fact: FileFact; certain: boolean }[],
+  files: { result: ParseResult; fact: FileFact }[],
 ): DependencyPackage {
   const pkg: DependencyPackage = {
     path,
@@ -165,17 +198,15 @@ function tableOf(
   // Package-level types first: a member's owner and an unqualified type name.
   const declared = new Set<string>();
   const generic = new Set<string>();
-  const uncertainTypes = new Set<string>();
-  for (const { result, certain } of files)
+  for (const { result } of files)
     for (const symbol of result.symbols) {
       if (!["struct", "interface", "type", "alias"].includes(symbol.kind))
         continue;
       if (dataOf(symbol).local) continue;
       declared.add(symbol.name);
       if (dataOf(symbol).generic) generic.add(symbol.name);
-      if (!certain) uncertainTypes.add(symbol.name);
     }
-  for (const { result, fact, certain } of files) {
+  for (const { result, fact } of files) {
     const imports = qualifiers(reader, moduleDirectory, fact);
     const type = (term: Json | undefined, opaque: boolean): StdType =>
       opaque ? UNKNOWN : termType(term as TypeTerm | undefined);
@@ -267,11 +298,9 @@ function tableOf(
         case "struct":
         case "interface":
         case "type":
-          if (!certain) continue;
           namedOf(pkg, symbol.name, symbol.kind);
           break;
         case "alias": {
-          if (!certain) continue;
           const target = termType(data.target as TypeTerm | undefined);
           if (target.k === "named")
             pkg.aliases.set(symbol.name, {
@@ -283,12 +312,8 @@ function tableOf(
         case "field":
         case "method": {
           const owner = (data.receiver ?? data.owner) as string | undefined;
-          if (!owner || uncertainTypes.has(owner)) continue;
+          if (!owner) continue;
           const named = namedOf(pkg, owner);
-          if (!certain) {
-            named.members.set(symbol.name, uncertain(symbol.name));
-            continue;
-          }
           if (named.members.has(symbol.name)) {
             // Declared twice (another build's file): not one answer.
             named.members.set(symbol.name, uncertain(symbol.name));
@@ -309,7 +334,6 @@ function tableOf(
           break;
         }
         case "function":
-          if (!certain) continue;
           pkg.objects.set(symbol.name, {
             k: "func",
             since: SINCE,
@@ -317,7 +341,6 @@ function tableOf(
           });
           break;
         case "var":
-          if (!certain) continue;
           pkg.objects.set(symbol.name, {
             k: "value",
             since: SINCE,
@@ -328,8 +351,7 @@ function tableOf(
     }
   }
   for (const [name, named] of pkg.types)
-    if (!uncertainTypes.has(name))
-      pkg.objects.set(name, { k: "type", type: named });
+    pkg.objects.set(name, { k: "type", type: named });
   return pkg;
 }
 

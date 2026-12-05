@@ -294,8 +294,12 @@ export function libraryMember(
   const origin = originOf(r, info, path);
   if (!origin) return false;
   const main = moduleOf(r.layout, info.directory)?.directory;
+  // A type named `path.Name` (not a call result's description).
   const source =
-    origin.ecosystem === "go" && main !== undefined
+    origin.ecosystem === "go" &&
+    main !== undefined &&
+    /^[^()]+$/.test(path) &&
+    /^[\p{L}_][\p{L}\p{N}_]*$/u.test(name.slice(dot + 1))
       ? dependencyPackage(r.dependencies, main, path)
       : undefined;
   return source && "missing" in source && source.missing === "not-downloaded"
