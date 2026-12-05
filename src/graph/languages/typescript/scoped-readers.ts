@@ -37,7 +37,8 @@ export const PROGRAM_READERS: Record<
       "another file in a loading program walks receivers and the edited file changes tokens or also walks receivers",
   },
   "assumed-workspace-entry": {
-    where: "analysis-workspace.ts assumedDependents and declaringFiles; analysis-group.ts analyzeGroup differential",
+    where:
+      "analysis-workspace.ts assumedDependents and declaringFiles; analysis-group.ts analyzeGroup differential",
     reads:
       "the reverse import and reference graph and declarations made visible only by an assumed workspace entry",
     feeds: "the files checked without the assumed entry",
@@ -155,7 +156,8 @@ export const PROGRAM_READERS: Record<
     declines: "the edited file's failures change (new failures)",
   },
   "compiler-limits": {
-    where: "analysis-session.ts buildOnce, the stack-limit and binder reproduction",
+    where:
+      "analysis-session.ts buildOnce, the stack-limit and binder reproduction",
     reads: "which file the binder was in when the compiler stopped",
     feeds: "a compiler-limit failure",
     declines:
