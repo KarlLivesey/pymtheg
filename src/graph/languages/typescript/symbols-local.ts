@@ -61,6 +61,8 @@ export function localBindingKind(node: ts.Node): string | undefined {
       ts.isVariableDeclaration(node) ||
       ts.isBindingElement(node)
     ) ||
+    // A JSDoc function type's parameters can have no name.
+    !node.name ||
     !ts.isIdentifier(node.name) ||
     !namesOf(node.getSourceFile()).values.has(node.name.text) ||
     anchorOf(node)

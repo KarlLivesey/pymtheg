@@ -137,7 +137,8 @@ test("lexical references and calls use the declaration in the checker's scope", 
         graph.target(graph.link("pass.ts", "shadow", "references")),
         "outer.ts#shadow",
       );
-      for (const name of ["project", "title", "callback"]) {
+      // A plain local is no symbol; a called parameter or local is a leaf one.
+      for (const name of ["project", "title"]) {
         assert.deepEqual(
           graphStore.findSymbols(graph.store, { file: "use.ts", name }),
           [],
@@ -156,7 +157,15 @@ test("lexical references and calls use the declaration in the checker's scope", 
           end: start + name.length,
         });
       }
-      for (const name of ["callback", "shadow", "unstable", "alias"])
+      assert.equal(
+        target("callback", "calls"),
+        "use.ts#CommandPalette.[param].callback",
+      );
+      assert.equal(
+        target("alias", "calls"),
+        "use.ts#CommandPalette.[local].alias",
+      );
+      for (const name of ["shadow", "unstable"])
         assert.equal(
           graph.link("use.ts", name, "calls").resolution,
           "unresolved",

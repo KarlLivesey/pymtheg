@@ -156,8 +156,8 @@ test("a locally bound require, module or exports is not CommonJS", async () => {
       graph.symbol("fn.js", "x", "constant");
       assert.equal(graph.links("fn.js", "x", "imports").length, 0);
       assert.equal(
-        graph.link("param.js", "require", "calls").data.reason,
-        "local",
+        graph.target(graph.link("param.js", "require", "calls")),
+        "param.js#load.[param].require",
       );
       assert.equal(graph.links("param.js", "real", "imports").length, 0);
       assert.equal(
