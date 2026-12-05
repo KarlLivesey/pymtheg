@@ -95,6 +95,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       const added = await link("add", { record: `R${i}`, selector: ref });
       assert.equal(added.items[0].symbol.ref, ref);
       assert.equal(added.summary.status, "created");
+      assert.equal(added.progress.phase, "complete");
       const id = added.items[0].id;
       ids.push(id);
       assert.match(added.items[0].symbol.ref, /^symbol:[0-9a-f]{64}$/);
