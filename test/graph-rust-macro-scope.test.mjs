@@ -161,7 +161,9 @@ test("macro output cannot change names rustc resolves before expansion", async (
   // rustc rejects an expanded binding that competes with one found
   // otherwise (E0659), and an expanded unit struct or constant named like a
   // `mut`, `ref` or `@` binding (E0530). A plain binding can become a path
-  // pattern, so it stays withheld.
+  // pattern, so it stays withheld, unless its declared type is one no
+  // irrefutable path pattern can have (a primitive, `&mut T`, a type
+  // parameter, `impl Trait`).
   const at = await observations(
     `
     mod opaque {
@@ -173,8 +175,10 @@ test("macro output cannot change names rustc resolves before expansion", async (
       fn skipped() -> u8 { own() } // tool attribute
       #[test]
       fn case() { assert_eq!(own(), 1); } // test attribute
-      fn locals(plain: u8, mut fresh: u8) -> u8 {
-        fresh = fresh + plain; // locals
+      fn locals<T>(plain: u8, mut fresh: u8, item: Item, g: T, m: &mut u8) -> u8 {
+        let untyped = fresh;
+        fresh = fresh + plain + untyped; // locals
+        let _ = (item, g, m); // typed params
         fresh
       }
     }
@@ -208,7 +212,18 @@ test("macro output cannot change names rustc resolves before expansion", async (
     at("values", "fresh", "// locals"),
     proved("opaque::locals"),
   );
-  assert.deepEqual(at("values", "plain", "// locals"), proved(null));
+  assert.deepEqual(
+    at("values", "plain", "// locals"),
+    proved("opaque::locals"),
+  );
+  assert.deepEqual(at("values", "untyped", "// locals"), proved(null));
+  assert.deepEqual(at("values", "item", "// typed params"), proved(null));
+  for (const name of ["g", "m"])
+    assert.deepEqual(
+      at("values", name, "// typed params"),
+      proved("opaque::locals"),
+      name,
+    );
   assert.deepEqual(
     at("values", "plain", "// beside a glob"),
     proved("glob::f"),
