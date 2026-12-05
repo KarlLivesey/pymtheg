@@ -120,7 +120,6 @@ a {
   right: 4px;
 }
 .project-breadcrumb {
-  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -143,11 +142,8 @@ a {
 .top-actions {
   margin-left: auto;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
   align-items: center;
-  gap: 4px 24px;
-  min-width: 0;
+  gap: 18px;
 }
 .quiet-action {
   background: none;
@@ -2851,6 +2847,8 @@ select {
 }
 .project-breadcrumb {
   min-width: 0;
+  /* When the actions need the room, the project name is cut, not overlapped. */
+  overflow: hidden;
 }
 
 .document-reader {
