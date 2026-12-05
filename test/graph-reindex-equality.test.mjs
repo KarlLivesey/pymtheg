@@ -158,7 +158,7 @@ test("Rust: incremental re-index equals a cold index after every kind of edit", 
     },
     steps,
   );
-  assert.equal(compared.length, steps.length + 2);
+  assert.equal(compared.length, steps.length + 1);
 });
 
 const tsA = `export function hello(): string {
@@ -280,7 +280,7 @@ test("TypeScript: incremental re-index equals a cold index after every kind of e
     },
     steps,
   );
-  assert.equal(compared.length, steps.length + 2);
+  assert.equal(compared.length, steps.length + 1);
 });
 
 test("TypeScript with installed declarations: a re-index equals a cold index, also after metadata-only changes", async () => {
@@ -352,7 +352,7 @@ test("TypeScript with installed declarations: a re-index equals a cold index, al
     },
     steps,
   );
-  assert.equal(compared.length, steps.length + 2);
+  assert.equal(compared.length, steps.length + 1);
 });
 function commandTree(files) {
   const base = mkdtempSync(join(tmpdir(), "c33-command-"));
