@@ -1760,7 +1760,9 @@ until every item is built, dropped or carried; it records the outcome and
 starts the next version with the carried items. Progress is given per version
 and per group. A linked symbol stands for its members too, by the graph's
 ownership links (`receiver`, `contains`), so a Go type counts its methods for
-built and drift; Rust methods count when their `impl` block is linked. Drift
+built and drift. Rust records a resolved `receiver` link from each `impl`
+to its self type when that type is certain, so a linked struct counts its
+methods too. Drift
 compares planned record connections with resolved graph links between their
 code: `unplanned`, `missing`, and `unconfirmed`
 when an unresolved link or a failed file could be the connection. MCP:
