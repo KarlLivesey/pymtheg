@@ -62,7 +62,8 @@ export async function measured({ command, args, cwd, log, seconds, env = environ
       const child = spawn("/usr/bin/time", [
         "-q", "-f", "%M %U %S", "-o", `${log}.rss`, "timeout", ...(foreground ? ["--foreground"] : []),
         "--verbose", "--kill-after=10s",
-        `${Math.max(seconds, 0.001)}s`, "prlimit", "--core=0:0", "--", command, ...args,
+        // GNU timeout reads 0 as no limit.
+        `${Number.isFinite(seconds) ? Math.max(seconds, 0.001) : 0}s`, "prlimit", "--core=0:0", "--", command, ...args,
       ], { cwd, env, stdio: ["ignore", stdout, stderr] });
       child.once("error", reject);
       child.once("close", (exitCode, exitSignal) => accept([exitCode, exitSignal]));
