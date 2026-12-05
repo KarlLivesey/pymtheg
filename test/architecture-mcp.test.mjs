@@ -8,7 +8,11 @@ import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+} from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { sourceCatalogue } from "../dist/architecture/source-contracts.js";
 import { analyseFile } from "../dist/analysis/index.js";
@@ -66,8 +70,8 @@ test("agents search every part of long records in a read-only store without chan
       }).ir,
       root,
     );
-    const store = await ArchitectureStore.open(root);
-    const index = store.save("Large records", "test", [
+    const store = await openArchitectureStore(root);
+    const index = saveStoreCheckpoint(store, "Large records", "test", [
       {
         path: "requirements.md",
         text: "# R03 Durable plans\nKeep each accepted decision.\n",
@@ -115,7 +119,7 @@ test("agents search every part of long records in a read-only store without chan
         }),
       },
     ]);
-    store.close();
+    closeArchitectureStore(store);
     const dir = join(root, ".pymtheg/shared"),
       file = join(dir, "architecture.sqlite");
     const db = new DatabaseSync(file);
@@ -165,9 +169,9 @@ test("search pages stay pinned to their revision while the architecture changes"
       path: `doc${String(i).padStart(3, "0")}.md`,
       text: "# Design\nSearchneedle " + i,
     }));
-    let store = await ArchitectureStore.open(root);
-    const initial = store.save("Initial", "test", documents);
-    store.close();
+    let store = await openArchitectureStore(root);
+    const initial = saveStoreCheckpoint(store, "Initial", "test", documents);
+    closeArchitectureStore(store);
     await withMcp(root, async ({ read, raw }) => {
       const query = { section: "search", query: "Searchneedle", limit: 7 };
       const first = await read(query);
@@ -175,12 +179,12 @@ test("search pages stay pinned to their revision while the architecture changes"
         [first.revision, first.total, first.matches.length, first.nextOffset],
         [initial.id, 125, 7, 7],
       );
-      store = await ArchitectureStore.open(root);
-      store.save("New document", "test", [
+      store = await openArchitectureStore(root);
+      saveStoreCheckpoint(store, "New document", "test", [
         ...documents,
         { path: "aaa.md", text: "Searchneedle new" },
       ]);
-      store.close();
+      closeArchitectureStore(store);
       const paths = first.matches.map((m) => m.path);
       for (let offset = first.nextOffset; offset !== null; ) {
         const page = await read({ ...query, revision: first.revision, offset });

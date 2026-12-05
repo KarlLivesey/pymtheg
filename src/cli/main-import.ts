@@ -68,15 +68,20 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
     named = args.indexOf("--name");
   if (into < 0 || !args[into + 1])
     throw Error("Choose the destination project with --into");
-  const { readArchitectureFolder, ArchitectureStore } = await import(
-    "../architecture/store.js"
-  );
+  const {
+    readArchitectureFolder,
+    openArchitectureStore,
+    closeArchitectureStore,
+    readStoreIndex,
+    readStoreDocument,
+    saveStoreCheckpoint,
+  } = await import("../architecture/store.js");
   const sourceRoot = await (await import("node:fs/promises")).realpath(args[1]),
-    store = await ArchitectureStore.open(resolve(args[into + 1]!));
+    store = await openArchitectureStore(resolve(args[into + 1]!));
   try {
-    const head = store.read(),
+    const head = readStoreIndex(store),
       current = head
-        ? head.documents.map((d) => store.document(head.id, d.path))
+        ? head.documents.map((d) => readStoreDocument(store, head.id, d.path))
         : [];
     const selectedId = importOptions.get("--source-id"),
       registry = sourceRegistry(current),
@@ -198,7 +203,8 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
       });
       process.exitCode = merged.conflicts.length || brokenLinks.length ? 2 : 0;
     } else {
-      const index = store.save(
+      const index = saveStoreCheckpoint(
+        store,
         named >= 0
           ? (args[named + 1] ?? "Imported architecture")
           : "Imported architecture",
@@ -225,6 +231,6 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
       process.exitCode = brokenLinks.length ? 2 : 0;
     }
   } finally {
-    store.close();
+    closeArchitectureStore(store);
   }
 }

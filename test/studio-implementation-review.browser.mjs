@@ -6,7 +6,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+} from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { observeTypescript } from "../dist/implementation/typescript.js";
 import { hash, json } from "../dist/shared/identity.js";
@@ -28,8 +32,8 @@ const observe = (text) =>
   });
 let store, app, browser;
 try {
-  store = await ArchitectureStore.open(root);
-  const plan = store.save("Intent", "fixture", [
+  store = await openArchitectureStore(root);
+  const plan = saveStoreCheckpoint(store, "Intent", "fixture", [
     {
       path: "plan.json",
       text: json({
@@ -78,7 +82,7 @@ try {
     state.index.id,
     new AbortController().signal,
   );
-  store.close();
+  closeArchitectureStore(store);
   store = null;
   app = await startStudio({ path: root });
   browser = await browserType().launch({
@@ -233,7 +237,7 @@ try {
     true,
     "Acceptance should return keyboard focus to the selected record",
   );
-  store = await ArchitectureStore.open(root);
+  store = await openArchitectureStore(root);
   state = await readImplementation(store);
   assert.equal(compareImplementation(state, state)[0].status, "code-changed");
   assert.equal(
@@ -309,7 +313,7 @@ try {
     "PASS: exact source/call-site comparison, narrow layout, accessibility, explicit pair review and draft preservation",
   );
 } finally {
-  store?.close();
+  if (store) closeArchitectureStore(store);
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });
