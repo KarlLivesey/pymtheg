@@ -191,6 +191,9 @@ test("checkout member chains use typed declarations and preserve open receivers"
     "start(new A());",
     "export function open(port: any) { port.run(); }",
     "open(new A());",
+    // An object literal's function value implements its written type's member.
+    "interface Saver { persist(): void }",
+    "const saver: Saver = { persist() {} };",
   ].join("\n");
   await project(
     {
@@ -260,6 +263,10 @@ test("checkout member chains use typed declarations and preserve open receivers"
       assert.equal(
         graph.target(graph.link("use.ts", "inferred.run", "references")),
         "use.ts#inferred.[type].run",
+      );
+      assert.equal(
+        graph.target(graph.link("use.ts", "persist", "implements")),
+        "use.ts#Saver.persist",
       );
     },
   );
