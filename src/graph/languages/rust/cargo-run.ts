@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: MIT
+// Cargo asked about the project's dependencies on a copy of its manifests
+// in a temporary directory, so the checkout is never written and no file in
+// it (a `.cargo/config.toml`, a `rust-toolchain.toml`) steers the call. The
+// copy holds every Cargo.toml, the lockfile when there is one, and an empty
+// file for each target a manifest names (Cargo wants a target per package;
+// their contents do not change what resolves).
+import { execFile } from "node:child_process";
+import { statSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { delimiter, isAbsolute, join, posix } from "node:path";
+import { toolInsideCheckout } from "../../../project/local-trust.js";
+import { string } from "./cargo-manifest.js";
+import { readToml, table } from "./toml.js";
+
+/** A cargo outside the checkout and the environment it runs with. */
+export type HostCargo = {
+  path: string;
+  env: Readonly<Record<string, string | undefined>>;
+};
+/** Every captured Cargo.toml: path and text (null when unreadable). */
+export type Manifests = readonly (readonly [string, string | null])[];
+type Outcome = { ok: true } | { ok: false; error: string };
+
+/** The user's cargo on PATH, unless it resolves inside the checkout. */
+export async function hostCargo(root: string): Promise<HostCargo | undefined> {
+  const name = process.platform === "win32" ? "cargo.exe" : "cargo";
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    if (!isAbsolute(dir)) continue;
+    const path = join(dir, name);
+    try {
+      if (!statSync(path).isFile()) continue;
+    } catch {
+      continue;
+    }
+    // Never run a tool found in the working tree.
+    return (await toolInsideCheckout(path, root))
+      ? undefined
+      : { path, env: process.env };
+  }
+}
+
+/**
+ * Cargo's resolver offline (`generate-lockfile --offline`): the lock it
+ * makes for the root from the local cache alone, or null.
+ */
+export async function offlineLock(
+  root: string,
+  manifests: Manifests,
+  home: string,
+  cargo: HostCargo,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  return await inCopy(root, manifests, undefined, async (dir, manifest) => {
+    const run = await runCargo(
+      cargo,
+      ["generate-lockfile", "--offline", "--manifest-path", manifest],
+      dir,
+      { CARGO_HOME: home, CARGO_NET_OFFLINE: "true" },
+      signal,
+    );
+    return run.ok ? await readFile(lockBeside(manifest), "utf8") : null;
+  }).catch(() => null);
+}
+
+/**
+ * `cargo fetch` for the root: with `--locked` and the project's lock when
+ * it has one, else unlocked, when Cargo also writes the lock it resolved
+ * (returned). Cargo's own offline setting applies.
+ */
+export async function fetchDependencies(
+  root: string,
+  manifests: Manifests,
+  lock: string | undefined,
+  home: string,
+  cargo: HostCargo,
+  signal?: AbortSignal,
+): Promise<{ lock: string } | { error: string }> {
+  try {
+    return await inCopy(root, manifests, lock, async (dir, manifest) => {
+      const run = await runCargo(
+        cargo,
+        [
+          "fetch",
+          ...(lock === undefined ? [] : ["--locked"]),
+          "--manifest-path",
+          manifest,
+        ],
+        dir,
+        { CARGO_HOME: home },
+        signal,
+      );
+      if (!run.ok) return { error: run.error };
+      return { lock: await readFile(lockBeside(manifest), "utf8") };
+    });
+  } catch (error) {
+    signal?.throwIfAborted();
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+const lockBeside = (manifest: string) => join(manifest, "..", "Cargo.lock");
+
+/** Runs `use` on a fresh copy, which is removed afterwards. */
+async function inCopy<T>(
+  root: string,
+  manifests: Manifests,
+  lock: string | undefined,
+  use: (dir: string, manifest: string) => Promise<T>,
+): Promise<T> {
+  if (manifests.some(([, text]) => text === null))
+    throw Error("a Cargo.toml could not be read");
+  const dir = await mkdtemp(join(tmpdir(), "pymtheg-cargo-"));
+  try {
+    for (const [path, text] of manifests) {
+      await mkdir(join(dir, posix.dirname(path)), { recursive: true });
+      await writeFile(join(dir, path), text!);
+      for (const target of targets(text!)) {
+        const at = join(dir, posix.dirname(path), target);
+        if (!at.startsWith(dir)) continue;
+        await mkdir(join(at, ".."), { recursive: true });
+        await writeFile(at, "", { flag: "a" });
+      }
+    }
+    const manifest = join(dir, root);
+    if (lock !== undefined) await writeFile(lockBeside(manifest), lock);
+    return await use(dir, manifest);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** The target files a package manifest can name. */
+function targets(text: string): string[] {
+  const value = readToml(text);
+  if (!table(value?.package)) return [];
+  const found = ["src/lib.rs", "src/main.rs"];
+  for (const key of ["lib", "bin", "example", "test", "bench"]) {
+    const entry = value?.[key];
+    for (const t of Array.isArray(entry) ? entry : [entry]) {
+      const target = string(table(t)?.path);
+      if (target) found.push(target);
+    }
+  }
+  const build = string(table(value?.package)?.build);
+  if (build) found.push(build);
+  return found;
+}
+
+/** One cargo call; a failure carries Cargo's own error lines. */
+function runCargo(
+  cargo: HostCargo,
+  args: string[],
+  dir: string,
+  env: Record<string, string>,
+  signal?: AbortSignal,
+): Promise<Outcome> {
+  return new Promise((resolve) =>
+    execFile(
+      cargo.path,
+      args,
+      {
+        cwd: dir,
+        env: { ...cargo.env, ...env },
+        timeout: 600_000,
+        maxBuffer: 16 * 1024 * 1024,
+        ...(signal ? { signal } : {}),
+      },
+      (error, _stdout, stderr) =>
+        resolve(
+          error
+            ? { ok: false, error: cargoError(String(stderr), dir, error) }
+            : { ok: true },
+        ),
+    ),
+  );
+}
+
+/** Cargo's `error:` lines and their causes, the copy's path left out. */
+function cargoError(stderr: string, dir: string, error: Error): string {
+  const lines = stderr
+    .split(/\r?\n/)
+    .map((line) => line.trim().replaceAll(dir, "."))
+    .filter(Boolean);
+  const start = lines.findIndex((line) => line.startsWith("error"));
+  const text = (start < 0 ? lines.slice(-2) : lines.slice(start, start + 4))
+    .join(" ")
+    .slice(0, 400);
+  return text || error.message;
+}
