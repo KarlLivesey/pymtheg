@@ -890,6 +890,18 @@ test("plan versions: built comes from code links; finish needs every item built,
       }),
       /part of itself/,
     );
+    // null removes the parent; R1's progress is then its own code again.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R2", parent: null }],
+    });
+    assert.deepEqual(
+      (await planItemDetail({ ...options, item: "R1" })).connections.filter(
+        (c) => c.kind === "part-of",
+      ),
+      [],
+    );
     // The CLI writes one record's fields and connections; removing a
     // connection it does not have is refused.
     const add = (...args) => pym(root, "plan", "add", "R3", ...args);
