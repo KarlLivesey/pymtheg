@@ -354,13 +354,14 @@ descriptors. Genuinely nested operands still use the
   `mu struct{…}` fields; ranked after named symbols in search) and of
   function-local struct types; field, type, receiver and embedding references;
   `contains`.
-- **Candidates:** a name declared in several build variants (a selection on a
-  type declared in several variants is searched per variant and is definite
-  only when every build of the referencing file gives the same answer,
-  otherwise the set of their answers; any name may be a tag in a build, a
-  GOOS or GOARCH name or `cgo` too, with one of Go's port GOOS and GOARCH
-  values true, and `import "C"` needs cgo enabled); several equally shallow
-  promotion paths; interface dispatch
+- **Resolved to several targets:** a declaration in several build variants
+  (any name may be a tag in a build, a GOOS or GOARCH name or `cgo` too, with
+  one of Go's port GOOS and GOARCH values true, and `import "C"` needs cgo
+  enabled): every variant that can build with the referencing file; one such
+  variant is the single target.
+- **Unresolved, would-be targets in `data.targets`:** a selection whose
+  per-variant answers differ; several equally shallow promotion paths;
+  interface dispatch
   (the interface method plus every project type whose method set matches by name
   and parameter/result counts; always open, `structural-match-unverified`);
   calls on a receiver whose type the source does not show (name-only, open,
