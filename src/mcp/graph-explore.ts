@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: MIT
+// The text of a code_graph `explore` answer: call routes among the selected
+// symbols, then each symbol's callers, callees and numbered source. It only
+// prints the command's facts; every link keeps the certainty it is stored with.
+
+type Row = Record<string, unknown>;
+const record = (v: unknown): Row =>
+  v && typeof v === "object" && !Array.isArray(v) ? (v as Row) : {};
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const text = (v: unknown): string =>
+  typeof v === "string"
+    ? v
+    : typeof v === "number" || typeof v === "boolean"
+      ? String(v)
+      : "";
+
+/** A symbol as `name (file:line)`. */
+function place(value: unknown): string {
+  const s = record(value);
+  return `${text(s.identity || s.name)} (${text(s.file)}:${text(s.line)})`;
+}
+
+/** Where a link leads, by its stored certainty; never a guessed target. */
+function target(link: Row): string {
+  switch (link.certainty) {
+    case "definite":
+      return place(link.target);
+    case "candidate-set":
+      return `candidate set: ${list(link.candidates)
+        .map((c) => {
+          const candidate = record(c);
+          return candidate.symbol
+            ? place(candidate.symbol)
+            : text(candidate.id);
+        })
+        .join(" | ")}`;
+    case "library":
+      return list(link.libraries)
+        .map((l) => {
+          const library = record(l);
+          return `library ${text(library.unit)}${library.symbol === undefined ? "" : " " + text(library.symbol)} (outside the project)`;
+        })
+        .join(" | ");
+    default:
+      return `unknown${link.targetName ? ` (written ${text(link.targetName)})` : ""}`;
+  }
+}
+
+function linkLine(link: Row, direction: "caller" | "callee"): string {
+  const at = `${text(link.file)}:${text(link.line)}`;
+  return direction === "caller"
+    ? `  - ${at} in ${place(link.source)} [${text(link.certainty)}]`
+    : `  - ${at} → ${target(link)} [${text(link.certainty)}]`;
+}
+
+/** Project links before library ones, each in source order. */
+function bySite(links: unknown[]): Row[] {
+  const order = (l: Row) => [
+    l.certainty === "library" ? 1 : 0,
+    text(l.file),
+    Number(l.line),
+    Number(l.column),
+  ];
+  return links.map(record).sort((a, b) => {
+    const [x, y] = [order(a), order(b)];
+    for (let i = 0; i < x.length; i++)
+      if (x[i] !== y[i]) return x[i]! < y[i]! ? -1 : 1;
+    return 0;
+  });
+}
+
+/** The whole explore answer as text; the MCP answer pages it. */
+export function exploreText(explore: unknown, inputs: unknown): string {
+  const data = record(explore);
+  const out: string[] = [];
+  const selectors = list(inputs).map(record);
+  for (const input of selectors.filter((i) => !list(i.matches).length))
+    out.push(
+      `Selector ${JSON.stringify(text(input.input))} selected nothing.${list(input.nearMatches).length ? ` Similar names: ${list(input.nearMatches).map(place).join(", ")}.` : ""}`,
+    );
+  const symbols = list(data.symbols).map(record);
+  out.push(
+    `Explored ${symbols.length} symbol(s). Link certainty: definite → its target; candidate-set → every possible target; library → outside the project; unresolved → unknown. Unresolved and possible calls are never definite.`,
+  );
+  const routes = list(data.routes).map(record);
+  out.push(
+    "",
+    `## Call routes among the first ${text(record(data.bounds).routeSymbols)} symbols`,
+  );
+  if (!routes.length) out.push("None within the depth.");
+  for (const route of routes)
+    out.push(
+      `- [${text(route.certainty)}] ${list(route.symbols).map(place).join(" → ")}`,
+    );
+  for (const item of symbols) {
+    const symbol = record(item.symbol);
+    const counts = record(item.callerCounts);
+    out.push(
+      "",
+      `## ${text(symbol.identity || symbol.name)} — ${text(symbol.kind)} ${text(symbol.file)}:${text(symbol.line)}-${text(symbol.endLine)} (ref ${text(symbol.id)})`,
+      `Callers: ${text(counts.definite)} definite, ${text(counts.candidateSet)} candidate-set, ${text(counts.possible)}${item.possibleCallersTruncated ? "+" : ""} possible (unresolved calls with this name; not shown, use action callers)`,
+    );
+    for (const link of bySite(list(item.callers)))
+      out.push(linkLine(link, "caller"));
+    out.push(`Callees${item.calleesTruncated ? " (first ones only)" : ""}:`);
+    for (const link of bySite(list(item.callees)))
+      out.push(linkLine(link, "callee"));
+    const source = record(item.source);
+    if (!item.source) {
+      out.push("Source: not in the stored snapshot.");
+      continue;
+    }
+    const start = Number(source.startLine);
+    const width = String(source.endLine).length;
+    out.push("```");
+    list(source.lines).forEach((line, i) =>
+      out.push(`${String(start + i).padStart(width)}  ${text(line)}`),
+    );
+    out.push("```");
+    if (source.truncated)
+      out.push(
+        `Source cut at line ${text(source.endLine)} of ${text(symbol.endLine)}.`,
+      );
+  }
+  return out.join("\n");
+}

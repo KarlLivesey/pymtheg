@@ -5,6 +5,7 @@ import {
   isOutputMode,
   defaultScaffoldBodyMode,
 } from "../shared/outputs.js";
+import { outputRegistryTargets } from "../contracts/registry.js";
 import { StudioError } from "./service.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
 import * as studio from "./service.js";
@@ -89,7 +90,9 @@ export async function implementationRoutes({
       !object(data) ||
       typeof data.id !== "string" ||
       typeof data.target !== "string" ||
-      !service.outputRegistry.targets().some((t) => t.id === data.target) ||
+      !outputRegistryTargets(service.outputRegistry).some(
+        (t) => t.id === data.target,
+      ) ||
       (data.body !== undefined && !isScaffoldBodyMode(data.body)) ||
       (data.mode !== undefined && !isOutputMode(data.mode))
     )

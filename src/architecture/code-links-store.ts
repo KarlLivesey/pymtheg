@@ -5,7 +5,13 @@ import { findProjectRoot, storagePath } from "../storage/local.js";
 import { initializeBeforeWrite } from "../project/workspace.js";
 import type { HistoryWriter } from "../storage/recorded-history.js";
 import type { ArchitectureEntity } from "./schema.js";
-import { ArchitectureStore } from "./store.js";
+import {
+  type ArchitectureStore,
+  closeArchitectureStore,
+  openArchitectureStore,
+  readStoreIndex,
+  storeCodeLinkRows,
+} from "./store.js";
 import { CodeLinkError, type StoredCodeLink } from "./code-links-types.js";
 
 /** SQLite busy/locked after the store's bounded writer wait → `locked`. */
@@ -56,7 +62,7 @@ export async function withStore<T>(
   if (write) await initializeBeforeWrite(root);
   let store: ArchitectureStore;
   try {
-    store = await ArchitectureStore.open(root, {
+    store = await openArchitectureStore(root, {
       readOnly: !write,
       ...(writer ? { writer } : {}),
     });
@@ -68,12 +74,14 @@ export async function withStore<T>(
   } catch (error) {
     throw lockError(error);
   } finally {
-    store.close();
+    closeArchitectureStore(store);
   }
 }
 
 export function planningRecords(store: ArchitectureStore | null) {
-  return (store?.read()?.entities ?? []).filter((e) => e.planning);
+  return ((store ? readStoreIndex(store) : undefined)?.entities ?? []).filter(
+    (e) => e.planning,
+  );
 }
 
 export function selectRecord(
@@ -95,7 +103,7 @@ export function readLinks(
   store: ArchitectureStore | null,
   includeRemoved = false,
 ) {
-  return (store?.codeLinkRows() ?? [])
+  return (store ? storeCodeLinkRows(store) : [])
     .filter((row) => includeRemoved || !row.removed)
     .map(
       (row): StoredCodeLink => ({

@@ -63,7 +63,7 @@ export interface RenameContext {
   /** Sorted sample of unseen paths for a dependence a bound left unknown. */
   failedFileSummary: readonly string[];
 }
-// program-reader: node-evidence (scoped.ts PROGRAM_READERS)
+// program-reader: node-evidence (scoped-readers.ts PROGRAM_READERS)
 export const programNodeEvidence = new WeakMap<ts.Program, boolean>();
 
 // These syntax classifiers are exported by the pinned compiler alongside its
@@ -185,7 +185,7 @@ export const requiredProperty = (element: ts.BindingElement) =>
     ? undefined
     : staticName(element.propertyName ?? element.name);
 
-// program-reader: fresh-names (scoped.ts PROGRAM_READERS)
+// program-reader: fresh-names (scoped-readers.ts PROGRAM_READERS)
 export const namedPrograms = new WeakSet<ts.Program>();
 
 /** Library reads for one importing file (library.ts `forImporter`). */
@@ -236,7 +236,7 @@ export function extractionState(
     // Made outside this function (C-64): a closure made here would hold
     // this program and checker in every file's entry, lib files included.
     const restorer = nameRestorer(context.fresh);
-    // program-reader: fresh-names (scoped.ts PROGRAM_READERS)
+    // program-reader: fresh-names (scoped-readers.ts PROGRAM_READERS)
     for (const source of program.getSourceFiles())
       setKeyNames(source, restorer);
   }
