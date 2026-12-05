@@ -163,6 +163,13 @@ export function objectProducers(
   isWrite: (node: ts.Node) => number,
 ) {
   const cache = new WeakMap<ts.Node, Values>();
+  /**
+   * Nodes whose read found no producers without a cut. That answer reads
+   * only the program and memo entries that never change, so it is the same
+   * on every later read. Without this, every lookup re-read each unknown
+   * write target in the program (`mayWrite`): quadratic in a large program.
+   */
+  const unknown = new WeakSet<ts.Node>();
   const active = new Set<ts.Node>();
   const returns = new WeakMap<Callable, ReturnValues>();
   let writes:
@@ -372,10 +379,13 @@ export function objectProducers(
     }
     const previous = cache.get(node);
     if (previous) return previous;
+    if (unknown.has(node)) return undefined;
     active.add(node);
+    const cutsBefore = producerStatistics.cuts;
     try {
       const result = collect(node, depth + 1);
       if (result) cache.set(node, result);
+      else if (producerStatistics.cuts === cutsBefore) unknown.add(node);
       return result;
     } finally {
       active.delete(node);

@@ -110,11 +110,14 @@ const failedReasons = (result) =>
 const MERGED_ENUM = {
   "a.ts": 'enum E { A = E["B"] }\n',
   "b.ts": "enum E { B = 1 }\n",
-  "c.ts": "const v = { x: E.A }; // trips\nfunction onlyInC() {}\n",
-  "d.ts": "function helper() {}\nhelper(); // unrelated-call\n",
-  "e.ts": "onlyInC(); // declared-in-failed\n",
+  "c.ts":
+    '/// <reference path="a.ts" />\n/// <reference path="b.ts" />\nconst v = { x: E.A }; // trips\nfunction onlyInC() {}\n',
+  "d.ts":
+    '/// <reference path="c.ts" />\nfunction helper() {}\nhelper(); // unrelated-call\n',
+  "e.ts": '/// <reference path="c.ts" />\nonlyInC(); // declared-in-failed\n',
   "src/lib.ts": "export function shared() {}\n",
-  "src/use.ts": 'import { shared } from "./lib";\nshared(); // imported-call\n',
+  "src/use.ts":
+    '/// <reference path="../c.ts" />\nimport { shared } from "./lib";\nshared(); // imported-call\n',
 };
 
 test("a compiler assertion fails only the file it was analysing; what it declares is never guessed", async () => {

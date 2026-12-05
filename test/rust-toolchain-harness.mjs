@@ -201,17 +201,17 @@ pub mod b;
 pub mod w;
 
 pub fn caller(things: Vec<a::Thing>) {
-    things.iter().for_each(|t| t.go());
+    Iterator::for_each(things.iter(), |t| t.go());
     a::helper();
 }
 
 #[cfg(feature = "extra")]
 pub fn gated(things: Vec<a::Thing>) {
-    things.iter().for_each(|t| t.go());
+    Iterator::for_each(things.iter(), |t| t.go());
 }
 
 pub fn variant(things: Vec<b::Other>) {
-    things.iter().for_each(|o| o.run());
+    Iterator::for_each(things.iter(), |o| o.run());
 }
 
 #[cfg(unix)]
@@ -231,7 +231,7 @@ pub fn make() -> Vec<u8> {
 
 #[external_attr]
 pub fn wrapped(things: Vec<a::Thing>) {
-    things.iter().for_each(|t| t.go());
+    Iterator::for_each(things.iter(), |t| t.go());
 }
 `,
   "src/a.rs": `pub struct Thing;
