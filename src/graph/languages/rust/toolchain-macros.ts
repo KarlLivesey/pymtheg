@@ -245,6 +245,35 @@ export async function metadataOnlyMacros(
  * logs nothing when a proc macro panics. A link in such a file may name the
  * wrong item, so its answers are withheld.
  */
+/**
+ * Code rust-analyzer reports as inactive (`inactive-code`: disabled by cfg
+ * in the run's configuration), per file relative to `project`, as
+ * [startLine, startCol, endLine, endCol] (0-based, UTF-8 columns, as SCIP
+ * ranges are). rust-analyzer does not analyse that code, so an occurrence
+ * it reports there is no answer for this configuration.
+ */
+export type InactiveRanges = Record<string, [number, number, number, number][]>;
+export function inactiveRanges(
+  output: string,
+  project: string,
+): InactiveRanges {
+  const ranges: InactiveRanges = {};
+  const line =
+    /file (.+?): \w+ Ra\("inactive-code", \w+\) from LineCol \{ line: (\d+), col: (\d+) \} to LineCol \{ line: (\d+), col: (\d+) \}/;
+  for (const text of output.split(/\r?\n|\r/)) {
+    const match = line.exec(text);
+    if (!match) continue;
+    const [, path, ...numbers] = match;
+    const rel = path!.startsWith(project + sep)
+      ? path!.slice(project.length + 1)
+      : path!;
+    (ranges[rel] ??= []).push(
+      numbers.map(Number) as [number, number, number, number],
+    );
+  }
+  return ranges;
+}
+
 export function procMacroFailures(
   output: string,
   project: string,

@@ -136,6 +136,20 @@ test("gates: a checkout answer at the link's own name site upgrades an unresolve
   assert.equal(dump.state.confirmedLinks, 1);
 });
 
+test("gates: no answer inside code rust-analyzer reports inactive for its configuration", async () => {
+  const { caller, gated } = await gateCase(
+    undefined,
+    {},
+    {
+      diagnostics:
+        'at crate gates, file @ROOT@/src/lib.rs: WeakWarning Ra("inactive-code", WeakWarning) from LineCol { line: 7, col: 0 } to LineCol { line: 10, col: 1 }: code is inactive due to #[cfg] directives: feature = "extra" is disabled\ndiagnostic scan complete\n',
+    },
+  );
+  assert.equal(caller.resolution, "resolved");
+  assert.equal(gated.resolution, "unresolved");
+  assert.equal(gated.data.toolchain, undefined);
+});
+
 for (const [name, answer, overrides, why] of [
   [
     "a symbol of the wrong kind (a module for a call)",
