@@ -183,11 +183,6 @@
 /^the real CLI reports each TypeScript path, and none for Go, in JSON and text$/
 /^the index report names the TypeScript analysis path$/
 
-# test/graph-typescript-build-output.test.mjs
-/^rollup output\.file names its source; unreadable roll-ups and entries give no route; stripInternal from any governing config withholds @internal$/
-/^the src\/ twin of a missing output: one or two output folders, any source extension$/
-/^a config a script names with -c, and the compiler emit under Wireit or beside a roll-up$/
-
 # test/graph-typescript-bundler-require.test.mjs
 /^a free require in an ES module is linked but flagged as a bundler assumption$/
 
@@ -206,9 +201,7 @@
 /^a Deno-excluded file owned by a TypeScript config takes that config's route$/
 
 # test/graph-typescript-emit.test.mjs
-/^plain builds prove a declaration entry, and visible rollups and rewrites rule out the assumption$/
 /^a missing declaration follows its exact emit path and the barrel's renamed exports$/
-/^a visible bundler config must name the mapped source literally$/
 
 # test/graph-typescript-failed-files.test.mjs
 /^a config edit re-decides JavaScript syntax failures, and the update matches a cold index$/
@@ -221,9 +214,8 @@
 /^loops whose flow analysis returns are not failed$/
 
 # test/graph-typescript-globals.test.mjs
-/^an expected missing global type package keeps overlapping runtime declarations open$/
+/^an expected missing global type package keeps overlapping runtime declarations open; another missing one withholds globals$/
 /^Node evidence from sibling files and missing package types applies to the compiler program$/
-/^test globals require program evidence and respect shadowing$/
 /^Node runtime evidence in a JavaScript file keeps shared globals open$/
 
 # test/graph-typescript-imports-calls.test.mjs
@@ -241,14 +233,12 @@
 /^relative imports resolve to the module; a missing relative file stays unresolved$/
 
 # test/graph-typescript-installed-globals.test.mjs
-/^captured competing test types use the compiler's global symbol$/
 /^an augmentation does not own a synthetic default export$/
 /^a global whose variable declarations disagree on the type is not a merged global; one that agrees is$/
 /^a merged global beside an unread file stays withheld$/
-/^globals that competing test packages both declare are not a merged global$/
 
 # test/graph-typescript-installed-projects.test.mjs
-/^a config extended by package name through an installed workspace link is read; an absent one stays incomplete$/
+/^a config extended by package name through an installed workspace link is read, in any folder; an absent one stays incomplete$/
 /^an installed override wins over an inferred workspace package$/
 /^a physical workspace link follows Astro's declaration-only subpath layout$/
 /^a base config that projects only extend does not compete for their files \(solution with build and spec configs\)$/

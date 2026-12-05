@@ -9,6 +9,7 @@ import type {
   LibraryTarget,
   LinkResolution,
 } from "../../types.js";
+import { followedConfigs } from "./project-follow.js";
 import type { TargetFact } from "./extract.js";
 import {
   CONTEXT_PATTERNS,
@@ -82,6 +83,7 @@ export function typescriptModule(
     // `.d.ts`, `.d.mts` and `.d.cts` are covered by the `.ts`, `.mts` and `.cts` claims.
     extensions: [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"],
     contextFiles: CONTEXT_PATTERNS,
+    followContexts: followedConfigs,
     dependencyInputs: true,
     reportsAnalysisPath: true,
     incrementalAnalysis: true,
