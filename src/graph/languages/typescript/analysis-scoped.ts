@@ -26,6 +26,7 @@ import {
   groupName,
   MODULE_VERSION,
   moduleKindOf,
+  resultProgram,
   sharedBudgetQueries,
   statistics,
   type TypeScriptModuleOptions,
@@ -110,14 +111,15 @@ export function receiverWalkProjects(result: ParseResult): string[] {
     | {
         receiverWalk?: true;
         project?: string | null;
+        inferredProgram?: string;
         projects?: (string | null)[];
         byProject?: Record<string, { receiverWalk?: true }>;
       }
     | undefined;
   if (data?.receiverWalk)
-    return (data.projects ?? [data.project]).map(
-      (project) => project ?? "(inferred)",
-    );
+    return data.projects
+      ? data.projects.map((project) => project ?? "(inferred)")
+      : [resultProgram(data)];
   return Object.keys(data?.byProject ?? {}).filter(
     (project) => data?.byProject?.[project]?.receiverWalk,
   );

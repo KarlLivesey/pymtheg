@@ -53,10 +53,22 @@ const knownInvalidGo = new Set([
 export const rustTaint = (reason, uncertainty) => [reason, uncertainty].some((value) =>
   value?.split(/;\s*/).includes("failed-file-unseen-declarations"));
 
+/** A minified bundle, told by its own text in any folder: most of it is on
+ * lines of 900 or more characters. One long line in hand-written code is not. */
+export function minified(text) {
+  let long = 0;
+  for (let start = 0; start < text.length;) {
+    const newline = text.indexOf("\n", start);
+    const end = newline < 0 ? text.length : newline;
+    if (end - start >= 900) long += end - start;
+    start = end + 1;
+  }
+  return long * 2 > text.length;
+}
+
 export function sourceScope(repo, file, text) {
   if (repo === "golang/tools" && knownInvalidGo.has(file)) return "broken-fixture";
-  if (/\.(?:m?js|cjs)$/.test(file) && (/\.min\./.test(file) ||
-      /(?:^|\/)(?:dist|public\/libs|static)\//.test(file) && /[^\n]{900}/.test(text) ||
+  if (/\.(?:m?js|cjs)$/.test(file) && (/\.min\./.test(file) || minified(text) ||
       repo === "pocketbase/pocketbase" && file.startsWith("ui/dist/"))) {
     return "bundle";
   }
@@ -153,9 +165,11 @@ export function storedTotalsAgree(rows, counts) {
   const stored = Object.fromEntries(outcomes.map((outcome) => [outcome, 0]));
   for (const row of rows) stored[row[2]] += row[7];
   const total = Object.values(stored).reduce((sum, count) => sum + count, 0);
-  return total === counts.links && stored.ambiguous === counts.ambiguous &&
+  // Graph schema 5 has no candidate sets: its CLI reports no `ambiguous`.
+  const ambiguous = counts.ambiguous ?? 0;
+  return total === counts.links && stored.ambiguous === ambiguous &&
     stored.unresolved === counts.unresolved && stored.library === (counts.library ?? 0) &&
-    stored.resolved === counts.links - counts.ambiguous - counts.unresolved - (counts.library ?? 0);
+    stored.resolved === counts.links - ambiguous - counts.unresolved - (counts.library ?? 0);
 }
 
 export function libraryScore(rows, filter = () => true) {

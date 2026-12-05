@@ -133,11 +133,12 @@ test("installed declarations prove a detached call, a mapped member and a factor
     assert.equal(target(detached).unit, "detached-runtime");
     assert.equal(target(detached).symbol, "render");
     assert.equal(call("effect.cjs", "(expression)").resolution, "unresolved");
-    // A mapped member: the proven package, no invented declaring name.
+    // A mapped member: the alias declaring the mapping, with the key.
     assert.deepEqual(target(call("mapped.ts", "screen.find")), {
       ecosystem: "npm",
       unit: "query-kit",
-      evidence: "import-path",
+      symbol: "index.d.ts:Bound.find",
+      evidence: "declaring-owner",
       ...version("query-kit"),
     });
     assert.deepEqual(target(call("factory.ts", "linter.getRootFileNames")), {
@@ -264,7 +265,7 @@ test("installed declarations prove members and versions without adding checkout 
       "AmbientService.prototype.execute",
     );
     assert.equal(main("shadow").resolution, "resolved");
-    assert.equal(main("fetch").resolution, "ambiguous");
+    assert.equal(main("fetch").resolution, "resolved");
     assert.deepEqual(
       main("fetch")
         .libraries.map(({ ecosystem }) => ecosystem)
@@ -447,7 +448,7 @@ export declare const exportedApi: ExportedApi;
     assert.equal(target(main("configuration.onDidChange")).symbol, symbols[0]);
     assert.equal(target(main("folders.onDidChange")).symbol, symbols[1]);
     const union = main("(expression).onDidChange");
-    assert.equal(union.resolution, "ambiguous");
+    assert.equal(union.resolution, "resolved");
     assert.deepEqual(
       union.libraries.map(({ symbol }) => symbol).sort(),
       symbols,
@@ -480,7 +481,7 @@ export declare const exportedApi: ExportedApi;
   });
   for (const [index, symbol] of symbols.entries()) {
     const { data } = await request("uses", ["fixture-server", symbol]);
-    assert.deepEqual(data.classCounts, { library: 1, candidateSet: 1 });
+    assert.deepEqual(data.classCounts, { library: 2 });
     assert.deepEqual(data.links.map(({ targetName }) => targetName).sort(), [
       "(expression).onDidChange",
       index === 0 ? "configuration.onDidChange" : "folders.onDidChange",

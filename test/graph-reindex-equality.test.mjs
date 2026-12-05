@@ -537,6 +537,39 @@ test("Rust: incremental re-index equals a cold index after every kind of edit", 
           '[package]\nname = "renamed"\nversion = "0.1.0"\nedition = "2021"\n',
         ),
     },
+    {
+      name: "re-export a function under an alias another file calls",
+      edit: (t) => {
+        t.write("src/alias.rs", "pub use crate::a::hello as greeting;\n");
+        t.write(
+          "src/caller.rs",
+          "pub fn call() -> u32 {\n    crate::alias::greeting()\n}\n",
+        );
+        t.write(
+          "src/lib.rs",
+          "pub mod a;\npub mod user;\npub mod extra;\npub mod alias;\npub mod caller;\n",
+        );
+      },
+    },
+    {
+      name: "rename the function the alias re-exports",
+      edit: (t) =>
+        t.write("src/a.rs", rustA.replace("pub fn hello()", "pub fn hallo()")),
+      check: (store) =>
+        assert.equal(
+          targetFile(store, "src/caller.rs", "crate::alias::greeting"),
+          null,
+        ),
+    },
+    {
+      name: "rename it back",
+      edit: (t) => t.write("src/a.rs", rustA),
+      check: (store) =>
+        assert.equal(
+          targetFile(store, "src/caller.rs", "crate::alias::greeting"),
+          "src/a.rs",
+        ),
+    },
   ];
   const compared = await equalAfterEveryStep(
     {

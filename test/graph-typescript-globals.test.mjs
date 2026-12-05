@@ -15,7 +15,7 @@ const libraryTarget = (link) => {
   return target;
 };
 
-test("an expected missing global type package keeps overlapping runtime declarations open", async () => {
+test("an expected missing global type package keeps overlapping runtime declarations open; another missing one withholds globals", async () => {
   const source = `console.log('x'); setTimeout(() => {}, 1);
     const urlValue = new URL('https://example.test'); urlValue.toString();
     const init: RequestInit = {}; new Response().json(); fetch('https://example.test', init);
@@ -31,17 +31,17 @@ test("an expected missing global type package keeps overlapping runtime declarat
       "manifest/package.json": '{"devDependencies":{"@types/node":"^24"}}',
       "manifest/use.ts": source,
       "options/tsconfig.json":
-        '{"compilerOptions":{"target":"es2022","types":["node","vitest/globals"]},"files":["use.ts"]}',
+        '{"compilerOptions":{"target":"es2022","types":["node"]},"files":["use.ts"]}',
       "options/use.ts": source,
       "reference/tsconfig.json":
         '{"compilerOptions":{"target":"es2022","types":[]},"files":["use.ts"]}',
       "reference/use.ts": '/// <reference types="node" />\n' + source,
       "other/package.json": '{"devDependencies":{"@types/node":"^24"}}',
       "other/tsconfig.json":
-        '{"compilerOptions":{"target":"es2022","types":["vite/client","vitest/globals","jest","react"]},"files":["use.ts"]}',
+        '{"compilerOptions":{"target":"es2022","types":["node","app-env/client"]},"files":["use.ts"]}',
       "other/use.ts": source,
       "other-browser/tsconfig.json":
-        '{"compilerOptions":{"target":"es2022","types":["vite/client","vitest/globals","jest","react"]},"files":["use.ts"]}',
+        '{"compilerOptions":{"target":"es2022","types":["app-env/client"]},"files":["use.ts"]}',
       "other-browser/use.ts": source,
       "browser/package.json": '{"devDependencies":{"@types/node":"^24"}}',
       "browser/tsconfig.base.json":
@@ -52,13 +52,10 @@ test("an expected missing global type package keeps overlapping runtime declarat
       "web/tsconfig.json":
         '{"compilerOptions":{"target":"es2022"},"files":["use.ts"]}',
       "web/use.ts": source,
-      "workers/tsconfig.json":
-        '{"compilerOptions":{"target":"es2022","types":["@cloudflare/workers-types"]},"files":["use.ts"]}',
-      "workers/use.ts": source,
     },
     async (graph, report) => {
       clean(report);
-      for (const root of ["manifest", "options", "reference", "other"]) {
+      for (const root of ["manifest", "options", "reference"]) {
         const file = root + "/use.ts";
         for (const [name, node] of [
           ["log", "console"],
@@ -71,7 +68,7 @@ test("an expected missing global type package keeps overlapping runtime declarat
           ["postMessage", "worker_threads"],
         ]) {
           const call = graph.link(file, name, "calls");
-          assert.equal(call.resolution, "ambiguous");
+          assert.equal(call.resolution, "resolved");
           assert.deepEqual(
             call.libraries.map(({ unit }) => unit).sort(),
             ["dom", node].sort(),
@@ -88,7 +85,7 @@ test("an expected missing global type package keeps overlapping runtime declarat
           ],
         ]) {
           const link = graph.link(file, text, kind);
-          assert.equal(link.resolution, "ambiguous");
+          assert.equal(link.resolution, "resolved");
           assert.deepEqual(
             link.libraries
               .map(({ ecosystem, symbol }) => [ecosystem, symbol])
@@ -113,7 +110,7 @@ test("an expected missing global type package keeps overlapping runtime declarat
             "es",
           );
       }
-      for (const root of ["other-browser", "browser", "web"])
+      for (const root of ["browser", "web"])
         for (const name of [
           "log",
           "setTimeout",
@@ -125,14 +122,14 @@ test("an expected missing global type package keeps overlapping runtime declarat
             libraryTarget(graph.link(root + "/use.ts", name, "calls")).unit,
             "dom",
           );
-      assert.equal(
-        graph.link("workers/use.ts", "json", "calls").data.reason,
-        "missing-global-types",
-      );
-      assert.equal(
-        libraryTarget(graph.link("workers/use.ts", "drawImage", "calls")).unit,
-        "dom",
-      );
+      // A requested type entry that is missing may declare or merge into
+      // any global: every global answer is withheld.
+      for (const root of ["other", "other-browser"])
+        for (const name of ["log", "setTimeout", "json", "drawImage", "map"])
+          assert.equal(
+            graph.link(root + "/use.ts", name, "calls").data.reason,
+            "missing-global-types",
+          );
     },
   );
 });
@@ -190,7 +187,7 @@ test("Node runtime evidence in a JavaScript file keeps shared globals open", asy
           ["setTimeout", "timers"],
         ]) {
           const link = graph.link(path, name, "calls");
-          assert.equal(link.resolution, "ambiguous", path + " " + name);
+          assert.equal(link.resolution, "resolved", path + " " + name);
           assert.deepEqual(
             link.libraries.map(({ unit }) => unit).sort(),
             ["dom", unit].sort(),
@@ -232,7 +229,7 @@ test("require in a JavaScript package without a type field supplies Node evidenc
       for (const file of ["direct/entry.js", "parenthesised/entry.js"])
         for (const name of ["log", "setTimeout"]) {
           const link = graph.link(file, name, "calls");
-          assert.equal(link.resolution, "ambiguous");
+          assert.equal(link.resolution, "resolved");
           assert.deepEqual(
             link.libraries.map(({ ecosystem }) => ecosystem).sort(),
             ["dom", "node"],
@@ -301,132 +298,6 @@ test("Node evidence from sibling files and missing package types applies to the 
         assert.equal(
           graph.link(root + "/script.js", "URL", "calls").data.reason,
           "missing-global-types",
-        );
-    },
-  );
-});
-
-test("test globals require program evidence and respect shadowing", async () => {
-  // tRPC packages/react-query/test/useUtils.test.tsx uses this global call.
-  const trpc = "test('client query sad path', async () => {});";
-  await project(
-    {
-      "vitest/tsconfig.json":
-        '{"compilerOptions":{"types":["vitest/globals"]}}',
-      "vitest/main.ts":
-        trpc +
-        " const x: typeof vi = null!; vi.mock('pkg'); bench('demo', () => {});",
-      "ambiguous/tsconfig.json":
-        '{"compilerOptions":{"types":["vitest/globals","jest"]}}',
-      "ambiguous/main.ts": "expect(1); test('example', () => {});",
-      "shadow/tsconfig.json":
-        '{"compilerOptions":{"types":["jest","vitest/globals"]}}',
-      "shadow/package.json": '{"dependencies":{"other":"^1.0.0"}}',
-      "shadow/main.ts": `import { check as expect } from 'other';
-      declare global { function describe(label: string): void; }
-      describe('mine'); expect(1);
-      function scope() { const test = () => 1; return test(); }
-      export {};`,
-      "setup/tsconfig.json": '{"files":["main.ts","setup.ts"]}',
-      "setup/package.json": '{"dependencies":{"vitest":"^4.0.0"}}',
-      "setup/setup.ts": "import 'vitest/globals';",
-      "setup/main.ts": trpc,
-      "reference/tsconfig.json": '{"files":["main.ts","setup.ts"]}',
-      "reference/main.ts": "suite('mocha', () => {}); expect(1);",
-      "reference/setup.ts": '/// <reference types="mocha" />\nexport {};',
-      "dependency/tsconfig.json": '{"files":["main.ts"]}',
-      "dependency/package.json":
-        '{"devDependencies":{"@types/jest":"^29","vitest":"^4"}}',
-      "dependency/main.ts": trpc,
-      "custom/tsconfig.json":
-        '{"compilerOptions":{"types":["jest"],"typeRoots":["./own"]}}',
-      "custom/main.ts": trpc,
-      "redirected/tsconfig.json":
-        '{"compilerOptions":{"types":["vitest/globals"]}}',
-      "redirected/package.json":
-        '{"devDependencies":{"vitest":"npm:other-test-kit@^1"}}',
-      "redirected/main.ts": trpc,
-      "deno/tsconfig.json": '{"compilerOptions":{"types":["vitest/globals"]}}',
-      "deno/deno.json": '{"imports":{"vitest/globals":"npm:other-test-kit"}}',
-      "deno/main.ts": trpc,
-      "captured/tsconfig.json":
-        '{"compilerOptions":{"types":["jest","mocha"],"typeRoots":["./types"]}}',
-      "captured/package.json":
-        '{"devDependencies":{"jest":"^29","mocha":"^11"}}',
-      "captured/types/jest/package.json":
-        '{"name":"jest","types":"index.d.ts"}',
-      "captured/types/jest/index.d.ts":
-        "declare var test: (name: string, body: () => void) => void;",
-      "captured/types/mocha/package.json":
-        '{"name":"mocha","types":"index.d.ts"}',
-      "captured/types/mocha/index.d.ts":
-        "export {}; declare global { var test: (name: string, body: () => void) => void }",
-      "captured/main.ts": trpc,
-    },
-    async (graph, report) => {
-      clean(report);
-      for (const dir of ["vitest", "setup"])
-        assert.deepEqual(
-          libraryTarget(graph.link(dir + "/main.ts", "test", "calls")),
-          {
-            ecosystem: "npm",
-            unit: "vitest",
-            symbol: "test",
-            evidence: "declared-builtin",
-          },
-        );
-      assert.equal(
-        libraryTarget(graph.link("vitest/main.ts", "vi", "references")).symbol,
-        "vi",
-      );
-      assert.equal(
-        graph.link("vitest/main.ts", "mock", "calls").resolution,
-        "unresolved",
-      );
-      assert.equal(
-        graph.link("vitest/main.ts", "bench", "calls").resolution,
-        "unresolved",
-      );
-      for (const name of ["test", "expect"]) {
-        const link = graph.link("ambiguous/main.ts", name, "calls");
-        assert.equal(link.resolution, "ambiguous");
-        assert.deepEqual(
-          link.libraries.map(({ unit, symbol }) => [unit, symbol]).sort(),
-          [
-            ["jest", name],
-            ["vitest", name],
-          ],
-        );
-      }
-      const captured = graph.link("captured/main.ts", "test", "calls");
-      assert.equal(captured.resolution, "ambiguous");
-      assert.deepEqual(captured.libraries.map(({ unit }) => unit).sort(), [
-        "jest",
-        "mocha",
-      ]);
-      assert.equal(
-        libraryTarget(graph.link("shadow/main.ts", "expect", "calls")).unit,
-        "other",
-      );
-      for (const name of ["describe", "test"])
-        assert.equal(
-          graph.link("shadow/main.ts", name, "calls").resolution,
-          "resolved",
-        );
-      assert.equal(
-        libraryTarget(graph.link("reference/main.ts", "suite", "calls")).unit,
-        "mocha",
-      );
-      for (const [dir, name] of [
-        ["dependency", "test"],
-        ["reference", "expect"],
-        ["custom", "test"],
-        ["redirected", "test"],
-        ["deno", "test"],
-      ])
-        assert.equal(
-          graph.link(dir + "/main.ts", name, "calls").resolution,
-          "unresolved",
         );
     },
   );

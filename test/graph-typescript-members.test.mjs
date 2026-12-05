@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { project, clean } from "./graph-typescript-fixture.mjs";
 import * as graphStore from "../dist/graph/store.js";
+import { possibleCalls } from "../dist/graph/command-possible.js";
 
 const libraryTarget = (link) => {
   assert.equal(
@@ -62,7 +63,7 @@ test("package members use their declarations through returns and re-exports", as
       assert.equal(libraryTarget(call("both.one")).symbol, "A.prototype.one");
       for (const name of ["union.run", "both.run"]) {
         const match = call(name);
-        assert.equal(match.resolution, "ambiguous");
+        assert.equal(match.resolution, "resolved");
         assert.deepEqual(match.libraries.map(({ symbol }) => symbol).sort(), [
           "A.prototype.run",
           "B.prototype.run",
@@ -186,6 +187,23 @@ test("checkout member chains use typed declarations and preserve open receivers"
     "api[key]();",
     "fromLib?.trim();",
     'fromLib?.["trim"]();',
+    // An `any` parameter is what its visible calls pass in.
+    "function start(app: any) { app.run(); }",
+    "start(new A());",
+    "export function open(port: any) { port.run(); }",
+    "open(new A());",
+    // A member of a written type, whatever value flows in.
+    "type Checker = { htmlEqual(a: string): void };",
+    "interface Config { test?: (args: { check: Checker }) => void }",
+    "function makeSuite() { return { test: (config: Config) => config }; }",
+    "const suite = makeSuite();",
+    "Object.assign(suite, (globalThis as any).extra);",
+    "suite.test({ test({ check }) { check.htmlEqual('x'); } });",
+    // An object literal's function value implements its written type's member.
+    "interface Saver { persist(): void }",
+    "const saver: Saver = { persist() {} };",
+    "declare const anySaver: Saver;",
+    "anySaver.persist();",
   ].join("\n");
   await project(
     {
@@ -219,6 +237,8 @@ test("checkout member chains use typed declarations and preserve open receivers"
         ["ops.write();", "local.[local].ops.[object].write"],
         // C-41: the receiver's declaration writes the type literal.
         ["inferred.run();", "inferred.[type].run"],
+        ["app.run();", "A.run"],
+        ["check.htmlEqual('x');", "Checker.[type].htmlEqual"],
       ])
         assert.equal(graph.target(callOn(line)), `use.ts#${identity}`, line);
       assert.deepEqual(graph.candidates(callOn("variant.b.run();")), [
@@ -239,6 +259,7 @@ test("checkout member chains use typed declarations and preserve open receivers"
       for (const [line, reason] of [
         ["openReceiver.run();", "index-signature"],
         ["unchecked.run();", "any-receiver"],
+        ["port.run();", "any-receiver"],
         ["opaque.run();", "unknown-receiver"],
         ["dict.missing();", "index-signature"],
         ['dict["literal"]();', "index-signature"],
@@ -253,6 +274,19 @@ test("checkout member chains use typed declarations and preserve open receivers"
       assert.equal(
         graph.target(graph.link("use.ts", "inferred.run", "references")),
         "use.ts#inferred.[type].run",
+      );
+      assert.equal(
+        graph.target(graph.link("use.ts", "persist", "implements")),
+        "use.ts#Saver.persist",
+      );
+      // A call through the declared member is a possible call of the value.
+      assert.deepEqual(
+        possibleCalls(
+          graph.store,
+          graph.symbol("use.ts", "saver.persist"),
+          10,
+        ).map((call) => [call.matchKind, call.link.targetName]),
+        [["interface-method", "anySaver.persist"]],
       );
     },
   );
@@ -368,7 +402,7 @@ test("object-member calls account for every explicit producer and withhold opaqu
         ["viaOr.pick();", ["pick() { return 1; }", "pick() { return 3; }"]],
       ]) {
         const call = callOn(line);
-        assert.equal(call.resolution, "ambiguous", line);
+        assert.equal(call.resolution, "resolved", line);
         const declarations = call.candidates
           .map(({ id }) => symbols.get(id).range)
           .map(({ start, end }) => source.slice(start, end))
@@ -398,9 +432,9 @@ test("object-member calls account for every explicit producer and withhold opaqu
       // assign.
       const outcome = (line) => {
         const call = callOn(line);
-        return call.resolution === "resolved"
+        return call.targetId
           ? graph.target(call)
-          : call.resolution === "ambiguous"
+          : call.resolution === "resolved"
             ? graph.candidates(call)
             : `${call.resolution}:${call.data.reason}`;
       };
@@ -511,7 +545,7 @@ test("static object destructuring follows factory members and reachable defaults
         "reassigned.resolveOldest",
       ]) {
         const call = callAt(at);
-        assert.equal(call.resolution, "ambiguous", at);
+        assert.equal(call.resolution, "resolved", at);
         assert.deepEqual(graph.candidates(call), [backup, primary], at);
       }
       for (const at of [

@@ -164,8 +164,11 @@ export function changedFiles(
   registry: LanguageRegistry,
 ): StaleFile[] {
   const sources = new Map(metadata.files.map((f) => [f.path, f]));
+  // Followed context files lie outside the patterns: staleFilesOf hashes them.
   const contexts = new Map(
-    metadata.contexts.filter((f) => !f.dependency).map((f) => [f.path, f]),
+    metadata.contexts
+      .filter((f) => !f.dependency && !f.followedBy)
+      .map((f) => [f.path, f]),
   );
   const changes = new Map<string, StaleFile>();
   const versions = new Map(registry.modules.map((m) => [m.id, m.version]));

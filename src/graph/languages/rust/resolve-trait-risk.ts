@@ -1,27 +1,31 @@
 // SPDX-License-Identifier: MIT
 /** Whether a trait method may compete with an inherent one. */
-import type { GraphSymbol } from "../../types.js";
+import type { GraphLink, GraphSymbol } from "../../types.js";
 import { lookupMode } from "./resolve-attributes.js";
 import {
-  blanketRefMethods,
-  blanketValueMethods,
   compact,
   data,
   inertItemAttributes,
   lastSegment,
-  preludeTraitMethods,
-  standardTraitMethods,
   str,
 } from "./resolve-common.js";
 import { find } from "./resolve-find.js";
 import { qualified } from "./resolve-layout.js";
 import { lazyCompute, lazyHit } from "./resolve-lazy.js";
+import { sourceModuleNames, sourceTraitNames } from "./library-registry.js";
 import { findUsePath } from "./resolve-lookup-path.js";
 import { scopedMembers, unknownMethods } from "./resolve-members.js";
 import { parentScope, standardPath } from "./resolve-methods.js";
 import { relevantFailures } from "./resolve-scope-effects.js";
 import type { RustResolver } from "./resolve-state.js";
 import type { Found, Place, TraitRisk } from "./resolve-types.js";
+import {
+  allPreludeTraitMethods,
+  blanketMethods,
+  preludeTraitMethods,
+  standardTraitMethods,
+  type TraitMethodSets,
+} from "./std-trait-methods.js";
 
 /**
  * Traits a `use` could bring into scope from `scope` up to its module:
@@ -45,6 +49,7 @@ export function traitRisk(
     // answer for a scope already being walked, which depended on the caller.
     const risk: TraitRisk = {
       other: false,
+      names: new Set(),
       standard: new Set(),
       standardGlob: false,
       glob: false,
@@ -57,6 +62,7 @@ export function traitRisk(
       const known = lazyHit(st, st.riskCache, "risk", at);
       if (known) {
         risk.other ||= known.other;
+        for (const n of known.names) risk.names.add(n);
         risk.standardGlob ||= known.standardGlob;
         risk.glob ||= known.glob;
         for (const n of known.standard) risk.standard.add(n);
@@ -85,7 +91,10 @@ export function traitRisk(
               !target.symbols.length ||
               target.failedFiles?.length
             ) {
-              risk.other = true;
+              const library = asLibrary(st, () =>
+                find(st, raw, place, s, "type"),
+              );
+              if (!sourceGlobTraits(library, risk)) risk.other = true;
               continue;
             }
             for (const m of target.symbols) {
@@ -120,12 +129,37 @@ export function traitRisk(
             st.activeMacroImports.pop();
           }
           if (
-            !r.complete ||
-            !r.symbols.length ||
-            r.failedFiles?.length ||
-            r.possibleImportNames?.length
+            (!r.complete ||
+              !r.symbols.length ||
+              r.failedFiles?.length ||
+              r.possibleImportNames?.length) &&
+            !(r.symbols.length && settledType(st, l, name, place, s))
           )
-            risk.other = true;
+            if (
+              r.symbols.length ||
+              !sourceImportTraits(
+                asLibrary(st, () => {
+                  st.activeMacroImports.push(l);
+                  try {
+                    return findUsePath(
+                      st,
+                      name,
+                      place,
+                      s,
+                      "import",
+                      new Set(),
+                      true,
+                      false,
+                      !name.includes("::") && d.alias === name,
+                    );
+                  } finally {
+                    st.activeMacroImports.pop();
+                  }
+                }),
+                risk,
+              )
+            )
+              risk.other = true;
         }
         if (!s || s === place.local || !s.startsWith(place.local)) break;
         s = parentScope(st, s);
@@ -134,6 +168,85 @@ export function traitRisk(
     visit(scope, place);
     return risk;
   });
+}
+
+/**
+ * A checkout import whose type namespace is settled: a trait is the only
+ * item that brings methods into scope, and a trait is a type, so what the
+ * import binds in the other namespaces cannot add one.
+ */
+function settledType(
+  st: RustResolver,
+  l: GraphLink,
+  name: string,
+  place: Place,
+  scope: string,
+): boolean {
+  st.activeMacroImports.push(l);
+  try {
+    const r = findUsePath(
+      st,
+      name,
+      place,
+      scope,
+      "importType",
+      new Set(),
+      true,
+      false,
+      !name.includes("::") && data(l).alias === name,
+    );
+    return r.complete && !r.failedFiles?.length && !r.library;
+  } finally {
+    st.activeMacroImports.pop();
+  }
+}
+
+/** A lookup that may answer with a library binding. */
+function asLibrary(st: RustResolver, lookup: () => Found): Found {
+  const previous = st.libraryLookup;
+  st.libraryLookup = true;
+  try {
+    return lookup();
+  } finally {
+    st.libraryLookup = previous;
+  }
+}
+
+/**
+ * A third-party import whose crate source settles which trait methods it
+ * brings into scope: their names join the risk. False when it does not.
+ */
+function sourceImportTraits(r: Found, risk: TraitRisk): boolean {
+  const source = r.library?.source;
+  if (
+    !source ||
+    !r.complete ||
+    r.symbols.length ||
+    r.failedFiles?.length ||
+    !r.library!.parts.length
+  )
+    return false;
+  const names = sourceTraitNames(source, r.library!.parts);
+  if (!names) return false;
+  for (const n of names) risk.names.add(n);
+  return true;
+}
+
+/** The same for a glob import of a third-party module. */
+function sourceGlobTraits(target: Found, risk: TraitRisk): boolean {
+  const source = target.library?.source;
+  if (!source || !target.complete || target.symbols.length) return false;
+  const parts = target.library!.parts;
+  const members = sourceModuleNames(source, parts);
+  if (!members) return false;
+  const names = new Set<string>();
+  for (const member of members) {
+    const found = sourceTraitNames(source, [...parts, member]);
+    if (!found) return false;
+    for (const n of found) names.add(n);
+  }
+  for (const n of names) risk.names.add(n);
+  return true;
 }
 
 export function implementedOutside(
@@ -169,7 +282,7 @@ export function implementedOutsideUncached(
       const inner = a.replace(/^#!?\[\s*cfg_attr\s*\(/, "");
       const parts = inner.slice(inner.indexOf(",") + 1);
       if (
-        /\b(?!derive\b|serde\b|doc\b|allow\b)[A-Za-z_]\w*\s*[([\]]/.test(
+        /\b(?!derive\b|doc\b|allow\b)[A-Za-z_]\w*\s*[([\]]/.test(
           parts.replace(/derive\s*\([^()]*\)/g, ""),
         ) ||
         !/\(/.test(parts)
@@ -195,8 +308,8 @@ export function autorefClear(
   loc: Place,
   site: { file: string; scope: string },
 ): boolean {
-  if (blanketValueMethods.has(name)) return false;
-  if (form === "mutable" && blanketRefMethods.has(name)) return false;
+  if (blanketMethods().value.has(name)) return false;
+  if (form === "mutable" && blanketMethods().ref.has(name)) return false;
   st.checkoutTraitMethodNames ??= new Set(
     st.symbols
       .filter((s) => s.kind === "trait")
@@ -209,7 +322,7 @@ export function autorefClear(
   if (relevantFailures(st, loc.crate.root).length) return false;
   if (loc.file !== site.file) return false;
   const risk = traitRisk(st, site.scope, loc);
-  if (risk.other) return false;
+  if (risk.other || risk.names.has(name)) return false;
   for (const t of types) {
     // A written impl of a trait whose methods are not known (it resolves
     // neither to the checkout nor to a known standard trait) is unproved.
@@ -217,7 +330,7 @@ export function autorefClear(
       ...(st.foreignTraits.get(t.id) ?? []),
       ...st.unknownForeignTraits,
     ])
-      if (!preludeTraitMethods[trait] && !standardTraitMethods[trait])
+      if (!preludeTraitMethods(trait) && !standardTraitMethods(trait))
         return false;
     const { names, unknown } = implementedOutside(st, t);
     if (unknown && (risk.standardGlob || risk.standard.size)) return false;
@@ -225,20 +338,19 @@ export function autorefClear(
     if (unknown && (t.file === site.file || risk.glob)) return false;
     const value = new Set<string>(),
       ref = new Set<string>();
-    const add = (table: { value: string; ref: string }) => {
-      for (const x of table.value.split(" ")) if (x) value.add(x);
-      for (const x of table.ref.split(" ")) if (x) ref.add(x);
+    const add = (table: TraitMethodSets) => {
+      for (const x of table.value) value.add(x);
+      for (const x of table.ref) ref.add(x);
     };
-    if (unknown)
-      for (const k in preludeTraitMethods) add(preludeTraitMethods[k]!);
+    if (unknown) add(allPreludeTraitMethods());
     for (const trait of names) {
-      const prelude = preludeTraitMethods[trait];
+      const prelude = preludeTraitMethods(trait);
       if (prelude) {
         add(prelude);
         continue;
       }
       if (!risk.standardGlob && !risk.standard.has(trait)) continue;
-      const standard = standardTraitMethods[trait];
+      const standard = standardTraitMethods(trait);
       if (!standard) return false;
       add(standard);
     }

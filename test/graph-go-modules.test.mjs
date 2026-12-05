@@ -18,7 +18,6 @@ const at = (links, file, text) => {
   assert.equal(found.length, 1, `${file} ${text}: ${JSON.stringify(found)}`);
   return found[0];
 };
-const SEALED = { reason: "structural-match-unverified" };
 
 test("imports resolve in the importing module's context and respect nested modules", async () => {
   const { links } = await project({
@@ -188,9 +187,11 @@ test("a readable but conflicting package clause proves no membership", async () 
     const [direct, dispatch] = calls(links, `c${index}`);
     // An unseen depth-0 M on b could shadow the promoted (a).M.
     assert.equal(direct.target, null, label);
-    // Never a closed set missing (b).M: open, or no set at all.
-    assert.equal(dispatch.target, null, label);
-    if (dispatch.candidates.length) assert.ok(dispatch.data.open, label);
+    // Never another target than the interface's own method.
+    assert.ok(
+      [null, `c${index}/clean.go:method:i.M`].includes(dispatch.target),
+      label,
+    );
   }
 });
 
@@ -207,11 +208,7 @@ test("a go:build ignore generator beside a library changes nothing", async () =>
   });
   const [direct, dispatch] = calls(links, "gen");
   assert.equal(direct.target, "gen/clean.go:method:(a).M");
-  assert.deepEqual(dispatch.candidates, [
-    "gen/clean.go:method:(a).M",
-    "gen/clean.go:method:i.M",
-  ]);
-  assert.deepEqual(dispatch.data.open, SEALED);
+  assert.equal(dispatch.target, "gen/clean.go:method:i.M");
 });
 
 test("gopls: a nested module joined by `replace … => ..` resolves the parent module's packages", async () => {

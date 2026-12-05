@@ -6,6 +6,7 @@ import type { Node } from "web-tree-sitter";
 import type { Json } from "../../types.js";
 import { implies, possible } from "./cfg.js";
 import { macroProfile } from "./macro-rules.js";
+import { boundPaths } from "./parse-bounds.js";
 import type { ParseContext } from "./parse-context.js";
 import { arity, compact, field, receiverInfo } from "./parse-syntax.js";
 
@@ -107,6 +108,13 @@ export function itemData(
     ...(presenceAttributes(n).length
       ? { opaqueItemAttributes: presenceAttributes(n) }
       : {}),
+    // A type with type or const parameters names several types.
+    ...(["struct_item", "enum_item", "union_item"].includes(n.type) &&
+    field(n, "type_parameters")?.namedChildren.some(
+      (p) => p.type !== "lifetime_parameter",
+    )
+      ? { typeGeneric: true }
+      : {}),
     ...(["struct", "variant"].includes(actualKind)
       ? {
           constructorForm: n.namedChildren.some(
@@ -118,6 +126,26 @@ export function itemData(
                 )
               ? "tuple"
               : "unit",
+        }
+      : {}),
+    // Written supertraits, whose methods a bound on this trait also brings.
+    ...(n.type === "trait_item"
+      ? {
+          // A trait with type or const parameters can have several impls
+          // for one type (`From<u8>`, `From<u16>`).
+          ...(field(n, "type_parameters")?.namedChildren.some(
+            (p) => p.type !== "lifetime_parameter",
+          )
+            ? { traitGeneric: true }
+            : {}),
+          supertraits: [
+            ...boundPaths(field(n, "bounds")),
+            ...n.namedChildren
+              .filter((c) => c.type === "where_clause")
+              .flatMap((w) => w.namedChildren)
+              .filter((p) => compact(field(p, "left")?.text ?? "") === "Self")
+              .flatMap((p) => boundPaths(field(p, "bounds"))),
+          ],
         }
       : {}),
     // C-10: written signature and field types for receiver typing.
@@ -134,7 +162,8 @@ export function itemData(
             : {}),
         }
       : {}),
-    ...(n.type === "struct_item"
+    // Field types of a struct, and of an enum variant (for patterns).
+    ...(n.type === "struct_item" || n.type === "enum_variant"
       ? (() => {
           const named = n.namedChildren.find(
               (c) => c.type === "field_declaration_list",
@@ -203,7 +232,10 @@ export function itemData(
             fields,
             ...(gatedFields.length ? { gatedFields } : {}),
             typeGenerics:
-              field(n, "type_parameters")?.namedChildren.map((p) =>
+              field(
+                n.type === "enum_variant" ? (n.parent?.parent ?? n) : n,
+                "type_parameters",
+              )?.namedChildren.map((p) =>
                 compact((field(p, "name") ?? field(p, "left") ?? p).text),
               ) ?? [],
           };

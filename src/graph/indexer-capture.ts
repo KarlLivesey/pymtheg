@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { compare, contentHash } from "./identity.js";
 import type { IndexReport } from "./indexer.js";
-import { message, needsContext } from "./indexer-common.js";
+import { message, needsContext, ownsContext } from "./indexer-common.js";
 import { claimLanguage, type LanguageRegistry } from "./registry.js";
 import { graphSourceDecoder, sourceEncodingError } from "./source-encoding.js";
 import type { ContextFile, GraphStorage, LanguageModule } from "./types.js";
@@ -61,16 +61,10 @@ export async function captureSources(
   const captures = new Map<string, ContextFile>();
   const undecodable = new Map<string, string>();
   const contexts: ContextFile[] = [];
-  for (const path of paths) {
-    const claim = claims.get(path);
-    const context = registry.modules.some((module) =>
-      needsContext(module, path),
-    );
-    if (!claim && !context) continue;
+  const read = async (path: string, utf16: boolean): Promise<ContextFile> => {
     let hash = "";
     let text = "";
     let diagnostic: string | undefined;
-    const utf16 = !context && claim?.utf16Source === true;
     try {
       const bytes = await stage("index.read", () => readFile(join(root, path)));
       count("index.filesRead");
@@ -87,16 +81,46 @@ export async function captureSources(
       diagnostic = message(error);
       report.errors.push({ path, message: diagnostic });
     }
-    const capture: ContextFile = {
+    return {
       path,
       text,
       hash,
       status: diagnostic ? "failed" : "clean",
       diagnostics: diagnostic ? [{ message: diagnostic }] : [],
     };
+  };
+  for (const path of paths) {
+    const claim = claims.get(path);
+    const context = registry.modules.some((module) =>
+      needsContext(module, path),
+    );
+    if (!claim && !context) continue;
+    const capture = await read(path, !context && claim?.utf16Source === true);
     captures.set(path, capture);
     if (context) contexts.push(capture);
   }
+  // Context files that captured context names (a config's `extends`),
+  // until no module names a further walked, uncaptured, unclaimed file.
+  const walked = new Set(paths);
+  for (const module of registry.modules) {
+    if (!module.followContexts) continue;
+    for (;;) {
+      const own = contexts.filter((file) => ownsContext(module, file));
+      const next = [...new Set(module.followContexts(own, walked))]
+        .filter(
+          (path) =>
+            walked.has(path) && !captures.has(path) && !claims.has(path),
+        )
+        .sort(compare);
+      if (!next.length) break;
+      for (const path of next) {
+        const capture = { ...(await read(path, false)), followedBy: module.id };
+        captures.set(path, capture);
+        contexts.push(capture);
+      }
+    }
+  }
+  contexts.sort((a, b) => compare(a.path, b.path));
   return { captures, undecodable, contexts };
 }
 

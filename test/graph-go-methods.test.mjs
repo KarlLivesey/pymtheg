@@ -18,7 +18,7 @@ const implementsOf = (links) =>
     )
     .sort();
 
-test("a reassigned function value is the set of assigned values, or unresolved", async () => {
+test("a reassigned function value resolves to every assigned value, or is unresolved", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "p/p.go": lines(
@@ -40,24 +40,25 @@ test("a reassigned function value is the set of assigned values, or unresolved",
   });
   const result = links
     .filter((link) => link.kind === "calls" && ["f", "m"].includes(link.at))
-    .map((link) => [link.target, link.candidates]);
+    .map((link) => [link.resolution, link.target ?? link.candidates]);
+  const both = ["p/p.go:function:F", "p/p.go:function:G"];
   assert.deepEqual(result, [
     // Positive: never reassigned.
-    ["p/p.go:function:F", []],
-    // Reassigned to G: both assigned values are candidates, never F alone.
-    [null, ["p/p.go:function:F", "p/p.go:function:G"]],
+    ["resolved", "p/p.go:function:F"],
+    // Reassigned to G: every assigned value, never F alone.
+    ["resolved", both],
     // Multi-assign swap: the values depend on each other (a cycle), so unresolved.
-    [null, []],
+    ["unresolved", []],
     // Reassigned method values.
-    [null, ["p/p.go:method:(T).A", "p/p.go:method:(T).B"]],
+    ["resolved", ["p/p.go:method:(T).A", "p/p.go:method:(T).B"]],
     // Written inside a closure.
-    [null, ["p/p.go:function:F", "p/p.go:function:G"]],
+    ["resolved", both],
     // Address taken: any value possible.
-    [null, []],
+    ["unresolved", []],
     // A parameter's incoming value is unknown.
-    [null, []],
+    ["unresolved", []],
     // `:=` redeclaration in the same scope is a write, not a new variable.
-    [null, ["p/p.go:function:F", "p/p.go:function:G"]],
+    ["resolved", both],
   ]);
 });
 
@@ -101,7 +102,7 @@ test("promoted methods follow Go's depth rules; ambiguity and fields remove them
   assert.equal(call(links, "p/p.go", "o.M").target, "p/p.go:method:(Own).M");
 });
 
-test("interface dispatch takes implementations from the same method sets", async () => {
+test("implements follows the same method sets as selection: promotion counts, an ambiguous selector does not", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "p/p.go": lines(
@@ -116,12 +117,19 @@ test("interface dispatch takes implementations from the same method sets", async
       "func Use(i I) { i.M() }",
     ),
   });
-  // Amb is not an implementer, Wrap's M is B's (promoted): no extra or wrong targets.
-  assert.deepEqual(call(links, "p/p.go", "i.M").candidates, [
-    "p/p.go:method:(A).M",
-    "p/p.go:method:(B).M",
-    "p/p.go:method:I.M",
-  ]);
+  assert.equal(call(links, "p/p.go", "i.M").target, "p/p.go:method:I.M");
+  // Amb's M is ambiguous (depth 1 twice): no implementer. Wrap's is B's.
+  assert.deepEqual(
+    links
+      .filter((link) => link.kind === "implements")
+      .map((link) => [link.at.split(" ")[0], link.target])
+      .sort(),
+    [
+      ["A", "p/p.go:interface:I"],
+      ["B", "p/p.go:interface:I"],
+      ["Wrap", "p/p.go:interface:I"],
+    ],
+  );
 });
 
 test("the same method reached by two embedding paths is ambiguous, not definite", async () => {

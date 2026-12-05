@@ -350,6 +350,8 @@ test("artifact rules are explicit and sample keys survive graph ID changes", () 
   assert.equal(sourceScope("pocketbase/pocketbase", "ui/dist/assets/file.js", "x()"), "bundle");
   assert.equal(sourceScope("pocketbase/pocketbase", "ui/public/libs/uplot/uplot.iife.js", "x".repeat(900)), "bundle");
   assert.equal(sourceScope("pocketbase/pocketbase", "ui/public/libs/readable.js", "x()"), "source");
+  assert.equal(sourceScope("babel/babel", ".yarn/releases/yarn-4.0.0.cjs", "x".repeat(900)), "bundle");
+  assert.equal(sourceScope("mermaid-js/mermaid", "src/draw.js", `${"x()\n".repeat(300)}${"x".repeat(900)}`), "source");
   assert.equal(sourceScope("vitejs/vite", "src/SyntaxError.ts", "x()"), "source");
   assert.equal(sourceScope("vitejs/vite", "test/fixtures/SyntaxError.ts", "x()"), "broken-fixture");
   assert.equal(sourceScope("tauri-apps/tauri", "a/templates/plugin.rs", "{{#if a}}"), "template");
@@ -583,9 +585,10 @@ test("stored resolution classes, library included, agree with the CLI's counts o
     await executeGraph({ command: "index", root }, { registry });
     // What the runner records as warm.out.
     const { counts } = JSON.parse(JSON.stringify(await executeGraph({ command: "status", root }, { registry })));
+    // Graph schema 5: a set of several targets is resolved; no `ambiguous` class.
     assert.deepEqual(linkShares(counts), {
-      total: 6, resolved: 1, ambiguous: 1, unresolved: 1, library: 3,
-      percentages: { resolved: 16.67, ambiguous: 16.67, unresolved: 16.67, library: 50 },
+      total: 6, resolved: 2, unresolved: 1, library: 3,
+      percentages: { resolved: 33.33, unresolved: 16.67, library: 50 },
     });
     // The 0.1.0 CLI reports no library count.
     assert.deepEqual(linkShares({ links: 4, ambiguous: 1, unresolved: 1 }).resolved, 2);
@@ -693,9 +696,7 @@ test("D23: the refresh export counts a stored merged environment global at Level
       () => attempt,
     );
     const [repo] = JSON.parse(read(output, "utf8")).repos;
-    const merged = status.counts.ambiguous;
-    assert.equal(merged, 1, "the fixture stores one marked candidate set");
-    assert.equal(repo.counts.typescript.merged, 1);
+    assert.equal(repo.counts.typescript.merged, 1, "the fixture stores one marked set");
     // The marked set is in Level 2; nothing else changes the count.
     const links = repo.counts.typescript.links;
     assert.ok(repo.counts.typescript.level2 >= 1 && repo.counts.typescript.level2 <= links);

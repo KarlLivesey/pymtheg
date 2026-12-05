@@ -25,7 +25,7 @@ backend exists; `check` starts no other program.
 | Latency/peak live memory                                               | reserved metric names rejected                                                                        | no additive-work pretence                                                                                                       | unsupported                                                                                    |
 | SMT/proof, liveness/fairness, code extraction/conformance, LSP, caches | deferred                                                                                              | no claims                                                                                                                       | no claims                                                                                      |
 | Agent-facing MCP                                                       | implemented local stdio                                                                               | same worker, root-confined reads, paged explanations/evidence                                                                   | built-in search (verify) and sampler (simulate), source-mapped trace steps                     |
-| Code graph and requirement links (Go, Rust, TypeScript/JavaScript)     | `pymtheg graph`, `pymtheg link`; MCP `code_graph`, `graph_result`, `requirement_links`, `link_result` | definite, candidate-set and unresolved links with possible callers; source-only unless a Go or Rust toolchain route is turned on | not applicable; links record reviewed intent, never proof                                      |
+| Code graph and requirement links (Go, Rust, TypeScript/JavaScript)     | `pymtheg graph`, `pymtheg link`; MCP `code_graph`, `graph_result`, `requirement_links`, `link_result` | resolved (one or several targets) and unresolved links with possible callers; source-only unless a Go or Rust toolchain route is turned on | not applicable; links record reviewed intent, never proof                                      |
 | TypeScript / Rust / Go scaffolds                                       | one normalized contract document from checked IR                                                      | fail-fast stubs by default; optional empty bodies; arbitrary precision, explicit dependencies/omissions                         | no runtime implementation or conformance claim                                                 |
 | Language emitter plugins                                               | explicitly registered local module; versioned API                                                     | bounded process, validated output/identities; JavaScript example                                                                | trusted executable code; registered launch targets work in CLI/MCP/GUI; no automatic discovery |
 | Local Studio                                                           | implemented                                                                                           | real compiler workers, typed scenario forms, source/durable-draft conflict saves                                                | built-in search (verify) and sampler (simulate), same scopes; replay player; three cached runs |
@@ -261,10 +261,9 @@ Link outcomes:
 
 | Outcome                                      | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `resolved`                                   | One definite target in the checkout                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `resolved`                                   | The complete target set: one target in the checkout, or several targets that are all real (build-constraint or cfg variants of one declaration, union members, overloads), which may include library targets. Graph schema 5; older stores re-index |
 | `library`                                    | One definite target outside the project: a library unit (level 1) or a symbol in it (level 2), recorded with how the source proves it (see the design section in `runtime-map.md`). Rust records library paths with proven bindings. TypeScript and JavaScript record library targets at existing sites. Go records imports, package-qualified names and builtins (C-14), and members of standard-library types with their declaring owner (C-17). |
-| `ambiguous`                                  | A candidate set, never a pick. It may mix checkout symbols and library targets. A set is **closed** only when it provably holds every possible target and every member is provably possible. Otherwise it is **open**, and `data.open` gives the reasons (for example a type outside the project could be the target); an open set still lists every project target                                                                                |
-| `unresolved`                                 | No target; the written name is kept. The reason, when recorded, is in `data` (`reason` in Go and TypeScript, `uncertainty` in Rust; Go's `uncertainty` `library-member-unproven` marks a member of a library-typed value). Rust may also list unverified would-be targets in `data.targets` (at most 16, else a count)                                                                                                                             |
+| `unresolved`                                 | No target: the target set cannot be known; the written name is kept. Go's `data.open` lists why its possible targets may omit the true one or hold more than one right answer. The reason, when recorded, is in `data` (`reason` in Go and TypeScript, `uncertainty` in Rust; Go's `uncertainty` `library-member-unproven` marks a member of a library-typed value). Rust may also list unverified would-be targets in `data.targets` (at most 16, else a count)                                                                                                                             |
 | failed (`unresolved`, reason `invalid-code`) | The link depends on a file that could not be read. `data.cause` names the failed file(s). It has no target, no candidates and no would-be targets                                                                                                                                                                                                                                                                                                  |
 
 **Unreadable code is failed; the unit is the file.** A file with any syntax error
@@ -280,8 +279,8 @@ Grammar gaps (below) make some valid files fail.
 **Failure caching and the broken-file report.** A content failure returned by a
 module's `parse` (a syntax error) is stored and reused: while the file's
 original-byte hash, module ID and module version are unchanged it is not parsed
-again, and it stays failed with its diagnostics. Editing the file or bumping the
-module version invalidates it. Go and Rust failures are cached this way.
+again, and it stays failed with its diagnostics. Editing the file or changing the
+module (its version carries a hash of its source) invalidates it. Go and Rust failures are cached this way.
 TypeScript is analyze-only: its failures come from project analysis, and one
 the module certifies as a content failure (`failureKind: "content"`, which a
 syntax error is) is cached the same way, so an unchanged broken file is counted
@@ -355,23 +354,26 @@ descriptors. Genuinely nested operands still use the
   `mu struct{…}` fields; ranked after named symbols in search) and of
   function-local struct types; field, type, receiver and embedding references;
   `contains`.
-- **Candidates:** a name declared in several build variants (a selection on a
-  type declared in several variants is searched per variant and is definite
-  only when every build of the referencing file gives the same answer,
-  otherwise the set of their answers; any name may be a tag in a build, a
-  GOOS or GOARCH name or `cgo` too, with one of Go's port GOOS and GOARCH
-  values true, and `import "C"` needs cgo enabled); several equally shallow
-  promotion paths; interface dispatch
-  (the interface method plus every project type whose method set matches by name
-  and parameter/result counts; always open, `structural-match-unverified`);
+- **Resolved to several targets:** a declaration in several build variants
+  (any name may be a tag in a build, a GOOS or GOARCH name or `cgo` too, with
+  one of Go's port GOOS and GOARCH values true, and `import "C"` needs cgo
+  enabled): every variant that can build with the referencing file; one such
+  variant is the single target.
+- **Interface calls:** a call through a value of a checkout interface type,
+  a type parameter (through its constraint) or an interface method value is
+  definite to the interface method's declaration.
+- **Unresolved, would-be targets in `data.targets`:** a selection whose
+  per-variant answers differ; several equally shallow promotion paths;
   calls on a receiver whose type the source does not show (name-only, open,
   `receiver-type-unknown`; with only one project method of that name it stays
   unresolved, and a receiver of a standard-library or third-party type is
   unresolved); reassigned function-valued locals.
-- **Never definite:** `implements` links (unresolved, interface kept in
-  `data.interfaceId`, `structural-match-unverified`; computed type identity is an
-  annotation only). An interface that embeds two provably different
-  declarations of one method (invalid Go) has no implementers.
+- **`implements`:** definite to the interface when the type's method set
+  (methods promoted through embedding included) has every interface method
+  with a signature identical by Go type identity; otherwise unresolved,
+  interface kept in `data.interfaceId`, `structural-match-unverified`, with
+  the identity annotation. A generic interface, or an interface embedding an
+  outside one, is never definite.
 - **Library targets (C-14, module 30):** an import of a package outside the
   checkout names its unit (the import path; `go-std` for the standard library,
   `go` for a dependency, with the `go.mod` requirement's version and
@@ -569,20 +571,31 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   `receiver-type-unverified`, …); no dot call has a closed candidate set.
   Trait methods (even of a checkout trait implemented for the type), `Box`,
   `Rc` and `Arc` receivers and `Deref` targets stay unresolved.
-- **Core inherent methods** use a small catalog checked against the pinned
-  Rust sources. A listed method is definite when the receiver is proved and
-  its exact form reaches that inherent declaration at the first probe.
-  The catalog covers selected primitive, `Option`, `Result` and explicitly
-  referenced slice methods whose impl applies to all type arguments. Each
-  entry records the Rust version that first supplied the declaration in
-  `core`. The compiler floor is the higher of the edition's minimum and the
-  package's declared `rust-version`,
-  including workspace inheritance. A floor below the entry's version leaves
-  `core-method-owner-version-unverified`. Compiler verification for edition
-  2015 reaches Rust 1.31.
+- **Standard library methods and paths** come from a table generated from
+  the pinned toolchain's rust-src (`scripts/rust-std`, rustdoc JSON for
+  core, alloc and std on Linux, Windows and macOS; a fact that differs by
+  target answers nothing). A stable inherent method of a proved std receiver
+  (any std type, a primitive or a slice) is definite when its impl covers
+  every instance and the probe reaches it: at the first step, at the autoref
+  step when no trait in scope takes the receiver by value, or, for an impl
+  with further bounds, as the probe's only candidate. With no inherent
+  method of the name, a deref target's (`Vec` to slice, `String` to `str`)
+  is reached when no trait in scope has an item of the name; otherwise the
+  one std trait in scope with an item of the name is the target
+  (`Iterator::count`). Targets name the declaring crate. A call's type is
+  the declared result with the receiver's arguments substituted (a trait's
+  `Item` from the receiver's impl), so chains through std calls and std path
+  calls (`fs::read_to_string(p)?.len()`) continue; a result naming a
+  method's own type parameter or `impl Trait` stops the chain. The compiler floor is the higher of the edition's
+  minimum and the package's declared `rust-version`, including workspace
+  inheritance; a floor below the method's stabilization leaves
+  `core-method-owner-version-unverified`, as does, in a crate that may be
+  `no_std` and below the table's release, a method of a type std also
+  extends (the floats) when a trait in scope could supply the name. Preludes,
+  std export namespaces and a std type's or trait's associated functions
+  (`HashMap::with_capacity`) read the same table.
   A competing type binding, opaque scope, or build that could omit `core`
-  withholds the proof. Trait selection, autoref and deref still require
-  separate probe proofs.
+  withholds the proof.
 - **Receiver types** come from a direct string, character or suffixed number
   literal for cataloged methods, or from written declarations: a parameter or an
   annotated `let`; a `let` initialised by a struct literal naming exactly one
@@ -622,8 +635,8 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   forms, `vec`, `format`, `write`, `writeln`, `panic`, `todo`, `unreachable`,
   `unimplemented`, `dbg`, `matches`) unless a captured binding of that name
   could compete there (a captured `macro_rules!` of that name competes only
-  where it is in textual scope, or through a path or import); audited
-  ecosystem macros; and a workspace `macro_rules!` macro that the invocation
+  where it is in textual scope, or through a path or import); and a
+  workspace `macro_rules!` macro that the invocation
   names definitely and whose every arm is readable and emits, at its top
   level, no item keyword, `let`, attribute, `tt`/`item`/`stmt` fragment or
   metavariable used as a macro name, and invokes there only macros that are
@@ -647,8 +660,12 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   Receiver calls still require the declaring owner. When `no_std` can apply,
   an unshadowed prelude name shared with `std` records its declaration in
   `core`. When `no_core` can apply, sysroot names need an explicit binding
-  and implicit prelude targets stay open. The standard-library catalog and
-  audited registry releases can verify explicit import namespaces. A
+  and implicit prelude targets stay open. The standard-library catalog can
+  verify explicit import namespaces. A registry crate's import namespace
+  is read from its source when Cargo.lock pins it by checksum and Cargo's
+  registry cache holds that archive (its items, modules, macros and
+  re-exports, every cfg alternative counted); otherwise, and when a module
+  on the path has unread macro output, it stays unverified. A
   re-export uses the public path the import spells. Successfully analysed
   links below Level 2 carry a stored
   explanation, including whole-crate imports and checkout candidate sets.
@@ -657,12 +674,11 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   name being looked up. The graph inspects captured `macro_rules!` arms,
   including reachable macros in the checkout, and recognizes the standard
   expression and literal-producing macros. Standard `thread_local!`
-  contributes its input names. A proven external function-like macro needs
-  item-identifier input for the `rust-external-macro-name` assumption.
-  Attributes and derives also withhold names formed from whole
-  case-insensitive components of an input item name. Opaque layout
-  expansions, known identifier generators and competing glob imports can
-  still withhold the link. See [C-12](changes/C-12.md).
+  contributes its input names. A dependency's exported `macro_rules!`
+  read from its locked source (see above) is bounded the same way as a
+  checkout macro. Other dependency macros (proc macros, or without source)
+  have no bounded set of names, so names beside them stay unresolved; the
+  `rust-external-macro-name` assumption is no longer applied. See [C-12](changes/C-12.md).
 - **Macro identity for scope retries.** Derives and procedural attributes
   use their attribute macro sub-namespace, and tool attributes use a
   type-namespace prefix. The lookup follows named imports and verified
@@ -829,14 +845,18 @@ is the installed compiler's standard-library declarations. The snapshot host
 models checkout-local package links in a virtual `node_modules`. Claims
 `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`; context
 `*tsconfig*.json`, `*jsconfig*.json`, `package.json`, `pnpm-workspace.yaml`,
-`deno.json`, `deno.jsonc` and conventional import-map filenames. Each file
+`deno.json`, `deno.jsonc`, conventional import-map filenames, and any
+checkout JSON file a captured config's `extends` names (a relative path, or a
+package name found among the checkout's manifests). Each file
 is analysed under its owning config (nearest containing directory, then
 `tsconfig` before `jsconfig`); genuinely tied configs are merged to the weakest
-answer. A shared base never owns a file that a project config also includes:
+answer. Files no config includes are analysed like an editor's inferred
+projects: one program per nearest `package.json` directory and import
+closure, so they do not see globals of unrelated loose files. A shared base never owns a file that a project config also includes:
 a config that other configs extend, that names no `files` or `include` of its
 own, that is not named `tsconfig.json` or `jsconfig.json`, and that no project
-reference, package script or test runner config (Vitest `typecheck.tsconfig`,
-ts-jest `tsconfig`) names. A call on a member merged from several
+reference or package script names and no checkout source or manifest value
+mentions by file name. A call on a member merged from several
 declarations of one receiver type links the declaration of the signature
 the checker selects, when no declaration from another body could also
 accept the arguments. A const assertion (`as const`, `<const>x`) stores no link.
@@ -869,9 +889,17 @@ positions. Project configuration files continue to use UTF-8.
   one symbol); direct calls of an arrow or function literal at the call site;
   calls of the written function literal returned by a verified, immutable,
   synchronous arrow or non-generator function expression with a single return;
-  `contains`.
+  `contains`; a checkout function, class, enum or variable named as a value
+  (callback argument, property value, assignment, returned or compared value):
+  one `references` link per enclosing symbol and declaration.
 - **Lexical declarations:** nested functions, function-valued `const` and
-  `let` declarations, and local classes and enums have scoped symbols.
+  `let` declarations, and local classes and enums have scoped symbols. A
+  parameter, local or destructured name its file calls, and a local interface
+  or type alias its file names as a type, is a leaf symbol (`Owner.[param].x`,
+  `Owner.[local].x`); calls, type references and `extends` through it link to it.
+  A call through a function-local `const` destructured name with no default
+  (`const { add } = useList()`) links to the member it takes, as the member
+  call would, or else to the binding.
   References record the first expression use per enclosing symbol and target.
   Existing `typeof` references to plain local bindings identify the enclosing
   symbol and record the binding name and declaration span in `data.localBinding`.
@@ -989,7 +1017,10 @@ positions. Project configuration files continue to use UTF-8.
   exact TypeScript source export. [C-99](changes/C-99.md)
   npm aliases name their registry package. An exact pin in the importing
   manifest or its captured pnpm or Bun catalog can supply its version.
-  An ambient type request can establish Vitest, Jest or Mocha globals. A
+  Test-runner and other ambient globals come only from declarations the
+  program reads; a requested type entry that is missing, or a hashbang naming
+  an interpreter other than node, withholds global answers
+  (`missing-global-types`). A
   receiver explicitly annotated with an unavailable imported type can name
   its package unit. A named library object can supply checker-selected
   members through immutable aliases and constant literal selectors.
@@ -1050,44 +1081,21 @@ positions. Project configuration files continue to use UTF-8.
 - **Unbuilt checkout packages:** The configured compiler emit can identify
   a unique source of a missing declaration entry. A plain `tsc` build can
   prove that mapping, including through `tsc -b` for a referenced child.
-  An unproved build yields a link carrying
-  `ts-unbuilt-entry-is-compiler-emit` in `data.assumes` if the checkout has
-  no contrary evidence. Known declaration rollups, different command-line
-  entries, opaque or mismatched bundler configs, compiler mapping overrides,
-  entry rewrites, missing JavaScript-only emit and stripped internal
-  declarations leave the affected links unresolved. Normal compiler
+  Without one, a package config's own outDir/rootDir emit maps only an
+  entry the manifest declares (`types`, `main`, `exports`, `typesVersions`,
+  or the JavaScript file a declaration accompanies), with
+  `ts-unbuilt-entry-is-compiler-emit` in `data.assumes`; no build script or
+  bundler config is read. Stripped internal declarations leave the affected
+  links unresolved. Normal compiler
   lookup handles `paths`, export conditions and built entries first.
   Followed links expose the manifest, config, output and source in
   `data.unbuiltEntry`. An assumption-backed member link records the entry
   that supplied its receiver type when the declaring file is also imported
   directly.
   [C-25](changes/C-25.md)
-  Where no compiler proof exists, a stated convention can name the source,
-  each link carrying its own assumption: the bundler config's literal entry
-  list (`ts-unbuilt-entry-is-bundler-entry`), an API Extractor roll-up's main
-  entry (`ts-unbuilt-entry-is-rollup-entry`), the `src/` twin of the output
-  path (`ts-unbuilt-entry-is-src-twin`), or the package's own compiler
-  configuration under a Wireit wrapper or beside a roll-up
-  (`ts-unbuilt-entry-is-wrapped-compiler-emit`). Existing output wins; a plain
-  `tsc` build, the compiler's own refusals, rewrites and conflicting configs
-  leave the link unresolved. A bundler entry that is not data, or a roll-up
-  tool with no readable config, blocks the `src/` twin; `stripInternal` is
-  read from every completely read config covering the source; a package
-  config not read completely (an unread or missing base, a JSON syntax
-  error) gives no route. An entry that is not data includes one taken
-  from a shared config, even when a callback returns it. Spreads without
-  an entry after them, glob patterns and output names that are not the
-  entry's key leave the route opaque. A named `dts-bundle-generator`
-  blocks declaration conventions. A named API Extractor needs readable,
-  enabled roll-up output information. The differential pass tracks direct
-  augmentations of routed modules alongside imports and references. A
-  reached file or a file brought into the program by the route that declares
-  globals or augments a module sends every file through. [C-46](changes/C-46.md)
 - **Unresolved:** outside members whose receiver or declaration is unverified
   (`external`, `external-package`); computed `require`, `import()` or
   `import.defer()` specifiers;
-  bare test globals with an overlapping unmodelled type request
-  (`competing-test-globals`);
   calls through parameters, import shadows, and reassigned local functions;
   member calls without a named target through `any`, `unknown` or an open index
   (`any-receiver`, `unknown-receiver`, `index-signature`);
@@ -1168,7 +1176,9 @@ positions. Project configuration files continue to use UTF-8.
   kept the last program alive after the analysis.
 - **A program that contains a failed file:** the failed file is absent;
   `invalid-code` with a cause is best-effort attribution. Links computed
-  without the failed file carry `assumes: ["no-unseen-declarations"]`.
+  without the failed file carry `assumes: ["no-unseen-declarations"]`,
+  library answers included, unless a failed file declares the answer's
+  global root name (then `invalid-code`).
   A lexical outside binding whose module selection is already established
   by the snapshot can independently prove its written library identity.
 - Known limits: JavaScript early errors the compiler does not report without
@@ -1187,13 +1197,12 @@ the index with the files by content (`--no-sync`/`noSync` answers from the index
 as it is, with stale-file warnings); `status` never indexes. A selector is a
 `symbol:` ref, an exact name, a recorded qualified name or `path:line[:column]`;
 a selector that selects nothing returns up to five near matches, never selected.
-Callers' class counts are totals whatever the limit: `definite` and
-`candidateSet` are exact; `unresolved` (possible callers) is counted up to 1,000
+Callers' class counts are totals whatever the limit: `definite` is exact; `unresolved` (possible callers) is counted up to 1,000
 or the limit, whichever is larger; `countsTruncated` marks that there are more
 than that bound, so `unresolved` is a lower bound. `uses UNIT [SYMBOL]` lists
-the project links whose target, or one of whose candidates, is library unit
-`UNIT` (any ecosystem) or exactly `SYMBOL` in it, with exact `library` and
-`candidateSet` counts (MCP: action `uses`, `query` the unit, optional `symbol`).
+the project links whose target, or one of whose several targets, is library unit
+`UNIT` (any ecosystem) or exactly `SYMBOL` in it, with an exact `library`
+count (MCP: action `uses`, `query` the unit, optional `symbol`).
 It finds only stored library targets: unresolved links may hide more uses. The MCP form, its
 selector forms per language and its limits are in [the code guide](code-guide.md).
 

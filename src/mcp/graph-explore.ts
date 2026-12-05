@@ -24,16 +24,19 @@ function place(value: unknown): string {
 function target(link: Row): string {
   switch (link.certainty) {
     case "definite":
-      return place(link.target);
-    case "candidate-set":
-      return `candidate set: ${list(link.candidates)
-        .map((c) => {
-          const candidate = record(c);
-          return candidate.symbol
-            ? place(candidate.symbol)
-            : text(candidate.id);
-        })
-        .join(" | ")}`;
+      // One target, or every target of a call resolved to several.
+      return link.target
+        ? place(link.target)
+        : `all of: ${[
+            ...list(link.targets).map((t) => {
+              const member = record(t);
+              return member.symbol ? place(member.symbol) : text(member.id);
+            }),
+            ...list(link.libraries).map((l) => {
+              const library = record(l);
+              return `library ${text(library.unit)}${library.symbol === undefined ? "" : " " + text(library.symbol)}`;
+            }),
+          ].join(" | ")}`;
     case "library":
       return list(link.libraries)
         .map((l) => {
@@ -80,7 +83,7 @@ export function exploreText(explore: unknown, inputs: unknown): string {
     );
   const symbols = list(data.symbols).map(record);
   out.push(
-    `Explored ${symbols.length} symbol(s). Link certainty: definite → its target; candidate-set → every possible target; library → outside the project; unresolved → unknown. Unresolved and possible calls are never definite.`,
+    `Explored ${symbols.length} symbol(s). Link certainty: definite → its target, or all of its targets when it has several; library → outside the project; unresolved → unknown. Unresolved and possible calls are never definite.`,
   );
   const routes = list(data.routes).map(record);
   out.push(
@@ -98,7 +101,7 @@ export function exploreText(explore: unknown, inputs: unknown): string {
     out.push(
       "",
       `## ${text(symbol.identity || symbol.name)} — ${text(symbol.kind)} ${text(symbol.file)}:${text(symbol.line)}-${text(symbol.endLine)} (ref ${text(symbol.id)})`,
-      `Callers: ${text(counts.definite)} definite, ${text(counts.candidateSet)} candidate-set, ${text(counts.possible)}${item.possibleCallersTruncated ? "+" : ""} possible (unresolved calls with this name; not shown, use action callers)`,
+      `Callers: ${text(counts.definite)} definite, ${text(counts.possible)}${item.possibleCallersTruncated ? "+" : ""} possible (unresolved calls with this name; not shown, use action callers)`,
     );
     for (const link of bySite(list(item.callers)))
       out.push(linkLine(link, "caller"));

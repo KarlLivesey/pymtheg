@@ -286,6 +286,15 @@ const links = [
     format,
     nth("src/legacy.js", "format", 1),
   ),
+  // A checkout function named as a value (here, exported in an object).
+  link(
+    "src/legacy.js",
+    "references",
+    "legacy",
+    { name: "module.exports", kind: "constant" },
+    target("src/legacy.js", "legacy", "function"),
+    nth("src/legacy.js", "legacy", 1),
+  ),
   // Class extending a base and implementing an interface; `this` call to an inherited method.
   link(
     API,
@@ -311,6 +320,16 @@ const links = [
     target(API, "start", "method"),
     nth(API, "start", 1),
   ),
+  // The unresolved control: a name nothing declares.
+  link(
+    API,
+    "calls",
+    "undeclared",
+    { name: "format", kind: "function" },
+    null,
+    "undeclared",
+  ),
+  // A library global beside the failed src/broken.ts, which declares none.
   link(
     API,
     "calls",
@@ -318,6 +337,16 @@ const links = [
     { name: "format", kind: "function" },
     null,
     "String",
+    {
+      libraries: [
+        {
+          ecosystem: "typescript-lib",
+          unit: "es",
+          symbol: "String",
+          evidence: "declared-builtin",
+        },
+      ],
+    },
   ),
   link(
     API,

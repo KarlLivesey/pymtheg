@@ -85,7 +85,6 @@ export interface GraphResponse {
     failed: number;
     partial: number;
     unresolved: number;
-    ambiguous: number;
     /** Links whose only target is a library outside the project. */
     library: number;
   };

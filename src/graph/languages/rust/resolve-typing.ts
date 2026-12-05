@@ -11,6 +11,8 @@ import {
   lazyHit,
 } from "./resolve-lazy.js";
 import { methods } from "./resolve-methods.js";
+import { isLibraryTarget, stdTraitPathTarget } from "./resolve-std-paths.js";
+import { traitPathTarget } from "./resolve-type-paths.js";
 import {
   attachScopeTrace,
   merge,
@@ -18,6 +20,13 @@ import {
   scopeTraceOf,
 } from "./resolve-scope-reads.js";
 import type { RustResolver } from "./resolve-state.js";
+import {
+  closureParamType,
+  iterItemType,
+  patternType,
+} from "./resolve-binding-types.js";
+import { stdMethodType, stdPathType } from "./resolve-std-probe.js";
+import { isStdText, stdTry } from "./resolve-std-types.js";
 import type { Data, Found, Place, Typing } from "./resolve-types.js";
 import {
   declarationPlace,
@@ -66,6 +75,9 @@ export function pathCallTargets(
     str(d.genericBindings),
     str(d.pathArgumentSyntax),
     str(d.implArgumentSyntax),
+    // The argument's type can select a generic trait's impl.
+    d.argumentExpr ?? null,
+    str(d.argumentLiteralType),
     lookupMode(st),
   ]);
   const cached = st.pathCallCache.get(key);
@@ -141,7 +153,45 @@ export function pathCallTargetsUncached(
       str(d.genericBindings),
       str(selfPath ? d.implArgumentSyntax : d.pathArgumentSyntax),
     );
-    result = callableFound ? merge(st, [result, associated]) : associated;
+    const typePath = selfPath
+      ? str(d.implType)
+      : pathSyntax.slice(0, split).trim();
+    const traitTarget =
+      !callableFound &&
+      !associated.complete &&
+      associated.reason?.startsWith("trait-dispatch")
+        ? traitPathTarget(
+            st,
+            typePath,
+            pathSyntax.slice(split + 2).trim(),
+            loc,
+            scope,
+            str(d.genericBindings),
+          )
+        : undefined;
+    const stdTarget =
+      !traitTarget &&
+      !callableFound &&
+      !associated.complete &&
+      associated.reason?.startsWith("trait-dispatch")
+        ? stdTraitPathTarget(
+            st,
+            typePath,
+            pathSyntax.slice(split + 2).trim(),
+            loc,
+            scope,
+            d,
+            file,
+          )
+        : undefined;
+    const target =
+      traitTarget ??
+      (stdTarget && !isLibraryTarget(stdTarget) ? stdTarget : undefined);
+    result = target
+      ? { symbols: [target], complete: true }
+      : callableFound
+        ? merge(st, [result, associated])
+        : associated;
   }
   return {
     ...result,
@@ -180,7 +230,7 @@ export function typing(
   // The call site's scope matters only to an inner method call's autoref
   // check; other recipes carry their own scopes.
   const text = JSON.stringify(r);
-  const key = `${site.file}|${text.includes(`"k":"m"`) ? site.scope : ""}|${placeId(st, loc)}|${text}|${lookupMode(st)}`;
+  const key = `${site.file}|${/"k":"(?:m|cl)"/.test(text) ? site.scope : ""}|${placeId(st, loc)}|${text}|${lookupMode(st)}`;
   const cached = lazyHit(st, st.typingCache, "typing", key);
   if (cached) return cached;
   return lazyCompute(st, st.typingCache, "typing", key, () => {
@@ -237,7 +287,18 @@ export function typing(
             loc,
           ),
         );
-        result = s ? resultOf(st, s) : { gap: "callee-unresolved" };
+        result = s
+          ? resultOf(st, s)
+          : selfPath
+            ? { gap: "callee-unresolved" }
+            : stdPathType(
+                st,
+                compact(str(r.p)),
+                Number(r.c),
+                loc,
+                str(r.s),
+                site,
+              );
         break;
       }
       case "u": {
@@ -267,6 +328,11 @@ export function typing(
         const t = inner();
         if (isGap(st, t)) result = t;
         else if (t.future) result = { gap: "future-receiver" };
+        else if (isStdText(t.text))
+          result =
+            Number(r.cm) === Number(r.c)
+              ? stdMethodType(st, t, str(r.n), Number(r.c), loc, site)
+              : { gap: "receiver-method-unresolved" };
         else {
           const s = single(
             st,
@@ -288,13 +354,57 @@ export function typing(
               site,
             ),
           );
-          result = s ? resultOf(st, s) : { gap: "receiver-method-unresolved" };
+          result = s
+            ? resultOf(st, s)
+            : Number(r.cm) === Number(r.c)
+              ? stdMethodType(st, t, str(r.n), Number(r.c), loc, site)
+              : { gap: "receiver-method-unresolved" };
         }
         break;
       }
       case "f": {
         const t = inner();
-        result = isGap(st, t) ? t : fieldOf(st, t, str(r.n), loc);
+        result = isGap(st, t)
+          ? t
+          : isStdText(t.text)
+            ? { gap: "field-owner" }
+            : fieldOf(st, t, str(r.n), loc);
+        break;
+      }
+      case "pat": {
+        const t = inner();
+        result = isGap(st, t)
+          ? t
+          : patternType(
+              st,
+              t,
+              (r.st ?? []) as Data[],
+              str(r.r),
+              r.mb === true,
+              loc,
+            );
+        break;
+      }
+      case "item": {
+        const t = inner();
+        result = isGap(st, t) ? t : iterItemType(st, t);
+        break;
+      }
+      case "cl": {
+        const t = inner();
+        result = isGap(st, t)
+          ? t
+          : closureParamType(
+              st,
+              t,
+              str(r.n),
+              Number(r.c),
+              Number(r.cm),
+              Number(r.ai),
+              Number(r.pi),
+              loc,
+              site,
+            );
         break;
       }
       case "ref": {
@@ -317,7 +427,7 @@ export function typing(
       }
       case "try": {
         const t = inner();
-        result = isGap(st, t) ? t : unwrapTry(st, t);
+        result = isGap(st, t) ? t : (stdTry(st, t) ?? unwrapTry(st, t));
         break;
       }
       case "await": {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { createHash } from "node:crypto";
+import { hash } from "node:crypto";
 import type {
   GraphFile,
   GraphLibrary,
@@ -9,8 +9,9 @@ import type {
   LibraryTarget,
   SourceRange,
 } from "./types.js";
+/** SHA-256 in hex. The one-shot form gives the same digest for less work. */
 export const contentHash = (text: string | Uint8Array): string =>
-  createHash("sha256").update(text).digest("hex");
+  hash("sha256", text, "hex");
 const digest = (parts: unknown[]): string => contentHash(JSON.stringify(parts));
 export function fileFacts(
   projectId: string,
@@ -145,7 +146,8 @@ export const addedLinkId = (
 /**
  * What each evidence kind can prove. `symbol: false`: it names the unit only;
  * `"required"`: it proves a member, so the symbol must be given.
- * `definite: false`: it only makes the target possible (candidate sets only).
+ * `definite: false`: it only makes the target possible, so it is never a
+ * link target (a link is resolved only to targets the source proves).
  */
 export const libraryEvidence: Readonly<
   Record<LibraryEvidence, { symbol: boolean | "required"; definite: boolean }>
@@ -262,7 +264,7 @@ export function libraryTarget(
     throw Error(`Library evidence ${value.evidence} needs the member's symbol`);
   if (definite && !evidence.definite)
     throw Error(
-      `Library evidence ${value.evidence} only supports a candidate set`,
+      `Library evidence ${value.evidence} only makes a target possible`,
     );
   return {
     id: `library:${digest(["v1", value.ecosystem, value.unit, value.version ?? null, value.symbol ?? null])}`,
