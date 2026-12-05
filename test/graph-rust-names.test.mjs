@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Namespaces, bindings, imports, globs and modules: each written name links to the item Rust would choose.
+import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
@@ -135,6 +136,8 @@ test("automatic Cargo targets and build dependencies are crate roots", async () 
   const results = await rust.analyze({
     projectId: "review",
     files: g.files,
+    // A root outside any checkout: the toolchain's standard macro facts.
+    root: tmpdir(),
     contextFiles: g.contextFiles,
     changedFiles: [],
     changedContextFiles: [],

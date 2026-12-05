@@ -17,6 +17,7 @@ import {
   standardFormatName,
   word,
 } from "./macro-rules-tokens.js";
+import { attributeRules } from "./parse-attribute-rules.js";
 import {
   implSequence,
   inspectScope,
@@ -182,6 +183,17 @@ const matchArmsGroup = (seq: Node[], i: number): boolean => {
   return false;
 };
 
+/**
+ * `#[name ...]` at `top[i]` where `name` is a built-in inert attribute (a lint
+ * level such as `allow`): it cannot add or rewrite code at the site.
+ */
+function inertAttribute(top: readonly Node[], i: number): boolean {
+  const group = top[i + 1];
+  if (!opens(group, "[")) return false;
+  const head = inner(group!)[0];
+  return !!head && attributeRules.get(word(head))?.effect === "inert";
+}
+
 /** Analyse one `macro_definition` node. */
 export function macroProfile(definition: Node): MacroProfile {
   const rules = definition.namedChildren.filter((c) => c.type === "macro_rule");
@@ -253,7 +265,8 @@ export function macroProfile(definition: Node): MacroProfile {
         w === "let" &&
         !["if", "while", "&&"].includes(top[i - 1] ? word(top[i - 1]!) : "");
       if (statementLet) neutral = false;
-      if (ITEM_WORDS.has(w) || n.type === "#") neutral = itemNeutral = false;
+      if (ITEM_WORDS.has(w) || (n.type === "#" && !inertAttribute(top, i)))
+        neutral = itemNeutral = false;
       if (
         n.type === "metavariable" &&
         !(n.text === "$crate" && top[i + 1]?.type === "::")

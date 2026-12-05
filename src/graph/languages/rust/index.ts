@@ -23,6 +23,7 @@ import { prepareDependencyParser } from "./dependency-facts.js";
 import { dependencyFactsFolder } from "./dependency-cache.js";
 import { withDerivedLocks } from "./cargo-derived-lock.js";
 import { hostCargo } from "./cargo-run.js";
+import { standardMacroFacts } from "./std-macro-facts.js";
 import {
   type DependencyInputs,
   retryNextRun,
@@ -38,7 +39,7 @@ export {
 export { rustPhases } from "./index-phases.js";
 
 // The leading number is a readable label; bumping it is no longer required.
-const VERSION = moduleVersion("rust", "86");
+const VERSION = moduleVersion("rust", "87");
 
 /**
  * The Cargo contexts the phases read, with a lock derived beside every
@@ -80,20 +81,35 @@ async function rustContexts(
       for (const file of notice.files)
         retryNextRun(analysis.inputs, `${file}#cargo-fetch`);
   }
-  current = { key, contexts };
+  // The installed toolchain's standard macro facts, asked with the checkout
+  // root (a rustc outside it) and read by this run's later phases.
+  const standardMacros = analysis
+    ? (await standardMacroFacts(analysis.root))?.neutral
+    : current?.key === key
+      ? current.standardMacros
+      : undefined;
+  current = { key, contexts, ...(standardMacros ? { standardMacros } : {}) };
   return contexts;
 }
 let current:
-  | { key: string; contexts: ReturnType<typeof cargoInputs> }
+  | {
+      key: string;
+      contexts: ReturnType<typeof cargoInputs>;
+      standardMacros?: string[];
+    }
   | undefined;
 
 /** The locked dependency sources the phases may read (docs/decisions.md). */
 async function sourcesFor(contexts: ReturnType<typeof cargoInputs>) {
   await prepareDependencyParser();
   const factsFolder = dependencyFactsFolder(VERSION);
+  // The toolchain's facts go with the contexts this run derived them for.
+  const standardMacros =
+    current?.contexts === contexts ? current.standardMacros : undefined;
   return {
     ...dependencySources(contexts, cargoHome(process.env)),
     ...(factsFolder ? { factsFolder } : {}),
+    ...(standardMacros ? { standardMacros } : {}),
   };
 }
 

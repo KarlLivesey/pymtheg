@@ -3,7 +3,7 @@
 import type { GraphSymbol } from "../../types.js";
 import type { MacroInput } from "./macro-rules.js";
 import { identifierComponents, type MacroScopeEffect } from "./macro-scope.js";
-import { standardMacroName } from "./parse.js";
+import { standardMacroName } from "./resolve-standard-names.js";
 import { decided, helperShadowed } from "./resolve-attributes.js";
 import { data, str } from "./resolve-common.js";
 import { captureExports } from "./resolve-exports.js";
@@ -33,7 +33,7 @@ export function prepareScopeEffects(st: RustResolver) {
     }[])
       if (
         ownerPlace(st, f.path, entry.scope).every((loc) => {
-          if (standardMacroName(entry.name)) {
+          if (standardMacroName(st, entry.name)) {
             // Only a standard name rebound by a workspace macro is decided here.
             const site = st.macroSites.get(`${f.path}|${entry.start}`);
             return (
@@ -81,7 +81,7 @@ export function prepareScopeEffects(st: RustResolver) {
         block?: true;
       }[])
         if (
-          !standardMacroName(entry.name)
+          !standardMacroName(st, entry.name)
             ? !ecosystemSafe.has(`${f.path}|${entry.start}`)
             : withFixedOpacity(st, () =>
                 standardUnsafe(st, entry, f.path, loc),

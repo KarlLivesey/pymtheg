@@ -61,6 +61,8 @@ export async function graph(
   for (const a of await rust.analyze({
     projectId: "review",
     files,
+    // A root outside any checkout: the toolchain's standard macro facts.
+    root: tmpdir(),
     contextFiles,
     changedFiles: files.map((f) => f.path),
     changedContextFiles: [],

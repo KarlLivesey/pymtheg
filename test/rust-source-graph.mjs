@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Source-only Rust graphs in memory: parse, analyse and resolve a few files
 // and their manifests, then ask what each written name links to.
+import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { fileFacts, contentHash, validateResult } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
@@ -31,6 +32,8 @@ export async function graph(sources, manifests = { "Cargo.toml": pkg("app") }) {
   }));
   for (const a of await rust.analyze({
     projectId: "rust-test",
+    // A root outside any checkout: the toolchain's standard macro facts.
+    root: tmpdir(),
     files,
     contextFiles,
     changedFiles: files.map((f) => f.path),
