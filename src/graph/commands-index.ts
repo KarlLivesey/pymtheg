@@ -24,7 +24,14 @@ import {
 } from "./commands-tracking.js";
 import { indexProject, type IndexReport } from "./indexer.js";
 import type { LanguageRegistry } from "./registry.js";
-import type { SessionRun } from "./session.js";
+import {
+  abandonRun,
+  beginSessionRun,
+  completeRun,
+  confirmRun,
+  runKept,
+  type SessionRun,
+} from "./session.js";
 import type { SqliteGraphStore } from "./store.js";
 import type { LanguageModule, ToolchainRequest } from "./types.js";
 import { stage, stageSync } from "./work.js";
@@ -132,7 +139,7 @@ export async function runCommandIndex(
             graphStore.baselineCommandState(currentStore),
             currentStore.projectId,
           );
-          sessionRun?.confirm(baseline?.fingerprint ?? null);
+          if (sessionRun) confirmRun(sessionRun, baseline?.fingerprint ?? null);
           const rust = baseline?.toolchain?.rust;
           const state =
             rust?.state ?? graphStore.baselineRustToolchainState(currentStore);
@@ -152,14 +159,16 @@ export async function runCommandIndex(
   options.progress?.({ phase: "inventory", done: 0, total });
   // C-45: what a session kept is used only if the store is as its last
   // completed run left it (the completion record, checked at the run's
-  // baseline by `confirm`), for this project, store and configuration.
-  const sessionRun: SessionRun | undefined = options.session?.beginRun({
-    root,
-    store: input.path,
-    projectId: currentStore.projectId,
-    configuration: input.configuration,
-    settings: input.checkpointSettings,
-  });
+  // baseline by `confirmRun`), for this project, store and configuration.
+  const sessionRun: SessionRun | undefined = options.session
+    ? beginSessionRun(options.session, {
+        root,
+        store: input.path,
+        projectId: currentStore.projectId,
+        configuration: input.configuration,
+        settings: input.checkpointSettings,
+      })
+    : undefined;
   const run = sessionRun;
   try {
     const indexed = await indexProject(root, tracked, adapter, {
@@ -167,7 +176,7 @@ export async function runCommandIndex(
       ...(run
         ? {
             kept: (module: LanguageModule) =>
-              run.kept(module.id, module.version),
+              runKept(run, module.id, module.version),
             ...(options.session?.keptInputBytes !== undefined
               ? { keptInputBytes: options.session.keptInputBytes }
               : {}),
@@ -248,12 +257,12 @@ export async function runCommandIndex(
           },
           dataVersion,
         );
-        if (written) sessionRun?.complete(fingerprint());
+        if (written && sessionRun) completeRun(sessionRun, fingerprint());
         return written;
       });
     else graphStore.invalidateGraphCommandState(currentStore);
     // A run that wrote no completion keeps nothing (see IndexSession).
-    sessionRun?.abandon();
+    if (sessionRun) abandonRun(sessionRun);
     options.progress?.({ phase: "complete", done: total, total });
     return {
       report,
@@ -266,6 +275,6 @@ export async function runCommandIndex(
     };
   } finally {
     // A run that failed or was aborted keeps nothing (no-op once complete).
-    sessionRun?.abandon();
+    if (sessionRun) abandonRun(sessionRun);
   }
 }

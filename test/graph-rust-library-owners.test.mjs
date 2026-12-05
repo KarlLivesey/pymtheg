@@ -10,7 +10,7 @@ import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
@@ -159,7 +159,7 @@ test(
       store = openSqliteGraphStore(join(root, "graph.sqlite"), "owner");
       const report = await indexProject(
         app,
-        new LanguageRegistry([rust]),
+        languageRegistry([rust]),
         graphStore.graphStorage(store),
         {
           toolchainDirectory: join(root, "toolchain"),

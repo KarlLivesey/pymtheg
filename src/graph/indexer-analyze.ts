@@ -16,7 +16,7 @@ import {
   placeholder,
 } from "./indexer-common.js";
 import type { KeptAccess } from "./indexer-kept.js";
-import { guard } from "./kept-input.js";
+import { analysisInput, guard } from "./kept-input.js";
 import type {
   AnalysisPath,
   AnalyzedFile,
@@ -70,7 +70,8 @@ export async function analyzeModule(
   const keeping = run.keptAccess.keptInput(module);
   const files = await stage(`analyze.${module.id}.input`, async () =>
     keeping
-      ? await keeping.analysisInput(
+      ? await analysisInput(
+          keeping,
           [...run.claims]
             .filter(([, owner]) => owner.id === module.id)
             .map(([path]) => path),

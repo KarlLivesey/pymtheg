@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
@@ -33,7 +33,7 @@ test("the require scope analysis and the emitted links agree with Node on every 
     store = openSqliteGraphStore(join(scratch, "graph.sqlite"), "oracle");
     const report = await indexProject(
       corpus,
-      new LanguageRegistry([typescript]),
+      languageRegistry([typescript]),
       graphStore.graphStorage(store),
     );
     assert.deepEqual(report.analysisErrors, []);

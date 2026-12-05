@@ -573,13 +573,13 @@ test("stored resolution classes, library included, agree with the CLI's counts o
   const { storedTotalsAgree } = await import("./coverage-rules.mjs");
   const dist = (path) => new URL(`../../dist/${path}`, import.meta.url).href;
   const { executeGraph } = await import(dist("graph/commands.js"));
-  const { LanguageRegistry, openSqliteGraphStore, links, close } = await import(dist("graph/index.js"));
+  const { languageRegistry, openSqliteGraphStore, links, close } = await import(dist("graph/index.js"));
   const toy = (await import(dist("graph/languages/toy/index.js"))).default;
   const scratch = mkdtempSync(join(tmpdir(), "coverage-library-store-"));
   try {
     const root = join(scratch, "project");
     execFileSync("cp", ["-r", fileURLToPath(new URL("../../test/fixtures/graph-library-targets/", import.meta.url)), root]);
-    const registry = new LanguageRegistry([toy]);
+    const registry = languageRegistry([toy]);
     await executeGraph({ command: "index", root }, { registry });
     // What the runner records as warm.out.
     const { counts } = JSON.parse(JSON.stringify(await executeGraph({ command: "status", root }, { registry })));

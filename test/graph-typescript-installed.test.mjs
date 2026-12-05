@@ -16,7 +16,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { executeGraph } from "../dist/graph/commands.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
-import { LanguageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
+import { languageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
 import * as graphStore from "../dist/graph/store.js";
 
 const fixtures = fileURLToPath(
@@ -29,7 +29,7 @@ async function project() {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-installed-types-"));
   const root = join(scratch, "checkout");
   await mkdir(root);
-  const registry = new LanguageRegistry([typescript]);
+  const registry = languageRegistry([typescript]);
   return {
     root,
     request: (command, args = []) =>

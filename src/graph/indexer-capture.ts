@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { compare, contentHash } from "./identity.js";
 import type { IndexReport } from "./indexer.js";
 import { message, needsContext } from "./indexer-common.js";
-import type { LanguageRegistry } from "./registry.js";
+import { claimLanguage, type LanguageRegistry } from "./registry.js";
 import { graphSourceDecoder, sourceEncodingError } from "./source-encoding.js";
 import type {
   ContextFile,
@@ -28,7 +28,7 @@ export function claimPaths(
     report.discovered++;
     let module;
     try {
-      module = registry.claim(path);
+      module = claimLanguage(registry, path);
     } catch (error) {
       report.failed.push(path);
       report.errors.push({ path, message: message(error) });
@@ -162,7 +162,7 @@ export function verifyCapture(
   // journal) may come and go.
   const relevant = (path: string): boolean => {
     try {
-      if (registry.claim(path)) return true;
+      if (claimLanguage(registry, path)) return true;
     } catch {
       return true;
     }

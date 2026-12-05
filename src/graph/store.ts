@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { compare, fileFacts } from "./identity.js";
-import { LinkDecider, resolutionFacts } from "./analysis.js";
+import { applyDecision, linkDecider, resolutionFacts } from "./analysis.js";
 import { count } from "./work.js";
 import {
   beforeWrite,
@@ -435,7 +435,7 @@ export function resolveLinks(
   resolutions: readonly LinkResolution[],
 ): void {
   const current = links(store);
-  const decider = new LinkDecider(findSymbols(store), (path) =>
+  const decider = linkDecider(findSymbols(store), (path) =>
     fileRows.cleanContext(store.db, path),
   );
   const linkIds = new Set(current.map((link) => link.id));
@@ -446,7 +446,7 @@ export function resolveLinks(
     decisions.set(item.linkId, item);
   }
   const desired = current.map((link) =>
-    decider.decide(link, decisions.get(link.id)),
+    applyDecision(decider, link, decisions.get(link.id)),
   );
   if (!sameLinks(current, desired)) {
     const sql = writer(store);

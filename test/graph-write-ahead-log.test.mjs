@@ -23,7 +23,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { executeGraph } from "../dist/graph/commands.js";
-import { LanguageRegistry } from "../dist/graph/registry.js";
+import { languageRegistry } from "../dist/graph/registry.js";
 import { openSqliteGraphStore } from "../dist/graph/store.js";
 import { writeAheadLogSafe } from "../dist/storage/local.js";
 import { fixtureFiles, fixtureModule } from "./graph-kill-fixture.mjs";
@@ -35,7 +35,7 @@ const graphPath = (root) => join(root, ".pymtheg/rebuildable/graph.sqlite");
 const run = (root, command = "status") =>
   executeGraph(
     { command, root },
-    { registry: new LanguageRegistry([fixtureModule()]) },
+    { registry: languageRegistry([fixtureModule()]) },
   );
 
 async function project(files = fixtureFiles()) {
@@ -275,7 +275,7 @@ test("a completed index is readable from a storage directory the reader cannot w
     await chmod(directory, 0o555);
     const status = await executeGraph(
       { command: "symbol", args: ["f1"], root, noSync: true },
-      { registry: new LanguageRegistry([fixtureModule()]) },
+      { registry: languageRegistry([fixtureModule()]) },
     );
     assert.equal(status.sync.complete, true);
     assert.equal(status.data.symbol.name, "f1");

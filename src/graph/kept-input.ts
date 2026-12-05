@@ -79,202 +79,212 @@ export function storeOrder(a: string, b: string): number {
 }
 
 /**
- * Builds a module's inputs from what was kept plus fresh reads of the
- * paths it cannot trust, and records what to keep at the end of the run.
+ * A module's inputs for one run: built from what was kept plus fresh reads
+ * of the paths it cannot trust, with what to keep at the end of the run.
  */
-export class KeptInputs {
+export interface KeptInputs {
   records?: Map<string, GraphFile>;
   recordsMark?: number;
   projection?: Map<string, ResolutionFile>;
-  projectionKinds = "";
+  projectionKinds: string;
   symbols?: Map<string, readonly GraphSymbol[]>;
   resolverMark?: number;
-  private bytes = new Map<string, number>();
-  constructor(
-    private readonly previous: KeptInput | undefined,
-    /** Paths written in this run before a read (from the run's start). */
-    private readonly writtenThisRun: () => Set<string>,
-    /** Above this many bytes of stored JSON nothing is kept. */
-    private readonly limitBytes = keptInputBytes,
-  ) {}
-
-  /** The analysis records of `paths` that are stored, in path order. */
-  async analysisInput(
-    paths: readonly string[],
-    read: (paths: readonly string[]) => Promise<GraphFile[]>,
-    mark: number,
-  ): Promise<GraphFile[]> {
-    const old = this.previous?.records;
-    const stale = new Set([
-      ...(this.previous?.recordsStale ?? []),
-      ...this.writtenThisRun(),
-    ]);
-    const wanted = new Set(paths);
-    // Read what is stale and what was never kept (review: a wanted path
-    // missing from the kept value was left out where a fresh read has it).
-    const reread = [...wanted].filter(
-      (path) => !old?.has(path) || stale.has(path),
-    );
-    const fresh = await read(reread);
-    const records = new Map<string, GraphFile>();
-    if (old)
-      for (const [path, file] of old)
-        if (wanted.has(path) && !stale.has(path)) {
-          records.set(path, file);
-          this.bytes.set(`r:${path}`, this.previousBytes(`r:${path}`, file));
-        }
-    for (const file of fresh) {
-      records.set(file.path, guard(file));
-      this.bytes.set(`r:${file.path}`, size(file));
-    }
-    count("kept.input.recordsReused", records.size - fresh.length);
-    count("kept.input.recordsRead", fresh.length);
-    this.records = records;
-    this.recordsMark = mark;
-    return [...records.values()].sort((a, b) => compare(a.path, b.path));
+  readonly bytes: Map<string, number>;
+  readonly previous: KeptInput | undefined;
+  /** Paths written in this run before a read (from the run's start). */
+  readonly writtenThisRun: () => Set<string>;
+  /** Above this many bytes of stored JSON nothing is kept. */
+  readonly limitBytes: number;
+}
+export function startKeptInputs(
+  previous: KeptInput | undefined,
+  writtenThisRun: () => Set<string>,
+  limitBytes = keptInputBytes,
+): KeptInputs {
+  return {
+    projectionKinds: "",
+    bytes: new Map(),
+    previous,
+    writtenThisRun,
+    limitBytes,
+  };
+}
+/** The analysis records of `paths` that are stored, in path order. */
+export async function analysisInput(
+  inputs: KeptInputs,
+  paths: readonly string[],
+  read: (paths: readonly string[]) => Promise<GraphFile[]>,
+  mark: number,
+): Promise<GraphFile[]> {
+  const old = inputs.previous?.records;
+  const stale = new Set([
+    ...(inputs.previous?.recordsStale ?? []),
+    ...inputs.writtenThisRun(),
+  ]);
+  const wanted = new Set(paths);
+  // Read what is stale and what was never kept (review: a wanted path
+  // missing from the kept value was left out where a fresh read has it).
+  const reread = [...wanted].filter(
+    (path) => !old?.has(path) || stale.has(path),
+  );
+  const fresh = await read(reread);
+  const records = new Map<string, GraphFile>();
+  if (old)
+    for (const [path, file] of old)
+      if (wanted.has(path) && !stale.has(path)) {
+        records.set(path, file);
+        inputs.bytes.set(`r:${path}`, previousBytes(inputs, `r:${path}`, file));
+      }
+  for (const file of fresh) {
+    records.set(file.path, guard(file));
+    inputs.bytes.set(`r:${file.path}`, size(file));
   }
+  count("kept.input.recordsReused", records.size - fresh.length);
+  count("kept.input.recordsRead", fresh.length);
+  inputs.records = records;
+  inputs.recordsMark = mark;
+  return [...records.values()].sort((a, b) => compare(a.path, b.path));
+}
 
-  /** The resolver projection (by path) and every symbol (by id). */
-  async resolverInput(
-    kinds: readonly string[] | undefined,
-    reads: {
-      allPaths: () => Promise<string[]>;
-      projection?: (paths: readonly string[]) => Promise<ResolutionFile[]>;
-      symbols: (
-        paths: readonly string[],
-      ) => Promise<Map<string, GraphSymbol[]>>;
-    },
-    mark: number,
-  ): Promise<{ projection?: ResolutionFile[]; symbols: GraphSymbol[] }> {
-    const previous = this.previous;
-    const kindsKey = JSON.stringify(kinds ?? null);
-    const stale = new Set([
-      ...(previous?.resolverStale ?? []),
-      ...this.writtenThisRun(),
-    ]);
-    const paths = await reads.allPaths();
-    const keep = (path: string) => !stale.has(path);
-    // Symbols: every stored path's.
-    const oldSymbols = previous?.symbols;
-    const symbolReads = paths.filter(
-      (path) => !oldSymbols?.has(path) || !keep(path),
+/** The resolver projection (by path) and every symbol (by id). */
+export async function resolverInput(
+  inputs: KeptInputs,
+  kinds: readonly string[] | undefined,
+  reads: {
+    allPaths: () => Promise<string[]>;
+    projection?: (paths: readonly string[]) => Promise<ResolutionFile[]>;
+    symbols: (paths: readonly string[]) => Promise<Map<string, GraphSymbol[]>>;
+  },
+  mark: number,
+): Promise<{ projection?: ResolutionFile[]; symbols: GraphSymbol[] }> {
+  const previous = inputs.previous;
+  const kindsKey = JSON.stringify(kinds ?? null);
+  const stale = new Set([
+    ...(previous?.resolverStale ?? []),
+    ...inputs.writtenThisRun(),
+  ]);
+  const paths = await reads.allPaths();
+  const keep = (path: string) => !stale.has(path);
+  // Symbols: every stored path's.
+  const oldSymbols = previous?.symbols;
+  const symbolReads = paths.filter(
+    (path) => !oldSymbols?.has(path) || !keep(path),
+  );
+  const freshSymbols = await reads.symbols(symbolReads);
+  const symbols = new Map<string, readonly GraphSymbol[]>();
+  let reusedSymbols = 0;
+  for (const path of paths) {
+    const fresh = freshSymbols.get(path);
+    if (fresh) {
+      symbols.set(path, guard(fresh));
+      inputs.bytes.set(`s:${path}`, size(fresh));
+    } else {
+      const kept = oldSymbols!.get(path)!;
+      symbols.set(path, kept);
+      reusedSymbols += kept.length;
+      inputs.bytes.set(`s:${path}`, previousBytes(inputs, `s:${path}`, kept));
+    }
+  }
+  count("kept.input.symbolsReused", reusedSymbols);
+  inputs.symbols = symbols;
+  let projection: ResolutionFile[] | undefined;
+  if (kinds && reads.projection) {
+    const oldProjection =
+      previous?.projectionKinds === kindsKey ? previous.projection : undefined;
+    const projectionReads = paths.filter(
+      (path) => !oldProjection?.has(path) || !keep(path),
     );
-    const freshSymbols = await reads.symbols(symbolReads);
-    const symbols = new Map<string, readonly GraphSymbol[]>();
-    let reusedSymbols = 0;
+    const fresh = new Map(
+      (await reads.projection(projectionReads)).map((row) => [row.path, row]),
+    );
+    const rows = new Map<string, ResolutionFile>();
     for (const path of paths) {
-      const fresh = freshSymbols.get(path);
-      if (fresh) {
-        symbols.set(path, guard(fresh));
-        this.bytes.set(`s:${path}`, size(fresh));
-      } else {
-        const kept = oldSymbols!.get(path)!;
-        symbols.set(path, kept);
-        reusedSymbols += kept.length;
-        this.bytes.set(`s:${path}`, this.previousBytes(`s:${path}`, kept));
+      const row = fresh.get(path);
+      if (row) {
+        rows.set(path, guard(row));
+        inputs.bytes.set(`p:${path}`, size(row));
+      } else if (oldProjection?.has(path)) {
+        rows.set(path, oldProjection.get(path)!);
+        inputs.bytes.set(
+          `p:${path}`,
+          previousBytes(inputs, `p:${path}`, oldProjection.get(path)!),
+        );
       }
     }
-    count("kept.input.symbolsReused", reusedSymbols);
-    this.symbols = symbols;
-    let projection: ResolutionFile[] | undefined;
-    if (kinds && reads.projection) {
-      const oldProjection =
-        previous?.projectionKinds === kindsKey
-          ? previous.projection
-          : undefined;
-      const projectionReads = paths.filter(
-        (path) => !oldProjection?.has(path) || !keep(path),
-      );
-      const fresh = new Map(
-        (await reads.projection(projectionReads)).map((row) => [row.path, row]),
-      );
-      const rows = new Map<string, ResolutionFile>();
-      for (const path of paths) {
-        const row = fresh.get(path);
-        if (row) {
-          rows.set(path, guard(row));
-          this.bytes.set(`p:${path}`, size(row));
-        } else if (oldProjection?.has(path)) {
-          rows.set(path, oldProjection.get(path)!);
-          this.bytes.set(
-            `p:${path}`,
-            this.previousBytes(`p:${path}`, oldProjection.get(path)!),
-          );
-        }
-      }
-      count("kept.input.projectionReused", rows.size - fresh.size);
-      this.projection = rows;
-      this.projectionKinds = kindsKey;
-      // In the order the store's projection query gives (SQL `ORDER BY
-      // path`), not `allPaths`' order, so a module sees what it would see
-      // without a session.
-      projection = [...rows.values()].sort((a, b) =>
-        storeOrder(a.path, b.path),
-      );
-    }
-    this.resolverMark = mark;
-    return {
-      ...(projection ? { projection } : {}),
-      symbols: [...symbols.values()].flat().sort((a, b) => compare(a.id, b.id)),
-    };
+    count("kept.input.projectionReused", rows.size - fresh.size);
+    inputs.projection = rows;
+    inputs.projectionKinds = kindsKey;
+    // In the order the store's projection query gives (SQL `ORDER BY
+    // path`), not `allPaths`' order, so a module sees what it would see
+    // without a session.
+    projection = [...rows.values()].sort((a, b) => storeOrder(a.path, b.path));
   }
+  inputs.resolverMark = mark;
+  return {
+    ...(projection ? { projection } : {}),
+    symbols: [...symbols.values()].flat().sort((a, b) => compare(a.id, b.id)),
+  };
+}
 
-  /**
-   * Every stored file's record, for a resolver given no scope: this run's
-   * analysis records where nothing has written them since they were read,
-   * fresh reads for the rest (other modules' files, and files written
-   * since), in the order `files()` returns them.
-   */
-  async allRecords(
-    paths: readonly string[],
-    read: (paths: readonly string[]) => Promise<GraphFile[]>,
-    writtenSince: (mark: number) => Set<string>,
-  ): Promise<GraphFile[]> {
-    const records = this.records;
-    const stale =
-      this.recordsMark === undefined
-        ? new Set<string>()
-        : writtenSince(this.recordsMark);
-    const usable = (path: string) =>
-      records?.has(path) === true && !stale.has(path);
-    const fresh = await read(paths.filter((path) => !usable(path)));
-    count("kept.input.resolverRecordsReused", paths.filter(usable).length);
-    return [
-      ...paths.filter(usable).map((path) => records!.get(path)!),
-      ...fresh.map((file) => guard(file)),
-    ].sort((a, b) => compare(a.path, b.path));
-  }
+/**
+ * Every stored file's record, for a resolver given no scope: this run's
+ * analysis records where nothing has written them since they were read,
+ * fresh reads for the rest (other modules' files, and files written
+ * since), in the order `files()` returns them.
+ */
+export async function allRecords(
+  inputs: KeptInputs,
+  paths: readonly string[],
+  read: (paths: readonly string[]) => Promise<GraphFile[]>,
+  writtenSince: (mark: number) => Set<string>,
+): Promise<GraphFile[]> {
+  const records = inputs.records;
+  const stale =
+    inputs.recordsMark === undefined
+      ? new Set<string>()
+      : writtenSince(inputs.recordsMark);
+  const usable = (path: string) =>
+    records?.has(path) === true && !stale.has(path);
+  const fresh = await read(paths.filter((path) => !usable(path)));
+  count("kept.input.resolverRecordsReused", paths.filter(usable).length);
+  return [
+    ...paths.filter(usable).map((path) => records!.get(path)!),
+    ...fresh.map((file) => guard(file)),
+  ].sort((a, b) => compare(a.path, b.path));
+}
 
-  private previousBytes(key: string, value: object): number {
-    return previousSizes.get(this.previous!)?.get(key) ?? size(value);
-  }
+function previousBytes(inputs: KeptInputs, key: string, value: object): number {
+  return previousSizes.get(inputs.previous!)?.get(key) ?? size(value);
+}
 
-  /** What to keep after the run, given the paths written since each read. */
-  result(writtenSince: (mark: number) => Set<string>): KeptInput | undefined {
-    const total = [...this.bytes.values()].reduce((sum, n) => sum + n, 0);
-    count("kept.input.bytes", total);
-    if (total > this.limitBytes) {
-      count("kept.input.overLimit");
-      return undefined;
-    }
-    const kept: KeptInput = {
-      records: this.records,
-      recordsStale:
-        this.recordsMark === undefined
-          ? new Set()
-          : writtenSince(this.recordsMark),
-      projection: this.projection,
-      projectionKinds: this.projectionKinds,
-      symbols: this.symbols,
-      resolverStale:
-        this.resolverMark === undefined
-          ? new Set()
-          : writtenSince(this.resolverMark),
-      bytes: total,
-    };
-    previousSizes.set(kept, new Map(this.bytes));
-    return kept;
+/** What to keep after the run, given the paths written since each read. */
+export function keptResult(
+  inputs: KeptInputs,
+  writtenSince: (mark: number) => Set<string>,
+): KeptInput | undefined {
+  const total = [...inputs.bytes.values()].reduce((sum, n) => sum + n, 0);
+  count("kept.input.bytes", total);
+  if (total > inputs.limitBytes) {
+    count("kept.input.overLimit");
+    return undefined;
   }
+  const kept: KeptInput = {
+    records: inputs.records,
+    recordsStale:
+      inputs.recordsMark === undefined
+        ? new Set()
+        : writtenSince(inputs.recordsMark),
+    projection: inputs.projection,
+    projectionKinds: inputs.projectionKinds,
+    symbols: inputs.symbols,
+    resolverStale:
+      inputs.resolverMark === undefined
+        ? new Set()
+        : writtenSince(inputs.resolverMark),
+    bytes: total,
+  };
+  previousSizes.set(kept, new Map(inputs.bytes));
+  return kept;
 }
 /** Each kept value's per-entry sizes, so they are not measured again. */
 const previousSizes = new WeakMap<KeptInput, Map<string, number>>();

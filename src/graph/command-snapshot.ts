@@ -6,7 +6,11 @@ import { createHash } from "node:crypto";
 import { compare } from "./identity.js";
 import { graphSourceDecoder, sourceEncodingError } from "./source-encoding.js";
 import { count, stage } from "./work.js";
-import { matchesPattern, type LanguageRegistry } from "./registry.js";
+import {
+  claimLanguage,
+  matchesPattern,
+  type LanguageRegistry,
+} from "./registry.js";
 import type { CommandMetadata } from "./command-checkpoint.js";
 
 export interface CapturedPath {
@@ -74,7 +78,7 @@ export async function captureInventory(
       let reason: string | null = null;
       let utf16Source = false;
       try {
-        const owner = registry.claim(path);
+        const owner = claimLanguage(registry, path);
         module = owner?.id ?? null;
         utf16Source = owner?.utf16Source === true;
       } catch (error) {

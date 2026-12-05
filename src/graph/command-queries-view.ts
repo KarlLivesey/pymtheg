@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { possibleCalls, type PossibleCall } from "./command-possible.js";
 import type { SqliteGraphStore } from "./store.js";
-import { GraphLocations, type Located } from "./command-locations.js";
+import { graphLocations, locate, type Located } from "./command-locations.js";
 import type { GraphLink, GraphSymbol } from "./types.js";
 import * as graphStore from "./store.js";
 
@@ -46,10 +46,10 @@ export const queryResult = (
 export type QueryView = ReturnType<typeof queryView>;
 /** One query's located-symbol cache, link display and possible-call budget. */
 export function queryView(store: SqliteGraphStore, limit: number) {
-  const locations = new GraphLocations(store);
+  const locations = graphLocations(store);
   const located = (value: GraphSymbol) => ({
     ...value,
-    ...locations.locate(value.file, value.range),
+    ...locate(locations, value.file, value.range),
   });
   const cache = new Map<string, (GraphSymbol & Located) | undefined>();
   const symbol = (id: string) => {
@@ -62,7 +62,7 @@ export function queryView(store: SqliteGraphStore, limit: number) {
   const links = (items: GraphLink[]) =>
     items.map((link) => ({
       ...link,
-      ...locations.locate(link.file, link.range),
+      ...locate(locations, link.file, link.range),
       certainty:
         link.resolution === "resolved"
           ? "definite"

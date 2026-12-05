@@ -26,7 +26,7 @@ import { mkdirSync, rmSync } from "node:fs";
 import { workerData } from "node:worker_threads";
 import { runProcess } from "../dist/backends/process.js";
 import { serveGraphRequest } from "../dist/cli/graph-worker.js";
-import { LanguageRegistry } from "../dist/graph/index.js";
+import { languageRegistry } from "../dist/graph/index.js";
 import { synchronousStretch } from "../dist/graph/sections.js";
 import { fixtureModule } from "./graph-kill-fixture.mjs";
 
@@ -123,6 +123,6 @@ const cleanup = {
 await serveGraphRequest(
   workerData.request,
   workerData.control,
-  { registry: new LanguageRegistry([workerData.folder ? cleanup : stuck]) },
+  { registry: languageRegistry([workerData.folder ? cleanup : stuck]) },
   workerData.childGroups,
 );

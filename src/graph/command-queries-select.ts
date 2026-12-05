@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { SqliteGraphStore } from "./store.js";
-import type { Located } from "./command-locations.js";
+import { lineOffset, lineRange, type Located } from "./command-locations.js";
 import type { GraphSymbol } from "./types.js";
 import type { QueryView } from "./command-queries-view.js";
 import * as graphStore from "./store.js";
@@ -36,9 +36,10 @@ export function selectSymbols(
     path.split("/").some((part) => !part || part === "." || part === "..")
   )
     throw Error("Selector path must be project-relative POSIX");
-  const range = locations.lineRange(path, line);
+  const range = lineRange(locations, path, line);
   if (!range) return [];
-  const offset = column === null ? null : locations.offset(path, line, column);
+  const offset =
+    column === null ? null : lineOffset(locations, path, line, column);
   if (column !== null && offset === null) return [];
   const found = graphStore.symbolsAt(
     store,
@@ -57,7 +58,7 @@ export function selectSymbols(
   let minimumEnd = Infinity,
     maximumStart = -1;
   const inner: GraphSymbol[] = [];
-  for (let i = 0; i < found.length;) {
+  for (let i = 0; i < found.length; ) {
     const value = found[i]!;
     let end = i + 1;
     while (
@@ -66,10 +67,12 @@ export function selectSymbols(
       found[end]!.range.end === value.range.end
     )
       end++;
-    if (!(
-      minimumEnd < value.range.end ||
-      (minimumEnd === value.range.end && maximumStart > value.range.start)
-    ))
+    if (
+      !(
+        minimumEnd < value.range.end ||
+        (minimumEnd === value.range.end && maximumStart > value.range.start)
+      )
+    )
       inner.push(...found.slice(i, end));
     if (value.range.end < minimumEnd) {
       minimumEnd = value.range.end;
@@ -101,7 +104,7 @@ export function nearMatches(
   if (/^symbol:/.test(input) || /:\d+(?::\d+)?$/.test(input)) return [];
   const parts = (value: string) => {
     let text = value.trim();
-    for (let before = ""; before !== text;) {
+    for (let before = ""; before !== text; ) {
       before = text;
       text = text.replace(/<[^<>]*>|\[[^[\]]*\]/g, "");
     }
