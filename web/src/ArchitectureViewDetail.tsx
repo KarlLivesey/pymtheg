@@ -7,6 +7,7 @@ import {
   type PlanItem,
 } from "../../src/architecture/schema";
 import { DocumentReader } from "./DocumentReader";
+import { RecordCodeLinks } from "./RecordCodeLinks";
 import {
   object,
   status,
@@ -133,6 +134,7 @@ export function ArchitectureViewDetail({
                     Concerns revision <code>{data.evidenceRevision}</code>
                   </p>
                 )}
+              <RecordCodeLinks record={detail.entity.id} />
               <button
                 className="button secondary"
                 disabled={planBlocked}
