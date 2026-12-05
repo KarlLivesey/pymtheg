@@ -610,7 +610,7 @@ mod inherent {
   assert.deepEqual(lookup("calls", "u.path"), [null]);
 });
 
-test("without Cargo.lock, dependency versions come from the local cache", async (t) => {
+test("without Cargo.lock, no dependency version is chosen without Cargo's resolution", async (t) => {
   await registrySource(t, [
     [
       "ext",
@@ -630,12 +630,9 @@ fn f(s: String) { s.len(); }`,
     },
     { "Cargo.toml": manifest("2021", '[dependencies]\next="1"\n') },
   );
-  const [thing] = lookup("imports", "ext::Thing");
-  // The version is the cache's, not one the checkout states.
-  assert.equal(thing?.unit, "ext");
-  assert.equal(thing?.version, undefined);
-  // The source read through the derived lock shows `Helper` has no `len`.
-  assert.equal(lookup("calls", "s.len")[0]?.symbol, "string::String::len");
+  // A cached `ext` is not Cargo's answer for `ext = "1"`: its source is
+  // not read, so nothing into it is linked.
+  assert.deepEqual(lookup("imports", "ext::Thing"), [null]);
 });
 
 test("missing packages are fetched on a copy of the manifests; a failed fetch is reported and retried", async (t) => {

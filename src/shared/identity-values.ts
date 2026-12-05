@@ -8,7 +8,7 @@ export const identity = {
   extension: ".pym",
   projectMarker: layout.marker,
   projectConfig: layout.settings,
-  version: "0.1.0",
+  version: "0.2.0-trial.1",
   schema: "pymtheg.report/v1",
   semantics: "1.0",
 } as const;

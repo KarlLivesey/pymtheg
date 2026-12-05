@@ -22,6 +22,8 @@ export interface PlanRecordInput {
   /** Where it is meant to live in code and its intended name; replaces the
    * old one, and null removes it. */
   location?: PlanItem["location"] | null | undefined;
+  /** The record's status, e.g. `accepted` to settle a decision or risk. */
+  status?: PlanItem["status"] | undefined;
   /** Planned connections from this record, added to those it has. */
   connections?: { kind: ConnectionKind; to: string }[] | undefined;
 }
@@ -63,6 +65,7 @@ export function planRecords(
       record.parent = "plan:" + bare(input.parent);
     if (input.location === null) delete record.location;
     else if (input.location !== undefined) record.location = input.location;
+    if (input.status !== undefined) record.status = input.status;
   }
   const ids = new Set(next.map((i) => i.id));
   const unknown = inputs
