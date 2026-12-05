@@ -281,34 +281,28 @@ test("clean init writes only its metadata, is idempotent, and leaves legacy data
     }
   }));
 
-test(
-  "after init in a mixed-code repository with legacy data, every entry point works",
-  () =>
-    fixture(async (scratch) => {
-      const root = join(scratch, "mixed code");
-      await mkdir(join(root, "src"), { recursive: true });
-      git(root, "init", "--quiet");
-      await writeFile(
-        join(root, "src/main.go"),
-        "package main\nfunc main() {}\n",
-      );
-      await writeFile(join(root, "src/lib.rs"), "pub fn ready() {}\n");
-      await writeFile(
-        join(root, "src/main.ts"),
-        "export function ready() {}\n",
-      );
-      const old = await legacy(root);
-      const before = await tree(root);
-      const value = JSON.parse(
-        ok(cli(root, "init", ".", "--format", "json")).stdout,
-      );
-      await commands(root, value.workspace.id, old);
-      for (const key of Object.keys(before).filter((key) =>
-        old.some((name) => key.startsWith(name)),
-      ))
-        assert.equal(await readFile(join(root, key), "utf8"), before[key]);
-    }),
-);
+test("after init in a mixed-code repository with legacy data, every entry point works", () =>
+  fixture(async (scratch) => {
+    const root = join(scratch, "mixed code");
+    await mkdir(join(root, "src"), { recursive: true });
+    git(root, "init", "--quiet");
+    await writeFile(
+      join(root, "src/main.go"),
+      "package main\nfunc main() {}\n",
+    );
+    await writeFile(join(root, "src/lib.rs"), "pub fn ready() {}\n");
+    await writeFile(join(root, "src/main.ts"), "export function ready() {}\n");
+    const old = await legacy(root);
+    const before = await tree(root);
+    const value = JSON.parse(
+      ok(cli(root, "init", ".", "--format", "json")).stdout,
+    );
+    await commands(root, value.workspace.id, old);
+    for (const key of Object.keys(before).filter((key) =>
+      old.some((name) => key.startsWith(name)),
+    ))
+      assert.equal(await readFile(join(root, key), "utf8"), before[key]);
+  }));
 
 test("nested folders and monorepo packages open their parent; a nested Git root is independent", () =>
   fixture(async (root) => {
