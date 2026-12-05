@@ -151,7 +151,9 @@ export async function runAnalyzer(
   noteKey?: (key: string) => void,
   /** With a previous key, this call can only load matching verified bytes. */
   expectedKey?: string,
-): Promise<AnalyzerRun | Unavailable> {
+  /** Source first: a miss starts no run and answers `pending`. */
+  cacheOnly = false,
+): Promise<AnalyzerRun | Unavailable | { pending: true }> {
   await mkdir(workDir, { recursive: true });
   const {
     key,
@@ -228,6 +230,7 @@ export async function runAnalyzer(
       unavailable:
         "Rust toolchain inputs changed or the cached index is no longer reusable",
     };
+  if (cacheOnly) return { pending: true };
   const id = randomUUID();
   const run = join(
     manifest || macroConfigs ? await realpath(workDir) : workDir,
