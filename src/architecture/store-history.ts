@@ -18,9 +18,9 @@ import { checkpointStorageBytes, retainedBytes } from "./store-accounting.js";
 import { readDraft } from "./store-records.js";
 import {
   legacyAcknowledgement,
-  listRevisions,
   syncAcknowledgements,
 } from "./store-reviews.js";
+import { listRevisions } from "./store-revisions.js";
 
 export function exportHistory(db: Database, version: number) {
   const snapshots = db
