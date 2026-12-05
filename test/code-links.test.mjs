@@ -31,6 +31,7 @@ import {
   plannedAtPath,
   plannedParts,
   plannedPartsInVersion,
+  plannedUnplaced,
   planVersionConnections,
   planVersionStatus,
 } from "../dist/architecture/plan-versions-store.js";
@@ -1379,24 +1380,43 @@ test("drift compares planned connections by kind, and a record's parent with the
             { kind: "uses-type", to: "S" },
           ],
         },
-        { item: "S", title: "Save", kind: "function" },
+        {
+          item: "S",
+          title: "Save",
+          kind: "function",
+          connections: [{ kind: "satisfies", to: "Q" }],
+        },
+        // A requirement linked to the same code as the function that
+        // satisfies it; and an item with no place yet.
+        { item: "Q", title: "Saves the count" },
+        { item: "U", title: "Undecided" },
       ],
     });
     for (const [record, selector] of [
       ["T", "Repo"],
       ["L", "Load"],
       ["S", "Save"],
+      ["Q", "Save"],
     ])
       await createCodeLink({ ...options, record, selector });
     const drift = await planDrift(options);
     // Load's receiver is Repo (part-of met) and Load calls Save (calls met);
-    // nothing in the code uses Save as a type.
+    // nothing in the code uses Save as a type. S and Q share Save, so S
+    // satisfies Q holds, and Save's connections are S's, not Q's.
     assert.deepEqual(
       drift.missing.map((d) => [d.from, d.to, d.kind, d.codeKinds]),
       [["plan:L", "plan:S", "uses-type", ["calls"]]],
     );
     assert.deepEqual(drift.unplanned, []);
-    assert.equal(drift.compared, 3);
+    assert.equal(drift.compared, 4);
+    assert.deepEqual(
+      (await plannedUnplaced(options)).items.map((i) => [
+        i.item,
+        i.state,
+        i.inVersion,
+      ]),
+      [["U", "planned", true]],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
