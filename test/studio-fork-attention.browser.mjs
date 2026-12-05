@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { browserEvidence } from "./browser-evidence.mjs";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-fork-ui-"));
 let app, browser;
@@ -19,13 +20,15 @@ try {
       kind: "upload",
     },
     docs = (text) => [{ path: "payments.md", text }];
-  let saved = await app.service.importArchitecture(
+  let saved = await studio.importArchitecture(
+    app.service,
     "Initial",
     docs("# Payments\n\nRetry twice."),
     signal,
     { source, mode: "add" },
   );
-  saved = await app.service.savePlanItem(
+  saved = await studio.savePlanItem(
+    app.service,
     saved.id,
     {
       ...newPlanItem("R1"),
@@ -35,7 +38,8 @@ try {
     "Link",
     signal,
   );
-  await app.service.editArchitectureDocument(
+  await studio.editArchitectureDocument(
+    app.service,
     saved.id,
     "payments.md",
     "# Payments\n\nNever retry.",
@@ -47,13 +51,15 @@ try {
     mode: "refresh",
     documents: docs("# Payments\n\nRetry three times."),
   };
-  const pending = await app.service.previewArchitectureImport(
+  const pending = await studio.previewArchitectureImport(
+      app.service,
       "Both",
       input,
       signal,
     ),
     c = pending.conflicts[0];
-  const ready = await app.service.previewArchitectureImport(
+  const ready = await studio.previewArchitectureImport(
+    app.service,
     "Both",
     {
       ...input,
@@ -68,7 +74,11 @@ try {
     },
     signal,
   );
-  await app.service.commitPreparedArchitectureImport(ready.token, signal);
+  await studio.commitPreparedArchitectureImport(
+    app.service,
+    ready.token,
+    signal,
+  );
   browser = await browserType().launch({
     headless: true,
     executablePath: browserExecutable(),

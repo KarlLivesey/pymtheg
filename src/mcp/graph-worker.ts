@@ -23,13 +23,13 @@ import { parentPort, workerData } from "node:worker_threads";
 import { executeGraph, type GraphRequest } from "../graph/commands.js";
 import { IndexSession } from "../graph/session.js";
 import type { LanguageRegistry } from "../graph/registry.js";
-import { GraphView } from "./graph-view.js";
 import { agentLimits } from "./limits.js";
 import { graphWork, resetGraphWork } from "../graph/work.js";
 import { getHeapStatistics, setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { CONTROL, SECTION } from "./graph-control.js";
 import { useChildGroups } from "../backends/child-groups.js";
+import * as graphView from "./graph-view.js";
 
 export interface GraphWorkerOptions {
   /** Tests run the worker with their own modules. */
@@ -146,8 +146,8 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
           if (inside === true) signal.throwIfAborted();
         },
       });
-      const view = new GraphView(response);
-      if (view.bytes() > agentLimits.graphResultBytes)
+      const view = graphView.createGraphView(response);
+      if (graphView.bytes(view) > agentLimits.graphResultBytes)
         throw Error(
           "Compact result exceeds session retention. Narrow the selector, limit or depth; no complete answer is retained.",
         );

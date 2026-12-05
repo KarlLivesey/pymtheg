@@ -11,8 +11,8 @@ import {
   initialDeclaration,
   declarationDraftSchema,
 } from "../dist/studio/declaration-data.js";
-import { RecoveryStore } from "../dist/studio/recovery.js";
 import { previewDeclarationImports } from "../dist/studio/declaration-imports.js";
+import * as recoveryStore from "../dist/studio/recovery.js";
 
 // ---- declaration-authoring
 const file = "/tmp/pym-new-declaration.pym";
@@ -187,7 +187,7 @@ test("unfinished declaration fields survive recovery without becoming validated 
   const root = await mkdtemp(join(tmpdir(), "pym-new-decl-recovery-"));
   let store;
   try {
-    store = await RecoveryStore.openOrCreate(root);
+    store = await recoveryStore.openRecoveryStore(root);
     const declaration = {
       ...initialDeclaration("resource"),
       name: "",
@@ -212,10 +212,10 @@ test("unfinished declaration fields survive recovery without becoming validated 
         declarationDraft: draft,
       },
     };
-    store.save(0, state);
-    store.close();
-    store = await RecoveryStore.openOrCreate(root);
-    assert.deepEqual(store.read().context.declarationDraft, draft);
+    recoveryStore.save(store, 0, state);
+    recoveryStore.close(store);
+    store = await recoveryStore.openRecoveryStore(root);
+    assert.deepEqual(recoveryStore.read(store).context.declarationDraft, draft);
     assert.equal(
       declarationDraftSchema.safeParse({
         ...draft,
@@ -224,7 +224,7 @@ test("unfinished declaration fields survive recovery without becoming validated 
       false,
     );
   } finally {
-    store?.close();
+    store && recoveryStore.close(store);
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -241,8 +241,8 @@ test("unfinished operation rules survive a real recovery-store restart verbatim"
         ensures: ["result >= amount"],
       },
     };
-    store = await RecoveryStore.openOrCreate(root);
-    store.save(0, {
+    store = await recoveryStore.openRecoveryStore(root);
+    recoveryStore.save(store, 0, {
       drafts: [],
       context: {
         file: "main.pym",
@@ -258,12 +258,12 @@ test("unfinished operation rules survive a real recovery-store restart verbatim"
         declarationDraft: draft,
       },
     });
-    store.close();
-    store = await RecoveryStore.openOrCreate(root);
-    assert.deepEqual(store.read().context.declarationDraft, draft);
+    recoveryStore.close(store);
+    store = await recoveryStore.openRecoveryStore(root);
+    assert.deepEqual(recoveryStore.read(store).context.declarationDraft, draft);
     assert.deepEqual(declarationDraftSchema.parse(draft), draft);
   } finally {
-    store?.close();
+    store && recoveryStore.close(store);
     await rm(root, { recursive: true, force: true });
   }
 });

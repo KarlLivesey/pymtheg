@@ -6,6 +6,7 @@ import { sourceTargetsSchema } from "../shared/source-contracts.js";
 import { z } from "zod";
 import type { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import type { AgentWorkspace } from "./workspace.js";
+import * as studio from "../studio/service.js";
 
 /** Search text is an index detail, not part of a record's public shape. */
 function withoutSearchText<T extends { searchText?: string | undefined }>(
@@ -99,7 +100,8 @@ export function registerArchitectureTools(
     async (a, ctx) => {
       if (a.section === "source_contracts")
         return output(
-          await workspace.access.sourceContractPage(
+          await studio.sourceContractPage(
+            workspace.access,
             {
               ...(a.sourceSnapshotId ? { snapshotId: a.sourceSnapshotId } : {}),
               ...(a.path ? { file: a.path } : {}),
@@ -119,13 +121,15 @@ export function registerArchitectureTools(
         const snapshotId =
           a.sourceSnapshotId ??
           (
-            await workspace.access.sourceContractPage(
+            await studio.sourceContractPage(
+              workspace.access,
               { targets: [a.id], limit: 1 },
               ctx.mcpReq.signal,
             )
           ).snapshotId;
         return output(
-          await workspace.access.sourceContractDetail(
+          await studio.sourceContractDetail(
+            workspace.access,
             { id: a.id, snapshotId, revision: a.revision, planId: a.planId },
             ctx.mcpReq.signal,
           ),
@@ -136,7 +140,7 @@ export function registerArchitectureTools(
           "Continue search with the revision returned by its first page",
         );
       const { index, revisions, activeRevision } =
-        await workspace.access.architectureOverview(a.revision);
+        await studio.architectureOverview(workspace.access, a.revision);
       const boundary =
         "Stored architecture information. Import, planning status and linked evidence are not semantic verification.";
       if (!index) return output({ boundary, available: false, revisions: [] });
@@ -176,7 +180,8 @@ export function registerArchitectureTools(
           if (!a.id) throw Error("Choose a branch acknowledgement ID");
           return output({
             ...common,
-            ...(await workspace.access.branchWithdrawalHistory(
+            ...(await studio.branchWithdrawalHistory(
+              workspace.access,
               a.id,
               a.offset,
               a.limit,
@@ -185,7 +190,8 @@ export function registerArchitectureTools(
         case "branch_reviews":
           return output({
             ...common,
-            ...(await workspace.access.branchReviewHistory(
+            ...(await studio.branchReviewHistory(
+              workspace.access,
               a.id ?? index.id,
               a.offset,
               a.limit,
@@ -206,7 +212,8 @@ export function registerArchitectureTools(
         case "work":
           return output(
             paged(
-              await workspace.access.architectureWork(
+              await studio.architectureWork(
+                workspace.access,
                 index.id,
                 ctx.mcpReq.signal,
               ),
@@ -263,7 +270,8 @@ export function registerArchitectureTools(
           return output(paged(index.documents));
         case "record": {
           if (!a.id) throw Error("Choose a record ID");
-          const record = await workspace.access.architectureRecord(
+          const record = await studio.architectureRecord(
+            workspace.access,
             index.id,
             a.id,
           );
@@ -300,7 +308,8 @@ export function registerArchitectureTools(
         }
         case "document": {
           if (!a.path) throw Error("Choose a retained document path");
-          const document = await workspace.access.architectureDocument(
+          const document = await studio.architectureDocument(
+            workspace.access,
             index.id,
             a.path,
           );
@@ -343,7 +352,8 @@ export function registerArchitectureTools(
             recordTotal: records.length,
             nextRecordOffset:
               a.offset + a.limit < records.length ? a.offset + a.limit : null,
-            ...(await workspace.access.searchArchitecturePage(
+            ...(await studio.searchArchitecturePage(
+              workspace.access,
               index.id,
               a.query,
               a.offset,
@@ -356,7 +366,8 @@ export function registerArchitectureTools(
           return output({
             ...common,
             previous: a.previous,
-            ...(await workspace.access.compareArchitecture(
+            ...(await studio.compareArchitecture(
+              workspace.access,
               index.id,
               a.previous,
             )),

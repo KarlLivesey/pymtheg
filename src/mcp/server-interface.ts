@@ -38,6 +38,8 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { AgentWorkspace } from "./workspace.js";
 import { path, guidedEdit, output, annotations } from "./server-shared.js";
+import * as agentWorkspace from "./workspace.js";
+import * as studio from "../studio/service.js";
 // design_interface: read and preview interface, type and declaration edits.
 export function registerInterfaceTool(
   server: McpServer,
@@ -91,7 +93,11 @@ export function registerInterfaceTool(
         .strict(),
     },
     async (a, ctx) => {
-      const run = await workspace.get(a.runId, ctx.mcpReq.signal),
+      const run = await agentWorkspace.get(
+          workspace,
+          a.runId,
+          ctx.mcpReq.signal,
+        ),
         ir = run.ir;
       if (!ir)
         throw Error(
@@ -99,7 +105,7 @@ export function registerInterfaceTool(
         );
       if (a.action === "symbols" || a.action === "types") {
         const file = a.file
-          ? await workspace.access.path(a.file, "buffer")
+          ? await studio.path(workspace.access, a.file, "buffer")
           : run.file;
         const rows: {
           symbolId: string;
@@ -136,7 +142,8 @@ export function registerInterfaceTool(
       }
       if (a.action === "creation_types")
         return output(
-          await workspace.access.declarationTypesForModel(
+          await studio.declarationTypesForModel(
+            workspace.access,
             ir,
             run.inputBuffers ?? {},
             {
@@ -153,7 +160,7 @@ export function registerInterfaceTool(
         );
       if (a.action === "creation" || a.action === "create") {
         const file = a.file
-          ? await workspace.access.path(a.file, "buffer")
+          ? await studio.path(workspace.access, a.file, "buffer")
           : run.file;
         if (a.action === "creation") {
           const { types, ...context } = declarationContext(ir, file);
@@ -188,7 +195,8 @@ export function registerInterfaceTool(
         return output(
           interfaceOutput(
             workspace.root,
-            await workspace.access.previewDeclarationForModel(
+            await studio.previewDeclarationForModel(
+              workspace.access,
               ir,
               run.inputBuffers ?? {},
               file,

@@ -14,10 +14,10 @@ import {
   rangesIn,
   rangeDraftsSchema,
 } from "../dist/studio/range-data.js";
-import { RecoveryStore } from "../dist/studio/recovery.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import * as recoveryStore from "../dist/studio/recovery.js";
 const source = `machine Counter {
   // retain this range explanation
   state count: Int in - 2 // lower
@@ -125,8 +125,8 @@ test("unfinished range drafts round trip in durable recovery and reject oversize
       ...beginRangeDraft("main.pym", rangesIn(model())[0]),
       min: "-",
     };
-    store = await RecoveryStore.openOrCreate(root);
-    store.save(0, {
+    store = await recoveryStore.openRecoveryStore(root);
+    recoveryStore.save(store, 0, {
       drafts: [],
       context: {
         file: "main.pym",
@@ -142,12 +142,12 @@ test("unfinished range drafts round trip in durable recovery and reject oversize
         rangeDrafts: [draft],
       },
     });
-    store.close();
-    store = await RecoveryStore.openOrCreate(root);
-    assert.deepEqual(store.read().context.rangeDrafts, [draft]);
+    recoveryStore.close(store);
+    store = await recoveryStore.openRecoveryStore(root);
+    assert.deepEqual(recoveryStore.read(store).context.rangeDrafts, [draft]);
     assert.throws(() => rangeDraftsSchema.parse(Array(33).fill(draft)));
   } finally {
-    store?.close();
+    store && recoveryStore.close(store);
     await rm(root, { recursive: true, force: true });
   }
 });

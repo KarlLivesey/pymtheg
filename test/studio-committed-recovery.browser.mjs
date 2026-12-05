@@ -9,13 +9,15 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-committed-recovery-ui-"));
 let app, browser;
 try {
   app = await startStudio({ path: root });
   const signal = new AbortController().signal;
-  const initial = await app.service.savePlanItem(
+  const initial = await studio.savePlanItem(
+    app.service,
     "",
     { ...newPlanItem("R1"), title: "Original decision", owner: "team" },
     "Initial",
@@ -52,8 +54,8 @@ try {
   });
   await form.getByLabel("Short title").fill("Saved despite cleanup failure");
   await acknowledged;
-  const recovery = await app.service.architectureDraft();
-  await app.service.saveArchitectureDraft(recovery.version, {
+  const recovery = await studio.architectureDraft(app.service);
+  await studio.saveArchitectureDraft(app.service, recovery.version, {
     kind: "plan",
     baseRevision: initial.id,
     item: { ...newPlanItem("R2"), title: "Other session draft", owner: "team" },
@@ -71,13 +73,14 @@ try {
       exact: true,
     }),
   ).toBeVisible();
-  const current = (await app.service.architectureOverview()).index;
+  const current = (await studio.architectureOverview(app.service)).index;
   assert.equal(
-    (await app.service.architectureRecord(current.id, "plan:R1")).data.title,
+    (await studio.architectureRecord(app.service, current.id, "plan:R1")).data
+      .title,
     "Saved despite cleanup failure",
   );
   assert.equal(
-    (await app.service.architectureDraft()).draft.item.title,
+    (await studio.architectureDraft(app.service)).draft.item.title,
     "Other session draft",
   );
   await page

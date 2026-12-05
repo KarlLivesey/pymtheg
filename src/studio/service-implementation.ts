@@ -40,6 +40,7 @@ import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { implementationDesignAttention } from "./service-source-attention.js";
+import * as architectureAccess from "./service-architecture-access.js";
 
 /** What implementation queries borrow from the Studio service that owns them. */
 export interface ImplementationQueryContext {
@@ -56,7 +57,7 @@ export async function implementationGraph(
   signal: AbortSignal = new AbortController().signal,
 ) {
   const query = implementationQuerySchema.parse(raw);
-  const store = await context.architecture.open();
+  const store = await architectureAccess.open(context.architecture);
   if (!store) {
     if (query.planRevision || query.codeRevision)
       throw new StudioError(404, "Implementation revision not found");
@@ -130,7 +131,7 @@ export async function implementationComparison(
   signal: AbortSignal = new AbortController().signal,
 ) {
   const query = implementationComparisonQuerySchema.parse(raw);
-  const store = await context.architecture.open();
+  const store = await architectureAccess.open(context.architecture);
   if (!store)
     throw new StudioError(404, "No retained architecture is available.");
   const active = await store.readAsync();
@@ -220,7 +221,7 @@ export async function observeImplementation(
   signal: AbortSignal,
 ) {
   const request = captureCodeSchema.parse(raw);
-  return architecture.write(signal, async (owned) => {
+  return architectureAccess.write(architecture, signal, async (owned) => {
     const graph = await captureImplementation(
       root,
       request.files,
@@ -235,7 +236,7 @@ export async function observeImplementation(
           409,
           "Check your design again before capturing it with this code version.",
         );
-      const current = await architecture.open();
+      const current = await architectureAccess.open(architecture);
       const state = current
         ? await readImplementation(current, undefined, false)
         : null;
@@ -248,11 +249,14 @@ export async function observeImplementation(
     }
     // D22: an expected revision an empty project cannot have fails before
     // the first write initialises anything.
-    if (request.expectedRevision !== null && !(await architecture.open()))
+    if (
+      request.expectedRevision !== null &&
+      !(await architectureAccess.open(architecture))
+    )
       throw new ArchitectureConflict(
         "Architecture changed. Refresh before retaining this code version.",
       );
-    const store = (await architecture.open(true))!;
+    const store = (await architectureAccess.open(architecture, true))!;
     return retainObservation(
       store,
       graph,
@@ -268,8 +272,12 @@ export async function linkImplementation(
   signal: AbortSignal,
 ) {
   const request = bindCodeSchema.parse(raw);
-  return architecture.write(signal, async (owned) =>
-    bindImplementation((await architecture.open(true))!, request, owned),
+  return architectureAccess.write(architecture, signal, async (owned) =>
+    bindImplementation(
+      (await architectureAccess.open(architecture, true))!,
+      request,
+      owned,
+    ),
   );
 }
 export async function unlinkImplementation(
@@ -278,7 +286,11 @@ export async function unlinkImplementation(
   signal: AbortSignal,
 ) {
   const request = unlinkCodeSchema.parse(raw);
-  return architecture.write(signal, async (owned) =>
-    unbindImplementation((await architecture.open(true))!, request, owned),
+  return architectureAccess.write(architecture, signal, async (owned) =>
+    unbindImplementation(
+      (await architectureAccess.open(architecture, true))!,
+      request,
+      owned,
+    ),
   );
 }

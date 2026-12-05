@@ -14,19 +14,19 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { StudioService } from "../dist/studio/service.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import * as studio from "../dist/studio/service.js";
 
 const signal = new AbortController().signal;
 async function project(files, run) {
   const root = await mkdtemp(join(tmpdir(), "pym-source-attention-"));
-  const service = { current: new StudioService(root) };
+  const service = { current: studio.createStudioService(root) };
   try {
     for (const [name, text] of Object.entries(files))
       await writeFile(join(root, name), text);
     await run(root, service);
   } finally {
-    await service.current.close();
+    await studio.close(service.current);
     await rm(root, { recursive: true, force: true });
   }
 }
@@ -61,14 +61,18 @@ test("source changes, deletions and parse failures each ask for the right attent
         ["P6", "source:quiet.pym#quiet"],
       ])
         revision = (
-          await service.savePlanItem(
+          await studio.savePlanItem(
+            service,
             revision,
             item(id, [{ kind: "depends-on", target }]),
             "Add " + id,
             signal,
           )
         ).id;
-      assert.deepEqual(await service.architectureWork(revision, signal), []);
+      assert.deepEqual(
+        await studio.architectureWork(service, revision, signal),
+        [],
+      );
 
       await writeFile(
         join(root, "changed.pym"),
@@ -82,7 +86,7 @@ test("source changes, deletions and parse failures each ask for the right attent
         "flow keep() -> Bool { return true; } flow refundOnce() -> Bool { return false; }",
       );
       await unlink(join(root, "types.pym"));
-      const work = await service.architectureWork(revision, signal);
+      const work = await studio.architectureWork(service, revision, signal);
       const kinds = (id) =>
         work
           .filter((w) => w.id === `plan:${id}`)
@@ -103,10 +107,15 @@ test("source changes, deletions and parse failures each ask for the right attent
       );
       assert.deepEqual(kinds("P6"), []);
 
-      const record = await service.architectureRecord(revision, "plan:P1");
-      const snapshot = await service.captureSourceContracts(signal);
+      const record = await studio.architectureRecord(
+        service,
+        revision,
+        "plan:P1",
+      );
+      const snapshot = await studio.captureSourceContracts(service, signal);
       revision = (
-        await service.savePlanItem(
+        await studio.savePlanItem(
+          service,
           revision,
           { ...record.data, sourceReviewSnapshot: snapshot.snapshotId },
           "Review",
@@ -114,7 +123,7 @@ test("source changes, deletions and parse failures each ask for the right attent
           { document: record.entity.document, originalId: "P1" },
         )
       ).id;
-      const after = await service.architectureWork(revision, signal);
+      const after = await studio.architectureWork(service, revision, signal);
       assert.ok(!after.some((w) => w.id === "plan:P1"), JSON.stringify(after));
     },
   ));
@@ -128,7 +137,8 @@ test("detaching one source link drops only that link's expectations and keeps th
         "type Asset = { id: Nat }; flow b(x: Asset) -> Bool { return true; }",
     },
     async (root, service) => {
-      const saved = await service.current.savePlanItem(
+      const saved = await studio.savePlanItem(
+        service.current,
         "",
         item("P", [
           { kind: "supports", target: "source:a.pym#a" },
@@ -137,12 +147,14 @@ test("detaching one source link drops only that link's expectations and keeps th
         "Plan",
         signal,
       );
-      const original = await service.current.architectureRecord(
+      const original = await studio.architectureRecord(
+        service.current,
         saved.id,
         "plan:P",
       );
       await unlink(join(root, "a.pym"));
-      const updated = await service.current.savePlanItem(
+      const updated = await studio.savePlanItem(
+        service.current,
         saved.id,
         {
           ...original.data,
@@ -153,9 +165,10 @@ test("detaching one source link drops only that link's expectations and keeps th
         signal,
         { document: original.entity.document, originalId: "P" },
       );
-      await service.current.close();
-      service.current = new StudioService(root);
-      const { data } = await service.current.architectureRecord(
+      await studio.close(service.current);
+      service.current = studio.createStudioService(root);
+      const { data } = await studio.architectureRecord(
+        service.current,
         updated.id,
         "plan:P",
       );
@@ -168,7 +181,11 @@ test("detaching one source link drops only that link's expectations and keeps th
         data.sourceExpectations["source:a.pym#a"],
         expected["source:a.pym#a"],
       );
-      const issues = await service.current.architectureWork(updated.id, signal);
+      const issues = await studio.architectureWork(
+        service.current,
+        updated.id,
+        signal,
+      );
       assert.ok(
         issues.some(
           (i) => i.kind === "broken-link" && i.target === "source:a.pym#a",
@@ -182,15 +199,15 @@ test("a new source file in nested folders is created only on save, and never out
   project({}, async (root, { current: service }) => {
     const outside = await mkdtemp(join(tmpdir(), "pym-outside-dir-"));
     try {
-      const file = await service.path("design/core/main.pym", true);
+      const file = await studio.path(service, "design/core/main.pym", true);
       assert.equal(file, join(root, "design/core/main.pym"));
       await assert.rejects(access(join(root, "design")));
       const source = "flow main() -> Unit { return unit; }\n";
-      await service.save("design/core/main.pym", source, null);
+      await studio.save(service, "design/core/main.pym", source, null);
       assert.equal(await readFile(file, "utf8"), source);
       await symlink(outside, join(root, "escape"));
       await assert.rejects(
-        service.save("escape/nested/bad.pym", source, null),
+        studio.save(service, "escape/nested/bad.pym", source, null),
         /outside project root/,
       );
       await assert.rejects(access(join(outside, "nested")));

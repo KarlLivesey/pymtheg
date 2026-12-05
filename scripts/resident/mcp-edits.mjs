@@ -13,6 +13,7 @@ import "../isolated-home.mjs";
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import * as graphJobs from "../../dist/mcp/graph-jobs.js";
 
 const args = process.argv.slice(2);
 const editsAt = args.indexOf("--edits");
@@ -56,7 +57,7 @@ const jobs = new GraphJobs(root, restingBytes ? { restingBytes } : {});
 const step = async (label) => {
   const cpu = process.cpuUsage();
   const wall = performance.now();
-  const job = jobs.start({ command: "index" });
+  const job = graphJobs.start(jobs, { command: "index" });
   await job.done;
   const used = process.cpuUsage(cpu);
   const record = {
@@ -93,7 +94,7 @@ try {
     await step(`${edit}-revert`);
   }
 } finally {
-  await jobs.close();
+  await graphJobs.close(jobs);
 }
 const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
 const rows = storeRows(graph);
