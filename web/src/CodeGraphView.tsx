@@ -15,6 +15,7 @@ import { draw, panelFor, type Level, type LevelData } from "./code-graph-draw";
 import { api } from "./api";
 import { CodeGraphCanvas, KIND_GROUPS, short } from "./CodeGraphCanvas";
 import { CodeGraphPanel } from "./CodeGraphPanel";
+import { planByNode, plannedOnly, type PlanStatus } from "./code-graph-plan";
 
 interface Status {
   indexExists: boolean;
@@ -50,6 +51,9 @@ export function CodeGraphView() {
     () => new Set(KIND_GROUPS.map((g) => g.id)),
   );
   const [showOpen, setShowOpen] = useState(true);
+  const [plan, setPlan] = useState<PlanStatus | null>(null);
+  const [showPlan, setShowPlan] = useState(true);
+  const [planOnly, setPlanOnly] = useState(false);
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ text: string; hits: SearchHit[] }>({
     text: "",
@@ -63,6 +67,12 @@ export function CodeGraphView() {
     name: string;
     file: string;
   } | null>(null);
+  useEffect(() => {
+    // The plan version over the graph (none when the project has no plan).
+    void api("code-graph/plan")
+      .then((p) => setPlan(p as PlanStatus))
+      .catch(() => {});
+  }, []);
   useEffect(() => {
     void api("code-graph/status")
       .then((s) => setStatus(s as Status))
@@ -151,7 +161,17 @@ export function CodeGraphView() {
       abort.abort();
     };
   }, [query]);
-  const drawn = useMemo(() => (data ? draw(data, kinds) : null), [data, kinds]);
+  const overlay = useMemo(
+    () =>
+      data && showPlan && plan?.version
+        ? { byNode: planByNode(plan, level, data), planned: plannedOnly(plan) }
+        : null,
+    [data, showPlan, plan, level],
+  );
+  const drawn = useMemo(
+    () => (data ? draw(data, kinds, overlay) : null),
+    [data, kinds, overlay],
+  );
   const crumbs = useMemo(() => crumbsOf(level), [level]);
   if (status && !status.indexExists)
     return (
@@ -287,6 +307,28 @@ export function CodeGraphView() {
           />{" "}
           Show unresolved and library-only counts
         </label>
+        {plan?.version && (
+          <>
+            <label>
+              <input
+                type="checkbox"
+                checked={showPlan}
+                onChange={() => setShowPlan((v) => !v)}
+              />{" "}
+              Plan {plan.version.title || plan.version.id}:{" "}
+              {plan.version.progress.built}/{plan.version.progress.total} built
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={planOnly}
+                disabled={!showPlan}
+                onChange={() => setPlanOnly((v) => !v)}
+              />{" "}
+              Only planned code
+            </label>
+          </>
+        )}
       </div>
       {error && <p className="message error-message">{error}</p>}
       {level.type === "focus" && (
@@ -323,6 +365,7 @@ export function CodeGraphView() {
             edges={drawn.edges}
             selected={selected}
             showOpen={showOpen}
+            planOnly={!!overlay && planOnly}
             onSelect={setSelected}
             onOpen={open}
           />
@@ -337,6 +380,8 @@ export function CodeGraphView() {
           edges={drawn?.edges ?? []}
           onSelect={setSelected}
           onFocus={focusOn}
+          plan={overlay ? plan : null}
+          planItems={(selected && overlay?.byNode.get(selected)) || []}
           pathStart={pathStart}
           onPathStart={setPathStart}
           onPath={(to) =>

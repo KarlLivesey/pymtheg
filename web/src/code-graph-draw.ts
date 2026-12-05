@@ -9,7 +9,9 @@ import type {
 import type { FanCount } from "../../src/studio/code-graph-detail";
 import type { FolderNodes } from "../../src/studio/code-graph-folders";
 import type { FocusView } from "../../src/studio/code-graph-focus";
+import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { groupOf, type DrawnEdge, type DrawnNode } from "./CodeGraphCanvas";
+import { plannedNode } from "./code-graph-plan";
 import type { PanelNode } from "./CodeGraphPanel";
 
 export type Level =
@@ -43,7 +45,17 @@ function openCounts(open: OpenCount[], node: string) {
 }
 
 /** The level's nodes and its links merged per pair over the chosen kinds. */
-export function draw(data: LevelData, kinds: Set<string>) {
+/** The plan shown over a level: items per node, and items with no code yet. */
+export interface PlanOverlay {
+  byNode: Map<string, PlanVersionItem[]>;
+  planned: PlanVersionItem[];
+}
+
+export function draw(
+  data: LevelData,
+  kinds: Set<string>,
+  overlay: PlanOverlay | null,
+) {
   const nodes: DrawnNode[] = [];
   if ("focus" in data) {
     for (const n of data.nodes)
@@ -122,6 +134,27 @@ export function draw(data: LevelData, kinds: Set<string>) {
         type: "elsewhere",
         ...openCounts(open, id),
       });
+  if (overlay) {
+    for (const node of nodes) {
+      const items = overlay.byNode.get(node.id);
+      if (items)
+        node.plan = {
+          items: items.length,
+          built: items.filter((i) => i.state === "built").length,
+        };
+    }
+    // Designed but not built: drawn where the whole project is shown.
+    if ("nodes" in data && !("focus" in data) && data.dir === "")
+      for (const item of overlay.planned)
+        nodes.push({
+          id: plannedNode(item),
+          label: item.title || item.item,
+          detail: `planned ${item.kind}${item.group ? ` · ${item.group}` : ""}`,
+          type: "planned",
+          unresolved: 0,
+          library: 0,
+        });
+  }
   return {
     nodes,
     // Links inside one node are part of its count, not an arrow.
@@ -134,6 +167,7 @@ export function panelFor(
   drawn: { nodes: DrawnNode[]; edges: DrawnEdge[] },
   id: string,
 ): PanelNode | null {
+  if (id.startsWith("plan:")) return { type: "plan", item: id.slice(5) };
   if ("focus" in data) return { type: "symbol", id };
   if ("symbols" in data) {
     if (id === "@file") return { type: "file", path: data.path };
