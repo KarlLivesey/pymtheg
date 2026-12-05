@@ -127,10 +127,19 @@ export async function analyzeModule(
   const heldPaths = reader
     ? inputPaths.filter((path) => reader.held.has(path))
     : pending.map((file) => file.path);
-  /** The input records of `paths` by path, read a page at a time. */
-  const recordsAt = async (paths: readonly string[]) =>
+  /** The input records of a page of results, by path. */
+  const recordsAt = async (page: readonly AnalyzedFile[]) =>
     reader
-      ? new Map((await reader.read(paths)).map((file) => [file.path, file]))
+      ? new Map(
+          (
+            await reader.read(
+              // A malformed item fails in the checks, in its turn.
+              page
+                .map((item) => (item as AnalyzedFile | undefined)?.path)
+                .filter((path) => typeof path === "string"),
+            )
+          ).map((file) => [file.path, file]),
+        )
       : filesByPath;
   const oldPaths = new Set(
     run.oldFiles
@@ -252,7 +261,7 @@ export async function analyzeModule(
     } else results = output;
     const seen = new Set<string>();
     for (const page of pages(results)) {
-      const records = await recordsAt(page.map((item) => item.path));
+      const records = await recordsAt(page);
       for (const item of page) {
         const file = inputSet.has(item.path)
           ? records.get(item.path)
@@ -334,7 +343,7 @@ export async function analyzeModule(
         analyzedPaths.has(path),
       ).length;
       for (const page of pages(results)) {
-        const records = await recordsAt(page.map((item) => item.path));
+        const records = await recordsAt(page);
         for (const item of page) {
           const file = records.get(item.path)!;
           const held = pendingPaths.has(file.path);
