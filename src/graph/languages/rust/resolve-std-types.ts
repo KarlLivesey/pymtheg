@@ -11,7 +11,12 @@ import { splitArguments } from "./resolve-arguments.js";
 import { withoutLifetimes } from "./resolve-common.js";
 import type { RustResolver } from "./resolve-state.js";
 import type { Typed, Typing } from "./resolve-types.js";
-import { payload, shapeGap, splitReference } from "./resolve-typing-steps.js";
+import {
+  payload,
+  shapeGap,
+  shapeTyping,
+  splitReference,
+} from "./resolve-typing-steps.js";
 import { rustStdTable } from "./std-table.js";
 
 export type StdTyped = { key: string; args: string[] };
@@ -127,13 +132,7 @@ export function finishType(
   const ref = splitReference(st, resolveProjections(st, text));
   if (!ref) return { gap: "reference-to-reference" };
   if (/^[<_?]|\bas\b|\?/.test(ref.text)) return { gap: "generic-return" };
-  // Where a pattern, loop or closure binds it, a tuple is kept to be taken
-  // apart and a slice (`&[T]`) is a receiver like any other.
-  if (!(tuple && /^\(.*\)$|^\[[^;]*\]$/.test(ref.text))) {
-    const gap = shapeGap(st, ref.text, t.generics);
-    if (gap) return { gap: gap === "generic" ? "generic-return" : gap };
-  }
-  return {
+  const typed: Typed = {
     text: ref.text,
     loc: t.loc,
     scope: t.scope,
@@ -142,6 +141,14 @@ export function finishType(
     mutable: true,
     syntax: "",
   };
+  // Where a pattern, loop or closure binds it, a tuple is kept to be taken
+  // apart and a slice (`&[T]`) is a receiver like any other.
+  if (!(tuple && /^\(.*\)$|^\[[^;]*\]$/.test(ref.text))) {
+    const gap = shapeGap(st, ref.text, t.generics);
+    if (gap)
+      return shapeTyping(gap === "generic" ? "generic-return" : gap, typed);
+  }
+  return typed;
 }
 
 /**
