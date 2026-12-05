@@ -26,6 +26,7 @@ import { readCommandSnapshot } from "./store-runs.js";
 import * as symbolRows from "./store-symbols.js";
 import type {
   ContextFile,
+  FactsText,
   FailedFile,
   GraphFile,
   GraphLink,
@@ -122,6 +123,14 @@ export function filesAtUnhooked(
     if (row) files.push(fileRows.decodeFile(row.body as string));
   }
   return files;
+}
+/** The stored result of each path as JSON text, decoding no record. */
+export function factsTextAt(
+  store: SqliteGraphStore,
+  paths: readonly string[],
+): FactsText[] {
+  store.readCheckpoint?.();
+  return fileRows.factsText(store.db, paths);
 }
 export function resolutionFiles(
   store: SqliteGraphStore,

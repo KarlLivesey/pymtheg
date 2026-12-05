@@ -335,6 +335,9 @@ export function createBindings(
               "scoped_type_identifier",
               "generic_type",
               "primitive_type",
+              // A trait object or `impl Trait` (resolve-trait-objects.ts).
+              "dynamic_type",
+              "abstract_type",
             ].includes(nominal.type)
           )
             types.set(name, {

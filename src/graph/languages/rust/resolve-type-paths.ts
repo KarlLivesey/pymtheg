@@ -3,13 +3,16 @@
 import type { GraphSymbol } from "../../types.js";
 import { implies } from "./resolve-attributes.js";
 import { data, str, unique, withoutLifetimes } from "./resolve-common.js";
+import { clearReceiverScope } from "./resolve-core-receiver.js";
 import { find } from "./resolve-find.js";
 import { itemPresence } from "./resolve-lazy.js";
 import { expandType, reachable } from "./resolve-lookup-path.js";
 import { unknownMethods } from "./resolve-members.js";
 import { relevantFailures } from "./resolve-scope-effects.js";
 import type { RustResolver } from "./resolve-state.js";
+import { implementedOutside } from "./resolve-trait-risk.js";
 import type { Place } from "./resolve-types.js";
+import { declarationPlace } from "./resolve-typing-steps.js";
 
 /**
  * `Type::f(..)` where `Type` has no inherent `f`. rustc then searches the
@@ -45,7 +48,20 @@ export function traitPathTarget(
     !type.complete ||
     type.failedFiles?.length ||
     type.symbols.length !== 1 ||
-    !["struct", "enum", "union"].includes(t.kind)
+    !["struct", "enum", "union"].includes(t.kind) ||
+    itemPresence(st, t).length
+  )
+    return undefined;
+  // A macro that could write an inherent `f`, which would win: a non-std
+  // derive or attribute on the type, one in its declaring module, or one
+  // at a call in the type's own crate (inherent impls stay there, E0116).
+  if (implementedOutside(st, t).unknown) return undefined;
+  const place = declarationPlace(st, t);
+  if (!place || !clearReceiverScope(st, place, str(data(t).scope)))
+    return undefined;
+  if (
+    place.crate.root === loc.crate.root &&
+    !clearReceiverScope(st, loc, scope)
   )
     return undefined;
   const matches = st.methodIndex.get(`${t.id}|${name}`) ?? [];
