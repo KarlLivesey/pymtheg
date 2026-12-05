@@ -93,6 +93,8 @@ export function decideLinks(st: RustResolver) {
       !found.failedFiles?.length &&
       !(found.complete && found.symbols.length) &&
       (!!original.blocked ||
+        // The retry reads the written path without the associated fallback.
+        !!found.associatedFallback ||
         found.reason?.includes("opaque-item-may-shadow-name") === true ||
         (d !== original && !!(d.blocked || d.conditionalBinding)) ||
         (l.kind === "macros" &&

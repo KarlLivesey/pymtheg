@@ -262,7 +262,9 @@ fn unknown() { missing::T::new(); std::f(); }
         assert.equal(selector(store, l)?.identity, "caller");
       resolved(store, "y.f", "impl T::f");
       unresolved(store, "missing::T::new");
-      unresolved(store, "std::f");
+      // The written std path may name std's `f`, never the checkout's T::f.
+      for (const l of calls(store, "std::f"))
+        assert.notEqual(l.resolution, "resolved");
       assert.equal(
         calls(store, "x.f").filter((l) => l.resolution === "resolved").length,
         2, // C-10: caller(x: T) twice; the generic and the shadowing integer stay unresolved
