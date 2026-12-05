@@ -32,6 +32,7 @@ import {
   runKept,
   type SessionRun,
 } from "./session.js";
+import type { SourceFilter } from "./source-filter.js";
 import type { SqliteGraphStore } from "./store.js";
 import type { LanguageModule, ToolchainRequest } from "./types.js";
 import { stage, stageSync } from "./work.js";
@@ -53,6 +54,7 @@ export interface CommandIndexInput {
   /** The module and settings configuration a completion is recorded under. */
   configuration: unknown;
   checkpointSettings: unknown;
+  sourceFilter: SourceFilter;
   toolchainDirectory: string;
   moduleCall: ModuleCall;
   rustSettingsCurrent: () => boolean;
@@ -150,6 +152,11 @@ export async function runCommandIndex(
                 : { mode: "defer" };
           if (state === "stale" && request.command !== "index")
             rustRefresh = { mode: "defer" };
+          // Source first: a run that would start the route uses its cache
+          // or leaves it to a later index, so source answers come at once.
+          rustRefresh ??= request.rustSourceFirst
+            ? { mode: "source-first" }
+            : undefined;
         }
         return result;
       };
@@ -172,7 +179,7 @@ export async function runCommandIndex(
   const run = sessionRun;
   try {
     const indexed = await indexProject(root, tracked, adapter, {
-      excludeDirectories: [".pymtheg"],
+      sourceFilter: input.sourceFilter,
       ...(run
         ? {
             kept: (module: LanguageModule) =>
@@ -220,7 +227,7 @@ export async function runCommandIndex(
     const durationMs = performance.now() - started;
     // A second hash check reports edits made during a long index instead of claiming freshness.
     inventory = await stage("command.inventory", () =>
-      captureInventory(root, registry, signal),
+      captureInventory(root, registry, signal, undefined, input.sourceFilter),
     );
     metadata = await stage("command.metadata", () =>
       readMetadata(currentStore),

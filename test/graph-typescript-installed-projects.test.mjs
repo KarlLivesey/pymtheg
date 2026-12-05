@@ -235,12 +235,9 @@ test("a physical workspace link with an unbuilt entry names the missing output",
       );
     assert.equal(imported.resolution, "unresolved");
     assert.equal(imported.data.reason, "workspace-build-output-missing");
+    // @types/node is expected but not installed: globals are withheld.
     const log = call("packages/app/main.ts", "console.log");
-    assert.equal(log.resolution, "resolved");
-    assert.deepEqual(log.libraries.map(({ ecosystem }) => ecosystem).sort(), [
-      "dom",
-      "node",
-    ]);
+    assert.equal(log.data.reason, "missing-global-types");
   });
 });
 
