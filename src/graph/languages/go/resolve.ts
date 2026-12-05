@@ -342,15 +342,19 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
     const { ids, definite, limit = CANDIDATE_LIMIT, open, dispatch } = decision;
     let distinct = unique(ids).sort();
     // Build-constraint variants of one declaration: only those that are the
-    // declaration in some ordinary build of the referencing file are its
-    // targets (before the cap).
+    // declaration in some build of the referencing file are its targets
+    // (before the cap), and of those, the ones in an ordinary build of it
+    // (a real port) when there are any.
     const variants = distinct.length > 1 && buildAlternatives(r, distinct);
     if (variants) {
       const members = distinct.map((id) => r.symbolsById.get(id)!);
-      const reached = (calledVariants(r, members, link.file) ?? members).filter(
+      const reached = calledVariants(r, members, link.file) ?? members;
+      const ordinary = reached.filter(
         (symbol) => buildTogetherOrdinary(r, link.file, symbol.file) !== false,
       );
-      if (reached.length) distinct = reached.map((symbol) => symbol.id).sort();
+      distinct = (ordinary.length ? ordinary : reached)
+        .map((symbol) => symbol.id)
+        .sort();
     }
     // Backstop: a link about to be emitted as not resolved (anything but a
     // definite target or an interface-dispatch set over known types) fails
