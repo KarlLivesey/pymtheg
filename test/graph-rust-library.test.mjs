@@ -79,18 +79,35 @@ test("core inherent dot calls need a proven receiver and first probe", async () 
 test("std calls carry declared return types through chains", async () => {
   const lookup = await graph({
     "src/lib.rs": `use std::collections::HashMap;
+#[derive(Clone)]
 pub struct Foo;
 impl Foo {
   pub fn bar(&self) -> u32 { 0 }
   pub fn make() -> Option<Foo> { None }
 }
-pub fn chains(v: Vec<Foo>, m: HashMap<u32, Foo>, s: String) -> std::io::Result<usize> {
+pub fn chains(v: Vec<Foo>, m: HashMap<u32, Foo>, s: String, foo: Foo) -> std::io::Result<usize> {
   Foo::make().unwrap().bar();
   m.get(&1).unwrap().bar();
   v.first().unwrap().bar();
   v.iter().next().unwrap().bar();
   s.chars().count();
+  foo.clone().bar();
+  Vec::<u8>::new().len();
   Ok(std::fs::read_to_string("x")?.len())
+}
+mod own {
+  pub struct S;
+  impl S { pub fn clone(&self) -> u8 { 0 } }
+  fn check(s: S) { s.clone(); }
+}
+mod deref {
+  #[derive(Clone)]
+  pub struct W(Vec<u8>);
+  impl std::ops::Deref for W {
+    type Target = Vec<u8>;
+    fn deref(&self) -> &Vec<u8> { &self.0 }
+  }
+  fn check(w: W) { w.clone(); }
 }
 mod competing {
   trait Capacity { fn capacity(self) -> usize; }
@@ -106,6 +123,7 @@ mod competing {
     "m.get(&1).unwrap().bar",
     "v.first().unwrap().bar",
     "v.iter().next().unwrap().bar",
+    "foo.clone().bar",
   ])
     assert.deepEqual(lookup("calls", call), ["impl Foo::bar"], call);
   assert.deepEqual(
@@ -124,6 +142,18 @@ mod competing {
     lookup("calls", 'std::fs::read_to_string("x")?.len'),
     std("alloc", "string::String::len"),
   );
+  // A checkout type's std trait method links to the trait method.
+  assert.deepEqual(
+    lookup("calls", "foo.clone"),
+    std("core", "clone::Clone::clone"),
+  );
+  assert.deepEqual(
+    lookup("calls", "Vec::<u8>::new().len"),
+    std("alloc", "vec::Vec::len"),
+  );
+  // An inherent method comes first; a deref target may have its own.
+  assert.deepEqual(lookup("calls", "s.clone"), ["own::impl S::clone"]);
+  assert.deepEqual(lookup("calls", "w.clone"), [null]);
   // A checkout trait's by-value method comes before String's `&self` one.
   assert.deepEqual(lookup("calls", "s.capacity"), [null]);
 });

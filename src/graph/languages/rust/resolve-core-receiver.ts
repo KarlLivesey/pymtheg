@@ -17,6 +17,7 @@ import { itemPresence } from "./resolve-lazy.js";
 import { libraryAt } from "./resolve-library.js";
 import { parentScope } from "./resolve-methods.js";
 import type { RustResolver } from "./resolve-state.js";
+import { checkoutTraitAt } from "./resolve-std-checkout.js";
 import { stdMethodAt } from "./resolve-std-probe.js";
 import { parseStdText, stdText } from "./resolve-std-types.js";
 import type { Data, Found, Place, Typed } from "./resolve-types.js";
@@ -236,11 +237,12 @@ export function coreMethodFor(
         : undefined;
     // At the first probe, an applicable inherent method wins over traits;
     // the autoref step needs proof that no trait method comes first.
-    if (!receiver) return;
-    return stdMethodAt(st, receiver, name, arity, loc, {
-      file: l.file,
-      scope,
-    });
+    const site = { file: l.file, scope };
+    if (!receiver)
+      return typed && !isGap(st, typed)
+        ? checkoutTraitAt(st, typed, name, arity, loc, site)
+        : undefined;
+    return stdMethodAt(st, receiver, name, arity, loc, site);
   });
   const first = targets[0];
   if (

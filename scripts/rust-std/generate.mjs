@@ -34,7 +34,7 @@
 // p primitive. key: the item's declaring path (`core::option::Option`), the
 // primitive's name (`str`, `slice`), or `-`. since: the minor release that
 // stabilized it (`1.N.0` -> N), `u` unstable, `-` no record.
-// owner: a type key. receiver: o self, s &self, m &mut self, x another self
+// owner: a type key (`*` any type, `&` and `&mut` a reference to any type). receiver: o self, s &self, m &mut self, x another self
 // type, - none. arity: parameters other than self. impl: `U:<names>` when the
 // impl covers every instantiation of the owner (its parameters, in the
 // owner's order), `B:<names>` when it covers them under further bounds,
@@ -343,6 +343,8 @@ function facts(docs) {
     if (t.slice) return { key: "slice", args: { angle_bracketed: { args: [{ type: t.slice }], constraints: [] } } };
     if (t.array) return { key: "array", args: { angle_bracketed: { args: [{ type: t.array.type }, { const: { expr: t.array.len } }], constraints: [] } } };
     if (t.generic) return { key: "*", args: null };
+    // A reference to any type: `impl<T: ?Sized> Clone for &T`.
+    if (t.borrowed_ref?.type?.generic) return { key: t.borrowed_ref.is_mutable ? "&mut" : "&", args: null };
     return { key: undefined };
   };
   /** The owner's own generic parameters with their declared bounds. */
