@@ -3,6 +3,7 @@
  * Plain JSON facts shared by the Go extraction and resolution phases. Every value
  * here survives persistence; no Tree-sitter object is ever stored.
  */
+import { moduleVersion } from "../module-version.js";
 
 /** A named type as written: `T`, `*T`, `pkg.T`, `G[int]` all reduce to `{q?, n}`. */
 export interface TypeRef {
@@ -105,8 +106,11 @@ export interface PredeclaredUse {
   src: string;
 }
 
-/** The Go module's version: stored records and kept values carry it. */
-export const GO_MODULE_VERSION = "40";
+/**
+ * The Go module's version: stored records and kept values carry it. The
+ * leading number is a readable label; bumping it is no longer required.
+ */
+export const GO_MODULE_VERSION = moduleVersion("go", "39");
 
 export const PREDECLARED_TYPES = new Set([
   "any",
