@@ -218,7 +218,7 @@ export function exportNamespace(
 function sourceNamespace(path: LibraryPath): ExportNamespace | undefined {
   const meanings = sourceMeanings(path.source!, path.parts);
   if (!meanings) return;
-  const kinds = new Set(
+  const kinds = new Set<string>(
     [...meanings.atoms].map((atom) =>
       atom === "module"
         ? "type"
