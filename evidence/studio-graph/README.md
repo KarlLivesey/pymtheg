@@ -49,3 +49,10 @@ root nodes 0.6 s. Rollup file 4.2 MB.
 component "Tax table" that supports "Price the cart"). `planning-5-planned`:
 after **Add to the plan**, the item is a planned node with its note and
 connection, in the open version (2 of 5 built).
+
+## Drift
+
+`drift-6-drift`: with R5 "Tax rules" linked to `taxFor` and the plan saying
+"Price the cart depends on Build a cart": the code's `ComputeTotal → taxFor`
+call is a connection the plan lacks; the planned dependency is one the code
+lacks.

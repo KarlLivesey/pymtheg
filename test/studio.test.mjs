@@ -501,6 +501,12 @@ test("the code graph shows a folder's children with their links counted, a file'
         ["R3", "service/pricing", "planned"],
       ],
     );
+    // Drift compares planned connections between built items only.
+    const drift = await get("drift");
+    assert.deepEqual(
+      [drift.compared, drift.missing, drift.unplanned],
+      [0, [], []],
+    );
     const r2 = await get("plan-item?item=R2");
     assert.equal(r2.note, "Refund once, in full.");
     assert.deepEqual(r2.connections, [
