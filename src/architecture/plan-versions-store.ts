@@ -18,13 +18,13 @@ import { readStoreDocument, readStoreIndex } from "./store.js";
 import { planRecords, type PlanRecordInput } from "./plan-records.js";
 import { newPlanItem } from "./planning.js";
 import {
-  entryProgress,
   planVersionsSchema,
   PlanVersionError,
   type EntryProgressState,
   type PlanVersion,
 } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
+import { progressContext } from "./plan-progress.js";
 import { withPlanCode, type PlanCode } from "./plan-code.js";
 import type { ArchitectureStore } from "./store.js";
 
@@ -256,6 +256,9 @@ function statusFrom(
   const records = new Map(snapshot.plan.items.map((i) => [i.id, i]));
   let version: PlanVersionStatus["version"] = null;
   if (chosen) {
+    const judge = progressContext(snapshot.plan.items, code.linksOf, (id) =>
+      table.versionEntry(db, chosen.id, id),
+    );
     const progress = emptyCounts();
     const groups = new Map<string, ProgressCounts>();
     const toBuild: string[] = [];
@@ -263,7 +266,7 @@ function statusFrom(
     let matching = 0;
     for (const entry of table.versionEntries(db, chosen.id)) {
       const current = code.linksOf(entry.item);
-      const state = entryProgress(entry, current);
+      const state = judge.state(entry.item);
       const counts = groups.get(entry.group) ?? emptyCounts();
       for (const c of [progress, counts]) {
         c.total++;
@@ -463,10 +466,18 @@ export async function changePlanVersion(
         );
         break;
       case "finish":
-        changed = table.finishVersion(store, code.linksOf, {
-          ...input.next,
-          startedFrom: snapshot.revision,
-        });
+        changed = table.finishVersion(
+          store,
+          code.linksOf,
+          (version) =>
+            progressContext(snapshot.plan.items, code.linksOf, (item) =>
+              table.versionEntry(store.db, version, item),
+            ),
+          {
+            ...input.next,
+            startedFrom: snapshot.revision,
+          },
+        );
         break;
     }
     return {
@@ -568,7 +579,9 @@ export async function planItemDetail(
         version,
         status,
         group: entry.group,
-        state: entryProgress(entry, links),
+        state: progressContext(snapshot.plan.items, code.linksOf, (item) =>
+          table.versionEntry(store.db, version, item),
+        ).state(id),
         ...(entry.reason ? { reason: entry.reason } : {}),
       })),
       versionsTotal: history.total,
