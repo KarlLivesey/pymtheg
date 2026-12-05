@@ -7,6 +7,7 @@ import { readFile } from "node:fs/promises";
 import { join, posix } from "node:path";
 import { excludedDirectories, walkFiles } from "../../indexer-capture.js";
 import { needsContext } from "../../indexer-common.js";
+import { projectSourceFilter } from "../../commands-settings.js";
 import { withDerivedLocks } from "./cargo-derived-lock.js";
 import { hostCargo } from "./cargo-run.js";
 import { cargoHome, missingDependencySources } from "./dependency-source.js";
@@ -15,9 +16,11 @@ import rust from "./index.js";
 export async function checkDependencySources(
   root: string,
 ): Promise<{ status: "ready" | "missing"; detail: string } | undefined> {
-  const paths = (await walkFiles(root, excludedDirectories())).filter((path) =>
-    needsContext(rust, path),
-  );
+  // The files an index reads: Git's ignore rules and graph.exclude apply.
+  const filter = await projectSourceFilter(root);
+  const paths = (
+    await walkFiles(root, excludedDirectories(), { filter })
+  ).filter((path) => needsContext(rust, path));
   if (!paths.includes("Cargo.toml")) return undefined;
   const contexts = await Promise.all(
     paths.map(async (path) => {
