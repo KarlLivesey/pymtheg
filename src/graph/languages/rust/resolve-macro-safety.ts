@@ -7,7 +7,7 @@ import {
   type MacroProfile,
   standardFormatName,
 } from "./macro-rules.js";
-import { standardMacroName } from "./parse.js";
+import { standardMacroName } from "./resolve-standard-names.js";
 import { implies } from "./resolve-attributes.js";
 import { accepts, compact, data, unique } from "./resolve-common.js";
 import { readableMacroUseBinds } from "./resolve-exports.js";
@@ -142,7 +142,7 @@ export function projectNeutral(
   itemsOnly = false,
 ): boolean {
   if (
-    standardMacroName(name) &&
+    standardMacroName(st, name) &&
     !standardUnsafe(
       st,
       { name, scope, start: site.range.start },
@@ -193,7 +193,7 @@ export function standardAt(
     at = { ...loc, file };
   // Availability (no_std, no_implicit_prelude).
   if (
-    standardMacroName(n) &&
+    standardMacroName(st, n) &&
     !standardAvailable(st, { name: n, scope, start: site.range.start }, at)
   )
     return false;
@@ -314,13 +314,13 @@ export const standardSafe = (
     return (
       st.sysrootNames.has(head) &&
       !st.visiblePrefixes.has(head) &&
-      (!!standardMacroName(bare) ||
+      (!!standardMacroName(st, bare) ||
         consumingBuiltins.has(last) ||
         last === "format_args")
     );
   }
   return (
-    (!!standardMacroName(bare) ||
+    (!!standardMacroName(st, bare) ||
       consumingBuiltins.has(bare) ||
       bare === "format_args") &&
     standardAt(st, bare, site, loc, scope)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Portable history archives: export, and the merge of a validated archive. */
+import { beginImmediate } from "../storage/write-lock.js";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { compareText } from "../shared/order.js";
 import {
@@ -76,7 +77,7 @@ export function commitValidatedHistory(
   archive: import("zod").infer<typeof historySchema>,
   expectedActive?: string | null,
 ) {
-  db.exec("BEGIN IMMEDIATE");
+  beginImmediate(db);
   try {
     const current = db
       .prepare("SELECT value FROM meta WHERE key='active'")

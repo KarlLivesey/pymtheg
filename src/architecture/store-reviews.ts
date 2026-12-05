@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Checkpoint listing and branch acknowledgements (reviews and withdrawals). */
+import { beginImmediate } from "../storage/write-lock.js";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { hash } from "../shared/identity.js";
@@ -139,7 +140,7 @@ export function reviewBranch(
   expectedActive: string,
   metadata: { reviewer?: string; reason?: string } = {},
 ) {
-  db.exec("BEGIN IMMEDIATE");
+  beginImmediate(db);
   try {
     const active = db
       .prepare("SELECT value FROM meta WHERE key='active'")
@@ -201,7 +202,7 @@ export function withdrawBranchReview(
   expectedActive: string,
   metadata: { reviewer?: string; reason?: string } = {},
 ) {
-  db.exec("BEGIN IMMEDIATE");
+  beginImmediate(db);
   try {
     if (
       db.prepare("SELECT value FROM meta WHERE key='active'").get()?.value !==

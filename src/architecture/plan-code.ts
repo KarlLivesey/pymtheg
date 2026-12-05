@@ -92,11 +92,14 @@ export async function withPlanCode<T>(
   present: (record: string) => boolean,
   options: CodeLinkOptions,
   use: (code: PlanCode) => T,
+  /** Runs right before `use` (after the graph sync): a writer takes its lock here. */
+  beforeUse: () => Promise<void> = () => Promise.resolve(),
 ): Promise<T> {
   const any =
     hasTable(db) &&
     !!db.prepare("SELECT 1 FROM code_links WHERE removed = 0 LIMIT 1").get();
-  if (!any)
+  if (!any) {
+    await beforeUse();
     return use({
       linksOf: () => [],
       records: function* () {},
@@ -104,6 +107,7 @@ export async function withPlanCode<T>(
       view: null,
       summary: null,
     });
+  }
   const { summary } = await syncGraph(root, options);
   const graph = openGraph(root);
   const range = db.prepare(
@@ -152,6 +156,7 @@ export async function withPlanCode<T>(
     view,
     summary,
   });
+  await beforeUse();
   if (!graph) return use(code(null));
   try {
     return graphStore.readCommandSnapshot(graph, () =>

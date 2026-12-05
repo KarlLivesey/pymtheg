@@ -101,12 +101,12 @@ test("two machines record distinct identities and one change order whatever thei
       wb = writer("machine-B", "Bob");
     const one = await open("a", { writer: wa });
     const two = await open("b", { writer: wb });
-    saveStoreCheckpoint(one, "A1", "local", plan());
-    saveStoreCheckpoint(two, "B1", "local", plan());
+    await saveStoreCheckpoint(one, "A1", "local", plan());
+    await saveStoreCheckpoint(two, "B1", "local", plan());
     wa.setTime("2000-01-01T00:00:00.000Z");
     wb.setTime("1990-01-01T00:00:00.000Z");
-    saveStoreCheckpoint(one, "A2", "local", plan("Changed A"));
-    saveStoreCheckpoint(two, "B2", "local", plan("Changed B"));
+    await saveStoreCheckpoint(one, "A2", "local", plan("Changed A"));
+    await saveStoreCheckpoint(two, "B2", "local", plan("Changed B"));
     const left = exportStoreRecordedHistory(one),
       right = exportStoreRecordedHistory(two);
     const ids = [
@@ -147,11 +147,13 @@ test("checkpoints keep their save order through equal or backward clocks, reopen
       ].entries()) {
         Date.prototype.toISOString = () => time;
         ids.push(
-          saveStoreCheckpoint(
-            source,
-            `save ${i}`,
-            "clock",
-            design(String(i % 2)),
+          (
+            await saveStoreCheckpoint(
+              source,
+              `save ${i}`,
+              "clock",
+              design(String(i % 2)),
+            )
           ).id,
         );
       }
@@ -159,7 +161,7 @@ test("checkpoints keep their save order through equal or backward clocks, reopen
       Date.prototype.toISOString = savedISO;
     }
     const destination = await open("destination");
-    importStoreHistory(destination, exportStoreHistory(source));
+    await importStoreHistory(destination, exportStoreHistory(source));
     for (const store of [source, destination])
       assert.deepEqual(
         storeRevisions(store).map((r) => r.id),
@@ -168,14 +170,14 @@ test("checkpoints keep their save order through equal or backward clocks, reopen
     assert.equal(readStoreIndex(destination).id, ids.at(-1));
     // Merged branches keep their parents; a cycle or a missing parent is refused.
     const right = await open("right");
-    importStoreHistory(right, exportStoreHistory(source));
-    const r = saveStoreCheckpoint(
+    await importStoreHistory(right, exportStoreHistory(source));
+    const r = await saveStoreCheckpoint(
       right,
       "right branch",
       "local",
       design("right"),
     );
-    importStoreHistory(source, exportStoreHistory(right));
+    await importStoreHistory(source, exportStoreHistory(right));
     assert.equal(
       storeRevisions(source).find((rev) => rev.id === r.id).parentId,
       ids.at(-1),
@@ -183,29 +185,37 @@ test("checkpoints keep their save order through equal or backward clocks, reopen
     const corrupt = exportStoreHistory(source);
     corrupt.revisions.find((rev) => rev.id === ids[0]).parentId = r.id;
     const empty = await open("empty");
-    assert.throws(() => importStoreHistory(empty, corrupt), /cycle/);
+    await assert.rejects(() => importStoreHistory(empty, corrupt), /cycle/);
     const missing = exportStoreHistory(source);
     missing.revisions[0].parentId = "f".repeat(64);
-    assert.throws(() => importStoreHistory(empty, missing), /missing parent/);
+    await assert.rejects(
+      () => importStoreHistory(empty, missing),
+      /missing parent/,
+    );
     assert.equal(readStoreIndex(empty), null);
   }));
 
 test("record identities survive edits and reopen; removed and re-added records get linked new ones", () =>
   withRoot(async (root, open) => {
     let store = await open("", { writer: writer("machine-A") });
-    saveStoreCheckpoint(store, "first", "local", plan());
+    await saveStoreCheckpoint(store, "first", "local", plan());
     const before = exportStoreRecordedHistory(store);
     const requirement = entity(before.records, "R1");
     const link = before.records.find((r) => r.kind === "link");
-    saveStoreCheckpoint(store, "edited", "local", plan("Edited"));
+    await saveStoreCheckpoint(store, "edited", "local", plan("Edited"));
     assert.equal(
       entity(exportStoreRecordedHistory(store).records, "R1").id,
       requirement.id,
     );
-    saveStoreCheckpoint(store, "unlinked", "local", plan("Edited", false));
+    await saveStoreCheckpoint(
+      store,
+      "unlinked",
+      "local",
+      plan("Edited", false),
+    );
     closeArchitectureStore(store);
     store = await open("", { writer: writer("machine-B", "Bob") });
-    saveStoreCheckpoint(store, "linked again", "local", plan());
+    await saveStoreCheckpoint(store, "linked again", "local", plan());
     const after = exportStoreRecordedHistory(store);
     assert.equal(entity(after.records, "R1").id, requirement.id);
     assert.equal(after.records.find((r) => r.id === link.id).hash, null);
@@ -217,7 +227,7 @@ test("record identities survive edits and reopen; removed and re-added records g
     assert.deepEqual(after.changes[0], before.changes[0]);
     assert.equal(after.changes.at(-1).origin.author, "Bob");
     // A removed requirement key gets a new identity chained to the old one.
-    saveStoreCheckpoint(
+    await saveStoreCheckpoint(
       store,
       "removed",
       "local",
@@ -226,7 +236,12 @@ test("record identities survive edits and reopen; removed and re-added records g
         text: JSON.stringify({ schema: "pymtheg.plan/v1", items: [] }),
       })),
     );
-    saveStoreCheckpoint(store, "back", "local", plan("Another requirement"));
+    await saveStoreCheckpoint(
+      store,
+      "back",
+      "local",
+      plan("Another requirement"),
+    );
     const back = entity(exportStoreRecordedHistory(store).records, "R1");
     assert.notEqual(back.id, requirement.id);
     assert.equal(back.previous, requirement.id);
@@ -235,17 +250,17 @@ test("record identities survive edits and reopen; removed and re-added records g
 test("failed or unchanged saves record nothing", () =>
   withRoot(async (root, open) => {
     const store = await open("", { writer: writer("machine-A") });
-    saveStoreCheckpoint(store, "first", "local", plan());
+    await saveStoreCheckpoint(store, "first", "local", plan());
     const draft = {
       kind: "document",
       baseRevision: "",
       label: "draft",
       document: { path: "draft.md", text: "unfinished" },
     };
-    saveStoreDraft(store, 0, draft);
+    await saveStoreDraft(store, 0, draft);
     const before = exportStoreRecordedHistory(store),
       revisions = storeRevisions(store);
-    saveStoreCheckpoint(
+    await saveStoreCheckpoint(
       store,
       "unchanged",
       "local",
@@ -256,15 +271,15 @@ test("failed or unchanged saves record nothing", () =>
         skipUnchanged: true,
       },
     );
-    saveStoreDraft(store, 1, draft);
+    await saveStoreDraft(store, 1, draft);
     assert.deepEqual(exportStoreRecordedHistory(store), before);
     failNextReceipt(root);
-    assert.throws(
+    await assert.rejects(
       () =>
         saveStoreCheckpoint(store, "rejected", "local", plan("Must roll back")),
       /reject receipt/,
     );
-    assert.throws(
+    await assert.rejects(
       () => saveStoreDraft(store, 2, { ...draft, label: "Changed" }),
       /reject receipt/,
     );
@@ -276,14 +291,14 @@ test("failed or unchanged saves record nothing", () =>
 test("shared history and Studio recovery store project-relative paths only", () =>
   withRoot(async (root, open) => {
     const store = await open("", { writer: writer("machine-A") });
-    const revision = saveStoreCheckpoint(
+    const revision = await saveStoreCheckpoint(
       store,
       "relative",
       join(root, "docs"),
       plan(),
     );
     assert.equal(storeRevisions(store)[0].source, "docs");
-    saveStoreCheckpoint(
+    await saveStoreCheckpoint(
       store,
       "external",
       join(root, "..", "external"),
@@ -299,9 +314,9 @@ test("shared history and Studio recovery store project-relative paths only", () 
       label: "draft",
       document: { path: join(root, "design/draft.md"), text: "unfinished" },
     };
-    saveStoreDraft(store, 0, draft);
+    await saveStoreDraft(store, 0, draft);
     assert.equal(readStoreDraft(store).draft.document.path, "design/draft.md");
-    assert.throws(
+    await assert.rejects(
       () =>
         saveStoreDraft(store, 1, {
           ...draft,
@@ -383,7 +398,12 @@ test("the recorded author comes from the account, then USER or LOGNAME, and a sa
 test("history from before recorded changes is read without migration", () =>
   withRoot(async (root, open) => {
     let store = await open("", { writer: writer("machine-A") });
-    const revision = saveStoreCheckpoint(store, "legacy", "old source", plan());
+    const revision = await saveStoreCheckpoint(
+      store,
+      "legacy",
+      "old source",
+      plan(),
+    );
     const legacyExport = exportStoreHistory(store);
     closeArchitectureStore(store);
     const db = openDatabase(storagePath(root, "planning"));
@@ -393,7 +413,7 @@ test("history from before recorded changes is read without migration", () =>
     assert.deepEqual(exportStoreHistory(store), legacyExport);
     assert.equal(readStoreIndex(store).id, revision.id);
     assert.deepEqual(exportStoreRecordedHistory(store).changes, []);
-    saveStoreCheckpoint(store, "new change", "local", plan("New title"));
+    await saveStoreCheckpoint(store, "new change", "local", plan("New title"));
     assert.equal(exportStoreRecordedHistory(store).changes.length, 1);
   }));
 
@@ -402,29 +422,39 @@ test("branch reviews and withdrawals travel with history, are attributed, and ne
     const a = await open("a", { writer: writer("machine-A") });
     const b = await open("b", { writer: writer("machine-B", "Bob") });
     const c = await open("c");
-    saveStoreCheckpoint(a, "Base", "test", design("base"));
-    importStoreHistory(b, exportStoreHistory(a));
-    const local = saveStoreCheckpoint(a, "Local", "test", design("local"));
-    const remote = saveStoreCheckpoint(b, "Remote", "test", design("remote"));
-    importStoreHistory(a, exportStoreHistory(b));
+    await saveStoreCheckpoint(a, "Base", "test", design("base"));
+    await importStoreHistory(b, exportStoreHistory(a));
+    const local = await saveStoreCheckpoint(
+      a,
+      "Local",
+      "test",
+      design("local"),
+    );
+    const remote = await saveStoreCheckpoint(
+      b,
+      "Remote",
+      "test",
+      design("remote"),
+    );
+    await importStoreHistory(a, exportStoreHistory(b));
     const reviewed = (store) =>
       branchReview(storeRevisions(store), local.id).find(
         (r) => r.id === remote.id,
       ).reviewed;
     assert.equal(reviewed(a), false);
-    assert.throws(
+    await assert.rejects(
       () => reviewStoreBranch(a, remote.id, remote.id),
       /current version changed/,
     );
     const changes = exportStoreRecordedHistory(a).changes.length;
-    reviewStoreBranch(a, remote.id, local.id, {
+    await reviewStoreBranch(a, remote.id, local.id, {
       reviewer: "Alice",
       reason: "Retain local durability requirement",
     });
     assert.equal(readStoreIndex(a).id, local.id, "a review is not a merge");
     assert.equal(exportStoreRecordedHistory(a).changes.length, changes + 1);
     const archive = exportStoreHistory(a);
-    importStoreHistory(c, archive);
+    await importStoreHistory(c, archive);
     assert.equal(reviewed(c), true);
     const record = storeRevisions(c).find((r) => r.id === remote.id)
       .reviewRecords[0];
@@ -434,16 +464,16 @@ test("branch reviews and withdrawals travel with history, are attributed, and ne
     assert.throws(() => validateHistory(bad), /missing revision/);
 
     // Withdrawals on two machines merge; a stale archive cannot revive the review.
-    withdrawStoreBranchReview(a, record.id, local.id, {
+    await withdrawStoreBranchReview(a, record.id, local.id, {
       reviewer: "Alice",
       reason: "Durability changed",
     });
-    withdrawStoreBranchReview(c, record.id, local.id, {
+    await withdrawStoreBranchReview(c, record.id, local.id, {
       reviewer: "Carol",
       reason: "Availability changed",
     });
-    importStoreHistory(a, exportStoreHistory(c));
-    importStoreHistory(a, archive);
+    await importStoreHistory(a, exportStoreHistory(c));
+    await importStoreHistory(a, archive);
     assert.equal(reviewed(a), false);
     assert.deepEqual(
       storeWithdrawalHistory(a, record.id, 0, 50)
@@ -456,18 +486,18 @@ test("branch reviews and withdrawals travel with history, are attributed, and ne
     );
     assert.equal(ack.length, 1);
 
-    reviewStoreBranch(a, remote.id, local.id, {
+    await reviewStoreBranch(a, remote.id, local.id, {
       reviewer: "Alice",
       reason: "ok",
     });
     assert.equal(reviewed(a), true);
-    const newer = saveStoreCheckpoint(
+    const newer = await saveStoreCheckpoint(
       b,
       "Remote follow-up",
       "test",
       design("more"),
     );
-    importStoreHistory(a, exportStoreHistory(b));
+    await importStoreHistory(a, exportStoreHistory(b));
     assert.equal(
       branchReview(storeRevisions(a), local.id).find((r) => r.id === newer.id)
         .reviewed,
