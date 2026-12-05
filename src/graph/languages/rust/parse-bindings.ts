@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Lexical binding evidence inside one function: which local, parameter or
 // block item a name means at a node, and what written type it has.
-import {
-  descendantsOfType,
-  type SyntaxNode as Node,
-} from "./syntax-tree.js";
+import { descendantsOfType, type SyntaxNode as Node } from "./syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import { implies, possible } from "./cfg.js";
 import { knownAttributeName } from "./parse-attribute-rules.js";

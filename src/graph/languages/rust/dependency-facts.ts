@@ -568,7 +568,9 @@ export function fileFacts(
         ]);
       }
       if (
-        descendantsOfType(definition, "token_tree").some((tree) => /\bmacro_export\b/.test(tree.text))
+        descendantsOfType(definition, "token_tree").some((tree) =>
+          /\bmacro_export\b/.test(tree.text),
+        )
       )
         facts.unreadMacros = true;
     }
