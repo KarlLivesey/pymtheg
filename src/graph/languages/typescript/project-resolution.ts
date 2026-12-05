@@ -5,6 +5,11 @@ import { denoImportSyntax } from "./deno.js";
 import type { OutputProof, UnbuiltEntry } from "./workspace-entries.js";
 import type { HostVariant, ProjectGroup } from "./project.js";
 import type { HostState } from "./project-host.js";
+import {
+  dependencyFileExists,
+  dependencyRealpath,
+} from "../../dependency-inputs.js";
+import { workspaceRoute } from "./project-files.js";
 import { fromVirtual, matchesPathAlias, toVirtual } from "./project-paths.js";
 
 /** A lookup through a workspace package link, as a path in its target. */
@@ -97,8 +102,9 @@ export function installResolvers(
           const installed = deno.installedTypeExport(literal.text, from);
           if (
             !installed ||
-            !dependencies.fileExists(installed.runtime) ||
-            dependencies.realpath(installed.runtime) !== installed.runtime
+            !dependencyFileExists(dependencies, installed.runtime) ||
+            dependencyRealpath(dependencies, installed.runtime) !==
+              installed.runtime
           )
             return { resolvedModule: undefined };
           const result = ts.resolveModuleName(
@@ -150,7 +156,7 @@ export function installResolvers(
         )
           return result;
         if (from === undefined) return result;
-        const route = fs.workspaceRoute(selected, from, physicalWorkspace);
+        const route = workspaceRoute(fs, selected, from, physicalWorkspace);
         if (!route) return result;
         const lookups = (
           result as ts.ResolvedModuleWithFailedLookupLocations & {
@@ -207,7 +213,9 @@ export function installResolvers(
           if (!lookup.startsWith(route.link + "/")) return undefined;
           if (
             route.installed &&
-            dependencies?.realpath(dependencyPath(lookup)) !== undefined
+            dependencies &&
+            dependencyRealpath(dependencies, dependencyPath(lookup)) !==
+              undefined
           )
             return undefined;
           return workspaceOutput(lookup, route);

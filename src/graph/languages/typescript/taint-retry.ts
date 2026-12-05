@@ -31,38 +31,43 @@ export function setTaintRetrySites(session: object, checker: ts.TypeChecker) {
   if (sites) checkerSites.set(checker, sites);
 }
 
-export class TaintRetry {
-  private readonly skips: Sites | undefined;
-  private node: ts.Node | undefined;
-  private kind: ReadKind | undefined;
+/** The walk's current read, checked against the stops of its session. */
+export interface TaintRetry {
+  readonly skips: Sites | undefined;
+  node: ts.Node | undefined;
+  kind: ReadKind | undefined;
+}
 
-  constructor(checker: ts.TypeChecker) {
-    this.skips = checkerSites.get(checker);
-  }
+export function createTaintRetry(checker: ts.TypeChecker): TaintRetry {
+  return { skips: checkerSites.get(checker), node: undefined, kind: undefined };
+}
 
-  enter(kind: ReadKind, node: ts.Node): boolean {
-    this.node = node;
-    this.kind = kind;
-    const at = this.skips?.get(node.pos);
-    return !!at?.has(this.key(node));
-  }
+export function enterTaintRead(
+  retry: TaintRetry,
+  kind: ReadKind,
+  node: ts.Node,
+): boolean {
+  retry.node = node;
+  retry.kind = kind;
+  const at = retry.skips?.get(node.pos);
+  return !!at?.has(readKey(retry, node));
+}
 
-  leave() {
-    this.node = undefined;
-  }
+export function leaveTaintRead(retry: TaintRetry) {
+  retry.node = undefined;
+}
 
-  site(): CheckerStopSite | undefined {
-    const node = this.node;
-    if (node) return { position: node.pos, key: this.key(node) };
-    return undefined;
-  }
+export function taintReadSite(retry: TaintRetry): CheckerStopSite | undefined {
+  const node = retry.node;
+  if (node) return { position: node.pos, key: readKey(retry, node) };
+  return undefined;
+}
 
-  private key(node: ts.Node) {
-    return JSON.stringify([
-      this.kind,
-      node.getSourceFile().fileName,
-      node.end,
-      node.kind,
-    ]);
-  }
+function readKey(retry: TaintRetry, node: ts.Node) {
+  return JSON.stringify([
+    retry.kind,
+    node.getSourceFile().fileName,
+    node.end,
+    node.kind,
+  ]);
 }

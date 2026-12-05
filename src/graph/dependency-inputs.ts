@@ -192,55 +192,55 @@ const textCache = new Map<
 >();
 let cachedBytes = 0;
 
-class Paths {
+interface Paths {
   readonly root: string;
-  private readonly locations = new Map<
-    string,
-    { path: string; stat: BigIntStats } | null
-  >();
-  constructor(root: string) {
-    this.root = realpathSync(root);
-  }
+  readonly locations: Map<string, { path: string; stat: BigIntStats } | null>;
+}
 
-  location(
-    path: string,
-    hops = 0,
-  ): { path: string; stat: BigIntStats } | undefined {
-    if (!safe(path) || hops > 40) return undefined;
-    const cached = this.locations.get(path);
-    if (cached !== undefined) return cached ?? undefined;
-    const parent = posix.dirname(path);
-    const directory = parent === "." ? "" : this.location(parent, hops)?.path;
-    let location: { path: string; stat: BigIntStats } | undefined;
-    if (directory !== undefined) {
-      const name = posix.join(directory, posix.basename(path));
-      try {
-        const stat = lstatSync(join(this.root, name), { bigint: true });
-        if (stat.isSymbolicLink()) {
-          const destination = relative(
-            this.root,
-            resolve(this.root, directory, readlinkSync(join(this.root, name))),
-          )
-            .split(sep)
-            .join("/");
-          // Check the destination before probing any of its components. pnpm's
-          // normal .pnpm links end inside the project. Its CAS hard links need
-          // no access to the shared store path.
-          if (destination === "")
-            location = {
-              path: "",
-              stat: lstatSync(this.root, { bigint: true }),
-            };
-          else if (!isAbsolute(destination))
-            location = this.location(destination, hops + 1);
-        } else location = { path: name, stat };
-      } catch {
-        // Missing and inaccessible inputs are absent from this snapshot.
-      }
+function openPaths(root: string): Paths {
+  return { root: realpathSync(root), locations: new Map() };
+}
+
+function pathLocation(
+  paths: Paths,
+  path: string,
+  hops = 0,
+): { path: string; stat: BigIntStats } | undefined {
+  if (!safe(path) || hops > 40) return undefined;
+  const cached = paths.locations.get(path);
+  if (cached !== undefined) return cached ?? undefined;
+  const parent = posix.dirname(path);
+  const directory =
+    parent === "." ? "" : pathLocation(paths, parent, hops)?.path;
+  let location: { path: string; stat: BigIntStats } | undefined;
+  if (directory !== undefined) {
+    const name = posix.join(directory, posix.basename(path));
+    try {
+      const stat = lstatSync(join(paths.root, name), { bigint: true });
+      if (stat.isSymbolicLink()) {
+        const destination = relative(
+          paths.root,
+          resolve(paths.root, directory, readlinkSync(join(paths.root, name))),
+        )
+          .split(sep)
+          .join("/");
+        // Check the destination before probing any of its components. pnpm's
+        // normal .pnpm links end inside the project. Its CAS hard links need
+        // no access to the shared store path.
+        if (destination === "")
+          location = {
+            path: "",
+            stat: lstatSync(paths.root, { bigint: true }),
+          };
+        else if (!isAbsolute(destination))
+          location = pathLocation(paths, destination, hops + 1);
+      } else location = { path: name, stat };
+    } catch {
+      // Missing and inaccessible inputs are absent from this snapshot.
     }
-    this.locations.set(path, location ?? null);
-    return location;
   }
+  paths.locations.set(path, location ?? null);
+  return location;
 }
 
 /**
@@ -261,7 +261,7 @@ export function checkDependencyInputs<
   let restamped = false;
   if (!inputs.some((entry) => entry.dependency))
     return { changed, current: [...inputs], restamped };
-  const paths = new Paths(root);
+  const paths = openPaths(root);
   const current = inputs.map((entry) => {
     const { path, hash, dependency } = entry;
     if (!dependency) return entry;
@@ -269,7 +269,7 @@ export function checkDependencyInputs<
       if (!traceHolds(paths.root, dependency.stamp)) changed.push(path);
       return entry;
     }
-    const location = installed(path) ? paths.location(path) : undefined;
+    const location = installed(path) ? pathLocation(paths, path) : undefined;
     const actual = location ? stamp(location.path, location.stat) : "";
     if (actual === dependency.stamp) return entry;
     if (
@@ -299,257 +299,287 @@ export function changedDependencyInputs(
   return checkDependencyInputs(root, inputs).changed;
 }
 
-export class DependencyInputs {
-  private readonly paths: Paths;
-  private readonly providers = new Map<string, InstalledProvider>();
-  private readonly entries = new Map<string, ContextFile>();
+/** The installed dependency inputs one module's analysis probed and read. */
+export interface DependencyInputs {
+  readonly paths: Paths;
+  readonly module: string;
+  readonly providers: Map<string, InstalledProvider>;
+  readonly entries: Map<string, ContextFile>;
   /**
    * The bytes this run used, by installed location: the first read wins for
    * the whole run, so every program sees the same text (C-22).
    */
-  private readonly used = new Map<
+  readonly used: Map<
     string,
     { text: string; hash: string; stamp: string; paths: Set<string> }
-  >();
+  >;
+  refreshed: boolean;
+}
 
-  constructor(
-    root: string,
-    private readonly module: string,
-  ) {
-    this.paths = new Paths(root);
-  }
+export function createDependencyInputs(
+  root: string,
+  module: string,
+): DependencyInputs {
+  return {
+    paths: openPaths(root),
+    module,
+    providers: new Map(),
+    entries: new Map(),
+    used: new Map(),
+    refreshed: false,
+  };
+}
 
-  refreshed = false;
-
-  /**
-   * Every probed input with the identity of what this run used. For a file
-   * read this run whose stamp on disk moved, the content decides: the same
-   * bytes are recorded with the stamp they have now; different bytes (or
-   * none) are recorded as stale, so the next run analyses again.
-   */
-  records(): ContextFile[] {
-    for (const [location, used] of this.used) {
-      const absolute = join(this.paths.root, location);
-      let now = "";
-      try {
-        now = stamp(location, lstatSync(absolute, { bigint: true }));
-      } catch {
-        // Gone: no longer what was used.
-      }
-      if (now === used.stamp) continue;
-      const same = now !== "" && hashNow(absolute) === used.hash;
-      for (const path of used.paths)
-        this.entries.get(path)!.dependency = {
-          module: this.module,
-          stamp: same ? now : STALE,
-        };
+/**
+ * Every probed input with the identity of what this run used. For a file
+ * read this run whose stamp on disk moved, the content decides: the same
+ * bytes are recorded with the stamp they have now; different bytes (or
+ * none) are recorded as stale, so the next run analyses again.
+ */
+export function dependencyRecords(inputs: DependencyInputs): ContextFile[] {
+  for (const [location, used] of inputs.used) {
+    const absolute = join(inputs.paths.root, location);
+    let now = "";
+    try {
+      now = stamp(location, lstatSync(absolute, { bigint: true }));
+    } catch {
+      // Gone: no longer what was used.
     }
-    return [...this.entries.values()];
+    if (now === used.stamp) continue;
+    const same = now !== "" && hashNow(absolute) === used.hash;
+    for (const path of used.paths)
+      inputs.entries.get(path)!.dependency = {
+        module: inputs.module,
+        stamp: same ? now : STALE,
+      };
   }
+  return [...inputs.entries.values()];
+}
 
-  private probe(path: string): ReturnType<Paths["location"]> {
-    if (!installed(path) || !safe(path)) return undefined;
-    const location = this.paths.location(path);
-    const parent = posix.dirname(path);
-    if (!location && installed(parent) && !this.paths.location(parent))
-      return this.probe(parent);
-    if (!this.entries.has(path))
-      this.entries.set(path, {
-        path,
-        text: "",
-        hash: "",
-        status: "clean",
-        diagnostics: [],
-        dependency: {
-          module: this.module,
-          stamp: location ? stamp(location.path, location.stat) : "",
-        },
-      });
-    return location;
-  }
-
-  realpath(path: string): string | undefined {
-    return this.probe(path)?.path;
-  }
-
-  /**
-   * C-99: the directory Deno's manual lookup selects for package `name`
-   * from checkout directory `from`. Every path read is recorded as one
-   * dependency input, so a later change to any of them, including a
-   * missing path that appears, invalidates the answer.
-   */
-  installedProvider(from: string, name: string): InstalledProvider {
-    const key = `${from}\0${name}`;
-    const known = this.providers.get(key);
-    if (known) return known;
-    const trace = new Map<string, string>();
-    let result: InstalledProvider = {
-      state: "unverified",
-      reason: "no-provider-in-checkout",
-    };
-    if (
-      (from !== "." && !safe(from)) ||
-      !/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(name)
-    )
-      result = { state: "unverified", reason: "unsupported-name" };
-    else
-      for (let directory = from; ; directory = posix.dirname(directory)) {
-        const candidate =
-          (directory === "." ? "" : directory + "/") + "node_modules/" + name;
-        const found = physical(this.paths.root, candidate, trace);
-        if (found.state === "present") {
-          const manifest = physical(
-            this.paths.root,
-            found.path + "/package.json",
-            trace,
-          );
-          const kind = trace.get(found.path);
-          result =
-            kind !== undefined && kind !== "dir" && !kind.startsWith("link:")
-              ? { state: "unverified", reason: "not-a-directory" }
-              : manifest.state !== "present" ||
-                  trace.get(manifest.path) !== "file"
-                ? { state: "unverified", reason: "no-manifest" }
-                : { state: "present", path: found.path };
-          break;
-        }
-        if (found.state === "unverified") {
-          result = found;
-          break;
-        }
-        if (directory === ".") break;
-      }
-    this.providers.set(key, result);
-    const record = `node_modules/.pymtheg-provider/${contentHash(key)}`;
-    this.entries.set(record, {
-      path: record,
+function probe(
+  inputs: DependencyInputs,
+  path: string,
+): ReturnType<typeof pathLocation> {
+  if (!installed(path) || !safe(path)) return undefined;
+  const location = pathLocation(inputs.paths, path);
+  const parent = posix.dirname(path);
+  if (!location && installed(parent) && !pathLocation(inputs.paths, parent))
+    return probe(inputs, parent);
+  if (!inputs.entries.has(path))
+    inputs.entries.set(path, {
+      path,
       text: "",
       hash: "",
       status: "clean",
       diagnostics: [],
       dependency: {
-        module: this.module,
-        stamp: TRACE + JSON.stringify([...trace]),
+        module: inputs.module,
+        stamp: location ? stamp(location.path, location.stat) : "",
       },
     });
-    return result;
-  }
+  return location;
+}
 
-  directoryExists(path: string): boolean {
-    return this.probe(path)?.stat.isDirectory() ?? false;
-  }
+export function dependencyRealpath(
+  inputs: DependencyInputs,
+  path: string,
+): string | undefined {
+  return probe(inputs, path)?.path;
+}
 
-  fileExists(path: string): boolean {
-    const location = this.probe(path);
-    return (
-      !!location?.stat.isFile() &&
-      installed(location.path) &&
-      location.stat.size <= MAX_FILE
-    );
-  }
-
-  directories(path: string): string[] {
-    const location = this.probe(path);
-    // TypeScript enumerates direct @types entries for implicit type roots.
-    // Do not enumerate other installed directories or descend through them.
-    if (
-      !/(?:^|\/)node_modules\/@types$/.test(path) ||
-      !location?.stat.isDirectory() ||
-      !installed(location.path)
-    )
-      return [];
-    try {
-      return readdirSync(join(this.paths.root, location.path), {
-        withFileTypes: true,
-      })
-        .filter((item) => item.isDirectory() || item.isSymbolicLink())
-        .map(({ name }) => name)
-        .sort();
-    } catch {
-      return [];
-    }
-  }
-
-  read(path: string): string | undefined {
-    const location = this.probe(path);
-    if (
-      !location?.stat.isFile() ||
-      !installed(location.path) ||
-      location.stat.size > MAX_FILE
-    )
-      return undefined;
-    const record = this.entries.get(path)!;
-    const used = this.used.get(location.path);
-    if (used) {
-      used.paths.add(path);
-      record.hash = used.hash;
-      record.dependency = { module: this.module, stamp: used.stamp };
-      if (path.endsWith("/package.json")) record.text = used.text;
-      return used.text;
-    }
-    const absolute = join(this.paths.root, location.path);
-    const mark = stamp(location.path, location.stat);
-    let captured = textCache.get(absolute);
-    if (captured?.stamp !== mark) {
-      // Checked against its own handle, and decided by content: a link added
-      // by another install sharing the package store moves the inode's
-      // ctime and nlink, not its bytes, and must not make a present
-      // declaration absent (C-22). When the handle's stamp moved during the
-      // read, the file is read again: the same bytes are used as they are;
-      // different bytes mean it is being written, so it is tried once more
-      // and then treated as absent. The stamp recorded is the handle's
-      // after the read.
-      captured = undefined;
-      for (let attempt = 0; attempt < 2 && !captured; attempt++)
-        try {
-          const fd = openSync(
-            absolute,
-            constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-          );
-          try {
-            const before = fstatSync(fd, { bigint: true });
-            if (!before.isFile() || before.size > MAX_FILE) return undefined;
-            const bytes = readFileSync(fd);
-            const after = stamp(location.path, fstatSync(fd, { bigint: true }));
-            const hash = contentHash(bytes);
-            if (
-              stamp(location.path, before) !== after &&
-              hashNow(absolute) !== hash
-            )
-              continue;
-            captured = {
-              stamp: after,
-              text: new TextDecoder("utf-8", { fatal: true }).decode(bytes),
-              hash,
-              size: bytes.length,
-            };
-          } finally {
-            closeSync(fd);
-          }
-        } catch {
-          return undefined;
-        }
-      if (!captured) return undefined;
-      const obsolete = textCache.get(absolute);
-      if (obsolete) cachedBytes -= obsolete.size;
-      textCache.delete(absolute);
-      textCache.set(absolute, captured);
-      cachedBytes += captured.size;
-      while (cachedBytes > CACHE_SIZE) {
-        const oldest = textCache.keys().next().value!;
-        cachedBytes -= textCache.get(oldest)!.size;
-        textCache.delete(oldest);
+/**
+ * C-99: the directory Deno's manual lookup selects for package `name`
+ * from checkout directory `from`. Every path read is recorded as one
+ * dependency input, so a later change to any of them, including a
+ * missing path that appears, invalidates the answer.
+ */
+export function installedProvider(
+  inputs: DependencyInputs,
+  from: string,
+  name: string,
+): InstalledProvider {
+  const key = `${from}\0${name}`;
+  const known = inputs.providers.get(key);
+  if (known) return known;
+  const trace = new Map<string, string>();
+  let result: InstalledProvider = {
+    state: "unverified",
+    reason: "no-provider-in-checkout",
+  };
+  if (
+    (from !== "." && !safe(from)) ||
+    !/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(name)
+  )
+    result = { state: "unverified", reason: "unsupported-name" };
+  else
+    for (let directory = from; ; directory = posix.dirname(directory)) {
+      const candidate =
+        (directory === "." ? "" : directory + "/") + "node_modules/" + name;
+      const found = physical(inputs.paths.root, candidate, trace);
+      if (found.state === "present") {
+        const manifest = physical(
+          inputs.paths.root,
+          found.path + "/package.json",
+          trace,
+        );
+        const kind = trace.get(found.path);
+        result =
+          kind !== undefined && kind !== "dir" && !kind.startsWith("link:")
+            ? { state: "unverified", reason: "not-a-directory" }
+            : manifest.state !== "present" ||
+                trace.get(manifest.path) !== "file"
+              ? { state: "unverified", reason: "no-manifest" }
+              : { state: "present", path: found.path };
+        break;
       }
+      if (found.state === "unverified") {
+        result = found;
+        break;
+      }
+      if (directory === ".") break;
     }
-    record.hash = captured.hash;
-    record.dependency = { module: this.module, stamp: captured.stamp };
-    if (path.endsWith("/package.json")) record.text = captured.text;
-    this.used.set(location.path, {
-      text: captured.text,
-      hash: captured.hash,
-      stamp: captured.stamp,
-      paths: new Set([path]),
-    });
-    return captured.text;
+  inputs.providers.set(key, result);
+  const record = `node_modules/.pymtheg-provider/${contentHash(key)}`;
+  inputs.entries.set(record, {
+    path: record,
+    text: "",
+    hash: "",
+    status: "clean",
+    diagnostics: [],
+    dependency: {
+      module: inputs.module,
+      stamp: TRACE + JSON.stringify([...trace]),
+    },
+  });
+  return result;
+}
+
+export function dependencyDirectoryExists(
+  inputs: DependencyInputs,
+  path: string,
+): boolean {
+  return probe(inputs, path)?.stat.isDirectory() ?? false;
+}
+
+export function dependencyFileExists(
+  inputs: DependencyInputs,
+  path: string,
+): boolean {
+  const location = probe(inputs, path);
+  return (
+    !!location?.stat.isFile() &&
+    installed(location.path) &&
+    location.stat.size <= MAX_FILE
+  );
+}
+
+export function dependencyDirectories(
+  inputs: DependencyInputs,
+  path: string,
+): string[] {
+  const location = probe(inputs, path);
+  // TypeScript enumerates direct @types entries for implicit type roots.
+  // Do not enumerate other installed directories or descend through them.
+  if (
+    !/(?:^|\/)node_modules\/@types$/.test(path) ||
+    !location?.stat.isDirectory() ||
+    !installed(location.path)
+  )
+    return [];
+  try {
+    return readdirSync(join(inputs.paths.root, location.path), {
+      withFileTypes: true,
+    })
+      .filter((item) => item.isDirectory() || item.isSymbolicLink())
+      .map(({ name }) => name)
+      .sort();
+  } catch {
+    return [];
   }
+}
+
+export function readDependency(
+  inputs: DependencyInputs,
+  path: string,
+): string | undefined {
+  const location = probe(inputs, path);
+  if (
+    !location?.stat.isFile() ||
+    !installed(location.path) ||
+    location.stat.size > MAX_FILE
+  )
+    return undefined;
+  const record = inputs.entries.get(path)!;
+  const used = inputs.used.get(location.path);
+  if (used) {
+    used.paths.add(path);
+    record.hash = used.hash;
+    record.dependency = { module: inputs.module, stamp: used.stamp };
+    if (path.endsWith("/package.json")) record.text = used.text;
+    return used.text;
+  }
+  const absolute = join(inputs.paths.root, location.path);
+  const mark = stamp(location.path, location.stat);
+  let captured = textCache.get(absolute);
+  if (captured?.stamp !== mark) {
+    // Checked against its own handle, and decided by content: a link added
+    // by another install sharing the package store moves the inode's
+    // ctime and nlink, not its bytes, and must not make a present
+    // declaration absent (C-22). When the handle's stamp moved during the
+    // read, the file is read again: the same bytes are used as they are;
+    // different bytes mean it is being written, so it is tried once more
+    // and then treated as absent. The stamp recorded is the handle's
+    // after the read.
+    captured = undefined;
+    for (let attempt = 0; attempt < 2 && !captured; attempt++)
+      try {
+        const fd = openSync(
+          absolute,
+          constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+        );
+        try {
+          const before = fstatSync(fd, { bigint: true });
+          if (!before.isFile() || before.size > MAX_FILE) return undefined;
+          const bytes = readFileSync(fd);
+          const after = stamp(location.path, fstatSync(fd, { bigint: true }));
+          const hash = contentHash(bytes);
+          if (
+            stamp(location.path, before) !== after &&
+            hashNow(absolute) !== hash
+          )
+            continue;
+          captured = {
+            stamp: after,
+            text: new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+            hash,
+            size: bytes.length,
+          };
+        } finally {
+          closeSync(fd);
+        }
+      } catch {
+        return undefined;
+      }
+    if (!captured) return undefined;
+    const obsolete = textCache.get(absolute);
+    if (obsolete) cachedBytes -= obsolete.size;
+    textCache.delete(absolute);
+    textCache.set(absolute, captured);
+    cachedBytes += captured.size;
+    while (cachedBytes > CACHE_SIZE) {
+      const oldest = textCache.keys().next().value!;
+      cachedBytes -= textCache.get(oldest)!.size;
+      textCache.delete(oldest);
+    }
+  }
+  record.hash = captured.hash;
+  record.dependency = { module: inputs.module, stamp: captured.stamp };
+  if (path.endsWith("/package.json")) record.text = captured.text;
+  inputs.used.set(location.path, {
+    text: captured.text,
+    hash: captured.hash,
+    stamp: captured.stamp,
+    paths: new Set([path]),
+  });
+  return captured.text;
 }
