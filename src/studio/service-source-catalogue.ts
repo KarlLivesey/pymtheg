@@ -36,54 +36,7 @@ export interface SourceCatalogueHost {
   trackTrial<T>(abort: AbortController, done: Promise<T>): Promise<T>;
 }
 export interface SourceCatalogues {
-  catalogues: Map<
-    string,
-    {
-      schema: "pymtheg.source-contracts/v1";
-      snapshotId: string;
-      entries: {
-        id: string;
-        symbolId: string;
-        name: string;
-        kind: "type" | "resource" | "op" | "rule" | "flow" | "machine";
-        file: string;
-        signature: string;
-        declaration: string;
-        declarationHash: string;
-        sourceHash: string;
-        source: string;
-        start: number;
-        end: number;
-        modelStatus: "incomplete" | "checked" | "ambiguous";
-        snapshotId: string;
-        replacementHash?: string | undefined;
-      }[];
-      dependencies: { from: string; to: string; kind: string }[];
-      incompleteFiles: string[];
-      diagnostics: { file: string; code: string; message: string }[];
-      meaning: string;
-      history?:
-        | {
-            id: string;
-            symbolId: string;
-            name: string;
-            kind: "type" | "resource" | "op" | "rule" | "flow" | "machine";
-            file: string;
-            signature: string;
-            declaration: string;
-            declarationHash: string;
-            sourceHash: string;
-            source: string;
-            start: number;
-            end: number;
-            modelStatus: "incomplete" | "checked" | "ambiguous";
-            snapshotId: string;
-            replacementHash?: string | undefined;
-          }[]
-        | undefined;
-      missingFiles?: string[] | undefined;
-    }
-  >;
+  catalogues: Map<string, SourceCatalogue>;
   files: Map<string, { file: string; hash: string }[]>;
   key: { key: string; id: string } | null;
   readonly root: string;
