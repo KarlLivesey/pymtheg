@@ -261,7 +261,22 @@ The index reads the files Git would list: inside a Git work tree it applies
 file, read as files (Git is not run), and keeps every file Git tracks. It
 also leaves out the project's `graph.exclude` patterns in
 `.pymtheg/settings.json` (`.gitignore` syntax, relative to the project root),
-and always skips `.git`, `node_modules`, `.codegraph` and `.pymtheg`. Interface: [W1-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W1-C.md), [W2-I](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-I.md).
+and always skips `.git`, `node_modules`, `.codegraph` and `.pymtheg`.
+`graph index` also names, per install root, the declared packages that are not
+downloaded (`dependencies`; MCP summary `dependencies`; warning
+`dependencies-missing`), read from the project's own files only: Cargo.lock
+or Cargo.toml against Cargo's crate cache, go.mod direct requirements against
+Go's module cache, package.json (and its workspaces) against node_modules.
+Each names the project's own command (`cargo fetch`, `go mod download`, the
+lockfile's package manager) and what it writes. On a terminal, `graph index`
+and `init` ask per language, for a trusted checkout: yes (run that command in
+the project), temp copy (download into the tool's shared cache from outside
+the project; Rust and Go) or no (download nothing; Rust's index fetch stays
+off). A capital letter keeps the answer in `.pymtheg/settings.json`
+(`graph.dependencies`, shown by `doctor`); a no is asked again only when a
+new package is missing. Without a terminal and with nothing kept, the temp
+copy is used where there is one (Rust; Go for a trusted checkout) and
+TypeScript downloads nothing. Interface: [W1-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W1-C.md), [W2-I](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-I.md).
 
 Link outcomes:
 
@@ -1745,12 +1760,16 @@ until every item is built, dropped or carried; it records the outcome and
 starts the next version with the carried items. Progress is given per version
 and per group. A linked symbol stands for its members too, by the graph's
 ownership links (`receiver`, `contains`), so a Go type counts its methods for
-built and drift; Rust methods count when their `impl` block is linked. Drift
+built and drift. Rust records a resolved `receiver` link from each `impl`
+to its self type when that type is certain, so a linked struct counts its
+methods too. Drift
 compares planned record connections with resolved graph links between their
 code: `unplanned`, `missing`, and `unconfirmed`
 when an unresolved link or a failed file could be the connection. MCP:
 `plan_versions` (syncs changed files first, waiting a bounded time; otherwise reports them stale). CLI: `pymtheg plan`
-(`finish` exits 1 while items remain). Not yet built: Studio display.
+(`finish` exits 1 while items remain). Studio: Architecture → Plan versions shows versions, progress per group, item
+states with their code links and drift, and can carry, drop, finish and
+start (reads use the last code index).
 
 ## Architecture and interactive authoring
 

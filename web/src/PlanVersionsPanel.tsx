@@ -1,0 +1,311 @@
+// SPDX-License-Identifier: MIT
+/** Plan versions: what each version planned, what is built (from code links),
+ * the open version's actions, and drift between planned and code connections. */
+import { useEffect, useState } from "react";
+import { api } from "./api";
+
+interface Counts {
+  total: number;
+  planned: number;
+  built: number;
+  unverified: number;
+  dropped: number;
+  carried: number;
+}
+interface Item {
+  item: string;
+  title: string;
+  kind: string;
+  group: string;
+  state: string;
+  reason?: string;
+  links: { id: string; state: string; identity: string; path: string }[];
+}
+interface Status {
+  revision: string;
+  versions: { id: string; title: string; status: string; items: number }[];
+  version: {
+    id: string;
+    title: string;
+    note: string;
+    status: "open" | "finished";
+    progress: Counts;
+    groups: { group: string; progress: Counts }[];
+    items: Item[];
+  } | null;
+  graph: { staleFiles: string[]; complete: boolean } | null;
+}
+interface Drift {
+  compared: number;
+  unplanned: {
+    from: string;
+    to: string;
+    via: { from: string; to: string }[];
+  }[];
+  missing: { from: string; to: string; kind: string }[];
+  unconfirmed: { from: string; to: string; kind: string; reason: string }[];
+}
+
+const stateLabel: Record<string, string> = {
+  planned: "To build",
+  built: "Built",
+  unverified: "Cannot be checked",
+  dropped: "Dropped",
+  carried: "Carried to next",
+};
+const progressText = (c: Counts) =>
+  `${c.built} of ${c.total} built` +
+  (c.dropped ? `, ${c.dropped} dropped` : "") +
+  (c.carried ? `, ${c.carried} carried` : "") +
+  (c.planned + c.unverified ? `, ${c.planned + c.unverified} to build` : "");
+
+/** Plan versions panel. `onChanged` refreshes the surrounding architecture view
+ * after a change saves a new plan checkpoint. */
+export function PlanVersionsPanel({ onChanged }: { onChanged: () => void }) {
+  const [selected, setSelected] = useState("");
+  const [status, setStatus] = useState<Status | null>(null);
+  const [drift, setDrift] = useState<Drift | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [nextId, setNextId] = useState("");
+  const [nextTitle, setNextTitle] = useState("");
+
+  // Bumped after a change, so the effect reads the new checkpoint.
+  const [reads, setReads] = useState(0);
+  useEffect(() => {
+    let live = true;
+    Promise.all([
+      api(
+        "plan-versions" +
+          (selected ? "?version=" + encodeURIComponent(selected) : ""),
+      ),
+      api("plan-versions/drift"),
+    ])
+      .then(([s, d]) => {
+        if (!live) return;
+        setStatus(s as Status);
+        setDrift(d as Drift);
+      })
+      .catch(
+        (e: unknown) =>
+          live && setError(e instanceof Error ? e.message : String(e)),
+      );
+    return () => {
+      live = false;
+    };
+  }, [selected, reads]);
+
+  const change = async (data: Record<string, unknown>) => {
+    setBusy(true);
+    setError("");
+    try {
+      await api("plan-versions", data);
+      setSelected("");
+      setNextId("");
+      setNextTitle("");
+      setReads((n) => n + 1);
+      onChanged();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const v = status?.version ?? null;
+  const open = v?.status === "open";
+  const stale = status?.graph?.staleFiles ?? [];
+  return (
+    <section className="plan-versions" aria-labelledby="plan-versions-heading">
+      <h2 id="plan-versions-heading">Plan versions</h2>
+      {error ? <p role="alert">{error}</p> : null}
+      {!status && !error ? <p role="status">Reading plan versions…</p> : null}
+      {stale.length ? (
+        <p role="status">
+          {stale.length} file{stale.length === 1 ? "" : "s"} changed since the
+          last code index, so built states may be out of date. Re-index the code
+          (for example <code>pymtheg graph index</code>) to update them.
+        </p>
+      ) : null}
+      {status?.versions.length ? (
+        <nav aria-label="Versions" className="tabs">
+          {status.versions.map((ver) => (
+            <button
+              key={ver.id}
+              aria-pressed={v?.id === ver.id}
+              onClick={() => setSelected(ver.id)}
+            >
+              {ver.id}
+              {ver.title ? ` — ${ver.title}` : ""} ({ver.status})
+            </button>
+          ))}
+        </nav>
+      ) : status ? (
+        <p className="muted">No plan version yet.</p>
+      ) : null}
+      {v ? (
+        <>
+          <h3>
+            Version {v.id}
+            {v.title ? `: ${v.title}` : ""} ({v.status})
+          </h3>
+          {v.note ? <p>{v.note}</p> : null}
+          <p aria-label="Version progress">{progressText(v.progress)}</p>
+          {v.groups.some((g) => g.group) ? (
+            <table className="data-table" aria-label="Progress by group">
+              <thead>
+                <tr>
+                  <th>Group</th>
+                  <th>Progress</th>
+                </tr>
+              </thead>
+              <tbody>
+                {v.groups.map((g) => (
+                  <tr key={g.group}>
+                    <td>{g.group || "(no group)"}</td>
+                    <td>{progressText(g.progress)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+          <table className="data-table" aria-label="Planned items">
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>State</th>
+                <th>Code</th>
+                {open ? <th>Actions</th> : null}
+              </tr>
+            </thead>
+            <tbody>
+              {v.items.map((i) => (
+                <tr key={i.item}>
+                  <td>
+                    {i.item} {i.title}
+                    {i.group ? ` [${i.group}]` : ""}
+                  </td>
+                  <td>
+                    {stateLabel[i.state] ?? i.state}
+                    {i.reason ? ` (${i.reason})` : ""}
+                  </td>
+                  <td>
+                    {i.links.length
+                      ? i.links.map((l) => (
+                          <div key={l.id}>
+                            <code>{l.identity}</code> in {l.path} ({l.state})
+                          </div>
+                        ))
+                      : "No linked code"}
+                  </td>
+                  {open ? (
+                    <td>
+                      {i.state === "dropped" || i.state === "carried" ? (
+                        <button
+                          disabled={busy}
+                          onClick={() =>
+                            void change({ action: "replan", item: i.item })
+                          }
+                        >
+                          Plan again
+                        </button>
+                      ) : i.state !== "built" ? (
+                        <>
+                          <button
+                            disabled={busy}
+                            onClick={() =>
+                              void change({ action: "carry", item: i.item })
+                            }
+                          >
+                            Carry
+                          </button>{" "}
+                          <button
+                            disabled={busy}
+                            onClick={() =>
+                              void change({ action: "drop", item: i.item })
+                            }
+                          >
+                            Drop
+                          </button>
+                        </>
+                      ) : null}
+                    </td>
+                  ) : null}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : null}
+      {status && (open || !status.versions.some((x) => x.status === "open")) ? (
+        <form
+          aria-label={open ? "Finish version" : "Start version"}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const next = {
+              id: nextId.trim(),
+              ...(nextTitle.trim() ? { title: nextTitle.trim() } : {}),
+            };
+            void change(
+              open ? { action: "finish", next } : { action: "start", ...next },
+            );
+          }}
+        >
+          <label>
+            {open ? "Next version name" : "New version name"}{" "}
+            <input
+              value={nextId}
+              required
+              maxLength={60}
+              onChange={(e) => setNextId(e.target.value)}
+            />
+          </label>{" "}
+          <label>
+            Title{" "}
+            <input
+              value={nextTitle}
+              maxLength={240}
+              onChange={(e) => setNextTitle(e.target.value)}
+            />
+          </label>{" "}
+          <button type="submit" disabled={busy || !nextId.trim()}>
+            {open ? "Finish and start next" : "Start version"}
+          </button>
+        </form>
+      ) : null}
+      {drift ? (
+        <section aria-labelledby="plan-drift-heading">
+          <h3 id="plan-drift-heading">Drift</h3>
+          <p className="muted">
+            {drift.compared} planned connection
+            {drift.compared === 1 ? "" : "s"} between built items compared.
+          </p>
+          {!drift.unplanned.length &&
+          !drift.missing.length &&
+          !drift.unconfirmed.length ? (
+            <p>No drift: the code and the plan connect the same items.</p>
+          ) : (
+            <ul aria-label="Drift">
+              {drift.unplanned.map((d) => (
+                <li key={"u" + d.from + d.to}>
+                  Not in the plan: {d.from} – {d.to} (
+                  {d.via.map((x) => `${x.from} → ${x.to}`).join("; ")})
+                </li>
+              ))}
+              {drift.missing.map((d) => (
+                <li key={"m" + d.from + d.to}>
+                  Not in the code: {d.from} {d.kind} {d.to}
+                </li>
+              ))}
+              {drift.unconfirmed.map((d) => (
+                <li key={"c" + d.from + d.to}>
+                  Cannot confirm: {d.from} {d.kind} {d.to} ({d.reason})
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
+    </section>
+  );
+}
