@@ -104,15 +104,14 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
       callees.data.links.find((l) => l.target?.name === "LeafGo").certainty,
       "definite",
     );
-    const candidates = await run("callees", "DispatchGo");
-    broken(candidates);
-    assert.equal(candidates.data.links[0].certainty, "candidate-set");
-    assert.equal(candidates.data.links[0].target, null);
-    assert.deepEqual(
-      candidates.data.links[0].candidates.map((c) => c.symbol.identity).sort(),
-      ["(A).Run", "(B).Run", "Runner.Run"],
-    );
-    assert.ok(candidates.data.links[0].data);
+    // Interface dispatch: its implementers are possible targets, not links.
+    const dispatch = await run("callees", "DispatchGo");
+    broken(dispatch);
+    assert.equal(dispatch.data.links[0].certainty, "unresolved");
+    assert.equal(dispatch.data.links[0].target, null);
+    assert.deepEqual(dispatch.data.links[0].targets, []);
+    assert.equal(dispatch.data.links[0].data.targets.length, 3);
+    assert.ok(dispatch.data.links[0].data.open);
     const unknown = await run("callees", "UnknownGo");
     broken(unknown);
     assert.equal(unknown.data.links[0].certainty, "unresolved");
@@ -135,7 +134,7 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
     const file = await run("file", "go/code.go");
     broken(file);
     assert.ok(file.data.symbols.some((s) => s.name === "LeafGo"));
-    assert.ok(file.data.links.some((l) => l.certainty === "candidate-set"));
+    assert.ok(file.data.links.some((l) => l.certainty === "unresolved"));
     for (const [command, ...args] of [
       ["index"],
       ["status"],
@@ -243,7 +242,7 @@ test("missing index is read-only for status/no-sync; legacy state is ignored and
   });
 });
 
-test("bounds never turn candidate paths or a bounded absence into a definite result", async () => {
+test("bounds never turn unresolved calls or a bounded absence into a definite result", async () => {
   await project(async (root) => {
     await executeGraph({ command: "index", root });
     const bounded = await executeGraph({
@@ -256,19 +255,18 @@ test("bounds never turn candidate paths or a bounded absence into a definite res
     assert.equal(bounded.status, "bounded");
     assert.equal(bounded.truncated, true);
     assert.equal(bounded.data.depth, 1);
-    const candidates = await executeGraph({
+    const dispatch = await executeGraph({
       command: "callees",
       args: ["DispatchGo"],
       root,
     });
-    const target = candidates.data.links[0].candidates[0].id;
+    const target = dispatch.data.links[0].data.targets[0];
     const possible = await executeGraph({
       command: "path",
       args: ["DispatchGo", target],
       root,
     });
-    assert.equal(possible.data.found, true);
-    assert.equal(possible.data.certainty, "candidate");
+    assert.equal(possible.data.found, false);
     const impact = await executeGraph({
       command: "impact",
       args: ["LeafGo"],

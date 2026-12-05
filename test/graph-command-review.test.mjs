@@ -67,7 +67,7 @@ function synthetic(module, names, drafts, run, text = "x".repeat(200)) {
   }
 }
 
-test("incoming candidate membership and impact route certainty are never promoted to definite", () => {
+test("a call resolved to several targets is a definite caller of each, in callers and impact", () => {
   synthetic(
     "rust",
     ["step", "other", "caller", "upper"],
@@ -78,22 +78,21 @@ test("incoming candidate membership and impact route certainty are never promote
     (store) => {
       const callers = queryGraph(store, "callers", ["step"], 5, 100);
       assert.equal(callers.data.links.length, 1);
-      assert.equal(callers.data.links[0].certainty, "candidate-set");
+      assert.equal(callers.data.links[0].certainty, "definite");
       assert.deepEqual(
-        callers.data.links[0].candidates.map((c) => c.symbol.name).sort(),
+        callers.data.links[0].targets.map((c) => c.symbol.name).sort(),
         ["other", "step"],
       );
       assert.deepEqual(callers.data.classCounts, {
-        definite: 0,
-        candidateSet: 1,
+        definite: 1,
         unresolved: 0,
       });
       const impact = queryGraph(store, "impact", ["step"], 5, 100);
       assert.deepEqual(
         impact.data.callers.map((c) => [c.symbol.name, c.certainty]).sort(),
         [
-          ["caller", "candidate"],
-          ["upper", "candidate"],
+          ["caller", "definite"],
+          ["upper", "definite"],
         ],
       );
     },

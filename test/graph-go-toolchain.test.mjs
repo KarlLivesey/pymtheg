@@ -59,7 +59,11 @@ async function index(fixture, options = {}, scratch) {
         at: link.targetName,
         start: link.range.start,
         target: name(link.targetId),
-        candidates: link.candidates.map((c) => name(c.id)).sort(),
+        // A resolved set's targets, or an open set's would-be targets.
+        candidates: (link.candidates.length
+          ? link.candidates.map((c) => name(c.id))
+          : (link.data?.targets ?? []).map(name)
+        ).sort(),
         data: link.data ?? null,
         ...(link.libraries
           ? {

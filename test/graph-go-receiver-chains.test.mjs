@@ -308,7 +308,11 @@ function calls(path) {
         file: link.file,
         name: link.targetName,
         target: link.targetId ? name(link.targetId) : null,
-        candidates: link.candidates.map((c) => name(c.id)).sort(),
+        // A resolved set's targets, or an open set's would-be targets.
+        candidates: (link.candidates.length
+          ? link.candidates.map((c) => name(c.id))
+          : (link.data?.targets ?? []).map(name)
+        ).sort(),
       }));
   } finally {
     graphStore.close(store);
