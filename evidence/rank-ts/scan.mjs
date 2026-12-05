@@ -23,7 +23,7 @@ const excerpt = (text, max = 200) => text.replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/g
 
 /** The attempt a finished run record names (records are written once the pin is done). */
 // The sweep ran each mode in several scratch folders (the large pins and half the installed pins separately).
-const folders = { bare: ["bare", "bare-serial"], installed: ["installed", "installed-b", "installed-serial"] };
+const folders = { bare: ["bare", "bare-serial"], installed: ["installed", "installed-b", "installed-c", "installed-serial"] };
 function attemptOf(mode, pin) {
   let unfinished;
   for (const folder of folders[mode]) {
@@ -203,8 +203,11 @@ function siteFeature(source, start, end, kind, js) {
     break;
   }
   // A link whose range is a whole expression (the callee is not a name).
-  if (exact && !ts.isIdentifier(exact) && !ts.isPrivateIdentifier(exact) && !ts.isPropertyAccessExpression(exact) &&
-      !ts.isStringLiteralLike(exact) && !ts.isQualifiedName(exact)) {
+  const expressionCallee = (n) => ts.isCallExpression(n) || ts.isElementAccessExpression(n) || ts.isParenthesizedExpression(n) ||
+    ts.isAsExpression(n) || ts.isNonNullExpression(n) || ts.isTypeAssertionExpression(n) || ts.isSatisfiesExpression?.(n) ||
+    ts.isFunctionExpression(n) || ts.isArrowFunction(n) || ts.isConditionalExpression(n) || ts.isBinaryExpression(n) ||
+    ts.isTaggedTemplateExpression(n);
+  if (exact && expressionCallee(exact)) {
     const inner = strip(exact);
     if (ts.isCallExpression(inner)) return "call of a function returned by a call (f(a)(b))";
     if (ts.isElementAccessExpression(inner)) return "computed member call (obj[key]())";

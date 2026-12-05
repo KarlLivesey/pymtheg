@@ -9,6 +9,8 @@ const scan = JSON.parse(readFileSync(input, "utf8"));
 const pins = [], buckets = new Map();
 const total = { links: 0, level2: 0, js: 0, jsLevel2: 0 };
 const ambiguous = { links: 0, closedNamed: 0, byReason: {} };
+// Level 2 links resting on a recorded convention, and library targets by evidence (the price of removing a rule).
+const hardCodingCost = { assumes: {}, libraryEvidence: {} };
 
 // Feature keys group the fine syntactic classes into the language feature a rule would target.
 const group = (feature) => feature
@@ -37,7 +39,7 @@ function site(feature) {
 /** Plain-language cause: the stored reason, refined by the site where one reason covers several features. */
 function cause(reason, feature, outcome) {
   if (outcome === "ambiguous") return "candidate set already complete (union, overloads or merged declarations)";
-  if (outcome === "library") return `library member named only by its package, ${site(feature)}`;
+  if (outcome === "library") return "library member named only by its package (mapped-type member or untyped package)";
   switch (reason) {
     case "workspace-entry-unavailable": case "workspace-build-output-missing": case "workspace-manifest-unreadable":
       return "sibling workspace package used through an unbuilt entry";
@@ -49,8 +51,8 @@ function cause(reason, feature, outcome) {
     case "external-package": return "name from a package whose declarations are not available";
     case "missing-global-types": return "global whose type package is not installed";
     case "external": return `declaration outside the program (lib or package not loaded), ${site(feature)}`;
-    case "local": return `checkout declaration with no graph symbol (local value or local type), ${site(feature)}`;
-    case "any-receiver": return `member of a value typed any, ${site(feature)}`;
+    case "local": return "checkout declaration with no graph symbol (local function value, parameter or local type)";
+    case "any-receiver": return "member of a value typed any";
     case "unknown-receiver": return "member of a value typed unknown";
     case "no-symbol": return `compiler returns no symbol, ${site(feature)}`;
     case "receiver-unverified": case "object-producer-unverified": return "member whose object producer is not verified";
@@ -76,6 +78,9 @@ for (const pin of scan.pins) {
   row.links = graph.totals.links;
   row.level2 = graph.totals.level2;
   for (const key of Object.keys(total)) total[key] += graph.totals[key];
+  for (const [label, n] of Object.entries(graph.totals.assumes ?? {})) hardCodingCost.assumes[label] = (hardCodingCost.assumes[label] ?? 0) + n;
+  for (const [label, n] of Object.entries(graph.totals.libraryFactsOnly ?? {}))
+    hardCodingCost.libraryEvidence[label] = (hardCodingCost.libraryEvidence[label] ?? 0) + n;
   ambiguous.links += graph.ambiguous.links;
   ambiguous.closedNamed += graph.ambiguous.closedNamed;
   for (const [reason, entry] of Object.entries(graph.ambiguous.byReason)) {
@@ -93,6 +98,7 @@ for (const pin of scan.pins) {
     bucket.reasons[reason] = (bucket.reasons[reason] ?? 0) + count;
     (bucket.features ??= {})[feature] = (bucket.features[feature] ?? 0) + count;
     bucket.repos.add(pin.id);
+    (bucket.perRepo ??= {})[pin.id] = (bucket.perRepo[pin.id] ?? 0) + count;
     bucket.samples.push(...samples.map((s) => ({ ...s, kind, outcome })));
     buckets.set(key, bucket);
   }
@@ -108,8 +114,9 @@ const ranked = [...buckets.values()].sort((a, b) => b.count - a.count).map((buck
   const samples = bucket.samples.filter((s) => !seen.has(s.repo) && seen.add(s.repo)).slice(0, 5);
   return { rank: i + 1, feature: bucket.key, count: bucket.count, percentOfLinks: +(100 * bucket.count / total.links).toFixed(3),
     cumulativeLevel2: +(100 * cumulative / total.links).toFixed(2), repos: bucket.repos.size,
+    topRepos: top(bucket.perRepo, 3),
     langs: bucket.langs, kinds: top(bucket.kinds), outcomes: top(bucket.outcomes), reasons: top(bucket.reasons, 6),
     features: top(bucket.features, 5), samples };
 });
 console.log(JSON.stringify({ total: { ...total, percent: +(100 * total.level2 / total.links).toFixed(2),
-  uncovered: total.links - total.level2 }, pins, ambiguous, ranked }, null, 1));
+  uncovered: total.links - total.level2 }, pins, ambiguous, hardCodingCost, ranked }, null, 1));
