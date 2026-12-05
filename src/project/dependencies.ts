@@ -27,6 +27,8 @@ export interface DependencyGap {
    * cannot make packages visible without writing into the project.
    */
   tempCopy?: string;
+  /** The command's program, when it is not installed (outside the project). */
+  notInstalled?: string;
 }
 
 /**
@@ -49,7 +51,14 @@ export async function dependencyGaps(
     ...goGaps(root, paths),
     ...nodeGaps(root, paths),
   ];
-  return gaps.filter((gap) => gap.missing.length > 0);
+  const { toolOnPath } = await import("./local-trust.js");
+  const found = gaps.filter((gap) => gap.missing.length > 0);
+  // "yes" runs only the project's own tool: say up front when it is absent.
+  for (const gap of found) {
+    const name = gap.command.split(" ")[0]!;
+    if (!(await toolOnPath(name, root))) gap.notInstalled = name;
+  }
+  return found;
 }
 
 /** The files an index reads: Git's ignore rules and graph.exclude apply. */
@@ -70,20 +79,39 @@ export function packageList(names: readonly string[], shown = 5): string {
 const where = (gap: DependencyGap) =>
   gap.directory === "." ? "the project" : `${gap.directory}/`;
 
-/** The index result's warning: what is missing and what each answer does. */
-export function dependencyWarning(gaps: readonly DependencyGap[]): {
+/**
+ * The index result's warning: what is missing and what each answer does.
+ * On a checkout this machine does not trust no package manager runs, so
+ * the warning says that and how to trust it instead of offering "yes".
+ */
+export function dependencyWarning(
+  gaps: readonly DependencyGap[],
+  trusted = true,
+): {
   code: string;
   message: string;
   files: string[];
 } {
+  const untrusted = "not run, this checkout is not trusted on this machine; ";
   const parts = gaps.map(
     (gap) =>
       `${gap.language} in ${where(gap)}: these packages aren't downloaded: ${packageList(gap.missing)}. ` +
-      `yes: runs \`${gap.command}\` in ${where(gap)} and writes ${gap.writes}; ` +
-      (gap.tempCopy
-        ? `temp copy: downloads into ${gap.tempCopy}, the project is unchanged; `
-        : "temp copy: not available here; ") +
+      (!trusted
+        ? `yes: ${untrusted}`
+        : gap.notInstalled
+          ? `yes: not possible here, ${gap.notInstalled} is not installed; `
+          : `yes: runs \`${gap.command}\` in ${where(gap)} and writes ${gap.writes}; `) +
+      (!gap.tempCopy
+        ? "temp copy: not available here; "
+        : // Rust's temp copy is the index's own fetch, on a copy of the manifests.
+          trusted || gap.language === "rust"
+          ? `temp copy: downloads into ${gap.tempCopy}, the project is unchanged; `
+          : `temp copy: ${untrusted}`) +
       "no: nothing is downloaded, and links into these packages stay unresolved.",
   );
+  if (!trusted)
+    parts.push(
+      "To let the project's own commands download them, trust this checkout: pymtheg trust --revoke, then pymtheg init --trust.",
+    );
   return { code: "dependencies-missing", message: parts.join(" "), files: [] };
 }

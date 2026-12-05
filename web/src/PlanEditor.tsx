@@ -7,11 +7,13 @@ import { useState, useEffect, useEffectEvent, useRef } from "react";
 import { LinkedTargetComparison } from "./LinkedTargetComparison";
 import { SourcePlanLinks } from "./SourcePlanLinks";
 import { ArchitectureConflictReview } from "./ArchitectureConflictReview";
+import { PlanStructureFields } from "./PlanStructureFields";
 import { api, ApiError } from "./api";
 import {
   linkComparisonBase,
   planItemSchema,
   planKinds,
+  planConnectionKinds,
   indexSchema,
   type PlanItem,
   type ArchitectureEntity,
@@ -183,6 +185,7 @@ export function PlanEditor({
           />
         </label>
       </div>
+      <PlanStructureFields item={item} entities={entities} onChange={setItem} />
       <label>
         What and why
         <textarea
@@ -213,14 +216,7 @@ export function PlanEditor({
           value={relation}
           onChange={(e) => setRelation(e.target.value as typeof relation)}
         >
-          {[
-            "depends-on",
-            "satisfies",
-            "tests",
-            "implements",
-            "supersedes",
-            "supports",
-          ].map((r) => (
+          {planConnectionKinds.map((r) => (
             <option key={r} value={r}>
               {r.replaceAll("-", " ")}
             </option>

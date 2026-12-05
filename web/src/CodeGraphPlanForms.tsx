@@ -66,11 +66,14 @@ function Connect({
 
 export function PlanHereForm({
   group,
+  parent,
   items,
   onPlanned,
 }: {
-  /** Where it is planned: the folder or file being viewed. */
+  /** Where it is planned: the folder or file being viewed (its planned place). */
   group: string;
+  /** The planned item whose parts are shown, when planning inside one. */
+  parent?: { item: string; title: string } | undefined;
   items: PlanVersionItem[];
   onPlanned: (item: string) => void;
 }) {
@@ -91,6 +94,8 @@ export function PlanHereForm({
       const result = (await api("code-graph/plan-here", {
         ...form,
         group,
+        ...(group ? { path: group } : {}),
+        ...(parent ? { parent: parent.item } : {}),
         ...(connect.to ? { connect } : {}),
       })) as { item: string };
       setForm({ title: "", kind: form.kind, note: "" });
@@ -138,7 +143,10 @@ export function PlanHereForm({
           <Connect items={items} value={connect} onChange={setConnect} />
         )}
         <p className="muted">
-          Planned in {group || "the project"}; added to the open plan version.
+          {parent
+            ? `Planned as part of ${parent.title}`
+            : `Planned in ${group || "the project"}`}
+          ; added to the open plan version.
         </p>
         {state.error && <p className="message error-message">{state.error}</p>}
         <button className="button primary" disabled={state.busy || !form.title}>
