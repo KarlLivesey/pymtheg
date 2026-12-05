@@ -352,7 +352,7 @@ export function macroScopeEffect(
       macro.ecosystem !== "cargo" ||
       input.mayIntroduceUnknownNames ||
       (!origin.attribute && !input.hasItemIdentifier) ||
-      !canAssumeMacroScope(macro.unit, macro.symbol)
+      !canAssumeMacroScope()
     )
       return;
     assumed = true;
