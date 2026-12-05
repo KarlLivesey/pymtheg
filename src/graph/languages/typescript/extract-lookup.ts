@@ -2,7 +2,7 @@
 import ts from "typescript";
 import type { Json } from "../../types.js";
 import { fromVirtual } from "./project.js";
-import { rootDeclaration, isJsFile, unwrap } from "./symbols.js";
+import { anchorOf, rootDeclaration, isJsFile, unwrap } from "./symbols.js";
 import {
   type Extraction,
   type ExtractionState,
@@ -370,7 +370,8 @@ export function nameLookups(state: ExtractionState) {
    * A name destructured once from a value (`const { add } = useList()`) is
    * that value's member: a call through it is the member call `useList().add()`,
    * looked up as the compiler's language service does, through the type of
-   * the binding pattern. Only a `const` with no default and no rest.
+   * the binding pattern. Only a function-local `const` with no default and
+   * no rest: a module-level binding is its own symbol and keeps its links.
    */
   function destructuredMember(
     at: ts.Identifier,
@@ -385,6 +386,7 @@ export function nameLookups(state: ExtractionState) {
       !element ||
       !ts.isBindingElement(element) ||
       !ts.isObjectBindingPattern(element.parent) ||
+      anchorOf(element) ||
       insideWith(at)
     )
       return undefined;
