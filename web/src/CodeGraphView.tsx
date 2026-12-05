@@ -54,6 +54,10 @@ export function CodeGraphView() {
   const [plan, setPlan] = useState<PlanStatus | null>(null);
   const [showPlan, setShowPlan] = useState(true);
   const [planOnly, setPlanOnly] = useState(false);
+  // Read the plan again after planning from the graph.
+  const [planTick, setPlanTick] = useState(0);
+  // The version shown: the open one (or the latest) unless one is chosen.
+  const [planVersion, setPlanVersion] = useState("");
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ text: string; hits: SearchHit[] }>({
     text: "",
@@ -69,10 +73,13 @@ export function CodeGraphView() {
   } | null>(null);
   useEffect(() => {
     // The plan version over the graph (none when the project has no plan).
-    void api("code-graph/plan")
+    void api(
+      "code-graph/plan" +
+        (planVersion ? "?version=" + encodeURIComponent(planVersion) : ""),
+    )
       .then((p) => setPlan(p as PlanStatus))
       .catch(() => {});
-  }, []);
+  }, [planTick, planVersion]);
   useEffect(() => {
     void api("code-graph/status")
       .then((s) => setStatus(s as Status))
@@ -327,6 +334,21 @@ export function CodeGraphView() {
               />{" "}
               Only planned code
             </label>
+            {plan.versions.length > 1 && (
+              <label>
+                As of{" "}
+                <select
+                  value={planVersion || plan.version.id}
+                  onChange={(e) => setPlanVersion(e.target.value)}
+                >
+                  {plan.versions.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.title || v.id} ({v.status})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </>
         )}
       </div>
@@ -382,6 +404,20 @@ export function CodeGraphView() {
           onFocus={focusOn}
           plan={overlay ? plan : null}
           planItems={(selected && overlay?.byNode.get(selected)) || []}
+          planning={{
+            group:
+              level.type === "folder"
+                ? level.dir
+                : level.type === "file"
+                  ? level.path
+                  : "",
+            revision: plan && "revision" in plan ? String(plan.revision) : "",
+            items: plan?.version?.items ?? [],
+            onChanged: (select) => {
+              setPlanTick((n) => n + 1);
+              if (select) setSelected(select);
+            },
+          }}
           pathStart={pathStart}
           onPathStart={setPathStart}
           onPath={(to) =>
