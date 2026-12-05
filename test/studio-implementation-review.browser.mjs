@@ -33,7 +33,7 @@ const observe = (text) =>
 let store, app, browser;
 try {
   store = await openArchitectureStore(root);
-  const plan = saveStoreCheckpoint(store, "Intent", "fixture", [
+  const plan = await saveStoreCheckpoint(store, "Intent", "fixture", [
     {
       path: "plan.json",
       text: json({

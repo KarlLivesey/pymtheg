@@ -7,6 +7,7 @@
  * holds every version or entry: reads are pages or cursors, and a write
  * touches the rows it changes, in one transaction with one recorded change
  * per version it touches, so there is no count limit. */
+import { beginImmediate } from "../storage/write-lock.js";
 import { createHash, type Hash } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { recordChange } from "../storage/recorded-history.js";
@@ -167,7 +168,7 @@ function write<T>(store: ArchitectureStore, change: (w: Write) => T): T {
     );
   const db = store.db;
   ensureTables(db);
-  db.exec("BEGIN IMMEDIATE");
+  beginImmediate(db);
   try {
     const w: Write = { store, db, touched: new Map() };
     const result = change(w);

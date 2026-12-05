@@ -24,19 +24,19 @@ try {
   await (await import("node:fs/promises")).mkdir(source);
   await (await import("node:fs/promises")).mkdir(target);
   store = await openArchitectureStore(source);
-  const first = saveStoreCheckpoint(store, "First architecture", "author", [
+  const first = await saveStoreCheckpoint(store, "First architecture", "author", [
     {
       path: "règles.md",
       text: "## R03 Keep plans\nRetain prior decisions.",
     },
   ]);
-  const second = saveStoreCheckpoint(store, "Reviewed architecture", "author", [
+  const second = await saveStoreCheckpoint(store, "Reviewed architecture", "author", [
     {
       path: "règles.md",
       text: "## R03 Keep plans\nRetain prior decisions.\nReview changes.",
     },
   ]);
-  saveStoreDraft(store, 0, {
+  await saveStoreDraft(store, 0, {
     kind: "plan",
     baseRevision: first.id,
     item: {

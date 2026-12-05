@@ -104,7 +104,7 @@ test("real MCP retains code versions, pages both graphs and records explicit stu
   let client;
   try {
     const store = await openArchitectureStore(root);
-    saveStoreCheckpoint(store, "Plan", "fixture", [
+    await saveStoreCheckpoint(store, "Plan", "fixture", [
       {
         path: "plan.json",
         text: JSON.stringify({

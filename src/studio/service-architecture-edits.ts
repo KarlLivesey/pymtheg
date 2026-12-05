@@ -34,7 +34,7 @@ export async function reviewArchitectureBranch(
 ) {
   return architectureAccess.write(architecture, signal, async () => {
     const store = (await architectureAccess.open(architecture, true))!;
-    return reviewStoreBranch(store, tip, active, metadata);
+    return reviewStoreBranch(store, tip, active, metadata, signal);
   });
 }
 export async function withdrawArchitectureReview(
@@ -46,7 +46,7 @@ export async function withdrawArchitectureReview(
 ) {
   return architectureAccess.write(architecture, signal, async () => {
     const store = (await architectureAccess.open(architecture, true))!;
-    return withdrawStoreBranchReview(store, id, active, metadata);
+    return withdrawStoreBranchReview(store, id, active, metadata, signal);
   });
 }
 export async function editArchitectureDocument(
@@ -139,6 +139,8 @@ export async function editArchitectureDocument(
       prepared.documents,
       prepared.index,
       head.id,
+      {},
+      owned,
     );
   });
 }
@@ -170,6 +172,8 @@ export async function nameArchitectureVersion(
       documents,
       head,
       revision,
+      {},
+      owned,
     );
   });
 }
