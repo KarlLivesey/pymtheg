@@ -127,6 +127,21 @@ export function createVisitor(cx: ParseContext) {
           nextImpl = type?.text ?? "";
           if (trait) link(trait, key, scope, "implements", compact(trait.text));
         }
+        // A method of a trait impl implements the trait's method of its name.
+        const implTrait =
+          actualKind === "method" &&
+          n.parent?.parent?.type === "impl_item" &&
+          field(n.parent.parent, "trait");
+        if (implTrait && nameNode)
+          link(
+            implTrait,
+            key,
+            implScope,
+            "implements",
+            `${compact(implTrait.text).replace(/<.*$/, "")}::${name}`,
+            { traitMember: name },
+            span(nameNode),
+          );
         if (n.type === "function_item" || n.type === "function_signature_item")
           nextFn = n;
         if (n.type === "mod_item" && !field(n, "body"))
