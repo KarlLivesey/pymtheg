@@ -151,6 +151,10 @@ export async function sourceContractDetail(
 }
 
 // Architecture records and versions.
+export async function architectureHead(service: StudioService) {
+  return queries.architectureHead(service.architecture);
+}
+
 export async function architectureOverview(
   service: StudioService,
   revision?: string,
