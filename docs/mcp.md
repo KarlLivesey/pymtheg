@@ -143,7 +143,9 @@ exact names, recorded qualified names, `path:line[:column]` or an unchanged
 `symbol:<64 hex digits>` ref. Search folds ASCII case by default; opt out with
 `caseSensitive:true`. Name ambiguity lists matches, never picks one. A selector
 that selects nothing answers `not-found` with up to five `near-match` rows
-(for example `impl SearcherBuilder::new` for `SearcherBuilder::new`), never selected.
+(symbols with the same last name, else names containing it in any case),
+never selected. A Rust `Type::method` selects `impl Type::method` and the
+type's trait implementations of `method`.
 
 By default `code_graph` waits **up to 5 seconds** for its owned worker to exit.
 A finished job returns its first result page **inline**, in exactly the same shape

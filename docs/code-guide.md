@@ -153,18 +153,23 @@ are written as follows (all measured on this project):
 Go qualified names carry no package name. A Rust inline module prefixes its
 path (`inner::`); a file module adds no prefix. Rust generic parameters are written
 exactly as recorded, with no spaces (`impl<T:Clone>`, not `impl<T: Clone>`).
-A plain `Type::method` is not a Rust selector: it selects nothing, and the reply
-lists *near matches* instead (never selected for you):
+A Rust path as written in source also works: `Type::method` (or
+`module::Type::method`) selects the type's inherent method and its trait
+implementations of that name, whatever their generic arguments; several are
+listed as ambiguous. A selector that selects nothing lists *near matches*
+instead (never selected for you):
 
 ```js
 // verified-mcp
-const near = await graph({ action: "symbol", query: "SearcherBuilder::new" });
-expect(near.summary.status === "not-found");
-expect(near.items[0].type === "near-match" && near.items[0].qualifiedName === "impl SearcherBuilder::new");
-// => summary.status: "not-found", items: [{ type: "near-match", qualifiedName: "impl SearcherBuilder::new", at: "src/lib.rs:4:5" }]
-// => summary.query.inputs[0].nearMatches: ["impl SearcherBuilder::new"]
-const spaced = await graph({ action: "symbol", query: "impl<T: Clone> Wrap<T>::get" });
-expect(spaced.items[0].type === "near-match" && spaced.items[0].qualifiedName === "impl<T:Clone> Wrap<T>::get");
+const plain = await graph({ action: "symbol", query: "SearcherBuilder::new" });
+expect(plain.summary.status === "ok" && plain.items[0].qualifiedName === "impl SearcherBuilder::new");
+const generic = await graph({ action: "symbol", query: "Wrap::get" });
+expect(generic.summary.status === "ok" && generic.items[0].qualifiedName === "impl<T:Clone> Wrap<T>::get");
+const implemented = await graph({ action: "symbol", query: "Counter::sink" });
+expect(implemented.summary.status === "ok" && implemented.items[0].qualifiedName === "impl Sink for Counter::sink");
+const near = await graph({ action: "symbol", query: "Searcher::new" });
+expect(near.summary.status === "not-found" && near.items[0].type === "near-match");
+// => items: [{ type: "near-match", qualifiedName: "impl SearcherBuilder::new", at: "src/lib.rs:4:5" }]
 for (const selector of ["impl SearcherBuilder::new", "impl<T:Clone> Wrap<T>::get", "Sink::sink", "impl Sink for Counter::sink", "inner::impl Deep::go_deep", "impl Shallow::go_shallow", "(*Store).Put", "(Box).Get", "Getter.Get", "store.go:7"]) {
   const one = await graph({ action: "symbol", query: selector });
   expect(one.summary.status === "ok" && one.items.length === 1 && one.items[0].type === "selected");
