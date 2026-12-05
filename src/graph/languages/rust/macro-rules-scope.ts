@@ -7,6 +7,7 @@ import {
   inner,
   invocations,
   isGroup,
+  isScopeNeutralMacro,
   ITEM_WORDS,
   opens,
   word,
@@ -30,7 +31,17 @@ export function macroInput(
   const names = new Set<string>();
   const itemNames = new Set<string>();
   let star = false;
-  let bang = false;
+  // Any nested macro other than a scope-neutral standard one can expand to
+  // names that are not in these tokens.
+  let nestedMacro = false;
+  const unread = () => {
+    nestedMacro = true;
+  };
+  const nestedCalls = (seq: Node[]) => {
+    for (const { call } of invocations(seq, unread))
+      if (!isScopeNeutralMacro(call.name.split("::").at(-1)!)) unread();
+  };
+  nestedCalls([...nodes]);
   let hasItemIdentifier = false;
   let hasAttributes = false;
   while (pending.length) {
@@ -46,10 +57,18 @@ export function macroInput(
       if (itemName) itemNames.add(compact(itemName.text).normalize());
     }
     if (node.childCount) {
+      if (node.type !== "macro_invocation") nestedCalls(node.children);
+      else if (
+        !isScopeNeutralMacro(
+          compact(node.childForFieldName("macro")?.text ?? "")
+            .split("::")
+            .at(-1)!,
+        )
+      )
+        unread();
       for (const child of node.children) pending.push(child);
     } else {
       star ||= node.type === "*";
-      bang ||= node.type === "!";
       hasAttributes ||= node.type === "#";
       const name = /^(?:r#|['$])?([_\p{ID_Start}][_\p{ID_Continue}]*)$/u.exec(
         node.text,
@@ -63,16 +82,7 @@ export function macroInput(
   const mayIntroduceUnknownNames =
     (star && names.has("use")) ||
     (names.has("macro_use") && (names.has("mod") || names.has("extern"))) ||
-    (bang &&
-      [
-        "include",
-        "automod",
-        "paste",
-        "pastey",
-        "concat_idents",
-        "seq_macro",
-        "duplicate",
-      ].some((name) => names.has(name)));
+    nestedMacro;
   return {
     names: [...names].sort(),
     ...(!attachedItem &&
