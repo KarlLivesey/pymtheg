@@ -18,7 +18,7 @@ const implementsOf = (links) =>
     )
     .sort();
 
-test("a reassigned function value is the set of assigned values, or unresolved", async () => {
+test("a reassigned function value resolves to every assigned value, or is unresolved", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "p/p.go": lines(
@@ -40,24 +40,25 @@ test("a reassigned function value is the set of assigned values, or unresolved",
   });
   const result = links
     .filter((link) => link.kind === "calls" && ["f", "m"].includes(link.at))
-    .map((link) => [link.target, link.candidates]);
+    .map((link) => [link.resolution, link.target ?? link.candidates]);
+  const both = ["p/p.go:function:F", "p/p.go:function:G"];
   assert.deepEqual(result, [
     // Positive: never reassigned.
-    ["p/p.go:function:F", []],
-    // Reassigned to G: both assigned values are candidates, never F alone.
-    [null, ["p/p.go:function:F", "p/p.go:function:G"]],
+    ["resolved", "p/p.go:function:F"],
+    // Reassigned to G: every assigned value, never F alone.
+    ["resolved", both],
     // Multi-assign swap: the values depend on each other (a cycle), so unresolved.
-    [null, []],
+    ["unresolved", []],
     // Reassigned method values.
-    [null, ["p/p.go:method:(T).A", "p/p.go:method:(T).B"]],
+    ["resolved", ["p/p.go:method:(T).A", "p/p.go:method:(T).B"]],
     // Written inside a closure.
-    [null, ["p/p.go:function:F", "p/p.go:function:G"]],
+    ["resolved", both],
     // Address taken: any value possible.
-    [null, []],
+    ["unresolved", []],
     // A parameter's incoming value is unknown.
-    [null, []],
+    ["unresolved", []],
     // `:=` redeclaration in the same scope is a write, not a new variable.
-    [null, ["p/p.go:function:F", "p/p.go:function:G"]],
+    ["resolved", both],
   ]);
 });
 
