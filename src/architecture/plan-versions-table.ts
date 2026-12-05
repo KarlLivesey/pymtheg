@@ -5,8 +5,9 @@
  * empty) before it: `plan_versions` (one row per version, in start order)
  * and `plan_version_entries` (one row per item in a version). Nothing here
  * holds every version or entry: reads are pages or cursors, and a write
- * touches the rows it changes, in one transaction with a recorded change
- * per row (the same rule as code links), so there is no count limit. */
+ * touches the rows it changes, in one transaction with one recorded change
+ * per version it touches, so there is no count limit. */
+import { createHash, type Hash } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { recordChange } from "../storage/recorded-history.js";
 import { activeRevisionId } from "./store-records.js";
@@ -46,11 +47,13 @@ const toEntry = (r: Row): PlanVersionEntry => ({
   item: String(r.item),
   group: String(r.grp),
   state: String(r.state) as PlanVersionEntry["state"],
-  ...(r.reason ? { reason: String(r.reason) } : {}),
-  ...(r.baseline
-    ? { baseline: JSON.parse(String(r.baseline)) as Record<string, string> }
+  ...(typeof r.reason === "string" && r.reason ? { reason: r.reason } : {}),
+  ...(typeof r.baseline === "string"
+    ? { baseline: JSON.parse(r.baseline) as Record<string, string> }
     : {}),
-  ...(r.links ? { links: JSON.parse(String(r.links)) as string[] } : {}),
+  ...(typeof r.links === "string"
+    ? { links: JSON.parse(r.links) as string[] }
+    : {}),
 });
 
 // Reads: each returns one row or one page; an absent table reads as empty.
@@ -100,7 +103,7 @@ export function* versionEntries(
       "SELECT * FROM plan_version_entries WHERE version = ? ORDER BY position",
     )
     .iterate(version))
-    yield toEntry(row as Row);
+    yield toEntry(row);
 }
 /** The versions an item was in, oldest first: one page and the total. */
 export function itemHistory(
@@ -112,9 +115,7 @@ export function itemHistory(
   if (!hasPlanVersionTables(db)) return { total: 0, rows: [] };
   const total = Number(
     db
-      .prepare(
-        "SELECT COUNT(*) AS n FROM plan_version_entries WHERE item = ?",
-      )
+      .prepare("SELECT COUNT(*) AS n FROM plan_version_entries WHERE item = ?")
       .get(item)?.n ?? 0,
   );
   const rows = db
@@ -130,9 +131,19 @@ export function itemHistory(
   return { total, rows };
 }
 
-// Writes: one transaction each, with a recorded change per changed row.
+// Writes: one transaction each. Every version a write touches gets one
+// recorded change (as code links do per link): the version row and a hash
+// of the entry rows written, so recorded history grows with versions and
+// writes, not with entries.
 
-function write<T>(store: ArchitectureStore, change: (db: Database) => T): T {
+interface Write {
+  store: ArchitectureStore;
+  db: Database;
+  /** Hash of the entry rows written, per touched version. */
+  touched: Map<string, Hash>;
+}
+
+function write<T>(store: ArchitectureStore, change: (w: Write) => T): T {
   if (store.readOnly || !store.recorded)
     throw new PlanVersionError(
       "invalid-input",
@@ -142,7 +153,20 @@ function write<T>(store: ArchitectureStore, change: (db: Database) => T): T {
   ensureTables(db);
   db.exec("BEGIN IMMEDIATE");
   try {
-    const result = change(db);
+    const w: Write = { store, db, touched: new Map() };
+    const result = change(w);
+    for (const [id, hash] of w.touched) {
+      const row = db
+        .prepare("SELECT * FROM plan_versions WHERE id = ?")
+        .get(id);
+      recordChange(
+        store.recorded,
+        "plan-version",
+        id,
+        { version: row ? toVersion(row) : null, entries: hash.digest("hex") },
+        activeRevisionId(db),
+      );
+    }
     db.exec("COMMIT");
     return result;
   } catch (error) {
@@ -150,21 +174,13 @@ function write<T>(store: ArchitectureStore, change: (db: Database) => T): T {
     throw error;
   }
 }
-function recordVersion(store: ArchitectureStore, version: PlanVersion) {
-  recordChange(
-    store.recorded!,
-    "plan-version",
-    version.id,
-    version,
-    activeRevisionId(store.db),
-  );
+function touch(w: Write, version: string, row?: unknown) {
+  const hash = w.touched.get(version) ?? createHash("sha256");
+  if (row !== undefined) hash.update(JSON.stringify(row) + "\n");
+  w.touched.set(version, hash);
 }
-function putEntry(
-  store: ArchitectureStore,
-  version: string,
-  entry: PlanVersionEntry,
-) {
-  const db = store.db;
+function putEntry(w: Write, version: string, entry: PlanVersionEntry) {
+  const db = w.db;
   const position =
     db
       .prepare(
@@ -190,20 +206,14 @@ function putEntry(
     entry.baseline ? JSON.stringify(entry.baseline) : null,
     entry.links ? JSON.stringify(entry.links) : null,
   );
-  recordChange(
-    store.recorded!,
-    "plan-version-entry",
-    JSON.stringify([version, entry.item]),
-    entry,
-    activeRevisionId(db),
-  );
+  touch(w, version, entry);
 }
 
 function insertVersion(
-  store: ArchitectureStore,
+  w: Write,
   input: { id: string; title?: string; note?: string; startedFrom: string },
 ) {
-  const db = store.db;
+  const db = w.db;
   const open = db
     .prepare("SELECT id FROM plan_versions WHERE status = 'open'")
     .get();
@@ -227,7 +237,7 @@ function insertVersion(
   db.prepare(
     "INSERT INTO plan_versions (id, title, note, status, started_from) VALUES (?, ?, ?, 'open', ?)",
   ).run(version.id, version.title, version.note, version.startedFrom);
-  recordVersion(store, version);
+  touch(w, version.id);
   return version;
 }
 
@@ -248,19 +258,19 @@ function requireOpen(db: Database): PlanVersion {
  * that, in its latest earlier version. Its current code links are its
  * baseline: they count towards built only once they change. */
 function planInto(
-  store: ArchitectureStore,
+  w: Write,
   version: string,
   items: readonly { item: string; group?: string | undefined }[],
   links: ReadonlyMap<string, readonly ItemLink[]>,
 ) {
-  const latestGroup = store.db.prepare(
+  const latestGroup = w.db.prepare(
     "SELECT e.grp FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE e.item = ? ORDER BY (e.version = ?) DESC, v.ordinal DESC LIMIT 1",
   );
   for (const { item, group } of items) {
     const baseline = Object.fromEntries(
       (links.get(item) ?? []).map((l) => [l.id, l.fingerprint]),
     );
-    putEntry(store, version, {
+    putEntry(w, version, {
       item,
       group:
         group ??
@@ -278,9 +288,9 @@ export function startVersion(
   items: readonly { item: string; group?: string | undefined }[],
   links: ReadonlyMap<string, readonly ItemLink[]>,
 ): PlanVersion {
-  return write(store, () => {
-    const version = insertVersion(store, input);
-    planInto(store, version.id, items, links);
+  return write(store, (w) => {
+    const version = insertVersion(w, input);
+    planInto(w, version.id, items, links);
     return version;
   });
 }
@@ -290,9 +300,9 @@ export function planItems(
   items: readonly { item: string; group?: string | undefined }[],
   links: ReadonlyMap<string, readonly ItemLink[]>,
 ): PlanVersion {
-  return write(store, (db) => {
-    const open = requireOpen(db);
-    planInto(store, open.id, items, links);
+  return write(store, (w) => {
+    const open = requireOpen(w.db);
+    planInto(w, open.id, items, links);
     return open;
   });
 }
@@ -303,7 +313,8 @@ export function setEntryState(
   state: "planned" | "dropped" | "carried",
   reason = "",
 ): PlanVersion {
-  return write(store, (db) => {
+  return write(store, (w) => {
+    const db = w.db;
     const open = requireOpen(db);
     const row = db
       .prepare(
@@ -320,7 +331,7 @@ export function setEntryState(
     entry.state = state;
     if (reason) entry.reason = reason;
     else delete entry.reason;
-    putEntry(store, open.id, entry);
+    putEntry(w, open.id, entry);
     return open;
   });
 }
@@ -336,7 +347,8 @@ export function finishVersion(
   links: ReadonlyMap<string, readonly ItemLink[]>,
   next: { id: string; title?: string; note?: string; startedFrom: string },
 ): PlanVersion {
-  return write(store, (db) => {
+  return write(store, (w) => {
+    const db = w.db;
     const open = requireOpen(db);
     const unfinished: string[] = [];
     let count = 0;
@@ -355,18 +367,19 @@ export function finishVersion(
     db.prepare("UPDATE plan_versions SET status = 'finished' WHERE id = ?").run(
       open.id,
     );
-    recordVersion(store, { ...open, status: "finished" });
-    const started = insertVersion(store, next);
+    touch(w, open.id);
+    const started = insertVersion(w, next);
     for (const entry of versionEntries(db, open.id))
       if (entry.state === "planned") {
-        const { baseline: _baseline, ...rest } = entry;
-        putEntry(store, open.id, {
-          ...rest,
+        putEntry(w, open.id, {
+          item: entry.item,
+          group: entry.group,
+          ...(entry.reason ? { reason: entry.reason } : {}),
           state: "built",
           links: (links.get(entry.item) ?? []).map((l) => l.id),
         });
       } else if (entry.state === "carried")
-        planInto(store, started.id, [entry], links);
+        planInto(w, started.id, [entry], links);
     return started;
   });
 }
