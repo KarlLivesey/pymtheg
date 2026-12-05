@@ -1,6 +1,7 @@
 // Copies scripts/sweep into OUT_DIR and patches the copy of coverage-export-scan.mjs to write
 // one JSON line per Rust link that does not earn Level 2 (RANK_DUMP=path). Measurement only.
-// Usage: node make-rank-export.mjs SCRIPTS_SWEEP_DIR OUT_DIR, then run OUT_DIR/coverage-export.mjs.
+// Usage: node make-rank-export.mjs scripts/sweep scripts/sweep-rank (OUT_DIR must sit beside
+// scripts/sweep so relative imports resolve), then run scripts/sweep-rank/coverage-export.mjs.
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const [source, target] = process.argv.slice(2);
