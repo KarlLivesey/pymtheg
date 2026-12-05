@@ -1731,8 +1731,11 @@ symbol is present and that is new or changed since the item entered the
 version. A link the graph cannot confirm makes the item `unverified`. Finishing a version is refused
 until every item is built, dropped or carried; it records the outcome and
 starts the next version with the carried items. Progress is given per version
-and per group. MCP: `plan_versions` (reads the graph as last synced). Not yet
-built: drift between planned and code connections, CLI commands, Studio display.
+and per group. Drift compares planned record connections with resolved graph
+links between their linked code: `unplanned`, `missing`, and `unconfirmed`
+when an unresolved link or a failed file could be the connection. MCP:
+`plan_versions` (reads the graph as last synced). Not yet built: CLI commands,
+Studio display.
 
 ## Architecture and interactive authoring
 

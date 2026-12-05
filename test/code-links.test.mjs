@@ -28,6 +28,7 @@ import {
   changePlanVersion,
   planVersionStatus,
 } from "../dist/architecture/plan-versions-store.js";
+import { planDrift } from "../dist/architecture/plan-drift.js";
 
 const run = promisify(execFile);
 const cli = join(import.meta.dirname, "..", "dist", "cli", "main.js");
@@ -873,6 +874,44 @@ test("plan versions: built comes from code links; finish needs every item built,
       ["R3", "dropped"],
     ]);
     assert.equal(history.version.items[0].links.length, 1);
+    // Drift: code connections the plan lacks, planned ones the code lacks.
+    const studio = await import("../dist/studio/service.js");
+    const service = studio.createStudioService(root);
+    try {
+      const head = (await studio.architectureOverview(service)).index.id;
+      const plan = JSON.parse(
+        (
+          await studio.architectureDocument(
+            service,
+            head,
+            "architecture/plan.json",
+          )
+        ).text,
+      );
+      const r3 = plan.items.find((i) => i.id === "R3");
+      await studio.savePlanItem(
+        service,
+        head,
+        { ...r3, links: [{ kind: "depends-on", target: "plan:R1" }] },
+        "Link R3",
+        new AbortController().signal,
+        { document: "architecture/plan.json", originalId: "R3" },
+      );
+    } finally {
+      await studio.close(service);
+    }
+    await createCodeLink({ ...options, record: "R2", selector: "inner" });
+    await createCodeLink({ ...options, record: "R3", selector: "ts/app.ts:4" });
+    const drift = await planDrift(options);
+    assert.deepEqual(
+      drift.unplanned.map((d) => [d.from, d.to]),
+      [["plan:R2", "plan:R1"]],
+    );
+    assert.deepEqual(
+      drift.missing.map((d) => [d.from, d.to]),
+      [["plan:R3", "plan:R1"]],
+      JSON.stringify(drift),
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
