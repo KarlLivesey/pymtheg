@@ -90,9 +90,9 @@ test("agents can inspect retained architecture and page its complete documents",
         },
       ],
     });
-    const revision = saveStoreCheckpoint(store, "Design", "test", [
+    const revision = (await saveStoreCheckpoint(store, "Design", "test", [
       { path: "plan.json", text },
-    ]).id;
+    ])).id;
     closeArchitectureStore(store);
     const summary = await call(client, "read_architecture");
     assert.equal(summary.revision, revision);

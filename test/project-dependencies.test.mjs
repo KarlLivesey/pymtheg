@@ -98,6 +98,45 @@ test("graph index names the packages that aren't downloaded and the command for 
     // A query does not look; only graph index does.
     const query = await executeGraph({ command: "status", root });
     assert.equal(query.dependencies, undefined);
+    // A Cargo.lock its manifests have outgrown (a path dependency at a
+    // version the lock does not pin): Cargo would update it, so what the
+    // manifests declare is checked, not the stale pins.
+    const lock = (rows) =>
+      "version = 3\n" +
+      rows
+        .map(
+          ([name, version, source]) =>
+            `\n[[package]]\nname = "${name}"\nversion = "${version}"\n` +
+            (source
+              ? 'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
+              : ""),
+        )
+        .join("");
+    const stale = project({
+      "fuzz/Cargo.toml":
+        '[package]\nname = "fuzz"\nversion = "0.0.1"\n\n[dependencies]\npym-fixture-wanted = "1"\nglob = { path = "../glob" }\n\n[workspace]\nmembers = ["."]\n',
+      "fuzz/Cargo.lock": lock([
+        ["fuzz", "0.0.1"],
+        ["glob", "0.1.0"],
+        ["pym-fixture-wanted", "1.0.0", true],
+        ["pym-fixture-dropped", "0.4.4", true],
+      ]),
+      "glob/Cargo.toml": '[package]\nname = "glob"\nversion = "0.2.0"\n',
+    });
+    assert.deepEqual(
+      (await dependencyGaps(stale)).map(({ language, directory, missing }) => ({
+        language,
+        directory,
+        missing,
+      })),
+      [
+        {
+          language: "rust",
+          directory: "fuzz",
+          missing: ["pym-fixture-wanted"],
+        },
+      ],
+    );
   } finally {
     if (saved === undefined) delete process.env.GOMODCACHE;
     else process.env.GOMODCACHE = saved;

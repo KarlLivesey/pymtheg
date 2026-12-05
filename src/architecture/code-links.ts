@@ -195,7 +195,7 @@ export async function createCodeLink(
     );
     const written = existing
       ? { id: existing.id, changed: false }
-      : writeStoreCodeLink(store!, key, value, true);
+      : await writeStoreCodeLink(store!, key, value, true);
     const link = readLinks(store).find((l) => l.id === written.id)!;
     const warning = kindWarning(chosen.record.id, chosen.record.kind, symbol);
     return {
