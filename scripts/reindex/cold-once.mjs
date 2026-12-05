@@ -41,6 +41,7 @@ try {
       JSON.stringify({
         report,
         counts: graphWork.counts,
+        stages: graphWork.stages,
         wallMs: Math.round(performance.now() - started),
       }),
     );

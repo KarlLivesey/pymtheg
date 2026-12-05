@@ -15,7 +15,14 @@ import {
   liveChildGroups,
   releaseJobChildGroups,
 } from "../backends/child-groups.js";
-import type { ProcessClock } from "../backends/process.js";
+import { type ProcessClock, systemClock } from "../backends/process.js";
+import type { ChildProcess } from "node:child_process";
+import {
+  closeRustUpgrade,
+  createRustUpgrade,
+  upgradeAfter,
+  type RustUpgrade,
+} from "./rust-upgrade.js";
 
 /**
  * C-54: how long a cancel waits for the worker's answer while a child
@@ -25,12 +32,9 @@ import type { ProcessClock } from "../backends/process.js";
  * groups are killed either way.
  */
 export const CANCEL_GRACE_MS = 30_000;
-const systemClock: ProcessClock = {
-  schedule: (callback, milliseconds) => setTimeout(callback, milliseconds),
-  cancel: (handle) => clearTimeout(handle as NodeJS.Timeout),
-};
 export interface GraphJob {
   id: string;
+  command: GraphRequest["command"];
   state: "running" | "complete" | "error" | "cancelled";
   progress: GraphProgress | null;
   /** The job has finished: its worker answered, or exited. */
@@ -80,6 +84,8 @@ export interface GraphJobsOptions {
    * upgrade on disk is never served by old module code. Tests supply one.
    */
   codeVersion?: () => string;
+  /** Starts the Rust toolchain upgrade process (tests supply their own). */
+  launchUpgrade?: (root: string) => ChildProcess;
 }
 /**
  * The package version and a build id: the size and modification time of
@@ -174,6 +180,8 @@ export interface GraphJobs {
   generation: number;
   readonly root: string;
   readonly settlers: WeakMap<GraphJob, () => void>;
+  /** The Rust route run after a source-first sync (rust-upgrade.ts). */
+  readonly upgrade: RustUpgrade;
 }
 export function createGraphJobs(
   root: string,
@@ -206,6 +214,7 @@ export function createGraphJobs(
     generation: 0,
     root,
     settlers: new WeakMap<GraphJob, () => void>(),
+    upgrade: createRustUpgrade(root, options.launchUpgrade),
   };
 }
 export function activeId(jobs: GraphJobs) {
@@ -232,6 +241,7 @@ export function start(jobs: GraphJobs, request: Omit<GraphRequest, "root">) {
   let settle!: () => void;
   const job: GraphJob = {
     id: randomUUID(),
+    command: request.command,
     state: "running",
     progress: null,
     exited: false,
@@ -246,7 +256,7 @@ export function start(jobs: GraphJobs, request: Omit<GraphRequest, "root">) {
   worker.postMessage({
     kind: "request",
     id: job.id,
-    request: { ...request, root: jobs.root },
+    request: { ...request, root: jobs.root, rustSourceFirst: true },
   });
   jobs.jobs.set(job.id, job);
   while (jobs.jobs.size > agentLimits.graphJobs)
@@ -316,6 +326,13 @@ function startWorker(jobs: GraphJobs, code: string): Worker {
       void retire(jobs);
     }
     finish(jobs, job);
+    if (m.kind === "result")
+      upgradeAfter(
+        jobs.upgrade,
+        (job.view?.summary as { toolchain?: { rust?: { state?: unknown } } })
+          ?.toolchain?.rust?.state,
+        job.command === "index",
+      );
   });
   worker.on("error", (e: Error) => {
     const job = jobs.current;
@@ -421,6 +438,7 @@ export async function cancel(jobs: GraphJobs, id: string) {
 
 export async function close(jobs: GraphJobs) {
   jobs.closed = true;
+  await closeRustUpgrade(jobs.upgrade);
   if (jobs.timer) clearTimeout(jobs.timer);
   const job = jobs.current;
   if (job && !job.exited) job.state = "cancelled";

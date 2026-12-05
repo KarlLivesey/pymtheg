@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
+import { resolve } from "node:path";
 import {
   type GraphCommand,
   type GraphProgress,
+  type GraphRequest,
   type GraphResponse,
 } from "../graph/commands.js";
 import { runGraphInWorker } from "./graph-runner.js";
@@ -286,31 +288,55 @@ export async function graphCommand(
         throw Error("Unknown graph option " + arg);
       else positional.push(arg);
     }
+    // Packages that aren't downloaded: asked on a terminal, before the
+    // index, whose run then knows the answers.
+    let dependencyAnswers: GraphRequest["dependencyAnswers"];
+    if (positional[0] === "index") {
+      const { settleDependencies, askDependencies } = await import(
+        "../project/dependency-answers.js"
+      );
+      const { findProjectRoot } = await import("../storage/local.js");
+      const interactive = process.stdin.isTTY && process.stderr.isTTY;
+      // A root that cannot be read is the index's error to report.
+      dependencyAnswers = await settleDependencies(
+        findProjectRoot(resolve(values.get("--root") ?? ".")),
+        {
+          ...(interactive && {
+            ask: (gaps) =>
+              askDependencies(gaps, process.stdin, process.stderr, signal),
+          }),
+          write: (text) => process.stderr.write(text),
+          signal,
+        },
+      )
+        .then(({ answers }) => answers)
+        .catch(() => undefined);
+    }
     // C-50: the command runs in a worker. An abort terminates it only inside
     // a module section; elsewhere the worker is asked to cancel.
-    const response = await runGraphInWorker(
-      {
-        command: positional[0] as GraphCommand,
-        args: positional.slice(1),
-        root: values.get("--root"),
-        noSync: flags.has("--no-sync"),
-        caseSensitive: flags.has("--case-sensitive"),
-        includePossible: flags.has("--include-possible"),
-        depth: values.has("--depth")
-          ? Number(values.get("--depth"))
-          : undefined,
-        limit: values.has("--limit")
-          ? Number(values.get("--limit"))
-          : undefined,
-      },
-      {
+    const request: GraphRequest = {
+      command: positional[0] as GraphCommand,
+      args: positional.slice(1),
+      root: values.get("--root"),
+      noSync: flags.has("--no-sync"),
+      caseSensitive: flags.has("--case-sensitive"),
+      includePossible: flags.has("--include-possible"),
+      depth: values.has("--depth") ? Number(values.get("--depth")) : undefined,
+      limit: values.has("--limit") ? Number(values.get("--limit")) : undefined,
+      ...(dependencyAnswers && { dependencyAnswers }),
+    };
+    const run = (next: GraphRequest) =>
+      runGraphInWorker(next, {
         signal,
         progress:
           positional[0] === "index"
             ? progressLines((line) => process.stderr.write(line))
             : undefined,
-      },
-    );
+      });
+    const response =
+      request.command === "index"
+        ? await sourceFirstIndex(request, run, signal)
+        : await run(request);
     process.stdout.write(
       json ? JSON.stringify(response) + "\n" : formatGraph(response),
     );
@@ -342,4 +368,28 @@ export async function graphCommand(
     else process.stderr.write(`Graph error: ${message}\n`);
     return exitCode;
   }
+}
+
+/**
+ * An index publishes source-only Rust answers first, then runs the Rust
+ * toolchain route when its index is not cached, with progress. A checkout
+ * whose stored graph is current except for the route goes straight to it.
+ */
+async function sourceFirstIndex(
+  request: GraphRequest,
+  run: (request: GraphRequest) => Promise<GraphResponse>,
+  signal: AbortSignal,
+): Promise<GraphResponse> {
+  const pending = (response: GraphResponse) =>
+    response.toolchain?.rust?.state === "stale";
+  const before = await run({ ...request, command: "status" });
+  const first =
+    pending(before) && before.sync.complete && !before.staleFiles.length
+      ? before
+      : await run({ ...request, rustSourceFirst: true });
+  if (!pending(first) || signal.aborted) return first;
+  process.stderr.write(
+    "graph rust toolchain: source-only Rust links are ready; running cargo and rust-analyzer to upgrade them\n",
+  );
+  return run(request);
 }
