@@ -62,7 +62,8 @@ const graphTables = `CREATE TABLE IF NOT EXISTS graph_files(path TEXT PRIMARY KE
   ${libraryTables}
   CREATE INDEX IF NOT EXISTS graph_link_source ON graph_links(source,kind);
   CREATE INDEX IF NOT EXISTS graph_link_target ON graph_links(target,kind);
-  CREATE INDEX IF NOT EXISTS graph_file_status ON graph_files(path,status);`;
+  CREATE INDEX IF NOT EXISTS graph_file_status ON graph_files(path,status);
+  CREATE INDEX IF NOT EXISTS graph_file_summary ON graph_files(path,status,json_extract(body,'$.module'),json_extract(body,'$.hash'),json_extract(body,'$.version'));`;
 const graphObjects = [
   ...graphTables.matchAll(
     /CREATE (?:TABLE|INDEX|TRIGGER) IF NOT EXISTS (\w+)/g,
