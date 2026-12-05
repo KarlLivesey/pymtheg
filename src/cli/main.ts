@@ -117,6 +117,10 @@ try {
     process.exitCode = await (
       await import("./link.js")
     ).linkCommand(args.slice(1), cancel.signal);
+  } else if (args[0] === "plan") {
+    process.exitCode = await (
+      await import("./plan.js")
+    ).planCommand(args.slice(1), cancel.signal);
   } else if (args[0] === "observe") {
     process.exitCode = await (
       await import("../implementation/cli.js")
