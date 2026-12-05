@@ -5,7 +5,11 @@ import AxeBuilder from "@axe-core/playwright";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+} from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { observeTypescript } from "../dist/implementation/typescript.js";
 import { hash } from "../dist/shared/identity.js";
@@ -21,13 +25,13 @@ const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-combined-gaps-"));
 let store, app, browser;
 try {
-  store = await ArchitectureStore.open(root);
+  store = await openArchitectureStore(root);
   const item = {
     ...newPlanItem("R1"),
     title: "Archive safely",
     acceptance: "Close the file",
   };
-  let revision = store.save("Original plan", "test", [
+  let revision = saveStoreCheckpoint(store, "Original plan", "test", [
     {
       path: "plan.json",
       text: JSON.stringify({ schema: "pymtheg.plan/v1", items: [item] }),
@@ -61,7 +65,8 @@ try {
     new AbortController().signal,
   );
   state = await readImplementation(store);
-  revision = store.save(
+  revision = saveStoreCheckpoint(
+    store,
     "Changed plan",
     "test",
     state.documents.map((d) =>
@@ -84,7 +89,7 @@ try {
     revision.id,
     new AbortController().signal,
   );
-  store.close();
+  closeArchitectureStore(store);
   store = null;
   app = await startStudio({ path: root });
   browser = await browserType().launch({
@@ -138,7 +143,7 @@ try {
     "PASS: a changed plan and deleted function are both visible in the graph list, per-link detail, and independent counts.",
   );
 } finally {
-  store?.close();
+  if (store) closeArchitectureStore(store);
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });

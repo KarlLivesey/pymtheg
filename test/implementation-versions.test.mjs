@@ -84,22 +84,27 @@ test("Studio and HTTP version search read metadata without changing retained his
   const { mkdtemp, rm, readFile } = await import("node:fs/promises");
   const { join } = await import("node:path");
   const { tmpdir } = await import("node:os");
-  const { ArchitectureStore } = await import("../dist/architecture/store.js");
+  const { openArchitectureStore, closeArchitectureStore, saveStoreCheckpoint } =
+    await import("../dist/architecture/store.js");
   const { startStudio } = await import("../dist/studio/server.js");
   const root = await mkdtemp(join(tmpdir(), "pym-version-search-"));
   let store, app;
   try {
-    store = await ArchitectureStore.open(root);
-    const wanted = store.save("Launch contract", "Edited planning record", [
-      { path: "plan.md", text: "first" },
-    ]).id;
+    store = await openArchitectureStore(root);
+    const wanted = saveStoreCheckpoint(
+      store,
+      "Launch contract",
+      "Edited planning record",
+      [{ path: "plan.md", text: "first" }],
+    ).id;
     for (let i = 0; i < 60; i++)
-      store.save(
+      saveStoreCheckpoint(
+        store,
         "Checkpoint " + i,
         i % 2 ? "Implementation link" : "Code observation",
         [{ path: "plan.md", text: "revision " + i }],
       );
-    store.close();
+    closeArchitectureStore(store);
     store = null;
     const path = join(root, ".pymtheg/shared/architecture.sqlite"),
       before = await readFile(path);
@@ -121,7 +126,7 @@ test("Studio and HTTP version search read metadata without changing retained his
     assert.equal(page.items[0].category, "design");
     assert.deepEqual(await readFile(path), before);
   } finally {
-    store?.close();
+    if (store) closeArchitectureStore(store);
     await app?.close();
     await rm(root, { recursive: true, force: true });
   }

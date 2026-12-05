@@ -358,20 +358,20 @@ test("candidate discovery is root-first, bounded, read-only and does not follow 
   }
 });
 test("candidate pages stay pinned, search relative paths, and expire explicitly", async () => {
-  const { ImplementationFileCatalog } = await import(
-    "../dist/implementation/files.js"
-  );
+  const { createImplementationFileCatalog, implementationFilePage } =
+    await import("../dist/implementation/files.js");
   const root = await mkdtemp(join(tmpdir(), "orders-project-"));
   try {
     await writeFile(join(root, "a.ts"), "a");
     await writeFile(join(root, "b.ts"), "b");
-    const catalog = new ImplementationFileCatalog(root),
+    const catalog = createImplementationFileCatalog(root),
       signal = new AbortController().signal;
-    const first = await catalog.page({ limit: 1 }, signal);
+    const first = await implementationFilePage(catalog, { limit: 1 }, signal);
     assert.deepEqual(first.files, ["a.ts"]);
     assert.equal(first.total, 2);
     await writeFile(join(root, "c.ts"), "c");
-    const next = await catalog.page(
+    const next = await implementationFilePage(
+      catalog,
       { inventoryId: first.inventoryId, offset: first.nextOffset, limit: 1 },
       signal,
     );
@@ -379,16 +379,18 @@ test("candidate pages stay pinned, search relative paths, and expire explicitly"
     assert.equal(next.total, 2);
     assert.equal(
       (
-        await catalog.page(
+        await implementationFilePage(
+          catalog,
           { inventoryId: first.inventoryId, query: "orders" },
           signal,
         )
       ).total,
       0,
     );
-    assert.equal((await catalog.page({}, signal)).total, 3);
+    assert.equal((await implementationFilePage(catalog, {}, signal)).total, 3);
     await assert.rejects(
-      catalog.page(
+      implementationFilePage(
+        catalog,
         { inventoryId: first.inventoryId, directory: "src" },
         signal,
       ),
@@ -397,10 +399,14 @@ test("candidate pages stay pinned, search relative paths, and expire explicitly"
     for (const name of ["one", "two", "three"]) {
       await mkdir(join(root, name));
       await writeFile(join(root, name, "file.ts"), "");
-      await catalog.page({ directory: name }, signal);
+      await implementationFilePage(catalog, { directory: name }, signal);
     }
     await assert.rejects(
-      catalog.page({ inventoryId: first.inventoryId }, signal),
+      implementationFilePage(
+        catalog,
+        { inventoryId: first.inventoryId },
+        signal,
+      ),
       /expired/,
     );
   } finally {

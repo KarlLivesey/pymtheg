@@ -8,7 +8,13 @@ import { fileURLToPath } from "node:url";
 import { storagePath } from "../storage/local.js";
 import { checkoutTrust, readWorkspace } from "../project/workspace.js";
 import { loadConfig } from "../project/config.js";
-import { OutputRegistry } from "../contracts/registry.js";
+import {
+  emitOutput,
+  emptyOutputRegistry,
+  outputRegistryLaunchArguments,
+  outputRegistryTargets,
+  type OutputRegistry,
+} from "../contracts/registry.js";
 import {
   emitImplementationCheck,
   type ImplementationCheckOptions,
@@ -59,7 +65,7 @@ export interface StudioWorkspace {
 export function createStudioWorkspace(
   root: string,
   initialFile: string | null = null,
-  outputRegistry: OutputRegistry = OutputRegistry.empty(),
+  outputRegistry: OutputRegistry = emptyOutputRegistry(),
 ): StudioWorkspace {
   const runs: StudioRun[] = [];
   const isClosed = () => service.closed;
@@ -302,6 +308,7 @@ export function interfaceResource(
 ) {
   return editing.interfaceResource(
     studioRunner.model(service.runner, runId),
+    service.root,
     symbolId,
   );
 }
@@ -315,6 +322,7 @@ export function previewResource(
 ) {
   return editing.previewResource(
     studioRunner.model(service.runner, runId),
+    service.root,
     symbolId,
     value,
     sourceHash,
@@ -432,7 +440,14 @@ export async function scaffold(
       409,
       "Check this source again to generate a scaffold; this older run has no retained contract model.",
     );
-  return service.outputRegistry.emit(document, target, body, signal, mode);
+  return emitOutput(
+    service.outputRegistry,
+    document,
+    target,
+    body,
+    signal,
+    mode,
+  );
 }
 
 export async function implementationCheck(
@@ -533,7 +548,7 @@ export async function project(service: StudioWorkspace): Promise<ProjectView> {
     workspace,
     ...(workspace ? { trust: await checkoutTrust(service.root) } : {}),
     root: service.root,
-    outputTargets: service.outputRegistry.targets(),
+    outputTargets: outputRegistryTargets(service.outputRegistry),
     architectureAvailable: existsSync(storagePath(service.root, "planning")),
     agentConnection: {
       command: process.execPath,
@@ -541,7 +556,7 @@ export async function project(service: StudioWorkspace): Promise<ProjectView> {
         fileURLToPath(new URL("../cli/main.js", import.meta.url)),
         "mcp",
         service.root,
-        ...service.outputRegistry.launchArguments(),
+        ...outputRegistryLaunchArguments(service.outputRegistry),
       ],
     },
     files: inventory.files,

@@ -1,89 +1,102 @@
 // SPDX-License-Identifier: MIT
 import type { Span } from "../shared/identity.js";
 import type { Expr, TypeRef, Stmt, Decl, Callable, Machine } from "./ast.js";
-import { ParseError, type Cursor } from "./parser-cursor.js";
+import {
+  ParseError,
+  eat,
+  id,
+  is,
+  list,
+  names,
+  need,
+  peek,
+  qualified,
+  span,
+  take,
+  type Cursor,
+} from "./parser-cursor.js";
 import { expr, params, typeRef } from "./parser-expressions.js";
 import { block, meta } from "./parser-statements.js";
 export function declaration(c: Cursor, file: string): Decl {
-  const start = c.take(),
-    nameStart = c.peek().span,
-    name = c.qualified(),
+  const start = take(c),
+    nameStart = peek(c).span,
+    name = qualified(c),
     base = {
       name,
       id: `${file}#${name}`,
       span: start.span,
-      nameSpan: c.span(nameStart),
+      nameSpan: span(c, nameStart),
     };
   switch (start.text) {
     case "type": {
-      c.need("=");
+      need(c, "=");
       const variants: Extract<Decl, { kind: "type" }>["variants"] = [];
       let fields: Extract<Decl, { kind: "type" }>["fields"] = null;
-      if (c.eat("{")) {
+      if (eat(c, "{")) {
         fields = [];
         const f = fields;
-        c.list("}", () => {
-          const s = c.peek().span,
-            name = c.id();
-          if (c.is("?"))
+        list(c, "}", () => {
+          const s = peek(c).span,
+            name = id(c);
+          if (is(c, "?"))
             throw new ParseError(
-              c.peek(),
+              peek(c),
               "Optional fields use an explicit outcome type, for example type MaybeValue = None | Some(Nat); then value: MaybeValue. The '?' shorthand is not supported.",
             );
-          c.need(":");
-          f.push({ name, type: typeRef(c), span: c.span(s) });
+          need(c, ":");
+          f.push({ name, type: typeRef(c), span: span(c, s) });
         });
       } else {
-        if (c.is("|"))
+        if (is(c, "|"))
           throw new ParseError(
-            c.peek(),
+            peek(c),
             "Write union variants without a leading '|', for example Ready | Done",
           );
         do {
-          if (c.peek().kind === "str")
+          if (peek(c).kind === "str")
             throw new ParseError(
-              c.peek(),
+              peek(c),
               "Use named union variants, for example Ready | Done; quoted string-literal unions are not supported",
             );
-          const s = c.peek().span,
-            name = c.id();
+          const s = peek(c).span,
+            name = id(c);
           let payload: TypeRef | null = null;
-          if (c.eat("(")) {
+          if (eat(c, "(")) {
             payload = typeRef(c);
-            c.need(")");
+            need(c, ")");
           }
-          variants.push({ name, payload, span: c.span(s) });
-        } while (c.eat("|"));
+          variants.push({ name, payload, span: span(c, s) });
+        } while (eat(c, "|"));
       }
-      c.need(";");
+      need(c, ";");
       return {
         ...base,
         kind: "type",
         fields,
         variants,
-        span: c.span(start.span),
+        span: span(c, start.span),
       };
     }
     case "resource": {
-      c.need("{");
-      c.need("states");
-      const states = c.names();
-      c.need(";");
-      c.need("initial");
-      const initial = c.id();
-      c.need(";");
-      c.need("terminal");
-      const terminal = c.names();
-      c.need(";");
+      need(c, "{");
+      need(c, "states");
+      const states = names(c);
+      need(c, ";");
+      need(c, "initial");
+      const initial = id(c);
+      need(c, ";");
+      need(c, "terminal");
+      const terminal = names(c);
+      need(c, ";");
       const transitions: { from: string; to: string }[] = [];
-      while (!c.is("}")) {
-        const from = c.id();
-        c.need("->");
-        const to = c.id();
-        c.need(";");
+      while (!is(c, "}")) {
+        const from = id(c);
+        need(c, "->");
+        const to = id(c);
+        need(c, ";");
         transitions.push({ from, to });
       }
-      c.need("}");
+      need(c, "}");
       return {
         ...base,
         kind: "resource",
@@ -91,16 +104,16 @@ export function declaration(c: Cursor, file: string): Decl {
         initial,
         terminal,
         transitions,
-        span: c.span(start.span),
+        span: span(c, start.span),
       };
     }
     case "op":
     case "flow":
     case "rule": {
-      const paramsStart = c.peek().span,
+      const paramsStart = peek(c).span,
         ps = params(c),
-        paramsSpan = c.span(paramsStart);
-      c.need("->");
+        paramsSpan = span(c, paramsStart);
+      need(c, "->");
       const result = typeRef(c);
       const m = meta(c);
       let body: Stmt[] | null = null,
@@ -108,16 +121,16 @@ export function declaration(c: Cursor, file: string): Decl {
         cancel: Stmt[] | null = null;
       let bodySpan: Span | undefined, cancelSpan: Span | undefined;
       if (start.text === "rule") {
-        c.need("=");
+        need(c, "=");
         ex = expr(c);
-        c.need(";");
-      } else if (start.text === "op") c.need(";");
+        need(c, ";");
+      } else if (start.text === "op") need(c, ";");
       else {
         const parsed = block(c);
         body = parsed.body;
         bodySpan = parsed.span;
-        if (c.eat("on")) {
-          c.need("cancel");
+        if (eat(c, "on")) {
+          need(c, "cancel");
           const parsedCancel = block(c);
           cancel = parsedCancel.body;
           cancelSpan = parsedCancel.span;
@@ -135,41 +148,41 @@ export function declaration(c: Cursor, file: string): Decl {
         expr: ex,
         cancel,
         ...(cancelSpan ? { cancelSpan } : {}),
-        span: c.span(start.span),
+        span: span(c, start.span),
       } satisfies Callable;
     }
     case "machine": {
       const states: Machine["states"] = [],
         events: Machine["events"] = [],
         invariants: Machine["invariants"] = [];
-      c.need("{");
-      while (!c.is("}") && c.peek().kind !== "eof") {
-        const t = c.take(),
-          n = c.id();
+      need(c, "{");
+      while (!is(c, "}") && peek(c).kind !== "eof") {
+        const t = take(c),
+          n = id(c);
         if (t.text === "state") {
-          c.need(":");
+          need(c, ":");
           const type = typeRef(c);
           let min: bigint | null = null,
             max: bigint | null = null;
           let minSpan: Span | undefined, maxSpan: Span | undefined;
-          if (c.eat("in")) {
-            const minStart = c.peek().span.start;
-            const negative = c.eat("-");
-            const a = c.take();
+          if (eat(c, "in")) {
+            const minStart = peek(c).span.start;
+            const negative = eat(c, "-");
+            const a = take(c);
             if (a.kind !== "int") throw new ParseError(a, "Expected integer");
             min = BigInt(a.text) * (negative ? -1n : 1n);
             minSpan = { ...a.span, start: minStart };
-            c.need("..");
-            const maxStart = c.peek().span.start;
-            const neg = c.eat("-"),
-              b = c.take();
+            need(c, "..");
+            const maxStart = peek(c).span.start;
+            const neg = eat(c, "-"),
+              b = take(c);
             if (b.kind !== "int") throw new ParseError(b, "Expected integer");
             max = BigInt(b.text) * (neg ? -1n : 1n);
             maxSpan = { ...b.span, start: maxStart };
           }
-          c.need("=");
+          need(c, "=");
           const init = expr(c);
-          c.need(";");
+          need(c, ";");
           states.push({
             name: n,
             type,
@@ -178,38 +191,38 @@ export function declaration(c: Cursor, file: string): Decl {
             ...(minSpan ? { minSpan } : {}),
             ...(maxSpan ? { maxSpan } : {}),
             init,
-            span: c.span(t.span),
+            span: span(c, t.span),
           });
         } else if (t.text === "event") {
-          c.need("when");
+          need(c, "when");
           const guard = expr(c),
             updates: Machine["events"][number]["updates"] = [];
-          c.need("{");
-          while (!c.is("}") && c.peek().kind !== "eof") {
-            const s = c.peek().span,
-              name = c.id();
-            c.need("=");
+          need(c, "{");
+          while (!is(c, "}") && peek(c).kind !== "eof") {
+            const s = peek(c).span,
+              name = id(c);
+            need(c, "=");
             const e = expr(c);
-            c.need(";");
-            updates.push({ name, expr: e, span: c.span(s) });
+            need(c, ";");
+            updates.push({ name, expr: e, span: span(c, s) });
           }
-          c.need("}");
-          events.push({ name: n, guard, updates, span: c.span(t.span) });
+          need(c, "}");
+          events.push({ name: n, guard, updates, span: span(c, t.span) });
         } else if (t.text === "invariant") {
-          c.need("=");
+          need(c, "=");
           const e = expr(c);
-          c.need(";");
-          invariants.push({ name: n, expr: e, span: c.span(t.span) });
+          need(c, ";");
+          invariants.push({ name: n, expr: e, span: span(c, t.span) });
         } else throw new ParseError(t, "Expected state, event, or invariant");
       }
-      c.need("}");
+      need(c, "}");
       return {
         ...base,
         kind: "machine",
         states,
         events,
         invariants,
-        span: c.span(start.span),
+        span: span(c, start.span),
       };
     }
     default:

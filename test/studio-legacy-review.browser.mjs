@@ -7,7 +7,14 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+  reviewStoreBranch,
+  exportStoreHistory,
+  importStoreHistory,
+} from "../dist/architecture/store.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
 const root = await mkdtemp(join(tmpdir(), "pym-legacy-review-ui-")),
@@ -15,21 +22,23 @@ const root = await mkdtemp(join(tmpdir(), "pym-legacy-review-ui-")),
 let local, peer, app, browser;
 try {
   for (const folder of ["local", "peer"]) await mkdir(join(root, folder));
-  local = await ArchitectureStore.open(join(root, "local"));
-  peer = await ArchitectureStore.open(join(root, "peer"));
-  local.save("Base", "test", [{ path: "decision.md", text: "base" }]);
-  peer.importHistory(local.exportHistory());
-  const current = local.save("Current design", "test", [
+  local = await openArchitectureStore(join(root, "local"));
+  peer = await openArchitectureStore(join(root, "peer"));
+  saveStoreCheckpoint(local, "Base", "test", [
+    { path: "decision.md", text: "base" },
+  ]);
+  importStoreHistory(peer, exportStoreHistory(local));
+  const current = saveStoreCheckpoint(local, "Current design", "test", [
       { path: "decision.md", text: "keep local decision" },
     ]),
-    other = peer.save("Other design", "test", [
+    other = saveStoreCheckpoint(peer, "Other design", "test", [
       { path: "decision.md", text: "other decision" },
     ]);
-  local.importHistory(peer.exportHistory());
-  local.reviewBranch(other.id, current.id);
-  local.close();
+  importStoreHistory(local, exportStoreHistory(peer));
+  reviewStoreBranch(local, other.id, current.id);
+  closeArchitectureStore(local);
   local = null;
-  peer.close();
+  closeArchitectureStore(peer);
   peer = null;
   const database = join(
     root,
@@ -91,7 +100,7 @@ try {
 } finally {
   await browser?.close();
   await app?.close();
-  local?.close();
-  peer?.close();
+  if (local) closeArchitectureStore(local);
+  if (peer) closeArchitectureStore(peer);
   await rm(root, { recursive: true, force: true });
 }
