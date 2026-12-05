@@ -161,7 +161,8 @@ export function moduleExportsOwner(
 }
 
 /**
- * The type alias of a mapped type that alone supplies `name` on a receiver:
+ * The non-generic type alias of a mapped type that alone supplies `name` on
+ * a receiver:
  * a mapped member has no declaration of its own, so the alias declaring the
  * mapping, with the key, names it. A union receiver is dispatch, and a member
  * another intersection part also supplies is not this one alone.
@@ -184,6 +185,9 @@ export function mappedMemberOwner(
     !((owner as ts.ObjectType).objectFlags & ts.ObjectFlags.Mapped)
   )
     return undefined;
+  // A generic alias (`Record<K, V>`) takes its keys from the use site's type
+  // arguments: the alias does not declare them.
+  if (owner.aliasTypeArguments?.length) return undefined;
   const declarations = owner.aliasSymbol?.declarations;
   const declaration = declarations?.length === 1 ? declarations[0] : undefined;
   return declaration &&
