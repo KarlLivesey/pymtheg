@@ -21,6 +21,7 @@ import type {
   GraphLink,
   GraphSymbol,
   LibraryTarget,
+  LinkResolution,
 } from "../../types.js";
 import { sourceTraitMember } from "./library-registry.js";
 import { sitePlaces } from "./resolve-layout.js";
@@ -500,4 +501,40 @@ function stdTarget(
     symbol: `${standardHome(unit, item.trait) ?? item.trait}::${name}`,
     evidence: "declaring-owner",
   };
+}
+
+/**
+ * The same for an impl of a std or dependency trait (`impl Display for X`):
+ * once the impl's `implements` link names the trait as a library target,
+ * each method of the impl implements the trait's item of its name (rustc
+ * rejects an impl method the trait does not declare, E0407).
+ */
+export function libraryTraitImplMethods(
+  st: RustResolver,
+  resolutions: readonly LinkResolution[],
+  emit: (link: AddedLink) => void,
+): void {
+  const libraries = new Map<string, LibraryTarget>();
+  for (const r of resolutions)
+    if ("library" in r && r.library?.symbol) libraries.set(r.linkId, r.library);
+  if (!libraries.size) return;
+  const byId = new Map(st.symbols.map((s) => [s.id, s]));
+  for (const l of st.ctx.links) {
+    const library = libraries.get(l.id);
+    if (l.kind !== "implements" || !library || !decided(st, l.file)) continue;
+    const impl = byId.get(l.sourceId ?? "");
+    if (impl?.kind !== "impl") continue;
+    for (const m of scopedMembers(st, impl)) {
+      if (m.kind !== "method") continue;
+      emit({
+        key: `trait-method:${m.range.start}`,
+        file: m.file,
+        sourceId: m.id,
+        kind: "implements",
+        targetName: `${compact(l.targetName).replace(/<.*$/, "")}::${m.name}`,
+        range: m.range,
+        library: { ...library, symbol: `${library.symbol}::${m.name}` },
+      });
+    }
+  }
 }
