@@ -7,19 +7,21 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cp, mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { nodeCheck } from "../dist/project/doctor.js";
+import { initializeWorkspace } from "../dist/project/workspace.js";
+import { writeLocalTrust } from "../dist/project/local-trust.js";
 import * as agentWorkspace from "../dist/mcp/workspace.js";
 import * as studioService from "../dist/studio/service.js";
 
 const cliFile = resolve("dist/cli/main.js");
 const failWorker = resolve("test/fixtures/r1a/fail-explore-worker.mjs");
 const counter = "test/fixtures/explore/counter.pym";
-const cli = (args, { preload, cwd, main = cliFile } = {}) => {
+const cli = (args, { preload, cwd, env, main = cliFile } = {}) => {
   const result = spawnSync(
     process.execPath,
     [...(preload ? ["--import", preload] : []), main, ...args],
-    { encoding: "utf8", cwd, maxBuffer: 64 * 1024 * 1024 },
+    { encoding: "utf8", cwd, env, maxBuffer: 64 * 1024 * 1024 },
   );
   assert.ifError(result.error);
   return result;
@@ -241,6 +243,27 @@ test("doctor says when Cargo.lock's pinned sources are missing, without failing"
   const check = byName(report)["Rust dependency source"];
   assert.equal(check?.status, "missing", JSON.stringify(check));
   assert.match(check.detail, /1 of 1 packages.*`cargo fetch` would make/);
+  assert.equal(report.ready, true);
+  assert.equal(status, 0);
+});
+test("doctor says why a trusted Rust checkout stays source-only and how to add rust-analyzer", async (t) => {
+  const project = await mkdtemp(join(tmpdir(), "pym-doctor-route-"));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  await mkdir(join(project, ".git"));
+  await writeFile(
+    join(project, "Cargo.toml"),
+    '[package]\nname = "probe"\nversion = "0.1.0"\n',
+  );
+  await initializeWorkspace(project);
+  await writeLocalTrust(project, "trusted");
+  // No rust-analyzer on PATH: the route falls back, and doctor says so.
+  const { status, report } = doctor({
+    cwd: project,
+    env: { ...process.env, PATH: dirname(process.execPath) },
+  });
+  const check = byName(report)["Rust toolchain route"];
+  assert.equal(check?.status, "missing", JSON.stringify(check));
+  assert.match(check.detail, /source-only.*rustup component add rust-analyzer/);
   assert.equal(report.ready, true);
   assert.equal(status, 0);
 });

@@ -85,7 +85,10 @@ function locate(
     }
     analyzer = setting;
   } else analyzer = find("rust-analyzer", path);
-  if (!analyzer) return { unavailable: "rust-analyzer was not found on PATH" };
+  if (!analyzer)
+    return {
+      unavailable: `rust-analyzer was not found on PATH (${addAnalyzer})`,
+    };
   // cargo and rustc beside rust-analyzer first (one toolchain), then PATH.
   const dirs = [dirname(analyzer), ...path];
   const cargo = find("cargo", dirs);
@@ -94,6 +97,9 @@ function locate(
   if (!rustc) return { unavailable: "rustc was not found on PATH" };
   return { analyzer, cargo, rustc };
 }
+
+/** How a rustup user installs the missing tool; Pymtheg never installs it. */
+const addAnalyzer = "rustup component add rust-analyzer";
 
 export const firstLine = (result: ProcessResult) =>
   (result.stderr.trim() || result.stdout.trim()).split("\n")[0] ?? "";
@@ -239,7 +245,7 @@ export async function installation(
     !analyzerVersion.startsWith("rust-analyzer")
   )
     return {
-      unavailable: `${tools.analyzer} did not answer --version: ${firstLine(version)}`,
+      unavailable: `${tools.analyzer} did not answer --version: ${firstLine(version)} (${addAnalyzer})`,
     };
   const cargoVersion = await ask(tools.cargo, ["-vV"]);
   cancelled(cargoVersion);

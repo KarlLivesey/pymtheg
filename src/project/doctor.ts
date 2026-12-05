@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { identity } from "../shared/identity.js";
+import { rustRouteCheck } from "./doctor-rust-route.js";
 import { analyseFile } from "../analysis/index.js";
 import { runBackend, type BackendOptions } from "../backends/adapter.js";
 import { discoverLanguages } from "../graph/registry.js";
@@ -252,9 +253,8 @@ async function rustDependencySource(): Promise<Check | undefined> {
   } catch {
     return undefined;
   }
-  const { cargoHome, missingDependencySources } = await import(
-    "../graph/languages/rust/dependency-source.js"
-  );
+  const { cargoHome, missingDependencySources } =
+    await import("../graph/languages/rust/dependency-source.js");
   const { locked, missing } = missingDependencySources(
     [{ path: "Cargo.lock", status: "clean", text }],
     cargoHome(process.env),
@@ -283,6 +283,8 @@ export async function doctor(
   checks.push(...(await codeGraph()));
   const dependencySource = await rustDependencySource();
   if (dependencySource) checks.push(dependencySource);
+  const route = await rustRouteCheck(findProjectRoot(process.cwd()), signal);
+  if (route) checks.push(route);
   try {
     await stat(
       fileURLToPath(new URL("../../dist-web/index.html", import.meta.url)),
@@ -313,13 +315,15 @@ export async function doctor(
      * Every required check ready; the CLI exits 3 otherwise. The Studio build is
      * reported but optional: check, verify, simulate, MCP and the graph work
      * without it, and a source checkout has it only after `npm run build`.
-     * Missing Rust dependency source only withholds links into it.
+     * Missing Rust dependency source only withholds links into it; without
+     * the Rust toolchain route, Rust links are source-only.
      */
     ready: checks.every(
       (c) =>
         c.status === "ready" ||
         c.name === "Studio" ||
-        c.name === "Rust dependency source",
+        c.name === "Rust dependency source" ||
+        c.name === "Rust toolchain route",
     ),
     checks,
   };
