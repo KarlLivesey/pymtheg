@@ -246,6 +246,20 @@ function refreshStorePlanRows(store: ArchitectureStore) {
     text: (path) => readDocument(store.db, version(store), active!, path).text,
   });
 }
+/** The active revision has a document at `path` (no document is read). */
+export function storeHasDocument(
+  store: ArchitectureStore,
+  path: string,
+): boolean {
+  const active = activeRevisionId(store.db);
+  const snapshot = active ? snapshotId(store.db, version(store), active) : null;
+  return (
+    !!snapshot &&
+    !!store.db
+      .prepare("SELECT 1 FROM documents WHERE revision = ? AND path = ?")
+      .get(snapshot, path)
+  );
+}
 export function storeActiveRevisionId(store: ArchitectureStore): string | null {
   return activeRevisionId(store.db);
 }
