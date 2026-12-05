@@ -7,6 +7,7 @@ import {
   openWriteAheadLog,
 } from "../storage/local.js";
 import { accessSync, constants } from "node:fs";
+import { beginImmediate } from "../storage/write-lock.js";
 import { totalmem } from "node:os";
 import { GraphIndexTakenOver } from "./store-errors.js";
 import {
@@ -293,7 +294,7 @@ export function enterTurnstile(store: SqliteGraphStore): boolean {
   // connection moves the file to the write-ahead log; its writes are then
   // correct but wait without the one-batch bound.
   if (!store.writeAheadLog || !openTurnstile(store)) return false;
-  if (store.turnstileDepth === 0) store.turnstile!.exec("BEGIN IMMEDIATE");
+  if (store.turnstileDepth === 0) beginImmediate(store.turnstile!);
   store.turnstileDepth++;
   return true;
 }
@@ -413,7 +414,7 @@ export function transactionUnhooked(
   try {
     store.db.exec("PRAGMA temp_store=MEMORY");
     try {
-      store.db.exec("BEGIN IMMEDIATE");
+      beginImmediate(store.db);
     } catch (error) {
       store.db.exec("PRAGMA temp_store=DEFAULT");
       throw error;
@@ -489,7 +490,7 @@ export function transactionUnhooked(
       const queued = enterTurnstile(store);
       store.db.exec("PRAGMA temp_store=MEMORY");
       try {
-        store.db.exec("BEGIN IMMEDIATE");
+        beginImmediate(store.db);
       } finally {
         store.db.exec("PRAGMA temp_store=DEFAULT");
         if (queued) leaveTurnstile(store);
