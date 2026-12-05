@@ -4710,9 +4710,12 @@ select {
 }
 .code-graph-note-overlay {
   position: absolute;
-  left: 12px;
-  bottom: 6px;
+  left: 8px;
+  top: 6px;
   margin: 0;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.92);
   font-size: var(--font-caption);
 }
 .code-graph-panel {

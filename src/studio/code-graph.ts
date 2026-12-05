@@ -62,6 +62,16 @@ export const OUTSIDE = "@outside",
   MORE = "@more",
   OTHERS = "@others",
   FILE_ITSELF = "@file";
+/** Declaration kinds whose nested declarations are locals (folded). */
+const BODY_KINDS = new Set([
+  "function",
+  "method",
+  "constructor",
+  "getter",
+  "setter",
+]);
+/** Members that are data, folded into the declaration that holds them. */
+const FOLDED_KINDS = new Set(["field", "property", "parameter", "variant"]);
 const SYMBOL_LIMIT = 120,
   FILE_LIMIT = 24;
 
@@ -156,7 +166,23 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
   // A declaration spanning the whole file stands for the file itself; nested
   // (scoped) declarations fold into the declaration that contains them.
   const wholeFile = (d: Declaration) => d.start === 0 && d.end >= length;
-  const visible = declarations.filter((d) => !d.scoped && !wholeFile(d));
+  // Folded: what a function body declares, members that are data (fields,
+  // properties, parameters, variants) and scoped declarations.
+  const hidden = new Set<string>();
+  const enclosing: Declaration[] = [];
+  for (const d of declarations) {
+    while (enclosing.length && enclosing.at(-1)!.end <= d.start)
+      enclosing.pop();
+    if (
+      wholeFile(d) ||
+      d.scoped ||
+      FOLDED_KINDS.has(d.kind) ||
+      enclosing.some((c) => BODY_KINDS.has(c.kind) && !wholeFile(c))
+    )
+      hidden.add(d.id);
+    enclosing.push(d);
+  }
+  const visible = declarations.filter((d) => !hidden.has(d.id));
   const shown = new Set(visible.slice(0, SYMBOL_LIMIT).map((d) => d.id));
   const owner = new Map<string, string>();
   const folded = new Map<string, number>();
@@ -166,7 +192,7 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
     const container = stack.findLast((c) => shown.has(c.id));
     const own = shown.has(d.id)
       ? d.id
-      : wholeFile(d) || d.scoped
+      : hidden.has(d.id)
         ? (container?.id ?? FILE_ITSELF)
         : MORE;
     owner.set(d.id, own);

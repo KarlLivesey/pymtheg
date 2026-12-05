@@ -88,6 +88,28 @@ export function CodeGraphCanvas({
     const k = Math.min(1, width / placed.width);
     setView({ x: (width - placed.width * k) / 2, y: 0, k });
   }, [placed]);
+  // A node chosen elsewhere (search, ranking) is brought into view.
+  useEffect(() => {
+    const p = selected ? placed.positions.get(selected) : undefined;
+    const area = box.current;
+    if (!p || !area) return;
+    setView((v) => {
+      const x = v.x + p.x * v.k,
+        y = v.y + p.y * v.k;
+      const inside =
+        x >= 0 &&
+        y >= 0 &&
+        x + NODE_WIDTH * v.k <= area.clientWidth &&
+        y + NODE_HEIGHT * v.k <= area.clientHeight;
+      return inside
+        ? v
+        : {
+            ...v,
+            x: area.clientWidth / 2 - (p.x + NODE_WIDTH / 2) * v.k,
+            y: area.clientHeight / 2 - (p.y + NODE_HEIGHT / 2) * v.k,
+          };
+    });
+  }, [selected, placed]);
   const heaviest = Math.max(1, ...edges.map(total));
   const near = new Set(
     selected

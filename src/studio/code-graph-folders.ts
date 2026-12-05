@@ -169,7 +169,10 @@ function shownChildren(files: ProjectFiles, children: string[]) {
   const ranked = [...sizes].sort(
     ([a, x], [b, y]) => y.symbols - x.symbols || a.localeCompare(b),
   );
-  return { sizes, shown: new Set(ranked.slice(0, NODE_LIMIT).map(([id]) => id)) };
+  return {
+    sizes,
+    shown: new Set(ranked.slice(0, NODE_LIMIT).map(([id]) => id)),
+  };
 }
 
 export function folderNodes(files: ProjectFiles, dir: string): FolderNodes {
