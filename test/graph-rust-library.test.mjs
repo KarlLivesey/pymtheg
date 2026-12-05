@@ -451,18 +451,29 @@ test("no_core withholds implicit sysroot and ordinary prelude names", async (t) 
 });
 
 test("bare macro_use imports report the unverified exports at a derive", async (t) => {
-  const store = await indexFixture(t, {
-    "Cargo.toml": manifest("2024", '[dependencies]\nhelper={path="helper"}\n'),
-    "src/lib.rs":
-      "#[macro_use] extern crate helper; #[derive(Default)] struct Item;",
-    "helper/Cargo.toml": manifest().replace('"app"', '"helper"'),
-    "helper/src/lib.rs": "#[macro_export] macro_rules! ping { () => {} }",
-  });
-  const derive = graphStore
-    .links(store)
-    .find((l) => l.kind === "macros" && l.targetName === "Default");
-  assert.equal(derive.resolution, "unresolved");
-  assert.equal(derive.data.uncertainty, "macro-use-exports-unverified");
+  // Only a proc-macro crate declares a derive, so a crate whose dependency
+  // closure is read and holds none cannot bring one; an unread one can.
+  for (const [deps, resolution] of [
+    ["", "library"],
+    ['[dependencies]\nunread="1"\n', "unresolved"],
+  ]) {
+    const store = await indexFixture(t, {
+      "Cargo.toml": manifest(
+        "2024",
+        '[dependencies]\nhelper={path="helper"}\n',
+      ),
+      "src/lib.rs":
+        "#[macro_use] extern crate helper; #[derive(Default)] struct Item;",
+      "helper/Cargo.toml": manifest().replace('"app"', '"helper"') + deps,
+      "helper/src/lib.rs": "#[macro_export] macro_rules! ping { () => {} }",
+    });
+    const derive = graphStore
+      .links(store)
+      .find((l) => l.kind === "macros" && l.targetName === "Default");
+    assert.equal(derive.resolution, resolution, deps);
+    if (resolution === "unresolved")
+      assert.equal(derive.data.uncertainty, "macro-use-exports-unverified");
+  }
 });
 
 test("Rust links name shared prelude and known imports or explain the blocker", async (t) => {
