@@ -18,6 +18,7 @@ import {
   type ProjectModel,
 } from "./project.js";
 import type { Renamed } from "./rename.js";
+import { optionsKey } from "./project-parses.js";
 import { neutralizeAssumed } from "./untrusted.js";
 import {
   COMPILER_FAILURE,
@@ -72,8 +73,9 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
   const roots = () =>
     group.roots.filter((root) => !model.parseFailures.has(root.slice(1)));
   const ownRoots = new Set(group.roots.map((root) => root.slice(1)));
-  // The inferred projects share one set of compiler options (project.ts).
-  const libraryKey = group.config === null ? "inferred" : undefined;
+  // Consecutive programs with the options files are parsed and bound with
+  // share the library files (the inferred projects all have one set).
+  const libraryKey = optionsKey(group);
   let latestRequested: ReadonlySet<string> | undefined;
   /** Compiler failures of other projects that this program loads. */
   const inherited = () => {

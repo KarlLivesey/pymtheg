@@ -701,3 +701,51 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
     await rm(home, { recursive: true, force: true });
   }
 });
+
+test("a package pinned by two lockfiles reads its dependencies through the importer's", async (t) => {
+  const { pin } = await registrySource(t, [
+    [
+      "ext",
+      "1.0.0",
+      {
+        "Cargo.toml":
+          '[package]\nname="ext"\nversion="1.0.0"\nedition="2021"\n[dependencies]\ninner="1"\n',
+        "src/lib.rs": "pub use inner::Thing;\n",
+      },
+    ],
+    [
+      "inner",
+      "1.0.0",
+      {
+        "Cargo.toml":
+          '[package]\nname="inner"\nversion="1.0.0"\nedition="2021"\n',
+        "src/lib.rs": "pub struct Thing;\n",
+      },
+    ],
+    [
+      "inner",
+      "2.0.0",
+      {
+        "Cargo.toml":
+          '[package]\nname="inner"\nversion="2.0.0"\nedition="2021"\n',
+        "src/lib.rs": "pub struct Other;\n",
+      },
+    ],
+  ]);
+  // A separate workspace in the checkout pins `ext` with another `inner`.
+  const lookup = await graph(
+    { "src/lib.rs": "use ext::Thing;\n" },
+    {
+      "Cargo.toml": manifest("2021", '[dependencies]\next="1"\n'),
+      "Cargo.lock": pin(
+        macroLock([["ext", "1.0.0", ["inner", "1.0.0"]]], "0.1.0"),
+      ),
+      "tool/Cargo.toml":
+        '[package]\nname="tool"\nversion="0.1.0"\nedition="2021"\n[dependencies]\next="1"\n[workspace]\n',
+      "tool/Cargo.lock": pin(
+        macroLock([["ext", "1.0.0", ["inner", "2.0.0"]]], "0.1.0"),
+      ),
+    },
+  );
+  assert.equal(lookup("imports", "ext::Thing")[0]?.unit, "ext");
+});

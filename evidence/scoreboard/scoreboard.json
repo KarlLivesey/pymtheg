@@ -1,0 +1,678 @@
+{
+ "summary": [
+  {
+   "language": "go",
+   "mode": "source",
+   "pins": 20,
+   "finished": 20,
+   "links": 1512998,
+   "level2": 1434653
+  },
+  {
+   "language": "typescript",
+   "mode": "installed, else source",
+   "pins": 20,
+   "finished": 19,
+   "links": 1510569,
+   "level2": 1327834
+  },
+  {
+   "language": "rust",
+   "mode": "source",
+   "pins": 20,
+   "finished": 19,
+   "links": 1486640,
+   "level2": 747650
+  },
+  {
+   "language": "rust",
+   "mode": "toolchain, else source",
+   "pins": 20,
+   "finished": 19,
+   "links": 1486640,
+   "level2": 979233
+  }
+ ],
+ "rows": [
+  {
+   "id": "swc-project/swc",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "wall-limit",
+   "links": 0,
+   "level2": 0
+  },
+  {
+   "id": "swc-project/swc",
+   "language": "rust",
+   "mode": "toolchain, else source",
+   "outcome": "wall-limit",
+   "links": 0,
+   "level2": 0
+  },
+  {
+   "id": "microsoft/TypeScript",
+   "language": "typescript",
+   "mode": "source",
+   "outcome": "wall-limit",
+   "links": 0,
+   "level2": 0
+  },
+  {
+   "id": "embassy-rs/embassy",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 520040,
+   "level2": 240795
+  },
+  {
+   "id": "embassy-rs/embassy",
+   "language": "rust",
+   "mode": "toolchain, else source",
+   "outcome": "finished",
+   "links": 520040,
+   "level2": 240795
+  },
+  {
+   "id": "golang/tools",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 250367,
+   "level2": 237066
+  },
+  {
+   "id": "cli/cli",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 208993,
+   "level2": 193280
+  },
+  {
+   "id": "pingdotgg/t3code",
+   "language": "typescript",
+   "mode": "installed",
+   "outcome": "finished",
+   "links": 172237,
+   "level2": 163888
+  },
+  {
+   "id": "protocolbuffers/protobuf-go",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 217087,
+   "level2": 214431
+  },
+  {
+   "id": "withastro/astro",
+   "language": "typescript",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 158030,
+   "level2": 118784
+  },
+  {
+   "id": "cockroachdb/pebble",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 200940,
+   "level2": 190871
+  },
+  {
+   "id": "nestjs/nest",
+   "language": "typescript",
+   "mode": "installed",
+   "outcome": "finished",
+   "links": 172567,
+   "level2": 165473
+  },
+  {
+   "id": "excalidraw/excalidraw",
+   "language": "typescript",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 107885,
+   "level2": 69324
+  },
+  {
+   "id": "vitest-dev/vitest",
+   "language": "typescript",
+   "mode": "installed",
+   "outcome": "finished",
+   "links": 121254,
+   "level2": 110010
+  },
+  {
+   "id": "mermaid-js/mermaid",
+   "language": "typescript",
+   "mode": "installed",
+   "outcome": "finished",
+   "links": 129570,
+   "level2": 117737
+  },
+  {
+   "id": "DioxusLabs/dioxus",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 151780,
+   "level2": 84652
+  },
+  {
+   "id": "DioxusLabs/dioxus",
+   "language": "rust",
+   "mode": "toolchain, else source",
+   "outcome": "finished",
+   "links": 151780,
+   "level2": 84652
+  },
+  {
+   "id": "trpc/trpc",
+   "language": "typescript",
+   "mode": "installed",
+   "outcome": "finished",
+   "links": 111463,
+   "level2": 104424
+  },
+  {
+   "id": "gofiber/fiber",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 143673,
+   "level2": 131539
+  },
+  {
+   "id": "evanw/esbuild",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 98034,
+   "level2": 97478
+  },
+  {
+   "id": "pocketbase/pocketbase",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 70629,
+   "level2": 66628
+  },
+  {
+   "id": "puppeteer/puppeteer",
+   "language": "typescript",
+   "mode": "installed",
+   "outcome": "finished",
+   "links": 59488,
+   "level2": 55977
+  },
+  {
+   "id": "tauri-apps/tauri",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 88835,
+   "level2": 46217
+  },
+  {
+   "id": "tauri-apps/tauri",
+   "language": "rust",
+   "mode": "toolchain",
+   "outcome": "finished",
+   "links": 88835,
+   "level2": 46217
+  },
+  {
+   "id": "helix-editor/helix",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 90903,
+   "level2": 51049
+  },
+  {
+   "id": "helix-editor/helix",
+   "language": "rust",
+   "mode": "toolchain",
+   "outcome": "finished",
+   "links": 90903,
+   "level2": 81659
+  },
+  {
+   "id": "colinhacks/zod",
+   "language": "typescript",
+   "mode": "installed",
+   "outcome": "finished",
+   "links": 83352,
+   "level2": 81851
+  },
+  {
+   "id": "vitejs/vite",
+   "language": "typescript",
+   "mode": "installed",
+   "outcome": "finished",
+   "links": 58338,
+   "level2": 54038
+  },
+  {
+   "id": "reduxjs/redux-toolkit",
+   "language": "typescript",
+   "mode": "installed",
+   "outcome": "finished",
+   "links": 60165,
+   "level2": 53270
+  },
+  {
+   "id": "honojs/hono",
+   "language": "typescript",
+   "mode": "installed",
+   "outcome": "finished",
+   "links": 75115,
+   "level2": 73650
+  },
+  {
+   "id": "react-hook-form/react-hook-form",
+   "language": "typescript",
+   "mode": "installed",
+   "outcome": "finished",
+   "links": 52857,
+   "level2": 47124
+  },
+  {
+   "id": "actix/actix-web",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 87243,
+   "level2": 42427
+  },
+  {
+   "id": "actix/actix-web",
+   "language": "rust",
+   "mode": "toolchain",
+   "outcome": "finished",
+   "links": 87243,
+   "level2": 62998
+  },
+  {
+   "id": "restic/restic",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 64165,
+   "level2": 60021
+  },
+  {
+   "id": "ratatui/ratatui",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 60903,
+   "level2": 32108
+  },
+  {
+   "id": "ratatui/ratatui",
+   "language": "rust",
+   "mode": "toolchain",
+   "outcome": "finished",
+   "links": 60903,
+   "level2": 51209
+  },
+  {
+   "id": "rustls/rustls",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 71242,
+   "level2": 27258
+  },
+  {
+   "id": "rustls/rustls",
+   "language": "rust",
+   "mode": "toolchain",
+   "outcome": "finished",
+   "links": 71242,
+   "level2": 63097
+  },
+  {
+   "id": "clap-rs/clap",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 61217,
+   "level2": 25998
+  },
+  {
+   "id": "clap-rs/clap",
+   "language": "rust",
+   "mode": "toolchain",
+   "outcome": "finished",
+   "links": 61217,
+   "level2": 53411
+  },
+  {
+   "id": "vercel/turborepo",
+   "language": "typescript",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 57286,
+   "level2": 41199
+  },
+  {
+   "id": "cilium/ebpf",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 50239,
+   "level2": 48252
+  },
+  {
+   "id": "cberner/redb",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 74499,
+   "level2": 41640
+  },
+  {
+   "id": "cberner/redb",
+   "language": "rust",
+   "mode": "toolchain",
+   "outcome": "finished",
+   "links": 74499,
+   "level2": 68485
+  },
+  {
+   "id": "tree-sitter/tree-sitter",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 54756,
+   "level2": 29116
+  },
+  {
+   "id": "tree-sitter/tree-sitter",
+   "language": "rust",
+   "mode": "toolchain",
+   "outcome": "finished",
+   "links": 54756,
+   "level2": 50549
+  },
+  {
+   "id": "BurntSushi/ripgrep",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 40792,
+   "level2": 29641
+  },
+  {
+   "id": "BurntSushi/ripgrep",
+   "language": "rust",
+   "mode": "toolchain",
+   "outcome": "finished",
+   "links": 40792,
+   "level2": 37882
+  },
+  {
+   "id": "samber/lo",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 28881,
+   "level2": 25224
+  },
+  {
+   "id": "tokio-rs/axum",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 41542,
+   "level2": 20428
+  },
+  {
+   "id": "tokio-rs/axum",
+   "language": "rust",
+   "mode": "toolchain",
+   "outcome": "finished",
+   "links": 41542,
+   "level2": 25419
+  },
+  {
+   "id": "crossbeam-rs/crossbeam",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 34456,
+   "level2": 21421
+  },
+  {
+   "id": "crossbeam-rs/crossbeam",
+   "language": "rust",
+   "mode": "toolchain",
+   "outcome": "finished",
+   "links": 34456,
+   "level2": 29165
+  },
+  {
+   "id": "labstack/echo",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 31880,
+   "level2": 30643
+  },
+  {
+   "id": "serde-rs/serde",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 30730,
+   "level2": 9516
+  },
+  {
+   "id": "serde-rs/serde",
+   "language": "rust",
+   "mode": "toolchain",
+   "outcome": "finished",
+   "links": 30730,
+   "level2": 28001
+  },
+  {
+   "id": "dexie/Dexie.js",
+   "language": "typescript",
+   "mode": "installed",
+   "outcome": "finished",
+   "links": 43211,
+   "level2": 31099
+  },
+  {
+   "id": "junegunn/fzf",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 25947,
+   "level2": 25336
+  },
+  {
+   "id": "alacritty/alacritty",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 31665,
+   "level2": 19611
+  },
+  {
+   "id": "alacritty/alacritty",
+   "language": "rust",
+   "mode": "toolchain",
+   "outcome": "finished",
+   "links": 31665,
+   "level2": 19611
+  },
+  {
+   "id": "changesets/changesets",
+   "language": "typescript",
+   "mode": "installed",
+   "outcome": "finished",
+   "links": 12847,
+   "level2": 11342
+  },
+  {
+   "id": "stretchr/testify",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 19868,
+   "level2": 19512
+  },
+  {
+   "id": "oclif/core",
+   "language": "typescript",
+   "mode": "installed",
+   "outcome": "finished",
+   "links": 14378,
+   "level2": 13995
+  },
+  {
+   "id": "go-task/task",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 18346,
+   "level2": 17119
+  },
+  {
+   "id": "etcd-io/bbolt",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 16898,
+   "level2": 16105
+  },
+  {
+   "id": "gin-gonic/gin",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 21081,
+   "level2": 20275
+  },
+  {
+   "id": "RustCrypto/hashes",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 13087,
+   "level2": 7240
+  },
+  {
+   "id": "RustCrypto/hashes",
+   "language": "rust",
+   "mode": "toolchain",
+   "outcome": "finished",
+   "links": 13087,
+   "level2": 10001
+  },
+  {
+   "id": "wagoodman/dive",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 14901,
+   "level2": 13160
+  },
+  {
+   "id": "rust-lang/mdBook",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 13918,
+   "level2": 8086
+  },
+  {
+   "id": "rust-lang/mdBook",
+   "language": "rust",
+   "mode": "toolchain",
+   "outcome": "finished",
+   "links": 13918,
+   "level2": 12957
+  },
+  {
+   "id": "fjall-rs/fjall",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 13455,
+   "level2": 6711
+  },
+  {
+   "id": "fjall-rs/fjall",
+   "language": "rust",
+   "mode": "toolchain",
+   "outcome": "finished",
+   "links": 13455,
+   "level2": 8616
+  },
+  {
+   "id": "spf13/cobra",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 8886,
+   "level2": 8222
+  },
+  {
+   "id": "mattn/go-sqlite3",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 9650,
+   "level2": 8475
+  },
+  {
+   "id": "charmbracelet/bubbletea",
+   "language": "go",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 12533,
+   "level2": 11016
+  },
+  {
+   "id": "rust-embedded/cortex-m",
+   "language": "rust",
+   "mode": "source",
+   "outcome": "finished",
+   "links": 5577,
+   "level2": 3736
+  },
+  {
+   "id": "rust-embedded/cortex-m",
+   "language": "rust",
+   "mode": "toolchain",
+   "outcome": "finished",
+   "links": 5577,
+   "level2": 4509
+  },
+  {
+   "id": "pmndrs/zustand",
+   "language": "typescript",
+   "mode": "installed",
+   "outcome": "finished",
+   "links": 7655,
+   "level2": 7152
+  },
+  {
+   "id": "yargs/yargs",
+   "language": "typescript",
+   "mode": "installed",
+   "outcome": "finished",
+   "links": 12871,
+   "level2": 7497
+  }
+ ]
+}

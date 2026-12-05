@@ -14,7 +14,7 @@
 import { spawn } from "node:child_process";
 import { readFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import type { Readable, Writable } from "node:stream";
 import type { DependencyAnswer } from "../shared/config.js";
@@ -115,10 +115,17 @@ export async function rememberAnswer(
   return true;
 }
 
+/**
+ * Packages the user said no to downloading, beside the graph in the
+ * ignored rebuildable folder (not a store: it exists only after a no).
+ */
+const declinedFile = (graph: string) =>
+  join(dirname(graph), "declined-dependencies.json");
+
 async function declined(root: string): Promise<Record<string, string[]>> {
   try {
     return JSON.parse(
-      await readFile(storagePath(root, "declinedDependencies"), "utf8"),
+      await readFile(declinedFile(storagePath(root, "graph")), "utf8"),
     ) as Record<string, string[]>;
   } catch {
     return {};
@@ -127,7 +134,7 @@ async function declined(root: string): Promise<Record<string, string[]>> {
 async function writeDeclined(root: string, value: Record<string, string[]>) {
   try {
     await atomicWrite(
-      storagePath(root, "declinedDependencies", true),
+      declinedFile(storagePath(root, "graph", true)),
       JSON.stringify(value) + "\n",
     );
   } catch {
@@ -177,11 +184,14 @@ async function carryOut(
     return run(tool, args, join(root, gap.directory), write, signal);
   // Go's temp copy: the missing modules by version, from an empty folder,
   // so nothing of the project (go.mod, go.work, toolchain lines) applies.
-  const { goModuleCache, missingModules } = await import(
+  const { missingModules } = await import(
     "../graph/languages/go/dependency-check.js"
   );
+  const { goModCache } = await import(
+    "../graph/languages/go/dependency-names.js"
+  );
   const text = await readFile(join(root, gap.directory, "go.mod"), "utf8");
-  const targets = missingModules(text, goModuleCache(process.env)).absent.map(
+  const targets = missingModules(text, goModCache(process.env)).absent.map(
     (m) => m.target,
   );
   const folder = await mkdtemp(join(tmpdir(), "pymtheg-go-"));

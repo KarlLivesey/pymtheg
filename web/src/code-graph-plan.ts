@@ -8,7 +8,8 @@ import type {
 } from "../../src/architecture/plan-versions-store";
 import type { Level, LevelData } from "./code-graph-draw";
 
-export type PlanStatus = Pick<PlanVersionStatus, "version" | "versions">;
+export type PlanStatus = Pick<PlanVersionStatus, "version" | "versions"> &
+  Partial<Pick<PlanVersionStatus, "revision">>;
 /** A planned item's node id at the project level. */
 export const plannedNode = (item: PlanVersionItem) => "plan:" + item.item;
 

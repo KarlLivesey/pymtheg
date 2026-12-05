@@ -43,7 +43,6 @@ export interface EntryDecision {
 export const alwaysExcluded: readonly string[] = [
   ".git",
   "node_modules",
-  ".codegraph",
   ".pymtheg",
 ];
 

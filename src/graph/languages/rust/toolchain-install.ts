@@ -210,7 +210,6 @@ export async function installation(
   const ask = (command: string, args: string[], extra = {}, cwd = scratch) =>
     runProcess(command, args, {
       cwd,
-      timeoutMs: 120_000,
       ...(signal ? { signal } : {}),
       env: { ...base, ...extra },
     });

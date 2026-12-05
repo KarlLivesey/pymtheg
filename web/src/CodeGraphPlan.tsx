@@ -8,6 +8,7 @@ import type {
   PlanVersionItem,
 } from "../../src/architecture/plan-versions-store";
 import { api } from "./api";
+import { PlannedEdit } from "./CodeGraphPlanForms";
 import { plannedNode, STATE_LABEL, type PlanStatus } from "./code-graph-plan";
 
 export function PlanProgress({
@@ -71,8 +72,18 @@ export function PlanProgress({
 }
 
 /** The planned notes of up to three items, read one by one. */
-export function PlannedNotes({ items }: { items: string[] }) {
-  const key = items.slice(0, 3).join(" ");
+export function PlannedNotes({
+  items,
+  revision,
+  edit,
+}: {
+  items: string[];
+  /** The plan revision read: a new one reads the notes again. */
+  revision: string;
+  /** Editing, where offered: the version's items and what to do once saved. */
+  edit?: { items: PlanVersionItem[]; onSaved: () => void };
+}) {
+  const key = items.length ? revision + " " + items.slice(0, 3).join(" ") : "";
   const [read, setRead] = useState<{
     key: string;
     details: PlanItemDetail[];
@@ -84,6 +95,7 @@ export function PlannedNotes({ items }: { items: string[] }) {
     Promise.all(
       key
         .split(" ")
+        .slice(1)
         .map((item) =>
           api(
             "code-graph/plan-item?item=" + encodeURIComponent(item),
@@ -136,6 +148,15 @@ export function PlannedNotes({ items }: { items: string[] }) {
                 .join(", ")}
             </p>
           )}
+          {edit && (
+            <PlannedEdit
+              key={revision}
+              item={d.item}
+              note={d.note}
+              items={edit.items}
+              onSaved={edit.onSaved}
+            />
+          )}
         </article>
       ))}
       {items.length > 3 && (
@@ -147,3 +168,101 @@ export function PlannedNotes({ items }: { items: string[] }) {
 
 export const itemStates = (items: PlanVersionItem[]) =>
   items.map((i) => `${i.title || i.item} (${STATE_LABEL[i.state]})`).join("; ");
+
+interface Drift {
+  compared: number;
+  unplanned: {
+    from: string;
+    to: string;
+    via: { path: string; kind: string }[];
+  }[];
+  missing: { from: string; to: string; kind: string }[];
+  unconfirmed: { from: string; to: string; kind: string; reason: string }[];
+}
+
+/** Where the code and the plan disagree about what connects to what. */
+export function PlanDrift({
+  plan,
+  onSelect,
+}: {
+  plan: PlanStatus;
+  onSelect: (id: string) => void;
+}) {
+  const revision = plan.revision ?? "";
+  const [read, setRead] = useState<{ revision: string; drift: Drift } | null>(
+    null,
+  );
+  useEffect(() => {
+    const abort = new AbortController();
+    api("code-graph/drift", undefined, abort.signal)
+      .then((d) => setRead({ revision, drift: d as Drift }))
+      .catch(() => {});
+    return () => abort.abort();
+  }, [revision]);
+  const drift = read?.revision === revision ? read.drift : null;
+  if (!drift) return null;
+  const titles = new Map(
+    (plan.version?.items ?? []).map((i) => [i.record, i.title || i.item]),
+  );
+  const item = (record: string) => (
+    <button className="text-link" onClick={() => onSelect(record)}>
+      {titles.get(record) ?? record.replace(/^plan:/, "")}
+    </button>
+  );
+  const quiet =
+    !drift.unplanned.length &&
+    !drift.missing.length &&
+    !drift.unconfirmed.length;
+  return (
+    <section aria-label="Plan and code drift">
+      <h4>Drift</h4>
+      {quiet && (
+        <p className="muted">
+          {drift.compared
+            ? `The code matches the ${drift.compared} planned connections between built items.`
+            : "No planned connection between built items to compare yet."}
+        </p>
+      )}
+      {drift.unplanned.length > 0 && (
+        <>
+          <p>In the code, not in the plan:</p>
+          <ul className="code-graph-plan-items">
+            {drift.unplanned.slice(0, 8).map((d, i) => (
+              <li key={i}>
+                {item(d.from)} → {item(d.to)}{" "}
+                <span className="muted">
+                  {d.via.map((v) => `${v.kind} in ${v.path}`).join("; ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {drift.missing.length > 0 && (
+        <>
+          <p>Planned, not in the code:</p>
+          <ul className="code-graph-plan-items">
+            {drift.missing.slice(0, 8).map((d, i) => (
+              <li key={i}>
+                {item(d.from)} {d.kind} {item(d.to)}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {drift.unconfirmed.length > 0 && (
+        <>
+          <p>Not confirmed either way:</p>
+          <ul className="code-graph-plan-items">
+            {drift.unconfirmed.slice(0, 8).map((d, i) => (
+              <li key={i}>
+                {item(d.from)} {d.kind} {item(d.to)}{" "}
+                <span className="muted">{d.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}

@@ -394,9 +394,15 @@ test("one package unit per directory package, hosted deterministically; test fil
     "c_test.go",
     "e_windows_amd64.go",
   ]);
-  const file = (path) =>
-    symbols.find((symbol) => symbol.kind === "file" && symbol.file === path)
-      .data;
+  const file = (path) => {
+    const data = {
+      ...symbols.find(
+        (symbol) => symbol.kind === "file" && symbol.file === path,
+      ).data,
+    };
+    delete data.tokenHash; // formatting-insensitive hash, not package facts
+    return data;
+  };
   assert.deepEqual(file("p/b.go"), {
     test: false,
     package: "p",

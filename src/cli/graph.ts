@@ -54,6 +54,9 @@ function progressLines(
   };
 }
 
+/** Frontier rows and observed links a path that found no route prints. */
+const shownFrontiers = 10;
+
 /** Text for a person. Verbose adds offsets, symbol refs and stored link details (all in --json). */
 export function formatGraph(response: GraphResponse, verbose = false): string {
   const symbolLine = (symbol: DisplaySymbol) => symbolText(symbol, verbose);
@@ -198,7 +201,10 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
     showSymbols(data.matches);
     showSymbols(data.symbols);
     showLinks(data.links);
-    if (data.hasPossibleCallers !== undefined) {
+    // A path that was found prints the route alone; the possible-caller
+    // frontier and observed links only explain a route not found.
+    const routeFound = data.found === true;
+    if (data.hasPossibleCallers !== undefined && !routeFound) {
       lines.push(
         `Possible callers (unresolved): ${data.hasPossibleCallers ? "present; suggestions only, not definite calls" : "none matched within reported bounds"}`,
       );
@@ -208,11 +214,14 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
             ? `Call classes (returned): ${quote(data.classCounts)}`
             : `Call classes (totals${data.countsTruncated ? `; possible callers counted up to ${query.countBound}, so unresolved is at least that` : ""}): ${quote(data.classCounts)}`,
         );
-      for (const item of (data.possibleCallers ?? []) as {
+      const possible = (data.possibleCallers ?? []) as {
         symbol?: DisplaySymbol;
         links?: unknown[];
         matchKind?: string;
-      }[]) {
+      }[];
+      // A path's frontier can name every function the walk met: the first ones.
+      const frontiers = response.command === "path" ? shownFrontiers : Infinity;
+      for (const item of possible.slice(0, frontiers)) {
         if (item.symbol)
           lines.push(
             `  Possible frontier: ${symbolLine(item.symbol)} ${(item as { classCounts?: unknown }).classCounts ? quote((item as { classCounts?: unknown }).classCounts) : ""}`,
@@ -222,6 +231,10 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
           showLinks([link]);
         }
       }
+      if (possible.length > frontiers)
+        lines.push(
+          `  ${possible.length - frontiers} more possible frontiers; use --json for all.`,
+        );
       if (data.possiblePath) {
         const path = data.possiblePath as { links: unknown[] };
         lines.push("Possible call path (unresolved; not a proven path):");
@@ -246,18 +259,25 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
         );
     if (data.found !== undefined)
       lines.push(
-        `Call path: ${data.found ? query.certainty : "not found within bounds"}`,
+        routeFound
+          ? `Call path: ${query.certainty}, ${(data.links as unknown[]).length === 1 ? "1 call" : `${(data.links as unknown[]).length} calls`} (a shortest route; others may exist)`
+          : "Call path: not found within bounds",
       );
-    if (query.depth !== undefined)
+    if (query.depth !== undefined && !routeFound)
       lines.push(
         `Bounds: depth ${query.depth}, maximum ${query.maxNodes} nodes and ${query.maxEdges} edges; truncated ${response.truncated}`,
       );
     if (data.observedLinks && !(data.links as unknown[])?.length) {
+      const observed = data.observedLinks as unknown[];
       lines.push("Observed links (not a proven path):");
-      showLinks(data.observedLinks);
+      showLinks(observed.slice(0, shownFrontiers));
+      if (observed.length > shownFrontiers)
+        lines.push(
+          `  ${observed.length - shownFrontiers} more observed links; use --json for all.`,
+        );
     }
   }
-  if (response.truncated) {
+  if (response.truncated && data?.found !== true) {
     const counts = response.resultCounts;
     lines.push(
       `Truncated: returned ${counts.matches} matches, ${counts.symbols} symbols, ${counts.links} links, ${counts.callers} callers, ${counts.observedLinks} observed links (limit ${response.limit}; traversal bounds above).`,

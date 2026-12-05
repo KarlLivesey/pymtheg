@@ -2,6 +2,7 @@
 import type { GraphLink, GraphSymbol, LinkResolution } from "../../types.js";
 import type { Crate } from "./cargo.js";
 import type { BlockingMacro } from "./library-audit.js";
+import { preludeDerives } from "./library-std.js";
 import {
   type ImportExpansion,
   createLookupMemo,
@@ -329,17 +330,8 @@ export class RustResolver {
 
   readonly reachableCache = new Map<string, Set<string>>();
 
-  readonly standardDerives = new Set([
-    "Clone",
-    "Copy",
-    "Debug",
-    "Default",
-    "Eq",
-    "PartialEq",
-    "Ord",
-    "PartialOrd",
-    "Hash",
-  ]);
+  /** Derive macros the standard prelude brings, from the std table. */
+  readonly standardDerives = preludeDerives;
 
   // On stable Rust a derive name resolves among derive macros only, which
   // come from proc-macro crates (use, path, `#[macro_use] extern crate`) or

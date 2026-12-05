@@ -40,6 +40,19 @@ target the enclosing declaration, as documented. One TypeScript set
 Comments that name projects (`checker-bound.ts`, `receiver-arms.ts`,
 `toolchain-cargo.ts`, `resolve-in-scope.ts`) change no behaviour.
 
+## Re-audit of main `05961b75` (since `61534115`)
+
+| # | Where | What | Changes results | Action |
+| --- | --- | --- | --- | --- |
+| H6 | `source-filter.ts` `alwaysExcluded` | `.codegraph` (another tool's index folder) never walked | Files under it are never indexed, whatever Git's rules say | Removed; Git's ignore rules and `graph.exclude` decide |
+| H4 | `go/gomod-imports.ts` `STD_ROOTS` | Hand list of standard-library roots (lacked Go 1.27's `uuid`) | Yes | Replaced by the generated `go list std` table (#397) |
+| G2 | `rust/cargo-cache-resolve.ts` | Without Cargo, versions chosen by a hand re-implementation of Cargo's offline resolver (highest cached version meeting each requirement) | Which dependency source is read | Listed: not Cargo's output; withholding loses links only where Cargo is absent or cannot resolve |
+| D1 | `go/dependency-check.ts` | Second copy of the module-cache location and case escaping (`go/dependency-names.ts`) | No | Listed: one implementation should serve both |
+
+No new named library, crate, package, macro or project in resolution or
+analysis code. Package-manager and Deno file names (`dependency-check.ts`,
+`identity.ts`, `deno*.ts`, `workspace.ts`) are toolchain formats.
+
 ## Level 2 before → after
 
 `level2.mjs SCRATCH RESULTS MODULE` (run from the checkout) counts resolved

@@ -21,7 +21,8 @@ export interface BackendOptions {
   seed: string;
   maxSteps: number;
   maxSamples: number;
-  timeoutMs: number;
+  /** A time budget the user chose; none by default. */
+  timeoutMs?: number;
   scopeFile: string | null;
   scope?: unknown;
 }
@@ -100,7 +101,13 @@ export async function runBackend(
           method,
           options: { stateBudget: options.stateBudget ?? 1_000_000 },
         },
-    { ...exploreOptions, signal, timeoutMs: options.timeoutMs },
+    {
+      ...exploreOptions,
+      signal,
+      ...(options.timeoutMs === undefined
+        ? {}
+        : { timeoutMs: options.timeoutMs }),
+    },
   );
   const scopeIssue = scopeIssueResult(ir, model);
   const reason =

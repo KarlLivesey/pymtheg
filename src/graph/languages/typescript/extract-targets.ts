@@ -76,9 +76,17 @@ export function targetResolution(state: ExtractionState) {
     const keys = symbol && writtenMembers.get(symbol);
     return !!keys && (keys.has(member) || keys.has(undefined));
   }
-  let mutations: { writes: Set<ts.Symbol>; eval: boolean } | undefined;
-  function localMutations(): { writes: Set<ts.Symbol>; eval: boolean } {
-    if (mutations) return mutations;
+  /** Each file's written bindings and whether it calls `eval` directly. */
+  const mutations = new Map<
+    ts.SourceFile,
+    { writes: Set<ts.Symbol>; eval: boolean }
+  >();
+  function localMutations(source: ts.SourceFile = file): {
+    writes: Set<ts.Symbol>;
+    eval: boolean;
+  } {
+    const known = mutations.get(source);
+    if (known) return known;
     const result = { writes: new Set<ts.Symbol>(), eval: false };
     const visitWrite = (node: ts.Node) => {
       if (ts.isIdentifier(node)) {
@@ -93,7 +101,7 @@ export function targetResolution(state: ExtractionState) {
             result.eval = true;
         }
         if (
-          scopedNames.has(node.text) &&
+          (source !== file || scopedNames.has(node.text)) &&
           syntax.getAssignmentTargetKind(node)
         ) {
           const symbol = ts.isShorthandPropertyAssignment(node.parent)
@@ -104,8 +112,8 @@ export function targetResolution(state: ExtractionState) {
       }
       ts.forEachChild(node, visitWrite);
     };
-    visitWrite(file);
-    mutations = result;
+    visitWrite(source);
+    mutations.set(source, result);
     return result;
   }
 
@@ -113,11 +121,20 @@ export function targetResolution(state: ExtractionState) {
     declaration: ts.Declaration,
     symbol: ts.Symbol,
   ): boolean {
-    if (declaration.getSourceFile() !== file) return false;
+    // A binding declared inside a function is written only within its
+    // scope, so its own file's writes and `eval` calls decide, wherever the
+    // call is (a factory's returned `{ reset }` called from another file).
+    const source = declaration.getSourceFile();
+    if (
+      source !== file &&
+      (ts.isSourceFile(declaration.parent) ||
+        ts.isModuleBlock(declaration.parent))
+    )
+      return false;
     const name = symbol.getName();
     const outer = checker.resolveName(
       name,
-      file,
+      source,
       ts.SymbolFlags.Alias | ts.SymbolFlags.Value,
       true,
     );
@@ -127,7 +144,8 @@ export function targetResolution(state: ExtractionState) {
       declaration.parent.flags & ts.NodeFlags.Const
     )
       return true;
-    const { writes, eval: mayEval } = localMutations();
+    // program-reader: object-producers (scoped-readers.ts PROGRAM_READERS)
+    const { writes, eval: mayEval } = localMutations(source);
     return !writes.has(symbol) && !mayEval;
   }
   function targetsOf(

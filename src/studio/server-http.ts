@@ -51,7 +51,9 @@ export function request(value: unknown): RunRequest {
   return {
     ...value,
     scope: settings.scope,
-    timeoutMs: settings.timeoutMs,
+    ...(settings.timeoutMs === undefined
+      ? {}
+      : { timeoutMs: settings.timeoutMs }),
   } as unknown as RunRequest;
 }
 export async function body(

@@ -53,14 +53,23 @@ export const analysisViews = [
   ["history", "History"],
   ["compare", "Compare"],
 ] as const;
-// Behaviour-check limits and scope as edited in the scenario dialog.
+// Behaviour-check limits and scope as edited in the scenario dialog. A
+// time budget is the user's choice: null (the default) sets none, so a
+// result never depends on machine speed.
 export type ScenarioSettings = {
   seed: string;
   maxSteps: number;
   maxSamples: number;
-  timeoutMs: number;
+  timeoutMs: number | null;
   scope: string;
 };
+// The limits a run or a saved scenario takes from the settings.
+export const scenarioLimits = (settings: ScenarioSettings) => ({
+  seed: settings.seed,
+  maxSteps: settings.maxSteps,
+  maxSamples: settings.maxSamples,
+  ...(settings.timeoutMs === null ? {} : { timeoutMs: settings.timeoutMs }),
+});
 // Offer a value as a downloaded, indented JSON file.
 export function downloadJson(value: unknown, fileName: string) {
   const url = URL.createObjectURL(

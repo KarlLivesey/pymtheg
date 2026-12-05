@@ -11,7 +11,8 @@ import type {
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { api } from "./api";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
-import { PlannedNotes, PlanProgress } from "./CodeGraphPlan";
+import { PlanDrift, PlannedNotes, PlanProgress } from "./CodeGraphPlan";
+import { PlanHereForm } from "./CodeGraphPlanForms";
 import { short, type DrawnEdge, type DrawnNode } from "./CodeGraphCanvas";
 
 export type PanelNode =
@@ -41,6 +42,7 @@ export function CodeGraphPanel({
   onPath,
   plan,
   planItems,
+  planning,
 }: {
   selected: PanelNode | null;
   nodes: DrawnNode[];
@@ -55,6 +57,13 @@ export function CodeGraphPanel({
   plan: PlanStatus | null;
   /** The planned items whose code is in the selected node. */
   planItems: PlanVersionItem[];
+  /** Planning here: the group a new item joins, the version's items, and a refresh. */
+  planning: {
+    group: string;
+    revision: string;
+    items: PlanVersionItem[];
+    onChanged: (select?: string) => void;
+  };
 }) {
   const key =
     selected?.type === "symbol"
@@ -118,6 +127,12 @@ export function CodeGraphPanel({
     return (
       <aside className="code-graph-panel" aria-label="Level summary">
         {plan?.version && <PlanProgress plan={plan} onSelect={onSelect} />}
+        {plan?.version && <PlanDrift plan={plan} onSelect={onSelect} />}
+        <PlanHereForm
+          group={planning.group}
+          items={planning.items}
+          onPlanned={(item) => planning.onChanged("plan:" + item)}
+        />
         <h3>Most connected</h3>
         <ol className="code-graph-ranking">
           {ranked
@@ -173,7 +188,11 @@ export function CodeGraphPanel({
         <p className="muted">
           {item ? STATE_LABEL[item.state] : "planned"}; no code links to it yet.
         </p>
-        <PlannedNotes items={[selected.item]} />
+        <PlannedNotes
+          items={[selected.item]}
+          revision={planning.revision}
+          edit={{ items: planning.items, onSaved: () => planning.onChanged() }}
+        />
       </aside>
     );
   }
@@ -248,7 +267,16 @@ export function CodeGraphPanel({
         </div>
       )}
       <div className={plan?.version ? "code-graph-notes" : undefined}>
-        {plan?.version && <PlannedNotes items={planItems.map((i) => i.item)} />}
+        {plan?.version && (
+          <PlannedNotes
+            items={planItems.map((i) => i.item)}
+            revision={planning.revision}
+            edit={{
+              items: planning.items,
+              onSaved: () => planning.onChanged(),
+            }}
+          />
+        )}
         {selected.type !== "group" && (
           <section aria-label="Note">
             <h4>In the code</h4>

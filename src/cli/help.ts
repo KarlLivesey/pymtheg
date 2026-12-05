@@ -74,6 +74,6 @@ export function help() {
     commands
       .map(([syntax, purpose]) => `${identity.cli} ${syntax}\n  ${purpose}`)
       .join("\n\n") +
-    `\n\nUse --scenario NAME for a saved ${identity.projectConfig} scenario. --scope FILE.json and --timeout 45s bound requested behavioural checks.\nLocal checking works offline. Simulation and verification run on built-in engines and need no external tools.\n`
+    `\n\nUse --scenario NAME for a saved ${identity.projectConfig} scenario. --scope FILE.json bounds requested behavioural checks; --timeout 45s adds a time budget (none by default).\nLocal checking works offline. Simulation and verification run on built-in engines and need no external tools.\n`
   );
 }

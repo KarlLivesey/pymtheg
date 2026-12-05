@@ -7,7 +7,8 @@ export interface Scenario {
   seed: string;
   maxSteps: number;
   maxSamples: number;
-  timeoutMs: number;
+  /** A time budget the user chose; none by default. */
+  timeoutMs?: number;
   scope: Record<string, unknown>;
 }
 /**
@@ -263,7 +264,6 @@ export function scenario(value: unknown): Scenario {
     seed: "42",
     maxSteps: 12,
     maxSamples: 1000,
-    timeoutMs: 45000,
     scope: {},
     ...value,
   };
@@ -276,7 +276,7 @@ export function scenario(value: unknown): Scenario {
   if (
     !integer(result.maxSteps, 1, 10000) ||
     !integer(result.maxSamples, 1, 100000) ||
-    !integer(result.timeoutMs, 1, 120000)
+    ("timeoutMs" in result && !integer(result.timeoutMs, 1, 120000))
   )
     throw Error("Steps, samples or timeout outside supported limits");
   if (!object(result.scope)) throw Error("Scope must be an object");

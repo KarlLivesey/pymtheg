@@ -25,9 +25,9 @@ import {
   type Unavailable,
 } from "./toolchain-install.js";
 
-/** The options of one of the run's processes, given its time bound. */
+/** The options of one of the run's processes, given a time bound (tests only). */
 export type RunOptions = (
-  timeoutMs: number,
+  timeoutMs?: number,
 ) => Parameters<typeof runProcess>[2];
 
 /**
@@ -51,7 +51,7 @@ export async function cargoBuildTarget(
       "json-value",
       "build.target",
     ],
-    { ...options(10 * 60_000), env: { ...env, RUSTC_BOOTSTRAP: "1" } },
+    { ...options(), env: { ...env, RUSTC_BOOTSTRAP: "1" } },
   );
   cancelled(configGet);
   let configured: unknown;
@@ -143,7 +143,7 @@ export async function cargoRunFacts(
       "--filter-platform",
       buildFor,
     ],
-    options(10 * 60_000),
+    options(),
   );
   cancelled(meta);
   let facts: CargoFacts = {
@@ -193,7 +193,7 @@ export async function cargoRunFacts(
           "--charset",
           "ascii",
         ],
-        options(10 * 60_000),
+        options(),
       );
       cancelled(tree);
       units = expectedUnits(
@@ -237,7 +237,7 @@ export async function cargoRunFacts(
             ...(noDefaultFeatures ? ["--no-default-features"] : []),
           ],
           {
-            ...options(10 * 60_000),
+            ...options(),
             env: { ...env, RUSTC_BOOTSTRAP: "1", ...extra },
           },
         );
@@ -325,7 +325,7 @@ export async function checkSelectedBinary(
   const check = await runProcess(
     cargo,
     ["check", "--offline", "--all-targets", "--target", buildFor],
-    options(10 * 60_000),
+    options(),
   );
   cancelled(check);
   if (check.kind !== "exited" || check.code !== 0)

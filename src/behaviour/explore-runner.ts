@@ -48,8 +48,10 @@ export async function runExplore(
     unresolved(request.model, request.method, completion, error);
   if (options.signal?.aborted)
     return { result: failure("cancelled"), elapsedMs: clock.now() - start };
-  const timeoutMs = options.timeoutMs ?? 120_000;
-  if (!Number.isFinite(timeoutMs) || timeoutMs < 0)
+  // No time budget unless the caller sets one: the work is bounded by the
+  // state budget or the sample limits, so the answer never depends on speed.
+  const timeoutMs = options.timeoutMs;
+  if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs < 0))
     return {
       result: failure("engine_error", "timeoutMs must be finite and >= 0"),
       elapsedMs: clock.now() - start,
@@ -97,13 +99,14 @@ export async function runExplore(
         else finish(failure("engine_error", "Unknown worker message"));
       });
       options.signal?.addEventListener("abort", cancel, { once: true });
-      timer = clock.setTimeout(() => finish(failure("timed_out")), timeoutMs);
+      if (timeoutMs !== undefined)
+        timer = clock.setTimeout(() => finish(failure("timed_out")), timeoutMs);
       if (options.signal?.aborted) cancel();
     });
     return { result, elapsedMs: clock.now() - start };
   } finally {
     options.signal?.removeEventListener("abort", cancel);
-    clock.clearTimeout(timer);
+    if (timer !== undefined) clock.clearTimeout(timer);
     await worker.terminate();
   }
 }

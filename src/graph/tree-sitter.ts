@@ -15,6 +15,7 @@ import type {
   SourceRange,
   LinkDraft,
 } from "./types.js";
+import { addTokenFingerprints } from "./token-fingerprint.js";
 const require = createRequire(import.meta.url);
 let initialized: Promise<void> | undefined;
 export interface TagReference {
@@ -142,6 +143,7 @@ export async function createTagsParser(
           if (link) result.links.push(link);
         }
         options.secondPass?.({ tree, matches, references, result });
+        addTokenFingerprints(tree.rootNode, text, result.symbols);
         if (tree.rootNode.hasError && result.status === "clean") {
           result.status = "partial";
           result.diagnostics.push({

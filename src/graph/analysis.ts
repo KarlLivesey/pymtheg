@@ -206,6 +206,25 @@ export class LinkDecider {
     return link;
   }
 }
+/**
+ * The symbol ids a result names. A malformed result gives none: validation
+ * then reads every symbol and reports the result in its own order.
+ */
+export function referencedSymbols(
+  result: ResolutionResult,
+): Set<string> | undefined {
+  const ids = new Set<string>();
+  try {
+    for (const decision of [...result.resolutions, ...result.links]) {
+      if (decision.targetId) ids.add(decision.targetId);
+      for (const id of decision.candidateIds ?? []) ids.add(id);
+    }
+    for (const link of result.links) if (link.sourceId) ids.add(link.sourceId);
+  } catch {
+    return undefined;
+  }
+  return ids;
+}
 /** Pure validation before storage writes; module mistakes cannot be confused with backend errors. */
 export function resolutionFacts(
   projectId: string,

@@ -265,6 +265,7 @@ export const metadata = (extra = {}) => ({
       id: "gates 0.1.0",
       name: "gates",
       version: "0.1.0",
+      ...(extra.manifest ? { manifest_path: extra.manifest } : {}),
       targets: [
         { kind: ["lib"], name: "gates", src_path: "@ROOT@/src/lib.rs" },
         ...(extra.targets ?? []),

@@ -12,7 +12,7 @@ export function useScenarioSettings() {
       seed: "42",
       maxSteps: 12,
       maxSamples: 1000,
-      timeoutMs: 45000,
+      timeoutMs: null,
       scope: "{}",
     }),
     [settingsError, setSettingsError] = useState(""),

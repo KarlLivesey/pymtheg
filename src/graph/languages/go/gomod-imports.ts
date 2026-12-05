@@ -13,6 +13,7 @@ import {
   prunedGraph,
 } from "./gomod-versions.js";
 import { unique } from "./resolver-types.js";
+import { stdTable } from "./stdlib.js";
 
 /**
  * The modules that may provide an import path's package, as the go command
@@ -284,62 +285,13 @@ export function directoryOfImport(
 }
 
 /**
- * The first path elements of the Go standard library's importable packages
- * (Go 1.27; `internal`, `vendor`, `cmd` and the documentation-only `builtin`
- * are left out: a project file cannot import them as library code). Go
- * treats an import path whose first element has no dot as standard library;
- * this list keeps a GOPATH-style test-data import (`import "a"`) out.
+ * Whether an import path is a standard-library package: one `go list std`
+ * lists in the generated table (importable packages only), or `unsafe`,
+ * which the Go specification defines. A package of a newer Go release than
+ * the table's is not proven, so it is withheld.
  */
-export const STD_ROOTS = new Set([
-  "archive",
-  "bufio",
-  "bytes",
-  "cmp",
-  "compress",
-  "container",
-  "context",
-  "crypto",
-  "database",
-  "debug",
-  "embed",
-  "encoding",
-  "errors",
-  "expvar",
-  "flag",
-  "fmt",
-  "go",
-  "hash",
-  "html",
-  "image",
-  "index",
-  "io",
-  "iter",
-  "log",
-  "maps",
-  "math",
-  "mime",
-  "net",
-  "os",
-  "path",
-  "plugin",
-  "reflect",
-  "regexp",
-  "runtime",
-  "slices",
-  "sort",
-  "strconv",
-  "strings",
-  "structs",
-  "sync",
-  "syscall",
-  "testing",
-  "text",
-  "time",
-  "unicode",
-  "unique",
-  "unsafe",
-  "weak",
-]);
+export const standardPackage = (path: string) =>
+  path === "unsafe" || stdTable().hasPackage(path);
 
 /** Where an imported package outside the checkout comes from. */
 export interface LibraryOrigin {
@@ -355,8 +307,9 @@ export interface LibraryOrigin {
 /**
  * The library an import path names, from the importing directory, or
  * undefined when the package is (or may be) checkout code or its origin is
- * not proven. Standard library: the first element has no dot, is a standard
- * root, and no module of the checkout provides or declares the path. A
+ * not proven. Standard library: the first element has no dot, the path is
+ * a standard-library package (`standardPackage`), and no module of the
+ * checkout provides or declares the path. A
  * dependency: some module of the build provides it, every destination is
  * outside the project (the module cache, or a `replace` to another module
  * path or to a directory outside the project), no captured go.mod declares
@@ -380,7 +333,7 @@ export function libraryOrigin(
   if (declared) return undefined;
   const destinations = directoryOfImport(layout, importerDirectory, importPath);
   if (!first.includes(".")) {
-    if (!STD_ROOTS.has(first) || destinations.providers.length)
+    if (!standardPackage(importPath) || destinations.providers.length)
       return undefined;
     return { ecosystem: "go-std" };
   }

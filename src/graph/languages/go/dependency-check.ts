@@ -5,22 +5,9 @@
 // when <module cache>/<escaped path>@<version> exists; a replacement by a
 // local folder needs nothing, one by another module is checked instead.
 import { existsSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { delimiter, isAbsolute, join, posix } from "node:path";
+import { join, posix } from "node:path";
 import type { DependencyGap } from "../../../project/dependencies.js";
-
-/** Go's module cache: GOMODCACHE, else the first GOPATH's pkg/mod. */
-export function goModuleCache(env: NodeJS.ProcessEnv): string {
-  if (env.GOMODCACHE && isAbsolute(env.GOMODCACHE)) return env.GOMODCACHE;
-  const gopath =
-    (env.GOPATH ?? "").split(delimiter).find((p) => isAbsolute(p)) ??
-    join(env.HOME || homedir(), "go");
-  return join(gopath, "pkg", "mod");
-}
-
-/** Go's case encoding for cache paths: each capital becomes !lower. */
-const escape = (path: string) =>
-  path.replace(/[A-Z]/g, (c) => "!" + c.toLowerCase());
+import { escapeModulePath, goModCache } from "./dependency-names.js";
 
 type Requirement = { path: string; version: string };
 
@@ -70,10 +57,13 @@ export function readGoMod(text: string): {
   return { requires, replaces };
 }
 
-/** Direct requirements of a go.mod not in the cache: name and `path@version` to fetch. */
+/**
+ * Direct requirements of a go.mod not in the cache: name and `path@version`
+ * to fetch. Without a cache location every one is missing.
+ */
 export function missingModules(
   text: string,
-  cache: string,
+  cache: string | undefined,
 ): { requires: Requirement[]; absent: { name: string; target: string }[] } {
   const { requires, replaces } = readGoMod(text);
   const absent: { name: string; target: string }[] = [];
@@ -81,7 +71,8 @@ export function missingModules(
     const replaced = replaces.get(requirement.path);
     if (replaced === "local") continue;
     const { path: module, version } = replaced ?? requirement;
-    if (!existsSync(join(cache, `${escape(module)}@${escape(version)}`)))
+    const folder = `${escapeModulePath(module)}@${escapeModulePath(version)}`;
+    if (!cache || !existsSync(join(cache, folder)))
       absent.push({ name: requirement.path, target: `${module}@${version}` });
   }
   return { requires, absent };
@@ -92,7 +83,7 @@ export function goGaps(
   paths: readonly string[],
 ): DependencyGap[] {
   const files = new Set(paths);
-  const cache = goModuleCache(process.env);
+  const cache = goModCache(process.env);
   const gaps: DependencyGap[] = [];
   for (const path of paths) {
     if (posix.basename(path) !== "go.mod") continue;
@@ -117,7 +108,7 @@ export function goGaps(
       checked: requires.length,
       command: "go mod download",
       writes: "Go's module cache (and any missing go.sum lines)",
-      tempCopy: `Go's module cache (${cache})`,
+      tempCopy: `Go's module cache (${cache ?? "GOMODCACHE, GOPATH and HOME unset"})`,
     });
   }
   return gaps;

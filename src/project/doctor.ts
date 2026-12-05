@@ -60,7 +60,6 @@ async function engines(signal: AbortSignal): Promise<Check[]> {
     seed: "42",
     maxSteps: 6,
     maxSamples: 20,
-    timeoutMs: 30000,
     scopeFile: null,
   };
   const run = async (

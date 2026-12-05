@@ -33,7 +33,6 @@ export async function recordedCommit(
   const ask = (args: string[]) =>
     safeGit(args, {
       cwd: root,
-      timeoutMs: 120_000,
       maxBytes: 1024 * 1024,
       ...(signal ? { signal } : {}),
     });

@@ -216,9 +216,10 @@ state.
 **Options for `check`, `verify` and `simulate`.** `--out report.json` also
 writes the JSON report to a file, atomically, and still prints the findings.
 `--verbose` prints progress phases on stderr, so stdout stays clean. For
-`verify` and `simulate` only, `--timeout 500ms` or `45s` bounds the behavioural
-exploration (default 45s, 1ms to 120s); running out leaves the result
-incomplete (exit 2). It does not bound `check` or the whole invocation.
+`verify` and `simulate` only, `--timeout 500ms` or `45s` sets a time budget for
+the behavioural exploration (1ms to 120s); running out leaves the result
+incomplete (exit 2). There is none by default: the state budget and sample
+limits bound the work, so the result does not depend on machine speed.
 
 **Running under `npx`.** Each `npx` call costs a few seconds and some memory
 before any work, so prefer the MCP server (one long-running process) or a global

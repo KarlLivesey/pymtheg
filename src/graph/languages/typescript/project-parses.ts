@@ -63,17 +63,20 @@ export function beginProgram(shared: SharedParses, group: ProjectGroup): void {
   shared.current = new Map();
 }
 
+/**
+ * The options `group`'s program parses and binds files with. pathsBasePath
+ * (the config's directory) is in the compiler's key for module resolution;
+ * it changes nothing in a parse.
+ */
+export const optionsKey = (group: ProjectGroup): string =>
+  keyFor({ ...group.options, pathsBasePath: undefined }, affecting);
+
 /** What a file is parsed and bound with in `group`'s program. */
 export function parseKey(
   group: ProjectGroup,
   parse: ts.ScriptTarget | ts.CreateSourceFileOptions,
 ): string {
-  // pathsBasePath (the config's directory) is in the compiler's key for
-  // module resolution; it changes nothing in a parse.
-  const options = keyFor!(
-    { ...group.options, pathsBasePath: undefined },
-    affecting!,
-  );
+  const options = optionsKey(group);
   const { languageVersion, impliedNodeFormat, jsDocParsingMode } =
     typeof parse === "object" ? parse : { languageVersion: parse };
   return `${options}|${languageVersion}|${impliedNodeFormat}|${jsDocParsingMode}`;

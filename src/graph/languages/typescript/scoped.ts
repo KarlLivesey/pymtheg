@@ -167,6 +167,10 @@ export function syntacticSurface(
         (ts.isIdentifier(callee) && callee.text === "require")
       )
         add("call-module", tokens(node, source));
+      // A direct `eval` may write any binding in scope (extract-targets.ts
+      // provenLocalCall reads that from the declaring file).
+      else if (ts.isIdentifier(callee) && callee.text === "eval")
+        add("write", "eval");
       else if (
         ts.isPropertyAccessExpression(callee) &&
         ts.isIdentifier(callee.expression) &&

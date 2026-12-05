@@ -39,7 +39,7 @@ export interface AnalyzerIndex {
 export async function analyzerIndex(
   analyzer: string,
   options: RunOptions,
-  limitMs: number,
+  limitMs: number | undefined,
   {
     run,
     config,
@@ -89,8 +89,8 @@ export async function analyzerIndex(
   const captured = await readCacheFile(output, SCIP_LIMIT, true, signal);
   const scip = captured.bytes!;
   const missing = units && (await unfinished(target, units));
-  // A build script that did not finish is handled by the caller: only the
-  // packages that depend on it lose their answers (toolchain.ts).
+  // An unfinished build script leaves only its own package's output
+  // missing; the route withholds what depends on it (toolchain-script-gaps).
   if (missing)
     partial.push(
       ...missing.macros.map((name) => `proc macro ${name} was not built`),
