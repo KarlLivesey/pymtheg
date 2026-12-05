@@ -325,9 +325,7 @@ test("a receiver that reaches a failed file at depth keeps that cause within the
 // microsoft/TypeScript's tests/cases/compiler/unreachableFlowAfterThrowing-
 // ForHead1.ts, reduced: a `for` head of throwing, immediately invoked
 // (generator) functions. The compiler's flow analysis of `console` in the
-// body follows a cycle of flow nodes without a limit and never returns. The
-// test is given a generous timeout only so that a regression fails instead
-// of hanging the run; nothing is asserted about time.
+// body follows a cycle of flow nodes without a limit and never returns.
 const NON_RETURNING = {
   "loop.ts": [
     "for ((function () { throw 1; })(); (function* () { throw 2; })(); (function* () { throw 3; })()) {",
@@ -340,7 +338,6 @@ const NON_RETURNING = {
 
 test(
   "a file whose flow analysis would not return fails with that reason, and the rest is read",
-  { timeout: 120_000 },
   async () => {
     const result = await indexFiles(NON_RETURNING);
     assert.deepEqual(Object.keys(failedReasons(result)), ["loop.ts"]);
