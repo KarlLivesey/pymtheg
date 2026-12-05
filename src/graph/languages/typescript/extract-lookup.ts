@@ -2,7 +2,7 @@
 import ts from "typescript";
 import type { Json } from "../../types.js";
 import { fromVirtual } from "./project.js";
-import { rootDeclaration, isJsFile, unwrap } from "./symbols.js";
+import { anchorOf, rootDeclaration, isJsFile, unwrap } from "./symbols.js";
 import {
   type Extraction,
   type ExtractionState,
@@ -366,7 +366,49 @@ export function nameLookups(state: ExtractionState) {
       ? { symbol, receiver, name }
       : {};
   }
+  /**
+   * A name destructured once from a value (`const { add } = useList()`) is
+   * that value's member: a call through it is the member call `useList().add()`,
+   * looked up as the compiler's language service does, through the type of
+   * the binding pattern. Only a function-local `const` with no default and
+   * no rest: a module-level binding is its own symbol and keeps its links.
+   */
+  function destructuredMember(
+    at: ts.Identifier,
+    symbol: ts.Symbol | undefined,
+  ): Lookup | undefined {
+    const element = symbol?.declarations?.[0];
+    if (
+      ex.limited ||
+      !symbol ||
+      symbol === LIMIT ||
+      symbol.declarations!.length !== 1 ||
+      !element ||
+      !ts.isBindingElement(element) ||
+      !ts.isObjectBindingPattern(element.parent) ||
+      anchorOf(element) ||
+      insideWith(at)
+    )
+      return undefined;
+    const holder = element.parent.parent;
+    const name = requiredProperty(element);
+    if (
+      name === undefined ||
+      !ts.isVariableDeclaration(holder) ||
+      !holder.initializer ||
+      !(holder.parent.flags & ts.NodeFlags.Const)
+    )
+      return undefined;
+    const member = checker.getPropertyOfType(
+      checker.getTypeAtLocation(element.parent),
+      name,
+    );
+    return member?.declarations?.length
+      ? { symbol: member, receiver: holder.initializer, name, memberCall: true }
+      : undefined;
+  }
   return {
+    destructuredMember,
     symbolOf,
     receiverOf,
     rootOf,
