@@ -32,7 +32,7 @@ export function objectImplements(state: ExtractionState) {
     const contextual = name !== undefined && checker.getContextualType(literal);
     // A union's arm is chosen by the literal's shape: not followed.
     if (!contextual || contextual.isUnion()) return;
-    const property = checker.getPropertyOfType(contextual, name!);
+    const property = checker.getPropertyOfType(contextual, name);
     const declarations = property?.declarations ?? [];
     // The literal's own type (no written context) declares nothing else.
     if (
@@ -48,8 +48,8 @@ export function objectImplements(state: ExtractionState) {
     ex.link(
       sourceKey,
       "implements",
-      name!,
-      node.name!,
+      name,
+      node.name,
       ex.targetsOf(property, "any"),
     );
   }
