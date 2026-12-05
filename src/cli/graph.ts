@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
+import { resolve } from "node:path";
 import {
   type GraphCommand,
   type GraphProgress,
+  type GraphRequest,
   type GraphResponse,
 } from "../graph/commands.js";
 import { runGraphInWorker } from "./graph-runner.js";
@@ -286,6 +288,28 @@ export async function graphCommand(
         throw Error("Unknown graph option " + arg);
       else positional.push(arg);
     }
+    // Packages that aren't downloaded: asked on a terminal, before the
+    // index, whose run then knows the answers.
+    let dependencyAnswers: GraphRequest["dependencyAnswers"];
+    if (positional[0] === "index") {
+      const { settleDependencies, askDependencies } = await import(
+        "../project/dependency-answers.js"
+      );
+      const { findProjectRoot } = await import("../storage/local.js");
+      const interactive = process.stdin.isTTY && process.stderr.isTTY;
+      // A root that cannot be read is the index's error to report.
+      dependencyAnswers = await settleDependencies(
+        findProjectRoot(resolve(values.get("--root") ?? ".")),
+        {
+          ...(interactive && {
+            ask: (gaps) =>
+              askDependencies(gaps, process.stdin, process.stderr, signal),
+          }),
+          write: (text) => process.stderr.write(text),
+          signal,
+        },
+      ).catch(() => undefined);
+    }
     // C-50: the command runs in a worker. An abort terminates it only inside
     // a module section; elsewhere the worker is asked to cancel.
     const response = await runGraphInWorker(
@@ -302,6 +326,7 @@ export async function graphCommand(
         limit: values.has("--limit")
           ? Number(values.get("--limit"))
           : undefined,
+        ...(dependencyAnswers && { dependencyAnswers }),
       },
       {
         signal,

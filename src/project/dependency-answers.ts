@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: MIT
+// What happens when a project's packages aren't downloaded (dependencies.ts
+// finds them). One question per language, on a terminal:
+//   yes        runs the project's own command in the project;
+//   temp copy  downloads into the tool's shared cache, the project unchanged
+//              (Rust: the index's own fetch, cargo-derived-lock.ts; Go: `go
+//              mod download path@version` in an empty temporary folder);
+//   no         downloads nothing.
+// A capital letter remembers the answer in .pymtheg/settings.json
+// (graph.dependencies). Without a terminal and with nothing remembered the
+// temp copy is used where there is one, else no. A no is asked again only
+// when a package it did not cover is missing. Every program runs only where
+// this machine trusts the checkout (D22).
+import { spawn } from "node:child_process";
+import { readFile, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createInterface } from "node:readline/promises";
+import type { Readable, Writable } from "node:stream";
+import type { DependencyAnswer } from "../shared/config.js";
+import { trustState } from "../shared/config.js";
+import { atomicWrite } from "../reporting/publish.js";
+import { storagePath } from "../storage/local.js";
+import { loadConfig } from "./config.js";
+import {
+  dependencyGaps,
+  packageList,
+  type DependencyGap,
+  type DependencyLanguage,
+} from "./dependencies.js";
+import { readLocalTrust, toolOnPath } from "./local-trust.js";
+
+export type DependencyAnswers = Partial<
+  Record<DependencyLanguage, DependencyAnswer>
+>;
+
+/** The question for one language's gaps (several install roots share it). */
+export function dependencyQuestion(gaps: readonly DependencyGap[]): string {
+  const first = gaps[0]!;
+  const missing = [...new Set(gaps.flatMap((gap) => gap.missing))].sort();
+  const where = (gap: DependencyGap) =>
+    gap.directory === "." ? "the project" : `${gap.directory}/`;
+  return [
+    `These ${first.language} packages aren't downloaded: ${packageList(missing)}. Do you want me to download them?`,
+    ...gaps.map(
+      (gap) =>
+        `  [y] yes, run \`${gap.command}\` in ${where(gap)} (writes ${gap.writes})`,
+    ),
+    first.tempCopy
+      ? `  [t] temp copy, into ${first.tempCopy} only (your project isn't changed)`
+      : "  [t] temp copy: not available for this language",
+    "  [n] no, index without them (links into them stay unresolved)",
+    "  Y, T or N: the same, and always for this project (kept in .pymtheg/settings.json)",
+  ].join("\n");
+}
+
+/** Asks once; input that ends without an answer is undefined. */
+export async function askDependencies(
+  gaps: readonly DependencyGap[],
+  input: Readable,
+  output: Writable,
+  signal?: AbortSignal,
+): Promise<{ answer: DependencyAnswer; always: boolean } | undefined> {
+  const temp = !!gaps[0]?.tempCopy;
+  const ask = `Download? [y/${temp ? "t/" : ""}n] `;
+  // Lines are read as they come, so typed-ahead or piped answers count.
+  const prompt = createInterface({ input, terminal: false });
+  const close = () => prompt.close();
+  signal?.addEventListener("abort", close, { once: true });
+  try {
+    output.write(`${dependencyQuestion(gaps)}\n${ask}`);
+    for await (const line of prompt) {
+      const key = line.trim();
+      const answer = (
+        { y: "yes", t: "temp", n: "no" } as Record<string, DependencyAnswer>
+      )[key.toLowerCase()];
+      if (answer && (answer !== "temp" || temp))
+        return { answer, always: key !== key.toLowerCase() };
+      output.write(
+        `Answer y${temp ? ", t" : ""} or n (capital to always).\n${ask}`,
+      );
+    }
+    signal?.throwIfAborted();
+    return undefined;
+  } finally {
+    signal?.removeEventListener("abort", close);
+    prompt.close();
+  }
+}
+
+/** Keeps an "always" answer in .pymtheg/settings.json; false when there is none. */
+export async function rememberAnswer(
+  root: string,
+  language: DependencyLanguage,
+  answer: DependencyAnswer,
+): Promise<boolean> {
+  const path = storagePath(root, "settings");
+  let value: { graph?: { dependencies?: Record<string, string> } };
+  try {
+    value = JSON.parse(await readFile(path, "utf8")) as typeof value;
+  } catch {
+    return false;
+  }
+  value.graph = {
+    ...value.graph,
+    dependencies: { ...value.graph?.dependencies, [language]: answer },
+  };
+  await atomicWrite(path, JSON.stringify(value, null, 2) + "\n");
+  return true;
+}
+
+async function declined(root: string): Promise<Record<string, string[]>> {
+  try {
+    return JSON.parse(
+      await readFile(storagePath(root, "declinedDependencies"), "utf8"),
+    ) as Record<string, string[]>;
+  } catch {
+    return {};
+  }
+}
+async function writeDeclined(root: string, value: Record<string, string[]>) {
+  try {
+    await atomicWrite(
+      storagePath(root, "declinedDependencies", true),
+      JSON.stringify(value) + "\n",
+    );
+  } catch {
+    // Not remembered: the question comes again next time.
+  }
+}
+
+/** Runs one program, its output to `write`; the failure in plain words. */
+function run(
+  tool: string,
+  args: string[],
+  cwd: string,
+  write: (text: string) => void,
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    const child = spawn(tool, args, {
+      cwd,
+      stdio: ["ignore", "pipe", "pipe"],
+      ...(signal ? { signal } : {}),
+    });
+    child.stdout.on("data", (chunk: Buffer) => write(chunk.toString()));
+    child.stderr.on("data", (chunk: Buffer) => write(chunk.toString()));
+    child.on("error", (error) => resolve(error.message));
+    child.on("close", (code) =>
+      resolve(code === 0 ? undefined : `exited with code ${code}`),
+    );
+  });
+}
+
+/** Carries out an answer for one install root; the failure, if any. */
+async function carryOut(
+  root: string,
+  gap: DependencyGap,
+  answer: DependencyAnswer,
+  write: (text: string) => void,
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  if (answer === "no" || (answer === "temp" && gap.language === "rust"))
+    return undefined; // Rust's temp copy is the index's own fetch.
+  if (answer === "temp" && gap.language !== "go")
+    return "no temp copy for this language";
+  const [name, ...args] = gap.command.split(" ");
+  const tool = await toolOnPath(name!, root);
+  if (!tool) return `no ${name} on PATH outside the checkout`;
+  if (answer === "yes")
+    return run(tool, args, join(root, gap.directory), write, signal);
+  // Go's temp copy: the missing modules by version, from an empty folder,
+  // so nothing of the project (go.mod, go.work, toolchain lines) applies.
+  const { goModuleCache, missingModules } = await import(
+    "../graph/languages/go/dependency-check.js"
+  );
+  const text = await readFile(join(root, gap.directory, "go.mod"), "utf8");
+  const targets = missingModules(text, goModuleCache(process.env)).absent.map(
+    (m) => m.target,
+  );
+  const folder = await mkdtemp(join(tmpdir(), "pymtheg-go-"));
+  try {
+    return await run(
+      tool,
+      ["mod", "download", ...targets],
+      folder,
+      write,
+      signal,
+    );
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Finds what isn't downloaded and settles each language's answer: the
+ * remembered one, the user's (when `ask` is given and the checkout is
+ * trusted), else the temp copy where there is one, else no. Carries it out
+ * and returns the answers for the index run.
+ */
+export async function settleDependencies(
+  root: string,
+  options: {
+    ask?: (
+      gaps: readonly DependencyGap[],
+    ) => Promise<{ answer: DependencyAnswer; always: boolean } | undefined>;
+    write: (text: string) => void;
+    signal?: AbortSignal;
+  },
+): Promise<DependencyAnswers> {
+  const gaps = await dependencyGaps(root);
+  if (!gaps.length) return {};
+  const { write, signal } = options;
+  let remembered: DependencyAnswers = {};
+  let trusted = false;
+  try {
+    const { config } = await loadConfig(root);
+    remembered = config.graph?.dependencies ?? {};
+    trusted = trustState(config, await readLocalTrust(root)) === "trusted";
+  } catch {
+    // Unreadable settings: nothing remembered, nothing trusted.
+  }
+  const said = await declined(root);
+  const answers: DependencyAnswers = {};
+  for (const language of ["rust", "go", "typescript"] as const) {
+    const own = gaps.filter((gap) => gap.language === language);
+    if (!own.length) continue;
+    const missing = [...new Set(own.flatMap((gap) => gap.missing))].sort();
+    const fallback: DependencyAnswer = own[0]!.tempCopy ? "temp" : "no";
+    let answer = remembered[language];
+    if (answer === undefined && options.ask && trusted) {
+      if (missing.every((name) => said[language]?.includes(name)))
+        answer = "no";
+      else {
+        const given = await options.ask(own);
+        answer = given?.answer;
+        if (given?.always)
+          write(
+            (await rememberAnswer(root, language, given.answer))
+              ? `Kept "${given.answer}" for ${language} in .pymtheg/settings.json (graph.dependencies).\n`
+              : "Not kept: this project has no .pymtheg/settings.json (run pymtheg init).\n",
+          );
+        if (answer === "no") {
+          said[language] = missing;
+          await writeDeclined(root, said);
+        }
+      }
+    }
+    answer ??= fallback;
+    // A program runs only where this machine trusts the checkout.
+    if (!trusted && answer === "yes") answer = fallback;
+    if (!trusted && answer === "temp" && language !== "rust") answer = "no";
+    answers[language] = answer;
+    for (const gap of own) {
+      if (answer !== "no" && !(answer === "temp" && language === "rust"))
+        write(
+          answer === "yes"
+            ? `Running \`${gap.command}\` in ${gap.directory === "." ? "the project" : gap.directory + "/"}\n`
+            : `Downloading ${packageList(gap.missing)} into ${gap.tempCopy}\n`,
+        );
+      const failed = await carryOut(root, gap, answer, write, signal);
+      if (failed)
+        write(`Download failed (${failed}); indexing with what's there.\n`);
+    }
+  }
+  return answers;
+}
