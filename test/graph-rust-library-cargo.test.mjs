@@ -515,7 +515,9 @@ test("a third-party trait in scope competes only for the methods its source decl
         "Cargo.toml":
           '[package]\nname="ext"\nversion="1.0.0"\nedition="2021"\n',
         "src/lib.rs":
-          "pub trait Helper { fn help(&self) -> u8; }\npub trait Sub: Helper { fn extra(&self); }\npub struct Thing;\npub trait Encode { fn encode(self) -> u8; fn peek(&self) -> u8; }\n",
+          "pub trait Helper { fn help(&self) -> u8; }\npub trait Sub: Helper { fn extra(&self); }\npub struct Thing;\npub trait Encode { fn encode(self) -> u8; fn peek(&self) -> u8; }\n" +
+          // A macro call may add names here, but not a second `Open`.
+          "pub mod open { other::make!(); pub trait Open { fn open(&self); } #[other::wrap] pub trait Wrapped { fn w(&self); } }\n",
       },
     ],
   ]);
@@ -530,6 +532,14 @@ mod known {
 mod unread {
   use unknown::Thing;
   fn f(s: String) { s.capacity(); }
+}
+mod opened {
+  use ext::open::Open;
+  fn f(s: String) { s.is_empty(); }
+}
+mod wrapped {
+  use ext::open::Wrapped;
+  fn f(s: String) { s.as_str(); }
 }
 mod objects {
   use ext::Encode;
@@ -553,6 +563,12 @@ mod objects {
   assert.deepEqual(lookup("calls", "foo.help"), [null]);
   // An import whose source is absent may be any trait.
   assert.deepEqual(lookup("calls", "s.capacity"), [null]);
+  assert.equal(
+    lookup("calls", "s.is_empty")[0]?.symbol,
+    "string::String::is_empty",
+  );
+  // An attribute macro on the trait itself may rewrite it.
+  assert.deepEqual(lookup("calls", "s.as_str"), [null]);
   // A dependency trait object's method, taking `self` as the value is held.
   assert.equal(lookup("calls", "h.peek")[0]?.symbol, "Encode::peek");
   assert.equal(lookup("calls", "i.encode")[0]?.symbol, "Encode::encode");

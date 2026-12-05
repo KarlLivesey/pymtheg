@@ -298,7 +298,10 @@ function readModuleFile(
     crate.procMacro,
   );
   for (const [name, found] of read.modules) {
-    if (read.failed) found.open = true;
+    if (read.failed) {
+      found.open = true;
+      found.failed = true;
+    }
     crate.modules.set(name, found);
   }
   for (const declared of read.files)

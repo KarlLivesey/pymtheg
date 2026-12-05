@@ -530,3 +530,39 @@ test("triple-slash references are import links", async () => {
     },
   );
 });
+
+test("TypeScript declarations carry their doc comment as a note, and the file its header", async () => {
+  const text = [
+    "// SPDX-License-Identifier: MIT",
+    "// The shop: carts and totals.",
+    "",
+    "/**",
+    " * A cart.",
+    " *",
+    " * Not shared between requests.",
+    " */",
+    "export class Cart {",
+    "  /** Adds one item. */",
+    "  add(n: number): void {}",
+    "}",
+    "",
+    "// A plain comment.",
+    "export function bare(): void {}",
+    "",
+  ].join("\n");
+  await project({ "shop.ts": text }, async (graph, report) => {
+    clean(report);
+    const note = (identity, kind) =>
+      graph.symbol("shop.ts", identity, kind).data?.doc;
+    assert.equal(
+      note("Cart", "class"),
+      "A cart.\n\nNot shared between requests.",
+    );
+    assert.equal(note("Cart.add", "method"), "Adds one item.");
+    assert.equal(note("bare", "function"), undefined);
+    const whole = graphStore
+      .findSymbols(graph.store, { file: "shop.ts" })
+      .find((s) => s.range.start === 0 && s.range.end >= text.length);
+    assert.equal(whole?.data?.doc, "The shop: carts and totals.");
+  });
+});

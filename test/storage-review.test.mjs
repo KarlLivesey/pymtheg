@@ -130,53 +130,49 @@ for (const item of ["graph", "runs"]) {
     }));
 }
 
-test(
-  "Studio in an uninitialized Git repo keeps a completed run cache out of Git status",
-  { timeout: 30000 },
-  () =>
-    fixture(async (root) => {
-      git(root, "init", "--quiet");
-      await writeFile(join(root, "main.pym"), "flow main() -> Unit {}");
-      const app = await startStudio({ path: root });
-      try {
-        const finished = new Promise((resolve) => {
-          const off = studio.subscribe(app.service, (event) => {
-            if (event.kind === "run" && event.run.status !== "running") {
-              off();
-              resolve(event.run);
-            }
-          });
+test("Studio in an uninitialized Git repo keeps a completed run cache out of Git status", () =>
+  fixture(async (root) => {
+    git(root, "init", "--quiet");
+    await writeFile(join(root, "main.pym"), "flow main() -> Unit {}");
+    const app = await startStudio({ path: root });
+    try {
+      const finished = new Promise((resolve) => {
+        const off = studio.subscribe(app.service, (event) => {
+          if (event.kind === "run" && event.run.status !== "running") {
+            off();
+            resolve(event.run);
+          }
         });
-        await studio.start(app.service, {
-          clientId: "storage",
-          revision: 0,
-          file: "main.pym",
-          buffers: {},
-          kind: "check",
-          entry: "main",
-          seed: "42",
-          maxSteps: 6,
-          maxSamples: 10,
-        });
-        assert.equal((await finished).status, "completed");
-        await readFile(join(root, ".pymtheg/rebuildable/runs.sqlite"));
-        assert.equal(
-          git(
-            root,
-            "status",
-            "--porcelain",
-            "--untracked-files=all",
-            "--",
-            ".pymtheg",
-          ),
-          "",
-        );
-        assert.equal(await findWorkspace(root), null);
-      } finally {
-        await app.close();
-      }
-    }),
-);
+      });
+      await studio.start(app.service, {
+        clientId: "storage",
+        revision: 0,
+        file: "main.pym",
+        buffers: {},
+        kind: "check",
+        entry: "main",
+        seed: "42",
+        maxSteps: 6,
+        maxSamples: 10,
+      });
+      assert.equal((await finished).status, "completed");
+      await readFile(join(root, ".pymtheg/rebuildable/runs.sqlite"));
+      assert.equal(
+        git(
+          root,
+          "status",
+          "--porcelain",
+          "--untracked-files=all",
+          "--",
+          ".pymtheg",
+        ),
+        "",
+      );
+      assert.equal(await findWorkspace(root), null);
+    } finally {
+      await app.close();
+    }
+  }));
 
 test("a garbage run cache leaves unsaved Studio drafts readable and writable", () =>
   fixture(async (root) => {
