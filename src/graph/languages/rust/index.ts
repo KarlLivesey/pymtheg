@@ -128,7 +128,11 @@ const rust: LanguageModule = {
       if (output.scoped) {
         count("analyze.rust.scopedFiles", output.scope.length);
         if (output.isomorphic) count("analyze.rust.isomorphicScopes");
-        return { files: output.files, resolutionFiles: [...output.scope] };
+        return {
+          files: output.files,
+          resolutionFiles: [...output.scope],
+          resolution: output.resolution,
+        };
       }
       count(`analyze.rust.fullPass.${output.reason}`);
       return output.files;
