@@ -23,6 +23,8 @@ import {
   optionsKey,
   parseKey,
   reuseParse,
+  sharedLibraryResolution,
+  type LibraryResolutions,
   type SharedParses,
 } from "./project-parses.js";
 import { installResolvers } from "./project-resolution.js";
@@ -64,6 +66,8 @@ export interface HostState {
   caches: WeakMap<ts.CompilerHost, Map<string, ts.SourceFile>>;
   /** Parsed files the next project's program may reuse. */
   parses: SharedParses;
+  /** Library resolutions every program of the analysis shares. */
+  libraries: LibraryResolutions;
   asked: WeakMap<ts.CompilerHost, Set<string>>;
   redirects: WeakMap<ts.CompilerHost, Map<ts.ResolvedModuleFull, UnbuiltEntry>>;
 }
@@ -264,6 +268,10 @@ export function createHost(
     },
     realpath: real,
   };
+  // An internal host hook: the compiler resolves `lib` replacement packages
+  // through it when it is present.
+  (created as { resolveLibrary?: unknown }).resolveLibrary =
+    sharedLibraryResolution(state.libraries, created);
   installResolvers(state, created, group, variant);
   caches.set(created, sources);
   asked.set(created, requested);
