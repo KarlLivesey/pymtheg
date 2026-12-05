@@ -10,6 +10,7 @@ const sqlite = (): typeof import("node:sqlite") =>
   process.getBuiltinModule("node:sqlite");
 
 import { layout, type StorageItem } from "./layout.js";
+import { waitUntil } from "./write-lock.js";
 export { layout, type StorageItem } from "./layout.js";
 /** Discover a project without interpreting unrelated ancestors' legacy state. */
 export function findProjectRoot(start: string): string {
@@ -77,11 +78,21 @@ function validateDatabaseFiles(file: string): void {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
     }
 }
-/** Bounded wait for another connection's lock (SQLite busy timeout), applied to
- * every project database unless a caller sets its own. Concurrent CLI, MCP and
- * Studio writers wait for each other; a lock held longer is reported as
- * "database is locked", never waited on forever. */
-export const writerWaitMs = 30_000;
+/**
+ * SQLite's busy wait on every project database unless a caller sets its own:
+ * the longest it accepts, so no deadline. A write takes its write lock first
+ * (`write-lock.ts`), waiting for another writer between tries; what is left
+ * here is a short lock step, a commit waiting for readers or a read waiting
+ * for a commit, which is waited out and never refused on a slow machine.
+ */
+const busyWaitMs = 2 ** 31 - 1;
+/**
+ * How long a connection off a graph worker waits for other connections to
+ * leave the write-ahead log (`leaveWriteAheadLog`): they may stay open for
+ * as long as Studio does. In a graph worker the wait has no deadline and
+ * the request's cancel ends it.
+ */
+const leaveLogWaitMs = 30_000;
 /** A database in a file of its own path, not in memory or named by a URI. */
 export const isDatabaseFile = (file: string): boolean =>
   file !== ":memory:" && !file.startsWith("file:");
@@ -93,7 +104,7 @@ export function openDatabase(
 ): DatabaseSync {
   if (isDatabaseFile(file)) validateDatabaseFiles(file);
   return new (sqlite().DatabaseSync)(file, {
-    timeout: writerWaitMs,
+    timeout: busyWaitMs,
     ...options,
   });
 }
@@ -196,16 +207,12 @@ export function openWriteAheadLog(
 /**
  * Leave a write-ahead log (SQLite does not apply its busy wait to this), so
  * that a connection that must not use one never writes in it. Retries while
- * another connection is open, up to this connection's writer wait.
+ * another connection is open (`waitUntil`).
  */
 function leaveWriteAheadLog(db: DatabaseSync): void {
   if (switchJournal(db, "DELETE") !== "wal") return;
-  const wait = Number(db.prepare("PRAGMA busy_timeout").get()!.timeout);
-  const pause = new Int32Array(new SharedArrayBuffer(4));
-  for (let waited = 0; waited < wait; waited += 50) {
-    Atomics.wait(pause, 0, 0, 50);
-    if (switchJournal(db, "DELETE") !== "wal") return;
-  }
+  if (waitUntil(() => switchJournal(db, "DELETE") !== "wal", leaveLogWaitMs))
+    return;
   throw Error(
     "database is locked: another connection holds the graph's write-ahead log, which this SQLite must not write in",
   );
