@@ -31,7 +31,7 @@ import {
   stageResult,
   type ParseStaging,
 } from "./indexer-staging.js";
-import { guard } from "./kept-input.js";
+import { analysisInput as keptAnalysisInput, guard } from "./kept-input.js";
 import type {
   ParseResult,
   AnalysisPath,
@@ -102,7 +102,8 @@ export async function analyzeModule(
     reader
       ? []
       : keeping
-        ? await keeping.analysisInput(
+        ? await keptAnalysisInput(
+            keeping,
             claimed,
             async (paths) => await store.filesAt!(paths),
             store.writeMark!(),

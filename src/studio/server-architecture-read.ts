@@ -164,6 +164,15 @@ export async function architectureReadRoutes({
     };
     return send(view);
   }
+  if (req.method === "GET" && url.pathname === "/api/architecture/revisions")
+    return send(
+      await studio.architectureRevisionPage(
+        service,
+        Number(url.searchParams.get("offset") ?? 0),
+        Math.min(Number(url.searchParams.get("limit") ?? 100), 500),
+        url.searchParams.get("q") ?? "",
+      ),
+    );
   if (req.method === "GET" && url.pathname === "/api/architecture/document")
     return send(
       await studio.architectureDocument(
