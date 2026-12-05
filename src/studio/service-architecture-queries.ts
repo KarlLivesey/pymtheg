@@ -1,0 +1,419 @@
+// SPDX-License-Identifier: MIT
+// Read-only architecture queries for Studio: revisions and versions, records
+// and documents, search, open work, planning impact, exports and comparison.
+import { setImmediate as yieldToCoordinator } from "node:timers/promises";
+import {
+  sourceRegistry,
+  sourceRegistryPath,
+} from "../architecture/import-merge.js";
+import { fieldChanges, changedText } from "../architecture/diff.js";
+import {
+  openArchitectureWork,
+  authoredDocuments,
+  projectEvidenceSnapshot,
+  forkReviewTargets,
+} from "../architecture/work.js";
+import {
+  architectureImpact,
+  architectureDetail,
+  affectedEntities,
+  compareArchitecture as compareRevisions,
+} from "../architecture/model.js";
+import {
+  planSchema,
+  type ArchitectureDocument,
+} from "../architecture/schema.js";
+import type { SourceCatalogue } from "../architecture/source-contracts.js";
+import { sourcePlanningIssues } from "../architecture/source-work.js";
+import {
+  versionCatalog,
+  VersionCatalogChanged,
+} from "../implementation/versions.js";
+import { versionCatalogQuerySchema } from "../implementation/protocol.js";
+import { StudioError } from "./errors.js";
+import type { ArchitectureAccess } from "./service-architecture-access.js";
+import type { SourceCatalogues } from "./service-source-catalogue.js";
+import { sourceAttention } from "./service-source-attention.js";
+
+export async function architectureOverview(
+  architecture: ArchitectureAccess,
+  revision?: string,
+) {
+  const store = await architecture.open(),
+    head = await store?.readAsync(),
+    index = revision ? await store?.readAsync(revision) : head;
+  return {
+    index: index ?? null,
+    revisions:
+      store?.revisions(false).map(({ reviewRecords, ...r }) => ({
+        ...r,
+        reviewRecordCount: r.reviewRecordCount ?? reviewRecords?.length ?? 0,
+      })) ?? [],
+    activeRevision: head?.id ?? null,
+    sources: head
+      ? sourceRegistry(
+          head.documents.map((d) => store!.document(head.id, d.path)),
+        ).sources.map(({ id, label, kind, selection }) => ({
+          id,
+          label,
+          kind,
+          ...(selection ? { selection } : {}),
+        }))
+      : [],
+  };
+}
+export async function implementationVersions(
+  architecture: ArchitectureAccess,
+  offset = 0,
+  limit = 50,
+  options: Record<string, unknown> = {},
+) {
+  try {
+    const query = versionCatalogQuerySchema.parse({
+      ...options,
+      offset,
+      limit,
+    });
+    const store = await architecture.open();
+    return versionCatalog(
+      store?.revisions(false) ?? [],
+      store?.activeRevisionId() ?? null,
+      query,
+    );
+  } catch (error) {
+    throw new StudioError(
+      error instanceof VersionCatalogChanged ? 409 : 400,
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}
+export async function branchReviewHistory(
+  architecture: ArchitectureAccess,
+  checkpoint: string,
+  offset = 0,
+  limit = 20,
+) {
+  const store = await architecture.open();
+  if (!store) throw new StudioError(404, "No architecture is available");
+  if (!(await store.readAsync(checkpoint)))
+    throw new StudioError(404, "Architecture revision not found");
+  return store.reviewHistory(checkpoint, offset, limit);
+}
+export async function branchWithdrawalHistory(
+  architecture: ArchitectureAccess,
+  id: string,
+  offset = 0,
+  limit = 20,
+) {
+  const store = await architecture.open();
+  if (!store) throw new StudioError(404, "No architecture is available");
+  return store.withdrawalHistory(id, offset, limit);
+}
+export async function candidatePlanImpact(
+  architecture: ArchitectureAccess,
+  catalogue: SourceCatalogue,
+  files: string[],
+  signal: AbortSignal,
+) {
+  const store = await architecture.open(),
+    index = await store?.readAsync();
+  const empty = {
+    architectureRevision: index?.id ?? null,
+    scopedPlanCount: 0,
+    outsideScopePlanCount: 0,
+    affectedPlanCount: 0,
+    complete: true,
+    items: [] as {
+      planId: string;
+      name: string;
+      kind: string;
+      message: string;
+      target: string;
+    }[],
+    meaning:
+      "Planning impact within the checked source scope, not a proof of requirement satisfaction.",
+  };
+  if (!store || !index) return empty;
+  const scope = new Set(files);
+  const documents = new Map<string, ReturnType<typeof planSchema.parse>>();
+  const provenance = index.documents.some((d) => d.path === sourceRegistryPath)
+    ? [store.document(index.id, sourceRegistryPath)]
+    : [];
+  const native = authoredDocuments(index, provenance);
+  const plans: Parameters<typeof sourcePlanningIssues>[0] = [];
+  let outside = 0,
+    visited = 0;
+  for (const entity of index.entities) {
+    if (++visited % 64 === 0) {
+      await yieldToCoordinator();
+      signal.throwIfAborted();
+    }
+    if (!entity.planning) continue;
+    let document = documents.get(entity.document);
+    if (!document) {
+      document = planSchema.parse(
+        JSON.parse(store.document(index.id, entity.document).text),
+      );
+      documents.set(entity.document, document);
+    }
+    const record =
+      typeof entity.pointer[1] === "number"
+        ? document.items[entity.pointer[1]]
+        : undefined;
+    if (!record || !record.links.some((l) => l.target.startsWith("source:")))
+      continue;
+    const within = (id: string) =>
+      scope.has(id.slice("source:".length, id.lastIndexOf("#")));
+    const expectations = Object.fromEntries(
+      Object.entries(record.sourceExpectations ?? {}).filter(([id]) =>
+        within(id),
+      ),
+    );
+    if (
+      !Object.keys(expectations).length &&
+      !record.links.some(
+        (l) => l.target.startsWith("source:") && within(l.target),
+      )
+    ) {
+      outside++;
+      continue;
+    }
+    plans.push({
+      entity,
+      record: { ...record, sourceExpectations: expectations },
+      origin: native.has(entity.document) ? "authored" : "imported",
+    });
+  }
+  signal.throwIfAborted();
+  const issues = sourcePlanningIssues(plans, catalogue, {
+    inspectedFiles: scope,
+    maxIssues: 10000,
+  });
+  const names = new Map(plans.map((p) => [p.entity.id, p.entity.name]));
+  return {
+    ...empty,
+    scopedPlanCount: plans.length,
+    outsideScopePlanCount: outside,
+    affectedPlanCount: new Set(issues.map((i) => i.id)).size,
+    complete: issues.length < 10000,
+    items: issues.map((i) => ({
+      planId: i.id,
+      name: names.get(i.id) ?? i.id,
+      kind: i.kind,
+      message: i.message,
+      target: i.target,
+    })),
+    meaning: outside
+      ? "Planning impact within checked files only. Other plans were outside this source scope and were not assessed."
+      : empty.meaning,
+  };
+}
+export async function architectureWork(
+  architecture: ArchitectureAccess,
+  sources: SourceCatalogues,
+  revision: string,
+  signal: AbortSignal = new AbortController().signal,
+) {
+  const store = await architecture.open(),
+    index = await store?.readAsync(revision);
+  if (!store || !index)
+    throw new StudioError(404, "Architecture revision not found");
+  const history = new Map<
+    string,
+    import("../architecture/work.js").EvidenceSnapshot
+  >();
+  const plans = new Map(
+    index.entities.map((e) => [
+      e.id,
+      [
+        ...new Set([
+          ...(e.planning?.hasEvidence && e.planning.evidenceRevision
+            ? [e.planning.evidenceRevision]
+            : []),
+          ...(e.planning?.linkReviewRevision || e.planning?.originRevision
+            ? [e.planning.linkReviewRevision || e.planning.originRevision!]
+            : []),
+          ...Object.values(e.planning?.linkBaselines ?? {}),
+        ]),
+      ],
+    ]),
+  );
+  const needed = new Map<string, Set<string>>();
+  const provenance = index.documents.some((d) => d.path === sourceRegistryPath)
+    ? [store.document(index.id, sourceRegistryPath)]
+    : [];
+  const forks = forkReviewTargets(index, provenance);
+  for (const revisions of plans.values())
+    for (const revision of revisions) needed.set(revision, new Set());
+  for (const edge of index.edges)
+    for (const revision of plans.get(edge.from) ?? []) {
+      needed.get(revision)!.add(edge.to);
+      for (const fork of forks.get(edge.to) ?? [])
+        if (fork.target) needed.get(revision)!.add(fork.target);
+    }
+  for (const [id, targets] of needed) {
+    const previous = await store.readAsync(id);
+    if (previous) history.set(id, projectEvidenceSnapshot(previous, targets));
+  }
+  const issues = openArchitectureWork(index, history, provenance);
+  const native = authoredDocuments(index, provenance);
+  const documents = new Map<string, ReturnType<typeof planSchema.parse>>();
+  const sourcePlans = [];
+  for (const entity of index.entities.filter((e) => e.planning)) {
+    let plan = documents.get(entity.document);
+    if (!plan) {
+      plan = planSchema.parse(
+        JSON.parse(store.document(index.id, entity.document).text),
+      );
+      documents.set(entity.document, plan);
+    }
+    const position = entity.pointer[1];
+    const record =
+      typeof position === "number" ? plan.items[position] : undefined;
+    if (record?.links.some((l) => l.target.startsWith("source:")))
+      sourcePlans.push({
+        entity,
+        record,
+        origin: native.has(entity.document)
+          ? ("authored" as const)
+          : ("imported" as const),
+      });
+  }
+  if (sourcePlans.length) {
+    issues.push(...(await sourceAttention(sources, sourcePlans, signal)));
+  }
+  return issues;
+}
+export async function architectureRecord(
+  architecture: ArchitectureAccess,
+  revision: string,
+  id: string,
+) {
+  const store = await architecture.open(),
+    index = await store?.readAsync(revision);
+  if (!store || !index)
+    throw new StudioError(404, "Architecture revision not found");
+  const entity = index.entities.find((e) => e.id === id);
+  if (!entity) throw new StudioError(404, "Architecture record not found");
+  const document = store.document(revision, entity.document);
+  return {
+    entity,
+    data: architectureDetail(document, entity.pointer),
+    dependents: affectedEntities(index, id),
+    impact: architectureImpact(index, id),
+  };
+}
+export async function architectureDocument(
+  architecture: ArchitectureAccess,
+  revision: string,
+  path: string,
+) {
+  const store = await architecture.open();
+  if (!store) throw new StudioError(404, "No architecture has been imported");
+  const index = await store.readAsync(revision);
+  if (!index) throw new StudioError(404, "Architecture revision not found");
+  if (!index.documents.some((d) => d.path === path))
+    throw new StudioError(404, "Architecture document not found");
+  return store.document(revision, path);
+}
+export async function searchArchitecturePage(
+  architecture: ArchitectureAccess,
+  revision: string,
+  query: string,
+  offset = 0,
+  limit = 100,
+) {
+  const store = await architecture.open();
+  if (!store) throw new StudioError(404, "No architecture imported");
+  if (
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > 100
+  )
+    throw new StudioError(
+      400,
+      "Search requires a nonnegative offset and a limit from 1 to 100",
+    );
+  if (query.length > 256)
+    throw new StudioError(400, "Search must be at most 256 characters");
+  if (!(await store.readAsync(revision)))
+    throw new StudioError(404, "Architecture revision not found");
+  return store.searchPage(revision, query, offset, limit);
+}
+export async function architectureDraft(architecture: ArchitectureAccess) {
+  return (
+    (await architecture.open())?.readDraft() ?? { version: 0, draft: null }
+  );
+}
+export async function exportArchitectureHistory(
+  architecture: ArchitectureAccess,
+) {
+  const store = await architecture.open();
+  if (!store) throw new StudioError(404, "No architecture stored");
+  return store.exportHistory();
+}
+export async function exportArchitecture(
+  architecture: ArchitectureAccess,
+  revision: string,
+) {
+  const store = await architecture.open();
+  if (!store) throw new StudioError(404, "No architecture imported");
+  if (!(await store.readAsync(revision)))
+    throw new StudioError(404, "Architecture revision not found");
+  return store.export(revision);
+}
+export async function compareArchitecture(
+  architecture: ArchitectureAccess,
+  current: string,
+  previous: string,
+) {
+  const store = await architecture.open(),
+    a = await store?.readAsync(current),
+    b = await store?.readAsync(previous);
+  if (!a || !b)
+    throw new StudioError(404, "Choose two retained architecture revisions");
+  const difference = compareRevisions(a, b),
+    old = new Map(b.entities.map((e) => [e.id, e])),
+    now = new Map(a.entities.map((e) => [e.id, e]));
+  const documentCache = new Map<string, ArchitectureDocument>();
+  const document = (revision: string, path: string) => {
+    const key = revision + "/" + path;
+    let value = documentCache.get(key);
+    if (!value) {
+      value = store!.document(revision, path);
+      documentCache.set(key, value);
+    }
+    return value;
+  };
+  const recordChanges = difference.changed.map((id) => {
+    const before = old.get(id)!,
+      after = now.get(id)!,
+      diff = fieldChanges(
+        architectureDetail(document(b.id, before.document), before.pointer),
+        architectureDetail(document(a.id, after.document), after.pointer),
+      );
+    return {
+      id,
+      name: after.key,
+      fields: diff.changes,
+      truncated: diff.truncated,
+    };
+  });
+  const documentChanges = difference.changedDocuments.map((path) => ({
+    path,
+    ...changedText(
+      b.documents.some((d) => d.path === path) ? document(b.id, path).text : "",
+      document(a.id, path).text,
+    ),
+  }));
+  return {
+    ...difference,
+    recordChanges,
+    documentChanges,
+    removedNames: Object.fromEntries(
+      difference.removed.map((id) => [id, old.get(id)!.key]),
+    ),
+  };
+}

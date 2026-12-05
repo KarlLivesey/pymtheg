@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: MIT
+// `pymtheg init`: set up a project, its trust answer and documentation.
+import { readFile } from "node:fs/promises";
+import { identity, json } from "../shared/identity.js";
+import type { CliRun } from "./main-run.js";
+export async function initCommand(run: CliRun): Promise<void> {
+  const { args, wantsJson, signal } = run;
+  const { askTrust } = await import("../project/trust.js");
+  const { findWorkspace, checkoutTrust } = await import(
+    "../project/workspace.js"
+  );
+  /**
+   * D22: this machine's trust answer, asked when the checkout has none
+   * (a new project, or a clone of an initialised one). A flag answers it;
+   * a terminal is asked; with neither, source only is recorded and said.
+   * A committed "source-only" binds, so nothing is asked.
+   */
+  const initTrust = async (
+    directory: string,
+    flag: "trusted" | "source-only" | undefined,
+  ): Promise<{
+    answer?: "trusted" | "source-only";
+    asked?: "terminal" | "no-terminal";
+  }> => {
+    if (flag) return { answer: flag };
+    const existing = await findWorkspace(directory).catch(() => null);
+    if (existing && (await checkoutTrust(existing.root)) !== "unanswered")
+      return {};
+    if (process.stdin.isTTY && process.stderr.isTTY)
+      return {
+        answer: await askTrust(process.stdin, process.stderr, signal),
+        asked: "terminal",
+      };
+    return { answer: "source-only", asked: "no-terminal" };
+  };
+  const { setupProject } = await import("../project/setup.js");
+  const values = new Map<string, string>();
+  let directory: string | undefined;
+  let importDocs = false;
+  let allowBrokenLinks = false;
+  // D22: the trust answer, given by flag instead of the prompt.
+  let trustFlag: "trusted" | "source-only" | undefined;
+  for (let i = 1; i < args.length; i++) {
+    const key = args[i]!;
+    if (key === "--allow-broken-links") {
+      allowBrokenLinks = true;
+      continue;
+    }
+    if (key === "--trust" || key === "--source-only") {
+      if (trustFlag) throw Error("Choose one of --trust and --source-only");
+      trustFlag = key === "--trust" ? "trusted" : "source-only";
+      continue;
+    }
+    if (key === "--import-docs") {
+      if (importDocs) throw Error("Duplicate --import-docs");
+      importDocs = true;
+      continue;
+    }
+    if (!key.startsWith("--")) {
+      if (directory !== undefined) throw Error("Choose one project directory");
+      directory = key;
+      continue;
+    }
+    if (
+      !["--name", "--format", "--resolutions"].includes(key) ||
+      values.has(key) ||
+      !args[i + 1] ||
+      args[i + 1]!.startsWith("--")
+    )
+      throw Error("Invalid init option " + key);
+    values.set(key, args[++i]!);
+  }
+  if (
+    values.has("--format") &&
+    !["text", "json"].includes(values.get("--format")!)
+  )
+    throw Error("Init format must be text or json");
+  // Ask only when this checkout has no answer on this machine: re-running
+  // init never changes a recorded one.
+  let trust: Awaited<ReturnType<typeof initTrust>>;
+  try {
+    trust = await initTrust(directory ?? ".", trustFlag);
+  } catch (error) {
+    const { TrustCancelled } = await import("../project/trust.js");
+    if (!(error instanceof TrustCancelled)) throw error;
+    // Ctrl-C at the question: say so, write nothing, exit 130.
+    process.stderr.write(`\n${error.message}\n`);
+    process.exit(130);
+  }
+  const response = await setupProject(
+    directory ?? ".",
+    values.get("--name"),
+    importDocs,
+    signal,
+    {
+      ...(trust.answer ? { trust: trust.answer } : {}),
+      ...(trust.asked === "no-terminal" ? { defaulted: true } : {}),
+      allowBrokenLinks,
+      resolutions: values.has("--resolutions")
+        ? (await import("../architecture/schema.js")).importResolutionSchema
+            .array()
+            .parse(
+              JSON.parse(await readFile(values.get("--resolutions")!, "utf8")),
+            )
+        : [],
+    },
+  );
+  const { documentation, ...initialized } = response;
+  const { printLegacyNotice } = await import("../storage/legacy.js");
+  printLegacyNotice(initialized.root);
+  const shellRoot = "'" + initialized.root.replace(/'/g, "'\\''") + "'";
+  const mcp = `${identity.cli} mcp`;
+  process.stdout.write(
+    wantsJson
+      ? json(response)
+      : [
+          initialized.created
+            ? `Initialized ${initialized.workspace.name} at ${initialized.root}`
+            : `Already initialized: opened ${initialized.workspace.name} at ${initialized.root}${initialized.filesCreated.length ? " (completed missing metadata)" : " (no metadata changes)"}`,
+          ...(initialized.filesCreated.length
+            ? [`Created: ${initialized.filesCreated.join(", ")}`]
+            : []),
+          initialized.trust === "unanswered"
+            ? (await import("../project/trust.js")).trustAnswerHow
+            : `${trust.asked === "no-terminal" && initialized.trustRecorded ? "No terminal to ask whether you trust this repository, so recorded source only. " : ""}${(await import("../project/trust.js")).trustSummary(initialized.trust)} Kept for this checkout in your own Pymtheg configuration, never in the repository; pymtheg trust lists answers and --revoke removes one.`,
+          "Commit .pymtheg/project.json, .pymtheg/settings.json and .pymtheg/.gitignore with your designs.",
+          "Planning/history in .pymtheg/shared/ and caches in .pymtheg/rebuildable/ stay local and ignored; share planning by exported history.",
+          `Next: ${identity.cli} doctor`,
+          `      ${identity.cli} studio ${shellRoot}`,
+          `      ${process.cwd() === initialized.root ? mcp : `(cd ${shellRoot} && ${mcp})`}`,
+          documentation.status === "none"
+            ? "No existing documentation found. Start with a requirement or component in Studio."
+            : documentation.status === "unavailable"
+              ? `Documentation preview unavailable: ${documentation.message}`
+              : documentation.total === 0
+                ? documentation.committed
+                  ? "No upstream design documents remain. Removals applied; prior revisions remain available."
+                  : documentation.status === "unchanged"
+                    ? "The tracked documentation source remains empty; no new changes."
+                    : "No upstream design documents remain. Review the removals below."
+                : `${documentation.total} existing ${documentation.total === 1 ? "document" : "documents"} ${documentation.status === "unchanged" ? `already ${documentation.total === 1 ? "matches" : "match"} the retained architecture` : documentation.committed ? "retained in the architecture" : "found; preview only"}.`,
+          ...("changes" in documentation && documentation.changes
+            ? [
+                `Documentation changes: ${documentation.changes.added.length} added, ${documentation.changes.changed.length} changed, ${documentation.changes.removed.length} removed.`,
+                ...(["added", "changed", "removed"] as const).flatMap(
+                  (kind) => [
+                    ...documentation.changes[kind]
+                      .slice(0, 20)
+                      .map((path) => `  ${kind}: ${path}`),
+                    ...(documentation.changes[kind].length > 20
+                      ? [
+                          `  ${documentation.changes[kind].length - 20} more ${kind}; use --format json for every path.`,
+                        ]
+                      : []),
+                  ],
+                ),
+                ...(documentation.changes.keptLocal.length
+                  ? [
+                      "Existing planning links stay on retained local documents. Choosing keep-both creates a separate incoming copy.",
+                    ]
+                  : []),
+              ]
+            : []),
+          ...("files" in documentation
+            ? documentation.files.map((path) => "  " + path)
+            : []),
+          ...("warnings" in documentation
+            ? documentation.warnings.map((warning) => "Notice: " + warning)
+            : []),
+          documentation.status === "preview"
+            ? `Bring these documents in: ${identity.cli} init ${JSON.stringify(initialized.root)} --import-docs`
+            : documentation.status === "needs_review"
+              ? "Nothing imported: review conflicts and newly broken links with init --format json. Resolve conflicts with --resolutions FILE; accept broken links only with --allow-broken-links. The same review is available in Studio Project setup."
+              : "",
+        ]
+          .filter(Boolean)
+          .join("\n") + "\n",
+  );
+  if (
+    documentation.status === "unavailable" ||
+    documentation.status === "needs_review"
+  )
+    process.exitCode = 2;
+}

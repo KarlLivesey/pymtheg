@@ -1,0 +1,240 @@
+// SPDX-License-Identifier: MIT
+import type { DatabaseSync, StatementSync } from "node:sqlite";
+import { randomUUID } from "node:crypto";
+import { count } from "./work.js";
+
+/** Resolution derived from the stored target, candidates and library rows. */
+const resolutionOf = (link: string, target: string) => `CASE
+  WHEN ${target} IS NOT NULL THEN 'resolved'
+  WHEN EXISTS(SELECT 1 FROM graph_candidates WHERE link=${link})
+    OR EXISTS(SELECT 1 FROM graph_library_targets WHERE link=${link} AND role='candidate') THEN 'ambiguous'
+  WHEN EXISTS(SELECT 1 FROM graph_library_targets WHERE link=${link}) THEN 'library'
+  ELSE 'unresolved' END`;
+/**
+ * Library targets (schema 4): one row per link and target. role 'target' is
+ * the link's only target (resolution 'library'); 'candidate' is a member of a
+ * candidate set. Rows of their own so uses of a unit or symbol are one index read.
+ */
+const libraryTables = `CREATE TABLE IF NOT EXISTS graph_library_targets(link TEXT NOT NULL REFERENCES graph_links(id) ON DELETE CASCADE,
+  id TEXT NOT NULL,role TEXT NOT NULL CHECK(role IN ('target','candidate')),kind TEXT NOT NULL,
+  ecosystem TEXT NOT NULL,unit TEXT NOT NULL,symbol TEXT,version TEXT,version_source TEXT,evidence TEXT NOT NULL,PRIMARY KEY(link,id));
+  CREATE INDEX IF NOT EXISTS graph_library_unit ON graph_library_targets(unit,symbol,link);
+  CREATE INDEX IF NOT EXISTS graph_library_id ON graph_library_targets(id,link);
+  CREATE TRIGGER IF NOT EXISTS graph_target_changed AFTER UPDATE OF target ON graph_links
+  WHEN OLD.target IS NOT NEW.target BEGIN
+    UPDATE graph_links SET resolution=${resolutionOf("NEW.id", "NEW.target")} WHERE id=NEW.id;
+  END;
+  CREATE TRIGGER IF NOT EXISTS graph_candidate_added AFTER INSERT ON graph_candidates BEGIN
+    UPDATE graph_links SET resolution='ambiguous' WHERE id=NEW.link AND target IS NULL AND resolution!='ambiguous';
+  END;
+  CREATE TRIGGER IF NOT EXISTS graph_candidate_removed AFTER DELETE ON graph_candidates BEGIN
+    UPDATE graph_links SET resolution=${resolutionOf("OLD.link", "target")}
+      WHERE id=OLD.link AND resolution IS NOT ${resolutionOf("OLD.link", "target")};
+  END;
+  CREATE TRIGGER IF NOT EXISTS graph_library_added AFTER INSERT ON graph_library_targets BEGIN
+    UPDATE graph_links SET resolution=${resolutionOf("NEW.link", "target")}
+      WHERE id=NEW.link AND resolution IS NOT ${resolutionOf("NEW.link", "target")};
+  END;
+  CREATE TRIGGER IF NOT EXISTS graph_library_removed AFTER DELETE ON graph_library_targets BEGIN
+    UPDATE graph_links SET resolution=${resolutionOf("OLD.link", "target")}
+      WHERE id=OLD.link AND resolution IS NOT ${resolutionOf("OLD.link", "target")};
+  END;`;
+
+/** Every table, index and trigger a writable connection creates when missing. */
+const graphTables = `CREATE TABLE IF NOT EXISTS graph_files(path TEXT PRIMARY KEY,body TEXT NOT NULL,status TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS graph_parse_failures(path TEXT PRIMARY KEY REFERENCES graph_files(path) ON DELETE CASCADE,hash TEXT,module TEXT,version TEXT);
+  CREATE TABLE IF NOT EXISTS graph_contexts(path TEXT PRIMARY KEY,body TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS graph_symbols(id TEXT PRIMARY KEY,file TEXT NOT NULL REFERENCES graph_files(path) ON DELETE CASCADE,name TEXT NOT NULL,kind TEXT NOT NULL,body TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS graph_links(id TEXT PRIMARY KEY,file TEXT NOT NULL REFERENCES graph_files(path) ON DELETE CASCADE,source TEXT REFERENCES graph_symbols(id) ON DELETE CASCADE,target TEXT REFERENCES graph_symbols(id) ON DELETE SET NULL,kind TEXT NOT NULL,body TEXT NOT NULL,module TEXT NOT NULL,origin TEXT NOT NULL,resolution TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS graph_candidates(link TEXT NOT NULL REFERENCES graph_links(id) ON DELETE CASCADE,symbol TEXT NOT NULL REFERENCES graph_symbols(id) ON DELETE CASCADE,kind TEXT NOT NULL,PRIMARY KEY(link,symbol));
+  CREATE INDEX IF NOT EXISTS graph_symbol_name ON graph_symbols(name,id);
+  CREATE INDEX IF NOT EXISTS graph_symbol_identity ON graph_symbols(json_extract(body,'$.identity'),file,id);
+  CREATE INDEX IF NOT EXISTS graph_symbol_name_kind ON graph_symbols(name,kind,id);
+  CREATE INDEX IF NOT EXISTS graph_symbol_name_file ON graph_symbols(name,file,id);
+  CREATE INDEX IF NOT EXISTS graph_symbol_name_kind_file ON graph_symbols(name,kind,file,id);
+  CREATE INDEX IF NOT EXISTS graph_symbol_kind_file ON graph_symbols(kind,file,id);
+  CREATE INDEX IF NOT EXISTS graph_symbol_file ON graph_symbols(file,id);
+  CREATE INDEX IF NOT EXISTS graph_symbol_kind ON graph_symbols(kind,id);
+  CREATE INDEX IF NOT EXISTS graph_link_file ON graph_links(file);
+  CREATE INDEX IF NOT EXISTS graph_link_module ON graph_links(module);
+  CREATE INDEX IF NOT EXISTS graph_link_resolution ON graph_links(resolution);
+  CREATE INDEX IF NOT EXISTS graph_candidate_symbol ON graph_candidates(symbol,kind,link);
+  ${libraryTables}
+  CREATE INDEX IF NOT EXISTS graph_link_source ON graph_links(source,kind);
+  CREATE INDEX IF NOT EXISTS graph_link_target ON graph_links(target,kind);
+  CREATE INDEX IF NOT EXISTS graph_file_status ON graph_files(path,status);`;
+const graphObjects = [
+  ...graphTables.matchAll(
+    /CREATE (?:TABLE|INDEX|TRIGGER) IF NOT EXISTS (\w+)/g,
+  ),
+].map((match) => match[1]!);
+
+/**
+ * Counts every SQL statement this connection executes (C-22 observation:
+ * `store.sqlStatements`). The statements and their results are unchanged.
+ */
+export function countStatements(
+  db: DatabaseSync,
+  written: (rows: number, meta: boolean) => void,
+): DatabaseSync {
+  const prepare = db.prepare.bind(db);
+  const exec = db.exec.bind(db);
+  db.exec = (sql: string) => {
+    count("store.sqlStatements");
+    return exec(sql);
+  };
+  db.prepare = (sql: string, ...rest: unknown[]) => {
+    const statement = (prepare as (...args: unknown[]) => StatementSync)(
+      sql,
+      ...rest,
+    );
+    // C-62: a statement on graph_meta alone changes no graph rows.
+    const meta =
+      /\bgraph_meta\b/.test(sql) && !/\bgraph_(?!meta\b)\w+/.test(sql);
+    for (const method of ["run", "get", "all", "iterate"] as const) {
+      const original = statement[method].bind(statement) as (
+        ...args: unknown[]
+      ) => unknown;
+      (statement as unknown as Record<string, unknown>)[method] =
+        method === "run"
+          ? (...args: unknown[]) => {
+              count("store.sqlStatements");
+              const result = original(...args) as { changes: number | bigint };
+              written(Number(result.changes), meta);
+              return result;
+            }
+          : (...args: unknown[]) => {
+              count("store.sqlStatements");
+              return original(...args);
+            };
+    }
+    return statement;
+  };
+  return db;
+}
+
+/** The schema version a graph records, if it records one. */
+export const graphSchema = (db: DatabaseSync): unknown =>
+  db.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()?.value;
+
+/**
+ * " INDEXED BY graph_file_status" when that covering index exists, else "".
+ * Link reads join graph_files only for status, which is stored after the whole
+ * file body; without the covering index SQLite walks every body's overflow pages.
+ * The planner does not choose the index on its own, so link reads name it.
+ * Read-only opens of a graph written before the index existed keep the plain plan.
+ */
+export function fileStatusIndex(db: DatabaseSync): string {
+  return db
+    .prepare(
+      "SELECT 1 FROM sqlite_master WHERE type='index' AND name='graph_file_status'",
+    )
+    .get()
+    ? " INDEXED BY graph_file_status"
+    : "";
+}
+
+/**
+ * A writable open's schema work: creates what is missing and migrates an
+ * older schema in place. `migrate` runs one write transaction of the store.
+ */
+export function createGraphSchema(
+  db: DatabaseSync,
+  migrate: (action: () => void) => void,
+  projectId: string | undefined,
+): void {
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS graph_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)",
+  );
+  db.prepare("INSERT OR IGNORE INTO graph_meta VALUES ('schema','4')").run();
+  const schema = graphSchema(db);
+  if (schema !== "3" && schema !== "4")
+    throw Error("Unsupported graph schema; rebuild the index");
+  // Schema 3 (0.1.0) differs only by the library-target table and the
+  // triggers that derive resolution. Its rows stay valid unchanged: none
+  // has a library target. Migrate in place instead of re-indexing.
+  if (schema === "3")
+    migrate(() => {
+      db.exec(`DROP TRIGGER IF EXISTS graph_target_changed;
+              DROP TRIGGER IF EXISTS graph_candidate_removed;
+              UPDATE graph_meta SET value='4' WHERE key='schema';`);
+      db.exec(libraryTables);
+    });
+  db.exec(graphTables);
+  // Path-only markers from early W2-M builds have unknown provenance. Adding
+  // nullable columns makes them cache misses until a successful parse stamps them.
+  const markerColumns = new Set(
+    db
+      .prepare("PRAGMA table_info(graph_parse_failures)")
+      .all()
+      .map((row) => row.name),
+  );
+  if (["hash", "module", "version"].some((name) => !markerColumns.has(name)))
+    migrate(() => {
+      for (const name of ["hash", "module", "version"])
+        if (!markerColumns.has(name))
+          db.exec(`ALTER TABLE graph_parse_failures ADD COLUMN ${name} TEXT`);
+    });
+  installInvalidationTriggers(db);
+  db.prepare("INSERT OR IGNORE INTO graph_meta VALUES ('project',?)").run(
+    projectId ?? randomUUID(),
+  );
+}
+
+/** Whether a writable open would find nothing to create or migrate. */
+export function schemaCurrent(db: DatabaseSync): boolean {
+  try {
+    const schema = graphSchema(db);
+    const names = new Set(
+      db
+        .prepare("SELECT name FROM sqlite_master")
+        .all()
+        .map((row) => row.name),
+    );
+    const columns = new Set(
+      db
+        .prepare("PRAGMA table_info(graph_parse_failures)")
+        .all()
+        .map((row) => row.name),
+    );
+    return (
+      schema === "4" &&
+      graphObjects.every((name) => names.has(name)) &&
+      names.has("graph_index_dirty_graph_files_INSERT") &&
+      ["hash", "module", "version"].every((name) => columns.has(name))
+    );
+  } catch {
+    return false;
+  }
+}
+
+function installInvalidationTriggers(db: DatabaseSync): void {
+  if (
+    db
+      .prepare(
+        "SELECT 1 FROM sqlite_master WHERE name='graph_index_dirty_graph_files_INSERT' AND type='trigger'",
+      )
+      .get()
+  )
+    return;
+  // Upgrade the command-only triggers together. Both receipts belong to
+  // the graph itself, so writes through another connection invalidate them too.
+  const ddl = [];
+  for (const table of [
+    "graph_files",
+    "graph_contexts",
+    "graph_symbols",
+    "graph_links",
+    "graph_candidates",
+    "graph_library_targets",
+    "graph_parse_failures",
+  ])
+    for (const event of ["INSERT", "UPDATE", "DELETE"])
+      ddl.push(`DROP TRIGGER IF EXISTS graph_command_dirty_${table}_${event};
+          CREATE TRIGGER IF NOT EXISTS graph_index_dirty_${table}_${event}
+          AFTER ${event} ON ${table}
+          WHEN EXISTS(SELECT 1 FROM graph_meta WHERE key='command-complete')
+            OR EXISTS(SELECT 1 FROM graph_meta WHERE key='analysis-complete') BEGIN
+            DELETE FROM graph_meta WHERE key IN ('command-complete','analysis-complete'); END;`);
+  db.exec(`BEGIN IMMEDIATE;\n${ddl.join("\n")}\nCOMMIT;`);
+}

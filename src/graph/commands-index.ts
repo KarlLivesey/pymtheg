@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: MIT
+// The graph command's index run: progress, cancellation and session state
+// around indexProject, then the completion it records when nothing changed.
+import { performance } from "node:perf_hooks";
+import {
+  checkpointFrom,
+  checkpointSchema,
+  readMetadata,
+  type CommandMetadata,
+} from "./command-checkpoint.js";
+import {
+  captureInventory,
+  type CapturedPath,
+  type StaleFile,
+} from "./command-snapshot.js";
+import { toolchainState, type ToolchainState } from "./command-toolchain.js";
+import type { GraphExecutionOptions, GraphRequest } from "./commands.js";
+import { staleFilesOf } from "./commands-freshness.js";
+import type { CommandSettings } from "./commands-settings.js";
+import {
+  isMethod,
+  trackedRegistry,
+  type ModuleCall,
+} from "./commands-tracking.js";
+import { indexProject, type IndexReport } from "./indexer.js";
+import type { LanguageRegistry } from "./registry.js";
+import type { SessionRun } from "./session.js";
+import type { SqliteGraphStore } from "./store.js";
+import type { LanguageModule, ToolchainRequest } from "./types.js";
+import { stage, stageSync } from "./work.js";
+
+export interface CommandIndexInput {
+  request: GraphRequest;
+  options: GraphExecutionOptions;
+  signal: AbortSignal;
+  root: string;
+  /** The graph store's path, which names the session's store. */
+  path: string;
+  registry: LanguageRegistry;
+  store: SqliteGraphStore;
+  inventory: CapturedPath[];
+  metadata: CommandMetadata;
+  stale: readonly StaleFile[];
+  settings: CommandSettings;
+  /** The module and settings configuration a completion is recorded under. */
+  configuration: unknown;
+  checkpointSettings: unknown;
+  toolchainDirectory: string;
+  moduleCall: ModuleCall;
+  rustSettingsCurrent: () => boolean;
+  fingerprintOf: (
+    projectId: string | undefined,
+    inventory: CapturedPath[],
+    metadata: CommandMetadata,
+  ) => string;
+  invalidatedRustKey: string | undefined;
+}
+
+export interface CommandIndexResult {
+  report: IndexReport;
+  reportedToolchain: ToolchainState | undefined;
+  durationMs: number;
+  /** The inventory, metadata and stale files captured after the run. */
+  inventory: CapturedPath[];
+  metadata: CommandMetadata;
+  stale: StaleFile[];
+  invalidatedRustKey: string | undefined;
+}
+
+/**
+ * No completion is removed up front: an index run removes it with its
+ * claim, a commit of its own just before its first rows (C-62), so a
+ * run that changes nothing writes nothing (C-6, C-22). A run that ends without completing
+ * removes it below. The store refuses a completion if another index
+ * run has begun writing since this one began; the data version, read
+ * when the run has finished, covers writes after it.
+ */
+export async function runCommandIndex(
+  input: CommandIndexInput,
+): Promise<CommandIndexResult> {
+  const { request, options, signal, root, registry, settings } = input;
+  const { toolchains, rustManifest, rustInputs, rustSettingsHash } = settings;
+  const toolchainOn = Object.keys(toolchains).length > 0;
+  const currentStore = input.store;
+  let { inventory, metadata, invalidatedRustKey } = input;
+  let captured = 0;
+  const total = inventory.filter((file) => file.module).length;
+  const dirty = new Set(input.stale.map((file) => file.path));
+  const retry = new Set(
+    metadata.files
+      .filter((file) => file.status === "failed" && !file.cacheable)
+      .map((file) => file.path),
+  );
+  const parseTotal = inventory.filter(
+    (file) =>
+      file.module &&
+      !file.reason &&
+      (dirty.has(file.path) || retry.has(file.path)) &&
+      registry.modules.find((m) => m.id === file.module)?.parse,
+  ).length;
+  const inModule = <T>(call: () => T | Promise<T>): Promise<T> =>
+    input.moduleCall(call);
+  let rustRefresh: ToolchainRequest["rustRefresh"];
+  const tracked = trackedRegistry(
+    registry,
+    signal,
+    inModule,
+    options.progress,
+    parseTotal,
+    () => rustRefresh,
+  );
+  const adapter = new Proxy(currentStore, {
+    get(target, key) {
+      const value: unknown = Reflect.get(target, key);
+      if (!isMethod(value)) return value;
+      return (...args: unknown[]) => {
+        signal.throwIfAborted();
+        if (key === "verifyIndexCapture" && rustSettingsHash !== null) {
+          const verify = args[0] as () => boolean;
+          return currentStore.verifyIndexCapture(
+            () => input.rustSettingsCurrent() && verify(),
+          );
+        }
+        const result = value.apply(target, args);
+        // C-45: kept state is confirmed against the completion record
+        // the run's ownership baseline read, in the same snapshot; the
+        // record read before the run began can be stale.
+        if (key === "beginIndexRun") {
+          const baseline = checkpointFrom(
+            currentStore.baselineCommandState(),
+            currentStore.projectId,
+          );
+          sessionRun?.confirm(baseline?.fingerprint ?? null);
+          const rust = baseline?.toolchain?.rust;
+          const state =
+            rust?.state ?? currentStore.baselineRustToolchainState();
+          if (state === "used")
+            rustRefresh =
+              rust?.key && rust.rustProbe && rust.key !== invalidatedRustKey
+                ? { mode: "check", key: rust.key, probe: rust.rustProbe }
+                : { mode: "defer" };
+          if (state === "stale" && request.command !== "index")
+            rustRefresh = { mode: "defer" };
+        }
+        return result;
+      };
+    },
+  });
+  const started = performance.now();
+  options.progress?.({ phase: "inventory", done: 0, total });
+  // C-45: what a session kept is used only if the store is as its last
+  // completed run left it (the completion record, checked at the run's
+  // baseline by `confirm`), for this project, store and configuration.
+  const sessionRun: SessionRun | undefined = options.session?.beginRun({
+    root,
+    store: input.path,
+    projectId: currentStore.projectId,
+    configuration: input.configuration,
+    settings: input.checkpointSettings,
+  });
+  const run = sessionRun;
+  try {
+    const indexed = await indexProject(root, tracked, adapter, {
+      excludeDirectories: [".pymtheg"],
+      ...(run
+        ? {
+            kept: (module: LanguageModule) =>
+              run.kept(module.id, module.version),
+            ...(options.session?.keptInputBytes !== undefined
+              ? { keptInputBytes: options.session.keptInputBytes }
+              : {}),
+          }
+        : {}),
+      onFileCompared: (path) => {
+        signal.throwIfAborted();
+        options.progress?.({
+          phase: "inventory",
+          done: ++captured,
+          total,
+          path,
+        });
+      },
+      ...(options.signal || toolchainOn ? { signal } : {}),
+      ...(toolchainOn
+        ? {
+            toolchains,
+            toolchainDirectory: input.toolchainDirectory,
+            ...(rustManifest === undefined ? {} : { rustManifest }),
+            ...(rustInputs && toolchains.rust !== undefined
+              ? { rustInputs }
+              : {}),
+          }
+        : {}),
+    });
+    const report = indexed;
+    signal.throwIfAborted();
+    const dataVersion = currentStore.commandDataVersion();
+    let reportedToolchain: ToolchainState | undefined;
+    if (toolchainOn) {
+      reportedToolchain = toolchainState(toolchains, indexed.toolchains, () =>
+        currentStore.toolchainLinkCounts("rust"),
+      );
+      if (
+        reportedToolchain.rust?.state === "stale" &&
+        rustRefresh?.mode === "check"
+      )
+        invalidatedRustKey = rustRefresh.key;
+    }
+    const durationMs = performance.now() - started;
+    // A second hash check reports edits made during a long index instead of claiming freshness.
+    inventory = await stage("command.inventory", () =>
+      captureInventory(root, registry, signal),
+    );
+    metadata = await stage("command.metadata", () =>
+      readMetadata(currentStore),
+    );
+    const { stale } = staleFilesOf(root, inventory, metadata, registry);
+    const pending = metadata.files.some(
+      (f) => f.status === "failed" && !f.cacheable,
+    );
+    const fingerprint = () =>
+      input.fingerprintOf(currentStore.projectId, inventory, metadata);
+    if (
+      !stale.length &&
+      input.rustSettingsCurrent() &&
+      !pending &&
+      !report.errors.length &&
+      !report.analysisErrors.length &&
+      !report.resolutionErrors.length
+    )
+      stageSync("command.checkpointWrite", () => {
+        // A checkpoint just before the completion is written: a cancel
+        // acknowledged by now leaves the index incomplete.
+        signal.throwIfAborted();
+        const written = currentStore.completeGraphCommandState(
+          {
+            schema: checkpointSchema,
+            projectId: currentStore.projectId,
+            configuration: input.configuration,
+            settings: input.checkpointSettings,
+            inventory,
+            ...metadata,
+            fingerprint: fingerprint(),
+            ...(reportedToolchain ? { toolchain: reportedToolchain } : {}),
+          },
+          dataVersion,
+        );
+        if (written) sessionRun?.complete(fingerprint());
+        return written;
+      });
+    else currentStore.invalidateGraphCommandState();
+    // A run that wrote no completion keeps nothing (see IndexSession).
+    sessionRun?.abandon();
+    options.progress?.({ phase: "complete", done: total, total });
+    return {
+      report,
+      reportedToolchain,
+      durationMs,
+      inventory,
+      metadata,
+      stale,
+      invalidatedRustKey,
+    };
+  } finally {
+    // A run that failed or was aborted keeps nothing (no-op once complete).
+    sessionRun?.abandon();
+  }
+}
