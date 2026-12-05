@@ -5,7 +5,6 @@ import { captureImplementation } from "./capture.js";
 import { atomicWrite } from "../reporting/publish.js";
 import { json } from "../shared/identity.js";
 import {
-  type ArchitectureStore,
   closeArchitectureStore,
   closeStoreReadWorkers,
   openArchitectureStore,
