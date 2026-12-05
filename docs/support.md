@@ -279,8 +279,8 @@ Grammar gaps (below) make some valid files fail.
 **Failure caching and the broken-file report.** A content failure returned by a
 module's `parse` (a syntax error) is stored and reused: while the file's
 original-byte hash, module ID and module version are unchanged it is not parsed
-again, and it stays failed with its diagnostics. Editing the file or bumping the
-module version invalidates it. Go and Rust failures are cached this way.
+again, and it stays failed with its diagnostics. Editing the file or changing the
+module (its version carries a hash of its source) invalidates it. Go and Rust failures are cached this way.
 TypeScript is analyze-only: its failures come from project analysis, and one
 the module certifies as a content failure (`failureKind: "content"`, which a
 syntax error is) is cached the same way, so an unchanged broken file is counted
