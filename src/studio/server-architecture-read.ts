@@ -144,7 +144,10 @@ export async function architectureReadRoutes({
         url.searchParams.get("id") ?? "",
       ),
     );
-  if (req.method === "GET" && url.pathname === "/api/architecture/code-status") {
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/code-status"
+  ) {
     // Code items' shown status, from the last code index (never indexes).
     const cancel = abortOnClose(res);
     try {

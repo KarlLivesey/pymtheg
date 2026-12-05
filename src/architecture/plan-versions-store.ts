@@ -573,9 +573,11 @@ export async function planItemDetail(
       kind: record.kind,
       owner: record.owner,
       status: codeKinds.has(record.kind)
-        ? (codeItemStatuses(snapshot.plan.items, code.linksOf, new Set([id])).get(
-            id,
-          ) ?? record.status)
+        ? (codeItemStatuses(
+            snapshot.plan.items,
+            code.linksOf,
+            new Set([id]),
+          ).get(id) ?? record.status)
         : record.status,
       note: record.detail,
       acceptance: record.acceptance,

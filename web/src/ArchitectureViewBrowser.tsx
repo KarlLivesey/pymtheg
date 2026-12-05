@@ -18,8 +18,7 @@ function useCodeStatus(index: ArchitectureIndex) {
     let live = true;
     api("architecture/code-status")
       .then(
-        (value) =>
-          live && setStatuses((value ?? {}) as Record<string, string>),
+        (value) => live && setStatuses((value ?? {}) as Record<string, string>),
       )
       .catch(() => live && setStatuses({}));
     return () => {
@@ -297,9 +296,7 @@ export function ArchitectureViewBrowser({
               <option value="">All statuses</option>
               {[
                 ...new Set(
-                  index.entities
-                    .filter((e) => e.kind !== "owner")
-                    .map(shown),
+                  index.entities.filter((e) => e.kind !== "owner").map(shown),
                 ),
               ]
                 .sort()
