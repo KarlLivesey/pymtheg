@@ -231,6 +231,7 @@ export async function analyzeModule(
       Promise.resolve(
         module.analyze!({
           projectId: store.projectId,
+          root,
           ...(options.signal ? { signal: options.signal } : {}),
           ...(kept(module) ? { kept: kept(module)! } : {}),
           ...(toolchain ? { toolchain } : {}),

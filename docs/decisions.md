@@ -4639,3 +4639,10 @@ links decided from it name the lock entry's package and version. Git
 dependencies are not read yet. Rust module 74; reading
 exported `macro_rules!` bodies is module 75, and re-exports and item
 kinds module 76.
+
+A workspace without Cargo.lock gets its versions the way Cargo picks them
+offline: `cargo generate-lockfile --offline` on a temporary copy of the
+manifests (a cargo on PATH outside the checkout), or else the highest cached
+version meeting each requirement and its features. It is asked again on every
+run, nothing of it is kept, and the checkout is never written. It selects
+the source to read only; links name the package but no version. Rust module 83.
