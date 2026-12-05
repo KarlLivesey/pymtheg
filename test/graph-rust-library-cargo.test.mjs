@@ -26,6 +26,7 @@ test("library paths, imports, preludes, Cargo aliases and version sources", asyn
     fn run() {
       let mut map = HashMap::new();
       std::mem::swap(&mut map, &mut HashMap::new());
+      let _: HashMap<u8, u8> = HashMap::with_capacity(1);
       let vector: Vec<u8> = vec![1];
       println!("hi");
       drop(Some(vector));
@@ -78,6 +79,9 @@ test("library paths, imports, preludes, Cargo aliases and version sources", asyn
     lookup("calls", "HashMap::new"),
     Array(2).fill(standard("collections::HashMap::new", "import-binding")),
   );
+  assert.deepEqual(lookup("calls", "HashMap::with_capacity"), [
+    standard("collections::HashMap::with_capacity", "import-binding"),
+  ]);
   assert.deepEqual(lookup("calls", "std::mem::swap"), [
     standard("mem::swap", "qualified-path"),
   ]);
