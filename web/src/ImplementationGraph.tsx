@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: MIT
-import { ImplementationReview } from "./ImplementationReview";
 import { VersionPicker } from "./VersionPicker";
 import type { ImplementationDraft } from "../../src/studio/implementation-draft";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { api } from "./api";
-import { ImplementationFilePicker } from "./ImplementationFilePicker";
 import {
   graphPageSchema,
   type GraphPage,
 } from "../../src/implementation/protocol";
+import { ImplementationGraphCapture } from "./ImplementationGraphCapture";
+import { useImplementationDetail } from "./ImplementationGraphDetailData";
+import { ImplementationGraphDiagram } from "./ImplementationGraphDiagram";
+import { ImplementationGraphRecord } from "./ImplementationGraphRecord";
+import { statusLabels, statusText } from "./ImplementationGraphStatus";
 const version = z.object({
   id: z.string(),
   label: z.string(),
@@ -26,40 +29,6 @@ const versionsSchema = z.object({
 });
 async function fetchVersions() {
   return versionsSchema.parse(await api("implementation/versions"));
-}
-const statusLabels: Record<string, string> = {
-  unlinked: "No code linked",
-  missing: "Linked code missing",
-  unknown: "Coverage unknown",
-  unparsed: "Syntax incomplete — body unknown",
-  "declaration-only": "Signature only",
-  empty: "Empty body",
-  "fail-fast": "Fail-fast stub",
-  "body-present": "Body present",
-  present: "Body present",
-  "plan-changed": "Plan changed",
-  "design-changed": "Design changed",
-  "design-missing": "Linked design missing",
-  "design-unknown": "Current design unknown",
-  "code-changed": "Code changed",
-  "dependency-changed": "Dependency changed",
-};
-function statusText(
-  item: {
-    statuses?: string[] | undefined;
-    status?: string | undefined;
-    body?: string | null | undefined;
-    kind?: string | undefined;
-  },
-  compact = false,
-) {
-  const values = item.statuses?.length
-    ? item.statuses
-    : [item.status ?? item.body ?? item.kind ?? "unknown"];
-  const labels = values.map((s) => statusLabels[s] ?? s);
-  return compact && labels.length > 1
-    ? `${labels[0]} +${labels.length - 1} more`
-    : labels.join(" + ");
 }
 export function ImplementationGraph({
   runId,
@@ -84,16 +53,11 @@ export function ImplementationGraph({
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState("");
-  const [inspectedLink, setInspectedLink] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [files, setFiles] = useState("");
   const [label, setLabel] = useState("Working implementation");
   const [captureOpen, setCaptureOpen] = useState(false);
-  const [codeChoices, setCodeChoices] = useState<GraphPage["items"]>([]);
-  const [codeSearch, setCodeSearch] = useState("");
-  const [codeOffset, setCodeOffset] = useState(0);
-  const [codeNext, setCodeNext] = useState<number | null>(null);
   const draft = drafts.find((d) => d.planId === selected);
   const linkTarget = draft?.nodeId ?? "";
   const note = draft?.note ?? "";
@@ -101,11 +65,6 @@ export function ImplementationGraph({
   const recordList = useRef<HTMLDivElement>(null);
   const [refresh, setRefresh] = useState(0);
   const [message, setMessage] = useState("");
-  const [planDetail, setPlanDetail] = useState<GraphPage["detail"]>(null);
-  const [codeDetail, setCodeDetail] = useState<GraphPage["detail"]>(null);
-  const [reviewed, setReviewed] = useState(false);
-  const [detailOffset, setDetailOffset] = useState(0);
-  const [candidateOffset, setCandidateOffset] = useState(0);
   function showVersions(next: z.infer<typeof versionsSchema>) {
     setVersions(next);
     setPlanVersion((v) => v || next.activeRevision || "");
@@ -174,73 +133,18 @@ export function ImplementationGraph({
     setSelected("");
   }
   const item = page?.items.find((i) => i.id === selected);
-  // Another selected record starts its detail from the beginning.
-  const planDetailFor = JSON.stringify([selected, view]);
-  const [shownPlanDetail, setShownPlanDetail] = useState(planDetailFor);
-  if (shownPlanDetail !== planDetailFor) {
-    setShownPlanDetail(planDetailFor);
-    setInspectedLink("");
-    setDetailOffset(0);
-    setPlanDetail(null);
-    setReviewed(false);
-  }
-  // Another link target starts its candidate detail from the beginning.
-  const codeDetailFor = JSON.stringify([linkTarget, codeVersion]);
-  const [shownCodeDetail, setShownCodeDetail] = useState(codeDetailFor);
-  if (shownCodeDetail !== codeDetailFor) {
-    setShownCodeDetail(codeDetailFor);
-    setCandidateOffset(0);
-    setCodeDetail(null);
-    setReviewed(false);
-  }
-  useEffect(() => {
-    if (!selected) return;
-    const abort = new AbortController();
-    void api(
-      "implementation",
-      {
-        mode,
-        planRevision: planVersion,
-        ...(codeVersion ? { codeRevision: codeVersion } : {}),
-        limit: 1,
-        detailId: selected,
-        characterOffset: detailOffset,
-      },
-      abort.signal,
-    )
-      .then((raw) => {
-        if (!abort.signal.aborted)
-          setPlanDetail(graphPageSchema.parse(raw).detail);
-      })
-      .catch((e) => {
-        if (!abort.signal.aborted) setError(String(e));
-      });
-    return () => abort.abort();
-  }, [selected, mode, planVersion, codeVersion, detailOffset]);
-  useEffect(() => {
-    if (!linkTarget || !codeVersion) return;
-    const abort = new AbortController();
-    void api(
-      "implementation",
-      {
-        mode: "existing",
-        planRevision: planVersion,
-        codeRevision: codeVersion,
-        limit: 1,
-        detailId: linkTarget,
-        characterOffset: candidateOffset,
-      },
-      abort.signal,
-    )
-      .then((raw) => {
-        if (!abort.signal.aborted)
-          setCodeDetail(graphPageSchema.parse(raw).detail);
-      })
-      .catch((e) => {
-        if (!abort.signal.aborted) setError(String(e));
-      });
-    return () => abort.abort();
-  }, [linkTarget, codeVersion, planVersion, candidateOffset]);
+  const detail = useImplementationDetail({
+    selected,
+    view,
+    mode,
+    planVersion,
+    codeVersion,
+    linkTarget,
+    itemShown: !!item,
+    setError,
+  });
+  const { setReviewed, setCodeOffset, setCodeSearch, setInspectedLink } =
+    detail;
   const currentPage =
     !!page &&
     page.planRevision === planVersion &&
@@ -248,42 +152,6 @@ export function ImplementationGraph({
     page.offset === offset &&
     page.query === query &&
     (!codeVersion || page.codeRevision === codeVersion);
-  const itemShown = !!item;
-  useEffect(() => {
-    if (!itemShown || mode === "existing" || !codeVersion) return;
-    const abort = new AbortController();
-    void api(
-      "implementation",
-      {
-        mode: "existing",
-        query: codeSearch,
-        offset: codeOffset,
-        limit: 20,
-        codeRevision: codeVersion,
-        ...(planVersion ? { planRevision: planVersion } : {}),
-      },
-      abort.signal,
-    )
-      .then((raw) => {
-        const result = graphPageSchema.parse(raw);
-        if (!abort.signal.aborted) {
-          setCodeChoices(result.items);
-          setCodeNext(result.nextOffset);
-        }
-      })
-      .catch((e) => {
-        if (!abort.signal.aborted) setError(String(e));
-      });
-    return () => abort.abort();
-  }, [
-    itemShown,
-    selected,
-    codeSearch,
-    codeOffset,
-    codeVersion,
-    mode,
-    planVersion,
-  ]);
   function editLink(
     patch: Partial<Pick<ImplementationDraft, "nodeId" | "note">>,
   ) {
@@ -417,21 +285,32 @@ export function ImplementationGraph({
       setBusy(false);
     }
   }
-  const scoped = page?.items.slice(0, 12) ?? [];
   const choose = (id: string) => {
     setSelected(id);
     setCodeOffset(0);
     setCodeSearch("");
   };
-  const positions = new Map(
-    scoped.map((n, i) => [
-      n.id,
-      { x: 24 + (i % 3) * 242, y: 30 + Math.floor(i / 3) * 118 },
-    ]),
-  );
-  const scopedEdges = (page?.edges ?? [])
-    .filter((e) => e.to && positions.has(e.from) && positions.has(e.to))
-    .slice(0, 36);
+  async function reviewRefreshed() {
+    pendingSelection.current = selected;
+    const next = await reloadVersions();
+    setInspectedLink("");
+    setPlanVersion(next.activeRevision ?? "");
+    setCodeVersion(next.observations[0]?.id ?? "");
+    setRefresh((r) => r + 1);
+    setMessage(
+      "Current versions loaded. Reopen the link comparison to review them; your unfinished draft is retained.",
+    );
+  }
+  async function reviewAccepted() {
+    pendingSelection.current = selected;
+    const next = await reloadVersions();
+    setPlanVersion(next.activeRevision ?? "");
+    setRefresh((r) => r + 1);
+    onChanged();
+    setMessage(
+      "Reviewed this link. Other links and unfinished drafts are unchanged.",
+    );
+  }
   return (
     <section
       className="implementation-workspace"
@@ -492,51 +371,16 @@ export function ImplementationGraph({
         </section>
       )}
       {captureOpen && (
-        <form
-          className="implementation-capture"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void capture();
-          }}
-        >
-          <h3>Observe existing source</h3>
-          <p>
-            Read selected TypeScript or JavaScript files without running them.
-            Other language readers are not available yet.
-          </p>
-          <label>
-            Version name
-            <input
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-              required
-              maxLength={160}
-            />
-          </label>
-          <ImplementationFilePicker value={files} onChange={setFiles} />
-          <label>
-            Source files, one project-relative path per line
-            <textarea
-              value={files}
-              onChange={(e) => setFiles(e.target.value)}
-              placeholder={"src/service.ts\nsrc/main.ts"}
-              required
-              rows={4}
-            />
-          </label>
-          {runId && (
-            <p>
-              The currently checked design snapshot will be retained with this
-              version.
-            </p>
-          )}
-          <button
-            className="button primary"
-            disabled={busy || !versions || !files.trim()}
-          >
-            {busy ? "Capturing…" : "Read files and retain version"}
-          </button>
-        </form>
+        <ImplementationGraphCapture
+          label={label}
+          onLabel={setLabel}
+          files={files}
+          onFiles={setFiles}
+          runId={runId}
+          busy={busy}
+          ready={!!versions}
+          onCapture={capture}
+        />
       )}
       {error && (
         <p role="alert" className="message error">
@@ -670,201 +514,13 @@ export function ImplementationGraph({
               </label>
               <div className="implementation-layout">
                 <div>
-                  <details className="implementation-diagram" open>
-                    <summary>
-                      {mode === "gaps"
-                        ? `This page · ${scoped.length} planned records · ${scoped.reduce((total, n) => total + (n.linkCount ?? 0), 0)} explicit code links`
-                        : `Graph of this page · ${scoped.length} nodes · ${scopedEdges.length} visible connections`}
-                    </summary>
-                    <div
-                      className="implementation-canvas"
-                      tabIndex={0}
-                      role="region"
-                      aria-label="Scrollable system diagram"
-                    >
-                      {mode === "gaps" ? (
-                        <svg
-                          viewBox={`0 0 750 ${Math.max(155, scoped.length * 108 + 45)}`}
-                          role="group"
-                          aria-label="Plan to code links; equivalent details are in the selectable list below"
-                        >
-                          <text x="24" y="23" fontSize="14" fill="#385d68">
-                            PLANNED
-                          </text>
-                          <text x="438" y="23" fontSize="14" fill="#385d68">
-                            EXISTING CODE
-                          </text>
-                          {scoped.map((n, i) => (
-                            <g
-                              key={n.id}
-                              role="button"
-                              tabIndex={0}
-                              aria-label={`Inspect ${n.name}`}
-                              onClick={() => choose(n.id)}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                  e.preventDefault();
-                                  choose(n.id);
-                                }
-                              }}
-                              transform={`translate(0 ${40 + i * 108})`}
-                            >
-                              <rect
-                                x="20"
-                                width="266"
-                                height="78"
-                                rx="9"
-                                fill={selected === n.id ? "#d7efea" : "white"}
-                                stroke="#87aea8"
-                              />
-                              <text x="32" y="29" fontSize="15" fill="#173f49">
-                                <title>{n.name}</title>
-                                {n.name.length > 27
-                                  ? n.name.slice(0, 26) + "…"
-                                  : n.name}
-                              </text>
-                              <text x="32" y="54" fontSize="13" fill="#45636e">
-                                <title>{statusText(n)}</title>
-                                {statusText(n, true)}
-                              </text>
-                              <line
-                                x1="287"
-                                y1="39"
-                                x2="427"
-                                y2="39"
-                                stroke={n.code ? "#468c7f" : "#aabfc5"}
-                                strokeDasharray={n.code ? undefined : "5 4"}
-                              />
-                              <rect
-                                x="428"
-                                width="298"
-                                height="78"
-                                rx="9"
-                                fill={n.code ? "#eef6f4" : "#f5f7f8"}
-                                stroke="#bacdd2"
-                                strokeDasharray={n.code ? undefined : "5 4"}
-                              />
-                              <text x="440" y="29" fontSize="15" fill="#173f49">
-                                <title>
-                                  {n.codeLinks
-                                    ?.map((link) => link.name)
-                                    .join(", ") ??
-                                    n.code?.name ??
-                                    "No confirmed code link"}
-                                </title>
-                                {(n.linkCount ?? 0) > 1
-                                  ? `${n.linkCount} linked declarations`
-                                  : n.code
-                                    ? n.code.name.length > 28
-                                      ? n.code.name.slice(0, 27) + "…"
-                                      : n.code.name
-                                    : "No confirmed code link"}
-                              </text>
-                              <text x="440" y="54" fontSize="12" fill="#45636e">
-                                {(n.linkCount ?? 0) > 1
-                                  ? "Select the record to inspect each link"
-                                  : n.code
-                                    ? n.code.file.length > 33
-                                      ? n.code.file.slice(0, 32) + "…"
-                                      : n.code.file
-                                    : "Review and link a declaration"}
-                              </text>
-                            </g>
-                          ))}
-                        </svg>
-                      ) : (
-                        <svg
-                          viewBox={`0 0 750 ${Math.max(160, Math.ceil(scoped.length / 3) * 118 + 30)}`}
-                          role="group"
-                          aria-label={`${mode} graph; the selectable record list below provides the same nodes`}
-                        >
-                          <defs>
-                            <marker
-                              id="implementation-arrow"
-                              viewBox="0 0 10 10"
-                              refX="9"
-                              refY="5"
-                              markerWidth="6"
-                              markerHeight="6"
-                              orient="auto"
-                            >
-                              <path d="M 0 0 L 10 5 L 0 10 z" fill="#7b969e" />
-                            </marker>
-                          </defs>
-                          {scopedEdges.map((edge, i) => {
-                            const a = positions.get(edge.from)!,
-                              b = positions.get(edge.to!)!;
-                            return (
-                              <line
-                                key={i}
-                                x1={a.x + 105}
-                                y1={a.y + 72}
-                                x2={b.x + 105}
-                                y2={b.y}
-                                stroke="#7b969e"
-                                strokeWidth="1.5"
-                                markerEnd="url(#implementation-arrow)"
-                              />
-                            );
-                          })}
-                          {scoped.map((n) => {
-                            const p = positions.get(n.id)!;
-                            return (
-                              <g
-                                key={n.id}
-                                role="button"
-                                tabIndex={0}
-                                aria-label={`Inspect ${n.name}`}
-                                onClick={() => choose(n.id)}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter" || e.key === " ") {
-                                    e.preventDefault();
-                                    choose(n.id);
-                                  }
-                                }}
-                                transform={`translate(${p.x} ${p.y})`}
-                              >
-                                <rect
-                                  width="210"
-                                  height="74"
-                                  rx="9"
-                                  fill={selected === n.id ? "#d7efea" : "white"}
-                                  stroke={
-                                    selected === n.id ? "#187366" : "#b4c9cf"
-                                  }
-                                  strokeWidth="2"
-                                />
-                                <text
-                                  x="12"
-                                  y="28"
-                                  fontSize="15"
-                                  fill="#163e49"
-                                >
-                                  {n.name.length > 23
-                                    ? n.name.slice(0, 22) + "…"
-                                    : n.name}
-                                </text>
-                                <text
-                                  x="12"
-                                  y="52"
-                                  fontSize="12"
-                                  fill="#48616b"
-                                >
-                                  <title>{statusText(n)}</title>
-                                  {statusText(n, true)}
-                                </text>
-                              </g>
-                            );
-                          })}
-                        </svg>
-                      )}
-                    </div>
-                    <p>
-                      Connections outside these nodes are retained in the
-                      selected record's relationship list. Use search and pages
-                      to explore the full graph.
-                    </p>
-                  </details>
+                  <ImplementationGraphDiagram
+                    mode={mode}
+                    items={page.items}
+                    edges={page.edges}
+                    selected={selected}
+                    onChoose={choose}
+                  />
                   <div
                     className="implementation-list"
                     ref={recordList}
@@ -925,345 +581,24 @@ export function ImplementationGraph({
                   aria-label="Selected implementation record"
                 >
                   {item ? (
-                    <>
-                      <span className="eyebrow">{item.kind}</span>
-                      <h3>{item.name}</h3>
-                      <p>
-                        {item.reason ?? `Observed ${item.body} in ${item.file}`}
-                      </p>
-                      <code>{item.id}</code>
-                      {!!item.codeLinks?.length && (
-                        <section aria-label="Linked implementation declarations">
-                          <h4>Linked code ({item.linkCount})</h4>
-                          <ol className="implementation-linked-code">
-                            {item.codeLinks.map((link) => (
-                              <li key={link.nodeId}>
-                                <strong>{link.name}</strong>
-                                <span>
-                                  {statusText(link)} · {link.file}
-                                </span>
-                                <p>{link.reason}</p>
-                                <button
-                                  className="text-link"
-                                  onClick={() => setInspectedLink(link.nodeId)}
-                                >
-                                  Inspect this code
-                                </button>
-                                <button
-                                  className="text-link"
-                                  disabled={
-                                    busy || planVersion !== page.activeRevision
-                                  }
-                                  onClick={() => void unlink(link.nodeId)}
-                                  aria-label={`Remove implementation link to ${link.name}`}
-                                >
-                                  Remove this link
-                                </button>
-                              </li>
-                            ))}
-                          </ol>
-                          {item.linkCount! > item.codeLinks.length && (
-                            <p>
-                              Showing the first {item.codeLinks.length} retained
-                              links.
-                            </p>
-                          )}
-                        </section>
-                      )}
-                      {inspectedLink && mode !== "existing" && codeVersion && (
-                        <ImplementationReview
-                          key={
-                            selected +
-                            ":" +
-                            inspectedLink +
-                            ":" +
-                            planVersion +
-                            ":" +
-                            codeVersion
-                          }
-                          planId={selected}
-                          nodeId={inspectedLink}
-                          planRevision={planVersion}
-                          codeRevision={codeVersion}
-                          onClose={() => setInspectedLink("")}
-                          onRefresh={async () => {
-                            pendingSelection.current = selected;
-                            const next = await reloadVersions();
-                            setInspectedLink("");
-                            setPlanVersion(next.activeRevision ?? "");
-                            setCodeVersion(next.observations[0]?.id ?? "");
-                            setRefresh((r) => r + 1);
-                            setMessage(
-                              "Current versions loaded. Reopen the link comparison to review them; your unfinished draft is retained.",
-                            );
-                          }}
-                          onAccepted={async () => {
-                            pendingSelection.current = selected;
-                            const next = await reloadVersions();
-                            setPlanVersion(next.activeRevision ?? "");
-                            setRefresh((r) => r + 1);
-                            onChanged();
-                            setMessage(
-                              "Reviewed this link. Other links and unfinished drafts are unchanged.",
-                            );
-                          }}
-                        />
-                      )}
-                      {planDetail?.id === selected && (
-                        <section aria-label="Retained plan or code source">
-                          <h4>
-                            {mode === "existing"
-                              ? "Observed code"
-                              : "Retained plan"}
-                          </h4>
-                          {planDetail.fields ? (
-                            <>
-                              <dl className="implementation-plan-fields">
-                                {planDetail.fields.map((field) => (
-                                  <div key={field.label}>
-                                    <dt>{field.label}</dt>
-                                    <dd>
-                                      {field.text}
-                                      {field.truncated && (
-                                        <em>
-                                          {" "}
-                                          (Shortened; full content below.)
-                                        </em>
-                                      )}
-                                    </dd>
-                                  </div>
-                                ))}
-                              </dl>
-                              <details>
-                                <summary>Original planning record</summary>
-                                <pre>{planDetail.text}</pre>
-                              </details>
-                            </>
-                          ) : (
-                            <pre>{planDetail.text}</pre>
-                          )}
-                          <p>
-                            {planDetail.characterOffset + 1}–
-                            {planDetail.characterOffset +
-                              planDetail.text.length}{" "}
-                            of {planDetail.totalCharacters} characters
-                          </p>
-                          <button
-                            disabled={detailOffset === 0}
-                            onClick={() =>
-                              setDetailOffset(Math.max(0, detailOffset - 12000))
-                            }
-                          >
-                            Previous source
-                          </button>
-                          <button
-                            disabled={planDetail.nextOffset === null}
-                            onClick={() =>
-                              setDetailOffset(planDetail.nextOffset!)
-                            }
-                          >
-                            More source
-                          </button>
-                        </section>
-                      )}
-                      {(item.signature || item.code?.signature) && (
-                        <pre>{item.signature ?? item.code?.signature}</pre>
-                      )}
-                      <h4>Connections on this page</h4>
-                      <ul>
-                        {page.edges
-                          .filter((e) => e.from === item.id || e.to === item.id)
-                          .slice(0, 30)
-                          .map((e, i) => (
-                            <li key={i}>
-                              {e.kind} {e.from === item.id ? "to" : "from"}:{" "}
-                              {e.from === item.id
-                                ? (e.toName ??
-                                  e.to ??
-                                  e.targetName ??
-                                  "Unnamed target")
-                                : (e.fromName ?? e.from)}
-                              {e.unresolved &&
-                                " (not resolved in this capture)"}
-                              {e.targetKind &&
-                                e.targetKind !== "project" &&
-                                ` · ${e.targetKind.replaceAll("-", " ")}`}
-                            </li>
-                          ))}
-                      </ul>
-                      {page.edges.filter(
-                        (e) => e.from === item.id || e.to === item.id,
-                      ).length > 30 && (
-                        <p>
-                          Showing 30 of{" "}
-                          {
-                            page.edges.filter(
-                              (e) => e.from === item.id || e.to === item.id,
-                            ).length
-                          }{" "}
-                          connections for this record on this page. Full
-                          relationships remain in the captured graph export.
-                        </p>
-                      )}
-                      {page.edgesTruncated && (
-                        <p>
-                          Only {page.edges.length} of {page.edgeCount} page
-                          connections are shown.
-                        </p>
-                      )}
-                      {mode !== "existing" && (
-                        <div className="implementation-link-form">
-                          <h4>Link to observed code</h4>
-                          <p>
-                            Review both definitions. Similar names do not
-                            establish a link.
-                          </p>
-                          <label>
-                            Search code declarations
-                            <input
-                              value={codeSearch}
-                              onChange={(e) => {
-                                setCodeSearch(e.target.value);
-                                setCodeOffset(0);
-                              }}
-                            />
-                          </label>
-                          <label>
-                            Observed declaration
-                            <select
-                              aria-label="Observed declaration"
-                              value={linkTarget}
-                              onChange={(e) =>
-                                editLink({ nodeId: e.target.value })
-                              }
-                            >
-                              <option value="">Choose a declaration…</option>
-                              {linkTarget &&
-                                !codeChoices.some(
-                                  (c) => c.id === linkTarget,
-                                ) && (
-                                  <option value={linkTarget}>
-                                    Saved selection · {linkTarget}
-                                  </option>
-                                )}
-                              {codeChoices.map((c) => (
-                                <option key={c.id} value={c.id}>
-                                  {c.name} · {c.file}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <div>
-                            <button
-                              disabled={codeOffset === 0}
-                              onClick={() =>
-                                setCodeOffset(Math.max(0, codeOffset - 20))
-                              }
-                            >
-                              Previous declarations
-                            </button>
-                            <button
-                              disabled={codeNext === null}
-                              onClick={() => setCodeOffset(codeNext!)}
-                            >
-                              More declarations
-                            </button>
-                          </div>
-                          {codeChoices.find((c) => c.id === linkTarget) && (
-                            <pre>
-                              {
-                                codeChoices.find((c) => c.id === linkTarget)!
-                                  .signature
-                              }
-                            </pre>
-                          )}
-                          {codeDetail?.id === linkTarget && (
-                            <section aria-label="Candidate code source">
-                              <h4>Observed source to review</h4>
-                              <pre>{codeDetail.text}</pre>
-                              <p>
-                                {codeDetail.characterOffset + 1}–
-                                {codeDetail.characterOffset +
-                                  codeDetail.text.length}{" "}
-                                of {codeDetail.totalCharacters} characters
-                              </p>
-                              <button
-                                disabled={candidateOffset === 0}
-                                onClick={() =>
-                                  setCandidateOffset(
-                                    Math.max(0, candidateOffset - 12000),
-                                  )
-                                }
-                              >
-                                Previous code
-                              </button>
-                              <button
-                                disabled={codeDetail.nextOffset === null}
-                                onClick={() =>
-                                  setCandidateOffset(codeDetail.nextOffset!)
-                                }
-                              >
-                                More code
-                              </button>
-                            </section>
-                          )}
-                          {draft &&
-                            (draft.planHash !== item.planHash ||
-                              draft.observationId !== page.observationId) && (
-                              <p className="message">
-                                The plan or observed code changed since this
-                                draft began. Your reason is retained; review the
-                                current source and choose a current declaration
-                                before saving.
-                              </p>
-                            )}
-                          <label>
-                            Reason for this link
-                            <textarea
-                              value={note}
-                              onChange={(e) =>
-                                editLink({ note: e.target.value })
-                              }
-                              maxLength={2000}
-                              rows={3}
-                            />
-                          </label>
-                          <label className="implementation-review">
-                            <input
-                              type="checkbox"
-                              checked={reviewed}
-                              onChange={(e) => setReviewed(e.target.checked)}
-                              disabled={
-                                planDetail?.id !== selected ||
-                                codeDetail?.id !== linkTarget
-                              }
-                            />
-                            I reviewed the plan and this observed source
-                          </label>
-                          <button
-                            className="button primary"
-                            disabled={
-                              busy ||
-                              !reviewed ||
-                              !page.linkAllowed ||
-                              !linkTarget ||
-                              planVersion !== page.activeRevision ||
-                              !page.observationId
-                            }
-                            onClick={() => void link()}
-                          >
-                            Save explicit link
-                          </button>
-                          {!page.linkAllowed && (
-                            <p>
-                              Choose the current plan and latest code version
-                              before saving a link. Historical versions remain
-                              available for comparison.
-                            </p>
-                          )}
-                        </div>
-                      )}
-                    </>
+                    <ImplementationGraphRecord
+                      item={item}
+                      page={page}
+                      detail={detail}
+                      mode={mode}
+                      selected={selected}
+                      planVersion={planVersion}
+                      codeVersion={codeVersion}
+                      busy={busy}
+                      draft={draft}
+                      linkTarget={linkTarget}
+                      note={note}
+                      onEdit={editLink}
+                      onLink={link}
+                      onUnlink={unlink}
+                      onReviewRefresh={reviewRefreshed}
+                      onReviewAccepted={reviewAccepted}
+                    />
                   ) : (
                     <>
                       <h3>Inspect a connection</h3>
