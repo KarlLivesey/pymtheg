@@ -14,6 +14,7 @@ import { projectNeutral, siteLoc } from "./resolve-macro-safety.js";
 import { conditionsFor } from "./resolve-places.js";
 import { clearIncompleteLookups } from "./resolve-scope-reads.js";
 import { opaqueAttribute, standardUnsafe } from "./resolve-standard-macros.js";
+import { ensureScopeBound } from "./resolve-macro-scope.js";
 import type { RustResolver } from "./resolve-state.js";
 import type { OpaqueOrigin, Place, ScopeRead } from "./resolve-types.js";
 
@@ -286,6 +287,7 @@ export function scopeReadBlocked(
   attributeStart: number | undefined,
   mode: "proven" | "assumed",
 ): boolean {
+  ensureScopeBound(st, key);
   if (!library || attributeStart === undefined) {
     const bound = st.scopeBounds.get(key);
     return (

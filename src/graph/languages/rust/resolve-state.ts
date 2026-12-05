@@ -386,6 +386,12 @@ export class RustResolver {
 
   scopeEffectsReady = false;
 
+  /** The modes decisions began with; set when bounds become lazy. */
+  decisionModes: Record<string, unknown> | undefined;
+
+  /** Opaque scopes whose bound has been computed (ensureScopeBound). */
+  readonly boundScopes = new Set<string>();
+
   preparingScopes = false;
 
   readonly foldedMacroNames = new Map<string, string>();
