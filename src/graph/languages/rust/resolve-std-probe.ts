@@ -241,17 +241,19 @@ function traitAt(
   loc: Place,
   site: Site,
 ): StdSelection | undefined {
-  for (
-    let t: StdReceiver | undefined = derefTarget(st, receiver), depth = 0;
-    t;
-    t = derefTarget(st, t), depth++
-  )
+  // Every deref target must be a std type declaring nothing of the name:
+  // a target the table cannot spell (`Box<Foo>` to `Foo`) has its own.
+  for (let t = receiver, depth = 0; ; depth++) {
+    if (!stdMayImplement(t.key, derefTrait)) break;
+    const next = depth < 3 ? derefTarget(st, t) : undefined;
     if (
-      depth > 3 ||
-      stdMethods(t.key, name).length ||
-      stdMethodUncertain(t.key, name)
+      !next ||
+      stdMethods(next.key, name).length ||
+      stdMethodUncertain(next.key, name)
     )
       return;
+    t = next;
+  }
   const traits = scopeTraits(st, name, loc, site);
   if (!traits) return;
   const candidates = [...traits].filter((trait) =>
@@ -276,7 +278,12 @@ function traitAt(
     symbol: `${standardHome(unit, trait) ?? trait}::${name}`,
     unit,
     available: stableBy(item.since, floor),
-    returns: projected(item.returns, receiver),
+    // A by-value item called through a reference may have the reference
+    // as `Self` (`impl IntoIterator for &Vec<T>`); its result is unknown.
+    returns:
+      item.receiver === "owned" && receiver.borrow !== "owned"
+        ? "?"
+        : projected(item.returns, receiver),
     params: new Map(),
     self: receiver.self,
   };
