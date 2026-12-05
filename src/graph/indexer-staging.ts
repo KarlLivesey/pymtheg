@@ -4,7 +4,9 @@
  * stages each file's record as it is parsed; the parse write takes the
  * records of modules that do not analyse, and each analysing module's
  * records wait for its analysis (C-53). So no phase holds every parsed
- * file in memory.
+ * file in memory. A module that emits its analysis results one file at a
+ * time has them staged too (graph_results), until they are validated and
+ * written.
  *
  * The stage is a private temporary SQLite database of its own connection:
  * SQLite keeps it in its temporary directory and removes it when it is
@@ -12,7 +14,7 @@
  * takes no part in the store's transactions, run claims or row counts.
  */
 import { DatabaseSync } from "node:sqlite";
-import type { GraphFile } from "./types.js";
+import type { AnalyzedFile, GraphFile } from "./types.js";
 
 export interface ParseStaging {
   readonly db: DatabaseSync;
@@ -27,6 +29,7 @@ export function openStaging(): ParseStaging {
     "CREATE TABLE graph_pending(path TEXT PRIMARY KEY,module TEXT NOT NULL,body TEXT NOT NULL)",
   );
   db.exec("CREATE INDEX graph_pending_module ON graph_pending(module)");
+  db.exec("CREATE TABLE graph_results(path TEXT NOT NULL,body TEXT NOT NULL)");
   return { db };
 }
 
@@ -128,4 +131,42 @@ export function releaseHeld(
         "DELETE FROM graph_pending WHERE module NOT IN (SELECT value FROM json_each(?))",
       )
       .run(JSON.stringify([...modules.except]));
+}
+
+/** Stages one analysed file of the module being analysed. */
+export function stageResult(staging: ParseStaging, file: AnalyzedFile): void {
+  staging.db
+    .prepare("INSERT INTO graph_results VALUES (?,?)")
+    .run(file.path, JSON.stringify(file));
+}
+
+/** The staged results' paths, in the order they were staged. */
+export function stagedResultPaths(staging: ParseStaging): string[] {
+  return staging.db
+    .prepare("SELECT path FROM graph_results ORDER BY rowid")
+    .all()
+    .map((row) => row.path as string);
+}
+
+/** The staged results in pages of `size`, in the order they were staged. */
+export function* stagedResultPages(
+  staging: ParseStaging,
+  size: number,
+): Generator<AnalyzedFile[]> {
+  let page: AnalyzedFile[] = [];
+  for (const row of staging.db
+    .prepare("SELECT body FROM graph_results ORDER BY rowid")
+    .iterate()) {
+    page.push(JSON.parse(row.body as string) as AnalyzedFile);
+    if (page.length === size) {
+      yield page;
+      page = [];
+    }
+  }
+  if (page.length) yield page;
+}
+
+/** Releases every staged result. */
+export function clearResults(staging: ParseStaging): void {
+  staging.db.exec("DELETE FROM graph_results");
 }
