@@ -5,9 +5,8 @@
  * feature-resolved tree, the effective cfg flags, the selected binary's
  * check, and the inputs build scripts declared.
  */
-import { existsSync } from "node:fs";
 import { readFile, realpath } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { runProcess } from "../../../backends/process.js";
 import { cargoArtifacts, type ExpectedUnits } from "./cargo-units.js";
 import {
@@ -38,7 +37,7 @@ export type RunOptions = (
  * use it, and it writes nothing.
  */
 export async function cargoBuildTarget(
-  install: Pick<RustInstallation, "cargo" | "host" | "sysroot">,
+  install: Pick<RustInstallation, "cargo" | "host">,
   env: Record<string, string>,
   options: RunOptions,
 ): Promise<{ targets: string[]; buildFor: string } | Unavailable> {
@@ -85,15 +84,6 @@ export async function cargoBuildTarget(
       unavailable: `the Cargo configuration names a target file (${targets[0]}); the route supports named targets only`,
     };
   const buildFor = targets[0] ?? install.host;
-  // A build target whose standard library is not installed cannot build:
-  // say so at once rather than run rust-analyzer to a partial index.
-  if (
-    buildFor !== install.host &&
-    !existsSync(join(install.sysroot, "lib", "rustlib", buildFor, "lib"))
-  )
-    return {
-      unavailable: `the build target ${buildFor} is not installed for this toolchain (rustup target add ${buildFor})`,
-    };
   return { targets, buildFor };
 }
 

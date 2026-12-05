@@ -359,6 +359,15 @@ export async function runAnalyzer(
         unavailable:
           "a selected Rust manifest requires the host target and default features",
       };
+    // A build target whose standard library is not installed cannot build:
+    // say so at once rather than run rust-analyzer to a partial index.
+    if (
+      buildFor !== install.host &&
+      !existsSync(join(install.sysroot, "lib", "rustlib", buildFor, "lib"))
+    )
+      return {
+        unavailable: `the build target ${buildFor} is not installed for this toolchain (rustup target add ${buildFor})`,
+      };
     const capturedSources = manifest
       ? new Map(sources.map((file) => [file.path, file.text]))
       : undefined;
