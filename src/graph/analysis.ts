@@ -41,9 +41,9 @@ export function linkDecider(
   };
 }
 export function applyDecision(
-decider: LinkDecider,
-link: GraphLink,
-decision: LinkResolution | undefined,
+  decider: LinkDecider,
+  link: GraphLink,
+  decision: LinkResolution | undefined,
 ): GraphLink {
   const target = (id: string) => {
     const value = decider.byId.get(id);
@@ -120,11 +120,7 @@ decision: LinkResolution | undefined,
 function withdrawToolchain(link: GraphLink): GraphLink {
   const d = link.data as Record<string, unknown> | null | undefined;
   const record = d?.toolchain as Record<string, unknown> | undefined;
-  if (
-    !d ||
-    record?.origin !== "toolchain" ||
-    typeof record.target !== "string"
-  )
+  if (!d || record?.origin !== "toolchain" || typeof record.target !== "string")
     return link;
   if (link.targetId === record.target) {
     // Taken: the open link's data the record lists goes now, and the list
@@ -199,8 +195,8 @@ function settleLibraryOffer(link: GraphLink): GraphLink {
   return link;
 }
 function explainOpenLink(
-link: GraphLink,
-reason: string | undefined,
+  link: GraphLink,
+  reason: string | undefined,
 ): GraphLink {
   if (!reason || link.origin !== "parse") return link;
   const d = link.data;
@@ -236,11 +232,7 @@ export function resolutionFacts(
     (link) => link.module === module && link.origin === "parse",
   );
   const linkIds = new Set(links.map((link) => link.id));
-  const decider = linkDecider(
-    symbols,
-    versionSource,
-    result.missingLinkReason,
-  );
+  const decider = linkDecider(symbols, versionSource, result.missingLinkReason);
   const symbolsById = new Map(symbols.map((symbol) => [symbol.id, symbol]));
   /** Per file with added links: what validation needs, not the whole record. */
   interface Checked {
