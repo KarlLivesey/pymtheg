@@ -147,6 +147,13 @@ export function workspaceEntries(
     );
   }
 
+  /** The manifest declares this declaration output, or the JavaScript file
+   * whose types the compiler reads from it (`x.js` for `x.d.ts`). */
+  function declaredOutput(root: string, output: string) {
+    const sibling = output.replace(/\.d\.([cm]?)ts$/, ".$1js");
+    return explicitEntry(root, output) || explicitEntry(root, sibling);
+  }
+
   function closedCommonRoot(parsed: ts.ParsedCommandLine) {
     if (parsed.options.noResolve) return true;
     // An imported source excluded by the config's file list can still widen
@@ -188,8 +195,12 @@ export function workspaceEntries(
     if (!manifest || packageOf(output) !== root) return undefined;
     const stem = posix.basename(output).replace(outputExtension, "");
     const matches: UnbuiltEntry[] = [];
+    // Without a plain tsc build, a package config maps only an output the
+    // manifest declares (types, main, exports, typesVersions), by the
+    // compiler's own outDir/rootDir emit names (assumption-marked).
+    const declared = declaredOutput(root, output);
     for (const config of configs.get(root) ?? []) {
-      if (plainOnly && config.assumed) continue;
+      if (config.assumed && (plainOnly || !declared)) continue;
       const { parsed } = config;
       const { options } = parsed;
       const folder = options.declarationDir ?? options.outDir;
@@ -220,7 +231,11 @@ export function workspaceEntries(
           if (!config.commonRootProven) return false;
         }
         // A re-export can pull in a source outside the configured input set.
-        if (options.stripInternal && mayStrip("/")) return false;
+        const sourceRoot = config.assumed
+          ? (options.rootDir ??
+            (options.composite ? posix.dirname(config.path) : "/"))
+          : "/";
+        if (options.stripInternal && mayStrip(sourceRoot)) return false;
         matches.push({
           proof: "tsconfig-emit",
           build: config.build,
