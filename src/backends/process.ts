@@ -30,7 +30,12 @@ export async function runProcess(
   args: string[],
   options: {
     cwd: string;
-    timeoutMs: number;
+    /**
+     * A hang backstop that ends the run as `timed_out`. Omitted, the run
+     * ends only when the process does or `signal` aborts, so its result
+     * never depends on how fast the machine is.
+     */
+    timeoutMs?: number;
     signal?: AbortSignal;
     maxBytes?: number;
     env?: NodeJS.ProcessEnv;
@@ -76,7 +81,7 @@ export async function runProcess(
     const finish = (code: number | null, signal: string | null): void => {
       if (done) return;
       done = true;
-      clock.cancel(timer);
+      if (timer !== null) clock.cancel(timer);
       if (killTimer) clock.cancel(killTimer);
       if (finishTimer) clock.cancel(finishTimer);
       options.signal?.removeEventListener("abort", abort);
@@ -97,7 +102,10 @@ export async function runProcess(
           "Owned process group sent SIGKILL; leader reaped; orphan descendant reaping belongs to OS",
       });
     };
-    const timer = clock.schedule(() => stop("timed_out"), options.timeoutMs);
+    const timer =
+      options.timeoutMs === undefined
+        ? null
+        : clock.schedule(() => stop("timed_out"), options.timeoutMs);
     try {
       child = spawn(command, args, {
         cwd: options.cwd,
@@ -111,7 +119,7 @@ export async function runProcess(
         shell: false,
       });
     } catch (e) {
-      clock.cancel(timer);
+      if (timer !== null) clock.cancel(timer);
       resolve({
         kind: "spawn_failed",
         code: null,
