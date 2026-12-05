@@ -148,6 +148,9 @@ export function inScope(
     found: Found,
     bindings: (GraphSymbol | GraphLink)[],
   ): Found => {
+    const declarationsOnly =
+      bindings.length > 0 &&
+      bindings.every((binding) => !("targetName" in binding));
     if (!rest.length && bindings.some((binding) => "targetName" in binding))
       found = {
         ...found,
@@ -254,11 +257,11 @@ export function inScope(
     );
     // Only checkout declarations bind the name here and nothing else in the
     // scope could: where they are absent the lookup leaves the scope.
-    if (!supplier && bindings.every((binding) => !("targetName" in binding)))
+    if (!supplier && declarationsOnly)
       return {
         ...merge(st, [found, empty(st)]),
         bound: false,
-        onlyDeclarations: true,
+        onlyDeclarations: `${loc.file}|${local}`,
       };
     const fallback = supplier ?? empty(st);
     // This route is only possible while the primary namespace is unproved.
