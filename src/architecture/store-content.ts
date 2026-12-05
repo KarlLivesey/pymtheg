@@ -91,14 +91,6 @@ export function saveCheckpoint(
         );
       }
     }
-    if (
-      Number(
-        db.prepare("SELECT count(*) AS n FROM checkpoints").get()?.n ?? 0,
-      ) >= architectureLimits.maxRevisions
-    )
-      throw Error(
-        "Architecture has 10,000 retained checkpoints. Existing history was preserved.",
-      );
     const projectionMarker = JSON.stringify({
       indexVersion: 0,
       id: snapshotId,

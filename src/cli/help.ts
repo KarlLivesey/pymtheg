@@ -68,6 +68,48 @@ const commands = [
   ],
 ] as const;
 export const commandNames = commands.map(([syntax]) => syntax.split(" ")[0]!);
+
+/** `graph` actions, one line each, for `graph --help`. */
+const graphActions = [
+  [
+    "index",
+    "Index the project; files Git ignores and graph.exclude patterns are left out.",
+  ],
+  ["status", "Report the index and what changed since, without indexing."],
+  [
+    "search TEXT",
+    "Symbols whose name or qualified name contains TEXT (any case).",
+  ],
+  ["symbol SELECTOR", "The symbol a selector names, with its place."],
+  [
+    "callers SELECTOR",
+    "Calls to it: definite ones, then possible (unresolved) ones.",
+  ],
+  ["callees SELECTOR", "Calls it makes, in source order."],
+  ["path FROM TO", "A shortest definite call route from FROM to TO."],
+  ["impact SELECTOR", "What calls it, directly or indirectly, up to --depth."],
+  [
+    "explore SELECTOR...",
+    "Up to 8 symbols: source, direct callers and callees, routes among them.",
+  ],
+  ["file PATH", "The symbols and calls in one file."],
+  ["uses UNIT [SYMBOL]", "Project calls into a library outside the project."],
+] as const;
+export const graphActionNames: readonly string[] = graphActions.map(
+  ([syntax]) => syntax.split(" ")[0]!,
+);
+export function graphHelp() {
+  const width = Math.max(...graphActions.map(([syntax]) => syntax.length));
+  return (
+    `${identity.cli} graph ACTION [options]\n\n` +
+    graphActions
+      .map(([syntax, purpose]) => `  ${syntax.padEnd(width)}  ${purpose}`)
+      .join("\n") +
+    `\n\nA SELECTOR is a name, a qualified name (Rust Type::method works), path:line[:column] or a symbol: ref.\n` +
+    `Options: --root DIRECTORY, --json, --verbose (offsets, refs, stored details), --no-sync (answer from the index as it is),\n` +
+    `--case-sensitive (search), --include-possible (impact follows possible calls), --depth N (default 5), --limit N (default 1000).\n`
+  );
+}
 export function help() {
   return (
     `${identity.cli}\nStart here: ${identity.cli} init .\nThen: ${identity.cli} doctor; ${identity.cli} studio .; ${identity.cli} mcp\n\n` +

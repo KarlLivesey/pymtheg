@@ -12,6 +12,7 @@ import { fileView } from "./code-graph.js";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { storagePath } from "../storage/local.js";
+import { rollupCurrent } from "../graph/store-rollup.js";
 import {
   folderLinks,
   folderNodes,
@@ -56,12 +57,16 @@ function current(state: WorkerState): SqliteGraphStore | null {
   return state.store;
 }
 
-/** The folder rollup, rebuilt first if the graph changed since it was built. */
+/**
+ * The folder rollup: the graph's own when an index has kept it current, or
+ * else one built beside the graph (a store indexed before the rollup).
+ */
 function rollup(
   state: WorkerState,
   store: SqliteGraphStore,
   part: "files" | "pairs",
 ): DatabaseSync {
+  if (rollupCurrent(store.db)) return store.db;
   const graph = storagePath(state.root, "graph");
   state.rollup ??= openRollup(
     graph,

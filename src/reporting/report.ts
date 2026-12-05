@@ -15,6 +15,7 @@ import {
   json,
   type Span,
 } from "../shared/identity.js";
+import { packageVersion } from "../shared/package-version.js";
 export interface AnalysisResult {
   propertyId: string;
   propertyHash: string;
@@ -114,7 +115,7 @@ export function result(
     witnessOrDerivation: null,
     witnessValidation: "not_applicable",
     diagnostics: [],
-    toolVersions: { pymtheg: identity.version, node: process.versions.node },
+    toolVersions: { pymtheg: packageVersion, node: process.versions.node },
     measurements: {},
     ...rest,
   };

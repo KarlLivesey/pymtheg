@@ -10,6 +10,7 @@ import {
   scopeNeutralStandardMacros,
   standardMacroName,
 } from "./parse.js";
+import { standardMacroUnits } from "./library-std.js";
 import { implies } from "./resolve-attributes.js";
 import { data, str } from "./resolve-common.js";
 import { readableMacroUseBinds } from "./resolve-exports.js";
@@ -21,6 +22,8 @@ import { conditionsFor } from "./resolve-places.js";
 import type { RustResolver } from "./resolve-state.js";
 import { textualMacro } from "./resolve-text-macros.js";
 import type { Place } from "./resolve-types.js";
+import { sourceProcMacroNames } from "./library-registry.js";
+import { sysroot } from "./library.js";
 
 export function indexStandardMacroUses(st: RustResolver) {
   for (const f of st.ctx.files)
@@ -36,6 +39,14 @@ export function indexStandardMacroUses(st: RustResolver) {
             request.names
               ? new Set([...(known ?? []), ...request.names])
               : null,
+          );
+          const procKnown = st.macroUseProcNames.get(loc.crate.root);
+          if (procKnown === null) continue;
+          const proc =
+            request.names ?? macroUseProcNames(st, loc.crate, request.crate);
+          st.macroUseProcNames.set(
+            loc.crate.root,
+            proc ? new Set([...(procKnown ?? []), ...proc]) : null,
           );
         }
   st.macroSites = new Map(
@@ -95,6 +106,64 @@ export function indexStandardMacroUses(st: RustResolver) {
     for (const name of c.deps.keys()) st.visiblePrefixes.add(name);
 }
 
+/**
+ * The derive and attribute macros a bare `#[macro_use] extern crate` can
+ * bring: proc macros its crate's dependency closure declares, since only a
+ * proc-macro crate declares one. Undefined when a crate in it is not read.
+ */
+function macroUseProcNames(
+  st: RustResolver,
+  crate: Crate,
+  name: string,
+  seen = new Set<string>(),
+): Set<string> | undefined {
+  const reader = st.ctx.dependencyReader;
+  if (
+    !reader ||
+    sysroot.has(name) ||
+    crate.dependencyGraphKnown === false ||
+    !crate.libraryDependencyGraphKnown
+  )
+    return undefined;
+  const edges = (crate.dependencies ?? []).filter(
+    (edge) => edge.name === name && edge.kind === "normal",
+  );
+  if (!edges.length) return undefined;
+  const names = new Set<string>();
+  for (const edge of edges) {
+    let found: Set<string> | undefined;
+    if (edge.manifest) {
+      const lib = st.packages.find(
+        (c) => c.kind === "lib" && c.manifest === edge.manifest,
+      );
+      if (lib && seen.has(lib.manifest)) continue;
+      // A checkout proc-macro crate's derives are not read here.
+      if (lib && !lib.procMacro)
+        found = checkoutProcNames(st, lib, new Set([...seen, lib.manifest]));
+    } else if (edge.sourceKey)
+      found = sourceProcMacroNames(reader, edge.sourceKey);
+    if (!found) return undefined;
+    for (const n of found) names.add(n);
+  }
+  return names;
+}
+
+/** The same over every normal dependency of a checkout library. */
+function checkoutProcNames(
+  st: RustResolver,
+  crate: Crate,
+  seen: Set<string>,
+): Set<string> | undefined {
+  const names = new Set<string>();
+  for (const edge of crate.dependencies ?? []) {
+    if (edge.kind !== "normal") continue;
+    const found = macroUseProcNames(st, crate, edge.name, seen);
+    if (!found) return undefined;
+    for (const n of found) names.add(n);
+  }
+  return names;
+}
+
 export const macroUseDerive = (
   st: RustResolver,
   root: string,
@@ -102,6 +171,17 @@ export const macroUseDerive = (
 ): boolean => {
   if (!st.macroUseCrates.has(root)) return false;
   const names = st.macroUseCrates.get(root);
+  return names === null || !!names?.has(name);
+};
+
+/** A derive or attribute macro a `#[macro_use] extern crate` may bring. */
+export const macroUseProcMacro = (
+  st: RustResolver,
+  root: string,
+  name: string,
+): boolean => {
+  if (!st.macroUseProcNames.has(root)) return false;
+  const names = st.macroUseProcNames.get(root);
   return names === null || !!names?.has(name);
 };
 
@@ -154,7 +234,7 @@ export function opaqueAttribute(
   if (
     names.some(
       (n) =>
-        !st.standardDerives.has(n) || macroUseDerive(st, loc.crate.root, n),
+        !st.standardDerives.has(n) || macroUseProcMacro(st, loc.crate.root, n),
     )
   )
     return true;
@@ -228,10 +308,12 @@ export function standardAvailable(
     if (parts[0] === "std" && noStd) return imported("std", false);
     return true;
   }
-  if (!noStd || st.coreStatementMacros.has(name)) return true;
+  // Where the macro is defined: core's are always there, alloc's and std's
+  // only through their crate.
+  const units = standardMacroUnits(name);
+  if (!noStd || units.has("core")) return true;
   return (
-    imported("std", true) ||
-    (["vec", "format"].includes(name) && imported("alloc", true))
+    imported("std", true) || (units.has("alloc") && imported("alloc", true))
   );
 }
 

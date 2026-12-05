@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
+import type { BranchState } from "../architecture/store-revisions.js";
 import { planKindSchema } from "../architecture/schema.js";
-import { revisionSchema } from "../architecture/schema.js";
-import { branchReview } from "../architecture/branches.js";
 import { json } from "../shared/identity.js";
 import { sourceTargetsSchema } from "../shared/source-contracts.js";
 import { z } from "zod";
@@ -134,30 +133,21 @@ export function registerArchitectureTools(
         throw Error(
           "Continue search with the revision returned by its first page",
         );
-      const { index, revisions, activeRevision } =
-        await studio.architectureOverview(workspace.access, a.revision);
+      const { index } = await studio.architectureOverview(
+        workspace.access,
+        a.revision,
+      );
       const boundary =
         "Stored architecture information. Import, planning status and linked evidence are not semantic verification.";
       if (!index) return output({ boundary, available: false, revisions: [] });
-      const branches = branchReview(
-        revisions.map((r) => revisionSchema.parse(r)),
-        activeRevision,
-      );
-      const needing = branches.filter(
-          (b) => b.lineage === "recorded" && !b.reviewed,
-        ),
-        unknown = branches.filter((b) => b.lineage === "unknown"),
-        reviewed = branches.filter(
-          (b) => b.lineage === "recorded" && b.reviewed,
-        );
+      // Branches and revisions are read a page at a time from the store.
+      const branchesIn = (state: BranchState) =>
+        studio.architectureBranches(workspace.access, state, a.offset, a.limit);
+      const all = await branchesIn("all");
       const common = {
         boundary,
         revision: index.id,
-        branchCounts: {
-          unreviewed: needing.length,
-          unknown: unknown.length,
-          reviewed: reviewed.length,
-        },
+        branchCounts: all.counts,
       };
       const paged = (items: unknown[]) => ({
         ...common,
@@ -192,18 +182,17 @@ export function registerArchitectureTools(
               a.limit,
             )),
           });
-        case "branches":
-          return output(
-            paged(
-              a.branchState === "unreviewed"
-                ? needing
-                : a.branchState === "reviewed"
-                  ? reviewed
-                  : a.branchState === "unknown"
-                    ? unknown
-                    : branches,
-            ),
-          );
+        case "branches": {
+          const page = await branchesIn(a.branchState ?? "all");
+          return output({
+            ...common,
+            total: page.total,
+            offset: a.offset,
+            items: page.items,
+            nextOffset:
+              a.offset + a.limit < page.total ? a.offset + a.limit : null,
+          });
+        }
         case "work":
           return output(
             paged(
@@ -214,18 +203,28 @@ export function registerArchitectureTools(
               ),
             ),
           );
-        case "summary":
+        case "summary": {
+          const [needing, unknown, reviewed, revisions] = await Promise.all([
+            branchesIn("unreviewed"),
+            branchesIn("unknown"),
+            branchesIn("reviewed"),
+            studio.architectureRevisionPage(
+              workspace.access,
+              a.offset,
+              a.limit,
+            ),
+          ]);
           return output({
             ...common,
-            branchesNeedingReview: needing.slice(a.offset, a.offset + a.limit),
-            unknownLineage: unknown.slice(a.offset, a.offset + a.limit),
-            reviewedBranches: reviewed.slice(a.offset, a.offset + a.limit),
+            branchesNeedingReview: needing.items,
+            unknownLineage: unknown.items,
+            reviewedBranches: reviewed.items,
             branchPaging: {
               offset: a.offset,
               limit: a.limit,
               nextOffset:
                 a.offset + a.limit <
-                Math.max(needing.length, unknown.length, reviewed.length)
+                Math.max(needing.total, unknown.total, reviewed.total)
                   ? a.offset + a.limit
                   : null,
             },
@@ -238,9 +237,10 @@ export function registerArchitectureTools(
               storedDocuments: index.documents.length,
             },
             warnings: index.warnings,
-            revisions: revisions.slice(a.offset, a.offset + a.limit),
-            totalRevisions: revisions.length,
+            revisions: revisions.items,
+            totalRevisions: revisions.total,
           });
+        }
         case "records":
           return output(
             paged(

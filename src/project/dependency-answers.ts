@@ -179,7 +179,9 @@ async function carryOut(
     return "no temp copy for this language";
   const [name, ...args] = gap.command.split(" ");
   const tool = await toolOnPath(name!, root);
-  if (!tool) return `no ${name} on PATH outside the checkout`;
+  // The project's own tool only: no other package manager stands in.
+  if (!tool)
+    return `${name} is not installed (a ${name} inside the project is never run), so \`${gap.command}\` did not run; no other package manager is used instead`;
   if (answer === "yes")
     return run(tool, args, join(root, gap.directory), write, signal);
   // Go's temp copy: the missing modules by version, from an empty folder,
@@ -220,6 +222,8 @@ export async function settleDependencies(
     ask?: (
       gaps: readonly DependencyGap[],
     ) => Promise<{ answer: DependencyAnswer; always: boolean } | undefined>;
+    /** The gaps a graph command already found (no walk of its own). */
+    gaps?: readonly DependencyGap[] | undefined;
     /** Answers chosen already (MCP), which win over remembered ones. */
     given?: DependencyAnswers | undefined;
     /** Keep the given answers in .pymtheg/settings.json. */
@@ -229,7 +233,7 @@ export async function settleDependencies(
   },
 ): Promise<{ answers: DependencyAnswers; failures: DownloadFailure[] }> {
   const failures: DownloadFailure[] = [];
-  const gaps = await dependencyGaps(root);
+  const gaps = options.gaps ?? (await dependencyGaps(root));
   if (!gaps.length) return { answers: {}, failures };
   const { write, signal } = options;
   let remembered: DependencyAnswers = {};
