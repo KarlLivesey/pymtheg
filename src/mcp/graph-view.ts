@@ -217,6 +217,24 @@ export function createGraphView(response: GraphResponse): GraphView {
       view.tables.links!.push(row);
     }
   }
+  // A callers or callees answer lists each call with the symbol at its
+  // other end, so the first page names them without a symbols lookup.
+  if (response.command === "callers" || response.command === "callees")
+    for (const l of list(data.links)) {
+      const row = link(l);
+      if (!row) continue;
+      const callers = response.command === "callers";
+      answer.push({
+        type: callers ? "caller" : "callee",
+        ref: callers ? row.source : row.target,
+        certainty: row.certainty,
+        targetName: row.targetName,
+        ...(row.targetCount ? { targetCount: row.targetCount } : {}),
+        ...(row.library ? { library: row.library } : {}),
+        call: row.ref,
+        callAt: row.at,
+      });
+    }
   for (const c of list(data.callers).map(record))
     answer.push({
       type: "impact",
