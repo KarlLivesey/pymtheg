@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { consumingBuiltins, formatStandardMacros } from "./macro-rules.js";
+export { isScopeNeutralMacro } from "./macro-rules-tokens.js";
 import type { GraphLink, GraphSymbol } from "../../types.js";
+import { crateSource } from "./dependency-source.js";
+import { sourceMacros, type SourceRef } from "./library-registry.js";
+import { isScopeNeutralMacro } from "./macro-rules-tokens.js";
 
 export type MacroScopeBlocker = {
   kind:
@@ -49,37 +52,59 @@ export function identifierComponents(name: string): string {
   return separated ? `_${separated}_` : "";
 }
 
-export const isScopeNeutralMacro = (name: string): boolean =>
-  formatStandardMacros.has(name) ||
-  consumingBuiltins.has(name) ||
-  name === "matches";
-
-// These macros can construct identifiers or bring declarations from outside
-// the input tokens. Keep the exclusion even through an explicit import alias.
-const nameBuildingPackages = new Set([
-  "automod",
-  "concat-idents",
-  "duplicate",
-  "error-chain",
-  "paste",
-  "pastey",
-  "seq-macro",
-  "slint",
-  "tonic",
-  "uniffi",
-  "wit-bindgen",
-]);
-const opaqueMacroNames = new Set([
-  "concat_idents",
-  "duplicate",
-  "include",
-  "macro_rules",
-  "paste",
-]);
-
-export function canAssumeMacroScope(unit: string, symbol: string): boolean {
-  return (
-    !nameBuildingPackages.has(unit.replaceAll("_", "-")) &&
-    !opaqueMacroNames.has(symbol.split("::").at(-1)!.replace(/!$/, ""))
-  );
+/**
+ * The names a dependency's `macro_rules!` invocation can introduce where it
+ * is invoked, read from the macro's locked source (dependency-source.ts):
+ * each definition's emitted item names, the input's names when an arm can
+ * bind one, and the same for every macro its arms invoke. A `$crate` path
+ * is read in the dependency; any other path is checked at the call site by
+ * `neutralAtCall`. Undefined when any of that is not known.
+ */
+export function dependencyMacroScope(
+  source: SourceRef,
+  parts: readonly string[],
+  neutralAtCall: (path: string) => boolean,
+): { names: Set<string>; takesName: boolean; implOnly: boolean } | undefined {
+  const names = new Set<string>();
+  let takesName = false;
+  let implOnly = true;
+  const seen = new Set<string>();
+  const visit = (ref: SourceRef, path: readonly string[], depth: number) => {
+    if (depth > 16) return false;
+    const origins = sourceMacros(ref, path);
+    if (!origins) return false;
+    for (const origin of origins) {
+      if (origin.kind === "std") {
+        if (!isScopeNeutralMacro(origin.path)) return false;
+        continue;
+      }
+      const id = `${origin.key}!${origin.name}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const crate = crateSource(ref.reader, origin.key);
+      const definitions = crate?.macroProfiles?.get(origin.name);
+      if (!definitions?.length) return false;
+      for (const { scope, nested } of definitions) {
+        if (scope.opaque) return false;
+        for (const name of scope.names) names.add(name);
+        takesName ||= scope.inputCanBind;
+        implOnly &&= !!scope.implOnly;
+        for (const call of nested) {
+          const segments = call.replace(/^::/, "").split("::");
+          if (segments[0] === "$crate") {
+            if (
+              !visit(
+                { key: origin.key, reader: ref.reader },
+                segments.slice(1),
+                depth + 1,
+              )
+            )
+              return false;
+          } else if (!neutralAtCall(call)) return false;
+        }
+      }
+    }
+    return true;
+  };
+  return visit(source, parts, 0) ? { names, takesName, implOnly } : undefined;
 }

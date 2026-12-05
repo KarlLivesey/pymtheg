@@ -14,6 +14,15 @@ import {
 import { summaries } from "./indexer-common.js";
 import { keepInputs, keptAccess } from "./indexer-kept.js";
 import { parseChanged } from "./indexer-parse.js";
+import {
+  closeStaging,
+  heldPaths,
+  heldRecords,
+  holdsAny,
+  openStaging,
+  releaseHeld,
+  type ParseStaging,
+} from "./indexer-staging.js";
 import { resolveModule } from "./indexer-resolve.js";
 import type { LanguageRegistry } from "./registry.js";
 import { stage } from "./work.js";
@@ -24,6 +33,7 @@ import type {
   GraphStorage,
   Json,
   LanguageModule,
+  ResolutionResult,
 } from "./types.js";
 import type { KeptState } from "./session.js";
 
@@ -84,6 +94,21 @@ export async function indexProject(
   registry: LanguageRegistry,
   store: GraphStorage,
   options: IndexOptions = {},
+): Promise<IndexReport> {
+  const staging = openStaging();
+  try {
+    return await indexStaged(root, registry, store, options, staging);
+  } finally {
+    closeStaging(staging);
+  }
+}
+
+async function indexStaged(
+  root: string,
+  registry: LanguageRegistry,
+  store: GraphStorage,
+  options: IndexOptions,
+  staging: ParseStaging,
 ): Promise<IndexReport> {
   const kept = keptAccess(store, options);
   const report: IndexReport = {
@@ -175,6 +200,12 @@ export async function indexProject(
     contexts,
     unfinished,
   );
+  // Followed context files, before and now, with the module that follows each.
+  const followedContexts = new Map(
+    [...oldContexts, ...contexts].flatMap((file) =>
+      file.followedBy ? [[file.path, file.followedBy] as const] : [],
+    ),
+  );
   // A change in ownership or membership can affect project-wide lookups.
   const canReuse =
     !unfinished &&
@@ -185,7 +216,7 @@ export async function indexProject(
     store.moduleInputLinksAt &&
     claims.size === oldFiles.length &&
     oldFiles.every((file) => claims.get(file.path)?.id === file.module);
-  const { updates, cacheableFailures, changed, previousFiles, incompatible } =
+  const { cacheableFailures, changed, previousFiles, incompatible } =
     await parseChanged(
       {
         store,
@@ -197,6 +228,7 @@ export async function indexProject(
         canReuse: canReuse === true,
         unfinished,
         onFileCompared: options.onFileCompared,
+        staging,
       },
       report,
     );
@@ -207,11 +239,13 @@ export async function indexProject(
   // analysis and written once, with the analysed result, instead of being
   // written here and replaced there. A run stopped in between leaves its
   // unfinished mark, so the next run trusts no record and parses again.
-  // Each held file is kept as the record the store would hold, so what a
+  // Each held file is staged as the record the store would hold, so what a
   // module does to its analysis input never reaches a stored record.
-  const deferred = new Map<string, string[]>();
-  for (const module of registry.modules)
-    if (module.analyze) deferred.set(module.id, []);
+  const deferring = new Set(
+    registry.modules
+      .filter((module) => module.analyze)
+      .map((module) => module.id),
+  );
   // Modules that may reuse their earlier analysis are handed the previous
   // records of the files they are given again (C-27).
   const reusing = new Set<string>();
@@ -228,7 +262,7 @@ export async function indexProject(
     store,
     registry,
     { root, excluded, excludeFiles: options.excludeFiles, paths },
-    updates,
+    heldPaths(staging),
     captures,
     contexts,
   );
@@ -245,14 +279,11 @@ export async function indexProject(
         ...contexts,
         ...[...dependencies.values()].flat(),
       ]);
-      for (const file of updates) {
-        const pending = deferred.get(file.module);
-        if (pending) pending.push(JSON.stringify(file));
-        else {
-          previousFiles.delete(file.path);
-          await writeParsed(file);
-        }
+      for (const file of heldRecords(staging, { except: deferring })) {
+        previousFiles.delete(file.path);
+        await writeParsed(file);
       }
+      releaseHeld(staging, { except: deferring });
       // A run holding files that its parse write used to write marks the
       // store here, as that write did: from now on any other run finds it
       // unfinished and takes over, so this run cannot later write analysis
@@ -263,13 +294,11 @@ export async function indexProject(
       // the older text (C-38A; the Go race test). A run stopped in such an
       // analysis therefore leaves its unfinished mark over the previous
       // complete rows.
-      if ([...deferred].some(([, files]) => files.length))
-        await store.claimIndexRun?.();
+      if (holdsAny(staging)) await store.claimIndexRun?.();
     }),
   );
-  // Written: release every captured text and parse result (C-2). Only the
-  // context files and which captures failed are needed from here on.
-  updates.length = 0;
+  // Written: release every captured text (C-2). Only the context files and
+  // which captures failed are needed from here on.
   const unreadable = new Set(
     [...captures.values()]
       .filter((file) => file.status === "failed")
@@ -283,6 +312,7 @@ export async function indexProject(
       report.removed++;
     }
   const resolutionScopes = new Map<string, ReadonlySet<string>>();
+  const scopedResolutions = new Map<string, ResolutionResult>();
   const analysis = {
     root,
     store,
@@ -294,14 +324,16 @@ export async function indexProject(
     contexts,
     changed,
     changedContexts,
+    followedContexts,
     indexedBefore,
-    deferred,
+    staging,
     reusing,
     previousFiles,
     dependencies,
     unreadable,
     cacheableFailures,
     resolutionScopes,
+    scopedResolutions,
     writeParsed,
     batched,
   };
@@ -322,6 +354,7 @@ export async function indexProject(
     contexts,
     dependencies,
     resolutionScopes,
+    scopedResolutions,
     modules,
     batched,
   };

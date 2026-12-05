@@ -37,6 +37,8 @@ export interface Dependency {
   packageName?: string;
   registryVersion?: string | undefined;
   registryRequirement?: string;
+  /** The lock entry (`name@version`) whose checksum pins this edge's source. */
+  sourceKey?: string;
   /** A verified registry edge and its source-checked direct lock dependencies. */
   macroRegistry?: MacroRegistry;
   features?: string[];

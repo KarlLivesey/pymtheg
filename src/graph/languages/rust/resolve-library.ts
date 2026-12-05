@@ -2,8 +2,7 @@
 /** Library targets for names that resolve outside the checkout. */
 import type { GraphLink, LibraryTarget } from "../../types.js";
 import {
-  cargoMacroFacadeKnown,
-  cargoMacroReexport,
+  cargoCrateReplaced,
   exportNamespace,
   importExportNamespace,
   type LibraryPath,
@@ -12,15 +11,15 @@ import {
   sharedCorePrelude,
   valuePathKind,
 } from "./library.js";
+import { compilerFloor } from "./core-methods.js";
 import { standardFormatName } from "./macro-rules.js";
 import { compact, data, str } from "./resolve-common.js";
-import { standardUnsafe } from "./resolve-ecosystem.js";
 import { corePreludeUnavailable, find } from "./resolve-find.js";
 import { libraryOpaque, qualified, sitePlaces } from "./resolve-layout.js";
 import { possible } from "./resolve-lazy.js";
 import { findUsePath } from "./resolve-lookup-path.js";
 import { forwardShadow, rebound, siteLoc } from "./resolve-macro-safety.js";
-import { macroUseDerive } from "./resolve-standard-macros.js";
+import { macroUseDerive, standardUnsafe } from "./resolve-standard-macros.js";
 import type { RustResolver } from "./resolve-state.js";
 import { textualMacro } from "./resolve-text-macros.js";
 import type { Data, Found, Place } from "./resolve-types.js";
@@ -124,9 +123,23 @@ export function libraryAt(
     typeof d.libraryAttributeStart === "number"
       ? d.libraryAttributeStart
       : undefined;
+  // A macro path resolves at expansion time (see inScope). The prelude
+  // binds `derive` and any bare name `builtin` names.
+  const expansion = (prelude: string | undefined, lookup: () => Found) => {
+    st.expansionLookup = true;
+    st.expansionPrelude = prelude;
+    try {
+      return lookup();
+    } finally {
+      st.expansionLookup = false;
+      st.expansionPrelude = undefined;
+    }
+  };
   try {
     if (!st.libraryProbe && flavor === "derive") {
-      const derive = find(st, "derive", loc, scope, "macro");
+      const derive = expansion("derive", () =>
+        find(st, "derive", loc, scope, "macro"),
+      );
       if (!derive.complete || derive.library || derive.symbols.length)
         return refuseLibrary(
           st,
@@ -152,6 +165,10 @@ export function libraryAt(
       } finally {
         st.activeMacroImports.pop();
       }
+    } else if (namespace === "macro") {
+      result = expansion(bare && builtin ? head : undefined, () =>
+        find(st, written, loc, scope, namespace),
+      );
     } else {
       result = find(st, written, loc, scope, namespace);
     }
@@ -240,11 +257,7 @@ export function libraryAt(
       !st.libraryProbe &&
       namespace === "macro" &&
       path.unit.ecosystem === "cargo" &&
-      cargoMacroReexport(path) &&
-      // C-24: the name is the facade's export once the facade is a
-      // verified registry release; expansion proofs still need the
-      // implementing crate's source (scopeMacroExport).
-      !cargoMacroFacadeKnown(path)
+      cargoCrateReplaced(path)
     )
       return refuseLibrary(st, "macro facade source unverified");
     const exported =
@@ -261,7 +274,9 @@ export function libraryAt(
       namespace === "macro" &&
       exported &&
       exported !== "multiple" &&
-      exported !== (flavor || "bang")
+      exported !== (flavor || "bang") &&
+      // A trait and a derive of the same name (`pub use derive_crate::*`).
+      !(exported === "type-derive" && flavor === "derive")
     )
       return refuseLibrary(st, "different macro namespace");
     if (explicitTrait) {
@@ -273,7 +288,10 @@ export function libraryAt(
       };
     }
     if (!st.libraryProbe && l.kind !== "imports" && namespace === "value") {
-      const kind = valuePathKind(path);
+      const kind = valuePathKind(
+        path,
+        compilerFloor(loc.crate.edition, loc.crate.rustVersionMinor),
+      );
       if (!kind) return refuseLibrary(st, "associated-owner-unverified");
       if (kind === "owner") {
         if (

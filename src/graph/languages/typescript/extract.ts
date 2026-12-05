@@ -30,6 +30,7 @@ import { moduleLinks } from "./extract-modules.js";
 import { nameLookups } from "./extract-lookup.js";
 import { callLinks } from "./extract-calls.js";
 import { nodeVisitor } from "./extract-visit.js";
+import { valueReferences } from "./extract-values.js";
 
 export {
   CheckerLimit,
@@ -67,6 +68,7 @@ export function extractFile(
   Object.assign(ex, moduleLinks(ex));
   Object.assign(ex, nameLookups(ex));
   Object.assign(ex, callLinks(ex));
+  Object.assign(ex, valueReferences(ex));
   Object.assign(ex, nodeVisitor(ex));
   const {
     globals,
@@ -105,7 +107,7 @@ export function extractFile(
         throw error;
       }
     };
-    // program-reader: node-evidence (scoped.ts PROGRAM_READERS)
+    // program-reader: node-evidence (scoped-readers.ts PROGRAM_READERS)
     let expected = programNodeEvidence.get(program);
     if (expected === undefined) {
       const sources = program.getSourceFiles().filter((source) => {
