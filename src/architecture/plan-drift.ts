@@ -114,17 +114,21 @@ export async function planDrift(
     // when large): which record owns each symbol, which records have code,
     // and the record pairs the code connects.
     db.exec(
-      "CREATE TEMP TABLE drift_owner (symbol TEXT PRIMARY KEY, record TEXT NOT NULL, direct INTEGER NOT NULL);" +
+      "CREATE TEMP TABLE drift_owner (symbol TEXT NOT NULL, record TEXT NOT NULL, direct INTEGER NOT NULL, PRIMARY KEY (symbol, record));" +
         "CREATE TEMP TABLE drift_record (record TEXT PRIMARY KEY, uncertain TEXT);" +
         "CREATE TEMP TABLE drift_pair (a TEXT NOT NULL, b TEXT NOT NULL, origin TEXT NOT NULL, other TEXT NOT NULL, via TEXT NOT NULL, planned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (a, b));",
     );
     try {
       const own = db.prepare(
-        "INSERT INTO drift_owner VALUES (?, ?, ?) ON CONFLICT (symbol) DO UPDATE SET record = excluded.record, direct = 1 WHERE excluded.direct = 1 AND drift_owner.direct = 0",
+        "INSERT INTO drift_owner VALUES (?, ?, ?) ON CONFLICT (symbol, record) DO UPDATE SET direct = MAX(direct, excluded.direct)",
       );
-      const ownerOf = db.prepare(
-        "SELECT record FROM drift_owner WHERE symbol = ?",
+      // A symbol's owners: every record that links it directly, or, when
+      // none does, every record whose linked symbol holds it.
+      const ownersQuery = db.prepare(
+        "SELECT record FROM drift_owner o WHERE symbol = ? AND direct = (SELECT MAX(direct) FROM drift_owner WHERE symbol = o.symbol) ORDER BY record",
       );
+      const ownersOf = (symbol: string) =>
+        ownersQuery.all(symbol).map((r) => String(r.record));
       const hasCode = db.prepare(
         "INSERT INTO drift_record (record) VALUES (?) ON CONFLICT DO NOTHING",
       );
@@ -164,33 +168,33 @@ export async function planDrift(
       for (const { record, links } of code.records())
         for (const symbol of symbolsOf(links))
           for (const source of ownedSymbols(graph, symbol)) {
-            if (ownerOf.get(source.id)?.record !== record) continue;
+            if (!ownersOf(source.id).includes(record)) continue;
             for (const link of graphStore.outgoing(graph, source.id)) {
               if (link.resolution === "unresolved")
                 markUncertain.run(
                   `an unresolved ${link.kind} to ${link.targetName} in ${link.file}`,
                   record,
                 );
-              for (const target of targets(link)) {
-                const other = ownerOf.get(target)?.record as string | undefined;
-                if (!other || other === record) continue;
-                const [a, b] =
-                  record < other ? [record, other] : [other, record];
-                const step = {
-                  from: source.identity,
-                  to: graphStore.getSymbol(graph, target)?.identity ?? target,
-                  path: link.file,
-                  kind: link.kind,
-                };
-                const row = pairOf.get(a, b);
-                if (!row)
-                  addPair.run(a, b, record, other, JSON.stringify([step]));
-                else {
-                  const via = JSON.parse(String(row.via)) as unknown[];
-                  if (via.length < 3)
-                    setVia.run(JSON.stringify([...via, step]), a, b);
+              for (const target of targets(link))
+                for (const other of ownersOf(target)) {
+                  if (other === record) continue;
+                  const [a, b] =
+                    record < other ? [record, other] : [other, record];
+                  const step = {
+                    from: source.identity,
+                    to: graphStore.getSymbol(graph, target)?.identity ?? target,
+                    path: link.file,
+                    kind: link.kind,
+                  };
+                  const row = pairOf.get(a, b);
+                  if (!row)
+                    addPair.run(a, b, record, other, JSON.stringify([step]));
+                  else {
+                    const via = JSON.parse(String(row.via)) as unknown[];
+                    if (via.length < 3)
+                      setVia.run(JSON.stringify([...via, step]), a, b);
+                  }
                 }
-              }
             }
           }
       // Planned connections between records that both have code.
