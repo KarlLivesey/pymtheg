@@ -52,8 +52,15 @@ export interface PlanEdit {
 
 const text = (value: unknown, name: string, max: number, required = false) => {
   if (value === undefined && !required) return undefined;
-  if (typeof value !== "string" || value.length > max || (required && !value.trim()))
-    throw new StudioError(400, `${name} is required (at most ${max} characters)`);
+  if (
+    typeof value !== "string" ||
+    value.length > max ||
+    (required && !value.trim())
+  )
+    throw new StudioError(
+      400,
+      `${name} is required (at most ${max} characters)`,
+    );
   return value;
 };
 const connection = (value: unknown) => {
@@ -167,14 +174,19 @@ export async function editPlanned(
         l.target === "plan:" + input.connect!.to,
     )
   )
-    links.push({ kind: input.connect.kind, target: "plan:" + input.connect.to });
+    links.push({
+      kind: input.connect.kind,
+      target: "plan:" + input.connect.to,
+    });
   await studio.savePlanItem(
     service,
     snapshot.revision,
     {
       ...record,
       ...(input.note !== undefined ? { detail: input.note } : {}),
-      ...(input.acceptance !== undefined ? { acceptance: input.acceptance } : {}),
+      ...(input.acceptance !== undefined
+        ? { acceptance: input.acceptance }
+        : {}),
       links,
     },
     `Edit planned ${record.kind} ${record.id} from the code graph`,
