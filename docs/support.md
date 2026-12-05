@@ -648,8 +648,10 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   an unshadowed prelude name shared with `std` records its declaration in
   `core`. When `no_core` can apply, sysroot names need an explicit binding
   and implicit prelude targets stay open. The standard-library catalog can
-  verify explicit import namespaces; a registry crate's import namespace
-  stays unverified. A
+  verify explicit import namespaces. A registry crate's import namespace
+  is read from its source when Cargo.lock pins it by checksum and Cargo's
+  registry cache holds that archive (a name that only its proc-macro
+  declarations define); otherwise it stays unverified. A
   re-export uses the public path the import spells. Successfully analysed
   links below Level 2 carry a stored
   explanation, including whole-crate imports and checkout candidate sets.
