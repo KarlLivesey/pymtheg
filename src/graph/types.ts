@@ -269,6 +269,12 @@ export interface AnalysisInput {
    * text (no source text either). In path order.
    */
   readonly readFacts: (paths: readonly string[]) => Promise<FactsText[]>;
+  /**
+   * In a session, when this module's analysis read its input in the last
+   * completed run: the paths whose records may differ from what that read
+   * returned (written since, or held in this run). Absent: any may differ.
+   */
+  readonly changed?: ReadonlySet<string>;
 }
 /** One record's path, module and parse result as JSON text. */
 export interface FactsText {

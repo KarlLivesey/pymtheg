@@ -95,6 +95,9 @@ export async function analyzeModule(
   const reader = module.readsAnalysisInput
     ? await analysisInput(store, staging, module.id, claimed)
     : undefined;
+  const changed = reader
+    ? run.keptAccess.analysisRead(module, reader.held)
+    : undefined;
   // Only this module's records are decoded when the store can list them.
   const keeping = run.keptAccess.keptInput(module);
   const files = await stage(`analyze.${module.id}.input`, async () =>
@@ -244,6 +247,7 @@ export async function analyzeModule(
                   paths: reader.paths,
                   read: reader.read,
                   readFacts: reader.readFacts,
+                  ...(changed ? { changed } : {}),
                 },
               }
             : {}),

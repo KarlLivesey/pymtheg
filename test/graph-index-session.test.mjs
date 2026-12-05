@@ -273,3 +273,37 @@ test("a kept value that holds a resource is disposed once the session no longer 
   session.drop();
   assert.deepEqual(disposed.sort(), ["a", "b", "c", "d", "e"]);
 });
+
+test("a session tells a module that reads its input by path which paths changed since its last read", async () => {
+  const seen = [];
+  const pathsModule = {
+    id: "paths",
+    version: "1",
+    extensions: [".k"],
+    readsAnalysisInput: true,
+    parse: () => ({ status: "clean", diagnostics: [], symbols: [], links: [] }),
+    async analyze({ input }) {
+      seen.push(input.changed ? [...input.changed].sort() : null);
+      return (await input.read(input.paths)).map((file) => ({
+        path: file.path,
+        result: { status: "clean", diagnostics: [], symbols: [], links: [] },
+      }));
+    },
+  };
+  const { base, root, write } = tree({ "a.k": "1", "b.k": "1", "c.k": "1" });
+  try {
+    const session = new IndexSession({
+      registry: new LanguageRegistry([pathsModule]),
+    });
+    assert.equal((await index(root, session)).sync.complete, true);
+    write("a.k", "2");
+    assert.equal((await index(root, session)).sync.complete, true);
+    write("b.k", "2");
+    assert.equal((await index(root, session)).sync.complete, true);
+    // Nothing known on the first run; then every path the previous run
+    // wrote after the read, and this run's edit, never the untouched c.k.
+    assert.deepEqual(seen, [null, ["a.k", "b.k", "c.k"], ["a.k", "b.k"]]);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
+});
