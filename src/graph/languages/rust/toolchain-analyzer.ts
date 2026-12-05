@@ -84,9 +84,10 @@ export async function analyzerIndex(
   const captured = await readCacheFile(output, SCIP_LIMIT, true, signal);
   const scip = captured.bytes!;
   const missing = units && (await unfinished(target, units));
+  // An unfinished build script leaves only its own package's output
+  // missing; the route withholds what depends on it (toolchain-script-gaps).
   if (missing)
     partial.push(
-      ...missing.scripts,
       ...missing.macros.map((name) => `proc macro ${name} was not built`),
     );
   // Proc macros that failed to expand, per file. The same target folder,
