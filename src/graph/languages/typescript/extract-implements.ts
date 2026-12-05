@@ -45,13 +45,10 @@ export function objectImplements(state: ExtractionState) {
       )
     )
       return;
-    ex.link(
-      sourceKey,
-      "implements",
-      name,
-      node.name,
-      ex.targetsOf(property, "any"),
-    );
+    // With no known target the link says nothing: withheld.
+    const found = ex.targetsOf(property, "any");
+    if (found.targets.length || found.libraryFacts?.length)
+      ex.link(sourceKey, "implements", name, node.name, found);
   }
   return { memberImplements };
 }
