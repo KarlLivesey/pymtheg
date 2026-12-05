@@ -144,6 +144,8 @@ async function route(
     /** A cache miss starts no run (a query's sync). */
     cacheOnly: boolean;
     probe: RustProbe | undefined;
+    /** The root's probe, once its installation is known. */
+    onProbe: (probe: RustProbe) => void;
   },
 ): Promise<RouteAnswers | undefined> {
   const previous =
@@ -200,6 +202,7 @@ async function route(
     sub?.probe ?? previous?.probe,
   );
   if ("unavailable" in install) return unavailable(install.unavailable);
+  sub?.onProbe(probeOf(install));
   // The cheap checks, as the warm query's key makes them.
   const cheap = selected ?? prepareRun(root, install, contexts, workDir);
   if ("unavailable" in cheap) return unavailable(cheap.unavailable);
@@ -275,18 +278,7 @@ async function route(
   const configuration =
     configurationFor(install, run.target, run.cfgFlags) +
     (binary ? `, manifest ${plan.manifest}, bin ${binary.name}` : "");
-  const probe: RustProbe = {
-    stamp: install.stamp,
-    analyzerVersion: install.analyzerVersion,
-    rustcVersion: install.rustcVersion,
-    sysroot: install.sysroot,
-    host: install.host,
-    identity: install.identity,
-    configuration: install.configuration,
-    ...(install.rustupToolchain
-      ? { rustupToolchain: install.rustupToolchain }
-      : {}),
-  };
+  const probe = probeOf(install);
   if (sub) {
     sub.collect({
       documents,
@@ -360,6 +352,19 @@ async function route(
     configuration,
   );
 }
+
+const probeOf = (install: RustProbe): RustProbe => ({
+  stamp: install.stamp,
+  analyzerVersion: install.analyzerVersion,
+  rustcVersion: install.rustcVersion,
+  sysroot: install.sysroot,
+  host: install.host,
+  identity: install.identity,
+  configuration: install.configuration,
+  ...(install.rustupToolchain
+    ? { rustupToolchain: install.rustupToolchain }
+    : {}),
+});
 
 /**
  * D24: a dependency's version is the lockfile's, recorded only when the
@@ -447,7 +452,7 @@ async function rootlessRoute(
   }
   const parts: (RootPart & { dir: string; covers: string[] })[] = [];
   const failed: { dir: string; reason: string; key?: string }[] = [];
-  let probe = check?.probe;
+  const probes: Record<string, RustProbe> = {};
   const runRoot = async (run: RootRun) => {
     request.signal?.throwIfAborted();
     const fail = (reason: string, key?: string) => {
@@ -491,10 +496,14 @@ async function rootlessRoute(
         {},
         {
           cacheOnly: check !== undefined,
-          probe,
+          // Each root reuses only its own probe: the stamp covers the root's
+          // own toolchain file.
+          probe: check?.probe.roots?.[run.dir],
+          onProbe: (probe) => {
+            probes[run.dir] = probe;
+          },
           collect: (part) => {
             parts.push({ ...part, dir: run.dir, covers: run.covers });
-            probe ??= part.probe as unknown as RustProbe;
           },
         },
       );
@@ -503,10 +512,8 @@ async function rootlessRoute(
       fail(error instanceof Error ? error.message : String(error));
     }
   };
-  // The first run alone (it probes the toolchain for the rest), then the
-  // others ROOT_WORKERS at a time.
+  // ROOT_WORKERS runs at a time.
   const queue = rootRuns(plainContexts, roots);
-  while (probe === undefined && queue.length) await runRoot(queue.shift()!);
   await Promise.all(
     Array.from({ length: Math.min(ROOT_WORKERS, queue.length) }, async () => {
       for (let run = queue.shift(); run !== undefined; run = queue.shift())
@@ -542,7 +549,13 @@ async function rootlessRoute(
     stale(request, "Rust toolchain inputs changed");
     return undefined;
   }
-  request.note(note);
+  request.note({
+    ...(note as Record<string, Json>),
+    probe: {
+      ...(parts[0]!.probe as Record<string, Json>),
+      roots: probes as unknown as Json,
+    },
+  });
   return routeAnswers(
     answers,
     (path) => {

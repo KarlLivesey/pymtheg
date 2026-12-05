@@ -363,7 +363,7 @@ export async function rustToolchainKey(
             contextPatterns,
             rootWorkDir(workDir, run.dir),
             signal,
-            recordedProbe,
+            recordedProbe?.roots?.[run.dir],
             undefined,
             undefined,
             undefined,
