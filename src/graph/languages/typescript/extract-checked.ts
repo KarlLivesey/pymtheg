@@ -138,7 +138,12 @@ export function checkedResolution(state: ExtractionState) {
               ts.isTypeLiteralNode(declaration.parent)) &&
             !!found.at &&
             checker.getSignaturesOfType(
-              checker.getNonNullableType(checker.getTypeAtLocation(found.at)),
+              checker.getNonNullableType(
+                // A receiver typed `any`: the member's own type (flowed).
+                found.flowed
+                  ? checker.getTypeOfSymbol(symbol)
+                  : checker.getTypeAtLocation(found.at),
+              ),
               found.construct
                 ? ts.SignatureKind.Construct
                 : ts.SignatureKind.Call,
@@ -178,8 +183,10 @@ export function checkedResolution(state: ExtractionState) {
           return false;
       }
       const key = anchor ? keyOf(anchor) : member!.key;
+      // A flowed member's arms are its producers, one each.
       if (
         (!anchor || found.recoveredMember) &&
+        !found.flowed &&
         ts.isObjectLiteralExpression(declaration.parent)
       )
         verifyObjectProducers = true;
@@ -452,7 +459,8 @@ export function checkedResolution(state: ExtractionState) {
     // checker can have reduced a union of identical types to one arm and
     // named that arm's member only; the arms' members replace it then, and
     // a receiver the walk cannot follow leaves the call unresolved.
-    if (
+    if (found.flowed) for (const member of found.flowed) visit(member, 0);
+    else if (
       meaning === "call" &&
       found.memberCall &&
       receiver &&
@@ -464,7 +472,7 @@ export function checkedResolution(state: ExtractionState) {
         arms = receiverArms(checker, syntax.getAssignmentTargetKind, program);
         receiverReaders.set(program, arms);
       }
-      const verdict = arms(receiver, found.name, found.symbol);
+      const verdict = arms.verdict(receiver, found.name, found.symbol);
       // Keep the existing interface fallback. A class member, like a
       // literal member, can belong to just one producer of a reduced
       // receiver type (C-66).
@@ -514,6 +522,7 @@ export function checkedResolution(state: ExtractionState) {
       !installedType &&
       libraryFacts?.size &&
       receiver &&
+      !found.flowed &&
       found.name !== undefined &&
       // Qualified types use the compiler's namespace lookup. The value type
       // of that namespace can be `any` even when the type reference is known.
@@ -641,5 +650,21 @@ export function checkedResolution(state: ExtractionState) {
     };
     return result;
   }
-  return { resolveChecked };
+  /**
+   * The members a call on a receiver the checker types `any` reaches: the
+   * types of the values that flow into the receiver (receiver-arms.ts).
+   */
+  function flowedMembers(
+    receiver: ts.Expression,
+    name: string,
+  ): readonly ts.Symbol[] | undefined {
+    // program-reader: receiver-arms (scoped-readers.ts PROGRAM_READERS)
+    let arms = receiverReaders.get(program);
+    if (!arms) {
+      arms = receiverArms(checker, syntax.getAssignmentTargetKind, program);
+      receiverReaders.set(program, arms);
+    }
+    return arms.flowed(receiver, name);
+  }
+  return { resolveChecked, flowedMembers };
 }
