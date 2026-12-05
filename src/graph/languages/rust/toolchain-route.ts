@@ -6,7 +6,7 @@
  * happened. Source-only links stand wherever there is no answer.
  */
 import { mkdir, realpath } from "node:fs/promises";
-import { resolve } from "node:path";
+import { posix, resolve } from "node:path";
 import type {
   ContextFile,
   GraphFile,
@@ -15,6 +15,15 @@ import type {
 } from "../../types.js";
 import { fileFacts } from "../../identity.js";
 import { joinScip, type JoinOutcome } from "./toolchain-join.js";
+import {
+  combinedKey,
+  joinRoots,
+  rootManifests,
+  rootRequest,
+  underRoot,
+  type RootPart,
+} from "./toolchain-roots.js";
+import type { RustProbe } from "./toolchain-install.js";
 import { inputsReport, verifyRustInputs } from "./toolchain-inputs.js";
 import {
   cargoHomeFor,
@@ -96,6 +105,12 @@ export async function rustRoute(
   }
   const known: { key?: string } = {};
   try {
+    if (
+      request.rustManifest === undefined &&
+      !contextFiles.some((file) => file.path === "Cargo.toml") &&
+      files.length
+    )
+      return await rootlessRoute(request, projectId, files, contextFiles);
     return await route(request, projectId, files, contextFiles, known);
   } catch (error) {
     if (request.signal?.aborted) throw error;
@@ -120,6 +135,13 @@ async function route(
   contextFiles: readonly ContextFile[],
   /** The route's key once it is known, for a failure after that point. */
   known: { key?: string },
+  /** One root of a rootless checkout: its run's part, not answers. */
+  sub?: {
+    collect: (part: RootPart) => void;
+    /** A cache miss starts no run (a query's sync). */
+    cacheOnly: boolean;
+    probe: RustProbe | undefined;
+  },
 ): Promise<RouteAnswers | undefined> {
   const previous =
     request.rustRefresh?.mode === "check" ? request.rustRefresh : undefined;
@@ -172,7 +194,7 @@ async function route(
     workDir,
     request.root,
     request.signal,
-    previous?.probe,
+    sub?.probe ?? previous?.probe,
   );
   if ("unavailable" in install) return unavailable(install.unavailable);
   // The cheap checks, as the warm query's key makes them.
@@ -214,7 +236,10 @@ async function route(
       known.key = key;
     },
     previous?.key,
+    sub?.cacheOnly,
   );
+  if ("pending" in run)
+    return unavailable("the root's index is not cached; an index runs it");
   if ("unavailable" in run) return unavailable(run.unavailable);
   known.key = run.key;
   const standardImpls = await verifiedStandardImpls(install, request.signal);
@@ -247,6 +272,37 @@ async function route(
   const configuration =
     configurationFor(install, run.target, run.cfgFlags) +
     (binary ? `, manifest ${plan.manifest}, bin ${binary.name}` : "");
+  const probe: RustProbe = {
+    stamp: install.stamp,
+    analyzerVersion: install.analyzerVersion,
+    rustcVersion: install.rustcVersion,
+    sysroot: install.sysroot,
+    host: install.host,
+    identity: install.identity,
+    configuration: install.configuration,
+    ...(install.rustupToolchain
+      ? { rustupToolchain: install.rustupToolchain }
+      : {}),
+  };
+  if (sub) {
+    sub.collect({
+      documents,
+      withheld,
+      partial,
+      facts: run.facts,
+      standardImpls: standardImpls.methods,
+      // As the freshness check resolves it: an uncached run by its base key.
+      key: run.cached || run.cacheIdentity ? run.key : base.key,
+      cached: run.cached,
+      configuration,
+      probe: probe as unknown as Json,
+      rustAnalyzer: install.analyzer,
+      analyzerVersion: install.analyzerVersion,
+      rustc: install.rustcVersion,
+      elapsedMs: run.elapsedMs,
+    });
+    return undefined;
+  }
   const joined = joinScip(
     documents,
     rust
@@ -269,18 +325,7 @@ async function route(
     rustAnalyzer: install.analyzer,
     version: install.analyzerVersion,
     rustc: install.rustcVersion,
-    probe: {
-      stamp: install.stamp,
-      analyzerVersion: install.analyzerVersion,
-      rustcVersion: install.rustcVersion,
-      sysroot: install.sysroot,
-      host: install.host,
-      identity: install.identity,
-      configuration: install.configuration,
-      ...(install.rustupToolchain
-        ? { rustupToolchain: install.rustupToolchain }
-        : {}),
-    },
+    probe: probe as unknown as Json,
     ...(install.rustupToolchain ? { toolchain: install.rustupToolchain } : {}),
     configuration,
     target: run.target,
@@ -298,11 +343,25 @@ async function route(
   // A partial index answers no link: a missing build script output or
   // dependency can make rust-analyzer name another item of the same name.
   if (partial.length) return undefined;
-  // D24: a dependency's version is the lockfile's, recorded only when the
-  // root Cargo.lock (a clean context file) lists that package at exactly the
-  // version rust-analyzer resolved; never a standard-library version.
+  return routeAnswers(
+    joined,
+    () => lockedIn(contextFiles, "Cargo.lock"),
+    install.analyzerVersion,
+    configuration,
+  );
+}
+
+/**
+ * D24: a dependency's version is the lockfile's, recorded only when the
+ * Cargo.lock (a clean context file) lists that package at exactly the
+ * version rust-analyzer resolved; never a standard-library version.
+ */
+function lockedIn(
+  contextFiles: readonly ContextFile[],
+  path: string,
+): Set<string> {
   const lock = contextFiles.find(
-    (file) => file.path === "Cargo.lock" && file.status === "clean",
+    (file) => file.path === path && file.status === "clean",
   )?.text;
   const locked = new Set<string>();
   if (lock)
@@ -311,8 +370,19 @@ async function route(
       const version = /^version = "([^"]+)"/m.exec(block)?.[1];
       if (name && version) locked.add(`${name} ${version}`);
     }
+  return locked;
+}
+
+/** The route's answers; `lockFor` gives the lock that versions a file's library answers. */
+function routeAnswers(
+  joined: JoinOutcome,
+  lockFor: (path: string) => Set<string>,
+  rustAnalyzer: string,
+  configuration: string,
+): RouteAnswers {
   const libraryAnswers = new Map<string, Map<number, LibraryAnswer>>();
   for (const [path, group] of joined.libraryAnswers) {
+    const locked = lockFor(path);
     const out = new Map<number, LibraryAnswer>();
     for (const [index, key] of group)
       out.set(index, {
@@ -332,9 +402,115 @@ async function route(
     libraryAnswers,
     traces: joined.traces,
     functionTraces: joined.functionTraces,
-    rustAnalyzer: install.analyzerVersion,
+    rustAnalyzer,
     configuration,
   };
+}
+
+/**
+ * A checkout with no root Cargo.toml: one run per root manifest, joined
+ * together (toolchain-roots.ts). A query's sync loads cached indexes only
+ * and is stale when the combined key moved.
+ */
+async function rootlessRoute(
+  request: ToolchainRequest,
+  projectId: string,
+  files: readonly GraphFile[],
+  contextFiles: readonly ContextFile[],
+): Promise<RouteAnswers | undefined> {
+  const roots = rootManifests(
+    contextFiles.map((file) => ({
+      path: file.path,
+      text: file.status === "clean" ? file.text : undefined,
+    })),
+  );
+  const check =
+    request.rustRefresh?.mode === "check" ? request.rustRefresh : undefined;
+  if (!roots.length) {
+    request.note({
+      status: "unavailable",
+      reason: "no Cargo.toml at the project root",
+    });
+    return undefined;
+  }
+  const parts: (RootPart & { dir: string })[] = [];
+  const failed: { dir: string; reason: string; key?: string }[] = [];
+  let probe = check?.probe;
+  for (const dir of roots) {
+    request.signal?.throwIfAborted();
+    const sub = rootRequest(request, dir, (note) => {
+      const n = note as Record<string, unknown>;
+      if (n.status === "unavailable" || n.status === "stale")
+        failed.push({
+          dir,
+          reason: String(n.reason),
+          ...(typeof n.key === "string" ? { key: n.key } : {}),
+        });
+    });
+    const { rustRefresh: _refresh, ...plain } = sub;
+    void _refresh;
+    try {
+      await route(
+        plain,
+        projectId,
+        underRoot(files, dir),
+        underRoot(contextFiles, dir),
+        {},
+        {
+          cacheOnly: check !== undefined,
+          probe,
+          collect: (part) => {
+            parts.push({ ...part, dir });
+            probe ??= part.probe as unknown as RustProbe;
+          },
+        },
+      );
+    } catch (error) {
+      if (request.signal?.aborted) throw error;
+      failed.push({
+        dir,
+        reason: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  const keyOf = (f: { reason: string; key?: string }) =>
+    f.key ?? `unavailable:${f.reason}`;
+  if (!parts.length) {
+    const key = combinedKey(
+      roots.map((dir) => [
+        dir,
+        keyOf(failed.find((f) => f.dir === dir) ?? { reason: "" }),
+      ]),
+    );
+    if (check) stale(request, "no root's index is cached");
+    else
+      request.note({
+        status: "unavailable",
+        reason: `no root manifest's index could be used: ${failed[0]?.dir || "."}: ${failed[0]?.reason ?? ""}${failed.length > 1 ? ` (and ${failed.length - 1} more)` : ""}`,
+        key,
+      });
+    return undefined;
+  }
+  const rust = files.filter(
+    (file) => file.module === "rust" && file.path.endsWith(".rs"),
+  );
+  const { answers, note } = joinRoots(projectId, roots, parts, failed, rust);
+  if (check && (note as { key: string }).key !== check.key) {
+    stale(request, "Rust toolchain inputs changed");
+    return undefined;
+  }
+  request.note(note);
+  return routeAnswers(
+    answers,
+    (path) => {
+      const dir = roots
+        .filter((root) => path.startsWith(root + "/"))
+        .sort((a, b) => b.length - a.length)[0];
+      return lockedIn(contextFiles, posix.join(dir ?? "", "Cargo.lock"));
+    },
+    parts[0]!.analyzerVersion,
+    (note as { configuration: string }).configuration,
+  );
 }
 
 /**

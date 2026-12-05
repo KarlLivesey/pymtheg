@@ -14,6 +14,12 @@ import {
   type RustProbe,
 } from "./languages/rust/toolchain.js";
 import { resolvedRustRouteKey } from "./languages/rust/toolchain-route.js";
+import {
+  combinedKey,
+  rootManifests,
+  rootWorkDir,
+  underRoot,
+} from "./languages/rust/toolchain-roots.js";
 import { verifyRustInputs } from "./languages/rust/toolchain-inputs.js";
 import type { RustInputs } from "../shared/config.js";
 import { matchesPattern } from "./registry.js";
@@ -48,6 +54,8 @@ export interface ToolchainModuleState {
   errors?: string[];
   /** Rust: why the index is partial. */
   partial?: string[];
+  /** Rust, no root manifest: the root manifests whose index gave no answers, and why. */
+  roots?: { root: string; reason: string }[];
   /**
    * C-109: the declared compiler inputs the route verified and used: each
    * Git link's path, commit, tree and content digest, the native digest and
@@ -175,6 +183,9 @@ function rustState(
     cached: available.cached === true,
     libraryAnswers: join["library"] ?? 0,
     ...(available.inputs ? { inputs: available.inputs as Json } : {}),
+    ...(Array.isArray(available.roots)
+      ? { roots: available.roots as { root: string; reason: string }[] }
+      : {}),
   };
   if (partial.length)
     return {
@@ -321,6 +332,31 @@ export async function rustToolchainKey(
     }
     if (!inventory.some((file) => file.module === "rust"))
       return "unavailable:no Rust files";
+    // No root manifest: one key per root manifest, combined as the route
+    // combines them (toolchain-roots.ts).
+    if (
+      rustManifest === undefined &&
+      !contexts.some((file) => file.path === "Cargo.toml")
+    ) {
+      const roots = rootManifests(contexts);
+      if (roots.length) {
+        const entries: [string, string][] = [];
+        for (const dir of roots) {
+          const key = await rustToolchainKey(
+            join(root, dir),
+            setting,
+            underRoot(inventory, dir),
+            contextPatterns,
+            rootWorkDir(workDir, dir),
+            signal,
+            recordedProbe,
+          );
+          if (key === null) return null;
+          entries.push([dir, key]);
+        }
+        return combinedKey(entries);
+      }
+    }
     const real = await realpath(root);
     const plan = rustManifestPlan(real, contexts, rustManifest);
     if ("unavailable" in plan) return `unavailable:${plan.unavailable}`;
