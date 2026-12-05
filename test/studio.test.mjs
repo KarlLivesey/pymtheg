@@ -423,6 +423,20 @@ test("the code graph shows a folder's children with their links counted, a file'
       path.nodes.map((n) => n.name),
       ["main", "ComputeTotal"],
     );
+    // The next index keeps the folder counts current (the edited file only).
+    const main_go = join(dir, "service", "main.go");
+    await writeFile(
+      main_go,
+      (await readFile(main_go, "utf8")).replace(
+        "\tfmt.Println(pricing.ComputeTotal(cart.Items()))\n",
+        "",
+      ),
+    );
+    await executeGraph({ command: "index", root: dir });
+    const fewer = (await get("folder-links?dir=service")).edges.find(
+      (e) => e.from === "main.go" && e.to === "pricing" && e.kind === "calls",
+    );
+    assert.equal(fewer.count, calls.count - 2);
     // The plan over the graph: what each planned item links to, and what is
     // planned with no code yet.
     assert.equal((await get("plan")).version, null);
