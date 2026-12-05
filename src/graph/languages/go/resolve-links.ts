@@ -5,7 +5,6 @@ import {
   AMBIGUOUS_IMPORT,
   combine,
   type Decision,
-  DISPATCH_LIMIT,
   failed,
   UNRESOLVED,
 } from "./decision.js";
@@ -15,24 +14,16 @@ import {
   isTypeSymbol,
   staticDesc,
   type TypeValue,
-  unique,
 } from "./resolver-types.js";
 import { denote } from "./resolve-denote.js";
-import { interfaceMethods } from "./resolve-identity.js";
-import {
-  byName,
-  hiddenReachable,
-  implementations,
-  lossyReaches,
-} from "./resolve-reach.js";
+import { byName } from "./resolve-reach.js";
 import {
   importTargets,
   lookupName,
   packageDecl,
-  pkgOf,
   scopeLookup,
 } from "./resolve-scope.js";
-import { selectName, viewOf } from "./resolve-select.js";
+import { selectName } from "./resolve-select.js";
 import { sameType, typeFromRef, valueType } from "./resolve-typeof.js";
 import type { GoResolver } from "./resolve.js";
 
@@ -204,7 +195,7 @@ export function expand(r: GoResolver, syms: GraphSymbol[]): Decision {
   // every property of every part carries over.
   return combine([
     ...(ids.length ? [{ ids, definite: false }] : []),
-    ...specs.map((spec) => dispatch(r, [spec], spec.name)),
+    ...specs.map((spec) => dispatch(r, [spec])),
   ]);
 }
 
@@ -231,17 +222,7 @@ export function member(
         (symbol) =>
           (symbol.data as { interface?: boolean } | undefined)?.interface,
       );
-      const views = type.syms.map((symbol) => viewOf(r, symbol));
-      return specs.length
-        ? dispatch(
-            r,
-            specs,
-            name,
-            views.every((view) => view.iface)
-              ? unique(views.flatMap((view) => view.iface!))
-              : undefined,
-          )
-        : definite(r, found.syms);
+      return specs.length ? dispatch(r, specs) : definite(r, found.syms);
     }
     case "tparam": {
       // Only the constraint's methods are callable; it must be among the candidates.
@@ -255,7 +236,7 @@ export function member(
           (symbol.data as { interface?: boolean } | undefined)?.interface,
       );
       return specs.length === found.syms.length
-        ? dispatch(r, specs, name, constraint.syms)
+        ? dispatch(r, specs)
         : UNRESOLVED;
     }
     case "failed":
@@ -271,105 +252,13 @@ export function member(
 }
 
 /**
- * A call through an interface value: the interface method plus `name` on every
- * project type that implements the receiver's static interface or cannot be ruled
- * out. `specs` are alternative declarations of the one method (merged from
- * several embedded interfaces, or build variants). Unresolved when no
- * implementation is known, or when any part of the set cannot be established.
- *
- * Closed only if provably complete with only provable members: the static
- * interface is known, sealed against outside implementers (see `sealed`), every
- * member comes from a proven implementer, and nothing was expanded through an
- * embedded interface value. Otherwise open (`external-implementers-possible`).
+ * A call through an interface value (or a type parameter, through its
+ * constraint): it calls the interface method, so it resolves definitely to
+ * that method's declarations `specs` (one, or the same method merged from
+ * several embedded interfaces, or build variants of it). The types that
+ * implement the interface are separate `implements` links; which one runs
+ * is not part of the call.
  */
-export function dispatch(
-  r: GoResolver,
-
-  specs: GraphSymbol[],
-  name: string,
-  staticTypes?: GraphSymbol[],
-): Decision {
-  const exact =
-    !!staticTypes?.length &&
-    staticTypes.every(
-      (type) => type.kind === "interface" && r.complete.has(type.id),
-    );
-  // Members come from the static interface's (possible) implementers. Without it,
-  // the declaring interfaces' implementers are a superset, so the set is open.
-  const sources = exact ? staticTypes : ownersOf(r, specs);
-  // Layer 1: a type in a declaration-lossy package may be a member. An
-  // interface with only exported methods can be implemented from any package
-  // (a third package may convert); one sealed by an unexported method only
-  // from a lossy package that reaches its own.
-  // (A directory whose every file failed counts through its placeholder.)
-  const unseen =
-    r.lossyPackages.size > 0 &&
-    (!sources.length ||
-      sources.some(
-        (iface) => !sealed(r, iface) || lossyReaches(r, pkgOf(r, iface)?.key),
-      ));
-  const found = implementations(r, specs, name, sources, new Set());
-  if (
-    !found ||
-    !found.targets.some(
-      (symbol) =>
-        !(symbol.data as { interface?: boolean } | undefined)?.interface,
-    )
-  )
-    // No valid member: unresolved, but its members may be unseen.
-    return unseen
-      ? { ids: [], definite: false, dispatch: true, unseen: true }
-      : UNRESOLVED;
-  // Every dispatch set is open (no-toolchain fallback): membership is a crude
-  // structural match, not proven. The label still says whether a type outside
-  // the project could be in it: a set the earlier rules would have closed
-  // (static interface known, sealed, every member matched, nothing expanded)
-  // is open for that reason alone. An unseen type of a lossy package that
-  // reaches the interface is said by `unseen` (declarations-may-be-unseen),
-  // not by claiming outside implementers.
-  const sealedOnly =
-    exact && !found.open && staticTypes.every((type) => sealed(r, type));
-  return {
-    ids: [...specs, ...found.targets].map((symbol) => symbol.id),
-    definite: false,
-    limit: DISPATCH_LIMIT,
-    dispatch: true,
-    ...(unseen ? { unseen: true as const } : {}),
-    open: [
-      sealedOnly
-        ? "structural-match-unverified"
-        : "external-implementers-possible",
-    ],
-  };
-}
-
-export function ownersOf(r: GoResolver, specs: GraphSymbol[]): GraphSymbol[] {
-  const out: GraphSymbol[] = [];
-  for (const spec of specs) {
-    const owner = (spec.data as { owner?: string } | undefined)?.owner;
-    const pkg = pkgOf(r, spec);
-    const iface = pkg
-      ? (r.decls.get(pkg.key)?.get(owner ?? "") ?? []).find(
-          (symbol) => symbol.kind === "interface" && symbol.file === spec.file,
-        )
-      : undefined;
-    if (iface) out.push(iface);
-  }
-  return out;
-}
-
-/**
- * No type outside the project can implement this interface: it has an unexported
- * method that code outside the project cannot obtain (`hiddenReachable` false).
- */
-export function sealed(r: GoResolver, iface: GraphSymbol): boolean {
-  const methods = interfaceMethods(r, iface);
-  if (!methods) return false;
-  for (const method of methods.values())
-    if (
-      method.access !== undefined &&
-      !hiddenReachable(r, method.name, method.access)
-    )
-      return true;
-  return false;
+export function dispatch(r: GoResolver, specs: GraphSymbol[]): Decision {
+  return { ...definite(r, specs), all: true };
 }

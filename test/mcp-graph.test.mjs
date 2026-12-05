@@ -66,25 +66,16 @@ test("stdio mixed init-free graph: every action, certainty classes, failures, pa
       "broken/bad.go",
     );
     assert.equal((await callers.page("links")).items[0].certainty, "definite");
-    const candidates = await s.graph("callers", "(A).Run");
-    const links = await candidates.page("links");
-    assert.ok(links.items.some((l) => l.certainty === "candidate-set"));
-    const candidateLink = links.items.find(
-      (l) => l.certainty === "candidate-set",
-    );
-    assert.equal(candidateLink.target, null);
-    assert.equal(candidateLink.candidateCount, 3);
-    const members = await candidates.page("candidates", {
-      ref: candidateLink.ref,
-      limit: 1,
-    });
-    assert.equal(members.total, 3);
-    assert.equal(members.nextOffset, 1);
+    // A call through an interface value calls the interface method; the
+    // implementer is not a callee.
+    const iface = await s.graph("callers", "Runner.Run");
+    assert.equal((await iface.page("links")).items[0].certainty, "definite");
+    const implementer = await s.graph("callers", "(A).Run");
+    assert.equal((await implementer.page("links")).total, 0);
     const dispatch = await s.graph("callees", "DispatchGo");
-    assert.equal(
-      (await dispatch.page("links")).items[0].certainty,
-      "candidate-set",
-    );
+    const dispatchLink = (await dispatch.page("links")).items[0];
+    assert.equal(dispatchLink.certainty, "definite");
+    assert.equal(dispatchLink.targetCount, 0);
     const possible = await s.graph("callers", "step");
     assert.equal(possible.answer.summary.query.hasPossibleCallers, true);
     const hints = await possible.page("possible_callers");
@@ -118,10 +109,8 @@ test("stdio mixed init-free graph: every action, certainty classes, failures, pa
       .answer.explore.text;
     assert.match(explore, /\[definite\] TopGo .* → MidGo .* → LeafGo /);
     assert.match(explore, /^10 {2}func TopGo\(\) \{ MidGo\(\) \}$/m);
-    assert.match(
-      explore,
-      /go\/code\.go:11 → candidate set: .*\[candidate-set\]/,
-    );
+    // A call through an interface value: the interface method.
+    assert.match(explore, /go\/code\.go:11 → Runner\.Run .*\[definite\]/);
     const file = await s.graph("file", "go/code.go", { limit: 1 });
     assert.equal(file.answer.summary.truncated, true);
     await writeFile(
@@ -350,10 +339,7 @@ test("MCP code_graph uses: unit, unit and symbol, and argument rules", async () 
     assert.equal((await call({ action: "index" })).body.state, "complete");
     const unit = await call({ action: "uses", query: "zod", section: "links" });
     assert.equal(unit.isError, false);
-    assert.deepEqual(unit.body.summary.query.classCounts, {
-      library: 2,
-      candidateSet: 0,
-    });
+    assert.deepEqual(unit.body.summary.query.classCounts, { library: 2 });
     assert.deepEqual(
       unit.body.items.map(strip).sort((a, b) => (a.kind < b.kind ? -1 : 1)),
       [
@@ -362,7 +348,7 @@ test("MCP code_graph uses: unit, unit and symbol, and argument rules", async () 
           certainty: "library",
           target: null,
           targetName: "zod.string",
-          candidateCount: 0,
+          targetCount: 0,
           library: {
             ref: "library:e238bc0bfc0620108b21fe4ed43154516d67b90d35ba24f3e0b9fb31385a539d",
             ecosystem: "npm",
@@ -377,7 +363,7 @@ test("MCP code_graph uses: unit, unit and symbol, and argument rules", async () 
           certainty: "library",
           target: null,
           targetName: "zod",
-          candidateCount: 0,
+          targetCount: 0,
           library: {
             ref: "library:91067ac286c2964801b10009b40334c7c2abda63ced247c6c20a916628210f2e",
             ecosystem: "npm",
@@ -401,15 +387,12 @@ test("MCP code_graph uses: unit, unit and symbol, and argument rules", async () 
         place: "outside-project",
       },
     ]);
-    assert.deepEqual(symbol.body.summary.query.classCounts, {
-      library: 0,
-      candidateSet: 1,
-    });
+    assert.deepEqual(symbol.body.summary.query.classCounts, { library: 1 });
     const candidates = await call({
       action: "uses",
       query: "lodash",
       symbol: "map",
-      section: "candidates",
+      section: "targets",
     });
     assert.deepEqual(
       candidates.body.items.map((row) => row.library?.unit ?? "symbol"),

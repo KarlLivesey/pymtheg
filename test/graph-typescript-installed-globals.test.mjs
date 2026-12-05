@@ -210,7 +210,7 @@ test("a global declared by the DOM library and by @types/node is one merged envi
     assert.equal(run.data.mergedGlobal, undefined);
     for (const name of ["console.log", "setTimeout", "URL"]) {
       const link = linkAt(store, name);
-      assert.equal(link.resolution, "ambiguous", name);
+      assert.equal(link.resolution, "resolved", name);
       assert.equal(link.data.mergedGlobal, true, name);
       assert.deepEqual(link.candidates, [], name);
       assert.equal(units(link).length, 2, name);

@@ -113,7 +113,7 @@ test("pointer conversions link to the type, and a method on the converted value 
   assert.deepEqual(deref.candidates, []);
 });
 
-test("results that must not become definite: interface, type parameter, external, unknown callee", async () => {
+test("call results: an interface result calls its method; type parameter, external and unknown results are not definite", async () => {
   const { links } = await project({
     "go.mod": MOD,
     "q/q.go": lines(
@@ -139,14 +139,8 @@ test("results that must not become definite: interface, type parameter, external
     ),
   });
   const get = (text) => at(links, "q/q.go", text);
-  // Interface-typed result: the dispatch set (never one definite target).
-  const dispatch = get("Make().Get");
-  assert.equal(dispatch.target, null);
-  assert.deepEqual(dispatch.candidates, [
-    "q/q.go:method:(A).Get",
-    "q/q.go:method:(B).Get",
-    "q/q.go:method:Getter.Get",
-  ]);
+  // Interface-typed result: the interface method.
+  assert.equal(get("Make().Get").target, "q/q.go:method:Getter.Get");
   // Type-parameter results are not instantiated: unresolved.
   for (const text of ["Pick(A{}).Get", "b.Value().Get"]) {
     const link = get(text);

@@ -3,7 +3,11 @@ import type { GraphLink, GraphSymbol } from "./types.js";
 import type { SqliteGraphStore } from "./store.js";
 import * as graphStore from "./store.js";
 
-export type PossibleMatch = "target-hint" | "receiver-qualified" | "name-only";
+export type PossibleMatch =
+  | "target-hint"
+  | "receiver-qualified"
+  | "name-only"
+  | "interface-method";
 export interface PossibleCall {
   link: GraphLink;
   matchKind: PossibleMatch;
@@ -76,7 +80,51 @@ export function possibleCalls(
   for (const link of graphStore.unresolvedCallHints(store, target)) {
     const matchKind = possibleMatch(link, target);
     if (matchKind) found.push({ link, matchKind });
-    if (found.length >= limit) break;
+    if (found.length >= limit) return found;
+  }
+  for (const link of interfaceCalls(store, target, limit - found.length))
+    found.push({ link, matchKind: "interface-method" });
+  return found;
+}
+
+/**
+ * Calls of an interface method that the target may answer at run time: the
+ * target's receiver type has an `implements` link to the interface, which
+ * contains a method of the target's name. The calls link to the interface
+ * method; to the target they are possible, never definite.
+ */
+function interfaceCalls(
+  store: SqliteGraphStore,
+  target: GraphSymbol,
+  limit: number,
+): GraphLink[] {
+  const found: GraphLink[] = [];
+  if (limit <= 0) return found;
+  for (const receiver of graphStore.outgoing(store, target.id, "receiver")) {
+    if (!receiver.targetId) continue;
+    for (const pair of graphStore.outgoing(
+      store,
+      receiver.targetId,
+      "implements",
+    )) {
+      const iface = pair.targetId ?? text(object(pair.data).interfaceId);
+      if (!iface) continue;
+      for (const member of graphStore.outgoing(store, iface, "contains")) {
+        const method = member.targetId
+          ? graphStore.getSymbol(store, member.targetId)
+          : undefined;
+        if (method?.name !== target.name) continue;
+        for (const call of graphStore.callLinks(
+          store,
+          method.id,
+          "incoming",
+          limit - found.length,
+        )) {
+          found.push(call);
+          if (found.length >= limit) return found;
+        }
+      }
+    }
   }
   return found;
 }

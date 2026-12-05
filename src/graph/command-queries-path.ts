@@ -8,8 +8,9 @@ import {
 } from "./command-queries-view.js";
 import * as graphStore from "./store.js";
 
-/** A call path from `start` to `target`, definite routes before candidate
- * ones, with a separately bounded reverse walk for possible callers. */
+/** A call path from `start` to `target` over definite calls (a call
+ * resolved to several targets reaches each of them), with a separately
+ * bounded reverse walk for possible callers. */
 export function pathQuery(
   store: SqliteGraphStore,
   view: QueryView,
@@ -26,13 +27,11 @@ export function pathQuery(
     visited: new Set([start.id]),
     truncated: false,
   };
-  const path =
-    callRoute(store, search, start.id, target.id, depth, limit, false) ??
-    callRoute(store, search, start.id, target.id, depth, limit, true);
+  const path = callRoute(store, search, start.id, target.id, depth, limit);
   const { observed, visited: allVisited } = search;
   let truncated = search.truncated;
   // A separate reverse walk exposes unresolved suggestions, never relabels them
-  // as candidate/definite paths. It has its own explicitly reported budget.
+  // as definite paths. It has its own explicitly reported budget.
   const possibleReports = [];
   const reversePossible = new Map<
     string,
@@ -163,8 +162,8 @@ export interface RouteSearch {
   truncated: boolean;
 }
 /** The shortest call route from `startId` to `targetId` within `depth`
- * calls: over definite calls only, or also through candidate-set members.
- * The route is definite only when every step is a definite call. */
+ * calls, each step a resolved call (to its target, or to each target of a
+ * call resolved to several). */
 export function callRoute(
   store: SqliteGraphStore,
   search: RouteSearch,
@@ -172,7 +171,6 @@ export function callRoute(
   targetId: string,
   depth: number,
   limit: number,
-  allowCandidates: boolean,
 ) {
   const queue = [
     {
@@ -210,9 +208,7 @@ export function callRoute(
       if (!search.observed.has(link.id)) continue;
       const endpoints = link.targetId
         ? [link.targetId]
-        : allowCandidates
-          ? link.candidates.map((item) => item.id)
-          : [];
+        : link.candidates.map((item) => item.id);
       for (const endpoint of endpoints) {
         if (visited.has(endpoint)) continue;
         if (!search.visited.has(endpoint) && search.visited.size >= limit) {
@@ -225,10 +221,7 @@ export function callRoute(
           id: endpoint,
           ids: [...current.ids, endpoint],
           edges: [...current.edges, link],
-          certainty:
-            current.certainty === "definite" && link.targetId === endpoint
-              ? "definite"
-              : "candidate",
+          certainty: "definite",
         });
       }
     }
