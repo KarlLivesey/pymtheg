@@ -262,7 +262,14 @@ downloaded (`dependencies`; MCP summary `dependencies`; warning
 or Cargo.toml against Cargo's crate cache, go.mod direct requirements against
 Go's module cache, package.json (and its workspaces) against node_modules.
 Each names the project's own command (`cargo fetch`, `go mod download`, the
-lockfile's package manager) and what it writes. Interface: [W1-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W1-C.md), [W2-I](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-I.md).
+lockfile's package manager) and what it writes. On a terminal, `graph index`
+and `init` ask per language, for a trusted checkout: yes (run that command in
+the project), temp copy (download into the tool's shared cache from outside
+the project; Rust and Go) or no (download nothing; Rust's index fetch stays
+off). A capital letter keeps the answer in `.pymtheg/settings.json`
+(`graph.dependencies`, shown by `doctor`); a no is asked again only when a
+new package is missing. Without a terminal and with nothing kept, Rust uses
+its temp copy and the others download nothing. Interface: [W1-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W1-C.md), [W2-I](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-I.md).
 
 Link outcomes:
 

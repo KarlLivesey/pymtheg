@@ -164,6 +164,9 @@ export async function runCommandIndex(
   try {
     const indexed = await indexProject(root, tracked, adapter, {
       excludeDirectories: [".pymtheg"],
+      fetchDependencies:
+        (request.dependencyAnswers?.rust ?? settings.dependencies?.rust) !==
+        "no",
       ...(run
         ? {
             kept: (module: LanguageModule) =>
