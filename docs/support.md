@@ -1752,6 +1752,10 @@ indexing. Source: [R1-D](https://github.com/KarlLivesey/pymtheg/blob/main/docs/c
 
 #### Plan versions
 
+Planning records can be of a design kind (requirement, decision, risk,
+component, milestone, test, evidence) or a code kind (module, type,
+interface, function, method, field, constant); earlier plans read unchanged.
+
 Implemented: named versions of planned records, stored in the native plan
 (`architecture/plan.json`, key `versions`), so each change is a plan checkpoint.
 One version is open at a time. An item is `planned`, `dropped` or `carried` by
