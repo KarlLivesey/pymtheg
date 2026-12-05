@@ -2,7 +2,11 @@
 import { posix } from "node:path";
 import ts from "typescript";
 import type { GraphFile, LibraryTarget } from "../../types.js";
-import type { DependencyInputs } from "../../dependency-inputs.js";
+import {
+  type DependencyInputs,
+  dependencyRealpath,
+  readDependency,
+} from "../../dependency-inputs.js";
 import {
   declaredSymbol,
   inModuleAugmentation,
@@ -103,7 +107,7 @@ export function libraryReader(
   const installedUnits = new Map<string, Unit | undefined>();
   function installedUnit(path: string): Unit | undefined {
     if (!inputs || !path.split("/").includes("node_modules")) return undefined;
-    const real = inputs.realpath(path);
+    const real = dependencyRealpath(inputs, path);
     if (real === undefined) return undefined;
     const match = /(?:^|\/)node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(
       real.slice(real.lastIndexOf("/node_modules/") + 1),
@@ -116,7 +120,7 @@ export function libraryReader(
       let unit: Unit | undefined;
       try {
         const { name, version } = JSON.parse(
-          inputs.read(versionSource) ?? "null",
+          readDependency(inputs, versionSource) ?? "null",
         ) as {
           name?: unknown;
           version?: unknown;
@@ -255,7 +259,7 @@ export function libraryReader(
     checker: ts.TypeChecker,
   ): LibraryTarget | undefined {
     const path = fromVirtual(declaration.getSourceFile().fileName);
-    const physical = path && inputs?.realpath(path);
+    const physical = path && inputs && dependencyRealpath(inputs, path);
     const root = unit.installedRoot;
     if (!physical || !root || !physical.startsWith(root)) return undefined;
     const module = physical

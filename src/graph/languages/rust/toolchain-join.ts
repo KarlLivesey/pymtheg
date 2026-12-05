@@ -37,12 +37,19 @@ import {
   nameSite,
   STD,
 } from "./toolchain-join-symbols.js";
-import { FileText, type Occurrence } from "./toolchain-join-text.js";
 import {
+  type Occurrence,
+  openFileText,
+  textByte,
+  textLineAt,
+  textSlice,
+} from "./toolchain-join-text.js";
+import {
+  createTraceRecorder,
   indexOccurrences,
+  recordTrace,
   symbolAt,
   symbolsByFile,
-  TraceRecorder,
 } from "./toolchain-join-trace.js";
 
 export {
@@ -149,7 +156,7 @@ export function joinScip(
 ): JoinOutcome {
   const counts: Record<string, number> = {};
   const count = (key: string) => (counts[key] = (counts[key] ?? 0) + 1);
-  const texts = new Map(files.map((f) => [f.path, new FileText(f.text)]));
+  const texts = new Map(files.map((f) => [f.path, openFileText(f.text)]));
   const procMacro = new Set(facts.procMacroPackages);
   // Sol review of 3d7fe37e, item 1: a `name version` more than one package
   // has (a checkout package and a registry one): SCIP names both alike.
@@ -158,7 +165,7 @@ export function joinScip(
   const { defs, defCount, occurrences, checkoutCrates, fileCrate } = scip;
   const { seen, duplicateDocuments } = scip;
   const symbols = symbolsByFile(files, texts);
-  const tracer = new TraceRecorder(scip, texts, symbols, ambiguous);
+  const tracer = createTraceRecorder(scip, texts, symbols, ambiguous);
   // ---- every parsed link
   const answers = new Map<string, Map<number, string>>();
   const localAnswers = new Map<string, Set<number>>();
@@ -180,8 +187,8 @@ export function joinScip(
         if (!list) return "none:file-not-indexed";
         const site = nameSite(f.text, link.range, link.targetName);
         if (!site) return "none:no-name-site";
-        const s = t.byte(site.s);
-        const e = t.byte(site.e);
+        const s = textByte(t, site.s);
+        const e = textByte(t, site.e);
         let lo = 0;
         let hi = list.length;
         while (lo < hi) {
@@ -241,8 +248,8 @@ export function joinScip(
             anchor.start < 0 ||
             anchor.end > f.text.length ||
             anchor.start >= anchor.end ||
-            t.byte(anchor.start) !== def.s ||
-            t.byte(anchor.end) !== def.e ||
+            textByte(t, anchor.start) !== def.s ||
+            textByte(t, anchor.end) !== def.e ||
             f.text.slice(anchor.start, anchor.end).replace(/^r#/, "") !==
               written
           )
@@ -266,14 +273,14 @@ export function joinScip(
           let locals = localAnswers.get(f.path);
           if (!locals) localAnswers.set(f.path, (locals = new Set()));
           locals.add(index);
-          tracer.record(f, link, index, site.s, e);
+          recordTrace(tracer, f, link, index, site.s, e);
           return binding
             ? "answer:local-binding"
             : `answer:${namespace === "type" ? "type" : "const"}-parameter`;
         }
         if (
           /^\s*(pub(\([^)]*\))?\s+)?extern\s+crate\b/.test(
-            t.lineAt(link.range.start),
+            textLineAt(t, link.range.start),
           ) ||
           cat === "crate-root"
         )
@@ -336,13 +343,13 @@ export function joinScip(
             scipVersion: p.version,
           });
           // Design B governs library answers too.
-          tracer.record(f, link, index, site.s, e);
+          recordTrace(tracer, f, link, index, site.s, e);
           return "library";
         }
-        const name = texts
-          .get(def.path)!
-          .slice(def.s, def.e)
-          .replace(/^r#/, "");
+        const name = textSlice(texts.get(def.path)!, def.s, def.e).replace(
+          /^r#/,
+          "",
+        );
         const found = symbolAt(
           symbols,
           def.path,
@@ -352,7 +359,7 @@ export function joinScip(
         );
         if (!found) return "none:no-graph-symbol";
         offer(f.path, index, found.id);
-        tracer.record(f, link, index, site.s, e);
+        recordTrace(tracer, f, link, index, site.s, e);
         // C-43 review: an associated type or const named through a trait
         // (`S::Error`, `Self::SIDES` in generic code) is answered with the
         // trait's declaration, which is what the code names; counted apart.

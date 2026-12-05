@@ -11,6 +11,7 @@ import {
   str,
   withoutFailedFiles,
 } from "./resolve-common.js";
+import { requireShorterSuffix, requireSuffix } from "./lookup-memo.js";
 import { key, placementOf, qualified } from "./resolve-layout.js";
 import { possible } from "./resolve-lazy.js";
 import { findUsePath } from "./resolve-lookup-path.js";
@@ -324,14 +325,19 @@ export function inScope(
     ]);
     const suffixes = st.importExpansions.get(expansionKey) ?? [];
     if (suffixes.some((length) => suffix.length > length)) {
-      st.activeLookup?.trace.requireShorterSuffix(expansionKey, suffix.length);
+      if (st.activeLookup)
+        requireShorterSuffix(
+          st.activeLookup.trace,
+          expansionKey,
+          suffix.length,
+        );
       st.cycleCuts++;
       return { ...empty(st, false), reason: "import-cycle-unverified" };
     }
     const lookup = st.activeLookup;
     const previousExpansion = lookup?.expansion;
     if (lookup) {
-      lookup.trace.requireSuffix(expansionKey, suffix.length);
+      requireSuffix(lookup.trace, expansionKey, suffix.length);
       lookup.expansion = { key: expansionKey, length: suffix.length };
     }
     suffixes.push(suffix.length);
