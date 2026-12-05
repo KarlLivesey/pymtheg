@@ -114,10 +114,13 @@ test("core method ownership follows the Cargo compiler floor", async (t) => {
       1f64.max(2.0);
       0xff32.max(2);
     }`;
-  for (const [label, cargo, coreFloats, coreStr] of [
-    ["2021", manifest(), false, true],
-    ["1.85", manifest("2021", 'rust-version="1.85.0"'), true, true],
-    ["2015", manifest("2015"), false, false],
+  // Below the table's release a no_std crate's core method is proved only
+  // when no trait in scope could supply the name instead (FloatExtension::abs).
+  for (const [label, cargo, coreAbs] of [
+    ["2021", manifest(), false],
+    ["1.85", manifest("2021", 'rust-version="1.85.0"'), false],
+    ["1.98", manifest("2021", 'rust-version="1.98.0"'), true],
+    ["2015", manifest("2015"), false],
   ])
     await t.test(label, async (t) => {
       const store = await indexFixture(t, {
@@ -143,9 +146,9 @@ test("core method ownership follows the Cargo compiler floor", async (t) => {
           );
         }
       }
-      check("a.abs", "f32::abs", coreFloats);
-      check("b.signum", "f64::signum", coreFloats);
-      check("text.len", "str::len", coreStr);
+      check("a.abs", "f32::abs", coreAbs);
+      check("b.signum", "f64::signum", true);
+      check("text.len", "str::len", true);
       check("1f32.max", "f32::max", true);
       check("1f64.max", "f64::max", true);
       assert.equal(
@@ -157,7 +160,7 @@ test("core method ownership follows the Cargo compiler floor", async (t) => {
     { "member/src/lib.rs": source },
     {
       "Cargo.toml":
-        '[workspace]\nmembers=["member"]\n[workspace.package]\nrust-version="1.85"\n',
+        '[workspace]\nmembers=["member"]\n[workspace.package]\nrust-version="1.98"\n',
       "member/Cargo.toml": manifest("2021", "rust-version.workspace=true"),
     },
   );
