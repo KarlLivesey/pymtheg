@@ -1719,6 +1719,19 @@ links, Studio display, carrying links in archive bundles,
 comment- or format-insensitive fingerprints, and safe concurrent first-time graph
 indexing. Source: [R1-D](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/R1-D.md).
 
+#### Plan versions
+
+Implemented: named versions of planned records, stored in the native plan
+(`architecture/plan.json`, key `versions`), so each change is a plan checkpoint.
+One version is open at a time. An item is `planned`, `dropped` or `carried` by
+request; `built` is computed from its code links: at least one link whose
+symbol is present and that is new or changed since the item entered the
+version. A link the graph cannot confirm makes the item `unverified`. Finishing a version is refused
+until every item is built, dropped or carried; it records the outcome and
+starts the next version with the carried items. Progress is given per version
+and per group. MCP: `plan_versions` (reads the graph as last synced). Not yet
+built: drift between planned and code connections, CLI commands, Studio display.
+
 ## Architecture and interactive authoring
 
 Implemented: lossless retained text-document imports, supported function/type
