@@ -38,7 +38,7 @@
     "test:backend": "npm run build && node --import ./test/isolated-config.mjs --test --test-concurrency=1 test/*.integration.mjs",
     "format": "prettier --write \"src/**/*.ts\" \"test/*.mjs\" \"web/src/**/*.{ts,tsx,css}\" eslint.config.mjs package.json tsconfig.json docs/report.schema.json",
     "format:check": "prettier --check \"src/**/*.ts\" \"test/*.mjs\" \"web/src/**/*.{ts,tsx,css}\" eslint.config.mjs package.json tsconfig.json docs/report.schema.json",
-    "lint": "eslint .",
+    "lint": "eslint . && node scripts/lint-corpus-names.mjs",
     "capture": "npm run build && node test/capture.mjs",
     "build:core": "tsc && node scripts/module-hashes.mjs",
     "studio": "node dist/cli/main.js studio",
