@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: MIT
+import type { Expr, TypeRef } from "../language/ast.js";
+import { exprChildren } from "../language/ast.js";
+export type Fact = (
+  | {
+      kind: "integer";
+      min: bigint | null;
+      max: bigint | null;
+      excluded?: bigint[];
+    }
+  | { kind: "boolean"; value: boolean | null }
+  | { kind: "unknown" }
+) & {
+  bindingId?: string;
+  assumptions?: string[];
+  predicate?: { expression: Expr; bindings: [string, Fact | undefined][] };
+};
+export type Facts = Map<string, Fact>;
+export const unknown: Fact = { kind: "unknown" };
+/** A local immutable Boolean alias may refine only the exact bindings it captured. */
+export function rememberPredicate(
+  value: Fact,
+  expression: Expr,
+  env: Facts,
+): Fact {
+  if (value.kind !== "boolean" || value.value !== null) return value;
+  const names = new Set<string>();
+  function visit(e: Expr) {
+    if (e.kind === "name") names.add(e.name);
+    for (const child of exprChildren(e)) visit(child);
+  }
+  visit(expression);
+  return {
+    ...value,
+    predicate: {
+      expression,
+      bindings: [...names].map((name) => [name, env.get(name)]),
+    },
+  };
+}
+export function typeFact(type: TypeRef, max: bigint | null = null): Fact {
+  return type.name === "Bool"
+    ? { kind: "boolean", value: null }
+    : ["Nat", "Int"].includes(type.name)
+      ? { kind: "integer", min: type.name === "Nat" ? 0n : null, max }
+      : unknown;
+}
+// A path condition can itself depend on an assumed result, even if a later
+// call uses only literals. Keep that dependency with the branch environment.
+export const pathFact = "\0contract-path";
+/** Interval proofs can establish safety without proving that a source path exists. */
+export const conditionalPath = "\0contract-conditional-path";
+const infeasibleFact = "\0contract-infeasible";
+export function markInfeasible(env: Facts): void {
+  env.set(infeasibleFact, { kind: "integer", min: 1n, max: 0n });
+}
+export function expressionAssumptions(e: Expr, env: Facts): string[] {
+  const found = new Set(env.get(pathFact)?.assumptions ?? []);
+  function visit(node: Expr): void {
+    if (node.kind === "name")
+      for (const value of env.get(node.name)?.assumptions ?? [])
+        found.add(value);
+    for (const child of exprChildren(node)) visit(child);
+  }
+  visit(e);
+  return [...found];
+}
+/** Conservative join of surviving paths; never carry one branch's narrowing across another. */
+export function joinFacts(paths: Facts[]): Facts {
+  if (!paths.length) return new Map();
+  const joined = new Map(paths[0]);
+  for (const next of paths.slice(1)) {
+    for (const name of new Set([...joined.keys(), ...next.keys()])) {
+      const a = joined.get(name) ?? unknown,
+        b = next.get(name) ?? unknown;
+      const assumptions = [
+        ...new Set([...(a.assumptions ?? []), ...(b.assumptions ?? [])]),
+      ];
+      let value: Fact = unknown;
+      if (a.kind === "integer" && b.kind === "integer") {
+        const excluded = new Set([
+          ...(a.excluded ?? []),
+          ...(b.excluded ?? []),
+        ]);
+        const gap = (low: bigint | null, high: bigint | null) => {
+          if (low !== null && high !== null && high > low && high - low <= 33n)
+            for (let n = low + 1n; n < high; n++) excluded.add(n);
+        };
+        gap(a.max, b.min);
+        gap(b.max, a.min);
+        const outside = (range: typeof a, n: bigint) =>
+          (range.min !== null && n < range.min) ||
+          (range.max !== null && n > range.max) ||
+          range.excluded?.includes(n);
+        value = {
+          kind: "integer",
+          excluded: [...excluded]
+            .filter((n) => outside(a, n) && outside(b, n))
+            .slice(0, 32),
+          min:
+            a.min === null || b.min === null
+              ? null
+              : a.min < b.min
+                ? a.min
+                : b.min,
+          max:
+            a.max === null || b.max === null
+              ? null
+              : a.max > b.max
+                ? a.max
+                : b.max,
+        };
+      } else if (a.kind === "boolean" && b.kind === "boolean")
+        value = {
+          kind: "boolean",
+          value: a.value === b.value ? a.value : null,
+        };
+      if (a.bindingId && a.bindingId === b.bindingId)
+        value = { ...value, bindingId: a.bindingId };
+      if (
+        value.kind === "boolean" &&
+        a.predicate &&
+        a.predicate === b.predicate
+      )
+        value = { ...value, predicate: a.predicate };
+      joined.set(name, assumptions.length ? { ...value, assumptions } : value);
+    }
+  }
+  return joined;
+}
+export function feasible(env: Facts): boolean {
+  return [...env.values()].every(
+    (f) =>
+      f.kind !== "integer" ||
+      f.min === null ||
+      f.max === null ||
+      (f.min <= f.max && !(f.min === f.max && f.excluded?.includes(f.min))),
+  );
+}
