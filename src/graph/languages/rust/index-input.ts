@@ -3,7 +3,10 @@
 // phase's records, and the link data both read.
 import type { ContextFile, GraphFile, Json } from "../../types.js";
 import { crates } from "./cargo.js";
-import type { DependencySources } from "./dependency-source.js";
+import type {
+  DependencyReader,
+  DependencySources,
+} from "./dependency-source.js";
 import { fileFacts } from "../../identity.js";
 
 export type RustAnalysisInput = {
@@ -12,6 +15,12 @@ export type RustAnalysisInput = {
   contextFiles: Parameters<typeof crates>[0];
   /** Locked dependency source read for this index (dependency-source.ts). */
   dependencySources?: DependencySources;
+  /**
+   * One reader of those sources shared by the passes of one call, so each
+   * dependency file is read and parsed once (its facts depend only on the
+   * file). Opened from `dependencySources` when absent.
+   */
+  dependencyReader?: DependencyReader;
   /**
    * C-43: the toolchain route is on and answered. Links carrying `tc` (a
    * checkout symbol id from the strict join) are decided here.
