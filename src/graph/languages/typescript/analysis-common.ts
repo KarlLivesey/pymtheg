@@ -13,7 +13,7 @@ export type AnalyzeContext = Parameters<
 >[0];
 
 // Bump the leading number whenever extraction or resolution semantics change.
-export const MODULE_VERSION = `88+typescript-${ts.version}`;
+export const MODULE_VERSION = `89+typescript-${ts.version}`;
 
 /** Observation counters for tests (programs built, files extracted). Not a correctness input. */
 export const statistics = {
