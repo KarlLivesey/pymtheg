@@ -37,6 +37,8 @@ type Denotation = {
   std?: { unit: string; parts: string[] };
   /** For `macro_rules`: the crate that exports it and its name. */
   origin?: { key: string; name: string };
+  /** For a struct, enum or union: where it is declared, by its own name. */
+  item?: { place: Place; name: string; params?: number };
   /** For a trait: where it is declared and what it declares. */
   trait?: {
     place: Place;
@@ -71,12 +73,19 @@ function denote(
       return [
         binding.trait
           ? { atom: "type", trait: { place, ...binding.trait } }
-          : { atom: "type" },
+          : binding.params !== undefined
+            ? { atom: "type", item: { place, name, params: binding.params } }
+            : { atom: "type" },
       ];
     case "value":
       return [{ atom: "value" }];
     case "type-value":
-      return [{ atom: "type" }, { atom: "value" }];
+      return [
+        binding.params !== undefined
+          ? { atom: "type", item: { place, name, params: binding.params } }
+          : { atom: "type" },
+        { atom: "value" },
+      ];
     case "bang":
       return [{ atom: "proc-bang" }];
     case "attribute":
@@ -396,6 +405,36 @@ export function sourceTraitMember(
   return t.methods.includes(name)
     ? { declares: true, form: t.forms?.[name] ?? "unknown" }
     : { declares: false, form: "none" };
+}
+
+/**
+ * How a dependency type's public inherent method of this name takes `self`,
+ * when one impl block written for every instance of the type in its own
+ * module declares it, with no bounds to prove. Another inherent method of
+ * the name for an overlapping instance is E0592, wherever it is written.
+ */
+export function sourceInherentMethod(
+  ref: SourceRef,
+  parts: readonly string[],
+  name: string,
+): string | undefined {
+  const found = parts.length ? meanings(ref, parts) : undefined;
+  const types = found?.filter((d) => d.atom === "type");
+  const item = types?.length === 1 ? types[0]!.item : undefined;
+  if (!item) return undefined;
+  const crate = crateSource(ref.reader, item.place.key);
+  const module = crate && crateModule(crate, item.place.module);
+  if (!module || module.open) return undefined;
+  let form: string | undefined;
+  for (const impl of module.inherent?.get(item.name) ?? []) {
+    if (!impl.methods || impl.hidden.includes(name)) return undefined;
+    const declared = impl.methods[name];
+    if (declared === undefined) continue;
+    if (impl.bounded || impl.parameters !== item.params) return undefined;
+    if (form !== undefined && form !== declared) return undefined;
+    form = declared;
+  }
+  return form === "none" || form === "unknown" ? undefined : form;
 }
 
 /**
