@@ -503,7 +503,7 @@ test("a third-party trait in scope competes only for the methods its source decl
         "Cargo.toml":
           '[package]\nname="ext"\nversion="1.0.0"\nedition="2021"\n',
         "src/lib.rs":
-          "pub trait Helper { fn help(&self) -> u8; }\npub trait Sub: Helper { fn extra(&self); }\npub struct Thing;\npub trait Encode { fn encode(self) -> u8; fn peek(&self) -> u8; }\n",
+          "pub trait Helper { fn help(&self) -> u8; }\npub trait Sub: Helper { fn extra(&self); }\npub struct Thing;\npub trait Encode { fn encode(self) -> u8; fn peek(&self) -> u8; }\npub trait Paths { fn path(self) -> u8; }\npub struct Temp<F = u8>(F);\nimpl<F> Temp<F> { pub fn path(&self) -> u8 { 0 } pub fn take(self) -> u8 { 0 } }\nimpl Temp<u8> { pub fn new() -> Temp<u8> { Temp(0) } }\npub struct Bounded<R>(R);\nimpl<R: Helper> Bounded<R> { pub fn path(&self) -> u8 { 0 } }\n",
       },
     ],
   ]);
@@ -523,6 +523,14 @@ mod objects {
   use ext::Encode;
   fn g(h: &dyn Encode, b: Box<dyn Encode>, i: impl Encode, s: &dyn ext::Sub) { h.peek(); b.peek(); i.encode(); s.help(); }
   fn std(e: &dyn std::error::Error, it: &mut dyn Iterator<Item = u8>, d: &dyn std::fmt::Display) { e.source(); it.next(); d.to_string(); }
+}
+mod inherent {
+  fn f(t: ext::Temp, b: ext::Bounded<u8>) { t.path(); t.take(); b.path(); make().path(); }
+  fn make() -> ext::Temp { ext::Temp::new() }
+  mod competing {
+    use ext::Paths;
+    fn f(u: ext::Temp) { u.path(); }
+  }
 }`,
     },
     {
@@ -552,6 +560,13 @@ mod objects {
   assert.equal(lookup("calls", "e.source")[0]?.symbol, "error::Error::source");
   assert.equal(lookup("calls", "it.next")[0]?.symbol, "iter::Iterator::next");
   assert.deepEqual(lookup("calls", "d.to_string"), [null]);
+  // A dependency type's inherent method, from an impl for every instance.
+  assert.equal(lookup("calls", "t.path")[0]?.symbol, "Temp::path");
+  assert.equal(lookup("calls", "t.take")[0]?.symbol, "Temp::take");
+  assert.equal(lookup("calls", "make().path")[0]?.symbol, "Temp::path");
+  // Bounds to prove, or a trait in scope taking `self` first: withheld.
+  assert.deepEqual(lookup("calls", "b.path"), [null]);
+  assert.deepEqual(lookup("calls", "u.path"), [null]);
 });
 
 test("without Cargo.lock, dependency versions come from the local cache", async (t) => {
