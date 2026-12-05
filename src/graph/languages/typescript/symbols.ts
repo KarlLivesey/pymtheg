@@ -11,6 +11,7 @@ import {
   nameOf,
   rangeOf,
 } from "./symbols-anchor.js";
+import { localBindingKind } from "./symbols-local.js";
 import {
   isFunctionLike,
   isScopedDeclaration,
@@ -31,6 +32,7 @@ export {
   nameOf,
   rangeOf,
 } from "./symbols-anchor.js";
+export { localBindingKind } from "./symbols-local.js";
 export {
   bindingSpecifier,
   commonJsTarget,
@@ -170,6 +172,31 @@ function computeIdentity(anchor: ts.Node): string {
       : "";
   return prefix + scope + kind + nameOf(anchor);
 }
+/**
+ * A local binding's symbol (symbols-local.ts): under the declaration that
+ * holds it, with that declaration's block and callback scopes, as
+ * `[param].name` or `[local].name`. It ranks after named declarations.
+ */
+export function localBinding(node: ts.Node): SymbolDraft | undefined {
+  const draft = localBindingDraft(node);
+  return draft && { key: keyOf(node), ...draft };
+}
+function localBindingDraft(
+  node: ts.Node,
+): Omit<SymbolDraft, "key"> | undefined {
+  const kind = localBindingKind(node);
+  if (!kind) return undefined;
+  const owner = enclosingAnchor(node);
+  const name = ((node as ts.NamedDeclaration).name as ts.Identifier).text;
+  const slot = kind === "parameter" ? "[param]." : "[local].";
+  return {
+    kind,
+    name,
+    identity: `${ts.isSourceFile(owner) ? "" : identityOf(owner) + "."}${scopeOf(node, owner)}${slot}${name}`,
+    range: rangeOf(node),
+    data: { scoped: true },
+  };
+}
 /** The key of a file's module symbol. */
 export const MODULE_KEY = "module";
 
@@ -223,6 +250,10 @@ function keysOf(file: ts.SourceFile): Map<ts.Node, string> {
     } else if (!anchor) {
       const member = memberDraft(node);
       if (member) add(node, member.kind, member.identity, member.range);
+      else {
+        const local = localBindingDraft(node);
+        if (local) add(node, local.kind, local.identity, local.range);
+      }
     }
     ts.forEachChild(node, walk);
   };
