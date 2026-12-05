@@ -28,6 +28,19 @@ function request(url: URL): CodeGraphRequest | null {
       return { op: "file", path: parameter(url, "path") };
     case "/api/code-graph/source":
       return { op: "source", id: parameter(url, "id") };
+    case "/api/code-graph/focus":
+      return {
+        op: "focus",
+        id: parameter(url, "id"),
+        direction: parameter(url, "direction") === "in" ? "in" : "out",
+        depth: Number(parameter(url, "depth")) || 1,
+      };
+    case "/api/code-graph/path":
+      return {
+        op: "path",
+        from: parameter(url, "from"),
+        to: parameter(url, "to"),
+      };
     case "/api/code-graph/search":
       return { op: "search", text: parameter(url, "text") };
     case "/api/code-graph/detail": {

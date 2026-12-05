@@ -16,6 +16,12 @@ export type PanelNode =
   | { type: "file"; path: string }
   | { type: "group"; node: DrawnNode; fan: FanCount[] };
 
+export interface FocusTarget {
+  id: string;
+  name: string;
+  file: string;
+}
+
 const sum = (edge: DrawnEdge) =>
   Object.values(edge.kinds).reduce((t, n) => t + n, 0);
 
@@ -25,12 +31,20 @@ export function CodeGraphPanel({
   edges,
   onOpen,
   onSelect,
+  onFocus,
+  pathStart,
+  onPathStart,
+  onPath,
 }: {
   selected: PanelNode | null;
   nodes: DrawnNode[];
   edges: DrawnEdge[];
   onOpen: ((id: string) => void) | null;
   onSelect: (id: string) => void;
+  onFocus: (node: FocusTarget, direction: "out" | "in") => void;
+  pathStart: FocusTarget | null;
+  onPathStart: (node: FocusTarget) => void;
+  onPath: (to: string) => void;
 }) {
   const key =
     selected?.type === "symbol"
@@ -165,6 +179,47 @@ export function CodeGraphPanel({
         >
           Open {selected.type === "symbol" ? "file" : "inside"}
         </button>
+      )}
+      {selected.type === "symbol" && detail?.exists && (
+        <div className="code-graph-actions">
+          {(["out", "in"] as const).map((direction) => (
+            <button
+              key={direction}
+              className="button secondary"
+              onClick={() =>
+                onFocus(
+                  { id: selected.id, name: detail.name, file: detail.file },
+                  direction,
+                )
+              }
+            >
+              {direction === "out" ? "What this touches" : "What touches this"}
+            </button>
+          ))}
+          {pathStart && pathStart.id !== selected.id ? (
+            <button
+              className="button secondary"
+              onClick={() => onPath(selected.id)}
+            >
+              Call path from {pathStart.name} to here
+            </button>
+          ) : (
+            <button
+              className="text-link"
+              onClick={() =>
+                onPathStart({
+                  id: selected.id,
+                  name: detail.name,
+                  file: detail.file,
+                })
+              }
+            >
+              {pathStart?.id === selected.id
+                ? "Call path starts here: select another declaration"
+                : "Start a call path here"}
+            </button>
+          )}
+        </div>
       )}
       {selected.type !== "group" && (
         <section aria-label="Note">

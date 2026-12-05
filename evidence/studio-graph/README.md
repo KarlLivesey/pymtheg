@@ -21,3 +21,9 @@ Timings on the shared dev server (load 100–150; observations, not limits).
 
 Across runs under heavier load, Vector's first links paint ranged 7–33 s;
 nodes 1.5–6 s.
+
+## Focus
+
+Search a declaration, then **What this touches** (2 links away) and **What
+touches this**: `6-touches`, `7-touched-by` for restic (`NewIndex`) and Vector
+(`TopologyPieces`). Observed: restic 0.5 s and 0.8 s, Vector 0.8 s and 1.0 s.

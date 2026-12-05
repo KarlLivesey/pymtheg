@@ -11,7 +11,9 @@ export type CodeGraphRequest =
   | { op: "file"; path: string }
   | { op: "source"; id: string }
   | { op: "detail"; node: NodeRef }
-  | { op: "search"; text: string };
+  | { op: "search"; text: string }
+  | { op: "focus"; id: string; direction: "out" | "in"; depth: number }
+  | { op: "path"; from: string; to: string };
 
 export interface CodeGraphJobs {
   root: string;
