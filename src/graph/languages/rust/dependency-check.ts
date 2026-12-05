@@ -16,6 +16,7 @@ import { configOverrides } from "./cargo-lock.js";
 import {
   dependencyTables,
   type ManifestDoc,
+  string,
   workspaceFor,
 } from "./cargo-manifest.js";
 import { matchesVersion } from "./cargo-requirement.js";
@@ -23,7 +24,7 @@ import { projectSourceFilter } from "../../commands-settings.js";
 import { hostCargo } from "./cargo-run.js";
 import { cargoHome, missingDependencySources } from "./dependency-source.js";
 import rust from "./index.js";
-import { readToml, table } from "./toml.js";
+import { readToml, table, type TomlTable } from "./toml.js";
 
 /** The Cargo files the Rust module reads, as clean or failed contexts. */
 async function cargoContexts(root: string, paths: readonly string[]) {
@@ -70,19 +71,6 @@ export async function cargoGaps(
     writes,
     tempCopy: `Cargo's crate cache (${home})`,
   });
-  const gaps: DependencyGap[] = [];
-  for (const lock of contexts) {
-    if (posix.basename(lock.path) !== "Cargo.lock") continue;
-    const { locked, names } = missingDependencySources([lock], home, false);
-    gaps.push(
-      gap(
-        posix.join(posix.dirname(lock.path), "Cargo.toml"),
-        names,
-        locked,
-        "Cargo's crate cache (and Cargo.lock, if it is out of date)",
-      ),
-    );
-  }
   const docs: ManifestDoc[] = contexts
     .filter((c) => posix.basename(c.path) === "Cargo.toml")
     .map((c) => ({
@@ -99,19 +87,19 @@ export async function cargoGaps(
     const owner = workspaceFor(doc, docs, byPath).doc?.path ?? doc.path;
     members.set(owner, [...(members.get(owner) ?? []), doc]);
   }
-  for (const manifest of unlockedRoots(contexts)) {
-    const workspaceDeps = table(
-      table(byPath.get(manifest)?.value?.workspace)?.dependencies,
-    );
+  const workspaceDeps = (manifest: string) =>
+    table(table(byPath.get(manifest)?.value?.workspace)?.dependencies);
+  /** The registry dependencies a root's members declare that no cached version meets. */
+  const declared = (manifest: string) => {
     const missing = new Set<string>();
     let checked = 0;
-    for (const doc of members.get(manifest) ?? []) {
+    for (const doc of members.get(manifest) ?? [])
       for (const { values } of dependencyTables(doc.value))
         for (const [alias, value] of Object.entries(values)) {
           const wanted = request(
             alias,
             typeof value === "string" ? value : (table(value) ?? {}),
-            workspaceDeps,
+            workspaceDeps(manifest),
           );
           if (!wanted) continue;
           checked++;
@@ -122,17 +110,114 @@ export async function cargoGaps(
           )
             missing.add(wanted.name);
         }
+    return { missing: [...missing].sort(), checked };
+  };
+  const gaps: DependencyGap[] = [];
+  for (const lock of contexts) {
+    if (posix.basename(lock.path) !== "Cargo.lock") continue;
+    const manifest = posix.join(posix.dirname(lock.path), "Cargo.toml");
+    const writes = "Cargo's crate cache (and Cargo.lock, if it is out of date)";
+    // A lock Cargo would update first: its pinned versions are not the
+    // ones a fetch brings (cargo-derived-lock.ts), so check what the
+    // manifests declare, as for a root without a lock.
+    if (
+      lock.status === "clean" &&
+      lockOutOfDate(readToml(lock.text), manifest, members, byPath, docs)
+    ) {
+      const { missing, checked } = declared(manifest);
+      gaps.push(gap(manifest, missing, checked, writes));
+      continue;
     }
+    const { locked, names } = missingDependencySources([lock], home, false);
+    gaps.push(gap(manifest, names, locked, writes));
+  }
+  for (const manifest of unlockedRoots(contexts)) {
+    const { missing, checked } = declared(manifest);
     gaps.push(
       gap(
         manifest,
-        [...missing].sort(),
+        missing,
         checked,
         "Cargo's crate cache and a new Cargo.lock",
       ),
     );
   }
   return gaps;
+}
+
+/**
+ * Whether a committed lock no longer matches the manifests it covers, by
+ * Cargo's rule: a local package (a workspace member, or a path dependency
+ * reached from one) at a version the lock does not pin, or a registry
+ * dependency of one with no locked version meeting its requirement. Cargo
+ * updates such a lock before it builds or fetches.
+ */
+function lockOutOfDate(
+  lock: TomlTable | null,
+  root: string,
+  members: ReadonlyMap<string, ManifestDoc[]>,
+  byPath: ReadonlyMap<string, ManifestDoc>,
+  docs: readonly ManifestDoc[],
+): boolean {
+  const locked = new Map<string, TomlTable[]>();
+  for (const row of Array.isArray(lock?.package) ? lock.package : []) {
+    const pkg = table(row);
+    const name = string(pkg?.name);
+    if (pkg && name) locked.set(name, [...(locked.get(name) ?? []), pkg]);
+  }
+  // Members first (their dev-dependencies count); path dependencies after.
+  const pending = (members.get(root) ?? []).map((doc) => ({
+    doc,
+    member: true,
+  }));
+  const seen = new Set(pending.map(({ doc }) => doc.path));
+  while (pending.length) {
+    const { doc, member } = pending.shift()!;
+    const pkg = table(doc.value?.package);
+    const name = string(pkg?.name);
+    const version = string(pkg?.version);
+    const local = (locked.get(name ?? "") ?? []).filter(
+      (entry) => entry.source === undefined,
+    );
+    if (name && version && !local.some((entry) => entry.version === version))
+      return true;
+    const deps = table(
+      table(workspaceFor(doc, docs, byPath).doc?.value?.workspace)
+        ?.dependencies,
+    );
+    for (const { values, kind } of dependencyTables(doc.value)) {
+      // Cargo does not resolve a path dependency's dev-dependencies.
+      if (kind === "dev" && !member) continue;
+      for (const [alias, value] of Object.entries(values)) {
+        const entry = typeof value === "string" ? value : (table(value) ?? {});
+        // A path dependency's optional dependencies are locked only when a
+        // feature turns them on.
+        if (typeof entry !== "string" && entry.optional === true && !member)
+          continue;
+        const path = typeof entry === "string" ? undefined : string(entry.path);
+        if (path !== undefined) {
+          const target = byPath.get(posix.join(doc.dir, path, "Cargo.toml"));
+          if (target && !seen.has(target.path)) {
+            seen.add(target.path);
+            pending.push({ doc: target, member: false });
+          }
+          continue;
+        }
+        const wanted = request(alias, entry, deps);
+        if (
+          wanted &&
+          !(locked.get(wanted.name) ?? []).some(
+            (row) =>
+              row.source !== undefined &&
+              typeof row.version === "string" &&
+              matchesVersion(wanted.requirement, row.version),
+          )
+        )
+          return true;
+      }
+    }
+  }
+  return false;
 }
 
 export async function checkDependencySources(
