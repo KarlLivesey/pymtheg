@@ -24,7 +24,15 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, join, posix } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  posix,
+  relative,
+  sep,
+} from "node:path";
 import { hashParts } from "../../../shared/identity.js";
 import type { ScipDocument } from "./scip.js";
 import { applyRustInputs, nativeUnchanged } from "./toolchain-inputs.js";
@@ -54,7 +62,7 @@ import {
   lockRun,
   removeRun,
 } from "./toolchain-run-folder.js";
-import { failedScriptFiles, type CargoFacts } from "./toolchain-cargo.js";
+import type { CargoFacts } from "./toolchain-cargo.js";
 import {
   buildScriptInputs,
   cargoBuildTarget,
@@ -62,6 +70,7 @@ import {
   checkSelectedBinary,
 } from "./toolchain-cargo-run.js";
 import { metadataOnlyMacros } from "./toolchain-macros.js";
+import type { ScriptGap } from "./toolchain-script-gaps.js";
 
 export {
   ANALYZER_CONFIG,
@@ -115,8 +124,8 @@ export interface AnalyzerRun {
    * depends on a package whose build script did not finish), with why.
    */
   withheld: Record<string, string>;
-  /** Packages whose build script did not finish (never in a cached run). */
-  failedScripts: string[];
+  /** Packages whose build script did not finish (toolchain-script-gaps). */
+  scriptGaps: ScriptGap[];
   /** The build target the run used: the host, or `[build] target`. */
   target: string;
   /**
@@ -215,7 +224,7 @@ export async function runAnalyzer(
           documents,
           partial: record.partial,
           withheld: record.withheld ?? {},
-          failedScripts: [],
+          scriptGaps: record.scriptGaps ?? [],
           target: record.target,
           cfgFlags: record.cfgFlags ?? [],
           facts: record.facts,
@@ -415,17 +424,7 @@ export async function runAnalyzer(
     });
     if ("unavailable" in indexed) return indexed;
     const { scip, scipHash, missing, failures, inactive, elapsedMs } = indexed;
-    // A build script that did not finish (a system library the machine
-    // lacks) withholds only the files of members that depend on it.
-    const failedScripts = missing?.scripts ?? [];
-    const withheld = {
-      ...indexed.withheld,
-      ...failedScriptFiles(
-        sources.map((file) => file.path),
-        facts.members,
-        failedScripts,
-      ),
-    };
+    const withheld = indexed.withheld;
     // Sixth review D: decoded before anything is cached; an index that
     // cannot be read is reported and never kept.
     let documents: ScipDocument[];
@@ -506,10 +505,35 @@ export async function runAnalyzer(
       };
     const fingerprint = inputsFingerprint(inputs);
     let cacheIdentity: string | undefined;
+    // A package's checkout folders, relative to the project; a package
+    // whose folder Cargo did not report cannot be scoped, so the whole
+    // index stays partial for it.
+    const projectReal = await realpath(project);
+    const inProject = (dir: string) =>
+      [project, projectReal]
+        .map((base) => relative(base, dir))
+        .find((r) => !r.startsWith("..") && !isAbsolute(r))
+        ?.split(sep)
+        .join("/");
+    const scriptGaps: ScriptGap[] = [];
+    for (const name of missing?.scripts ?? []) {
+      const dirs = packageDirs.get(name);
+      if (!dirs) partial.push(`build script of ${name} did not finish`);
+      else
+        scriptGaps.push({
+          package: name,
+          folders: dirs
+            .map(inProject)
+            .filter((dir): dir is string => dir !== undefined),
+        });
+    }
     // Kept only when complete: a partial index or a failed proc macro may
     // come from the environment (a missing system library), which the key
-    // does not see, so it is run again next time.
-    if (!partial.length && !failures.files.size && !failedScripts.length) {
+    // does not see, so it is run again next time. An unfinished build
+    // script is kept with its gaps: what the run answers stays right, and
+    // queries need the kept index to treat it as current; the missing
+    // answers come once a Rust input changes the key.
+    if (!partial.length && !failures.files.size) {
       cacheIdentity = await writeAnalyzerCache(
         workDir,
         stem,
@@ -517,6 +541,7 @@ export async function runAnalyzer(
           partial,
           facts,
           withheld,
+          ...(scriptGaps.length ? { scriptGaps } : {}),
           inactive,
           target: buildFor,
           cfgFlags,
@@ -532,7 +557,7 @@ export async function runAnalyzer(
       documents,
       partial,
       withheld,
-      failedScripts,
+      scriptGaps,
       target: buildFor,
       cfgFlags,
       facts,
