@@ -197,6 +197,29 @@ export function preludeTraitKeys(edition: Edition): ReadonlySet<string> {
   return keys;
 }
 
+let rootMacros: Map<string, Set<string>> | undefined;
+/**
+ * The standard crates (`core`, `alloc`, `std`) whose root exports a stable
+ * bang macro of this name, from the generated table.
+ */
+export function standardMacroUnits(name: string): ReadonlySet<string> {
+  if (!rootMacros) {
+    rootMacros = new Map();
+    for (const [at, items] of rustStdTable().paths) {
+      const [unit, path] = at.split("|") as [string, string];
+      if (
+        !path.includes("::") &&
+        items.some((p) => p.kind === "b" && typeof p.since === "number")
+      ) {
+        const units = rootMacros.get(path) ?? new Set<string>();
+        units.add(unit);
+        rootMacros.set(path, units);
+      }
+    }
+  }
+  return rootMacros.get(name) ?? new Set();
+}
+
 let traitsByName: Map<string, string[]> | undefined;
 /** Keys of the standard traits whose public paths end in `name`. */
 export function standardTraitsNamed(name: string): readonly string[] {
