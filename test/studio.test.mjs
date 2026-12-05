@@ -15,7 +15,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
 import { mergeRun } from "../dist/studio/state.js";
-import { DraftWriter } from "../dist/architecture/draft-writer.js";
+import {
+  createDraftWriter,
+  persistDraft,
+  flushDraft,
+  clearDraft,
+  draftPending,
+  draftBlocked,
+} from "../dist/architecture/draft-writer.js";
 import * as studio from "../dist/studio/service.js";
 
 const source =
@@ -283,14 +290,15 @@ test("draft saving keeps the latest local text, and a failed save or clear never
   };
   // Writes settle when the test says; the last persisted value is the latest edit.
   const saved = [];
-  const writer = new DraftWriter(7, null, async (version, value) => {
+  const writer = createDraftWriter(7, null, async (version, value) => {
     saved.push(value.document.text);
     return { version: version + 1, draft: value };
   });
-  for (const text of ["first", "second", "latest"]) writer.persist(draft(text));
-  await writer.flush();
+  for (const text of ["first", "second", "latest"])
+    persistDraft(writer, draft(text));
+  await flushDraft(writer);
   assert.equal(saved.at(-1), "latest");
-  assert.equal(writer.pending, false);
+  assert.equal(draftPending(writer), false);
 
   for (const [name, setup, expected] of [
     [
@@ -298,17 +306,17 @@ test("draft saving keeps the latest local text, and a failed save or clear never
       async () => {
         const result = deferred(),
           started = deferred(),
-          w = new DraftWriter(
+          w = createDraftWriter(
             0,
             null,
             () => (started.resolve(), result.promise),
           );
-        w.persist(draft("before conflict"));
+        persistDraft(w, draft("before conflict"));
         await started.promise;
         result.reject(Error("Another session changed this draft"));
-        await w.flush();
-        w.persist(draft("local work"));
-        await assert.rejects(w.clear(), /local content is still available/);
+        await flushDraft(w);
+        persistDraft(w, draft("local work"));
+        await assert.rejects(clearDraft(w), /local content is still available/);
         return w;
       },
       "local work",
@@ -316,10 +324,10 @@ test("draft saving keeps the latest local text, and a failed save or clear never
     [
       "failed clear",
       async () => {
-        const w = new DraftWriter(4, draft("keep this"), () =>
+        const w = createDraftWriter(4, draft("keep this"), () =>
           Promise.reject(Error("Disk unavailable")),
         );
-        await assert.rejects(w.clear(), /could not be cleared/);
+        await assert.rejects(clearDraft(w), /could not be cleared/);
         return w;
       },
       "keep this",
@@ -327,11 +335,11 @@ test("draft saving keeps the latest local text, and a failed save or clear never
     [
       "adapter throws",
       async () => {
-        const w = new DraftWriter(0, null, () => {
+        const w = createDraftWriter(0, null, () => {
           throw Error("Persistence unavailable");
         });
-        w.persist(draft("still local"));
-        await w.flush();
+        persistDraft(w, draft("still local"));
+        await flushDraft(w);
         return w;
       },
       "still local",
@@ -339,6 +347,6 @@ test("draft saving keeps the latest local text, and a failed save or clear never
   ]) {
     const w = await setup();
     assert.equal(w.value.document.text, expected, name);
-    assert.equal(w.blocked, true, name);
+    assert.equal(draftBlocked(w), true, name);
   }
 });

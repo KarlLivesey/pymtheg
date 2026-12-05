@@ -5,7 +5,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { spawn } from "node:child_process";
-import { DraftWriter } from "../dist/architecture/draft-writer.js";
+import {
+  createDraftWriter,
+  persistDraft,
+  flushDraft,
+  finishCommittedDraft,
+} from "../dist/architecture/draft-writer.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as recoveryStore from "../dist/studio/recovery.js";
 import * as studio from "../dist/studio/service.js";
@@ -208,11 +213,11 @@ for (const competing of [false, true])
         item: changed,
         target,
       };
-      const writer = new DraftWriter(0, null, (version, value) =>
+      const writer = createDraftWriter(0, null, (version, value) =>
         studio.saveArchitectureDraft(app, version, value),
       );
-      writer.persist(draft);
-      await writer.flush();
+      persistDraft(writer, draft);
+      await flushDraft(writer);
       if (competing)
         await studio.saveArchitectureDraft(app, 1, {
           kind: "plan",
@@ -228,7 +233,7 @@ for (const competing of [false, true])
         target,
       );
       let reload = false;
-      const warning = await writer.finishCommitted(() => {
+      const warning = await finishCommittedDraft(writer, () => {
         reload = true;
       });
       assert.equal(

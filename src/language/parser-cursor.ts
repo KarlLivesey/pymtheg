@@ -45,76 +45,74 @@ export class ParseError extends Error {
 }
 
 /** Position in one file's token stream, with the parser's nesting depth. */
-export class Cursor {
-  p = 0;
-  depth = 0;
-  constructor(
-    readonly tokens: Token[],
-    readonly diagnostics: Finding[],
-  ) {}
-  peek(): Token {
-    return this.tokens[this.p]!;
-  }
-  take(): Token {
-    return this.tokens[this.p++]!;
-  }
-  is(s: string): boolean {
-    return this.peek().text === s;
-  }
-  eat(s: string): boolean {
-    return this.is(s) ? (this.take(), true) : false;
-  }
-  need(s: string): Token {
-    if (!this.is(s)) {
-      const previous = this.tokens[this.p - 1];
-      if (s === ";" && previous && semicolonBoundaries.has(this.peek().text))
-        throw new ParseError(
-          { ...previous, span: { ...previous.span, start: previous.span.end } },
-          `Expected ';' after '${previous.text}'. Add ';' at the highlighted position to finish this statement or declaration.`,
-        );
+export interface Cursor {
+  p: number;
+  depth: number;
+  readonly tokens: Token[];
+  readonly diagnostics: Finding[];
+}
+export function createCursor(tokens: Token[], diagnostics: Finding[]): Cursor {
+  return { p: 0, depth: 0, tokens, diagnostics };
+}
+export function peek(c: Cursor): Token {
+  return c.tokens[c.p]!;
+}
+export function take(c: Cursor): Token {
+  return c.tokens[c.p++]!;
+}
+export function is(c: Cursor, s: string): boolean {
+  return peek(c).text === s;
+}
+export function eat(c: Cursor, s: string): boolean {
+  return is(c, s) ? (take(c), true) : false;
+}
+export function need(c: Cursor, s: string): Token {
+  if (!is(c, s)) {
+    const previous = c.tokens[c.p - 1];
+    if (s === ";" && previous && semicolonBoundaries.has(peek(c).text))
       throw new ParseError(
-        this.peek(),
-        `Expected '${s}', found '${this.peek().text}'`,
+        { ...previous, span: { ...previous.span, start: previous.span.end } },
+        `Expected ';' after '${previous.text}'. Add ';' at the highlighted position to finish this statement or declaration.`,
       );
-    }
-    return this.take();
+    throw new ParseError(peek(c), `Expected '${s}', found '${peek(c).text}'`);
   }
-  id(): string {
-    if (this.peek().kind !== "id")
-      throw new ParseError(this.peek(), "Expected identifier");
-    return this.take().text;
+  return take(c);
+}
+export function id(c: Cursor): string {
+  if (peek(c).kind !== "id")
+    throw new ParseError(peek(c), "Expected identifier");
+  return take(c).text;
+}
+export function qualified(c: Cursor): string {
+  let n = id(c);
+  while (eat(c, ".")) n += "." + id(c);
+  return n;
+}
+export function str(c: Cursor): string {
+  const t = take(c);
+  if (t.kind !== "str") throw new ParseError(t, "Expected quoted string");
+  try {
+    return JSON.parse(t.text) as string;
+  } catch {
+    throw new ParseError(t, "Invalid string");
   }
-  qualified(): string {
-    let n = this.id();
-    while (this.eat(".")) n += "." + this.id();
-    return n;
+}
+/** From `start` to the end of the last consumed token. */
+export function span(c: Cursor, start: Span): Span {
+  return {
+    ...start,
+    end: c.tokens[Math.max(0, c.p - 1)]!.span.end,
+  };
+}
+export function list(c: Cursor, end: string, f: () => void): void {
+  if (!is(c, end)) {
+    f();
+    while (eat(c, ",")) f();
   }
-  str(): string {
-    const t = this.take();
-    if (t.kind !== "str") throw new ParseError(t, "Expected quoted string");
-    try {
-      return JSON.parse(t.text) as string;
-    } catch {
-      throw new ParseError(t, "Invalid string");
-    }
-  }
-  /** From `start` to the end of the last consumed token. */
-  span(start: Span): Span {
-    return {
-      ...start,
-      end: this.tokens[Math.max(0, this.p - 1)]!.span.end,
-    };
-  }
-  list(end: string, f: () => void): void {
-    if (!this.is(end)) {
-      f();
-      while (this.eat(",")) f();
-    }
-    this.need(end);
-  }
-  names(): string[] {
-    const a = [this.qualified()];
-    while (this.eat(",")) a.push(this.qualified());
-    return a;
-  }
+  need(c, end);
+}
+export function names(c: Cursor): string[] {
+  const a = [qualified(c)];
+  while (eat(c, ",")) a.push(qualified(c));
+  return a;
 }

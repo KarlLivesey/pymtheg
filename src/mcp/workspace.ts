@@ -13,7 +13,12 @@ import { ProjectInventories, type InventoryQuery } from "./inventories.js";
 import { agentLimits } from "./limits.js";
 import { EmissionStore } from "./emissions.js";
 import { traceSteps } from "../reporting/trace.js";
-import { OutputRegistry } from "../contracts/registry.js";
+import {
+  closeOutputRegistry,
+  emptyOutputRegistry,
+  outputRegistryTargets,
+  type OutputRegistry,
+} from "../contracts/registry.js";
 import { realpath, stat } from "node:fs/promises";
 import { extname, relative } from "node:path";
 import { identity } from "../shared/identity.js";
@@ -70,7 +75,7 @@ export interface AgentWorkspace {
 export function createAgentWorkspace(
   root: string,
   analyse: typeof analyseInWorker = analyseInWorker,
-  outputs: OutputRegistry = OutputRegistry.empty(),
+  outputs: OutputRegistry = emptyOutputRegistry(),
 ): AgentWorkspace {
   const access = studio.createStudioService(root);
   access.initializeOnFirstWrite = true;
@@ -185,7 +190,7 @@ export async function initialised(workspace: AgentWorkspace): Promise<boolean> {
 
 export async function openAgentWorkspace(
   path: string,
-  outputs: OutputRegistry = OutputRegistry.empty(),
+  outputs: OutputRegistry = emptyOutputRegistry(),
 ) {
   const input = await realpath(path);
   const root = (await findWorkspace(input))?.root ?? input;
@@ -242,7 +247,7 @@ export async function project(
     },
     capabilities: {
       sourceWrites: false,
-      scaffolds: workspace.outputs.targets().map((t) => t.id),
+      scaffolds: outputRegistryTargets(workspace.outputs).map((t) => t.id),
       transport: "stdio",
     },
   };
@@ -533,7 +538,7 @@ export async function close(workspace: AgentWorkspace) {
       linkJobs.close(workspace.links),
       graphJobs.close(workspace.graph),
     ]);
-    await workspace.outputs.close();
+    await closeOutputRegistry(workspace.outputs);
     await workspace.active?.catch(() => {});
     await studio.close(workspace.access);
   } finally {
