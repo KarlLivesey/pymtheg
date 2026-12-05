@@ -315,12 +315,53 @@ function otherTypeImpl(
   const impl = st.memberOwners.get(m.id);
   if (!impl || impl.kind !== "impl" || !data(impl).trait) return false;
   const places = ownerPlace(st, impl.file, str(data(impl).scope));
+  if (!places.length) return unplacedOtherType(st, impl, t);
+  return places.every((p) => {
+    const id = selfType(st, impl, p);
+    return !!id && id !== t.id;
+  });
+}
+
+const renamed = new WeakMap<RustResolver, ReadonlySet<string>>();
+/**
+ * Names that can mean a type other than by its own name: import aliases
+ * and type aliases anywhere in the checkout.
+ */
+function aliasNames(st: RustResolver): ReadonlySet<string> {
+  let names = renamed.get(st);
+  if (!names) {
+    const set = new Set<string>();
+    for (const l of st.ctx.links)
+      if (l.kind === "imports") {
+        const alias = str(data(l).alias);
+        if (alias && alias !== lastSegment(l.targetName)) set.add(alias);
+      }
+    for (const s of st.symbols) if (s.kind === "type") set.add(s.name);
+    renamed.set(st, (names = set));
+  }
+  return names;
+}
+
+/**
+ * An impl in a file no module declares: its crate is unknown, but its own
+ * type can be `t` only if the name it writes can mean `t`: `t`'s own name,
+ * `Self`, a parameter, or a name some import or type alias gives.
+ */
+function unplacedOtherType(
+  st: RustResolver,
+  impl: GraphSymbol,
+  t: GraphSymbol,
+): boolean {
+  const written = withoutLifetimes(str(data(impl).implType)).trim();
+  if (!written) return false;
+  if (/^(?:&|\(|\[|\*|fn\b|dyn\b|impl\b)/.test(written)) return true;
+  const head = lastSegment(written.replace(/<[\s\S]*$/, "").trim());
   return (
-    places.length > 0 &&
-    places.every((p) => {
-      const id = selfType(st, impl, p);
-      return !!id && id !== t.id;
-    })
+    !!head &&
+    head !== t.name &&
+    head !== "Self" &&
+    !((data(impl).generics ?? []) as string[]).includes(head) &&
+    !aliasNames(st).has(head)
   );
 }
 
