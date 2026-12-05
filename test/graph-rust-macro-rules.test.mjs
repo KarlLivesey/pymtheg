@@ -329,11 +329,12 @@ test("derives stay transparent unless an unseen crate's macros are in scope", as
   const external = await r1k(
     {
       "src/main.rs":
-        "#[macro_use]\nextern crate serde_derive;\nmod lines;\nfn main(){ lines::run(); }",
+        "#[macro_use]\nextern crate unseen_derive;\nmod lines;\nfn main(){ lines::run(); }",
       "src/lines.rs": lines,
       ...matcher,
     },
-    manifests('serde_derive="1"\n'),
+    // No crate cache holds it, so its source stays unread.
+    manifests('unseen_derive="1"\n'),
   );
   // The unseen derive may generate any name, but not one that competes
   // with an explicit import (E0255) or a `use` head's crate (E0659).
