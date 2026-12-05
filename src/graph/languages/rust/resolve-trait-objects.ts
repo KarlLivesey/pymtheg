@@ -40,8 +40,14 @@ import {
   allPreludeTraitMethods,
   blanketMethods,
   referenceMethodNames,
+  standardKeyMember,
+  standardTraitMember,
   standardTraitMethods,
 } from "./std-trait-methods.js";
+import { compilerFloor } from "./core-methods.js";
+import { preludeTraitKeys, standardHome } from "./library-std.js";
+import { mayBeNoStd } from "./resolve-std-probe.js";
+import { stableBy, type StdTraitItem } from "./std-table.js";
 
 /** Standard pointers that dereference to their target (std, alloc). */
 const POINTERS = new Map([
@@ -411,18 +417,51 @@ function libraryObjectTarget(
       st.libraryLookup = previous;
     }
     const lib = f.library;
-    if (
-      !f.complete ||
-      f.symbols.length ||
-      f.failedFiles?.length ||
-      !lib?.source ||
-      lib.unit.ecosystem !== "cargo" ||
-      !lib.parts.length
-    ) {
+    const usable =
+      f.complete &&
+      !f.symbols.length &&
+      !f.failedFiles?.length &&
+      !!lib?.parts.length &&
+      (lib.unit.ecosystem === "cargo"
+        ? !!lib.source
+        : lib.unit.ecosystem === "rust-std");
+    if (!usable) {
+      // A prelude trait written bare (`dyn Iterator`) and not rebound here.
+      const edition = receiver.loc.crate.edition;
+      const prelude =
+        !path.includes("::") && edition
+          ? [...preludeTraitKeys(edition)].filter(
+              (key) => key.split("::").pop() === path,
+            )
+          : [];
+      if (
+        prelude.length === 1 &&
+        !f.symbols.length &&
+        !f.failedFiles?.length &&
+        preludeType(st, path, receiver.loc, receiver.scope)
+      ) {
+        const item = standardKeyMember(prelude[0]!, name);
+        if (item === undefined) return undefined;
+        if (item === null) continue;
+        if (target) return undefined;
+        target = stdTarget(st, item, name, receiver, shape.pointer);
+        if (!target) return undefined;
+        continue;
+      }
       if (marker) continue;
       return undefined;
     }
-    const member = sourceTraitMember(lib.source, lib.parts, name);
+    // A std trait: its items (and its supertraits') from the std table.
+    if (lib.unit.ecosystem === "rust-std") {
+      const item = standardTraitMember(lib.unit.unit, lib.parts, name);
+      if (item === undefined) return undefined;
+      if (item === null) continue;
+      if (target) return undefined;
+      target = stdTarget(st, item, name, receiver, shape.pointer);
+      if (!target) return undefined;
+      continue;
+    }
+    const member = sourceTraitMember(lib.source!, lib.parts, name);
     if (!member) return undefined;
     if (!member.declares) continue;
     // Two bounds with a method of the name is ambiguous (E0034).
@@ -435,4 +474,30 @@ function libraryObjectTarget(
     };
   }
   return target;
+}
+
+/** A std trait method at the first probe step, available where it is called. */
+function stdTarget(
+  st: RustResolver,
+  item: StdTraitItem,
+  name: string,
+  receiver: ObjectReceiver,
+  pointer: string,
+): LibraryTarget | undefined {
+  const unit = item.trait.slice(0, item.trait.indexOf("::"));
+  const { edition, rustVersionMinor } = receiver.loc.crate;
+  if (
+    pointer ||
+    item.receiver !== receiver.borrow ||
+    !edition ||
+    !stableBy(item.since, compilerFloor(edition, rustVersionMinor)) ||
+    (unit !== "core" && mayBeNoStd(st, receiver.loc))
+  )
+    return undefined;
+  return {
+    ecosystem: "rust-std",
+    unit,
+    symbol: `${standardHome(unit, item.trait) ?? item.trait}::${name}`,
+    evidence: "declaring-owner",
+  };
 }
