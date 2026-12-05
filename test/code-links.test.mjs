@@ -422,6 +422,22 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     ]);
     assert.equal(history.entries.at(-1).previous, ts.link.id);
     assert.ok(history.entries.every((e) => e.author === "Link Tester"));
+
+    // A planned item linked to a symbol of a kind that cannot carry it is
+    // linked with a warning; a fitting kind gets none.
+    const odd = await createCodeLink({
+      ...options,
+      record: "F1",
+      selector: "Repo",
+    });
+    assert.equal(odd.status, "created");
+    assert.match(odd.warning, /planned function but Repo is a struct/);
+    const fits = await createCodeLink({
+      ...options,
+      record: "T1",
+      selector: "Repo",
+    });
+    assert.equal(fits.warning, null);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -969,6 +985,20 @@ test("plan versions: built comes from code links; finish needs every item built,
       { code: "unfinished-items", items: ["R1", "R2", "R3"] },
     );
     await createCodeLink({ ...options, record: "R1", selector: "start" });
+    // A code item's status is read from its code (R1 is a function); a
+    // progress status written on it is refused.
+    assert.equal(
+      (await planItemDetail({ ...options, item: "R1" })).status,
+      "built",
+    );
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "plan",
+        items: [{ item: "R1", status: "implemented" }],
+      }),
+      /built when its code is linked/,
+    );
     await changePlanVersion({ ...options, action: "drop", item: "R3" });
     const v1 = await changePlanVersion({
       ...options,

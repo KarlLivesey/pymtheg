@@ -32,6 +32,8 @@ export interface PlanRecords {
   /** Every planned connection between records, in plan order: each
    * record's connections, then its parent (`part-of`). */
   planned(): Iterable<PlannedConnection>;
+  /** Every record, one at a time, in plan order. */
+  all(): Iterable<PlanItem>;
   /** One page of the records planned at a path, or under a folder
    * (`location.path` equal to it, or starting with it and "/"). */
   atPath(
@@ -95,7 +97,14 @@ function fromRows(db: Database): PlanRecords {
       .map((r) => JSON.parse(String(r.body)) as PlanItem);
     return { total, items };
   };
+  const every = db.prepare(
+    "SELECT body FROM plan_records WHERE document = ? ORDER BY position",
+  );
   return {
+    all: function* () {
+      for (const r of every.iterate(doc))
+        yield JSON.parse(String(r.body)) as PlanItem;
+    },
     atPath: (path, offset, limit) => {
       const prefix = path.replace(/\/+$/, "") + "/";
       return page(
@@ -151,6 +160,7 @@ function fromItems(items: readonly PlanItem[]): PlanRecords {
     items: matching.slice(offset, offset + limit),
   });
   return {
+    all: () => items,
     atPath: (path, offset, limit) =>
       page(
         items.filter((i) => underPath(i.location?.path, path)),
