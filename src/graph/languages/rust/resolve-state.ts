@@ -494,6 +494,8 @@ export class RustResolver {
   libraryRefusals: Refusal[] = [];
 
   diagnosingLibrary = false;
+  /** The last library lookup named a crate whose source is not downloaded. */
+  libraryUndownloaded = false;
 
   libraryDiagnostic: string | undefined;
 

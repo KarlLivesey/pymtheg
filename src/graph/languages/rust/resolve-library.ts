@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Library targets for names that resolve outside the checkout. */
-import type { GraphLink, LibraryTarget } from "../../types.js";
+import type { GraphLink, LibraryEvidence, LibraryTarget } from "../../types.js";
+import { crateSource } from "./dependency-source.js";
 import {
   cargoCrateReplaced,
   exportNamespace,
@@ -282,7 +283,10 @@ export function libraryAt(
       l.kind === "imports" &&
       (!exported || exported === "multiple")
     )
-      return refuseLibrary(st, "import export namespace unavailable");
+      return (
+        undownloadedCrate(st, path, "import-path") ??
+        refuseLibrary(st, "import export namespace unavailable")
+      );
     if (
       namespace === "macro" &&
       exported &&
@@ -305,7 +309,17 @@ export function libraryAt(
         path,
         compilerFloor(loc.crate.edition, loc.crate.rustVersionMinor),
       );
-      if (!kind) return refuseLibrary(st, "associated-owner-unverified");
+      if (!kind)
+        return (
+          // A checkout trait declaring this name may supply the item.
+          (st.extensionNames.has(path.parts.at(-1)!)
+            ? undefined
+            : undownloadedCrate(
+                st,
+                path,
+                path.imported ? "import-binding" : "qualified-path",
+              )) ?? refuseLibrary(st, "associated-owner-unverified")
+        );
       if (kind === "owner") {
         if (
           l.kind !== "calls" ||
@@ -378,6 +392,29 @@ export function withoutTurbofish(path: string): string {
   return out;
 }
 
+/**
+ * A path whose crate is proven (a registry dependency, by its Cargo name or
+ * an import of it) while the item it names cannot be read because the
+ * crate's source is not downloaded: the crate alone, never a guessed item.
+ */
+function undownloadedCrate(
+  st: RustResolver,
+  path: LibraryPath,
+  evidence: LibraryEvidence,
+): LibraryTarget | undefined {
+  if (
+    path.unit.ecosystem !== "cargo" ||
+    !path.registry?.some(
+      ({ version, requirement }) =>
+        version !== undefined || requirement !== undefined,
+    ) ||
+    (path.source && crateSource(path.source.reader, path.source.key))
+  )
+    return undefined;
+  st.libraryUndownloaded = true;
+  return { ...path.unit, evidence };
+}
+
 export function refuseLibrary(
   st: RustResolver,
   detail: string,
@@ -412,6 +449,7 @@ export function libraryFor(
     ].includes(l.kind)
   )
     return;
+  st.libraryUndownloaded = false;
   const scope = str(d.scope);
   const targets = sitePlaces(
     st,
