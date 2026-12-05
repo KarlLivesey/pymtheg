@@ -3,7 +3,12 @@ import { posix } from "node:path";
 import ts from "typescript";
 import { compare } from "../../index.js";
 import type { ContextFile, GraphFile } from "../../types.js";
-import type { DependencyInputs } from "../../dependency-inputs.js";
+import {
+  type DependencyInputs,
+  dependencyDirectoryExists,
+  installedProvider,
+  readDependency,
+} from "../../dependency-inputs.js";
 import { denoImports, denoImportSyntax } from "./deno.js";
 import {
   workspaceLinks,
@@ -23,7 +28,13 @@ import {
   INFERRED,
   readConfigs,
 } from "./project-configs.js";
-import { snapshotAccess, VirtualFileSystem } from "./project-files.js";
+import {
+  addVirtualFile,
+  createVirtualFileSystem,
+  linkVirtualPackage,
+  snapshotAccess,
+  workspaceRoute,
+} from "./project-files.js";
 import {
   createHost,
   type HostState,
@@ -198,7 +209,7 @@ export function projectModel(
   budgetCharacters: number = MAX_PROGRAM_SOURCE,
 ): ProjectModel {
   const programBudget = { characters: budgetCharacters };
-  const fs = new VirtualFileSystem();
+  const fs = createVirtualFileSystem();
   // Files a TypeScript or JavaScript config owns; set once ownership is known.
   // Deno selection runs only when programs are built, after that point.
   let configOwned: (path: string) => boolean = () => false;
@@ -208,18 +219,18 @@ export function projectModel(
     hasSource: (path) => owner.has(path),
     ...(dependencies && {
       installedProvider: (directory: string, name: string) => {
-        const found = dependencies.installedProvider(directory, name);
+        const found = installedProvider(dependencies, directory, name);
         return found.state === "present" ? found.path : undefined;
       },
       installedManifest: (directory: string) =>
-        dependencies.read(posix.join(directory, "package.json")),
+        readDependency(dependencies, posix.join(directory, "package.json")),
     }),
   });
   const denoSelfExport = (literal: ts.StringLiteralLike, from: string) =>
     deno.active && denoImportSyntax(literal)
       ? deno.selfExport(literal.text, from)
       : undefined;
-  for (const file of contexts) fs.add(file.path, file.text);
+  for (const file of contexts) addVirtualFile(fs, file.path, file.text);
   const manifests: Manifest[] = [];
   /** Package directory -> why its manifest is unreadable. */
   const brokenManifests = new Map<string, string>();
@@ -287,7 +298,7 @@ export function projectModel(
     if (renamed.error) renameErrors.set(file.path, renamed.error);
     else if (renamed.renamed.length || renamed.assumed.length)
       renames.set(file.path, renamed);
-    fs.add(file.path, renamed.error ? file.text : renamed.text);
+    addVirtualFile(fs, file.path, renamed.error ? file.text : renamed.text);
   }
   const workspace = workspaceLinks(manifests, contexts, [
     ...brokenManifests.keys(),
@@ -297,7 +308,9 @@ export function projectModel(
     const name = link.slice(separation + "node_modules/".length);
     let directory = link.slice(0, separation).replace(/\/$/, "") || ".";
     const supplied = () =>
-      dependencies?.directoryExists(
+      dependencies !== undefined &&
+      dependencyDirectoryExists(
+        dependencies,
         posix.join(directory, "node_modules", name),
       );
     // An install can override a declared workspace dependency, including
@@ -305,7 +318,11 @@ export function projectModel(
     while (directory !== "." && !supplied())
       directory = posix.dirname(directory);
     if (!supplied())
-      fs.link(toVirtual(link), target === "." ? "/" : toVirtual(target));
+      linkVirtualPackage(
+        fs,
+        toVirtual(link),
+        target === "." ? "/" : toVirtual(target),
+      );
   }
   const access = snapshotAccess(fs, dependencies);
   const { physicalWorkspace } = access;
@@ -391,7 +408,8 @@ export function projectModel(
         directory = posix.dirname(directory)
       ) {
         if (
-          dependencies.directoryExists(
+          dependencyDirectoryExists(
+            dependencies,
             posix.join(directory, "node_modules/@types"),
           )
         ) {
@@ -528,7 +546,8 @@ export function projectModel(
     host,
     unbuiltEntries: (host) => redirects.get(host),
     workspaceReason(specifier, from, lookups, includeInstalled = true) {
-      const route = fs.workspaceRoute(
+      const route = workspaceRoute(
+        fs,
         specifier,
         from,
         includeInstalled ? physicalWorkspace : () => undefined,
