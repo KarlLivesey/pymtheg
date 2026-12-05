@@ -379,7 +379,9 @@ add planned links to other records. `finish` is refused while `toBuild` is not e
 version with the carried items. `status`, `item`, `drift` and `finish` first
 sync changed files into the graph, waiting up to five seconds; `graphUpdate`
 says whether that finished (`running` names the graph job to wait on), and
-`graph.staleFiles` lists files still out of date.
+`graph.staleFiles` lists files still out of date. Status rows are compact;
+`linkIds: true` adds each code link's ID (for `requirement_links` refresh or
+remove).
 
 ```js
 // verified-mcp
@@ -390,7 +392,7 @@ const planned = await call("plan_versions", { action: "start", id: "v1", title: 
 ] });
 expect(planned.version.toBuild.length === 2);
 const early = await refuse("plan_versions", { action: "finish", next: { id: "v2" } });
-expect(early.body.error.code === "unfinished-items");
+expect(early.body.error.code === "unfinished-items" && early.body.error.action.includes("dropped or carried"));
 await write("mcp-plan-demo.go", "package p\nfunc McpPlanDemo(n int) int { return n * 2 }\n");
 expect((await reqDemo("add", { record: "MCPPLAN1", selector: "McpPlanDemo" })).summary.status === "created");
 const planItem = await call("plan_versions", { action: "item", item: "MCPPLAN1" });
@@ -398,6 +400,10 @@ expect(planItem.note === "Doubles its input." && planItem.code[0].state === "ok"
 await call("plan_versions", { action: "drop", item: "MCPDOC1", reason: "Not needed now" });
 const planDone = await call("plan_versions", {});
 expect(planDone.version.toBuild.length === 0 && planDone.version.progress.built === 1);
+expect(planDone.version.items[0].code[0].id === undefined);
+expect((await call("plan_versions", { linkIds: true })).version.items[0].code[0].id.length > 0);
+const planDriftReply = await call("plan_versions", { action: "drift" });
+expect(planDriftReply.graph.syncMode === undefined && Array.isArray(planDriftReply.unplanned));
 const planNext = await call("plan_versions", { action: "finish", next: { id: "v2" } });
 expect(planNext.version.id === "v2" && planNext.versions[0].status === "finished");
 await call("plan_versions", { action: "plan", items: [{ item: "MCPPLAN1" }] });
