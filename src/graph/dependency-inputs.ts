@@ -20,12 +20,12 @@ export interface DependencyStamp {
   stamp: string;
 }
 
-const installed = (path: string) => path.split("/").includes("node_modules");
+// Module resolution probes these on every lookup: no split per call.
+/** A path with a `node_modules` component. */
+const installed = (path: string) => /(?:^|\/)node_modules(?:\/|$)/.test(path);
+/** A non-empty relative path with no empty, `.` or `..` component and no `\` or NUL. */
 const safe = (path: string) =>
-  !!path &&
-  !path.includes("\\") &&
-  !path.includes("\0") &&
-  path.split("/").every((part) => part && part !== "." && part !== "..");
+  !!path && !/[\\\0]/.test(path) && !/(?:^|\/)\.{0,2}(?:\/|$)/.test(path);
 const stamp = (path: string, stat: BigIntStats) =>
   [
     path,

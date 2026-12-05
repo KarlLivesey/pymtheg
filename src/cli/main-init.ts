@@ -106,6 +106,18 @@ export async function initCommand(run: CliRun): Promise<void> {
     },
   );
   const { documentation, ...initialized } = response;
+  // Packages that aren't downloaded: asked once the trust answer is kept.
+  if (process.stdin.isTTY && process.stderr.isTTY) {
+    const { settleDependencies, askDependencies } = await import(
+      "../project/dependency-answers.js"
+    );
+    await settleDependencies(initialized.root, {
+      ask: (gaps) =>
+        askDependencies(gaps, process.stdin, process.stderr, signal),
+      write: (text) => process.stderr.write(text),
+      signal,
+    });
+  }
   const { printLegacyNotice } = await import("../storage/legacy.js");
   printLegacyNotice(initialized.root);
   const shellRoot = "'" + initialized.root.replace(/'/g, "'\\''") + "'";

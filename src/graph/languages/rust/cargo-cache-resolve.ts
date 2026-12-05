@@ -93,7 +93,7 @@ type Chosen = {
 };
 
 /** One dependency table entry as a registry request, or undefined. */
-function request(
+export function request(
   alias: string,
   value: TomlTable | string,
   workspaceDeps: TomlTable | undefined,

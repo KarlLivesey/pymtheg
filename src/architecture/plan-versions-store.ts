@@ -9,6 +9,9 @@
  * JSON-safe data for CLI, MCP and Studio wrappers. */
 import { ArchitectureConflict, nativePlanPath } from "./import-merge.js";
 import { resolveAll } from "./code-links-resolve.js";
+import { graphView, openGraph } from "./code-links-graph.js";
+import { ownedMembers } from "./plan-ownership.js";
+import * as graphStore from "../graph/store.js";
 import {
   lockError,
   planningRecords,
@@ -17,6 +20,7 @@ import {
   withStore,
 } from "./code-links-store.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
+import type { StudioService } from "../studio/service.js";
 import { planSchema, type PlanItem } from "./schema.js";
 import { readStoreDocument, readStoreIndex } from "./store.js";
 import {
@@ -82,13 +86,22 @@ async function readSnapshot(
         options,
       );
       graph = resolved.graph;
+      const members = memberFingerprints(
+        root,
+        resolved.resolved.flatMap((r) => r.current?.graphId ?? []),
+        graph.failedFiles,
+      );
       for (const r of resolved.resolved) {
         const item = r.link.record.replace(/^plan:/, "");
         const list = links.get(item) ?? [];
+        const held = r.current ? members.get(r.current.graphId) : undefined;
         list.push({
           id: r.link.id,
           state: r.state,
-          fingerprint: fingerprintHash(r.link.fingerprint),
+          // Members the type holds (its methods) count towards a change.
+          fingerprint: held?.length
+            ? fingerprintHash([r.link.fingerprint, held])
+            : fingerprintHash(r.link.fingerprint),
           identity: r.current?.identity ?? r.link.symbol.identity,
           path: r.current?.path ?? r.link.symbol.path,
           graphId: r.current?.graphId ?? null,
@@ -98,6 +111,39 @@ async function readSnapshot(
     }
     return { revision: index.id, plan, versions, links, graph };
   });
+}
+
+/** For each linked symbol, its ownership members' current text hashes (see
+ * plan-ownership.ts), so a changed or new method of a linked type is seen. */
+function memberFingerprints(
+  root: string,
+  ids: string[],
+  failedFiles: GraphSummary["failedFiles"],
+) {
+  const result = new Map<string, [string, string][]>();
+  const graph = ids.length ? openGraph(root) : null;
+  if (!graph) return result;
+  try {
+    graphStore.readCommandSnapshot(graph, () => {
+      const view = graphView(graph, failedFiles);
+      for (const id of ids) {
+        const symbol = graphStore.getSymbol(graph, id);
+        if (!symbol) continue;
+        result.set(
+          id,
+          ownedMembers(graph, symbol)
+            .map((m): [string, string] => [
+              `${m.file}|${m.kind}|${m.identity}|${m.ordinal}`,
+              fingerprintHash(view.fingerprint(m)),
+            ])
+            .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)),
+        );
+      }
+    });
+  } finally {
+    graphStore.close(graph);
+  }
+  return result;
 }
 
 /** The head plan snapshot; refuses when the project has no plan. */
@@ -255,7 +301,11 @@ export type PlanVersionChange =
       reason?: string;
     }
   | { action: "finish"; next: { id: string; title?: string; note?: string } };
-export type ChangePlanVersionInput = CodeLinkOptions & PlanVersionChange;
+export type ChangePlanVersionInput = CodeLinkOptions &
+  PlanVersionChange & {
+    /** Studio passes its own service so the write goes through its writer. */
+    studio?: StudioService;
+  };
 
 /** Applies one change to the open version (or starts/finishes one) as a new
  * plan checkpoint, then returns the resulting status. */
@@ -303,7 +353,7 @@ export async function changePlanVersion(
   readPlanVersions({ versions: next });
   const text = JSON.stringify({ ...snapshot.plan, versions: next }, null, 2);
   const studio = await import("../studio/service.js");
-  const service = studio.createStudioService(root);
+  const service = input.studio ?? studio.createStudioService(root);
   let checkpoint: string;
   try {
     checkpoint = (
@@ -326,7 +376,7 @@ export async function changePlanVersion(
       );
     throw error;
   } finally {
-    await studio.close(service);
+    if (!input.studio) await studio.close(service);
   }
   const after = { ...snapshot, revision: checkpoint, versions: next };
   const id =
