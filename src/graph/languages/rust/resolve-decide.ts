@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 /** The first decision pass over the links, and macro assessments for it. */
-import { dependencyMethodFor } from "./resolve-dependency-methods.js";
 import type { GraphLink, LibraryTarget } from "../../types.js";
 import {
   type BlockingMacro,
@@ -9,6 +8,7 @@ import {
 } from "./library-audit.js";
 import { decided } from "./resolve-attributes.js";
 import { checkoutFound } from "./resolve-checkout.js";
+import { dependencyMethodFor } from "./resolve-dependency-methods.js";
 import { data, str, unique } from "./resolve-common.js";
 import { coreMethodFor } from "./resolve-core-receiver.js";
 import { ownerPlace, qualified } from "./resolve-layout.js";

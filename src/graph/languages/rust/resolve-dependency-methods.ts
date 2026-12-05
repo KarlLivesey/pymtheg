@@ -64,10 +64,15 @@ export function dependencyMethodFor(
         syntax: str(d.receiverArgumentSyntax),
       };
     else if (d.receiverExpr) {
-      const t = typing(st, d.receiverExpr as Data, loc, { file: l.file, scope });
+      const t = typing(st, d.receiverExpr as Data, loc, {
+        file: l.file,
+        scope,
+      });
       if (!isGap(st, t) && !t.future) typed = t;
     }
-    return typed && inherentTarget(st, typed, name, loc, { file: l.file, scope });
+    return (
+      typed && inherentTarget(st, typed, name, loc, { file: l.file, scope })
+    );
   });
   const first = targets[0];
   return first &&
