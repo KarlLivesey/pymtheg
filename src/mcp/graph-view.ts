@@ -20,6 +20,7 @@ import {
   wrappedEmitAssumptionText,
 } from "../graph/languages/typescript/entry-convention.js";
 import { textPage } from "./text-pages.js";
+import { exploreText } from "./graph-explore.js";
 
 const assumptionDescriptions = new Map([
   [macroScopeAssumption, macroScopeAssumptionText],
@@ -84,6 +85,8 @@ export interface GraphView {
   readonly reasonCodes: Map<string, string>;
   readonly symbols: Map<string, Record<string, unknown>>;
   readonly linkRows: Map<string, Record<string, unknown>>;
+  /** An explore answer's text (also detail ref "explore"), else null. */
+  explore: string | null;
 }
 export function createGraphView(response: GraphResponse): GraphView {
   const view: GraphView = {
@@ -93,6 +96,7 @@ export function createGraphView(response: GraphResponse): GraphView {
     reasonCodes: new Map<string, string>(),
     symbols: new Map<string, Record<string, unknown>>(),
     linkRows: new Map<string, Record<string, unknown>>(),
+    explore: null,
   };
   for (const name of graphSections) view.tables[name] = [];
   const symbol = (input: unknown): string | null => {
@@ -194,6 +198,7 @@ export function createGraphView(response: GraphResponse): GraphView {
       });
   }
   const regular = new Set<string>();
+  const exploreLinks: unknown[] = [];
   for (const l of [
     ...list(data.links),
     ...list(data.observedLinks),
@@ -207,6 +212,24 @@ export function createGraphView(response: GraphResponse): GraphView {
     }
   }
   for (const s of list(record(data.possiblePath).symbols)) symbol(s);
+  if (data.explore) {
+    const explore = record(data.explore);
+    for (const item of list(explore.symbols).map(record)) {
+      symbol(item.symbol);
+      exploreLinks.push(...list(item.callers), ...list(item.callees));
+    }
+    for (const route of list(explore.routes).map(record))
+      exploreLinks.push(...list(route.links));
+    view.explore = exploreText(data.explore, data.inputs);
+    view.details.set("explore", view.explore);
+  }
+  for (const l of exploreLinks) {
+    const row = link(l);
+    if (row && !regular.has(String(row.ref))) {
+      regular.add(String(row.ref));
+      view.tables.links!.push(row);
+    }
+  }
   for (const c of list(data.callers).map(record))
     answer.push({
       type: "impact",

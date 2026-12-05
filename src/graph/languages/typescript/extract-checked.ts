@@ -31,12 +31,12 @@ import {
   type Targets,
 } from "./extract-context.js";
 
-// program-reader: object-producers (scoped.ts PROGRAM_READERS)
+// program-reader: object-producers (scoped-readers.ts PROGRAM_READERS)
 export const producerReaders = new WeakMap<
   ts.Program,
   ReturnType<typeof objectProducers>
 >();
-// program-reader: receiver-arms (scoped.ts PROGRAM_READERS)
+// program-reader: receiver-arms (scoped-readers.ts PROGRAM_READERS)
 export const receiverReaders = new WeakMap<
   ts.Program,
   ReturnType<typeof receiverArms>
@@ -421,7 +421,7 @@ export function checkedResolution(state: ExtractionState) {
       receiver &&
       found.name !== undefined
     ) {
-      // program-reader: receiver-arms (scoped.ts PROGRAM_READERS)
+      // program-reader: receiver-arms (scoped-readers.ts PROGRAM_READERS)
       let arms = receiverReaders.get(program);
       if (!arms) {
         arms = receiverArms(checker, syntax.getAssignmentTargetKind, program);
@@ -493,7 +493,7 @@ export function checkedResolution(state: ExtractionState) {
       }
     }
     if (!external && !local && verifyObjectProducers) {
-      // program-reader: object-producers (scoped.ts PROGRAM_READERS)
+      // program-reader: object-producers (scoped-readers.ts PROGRAM_READERS)
       let producers = producerReaders.get(program);
       if (!producers) {
         producers = objectProducers(

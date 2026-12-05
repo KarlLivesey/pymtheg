@@ -27,7 +27,7 @@ import {
 } from "./extract-context.js";
 
 /** One structural judgement per program (its checker), shared by its files. */
-// program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
+// program-reader: failed-file-walk (scoped-readers.ts PROGRAM_READERS)
 export const judges = new WeakMap<ts.TypeChecker, Judge>();
 /** A binding's reason when its module is a captured file the compiler did not type. */
 export const KIND_REASON = {

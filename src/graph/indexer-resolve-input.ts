@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: MIT
+// One module's resolver input, read afresh from the store for that module:
+// its own files and symbols, and the other modules' files as paths only.
+import { compare } from "./identity.js";
+import { filesAt, parsedLinks, read, summaries } from "./indexer-common.js";
+import { guard, storeOrder, type KeptInputs } from "./kept-input.js";
+import type { KeptState } from "./session.js";
+import type {
+  ContextFile,
+  GraphStorage,
+  GraphSymbol,
+  LanguageModule,
+  LinkResolution,
+  ParseStatus,
+  ResolutionFile,
+  ResolutionResult,
+} from "./types.js";
+import { count, stage } from "./work.js";
+
+/** A keepsInput module's input, frozen under the test suite (C-55). */
+const frozenFor = <T>(module: LanguageModule, value: T): T =>
+  module.keepsInput ? guard(value) : value;
+
+/**
+ * Another module's file as a resolver sees it: its path, module and status,
+ * with none of its facts (no diagnostics, symbols or links). A resolver
+ * decides only its own module's links, from its own module's facts.
+ */
+function otherFile(file: {
+  path: string;
+  module: string;
+  status: ParseStatus;
+}): ResolutionFile {
+  const result = {
+    status: file.status,
+    diagnostics: [],
+    symbols: [],
+    links: [],
+  };
+  return { path: file.path, module: file.module, result };
+}
+
+/** The module's records with the other modules' files, in `order`. */
+const withOthers = <T extends ResolutionFile>(
+  records: readonly T[],
+  others: readonly ResolutionFile[],
+  order: (a: string, b: string) => number,
+): ResolutionFile[] =>
+  [...records, ...others].sort((a, b) => order(a.path, b.path));
+
+/** The symbols of these files, in `findSymbols()` order (by id). */
+async function symbolsOf(
+  store: GraphStorage,
+  module: string,
+  paths: readonly string[],
+): Promise<GraphSymbol[]> {
+  if (!store.symbolsOfFiles)
+    return (await store.findSymbols()).filter(
+      (symbol) => symbol.module === module,
+    );
+  return [...(await store.symbolsOfFiles(paths)).values()]
+    .flat()
+    .sort((a, b) => compare(a.id, b.id));
+}
+
+/**
+ * One module's resolve over freshly read input. The input lives only in this
+ * frame, so it is released when the module returns. Only the module's own
+ * files and symbols are decoded: every module decides links from its own
+ * module's facts, and reads other files for their paths at most.
+ */
+export async function runResolve(
+  module: LanguageModule,
+  store: GraphStorage,
+  contexts: readonly ContextFile[],
+  signal?: AbortSignal,
+  resolutionFiles?: ReadonlySet<string>,
+  kept?: KeptState,
+  keptInput?: KeptInputs,
+): Promise<readonly LinkResolution[] | ResolutionResult> {
+  if (!module.resolve) return [];
+  // Only a store that declares independent reads is trusted not to share
+  // records with itself or with the next module; any other gets a deep copy.
+  const own = <T>(value: T): T =>
+    store.independentReads === true ? value : structuredClone(value);
+  // Each read is staged and counted, and evaluated as an argument: records
+  // held in a named local of this frame outlived the module (C-2 memory test).
+  const input = async <T>(what: string, load: () => Promise<T[]>) =>
+    stage(`resolve.${module.id}.input`, async () => {
+      const list = await load();
+      count(`resolve.${module.id}.input${what}`, list.length);
+      return list;
+    });
+  const listing = await read(() => summaries(store));
+  const ownPaths = listing
+    .filter((file) => file.module === module.id)
+    .map((file) => file.path);
+  const others = listing
+    .filter((file) => file.module !== module.id)
+    .map(otherFile);
+  // C-55: the kept resolver input, brought up to date (scoped projection
+  // and symbols); a module without one reads both afresh below.
+  const scopedKinds =
+    resolutionFiles && module.scopedFileLinkKinds && store.resolutionFiles
+      ? module.scopedFileLinkKinds
+      : undefined;
+  const fromKept = keptInput
+    ? await stage(`resolve.${module.id}.input`, async () => {
+        const value = await keptInput.resolverInput(
+          scopedKinds,
+          {
+            allPaths: () => Promise.resolve(ownPaths),
+            projection: async (paths) =>
+              await read(() => store.resolutionFiles!(scopedKinds!, paths)),
+            symbols: async (paths) =>
+              await read(() => store.symbolsOfFiles!(paths)),
+          },
+          store.writeMark!(),
+        );
+        count(`resolve.${module.id}.inputSymbols`, value.symbols.length);
+        if (value.projection)
+          count(
+            `resolve.${module.id}.inputFiles`,
+            value.projection.length + others.length,
+          );
+        return value;
+      })
+    : undefined;
+  return (
+    (await stage(`resolve.${module.id}.withInput`, async () =>
+      module.resolve!({
+        projectId: store.projectId,
+        ...(signal ? { signal } : {}),
+        ...(kept ? { kept } : {}),
+        ...(resolutionFiles
+          ? { resolutionFiles: new Set(resolutionFiles) }
+          : {}),
+        files:
+          module.resolutionNeedsFiles === false
+            ? []
+            : fromKept?.projection
+              ? frozenFor(
+                  module,
+                  withOthers(fromKept.projection, others, storeOrder),
+                )
+              : keptInput && !scopedKinds
+                ? await input("Files", async () =>
+                    frozenFor(
+                      module,
+                      withOthers(
+                        await keptInput.allRecords(
+                          ownPaths,
+                          async (paths) =>
+                            await read(() => store.filesAt!(paths)),
+                          (mark) => store.pathsWrittenSince!(mark),
+                        ),
+                        others,
+                        compare,
+                      ),
+                    ),
+                  )
+                : await input("Files", async () =>
+                    frozenFor(
+                      module,
+                      own(
+                        scopedKinds
+                          ? withOthers(
+                              await read(() =>
+                                store.resolutionFiles!(scopedKinds, ownPaths),
+                              ),
+                              others,
+                              storeOrder,
+                            )
+                          : withOthers(
+                              await read(() => filesAt(store, ownPaths)),
+                              others,
+                              compare,
+                            ),
+                      ),
+                    ),
+                  ),
+        contextFiles: structuredClone(contexts),
+        symbols:
+          fromKept?.symbols ??
+          (await input("Symbols", async () =>
+            frozenFor(
+              module,
+              own(await read(() => symbolsOf(store, module.id, ownPaths))),
+            ),
+          )),
+        // Only the parsed link records: their targets are cleared below anyway.
+        // Presented unresolved: no target, candidates or library targets
+        // from the previous run.
+        links: (
+          await input("Links", async () =>
+            own(
+              await read(async () =>
+                resolutionFiles
+                  ? await store.moduleInputLinksAt!(module.id, resolutionFiles)
+                  : ((await store.moduleInputLinks?.(module.id)) ??
+                    (await parsedLinks(store, module.id))),
+              ),
+            ),
+          )
+        ).map(({ libraries: _previous, ...link }) => {
+          void _previous;
+          return {
+            ...link,
+            targetId: null,
+            targetStatus: null,
+            candidates: [],
+            resolution: "unresolved" as const,
+          };
+        }),
+      }),
+    )) ?? []
+  );
+}

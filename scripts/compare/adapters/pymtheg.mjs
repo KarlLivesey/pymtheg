@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Pymtheg adapter: runs the released package (`pymtheg init`, then
 // `pymtheg graph index --json`) and reads `.pymtheg/rebuildable/graph.sqlite`
-// (schema 3) read-only.
+// (schema 4: library targets are external) read-only.
 //
 // Certainty wording kept from Pymtheg:
 //   definite                  a resolved link (one target)
@@ -42,6 +42,20 @@ export function commands({ bin, repoDir }) {
 /** Exit 2 is Pymtheg's "incomplete": indexing finished with partial or failed files. */
 export const exitMeaning = { 0: "ok", 2: "incomplete" };
 
+/**
+ * The name a written target expression calls: bracketed groups (arguments,
+ * generic arguments, indexes) removed, then the last path or member segment.
+ * `parse_class("one").unwrap` is `unwrap`; `Foo::<T>::new` is `new`.
+ */
+export function writtenName(raw) {
+  let s = String(raw ?? "").trim();
+  for (let before = ""; before !== s;) {
+    before = s;
+    s = s.replace(/\([^()]*\)|<[^<>()]*>|\[[^[\]]*\]/g, "");
+  }
+  return normName(s.replace(/[?!\s]+/g, ""));
+}
+
 export const dbPath = (repoDir) =>
   join(repoDir, ".pymtheg", "rebuildable", "graph.sqlite");
 
@@ -64,6 +78,7 @@ function certaintyOf(row, data) {
   if (data.decidedBy) extra.push(String(data.decidedBy));
   if (row.resolution === "resolved") return ["definite", ...extra].join("+");
   if (row.resolution === "ambiguous") return ["candidate", ...extra].join("+");
+  if (row.resolution === "library") return ["library", ...extra].join("+");
   return data.reason === "invalid-code" ? "failed" : "unresolved";
 }
 
@@ -148,7 +163,8 @@ export function normalise({ db: path, readText }) {
     const unresolvedReasons = {};
     for (const r of db
       .prepare(
-        "SELECT id, file, source, target, kind, body, resolution FROM graph_links",
+        `SELECT l.id, l.file, l.source, l.target, l.kind, l.body, l.resolution, t.unit, t.symbol AS libsym
+         FROM graph_links l LEFT JOIN graph_library_targets t ON l.resolution='library' AND t.link=l.id AND t.role='target'`,
       )
       .all()) {
       const body = JSON.parse(r.body);
@@ -166,10 +182,27 @@ export function normalise({ db: path, readText }) {
       const certainty = certaintyOf(r, data);
       if (r.resolution === "resolved" && r.target && sym.has(r.target)) {
         edges.push({
+          id: r.id,
           kind,
           class: cls,
           from,
           to: endpoint(sym.get(r.target)),
+          certainty,
+        });
+      } else if (r.resolution === "library") {
+        // A library target: external, named by unit and symbol when known.
+        edges.push({
+          id: r.id,
+          kind,
+          class: cls,
+          from,
+          to: {
+            symbol: r.libsym
+              ? normName(r.libsym)
+              : writtenName(body.targetName),
+            unit: r.unit ?? "",
+            external: true,
+          },
           certainty,
         });
       } else if (r.resolution === "ambiguous" && candidates.has(r.id)) {
@@ -182,6 +215,7 @@ export function normalise({ db: path, readText }) {
         if (data.open?.reason) set.reason = String(data.open.reason);
         for (const m of members)
           edges.push({
+            id: r.id,
             kind,
             class: cls,
             from,
@@ -199,11 +233,12 @@ export function normalise({ db: path, readText }) {
         );
         unresolvedReasons[reason] = (unresolvedReasons[reason] ?? 0) + 1;
         edges.push({
+          id: r.id,
           kind,
           class: cls,
           from,
           to: {
-            symbol: normName(body.targetName ?? ""),
+            symbol: writtenName(body.targetName),
             written: body.targetName ?? "",
             unresolved: true,
           },

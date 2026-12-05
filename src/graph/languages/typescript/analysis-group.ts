@@ -101,7 +101,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
     // syntax in a JS file, TS8xxx).
     (program, fail) => {
       let failedAny = false;
-      // program-reader: own-file (scoped.ts PROGRAM_READERS)
+      // program-reader: own-file (scoped-readers.ts PROGRAM_READERS)
       for (const source of program.getSourceFiles()) {
         const path = fromVirtual(source.fileName);
         if (path === undefined || !captured.has(path)) continue;
@@ -194,7 +194,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
   // neutral program with it renamed to an undeclared name; a link whose
   // outcome differs there rests on the assumption.
   const assumedTexts = new Map<string, string>();
-  // program-reader: renames (scoped.ts PROGRAM_READERS)
+  // program-reader: renames (scoped-readers.ts PROGRAM_READERS)
   for (const source of normal.program.getSourceFiles()) {
     const path = fromVirtual(source.fileName);
     if (path === undefined || !captured.has(path)) continue;
@@ -205,7 +205,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
         neutralizeAssumed(source.text, offsets, model.fresh.uncertain),
       );
   }
-  // program-reader: loaded-by (scoped.ts PROGRAM_READERS)
+  // program-reader: loaded-by (scoped-readers.ts PROGRAM_READERS)
   loadedBy.set(
     group,
     new Set(
@@ -298,7 +298,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
       return other;
     };
     return Object.assign(extract, {
-      // program-reader: assumed-workspace-entry (scoped.ts PROGRAM_READERS)
+      // program-reader: assumed-workspace-entry (scoped-readers.ts PROGRAM_READERS)
       files: new Set(
         neutral.program.getSourceFiles().map((source) => source.fileName),
       ),
