@@ -205,34 +205,6 @@ function addNotes(symbols: SymbolDraft[], text: string): void {
     if (doc) symbol.data = { ...data, doc };
   }
 }
-// These standard expansions cannot add bindings/items to the caller's scope.
-// Identity is checked against captured bindings by the resolver (E4 assumption).
-export const scopeNeutralStandardMacros = new Set([
-  "print",
-  "println",
-  "eprint",
-  "eprintln",
-  "assert",
-  "assert_eq",
-  "assert_ne",
-  "debug_assert",
-  "debug_assert_eq",
-  "debug_assert_ne",
-  "vec",
-  "format",
-  "write",
-  "writeln",
-  "panic",
-  "todo",
-  "unreachable",
-  "unimplemented",
-  "dbg",
-  "matches",
-]);
-export function standardMacroName(path: string): string | null {
-  const match = /^(?:(?:::)?(?:std|core|alloc)::)?([a-z_]+)$/.exec(path);
-  return match && scopeNeutralStandardMacros.has(match[1]!) ? match[1]! : null;
-}
 export async function parseRust(source: SourceInput): Promise<ParseResult> {
   try {
     const helper = await parser();
