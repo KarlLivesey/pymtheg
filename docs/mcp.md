@@ -47,7 +47,8 @@ with your own file tools), **check_design** after edits, and
 **read_run** for findings, costs, properties, traces or planning impact.
 The first check response includes up to 10 findings with reason, location and
 nextStep, bounded by a 32 KiB preview budget; `findings.nextOffset` continues with
-read_run. Full findings stay immutable there. Check scope defaults to entry/imports
+read_run. Full findings stay immutable there. `results.unresolvedClaims` names
+the first five unresolved claims and why. Check scope defaults to entry/imports
 and related callers; `entry`/`project` are explicit
 alternatives. Buffers can check unsaved/new files without writing disk.
 

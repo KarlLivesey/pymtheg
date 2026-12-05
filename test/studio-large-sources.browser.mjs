@@ -59,7 +59,9 @@ try {
   await expect(
     page.getByRole("button", { name: "Show 200 more files", exact: true }),
   ).toBeVisible();
-  await expect(page.locator(".workspace-name")).toContainText("271 files");
+  await expect(page.locator(".workspace-name")).toContainText(
+    "271 design files",
+  );
   const lazy = (await studio.project(app.service)).files
     .filter((f) => f.loaded === false)
     .at(-1);
