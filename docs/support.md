@@ -868,7 +868,9 @@ positions. Project configuration files continue to use UTF-8.
   one symbol); direct calls of an arrow or function literal at the call site;
   calls of the written function literal returned by a verified, immutable,
   synchronous arrow or non-generator function expression with a single return;
-  `contains`.
+  `contains`; a checkout function, class, enum or variable named as a value
+  (callback argument, property value, assignment, returned or compared value):
+  one `references` link per enclosing symbol and declaration.
 - **Lexical declarations:** nested functions, function-valued `const` and
   `let` declarations, and local classes and enums have scoped symbols.
   References record the first expression use per enclosing symbol and target.

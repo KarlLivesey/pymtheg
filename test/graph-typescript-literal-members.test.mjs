@@ -55,8 +55,12 @@ async function indexOutcomes(files, byName = false) {
         .map((s) => [s.id, `${s.file}#${s.identity}`]),
     );
     const result = {};
-    for (const link of graphStore.links(store)) {
-      if (link.kind !== "calls") continue;
+    // By position: the last call on a line is its outermost member call.
+    const calls = graphStore
+      .links(store)
+      .filter((link) => link.kind === "calls")
+      .sort((a, b) => a.range.start - b.range.start);
+    for (const link of calls) {
       const text = graphStore.getFile(store, link.file).text;
       const start = text.lastIndexOf("\n", link.range.start - 1) + 1;
       const end = text.indexOf("\n", link.range.start);

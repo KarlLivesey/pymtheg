@@ -99,6 +99,8 @@ test("lexical references and calls use the declaration in the checker's scope", 
     {
       "outer.ts": "export function shadow() {}",
       "use.ts": source,
+      "pass.ts":
+        'import { shadow } from "./outer";\nexport const all = [1].map(shadow);',
       "outer.cjs": "exports.shadow = function shadow() {};",
       "use.cjs": [
         'const { shadow } = require("./outer.cjs");',
@@ -129,6 +131,11 @@ test("lexical references and calls use the declaration in the checker's scope", 
       assert.equal(
         target("render", "references"),
         "use.ts#CommandPalette.[local].render",
+      );
+      // An imported function named as a value links to its declaration.
+      assert.equal(
+        graph.target(graph.link("pass.ts", "shadow", "references")),
+        "outer.ts#shadow",
       );
       for (const name of ["project", "title", "callback"]) {
         assert.deepEqual(
