@@ -7,7 +7,7 @@ import type {
   ProjectAnalysisContext,
   SymbolDraft,
 } from "../../types.js";
-import { directoryOf, directoryOfImport, readLayout } from "./gomod.js";
+import { directoryOf } from "./gomod.js";
 import type { FileFact } from "./model.js";
 
 type Surface = { global: string; functions: string };
@@ -95,12 +95,22 @@ function mentions(data: unknown, names: ReadonlySet<string>): boolean {
   );
 }
 
+/** Matches any of the names as a whole Go identifier. */
+function spelling(names: ReadonlySet<string>): RegExp {
+  const alternatives = [...names].map((name) =>
+    name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+  );
+  return new RegExp(
+    `(?<![\\p{L}\\p{N}_])(?:${alternatives.join("|")})(?![\\p{L}\\p{N}_])`,
+    "u",
+  );
+}
+
 /** Files whose notes and link decisions need rebuilding. Undefined means all. */
 export function affectedFiles({
   files,
   previousFiles,
   changedContextFiles,
-  contextFiles,
 }: ProjectAnalysisContext): ReadonlySet<string> | undefined {
   if (
     !previousFiles ||
@@ -149,24 +159,16 @@ export function affectedFiles({
   )
     return;
 
-  const layout = readLayout(contextFiles);
-  const importers = new Map<string, Set<string>>();
-  for (const file of files) {
-    const importer = directoryOf(file.path);
-    for (const item of dataOf(file.result)?.go?.imports ?? [])
-      for (const directory of directoryOfImport(layout, importer, item.path)
-        .directories) {
-        const group = importers.get(directory) ?? new Set<string>();
-        group.add(importer);
-        importers.set(directory, group);
-      }
-  }
-  // Set iteration visits additions. Directory scope includes every package
-  // name and build variant in the directory, including same-directory tests.
-  for (const directory of changedDirectories)
-    for (const importer of importers.get(directory) ?? [])
-      changedDirectories.add(importer);
+  // A changed ordinary function is read only through its name: by the files
+  // of its own directory (package scope and predeclared shadowing), and by a
+  // file elsewhere only where that file spells the name, since no type,
+  // method, field, variable or embedding fact mentions it (checked above).
+  const spells = spelling(names);
   for (const file of files)
-    if (changedDirectories.has(directoryOf(file.path))) dirty.add(file.path);
+    if (
+      changedDirectories.has(directoryOf(file.path)) ||
+      spells.test(file.text)
+    )
+      dirty.add(file.path);
   return dirty;
 }
