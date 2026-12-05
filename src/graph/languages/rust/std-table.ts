@@ -286,3 +286,28 @@ export function stdMayImplement(owner: string, trait: string): boolean {
     (i) => head(i) === trait,
   );
 }
+
+let members: Map<string, StdTraitItem[]> | undefined;
+/** A trait's associated items; none when the table is uncertain about one. */
+export function stdTraitMembers(trait: string): readonly StdTraitItem[] {
+  if (!members) {
+    members = new Map();
+    for (const list of rustStdTable().traitItems.values())
+      for (const item of list) push(members, item.trait, item);
+  }
+  for (const u of rustStdTable().uncertain)
+    if (u.startsWith(`R|${trait}|`)) return [];
+  return members.get(trait) ?? [];
+}
+
+let stableKeys: Set<string> | undefined;
+/** Whether some public path names this key as a stable item. */
+export function stdKeyStable(key: string): boolean {
+  if (!stableKeys) {
+    stableKeys = new Set();
+    for (const items of rustStdTable().paths.values())
+      for (const p of items)
+        if (typeof p.since === "number") stableKeys.add(p.key);
+  }
+  return stableKeys.has(key);
+}
