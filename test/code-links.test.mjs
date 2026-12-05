@@ -1197,6 +1197,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       items: [
         { item: "D1", title: "Count from one", kind: "decision" },
         { item: "K1", title: "Overflow", kind: "risk" },
+        { item: "A1", title: "Counter user", kind: "actor" },
         { item: "R1", title: "Starts the count" },
         {
           item: "F1",
@@ -1209,6 +1210,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     assert.deepEqual(await states(), {
       D1: "planned",
       K1: "planned",
+      A1: "planned",
       R1: "planned",
       F1: "planned",
     });
@@ -1218,12 +1220,14 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       items: [
         { item: "D1", status: "accepted" },
         { item: "K1", status: "implemented" },
+        { item: "A1", status: "accepted" },
       ],
     });
     await createCodeLink({ ...options, record: "F1", selector: "start" });
     assert.deepEqual(await states(), {
       D1: "built",
       K1: "built",
+      A1: "built",
       R1: "built",
       F1: "built",
     });
