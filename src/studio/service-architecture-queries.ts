@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Read-only architecture queries for Studio: revisions and versions, records
 // and documents, search, open work, planning impact, exports and comparison.
+import type { ArchitectureStore } from "../architecture/store.js";
 import type { BranchState } from "../architecture/store-revisions.js";
 import { setImmediate as yieldToCoordinator } from "node:timers/promises";
 import {
@@ -45,13 +46,82 @@ import {
   searchStorePage,
   storeActiveRevisionId,
   storeBranchCounts,
+  storeBranchesAmong,
+  storeBranchOf,
   storeBranchPage,
+  storeChildCount,
+  storeRevisionsById,
   storeReviewHistory,
   storeRevisionPage,
   storeRevisions,
   storeWithdrawalHistory,
 } from "../architecture/store.js";
 
+/** Revisions the overview sends at once; older ones come a page at a time. */
+const overviewRevisionPage = 100;
+/** Separate branches listed at once in each group; counts are exact. */
+const overviewBranchPage = 50;
+const emptyBranches = {
+  counts: { unreviewed: 0, unknown: 0, reviewed: 0 },
+  unreviewed: [],
+  unknown: [],
+};
+
+/** Marks each revision that is a separate branch, from one store query. */
+function withBranches<T extends { id: string }>(
+  store: ArchitectureStore,
+  revisions: T[],
+) {
+  const branches = new Map(
+    storeBranchesAmong(
+      store,
+      revisions.map((r) => r.id),
+    ).map((b) => [b.id, { reviewed: b.reviewed, lineage: b.lineage }]),
+  );
+  return revisions.map((r) =>
+    branches.has(r.id) ? { ...r, branch: branches.get(r.id)! } : r,
+  );
+}
+
+/** The newest revisions, those the view names, and the branch summary. */
+function overviewRevisions(
+  store: ArchitectureStore,
+  active: string | null,
+  displayed: string | null,
+) {
+  const page = storeRevisionPage(store, 0, overviewRevisionPage);
+  const named = storeRevisionsById(
+    store,
+    [active, displayed].filter((id): id is string => !!id),
+  );
+  const parent = named.find((r) => r.id === displayed)?.parentId;
+  const all = [...page.items];
+  for (const r of [
+    ...named,
+    ...(parent ? storeRevisionsById(store, [parent]) : []),
+  ])
+    if (!all.some((x) => x.id === r.id)) all.push(r);
+  return {
+    revisions: withBranches(store, all),
+    revisionTotal: page.total,
+    revisionNextOffset:
+      page.items.length < page.total ? page.items.length : null,
+    branches: {
+      counts: storeBranchCounts(store),
+      unreviewed: storeBranchPage(store, "unreviewed", 0, overviewBranchPage)
+        .items,
+      unknown: storeBranchPage(store, "unknown", 0, overviewBranchPage).items,
+    },
+    displayedBranch: displayed ? storeBranchOf(store, displayed) : null,
+    childCount: displayed ? storeChildCount(store, displayed) : 0,
+  };
+}
+
+/** The current revision's ID, read without building its index. */
+export async function architectureHead(architecture: ArchitectureAccess) {
+  const store = await architectureAccess.open(architecture);
+  return store ? storeActiveRevisionId(store) : null;
+}
 export async function architectureOverview(
   architecture: ArchitectureAccess,
   revision?: string,
@@ -65,12 +135,16 @@ export async function architectureOverview(
       : head;
   return {
     index: index ?? null,
-    revisions: store
-      ? storeRevisions(store, false).map(({ reviewRecords, ...r }) => ({
-          ...r,
-          reviewRecordCount: r.reviewRecordCount ?? reviewRecords?.length ?? 0,
-        }))
-      : [],
+    ...(store
+      ? overviewRevisions(store, head?.id ?? null, index?.id ?? null)
+      : {
+          revisions: [],
+          revisionTotal: 0,
+          revisionNextOffset: null,
+          branches: emptyBranches,
+          displayedBranch: null,
+          childCount: 0,
+        }),
     activeRevision: head?.id ?? null,
     sources: head
       ? sourceRegistry(
@@ -117,9 +191,9 @@ export async function architectureRevisionPage(
   query = "",
 ) {
   const store = await architectureAccess.open(architecture);
-  return store
-    ? storeRevisionPage(store, offset, limit, query)
-    : { items: [], total: 0 };
+  if (!store) return { items: [], total: 0 };
+  const page = storeRevisionPage(store, offset, limit, query);
+  return { ...page, items: withBranches(store, page.items) };
 }
 /** Separate branches relative to the current version, a page at a time. */
 export async function architectureBranches(

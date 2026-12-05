@@ -9,7 +9,7 @@ import type {
 } from "../../src/architecture/plan-versions-store";
 import { api } from "./api";
 import { PlannedEdit } from "./CodeGraphPlanForms";
-import { plannedNode, STATE_LABEL, type PlanStatus } from "./code-graph-plan";
+import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
 
 export function PlanProgress({
   plan,
@@ -21,7 +21,8 @@ export function PlanProgress({
   const version = plan.version;
   if (!version) return null;
   const { progress } = version;
-  const waiting = version.items.filter((i) => i.state === "planned");
+  // The first items still to build, with titles, from the server.
+  const waiting = plan.toBuild;
   return (
     <section aria-label="Plan progress">
       <h3>
@@ -47,23 +48,21 @@ export function PlanProgress({
       )}
       {waiting.length > 0 && (
         <>
-          <h4>Still planned</h4>
+          <h4>Still to build</h4>
           <ul className="code-graph-plan-items">
-            {waiting.slice(0, 12).map((item) => (
+            {waiting.map((item) => (
               <li key={item.item}>
-                {item.links.length === 0 ? (
-                  <button
-                    className="text-link"
-                    onClick={() => onSelect(plannedNode(item))}
-                  >
-                    {item.title || item.item}
-                  </button>
-                ) : (
-                  item.title || item.item
-                )}
+                <button
+                  className="text-link"
+                  onClick={() => onSelect("plan:" + item.item)}
+                >
+                  {item.title}
+                </button>
               </li>
             ))}
-            {waiting.length > 12 && <li>… {waiting.length - 12} more</li>}
+            {version.toBuildTotal > waiting.length && (
+              <li>… {version.toBuildTotal - waiting.length} more</li>
+            )}
           </ul>
         </>
       )}
@@ -201,9 +200,14 @@ export function PlanDrift({
   }, [revision]);
   const drift = read?.revision === revision ? read.drift : null;
   if (!drift) return null;
-  const titles = new Map(
-    (plan.version?.items ?? []).map((i) => [i.record, i.title || i.item]),
-  );
+  // Titles of the items this level shows; others show their record ID.
+  const titles = new Map<string, string>([
+    ...plan.toBuild.map((i) => ["plan:" + i.item, i.title] as const),
+    ...plan.planned.map((i) => [i.record, i.title || i.item] as const),
+    ...Object.values(plan.nodes).flatMap((n) =>
+      n.list.map((i) => [i.record, i.title || i.item] as const),
+    ),
+  ]);
   const item = (record: string) => (
     <button className="text-link" onClick={() => onSelect(record)}>
       {titles.get(record) ?? record.replace(/^plan:/, "")}

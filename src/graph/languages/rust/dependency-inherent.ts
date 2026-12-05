@@ -2,6 +2,7 @@
 // Inherent impls in a dependency module, read from syntax alone: which type
 // each names, the public methods it declares and how each takes `self`.
 import type { SyntaxNode as Node } from "./syntax-tree.js";
+import { implPredicates } from "./parse-bounds.js";
 import { compact, field, receiverInfo } from "./parse-syntax.js";
 
 /** One `impl Type { … }` block (no trait). */
@@ -14,6 +15,13 @@ export type InherentImpl = {
   parameters: number | null;
   /** The impl's parameters or a where clause carry bounds. */
   bounded: boolean;
+  /** The self type's written arguments, in order. */
+  args: string[];
+  /**
+   * Its trait bounds on its own parameters (`[parameter, path]`) and the
+   * parameters relaxed by `?Sized`; null when some predicate is another shape.
+   */
+  predicates: { bounds: string[][]; unsized: string[] } | null;
 };
 
 /** Generic parameters an item declares (lifetimes and consts included). */
@@ -68,6 +76,13 @@ export function inherentImpl(
   }
   return {
     name: compact(head.text),
-    impl: { methods, hidden, parameters, bounded },
+    impl: {
+      methods,
+      hidden,
+      parameters,
+      bounded,
+      args: written,
+      predicates: bounded ? (implPredicates(item) ?? null) : null,
+    },
   };
 }
