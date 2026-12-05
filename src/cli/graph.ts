@@ -9,20 +9,26 @@ import type { Located } from "../graph/command-locations.js";
 import type { GraphLibrary, GraphLink, GraphSymbol } from "../graph/types.js";
 const quote = (value: unknown) => JSON.stringify(value);
 type DisplaySymbol = GraphSymbol & Partial<Located>;
+/** `file:line:column`; verbose adds the end and the stored UTF-16 offsets. */
 function locationText(
   file: string,
   value: Partial<Located> & { range: { start: number; end: number } },
+  verbose: boolean,
 ) {
-  return typeof value.line === "number" && typeof value.column === "number"
-    ? `${file}:${value.line}:${value.column}${typeof value.endLine === "number" && typeof value.endColumn === "number" ? `-${value.endLine}:${value.endColumn}` : ""} [UTF-16 ${value.range.start}..${value.range.end}]`
-    : `${file} [UTF-16 ${value.range.start}..${value.range.end}; line unavailable]`;
+  const offsets = `UTF-16 ${value.range.start}..${value.range.end}`;
+  if (typeof value.line !== "number" || typeof value.column !== "number")
+    return `${file}${verbose ? ` [${offsets}; line unavailable]` : ""}`;
+  const start = `${file}:${value.line}:${value.column}`;
+  if (!verbose) return start;
+  return `${start}${typeof value.endLine === "number" && typeof value.endColumn === "number" ? `-${value.endLine}:${value.endColumn}` : ""} [${offsets}]`;
 }
 /** A library target is outside this project, never a local symbol. */
 function libraryText(library: GraphLibrary) {
   return `library ${library.ecosystem} ${quote(library.unit)}${library.symbol === undefined ? "" : ` symbol ${quote(library.symbol)}`}${library.version === undefined ? "" : ` version ${quote(library.version)} from ${quote(library.versionSource)}`} (outside this project; ${library.evidence})`;
 }
-function symbolText(symbol: DisplaySymbol) {
-  return `${quote(symbol.name)}${symbol.identity !== symbol.name ? " [" + symbol.identity + "]" : ""} (${symbol.kind}) ${locationText(symbol.file, symbol)} ${symbol.id}`;
+/** Name, identity, kind and place; verbose adds the symbol ref. */
+function symbolText(symbol: DisplaySymbol, verbose: boolean) {
+  return `${quote(symbol.name)}${symbol.identity !== symbol.name ? " [" + symbol.identity + "]" : ""} (${symbol.kind}) ${locationText(symbol.file, symbol, verbose)}${verbose ? " " + symbol.id : ""}`;
 }
 /** Index progress for a person: a line when a phase starts or ends and at
  * each tenth of it, so a large index prints a few dozen lines, not one per
@@ -46,7 +52,9 @@ function progressLines(
   };
 }
 
-export function formatGraph(response: GraphResponse): string {
+/** Text for a person. Verbose adds offsets, symbol refs and stored link details (all in --json). */
+export function formatGraph(response: GraphResponse, verbose = false): string {
+  const symbolLine = (symbol: DisplaySymbol) => symbolText(symbol, verbose);
   const lines = [
     `Graph ${response.command}: ${response.status}${response.indexExists ? "" : " (no index)"}`,
     `${response.counts.files} files, ${response.counts.symbols} symbols, ${response.counts.links} links; ${response.counts.unresolved} unresolved, ${response.counts.library} to libraries outside the project`,
@@ -129,7 +137,7 @@ export function formatGraph(response: GraphResponse): string {
   const data = response.data;
   const showSymbols = (items: unknown) => {
     for (const symbol of (items ?? []) as DisplaySymbol[])
-      lines.push(`  ${symbolText(symbol)}`);
+      lines.push(`  ${symbolLine(symbol)}`);
   };
   const showLinks = (items: unknown) => {
     for (const link of (items ?? []) as (Omit<GraphLink, "candidates"> & {
@@ -146,9 +154,9 @@ export function formatGraph(response: GraphResponse): string {
       })[];
     })[]) {
       lines.push(
-        `  ${link.certainty}${link.decidedBy === "toolchain" ? " (toolchain)" : ""} ${link.kind}: ${link.source ? symbolText(link.source) : quote(link.file)} -> ${link.target ? symbolText(link.target) : link.resolution === "library" ? libraryText(link.libraries![0]!) : link.resolution === "resolved" ? "all of [" + [...link.targets.map((item) => (item.symbol ? symbolText(item.symbol) : item.id)), ...(link.libraries ?? []).map(libraryText)].join("; ") + "]" : quote(link.targetName)} at ${locationText(link.file, link)}`,
+        `  ${link.certainty}${link.decidedBy === "toolchain" ? " (toolchain)" : ""} ${link.kind}: ${link.source ? symbolLine(link.source) : quote(link.file)} -> ${link.target ? symbolLine(link.target) : link.resolution === "library" ? libraryText(link.libraries![0]!) : link.resolution === "resolved" ? "all of [" + [...link.targets.map((item) => (item.symbol ? symbolLine(item.symbol) : item.id)), ...(link.libraries ?? []).map(libraryText)].join("; ") + "]" : quote(link.targetName)} at ${locationText(link.file, link, verbose)}`,
       );
-      if (link.data !== undefined)
+      if (verbose && link.data !== undefined)
         lines.push(`    Stored details: ${quote(link.data)}`);
     }
   };
@@ -205,7 +213,7 @@ export function formatGraph(response: GraphResponse): string {
       }[]) {
         if (item.symbol)
           lines.push(
-            `  Possible frontier: ${symbolText(item.symbol)} ${(item as { classCounts?: unknown }).classCounts ? quote((item as { classCounts?: unknown }).classCounts) : ""}`,
+            `  Possible frontier: ${symbolLine(item.symbol)} ${(item as { classCounts?: unknown }).classCounts ? quote((item as { classCounts?: unknown }).classCounts) : ""}`,
           );
         for (const link of (item.links ?? [item]) as { matchKind: string }[]) {
           lines.push(`  Possible match: ${link.matchKind}`);
@@ -232,7 +240,7 @@ export function formatGraph(response: GraphResponse): string {
         distance: number;
       }[])
         lines.push(
-          `  ${item.certainty} caller at depth ${item.distance}: ${symbolText(item.symbol)}`,
+          `  ${item.certainty} caller at depth ${item.distance}: ${symbolLine(item.symbol)}`,
         );
     if (data.found !== undefined)
       lines.push(
@@ -274,6 +282,7 @@ export async function graphCommand(
           "--no-sync",
           "--case-sensitive",
           "--include-possible",
+          "--verbose",
         ].includes(arg)
       ) {
         if (flags.has(arg)) throw Error("Duplicate " + arg);
@@ -312,7 +321,9 @@ export async function graphCommand(
       },
     );
     process.stdout.write(
-      json ? JSON.stringify(response) + "\n" : formatGraph(response),
+      json
+        ? JSON.stringify(response) + "\n"
+        : formatGraph(response, flags.has("--verbose")),
     );
     // C-50 review: a stop that arrived once the command had finished (for
     // an index, once its completion was written) does not undo it; the
