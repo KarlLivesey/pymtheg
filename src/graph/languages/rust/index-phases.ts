@@ -18,6 +18,7 @@ import {
   analysisInput,
   beyondTest,
   crateRoots,
+  decodedInput,
   OPEN_DATA,
   resolutionInput,
   type RustAnalysisInput,
@@ -166,7 +167,8 @@ function scopedAnalysis(request: ScopedRequest):
 }
 
 export const rustPhases = {
-  analyzeScoped(request: ScopedRequest) {
+  analyzeScoped(encoded: ScopedRequest) {
+    const request = decodedInput(encoded);
     const { projectId, files, contextFiles, dependencySources, toolchain } =
       request;
     // Every pass below reads the same dependency files: one reader for all.
@@ -190,20 +192,21 @@ export const rustPhases = {
       }),
     };
   },
-  analyze({
-    projectId,
-    files: listed,
-    contextFiles: contexts,
-    dependencySources,
-    dependencyReader,
-    toolchain,
-    scope,
-  }: RustAnalysisInput): {
+  analyze(encoded: RustAnalysisInput): {
     files: AnalyzedFile[];
     toolchain?: ToolchainDecisions;
     cuts: number;
     decisionCuts: number;
   } {
+    const {
+      projectId,
+      files: listed,
+      contextFiles: contexts,
+      dependencySources,
+      dependencyReader,
+      toolchain,
+      scope,
+    } = decodedInput(encoded);
     const files = pathOrder(listed),
       contextFiles = pathOrder(contexts);
     const inScope = scope ? new Set(scope) : undefined;

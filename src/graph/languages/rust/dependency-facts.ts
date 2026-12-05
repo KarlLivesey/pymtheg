@@ -9,7 +9,7 @@ import { createTagsParser } from "../../tree-sitter.js";
 import { preludeDerives } from "./library-std.js";
 import { attributeRules } from "./parse-attribute-rules.js";
 import { meta, payloads, type Meta } from "./parse-meta.js";
-import { compact, field, useTree } from "./parse-syntax.js";
+import { compact, field, receiverInfo, useTree } from "./parse-syntax.js";
 import { isScopeNeutralMacro } from "./macro-rules-tokens.js";
 import { macroProfile } from "./macro-rules.js";
 import { macroInput } from "./macro-rules-scope.js";
@@ -47,7 +47,12 @@ export type Binding = {
    * For a trait: the associated functions its body declares (null when a
    * macro there may declare more) and its supertraits' written paths.
    */
-  trait?: { methods: string[] | null; supers: string[][] };
+  trait?: {
+    methods: string[] | null;
+    supers: string[][];
+    /** How each method takes `self`: owned, shared, mutable, none, unknown. */
+    forms?: Record<string, string>;
+  };
 };
 export type ModuleFacts = {
   names: Map<string, Binding[]>;
@@ -119,15 +124,21 @@ const typeItems = new Set([
 function traitFacts(item: Node): {
   methods: string[] | null;
   supers: string[][];
+  forms: Record<string, string>;
 } {
   let methods: string[] | null = [];
+  const forms: Record<string, string> = {};
   for (const member of field(item, "body")?.namedChildren ?? []) {
     if (
       member.type === "function_item" ||
       member.type === "function_signature_item"
     ) {
       const name = field(member, "name")?.text;
-      if (name) methods?.push(compact(name));
+      if (name) {
+        methods?.push(compact(name));
+        const info = receiverInfo(member);
+        forms[compact(name)] = info.kind === "none" ? "none" : info.borrow;
+      }
     } else if (member.type === "macro_invocation") methods = null;
   }
   const supers: string[][] = [];
@@ -146,10 +157,10 @@ function traitFacts(item: Node): {
       !path ||
       !["type_identifier", "scoped_type_identifier"].includes(path.type)
     )
-      return { methods: null, supers };
+      return { methods: null, supers, forms };
     supers.push(usePath(path.text));
   }
-  return { methods, supers };
+  return { methods, supers, forms };
 }
 
 /** A non-builtin attribute on an item may be a macro that adds names. */
