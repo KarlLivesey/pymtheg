@@ -19,6 +19,18 @@ import {
 } from "./code-graph-jobs.js";
 
 const LIMIT = 4096;
+/** How many of each drift list, and of an item's connections, are sent. */
+const DRIFT_LISTED = 8,
+  CONNECTIONS_LISTED = 20;
+
+/** An item's detail with its first connections and how many it has. */
+function listedConnections<T extends { connections: unknown[] }>(detail: T) {
+  return {
+    ...detail,
+    connections: detail.connections.slice(0, CONNECTIONS_LISTED),
+    connectionsTotal: detail.connections.length,
+  };
+}
 
 function parameter(url: URL, name: string): string {
   const value = url.searchParams.get(name) ?? "";
@@ -108,11 +120,14 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
       return send(await drift(jobs.root));
     if (url.pathname === "/api/code-graph/plan-item")
       return send(
-        await planItemDetail({
-          root: jobs.root,
-          item: parameter(url, "item"),
-          noSync: true,
-        }),
+        listedConnections(
+          await planItemDetail({
+            root: jobs.root,
+            item: parameter(url, "item"),
+            noSync: true,
+            limit: 20,
+          }),
+        ),
       );
     const read = request(url);
     if (!read) return false;
@@ -135,13 +150,26 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
  */
 /** Where plan and code disagree about connections; none without a plan. */
 async function drift(root: string) {
+  let found;
   try {
-    return await planDrift({ root, noSync: true });
+    found = await planDrift({ root, noSync: true });
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
-      return { compared: 0, unplanned: [], missing: [], unconfirmed: [] };
-    throw error;
+      found = { compared: 0, unplanned: [], missing: [], unconfirmed: [] };
+    else throw error;
   }
+  // The panel lists the first few of each; the totals say how many there are.
+  return {
+    compared: found.compared,
+    unplanned: found.unplanned.slice(0, DRIFT_LISTED),
+    missing: found.missing.slice(0, DRIFT_LISTED),
+    unconfirmed: found.unconfirmed.slice(0, DRIFT_LISTED),
+    totals: {
+      unplanned: found.unplanned.length,
+      missing: found.missing.length,
+      unconfirmed: found.unconfirmed.length,
+    },
+  };
 }
 
 /** The level a plan overlay is asked for, checked (node lists bounded). */
