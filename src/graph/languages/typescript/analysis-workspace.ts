@@ -50,7 +50,7 @@ export function assumedDependents(
   };
   const moduleSource = (name: ts.StringLiteralLike) =>
     checker.getSymbolAtLocation(name)?.declarations?.find(ts.isSourceFile);
-  // program-reader: assumed-workspace-entry (scoped.ts PROGRAM_READERS)
+  // program-reader: assumed-workspace-entry (scoped-readers.ts PROGRAM_READERS)
   for (const file of program.getSourceFiles()) {
     const imports =
       (file as ts.SourceFile & { imports?: readonly ts.StringLiteralLike[] })
@@ -106,7 +106,7 @@ function declaresBeyondItself(source: ts.SourceFile): boolean {
 /** The files of `program` that declare beyond themselves (by name). */
 export function declaringFiles(program: ts.Program): Set<string> {
   return new Set(
-    // program-reader: assumed-workspace-entry (scoped.ts PROGRAM_READERS)
+    // program-reader: assumed-workspace-entry (scoped-readers.ts PROGRAM_READERS)
     program
       .getSourceFiles()
       .filter(declaresBeyondItself)
