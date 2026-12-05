@@ -11,6 +11,15 @@ import { attributeRules } from "./parse-attribute-rules.js";
 import { meta, payloads, type Meta } from "./parse-meta.js";
 import { compact, field, useTree } from "./parse-syntax.js";
 import { isScopeNeutralMacro } from "./macro-rules-tokens.js";
+import { macroProfile } from "./macro-rules.js";
+import type { MacroScopeProfile } from "./macro-rules-scope.js";
+
+/** What an exported `macro_rules!` emits into the scope it is invoked in. */
+export type DependencyMacro = {
+  scope: MacroScopeProfile;
+  /** Macros invoked at the top level of some arm, as written. */
+  nested: string[];
+};
 
 /** The namespaces one binding occupies; `use` is resolved at query time. */
 export type BindingKind =
@@ -42,6 +51,8 @@ export type FileFacts = {
   modules: Map<string, ModuleFacts>;
   /** `#[macro_export]` macros anywhere in the file (they live at the root). */
   macroExports: string[];
+  /** Each exported macro's definitions, every cfg alternative. */
+  macroProfiles: [string, DependencyMacro][];
   /**
    * The file can export macros that were not read: `macro_export` inside a
    * macro body, or an item-level `include!`.
@@ -163,6 +174,7 @@ export function fileFacts(
   const facts: FileFacts = {
     modules: new Map(),
     macroExports: [],
+    macroProfiles: [],
     unreadMacros: false,
     files: [],
     failed: false,
@@ -312,8 +324,19 @@ export function fileFacts(
     walk(root, fileModule, directory, false);
     for (const definition of root.descendantsOfType("macro_definition")) {
       const name = field(definition, "name")?.text;
-      if (name && exported(attributesBefore(definition)))
+      if (name && exported(attributesBefore(definition))) {
         facts.macroExports.push(compact(name));
+        const profile = macroProfile(definition);
+        facts.macroProfiles.push([
+          compact(name),
+          {
+            scope: profile.readable
+              ? profile.scope
+              : { ...profile.scope, opaque: true },
+            nested: profile.nested,
+          },
+        ]);
+      }
       if (
         definition
           .descendantsOfType("token_tree")
