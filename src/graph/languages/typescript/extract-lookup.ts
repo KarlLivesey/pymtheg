@@ -271,8 +271,19 @@ export function nameLookups(state: ExtractionState) {
         symbol = member;
     }
     if (!symbol) {
-      if (type === checker.getAnyType())
-        return { reason: "any-receiver", receiver, name: key.text };
+      if (type === checker.getAnyType()) {
+        // What flows into the receiver decides, when all of it is known.
+        const flowed = ex.flowedMembers(receiver, key.text);
+        return flowed?.length
+          ? {
+              symbol: flowed[0],
+              flowed,
+              receiver,
+              name: key.text,
+              memberCall: true,
+            }
+          : { reason: "any-receiver", receiver, name: key.text };
+      }
       if (type.flags & ts.TypeFlags.Unknown)
         return { reason: "unknown-receiver", receiver };
     }
