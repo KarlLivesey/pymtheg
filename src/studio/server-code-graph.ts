@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Studio's code graph reads over HTTP: the stored graph one level at a time.
+import {
+  planItemDetail,
+  planVersionStatus,
+} from "../architecture/plan-versions-store.js";
+import { PlanVersionError } from "../architecture/plan-versions.js";
 import { StudioError } from "./service.js";
 import type { StudioRoute } from "./server-http.js";
 import {
@@ -62,6 +67,18 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
   return async ({ req, url, send }: StudioRoute): Promise<boolean> => {
     if (req.method !== "GET" || !url.pathname.startsWith("/api/code-graph/"))
       return false;
+    if (url.pathname === "/api/code-graph/plan")
+      return send(
+        await plan(jobs.root, parameter(url, "version") || undefined),
+      );
+    if (url.pathname === "/api/code-graph/plan-item")
+      return send(
+        await planItemDetail({
+          root: jobs.root,
+          item: parameter(url, "item"),
+          noSync: true,
+        }),
+      );
     const read = request(url);
     if (!read) return false;
     try {
@@ -74,4 +91,23 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
       );
     }
   };
+}
+
+/**
+ * The plan version the graph overlays: its items, their state now and the
+ * code they link to. It never indexes (`noSync`); a project without
+ * planning records has no version.
+ */
+async function plan(root: string, version: string | undefined) {
+  try {
+    return await planVersionStatus({
+      root,
+      noSync: true,
+      ...(version ? { version } : {}),
+    });
+  } catch (error) {
+    if (error instanceof PlanVersionError && error.code === "no-plan")
+      return { version: null, versions: [] };
+    throw error;
+  }
 }
