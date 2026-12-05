@@ -14,9 +14,10 @@ import {
   discoverLanguages,
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const production = await discoverLanguages();
 const taken = /Another graph index run started on this store and took it over/;
@@ -83,11 +84,11 @@ function project() {
 }
 async function cold(base, root, projectId) {
   const path = join(base, `cold-${Math.random().toString(36).slice(2)}.sqlite`);
-  const store = new SqliteGraphStore(path, projectId);
+  const store = openSqliteGraphStore(path, projectId);
   try {
-    await indexProject(root, production, store);
+    await indexProject(root, production, graphStore.graphStorage(store));
   } finally {
-    store.close();
+    graphStore.close(store);
   }
   return storeRows(path);
 }

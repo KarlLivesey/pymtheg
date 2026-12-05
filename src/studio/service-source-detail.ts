@@ -26,6 +26,10 @@ import {
 } from "./service-source-catalogue.js";
 import * as sourceCatalogues from "./service-source-catalogue.js";
 import * as architectureAccess from "./service-architecture-access.js";
+import {
+  readStoreDocument,
+  readStoreIndexAsync,
+} from "../architecture/store.js";
 
 export async function sourceContractDetail(
   sources: SourceCatalogues,
@@ -80,10 +84,14 @@ export async function sourceContractDetail(
   let recorded: SourceCatalogue | undefined;
   if (revision) {
     const store = await architectureAccess.open(architecture);
-    const index = await store?.readAsync(revision);
+    const index = store
+      ? await readStoreIndexAsync(store, revision)
+      : undefined;
     if (index?.documents.some((d) => d.path === sourceContractsPath))
       recorded = sourceCatalogueSchema.parse(
-        JSON.parse(store!.document(index.id, sourceContractsPath).text),
+        JSON.parse(
+          readStoreDocument(store!, index.id, sourceContractsPath).text,
+        ),
       );
   }
   const preview = (entry: SourceCatalogue["entries"][number] | undefined) => {

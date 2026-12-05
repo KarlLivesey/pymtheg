@@ -12,16 +12,17 @@ import {
   discoverLanguages,
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import toy from "../dist/graph/languages/toy/index.js";
+import * as graphStore from "../dist/graph/store.js";
 
 async function sandbox(run) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-graph-review-"));
   const root = join(scratch, "project");
   await mkdir(root);
   const database = join(scratch, "index.sqlite");
-  const store = new SqliteGraphStore(database, "review-project");
+  const store = openSqliteGraphStore(database, "review-project");
   let closed = false;
   try {
     await run({
@@ -30,12 +31,12 @@ async function sandbox(run) {
       database,
       store,
       closeInitial() {
-        store.close();
+        graphStore.close(store);
         closed = true;
       },
     });
   } finally {
-    if (!closed) store.close();
+    if (!closed) graphStore.close(store);
     await rm(scratch, { recursive: true, force: true });
   }
 }
@@ -44,21 +45,21 @@ const registry = () => new LanguageRegistry([toy]);
 test("A1: edits above a symbol preserve IDs; repeated identities use source-order ordinals", async () => {
   await sandbox(async ({ root, store }) => {
     await writeFile(join(root, "lib.toy"), "def helper\ncall helper\n");
-    await indexProject(root, registry(), store);
-    const id = store.findSymbols({ name: "helper" })[0].id;
+    await indexProject(root, registry(), graphStore.graphStorage(store));
+    const id = graphStore.findSymbols(store, { name: "helper" })[0].id;
     await writeFile(
       join(root, "lib.toy"),
       "# a new comment\ndef helper\ncall helper\n",
     );
-    await indexProject(root, registry(), store);
-    assert.equal(store.findSymbols({ name: "helper" })[0].id, id);
+    await indexProject(root, registry(), graphStore.graphStorage(store));
+    assert.equal(graphStore.findSymbols(store, { name: "helper" })[0].id, id);
     await writeFile(
       join(root, "lib.toy"),
       "def init\ncall missing\ndef init\n",
     );
-    await indexProject(root, registry(), store);
-    const duplicates = store
-      .findSymbols({ name: "init" })
+    await indexProject(root, registry(), graphStore.graphStorage(store));
+    const duplicates = graphStore
+      .findSymbols(store, { name: "init" })
       .sort((a, b) => a.ordinal - b.ordinal);
     assert.deepEqual(
       duplicates.map((symbol) => symbol.ordinal),
@@ -69,10 +70,10 @@ test("A1: edits above a symbol preserve IDs; repeated identities use source-orde
       join(root, "lib.toy"),
       "# 😀\ndef init\ncall missing\ndef init\n",
     );
-    await indexProject(root, registry(), store);
+    await indexProject(root, registry(), graphStore.graphStorage(store));
     assert.deepEqual(
-      store
-        .findSymbols({ name: "init" })
+      graphStore
+        .findSymbols(store, { name: "init" })
         .sort((a, b) => a.ordinal - b.ordinal)
         .map((symbol) => symbol.id),
       duplicates.map((symbol) => symbol.id),
@@ -106,10 +107,10 @@ test("A1: edits above a symbol preserve IDs; repeated identities use source-orde
         ],
       },
     };
-    store.replaceFile(file);
+    graphStore.replaceFile(store, file);
     const methods = new Map(
-      store
-        .findSymbols({ kind: "method" })
+      graphStore
+        .findSymbols(store, { kind: "method" })
         .map((symbol) => [symbol.identity, symbol.id]),
     );
     assert.notEqual(methods.get("A.f"), methods.get("B.f"));
@@ -117,8 +118,8 @@ test("A1: edits above a symbol preserve IDs; repeated identities use source-orde
     file.hash = contentHash(file.text);
     file.result.symbols[0].range = { start: 4, end: 7 };
     file.result.symbols[1].range = { start: 0, end: 3 };
-    store.replaceFile(file);
-    for (const symbol of store.findSymbols({ kind: "method" }))
+    graphStore.replaceFile(store, file);
+    for (const symbol of graphStore.findSymbols(store, { kind: "method" }))
       assert.equal(symbol.id, methods.get(symbol.identity));
   });
 });
@@ -195,9 +196,9 @@ test("A4: storage read/write failures propagate, preserving existing facts inste
     const source = join(root, "x.toy");
     const original = "def x\ncall missing\n";
     await writeFile(source, original);
-    await indexProject(root, registry(), store);
-    const symbols = store.findSymbols();
-    const links = store.links();
+    await indexProject(root, registry(), graphStore.graphStorage(store));
+    const symbols = graphStore.findSymbols(store);
+    const links = graphStore.links(store);
     const bytes = await readFile(database);
     for (const [read, text] of [
       ["fileSummaries", original],
@@ -205,7 +206,7 @@ test("A4: storage read/write failures propagate, preserving existing facts inste
     ]) {
       await writeFile(source, text);
       for (const asyncFailure of [false, true]) {
-        const broken = new Proxy(store, {
+        const broken = new Proxy(graphStore.graphStorage(store), {
           get(target, key) {
             if (key === read)
               return asyncFailure
@@ -223,13 +224,13 @@ test("A4: storage read/write failures propagate, preserving existing facts inste
           indexProject(root, registry(), broken),
           /storage unavailable/,
         );
-        assert.deepEqual(store.findSymbols(), symbols);
-        assert.deepEqual(store.links(), links);
+        assert.deepEqual(graphStore.findSymbols(store), symbols);
+        assert.deepEqual(graphStore.links(store), links);
         assert.deepEqual(await readFile(database), bytes);
       }
     }
     await writeFile(source, original);
-    const brokenWriter = new Proxy(store, {
+    const brokenWriter = new Proxy(graphStore.graphStorage(store), {
       get(target, key) {
         if (key === "replaceAnalysis")
           return () => {
@@ -243,8 +244,8 @@ test("A4: storage read/write failures propagate, preserving existing facts inste
       indexProject(root, registry(), brokenWriter),
       /storage write unavailable/,
     );
-    assert.deepEqual(store.findSymbols(), symbols);
-    assert.deepEqual(store.links(), links);
+    assert.deepEqual(graphStore.findSymbols(store), symbols);
+    assert.deepEqual(graphStore.links(store), links);
   });
 });
 
@@ -257,9 +258,9 @@ test("A8: ordering is stable across locale environments", async (t) => {
     const contextRegistry = new LanguageRegistry([
       { ...toy, contextFiles: ["*.cfg"] },
     ]);
-    await indexProject(root, contextRegistry, store);
+    await indexProject(root, contextRegistry, graphStore.graphStorage(store));
     const before = await readFile(join(root, "..", "index.sqlite"));
-    await indexProject(root, contextRegistry, store);
+    await indexProject(root, contextRegistry, graphStore.graphStorage(store));
     assert.deepEqual(await readFile(join(root, "..", "index.sqlite")), before);
     const url = pathToFileURL(
       join(process.cwd(), "dist/graph/registry.js"),
@@ -285,14 +286,14 @@ test("A8: ordering is stable across locale environments", async (t) => {
     `import {mkdtemp,rm,writeFile} from "node:fs/promises";`,
     `import {tmpdir} from "node:os";`,
     `import {join} from "node:path";`,
-    `import {SqliteGraphStore,indexProject,LanguageRegistry} from ${JSON.stringify(graphUrl)};`,
+    `import {openSqliteGraphStore,graphStorage,files,close,indexProject,LanguageRegistry} from ${JSON.stringify(graphUrl)};`,
     `import toy from ${JSON.stringify(toyUrl)};`,
     `const root = await mkdtemp(join(tmpdir(), "pymtheg-a8-"));`,
     `for (const name of ["ä.toy","z.toy","a.toy","Z.toy"]) await writeFile(join(root, name), "def x\\n");`,
-    `const store = new SqliteGraphStore(":memory:", "a8");`,
-    `await indexProject(root, new LanguageRegistry([toy]), store);`,
-    `console.log(JSON.stringify({locale: new Intl.Collator().resolvedOptions().locale, files: store.files().map((f) => f.path)}));`,
-    `store.close(); await rm(root, { recursive: true, force: true });`,
+    `const store = openSqliteGraphStore(":memory:", "a8");`,
+    `await indexProject(root, new LanguageRegistry([toy]), graphStorage(store));`,
+    `console.log(JSON.stringify({locale: new Intl.Collator().resolvedOptions().locale, files: files(store).map((f) => f.path)}));`,
+    `close(store); await rm(root, { recursive: true, force: true });`,
   ].join("\n");
   for (const [locale, expected] of [
     ["C", "en"],

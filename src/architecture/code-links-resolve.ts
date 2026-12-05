@@ -17,6 +17,7 @@ import type {
   StoredCodeLink,
   SymbolSummary,
 } from "./code-links-types.js";
+import * as graphStore from "../graph/store.js";
 
 export function resolveOne(
   link: StoredCodeLink,
@@ -235,7 +236,7 @@ export async function resolveAll(
   try {
     return {
       graph: summary,
-      resolved: graph.readCommandSnapshot(() => {
+      resolved: graphStore.readCommandSnapshot(graph, () => {
         const view = graphView(graph, summary.failedFiles);
         return links.map((link) =>
           resolveOne(link, view, summary.failedFiles, present.has(link.record)),
@@ -243,6 +244,6 @@ export async function resolveAll(
       }),
     };
   } finally {
-    graph.close();
+    graphStore.close(graph);
   }
 }

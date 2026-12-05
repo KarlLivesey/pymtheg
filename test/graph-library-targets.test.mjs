@@ -8,11 +8,12 @@ import { tmpdir } from "node:os";
 import {
   indexProject,
   LanguageRegistry,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
 import toy from "../dist/graph/languages/toy/index.js";
+import * as graphStore from "../dist/graph/store.js";
 import * as graphView from "../dist/mcp/graph-view.js";
 
 const fixture = new URL("./fixtures/graph-library-targets/", import.meta.url);
@@ -201,33 +202,35 @@ test("a 0.1.0 (schema 3) graph reads as having no library targets and migrates i
     await writeFile(join(root, "a.toy"), "def main\ncall helper\n");
     await mkdir(join(root, "lib"));
     const database = join(scratch, "g.sqlite");
-    let store = new SqliteGraphStore(database, "p");
-    await indexProject(root, registry, store);
-    const before = store.links();
-    store.close();
+    let store = openSqliteGraphStore(database, "p");
+    await indexProject(root, registry, graphStore.graphStorage(store));
+    const before = graphStore.links(store);
+    graphStore.close(store);
     const raw = new DatabaseSync(database);
     raw.exec(`DROP TABLE graph_library_targets;
       DROP TRIGGER graph_target_changed; DROP TRIGGER graph_candidate_removed;
       ${schema3Triggers}
       UPDATE graph_meta SET value='3' WHERE key='schema';`);
     raw.close();
-    store = new SqliteGraphStore(database, undefined, { readOnly: true });
-    assert.deepEqual(store.links(), before);
-    assert.deepEqual(store.libraryUses("zod", undefined, 10), []);
-    assert.equal(store.counts().library, 0);
-    store.close();
-    store = new SqliteGraphStore(database, "p");
-    assert.deepEqual(store.links(), before);
+    store = openSqliteGraphStore(database, undefined, { readOnly: true });
+    assert.deepEqual(graphStore.links(store), before);
+    assert.deepEqual(graphStore.libraryUses(store, "zod", undefined, 10), []);
+    assert.equal(graphStore.counts(store).library, 0);
+    graphStore.close(store);
+    store = openSqliteGraphStore(database, "p");
+    assert.deepEqual(graphStore.links(store), before);
     await writeFile(
       join(root, "a.toy"),
       "use npm:zod\ndef main\ncall zod.parse\n",
     );
-    await indexProject(root, registry, store);
+    await indexProject(root, registry, graphStore.graphStorage(store));
     assert.deepEqual(
-      store.libraryUses("zod", "parse", 10).map((link) => link.resolution),
+      graphStore
+        .libraryUses(store, "zod", "parse", 10)
+        .map((link) => link.resolution),
       ["library"],
     );
-    store.close();
+    graphStore.close(store);
     const check = new DatabaseSync(database, { readOnly: true });
     assert.equal(
       check.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()

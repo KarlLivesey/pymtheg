@@ -129,134 +129,149 @@ export function exportRecordedHistory(db: DatabaseSync) {
   return { schema: "pymtheg.recorded-history/v1" as const, records, changes };
 }
 /** All writes require the feature's existing transaction, so rollback includes receipts and IDs. */
-export class RecordedHistory {
-  constructor(
-    private db: DatabaseSync,
-    private writer: HistoryWriter,
-    private quota: () => void,
-  ) {
-    if (Object.keys(writer.origin).sort().join() !== "actor,author,machine")
+export interface RecordedHistory {
+  readonly db: DatabaseSync;
+  readonly writer: HistoryWriter;
+  readonly quota: () => void;
+}
+export function createRecordedHistory(
+  db: DatabaseSync,
+  writer: HistoryWriter,
+  quota: () => void,
+): RecordedHistory {
+  if (Object.keys(writer.origin).sort().join() !== "actor,author,machine")
+    throw Error("Invalid history origin");
+  for (const value of Object.values(writer.origin))
+    if (typeof value !== "string" || !value.trim() || value.length > 200)
       throw Error("Invalid history origin");
-    for (const value of Object.values(writer.origin))
-      if (typeof value !== "string" || !value.trim() || value.length > 200)
-        throw Error("Invalid history origin");
-    this.writer = { ...writer, origin: { ...writer.origin } };
-  }
-  now(): string {
-    const time = this.writer.now();
-    if (typeof time !== "string" || !Number.isFinite(Date.parse(time)))
-      throw Error("Invalid recorded change time");
-    return time;
-  }
-  record(kind: string, key: string, value: unknown, checkpoint: string | null) {
-    this.commit(
-      [[kind, key, value === null ? null : digest(value)]],
-      checkpoint,
-      false,
-    );
-  }
-  capture(index: ArchitectureIndex, checkpoint: string, time: string) {
-    const records: [string, string, string][] = index.documents.map((d) => [
-      "document",
-      d.path,
-      d.hash,
+  return { db, writer: { ...writer, origin: { ...writer.origin } }, quota };
+}
+export function recordedNow(history: RecordedHistory): string {
+  const time = history.writer.now();
+  if (typeof time !== "string" || !Number.isFinite(Date.parse(time)))
+    throw Error("Invalid recorded change time");
+  return time;
+}
+export function recordChange(
+  history: RecordedHistory,
+  kind: string,
+  key: string,
+  value: unknown,
+  checkpoint: string | null,
+) {
+  commit(
+    history,
+    [[kind, key, value === null ? null : digest(value)]],
+    checkpoint,
+    false,
+  );
+}
+export function captureIndex(
+  history: RecordedHistory,
+  index: ArchitectureIndex,
+  checkpoint: string,
+  time: string,
+) {
+  const records: [string, string, string][] = index.documents.map((d) => [
+    "document",
+    d.path,
+    d.hash,
+  ]);
+  for (const entity of index.entities)
+    records.push([
+      "entity",
+      JSON.stringify([entity.document, entity.id]),
+      digest(entity),
     ]);
-    for (const entity of index.entities)
-      records.push([
-        "entity",
-        JSON.stringify([entity.document, entity.id]),
-        digest(entity),
-      ]);
-    const duplicates = new Map<string, number>();
-    for (const edge of index.edges) {
-      const key = JSON.stringify([
-        edge.document,
-        edge.from,
-        edge.to || edge.targetName,
-        edge.kind,
-      ]);
-      const ordinal = duplicates.get(key) ?? 0;
-      duplicates.set(key, ordinal + 1);
-      records.push(["link", JSON.stringify([key, ordinal]), digest(edge)]);
-    }
-    records.push(["checkpoint", checkpoint, index.id]);
-    this.commit(records, checkpoint, true, time);
+  const duplicates = new Map<string, number>();
+  for (const edge of index.edges) {
+    const key = JSON.stringify([
+      edge.document,
+      edge.from,
+      edge.to || edge.targetName,
+      edge.kind,
+    ]);
+    const ordinal = duplicates.get(key) ?? 0;
+    duplicates.set(key, ordinal + 1);
+    records.push(["link", JSON.stringify([key, ordinal]), digest(edge)]);
   }
-  private commit(
-    values: [string, string, string | null][],
-    checkpoint: string | null,
-    replace: boolean,
-    time?: string,
-  ) {
-    if (!this.db.isTransaction)
-      throw Error("Recorded changes require a transaction");
-    const previous = new Map(
-      this.db
-        .prepare("SELECT * FROM shared_record_ids")
-        .all()
-        .map((row) => [
-          JSON.stringify([row.kind, row.key]),
-          row as unknown as SharedRecord,
-        ]),
-    );
-    const deltas: RecordedChange["changes"] = [];
-    const retained = new Set<string>();
-    const put = this.db.prepare(
-      "INSERT INTO shared_record_ids VALUES(?,?,?,?) ON CONFLICT(kind,key) DO UPDATE SET id=excluded.id,hash=excluded.hash",
-    );
-    for (const [kind, key, hash] of values) {
-      const token = JSON.stringify([kind, key]);
-      if (retained.has(token)) continue;
-      retained.add(token);
-      const before = previous.get(token);
-      if (before?.hash === hash || (!before && hash === null)) continue;
-      const id = before && before.hash !== null ? before.id : randomUUID();
-      if (before && before.hash === null) {
-        this.db
-          .prepare(
-            "INSERT OR IGNORE INTO shared_record_lineage VALUES(?,?,?,NULL)",
-          )
-          .run(before.id, kind, key);
-        this.db
-          .prepare("INSERT INTO shared_record_lineage VALUES(?,?,?,?)")
-          .run(id, kind, key, before.id);
-      }
-      put.run(kind, key, id, hash);
-      deltas.push({ record: id, before: before?.hash ?? null, after: hash });
-    }
-    if (replace)
-      for (const [token, record] of previous)
-        if (
-          ["document", "entity", "link"].includes(record.kind) &&
-          record.hash !== null &&
-          !retained.has(token)
-        ) {
-          this.db
-            .prepare("UPDATE shared_record_ids SET hash=NULL WHERE id=?")
-            .run(record.id);
-          deltas.push({ record: record.id, before: record.hash, after: null });
-        }
-    if (!deltas.length) return;
-    const sequence = Number(
-      this.db
+  records.push(["checkpoint", checkpoint, index.id]);
+  commit(history, records, checkpoint, true, time);
+}
+
+function commit(
+  history: RecordedHistory,
+  values: [string, string, string | null][],
+  checkpoint: string | null,
+  replace: boolean,
+  time?: string,
+) {
+  if (!history.db.isTransaction)
+    throw Error("Recorded changes require a transaction");
+  const previous = new Map(
+    history.db
+      .prepare("SELECT * FROM shared_record_ids")
+      .all()
+      .map((row) => [
+        JSON.stringify([row.kind, row.key]),
+        row as unknown as SharedRecord,
+      ]),
+  );
+  const deltas: RecordedChange["changes"] = [];
+  const retained = new Set<string>();
+  const put = history.db.prepare(
+    "INSERT INTO shared_record_ids VALUES(?,?,?,?) ON CONFLICT(kind,key) DO UPDATE SET id=excluded.id,hash=excluded.hash",
+  );
+  for (const [kind, key, hash] of values) {
+    const token = JSON.stringify([kind, key]);
+    if (retained.has(token)) continue;
+    retained.add(token);
+    const before = previous.get(token);
+    if (before?.hash === hash || (!before && hash === null)) continue;
+    const id = before && before.hash !== null ? before.id : randomUUID();
+    if (before && before.hash === null) {
+      history.db
         .prepare(
-          "SELECT coalesce(max(sequence),0)+1 AS n FROM recorded_changes",
+          "INSERT OR IGNORE INTO shared_record_lineage VALUES(?,?,?,NULL)",
         )
-        .get()!.n,
-    );
-    if (!Number.isSafeInteger(sequence))
-      throw Error("Recorded change sequence exhausted");
-    const change: RecordedChange = {
-      id: randomUUID(),
-      sequence,
-      origin: this.writer.origin,
-      time: time ?? this.now(),
-      checkpoint,
-      changes: deltas.sort((a, b) => compare(a.record, b.record)),
-    };
-    this.db
-      .prepare("INSERT INTO recorded_changes VALUES(?,?,?)")
-      .run(change.id, sequence, JSON.stringify(change));
-    this.quota();
+        .run(before.id, kind, key);
+      history.db
+        .prepare("INSERT INTO shared_record_lineage VALUES(?,?,?,?)")
+        .run(id, kind, key, before.id);
+    }
+    put.run(kind, key, id, hash);
+    deltas.push({ record: id, before: before?.hash ?? null, after: hash });
   }
+  if (replace)
+    for (const [token, record] of previous)
+      if (
+        ["document", "entity", "link"].includes(record.kind) &&
+        record.hash !== null &&
+        !retained.has(token)
+      ) {
+        history.db
+          .prepare("UPDATE shared_record_ids SET hash=NULL WHERE id=?")
+          .run(record.id);
+        deltas.push({ record: record.id, before: record.hash, after: null });
+      }
+  if (!deltas.length) return;
+  const sequence = Number(
+    history.db
+      .prepare("SELECT coalesce(max(sequence),0)+1 AS n FROM recorded_changes")
+      .get()!.n,
+  );
+  if (!Number.isSafeInteger(sequence))
+    throw Error("Recorded change sequence exhausted");
+  const change: RecordedChange = {
+    id: randomUUID(),
+    sequence,
+    origin: history.writer.origin,
+    time: time ?? recordedNow(history),
+    checkpoint,
+    changes: deltas.sort((a, b) => compare(a.record, b.record)),
+  };
+  history.db
+    .prepare("INSERT INTO recorded_changes VALUES(?,?,?)")
+    .run(change.id, sequence, JSON.stringify(change));
+  history.quota();
 }

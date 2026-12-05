@@ -3,6 +3,7 @@ import { possibleCalls, type PossibleCall } from "./command-possible.js";
 import type { SqliteGraphStore } from "./store.js";
 import { GraphLocations, type Located } from "./command-locations.js";
 import type { GraphLink, GraphSymbol } from "./types.js";
+import * as graphStore from "./store.js";
 
 /**
  * Whether a toolchain route decided a link: a parsed link it upgraded,
@@ -53,7 +54,7 @@ export function queryView(store: SqliteGraphStore, limit: number) {
   const cache = new Map<string, (GraphSymbol & Located) | undefined>();
   const symbol = (id: string) => {
     if (!cache.has(id)) {
-      const value = store.getSymbol(id);
+      const value = graphStore.getSymbol(store, id);
       cache.set(id, value ? located(value) : undefined);
     }
     return cache.get(id) ?? null;

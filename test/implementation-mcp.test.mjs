@@ -15,7 +15,11 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  openArchitectureStore,
+  closeArchitectureStore,
+  saveStoreCheckpoint,
+} from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { spawnSync } from "node:child_process";
 
@@ -99,8 +103,8 @@ test("real MCP retains code versions, pages both graphs and records explicit stu
   const root = await mkdtemp(join(tmpdir(), "pym-gap-mcp-"));
   let client;
   try {
-    const store = await ArchitectureStore.open(root);
-    store.save("Plan", "fixture", [
+    const store = await openArchitectureStore(root);
+    saveStoreCheckpoint(store, "Plan", "fixture", [
       {
         path: "plan.json",
         text: JSON.stringify({
@@ -116,7 +120,7 @@ test("real MCP retains code versions, pages both graphs and records explicit stu
         }),
       },
     ]);
-    store.close();
+    closeArchitectureStore(store);
     const source =
       'export function send(): boolean { throw new Error("Not implemented"); }';
     await writeFile(join(root, "main.ts"), source);

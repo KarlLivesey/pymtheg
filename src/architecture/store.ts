@@ -2,11 +2,13 @@
 /** The planning database: checkpoints of architecture documents, their
  * branch acknowledgements, the recovery draft and code links, with a
  * recorded change for every shared write. The work is done by plain
- * functions in the `store-*` modules; this class owns the open database,
- * its read-only flag, the index cache and the background index readers. */
+ * functions in the `store-*` modules; the store record holds the open
+ * database, its read-only flag, the index cache and the background index
+ * readers, and the functions here take it as their first argument. */
 import {
-  RecordedHistory,
+  createRecordedHistory,
   exportRecordedHistory,
+  type RecordedHistory,
   type HistoryWriter,
 } from "../storage/recorded-history.js";
 import { localHistoryWriter } from "../storage/writer.js";
@@ -71,304 +73,366 @@ export { readArchitectureFolder } from "./store-folder.js";
 /** Stored index JSON: a full index at the current version, or a rebuild marker. */
 type StoredIndexRecord = { indexVersion?: number; contentHash?: string };
 
-export class ArchitectureStore {
-  private recorded?: RecordedHistory;
-  private projectRoot = "";
-  private closed = false;
-  private readAbort = new AbortController();
-  private readTasks = new Set<Promise<ArchitectureIndex | null>>();
-  private cache = new Map<string, ArchitectureIndex>();
-  private constructor(
-    private db: Database,
-    private readOnly = false,
-    private snapshotDirectory?: string,
-    private snapshotSource?: SnapshotSource,
-    private storageVersion = 7,
-  ) {}
-  static async open(
-    root: string,
-    options: { readOnly?: boolean; writer?: HistoryWriter } = {},
-  ) {
-    const { file, databaseFile, snapshotDirectory, snapshotSource } =
-      await prepareStorageFile(root, options.readOnly);
-    const db = openDatabase(databaseFile, {
-      readOnly: options.readOnly ?? false,
-    });
-    try {
-      const version = storedVersionOnOpen(db);
-      if (options.readOnly)
-        return new ArchitectureStore(
-          db,
-          true,
-          snapshotDirectory,
-          snapshotSource,
-          Number(version),
-        );
-      migrateSchema(db, version);
-      await chmod(file, 0o600);
-      const store = new ArchitectureStore(db);
-      store.projectRoot = root;
-      store.recorded = new RecordedHistory(
+export interface ArchitectureStore {
+  readonly db: Database;
+  readonly readOnly: boolean;
+  readonly snapshotDirectory?: string;
+  readonly snapshotSource?: SnapshotSource;
+  readonly storageVersion: number;
+  recorded?: RecordedHistory;
+  projectRoot: string;
+  closed: boolean;
+  readonly readAbort: AbortController;
+  readonly readTasks: Set<Promise<ArchitectureIndex | null>>;
+  readonly cache: Map<string, ArchitectureIndex>;
+}
+function createStore(
+  db: Database,
+  readOnly = false,
+  snapshotDirectory?: string,
+  snapshotSource?: SnapshotSource,
+  storageVersion = 7,
+): ArchitectureStore {
+  return {
+    db,
+    readOnly,
+    ...(snapshotDirectory ? { snapshotDirectory } : {}),
+    ...(snapshotSource ? { snapshotSource } : {}),
+    storageVersion,
+    projectRoot: "",
+    closed: false,
+    readAbort: new AbortController(),
+    readTasks: new Set(),
+    cache: new Map(),
+  };
+}
+export async function openArchitectureStore(
+  root: string,
+  options: { readOnly?: boolean; writer?: HistoryWriter } = {},
+) {
+  const { file, databaseFile, snapshotDirectory, snapshotSource } =
+    await prepareStorageFile(root, options.readOnly);
+  const db = openDatabase(databaseFile, {
+    readOnly: options.readOnly ?? false,
+  });
+  try {
+    const version = storedVersionOnOpen(db);
+    if (options.readOnly)
+      return createStore(
         db,
-        options.writer ?? localHistoryWriter(root),
-        () => {
-          if (store.retainedBytes() > architectureLimits.retainedBytes)
-            throw Error("Recorded history exceeds retained-content quota");
-        },
+        true,
+        snapshotDirectory,
+        snapshotSource,
+        Number(version),
       );
-      return store;
-    } catch (e) {
-      db.close();
-      if (snapshotDirectory)
-        rmSync(snapshotDirectory, { recursive: true, force: true });
-      throw e;
-    }
-  }
-  async snapshotChanged() {
-    return snapshotChanged(this.snapshotSource);
-  }
-  private version() {
-    return storedVersion(this.db, this.storageVersion);
-  }
-  private retainedBytes() {
-    return retainedBytes(this.db, this.version());
-  }
-  private writable() {
-    if (this.readOnly)
-      throw new ArchitectureConflict("This architecture is open read-only.");
-  }
-  /** Read-only byte accounting using the same blob identity as save. */
-  contentStorage(documents: readonly ArchitectureDocument[]) {
-    return contentStorage(this.db, documents);
-  }
-  save(
-    label: string,
-    source: string,
-    documents: ArchitectureDocument[],
-    prepared?: ArchitectureIndex,
-    expectedRevision?: string | null,
-    options: { skipUnchanged?: boolean } = {},
-  ) {
-    this.writable();
-    return saveCheckpoint(
-      this.db,
-      this.recorded!,
-      this.version(),
-      this.projectRoot,
-      (chosen, snapshot, index, expected) =>
-        this.presentIndex(chosen, snapshot, index, expected),
-      label,
-      source,
-      documents,
-      prepared,
-      expectedRevision,
-      options,
+    migrateSchema(db, version);
+    await chmod(file, 0o600);
+    const store = createStore(db);
+    store.projectRoot = root;
+    store.recorded = createRecordedHistory(
+      db,
+      options.writer ?? localHistoryWriter(root),
+      () => {
+        if (storeRetainedBytes(store) > architectureLimits.retainedBytes)
+          throw Error("Recorded history exceeds retained-content quota");
+      },
     );
+    return store;
+  } catch (e) {
+    db.close();
+    if (snapshotDirectory)
+      rmSync(snapshotDirectory, { recursive: true, force: true });
+    throw e;
   }
-  activeRevisionId(): string | null {
-    return activeRevisionId(this.db);
+}
+export async function storeSnapshotChanged(store: ArchitectureStore) {
+  return snapshotChanged(store.snapshotSource);
+}
+function version(store: ArchitectureStore) {
+  return storedVersion(store.db, store.storageVersion);
+}
+function storeRetainedBytes(store: ArchitectureStore) {
+  return retainedBytes(store.db, version(store));
+}
+function writable(store: ArchitectureStore) {
+  if (store.readOnly)
+    throw new ArchitectureConflict("This architecture is open read-only.");
+}
+/** Read-only byte accounting using the same blob identity as save. */
+export function storeContentStorage(
+  store: ArchitectureStore,
+  documents: readonly ArchitectureDocument[],
+) {
+  return contentStorage(store.db, documents);
+}
+export function saveStoreCheckpoint(
+  store: ArchitectureStore,
+  label: string,
+  source: string,
+  documents: ArchitectureDocument[],
+  prepared?: ArchitectureIndex,
+  expectedRevision?: string | null,
+  options: { skipUnchanged?: boolean } = {},
+) {
+  writable(store);
+  return saveCheckpoint(
+    store.db,
+    store.recorded!,
+    version(store),
+    store.projectRoot,
+    (chosen, snapshot, index, expected) =>
+      presentIndex(store.cache, chosen, snapshot, index, expected),
+    label,
+    source,
+    documents,
+    prepared,
+    expectedRevision,
+    options,
+  );
+}
+export function storeActiveRevisionId(store: ArchitectureStore): string | null {
+  return activeRevisionId(store.db);
+}
+export function storeRevisions(
+  store: ArchitectureStore,
+  includeRecords = true,
+) {
+  return listRevisions(store.db, version(store), includeRecords);
+}
+export function storeReviewHistory(
+  store: ArchitectureStore,
+  checkpoint: string,
+  offset = 0,
+  limit = 20,
+) {
+  return reviewHistory(store.db, version(store), checkpoint, offset, limit);
+}
+export function storeWithdrawalHistory(
+  store: ArchitectureStore,
+  id: string,
+  offset = 0,
+  limit = 20,
+) {
+  return withdrawalHistory(store.db, version(store), id, offset, limit);
+}
+export function reviewStoreBranch(
+  store: ArchitectureStore,
+  tip: string,
+  expectedActive: string,
+  metadata: { reviewer?: string; reason?: string } = {},
+) {
+  writable(store);
+  return reviewBranch(
+    store.db,
+    store.recorded!,
+    version(store),
+    tip,
+    expectedActive,
+    metadata,
+  );
+}
+export function withdrawStoreBranchReview(
+  store: ArchitectureStore,
+  id: string,
+  expectedActive: string,
+  metadata: { reviewer?: string; reason?: string } = {},
+) {
+  writable(store);
+  return withdrawBranchReview(
+    store.db,
+    store.recorded!,
+    version(store),
+    id,
+    expectedActive,
+    metadata,
+  );
+}
+export function readStoreIndex(
+  store: ArchitectureStore,
+  id?: string,
+): ArchitectureIndex | null {
+  const record = indexRecord(store.db, version(store), id);
+  if (!record) return null;
+  const cached = store.cache.get(record.chosen);
+  if (cached) return structuredClone(cached);
+  const raw = JSON.parse(record.json) as StoredIndexRecord;
+  const index =
+    raw.indexVersion === architectureIndexVersion
+      ? indexSchema.parse(raw)
+      : indexArchitecture(snapshotDocuments(store, record));
+  return presentIndex(
+    store.cache,
+    record.chosen,
+    record.snapshot,
+    index,
+    raw.contentHash,
+  );
+}
+export async function readStoreIndexAsync(
+  store: ArchitectureStore,
+  id?: string,
+): Promise<ArchitectureIndex | null> {
+  const task = readInWorker(store, id);
+  store.readTasks.add(task);
+  try {
+    return await task;
+  } finally {
+    store.readTasks.delete(task);
   }
-  revisions(includeRecords = true) {
-    return listRevisions(this.db, this.version(), includeRecords);
-  }
-  reviewHistory(checkpoint: string, offset = 0, limit = 20) {
-    return reviewHistory(this.db, this.version(), checkpoint, offset, limit);
-  }
-  withdrawalHistory(id: string, offset = 0, limit = 20) {
-    return withdrawalHistory(this.db, this.version(), id, offset, limit);
-  }
-  reviewBranch(
-    tip: string,
-    expectedActive: string,
-    metadata: { reviewer?: string; reason?: string } = {},
-  ) {
-    this.writable();
-    return reviewBranch(
-      this.db,
-      this.recorded!,
-      this.version(),
-      tip,
-      expectedActive,
-      metadata,
-    );
-  }
-  withdrawBranchReview(
-    id: string,
-    expectedActive: string,
-    metadata: { reviewer?: string; reason?: string } = {},
-  ) {
-    this.writable();
-    return withdrawBranchReview(
-      this.db,
-      this.recorded!,
-      this.version(),
-      id,
-      expectedActive,
-      metadata,
-    );
-  }
-  private presentIndex(
-    chosen: string,
-    snapshot: string,
-    index: ArchitectureIndex,
-    expectedContentHash?: string,
-  ): ArchitectureIndex {
-    return presentIndex(
-      this.cache,
-      chosen,
-      snapshot,
-      index,
-      expectedContentHash,
-    );
-  }
-  read(id?: string): ArchitectureIndex | null {
-    const record = indexRecord(this.db, this.version(), id);
-    if (!record) return null;
-    const cached = this.cache.get(record.chosen);
-    if (cached) return structuredClone(cached);
-    const raw = JSON.parse(record.json) as StoredIndexRecord;
-    const index =
-      raw.indexVersion === architectureIndexVersion
-        ? indexSchema.parse(raw)
-        : indexArchitecture(this.snapshotDocuments(record));
-    return this.presentIndex(
-      record.chosen,
-      record.snapshot,
-      index,
-      raw.contentHash,
-    );
-  }
-  async readAsync(id?: string): Promise<ArchitectureIndex | null> {
-    const task = this.readInWorker(id);
-    this.readTasks.add(task);
-    try {
-      return await task;
-    } finally {
-      this.readTasks.delete(task);
-    }
-  }
-  private async readInWorker(id?: string): Promise<ArchitectureIndex | null> {
-    if (this.closed || this.readAbort.signal.aborted)
-      throw Error("Architecture reader is closed");
-    const record = indexRecord(this.db, this.version(), id);
-    if (!record) return null;
-    const cached = this.cache.get(record.chosen);
-    if (cached) return structuredClone(cached);
-    const raw = JSON.parse(record.json) as StoredIndexRecord;
-    const index =
-      raw.indexVersion === architectureIndexVersion
-        ? indexSchema.parse(raw)
-        : await indexInWorker(
-            this.snapshotDocuments(record),
-            this.readAbort.signal,
-          );
-    return this.presentIndex(
-      record.chosen,
-      record.snapshot,
-      index,
-      raw.contentHash,
-    );
-  }
-  /** Every document of a checkpoint's snapshot, in path order. */
-  private snapshotDocuments(record: { chosen: string; snapshot: string }) {
-    return this.db
-      .prepare("SELECT path FROM documents WHERE revision=? ORDER BY path")
-      .all(record.snapshot)
-      .map((d) => this.document(record.chosen, String(d.path)));
-  }
-  async closeReadWorkers() {
-    this.readAbort.abort();
-    await Promise.allSettled([...this.readTasks]);
-  }
-  document(revision: string, path: string): ArchitectureDocument {
-    return readDocument(this.db, this.version(), revision, path);
-  }
-  export(revision: string) {
-    const index = this.read(revision);
-    if (!index) throw Error("Unknown architecture revision");
-    const documents = index.documents.map((d) =>
-      this.document(revision, d.path),
-    );
-    const actualHash = documentSetHash(
-      documents.map((d) => ({ path: d.path, hash: hash(d.text) })),
-    );
-    if (actualHash !== documentSetHash(index.documents))
-      throw Error("Stored architecture document identity mismatch");
-    return {
-      schema: "pymtheg.architecture-bundle/v3",
-      contentHash: actualHash,
-      revision: this.revisions().find((r) => r.id === revision),
-      index,
-      documents,
-    };
-  }
-  exportRecordedHistory() {
-    return exportRecordedHistory(this.db);
-  }
-  /** Stored code links (R1-D). Older or read-only stores without the table have none. */
-  codeLinkRows() {
-    return codeLinkRows(this.db);
-  }
-  /** Adds, updates (value) or removes (null) the active code link under `key`, with a
-   * recorded change in the same transaction. Re-adding a removed key gets a new
-   * UUID with a `previous` reference (recorded-history rule). `onlyIfAbsent`
-   * returns the existing active link instead of updating it. */
-  writeCodeLink(
-    key: string,
-    value: Record<string, unknown> | null,
-    onlyIfAbsent = false,
-  ): { id: string; changed: boolean } {
-    this.writable();
-    return writeCodeLink(this.db, this.recorded!, key, value, onlyIfAbsent);
-  }
-  exportHistory() {
-    return exportHistory(this.db, this.version());
-  }
-  importHistory(raw: unknown, expectedActive?: string | null) {
-    return this.commitValidatedHistory(validateHistory(raw), expectedActive);
-  }
-  /** The coordinator supplies an archive whose content was validated in its owned worker. */
-  commitValidatedHistory(
-    archive: import("zod").infer<typeof historySchema>,
-    expectedActive?: string | null,
-  ) {
-    this.writable();
-    return commitValidatedHistory(
-      this.db,
-      this.version(),
-      archive,
-      expectedActive,
-    );
-  }
-  search(revision: string, query: string) {
-    return this.searchPage(revision, query).matches;
-  }
-  searchPage(revision: string, query: string, offset = 0, limit = 100) {
-    if (!this.read(revision)) throw Error("Unknown architecture revision");
-    return searchPage(this.db, this.version(), revision, query, offset, limit);
-  }
-  readDraft() {
-    return readDraft(this.db);
-  }
-  saveDraft(expectedVersion: number, raw: unknown) {
-    this.writable();
-    return saveDraft(
-      this.db,
-      this.recorded!,
-      this.projectRoot,
-      expectedVersion,
-      raw,
-    );
-  }
-  storageStats() {
-    return storageStats(this.db, this.version());
-  }
-  close() {
-    if (this.closed) return;
-    this.readAbort.abort();
-    this.db.close();
-    this.closed = true;
-    if (this.snapshotDirectory)
-      rmSync(this.snapshotDirectory, { recursive: true, force: true });
-  }
+}
+async function readInWorker(
+  store: ArchitectureStore,
+  id?: string,
+): Promise<ArchitectureIndex | null> {
+  if (store.closed || store.readAbort.signal.aborted)
+    throw Error("Architecture reader is closed");
+  const record = indexRecord(store.db, version(store), id);
+  if (!record) return null;
+  const cached = store.cache.get(record.chosen);
+  if (cached) return structuredClone(cached);
+  const raw = JSON.parse(record.json) as StoredIndexRecord;
+  const index =
+    raw.indexVersion === architectureIndexVersion
+      ? indexSchema.parse(raw)
+      : await indexInWorker(
+          snapshotDocuments(store, record),
+          store.readAbort.signal,
+        );
+  return presentIndex(
+    store.cache,
+    record.chosen,
+    record.snapshot,
+    index,
+    raw.contentHash,
+  );
+}
+/** Every document of a checkpoint's snapshot, in path order. */
+function snapshotDocuments(
+  store: ArchitectureStore,
+  record: { chosen: string; snapshot: string },
+) {
+  return store.db
+    .prepare("SELECT path FROM documents WHERE revision=? ORDER BY path")
+    .all(record.snapshot)
+    .map((d) => readStoreDocument(store, record.chosen, String(d.path)));
+}
+export async function closeStoreReadWorkers(store: ArchitectureStore) {
+  store.readAbort.abort();
+  await Promise.allSettled([...store.readTasks]);
+}
+export function readStoreDocument(
+  store: ArchitectureStore,
+  revision: string,
+  path: string,
+): ArchitectureDocument {
+  return readDocument(store.db, version(store), revision, path);
+}
+export function exportStoreBundle(store: ArchitectureStore, revision: string) {
+  const index = readStoreIndex(store, revision);
+  if (!index) throw Error("Unknown architecture revision");
+  const documents = index.documents.map((d) =>
+    readStoreDocument(store, revision, d.path),
+  );
+  const actualHash = documentSetHash(
+    documents.map((d) => ({ path: d.path, hash: hash(d.text) })),
+  );
+  if (actualHash !== documentSetHash(index.documents))
+    throw Error("Stored architecture document identity mismatch");
+  return {
+    schema: "pymtheg.architecture-bundle/v3",
+    contentHash: actualHash,
+    revision: storeRevisions(store).find((r) => r.id === revision),
+    index,
+    documents,
+  };
+}
+export function exportStoreRecordedHistory(store: ArchitectureStore) {
+  return exportRecordedHistory(store.db);
+}
+/** Stored code links (R1-D). Older or read-only stores without the table have none. */
+export function storeCodeLinkRows(store: ArchitectureStore) {
+  return codeLinkRows(store.db);
+}
+/** Adds, updates (value) or removes (null) the active code link under `key`, with a
+ * recorded change in the same transaction. Re-adding a removed key gets a new
+ * UUID with a `previous` reference (recorded-history rule). `onlyIfAbsent`
+ * returns the existing active link instead of updating it. */
+export function writeStoreCodeLink(
+  store: ArchitectureStore,
+  key: string,
+  value: Record<string, unknown> | null,
+  onlyIfAbsent = false,
+): { id: string; changed: boolean } {
+  writable(store);
+  return writeCodeLink(store.db, store.recorded!, key, value, onlyIfAbsent);
+}
+export function exportStoreHistory(store: ArchitectureStore) {
+  return exportHistory(store.db, version(store));
+}
+export function importStoreHistory(
+  store: ArchitectureStore,
+  raw: unknown,
+  expectedActive?: string | null,
+) {
+  return commitStoreHistory(store, validateHistory(raw), expectedActive);
+}
+/** The coordinator supplies an archive whose content was validated in its owned worker. */
+export function commitStoreHistory(
+  store: ArchitectureStore,
+  archive: import("zod").infer<typeof historySchema>,
+  expectedActive?: string | null,
+) {
+  writable(store);
+  return commitValidatedHistory(
+    store.db,
+    version(store),
+    archive,
+    expectedActive,
+  );
+}
+export function searchStore(
+  store: ArchitectureStore,
+  revision: string,
+  query: string,
+) {
+  return searchStorePage(store, revision, query).matches;
+}
+export function searchStorePage(
+  store: ArchitectureStore,
+  revision: string,
+  query: string,
+  offset = 0,
+  limit = 100,
+) {
+  if (!readStoreIndex(store, revision))
+    throw Error("Unknown architecture revision");
+  return searchPage(store.db, version(store), revision, query, offset, limit);
+}
+export function readStoreDraft(store: ArchitectureStore) {
+  return readDraft(store.db);
+}
+export function saveStoreDraft(
+  store: ArchitectureStore,
+  expectedVersion: number,
+  raw: unknown,
+) {
+  writable(store);
+  return saveDraft(
+    store.db,
+    store.recorded!,
+    store.projectRoot,
+    expectedVersion,
+    raw,
+  );
+}
+export function storeStorageStats(store: ArchitectureStore) {
+  return storageStats(store.db, version(store));
+}
+export function closeArchitectureStore(store: ArchitectureStore) {
+  if (store.closed) return;
+  store.readAbort.abort();
+  store.db.close();
+  store.closed = true;
+  if (store.snapshotDirectory)
+    rmSync(store.snapshotDirectory, { recursive: true, force: true });
 }

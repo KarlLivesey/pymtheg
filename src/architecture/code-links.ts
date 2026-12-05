@@ -36,6 +36,8 @@ import {
   type StoredCodeLink,
   type SymbolSummary,
 } from "./code-links-types.js";
+import * as graphStore from "../graph/store.js";
+import { writeStoreCodeLink } from "./store.js";
 
 export {
   CodeLinkError,
@@ -182,7 +184,7 @@ export async function createCodeLink(
       };
     }
     const symbol = data.symbol;
-    const graphStore = openGraph(root)!;
+    const codeGraph = openGraph(root)!;
     let fingerprint: CodeFingerprint,
       fileState: string,
       reason: string,
@@ -190,9 +192,9 @@ export async function createCodeLink(
       twins: StoredCodeLink["twins"];
     try {
       ({ fingerprint, fileState, reason, ref, twins } =
-        graphStore.readCommandSnapshot(() => {
-          const view = graphView(graphStore, response.failedFiles);
-          const current = graphStore.getSymbol(symbol.id);
+        graphStore.readCommandSnapshot(codeGraph, () => {
+          const view = graphView(codeGraph, response.failedFiles);
+          const current = graphStore.getSymbol(codeGraph, symbol.id);
           if (!current)
             throw new CodeLinkError(
               "graph-changed",
@@ -208,7 +210,7 @@ export async function createCodeLink(
           };
         }));
     } finally {
-      graphStore.close();
+      graphStore.close(codeGraph);
     }
     if (fileState !== "clean")
       return {
@@ -244,7 +246,7 @@ export async function createCodeLink(
     );
     const written = existing
       ? { id: existing.id, changed: false }
-      : store!.writeCodeLink(key, value, true);
+      : writeStoreCodeLink(store!, key, value, true);
     const link = readLinks(store).find((l) => l.id === written.id)!;
     return {
       schema: codeLinkSchema,
@@ -329,10 +331,10 @@ export async function unlinkedWork(
     let truncated = false;
     if (store2)
       try {
-        store2.readCommandSnapshot(() => {
+        graphStore.readCommandSnapshot(store2, () => {
           const view = graphView(store2, graph.failedFiles);
           const texts = new Map<string, string>();
-          for (const s of store2.findSymbols()) {
+          for (const s of graphStore.findSymbols(store2)) {
             if (!publicKinds.has(s.kind) || linkedIds.has(s.id)) continue;
             if (
               /(_test\.go|\.test\.[cm]?[jt]sx?|\.spec\.[cm]?[jt]sx?)$/.test(
@@ -349,7 +351,10 @@ export async function unlinkedWork(
                 data.visibility.startsWith("pub");
             else if (s.module === "typescript") {
               if (!texts.has(s.file))
-                texts.set(s.file, store2.fileSnapshot(s.file)?.text ?? "");
+                texts.set(
+                  s.file,
+                  graphStore.fileSnapshot(store2, s.file)?.text ?? "",
+                );
               const text = texts.get(s.file)!;
               const exported = (symbol: GraphSymbol) =>
                 text.startsWith("export", symbol.range.start);
@@ -361,8 +366,8 @@ export async function unlinkedWork(
                   !/^(private|protected)\b|^#/.test(
                     text.slice(s.range.start, s.range.start + 10),
                   ) &&
-                  store2
-                    .findSymbols({ file: s.file, kind: "class" })
+                  graphStore
+                    .findSymbols(store2, { file: s.file, kind: "class" })
                     .some((c) => c.identity === owner && exported(c));
               }
             }
@@ -375,7 +380,7 @@ export async function unlinkedWork(
           }
         });
       } finally {
-        store2.close();
+        graphStore.close(store2);
       }
     symbols.sort((a, b) =>
       a.path < b.path

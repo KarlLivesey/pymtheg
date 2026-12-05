@@ -11,15 +11,21 @@ const [dist, root, graph, projectId, metrics] = process.argv.slice(2);
 if (!dist || !root || !graph || !projectId)
   throw Error("usage: cold-once.mjs <dist> <root> <graph.sqlite> <project id>");
 const load = (path) => import(pathToFileURL(resolve(dist, path)).href);
-const { discoverLanguages, indexProject, SqliteGraphStore } =
+const graphStore = await load("graph/store.js");
+const { discoverLanguages, indexProject, openSqliteGraphStore } =
   await load("graph/index.js");
-const store = new SqliteGraphStore(graph, projectId);
+const store = openSqliteGraphStore(graph, projectId);
 try {
   const started = performance.now();
-  const report = await indexProject(root, await discoverLanguages(), store, {
-    excludeDirectories: [".pymtheg"],
-    signal: new AbortController().signal,
-  });
+  const report = await indexProject(
+    root,
+    await discoverLanguages(),
+    graphStore.graphStorage(store),
+    {
+      excludeDirectories: [".pymtheg"],
+      signal: new AbortController().signal,
+    },
+  );
   if (report.analysisErrors.length || report.resolutionErrors.length)
     throw Error(
       JSON.stringify({
@@ -40,5 +46,5 @@ try {
     );
   }
 } finally {
-  store.close();
+  graphStore.close(store);
 }

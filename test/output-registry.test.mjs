@@ -5,14 +5,20 @@ import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { OutputRegistry } from "../dist/contracts/registry.js";
+import {
+  loadOutputRegistry,
+  outputRegistryTargets,
+  outputRegistryLaunchArguments,
+  emitOutput,
+  closeOutputRegistry,
+} from "../dist/contracts/registry.js";
 import { analyseFile } from "../dist/analysis/index.js";
 import { contractDocument } from "../dist/contracts/document.js";
 import { scaffold } from "../dist/contracts/scaffold.js";
 import { emitPlugin } from "../dist/contracts/plugins.js";
 
 const loadRegistry = (specs) =>
-  OutputRegistry.load(specs, new AbortController().signal, {
+  loadOutputRegistry(specs, new AbortController().signal, {
     clock: controlledClock(),
   });
 test("only explicitly registered targets run and changed emitter entries require a new launch", async () => {
@@ -29,9 +35,12 @@ test("only explicitly registered targets run and changed emitter entries require
     await writeFile(plugin, text);
     registry = await loadRegistry(["javascript=" + plugin]);
     assert.ok(
-      registry.targets().some((t) => t.id === "javascript" && !t.builtin),
+      outputRegistryTargets(registry).some(
+        (t) => t.id === "javascript" && !t.builtin,
+      ),
     );
-    const output = await registry.emit(
+    const output = await emitOutput(
+      registry,
       doc,
       "javascript",
       "fail-fast",
@@ -39,7 +48,8 @@ test("only explicitly registered targets run and changed emitter entries require
     );
     assert.equal(output.implementation, "fail-fast");
     await assert.rejects(
-      registry.emit(
+      emitOutput(
+        registry,
         doc,
         "unregistered",
         "fail-fast",
@@ -49,7 +59,8 @@ test("only explicitly registered targets run and changed emitter entries require
     );
     await writeFile(plugin, text + "\n// changed entry");
     await assert.rejects(
-      registry.emit(
+      emitOutput(
+        registry,
         doc,
         "javascript",
         "fail-fast",
@@ -62,7 +73,7 @@ test("only explicitly registered targets run and changed emitter entries require
       /already registered/,
     );
   } finally {
-    await registry?.close();
+    if (registry) await closeOutputRegistry(registry);
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -88,7 +99,8 @@ test("closing the output registry cancels and reaps an active emitter", async ()
         if (name === "ready") resolve();
       });
     });
-    operation = registry.emit(
+    operation = emitOutput(
+      registry,
       document,
       "busy",
       "fail-fast",
@@ -107,11 +119,12 @@ test("closing the output registry cancels and reaps an active emitter", async ()
       Number.isSafeInteger(pid) && pid > 0,
       "Readiness must contain a complete PID",
     );
-    await registry.close();
+    await closeOutputRegistry(registry);
     await rejected;
     assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
     await assert.rejects(
-      registry.emit(
+      emitOutput(
+        registry,
         document,
         "busy",
         "fail-fast",
@@ -121,7 +134,7 @@ test("closing the output registry cancels and reaps an active emitter", async ()
     );
   } finally {
     watcher?.close();
-    await registry?.close();
+    if (registry) await closeOutputRegistry(registry);
     await operation?.catch(() => {});
     await rm(root, { recursive: true, force: true });
   }
@@ -171,18 +184,18 @@ test("plugin budget is explicitly configurable and included in the agent launch 
     () => outputPluginArguments(["--plugin-timeout", "121s"]),
     /120s/,
   );
-  const registry = await OutputRegistry.load(
+  const registry = await loadOutputRegistry(
     parsed.specifications,
     new AbortController().signal,
     { timeoutMs: parsed.timeoutMs, clock: controlledClock() },
   );
   try {
-    assert.deepEqual(registry.launchArguments().slice(-2), [
+    assert.deepEqual(outputRegistryLaunchArguments(registry).slice(-2), [
       "--plugin-timeout",
       "30000ms",
     ]);
   } finally {
-    await registry.close();
+    await closeOutputRegistry(registry);
   }
 });
 

@@ -4,14 +4,15 @@ import { test } from "node:test";
 import { mkdtemp, rm, writeFile, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SqliteGraphStore } from "../dist/graph/store.js";
+import { openSqliteGraphStore } from "../dist/graph/store.js";
 import { queryGraph } from "../dist/graph/command-queries.js";
 import { contentHash, fileFacts } from "../dist/graph/identity.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
+import * as graphStore from "../dist/graph/store.js";
 
 function synthetic(module, names, drafts, run, text = "x".repeat(200)) {
-  const store = new SqliteGraphStore(":memory:", "review-test");
+  const store = openSqliteGraphStore(":memory:", "review-test");
   const file = {
     path: "code.x",
     text,
@@ -43,9 +44,10 @@ function synthetic(module, names, drafts, run, text = "x".repeat(200)) {
     data: e.data ?? { reason: "fixture-unresolved" },
   }));
   try {
-    store.replaceFile(file);
+    graphStore.replaceFile(store, file);
     const facts = fileFacts(store.projectId, file);
-    store.resolveLinks(
+    graphStore.resolveLinks(
+      store,
       edges.flatMap((e, i) =>
         e.to
           ? [{ linkId: facts.links[i].id, targetId: ids[e.to] }]
@@ -61,7 +63,7 @@ function synthetic(module, names, drafts, run, text = "x".repeat(200)) {
     );
     run(store, ids);
   } finally {
-    store.close();
+    graphStore.close(store);
   }
 }
 

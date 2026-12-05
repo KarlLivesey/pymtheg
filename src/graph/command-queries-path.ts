@@ -6,6 +6,7 @@ import {
   type QueryResult,
   type QueryView,
 } from "./command-queries-view.js";
+import * as graphStore from "./store.js";
 
 /** A call path from `start` to `target`, definite routes before candidate
  * ones, with a separately bounded reverse walk for possible callers. */
@@ -38,7 +39,12 @@ export function pathQuery(
       if (current.id === target.id) {
         return current;
       }
-      const outgoing = store.callLinks(current.id, "outgoing", limit + 1);
+      const outgoing = graphStore.callLinks(
+        store,
+        current.id,
+        "outgoing",
+        limit + 1,
+      );
       if (outgoing.length > limit) truncated = true;
       for (const link of outgoing.slice(0, limit)) {
         if (!observed.has(link.id) && observed.size >= limit) {
@@ -113,7 +119,9 @@ export function pathQuery(
         distance: current.edges.length,
         links: displayPossible(possible.items),
         classCounts: classCounts(
-          store.callLinks(current.id, "incoming", limit + 1).slice(0, limit),
+          graphStore
+            .callLinks(store, current.id, "incoming", limit + 1)
+            .slice(0, limit),
           possible.count,
         ),
         truncated: possible.truncated,
@@ -121,7 +129,12 @@ export function pathQuery(
     if (possible.truncated) possibleTruncated = true;
     if (current.id === start.id && current.unresolved && !possiblePath)
       possiblePath = current;
-    const incoming = store.callLinks(current.id, "incoming", limit + 1);
+    const incoming = graphStore.callLinks(
+      store,
+      current.id,
+      "incoming",
+      limit + 1,
+    );
     if (incoming.length > limit) possibleTruncated = true;
     const steps = [
       ...incoming.slice(0, limit).map((link) => ({ link, unresolved: false })),

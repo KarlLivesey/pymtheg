@@ -17,7 +17,17 @@ import {
   readWorkspace,
 } from "../dist/project/workspace.js";
 import { loadConfig } from "../dist/project/config.js";
-import { ArchitectureStore } from "../dist/architecture/store.js";
+import {
+  closeArchitectureStore,
+  exportStoreHistory,
+  openArchitectureStore,
+  readStoreDocument,
+  readStoreDraft,
+  readStoreIndex,
+  readStoreIndexAsync,
+  saveStoreCheckpoint,
+  storeRevisions,
+} from "../dist/architecture/store.js";
 import { layout, storagePath } from "../dist/storage/local.js";
 import { openProjectGraph } from "../dist/storage/graph.js";
 import { LanguageRegistry, indexProject } from "../dist/graph/index.js";
@@ -26,6 +36,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import { indexArchitecture } from "../dist/architecture/model.js";
 import { hash } from "../dist/shared/identity.js";
+import * as graphStore from "../dist/graph/store.js";
 import * as recoveryStore from "../dist/studio/recovery.js";
 
 async function fixture(run) {
@@ -53,12 +64,12 @@ test("initialization and all project stores use only .pymtheg", () =>
       (await initializeWorkspace(root)).workspace.id,
       initialized.workspace.id,
     );
-    const planning = await ArchitectureStore.open(root);
-    planning.close();
+    const planning = await openArchitectureStore(root);
+    closeArchitectureStore(planning);
     const recovery = await recoveryStore.openRecoveryStore(root);
     recoveryStore.close(recovery);
     const graph = openProjectGraph(root, initialized.workspace.id);
-    graph.close();
+    graphStore.close(graph);
     assert.deepEqual(await readdir(root), [".pymtheg"]);
     for (const item of Object.keys(layout))
       await readFile(storagePath(root, item));
@@ -68,7 +79,7 @@ test("deleting rebuildable state preserves history, decisions, links, settings a
   fixture(async (root) => {
     const { workspace } = await initializeWorkspace(root);
     await writeFile(join(root, "x.toy"), "def x\ncall x\n");
-    const planning = await ArchitectureStore.open(root);
+    const planning = await openArchitectureStore(root);
     const documents = [
       { path: "decisions.md", text: "# Decision\nKeep durable content." },
       {
@@ -76,13 +87,13 @@ test("deleting rebuildable state preserves history, decisions, links, settings a
         text: "# R1\nPreserve [decision](decisions.md).",
       },
     ];
-    planning.save("first", "project", documents);
-    planning.save("second", "project", [
+    saveStoreCheckpoint(planning, "first", "project", documents);
+    saveStoreCheckpoint(planning, "second", "project", [
       ...documents,
       { path: "notes.md", text: "History" },
     ]);
-    const history = planning.exportHistory();
-    planning.close();
+    const history = exportStoreHistory(planning);
+    closeArchitectureStore(planning);
     const recovery = await recoveryStore.openRecoveryStore(root);
     const draft = {
       drafts: [{ path: "unsaved.pym", text: "unsaved design", baseHash: null }],
@@ -95,13 +106,13 @@ test("deleting rebuildable state preserves history, decisions, links, settings a
     recoveryStore.close(recovery);
     const registry = new LanguageRegistry([toy]);
     let graph = openProjectGraph(root, workspace.id);
-    await indexProject(root, registry, graph, {
+    await indexProject(root, registry, graphStore.graphStorage(graph), {
       excludeDirectories: [".pymtheg"],
     });
     const facts = {
-      files: graph.files(),
-      symbols: graph.findSymbols(),
-      links: graph.links(),
+      files: graphStore.files(graph),
+      symbols: graphStore.findSymbols(graph),
+      links: graphStore.links(graph),
     };
     assert.deepEqual(
       facts.symbols
@@ -109,16 +120,16 @@ test("deleting rebuildable state preserves history, decisions, links, settings a
         .map((symbol) => symbol.name),
       ["x"],
     );
-    graph.close();
+    graphStore.close(graph);
     const shared = {};
     for (const item of ["marker", "settings", "planning", "drafts"])
       shared[item] = await readFile(storagePath(root, item));
     await rm(join(root, ".pymtheg/rebuildable"), { recursive: true });
     for (const item of Object.keys(shared))
       assert.deepEqual(await readFile(storagePath(root, item)), shared[item]);
-    const reopened = await ArchitectureStore.open(root, { readOnly: true });
-    assert.deepEqual(reopened.exportHistory(), history);
-    reopened.close();
+    const reopened = await openArchitectureStore(root, { readOnly: true });
+    assert.deepEqual(exportStoreHistory(reopened), history);
+    closeArchitectureStore(reopened);
     const restored = await recoveryStore.openRecoveryStore(root);
     assert.deepEqual(recoveryStore.read(restored), saved);
     assert.deepEqual(recoveryStore.runs(restored), []);
@@ -126,19 +137,19 @@ test("deleting rebuildable state preserves history, decisions, links, settings a
     assert.equal((await readWorkspace(root)).id, workspace.id);
     graph = openProjectGraph(root, workspace.id);
     try {
-      await indexProject(root, registry, graph, {
+      await indexProject(root, registry, graphStore.graphStorage(graph), {
         excludeDirectories: [".pymtheg"],
       });
       assert.deepEqual(
         {
-          files: graph.files(),
-          symbols: graph.findSymbols(),
-          links: graph.links(),
+          files: graphStore.files(graph),
+          symbols: graphStore.findSymbols(graph),
+          links: graphStore.links(graph),
         },
         facts,
       );
     } finally {
-      graph.close();
+      graphStore.close(graph);
     }
   }));
 
@@ -148,9 +159,9 @@ test("old layouts are ignored and preserved by project storage entry points", ()
     for (const name of old) await writeFile(join(root, name), "old bytes");
     await initializeWorkspace(root);
     await loadConfig(root);
-    (await ArchitectureStore.open(root)).close();
+    closeArchitectureStore(await openArchitectureStore(root));
     recoveryStore.close(await recoveryStore.openRecoveryStore(root));
-    openProjectGraph(root, "id").close();
+    graphStore.close(openProjectGraph(root, "id"));
     for (const name of old)
       assert.equal(await readFile(join(root, name), "utf8"), "old bytes");
     assert.deepEqual((await readdir(root)).sort(), [".pymtheg", ...old].sort());
@@ -233,9 +244,9 @@ test("storage compaction keeps original bytes, checkpoint IDs, rebuilt records a
     );
     legacy.close();
     const original = digest(await readFile(path));
-    store = await ArchitectureStore.open(root, { readOnly: true });
-    assert.equal(store.read().id, second.id);
-    store.close();
+    store = await openArchitectureStore(root, { readOnly: true });
+    assert.equal(readStoreIndex(store).id, second.id);
+    closeArchitectureStore(store);
     store = null;
     assert.equal(digest(await readFile(path)), original);
     let db = new DatabaseSync(path);
@@ -244,7 +255,7 @@ test("storage compaction keeps original bytes, checkpoint IDs, rebuilt records a
     );
     db.close();
     await assert.rejects(
-      ArchitectureStore.open(root),
+      openArchitectureStore(root),
       /controlled migration failure/,
     );
     db = new DatabaseSync(path);
@@ -256,8 +267,8 @@ test("storage compaction keeps original bytes, checkpoint IDs, rebuilt records a
     );
     db.exec("DROP TRIGGER fail_compaction");
     db.close();
-    store = await ArchitectureStore.open(root);
-    const rebuilt = await store.readAsync();
+    store = await openArchitectureStore(root);
+    const rebuilt = await readStoreIndexAsync(store);
     // Projection order is normalized by the document loader. Preserve every
     // identity and complete record, not the caller's original document order.
     assert.deepEqual(
@@ -266,12 +277,12 @@ test("storage compaction keeps original bytes, checkpoint IDs, rebuilt records a
     );
     assert.equal(rebuilt.id, second.id);
     assert.deepEqual(
-      new Set(store.revisions().map((r) => r.id)),
+      new Set(storeRevisions(store).map((r) => r.id)),
       new Set([first.id, second.id]),
     );
     for (const d of documents)
-      assert.equal(store.document(first.id, d.path).text, d.text);
-    assert.equal(store.readDraft().draft.document.text, "unsaved text");
+      assert.equal(readStoreDocument(store, first.id, d.path).text, d.text);
+    assert.equal(readStoreDraft(store).draft.document.text, "unsaved text");
     db = new DatabaseSync(path, { readOnly: true });
     assert.equal(db.prepare("PRAGMA user_version").get().user_version, 7);
     const marker = JSON.parse(
@@ -281,7 +292,7 @@ test("storage compaction keeps original bytes, checkpoint IDs, rebuilt records a
     assert.equal(marker.indexVersion, 0);
     db.close();
   } finally {
-    store?.close();
+    if (store) closeArchitectureStore(store);
     await rm(root, { recursive: true, force: true });
   }
 });

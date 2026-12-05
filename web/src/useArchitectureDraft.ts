@@ -5,7 +5,15 @@ import {
   architectureDraftViewSchema,
   type ArchitectureDraft,
 } from "../../src/architecture/draft";
-import { DraftWriter } from "../../src/architecture/draft-writer";
+import {
+  clearDraft,
+  createDraftWriter,
+  draftBlocked,
+  draftPending,
+  finishCommittedDraft,
+  persistDraft,
+  type DraftWriter,
+} from "../../src/architecture/draft-writer";
 
 export function useArchitectureDraft() {
   const [refreshVersion, setRefreshVersion] = useState(0);
@@ -21,7 +29,7 @@ export function useArchitectureDraft() {
       .then((raw) => {
         if (!live) return;
         const result = architectureDraftViewSchema.parse(raw);
-        writer.current = new DraftWriter(
+        writer.current = createDraftWriter(
           result.version,
           result.draft,
           async (version, draft) =>
@@ -50,7 +58,10 @@ export function useArchitectureDraft() {
   }, [refreshVersion]);
   useEffect(() => {
     const guard = (event: BeforeUnloadEvent) => {
-      if (writer.current?.pending || writer.current?.blocked) {
+      if (
+        writer.current &&
+        (draftPending(writer.current) || draftBlocked(writer.current))
+      ) {
         event.preventDefault();
         event.returnValue = "";
       }
@@ -59,17 +70,17 @@ export function useArchitectureDraft() {
     return () => window.removeEventListener("beforeunload", guard);
   }, []);
   function persist(value: ArchitectureDraft | null) {
-    writer.current?.persist(value);
+    if (writer.current) persistDraft(writer.current, value);
   }
   async function clear() {
     if (!writer.current) throw Error("Draft recovery is not ready");
-    await writer.current.clear();
+    await clearDraft(writer.current);
     setRestored(null);
   }
   async function afterCommit() {
     if (!writer.current)
       return "The design was saved. Recovery is not ready; reload to review saved drafts.";
-    const warning = await writer.current.finishCommitted(() => {
+    const warning = await finishCommittedDraft(writer.current, () => {
       setReady(false);
       setRestored(null);
       setRefreshVersion((n) => n + 1);
@@ -92,8 +103,8 @@ export function useArchitectureDraft() {
   return {
     refresh: () => {
       if (
-        writer.current?.pending ||
-        writer.current?.blocked ||
+        (writer.current &&
+          (draftPending(writer.current) || draftBlocked(writer.current))) ||
         writer.current?.value
       )
         throw Error(

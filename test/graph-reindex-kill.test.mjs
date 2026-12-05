@@ -16,9 +16,10 @@ import { executeGraph } from "../dist/graph/commands.js";
 import {
   discoverLanguages,
   indexProject,
-  SqliteGraphStore,
+  openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const child = new URL("graph-reindex-kill-child.mjs", import.meta.url).pathname;
 const registry = await discoverLanguages();
@@ -56,13 +57,13 @@ async function killPoints(files, edit) {
     write(start, edit);
     const project = storeRows(graph(start)).project[0];
     const coldPath = join(base, "cold.sqlite");
-    const coldStore = new SqliteGraphStore(coldPath, project);
+    const coldStore = openSqliteGraphStore(coldPath, project);
     try {
-      await indexProject(start, registry, coldStore, {
+      await indexProject(start, registry, graphStore.graphStorage(coldStore), {
         excludeDirectories: [".pymtheg"],
       });
     } finally {
-      coldStore.close();
+      graphStore.close(coldStore);
     }
     const cold = storeRows(coldPath);
     // How many writes the re-index makes when nothing kills it.
