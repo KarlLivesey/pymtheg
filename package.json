@@ -1,6 +1,6 @@
 {
   "name": "pymtheg",
-  "version": "0.1.0",
+  "version": "0.2.0-trial.1",
   "description": "A local tool for planning and checking software designs and for answering questions about existing code.",
   "keywords": [
     "architecture",
@@ -106,6 +106,7 @@
     "examples/self/",
     "pymtheg",
     "README.md",
+    "CHANGELOG.md",
     "THIRD-PARTY-NOTICES",
     "examples/workbench/",
     "examples/plugins/",

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { PlannedItem } from "../architecture/code-links-planned.js";
 import type {
   CheckCodeLinksResult,
   CodeLinkHistoryEntry,
@@ -94,6 +95,7 @@ interface LinkResult {
   touched?: RequirementTouch[];
   entries?: CodeLinkHistoryEntry[];
   requirements?: RecordRef[];
+  planned?: PlannedItem[];
   record?: CreateRequirementResult["record"];
   checkpoint?: string;
   link?: StoredCodeLink | null;
@@ -264,11 +266,24 @@ export function makeLinkView(
       symbol: symbol(e.symbol),
     }));
   else if (result.requirements)
-    tables.items = result.requirements.map((r) => ({
-      ...r,
-      title: preview(r.title),
-      type: "requirement",
-    }));
+    tables.items = [
+      ...result.requirements.map((r) => ({
+        ...r,
+        title: preview(r.title),
+        type: "requirement",
+      })),
+      ...(result.planned ?? []).map((p) => ({
+        id: p.id,
+        title: preview(p.title),
+        kind: p.kind,
+        type: "planned",
+        suggestions: p.suggestions.map(symbol),
+        suggestionsTruncated: p.suggestionsTruncated,
+        next: p.suggestions.length
+          ? "If a suggestion is the planned item, call add with this record and its ref. Suggestions are never applied."
+          : "No symbol of this name yet; it is still planned.",
+      })),
+    ];
   else if (action === "requirement")
     tables.items = [{ ...result.record, checkpoint: result.checkpoint }];
   else if (result.link)

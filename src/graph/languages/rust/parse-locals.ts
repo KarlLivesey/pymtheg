@@ -68,31 +68,31 @@ export function createLocalReferences(
         ? { localBinding: { name, ...span(token) } }
         : {};
     }
-    const b = bindings(fn, at, name),
+    const b = bindings(fn, at, name, false, true),
       x = b.binding;
     if (!x?.node || x.macro || b.invalidated || b.conditional.has(name))
       return {};
-    // A block item or import of the same name could make the pattern a
-    // path; the resolver checks only module-level items.
+    // A block item of the same name could make the pattern a path. A block
+    // import could too: the resolver then looks the name up where it is
+    // used, which sees every import the pattern sees.
+    let blockImports = false;
     for (
       let a: Node | null = parentOf(at);
       a && a.id !== fn.id;
       a = parentOf(a)
     )
-      if (
-        a.type === "block" &&
-        a.namedChildren.some(
-          (c) =>
-            c.type === "use_declaration" ||
-            (["const_item", "static_item", "struct_item", "enum_item"].includes(
+      if (a.type === "block")
+        for (const c of a.namedChildren)
+          if (c.type === "use_declaration") blockImports = true;
+          else if (
+            ["const_item", "static_item", "struct_item", "enum_item"].includes(
               c.type,
             ) &&
-              compact(field(c, "name")?.text ?? "") === name),
-        )
-      )
-        return {};
+            compact(field(c, "name")?.text ?? "") === name
+          )
+            return {};
     // The conservative binding facts differ only under a macro statement.
-    const old = macroAround(at, fn) ? bindings(fn, at, name, true) : b;
+    const old = macroAround(at, fn) ? bindings(fn, at, name, true, true) : b;
     const fresh = freshBinding(fn, x.node, name);
     // A `mut`, `ref` or `@` binding cannot become a path pattern, so an
     // item a macro writes matters only in a block between the binding and
@@ -109,7 +109,9 @@ export function createLocalReferences(
           ? { fresh: true }
           : typedBinding(x.node, fn)
             ? { typed: true }
-            : {}),
+            : blockImports
+              ? { blockImports: true }
+              : {}),
       },
       ...(stable ? {} : { stdFallbackLocalUnknown: true }),
     };

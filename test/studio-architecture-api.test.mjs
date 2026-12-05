@@ -329,6 +329,11 @@ test("a planning record shows its requirement links to code and their state afte
       title: "Totals",
       trust: "source-only",
     });
+    // Before any code index exists the record simply has no linked code.
+    assert.deepEqual(
+      (await ok("architecture/code-links?record=plan:R1")).links,
+      [],
+    );
     await createCodeLink({ root, record: "R1", selector: "total" });
     const shown = await ok("architecture/code-links?record=plan:R1");
     assert.deepEqual(

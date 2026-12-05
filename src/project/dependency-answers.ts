@@ -222,6 +222,8 @@ export async function settleDependencies(
     ask?: (
       gaps: readonly DependencyGap[],
     ) => Promise<{ answer: DependencyAnswer; always: boolean } | undefined>;
+    /** The gaps a graph command already found (no walk of its own). */
+    gaps?: readonly DependencyGap[] | undefined;
     /** Answers chosen already (MCP), which win over remembered ones. */
     given?: DependencyAnswers | undefined;
     /** Keep the given answers in .pymtheg/settings.json. */
@@ -231,7 +233,7 @@ export async function settleDependencies(
   },
 ): Promise<{ answers: DependencyAnswers; failures: DownloadFailure[] }> {
   const failures: DownloadFailure[] = [];
-  const gaps = await dependencyGaps(root);
+  const gaps = options.gaps ?? (await dependencyGaps(root));
   if (!gaps.length) return { answers: {}, failures };
   const { write, signal } = options;
   let remembered: DependencyAnswers = {};

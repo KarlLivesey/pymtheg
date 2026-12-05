@@ -253,6 +253,7 @@ export function groupExtractor(env: GroupExtraction) {
         {
           fresh: model.fresh,
           explicitTypes: group.explicitTypes === true,
+          nodeGlobals: group.nodeGlobals,
           ...(renamed ? { renamed } : {}),
           resolveModule: (specifier) => resolveModule(session, specifier),
           hasDenoImports: model.hasDenoImports,
