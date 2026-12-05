@@ -17,6 +17,7 @@ import { rustPhases } from "./index-phases.js";
 import { cargoHome, dependencySources } from "./dependency-source.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
 import { withDerivedLocks } from "./cargo-derived-lock.js";
+import { moduleVersion } from "../module-version.js";
 
 export {
   analysisInput,
@@ -59,7 +60,8 @@ async function sourcesFor(contexts: ReturnType<typeof cargoInputs>) {
 
 const rust: LanguageModule = {
   id: "rust",
-  version: "82",
+  // The leading number is a readable label; bumping it is no longer required.
+  version: moduleVersion("rust", "83"),
   extensions: [".rs"],
   contextFiles: [
     "Cargo.toml",
