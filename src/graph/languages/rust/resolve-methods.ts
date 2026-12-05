@@ -21,6 +21,7 @@ import { unknownMethods, unknownTraits, would } from "./resolve-members.js";
 import { relevantFailures } from "./resolve-scope-effects.js";
 import { empty, visible } from "./resolve-scope-reads.js";
 import type { RustResolver } from "./resolve-state.js";
+import { isStdText } from "./resolve-std-types.js";
 import { autorefClear, implementedOutside } from "./resolve-trait-risk.js";
 import type { Found, Method, Place } from "./resolve-types.js";
 
@@ -32,7 +33,7 @@ import type { Found, Method, Place } from "./resolve-types.js";
  * method. Impls that depend on the referent (`Iterator for &mut I`,
  * `Debug for &T`) are checked through the referent's traits.
  */
-const referenceMethodNames = new Set([
+export const referenceMethodNames = new Set([
   ...blanketValueMethods,
   ...blanketRefMethods,
   "deref",
@@ -62,6 +63,14 @@ export function methods(
   site?: { file: string; scope: string },
 ): Found {
   name = compact(name);
+  // A std type from a standard library signature (`@key<args>`) has no
+  // checkout methods; the standard library table answers it.
+  if (instance && isStdText(typeName))
+    return {
+      symbols: would(st, loc.crate.root, name, true),
+      complete: false,
+      reason: "receiver-type-unverified",
+    };
   if (instance && !typeName.trim())
     return {
       symbols: would(st, loc.crate.root, name, true),

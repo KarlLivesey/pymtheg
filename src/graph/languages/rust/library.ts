@@ -4,17 +4,8 @@ import type { Crate, MacroRegistry } from "./cargo.js";
 import type { DependencyReader } from "./dependency-source.js";
 import { sourceMeanings, type SourceRef } from "./library-registry.js";
 import {
-  allocImportTypes,
-  constructors,
-  coreImportTypes,
-  preludeDerives,
-  standardBangExports,
-  standardModules,
-  standardTypes,
-  standardValues,
-  stdImportTypes,
-  traitMembers,
-  variants,
+  standardExportNamespace,
+  standardValuePathKind,
 } from "./library-std.js";
 
 export { preludePath, sharedCorePrelude } from "./library-std.js";
@@ -192,23 +183,7 @@ export function exportNamespace(
   )
     return "type";
   if (!["std", "core", "alloc"].includes(unit)) return;
-  if (
-    parts.at(-1) &&
-    preludeDerives.get(parts.at(-1)!) === parts[0] &&
-    parts.length === 2
-  )
-    return "multiple";
-  if (parts.length === 1 && standardBangExports.get(unit)?.has(name))
-    return standardModules.get(unit)?.has(name) ? "multiple" : "bang";
-  if (
-    ["std", "core"].includes(unit) &&
-    ["arch::asm", "arch::global_asm", "arch::naked_asm"].includes(name)
-  )
-    return "bang";
-  if (name === "num::Wrapping") return "type-value";
-  if (standardTypes.has(name) || standardModules.get(unit)?.has(name))
-    return "type";
-  if (standardValues.has(name) || variants.has(name)) return "value";
+  return standardExportNamespace(unit, parts);
 }
 
 /**
@@ -268,18 +243,7 @@ export function permitsNamespace(
 export function importExportNamespace(
   path: LibraryPath,
 ): ExportNamespace | undefined {
-  const known = exportNamespace(path);
-  if (known) return known;
-  const name = path.parts.join("::");
-  const unit = path.unit.unit;
-  if (path.unit.ecosystem === "rust-std") {
-    if (
-      ((unit === "std" || unit === "core") && coreImportTypes.has(name)) ||
-      ((unit === "std" || unit === "alloc") && allocImportTypes.has(name)) ||
-      (unit === "std" && stdImportTypes.has(name))
-    )
-      return "type";
-  }
+  return exportNamespace(path);
 }
 
 export function librarySymbol(path: LibraryPath, flavor?: string): string {
@@ -292,17 +256,15 @@ export function librarySymbol(path: LibraryPath, flavor?: string): string {
 
 export function valuePathKind(
   path: LibraryPath,
+  /** The compiler floor (`1.N` -> N) for associated functions. */
+  floor?: number,
 ): "export" | "variant" | "owner" | undefined {
   // Stable imports can name ordinary exports and enum variants. They cannot
   // import an inherent or trait method as a free value.
   if (path.parts.length === 1 || path.namedImport) return "export";
-  const prefix = path.parts.slice(0, -1).join("::");
-  const key = path.parts.join("::");
   if (path.unit.ecosystem === "cargo")
     return sourceModulePrefix(path) ? "export" : undefined;
-  if (standardModules.get(path.unit.unit)?.has(prefix)) return "export";
-  if (variants.has(key)) return "variant";
-  if (constructors.has(key) || traitMembers.has(key)) return "owner";
+  return standardValuePathKind(path.unit.unit, path.parts, floor);
 }
 
 export function sameLibraryPath(a: LibraryPath, b: LibraryPath): boolean {

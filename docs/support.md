@@ -569,20 +569,31 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   `receiver-type-unverified`, …); no dot call has a closed candidate set.
   Trait methods (even of a checkout trait implemented for the type), `Box`,
   `Rc` and `Arc` receivers and `Deref` targets stay unresolved.
-- **Core inherent methods** use a small catalog checked against the pinned
-  Rust sources. A listed method is definite when the receiver is proved and
-  its exact form reaches that inherent declaration at the first probe.
-  The catalog covers selected primitive, `Option`, `Result` and explicitly
-  referenced slice methods whose impl applies to all type arguments. Each
-  entry records the Rust version that first supplied the declaration in
-  `core`. The compiler floor is the higher of the edition's minimum and the
-  package's declared `rust-version`,
-  including workspace inheritance. A floor below the entry's version leaves
-  `core-method-owner-version-unverified`. Compiler verification for edition
-  2015 reaches Rust 1.31.
+- **Standard library methods and paths** come from a table generated from
+  the pinned toolchain's rust-src (`scripts/rust-std`, rustdoc JSON for
+  core, alloc and std on Linux, Windows and macOS; a fact that differs by
+  target answers nothing). A stable inherent method of a proved std receiver
+  (any std type, a primitive or a slice) is definite when its impl covers
+  every instance and the probe reaches it: at the first step, at the autoref
+  step when no trait in scope takes the receiver by value, or, for an impl
+  with further bounds, as the probe's only candidate. With no inherent
+  method of the name, a deref target's (`Vec` to slice, `String` to `str`)
+  is reached when no trait in scope has an item of the name; otherwise the
+  one std trait in scope with an item of the name is the target
+  (`Iterator::count`). Targets name the declaring crate. A call's type is
+  the declared result with the receiver's arguments substituted (a trait's
+  `Item` from the receiver's impl), so chains through std calls and std path
+  calls (`fs::read_to_string(p)?.len()`) continue; a result naming a
+  method's own type parameter or `impl Trait` stops the chain. The compiler floor is the higher of the edition's
+  minimum and the package's declared `rust-version`, including workspace
+  inheritance; a floor below the method's stabilization leaves
+  `core-method-owner-version-unverified`, as does, in a crate that may be
+  `no_std` and below the table's release, a method of a type std also
+  extends (the floats) when a trait in scope could supply the name. Preludes,
+  std export namespaces and a std type's or trait's associated functions
+  (`HashMap::with_capacity`) read the same table.
   A competing type binding, opaque scope, or build that could omit `core`
-  withholds the proof. Trait selection, autoref and deref still require
-  separate probe proofs.
+  withholds the proof.
 - **Receiver types** come from a direct string, character or suffixed number
   literal for cataloged methods, or from written declarations: a parameter or an
   annotated `let`; a `let` initialised by a struct literal naming exactly one
@@ -832,7 +843,9 @@ is the installed compiler's standard-library declarations. The snapshot host
 models checkout-local package links in a virtual `node_modules`. Claims
 `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`; context
 `*tsconfig*.json`, `*jsconfig*.json`, `package.json`, `pnpm-workspace.yaml`,
-`deno.json`, `deno.jsonc` and conventional import-map filenames. Each file
+`deno.json`, `deno.jsonc`, conventional import-map filenames, and any
+checkout JSON file a captured config's `extends` names (a relative path, or a
+package name found among the checkout's manifests). Each file
 is analysed under its owning config (nearest containing directory, then
 `tsconfig` before `jsconfig`); genuinely tied configs are merged to the weakest
 answer. A shared base never owns a file that a project config also includes:
