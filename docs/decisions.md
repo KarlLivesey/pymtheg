@@ -4623,3 +4623,16 @@ boundary. A checkout's node_modules is pinned by its lockfile when one is
 present. An unpacked package directory has no lockfile and does not need
 one.
 [C-117](../evidence/c-117/README.md)
+
+### Rust dependency source is an index input keyed by its lock entry
+
+A registry package that Cargo.lock pins by version and checksum has fixed
+source, so facts about it are read from that source instead of named
+lists. It is read from Cargo's registry checkout under `CARGO_HOME`, only
+when the cached `.crate` archive there has the lock's checksum; for a given
+lock entry the text never changes, so nothing is watched, and a lock change
+re-analyses as before. Vendored packages are checkout source already. Source
+that is not present locally is withheld exactly as before; `cargo fetch`
+would make it available, and nothing is fetched automatically. Library
+links decided from it name the lock entry's package and version. Git
+dependencies are not read yet. Rust module 71.
