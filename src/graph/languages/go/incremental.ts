@@ -202,6 +202,27 @@ export function affectedFiles({
     edited.add(file.path);
   }
   if (!changedDirectories.size) return dirty;
+  // A declaration whose facts mention a changed name (a signature, field,
+  // variable or type that reads it) changes meaning with it: its own name
+  // joins, since every file that reads it spells it. Repeat until no more.
+  const changed: SymbolDraft[] = [];
+  for (const path of edited)
+    for (const file of [
+      previousFiles.get(path)!,
+      files.find((item) => item.path === path)!,
+    ])
+      for (const symbol of file.result.symbols)
+        if (names.has(symbol.name)) changed.push(symbol);
+  for (let grew = true; grew; ) {
+    grew = false;
+    for (const file of files)
+      for (const symbol of file.result.symbols)
+        if (!names.has(symbol.name) && mentions(symbol.data, names)) {
+          names.add(symbol.name);
+          changed.push(symbol);
+          grew = true;
+        }
+  }
   // A changed method changes its receiver's method set, and a changed
   // interface method its interface's. A method set is read without naming
   // the method when it is promoted through embedding (then the full pass),
@@ -211,20 +232,15 @@ export function affectedFiles({
   const receivers = new Set<string>();
   const interfaces = new Set<string>();
   const changedMethods = new Set<string>();
-  for (const path of edited)
-    for (const file of [
-      previousFiles.get(path)!,
-      files.find((item) => item.path === path)!,
-    ])
-      for (const symbol of file.result.symbols) {
-        const method = methodData(symbol);
-        if (!method || !names.has(symbol.name)) continue;
-        changedMethods.add(symbol.name);
-        if (method.owner !== undefined) interfaces.add(method.owner);
-        else if (method.receiver && method.receiver !== "?")
-          receivers.add(method.receiver);
-        else return;
-      }
+  for (const symbol of changed) {
+    const method = methodData(symbol);
+    if (!method) continue;
+    changedMethods.add(symbol.name);
+    if (method.owner !== undefined) interfaces.add(method.owner);
+    else if (method.receiver && method.receiver !== "?")
+      receivers.add(method.receiver);
+    else return;
+  }
   if (changedMethods.size) {
     for (const file of files)
       for (const symbol of file.result.symbols) {
@@ -249,7 +265,8 @@ export function affectedFiles({
         )
           changedDirectories.add(directoryOf(file.path));
   }
-  const embedded = new Set([...receivers, ...interfaces]);
+  // Embedding promotes members and method sets without naming them.
+  const embedded = new Set([...receivers, ...interfaces, ...names]);
   if (
     files.some((file) =>
       file.result.links.some(
@@ -259,29 +276,11 @@ export function affectedFiles({
     )
   )
     return;
-  // A name read by another declaration's facts (a type, signature, field,
-  // variable or embedding) reaches files that never spell it. The changed
-  // declarations themselves are spelled by every file that reads them.
-  if (
-    files.some(
-      (file) =>
-        file.result.symbols.some(
-          (symbol) =>
-            !(edited.has(file.path) && names.has(symbol.name)) &&
-            mentions(symbol.data, names),
-        ) ||
-        file.result.links.some(
-          (link) =>
-            link.kind === "embeds" && mentions(embedFacts(link.data), names),
-        ),
-    )
-  )
-    return;
 
   // What is left is read only through its name: by the files of its own
   // directory (package scope and predeclared shadowing), and by a file
-  // elsewhere only where that file spells the name, since no other
-  // declaration's facts mention it (checked above).
+  // elsewhere only where that file spells the name: any declaration whose
+  // facts mention it has joined the names above.
   const spells = spelling(names);
   for (const file of files)
     if (
