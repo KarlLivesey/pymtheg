@@ -13,6 +13,11 @@ import { compact, field, receiverInfo, useTree } from "./parse-syntax.js";
 import { isScopeNeutralMacro } from "./macro-rules-tokens.js";
 import { macroProfile } from "./macro-rules.js";
 import { macroInput } from "./macro-rules-scope.js";
+import {
+  genericCount,
+  inherentImpl,
+  type InherentImpl,
+} from "./dependency-inherent.js";
 import type { MacroScopeProfile } from "./macro-rules-scope.js";
 
 /** What an exported `macro_rules!` emits into the scope it is invoked in. */
@@ -53,6 +58,8 @@ export type Binding = {
     /** How each method takes `self`: owned, shared, mutable, none, unknown. */
     forms?: Record<string, string>;
   };
+  /** For a struct, enum or union: how many generic parameters it declares. */
+  params?: number;
   /** An attribute macro on the item itself may rewrite or remove it. */
   rewritten?: true;
 };
@@ -63,6 +70,8 @@ export type ModuleFacts = {
   open: boolean;
   /** Names a local `macro_rules!` expansion here may define; not read. */
   expanded?: Set<string>;
+  /** Inherent impls here, by the plain type name they are written for. */
+  inherent?: Map<string, InherentImpl[]>;
   /** Its file did not parse cleanly, so even its own items are unsure. */
   failed?: true;
 };
@@ -377,6 +386,7 @@ export function fileFacts(
         bind(name, {
           kind: body?.type === "field_declaration_list" ? "type" : "type-value",
           public: pub,
+          params: genericCount(item),
         });
       } else if (item.type === "trait_item" && name)
         bind(name, {
@@ -385,7 +395,13 @@ export function fileFacts(
           trait: traitFacts(item),
         });
       else if (typeItems.has(item.type) && name)
-        bind(name, { kind: "type", public: pub });
+        bind(name, {
+          kind: "type",
+          public: pub,
+          ...(item.type === "enum_item" || item.type === "union_item"
+            ? { params: genericCount(item) }
+            : {}),
+        });
       else if (valueItems.has(item.type) && name) {
         const proc = procMacroCrate
           ? attrs.find((m) => m.name.startsWith("proc_macro"))
@@ -451,8 +467,15 @@ export function fileFacts(
         }
       } else if (item.type === "macro_definition") {
         if (name) textual.set(compact(name), item);
-      } else if (!["impl_item", "empty_statement"].includes(item.type))
-        module.open = true;
+      } else if (item.type === "impl_item") {
+        const found = inherentImpl(item);
+        if (found) {
+          module.inherent ??= new Map();
+          const list = module.inherent.get(found.name);
+          if (list) list.push(found.impl);
+          else module.inherent.set(found.name, [found.impl]);
+        }
+      } else if (item.type !== "empty_statement") module.open = true;
     }
   };
   pending = (root) => {
