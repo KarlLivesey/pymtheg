@@ -162,6 +162,25 @@ export function directoryOfImport(
         uncertain: false,
       });
   }
+  // Vendor mode (no go.work): every other package is `vendor/<path>`, if
+  // vendor/modules.txt lists it; Go fails the import otherwise.
+  if (!workspace && own.vendored) {
+    const module = own.vendored.get(importPath);
+    const directory = joinDirectory(own.directory, `vendor/${importPath}`);
+    if (!providers.length && module !== undefined && directory !== undefined)
+      providers.push({
+        path: module,
+        directories: [directory],
+        uncertain: false,
+        required: true,
+      });
+    return {
+      directories: unique(providers.flatMap((item) => item.directories)),
+      outside: false,
+      providers,
+      pruned,
+    };
+  }
   // The modules the main modules require (or, before pruning, may require),
   // through their replacements.
   const mainPaths = new Set(mains.map((main) => main.path));
