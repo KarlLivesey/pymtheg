@@ -3,7 +3,13 @@
 // alone: each module's bindings by name, its globs, and whether something in
 // it (an item macro, an attribute macro, a non-standard derive) can add names
 // that were not read. Every cfg alternative is kept; nothing is evaluated.
-import type { Node } from "web-tree-sitter";
+import type { Node as TreeNode } from "web-tree-sitter";
+import {
+  descendantsOfType,
+  previousNamedSibling,
+  syntaxTree,
+  type SyntaxNode as Node,
+} from "./syntax-tree.js";
 import { fileURLToPath } from "node:url";
 import { createTagsParser } from "../../tree-sitter.js";
 import { preludeDerives } from "./library-std.js";
@@ -113,7 +119,7 @@ const GRAMMAR = fileURLToPath(
 type Helper = Awaited<ReturnType<typeof createTagsParser>>;
 let loading: Promise<Helper> | undefined;
 let helper: Helper | undefined;
-let pending: ((root: Node) => void) | undefined;
+let pending: ((root: TreeNode) => void) | undefined;
 
 /** Loads the grammar once per thread, before any synchronous `fileFacts`. */
 export async function prepareDependencyParser(): Promise<void> {
@@ -232,7 +238,7 @@ function visibility(item: Node): boolean {
 }
 function attributesBefore(item: Node): Meta[] {
   const out: Meta[] = [];
-  for (let p = item.previousNamedSibling; p; p = p.previousNamedSibling) {
+  for (let p = previousNamedSibling(item); p; p = previousNamedSibling(p)) {
     if (p.type === "line_comment" || p.type === "block_comment") continue;
     if (p.type !== "attribute_item") break;
     out.push(meta(p));
@@ -542,10 +548,11 @@ export function fileFacts(
       module.open = true;
     }
   };
-  pending = (root) => {
+  pending = (tree) => {
+    const root = syntaxTree(tree, text);
     facts.failed = root.hasError;
     walk(root, fileModule, directory, false);
-    for (const definition of root.descendantsOfType("macro_definition")) {
+    for (const definition of descendantsOfType(root, "macro_definition")) {
       const name = field(definition, "name")?.text;
       if (name && exported(attributesBefore(definition))) {
         facts.macroExports.push(compact(name));
@@ -561,9 +568,9 @@ export function fileFacts(
         ]);
       }
       if (
-        definition
-          .descendantsOfType("token_tree")
-          .some((tree) => /\bmacro_export\b/.test(tree.text))
+        descendantsOfType(definition, "token_tree").some((tree) =>
+          /\bmacro_export\b/.test(tree.text),
+        )
       )
         facts.unreadMacros = true;
     }
