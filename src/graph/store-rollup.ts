@@ -16,26 +16,30 @@ export const rollupData = `CREATE TABLE IF NOT EXISTS graph_rollup_files(path TE
   CREATE INDEX IF NOT EXISTS graph_rollup_pairs_src ON graph_rollup_pairs(src);
   CREATE INDEX IF NOT EXISTS graph_rollup_pairs_dst ON graph_rollup_pairs(dst);`;
 /** The rollup in the graph: its tables, and the files waiting to be rolled up. */
+/**
+ * A trigger's statements take the conflict policy of the statement that
+ * fired it, so they insert only what is absent rather than rely on OR IGNORE.
+ */
 export const rollupTables = `${rollupData}
   CREATE TABLE IF NOT EXISTS graph_rollup_dirty(path TEXT PRIMARY KEY) WITHOUT ROWID;
   CREATE TRIGGER IF NOT EXISTS graph_rollup_file_added AFTER INSERT ON graph_files BEGIN
-    INSERT OR IGNORE INTO graph_rollup_dirty VALUES(NEW.path); END;
+    INSERT INTO graph_rollup_dirty SELECT NEW.path WHERE NOT EXISTS (SELECT 1 FROM graph_rollup_dirty WHERE path=NEW.path); END;
   CREATE TRIGGER IF NOT EXISTS graph_rollup_file_removed AFTER DELETE ON graph_files BEGIN
-    INSERT OR IGNORE INTO graph_rollup_dirty VALUES(OLD.path); END;
+    INSERT INTO graph_rollup_dirty SELECT OLD.path WHERE NOT EXISTS (SELECT 1 FROM graph_rollup_dirty WHERE path=OLD.path); END;
   CREATE TRIGGER IF NOT EXISTS graph_rollup_symbol_added AFTER INSERT ON graph_symbols BEGIN
-    INSERT OR IGNORE INTO graph_rollup_dirty VALUES(NEW.file); END;
+    INSERT INTO graph_rollup_dirty SELECT NEW.file WHERE NOT EXISTS (SELECT 1 FROM graph_rollup_dirty WHERE path=NEW.file); END;
   CREATE TRIGGER IF NOT EXISTS graph_rollup_symbol_removed AFTER DELETE ON graph_symbols BEGIN
-    INSERT OR IGNORE INTO graph_rollup_dirty VALUES(OLD.file); END;
+    INSERT INTO graph_rollup_dirty SELECT OLD.file WHERE NOT EXISTS (SELECT 1 FROM graph_rollup_dirty WHERE path=OLD.file); END;
   CREATE TRIGGER IF NOT EXISTS graph_rollup_link_added AFTER INSERT ON graph_links BEGIN
-    INSERT OR IGNORE INTO graph_rollup_dirty VALUES(NEW.file); END;
+    INSERT INTO graph_rollup_dirty SELECT NEW.file WHERE NOT EXISTS (SELECT 1 FROM graph_rollup_dirty WHERE path=NEW.file); END;
   CREATE TRIGGER IF NOT EXISTS graph_rollup_link_removed AFTER DELETE ON graph_links BEGIN
-    INSERT OR IGNORE INTO graph_rollup_dirty VALUES(OLD.file); END;
+    INSERT INTO graph_rollup_dirty SELECT OLD.file WHERE NOT EXISTS (SELECT 1 FROM graph_rollup_dirty WHERE path=OLD.file); END;
   CREATE TRIGGER IF NOT EXISTS graph_rollup_link_changed AFTER UPDATE ON graph_links BEGIN
-    INSERT OR IGNORE INTO graph_rollup_dirty VALUES(NEW.file); END;
+    INSERT INTO graph_rollup_dirty SELECT NEW.file WHERE NOT EXISTS (SELECT 1 FROM graph_rollup_dirty WHERE path=NEW.file); END;
   CREATE TRIGGER IF NOT EXISTS graph_rollup_member_added AFTER INSERT ON graph_candidates BEGIN
-    INSERT OR IGNORE INTO graph_rollup_dirty SELECT file FROM graph_links WHERE id=NEW.link; END;
+    INSERT INTO graph_rollup_dirty SELECT l.file FROM graph_links l WHERE l.id=NEW.link AND NOT EXISTS (SELECT 1 FROM graph_rollup_dirty d WHERE d.path=l.file); END;
   CREATE TRIGGER IF NOT EXISTS graph_rollup_member_removed AFTER DELETE ON graph_candidates BEGIN
-    INSERT OR IGNORE INTO graph_rollup_dirty SELECT file FROM graph_links WHERE id=OLD.link; END;`;
+    INSERT INTO graph_rollup_dirty SELECT l.file FROM graph_links l WHERE l.id=OLD.link AND NOT EXISTS (SELECT 1 FROM graph_rollup_dirty d WHERE d.path=l.file); END;`;
 
 /**
  * The statements that recompute the rollup rows of the files `scope` selects
