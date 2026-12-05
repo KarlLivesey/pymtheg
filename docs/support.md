@@ -241,8 +241,8 @@ are **not yet exposed** by the CLI, MCP or Studio. Source: [W1-D](https://github
 The graph store, indexer and three production language modules (`src/graph/`)
 answer the CLI command `pymtheg graph` (below), the MCP tools `code_graph` and
 `graph_result`, and requirement links (`pymtheg link`, MCP `requirement_links`).
-No Studio screen uses them; `observe` still uses the older TypeScript/JavaScript
-reader. The store is `.pymtheg/rebuildable/graph.sqlite`, schema 4, with an
+Studio's **Code graph** screen reads the same store, read-only; `observe` still
+uses the older TypeScript/JavaScript reader. The store is `.pymtheg/rebuildable/graph.sqlite`, schema 4, with an
 empty `graph.sqlite-turnstile` beside it (created only where the store uses the write-ahead log) that its writers lock to take turns
 (C-37); a schema-3
 (0.1.0) graph is migrated in place when opened for writing (its rows are kept
@@ -261,7 +261,22 @@ The index reads the files Git would list: inside a Git work tree it applies
 file, read as files (Git is not run), and keeps every file Git tracks. It
 also leaves out the project's `graph.exclude` patterns in
 `.pymtheg/settings.json` (`.gitignore` syntax, relative to the project root),
-and always skips `.git`, `node_modules`, `.codegraph` and `.pymtheg`. Interface: [W1-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W1-C.md), [W2-I](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-I.md).
+and always skips `.git`, `node_modules`, `.codegraph` and `.pymtheg`.
+`graph index` also names, per install root, the declared packages that are not
+downloaded (`dependencies`; MCP summary `dependencies`; warning
+`dependencies-missing`), read from the project's own files only: Cargo.lock
+or Cargo.toml against Cargo's crate cache, go.mod direct requirements against
+Go's module cache, package.json (and its workspaces) against node_modules.
+Each names the project's own command (`cargo fetch`, `go mod download`, the
+lockfile's package manager) and what it writes. On a terminal, `graph index`
+and `init` ask per language, for a trusted checkout: yes (run that command in
+the project), temp copy (download into the tool's shared cache from outside
+the project; Rust and Go) or no (download nothing; Rust's index fetch stays
+off). A capital letter keeps the answer in `.pymtheg/settings.json`
+(`graph.dependencies`, shown by `doctor`); a no is asked again only when a
+new package is missing. Without a terminal and with nothing kept, the temp
+copy is used where there is one (Rust; Go for a trusted checkout) and
+TypeScript downloads nothing. Interface: [W1-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W1-C.md), [W2-I](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-I.md).
 
 Link outcomes:
 
@@ -1198,11 +1213,11 @@ positions. Project configuration files continue to use UTF-8.
 #### Graph commands and the toolchain routes
 
 `pymtheg graph index|status|search TEXT|symbol SELECTOR|callers SELECTOR|callees SELECTOR|path FROM TO|impact SELECTOR|file PATH|uses UNIT [SYMBOL]`
-(`--root`, `--json`, `--no-sync`, `--case-sensitive`, `--include-possible`,
+(`--root`, `--json`, `--no-sync`, `--case-sensitive`, `--include-possible`, `--verbose`,
 `--depth` default 5, `--limit` default 1,000 and at most 10,000) and the MCP
 tools `code_graph`/`graph_result` run the same commands. Every query first syncs
 the index with the files by content (`--no-sync`/`noSync` answers from the index
-as it is, with stale-file warnings); `status` never indexes. A selector is a
+as it is, with stale-file warnings); text lists symbols and calls as `file:line:column`, calls in source order; `--verbose` adds UTF-16 offsets, symbol refs and stored link details. `status` never indexes. A selector is a
 `symbol:` ref, an exact name, a recorded qualified name or `path:line[:column]`;
 a selector that selects nothing returns up to five near matches, never selected.
 Callers' class counts are totals whatever the limit: `definite` is exact; `unresolved` (possible callers) is counted up to 1,000
@@ -1747,11 +1762,14 @@ until every item is built, dropped or carried; it records the outcome and
 starts the next version with the carried items. Progress is given per version
 and per group. A linked symbol stands for its members too, by the graph's
 ownership links (`receiver`, `contains`), so a Go type counts its methods for
-built and drift; Rust methods count when their `impl` block is linked. Drift
+built and drift. Rust records a resolved `receiver` link from each `impl`
+to its self type when that type is certain, so a linked struct counts its
+methods too. Drift
 compares planned record connections with resolved graph links between their
 code: `unplanned`, `missing`, and `unconfirmed`
 when an unresolved link or a failed file could be the connection. MCP:
-`plan_versions` (syncs changed files first, waiting a bounded time; otherwise reports them stale). CLI: `pymtheg plan`
+`plan_versions` (`start`/`plan` create records with notes and planned
+connections in one checkpoint; syncs changed files first, waiting a bounded time; otherwise reports them stale). CLI: `pymtheg plan`
 (`finish` exits 1 while items remain). Studio: Architecture → Plan versions shows versions, progress per group, item
 states with their code links and drift, and can carry, drop, finish and
 start (reads use the last code index).

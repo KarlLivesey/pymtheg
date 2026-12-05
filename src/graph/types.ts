@@ -329,6 +329,8 @@ export interface ProjectAnalysisContext {
   notice?: (notice: ModuleNotice) => void;
   /** C-38A: no run finished completely before this one (the store's record). */
   firstIndex?: boolean;
+  /** False when the user chose not to download missing dependencies. */
+  fetchDependencies?: boolean;
 }
 /** A module's problem the run went on past, for the index result. */
 export interface ModuleNotice {
