@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: MIT
-// The worker that answers Studio's code graph reads. It keeps one read-only
-// connection to the project's graph store and the answers it gave for the
-// store's current data version, so a large project's folder aggregates run
-// once per index and never block Studio's server thread.
+// The worker that answers Studio's code graph reads, so none blocks Studio's
+// server thread. It keeps one read-only connection to the project's graph
+// store, the folder rollup beside it (rebuilt when the graph changed), and
+// the answers it gave for the store's current data version.
 import "../shared/quiet-warnings.js";
 import { parentPort, workerData } from "node:worker_threads";
 import { openGraph } from "../architecture/code-links-graph.js";
 import * as graphStore from "../graph/store.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import { fileView } from "./code-graph.js";
+import { dirname, join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
+import { storagePath } from "../storage/local.js";
 import {
-  filePairs,
   folderLinks,
   folderNodes,
-  projectFiles,
-  type FilePairs,
-  type ProjectFiles,
+  openRollup,
+  refreshRollup,
 } from "./code-graph-folders.js";
 import { nodeDetail, searchNodes, symbolSource } from "./code-graph-detail.js";
 import { focusView, pathView } from "./code-graph-focus.js";
@@ -26,9 +27,9 @@ interface WorkerState {
   store: SqliteGraphStore | null;
   version: number | null;
   answers: Map<string, unknown>;
-  /** Aggregates for the store's current data version, read on first use. */
-  files: ProjectFiles | null;
-  pairs: FilePairs | null;
+  /** The folder rollup, opened on first use, and its parts checked for this data version. */
+  rollup: DatabaseSync | null;
+  fresh: Set<"files" | "pairs">;
 }
 const ANSWERS = 64;
 const state: WorkerState = {
@@ -36,8 +37,8 @@ const state: WorkerState = {
   store: null,
   version: null,
   answers: new Map(),
-  files: null,
-  pairs: null,
+  rollup: null,
+  fresh: new Set(),
 };
 
 function current(state: WorkerState): SqliteGraphStore | null {
@@ -50,9 +51,27 @@ function current(state: WorkerState): SqliteGraphStore | null {
   if (version !== state.version) {
     state.version = version;
     state.answers.clear();
-    state.files = state.pairs = null;
+    state.fresh.clear();
   }
   return state.store;
+}
+
+/** The folder rollup, rebuilt first if the graph changed since it was built. */
+function rollup(
+  state: WorkerState,
+  store: SqliteGraphStore,
+  part: "files" | "pairs",
+): DatabaseSync {
+  const graph = storagePath(state.root, "graph");
+  state.rollup ??= openRollup(
+    graph,
+    join(dirname(graph), "code-graph-rollup.sqlite"),
+  );
+  if (!state.fresh.has(part)) {
+    refreshRollup(state.rollup, part, store.readCheckpoint);
+    state.fresh.add(part);
+  }
+  return state.rollup;
 }
 
 function read(
@@ -64,11 +83,11 @@ function read(
     case "status":
       return { indexExists: true, counts: graphStore.counts(store) };
     case "folder":
-      return folderNodes((state.files ??= projectFiles(store)), request.dir);
+      return folderNodes(rollup(state, store, "files"), request.dir);
     case "folder-links":
-      state.files ??= projectFiles(store);
-      state.pairs ??= filePairs(store, state.files);
-      return folderLinks(state.files, state.pairs, request.dir);
+      // Links name the children shown, so both parts are needed.
+      rollup(state, store, "files");
+      return folderLinks(rollup(state, store, "pairs"), request.dir);
     case "file":
       return fileView(store, request.path);
     case "source":

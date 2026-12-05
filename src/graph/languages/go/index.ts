@@ -2,6 +2,7 @@
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { docAbove } from "../../doc-comment.js";
 import { synchronousStretch } from "../../sections.js";
 import { createTagsParser } from "../../tree-sitter.js";
 import type {
@@ -12,6 +13,7 @@ import type {
   ParseResult,
   ScopedAnalysis,
   SourceInput,
+  SymbolDraft,
 } from "../../types.js";
 import { count, stage } from "../../work.js";
 import { createGoExtractor, extractGoFile } from "./extract.js";
@@ -80,6 +82,8 @@ function parser(): Promise<Helper> {
           surface: surface(result, extractor.fact),
           bodies: extractor.bodies,
         };
+        // After the surface: a note never changes what other files resolve.
+        addNotes(extractor.symbols, source.text, extractor.fact.packageRange);
       },
     });
   })().catch((error: unknown) => {
@@ -87,6 +91,30 @@ function parser(): Promise<Helper> {
     throw error;
   });
   return helper;
+}
+
+/** Go doc comments: line or block comments directly above, without directives. */
+const GO_DOC = {
+  line: ["//"],
+  skip: /^\/\/(?:line |extern |export |[a-z0-9]+:[a-z0-9])/,
+  block: "/*",
+};
+/**
+ * Each declaration's doc comment as `data.doc`, and the package comment (above
+ * the package clause) on the file. Declarations inside a body are skipped.
+ */
+function addNotes(
+  symbols: SymbolDraft[],
+  text: string,
+  packageRange: { start: number } | undefined,
+): void {
+  for (const symbol of symbols) {
+    const data = symbol.data as { [key: string]: Json } | undefined;
+    if (data?.scoped) continue;
+    const at = symbol.key === "file" ? packageRange?.start : symbol.range.start;
+    const doc = at === undefined ? undefined : docAbove(text, at, GO_DOC);
+    if (doc) symbol.data = { ...data, doc };
+  }
 }
 
 async function parse(source: SourceInput): Promise<ParseResult> {

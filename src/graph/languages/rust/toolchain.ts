@@ -25,12 +25,12 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, posix } from "node:path";
+import { hashParts } from "../../../shared/identity.js";
 import type { ScipDocument } from "./scip.js";
 import { applyRustInputs, nativeUnchanged } from "./toolchain-inputs.js";
 import { analyzerDocuments, analyzerIndex } from "./toolchain-analyzer.js";
 import {
   ANALYZER_CONFIG,
-  sha,
   type RustInstallation,
   type Unavailable,
 } from "./toolchain-install.js";
@@ -151,7 +151,9 @@ export async function runAnalyzer(
   noteKey?: (key: string) => void,
   /** With a previous key, this call can only load matching verified bytes. */
   expectedKey?: string,
-): Promise<AnalyzerRun | Unavailable> {
+  /** Source first: a miss starts no run and answers `pending`. */
+  cacheOnly = false,
+): Promise<AnalyzerRun | Unavailable | { pending: true }> {
   await mkdir(workDir, { recursive: true });
   const {
     key,
@@ -191,7 +193,7 @@ export async function runAnalyzer(
       // checkout, or a build script's declared input, that changed since
       // makes the cached index stale: run again.
       const now = record.inputs ? inputsFingerprint(record.inputs) : undefined;
-      const current = now === undefined ? key : sha(key, now);
+      const current = now === undefined ? key : hashParts(key, now);
       noteKey?.(current);
       signal?.throwIfAborted();
       if (
@@ -199,7 +201,14 @@ export async function runAnalyzer(
         (expectedKey === undefined || current === expectedKey) &&
         (now === undefined || now === record.inputsFingerprint)
       ) {
-        const documents = analyzerDocuments(scip!, record.facts, manifest);
+        // An entry from before inactive ranges were kept is a miss.
+        if (!record.inactive) throw Error("no inactive ranges");
+        const documents = analyzerDocuments(
+          scip!,
+          record.facts,
+          manifest,
+          record.inactive,
+        );
         if (manifest && (!documents.length || record.target !== install.host))
           throw Error("cached SCIP has no verified selected Rust target");
         if (manifest && originalConfigs() !== outside) return configChanged;
@@ -228,6 +237,7 @@ export async function runAnalyzer(
       unavailable:
         "Rust toolchain inputs changed or the cached index is no longer reusable",
     };
+  if (cacheOnly) return { pending: true };
   const id = randomUUID();
   const run = join(
     manifest || macroConfigs ? await realpath(workDir) : workDir,
@@ -404,7 +414,7 @@ export async function runAnalyzer(
       signal,
     });
     if ("unavailable" in indexed) return indexed;
-    const { scip, scipHash, missing, failures, elapsedMs } = indexed;
+    const { scip, scipHash, missing, failures, inactive, elapsedMs } = indexed;
     // A build script that did not finish (a system library the machine
     // lacks) withholds only the files of members that depend on it.
     const failedScripts = missing?.scripts ?? [];
@@ -420,7 +430,7 @@ export async function runAnalyzer(
     // cannot be read is reported and never kept.
     let documents: ScipDocument[];
     try {
-      documents = analyzerDocuments(scip, facts, manifest);
+      documents = analyzerDocuments(scip, facts, manifest, inactive);
     } catch (error) {
       return {
         unavailable: `rust-analyzer's index cannot be read: ${error instanceof Error ? error.message : String(error)}`,
@@ -507,6 +517,7 @@ export async function runAnalyzer(
           partial,
           facts,
           withheld,
+          inactive,
           target: buildFor,
           cfgFlags,
           inputs,
@@ -527,7 +538,7 @@ export async function runAnalyzer(
       facts,
       cached: false,
       ...(cacheIdentity ? { cacheIdentity } : {}),
-      key: sha(key, fingerprint),
+      key: hashParts(key, fingerprint),
       elapsedMs,
     };
   } finally {
