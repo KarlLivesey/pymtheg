@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-gui-rebase-"));
 let app, browser;
@@ -19,7 +20,13 @@ try {
       title: "Original decision",
       owner: "architecture",
     };
-  const initial = await app.service.savePlanItem("", item, "Original", signal);
+  const initial = await studio.savePlanItem(
+    app.service,
+    "",
+    item,
+    "Original",
+    signal,
+  );
   browser = await browserType().launch({
     headless: true,
     executablePath: browserExecutable(),
@@ -40,7 +47,8 @@ try {
     .click();
   const form = page.getByRole("region", { name: "Planning record" });
   await form.getByLabel("Short title").fill("My recovered decision");
-  await app.service.savePlanItem(
+  await studio.savePlanItem(
+    app.service,
     initial.id,
     { ...item, title: "Concurrent stored decision" },
     "Other editor",
@@ -90,13 +98,14 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
-  const index = (await app.service.architectureOverview()).index;
+  const index = (await studio.architectureOverview(app.service)).index;
   assert.equal(
     index.entities.find((e) => e.id === "plan:R1").name,
     "My recovered decision",
   );
   assert.equal(
-    (await app.service.architectureRecord(initial.id, "plan:R1")).data.title,
+    (await studio.architectureRecord(app.service, initial.id, "plan:R1")).data
+      .title,
     "Original decision",
   );
   await page.screenshot({

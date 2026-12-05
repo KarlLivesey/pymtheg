@@ -15,6 +15,10 @@ import type { AgentWorkspace } from "./workspace.js";
 import type { GraphJob } from "./graph-jobs.js";
 import { graphSections } from "./graph-view.js";
 import { agentLimits } from "./limits.js";
+import * as graphView from "./graph-view.js";
+import * as agentWorkspace from "./workspace.js";
+import * as linkJobs from "./links-jobs.js";
+import * as graphJobs from "./graph-jobs.js";
 
 const commands = [
   "index",
@@ -103,7 +107,8 @@ function resultPage(
       ? Math.min(pageRequest.limit, 16384)
       : Math.min(pageRequest.limit, 100);
   for (;;) {
-    const page = view.page(
+    const page = graphView.page(
+      view,
       pageRequest.section,
       pageRequest.offset,
       limit,
@@ -205,12 +210,12 @@ export function registerGraphTools(
             "index/status take no query; other actions require query; only path requires to; only uses takes symbol.",
           );
         ctx.mcpReq.signal.throwIfAborted();
-        if (a.trust) await workspace.answerTrust(a.trust);
-        if (workspace.links?.activeId())
+        if (a.trust) await agentWorkspace.answerTrust(workspace, a.trust);
+        if (workspace.links && linkJobs.activeId(workspace.links))
           throw Error(
             "A requirement-link job is running; await link_result before starting graph work.",
           );
-        const job = workspace.graph.start({
+        const job = graphJobs.start(workspace.graph, {
           command: a.action,
           args: needs
             ? [
@@ -229,7 +234,7 @@ export function registerGraphTools(
           await waitForGraph(
             job,
             ctx.mcpReq.signal,
-            () => workspace.graph.cancel(job.id),
+            () => graphJobs.cancel(workspace.graph, job.id),
             progressFor(ctx),
             (options.deadline ?? graphDeadline)(agentLimits.graphInlineWaitMs),
           );
@@ -239,7 +244,7 @@ export function registerGraphTools(
           limit: a.limit,
         });
       } catch (error) {
-        return failure(error, workspace.graph.activeId() ?? undefined);
+        return failure(error, graphJobs.activeId(workspace.graph) ?? undefined);
       }
     },
   );
@@ -267,18 +272,20 @@ export function registerGraphTools(
     },
     async (a, ctx) => {
       try {
-        let job = workspace.graph.get(a.jobId);
+        let job = graphJobs.get(workspace.graph, a.jobId);
         if (a.action === "cancel")
-          return output(state(await workspace.graph.cancel(a.jobId)));
+          return output(
+            state(await graphJobs.cancel(workspace.graph, a.jobId)),
+          );
         if (a.wait && !job.exited) {
           await waitForGraph(
             job,
             ctx.mcpReq.signal,
-            () => workspace.graph.cancel(job.id),
+            () => graphJobs.cancel(workspace.graph, job.id),
             progressFor(ctx),
             null,
           );
-          job = workspace.graph.get(a.jobId);
+          job = graphJobs.get(workspace.graph, a.jobId);
         }
         return resultPage(job, a);
       } catch (error) {

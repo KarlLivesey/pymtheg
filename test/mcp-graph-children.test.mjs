@@ -26,7 +26,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { GraphJobs } from "../dist/mcp/graph-jobs.js";
 import { isProcessId } from "../dist/backends/child-groups.js";
 import {
   OWNER_VARIABLE,
@@ -41,6 +40,7 @@ import {
   toolchainWorkDirectory,
   trustFile,
 } from "../dist/project/local-trust.js";
+import * as graphJobs from "../dist/mcp/graph-jobs.js";
 
 // Opus review of 865f2d6c: every kill here proves ownership by the marker
 // and this file's owner token, which every process it starts inherits (the
@@ -162,8 +162,8 @@ test("cancelling an MCP index ends the Go toolchain and the child it started, an
   let jobs;
   try {
     const { project, ready } = await trustedProject(root);
-    jobs = new GraphJobs(project);
-    const job = jobs.start({ command: "index" });
+    jobs = graphJobs.createGraphJobs(project);
+    const job = graphJobs.start(jobs, { command: "index" });
     await until(
       () => existsSync(ready) || job.state !== "running",
       "the fake go did not start",
@@ -174,7 +174,9 @@ test("cancelling an MCP index ends the Go toolchain and the child it started, an
     );
     const pids = JSON.parse(readFileSync(ready, "utf8"));
     assert.ok(running(pids.go) && running(pids.child));
-    await bounded(jobs.cancel(job.id), "the cancel", () => jobs.close());
+    await bounded(graphJobs.cancel(jobs, job.id), "the cancel", () =>
+      graphJobs.close(jobs),
+    );
     assert.equal(job.state, "cancelled");
     await until(
       () => !running(pids.go) && !running(pids.child),
@@ -185,7 +187,7 @@ test("cancelling an MCP index ends the Go toolchain and the child it started, an
   } finally {
     // C-50 review: closed whatever the assertions found, so a failed
     // assertion ends the test instead of leaving its worker running.
-    await jobs?.close();
+    await (jobs && graphJobs.close(jobs));
     killFake(join(root, "tools", "ready.json"));
     await rm(root, { recursive: true, force: true });
   }
@@ -202,9 +204,9 @@ test("a server that exits with a job running kills its toolchain processes", asy
     writeFileSync(
       script,
       `import { existsSync } from "node:fs";
-const { GraphJobs } = await import(${JSON.stringify(new URL("../dist/mcp/graph-jobs.js", import.meta.url).href)});
-const jobs = new GraphJobs(${JSON.stringify(project)});
-const job = jobs.start({ command: "index" });
+const graphJobs = await import(${JSON.stringify(new URL("../dist/mcp/graph-jobs.js", import.meta.url).href)});
+const jobs = graphJobs.createGraphJobs(${JSON.stringify(project)});
+const job = graphJobs.start(jobs, { command: "index" });
 const wait = () => existsSync(${JSON.stringify(ready)}) ? process.exit(0) : job.state !== "running" ? (console.error("job " + job.state + ": " + JSON.stringify(job.error)), process.exit(3)) : setTimeout(wait, 5);
 wait();`,
     );

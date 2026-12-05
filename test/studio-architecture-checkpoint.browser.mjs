@@ -7,12 +7,14 @@ import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-name-version-ui-"));
 let app, browser;
 try {
   app = await startStudio({ path: root });
-  const original = await app.service.importArchitecture(
+  const original = await studio.importArchitecture(
+    app.service,
     "Initial baseline",
     [{ path: "design.md", text: "Accepted design" }],
     new AbortController().signal,
@@ -36,7 +38,7 @@ try {
     .getByRole("button", { name: "Save named version", exact: true })
     .click();
   await expect(form).toHaveCount(0);
-  const current = (await app.service.architectureOverview()).index;
+  const current = (await studio.architectureOverview(app.service)).index;
   assert.notEqual(current.id, original.id);
   assert.equal(current.snapshotHash, original.snapshotHash);
   await expect(page.getByLabel("Stored revision")).toHaveValue(current.id);

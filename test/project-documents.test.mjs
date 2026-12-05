@@ -16,10 +16,10 @@ import {
   previewProjectDocumentation,
   projectDocumentation,
 } from "../dist/project/documents.js";
-import { StudioService } from "../dist/studio/service.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { spawnSync } from "node:child_process";
 import { setupProject } from "../dist/project/setup.js";
+import * as studio from "../dist/studio/service.js";
 
 test("documentation discovery offers existing design text without importing build output or creating a saved architecture", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-init-docs-"));
@@ -70,15 +70,16 @@ test("explicit documentation import retains source and preserves native planning
       new AbortController().signal,
     );
     assert.equal(first.status, "imported");
-    service = new StudioService(root);
-    const current = (await service.architectureOverview()).index;
-    await service.savePlanItem(
+    service = studio.createStudioService(root);
+    const current = (await studio.architectureOverview(service)).index;
+    await studio.savePlanItem(
+      service,
       current.id,
       { ...newPlanItem("R01"), title: "Retain the decision" },
       "Requirement",
       new AbortController().signal,
     );
-    await service.close();
+    await studio.close(service);
     service = null;
     await writeFile(join(root, "docs", "design.md"), "# Design\nRevised plan");
     const refreshed = await previewProjectDocumentation(
@@ -88,14 +89,15 @@ test("explicit documentation import retains source and preserves native planning
       new AbortController().signal,
     );
     assert.equal(refreshed.status, "imported");
-    service = new StudioService(root);
-    const after = (await service.architectureOverview()).index;
+    service = studio.createStudioService(root);
+    const after = (await studio.architectureOverview(service)).index;
     assert.ok(after.entities.some((e) => e.id === "plan:R01"));
     assert.equal(
-      (await service.architectureDocument(after.id, "docs/design.md")).text,
+      (await studio.architectureDocument(service, after.id, "docs/design.md"))
+        .text,
       "# Design\nRevised plan",
     );
-    await service.close();
+    await studio.close(service);
     service = null;
     const unchanged = await previewProjectDocumentation(
       root,
@@ -106,7 +108,7 @@ test("explicit documentation import retains source and preserves native planning
     assert.equal(unchanged.status, "unchanged");
     assert.equal(unchanged.revision, after.id);
   } finally {
-    await service?.close();
+    await (service && studio.close(service));
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -179,15 +181,16 @@ test("init can resolve a real document conflict without switching workflows or l
   try {
     await writeFile(join(root, "README.md"), "# Decision\nOriginal");
     const initial = await setupProject(root, "Shared plan", true, signal);
-    service = new StudioService(root);
-    await service.editArchitectureDocument(
+    service = studio.createStudioService(root);
+    await studio.editArchitectureDocument(
+      service,
       initial.documentation.revision,
       "README.md",
       "# Decision\nLocal review",
       "Local edit",
       signal,
     );
-    await service.close();
+    await studio.close(service);
     service = null;
     await writeFile(join(root, "README.md"), "# Decision\nIncoming revision");
     const cli = (...args) =>
@@ -224,11 +227,11 @@ test("init can resolve a real document conflict without switching workflows or l
     );
     const done = cli("--resolutions", choices);
     assert.equal(done.status, 0, done.stderr + done.stdout);
-    service = new StudioService(root);
-    const current = (await service.architectureOverview()).index;
+    service = studio.createStudioService(root);
+    const current = (await studio.architectureOverview(service)).index;
     const bodies = await Promise.all(
       current.documents.map((d) =>
-        service.architectureDocument(current.id, d.path),
+        studio.architectureDocument(service, current.id, d.path),
       ),
     );
     assert.ok(bodies.some((d) => d.text === "# Decision\nLocal review"));
@@ -238,7 +241,7 @@ test("init can resolve a real document conflict without switching workflows or l
       "# Decision\nIncoming revision",
     );
   } finally {
-    await service?.close();
+    await (service && studio.close(service));
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -275,8 +278,8 @@ test("CLI refresh keeps the document selection established by init", async () =>
     const response = JSON.parse(refreshed.stdout);
     assert.equal(response.unchanged, true, JSON.stringify(response));
     assert.equal(response.revision, initial.documentation.revision);
-    service = new StudioService(root);
-    const overview = await service.architectureOverview();
+    service = studio.createStudioService(root);
+    const overview = await studio.architectureOverview(service);
     assert.equal(overview.sources.length, 1);
     assert.equal(overview.sources[0].selection, "project-documents");
     assert.ok(
@@ -285,7 +288,7 @@ test("CLI refresh keeps the document selection established by init", async () =>
       ),
     );
   } finally {
-    await service?.close();
+    await (service && studio.close(service));
     await rm(root, { recursive: true, force: true });
   }
 });

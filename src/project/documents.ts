@@ -10,6 +10,7 @@ import {
   documentationChanges,
 } from "../shared/document-selection.js";
 import { withImportInventory } from "../architecture/import-policy.js";
+import * as studio from "../studio/service.js";
 /** Default discovery is intentionally documentation-focused. Other locations use explicit folder import. */
 export async function projectDocumentation(root: string, signal?: AbortSignal) {
   return readArchitectureFolder(root, {
@@ -40,9 +41,9 @@ export async function previewProjectDocumentation(
     files: found.documents.slice(0, 100).map((d) => d.path),
     filesTruncated: found.documents.length > 100,
   };
-  const service = options.service ?? new StudioService(root);
+  const service = options.service ?? studio.createStudioService(root);
   try {
-    const current = await service.architectureOverview();
+    const current = await studio.architectureOverview(service);
     const source = {
       id: "project-docs:" + workspace.id,
       label: workspace.name + " documentation",
@@ -52,7 +53,8 @@ export async function previewProjectDocumentation(
     const tracked = current.sources.some((s) => s.id === source.id);
     if (!found.documents.length && !tracked)
       return { ...base, status: "none" as const, committed: false };
-    const preview = await service.previewArchitectureImport(
+    const preview = await studio.previewArchitectureImport(
+      service,
       "Project documentation",
       {
         documents: withImportInventory(
@@ -73,7 +75,8 @@ export async function previewProjectDocumentation(
       (preview.newlyBrokenAuthoredLinks.length > 0 &&
         !options.allowBrokenLinks);
     if (commit && !blocked) {
-      const saved = await service.commitPreparedArchitectureImport(
+      const saved = await studio.commitPreparedArchitectureImport(
+        service,
         preview.token,
         signal,
       );
@@ -101,6 +104,6 @@ export async function previewProjectDocumentation(
       review: preview,
     };
   } finally {
-    if (!options.service) await service.close();
+    if (!options.service) await studio.close(service);
   }
 }

@@ -9,6 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import assert from "node:assert/strict";
 import { ArchitectureStore } from "../dist/architecture/store.js";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
 const root = await mkdtemp(join(tmpdir(), "pym-legacy-review-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let local, peer, app, browser;
@@ -77,7 +78,7 @@ try {
   await expect(
     page.getByRole("region", { name: "Branches needing review" }),
   ).toBeVisible();
-  const archive = await app.service.exportArchitectureHistory();
+  const archive = await studio.exportArchitectureHistory(app.service);
   assert.equal(archive.active, current.id);
   assert.ok(
     archive.revisions

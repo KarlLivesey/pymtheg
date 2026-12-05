@@ -14,9 +14,9 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
-import { StudioService } from "../dist/studio/service.js";
 import { mergeRun } from "../dist/studio/state.js";
 import { DraftWriter } from "../dist/architecture/draft-writer.js";
+import * as studio from "../dist/studio/service.js";
 
 const source =
   "op read() -> Unit cost calls exact 1; flow f() -> Unit { call read(); }";
@@ -59,7 +59,7 @@ const check = (extra = {}) => ({
 // Runs `start` and resolves with the first finished run.
 async function finishedRun(service, start, onRun = () => {}) {
   const done = new Promise((resolve) => {
-    const off = service.subscribe((e) => {
+    const off = studio.subscribe(service, (e) => {
       if (e.kind !== "run") return;
       onRun(e.run);
       if (e.run.status !== "running") {
@@ -107,14 +107,14 @@ test("the local API needs the token, refuses other origins and keeps saves insid
     );
 
     await assert.rejects(
-      app.service.save("main.pym", "", null),
+      studio.save(app.service, "main.pym", "", null),
       /already exists/,
     );
-    await app.service.save("missing/new.pym", "", null);
+    await studio.save(app.service, "missing/new.pym", "", null);
     assert.equal(await readFile(join(dir, "missing/new.pym"), "utf8"), "");
     await mkdir(join(dir, "dist"));
     await assert.rejects(
-      app.service.save("dist/new.pym", "", null),
+      studio.save(app.service, "dist/new.pym", "", null),
       /excluded/,
     );
   }));
@@ -138,8 +138,9 @@ test("checks use unsaved editor text, and named scenarios refuse configuration c
       "2",
     );
 
-    const original = await app.service.project();
-    const saved = await app.service.saveScenario(
+    const original = await studio.project(app.service);
+    const saved = await studio.saveScenario(
+      app.service,
       "small",
       { file: "main.pym", entry: "f", scope: {} },
       original.configHash,
@@ -155,7 +156,8 @@ test("checks use unsaved editor text, and named scenarios refuse configuration c
       JSON.stringify(external),
     );
     await assert.rejects(
-      app.service.saveScenario(
+      studio.saveScenario(
+        app.service,
         "small",
         { file: "main.pym", entry: "f" },
         saved.hash,
@@ -172,11 +174,11 @@ const damaged = "not a sqlite database";
 test("a corrupt recovery database is reported without blocking checks or being altered", () =>
   fixture(
     async (app, dir) => {
-      const project = await app.service.project();
+      const project = await studio.project(app.service);
       assert.equal(project.recovery.enabled, false);
       assert.match(project.recovery.error, /Recovery unavailable/);
       const run = await finishedRun(app.service, () =>
-        app.service.start(check()),
+        studio.start(app.service, check()),
       );
       assert.ok(run.report.results.some((r) => r.completion === "complete"));
       assert.equal(
@@ -202,7 +204,7 @@ test("an input too large to guide is refused while other results complete; cance
   fixture(async (app) => {
     const options = check({ entry: "", maxSamples: 1 });
     const run = await finishedRun(app.service, () =>
-      app.service.start(options),
+      studio.start(app.service, options),
     );
     assert.equal(run.status, "completed");
     const callable = run.symbols.find((s) => s.name === "inspect").callable;
@@ -213,8 +215,10 @@ test("an input too large to guide is refused while other results complete; cance
 
     const cancelled = await finishedRun(
       app.service,
-      () => app.service.start({ ...options, revision: 1 }),
-      (r) => r.phase === "preparing input controls" && app.service.cancel(r.id),
+      () => studio.start(app.service, { ...options, revision: 1 }),
+      (r) =>
+        r.phase === "preparing input controls" &&
+        studio.cancel(app.service, r.id),
     );
     assert.equal(cancelled.status, "cancelled");
     assert.equal(cancelled.report.session.state, "Cancelled");
@@ -223,25 +227,32 @@ test("an input too large to guide is refused while other results complete; cance
 
 test("an architecture write and an input trial run side by side", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-independent-")),
-    app = new StudioService(root);
+    app = studio.createStudioService(root);
   try {
     await writeFile(
       join(root, "main.pym"),
       "flow f(value: Nat) -> Nat { return value; }",
     );
-    const run = await finishedRun(app, () => app.start(check()));
+    const run = await finishedRun(app, () => studio.start(app, check()));
     const [saved, result] = await Promise.all([
-      app.importArchitecture(
+      studio.importArchitecture(
+        app,
         "Notes",
         [{ path: "notes.md", text: "A note" }],
         new AbortController().signal,
       ),
-      app.tryInputs(run.id, "f", { value: "42" }, new AbortController().signal),
+      studio.tryInputs(
+        app,
+        run.id,
+        "f",
+        { value: "42" },
+        new AbortController().signal,
+      ),
     ]);
     assert.equal(result.output, "42");
     assert.ok(saved.documents.some((d) => d.path === "notes.md"));
   } finally {
-    await app.close();
+    await studio.close(app);
     await rm(root, { recursive: true, force: true });
   }
 });

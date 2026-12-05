@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { previewProjectDocumentation } from "../dist/project/documents.js";
-import { StudioService } from "../dist/studio/service.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import * as studio from "../dist/studio/service.js";
 
 test("removing the last tracked document produces an explicit refresh instead of an empty-project result", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-last-document-"));
@@ -59,19 +59,24 @@ test("removing the last tracked document produces an explicit refresh instead of
     );
     assert.equal(unchanged.status, "unchanged");
     assert.equal(unchanged.revision, saved.revision);
-    service = new StudioService(root);
+    service = studio.createStudioService(root);
     assert.equal(
-      (await service.architectureDocument(initial.revision, "docs/design.md"))
-        .text,
+      (
+        await studio.architectureDocument(
+          service,
+          initial.revision,
+          "docs/design.md",
+        )
+      ).text,
       "# Design\nRetain me in history.",
     );
     assert.ok(
-      !(await service.architectureOverview()).index.documents.some(
+      !(await studio.architectureOverview(service)).index.documents.some(
         (d) => d.path === "docs/design.md",
       ),
     );
   } finally {
-    await service?.close();
+    await (service && studio.close(service));
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -101,7 +106,7 @@ test("human init output names removed documentation", async () => {
 
 test("last-document removal still requires review when a native plan links to it", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-linked-document-removal-"));
-  const service = new StudioService(root);
+  const service = studio.createStudioService(root);
   const signal = new AbortController().signal;
   try {
     await mkdir(join(root, "docs"));
@@ -113,13 +118,14 @@ test("last-document removal still requires review when a native plan links to it
     await previewProjectDocumentation(root, workspace, true, signal, {
       service,
     });
-    const index = (await service.architectureOverview()).index;
+    const index = (await studio.architectureOverview(service)).index;
     const target = index.entities.find(
       (entity) =>
         entity.kind === "document" && entity.document === "docs/design.md",
     );
     assert.ok(target);
-    const saved = await service.savePlanItem(
+    const saved = await studio.savePlanItem(
+      service,
       index.id,
       {
         ...newPlanItem("R1"),
@@ -141,11 +147,11 @@ test("last-document removal still requires review when a native plan links to it
     assert.equal(preview.committed, false);
     assert.ok(preview.newlyBrokenAuthoredLinks.length > 0);
     assert.equal(
-      (await service.architectureOverview()).activeRevision,
+      (await studio.architectureOverview(service)).activeRevision,
       saved.id,
     );
   } finally {
-    await service.close();
+    await studio.close(service);
     await rm(root, { recursive: true, force: true });
   }
 });

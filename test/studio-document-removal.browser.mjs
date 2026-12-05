@@ -9,6 +9,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { previewProjectDocumentation } from "../dist/project/documents.js";
 import { browserEvidence } from "./browser-evidence.mjs";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-document-removal-ui-"));
 let app, browser;
@@ -74,13 +75,18 @@ try {
     }),
   ).toHaveCount(0);
   assert.ok(
-    !(await app.service.architectureOverview()).index.documents.some(
+    !(await studio.architectureOverview(app.service)).index.documents.some(
       (doc) => doc.path === "docs/design.md",
     ),
   );
   assert.equal(
-    (await app.service.architectureDocument(initial.revision, "docs/design.md"))
-      .text,
+    (
+      await studio.architectureDocument(
+        app.service,
+        initial.revision,
+        "docs/design.md",
+      )
+    ).text,
     "# Design\nOriginal retained text.",
   );
   console.log(

@@ -14,6 +14,7 @@ import { calledVariants } from "./resolve-build.js";
 import { denote } from "./resolve-denote.js";
 import { lookupName, scopeLookup } from "./resolve-scope.js";
 import { stdTypeNamed } from "./resolve-std.js";
+import { cut, kept, over } from "./resolve-memo.js";
 import type { GoResolver } from "./resolve.js";
 
 export function typeFromRef(
@@ -22,7 +23,7 @@ export function typeFromRef(
   from: string,
   depth: number,
 ): TypeValue {
-  if (r.over(depth)) return r.cut(UNKNOWN);
+  if (over(r, depth)) return cut(r, UNKNOWN);
   if (ref.l !== undefined) {
     // A function-local type: its symbol in the same file (scope resolved at parse).
     const local = r.localTypes.get(`${from}\u0000${ref.l}`);
@@ -46,7 +47,7 @@ export function typeFromRef(
         : { kind: "external", name: ref.n };
   }
   const key = `t\u0000${from}\u0000${ref.q ?? ""}\u0000${ref.n}`;
-  return r.kept(r.memo, key, depth, UNKNOWN, () => {
+  return kept(r, r.memo, key, depth, UNKNOWN, () => {
     if (ref.q !== undefined) {
       const base = lookupName(r, ref.q, from);
       // A qualifier that is no project import can only be an external import
@@ -94,7 +95,7 @@ export function typeSyms(
   syms: GraphSymbol[],
   depth: number,
 ): TypeValue {
-  if (r.over(depth)) return r.cut(UNKNOWN);
+  if (over(r, depth)) return cut(r, UNKNOWN);
   const out: GraphSymbol[] = [];
   for (const symbol of syms) {
     if (!TYPE_KINDS.has(symbol.kind)) return UNKNOWN;
@@ -115,7 +116,7 @@ export function typeSyms(
       // `aliasPointer`, and defined types over A, which are unknown in `view`).
       if (!data.underlying) return UNKNOWN;
       // A cycle on this route: unknown here, not necessarily on another.
-      if (r.aliasesFollowed.has(symbol.id)) return r.cut(UNKNOWN);
+      if (r.aliasesFollowed.has(symbol.id)) return cut(r, UNKNOWN);
       r.aliasesFollowed.add(symbol.id);
       let target: TypeValue;
       try {
@@ -171,7 +172,7 @@ export function typeOf(
   file: string,
   depth: number,
 ): TypeValue {
-  if (r.over(depth)) return r.cut(UNKNOWN);
+  if (over(r, depth)) return cut(r, UNKNOWN);
   // The parts of one written expression are not hops; a declaration it
   // names is (`valueType`).
   const entity = denote(r, staticDesc(desc), file, depth);
@@ -193,10 +194,10 @@ export function valueType(
   symbol: GraphSymbol,
   depth: number,
 ): TypeValue {
-  if (r.over(depth)) return r.cut(UNKNOWN);
+  if (over(r, depth)) return cut(r, UNKNOWN);
   // C-67: kept by symbol (it is evaluated in its own file); the step into
   // the symbol's declaration is the hop its callers count.
-  return r.kept(r.values, `v\u0000${symbol.id}`, depth, UNKNOWN, () => {
+  return kept(r, r.values, `v\u0000${symbol.id}`, depth, UNKNOWN, () => {
     const data = (symbol.data ?? {}) as { d?: Desc; t?: TypeRef; v?: Desc };
     if (symbol.kind === "field") {
       if (data.v) return typeOf(r, data.v, symbol.file, depth);
@@ -258,7 +259,7 @@ export function underlyingContainer(
   syms: GraphSymbol[],
   depth: number,
 ): TypeValue {
-  if (r.over(depth)) return r.cut(UNKNOWN);
+  if (over(r, depth)) return cut(r, UNKNOWN);
   return sameType(
     r,
     syms.map((symbol) => {

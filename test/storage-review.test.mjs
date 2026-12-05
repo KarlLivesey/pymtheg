@@ -19,9 +19,10 @@ import {
 import { findConfig } from "../dist/project/config.js";
 import { storagePath } from "../dist/storage/local.js";
 import { openProjectGraph } from "../dist/storage/graph.js";
-import { RecoveryStore } from "../dist/studio/recovery.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as graphStore from "../dist/graph/store.js";
+import * as studio from "../dist/studio/service.js";
+import * as recoveryStore from "../dist/studio/recovery.js";
 
 async function fixture(run) {
   const root = await mkdtemp(join(tmpdir(), "pymtheg-storage-review-"));
@@ -139,14 +140,14 @@ test(
       const app = await startStudio({ path: root });
       try {
         const finished = new Promise((resolve) => {
-          const off = app.service.subscribe((event) => {
+          const off = studio.subscribe(app.service, (event) => {
             if (event.kind === "run" && event.run.status !== "running") {
               off();
               resolve(event.run);
             }
           });
         });
-        await app.service.start({
+        await studio.start(app.service, {
           clientId: "storage",
           revision: 0,
           file: "main.pym",
@@ -189,14 +190,14 @@ test("a garbage run cache leaves unsaved Studio drafts readable and writable", (
       ],
       context: null,
     };
-    const store = await RecoveryStore.openOrCreate(root);
-    store.save(0, draft);
-    store.close();
+    const store = await recoveryStore.openRecoveryStore(root);
+    recoveryStore.save(store, 0, draft);
+    recoveryStore.close(store);
     const draftsBefore = await readFile(storagePath(root, "drafts"));
     await writeFile(storagePath(root, "runs"), "garbage cache");
     const app = await startStudio({ path: root });
     try {
-      const view = app.service.readRecovery();
+      const view = studio.readRecovery(app.service);
       assert.equal(view.enabled, true);
       assert.deepEqual(view.drafts, draft.drafts);
       assert.match(
@@ -208,11 +209,11 @@ test("a garbage run cache leaves unsaved Studio drafts readable and writable", (
         await readFile(storagePath(root, "drafts")),
         draftsBefore,
       );
-      const project = await app.service.project();
+      const project = await studio.project(app.service);
       assert.equal(project.runs.length, 0);
       assert.equal(project.recovery.enabled, true);
       assert.equal(project.recovery.error, view.error);
-      const saved = await app.service.saveRecovery(view.revision, {
+      const saved = await studio.saveRecovery(app.service, view.revision, {
         ...draft,
         drafts: [{ ...draft.drafts[0], text: "edited unsaved draft" }],
       });

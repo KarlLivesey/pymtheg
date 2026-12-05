@@ -12,9 +12,9 @@ import {
 } from "../dist/graph/index.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
-import { GraphView } from "../dist/mcp/graph-view.js";
 import toy from "../dist/graph/languages/toy/index.js";
 import * as graphStore from "../dist/graph/store.js";
+import * as graphView from "../dist/mcp/graph-view.js";
 
 const fixture = new URL("./fixtures/graph-library-targets/", import.meta.url);
 const registry = new LanguageRegistry([toy]);
@@ -117,10 +117,12 @@ test("CLI and MCP show library targets as outside the project and answer uses", 
     );
 
     // MCP projection: link rows name the library; candidates mix both kinds.
-    const view = new GraphView(await graph(root, "callees", "main"));
+    const view = graphView.createGraphView(
+      await graph(root, "callees", "main"),
+    );
     assert.deepEqual(
-      view
-        .page("links", 0, 20)
+      graphView
+        .page(view, "links", 0, 20)
         .items.map((row) => [
           row.certainty,
           row.targetName,
@@ -149,8 +151,8 @@ test("CLI and MCP show library targets as outside the project and answer uses", 
       ],
     );
     assert.deepEqual(
-      view
-        .page("candidates", 0, 20)
+      graphView
+        .page(view, "candidates", 0, 20)
         .items.map((row) => row.library ?? "symbol"),
       [
         "symbol",
@@ -164,14 +166,17 @@ test("CLI and MCP show library targets as outside the project and answer uses", 
         },
       ],
     );
-    assert.deepEqual(new GraphView(mixed).page("answer", 0, 5).items, [
-      {
-        type: "library",
-        unit: "lodash",
-        symbol: "map",
-        place: "outside-project",
-      },
-    ]);
+    assert.deepEqual(
+      graphView.page(graphView.createGraphView(mixed), "answer", 0, 5).items,
+      [
+        {
+          type: "library",
+          unit: "lodash",
+          symbol: "map",
+          place: "outside-project",
+        },
+      ],
+    );
     await assert.rejects(
       graph(root, "uses", "zod", "string", "extra"),
       /argument count/,

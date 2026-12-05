@@ -8,12 +8,12 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { StudioService } from "../dist/studio/service.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import * as studio from "../dist/studio/service.js";
 
 test("MCP source comparison uses an explicit plan and never treats an absent baseline as unchanged", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-mcp-source-plan-"));
-  let service = new StudioService(root),
+  let service = studio.createStudioService(root),
     client;
   try {
     const source =
@@ -24,13 +24,15 @@ test("MCP source comparison uses an explicit plan and never treats an absent bas
       title: id,
       links: [{ kind: "depends-on", target: "source:pay.pym#charge" }],
     });
-    let saved = await service.savePlanItem(
+    let saved = await studio.savePlanItem(
+      service,
       "",
       item("A"),
       "A",
       new AbortController().signal,
     );
-    saved = await service.savePlanItem(
+    saved = await studio.savePlanItem(
+      service,
       saved.id,
       item("B"),
       "B",
@@ -40,19 +42,21 @@ test("MCP source comparison uses an explicit plan and never treats an absent bas
       join(root, "pay.pym"),
       source.replace("cents: Nat", "cents: Int"),
     );
-    const a = await service.architectureRecord(saved.id, "plan:A");
-    const capture = await service.sourceContractPage(
+    const a = await studio.architectureRecord(service, saved.id, "plan:A");
+    const capture = await studio.sourceContractPage(
+      service,
       {},
       new AbortController().signal,
     );
-    saved = await service.savePlanItem(
+    saved = await studio.savePlanItem(
+      service,
       saved.id,
       { ...a.data, sourceReviewSnapshot: capture.snapshotId },
       "Review A",
       new AbortController().signal,
       { document: a.entity.document, originalId: "A" },
     );
-    await service.close();
+    await studio.close(service);
     service = null;
     client = new Client({ name: "source-plan-test", version: "1" });
     await client.connect(
@@ -111,7 +115,7 @@ test("MCP source comparison uses an explicit plan and never treats an absent bas
     assert.equal(missing.changedDependencies, null);
   } finally {
     await client?.close();
-    await service?.close();
+    await (service && studio.close(service));
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -132,8 +136,9 @@ test("agent checks report affected plans against the proposed source and preserv
       join(root, "other.pym"),
       "flow other() -> Unit { return unit; }",
     );
-    service = new StudioService(root);
-    const first = await service.savePlanItem(
+    service = studio.createStudioService(root);
+    const first = await studio.savePlanItem(
+      service,
       "",
       {
         ...newPlanItem("A"),
@@ -144,7 +149,8 @@ test("agent checks report affected plans against the proposed source and preserv
       "Plan",
       new AbortController().signal,
     );
-    await service.savePlanItem(
+    await studio.savePlanItem(
+      service,
       first.id,
       {
         ...newPlanItem("B"),
@@ -155,7 +161,7 @@ test("agent checks report affected plans against the proposed source and preserv
       "Independent",
       new AbortController().signal,
     );
-    await service.close();
+    await studio.close(service);
     service = null;
     client = new Client({ name: "plan-impact", version: "1" });
     await client.connect(
@@ -199,7 +205,7 @@ test("agent checks report affected plans against the proposed source and preserv
     assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
   } finally {
     await client?.close();
-    await service?.close();
+    await (service && studio.close(service));
     await rm(root, { recursive: true, force: true });
   }
 });

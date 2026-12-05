@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ArchitectureStore } from "../dist/architecture/store.js";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-branches-ui-"));
 let a, b, peer, app, browser;
@@ -81,10 +82,10 @@ try {
   await page.goto(app.url);
   await expect(notice).toHaveCount(0);
   assert.equal(
-    (await app.service.architectureOverview()).activeRevision,
+    (await studio.architectureOverview(app.service)).activeRevision,
     current.id,
   );
-  const archive = await app.service.exportArchitectureHistory();
+  const archive = await studio.exportArchitectureHistory(app.service);
   assert.deepEqual(
     archive.revisions.find((r) => r.id === other.id).reviewedAgainst,
     [current.id],
@@ -115,10 +116,11 @@ try {
   await expect(audit).toContainText("Withdrawn review");
   await expect(audit).toContainText("Reassess provider assumptions");
   assert.equal(
-    (await app.service.architectureOverview()).activeRevision,
+    (await studio.architectureOverview(app.service)).activeRevision,
     current.id,
   );
-  await app.service.importArchitectureHistory(
+  await studio.importArchitectureHistory(
+    app.service,
     peer.exportHistory(),
     new AbortController().signal,
   );

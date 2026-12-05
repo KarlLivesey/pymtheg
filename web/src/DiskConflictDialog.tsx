@@ -7,6 +7,7 @@ import { sourceFileName } from "../../src/shared/identity-values";
 import type { StudioFile } from "../../src/studio/protocol";
 import { api, sourceFile as readSourceFile } from "./api";
 import { basename } from "./app-helpers";
+import * as bufferBase from "../../src/studio/buffer-base";
 
 export function DiskConflictDialog({
   conflict: diskConflict,
@@ -48,7 +49,7 @@ export function DiskConflictDialog({
           {diskConflict.exists === false
             ? "This file was deleted on disk"
             : diskConflict.hash ===
-                bufferBases.expected(diskConflict.path, null)
+                bufferBase.expected(bufferBases, diskConflict.path, null)
               ? "Discard unsaved changes?"
               : "This file changed on disk"}
         </h2>
@@ -124,7 +125,7 @@ export function DiskConflictDialog({
                 })
                   .then((raw) => {
                     const saved = readSourceFile(raw);
-                    bufferBases.loaded(saved.path, saved.hash);
+                    bufferBase.loaded(bufferBases, saved.path, saved.hash);
                     onSaved(saved, saved.hash);
                     onError("");
                     onNotice("Recreated " + basename(diskConflict.path));
@@ -143,7 +144,7 @@ export function DiskConflictDialog({
               }}
             >
               {diskConflict.hash ===
-              bufferBases.expected(diskConflict.path, null)
+              bufferBase.expected(bufferBases, diskConflict.path, null)
                 ? "Discard edits and use saved version"
                 : "Use disk version"}
             </button>
