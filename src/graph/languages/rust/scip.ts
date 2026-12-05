@@ -19,44 +19,47 @@ export interface ScipDocument {
   occurrences: ScipOccurrence[];
 }
 
-class Reader {
+interface Reader {
+  readonly buf: Uint8Array;
   pos: number;
-  constructor(
-    readonly buf: Uint8Array,
-    pos: number,
-    readonly end: number,
-  ) {
-    this.pos = pos;
+  readonly end: number;
+}
+
+function openReader(buf: Uint8Array, pos: number, end: number): Reader {
+  return { buf, pos, end };
+}
+
+function varint(r: Reader): number {
+  let result = 0;
+  let shift = 0;
+  for (;;) {
+    if (r.pos >= r.end) throw Error("truncated SCIP varint");
+    const b = r.buf[r.pos++]!;
+    result += (b & 0x7f) * 2 ** shift;
+    if (!(b & 0x80)) return result;
+    shift += 7;
+    if (shift > 63) throw Error("malformed SCIP varint");
   }
-  varint(): number {
-    let result = 0;
-    let shift = 0;
-    for (;;) {
-      if (this.pos >= this.end) throw Error("truncated SCIP varint");
-      const b = this.buf[this.pos++]!;
-      result += (b & 0x7f) * 2 ** shift;
-      if (!(b & 0x80)) return result;
-      shift += 7;
-      if (shift > 63) throw Error("malformed SCIP varint");
-    }
-  }
-  /** Each field as [number, wire type, value or [start, end)]. */
-  *fields(): Generator<[number, number, number | [number, number]]> {
-    while (this.pos < this.end) {
-      const key = this.varint();
-      const field = Math.floor(key / 8);
-      const wire = key & 7;
-      if (wire === 0) yield [field, wire, this.varint()];
-      else if (wire === 2) {
-        const len = this.varint();
-        const start = this.pos;
-        this.pos += len;
-        if (this.pos > this.end) throw Error("truncated SCIP field");
-        yield [field, wire, [start, start + len]];
-      } else if (wire === 1) this.pos += 8;
-      else if (wire === 5) this.pos += 4;
-      else throw Error(`unsupported SCIP wire type ${wire}`);
-    }
+}
+
+/** Each field as [number, wire type, value or [start, end)]. */
+function* fields(
+  r: Reader,
+): Generator<[number, number, number | [number, number]]> {
+  while (r.pos < r.end) {
+    const key = varint(r);
+    const field = Math.floor(key / 8);
+    const wire = key & 7;
+    if (wire === 0) yield [field, wire, varint(r)];
+    else if (wire === 2) {
+      const len = varint(r);
+      const start = r.pos;
+      r.pos += len;
+      if (r.pos > r.end) throw Error("truncated SCIP field");
+      yield [field, wire, [start, start + len]];
+    } else if (wire === 1) r.pos += 8;
+    else if (wire === 5) r.pos += 4;
+    else throw Error(`unsupported SCIP wire type ${wire}`);
   }
 }
 
@@ -68,16 +71,16 @@ function occurrence(
   buf: Uint8Array,
   [s, e]: [number, number],
 ): ScipOccurrence | undefined {
-  const r = new Reader(buf, s, e);
+  const r = openReader(buf, s, e);
   const range: number[] = [];
   let symbol = "";
   let roles = 0;
-  for (const [f, w, v] of r.fields()) {
+  for (const [f, w, v] of fields(r)) {
     if (f === 1) {
       if (w === 2) {
         const [a, b] = v as [number, number];
-        const p = new Reader(buf, a, b);
-        while (p.pos < p.end) range.push(p.varint());
+        const p = openReader(buf, a, b);
+        while (p.pos < p.end) range.push(varint(p));
       } else range.push(v as number);
     } else if (f === 2 && w === 2) symbol = text(buf, v as [number, number]);
     else if (f === 3 && w === 0) roles = v as number;
@@ -104,14 +107,14 @@ function occurrence(
 
 /** The documents of a SCIP index (external symbol information is not read). */
 export function readScip(buf: Uint8Array): ScipDocument[] {
-  const top = new Reader(buf, 0, buf.length);
+  const top = openReader(buf, 0, buf.length);
   const documents: ScipDocument[] = [];
-  for (const [f, w, v] of top.fields()) {
+  for (const [f, w, v] of fields(top)) {
     if (f !== 2 || w !== 2) continue;
     const [s, e] = v as [number, number];
-    const d = new Reader(buf, s, e);
+    const d = openReader(buf, s, e);
     const doc: ScipDocument = { path: "", occurrences: [] };
-    for (const [g, gw, x] of d.fields()) {
+    for (const [g, gw, x] of fields(d)) {
       if (gw !== 2) continue;
       if (g === 1) doc.path = text(buf, x as [number, number]);
       else if (g === 2) {
