@@ -278,6 +278,8 @@ export interface FactsText {
 }
 export interface ProjectAnalysisContext {
   projectId: string;
+  /** Absolute project root on disk, for running the language's own tools. */
+  root?: string;
   signal?: AbortSignal;
   /** Present only when the project opted in for this module's toolchain. */
   toolchain?: ToolchainRequest;
