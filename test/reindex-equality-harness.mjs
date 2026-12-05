@@ -27,7 +27,7 @@ export const registry = await discoverLanguages();
 /**
  * Runs `steps` (each: a name, an edit of the tree, and an optional check of
  * the incremental store) over `files`, comparing with a cold index after the
- * first index and after every step. Returns the step names compared.
+ * re-index after every step. Returns the step names compared.
  */
 export async function equalAfterEveryStep(files, steps) {
   const base = mkdtempSync(join(tmpdir(), "c22-equality-"));
@@ -59,7 +59,10 @@ export async function equalAfterEveryStep(files, steps) {
       );
       compared.push(name);
     };
-    await compare("first index");
+    // The first index is itself a cold index of the unedited tree: comparing it
+    // with another would only test determinism, which the conformance kit
+    // checks for every language. Every index after it is compared.
+    await indexProject(root, registry, graphStore.graphStorage(incremental));
     const tree = {
       write,
       remove: (path) => rmSync(join(root, path)),
