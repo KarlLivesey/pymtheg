@@ -21,7 +21,20 @@ export function parameterSteps(w: Walk) {
   const { typeAt, checker, merge } = w;
 
   function parameter(declaration: ts.ParameterDeclaration): DeclarationArms {
-    if (declaration.type || declaration.dotDotDotToken) return WRITTEN;
+    if (declaration.dotDotDotToken) return WRITTEN;
+    // A parameter typed `any` (written or not) is what its calls pass in.
+    if (
+      typeAt(declaration.name).flags & ts.TypeFlags.Any &&
+      (!declaration.type ||
+        declaration.type.kind === ts.SyntaxKind.AnyKeyword) &&
+      ts.isFunctionDeclaration(declaration.parent)
+    )
+      // Calls it cannot enumerate leave the checker's type, as before.
+      return w.withRewrites(
+        declaration,
+        () => callSiteArms(declaration) ?? WRITTEN,
+      );
+    if (declaration.type) return WRITTEN;
     return w.withRewrites(declaration, () => parameterValue(declaration));
   }
 
@@ -100,8 +113,9 @@ export function parameterSteps(w: Walk) {
   }
 
   /**
-   * The values a defaulted parameter of a plain, unexported function can
-   * hold: its default where a call omits it, and each call's argument. A
+   * The values a defaulted or `any` parameter of a plain, unexported
+   * function can hold: its default where a call omits it, and each call's
+   * argument (with no default, an omitted or `any` argument is unknown). A
    * method, a constructor, an exported function or one used other than by
    * direct calls in its file has call sites the walk cannot enumerate:
    * unresolved (C-41 review 2).
@@ -182,7 +196,10 @@ export function parameterSteps(w: Walk) {
     visit(file);
     // `export { f }` or `export default f` are references too.
     if (escapes) return undefined;
-    if (omitted || !values.length) values.push(declaration.initializer!);
+    if (omitted || !values.length) {
+      if (!declaration.initializer) return undefined;
+      values.push(declaration.initializer);
+    }
     // Arguments that are only `undefined` add no producer of their own.
     return merge(
       values.map((value) => {
