@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { createHash } from "node:crypto";
+import { hash } from "node:crypto";
 import type {
   GraphFile,
   GraphLibrary,
@@ -9,8 +9,9 @@ import type {
   LibraryTarget,
   SourceRange,
 } from "./types.js";
+/** SHA-256 in hex. The one-shot form gives the same digest for less work. */
 export const contentHash = (text: string | Uint8Array): string =>
-  createHash("sha256").update(text).digest("hex");
+  hash("sha256", text, "hex");
 const digest = (parts: unknown[]): string => contentHash(JSON.stringify(parts));
 export function fileFacts(
   projectId: string,
