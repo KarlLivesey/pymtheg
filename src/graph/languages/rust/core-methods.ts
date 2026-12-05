@@ -85,3 +85,14 @@ export function compilerFloor(edition: Edition, rustVersionMinor = 0): number {
 export function tableMinor(): number {
   return rustStdTable().minor;
 }
+
+let splitOwners: Set<string> | undefined;
+/** Whether std declares inherent methods on this receiver type as well. */
+export function stdSplitOwner(owner: string): boolean {
+  if (!splitOwners) {
+    splitOwners = new Set();
+    for (const list of rustStdTable().methods.values())
+      for (const m of list) if (m.unit === "std") splitOwners.add(m.owner);
+  }
+  return splitOwners.has(ownerKey(owner));
+}
