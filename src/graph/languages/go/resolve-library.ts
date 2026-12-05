@@ -4,6 +4,12 @@ import { type LibraryOrigin, libraryOrigin } from "./gomod.js";
 import { BUILTIN_FUNCTIONS, type Desc, type TypeRef } from "./model.js";
 import { conventionalName, plausibleNames } from "./import-names.js";
 import {
+  cachedPackageName,
+  goModCache,
+  goSums,
+  type PackageName,
+} from "./dependency-names.js";
+import {
   exported,
   externalValue,
   type FileInfo,
@@ -66,11 +72,13 @@ export function testdataProvides(
  * import name binds itself; a standard-library package's name is its last
  * path element (before a `/vN` suffix); an unnamed dependency import binds
  * the package clause of a package the checkout does not hold. Only that
- * package's source states its clause; the path does not. Such an import binds
- * the qualifier only when it is the file's one import whose name is unproven
- * (each import binds one distinct name, and Go rejects an unused import) and
- * the qualifier is a plausible name of its path (`plausibleNames`). One
- * binder: the target; several possible: unresolved, since only one binds it.
+ * package's source states its clause; the path does not. The clause is read
+ * from the module cache at the version go.sum verifies (`dependencyName`).
+ * Without it, such an import binds the qualifier only when it is the file's
+ * one import whose name is unproven (each import binds one distinct name, and
+ * Go rejects an unused import) and the qualifier is a plausible name of its
+ * path (`plausibleNames`). One binder: the target; several possible:
+ * unresolved, since only one binds it.
  */
 export function libraryImport(
   r: GoResolver,
@@ -96,10 +104,21 @@ export function libraryImport(
       else if (origin?.ecosystem === "go-std")
         names = [conventionalName(item.path)];
       else {
-        names = plausibleNames(item.path);
-        if (item.path !== "C") unproven.push({ path: item.path, origin });
-        if (names.includes(qualifier)) plausible = true;
-        continue;
+        const read = origin && dependencyName(r, origin, item.path);
+        if (read && "name" in read) names = [read.name];
+        else {
+          names = plausibleNames(item.path);
+          if (item.path !== "C")
+            unproven.push({
+              path: item.path,
+              origin:
+                origin && read?.missing === "not-downloaded"
+                  ? { ...origin, notDownloaded: true }
+                  : origin,
+            });
+          if (names.includes(qualifier)) plausible = true;
+          continue;
+        }
       }
     }
     if (!names.includes(qualifier)) continue;
@@ -127,6 +146,30 @@ export function libraryImport(
         bound.push({ path: item.path, origin: item.origin });
     }
   return bound.length ? bound : undefined;
+}
+
+/**
+ * A dependency package's name from its module's source in the module cache,
+ * when the module and its version are proven and go.sum pins that version.
+ */
+function dependencyName(
+  r: GoResolver,
+  origin: LibraryOrigin,
+  importPath: string,
+): PackageName | undefined {
+  if (!origin.module || !origin.version) return undefined;
+  const key = `${origin.module}@${origin.version}\u0000${importPath}`;
+  if (r.dependencyNames.has(key)) return r.dependencyNames.get(key);
+  r.dependencySums ??= {
+    cache: goModCache(process.env),
+    sums: goSums(r.context.contextFiles),
+  };
+  const { cache, sums } = r.dependencySums;
+  const found = cache
+    ? cachedPackageName(cache, sums, origin.module, origin.version, importPath)
+    : undefined;
+  r.dependencyNames.set(key, found);
+  return found;
 }
 
 export function libraryTarget(
@@ -209,6 +252,8 @@ export function libraryOf(
   if (!exported(name)) return undefined;
   const bound = libraryImport(r, qualifier, info);
   if (!bound) return undefined;
+  if (bound.length > 1 && bound.some(({ origin }) => origin.notDownloaded))
+    r.notDownloaded.add(link.id);
   const targets = bound.map((item) =>
     libraryTarget(r, item.origin, item.path, name, "import-binding"),
   );

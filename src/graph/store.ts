@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { compare, fileFacts } from "./identity.js";
-import { LinkDecider, resolutionFacts } from "./analysis.js";
+import { LinkDecider, referencedSymbols, resolutionFacts } from "./analysis.js";
 import { count } from "./work.js";
 import {
   beforeWrite,
@@ -310,6 +310,7 @@ function selectLinks(
   where = "",
   values: string[] = [],
   limit?: number,
+  order?: string,
 ): GraphLink[] {
   // The capability check and the read describe one database state.
   return snapshot(store, () =>
@@ -320,9 +321,12 @@ function selectLinks(
       where,
       values,
       limit,
+      order,
     ),
   );
 }
+/** Calls in source order: by file, then where the call is written. */
+const sourceOrder = "l.file, json_extract(l.body,'$.range.start'), l.id";
 export function links(store: SqliteGraphStore): GraphLink[] {
   store.readCheckpoint?.();
   return selectLinks(store);
@@ -438,8 +442,9 @@ export function resolveLinks(
   resolutions: readonly LinkResolution[],
 ): void {
   const current = links(store);
-  const decider = new LinkDecider(findSymbols(store), (path) =>
-    fileRows.cleanContext(store.db, path),
+  const decider = new LinkDecider(
+    validationSymbols(store, { resolutions, links: [] }),
+    (path) => fileRows.cleanContext(store.db, path),
   );
   const linkIds = new Set(current.map((link) => link.id));
   const decisions = new Map<string, LinkResolution>();
@@ -478,11 +483,19 @@ export function replaceAnalysisUnhooked(
     module,
     result,
     (path) => fileRows.readFile(store.db, path),
-    findSymbols(store),
+    validationSymbols(store, result),
     current,
     (path) => fileRows.cleanContext(store.db, path),
   );
   writeAnalysis(store, current, desired);
+}
+/** The stored symbols a result names, by id; every symbol for a malformed one. */
+function validationSymbols(
+  store: SqliteGraphStore,
+  result: ResolutionResult,
+): SymbolReference[] {
+  const ids = referencedSymbols(result);
+  return ids ? symbolRows.symbolReferences(store.db, ids) : findSymbols(store);
 }
 /** Every link of one module, parsed and added, as links() reports them. */
 export function analysisLinks(
@@ -730,12 +743,19 @@ export function callLinksUnhooked(
 ): GraphLink[] {
   symbolRows.queryLimit(limit);
   return direction === "outgoing"
-    ? selectLinks(store, "l.source=? AND l.kind='calls'", [id], limit)
+    ? selectLinks(
+        store,
+        "l.source=? AND l.kind='calls'",
+        [id],
+        limit,
+        sourceOrder,
+      )
     : selectLinks(
         store,
         "l.id IN (SELECT id FROM graph_links WHERE target=? AND kind='calls' UNION SELECT link FROM graph_candidates WHERE symbol=? AND kind='calls')",
         [id, id],
         limit,
+        sourceOrder,
       );
 }
 /** Exact count of a symbol's incoming calls, the same rows as
