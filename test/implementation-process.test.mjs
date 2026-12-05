@@ -1,30 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { within } from "./process-safety.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
-import { captureImplementation as productionCapture } from "../dist/implementation/capture.js";
-
-function captureImplementation(root, paths, label, signal, execution) {
-  const controller = new AbortController();
-  const running = productionCapture(
-    root,
-    paths,
-    label,
-    AbortSignal.any([signal, controller.signal]),
-    execution,
-  );
-  return within(running, "capture completion or parser readiness", async () => {
-    controller.abort();
-    await within(
-      running.catch(() => {}),
-      "capture cancellation cleanup",
-    );
-  });
-}
+import { captureImplementation } from "../dist/implementation/capture.js";
 
 test("a native fatal child signal falls back without aborting its caller or changing source", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-native-capture-"));

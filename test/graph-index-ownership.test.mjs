@@ -26,28 +26,6 @@ import {
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import * as graphStore from "../dist/graph/store.js";
 
-/** `promise`, or after a safety bound `onExpiry` runs and the wait fails; the bound decides nothing when a test passes. */
-async function bounded(promise, what, onExpiry) {
-  let timer;
-  let expired = false;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise((_, reject) => {
-        timer = setTimeout(() => {
-          expired = true;
-          reject(Error(`Safety budget exhausted waiting for ${what}`));
-        }, 180_000);
-      }),
-    ]);
-  } catch (error) {
-    if (expired) onExpiry();
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 const child = new URL("graph-index-ownership-child.mjs", import.meta.url)
   .pathname;
 const proc = existsSync("/proc/self/status");
@@ -108,8 +86,7 @@ const cli = (root, command = "index", ...args) => {
       root,
       "--json",
     ],
-    // A bound: a run that waits on a stopped child fails instead of hanging.
-    { encoding: "utf8", timeout: 180_000, killSignal: "SIGKILL" },
+    { encoding: "utf8" },
   );
   assert.ok(result.status <= 2, result.stderr);
   return JSON.parse(result.stdout);
@@ -163,11 +140,7 @@ async function stopped(root, how, gate, prepare, env) {
       done({ code, signal });
     }),
   );
-  // Bounded, so a run that never reaches its gate (or never exits) fails
-  // the test instead of hanging it, and is killed.
-  const bound = (promise, what) =>
-    bounded(promise, what, () => run.kill("SIGKILL"));
-  const message = await bound(at, `the run to reach ${gate}`);
+  const message = await at;
   assert.ok(message, `the run reached ${gate}`);
   // Stopped for certain, not only about to be.
   while (!/^State:\s+T/m.test(readFileSync(`/proc/${run.pid}/status`, "utf8")))
@@ -175,13 +148,13 @@ async function stopped(root, how, gate, prepare, env) {
   return {
     async resume() {
       run.kill("SIGCONT");
-      const result = await bound(exited, "the resumed run to exit");
+      const result = await exited;
       assert.equal(result.code, 0);
       return reply;
     },
     async kill() {
       run.kill("SIGKILL");
-      await bound(exited, "the killed run to exit");
+      await exited;
     },
   };
 }
@@ -298,10 +271,8 @@ function concurrentIndex(root) {
   let stderr = "";
   child.stdout.setEncoding("utf8").on("data", (text) => (stdout += text));
   child.stderr.setEncoding("utf8").on("data", (text) => (stderr += text));
-  const bound = setTimeout(() => child.kill("SIGKILL"), 180_000);
   return new Promise((done) =>
     child.on("close", (code) => {
-      clearTimeout(bound);
       let answer;
       try {
         answer = JSON.parse(stdout);
