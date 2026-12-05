@@ -44,7 +44,7 @@ export function boundLibraryMethod(
     return libraryBoundsTarget(
       st,
       bounds.map(([path, scope]) => ({ path: path!, scope: scope! })),
-      { borrow, loc },
+      { borrow, loc, site: { file: l.file, scope: str(d.scope) } },
       "",
       name,
     );
