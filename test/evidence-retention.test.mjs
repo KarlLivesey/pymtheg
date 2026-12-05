@@ -5,12 +5,12 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
-  openArchitectureStore,
   closeArchitectureStore,
+  openArchitectureStore,
   saveStoreCheckpoint,
 } from "../dist/architecture/store.js";
-import { StudioService } from "../dist/studio/service.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import * as studio from "../dist/studio/service.js";
 test("evidence reviewed at earlier revisions is stale only where its target changed", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-evidence-retention-test-"));
   let store, app;
@@ -58,15 +58,15 @@ test("evidence reviewed at earlier revisions is stale only where its target chan
     ]);
     closeArchitectureStore(store);
     store = null;
-    app = new StudioService(root);
-    const work = await app.architectureWork(current.id);
+    app = studio.createStudioService(root);
+    const work = await studio.architectureWork(app, current.id);
     assert.deepEqual(
       work.map(({ id, kind }) => ({ id, kind })),
       [{ id: "plan:R1", kind: "stale-evidence" }],
     );
   } finally {
     if (store) closeArchitectureStore(store);
-    await app?.close();
+    await (app && studio.close(app));
     await rm(root, { recursive: true, force: true });
   }
 });

@@ -8,12 +8,14 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { browserEvidence } from "./browser-evidence.mjs";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-architecture-loading-"));
 let app, browser, release;
 try {
   app = await startStudio({ path: root });
-  await app.service.savePlanItem(
+  await studio.savePlanItem(
+    app.service,
     "",
     { ...newPlanItem("R1"), title: "Visible architecture" },
     "Initial",

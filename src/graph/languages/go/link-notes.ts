@@ -8,7 +8,7 @@ import type {
 import { fileFacts } from "../../identity.js";
 import type { KeptState } from "../../session.js";
 import type { OpenReason } from "./decision.js";
-import { GoResolver } from "./resolve.js";
+import { createGoResolver, runGoResolver } from "./resolve.js";
 import type { ToolchainNote } from "./toolchain-route.js";
 
 /** A link whose possible targets exceed the cap for its kind of decision. */
@@ -109,7 +109,7 @@ export function linkNotes(
     );
   }
   notesProbe.symbols?.(symbols);
-  const resolver = new GoResolver(moduleId, {
+  const resolver = createGoResolver(moduleId, {
     projectId,
     files,
     contextFiles,
@@ -127,7 +127,7 @@ export function linkNotes(
         }
       : {}),
   });
-  resolver.run();
+  runGoResolver(resolver);
   const output = new Map<string, Map<number, LinkNote>>();
   const note = (linkId: string): LinkNote => {
     const split = linkId.lastIndexOf("\u0000");

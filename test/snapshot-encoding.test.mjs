@@ -5,6 +5,7 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { loadProject, staleFiles } from "../dist/language/project.js";
+import * as studio from "../dist/studio/service.js";
 test("invalid UTF-8 edits cannot compare equal to an earlier valid replacement character", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-snapshot-bytes-"));
   try {
@@ -32,11 +33,10 @@ test("initial and lazy loading reject nonregular and oversized sources with the 
   const { readSourceBytesSync, readSourceBytes } = await import(
     "../dist/shared/source-read.js"
   );
-  const { StudioService } = await import("../dist/studio/service.js");
   const { spawnSync } = await import("node:child_process");
   const root = await mkdtemp(join(tmpdir(), "pym-initial-reader-"));
   const file = join(root, "main.pym"),
-    service = new StudioService(root);
+    service = studio.createStudioService(root);
   try {
     const exact = "//" + "x".repeat(sourceFileByteLimit - 2);
     await writeFile(file, exact);
@@ -48,7 +48,7 @@ test("initial and lazy loading reject nonregular and oversized sources with the 
     await writeFile(file, exact + "x");
     assert.throws(() => readSourceBytesSync(file), /2 MiB/);
     await assert.rejects(
-      service.sourceFile("main.pym"),
+      studio.sourceFile(service, "main.pym"),
       (error) => error.status === 413,
     );
     await rm(file);
@@ -56,11 +56,11 @@ test("initial and lazy loading reject nonregular and oversized sources with the 
     assert.equal(made.status, 0, made.stderr);
     assert.throws(() => loadProject(file), /regular file/);
     await assert.rejects(
-      service.sourceFile("main.pym"),
+      studio.sourceFile(service, "main.pym"),
       (error) => error.status === 400 && /regular file/.test(error.message),
     );
   } finally {
-    await service.close();
+    await studio.close(service);
     await rm(root, { recursive: true, force: true });
   }
 });

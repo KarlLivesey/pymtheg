@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { browserEvidence } from "./browser-evidence.mjs";
+import * as studio from "../dist/studio/service.js";
 const root = await mkdtemp(join(tmpdir(), "pym-selection-cache-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -43,7 +44,11 @@ try {
   ).toContainText("flow charge");
   for (let i = 1; i <= 4; i++) {
     await writeFile(file, source.replace("return 0", "return " + i));
-    await app.service.sourceContractPage({}, new AbortController().signal);
+    await studio.sourceContractPage(
+      app.service,
+      {},
+      new AbortController().signal,
+    );
   }
   await form
     .getByRole("button", { name: "Save planning record", exact: true })

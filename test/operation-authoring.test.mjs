@@ -11,8 +11,8 @@ import {
   sourceCatalogue,
   affectedSourceContracts,
 } from "../dist/architecture/source-contracts.js";
-import { StudioService } from "../dist/studio/service.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import * as studio from "../dist/studio/service.js";
 
 // ---- operation-authoring
 const file = "/tmp/pym-operation-rules.pym";
@@ -107,7 +107,7 @@ test("an authored operation-rule change reaches every imported caller and their 
   const shared = join(root, "shared.pym");
   const entry = join(root, "main.pym");
   const base = "// The shared rule is deliberately in its own file.\n";
-  const service = new StudioService(root);
+  const service = studio.createStudioService(root);
   const signal = new AbortController().signal;
   try {
     await writeFile(shared, base);
@@ -162,7 +162,8 @@ test("an authored operation-rule change reaches every imported caller and their 
       ["R1", "source:call-000.pym#work0"],
       ["R2", "source:main.pym#independent"],
     ]) {
-      revision = await service.savePlanItem(
+      revision = await studio.savePlanItem(
+        service,
         revision?.id ?? "",
         {
           ...newPlanItem(id),
@@ -188,7 +189,7 @@ test("an authored operation-rule change reaches every imported caller and their 
     for (let i = 0; i < 3; i++)
       assert.ok(affected.has(`source:${paths[i]}#work${i}`));
     assert.ok(!affected.has("source:main.pym#independent"));
-    const work = await service.architectureWork(revision.id, signal);
+    const work = await studio.architectureWork(service, revision.id, signal);
     assert.ok(
       work.some(
         (item) =>
@@ -205,7 +206,7 @@ test("an authored operation-rule change reaches every imported caller and their 
       ),
     );
   } finally {
-    await service.close();
+    await studio.close(service);
     await rm(root, { recursive: true, force: true });
   }
 });

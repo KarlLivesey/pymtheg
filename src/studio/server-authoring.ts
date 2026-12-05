@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { StudioError } from "./service.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
+import * as studio from "./service.js";
 // Declaration, block and interface authoring previews.
 export async function authoringRoutes({
   req,
@@ -15,7 +16,8 @@ export async function authoringRoutes({
       throw new StudioError(400, "Invalid import validation request.");
     const abort = abortOnClose(res);
     return send(
-      await service.validateDeclarationSources(
+      await studio.validateDeclarationSources(
+        service,
         value.sources,
         value.buffers,
         abort.signal,
@@ -32,12 +34,13 @@ export async function authoringRoutes({
       throw new StudioError(400, "Choose a checked source file.");
     if (data.action === "resource-context" && typeof data.name === "string")
       return send(
-        await service.resourceContext(data.runId, data.file, data.name),
+        await studio.resourceContext(service, data.runId, data.file, data.name),
       );
     if (data.action === "types") {
       const abort = abortOnClose(res);
       return send(
-        await service.declarationTypes(
+        await studio.declarationTypes(
+          service,
           data.runId,
           data.query ?? {},
           abort.signal,
@@ -45,11 +48,14 @@ export async function authoringRoutes({
       );
     }
     if (data.action === "context")
-      return send(await service.declarationContext(data.runId, data.file));
+      return send(
+        await studio.declarationContext(service, data.runId, data.file),
+      );
     if (data.action === "preview" && typeof data.sourceHash === "string") {
       const abort = abortOnClose(res);
       return send(
-        await service.previewDeclaration(
+        await studio.previewDeclaration(
+          service,
           data.runId,
           data.file,
           data.declaration,
@@ -72,7 +78,7 @@ export async function authoringRoutes({
       typeof data.file !== "string"
     )
       throw new StudioError(400, "Choose a checked source file.");
-    return send(await service.blockDocument(data.runId, data.file));
+    return send(await studio.blockDocument(service, data.runId, data.file));
   }
   if (req.method === "POST" && url.pathname === "/api/interface") {
     const data = await body(req);
@@ -82,7 +88,7 @@ export async function authoringRoutes({
       typeof data.runId === "string" &&
       typeof data.file === "string"
     )
-      return send(service.interfaceTypes(data.runId, data.file));
+      return send(studio.interfaceTypes(service, data.runId, data.file));
     if (
       !object(data) ||
       typeof data.runId !== "string" ||
@@ -90,15 +96,16 @@ export async function authoringRoutes({
     )
       throw new StudioError(400, "Choose a checked interface.");
     if (data.action === "resume")
-      return send(service.resumeInterface(data.runId, data.draft));
+      return send(studio.resumeInterface(service, data.runId, data.draft));
     if (data.action === "operation")
-      return send(service.operationContract(data.runId, data.symbolId));
+      return send(studio.operationContract(service, data.runId, data.symbolId));
     if (
       data.action === "preview-operation" &&
       typeof data.sourceHash === "string"
     )
       return send(
-        service.previewOperationContract(
+        studio.previewOperationContract(
+          service,
           data.runId,
           data.symbolId,
           data.edit,
@@ -106,13 +113,14 @@ export async function authoringRoutes({
         ),
       );
     if (data.action === "resource")
-      return send(service.interfaceResource(data.runId, data.symbolId));
+      return send(studio.interfaceResource(service, data.runId, data.symbolId));
     if (
       data.action === "preview-resource" &&
       typeof data.sourceHash === "string"
     )
       return send(
-        service.previewResource(
+        studio.previewResource(
+          service,
           data.runId,
           data.symbolId,
           data.edit,
@@ -120,10 +128,11 @@ export async function authoringRoutes({
         ),
       );
     if (data.action === "type")
-      return send(service.interfaceType(data.runId, data.symbolId));
+      return send(studio.interfaceType(service, data.runId, data.symbolId));
     if (data.action === "preview-type" && typeof data.sourceHash === "string")
       return send(
-        service.previewType(
+        studio.previewType(
+          service,
           data.runId,
           data.symbolId,
           data.edit,
@@ -131,14 +140,15 @@ export async function authoringRoutes({
         ),
       );
     if (data.action === "describe")
-      return send(service.describeInterface(data.runId, data.symbolId));
+      return send(studio.describeInterface(service, data.runId, data.symbolId));
     if (data.action !== "preview" || typeof data.sourceHash !== "string")
       throw new StudioError(
         400,
         "Choose an interface action and source snapshot.",
       );
     return send(
-      service.previewInterface(
+      studio.previewInterface(
+        service,
         data.runId,
         data.symbolId,
         data.edit,

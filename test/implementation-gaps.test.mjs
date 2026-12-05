@@ -21,11 +21,11 @@ import {
   saveStoreCheckpoint,
 } from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
-import { StudioService } from "../dist/studio/service.js";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
-import { RecoveryStore } from "../dist/studio/recovery.js";
 import { implementationDraftsSchema } from "../dist/studio/implementation-draft.js";
+import * as studio from "../dist/studio/service.js";
+import * as recoveryStore from "../dist/studio/recovery.js";
 
 const observe = (text) =>
   observeTypescript([{ path: "code.ts", text, hash: hash(text) }], {
@@ -299,7 +299,7 @@ test("source baseline representation and review notes do not change intent, but 
 
 test("retained design source and live drift agree across gaps, comparison and MCP", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-design-drift-"));
-  let service = new StudioService(root),
+  let service = studio.createStudioService(root),
     client;
   const signal = new AbortController().signal;
   try {
@@ -309,7 +309,8 @@ test("retained design source and live drift agree across gaps, comparison and MC
       join(root, "limit.ts"),
       "export function limit(qty:number):boolean { return qty<=50; }",
     );
-    let saved = await service.savePlanItem(
+    let saved = await studio.savePlanItem(
+      service,
       "",
       {
         ...newPlanItem("P"),
@@ -319,18 +320,28 @@ test("retained design source and live drift agree across gaps, comparison and MC
       "Plan",
       signal,
     );
-    await service.observeImplementation(
+    await studio.observeImplementation(
+      service,
       { files: ["limit.ts"], label: "Before", expectedRevision: saved.id },
       signal,
     );
-    let page = await service.implementationGraph({ mode: "gaps" }, signal);
+    let page = await studio.implementationGraph(
+      service,
+      { mode: "gaps" },
+      signal,
+    );
     const node = (
-      await service.implementationGraph({ mode: "existing" }, signal)
+      await studio.implementationGraph(service, { mode: "existing" }, signal)
     ).items[0];
     for (const id of ["plan:P", "source:limit.pym#limit"]) {
-      page = await service.implementationGraph({ mode: "gaps" }, signal);
+      page = await studio.implementationGraph(
+        service,
+        { mode: "gaps" },
+        signal,
+      );
       const row = page.items.find((r) => r.id === id);
-      await service.linkImplementation(
+      await studio.linkImplementation(
+        service,
         {
           revision: page.activeRevision,
           planId: id,
@@ -342,14 +353,15 @@ test("retained design source and live drift agree across gaps, comparison and MC
         signal,
       );
     }
-    page = await service.implementationGraph({ mode: "gaps" }, signal);
+    page = await studio.implementationGraph(service, { mode: "gaps" }, signal);
     assert.ok(page.items.every((i) => !i.statuses.includes("design-changed")));
     await writeFile(join(root, "limit.pym"), source.replace("50", "40"));
     await writeFile(
       join(root, "limit.ts"),
       "export function limit(qty:number):boolean { return qty<=40; }",
     );
-    await service.observeImplementation(
+    await studio.observeImplementation(
+      service,
       {
         files: ["limit.ts"],
         label: "After",
@@ -357,7 +369,8 @@ test("retained design source and live drift agree across gaps, comparison and MC
       },
       signal,
     );
-    page = await service.implementationGraph(
+    page = await studio.implementationGraph(
+      service,
       { mode: "gaps", detailId: "source:limit.pym#limit" },
       signal,
     );
@@ -367,7 +380,8 @@ test("retained design source and live drift agree across gaps, comparison and MC
       const row = page.items.find((i) => i.id === id);
       assert.ok(row.statuses.includes("design-changed"));
       assert.ok(row.statuses.includes("code-changed"));
-      const compared = await service.implementationComparison(
+      const compared = await studio.implementationComparison(
+        service,
         {
           planRevision: page.planRevision,
           codeRevision: page.codeRevision,
@@ -383,7 +397,7 @@ test("retained design source and live drift agree across gaps, comparison and MC
       if (id.startsWith("source:"))
         assert.match(compared.plan.text, /qty <= 50/);
     }
-    await service.close();
+    await studio.close(service);
     service = null;
     client = new Client({ name: "design-drift", version: "1" });
     await client.connect(
@@ -406,7 +420,7 @@ test("retained design source and live drift agree across gaps, comparison and MC
     );
   } finally {
     await client?.close();
-    await service?.close();
+    await (service && studio.close(service));
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -439,8 +453,8 @@ test("link draft recovery is bounded, per-record and never persists review appro
   const root = await mkdtemp(join(tmpdir(), "pym-link-recovery-"));
   let store;
   try {
-    store = await RecoveryStore.openOrCreate(root);
-    store.save(0, {
+    store = await recoveryStore.openRecoveryStore(root);
+    recoveryStore.save(store, 0, {
       drafts: [],
       context: {
         file: "",
@@ -459,14 +473,14 @@ test("link draft recovery is bounded, per-record and never persists review appro
         ],
       },
     });
-    store.close();
-    store = await RecoveryStore.openOrCreate(root);
-    assert.deepEqual(store.read().context.implementationDrafts, [
+    recoveryStore.close(store);
+    store = await recoveryStore.openRecoveryStore(root);
+    assert.deepEqual(recoveryStore.read(store).context.implementationDrafts, [
       draft,
       { ...draft, planId: "R2", note: "Another plan" },
     ]);
   } finally {
-    store?.close();
+    store && recoveryStore.close(store);
     await rm(root, { recursive: true, force: true });
   }
 });

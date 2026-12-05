@@ -17,6 +17,8 @@ import {
   initializeWorkspace,
   findWorkspace,
 } from "../dist/project/workspace.js";
+import * as agentWorkspace from "../dist/mcp/workspace.js";
+import * as studioService from "../dist/studio/service.js";
 
 test("initialization preserves existing configuration and concurrent initializers publish one identity", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-init-concurrent-"));
@@ -65,25 +67,27 @@ test("invalid markers and metadata symlinks are refused without replacing data",
 });
 
 test("MCP and Studio resolve an initialized project from a nested directory and expose the same identity", async () => {
-  const { AgentWorkspace } = await import("../dist/mcp/workspace.js");
   const { startStudio } = await import("../dist/studio/server.js");
   const root = await mkdtemp(join(tmpdir(), "pym-init-discovery-"));
   let agent, studio;
   try {
     await mkdir(join(root, "src"));
     // An already open MCP workspace sees a later init.
-    const open = await AgentWorkspace.open(root);
-    assert.equal((await open.project()).workspace, null);
+    const open = await agentWorkspace.openAgentWorkspace(root);
+    assert.equal((await agentWorkspace.project(open)).workspace, null);
     const initialized = await initializeWorkspace(root, "A new design");
-    assert.equal((await open.project()).workspace.id, initialized.workspace.id);
-    await open.close();
-    agent = await AgentWorkspace.open(join(root, "src"));
-    const info = await agent.project();
+    assert.equal(
+      (await agentWorkspace.project(open)).workspace.id,
+      initialized.workspace.id,
+    );
+    await agentWorkspace.close(open);
+    agent = await agentWorkspace.openAgentWorkspace(join(root, "src"));
+    const info = await agentWorkspace.project(agent);
     assert.equal(info.root, root);
     assert.equal(info.workspace.id, initialized.workspace.id);
     assert.equal(info.totalFiles, 0);
     studio = await startStudio({ path: join(root, "src") });
-    const project = await studio.service.project();
+    const project = await studioService.project(studio.service);
     assert.equal(project.root, root);
     assert.equal(project.workspace.id, initialized.workspace.id);
     assert.equal(project.files.length, 0);
@@ -93,7 +97,7 @@ test("MCP and Studio resolve an initialized project from a nested directory and 
       "An ignore file alone is not a saved architecture",
     );
   } finally {
-    await agent?.close();
+    await (agent && agentWorkspace.close(agent));
     await studio?.close();
     await rm(root, { recursive: true, force: true });
   }
@@ -148,10 +152,13 @@ test("Studio project setup uses the same identity and imports documentation only
     const preview = await initial.json();
     assert.equal(preview.documentation.status, "preview");
     assert.equal(
-      (await studio.service.project()).workspace.id,
+      (await studioService.project(studio.service)).workspace.id,
       preview.workspace.id,
     );
-    assert.equal((await studio.service.architectureOverview()).index, null);
+    assert.equal(
+      (await studioService.architectureOverview(studio.service)).index,
+      null,
+    );
     const importWith = () =>
       call({
         name: "GUI project",
@@ -161,7 +168,10 @@ test("Studio project setup uses the same identity and imports documentation only
     // Documentation changed after the displayed preview is refused.
     await writeFile(join(root, "README.md"), "# Architecture\nChanged.");
     assert.equal((await importWith()).status, 409);
-    assert.equal((await studio.service.architectureOverview()).index, null);
+    assert.equal(
+      (await studioService.architectureOverview(studio.service)).index,
+      null,
+    );
     await writeFile(
       join(root, "README.md"),
       "# Architecture\nNo production code yet.",
@@ -170,9 +180,9 @@ test("Studio project setup uses the same identity and imports documentation only
     assert.equal(imported.status, 200);
     assert.equal((await imported.json()).documentation.status, "imported");
     assert.equal(
-      (await studio.service.architectureOverview()).index.documents.some(
-        (d) => d.path === "README.md",
-      ),
+      (
+        await studioService.architectureOverview(studio.service)
+      ).index.documents.some((d) => d.path === "README.md"),
       true,
     );
   } finally {

@@ -34,6 +34,7 @@ import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { sourceAttention } from "./service-source-attention.js";
+import * as architectureAccess from "./service-architecture-access.js";
 import {
   exportStoreBundle,
   exportStoreHistory,
@@ -51,7 +52,7 @@ export async function architectureOverview(
   architecture: ArchitectureAccess,
   revision?: string,
 ) {
-  const store = await architecture.open(),
+  const store = await architectureAccess.open(architecture),
     head = store ? await readStoreIndexAsync(store) : undefined,
     index = revision
       ? store
@@ -91,7 +92,7 @@ export async function implementationVersions(
       offset,
       limit,
     });
-    const store = await architecture.open();
+    const store = await architectureAccess.open(architecture);
     return versionCatalog(
       store ? storeRevisions(store, false) : [],
       store ? storeActiveRevisionId(store) : null,
@@ -110,7 +111,7 @@ export async function branchReviewHistory(
   offset = 0,
   limit = 20,
 ) {
-  const store = await architecture.open();
+  const store = await architectureAccess.open(architecture);
   if (!store) throw new StudioError(404, "No architecture is available");
   if (!(await readStoreIndexAsync(store, checkpoint)))
     throw new StudioError(404, "Architecture revision not found");
@@ -122,7 +123,7 @@ export async function branchWithdrawalHistory(
   offset = 0,
   limit = 20,
 ) {
-  const store = await architecture.open();
+  const store = await architectureAccess.open(architecture);
   if (!store) throw new StudioError(404, "No architecture is available");
   return storeWithdrawalHistory(store, id, offset, limit);
 }
@@ -132,7 +133,7 @@ export async function candidatePlanImpact(
   files: string[],
   signal: AbortSignal,
 ) {
-  const store = await architecture.open(),
+  const store = await architectureAccess.open(architecture),
     index = store ? await readStoreIndexAsync(store) : undefined;
   const empty = {
     architectureRevision: index?.id ?? null,
@@ -231,7 +232,7 @@ export async function architectureWork(
   revision: string,
   signal: AbortSignal = new AbortController().signal,
 ) {
-  const store = await architecture.open(),
+  const store = await architectureAccess.open(architecture),
     index = store ? await readStoreIndexAsync(store, revision) : undefined;
   if (!store || !index)
     throw new StudioError(404, "Architecture revision not found");
@@ -306,7 +307,7 @@ export async function architectureRecord(
   revision: string,
   id: string,
 ) {
-  const store = await architecture.open(),
+  const store = await architectureAccess.open(architecture),
     index = store ? await readStoreIndexAsync(store, revision) : undefined;
   if (!store || !index)
     throw new StudioError(404, "Architecture revision not found");
@@ -325,7 +326,7 @@ export async function architectureDocument(
   revision: string,
   path: string,
 ) {
-  const store = await architecture.open();
+  const store = await architectureAccess.open(architecture);
   if (!store) throw new StudioError(404, "No architecture has been imported");
   const index = await readStoreIndexAsync(store, revision);
   if (!index) throw new StudioError(404, "Architecture revision not found");
@@ -340,7 +341,7 @@ export async function searchArchitecturePage(
   offset = 0,
   limit = 100,
 ) {
-  const store = await architecture.open();
+  const store = await architectureAccess.open(architecture);
   if (!store) throw new StudioError(404, "No architecture imported");
   if (
     !Number.isSafeInteger(offset) ||
@@ -360,7 +361,7 @@ export async function searchArchitecturePage(
   return searchStorePage(store, revision, query, offset, limit);
 }
 export async function architectureDraft(architecture: ArchitectureAccess) {
-  const store = await architecture.open();
+  const store = await architectureAccess.open(architecture);
   return (
     (store ? readStoreDraft(store) : undefined) ?? { version: 0, draft: null }
   );
@@ -368,7 +369,7 @@ export async function architectureDraft(architecture: ArchitectureAccess) {
 export async function exportArchitectureHistory(
   architecture: ArchitectureAccess,
 ) {
-  const store = await architecture.open();
+  const store = await architectureAccess.open(architecture);
   if (!store) throw new StudioError(404, "No architecture stored");
   return exportStoreHistory(store);
 }
@@ -376,7 +377,7 @@ export async function exportArchitecture(
   architecture: ArchitectureAccess,
   revision: string,
 ) {
-  const store = await architecture.open();
+  const store = await architectureAccess.open(architecture);
   if (!store) throw new StudioError(404, "No architecture imported");
   if (!(await readStoreIndexAsync(store, revision)))
     throw new StudioError(404, "Architecture revision not found");
@@ -387,7 +388,7 @@ export async function compareArchitecture(
   current: string,
   previous: string,
 ) {
-  const store = await architecture.open(),
+  const store = await architectureAccess.open(architecture),
     a = store ? await readStoreIndexAsync(store, current) : undefined,
     b = store ? await readStoreIndexAsync(store, previous) : undefined;
   if (!a || !b)

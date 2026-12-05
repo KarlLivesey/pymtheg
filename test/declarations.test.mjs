@@ -13,6 +13,7 @@ import { parse } from "../dist/language/parser.js";
 import { createDeclaration } from "../dist/studio/declaration-authoring.js";
 import { declarationTypeInventory } from "../dist/studio/declaration-type-inventory.js";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
 
 const home = "/tmp/pym-import-tests/main.pym";
 const library = "/tmp/pym-import-tests/types/order.pym";
@@ -109,11 +110,11 @@ test("Studio pages unimported types and refuses a preview after the type's sourc
     );
     app = await startStudio({ path: root });
     const ready = new Promise((done) => {
-      const off = app.service.subscribe((e) => {
+      const off = studio.subscribe(app.service, (e) => {
         if (e.kind === "run" && e.run.status !== "running") (off(), done());
       });
     });
-    const run = await app.service.start({
+    const run = await studio.start(app.service, {
       clientId: "type-search",
       revision: 0,
       file: "main.pym",

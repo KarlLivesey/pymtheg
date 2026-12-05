@@ -9,6 +9,7 @@ import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { loadOutputRegistry } from "../dist/contracts/registry.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-output-plugin-ui-"));
 let app, browser;
@@ -48,7 +49,7 @@ try {
   await expect(page.locator(".scaffold-preview")).toContainText(
     "Implementation intentionally left empty",
   );
-  const project = await app.service.project();
+  const project = await studio.project(app.service);
   assert.ok(project.agentConnection.args.includes("--plugin"));
   await page.screenshot({
     path: browserEvidence(

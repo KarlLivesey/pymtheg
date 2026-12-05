@@ -8,6 +8,7 @@ import {
 import { outputRegistryTargets } from "../contracts/registry.js";
 import { StudioError } from "./service.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
+import * as studio from "./service.js";
 // Implementation graphs, observations, links, checks and scaffolds.
 export async function implementationRoutes({
   req,
@@ -18,7 +19,8 @@ export async function implementationRoutes({
 }: StudioRoute): Promise<boolean> {
   if (req.method === "GET" && url.pathname === "/api/implementation/versions")
     return send(
-      await service.implementationVersions(
+      await studio.implementationVersions(
+        service,
         Number(url.searchParams.get("offset") ?? 0),
         Number(url.searchParams.get("limit") ?? 50),
         Object.fromEntries(
@@ -31,19 +33,23 @@ export async function implementationRoutes({
   if (req.method === "POST" && url.pathname === "/api/implementation") {
     const abort = abortOnClose(res);
     return send(
-      await service.implementationGraph(await body(req), abort.signal),
+      await studio.implementationGraph(service, await body(req), abort.signal),
     );
   }
   if (req.method === "POST" && url.pathname === "/api/implementation/compare") {
     const abort = abortOnClose(res);
     return send(
-      await service.implementationComparison(await body(req), abort.signal),
+      await studio.implementationComparison(
+        service,
+        await body(req),
+        abort.signal,
+      ),
     );
   }
   if (req.method === "POST" && url.pathname === "/api/implementation/files") {
     const abort = abortOnClose(res);
     return send(
-      await service.implementationFiles(await body(req), abort.signal),
+      await studio.implementationFiles(service, await body(req), abort.signal),
     );
   }
   if (
@@ -58,10 +64,14 @@ export async function implementationRoutes({
     const data = await body(req);
     return send(
       url.pathname.endsWith("/observe")
-        ? await service.observeImplementation(data, abort.signal)
+        ? await studio.storageHooks.observeImplementation(
+            service,
+            data,
+            abort.signal,
+          )
         : url.pathname.endsWith("/unlink")
-          ? await service.unlinkImplementation(data, abort.signal)
-          : await service.linkImplementation(data, abort.signal),
+          ? await studio.unlinkImplementation(service, data, abort.signal)
+          : await studio.linkImplementation(service, data, abort.signal),
     );
   }
   if (req.method === "POST" && url.pathname === "/api/implementation-check") {
@@ -71,7 +81,7 @@ export async function implementationRoutes({
     const options = implementationCheckOptionsSchema.parse(data.options);
     const abort = abortOnClose(res);
     return send(
-      await service.implementationCheck(data.id, options, abort.signal),
+      await studio.implementationCheck(service, data.id, options, abort.signal),
     );
   }
   if (req.method === "POST" && url.pathname === "/api/scaffold") {
@@ -89,7 +99,8 @@ export async function implementationRoutes({
       throw new StudioError(400, "Choose a supported scaffold target");
     const abort = abortOnClose(res);
     return send(
-      await service.scaffold(
+      await studio.scaffold(
+        service,
         data.id,
         data.target,
         isScaffoldBodyMode(data.body) ? data.body : defaultScaffoldBodyMode,

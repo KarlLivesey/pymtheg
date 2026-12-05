@@ -44,7 +44,7 @@
 // The list is shared in ~/.cache/pymtheg-acceptance.
 import "../isolated-home.mjs";
 import { spawnSync, spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, copyFileSync, rmSync, statSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync, existsSync, copyFileSync, rmSync, statSync } from "node:fs";
 import { join, resolve, basename } from "node:path";
 import { homedir, hostname, tmpdir, userInfo } from "node:os";
 import { randomBytes } from "node:crypto";
@@ -413,7 +413,8 @@ async function runScenario(s, tgz) {
     const root = (...cmd) => docker("exec", "-u", "root", name, ...cmd);
     root("mkdir", "-p", "/acc/pkg", "/acc/shims", "/acc/out");
     docker("cp", tgz, `${name}:/acc/pkg/`);
-    for (const f of ["driver.mjs", "wording.mjs", "spawn-trace.cjs", "shim.sh"]) docker("cp", join(HERE, f), `${name}:/acc/${f}`);
+    const driverModules = readdirSync(HERE).filter((f) => /^driver(-[a-z]+)?\.mjs$/.test(f));
+    for (const f of [...driverModules, "wording.mjs", "spawn-trace.cjs", "shim.sh"]) docker("cp", join(HERE, f), `${name}:/acc/${f}`);
     root("sh", "-c", "for n in java javac quint tlc go cargo rustc rustup; do cp /acc/shim.sh /acc/shims/$n; done; chmod 755 /acc/shims/*");
     docker("cp", join(REPO, "test/fixtures/acceptance/sample"), `${name}:/home/node/project`);
     if (s.restic) {

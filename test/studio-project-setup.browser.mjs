@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
 const root = await mkdtemp(join(tmpdir(), "pym-gui-setup-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -38,7 +39,7 @@ try {
   await expect(
     dialog.getByRole("region", { name: "Existing documentation" }),
   ).toContainText("1 existing document");
-  assert.equal((await app.service.architectureOverview()).index, null);
+  assert.equal((await studio.architectureOverview(app.service)).index, null);
   await writeFile(doc, "# Design\nReviewed newer architecture.");
   await dialog
     .getByRole("button", { name: "Import 1 document", exact: true })

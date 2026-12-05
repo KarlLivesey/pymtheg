@@ -6,21 +6,14 @@
 //   node scripts/reindex/random-edits.mjs <dist> <scratch> <repo id> <seed> <count> <out.json>
 import "../isolated-home.mjs";
 import { execFileSync } from "node:child_process";
-import {
-  copyFileSync,
-  cpSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
-import ts from "typescript";
 import { compareRows, setPageCache, storeRows } from "./dump.mjs";
+import { goEditor } from "./random-edits-go.mjs";
+import { rustEditor } from "./random-edits-rust.mjs";
+import { siblingEditor } from "./random-edits-sibling.mjs";
 
 const [distArg, scratch, id, seedArg, countArg, outArg, ...flags] =
   process.argv.slice(2);
@@ -169,18 +162,18 @@ const clearStore = (store) => {
 function prepareStore(path) {
   if (cachePages !== undefined) setPageCache(path, cachePages);
 }
-let jobs;
+let graphJobs, jobs;
 /** One index through the MCP server's persistent graph worker (C-55). */
 async function incrementalMcp(metrics) {
   if (!jobs) {
-    const { GraphJobs } = await import(
+    graphJobs = await import(
       pathToFileURL(join(dist, "mcp/graph-jobs.js")).href
     );
-    jobs = new GraphJobs(root);
+    jobs = graphJobs.createGraphJobs(root);
   }
   const cpu = process.cpuUsage();
   const started = performance.now();
-  const job = jobs.start({ command: "index" });
+  const job = graphJobs.start(jobs, { command: "index" });
   await job.done;
   const used = process.cpuUsage(cpu);
   if (job.state !== "complete")
@@ -247,80 +240,6 @@ if (repo.language === "go" || repo.language === "rust") {
 const kinds = ["comment", "blank", "duplicate", "delete", "statement"];
 if (siblings) kinds.push("copy", "remove", "swap", "anonymous");
 
-/** A sibling edit of one statement, member or property list, or undefined. */
-function siblingEdit(kind, file, source) {
-  const syntax = ts.createSourceFile(
-    file,
-    source,
-    ts.ScriptTarget.Latest,
-    true,
-  );
-  const lists = [];
-  const walk = (node) => {
-    const statements =
-      ts.isSourceFile(node) || ts.isBlock(node) || ts.isModuleBlock(node);
-    const list = statements
-      ? node.statements
-      : ts.isClassLike(node) ||
-          ts.isInterfaceDeclaration(node) ||
-          ts.isTypeLiteralNode(node)
-        ? node.members
-        : ts.isObjectLiteralExpression(node)
-          ? node.properties
-          : undefined;
-    if (list?.length)
-      lists.push({
-        list,
-        statements,
-        block: ts.isBlock(node),
-        comma: ts.isObjectLiteralExpression(node),
-      });
-    ts.forEachChild(node, walk);
-  };
-  walk(syntax);
-  // An anonymous-scoped local is a symbol only inside a declaration's
-  // body, so the callback goes into a block.
-  const usable = lists.filter((item) =>
-    kind === "swap"
-      ? item.list.length >= 2
-      : kind === "anonymous"
-        ? item.statements && item.block
-        : true,
-  );
-  if (!usable.length) return undefined;
-  const { list, comma } = pick(usable);
-  const at = Math.floor(random() * list.length);
-  const span = (node) => [node.getStart(syntax), node.end];
-  const [start, end] = span(list[at]);
-  const separator = comma ? ", " : "\n";
-  if (kind === "copy")
-    return (
-      source.slice(0, start) +
-      source.slice(start, end) +
-      separator +
-      source.slice(start)
-    );
-  if (kind === "remove") {
-    const stop = comma && source[end] === "," ? end + 1 : end;
-    return source.slice(0, start) + source.slice(stop);
-  }
-  if (kind === "anonymous")
-    return (
-      source.slice(0, start) +
-      "[0].forEach(() => { const c49 = () => 0; });\n" +
-      source.slice(start)
-    );
-  const first = Math.min(at, list.length - 2);
-  const [aStart, aEnd] = span(list[first]);
-  const [bStart, bEnd] = span(list[first + 1]);
-  return (
-    source.slice(0, aStart) +
-    source.slice(bStart, bEnd) +
-    source.slice(aEnd, bStart) +
-    source.slice(aStart, aEnd) +
-    source.slice(bEnd)
-  );
-}
 const statement = { go: "_ = 0", rust: "let _ = 0;", typescript: "void 0;" }[
   repo.language
 ];
@@ -332,26 +251,7 @@ if (steps.some((step) => !step.equal))
   throw Error(
     "The previous run found a difference. Start a fresh run to retest.",
   );
-const goKinds = [
-  "body",
-  "comment",
-  "export",
-  "signature",
-  "signature",
-  "interface",
-  "interface",
-  "embed",
-  "embed",
-  "import",
-  "dot",
-  "file-add",
-  "file-delete",
-  "build",
-  ...(moreGo ? ["break", "break", "gomod", "gomod", "move", "move"] : []),
-];
-const goTargets = new Map();
-let gomodTurn = 0;
-const created = [];
+
 function report() {
   writeFileSync(
     `${outArg}.tmp`,
@@ -371,357 +271,15 @@ function report() {
   renameSync(`${outArg}.tmp`, outArg);
 }
 
-function goEdit(step, file, source) {
-  const header = /^package ([\p{L}_][\p{L}\p{N}_]*)[^\S\n]*$/mu.exec(source);
-  if (!header)
-    return { file, kind: "comment", text: source + "\n// Random edit.\n" };
-  const kind = pick(goKinds);
-  const anchor = header.index + header[0].length;
-  const insert = (at, text) => source.slice(0, at) + text + source.slice(at);
-  const suffix = file.endsWith("_test.go") ? "_test.go" : ".go";
-  const added = join(dirname(file), `c27_random_${step}${suffix}`);
-  const name = `C27Random${step}`;
-  const declaration = goTargets.get(file);
-  switch (kind) {
-    case "body": {
-      const functions = [...source.matchAll(/^func [^\n{}]*\)[^\n{}]*\{/gm)];
-      if (functions.length) {
-        const match = pick(functions);
-        return {
-          file,
-          kind,
-          text: insert(match.index + match[0].length, " _ = 0;"),
-        };
-      }
-      break;
-    }
-    case "signature": {
-      const start = Math.floor(random() * signatureTargets.length);
-      for (const { file: targetFile, name: targetName } of [
-        ...signatureTargets.slice(start),
-        ...signatureTargets.slice(0, start),
-      ]) {
-        const text = sourceOf(targetFile);
-        const header = new RegExp(
-          `^(func\\s+)${targetName}(?=\\s*[\\[(])`,
-          "mu",
-        );
-        if (header.test(text))
-          return {
-            file: targetFile,
-            kind,
-            text: text.replace(header, `$1${name}`),
-          };
-      }
-      break;
-    }
-    case "interface": {
-      const interfaces = [...source.matchAll(/^type \w+ interface \{/gm)];
-      if (interfaces.length) {
-        const match = pick(interfaces);
-        return {
-          file,
-          kind,
-          text: insert(match.index + match[0].length, `\n${name}()\n`),
-        };
-      }
-      return {
-        file,
-        kind,
-        text: source + `\ntype ${name} interface { String() string }\n`,
-      };
-    }
-    case "embed":
-      return {
-        file,
-        kind,
-        text:
-          source +
-          `\ntype ${name}Inner struct{}\nfunc (${name}Inner) String() string { return "" }\ntype ${name} struct{ ${name}Inner }\n`,
-      };
-    case "import":
-    case "dot":
-      return {
-        file,
-        kind,
-        text: insert(
-          anchor,
-          `\n\nimport ${kind === "dot" ? "." : "_"} "${pick(["io", "context", "bytes", "strings"])}"\n`,
-        ),
-      };
-    case "file-add":
-      created.push(added);
-      return {
-        file: added,
-        kind,
-        text: `package ${header[1]}\n\nfunc ${name}() int { return 1 }\n`,
-      };
-    case "file-delete": {
-      if (created.length) {
-        const index = Math.floor(random() * created.length);
-        return { file: created.splice(index, 1)[0], kind };
-      }
-      created.push(added);
-      return {
-        file: added,
-        kind: "file-add",
-        text: `package ${header[1]}\n\nfunc ${name}() int { return 1 }\n`,
-      };
-    }
-    case "break":
-      // A parse break: an unterminated declaration after the package line.
-      return { file, kind, text: insert(anchor, "\n\nfunc c55Broken( {\n") };
-    case "gomod": {
-      const text = sourceOf("go.mod");
-      if (goModMeaning) {
-        gomodTurn++;
-        if (gomodTurn % 2 === 1) {
-          const module = /^module\s+(\S+)\s*$/m.exec(text);
-          if (module) {
-            const path = module[1].endsWith("/c55renamed")
-              ? module[1].slice(0, -"/c55renamed".length)
-              : `${module[1]}/c55renamed`;
-            return {
-              file: "go.mod",
-              kind: "gomod-module",
-              text: text.replace(module[0], `module ${path}`),
-            };
-          }
-        }
-        const require =
-          /^(require\s+|\t)(\S+)\s+(v\S+?)(-c55)?(\s*(?:\/\/.*)?)$/m.exec(text);
-        if (require) {
-          const [line, lead, path, version, marked, rest] = require;
-          return {
-            file: "go.mod",
-            kind: "gomod-require",
-            text: text.replace(
-              line,
-              `${lead}${path} ${version}${marked ? "" : "-c55"}${rest}`,
-            ),
-          };
-        }
-      }
-      return {
-        file: "go.mod",
-        kind,
-        text: text + `\n// c55 go.mod edit ${step}\n`,
-      };
-    }
-    case "move": {
-      const moved = join(dirname(file), `c55_moved_${step}${suffix}`);
-      sourceByFile.set(moved, source);
-      return { file, kind, text: undefined, also: moved };
-    }
-    case "build":
-      return {
-        file,
-        kind,
-        text: /^\/\/go:build .+$/m.test(source)
-          ? source.replace(/^\/\/go:build .+$/m, `//go:build c27_tag_${step}`)
-          : `//go:build c27_tag_${step}\n\n${source}`,
-      };
-    case "export": {
-      if (declaration && source.includes(declaration)) {
-        goTargets.delete(file);
-        return {
-          file,
-          kind: "remove-export",
-          text: source.replace(declaration, ""),
-        };
-      }
-      const added = `\nfunc ${name}() int { return 1 }\n`;
-      goTargets.set(file, added);
-      return { file, kind: "add-export", text: source + added };
-    }
-  }
-  return { file, kind: "comment", text: source + "\n// Random edit.\n" };
-}
-
-// C-36: Rust edits weighted to what other files read: signatures, imports,
-// macros, module structure, attributes and file membership.
-const rustKinds = [
-  "body",
-  "comment",
-  "export",
-  "signature",
-  "signature",
-  "import",
-  "import",
-  "macro",
-  "macro",
-  "mod-add",
-  "mod-add",
-  "file-delete",
-  "cfg",
-  "derive",
-];
-const rustScopedKinds = [
-  ...Array(6).fill("body"),
-  ...Array(6).fill("call"),
-  ...Array(4).fill("comment"),
-  // Each other kind once.
-  ...new Set(rustKinds.filter((kind) => !["body", "comment"].includes(kind))),
-];
-const rustCreated = [];
-function rustEdit(step, file, source) {
-  const kind = pick(scopedMix ? rustScopedKinds : rustKinds);
-  const insert = (at, text) => source.slice(0, at) + text + source.slice(at);
-  // After any inner attributes, doc comments and blank lines at the top.
-  const head = /^(?:\s*(?:#!\[[^\n]*\]|\/\/[^\n]*)\n)*/.exec(source)[0].length;
-  const name = `c36_random_${step}`;
-  switch (kind) {
-    case "body": {
-      const functions = [
-        ...source.matchAll(/^\s*(?:pub[^\n]*?)?fn [^\n;]*\{$/gm),
-      ];
-      if (functions.length) {
-        const match = pick(functions);
-        return {
-          file,
-          kind,
-          text: insert(match.index + match[0].length, "\n    let _ = 0;"),
-        };
-      }
-      break;
-    }
-    case "call": {
-      // A statement that adds call links in an existing function body.
-      const functions = [
-        ...source.matchAll(/^\s*(?:pub[^\n]*?)?fn [^\n;]*\{$/gm),
-      ];
-      if (functions.length) {
-        const match = pick(functions);
-        return {
-          file,
-          kind,
-          text: insert(
-            match.index + match[0].length,
-            "\n    let _ = std::mem::size_of::<u8>();",
-          ),
-        };
-      }
-      break;
-    }
-    case "export":
-      return {
-        file,
-        kind,
-        text: source + `\npub fn ${name}() -> u32 {\n    1\n}\n`,
-      };
-    case "signature": {
-      const start = Math.floor(random() * signatureTargets.length);
-      for (const { file: targetFile, name: targetName } of [
-        ...signatureTargets.slice(start),
-        ...signatureTargets.slice(0, start),
-      ]) {
-        const text = sourceOf(targetFile);
-        const header = new RegExp(`(\\bfn\\s+)${targetName}(?=\\s*[<(])`, "u");
-        if (header.test(text))
-          return {
-            file: targetFile,
-            kind,
-            text: text.replace(header, `$1${name}`),
-          };
-      }
-      break;
-    }
-    case "import": {
-      const uses = [...source.matchAll(/^use [^\n]*;\n/gm)];
-      if (uses.length && random() < 0.5) {
-        const match = pick(uses);
-        return {
-          file,
-          kind: "remove-import",
-          text:
-            source.slice(0, match.index) +
-            source.slice(match.index + match[0].length),
-        };
-      }
-      return {
-        file,
-        kind: "add-import",
-        text: insert(
-          head,
-          `use std::${pick(["collections::*", "fmt::Write as _", "io::{self, Read}", "sync::Arc"])};\n`,
-        ),
-      };
-    }
-    case "macro": {
-      const macros = [...source.matchAll(/macro_rules!\s*\w+\s*\{/g)];
-      if (macros.length && random() < 0.5) {
-        const match = pick(macros);
-        return {
-          file,
-          kind: "change-macro",
-          text: insert(match.index + match[0].length, `\n    (${name}) => {};`),
-        };
-      }
-      return {
-        file,
-        kind: "add-macro",
-        text: insert(head, `macro_rules! ${name} {\n    () => {};\n}\n`),
-      };
-    }
-    case "mod-add": {
-      // A module file's children sit beside mod.rs, lib.rs and main.rs, and
-      // in a directory named after any other file.
-      const owner = file.split("/").pop();
-      const added = ["mod.rs", "lib.rs", "main.rs"].includes(owner)
-        ? join(dirname(file), `${name}.rs`)
-        : join(dirname(file), owner.slice(0, -3), `${name}.rs`);
-      rustCreated.push({ added, parent: file });
-      sourceByFile.set(added, `pub fn ${name}() -> u32 {\n    1\n}\n`);
-      return {
-        file,
-        kind,
-        text: insert(head, `pub mod ${name};\n`),
-        also: added,
-      };
-    }
-    case "file-delete":
-      if (rustCreated.length) {
-        const { added } = rustCreated.splice(
-          Math.floor(random() * rustCreated.length),
-          1,
-        )[0];
-        return { file: added, kind };
-      }
-      break;
-    case "cfg":
-    case "derive": {
-      const items = [
-        ...source.matchAll(
-          kind === "cfg"
-            ? /^(?:pub(?:\([^)]*\))? )?(?:fn|struct|enum|mod|const|static|trait|type) /gm
-            : /^(?:pub(?:\([^)]*\))? )?(?:struct|enum) /gm,
-        ),
-      ];
-      if (items.length) {
-        const match = pick(items);
-        return {
-          file,
-          kind,
-          text: insert(
-            match.index,
-            kind === "cfg"
-              ? `#[cfg(feature = "${name}")]\n`
-              : "#[derive(Debug)]\n",
-          ),
-        };
-      }
-      break;
-    }
-  }
-  return { file, kind: "comment", text: source + "\n// c36 random edit\n" };
-}
-
 // Replay the seed from pristine source when resuming so no PRNG state or
 // generated source needs to be kept in the evidence.
 const sourceByFile = new Map();
 const sourceOf = (file) =>
   sourceByFile.get(file) ??
   readFileSync(join(scratch, "pins", name, file), "utf8");
+const goEdit = goEditor({ random, pick, moreGo, goModMeaning, signatureTargets, sourceOf, sourceByFile });
+const rustEdit = rustEditor({ random, pick, scopedMix, signatureTargets, sourceOf, sourceByFile });
+const siblingEdit = siblingEditor({ random, pick });
 for (let step = 0; step < expectedSteps; step++) {
   let file = pickFile();
   let original = sourceOf(file);
@@ -857,4 +415,4 @@ for (let step = 0; step < expectedSteps; step++) {
     throw Error(`Incremental graph differs after ${id} step ${step}`);
 }
 report();
-await jobs?.close();
+if (jobs) await graphJobs.close(jobs);

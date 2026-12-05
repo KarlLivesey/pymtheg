@@ -13,7 +13,6 @@ import {
 import { interfaceTypeSource } from "../dist/studio/interface-syntax.js";
 import { declarationDraftSchema } from "../dist/studio/declaration-data.js";
 import { createDeclaration } from "../dist/studio/declaration-authoring.js";
-import { RecoveryStore } from "../dist/studio/recovery.js";
 import { typecheck } from "../dist/semantic/core.js";
 import { loadProject } from "../dist/language/project.js";
 import { build } from "esbuild";
@@ -26,6 +25,7 @@ import {
   mergeTypeDefinitions,
 } from "../dist/studio/type-edit-data.js";
 import { typeChoices } from "../dist/studio/type-choices.js";
+import * as recoveryStore from "../dist/studio/recovery.js";
 
 // ---- unfinished-type-authoring
 const unanswered = { kind: "unselected" };
@@ -109,8 +109,8 @@ test("unfinished declaration survives a real restart and preview cannot write a 
         declaration: { kind: "type", definition },
       });
     const ir = typecheck(loadProject(file, { buffers: { [file]: source } }));
-    store = await RecoveryStore.openOrCreate(root);
-    store.save(0, {
+    store = await recoveryStore.openRecoveryStore(root);
+    recoveryStore.save(store, 0, {
       drafts: [],
       context: {
         file: "main.pym",
@@ -126,9 +126,9 @@ test("unfinished declaration survives a real restart and preview cannot write a 
         declarationDraft: draft,
       },
     });
-    store.close();
-    store = await RecoveryStore.openOrCreate(root);
-    const recovered = store.read().context.declarationDraft;
+    recoveryStore.close(store);
+    store = await recoveryStore.openRecoveryStore(root);
+    const recovered = recoveryStore.read(store).context.declarationDraft;
     assert.deepEqual(recovered, draft);
     assert.throws(
       () =>
@@ -151,7 +151,7 @@ test("unfinished declaration survives a real restart and preview cannot write a 
     assert.match(preview.text, /amount: Nat/);
     assert.ok(preview.text.startsWith(source));
   } finally {
-    store?.close();
+    store && recoveryStore.close(store);
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -344,8 +344,8 @@ test("unfinished data-shape fields survive the durable recovery store", async ()
       baseline: base,
       definition: { ...base, fields: [{ name: "", type: "String" }] },
     });
-    store = await RecoveryStore.openOrCreate(root);
-    store.save(0, {
+    store = await recoveryStore.openRecoveryStore(root);
+    recoveryStore.save(store, 0, {
       drafts: [],
       context: {
         file: "types.pym",
@@ -361,16 +361,16 @@ test("unfinished data-shape fields survive the durable recovery store", async ()
         typeDraft: draft,
       },
     });
-    store.close();
+    recoveryStore.close(store);
     store = null;
-    store = await RecoveryStore.openOrCreate(root);
-    assert.deepEqual(store.read().context.typeDraft, draft);
+    store = await recoveryStore.openRecoveryStore(root);
+    assert.deepEqual(recoveryStore.read(store).context.typeDraft, draft);
     assert.throws(
       () => readTypeDraft({ ...draft, file: "../elsewhere.pym" }),
       /identity/,
     );
   } finally {
-    store?.close();
+    store && recoveryStore.close(store);
     await rm(root, { recursive: true, force: true });
   }
 });

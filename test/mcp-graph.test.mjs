@@ -11,8 +11,8 @@ import { connect } from "./fixtures/mcp-graph/client.mjs";
 import { Worker } from "node:worker_threads";
 import { McpServer, InMemoryTransport } from "@modelcontextprotocol/server";
 import { Client } from "@modelcontextprotocol/client";
-import { GraphJobs } from "../dist/mcp/graph-jobs.js";
 import { registerGraphTools } from "../dist/mcp/graph.js";
+import * as graphJobs from "../dist/mcp/graph-jobs.js";
 
 async function project(run) {
   const root = await mkdtemp(join(tmpdir(), "pym-r1c-graph-"));
@@ -264,7 +264,7 @@ async function session(run) {
       recursive: true,
     },
   );
-  const jobs = new GraphJobs(root, {
+  const jobs = graphJobs.createGraphJobs(root, {
     launch: (control) =>
       new Worker(
         new URL("./fixtures/mcp-graph/toy-worker.mjs", import.meta.url),
@@ -310,7 +310,7 @@ async function session(run) {
     await run(call);
   } finally {
     await client.close();
-    await jobs.close();
+    await graphJobs.close(jobs);
     await server.close();
     await rm(root, { recursive: true, force: true });
   }
