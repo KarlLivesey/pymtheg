@@ -23,7 +23,7 @@ const excerpt = (text, max = 200) => text.replace(/[\w.+-]+@[\w.-]+\.[a-z]{2,}/g
 
 /** The attempt a finished run record names (records are written once the pin is done). */
 // The sweep ran each mode in several scratch folders (the large pins and half the installed pins separately).
-const folders = { bare: ["bare", "bare-serial"], installed: ["installed", "installed-b", "installed-c", "installed-serial"] };
+const folders = { bare: ["bare", "bare-serial", "bare-retry"], installed: ["installed", "installed-b", "installed-c", "installed-serial"] };
 function attemptOf(mode, pin) {
   let unfinished;
   for (const folder of folders[mode]) {
@@ -330,14 +330,16 @@ function scan(graph, repo, mode) {
         }
       }
       const reason = reasons[0] ?? (outcome === "library" ? "(unit only)" : outcome === "ambiguous" ? "(candidate set)" : "(no reason)");
-      const key = JSON.stringify([js ? "js" : "ts", kind, outcome, reason, feature]);
+      let lo = 0, hi = lineStarts.length;
+      const start = range?.start ?? 0;
+      while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (lineStarts[mid] <= start) lo = mid; else hi = mid; }
+      // The sweep's minified-line test (900 characters), applied to the link's own line in any folder.
+      const minified = (lineStarts[lo + 1] ?? text.length) - lineStarts[lo] >= 900;
+      const key = JSON.stringify([`${js ? "js" : "ts"}${minified ? "-minified" : ""}`, kind, outcome, reason, feature]);
       const bucket = buckets.get(key) ?? { count: 0, samples: [] };
       bucket.count++;
       const rank = hash("sha256", `${repo.id}\0${id}`);
       if (bucket.samples.length < SAMPLES || rank < bucket.samples.at(-1).rank) {
-        let lo = 0, hi = lineStarts.length;
-        const start = range?.start ?? 0;
-        while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (lineStarts[mid] <= start) lo = mid; else hi = mid; }
         const sample = { rank, repo: repo.id, file, line: lo + 1, target: excerpt(JSON.parse(row.body).targetName ?? "", 80),
           code: excerpt(text.slice(lineStarts[lo], lineStarts[lo + 1] ?? text.length)), reasons };
         if (outcome === "ambiguous") sample.candidates = { checkout, library: candidates.length };

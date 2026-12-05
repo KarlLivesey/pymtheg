@@ -50,7 +50,7 @@ function cause(reason, feature, outcome) {
     case "untyped-require": return "untyped require() result";
     case "external-package": return "name from a package whose declarations are not available";
     case "missing-global-types": return "global whose type package is not installed";
-    case "external": return `declaration outside the program (lib or package not loaded), ${site(feature)}`;
+    case "external": return "declaration outside the checkout whose library unit is not identified";
     case "local": return "checkout declaration with no graph symbol (local function value, parameter or local type)";
     case "any-receiver": return "member of a value typed any";
     case "unknown-receiver": return "member of a value typed unknown";
@@ -88,7 +88,8 @@ for (const pin of scan.pins) {
     for (const [field, n] of Object.entries(entry)) sum[field] = (sum[field] ?? 0) + n;
   }
   for (const [lang, kind, outcome, reason, feature, count, samples] of graph.buckets) {
-    const key = by === "reason" ? `${reason}` : by === "both" ? `${group(feature)} | ${reason}` :
+    const scoped = lang.endsWith("-minified") ? "site on a minified line (checked-in bundle)" : null;
+    const key = scoped && by === "cause" ? scoped : by === "reason" ? `${reason}` : by === "both" ? `${group(feature)} | ${reason}` :
       by === "cause" ? cause(reason, feature, outcome) : group(feature);
     const bucket = buckets.get(key) ?? { key, count: 0, langs: {}, kinds: {}, outcomes: {}, reasons: {}, repos: new Set(), samples: [] };
     bucket.count += count;
