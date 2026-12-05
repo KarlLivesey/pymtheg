@@ -170,7 +170,12 @@ test("search pages stay pinned to their revision while the architecture changes"
       text: "# Design\nSearchneedle " + i,
     }));
     let store = await openArchitectureStore(root);
-    const initial = await saveStoreCheckpoint(store, "Initial", "test", documents);
+    const initial = await saveStoreCheckpoint(
+      store,
+      "Initial",
+      "test",
+      documents,
+    );
     closeArchitectureStore(store);
     await withMcp(root, async ({ read, raw }) => {
       const query = { section: "search", query: "Searchneedle", limit: 7 };
