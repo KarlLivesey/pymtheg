@@ -11,7 +11,11 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, posix } from "node:path";
 import type { ContextFile } from "../../types.js";
-import { fileFacts, type ModuleFacts } from "./dependency-facts.js";
+import {
+  fileFacts,
+  type DependencyMacro,
+  type ModuleFacts,
+} from "./dependency-facts.js";
 import { readToml, table, type TomlTable } from "./toml.js";
 import { lockSource } from "./cargo-sources.js";
 import { lockKey } from "./cargo-lock.js";
@@ -42,6 +46,8 @@ export type CrateSource = {
   declared: Map<string, { candidates: string[]; modRs: boolean }>;
   /** `#[macro_export]` names, or null when they cannot all be read. */
   macroExports?: string[] | null;
+  /** Their definitions by name, read with them. */
+  macroProfiles?: Map<string, DependencyMacro[]>;
 };
 /** A phase's reading state over the index's dependency sources. */
 export type DependencyReader = {
@@ -309,6 +315,7 @@ export function crateMacroExports(crate: CrateSource): string[] | undefined {
   };
   if (!walk(posix.dirname(crate.root))) return undefined;
   const names = new Set<string>();
+  const profiles = new Map<string, DependencyMacro[]>();
   for (const path of files) {
     const text = readText(crate.directory, path);
     if (text === undefined || /#\s*\[\s*path\s*=\s*"[^"]*\.\./.test(text))
@@ -317,7 +324,10 @@ export function crateMacroExports(crate: CrateSource): string[] | undefined {
     const read = fileFacts(text, "", "", "", false);
     if (read.unreadMacros) return undefined;
     for (const name of read.macroExports) names.add(name);
+    for (const [name, profile] of read.macroProfiles)
+      profiles.set(name, [...(profiles.get(name) ?? []), profile]);
   }
+  crate.macroProfiles = profiles;
   crate.macroExports = [...names].sort();
   return crate.macroExports;
 }

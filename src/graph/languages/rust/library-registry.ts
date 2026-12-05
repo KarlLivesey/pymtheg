@@ -23,6 +23,7 @@ export type ExportAtom =
   | "type"
   | "value"
   | "macro_rules"
+  | "std-macro"
   | "proc-bang"
   | "proc-derive"
   | "proc-attribute";
@@ -31,8 +32,10 @@ type Denotation = {
   atom: ExportAtom | "sysroot";
   place?: Place;
   helpers?: string[];
-  /** For `sysroot`: the standard crate and the path below it. */
+  /** For `sysroot` and `std-macro`: the standard crate and the path. */
   std?: { unit: string; parts: string[] };
+  /** For `macro_rules`: the crate that exports it and its name. */
+  origin?: { key: string; name: string };
 };
 
 const MAX_DEPTH = 32;
@@ -98,7 +101,8 @@ function lookup(
     if (!meanings) return undefined;
     out.push(...meanings);
   }
-  if (macros.includes(name)) out.push({ atom: "macro_rules" });
+  if (macros.includes(name))
+    out.push({ atom: "macro_rules", origin: { key: place.key, name } });
   if (!globs) return out;
   for (const glob of module.globs) {
     if (external && !glob.public) continue;
@@ -127,6 +131,7 @@ function sysrootMeanings(std: {
   if (kind === "type") return [{ atom: "type" }];
   if (kind === "value") return [{ atom: "value" }];
   if (kind === "type-value") return [{ atom: "type" }, { atom: "value" }];
+  if (kind === "bang") return [{ atom: "std-macro", std }];
   return undefined;
 }
 
@@ -218,15 +223,11 @@ function resolvePath(
   return current.length ? current : undefined;
 }
 
-/**
- * Every meaning of `parts` below the crate root, as code in another crate
- * sees it, or undefined when the source does not settle all of them.
- */
-export function sourceMeanings(
+/** Every meaning of `parts` below the crate root, from outside the crate. */
+function meanings(
   ref: SourceRef,
   parts: readonly string[],
-): { atoms: Set<ExportAtom>; helpers: string[] } | undefined {
-  if (!parts.length) return undefined;
+): Denotation[] | undefined {
   let current: Denotation[] = [
     { atom: "module", place: { key: ref.key, module: "" } },
   ];
@@ -241,7 +242,19 @@ export function sourceMeanings(
     }
     current = next;
   }
-  if (!current.length || current.some((meaning) => meaning.atom === "sysroot"))
+  return current.length ? current : undefined;
+}
+
+/**
+ * Every meaning of `parts` below the crate root, as code in another crate
+ * sees it, or undefined when the source does not settle all of them.
+ */
+export function sourceMeanings(
+  ref: SourceRef,
+  parts: readonly string[],
+): { atoms: Set<ExportAtom>; helpers: string[] } | undefined {
+  const current = parts.length ? meanings(ref, parts) : undefined;
+  if (!current || current.some((meaning) => meaning.atom === "sysroot"))
     return undefined;
   return {
     atoms: new Set(current.map((meaning) => meaning.atom as ExportAtom)),
@@ -249,4 +262,34 @@ export function sourceMeanings(
       ...new Set(current.flatMap((meaning) => meaning.helpers ?? [])),
     ].sort(),
   };
+}
+
+export type MacroOrigin =
+  | { kind: "rules"; key: string; name: string }
+  | { kind: "std"; unit: string; path: string };
+/**
+ * The `macro_rules!` or standard macros a path names in the macro
+ * namespace, or undefined when that is not all it can name there.
+ */
+export function sourceMacros(
+  ref: SourceRef,
+  parts: readonly string[],
+): MacroOrigin[] | undefined {
+  const found = parts.length ? meanings(ref, parts) : undefined;
+  const macros = found?.filter(
+    (meaning) => !["module", "type", "value"].includes(meaning.atom),
+  );
+  if (!macros?.length) return undefined;
+  const origins: MacroOrigin[] = [];
+  for (const meaning of macros)
+    if (meaning.atom === "macro_rules" && meaning.origin)
+      origins.push({ kind: "rules", ...meaning.origin });
+    else if (meaning.atom === "std-macro" && meaning.std)
+      origins.push({
+        kind: "std",
+        unit: meaning.std.unit,
+        path: meaning.std.parts.join("::"),
+      });
+    else return undefined;
+  return origins;
 }
