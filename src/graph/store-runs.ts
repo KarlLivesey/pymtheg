@@ -9,6 +9,7 @@ import {
   type SqliteGraphStore,
 } from "./store-connection.js";
 import { storeHooks } from "./store-hooks.js";
+import { beginImmediate } from "./store-lock.js";
 import {
   advanceSequence,
   indexGeneration,
@@ -137,7 +138,7 @@ export function invalidateGraphCommandStateUnhooked(
   beforeWrite(store);
   const entered = enterTurnstile(store);
   try {
-    store.db.exec("BEGIN IMMEDIATE");
+    beginImmediate(store.db);
     try {
       const sequence = store.db
         .prepare("SELECT value FROM graph_meta WHERE key='completion-sequence'")

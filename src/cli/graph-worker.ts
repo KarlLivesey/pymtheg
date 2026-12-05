@@ -14,6 +14,7 @@
 // signal on the main thread did before.
 import { parentPort } from "node:worker_threads";
 import { useChildGroups } from "../backends/child-groups.js";
+import { waitForWriteLocks } from "../graph/store-lock.js";
 import {
   executeGraph,
   type GraphExecutionOptions,
@@ -73,6 +74,12 @@ export async function serveGraphRequest(
     flagged();
     check();
   };
+  // A write waits for another writer's lock with no deadline, waking at
+  // once when the coordinator sets the cancel flag.
+  const previousWait = waitForWriteLocks({
+    check: () => cancel.signal.throwIfAborted(),
+    pause: (ms) => void Atomics.wait(shared, CONTROL.cancel, 0, ms),
+  });
   try {
     const response = await executeGraph(request, {
       ...options,
@@ -111,6 +118,7 @@ export async function serveGraphRequest(
       cancelled: cancel.signal.aborted,
     });
   } finally {
+    waitForWriteLocks(previousWait);
     parentPort!.off("message", onMessage);
   }
 }
