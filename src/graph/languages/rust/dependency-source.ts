@@ -161,6 +161,24 @@ function registryDirectory(home: string, key: string, checksum: string) {
   return undefined;
 }
 
+/**
+ * How many locked registry packages have no source under `home` (for
+ * `pymtheg doctor`; `cargo fetch` would make them available).
+ */
+export function missingDependencySources(
+  contexts: Contexts,
+  home: string,
+): { locked: number; missing: number } {
+  const { checksums } = dependencySources(contexts, home);
+  const entries = Object.entries(checksums);
+  return {
+    locked: entries.length,
+    missing: entries.filter(
+      ([key, checksum]) => !registryDirectory(home, key, checksum),
+    ).length,
+  };
+}
+
 function readText(directory: string, path: string): string | undefined {
   try {
     const absolute = join(directory, path);
