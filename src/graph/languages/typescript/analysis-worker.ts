@@ -41,6 +41,8 @@ export type WorkerMessage =
       readonly kind: "done";
       readonly syntaxFailures: [string, unknown][];
       readonly used: [string, unknown][];
+      readonly entries: [string, unknown][];
+      readonly refreshed: boolean;
     };
 
 const input = workerData as WorkerInput;
@@ -97,4 +99,6 @@ parentPort!.postMessage({
   kind: "done",
   syntaxFailures: [...model.syntaxFailures],
   used: dependencies ? [...dependencies.used] : [],
+  entries: dependencies ? [...dependencies.entries] : [],
+  refreshed: dependencies?.refreshed ?? false,
 } satisfies WorkerMessage);
