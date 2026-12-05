@@ -18,6 +18,7 @@ import type { moduleLinks } from "./extract-modules.js";
 import type { nameLookups } from "./extract-lookup.js";
 import type { callLinks } from "./extract-calls.js";
 import type { nodeVisitor } from "./extract-visit.js";
+import type { valueReferences } from "./extract-values.js";
 
 /** Per-file context for module-system names (see rename.ts). */
 export interface RenameContext {
@@ -63,7 +64,7 @@ export interface RenameContext {
   /** Sorted sample of unseen paths for a dependence a bound left unknown. */
   failedFileSummary: readonly string[];
 }
-// program-reader: node-evidence (scoped.ts PROGRAM_READERS)
+// program-reader: node-evidence (scoped-readers.ts PROGRAM_READERS)
 export const programNodeEvidence = new WeakMap<ts.Program, boolean>();
 
 // These syntax classifiers are exported by the pinned compiler alongside its
@@ -185,7 +186,7 @@ export const requiredProperty = (element: ts.BindingElement) =>
     ? undefined
     : staticName(element.propertyName ?? element.name);
 
-// program-reader: fresh-names (scoped.ts PROGRAM_READERS)
+// program-reader: fresh-names (scoped-readers.ts PROGRAM_READERS)
 export const namedPrograms = new WeakSet<ts.Program>();
 
 /** Library reads for one importing file (library.ts `forImporter`). */
@@ -236,7 +237,7 @@ export function extractionState(
     // Made outside this function (C-64): a closure made here would hold
     // this program and checker in every file's entry, lib files included.
     const restorer = nameRestorer(context.fresh);
-    // program-reader: fresh-names (scoped.ts PROGRAM_READERS)
+    // program-reader: fresh-names (scoped-readers.ts PROGRAM_READERS)
     for (const source of program.getSourceFiles())
       setKeyNames(source, restorer);
   }
@@ -246,16 +247,8 @@ export function extractionState(
   const freshExportNames = new Set(Object.values(context.fresh.local));
   const path = file.fileName.slice(1);
   const importer = library.forImporter(path);
-  const globals = globalTypeAvailability(
-    program,
-    (source) => library.isNodeTypeFile(source),
-    (name, source) => {
-      const from = fromVirtual(source) ?? path;
-      return (
-        context.selectSpecifier(name, from) === name &&
-        library.forImporter(from).typePackageUnredirected(name)
-      );
-    },
+  const globals = globalTypeAvailability(program, (source) =>
+    library.isNodeTypeFile(source),
   );
   const missingNode =
     !globals.hasNode &&
@@ -341,6 +334,7 @@ type ModulePart = ReturnType<typeof moduleLinks>;
 type LookupPart = ReturnType<typeof nameLookups>;
 type CallPart = ReturnType<typeof callLinks>;
 type VisitPart = ReturnType<typeof nodeVisitor>;
+type ValuePart = ReturnType<typeof valueReferences>;
 /** One file's extraction: its shared values and every part's functions. */
 export interface Extraction
   extends ExtractionState,
@@ -352,4 +346,5 @@ export interface Extraction
     ModulePart,
     LookupPart,
     CallPart,
-    VisitPart {}
+    VisitPart,
+    ValuePart {}

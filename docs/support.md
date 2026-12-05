@@ -571,20 +571,31 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   `receiver-type-unverified`, …); no dot call has a closed candidate set.
   Trait methods (even of a checkout trait implemented for the type), `Box`,
   `Rc` and `Arc` receivers and `Deref` targets stay unresolved.
-- **Core inherent methods** use a small catalog checked against the pinned
-  Rust sources. A listed method is definite when the receiver is proved and
-  its exact form reaches that inherent declaration at the first probe.
-  The catalog covers selected primitive, `Option`, `Result` and explicitly
-  referenced slice methods whose impl applies to all type arguments. Each
-  entry records the Rust version that first supplied the declaration in
-  `core`. The compiler floor is the higher of the edition's minimum and the
-  package's declared `rust-version`,
-  including workspace inheritance. A floor below the entry's version leaves
-  `core-method-owner-version-unverified`. Compiler verification for edition
-  2015 reaches Rust 1.31.
+- **Standard library methods and paths** come from a table generated from
+  the pinned toolchain's rust-src (`scripts/rust-std`, rustdoc JSON for
+  core, alloc and std on Linux, Windows and macOS; a fact that differs by
+  target answers nothing). A stable inherent method of a proved std receiver
+  (any std type, a primitive or a slice) is definite when its impl covers
+  every instance and the probe reaches it: at the first step, at the autoref
+  step when no trait in scope takes the receiver by value, or, for an impl
+  with further bounds, as the probe's only candidate. With no inherent
+  method of the name, a deref target's (`Vec` to slice, `String` to `str`)
+  is reached when no trait in scope has an item of the name; otherwise the
+  one std trait in scope with an item of the name is the target
+  (`Iterator::count`). Targets name the declaring crate. A call's type is
+  the declared result with the receiver's arguments substituted (a trait's
+  `Item` from the receiver's impl), so chains through std calls and std path
+  calls (`fs::read_to_string(p)?.len()`) continue; a result naming a
+  method's own type parameter or `impl Trait` stops the chain. The compiler floor is the higher of the edition's
+  minimum and the package's declared `rust-version`, including workspace
+  inheritance; a floor below the method's stabilization leaves
+  `core-method-owner-version-unverified`, as does, in a crate that may be
+  `no_std` and below the table's release, a method of a type std also
+  extends (the floats) when a trait in scope could supply the name. Preludes,
+  std export namespaces and a std type's or trait's associated functions
+  (`HashMap::with_capacity`) read the same table.
   A competing type binding, opaque scope, or build that could omit `core`
-  withholds the proof. Trait selection, autoref and deref still require
-  separate probe proofs.
+  withholds the proof.
 - **Receiver types** come from a direct string, character or suffixed number
   literal for cataloged methods, or from written declarations: a parameter or an
   annotated `let`; a `let` initialised by a struct literal naming exactly one
@@ -624,8 +635,8 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   forms, `vec`, `format`, `write`, `writeln`, `panic`, `todo`, `unreachable`,
   `unimplemented`, `dbg`, `matches`) unless a captured binding of that name
   could compete there (a captured `macro_rules!` of that name competes only
-  where it is in textual scope, or through a path or import); audited
-  ecosystem macros; and a workspace `macro_rules!` macro that the invocation
+  where it is in textual scope, or through a path or import); and a
+  workspace `macro_rules!` macro that the invocation
   names definitely and whose every arm is readable and emits, at its top
   level, no item keyword, `let`, attribute, `tt`/`item`/`stmt` fragment or
   metavariable used as a macro name, and invokes there only macros that are
@@ -649,8 +660,12 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   Receiver calls still require the declaring owner. When `no_std` can apply,
   an unshadowed prelude name shared with `std` records its declaration in
   `core`. When `no_core` can apply, sysroot names need an explicit binding
-  and implicit prelude targets stay open. The standard-library catalog and
-  audited registry releases can verify explicit import namespaces. A
+  and implicit prelude targets stay open. The standard-library catalog can
+  verify explicit import namespaces. A registry crate's import namespace
+  is read from its source when Cargo.lock pins it by checksum and Cargo's
+  registry cache holds that archive (its items, modules, macros and
+  re-exports, every cfg alternative counted); otherwise, and when a module
+  on the path has unread macro output, it stays unverified. A
   re-export uses the public path the import spells. Successfully analysed
   links below Level 2 carry a stored
   explanation, including whole-crate imports and checkout candidate sets.
@@ -659,12 +674,11 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   name being looked up. The graph inspects captured `macro_rules!` arms,
   including reachable macros in the checkout, and recognizes the standard
   expression and literal-producing macros. Standard `thread_local!`
-  contributes its input names. A proven external function-like macro needs
-  item-identifier input for the `rust-external-macro-name` assumption.
-  Attributes and derives also withhold names formed from whole
-  case-insensitive components of an input item name. Opaque layout
-  expansions, known identifier generators and competing glob imports can
-  still withhold the link. See [C-12](changes/C-12.md).
+  contributes its input names. A dependency's exported `macro_rules!`
+  read from its locked source (see above) is bounded the same way as a
+  checkout macro. Other dependency macros (proc macros, or without source)
+  have no bounded set of names, so names beside them stay unresolved; the
+  `rust-external-macro-name` assumption is no longer applied. See [C-12](changes/C-12.md).
 - **Macro identity for scope retries.** Derives and procedural attributes
   use their attribute macro sub-namespace, and tool attributes use a
   type-namespace prefix. The lookup follows named imports and verified
@@ -831,14 +845,16 @@ is the installed compiler's standard-library declarations. The snapshot host
 models checkout-local package links in a virtual `node_modules`. Claims
 `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`; context
 `*tsconfig*.json`, `*jsconfig*.json`, `package.json`, `pnpm-workspace.yaml`,
-`deno.json`, `deno.jsonc` and conventional import-map filenames. Each file
+`deno.json`, `deno.jsonc`, conventional import-map filenames, and any
+checkout JSON file a captured config's `extends` names (a relative path, or a
+package name found among the checkout's manifests). Each file
 is analysed under its owning config (nearest containing directory, then
 `tsconfig` before `jsconfig`); genuinely tied configs are merged to the weakest
 answer. A shared base never owns a file that a project config also includes:
 a config that other configs extend, that names no `files` or `include` of its
 own, that is not named `tsconfig.json` or `jsconfig.json`, and that no project
-reference, package script or test runner config (Vitest `typecheck.tsconfig`,
-ts-jest `tsconfig`) names. A call on a member merged from several
+reference or package script names and no checkout source or manifest value
+mentions by file name. A call on a member merged from several
 declarations of one receiver type links the declaration of the signature
 the checker selects, when no declaration from another body could also
 accept the arguments. A const assertion (`as const`, `<const>x`) stores no link.
@@ -871,9 +887,17 @@ positions. Project configuration files continue to use UTF-8.
   one symbol); direct calls of an arrow or function literal at the call site;
   calls of the written function literal returned by a verified, immutable,
   synchronous arrow or non-generator function expression with a single return;
-  `contains`.
+  `contains`; a checkout function, class, enum or variable named as a value
+  (callback argument, property value, assignment, returned or compared value):
+  one `references` link per enclosing symbol and declaration.
 - **Lexical declarations:** nested functions, function-valued `const` and
-  `let` declarations, and local classes and enums have scoped symbols.
+  `let` declarations, and local classes and enums have scoped symbols. A
+  parameter, local or destructured name its file calls, and a local interface
+  or type alias its file names as a type, is a leaf symbol (`Owner.[param].x`,
+  `Owner.[local].x`); calls, type references and `extends` through it link to it.
+  A call through a function-local `const` destructured name with no default
+  (`const { add } = useList()`) links to the member it takes, as the member
+  call would, or else to the binding.
   References record the first expression use per enclosing symbol and target.
   Existing `typeof` references to plain local bindings identify the enclosing
   symbol and record the binding name and declaration span in `data.localBinding`.
@@ -991,7 +1015,10 @@ positions. Project configuration files continue to use UTF-8.
   exact TypeScript source export. [C-99](changes/C-99.md)
   npm aliases name their registry package. An exact pin in the importing
   manifest or its captured pnpm or Bun catalog can supply its version.
-  An ambient type request can establish Vitest, Jest or Mocha globals. A
+  Test-runner and other ambient globals come only from declarations the
+  program reads; a requested type entry that is missing, or a hashbang naming
+  an interpreter other than node, withholds global answers
+  (`missing-global-types`). A
   receiver explicitly annotated with an unavailable imported type can name
   its package unit. A named library object can supply checker-selected
   members through immutable aliases and constant literal selectors.
@@ -1052,44 +1079,21 @@ positions. Project configuration files continue to use UTF-8.
 - **Unbuilt checkout packages:** The configured compiler emit can identify
   a unique source of a missing declaration entry. A plain `tsc` build can
   prove that mapping, including through `tsc -b` for a referenced child.
-  An unproved build yields a link carrying
-  `ts-unbuilt-entry-is-compiler-emit` in `data.assumes` if the checkout has
-  no contrary evidence. Known declaration rollups, different command-line
-  entries, opaque or mismatched bundler configs, compiler mapping overrides,
-  entry rewrites, missing JavaScript-only emit and stripped internal
-  declarations leave the affected links unresolved. Normal compiler
+  Without one, a package config's own outDir/rootDir emit maps only an
+  entry the manifest declares (`types`, `main`, `exports`, `typesVersions`,
+  or the JavaScript file a declaration accompanies), with
+  `ts-unbuilt-entry-is-compiler-emit` in `data.assumes`; no build script or
+  bundler config is read. Stripped internal declarations leave the affected
+  links unresolved. Normal compiler
   lookup handles `paths`, export conditions and built entries first.
   Followed links expose the manifest, config, output and source in
   `data.unbuiltEntry`. An assumption-backed member link records the entry
   that supplied its receiver type when the declaring file is also imported
   directly.
   [C-25](changes/C-25.md)
-  Where no compiler proof exists, a stated convention can name the source,
-  each link carrying its own assumption: the bundler config's literal entry
-  list (`ts-unbuilt-entry-is-bundler-entry`), an API Extractor roll-up's main
-  entry (`ts-unbuilt-entry-is-rollup-entry`), the `src/` twin of the output
-  path (`ts-unbuilt-entry-is-src-twin`), or the package's own compiler
-  configuration under a Wireit wrapper or beside a roll-up
-  (`ts-unbuilt-entry-is-wrapped-compiler-emit`). Existing output wins; a plain
-  `tsc` build, the compiler's own refusals, rewrites and conflicting configs
-  leave the link unresolved. A bundler entry that is not data, or a roll-up
-  tool with no readable config, blocks the `src/` twin; `stripInternal` is
-  read from every completely read config covering the source; a package
-  config not read completely (an unread or missing base, a JSON syntax
-  error) gives no route. An entry that is not data includes one taken
-  from a shared config, even when a callback returns it. Spreads without
-  an entry after them, glob patterns and output names that are not the
-  entry's key leave the route opaque. A named `dts-bundle-generator`
-  blocks declaration conventions. A named API Extractor needs readable,
-  enabled roll-up output information. The differential pass tracks direct
-  augmentations of routed modules alongside imports and references. A
-  reached file or a file brought into the program by the route that declares
-  globals or augments a module sends every file through. [C-46](changes/C-46.md)
 - **Unresolved:** outside members whose receiver or declaration is unverified
   (`external`, `external-package`); computed `require`, `import()` or
   `import.defer()` specifiers;
-  bare test globals with an overlapping unmodelled type request
-  (`competing-test-globals`);
   calls through parameters, import shadows, and reassigned local functions;
   member calls without a named target through `any`, `unknown` or an open index
   (`any-receiver`, `unknown-receiver`, `index-signature`);
@@ -1170,7 +1174,9 @@ positions. Project configuration files continue to use UTF-8.
   kept the last program alive after the analysis.
 - **A program that contains a failed file:** the failed file is absent;
   `invalid-code` with a cause is best-effort attribution. Links computed
-  without the failed file carry `assumes: ["no-unseen-declarations"]`.
+  without the failed file carry `assumes: ["no-unseen-declarations"]`,
+  library answers included, unless a failed file declares the answer's
+  global root name (then `invalid-code`).
   A lexical outside binding whose module selection is already established
   by the snapshot can independently prove its written library identity.
 - Known limits: JavaScript early errors the compiler does not report without

@@ -99,6 +99,8 @@ test("lexical references and calls use the declaration in the checker's scope", 
     {
       "outer.ts": "export function shadow() {}",
       "use.ts": source,
+      "pass.ts":
+        'import { shadow } from "./outer";\nexport const all = [1].map(shadow);',
       "outer.cjs": "exports.shadow = function shadow() {};",
       "use.cjs": [
         'const { shadow } = require("./outer.cjs");',
@@ -130,7 +132,13 @@ test("lexical references and calls use the declaration in the checker's scope", 
         target("render", "references"),
         "use.ts#CommandPalette.[local].render",
       );
-      for (const name of ["project", "title", "callback"]) {
+      // An imported function named as a value links to its declaration.
+      assert.equal(
+        graph.target(graph.link("pass.ts", "shadow", "references")),
+        "outer.ts#shadow",
+      );
+      // A plain local is no symbol; a called parameter or local is a leaf one.
+      for (const name of ["project", "title"]) {
         assert.deepEqual(
           graphStore.findSymbols(graph.store, { file: "use.ts", name }),
           [],
@@ -141,7 +149,10 @@ test("lexical references and calls use the declaration in the checker's scope", 
         ["title", source.indexOf("title =")],
         ["callback", source.indexOf("callback:")],
       ]) {
-        const reference = graph.link("use.ts", name, "references");
+        const [reference, ...rest] = graph
+          .links("use.ts", name, "references")
+          .filter((link) => link.data.typeof);
+        assert.equal(rest.length, 0);
         assert.equal(graph.target(reference), "use.ts#CommandPalette");
         assert.deepEqual(reference.data.localBinding, {
           name,
@@ -149,7 +160,23 @@ test("lexical references and calls use the declaration in the checker's scope", 
           end: start + name.length,
         });
       }
-      for (const name of ["callback", "shadow", "unstable", "alias"])
+      // `void callback`: a called parameter named as a value.
+      assert.deepEqual(
+        graph
+          .links("use.ts", "callback", "references")
+          .filter((link) => !link.data.typeof)
+          .map((link) => graph.target(link)),
+        ["use.ts#CommandPalette.[param].callback"],
+      );
+      assert.equal(
+        target("callback", "calls"),
+        "use.ts#CommandPalette.[param].callback",
+      );
+      assert.equal(
+        target("alias", "calls"),
+        "use.ts#CommandPalette.[local].alias",
+      );
+      for (const name of ["shadow", "unstable"])
         assert.equal(
           graph.link("use.ts", name, "calls").resolution,
           "unresolved",
@@ -163,6 +190,11 @@ test("lexical references and calls use the declaration in the checker's scope", 
           .links("use.ts", "helper", "calls")
           .sort((a, b) => a.range.start - b.range.start)
           .map((link) => link.targetId);
+      const locals = () =>
+        ["callback", "alias"].map(
+          (name) => graph.link("use.ts", name, "calls").targetId,
+        );
+      const localsBefore = locals();
       const before = helpers();
       assert.equal(before.length, 2);
       assert.ok(before.every(Boolean));
@@ -182,6 +214,8 @@ test("lexical references and calls use the declaration in the checker's scope", 
       );
       clean(await graph.reindex());
       assert.deepEqual(helpers(), before);
+      // Local symbols keep their identity across an unrelated insertion.
+      assert.deepEqual(locals(), localsBefore);
     },
   );
 });

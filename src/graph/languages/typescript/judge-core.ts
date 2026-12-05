@@ -272,7 +272,7 @@ export function createJudgeCore(
   function globalInterface(name: string): ts.Symbol | undefined {
     if (globals.has(name)) return globals.get(name);
     let found: ts.Symbol | undefined;
-    // program-reader: default-lib (scoped.ts PROGRAM_READERS)
+    // program-reader: default-lib (scoped-readers.ts PROGRAM_READERS)
     for (const source of program.getSourceFiles()) {
       if (!program.isSourceFileDefaultLibrary(source)) continue;
       for (const statement of source.statements)

@@ -28,6 +28,12 @@ export const needsContext = (module: LanguageModule, path: string) =>
   module.contextFiles?.some((pattern) => matchesPattern(path, pattern)) ??
   false;
 
+/** A captured context file the module reads: by pattern, or followed. */
+export const ownsContext = (
+  module: LanguageModule,
+  file: { path: string; followedBy?: string },
+) => needsContext(module, file.path) || file.followedBy === module.id;
+
 /** A storage read inside a module's error boundary; its error propagates. */
 export class StorageRead extends Error {}
 export async function read<T>(action: () => T | Promise<T>): Promise<T> {
