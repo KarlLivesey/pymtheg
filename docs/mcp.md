@@ -405,7 +405,7 @@ expect((await call("plan_versions", { linkIds: true })).version.items[0].code[0]
 const planDriftReply = await call("plan_versions", { action: "drift" });
 expect(planDriftReply.graph.syncMode === undefined && Array.isArray(planDriftReply.unplanned));
 const planNext = await call("plan_versions", { action: "finish", next: { id: "v2" } });
-expect(planNext.version.id === "v2" && planNext.versions[0].status === "finished");
+expect(planNext.version.id === "v2" && planNext.versions.find((v) => v.id === "v1").status === "finished");
 await call("plan_versions", { action: "plan", items: [{ item: "MCPPLAN1" }] });
 await write("mcp-plan-demo.go", "package p\nfunc McpPlanDemo(n int) int { return n * 3 }\n");
 let planEdited = await call("plan_versions", {});
