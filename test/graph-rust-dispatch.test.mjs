@@ -227,8 +227,12 @@ test("fully generic inherent impls apply to all instantiations", async () => {
       "W::new",
       `${impl.includes("Copy>") ? "impl<T:Copy>" : "impl<T>"} W<T>::new`,
     );
-    if (impl === "impl<T>W<T>") g.one("x.get", "impl<T> W<T>::get");
-    else g.unknown("x.get");
+    // A bounded impl's method is the probe's only candidate here: a failed
+    // bound would leave no other method, so compiling code selects it.
+    g.one(
+      "x.get",
+      `${impl.includes("Copy>") ? "impl<T:Copy>" : "impl<T>"} W<T>::get`,
+    );
   }
   for (const specialised of ["impl<T>W<Vec<T>>", "impl W<u8>"]) {
     const g = await graph(
