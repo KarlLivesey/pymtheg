@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: MIT
+/**
+ * The analysis pass and the resolve pass from one setup and one decision
+ * loop. The two passes differ only after that loop: the resolve pass adds
+ * the derived links and looks up a library target for every eligible site,
+ * while the analysis pass reports why links stay open. Each tail starts from
+ * the state the loop left, as in its own pass: the resolver's state is saved
+ * after the loop and put back between the tails, because a lookup that meets
+ * a cut can answer differently once other lookups have run.
+ */
+import type { AddedLink, LinkResolution } from "../../types.js";
+import { decideLoop, finishDecisions } from "./resolve-decide.js";
+import { retryAndReport } from "./resolve-retry.js";
+import { RustResolver } from "./resolve-state.js";
+import { libraryTraitImplMethods } from "./resolve-trait-objects.js";
+import { setUpResolver, type resolveRust } from "./resolve.js";
+
+type Callbacks = {
+  -readonly [K in
+    | "uncertain"
+    | "annotate"
+    | "markScopeResult"
+    | "derived"]: RustResolver[K];
+};
+
+/**
+ * The analysis pass's resolutions, with its callbacks called as that pass
+ * calls them, and the resolve pass's resolutions and derived links.
+ */
+export function resolveRustTwice(
+  ...args: Parameters<typeof resolveRust>
+): {
+  analysis: LinkResolution[];
+  resolved: LinkResolution[];
+  derived: AddedLink[];
+} {
+  const st = new RustResolver(...args);
+  if (!st.uncertain || st.derived || st.libraryAudit || st.scopeAudit)
+    throw Error("resolveRustTwice takes the analysis pass's arguments");
+  setUpResolver(st);
+  st.bothTails = true;
+  decideLoop(st);
+  st.bothTails = false;
+  const saved = saveState(st);
+  const passes = st as unknown as Callbacks;
+  const analysis = {
+    uncertain: st.uncertain,
+    annotate: st.annotate,
+    markScopeResult: st.markScopeResult,
+  };
+  // The resolve pass: no analysis callbacks, every library site.
+  const derived: AddedLink[] = [];
+  passes.uncertain = undefined;
+  passes.annotate = undefined;
+  passes.markScopeResult = undefined;
+  passes.derived = (link) => derived.push(link);
+  st.missing = undefined;
+  finishDecisions(st);
+  const decided = retryAndReport(st);
+  libraryTraitImplMethods(st, decided, passes.derived);
+  const resolved = [...decided];
+  restoreState(st, saved);
+  Object.assign(passes, analysis, { derived: undefined });
+  // The analysis pass: its own library sites only.
+  const own = st.librarySites.filter((site) => !site.resolveOnly);
+  st.librarySites.length = 0;
+  for (const site of own) st.librarySites.push(site);
+  finishDecisions(st);
+  return { analysis: [...retryAndReport(st)], resolved, derived };
+}
+
+type LookupMemoLike = {
+  entries: Map<string, unknown[]>;
+  order: [string, unknown[]][];
+  head: number;
+  stored: number;
+};
+type Saved = Map<string, { ref: unknown; copy: unknown }>;
+
+const isMemo = (value: unknown): value is LookupMemoLike =>
+  !!value &&
+  typeof value === "object" &&
+  (value as LookupMemoLike).entries instanceof Map &&
+  Array.isArray((value as LookupMemoLike).order);
+
+/** A container's members, copied one level deep. */
+const member = (value: unknown) =>
+  value instanceof Map
+    ? new Map(value)
+    : value instanceof Set
+      ? new Set(value)
+      : Array.isArray(value)
+        ? value.slice()
+        : value;
+
+function copyMemo(memo: LookupMemoLike) {
+  const lists = new Map<unknown[], unknown[]>();
+  const entries = new Map<string, unknown[]>();
+  for (const [key, variants] of memo.entries) {
+    const list = variants.slice();
+    lists.set(variants, list);
+    entries.set(key, list);
+  }
+  return {
+    entries,
+    order: memo.order.map(
+      ([key, variants]) =>
+        [key, lists.get(variants) ?? variants] as [string, unknown[]],
+    ),
+    head: memo.head,
+    stored: memo.stored,
+  };
+}
+
+/**
+ * Every field of the resolver but its input and callbacks, with each
+ * container's contents copied: a Map's or Set's members, an array's items,
+ * and a lookup memo's variant lists.
+ */
+function saveState(st: RustResolver): Saved {
+  const saved: Saved = new Map();
+  for (const [key, value] of Object.entries(st)) {
+    if (key === "ctx" || typeof value === "function") continue;
+    const copy =
+      value instanceof Map
+        ? new Map([...value].map(([k, v]) => [k, member(v)]))
+        : value instanceof Set
+          ? new Set(value)
+          : Array.isArray(value)
+            ? value.map(member)
+            : isMemo(value)
+              ? copyMemo(value)
+              : value;
+    saved.set(key, { ref: value, copy });
+  }
+  return saved;
+}
+
+/** Puts every saved field back, each container in place. */
+function restoreState(st: RustResolver, saved: Saved) {
+  const fields = st as unknown as Record<string, unknown>;
+  for (const key of Object.keys(st))
+    if (!saved.has(key) && key !== "ctx" && typeof fields[key] !== "function")
+      delete fields[key];
+  for (const [key, { ref, copy }] of saved) {
+    fields[key] = ref;
+    if (ref instanceof Map) {
+      ref.clear();
+      for (const [k, v] of copy as Map<unknown, unknown>) ref.set(k, v);
+    } else if (ref instanceof Set) {
+      ref.clear();
+      for (const v of copy as Set<unknown>) ref.add(v);
+    } else if (Array.isArray(ref)) {
+      ref.length = 0;
+      for (const v of copy as unknown[]) ref.push(v);
+    } else if (isMemo(ref)) {
+      const from = copy as LookupMemoLike;
+      ref.entries.clear();
+      for (const [k, v] of from.entries) ref.entries.set(k, v);
+      ref.order.length = 0;
+      for (const slot of from.order) ref.order.push(slot);
+      ref.head = from.head;
+      ref.stored = from.stored;
+    }
+  }
+}
