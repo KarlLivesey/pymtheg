@@ -25,12 +25,7 @@ import {
   stdText,
 } from "./resolve-std-types.js";
 import type { Data, Place, Typed, Typing } from "./resolve-types.js";
-import {
-  declarationPlace,
-  fieldOf,
-  isGap,
-  payload,
-} from "./resolve-typing-steps.js";
+import { declarationPlace, fieldOf, isGap } from "./resolve-typing-steps.js";
 import { rustStdTable } from "./std-table.js";
 
 type Mode = "move" | "ref" | "refmut";
@@ -163,7 +158,12 @@ function variantField(
   const place = declarationPlace(st, type);
   if (!entry || !place) return { gap: "pattern-shape" };
   const generics = ((data(variant).typeGenerics ?? []) as string[]).join(",");
-  return payload(st, entry[1]!, place, str(data(variant).scope), generics);
+  return finishType(
+    st,
+    entry[1]!,
+    { loc: place, scope: str(data(variant).scope), generics },
+    true,
+  );
 }
 
 /** A `for` binding: `<T as IntoIterator>::Item` of the iterated value. */
