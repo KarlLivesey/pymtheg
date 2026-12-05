@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-caller-ui-"));
 let app, browser;
@@ -46,7 +47,7 @@ try {
   await expect(dialog).toHaveCount(0);
   await expect
     .poll(async () => {
-      const runs = (await app.service.project()).runs;
+      const runs = (await studio.project(app.service)).runs;
       return runs.some(
         (r) =>
           r.status === "completed" &&

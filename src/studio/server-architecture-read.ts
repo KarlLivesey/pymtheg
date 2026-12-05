@@ -5,6 +5,7 @@ import {
 } from "../shared/source-contracts.js";
 import { StudioError } from "./service.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
+import * as studio from "./service.js";
 // Architecture reads and source-contract queries. Runs before architectureWriteRoutes, which claims every other POST under /api/architecture/.
 export async function architectureReadRoutes({
   req,
@@ -19,7 +20,8 @@ export async function architectureReadRoutes({
   ) {
     const cancel = abortOnClose(res);
     return send(
-      await service.sourceContractPage(
+      await studio.sourceContractPage(
+        service,
         {
           ...(url.searchParams.has("snapshotId")
             ? { snapshotId: url.searchParams.get("snapshotId")! }
@@ -48,7 +50,8 @@ export async function architectureReadRoutes({
     if (!object(data) || typeof data.snapshotId !== "string")
       throw new StudioError(400, "Choose a checked source snapshot.");
     return send(
-      service.sourceSelection(
+      studio.sourceSelection(
+        service,
         data.snapshotId,
         sourceTargetsSchema.parse(data.targets),
       ),
@@ -65,13 +68,16 @@ export async function architectureReadRoutes({
         "Choose a source target and its checked snapshot",
       );
     const cancel = abortOnClose(res);
-    return send(await service.sourceContractDetail(parsed.data, cancel.signal));
+    return send(
+      await studio.sourceContractDetail(service, parsed.data, cancel.signal),
+    );
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/draft")
-    return send(await service.architectureDraft());
+    return send(await studio.architectureDraft(service));
   if (req.method === "GET" && url.pathname === "/api/architecture")
     return send(
-      await service.architectureOverview(
+      await studio.architectureOverview(
+        service,
         url.searchParams.get("revision") ?? undefined,
       ),
     );
@@ -80,7 +86,8 @@ export async function architectureReadRoutes({
     url.pathname === "/api/architecture/review-history"
   )
     return send(
-      await service.branchReviewHistory(
+      await studio.branchReviewHistory(
+        service,
         url.searchParams.get("revision") ?? "",
         Number(url.searchParams.get("offset") ?? 0),
         Number(url.searchParams.get("limit") ?? 20),
@@ -88,7 +95,8 @@ export async function architectureReadRoutes({
     );
   if (req.method === "GET" && url.pathname === "/api/architecture/withdrawals")
     return send(
-      await service.branchWithdrawalHistory(
+      await studio.branchWithdrawalHistory(
+        service,
         url.searchParams.get("id") ?? "",
         Number(url.searchParams.get("offset") ?? 0),
         Number(url.searchParams.get("limit") ?? 20),
@@ -97,7 +105,8 @@ export async function architectureReadRoutes({
   if (req.method === "GET" && url.pathname === "/api/architecture/work") {
     const cancel = abortOnClose(res);
     return send(
-      await service.architectureWork(
+      await studio.architectureWork(
+        service,
         url.searchParams.get("revision") ?? "",
         cancel.signal,
       ),
@@ -105,14 +114,16 @@ export async function architectureReadRoutes({
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/search")
     return send(
-      await service.searchArchitecture(
+      await studio.searchArchitecture(
+        service,
         url.searchParams.get("revision") ?? "",
         url.searchParams.get("q") ?? "",
       ),
     );
   if (req.method === "GET" && url.pathname === "/api/architecture/search-page")
     return send(
-      await service.searchArchitecturePage(
+      await studio.searchArchitecturePage(
+        service,
         url.searchParams.get("revision") ?? "",
         url.searchParams.get("q") ?? "",
         Number(url.searchParams.get("offset") ?? 0),
@@ -121,27 +132,33 @@ export async function architectureReadRoutes({
     );
   if (req.method === "GET" && url.pathname === "/api/architecture/record")
     return send(
-      await service.architectureRecord(
+      await studio.architectureRecord(
+        service,
         url.searchParams.get("revision") ?? "",
         url.searchParams.get("id") ?? "",
       ),
     );
   if (req.method === "GET" && url.pathname === "/api/architecture/document")
     return send(
-      await service.architectureDocument(
+      await studio.architectureDocument(
+        service,
         url.searchParams.get("revision") ?? "",
         url.searchParams.get("path") ?? "",
       ),
     );
   if (req.method === "GET" && url.pathname === "/api/architecture/history")
-    return send(await service.exportArchitectureHistory());
+    return send(await studio.storageHooks.exportArchitectureHistory(service));
   if (req.method === "GET" && url.pathname === "/api/architecture/export")
     return send(
-      await service.exportArchitecture(url.searchParams.get("revision") ?? ""),
+      await studio.exportArchitecture(
+        service,
+        url.searchParams.get("revision") ?? "",
+      ),
     );
   if (req.method === "GET" && url.pathname === "/api/architecture/compare")
     return send(
-      await service.compareArchitecture(
+      await studio.compareArchitecture(
+        service,
         url.searchParams.get("current") ?? "",
         url.searchParams.get("previous") ?? "",
       ),

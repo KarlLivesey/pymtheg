@@ -12,7 +12,7 @@ import { indexArchitecture } from "../dist/architecture/model.js";
 import { architectureIndexVersion } from "../dist/architecture/schema.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { hash } from "../dist/shared/identity.js";
-import { StudioService } from "../dist/studio/service.js";
+import * as studio from "../dist/studio/service.js";
 
 const signal = new AbortController().signal;
 const database = (root) => join(root, ".pymtheg/shared", "architecture.sqlite");
@@ -197,15 +197,18 @@ test("read-only browsing of an outdated database changes no bytes or permissions
     assert.equal(store.search(index.id, "retained").length, 1);
     assert.throws(() => store.save("Write", "bad", docs), /read-only/);
     store.close();
-    const service = new StudioService(root);
+    const service = studio.createStudioService(root);
     try {
-      assert.equal((await service.architectureOverview()).index.id, index.id);
       assert.equal(
-        (await service.architectureDocument(index.id, "notes.md")).text,
+        (await studio.architectureOverview(service)).index.id,
+        index.id,
+      );
+      assert.equal(
+        (await studio.architectureDocument(service, index.id, "notes.md")).text,
         "A retained decision",
       );
     } finally {
-      await service.close();
+      await studio.close(service);
     }
     assert.deepEqual(await readFile(database(root)), before);
     assert.equal((await stat(database(root))).mode, mode);
@@ -253,7 +256,8 @@ test("portable history round-trips versions and drafts; a corrupt archive change
 
 test("Studio versions: names, comparison, stale naming, legacy archives and size limits", () =>
   inRoot(async (root, track) => {
-    const app = track(new StudioService(root));
+    const app = studio.createStudioService(root);
+    track({ close: () => studio.close(app) });
     const catalogue = {
       path: "catalogue.json",
       text: JSON.stringify({
@@ -264,14 +268,16 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       }),
     };
     const old = indexArchitecture([catalogue]);
-    const preview = await app.previewArchitectureHistory(
+    const preview = await studio.previewArchitectureHistory(
+      app,
       archiveOf([catalogue], old.id),
       signal,
     );
-    await app.commitArchitectureHistory(preview.token, signal);
-    assert.equal((await app.architectureOverview()).index.id, old.id);
+    await studio.commitArchitectureHistory(app, preview.token, signal);
+    assert.equal((await studio.architectureOverview(app)).index.id, old.id);
 
-    const reviewed = await app.savePlanItem(
+    const reviewed = await studio.savePlanItem(
+      app,
       old.id,
       {
         ...newPlanItem("R1"),
@@ -286,33 +292,34 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       "Reviewed",
       signal,
     );
-    const named = await app.nameArchitectureVersion(
+    const named = await studio.nameArchitectureVersion(
+      app,
       reviewed.id,
       "Ready for API review",
       signal,
     );
     assert.notEqual(named.id, reviewed.id);
     assert.equal(named.snapshotHash, reviewed.snapshotHash);
-    const diff = await app.compareArchitecture(named.id, reviewed.id);
+    const diff = await studio.compareArchitecture(app, named.id, reviewed.id);
     assert.deepEqual([diff.changed, diff.added, diff.removed], [[], [], []]);
     assert.ok(
-      !(await app.architectureWork(named.id)).some(
+      !(await studio.architectureWork(app, named.id)).some(
         (i) => i.kind === "stale-evidence",
       ),
       "naming a version does not stale linked evidence",
     );
     await assert.rejects(
-      app.nameArchitectureVersion(reviewed.id, "Stale name", signal),
+      studio.nameArchitectureVersion(app, reviewed.id, "Stale name", signal),
       /current architecture changed/,
     );
-    const overview = await app.architectureOverview();
+    const overview = await studio.architectureOverview(app);
     assert.equal(overview.index.id, named.id);
     assert.ok(
       overview.revisions.some((r) => r.label === "Ready for API review"),
     );
     assert.ok(!overview.revisions.some((r) => r.label === "Stale name"));
 
-    const before = await app.exportArchitectureHistory();
+    const before = await studio.exportArchitectureHistory(app);
     for (const [text, count, error] of [
       ["界".repeat(6 * 1024 * 1024), 1, /document byte limit/],
       ["x".repeat(65536), 1025, /logical snapshot byte limit/],
@@ -322,9 +329,9 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
         text,
       }));
       await assert.rejects(
-        app.previewArchitectureHistory(archiveOf(documents), signal),
+        studio.previewArchitectureHistory(app, archiveOf(documents), signal),
         error,
       );
     }
-    assert.deepEqual(await app.exportArchitectureHistory(), before);
+    assert.deepEqual(await studio.exportArchitectureHistory(app), before);
   }));

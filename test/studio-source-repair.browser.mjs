@@ -8,6 +8,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { browserEvidence } from "./browser-evidence.mjs";
 import assert from "node:assert/strict";
+import * as studio from "../dist/studio/service.js";
 const root = await mkdtemp(join(tmpdir(), "pym-source-repair-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -17,7 +18,8 @@ try {
     "flow charge() -> Bool { return true; }",
   );
   app = await startStudio({ path: root });
-  const saved = await app.service.savePlanItem(
+  const saved = await studio.savePlanItem(
+    app.service,
     "",
     {
       ...newPlanItem("R1"),
@@ -72,9 +74,9 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
-  const kept = await app.service.architectureOverview();
+  const kept = await studio.architectureOverview(app.service);
   const historical = (
-    await app.service.architectureRecord(kept.index.id, "plan:R1")
+    await studio.architectureRecord(app.service, kept.index.id, "plan:R1")
   ).data;
   assert.equal(historical.status, "superseded");
   assert.equal(historical.links[0].target, "source:old.pym#charge");
@@ -101,8 +103,8 @@ try {
     .click();
   await expect(old.locator("details pre")).toContainText("flow charge()");
   assert.equal(
-    (await app.service.architectureRecord(saved.id, "plan:R1")).data.links[0]
-      .target,
+    (await studio.architectureRecord(app.service, saved.id, "plan:R1")).data
+      .links[0].target,
     "source:old.pym#charge",
   );
   await page.screenshot({
@@ -127,10 +129,10 @@ try {
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
-  const next = await app.service.architectureOverview();
+  const next = await studio.architectureOverview(app.service);
   assert.equal(
-    (await app.service.architectureRecord(next.index.id, "plan:R1")).data
-      .links[0].target,
+    (await studio.architectureRecord(app.service, next.index.id, "plan:R1"))
+      .data.links[0].target,
     "source:new.pym#capture",
   );
   console.log(

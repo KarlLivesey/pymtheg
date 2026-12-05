@@ -7,6 +7,7 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-shape-limit-ui-"));
 let app, browser;
@@ -41,7 +42,7 @@ try {
   await expect(
     panel.getByRole("button", { name: "Run these inputs", exact: true }),
   ).toBeDisabled();
-  const run = (await app.service.project()).runs.find(
+  const run = (await studio.project(app.service)).runs.find(
     (r) => r.status === "completed",
   );
   assert.ok(run);

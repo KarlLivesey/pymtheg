@@ -18,7 +18,6 @@ import {
 } from "../dist/project/workspace.js";
 import { loadConfig } from "../dist/project/config.js";
 import { ArchitectureStore } from "../dist/architecture/store.js";
-import { RecoveryStore } from "../dist/studio/recovery.js";
 import { layout, storagePath } from "../dist/storage/local.js";
 import { openProjectGraph } from "../dist/storage/graph.js";
 import { LanguageRegistry, indexProject } from "../dist/graph/index.js";
@@ -27,6 +26,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import { indexArchitecture } from "../dist/architecture/model.js";
 import { hash } from "../dist/shared/identity.js";
+import * as recoveryStore from "../dist/studio/recovery.js";
 
 async function fixture(run) {
   const root = await mkdtemp(join(tmpdir(), "pymtheg-storage-"));
@@ -55,8 +55,8 @@ test("initialization and all project stores use only .pymtheg", () =>
     );
     const planning = await ArchitectureStore.open(root);
     planning.close();
-    const recovery = await RecoveryStore.openOrCreate(root);
-    recovery.close();
+    const recovery = await recoveryStore.openRecoveryStore(root);
+    recoveryStore.close(recovery);
     const graph = openProjectGraph(root, initialized.workspace.id);
     graph.close();
     assert.deepEqual(await readdir(root), [".pymtheg"]);
@@ -83,16 +83,16 @@ test("deleting rebuildable state preserves history, decisions, links, settings a
     ]);
     const history = planning.exportHistory();
     planning.close();
-    const recovery = await RecoveryStore.openOrCreate(root);
+    const recovery = await recoveryStore.openRecoveryStore(root);
     const draft = {
       drafts: [{ path: "unsaved.pym", text: "unsaved design", baseHash: null }],
       context: null,
     };
-    recovery.save(0, draft);
-    const saved = recovery.read();
+    recoveryStore.save(recovery, 0, draft);
+    const saved = recoveryStore.read(recovery);
     // A run-cache payload is deliberately disposable; it is never shared history.
-    recovery.saveRun({ id: "cache", request: { buffers: {} } });
-    recovery.close();
+    recoveryStore.saveRun(recovery, { id: "cache", request: { buffers: {} } });
+    recoveryStore.close(recovery);
     const registry = new LanguageRegistry([toy]);
     let graph = openProjectGraph(root, workspace.id);
     await indexProject(root, registry, graph, {
@@ -119,10 +119,10 @@ test("deleting rebuildable state preserves history, decisions, links, settings a
     const reopened = await ArchitectureStore.open(root, { readOnly: true });
     assert.deepEqual(reopened.exportHistory(), history);
     reopened.close();
-    const restored = await RecoveryStore.openOrCreate(root);
-    assert.deepEqual(restored.read(), saved);
-    assert.deepEqual(restored.runs(), []);
-    restored.close();
+    const restored = await recoveryStore.openRecoveryStore(root);
+    assert.deepEqual(recoveryStore.read(restored), saved);
+    assert.deepEqual(recoveryStore.runs(restored), []);
+    recoveryStore.close(restored);
     assert.equal((await readWorkspace(root)).id, workspace.id);
     graph = openProjectGraph(root, workspace.id);
     try {
@@ -149,7 +149,7 @@ test("old layouts are ignored and preserved by project storage entry points", ()
     await initializeWorkspace(root);
     await loadConfig(root);
     (await ArchitectureStore.open(root)).close();
-    (await RecoveryStore.openOrCreate(root)).close();
+    recoveryStore.close(await recoveryStore.openRecoveryStore(root));
     openProjectGraph(root, "id").close();
     for (const name of old)
       assert.equal(await readFile(join(root, name), "utf8"), "old bytes");

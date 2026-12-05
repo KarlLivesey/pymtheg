@@ -9,6 +9,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, cp, readFile, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-investigate-"));
 let app, browser;
@@ -120,17 +121,17 @@ try {
   const stopped = new Promise((resolve) => {
     cancelled = resolve;
   });
-  const unsubscribe = app.service.subscribe((event) => {
+  const unsubscribe = studio.subscribe(app.service, (event) => {
     if (
       event.kind !== "run" ||
       event.run.request.clientId !== "incomplete-baseline"
     )
       return;
-    if (event.run.phase === "partial") app.service.cancel(event.run.id);
+    if (event.run.phase === "partial") studio.cancel(app.service, event.run.id);
     if (event.run.status === "cancelled" && event.run.report)
       cancelled(event.run.id);
   });
-  await app.service.start({
+  await studio.start(app.service, {
     clientId: "incomplete-baseline",
     revision: 0,
     file: "quote.pym",

@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { browserEvidence } from "./browser-evidence.mjs";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   signal = new AbortController().signal;
 const root = await mkdtemp(join(tmpdir(), "pym-design-live-ui-"));
@@ -20,7 +21,8 @@ try {
     "export function limit(qty:number){return qty<=50;}",
   );
   app = await startStudio({ path: root });
-  const saved = await app.service.savePlanItem(
+  const saved = await studio.savePlanItem(
+    app.service,
     "",
     {
       ...newPlanItem("P"),
@@ -30,20 +32,27 @@ try {
     "Plan",
     signal,
   );
-  await app.service.observeImplementation(
+  await studio.observeImplementation(
+    app.service,
     { files: ["limit.ts"], label: "Before", expectedRevision: saved.id },
     signal,
   );
   for (const id of ["plan:P", "source:limit.pym#limit"]) {
-    const page = await app.service.implementationGraph(
+    const page = await studio.implementationGraph(
+        app.service,
         { mode: "gaps" },
         signal,
       ),
       node = (
-        await app.service.implementationGraph({ mode: "existing" }, signal)
+        await studio.implementationGraph(
+          app.service,
+          { mode: "existing" },
+          signal,
+        )
       ).items[0],
       row = page.items.find((i) => i.id === id);
-    await app.service.linkImplementation(
+    await studio.linkImplementation(
+      app.service,
       {
         revision: page.activeRevision,
         planId: id,
@@ -55,13 +64,18 @@ try {
       signal,
     );
   }
-  let page = await app.service.implementationGraph({ mode: "gaps" }, signal);
+  let page = await studio.implementationGraph(
+    app.service,
+    { mode: "gaps" },
+    signal,
+  );
   await writeFile(join(root, "limit.pym"), source.replace("50", "40"));
   await writeFile(
     join(root, "limit.ts"),
     "export function limit(qty:number){return qty<=40;}",
   );
-  await app.service.observeImplementation(
+  await studio.observeImplementation(
+    app.service,
     {
       files: ["limit.ts"],
       label: "After",

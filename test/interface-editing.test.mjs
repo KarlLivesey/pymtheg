@@ -19,7 +19,6 @@ import {
   readSourceEditPreview,
 } from "../dist/studio/interface-data.js";
 import { defaultRecipeOptions } from "../dist/studio/recipes.js";
-import { RecoveryStore } from "../dist/studio/recovery.js";
 import {
   describeSignature,
   describeTypeDefinition,
@@ -27,6 +26,7 @@ import {
   rewriteSignature,
 } from "../dist/studio/signature.js";
 import { rewriteType } from "../dist/studio/type-edit.js";
+import * as recoveryStore from "../dist/studio/recovery.js";
 
 const dir = "/tmp/pym-interface-editing";
 const file = `${dir}/main.pym`;
@@ -161,8 +161,8 @@ test("an unfinished interface draft is saved and reopened, but cannot be applied
       () => readSignatureEdit({ ...options, effects: [] }),
       /name|identifier/,
     );
-    store = await RecoveryStore.openOrCreate(root);
-    store.save(0, {
+    store = await recoveryStore.openRecoveryStore(root);
+    recoveryStore.save(store, 0, {
       drafts: [],
       context: {
         file: "",
@@ -189,13 +189,13 @@ test("an unfinished interface draft is saved and reopened, but cannot be applied
         },
       },
     });
-    store.close();
-    store = await RecoveryStore.openOrCreate(root);
-    const { context } = store.read();
+    recoveryStore.close(store);
+    store = await recoveryStore.openRecoveryStore(root);
+    const { context } = recoveryStore.read(store);
     assert.equal(context.newDesign.options.inputs[0].type.name, "");
     assert.equal(context.interfaceDraft.edit.inputs[0].type.fields[0].name, "");
   } finally {
-    store?.close();
+    store && recoveryStore.close(store);
     await rm(root, { recursive: true, force: true });
   }
 });
