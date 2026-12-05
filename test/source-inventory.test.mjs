@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { StudioService } from "../dist/studio/service.js";
+import * as studio from "../dist/studio/service.js";
 test("large source inventories remain usable and defer excess text until a file is opened", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-source-inventory-"));
   let service;
@@ -17,8 +17,8 @@ test("large source inventories remain usable and defer excess text until a file 
     await writeFile(join(root, "broken.pym"), Buffer.from([255, 254]));
     await mkdir(join(root, "evidence"));
     await writeFile(join(root, "evidence", "old.pym"), "not a source");
-    service = new StudioService(root, "file0.pym");
-    const project = await service.project();
+    service = studio.createStudioService(root, "file0.pym");
+    const project = await studio.project(service);
     assert.equal(project.files.length, 150);
     assert.ok(project.inventoryWarnings.some((w) => w.includes("broken.pym")));
     const unloaded = project.files.find((f) => f.loaded === false);
@@ -28,12 +28,12 @@ test("large source inventories remain usable and defer excess text until a file 
       project.files.reduce((n, f) => n + Buffer.byteLength(f.text), 0) <=
         8 * 1024 * 1024,
     );
-    const loaded = await service.sourceFile(unloaded.path);
+    const loaded = await studio.sourceFile(service, unloaded.path);
     assert.equal(loaded.text, big);
     assert.equal(loaded.loaded, true);
     assert.ok(!project.files.some((f) => f.path.startsWith("evidence/")));
   } finally {
-    await service?.close();
+    await (service && studio.close(service));
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -56,8 +56,8 @@ test("an unreadable neighbouring directory warns without taking the selected sou
     await mkdir(restricted);
     await writeFile(join(restricted, "hidden.pym"), "broken source");
     await chmod(restricted, 0);
-    service = new StudioService(root, "main.pym");
-    const project = await service.project();
+    service = studio.createStudioService(root, "main.pym");
+    const project = await studio.project(service);
     assert.deepEqual(
       project.files.map((f) => f.path),
       ["main.pym"],
@@ -77,7 +77,7 @@ test("an unreadable neighbouring directory warns without taking the selected sou
       ),
     );
   } finally {
-    await service?.close();
+    await (service && studio.close(service));
     await chmod(restricted, 0o700);
     await rm(root, { recursive: true, force: true });
   }
@@ -96,9 +96,9 @@ test("generated Rust and Go folders are excluded by default and can be opted int
       "generated template",
     );
     await writeFile(join(root, "vendor", "api.pym"), "op external() -> Unit;");
-    service = new StudioService(root, "src/main.pym");
+    service = studio.createStudioService(root, "src/main.pym");
     assert.deepEqual(
-      (await service.project()).files.map((f) => f.path),
+      (await studio.project(service)).files.map((f) => f.path),
       ["src/main.pym"],
     );
     await mkdir(join(root, ".pymtheg"), { recursive: true });
@@ -111,7 +111,7 @@ test("generated Rust and Go folders are excluded by default and can be opted int
       }),
     );
     assert.deepEqual(
-      (await service.project()).files.map((f) => f.path).sort(),
+      (await studio.project(service)).files.map((f) => f.path).sort(),
       ["src/main.pym", "vendor/api.pym"],
     );
     const { analyseFile } = await import("../dist/analysis/index.js");
@@ -133,7 +133,7 @@ test("generated Rust and Go folders are excluded by default and can be opted int
       0,
     );
   } finally {
-    await service?.close();
+    await (service && studio.close(service));
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -161,8 +161,8 @@ test("explicit source roots prune unrelated directories before attempting to rea
         sources: { include: ["src/**/*.pym"] },
       }),
     );
-    service = new StudioService(root, "src/main.pym");
-    const project = await service.project();
+    service = studio.createStudioService(root, "src/main.pym");
+    const project = await studio.project(service);
     assert.deepEqual(
       project.files.map((f) => f.path),
       ["src/main.pym"],
@@ -179,7 +179,7 @@ test("explicit source roots prune unrelated directories before attempting to rea
       false,
     );
   } finally {
-    await service?.close();
+    await (service && studio.close(service));
     await chmod(unrelated, 0o700);
     await rm(root, { recursive: true, force: true });
   }

@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ArchitectureStore } from "../dist/architecture/store.js";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-foreign-draft-ui-"));
 let a, b, app, browser;
@@ -67,16 +68,22 @@ try {
   await expect(page.getByLabel("Document path", { exact: true })).toHaveCount(
     0,
   );
-  const overview = await app.service.architectureOverview();
+  const overview = await studio.architectureOverview(app.service);
   assert.notEqual(overview.index.id, current.id);
   assert.equal(
-    (await app.service.architectureDocument(overview.index.id, "local.md"))
-      .text,
+    (
+      await studio.architectureDocument(
+        app.service,
+        overview.index.id,
+        "local.md",
+      )
+    ).text,
     "Keep local decisions.",
   );
   assert.equal(
     (
-      await app.service.architectureDocument(
+      await studio.architectureDocument(
+        app.service,
         overview.index.id,
         "remote-recovered.md",
       )

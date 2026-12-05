@@ -15,6 +15,7 @@ import {
   rewriteOperationContract,
 } from "../dist/studio/operation-contract.js";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
 
 const file = "/tmp/operation-edit.pym";
 const source = `// Keep the boundary notes.
@@ -315,12 +316,12 @@ test("Studio HTTP previews are hash guarded, unsaved, and name a renamed operati
     await writeFile(join(root, "main.pym"), project);
     app = await startStudio({ path: root });
     const ready = new Promise((done) => {
-      const off = app.service.subscribe((event) => {
+      const off = studio.subscribe(app.service, (event) => {
         if (event.kind === "run" && event.run.status !== "running")
           (off(), done(event.run));
       });
     });
-    await app.service.start({
+    await studio.start(app.service, {
       clientId: "design-http",
       revision: 0,
       file: "main.pym",

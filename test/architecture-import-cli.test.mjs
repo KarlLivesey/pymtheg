@@ -6,9 +6,9 @@ import { mkdtemp, mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
-import { StudioService } from "../dist/studio/service.js";
 import { ArchitectureStore } from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import * as studioService from "../dist/studio/service.js";
 
 const signal = new AbortController().signal;
 const planPath = "architecture/plan.json";
@@ -17,18 +17,19 @@ async function inRoot(run) {
     open = [];
   try {
     await run(root, (path = root) => {
-      const app = new StudioService(path);
+      const app = studioService.createStudioService(path);
       open.push(app);
       return app;
     });
   } finally {
-    for (const app of open) await app.close();
+    for (const app of open) await studioService.close(app);
     await rm(root, { recursive: true, force: true });
   }
 }
 const textOf = async (app, revision, path) =>
-  (await app.architectureDocument(revision, path)).text;
-const head = async (app) => (await app.architectureOverview()).index;
+  (await studioService.architectureDocument(app, revision, path)).text;
+const head = async (app) =>
+  (await studioService.architectureOverview(app)).index;
 const cli = (...args) => {
   const result = spawnSync(
     process.execPath,
@@ -107,7 +108,8 @@ test("CLI refresh keeps native plans and needs consent to break their links", ()
     assert.equal(cli(source, "--into", workspace, "--name", "First").status, 0);
     const app = studio(workspace),
       index = await head(app);
-    await app.savePlanItem(
+    await studioService.savePlanItem(
+      app,
       index.id,
       {
         ...newPlanItem("D1"),
@@ -124,7 +126,7 @@ test("CLI refresh keeps native plans and needs consent to break their links", ()
       "Plan",
       signal,
     );
-    await app.close();
+    await studioService.close(app);
     await rm(join(source, "old.md"));
     await writeFile(join(source, "api.md"), "v2");
     const preview = cli(source, "--into", workspace, "--preview");

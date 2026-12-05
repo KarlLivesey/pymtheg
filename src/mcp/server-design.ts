@@ -19,6 +19,8 @@ import {
   annotations,
   progress,
 } from "./server-shared.js";
+import * as agentWorkspace from "./workspace.js";
+import * as studio from "../studio/service.js";
 // Recipes, input trials, project reading and design checks.
 export function registerDesignTools(
   server: McpServer,
@@ -87,7 +89,13 @@ export function registerDesignTools(
       if (!a.recipe) throw Error("Choose a recipe from design_recipe list");
       const recipe = recipes.find((r) => r.id === a.recipe)!;
       const ir = a.contextRunId
-        ? (await workspace.get(a.contextRunId, ctx.mcpReq.signal)).ir
+        ? (
+            await agentWorkspace.get(
+              workspace,
+              a.contextRunId,
+              ctx.mcpReq.signal,
+            )
+          ).ir
         : null;
       if (a.contextRunId && !ir)
         throw Error(
@@ -109,7 +117,8 @@ export function registerDesignTools(
       validateInterfaceType(normalizedOutput);
       const context = ir
         ? {
-            file: await workspace.access.path(
+            file: await studio.path(
+              workspace.access,
               a.file ?? `component${identity.extension}`,
               "buffer",
             ),
@@ -163,8 +172,9 @@ export function registerDesignTools(
     },
     async (a, ctx) => {
       const run = a.runId
-        ? await workspace.get(a.runId, ctx.mcpReq.signal)
-        : await workspace.run(
+        ? await agentWorkspace.get(workspace, a.runId, ctx.mcpReq.signal)
+        : await agentWorkspace.run(
+            workspace,
             { file: a.file!, buffers: a.buffers ?? {} },
             ctx.mcpReq.signal,
             progress(ctx),
@@ -224,7 +234,7 @@ export function registerDesignTools(
         .strict(),
       annotations,
     },
-    async (a) => output(await workspace.project(a)),
+    async (a) => output(await agentWorkspace.project(workspace, a)),
   );
   server.registerTool(
     "read_source",
@@ -241,7 +251,13 @@ export function registerDesignTools(
     },
     async (a, ctx) =>
       output(
-        await workspace.source(a.file, a.startLine, a.limit, ctx.mcpReq.signal),
+        await agentWorkspace.source(
+          workspace,
+          a.file,
+          a.startLine,
+          a.limit,
+          ctx.mcpReq.signal,
+        ),
       ),
   );
   server.registerTool(
@@ -261,12 +277,13 @@ export function registerDesignTools(
       annotations,
     },
     async (a, ctx) => {
-      const run = await workspace.run(
+      const run = await agentWorkspace.run(
+        workspace,
         { ...a, buffers: a.buffers ?? {} },
         ctx.mcpReq.signal,
         progress(ctx),
       );
-      const summary = workspace.summary(run);
+      const summary = agentWorkspace.summary(workspace, run);
       return output(
         {
           ...summary,
@@ -307,8 +324,10 @@ export function registerDesignTools(
       annotations,
     },
     async (a, ctx) => {
-      const summary = workspace.summary(
-        await workspace.run(
+      const summary = agentWorkspace.summary(
+        workspace,
+        await agentWorkspace.run(
+          workspace,
           { ...a, buffers: a.buffers ?? {}, kind: a.method },
           ctx.mcpReq.signal,
           progress(ctx),

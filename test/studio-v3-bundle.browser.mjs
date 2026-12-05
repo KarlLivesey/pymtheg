@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { ArchitectureStore } from "../dist/architecture/store.js";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-v3-ui-"));
 let app, browser, store;
@@ -52,14 +53,15 @@ try {
   await expect(
     page.getByRole("button", { name: "Save reviewed import", exact: true }),
   ).toBeVisible();
-  assert.equal((await app.service.architectureOverview()).index, null);
+  assert.equal((await studio.architectureOverview(app.service)).index, null);
   await page
     .getByRole("button", { name: "Save reviewed import", exact: true })
     .click();
   await expect(page.getByLabel("Stored revision")).toBeVisible();
-  const current = (await app.service.architectureOverview()).index;
+  const current = (await studio.architectureOverview(app.service)).index;
   assert.equal(
-    (await app.service.architectureDocument(current.id, "règles.md")).text,
+    (await studio.architectureDocument(app.service, current.id, "règles.md"))
+      .text,
     original,
   );
   const downloading = page.waitForEvent("download");
@@ -82,11 +84,12 @@ try {
   await openImport(broken);
   await expect(page.getByRole("alert")).toContainText("recorded checksum");
   assert.equal(
-    (await app.service.architectureOverview()).activeRevision,
+    (await studio.architectureOverview(app.service)).activeRevision,
     current.id,
   );
   assert.equal(
-    (await app.service.architectureDocument(current.id, "règles.md")).text,
+    (await studio.architectureDocument(app.service, current.id, "règles.md"))
+      .text,
     original,
   );
   await page.screenshot({

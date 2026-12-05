@@ -19,6 +19,8 @@ import { traceSteps } from "../reporting/trace.js";
 import { findingPresenter } from "../reporting/explain.js";
 import type { AgentWorkspace } from "./workspace.js";
 import { page, output, annotations } from "./server-shared.js";
+import * as agentWorkspace from "./workspace.js";
+import * as emissionStore from "./emissions.js";
 // Generated implementation checks and scaffolds, and paged run results.
 export function registerResultTools(
   server: McpServer,
@@ -35,7 +37,11 @@ export function registerResultTools(
       annotations,
     },
     async (a, ctx) => {
-      const run = await workspace.get(a.runId, ctx.mcpReq.signal);
+      const run = await agentWorkspace.get(
+        workspace,
+        a.runId,
+        ctx.mcpReq.signal,
+      );
       if (!run.ir)
         throw Error(
           run.report.diagnostics.some((d) => d.severity === "error")
@@ -78,7 +84,11 @@ export function registerResultTools(
       annotations,
     },
     async (a, ctx) => {
-      const run = await workspace.get(a.runId, ctx.mcpReq.signal);
+      const run = await agentWorkspace.get(
+        workspace,
+        a.runId,
+        ctx.mcpReq.signal,
+      );
       if (!run.ir)
         throw Error(
           "No typed model is available for this run. Re-run check_design, then use the new run ID.",
@@ -103,7 +113,11 @@ export function registerResultTools(
       };
       if (ctx.mcpReq.signal.aborted)
         throw Error("Scaffold generation cancelled");
-      const artifact = workspace.emissions.put(run.id, generated);
+      const artifact = emissionStore.put(
+        workspace.emissions,
+        run.id,
+        generated,
+      );
       const errorCount = run.report.diagnostics.filter(
         (d) => d.severity === "error",
       ).length;
@@ -141,7 +155,7 @@ export function registerResultTools(
         baseline,
         emissionId: artifact.emissionId,
         requiresPaging: false,
-        run: workspace.summary(run),
+        run: agentWorkspace.summary(workspace, run),
       };
       if (
         Buffer.byteLength(
@@ -156,7 +170,7 @@ export function registerResultTools(
         readTool: "read_scaffold",
         message:
           "Retrieve source, manifest and details with read_scaffold. Concatenate text pages in nextOffset order; use contentHash to check the complete text.",
-        run: workspace.summary(run),
+        run: agentWorkspace.summary(workspace, run),
       });
     },
   );
@@ -182,7 +196,13 @@ export function registerResultTools(
     },
     (a) =>
       output(
-        workspace.emissions.read(a.emissionId, a.section, a.offset, a.limit),
+        emissionStore.read(
+          workspace.emissions,
+          a.emissionId,
+          a.section,
+          a.offset,
+          a.limit,
+        ),
       ),
   );
   server.registerTool(
@@ -212,8 +232,12 @@ export function registerResultTools(
       annotations,
     },
     async (a, ctx) => {
-      const run = await workspace.get(a.runId, ctx.mcpReq.signal),
-        summary = workspace.summary(run);
+      const run = await agentWorkspace.get(
+          workspace,
+          a.runId,
+          ctx.mcpReq.signal,
+        ),
+        summary = agentWorkspace.summary(workspace, run);
       if (a.section === "summary") return output(summary);
       if (a.section === "plan_impact") {
         if (!run.planImpact)

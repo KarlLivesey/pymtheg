@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { indexArchitecture } from "../dist/architecture/model.js";
 import { prepareHeadingIdentities } from "../dist/architecture/heading-identities.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
-import { StudioService } from "../dist/studio/service.js";
+import * as studio from "../dist/studio/service.js";
 
 const doc = (text, path = "REQ.md") => ({ path, text });
 const headings = (docs) =>
@@ -170,17 +170,23 @@ test("moved documents keep links on the original content; edited moves are sugge
 
 test("Studio keeps a section's links and evidence through anchored renames and edits", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-heading-links-")),
-    app = new StudioService(root);
+    app = studio.createStudioService(root);
   try {
     let text =
       "## Notes\nTBD\n## R03 Keep writes\nDurability rule.\n### Detail\nfsync before ack\n## R04 Read rules\nOriginal sibling\n";
-    let state = await app.importArchitecture("Initial", [doc(text)], signal);
+    let state = await studio.importArchitecture(
+      app,
+      "Initial",
+      [doc(text)],
+      signal,
+    );
     const notes = state.entities.find((e) => e.name === "Notes").id,
       r03 = state.entities.find((e) => e.key === "R03").id;
-    const r03Text = (await app.architectureRecord(state.id, r03)).data;
+    const r03Text = (await studio.architectureRecord(app, state.id, r03)).data;
     assert.match(r03Text, /fsync before ack/, "child sections belong to R03");
     assert.doesNotMatch(r03Text, /Original sibling/);
-    state = await app.savePlanItem(
+    state = await studio.savePlanItem(
+      app,
       state.id,
       {
         ...newPlanItem("D1"),
@@ -200,7 +206,8 @@ test("Studio keeps a section's links and evidence through anchored renames and e
       signal,
     );
     const edit = (from, to, label) =>
-      app.editArchitectureDocument(
+      studio.editArchitectureDocument(
+        app,
         state.id,
         "REQ.md",
         (text = text.replace(from, to)),
@@ -208,7 +215,7 @@ test("Studio keeps a section's links and evidence through anchored renames and e
         signal,
       );
     const stale = async () =>
-      (await app.architectureWork(state.id)).some(
+      (await studio.architectureWork(app, state.id)).some(
         (i) => i.id === "plan:D1" && i.kind === "stale-evidence",
       );
 
@@ -225,7 +232,8 @@ test("Studio keeps a section's links and evidence through anchored renames and e
       "a child section change stales R03 evidence",
     );
     await assert.rejects(
-      app.editArchitectureDocument(
+      studio.editArchitectureDocument(
+        app,
         state.id,
         "REQ.md",
         text.replace("## Notes\nTBD", "## New notes\nDifferent"),
@@ -257,7 +265,7 @@ test("Studio keeps a section's links and evidence through anchored renames and e
         ),
       );
   } finally {
-    await app.close();
+    await studio.close(app);
     await rm(root, { recursive: true, force: true });
   }
 });

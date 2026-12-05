@@ -8,24 +8,28 @@ import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { browserEvidence } from "./browser-evidence.mjs";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-document-browsing-"));
 let app, browser;
 try {
   app = await startStudio({ path: root });
   const signal = new AbortController().signal;
-  let saved = await app.service.importArchitecture(
+  let saved = await studio.importArchitecture(
+    app.service,
     "Design",
     [{ path: "design.md", text: "# Project design\n\nRetain the decision." }],
     signal,
   );
-  saved = await app.service.savePlanItem(
+  saved = await studio.savePlanItem(
+    app.service,
     saved.id,
     { ...newPlanItem("R1"), title: "Retain decisions" },
     "Plan",
     signal,
   );
-  const original = await app.service.architectureDocument(
+  const original = await studio.architectureDocument(
+    app.service,
     saved.id,
     ".pymtheg-sources.json",
   );
@@ -64,8 +68,13 @@ try {
     page.getByText("Managed by Pymtheg", { exact: false }),
   ).toBeVisible();
   assert.equal(
-    (await app.service.architectureDocument(saved.id, ".pymtheg-sources.json"))
-      .text,
+    (
+      await studio.architectureDocument(
+        app.service,
+        saved.id,
+        ".pymtheg-sources.json",
+      )
+    ).text,
     original.text,
   );
   await page.screenshot({

@@ -8,6 +8,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-import-review-ui-"));
 let app, browser;
@@ -15,13 +16,15 @@ try {
   app = await startStudio({ path: root });
   const signal = new AbortController().signal,
     source = { id: "spec", label: "Storage design", kind: "upload" };
-  let initial = await app.service.importArchitecture(
+  let initial = await studio.importArchitecture(
+    app.service,
     "Original",
     [{ path: "design.md", text: "Original decision" }],
     signal,
     { source, mode: "add" },
   );
-  await app.service.editArchitectureDocument(
+  await studio.editArchitectureDocument(
+    app.service,
     initial.id,
     "design.md",
     "Local decision",
@@ -73,15 +76,16 @@ try {
   await expect(
     page.getByText("Architecture updated.", { exact: false }),
   ).toBeVisible();
-  const index = (await app.service.architectureOverview()).index;
+  const index = (await studio.architectureOverview(app.service)).index;
   assert.equal(
-    (await app.service.architectureDocument(index.id, "design.md")).text,
+    (await studio.architectureDocument(app.service, index.id, "design.md"))
+      .text,
     "Local decision",
   );
   const copy = index.documents.find((d) => d.path.startsWith("imports/"));
   assert.ok(copy);
   assert.equal(
-    (await app.service.architectureDocument(index.id, copy.path)).text,
+    (await studio.architectureDocument(app.service, index.id, copy.path)).text,
     "Upstream decision",
   );
   await page
@@ -114,13 +118,15 @@ try {
   await page
     .getByRole("button", { name: "Save reviewed import", exact: true })
     .click();
-  const refreshed = (await app.service.architectureOverview()).index;
+  const refreshed = (await studio.architectureOverview(app.service)).index;
   assert.equal(
-    (await app.service.architectureDocument(refreshed.id, "design.md")).text,
+    (await studio.architectureDocument(app.service, refreshed.id, "design.md"))
+      .text,
     "Local decision",
   );
   assert.equal(
-    (await app.service.architectureDocument(refreshed.id, copy.path)).text,
+    (await studio.architectureDocument(app.service, refreshed.id, copy.path))
+      .text,
     "Upstream revision 3",
   );
   await page.screenshot({

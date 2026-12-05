@@ -4,23 +4,23 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile, unlink, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { StudioService } from "../dist/studio/service.js";
+import * as studio from "../dist/studio/service.js";
 
 test("deleted source can be checked from its retained buffer and recreated explicitly", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-deleted-source-"));
-  const service = new StudioService(root);
+  const service = studio.createStudioService(root);
   try {
     const file = join(root, "main.pym");
     await writeFile(file, "flow main() -> Bool { return true; }");
-    const original = await service.sourceFile("main.pym");
+    const original = await studio.sourceFile(service, "main.pym");
     await unlink(file);
     const buffer = "flow main() -> Bool { return false; }";
     await assert.rejects(
-      service.save("main.pym", buffer, original.hash),
+      studio.save(service, "main.pym", buffer, original.hash),
       /deleted on disk/,
     );
     const complete = Promise.withResolvers();
-    const unsubscribe = service.subscribe((event) => {
+    const unsubscribe = studio.subscribe(service, (event) => {
       if (
         event.kind === "run" &&
         event.run.request.revision === 1 &&
@@ -29,7 +29,7 @@ test("deleted source can be checked from its retained buffer and recreated expli
         complete.resolve(event.run);
     });
     try {
-      await service.start({
+      await studio.start(service, {
         clientId: "deleted-source-test",
         revision: 1,
         file: "main.pym",
@@ -47,15 +47,15 @@ test("deleted source can be checked from its retained buffer and recreated expli
     } finally {
       unsubscribe();
     }
-    await service.save("main.pym", buffer, null);
+    await studio.save(service, "main.pym", buffer, null);
     assert.equal(await readFile(file, "utf8"), buffer);
     await assert.rejects(
-      service.save("main.pym", "replacement", null),
+      studio.save(service, "main.pym", "replacement", null),
       /already exists/,
     );
     assert.equal(await readFile(file, "utf8"), buffer);
   } finally {
-    await service.close();
+    await studio.close(service);
     await rm(root, { recursive: true, force: true });
   }
 });

@@ -9,6 +9,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-readable-"));
 let app, browser;
@@ -74,7 +75,8 @@ try {
   );
   await page.setViewportSize({ width: 1440, height: 1000 });
   const version = "Decision: retain acknowledgements until durable commit";
-  await app.service.importArchitecture(
+  await studio.importArchitecture(
+    app.service,
     version,
     [
       {

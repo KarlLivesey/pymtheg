@@ -9,12 +9,14 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-create-only-ui-"));
 let app, browser;
 try {
   app = await startStudio({ path: root });
-  await app.service.savePlanItem(
+  await studio.savePlanItem(
+    app.service,
     "",
     {
       ...newPlanItem("REQ-1"),

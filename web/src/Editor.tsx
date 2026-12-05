@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: MIT
-import {
-  CompletionPositions,
-  type CompletionSite,
-} from "../../src/studio/completion-position";
+import type { CompletionSite } from "../../src/studio/completion-position";
 import { search, searchKeymap } from "@codemirror/search";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import {
@@ -43,6 +40,7 @@ import {
   closeBrackets,
   closeBracketsKeymap,
 } from "@codemirror/autocomplete";
+import * as completionPositions from "../../src/studio/completion-position";
 const selected = StateEffect.define<{ from: number; to: number } | null>();
 const selectionField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
@@ -115,7 +113,7 @@ export function Editor(props: {
     latest = useRef(props),
     editable = useRef(new Compartment()),
     applying = useRef(false),
-    positions = useRef(new CompletionPositions());
+    positions = useRef(completionPositions.createCompletionPositions());
   // CodeMirror callbacks read the latest props after each commit.
   useLayoutEffect(() => {
     latest.current = props;
@@ -226,7 +224,8 @@ export function Editor(props: {
               const expression = /\b(return|let|if)\b/.test(before);
               const options = latest.current
                 .completions(
-                  positions.current.site(
+                  completionPositions.site(
+                    positions.current,
                     latest.current.checkedText,
                     context.state.doc,
                     context.pos,
@@ -257,7 +256,8 @@ export function Editor(props: {
         }),
         EditorView.updateListener.of((update) => {
           if (update.docChanged)
-            positions.current.record(
+            completionPositions.record(
+              positions.current,
               update.startState.doc,
               update.state.doc,
               update.changes,

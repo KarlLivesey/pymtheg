@@ -8,13 +8,15 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { proposeContractChange } from "../dist/architecture/planning.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-retitle-ui-"));
 let app, browser;
 try {
   app = await startStudio({ path: root });
   const signal = new AbortController().signal;
-  const baseline = await app.service.importArchitecture(
+  const baseline = await studio.importArchitecture(
+    app.service,
     "WAL design",
     [{ path: "design.md", text: "## Write ahead log {#storage}\nUse WAL." }],
     signal,
@@ -25,13 +27,15 @@ try {
     title: "Adopt WAL",
     status: "accepted",
   };
-  const planned = await app.service.savePlanItem(
+  const planned = await studio.savePlanItem(
+    app.service,
     baseline.id,
     original,
     "Decision",
     signal,
   );
-  await app.service.editArchitectureDocument(
+  await studio.editArchitectureDocument(
+    app.service,
     planned.id,
     "design.md",
     "## Separate journal {#storage}\nUse a separate journal.",
@@ -81,8 +85,12 @@ try {
     .getByRole("button", { name: "Needs attention", exact: true })
     .click();
   await expect(work).toContainText("No gaps found by these structural checks");
-  const head = (await app.service.architectureOverview()).index;
-  const saved = await app.service.architectureRecord(head.id, "plan:D1");
+  const head = (await studio.architectureOverview(app.service)).index;
+  const saved = await studio.architectureRecord(
+    app.service,
+    head.id,
+    "plan:D1",
+  );
   assert.equal(saved.data.originRevision, baseline.id);
   assert.ok(saved.data.linkReviewRevision);
   console.log(

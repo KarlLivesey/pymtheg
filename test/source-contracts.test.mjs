@@ -12,17 +12,17 @@ import {
   sourceCatalogue,
   affectedSourceContracts,
 } from "../dist/architecture/source-contracts.js";
-import { StudioService } from "../dist/studio/service.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
+import * as studio from "../dist/studio/service.js";
 
 const signal = new AbortController().signal;
 async function withService(use) {
   const root = mkdtempSync(join(tmpdir(), "pym-source-contracts-"));
-  const box = { service: new StudioService(root) };
+  const box = { service: studio.createStudioService(root) };
   try {
     return await use(root, box);
   } finally {
-    await box.service.close();
+    await studio.close(box.service);
     rmSync(root, { recursive: true, force: true });
   }
 }
@@ -92,28 +92,37 @@ test("source catalogue pages are read-only snapshots, stable across edits and fi
       ),
     );
     writeFileSync(join(root, "selected.pym"), "flow chosen() -> Unit {}");
-    const first = await service.sourceContractPage({ limit: 20 }, signal);
+    const first = await studio.sourceContractPage(
+      service,
+      { limit: 20 },
+      signal,
+    );
     assert.equal(first.total, 61);
     assert.equal(first.items.length, 20);
     assert.equal(first.nextOffset, 20);
     writeFileSync(file, "op replacement() -> Unit;");
-    const page = await service.sourceContractPage(
+    const page = await studio.sourceContractPage(
+      service,
       { snapshotId: first.snapshotId, offset: 20, limit: 20 },
       signal,
     );
     assert.equal(page.total, 61);
     assert.ok(page.items.every((e) => e.name !== "replacement"));
-    const fresh = await service.sourceContractPage({}, signal);
+    const fresh = await studio.sourceContractPage(service, {}, signal);
     assert.equal(fresh.total, 2);
     assert.notEqual(first.snapshotId, fresh.snapshotId);
     assert.deepEqual(
       (
-        await service.sourceContractPage({ file: "selected.pym" }, signal)
+        await studio.sourceContractPage(
+          service,
+          { file: "selected.pym" },
+          signal,
+        )
       ).items.map((e) => e.name),
       ["chosen"],
     );
     await assert.rejects(
-      service.sourceContractPage({ offset: 20 }, signal),
+      studio.sourceContractPage(service, { offset: 20 }, signal),
       /snapshotId/,
     );
     await assert.rejects(
@@ -128,13 +137,18 @@ test("a source-linked plan keeps its identity and snapshot; live review is read-
       file,
       "type Order = { amount: Nat }; flow charge(order: Order) -> Bool { return order.amount > 0; }",
     );
-    const saved = await box.service.savePlanItem(
+    const saved = await studio.savePlanItem(
+      box.service,
       "",
       plan("R1", ["source:pay.pym#charge"]),
       "Link source",
       signal,
     );
-    const record = await box.service.architectureRecord(saved.id, "plan:R1");
+    const record = await studio.architectureRecord(
+      box.service,
+      saved.id,
+      "plan:R1",
+    );
     assert.ok(record.data.sourceExpectations["source:pay.pym#charge"]);
     assert.ok(record.data.sourceExpectations["source:pay.pym#Order"]);
     assert.ok(
@@ -145,13 +159,14 @@ test("a source-linked plan keeps its identity and snapshot; live review is read-
           !e.unresolved,
       ),
     );
-    const source = await box.service.architectureRecord(
+    const source = await studio.architectureRecord(
+      box.service,
       saved.id,
       "source:pay.pym#charge",
     );
     assert.match(source.data.source, /flow charge/);
-    await box.service.close();
-    box.service = new StudioService(root);
+    await studio.close(box.service);
+    box.service = studio.createStudioService(root);
     const service = box.service;
     const database = join(root, ".pymtheg/shared", "architecture.sqlite");
     const bytes = await readFile(database);
@@ -161,7 +176,7 @@ test("a source-linked plan keeps its identity and snapshot; live review is read-
     );
     assert.ok(
       !hasWork(
-        await service.architectureWork(saved.id),
+        await studio.architectureWork(service, saved.id),
         "plan:R1",
         "changed-target",
       ),
@@ -172,15 +187,16 @@ test("a source-linked plan keeps its identity and snapshot; live review is read-
     );
     assert.ok(
       hasWork(
-        await service.architectureWork(saved.id),
+        await studio.architectureWork(service, saved.id),
         "plan:R1",
         "changed-target",
         "source:pay.pym#Order",
       ),
     );
     assert.deepEqual(await readFile(database), bytes, "review is read-only");
-    const fresh = await service.captureSourceContracts(signal);
-    const reviewed = await service.savePlanItem(
+    const fresh = await studio.captureSourceContracts(service, signal);
+    const reviewed = await studio.savePlanItem(
+      service,
       saved.id,
       { ...record.data, sourceReviewSnapshot: fresh.snapshotId },
       "Accept source change",
@@ -189,7 +205,7 @@ test("a source-linked plan keeps its identity and snapshot; live review is read-
     );
     assert.ok(
       !hasWork(
-        await service.architectureWork(reviewed.id),
+        await studio.architectureWork(service, reviewed.id),
         "plan:R1",
         "changed-target",
       ),
@@ -197,7 +213,7 @@ test("a source-linked plan keeps its identity and snapshot; live review is read-
     writeFileSync(file, "flow charge( {");
     assert.ok(
       hasWork(
-        await service.architectureWork(reviewed.id),
+        await studio.architectureWork(service, reviewed.id),
         "plan:R1",
         "unknown-link-review",
       ),
@@ -210,10 +226,11 @@ test("stale source choices are refused, and no plan or new link acknowledges ano
     const original =
       "flow charge(amount: Nat) -> Bool { return amount > 0; }\nflow other() -> Bool { return false; }";
     writeFileSync(file, original);
-    const first = await service.sourceContractPage({}, signal);
+    const first = await studio.sourceContractPage(service, {}, signal);
     // An unrelated declaration edit does not invalidate the displayed component.
     writeFileSync(file, original.replace("return false", "return true"));
-    let saved = await service.savePlanItem(
+    let saved = await studio.savePlanItem(
+      service,
       "",
       plan("A", ["source:pay.pym#charge"], {
         sourceSelectionSnapshot: first.snapshotId,
@@ -221,17 +238,19 @@ test("stale source choices are refused, and no plan or new link acknowledges ano
       "A",
       signal,
     );
-    saved = await service.savePlanItem(
+    saved = await studio.savePlanItem(
+      service,
       saved.id,
       plan("B", ["source:pay.pym#charge"]),
       "B",
       signal,
     );
-    const a = await service.architectureRecord(saved.id, "plan:A");
+    const a = await studio.architectureRecord(service, saved.id, "plan:A");
     const changedText = original.replace("> 0", "> 1");
     writeFileSync(file, changedText);
     await assert.rejects(
-      service.savePlanItem(
+      studio.savePlanItem(
+        service,
         saved.id,
         plan("C", ["source:pay.pym#charge"], {
           sourceSelectionSnapshot: first.snapshotId,
@@ -241,9 +260,10 @@ test("stale source choices are refused, and no plan or new link acknowledges ano
       ),
       /Source changed/,
     );
-    const changed = await service.sourceContractPage({}, signal);
+    const changed = await studio.sourceContractPage(service, {}, signal);
     // A links a fresh selection of `other` while reviewing; B is untouched.
-    saved = await service.savePlanItem(
+    saved = await studio.savePlanItem(
+      service,
       saved.id,
       {
         ...a.data,
@@ -253,27 +273,31 @@ test("stale source choices are refused, and no plan or new link acknowledges ano
       signal,
       edit(a, "A"),
     );
-    const b = await service.architectureRecord(saved.id, "plan:B");
+    const b = await studio.architectureRecord(service, saved.id, "plan:B");
     const target = "source:pay.pym#other";
-    saved = await service.savePlanItem(
+    saved = await studio.savePlanItem(
+      service,
       saved.id,
       {
         ...b.data,
         links: [...b.data.links, { kind: "depends-on", target }],
         sourceSelections: {
-          [target]: service.sourceSelection(changed.snapshotId, [target]),
+          [target]: studio.sourceSelection(service, changed.snapshotId, [
+            target,
+          ]),
         },
       },
       "B adds a link",
       signal,
       edit(b, "B"),
     );
-    const work = await service.architectureWork(saved.id);
+    const work = await studio.architectureWork(service, saved.id);
     assert.ok(!hasWork(work, "plan:A", "changed-target"));
     assert.ok(
       hasWork(work, "plan:B", "changed-target", "source:pay.pym#charge"),
     );
-    const detail = await service.sourceContractDetail(
+    const detail = await studio.sourceContractDetail(
+      service,
       {
         id: "source:pay.pym#charge",
         snapshotId: changed.snapshotId,
@@ -285,10 +309,11 @@ test("stale source choices are refused, and no plan or new link acknowledges ano
     assert.equal(detail.current.source, changedText.split("\n")[0]);
     assert.deepEqual(detail.changedDependencies, ["source:pay.pym#charge"]);
     // A displayed review cannot capture different bytes, even when semantics match.
-    const viewed = await service.sourceContractPage({}, signal);
+    const viewed = await studio.sourceContractPage(service, {}, signal);
     writeFileSync(file, changedText.replace("{ return", "{\n  return"));
     await assert.rejects(
-      service.savePlanItem(
+      studio.savePlanItem(
+        service,
         saved.id,
         plan("D", ["source:pay.pym#charge"], {
           sourceSelectionSnapshot: viewed.snapshotId,
@@ -306,17 +331,23 @@ test("source detail limits changes to the selected component", () =>
     const source =
       "flow stable() -> Bool { return true; }\nflow changed() -> Bool { return false; }";
     writeFileSync(file, source);
-    const saved = await service.savePlanItem(
+    const saved = await studio.savePlanItem(
+      service,
       "",
       plan("Both", ["source:source.pym#stable", "source:source.pym#changed"]),
       "Link both",
       signal,
     );
-    const record = await service.architectureRecord(saved.id, "plan:Both");
+    const record = await studio.architectureRecord(
+      service,
+      saved.id,
+      "plan:Both",
+    );
     writeFileSync(file, source.replace("return false", "return true"));
-    const fresh = await service.sourceContractPage({}, signal);
+    const fresh = await studio.sourceContractPage(service, {}, signal);
     const detail = (name) =>
-      service.sourceContractDetail(
+      studio.sourceContractDetail(
+        service,
         {
           id: "source:source.pym#" + name,
           snapshotId: fresh.snapshotId,
@@ -338,22 +369,32 @@ test("removed source: a status edit keeps the broken expectation, and a new plan
       join(root, "pay.pym"),
       "flow refund() -> Bool { return true; }",
     );
-    const initial = await service.savePlanItem(
+    const initial = await studio.savePlanItem(
+      service,
       "",
       plan("B", ["source:pay.pym#refund"]),
       "Plan refund",
       signal,
     );
-    const record = await service.architectureRecord(initial.id, "plan:B");
+    const record = await studio.architectureRecord(
+      service,
+      initial.id,
+      "plan:B",
+    );
     unlinkSync(join(root, "pay.pym"));
-    const updated = await service.savePlanItem(
+    const updated = await studio.savePlanItem(
+      service,
       initial.id,
       { ...record.data, status: "superseded" },
       "Retire refund",
       signal,
       edit(record, "B"),
     );
-    const saved = await service.architectureRecord(updated.id, "plan:B");
+    const saved = await studio.architectureRecord(
+      service,
+      updated.id,
+      "plan:B",
+    );
     assert.equal(saved.data.status, "superseded");
     assert.deepEqual(
       saved.data.sourceExpectations,
@@ -361,14 +402,15 @@ test("removed source: a status edit keeps the broken expectation, and a new plan
     );
     assert.ok(
       hasWork(
-        await service.architectureWork(updated.id, signal),
+        await studio.architectureWork(service, updated.id, signal),
         "plan:B",
         "broken-link",
         "source:pay.pym#refund",
       ),
     );
     await assert.rejects(
-      service.savePlanItem(
+      studio.savePlanItem(
+        service,
         updated.id,
         plan("new", ["source:pay.pym#refund"]),
         "New missing link",
@@ -384,7 +426,8 @@ test("moved and renamed source is only suggested, and a replacement keeps the ot
       join(root, "old.pym"),
       "flow charge() -> Bool { return true; }\nflow unchanged() -> Bool { return true; }",
     );
-    const saved = await s.savePlanItem(
+    const saved = await studio.savePlanItem(
+      s,
       "",
       plan("R1", ["source:old.pym#charge", "source:old.pym#unchanged"]),
       "Links",
@@ -398,8 +441,9 @@ test("moved and renamed source is only suggested, and a replacement keeps the ot
       join(root, "new.pym"),
       "flow capture() -> Bool { return true; }\nflow decoy() -> Bool { return false; }",
     );
-    const page = await s.sourceContractPage({}, signal);
-    const detail = await s.sourceContractDetail(
+    const page = await studio.sourceContractPage(s, {}, signal);
+    const detail = await studio.sourceContractDetail(
+      s,
       {
         id: "source:old.pym#charge",
         snapshotId: page.snapshotId,
@@ -414,10 +458,11 @@ test("moved and renamed source is only suggested, and a replacement keeps the ot
       ["source:new.pym#capture"],
     );
     assert.match(detail.replacements[0].reason, /apart from its name/);
-    const record = await s.architectureRecord(saved.id, "plan:R1");
+    const record = await studio.architectureRecord(s, saved.id, "plan:R1");
     assert.equal(record.data.links[0].target, "source:old.pym#charge");
     const replacement = "source:new.pym#capture";
-    const repaired = await s.savePlanItem(
+    const repaired = await studio.savePlanItem(
+      s,
       saved.id,
       {
         ...record.data,
@@ -426,21 +471,24 @@ test("moved and renamed source is only suggested, and a replacement keeps the ot
           record.data.links[1],
         ],
         sourceSelections: {
-          [replacement]: s.sourceSelection(page.snapshotId, [replacement]),
+          [replacement]: studio.sourceSelection(s, page.snapshotId, [
+            replacement,
+          ]),
         },
       },
       "Reviewed replacement",
       signal,
       edit(record, "R1"),
     );
-    const work = await s.architectureWork(repaired.id);
+    const work = await studio.architectureWork(s, repaired.id);
     assert.ok(
       hasWork(work, "plan:R1", "changed-target", "source:old.pym#unchanged"),
     );
     assert.ok(!work.some((w) => w.target === "source:old.pym#charge"));
     await rename(join(root, "new.pym"), join(root, "moved.pym"));
-    const moved = await s.sourceContractPage({}, signal);
-    const movedDetail = await s.sourceContractDetail(
+    const moved = await studio.sourceContractPage(s, {}, signal);
+    const movedDetail = await studio.sourceContractDetail(
+      s,
       {
         id: replacement,
         snapshotId: moved.snapshotId,

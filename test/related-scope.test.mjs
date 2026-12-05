@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AgentWorkspace } from "../dist/mcp/workspace.js";
 import { analyseFile } from "../dist/analysis/index.js";
+import * as agentWorkspace from "../dist/mcp/workspace.js";
 async function fixture(fn) {
   const root = await mkdtemp(join(tmpdir(), "pym-related-"));
   let agent;
@@ -21,16 +21,17 @@ async function fixture(fn) {
     );
     await mkdir(join(root, "notes"));
     await writeFile(join(root, "notes", "latin1.pym"), Buffer.from([255, 254]));
-    agent = await AgentWorkspace.open(root);
+    agent = await agentWorkspace.openAgentWorkspace(root);
     await fn({ root, agent });
   } finally {
-    await agent?.close();
+    await (agent && agentWorkspace.close(agent));
     await rm(root, { recursive: true, force: true });
   }
 }
 test("default related checks keep callers but isolate unrelated type errors and unreadable files", () =>
   fixture(async ({ root, agent }) => {
-    const run = await agent.run(
+    const run = await agentWorkspace.run(
+      agent,
       { file: "pay.pym" },
       new AbortController().signal,
     );
@@ -50,7 +51,8 @@ test("default related checks keep callers but isolate unrelated type errors and 
       ),
     );
     assert.ok(run.ir);
-    const changed = await agent.run(
+    const changed = await agentWorkspace.run(
+      agent,
       {
         file: "pay.pym",
         buffers: { "pay.pym": "op charge(value: Nat) -> Nat;" },
@@ -67,7 +69,8 @@ test("default related checks keep callers but isolate unrelated type errors and 
         d.span.file.endsWith("scratch.pym"),
       ),
     );
-    const isolated = await agent.run(
+    const isolated = await agentWorkspace.run(
+      agent,
       { file: "pay.pym", checkScope: "entry" },
       new AbortController().signal,
     );
@@ -94,11 +97,12 @@ test("selected checks separate real consumer findings from unrelated declaration
       join(root, "checkout.pym"),
       'import "pay.pym"; flow checkout() -> Nat {call pay(true) as r; return r;} flow unrelated() -> Nat {return false;}',
     );
-    const run = await agent.run(
+    const run = await agentWorkspace.run(
+      agent,
       { file: "pay.pym" },
       new AbortController().signal,
     );
-    assert.equal(agent.summary(run).exitStatus, 0);
+    assert.equal(agentWorkspace.summary(agent, run).exitStatus, 0);
     assert.equal(
       run.report.diagnostics.filter((d) => d.severity === "error").length,
       0,

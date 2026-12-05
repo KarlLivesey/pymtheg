@@ -11,6 +11,8 @@ import {
   unlinkCodeSchema,
   implementationFilesQuerySchema,
 } from "../implementation/protocol.js";
+import * as studio from "../studio/service.js";
+import * as agentWorkspace from "./workspace.js";
 const revisionReceipt = (
   revision: ArchitectureIndex & { storage?: unknown },
 ) => ({
@@ -39,7 +41,8 @@ export function registerImplementationTools(
     },
     async (args, ctx) =>
       output(
-        await workspace.access.implementationComparison(
+        await studio.implementationComparison(
+          workspace.access,
           args,
           ctx.mcpReq.signal,
         ),
@@ -78,7 +81,8 @@ export function registerImplementationTools(
         );
       if (args.section === "files")
         return output(
-          await workspace.access.implementationFiles(
+          await studio.implementationFiles(
+            workspace.access,
             implementationFilesQuerySchema.parse({
               directory: args.directory,
               inventoryId: args.inventoryId,
@@ -93,7 +97,8 @@ export function registerImplementationTools(
         throw Error("directory and inventoryId apply only to section files.");
       if (args.section === "versions")
         return output(
-          await workspace.access.implementationVersions(
+          await studio.implementationVersions(
+            workspace.access,
             args.offset,
             args.limit,
             {
@@ -105,7 +110,8 @@ export function registerImplementationTools(
           ),
         );
       return output(
-        (await workspace.access.implementationGraph(
+        (await studio.implementationGraph(
+          workspace.access,
           implementationQuerySchema.parse(
             Object.fromEntries(
               Object.entries(args).filter(
@@ -152,8 +158,12 @@ export function registerImplementationTools(
     async ({ trust, ...args }, ctx) =>
       output({
         revision: revisionReceipt(
-          await workspace.writeWithTrust(trust, () =>
-            workspace.access.observeImplementation(args, ctx.mcpReq.signal),
+          await agentWorkspace.writeWithTrust(workspace, trust, () =>
+            studio.observeImplementation(
+              workspace.access,
+              args,
+              ctx.mcpReq.signal,
+            ),
           ),
         ),
         meaning: "Observed source structure. No correctness proof.",
@@ -188,14 +198,18 @@ export function registerImplementationTools(
     async ({ reviewed, trust, ...args }, ctx) => {
       // A link names a retained revision, plan and observation, which a
       // project never initialised cannot have: refuse without initialising.
-      if (!(await workspace.initialised()))
+      if (!(await agentWorkspace.initialised(workspace)))
         throw Error(
           "This project is not initialised, so it has no plan record or observed code to link. Observe code or create a requirement first.",
         );
       return output({
         revision: revisionReceipt(
-          await workspace.writeWithTrust(trust, () =>
-            workspace.access.linkImplementation(args, ctx.mcpReq.signal),
+          await agentWorkspace.writeWithTrust(workspace, trust, () =>
+            studio.linkImplementation(
+              workspace.access,
+              args,
+              ctx.mcpReq.signal,
+            ),
           ),
         ),
         reviewed,
@@ -219,13 +233,17 @@ export function registerImplementationTools(
     async (args, ctx) => {
       // A project never initialised has no link to remove: say so and
       // initialise nothing (D22: only a write that proceeds initialises).
-      if (!(await workspace.initialised()))
+      if (!(await agentWorkspace.initialised(workspace)))
         throw Error(
           "This project is not initialised, so it has no implementation link to remove.",
         );
       return output({
         revision: revisionReceipt(
-          await workspace.access.unlinkImplementation(args, ctx.mcpReq.signal),
+          await studio.unlinkImplementation(
+            workspace.access,
+            args,
+            ctx.mcpReq.signal,
+          ),
         ),
       });
     },

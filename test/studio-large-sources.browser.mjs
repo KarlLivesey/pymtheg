@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-large-sources-ui-"));
 let app, browser;
@@ -59,7 +60,7 @@ try {
     page.getByRole("button", { name: "Show 200 more files", exact: true }),
   ).toBeVisible();
   await expect(page.locator(".workspace-name")).toContainText("271 files");
-  const lazy = (await app.service.project()).files
+  const lazy = (await studio.project(app.service)).files
     .filter((f) => f.loaded === false)
     .at(-1);
   assert.ok(lazy);

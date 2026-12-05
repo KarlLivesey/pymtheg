@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { proposeContractChange } from "../dist/architecture/planning.js";
+import * as studio from "../dist/studio/service.js";
 const root = await mkdtemp(join(tmpdir(), "pym-crlf-review-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -16,13 +17,15 @@ try {
   const signal = new AbortController().signal;
   const text =
     "## Backups\nKeep `pg_dump` output\nfor thirty days.\n\n```yaml\nbackup:\n  enabled: true\n```\n";
-  const base = await app.service.importArchitecture(
+  const base = await studio.importArchitecture(
+      app.service,
       "Original",
       [{ path: "design.md", text }],
       signal,
     ),
     target = base.entities.find((e) => e.kind === "heading");
-  const planned = await app.service.savePlanItem(
+  const planned = await studio.savePlanItem(
+    app.service,
     base.id,
     {
       ...proposeContractChange("D1", target, base.id),
@@ -32,7 +35,8 @@ try {
     "Decision",
     signal,
   );
-  const updated = await app.service.editArchitectureDocument(
+  const updated = await studio.editArchitectureDocument(
+    app.service,
     planned.id,
     "design.md",
     text.replaceAll("\n", "\r\n"),
@@ -40,7 +44,7 @@ try {
     signal,
   );
   assert.ok(
-    !(await app.service.architectureWork(updated.id)).some(
+    !(await studio.architectureWork(app.service, updated.id)).some(
       (w) => w.kind === "changed-target",
     ),
   );
@@ -79,7 +83,8 @@ try {
     fullPage: true,
   });
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
-  await app.service.editArchitectureDocument(
+  await studio.editArchitectureDocument(
+    app.service,
     updated.id,
     "design.md",
     text.replace("enabled: true", "enabled: false").replaceAll("\n", "\r\n"),

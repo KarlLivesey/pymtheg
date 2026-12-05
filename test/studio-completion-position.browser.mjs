@@ -5,6 +5,7 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
+import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-completion-ui-"));
 let app, browser;
@@ -29,8 +30,8 @@ try {
     .click();
   await expect
     .poll(() =>
-      app.service
-        .project()
+      studio
+        .project(app.service)
         .then((p) => p.runs.some((r) => r.status === "completed")),
     )
     .toBe(true);
