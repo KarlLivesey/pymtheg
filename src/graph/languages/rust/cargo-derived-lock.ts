@@ -6,18 +6,13 @@
 // offline, or, when the cache cannot satisfy it, from `cargo fetch`, which
 // resolves and downloads. All of it runs on a copy of the manifests outside
 // the checkout (cargo-run.ts); Cargo's own offline setting applies. When
-// Cargo is missing (or found inside the checkout) or cannot resolve, each
-// dependency takes the highest cached version that meets its requirement
-// and features. A fetch that fails is reported and the index goes on with
-// what is cached. Everything is asked afresh on each index run and nothing
+// Cargo is missing (or found inside the checkout) or cannot resolve, no
+// versions are chosen: the dependencies are not read and links into them
+// stay unresolved. A missing Cargo or a fetch that fails is reported and the
+// index goes on with what is locked and cached. Everything is asked afresh on each index run and nothing
 // of it is kept; the checkout is never written.
 import { posix } from "node:path";
 import type { ContextFile } from "../../types.js";
-import {
-  cacheListing,
-  fallbackLock,
-  type Listing,
-} from "./cargo-cache-resolve.js";
 import { configOverrides } from "./cargo-lock.js";
 import {
   dependencyTables,
@@ -124,8 +119,6 @@ export async function withDerivedLocks(
     );
     if ("error" in result) failed(root, result.error);
   };
-  const listing = () => (cached ??= cacheListing(home));
-  let cached: Listing | undefined;
   const derive = async (root: string): Promise<Context | undefined> => {
     const offline = cargo
       ? await offlineLock(root, manifests, home, cargo, signal)
@@ -146,7 +139,10 @@ export async function withDerivedLocks(
       if ("lock" in result) text = result.lock;
       else failed(root, result.error);
     }
-    text ??= fallbackLock(root, contexts, home, listing());
+    // Versions come only from Cargo's own resolution: without it the
+    // dependencies' sources are not read, and their links stay unresolved.
+    if (!text && !cargo)
+      failed(root, "no cargo outside the checkout to resolve versions without Cargo.lock");
     return text
       ? {
           path: posix.join(posix.dirname(root), "Cargo.lock"),

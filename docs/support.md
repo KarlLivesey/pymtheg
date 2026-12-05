@@ -685,7 +685,9 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   verify explicit import namespaces. A registry crate's import namespace
   is read from its source when Cargo.lock pins it by checksum and Cargo's
   registry cache holds that archive (its items, modules, macros and
-  re-exports, every cfg alternative counted); otherwise, and when a module
+  re-exports, every cfg alternative counted). Without Cargo.lock the versions
+  are Cargo's own resolution; with no Cargo outside the checkout none are
+  chosen and the run reports it. Otherwise, and when a module
   on the path has unread macro output, it stays unverified. A
   re-export uses the public path the import spells. Successfully analysed
   links below Level 2 carry a stored
