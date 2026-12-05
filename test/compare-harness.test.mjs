@@ -54,7 +54,8 @@ function pymthegStore(dir) {
     CREATE TABLE graph_parse_failures(path TEXT PRIMARY KEY, hash TEXT, module TEXT, version TEXT);
     CREATE TABLE graph_symbols(id TEXT PRIMARY KEY, file TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL);
     CREATE TABLE graph_links(id TEXT PRIMARY KEY, file TEXT NOT NULL, source TEXT, target TEXT, kind TEXT NOT NULL, body TEXT NOT NULL, module TEXT NOT NULL, origin TEXT NOT NULL, resolution TEXT NOT NULL);
-    CREATE TABLE graph_candidates(link TEXT NOT NULL, symbol TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(link, symbol));`);
+    CREATE TABLE graph_candidates(link TEXT NOT NULL, symbol TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(link, symbol));
+    CREATE TABLE graph_library_targets(link TEXT NOT NULL, role TEXT NOT NULL, unit TEXT, symbol TEXT);`);
   const src =
     "package shop\n\n// é😀\nfunc Restock(s *Store) {\n\ts.Put(1)\n\tunknown()\n\tx.Get()\n}\n\nfunc (s *Store) Put(n int) {}\nfunc (b *Box) Get() {}\nfunc (c *Cart) Get() {}\n";
   const at = (needle) => src.indexOf(needle);

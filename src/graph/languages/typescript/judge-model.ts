@@ -93,7 +93,7 @@ export const JUDGE_BUDGET = 200_000;
 export const JUDGE_PROGRAM_BUDGET = 8_000_000;
 export const JUDGE_DEPTH = 100;
 /** Budgets other than the defaults, per checker (a test passes them in). */
-// program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
+// program-reader: failed-file-walk (scoped-readers.ts PROGRAM_READERS)
 export const judgeBudgetFor = new WeakMap<ts.TypeChecker, number>();
 export const judgeProgramBudgetFor = new WeakMap<ts.TypeChecker, number>();
 export function setJudgeBudget(checker: ts.TypeChecker, steps: number): void {
@@ -112,7 +112,7 @@ export interface GraphBudgets {
   steps?: number;
   programSteps?: number;
 }
-// program-reader: failed-file-walk (scoped.ts PROGRAM_READERS)
+// program-reader: failed-file-walk (scoped-readers.ts PROGRAM_READERS)
 export const graphBudgetsFor = new WeakMap<ts.TypeChecker, GraphBudgets>();
 export function setGraphBudgets(
   checker: ts.TypeChecker,

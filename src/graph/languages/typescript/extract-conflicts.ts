@@ -19,7 +19,7 @@ export interface NodeDiagnostics {
  * deny by default, review round 3). It shares the
  * program's parsed and bound files; only its type caches are its own.
  */
-// program-reader: typings-conflicts (scoped.ts PROGRAM_READERS)
+// program-reader: typings-conflicts (scoped-readers.ts PROGRAM_READERS)
 export const declarationCheckers = new WeakMap<ts.Program, NodeDiagnostics>();
 /**
  * C-42: the units in conflict, once per program (`conflictingUnitPairs`):
@@ -28,7 +28,7 @@ export const declarationCheckers = new WeakMap<ts.Program, NodeDiagnostics>();
 export interface UnitConflicts {
   troubled: Set<string>;
 }
-// program-reader: typings-conflicts (scoped.ts PROGRAM_READERS)
+// program-reader: typings-conflicts (scoped-readers.ts PROGRAM_READERS)
 export const unitConflictsByProgram = new WeakMap<ts.Program, UnitConflicts>();
 export function checkingDeclarations(program: ts.Program): NodeDiagnostics {
   let known = declarationCheckers.get(program);
@@ -117,7 +117,7 @@ export function unitConflictReaders(state: ExtractionState) {
     count("typescript.conflictScans");
     const byName = new Map<string, GlobalDeclaration[]>();
     const byFile = new Map<ts.SourceFile, GlobalDeclaration[]>();
-    // program-reader: typings-conflicts (scoped.ts PROGRAM_READERS)
+    // program-reader: typings-conflicts (scoped-readers.ts PROGRAM_READERS)
     for (const source of program.getSourceFiles()) {
       const fileUnit = importer.declarationUnit(source);
       if (!fileUnit) continue;

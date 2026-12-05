@@ -1,0 +1,2418 @@
+[
+ {
+  "language": "go",
+  "feature": "Field or method of a typed local value that is not found (promotion, alias or generic type)",
+  "links": 67,
+  "byTool": {
+   "both": 41,
+   "codegraph": 26
+  },
+  "judged": 20,
+  "right": 19,
+  "false": 1,
+  "arguable": 0,
+  "samples": [
+   {
+    "verdict": "right",
+    "repo": "restic/restic",
+    "site": "internal/backend/s3/s3.go:305",
+    "target": "internal/backend/rewind_reader.go:21 RewindReader.Length",
+    "who": "both",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "restic/restic",
+    "site": "internal/backend/azure/azure.go:247",
+    "target": "internal/backend/rewind_reader.go:21 RewindReader.Length",
+    "who": "both",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "restic/restic",
+    "site": "internal/backend/mem/mem_backend.go:107",
+    "target": "internal/backend/rewind_reader.go:24 RewindReader.Hash",
+    "who": "both",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "restic/restic",
+    "site": "internal/archiver/archiver.go:252",
+    "target": "internal/archiver/archiver.go:72 toNoder.ToNode",
+    "who": "both",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "restic/restic",
+    "site": "internal/archiver/archiver.go:867",
+    "target": "internal/archiver/archiver.go:80 archiverRepo.ChunkerFactory",
+    "who": "both",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "charmbracelet/bubbletea",
+    "site": "logging.go:41",
+    "target": "logging.go:31 LogOptionsSetter.SetOutput",
+    "who": "both",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "charmbracelet/bubbletea",
+    "site": "examples/cellbuffer/main.go:168",
+    "target": "mouse.go:50 MouseMsg.Mouse",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "restic/restic",
+    "site": "internal/repository/index/master_index.go:583",
+    "target": "internal/restic/repository.go:73 SaverUnpacked.Connections",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "restic/restic",
+    "site": "internal/restic/parallel.go:71",
+    "target": "internal/restic/repository.go:81 RemoverUnpacked.RemoveUnpacked",
+    "who": "both",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "response_writer_test.go:75",
+    "target": "response_writer.go:30 ResponseWriter.Status",
+    "who": "both",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "false",
+    "note": "file is an fs.File interface value; CodeGraph picks one implementation (localFile.Close)",
+    "repo": "restic/restic",
+    "site": "internal/archiver/file_saver.go:86",
+    "target": "internal/fs/fs_local.go:182 localFile.Close",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "restic/restic",
+    "site": "internal/backend/swift/swift.go:169",
+    "target": "internal/backend/rewind_reader.go:21 RewindReader.Length",
+    "who": "both",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "context.go:964",
+    "target": "binding/binding.go:41 BindingBody.BindBody",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "logger.go:304",
+    "target": "response_writer.go:34 ResponseWriter.Size",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "restic/restic",
+    "site": "internal/ui/termstatus/status.go:113",
+    "target": "internal/ui/termstatus/status.go:57 fder.Fd",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "restic/restic",
+    "site": "internal/backend/azure/azure.go:275",
+    "target": "internal/backend/rewind_reader.go:24 RewindReader.Hash",
+    "who": "both",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "restic/restic",
+    "site": "internal/fs/fs_local_test.go:89",
+    "target": "internal/fs/interface.go:51 File.ToNode",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "restic/restic",
+    "site": "internal/backend/cache/backend.go:68",
+    "target": "internal/backend/rewind_reader.go:17 RewindReader.Rewind",
+    "who": "both",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "restic/restic",
+    "site": "internal/data/tree_stream.go:164",
+    "target": "internal/restic/id.go:57 ID.IsNull",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "go-task/task",
+    "site": "internal/deepcopy/deepcopy.go:29",
+    "target": "internal/deepcopy/deepcopy.go:10 Copier.DeepCopy",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   }
+  ]
+ },
+ {
+  "language": "go",
+  "feature": "Field or method of a call result whose type is not inferred (chained call)",
+  "links": 72,
+  "byTool": {
+   "codegraph": 72
+  },
+  "judged": 20,
+  "right": 19,
+  "false": 1,
+  "arguable": 0,
+  "samples": [
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "response_writer_test.go:204",
+    "target": "response_writer.go:40 ResponseWriter.Written",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "ginS/gins.go:46",
+    "target": "gin.go:355 Engine.NoMethod",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "restic/restic",
+    "site": "internal/fs/fs_reader_test.go:37",
+    "target": "internal/fs/interface.go:46 File.Readdirnames",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "response_writer_test.go:307",
+    "target": "response_writer.go:30 ResponseWriter.Status",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "restic/restic",
+    "site": "internal/archiver/archiver_test.go:562",
+    "target": "internal/fs/interface.go:51 File.ToNode",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "response_writer_test.go:104",
+    "target": "response_writer.go:34 ResponseWriter.Size",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "ginS/gins.go:107",
+    "target": "routergroup.go:201 RouterGroup.StaticFile",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "response_writer_test.go:87",
+    "target": "response_writer.go:30 ResponseWriter.Status",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "ginS/gins.go:142",
+    "target": "gin.go:566 Engine.Run",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "context_test.go:2040",
+    "target": "response_writer.go:30 ResponseWriter.Status",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "restic/restic",
+    "site": "internal/fs/fs_local_vss_test.go:335",
+    "target": "internal/fs/interface.go:51 File.ToNode",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "false",
+    "note": "enum is a Windows COM object; linked to an unrelated buffer.Release by name",
+    "repo": "restic/restic",
+    "site": "internal/fs/vss_windows.go:1150",
+    "target": "internal/archiver/buffer.go:13 buffer.Release",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "response_writer_test.go:103",
+    "target": "response_writer.go:40 ResponseWriter.Written",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "response_writer_test.go:305",
+    "target": "response_writer.go:43 ResponseWriter.WriteHeaderNow",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "ginS/gins.go:156",
+    "target": "gin.go:609 Engine.RunUnix",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "ginS/gins.go:77",
+    "target": "routergroup.go:147 RouterGroup.DELETE",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "response_writer_test.go:308",
+    "target": "response_writer.go:40 ResponseWriter.Written",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "context_test.go:1788",
+    "target": "response_writer.go:43 ResponseWriter.WriteHeaderNow",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "gin-gonic/gin",
+    "site": "context_test.go:2516",
+    "target": "response_writer.go:43 ResponseWriter.WriteHeaderNow",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "restic/restic",
+    "site": "internal/fs/fs_local_test.go:204",
+    "target": "internal/fs/interface.go:41 File.MakeReadable",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   }
+  ]
+ },
+ {
+  "language": "go",
+  "feature": "Field or method of a package-level variable (`v.M()` where v is a variable, not a package)",
+  "links": 10,
+  "byTool": {
+   "codegraph": 10
+  },
+  "judged": 10,
+  "right": 7,
+  "false": 3,
+  "arguable": 0,
+  "samples": [
+   {
+    "verdict": "false",
+    "note": "lipgloss Style.Render linked to an example's itemDelegate.Render by name",
+    "repo": "charmbracelet/bubbletea",
+    "site": "examples/clickable/main.go:302",
+    "target": "examples/list-simple/main.go:47 itemDelegate.Render",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "junegunn/fzf",
+    "site": "src/tui/tcell.go:347",
+    "target": "src/tui/tui.go:244 EventType.Int",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "false",
+    "note": "same",
+    "repo": "charmbracelet/bubbletea",
+    "site": "examples/textinputs/main.go:178",
+    "target": "examples/list-simple/main.go:47 itemDelegate.Render",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "junegunn/fzf",
+    "site": "src/tui/light.go:477",
+    "target": "src/tui/tui.go:248 EventType.Byte",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "false",
+    "note": "same",
+    "repo": "charmbracelet/bubbletea",
+    "site": "examples/send-msg/main.go:33",
+    "target": "examples/list-simple/main.go:47 itemDelegate.Render",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "junegunn/fzf",
+    "site": "src/tui/light.go:463",
+    "target": "src/tui/tui.go:248 EventType.Byte",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "junegunn/fzf",
+    "site": "src/tui/light.go:569",
+    "target": "src/tui/tui.go:248 EventType.Byte",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "junegunn/fzf",
+    "site": "src/tui/light.go:387",
+    "target": "src/tui/tui.go:248 EventType.Byte",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "junegunn/fzf",
+    "site": "src/tui/light.go:702",
+    "target": "src/tui/tui.go:248 EventType.Byte",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   },
+   {
+    "verdict": "right",
+    "repo": "junegunn/fzf",
+    "site": "src/tui/light.go:502",
+    "target": "src/tui/tui.go:244 EventType.Int",
+    "who": "codegraph",
+    "pymtheg": "unresolved(-)"
+   }
+  ]
+ },
+ {
+  "language": "rust",
+  "feature": "associated function on a type path that is std, library or unresolved (Vec::new, Command::new)",
+  "links": 4981,
+  "byTool": {
+   "codegraph": 3863,
+   "both": 1095,
+   "graphify": 23
+  },
+  "judged": 20,
+  "right": 19,
+  "false": 1,
+  "arguable": 0,
+  "samples": [
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-widgets/src/block.rs:1537",
+    "target": "ratatui-core/src/buffer/buffer.rs:93 Buffer.empty",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-widgets/examples/line-gauge.rs:115",
+    "target": "ratatui-widgets/src/paragraph.rs:164 Paragraph.new",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name; too-many-targets)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-widgets/src/block.rs:1897",
+    "target": "ratatui-core/src/layout/rect.rs:179 Rect.new",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name; too-many-targets)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-widgets/src/list/rendering.rs:1180",
+    "target": "ratatui-core/src/buffer/buffer.rs:93 Buffer.empty",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name)"
+   },
+   {
+    "verdict": "right",
+    "repo": "helix-editor/helix",
+    "site": "helix-term/src/ui/mod.rs:458",
+    "target": "helix-view/src/theme.rs:172 Loader.read_names",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name)"
+   },
+   {
+    "verdict": "right",
+    "repo": "tokio-rs/axum",
+    "site": "axum/src/routing/tests/merge.rs:163",
+    "target": "axum/src/test_helpers/test_client.rs:36 TestClient.new",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name; too-many-targets)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-termina/src/lib.rs:740",
+    "target": "ratatui-core/src/buffer/cell.rs:95 Cell.new",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name; too-many-targets)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-widgets/src/block.rs:1399",
+    "target": "ratatui-widgets/src/borders.rs:155 BorderType.border_symbols",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-core/src/layout/layout.rs:2769",
+    "target": "ratatui-core/src/layout/rect.rs:179 Rect.new",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name; too-many-targets)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-widgets/src/tabs.rs:711",
+    "target": "ratatui-widgets/src/tabs.rs:130 Tabs.new",
+    "who": "both",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name; too-many-targets)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "examples/apps/demo2/src/tabs/traceroute.rs:55",
+    "target": "ratatui-widgets/src/block/padding.rs:50 Padding.new",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name; too-many-targets)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/printer/src/summary.rs:1031",
+    "target": "crates/regex/src/matcher.rs:385 RegexMatcher.new",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name; too-many-targets)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-core/src/layout/rect.rs:1119",
+    "target": "ratatui-core/src/layout/layout.rs:302 Layout.horizontal",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name)"
+   },
+   {
+    "verdict": "right",
+    "repo": "serde-rs/serde",
+    "site": "test_suite/tests/test_value.rs:17",
+    "target": "serde_core/src/de/mod.rs:2321 IntoDeserializer.into_deserializer",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name; dependency-presence-unverified; too-many-targets)"
+   },
+   {
+    "verdict": "false",
+    "note": "LineRange::from(RangeFull) linked to the From<Range<usize>> impl",
+    "repo": "rust-lang/mdBook",
+    "site": "crates/mdbook-driver/src/builtin_preprocessors/links.rs:966",
+    "target": "crates/mdbook-driver/src/builtin_preprocessors/links.rs:192 LineRange.from",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; namespace-binding-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-calendar/examples/calendar.rs:67",
+    "target": "ratatui-widgets/src/block.rs:270 Block.new",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name; too-many-targets)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-widgets/src/block.rs:2312",
+    "target": "ratatui-core/src/buffer/buffer.rs:93 Buffer.empty",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-core/src/text/line.rs:1510",
+    "target": "ratatui-core/src/buffer/buffer.rs:107 Buffer.with_lines",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name)"
+   },
+   {
+    "verdict": "right",
+    "repo": "helix-editor/helix",
+    "site": "helix-term/tests/test/command_line.rs:41",
+    "target": "helix-term/tests/test/helpers.rs:371 AppBuilder.new",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name; too-many-targets)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "examples/apps/constraints/src/main.rs:382",
+    "target": "ratatui-widgets/src/block.rs:293 Block.bordered",
+    "who": "codegraph",
+    "pymtheg": "unresolved(path-type-unverified; opaque-item-may-shadow-name)"
+   }
+  ]
+ },
+ {
+  "language": "rust",
+  "feature": "method chained on the result of a call whose target is unresolved (builder or library call)",
+  "links": 4973,
+  "byTool": {
+   "codegraph": 3029,
+   "both": 1583,
+   "graphify": 361
+  },
+  "judged": 20,
+  "right": 18,
+  "false": 2,
+  "arguable": 0,
+  "samples": [
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "examples/apps/demo2/src/tabs/recipe.rs:120",
+    "target": "ratatui-widgets/src/block.rs:660 Block.padding",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-widgets/src/barchart.rs:1254",
+    "target": "ratatui-widgets/src/barchart.rs:325 BarChart.bar_gap",
+    "who": "both",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "false",
+    "note": "Table builder chain linked to List::highlight_style",
+    "repo": "helix-editor/helix",
+    "site": "helix-term/src/ui/picker.rs:840",
+    "target": "helix-tui/src/widgets/list.rs:123 List.highlight_style",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "tokio-rs/axum",
+    "site": "axum/src/routing/tests/fallback.rs:181",
+    "target": "axum/src/routing/mod.rs:218 Router.nest",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-widgets/src/table.rs:1691",
+    "target": "ratatui-widgets/src/table.rs:415 Table.footer",
+    "who": "both",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "alacritty/alacritty",
+    "site": "alacritty_terminal/src/term/mod.rs:2956",
+    "target": "alacritty_terminal/src/term/mod.rs:655 Term.resize",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-widgets/src/block.rs:1751",
+    "target": "ratatui-widgets/src/block.rs:800 Block.render",
+    "who": "both",
+    "pymtheg": "unresolved(receiver-type-unverified; too-many-targets)"
+   },
+   {
+    "verdict": "right",
+    "repo": "helix-editor/helix",
+    "site": "helix-term/src/commands/typed.rs:4174",
+    "target": "helix-term/src/ui/prompt.rs:157 Prompt.recalculate_completion",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui/tests/widgets_chart.rs:30",
+    "target": "ratatui-widgets/src/chart.rs:652 Chart.y_axis",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "false",
+    "note": "SearcherBuilder::new().build() linked to SummaryBuilder::build",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/printer/src/summary.rs:961",
+    "target": "crates/printer/src/summary.rs:175 SummaryBuilder.build",
+    "who": "graphify",
+    "pymtheg": "unresolved(receiver-type-unverified; too-many-targets)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "examples/apps/gauge/src/main.rs:164",
+    "target": "ratatui-widgets/src/gauge.rs:137 Gauge.gauge_style",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/printer/src/standard.rs:2526",
+    "target": "crates/searcher/src/searcher/mod.rs:368 SearcherBuilder.line_number",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui/tests/widgets_chart.rs:28",
+    "target": "ratatui-core/src/terminal/render.rs:81 Terminal.draw",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified; too-many-targets)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/printer/src/standard.rs:3595",
+    "target": "crates/printer/src/standard.rs:127 StandardBuilder.build",
+    "who": "both",
+    "pymtheg": "unresolved(receiver-type-unverified; too-many-targets)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-widgets/src/canvas/area.rs:361",
+    "target": "ratatui-widgets/src/canvas.rs:771 Canvas.x_bounds",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/printer/src/standard.rs:3781",
+    "target": "crates/searcher/src/searcher/mod.rs:358 SearcherBuilder.invert_match",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-core/src/layout/rect.rs:939",
+    "target": "ratatui-core/src/layout/rect.rs:295 Rect.resize",
+    "who": "both",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-widgets/src/block.rs:1766",
+    "target": "ratatui-widgets/src/block.rs:800 Block.render",
+    "who": "both",
+    "pymtheg": "unresolved(receiver-type-unverified; too-many-targets)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-core/src/layout/layout.rs:2888",
+    "target": "ratatui-core/src/layout/layout.rs:543 Layout.flex",
+    "who": "both",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/printer/src/standard.rs:3440",
+    "target": "crates/printer/src/standard.rs:260 StandardBuilder.per_match",
+    "who": "both",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   }
+  ]
+ },
+ {
+  "language": "rust",
+  "feature": "method on a receiver with a written type (Self, parameter, constructor result): same-named checkout methods exist but the type was not proved",
+  "links": 3365,
+  "byTool": {
+   "codegraph": 2651,
+   "both": 245,
+   "graphify": 469
+  },
+  "judged": 20,
+  "right": 15,
+  "false": 5,
+  "arguable": 0,
+  "samples": [
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-termina/src/lib.rs:862",
+    "target": "ratatui-termina/src/lib.rs:430 ModifierDiff.into_termina",
+    "who": "both",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "serde-rs/serde",
+    "site": "test_suite/tests/bytes/mod.rs:25",
+    "target": "serde_core/src/de/mod.rs:1769 SeqAccess.next_element",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified; opaque-item-may-shadow-name; receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "tokio-rs/axum",
+    "site": "examples/jwt/src/main.rs:132",
+    "target": "axum-core/src/ext_traits/request_parts.rs:118 Parts.extract",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified; opaque-item-may-shadow-name; namespace-binding-unverified; opaque-item-may-shadow-name)"
+   },
+   {
+    "verdict": "false",
+    "note": "self is Range; linked to Selection::from",
+    "repo": "helix-editor/helix",
+    "site": "helix-core/src/selection.rs:239",
+    "target": "helix-core/src/selection.rs:730 Selection.from",
+    "who": "graphify",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/globset/src/lib.rs:492",
+    "target": "crates/globset/src/lib.rs:794 ExtensionStrategy.add",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "fjall-rs/fjall",
+    "site": "src/tx/optimistic/oracle.rs:128",
+    "target": "src/snapshot_tracker.rs:68 SnapshotTracker.open_snapshots",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "helix-editor/helix",
+    "site": "helix-core/src/surround.rs:428",
+    "target": "helix-core/src/selection.rs:428 Selection.primary",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-widgets/src/block/shadow.rs:365",
+    "target": "ratatui-core/src/layout/rect.rs:210 Rect.right",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified; opaque-item-may-shadow-name)"
+   },
+   {
+    "verdict": "right",
+    "repo": "tokio-rs/axum",
+    "site": "axum/src/extract/ws.rs:1200",
+    "target": "axum/src/extract/ws.rs:395 WebSocketUpgrade.on_upgrade",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified; opaque-item-may-shadow-name)"
+   },
+   {
+    "verdict": "right",
+    "repo": "alacritty/alacritty",
+    "site": "alacritty/src/display/mod.rs:490",
+    "target": "alacritty/src/display/window.rs:236 Window.set_visible",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "false",
+    "note": "generic S: Serializer linked to FlatMapSerializer method",
+    "repo": "serde-rs/serde",
+    "site": "serde/src/private/ser.rs:482",
+    "target": "serde/src/private/ser.rs:1043 FlatMapSerializer.serialize_i16",
+    "who": "graphify",
+    "pymtheg": "unresolved(receiver-type-unverified; conditional module path lacks captured alternatives)"
+   },
+   {
+    "verdict": "right",
+    "repo": "serde-rs/serde",
+    "site": "serde_derive/src/ser.rs:582",
+    "target": "serde_derive/src/internals/attr.rs:917 Variant.name",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified; conditional module path lacks captured alternatives; receiver-type-unverified; conditional-name-may-be-absent; opaque-item-may-shadow-name)"
+   },
+   {
+    "verdict": "right",
+    "repo": "helix-editor/helix",
+    "site": "helix-tui/tests/text.rs:8",
+    "target": "helix-tui/src/text.rs:356 Text.width",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/printer/src/standard.rs:1790",
+    "target": "crates/printer/src/standard.rs:658 StandardSink.has_match",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "false",
+    "note": "surface is a Buffer; linked to TextRenderer::set_string",
+    "repo": "helix-editor/helix",
+    "site": "helix-term/src/ui/document.rs:420",
+    "target": "helix-term/src/ui/document.rs:431 TextRenderer.set_string",
+    "who": "graphify",
+    "pymtheg": "unresolved(receiver-type-unverified; opaque-item-may-shadow-name)"
+   },
+   {
+    "verdict": "right",
+    "repo": "helix-editor/helix",
+    "site": "helix-core/src/syntax.rs:364",
+    "target": "helix-stdx/src/rope.rs:316 RopeSlice.regex_input",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified; namespace-binding-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "helix-editor/helix",
+    "site": "helix-term/src/commands.rs:5789",
+    "target": "helix-view/src/editor.rs:1460 Editor.apply_motion",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified; opaque-item-may-shadow-name)"
+   },
+   {
+    "verdict": "false",
+    "note": "printer.sink(&matcher) linked to StandardImpl::sink(&self) (different arity)",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/printer/src/standard.rs:3126",
+    "target": "crates/printer/src/standard.rs:928 StandardImpl.sink",
+    "who": "graphify",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "serde-rs/serde",
+    "site": "serde_derive/src/ser.rs:336",
+    "target": "serde_derive/src/internals/attr.rs:547 Container.name",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "false",
+    "note": "doc is a ropey Rope; linked to Operation::len_chars",
+    "repo": "helix-editor/helix",
+    "site": "helix-core/src/transaction.rs:671",
+    "target": "helix-core/src/transaction.rs:24 Operation.len_chars",
+    "who": "graphify",
+    "pymtheg": "unresolved(receiver-type-unverified; namespace-binding-unverified)"
+   }
+  ]
+ },
+ {
+  "language": "rust",
+  "feature": "method found only at a later auto-ref/deref probe step",
+  "links": 1955,
+  "byTool": {
+   "codegraph": 1128,
+   "both": 739,
+   "graphify": 88
+  },
+  "judged": 20,
+  "right": 19,
+  "false": 1,
+  "arguable": 0,
+  "samples": [
+   {
+    "verdict": "right",
+    "repo": "helix-editor/helix",
+    "site": "helix-core/src/transaction.rs:605",
+    "target": "helix-core/src/transaction.rs:342 ChangeSet.apply",
+    "who": "codegraph",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "right",
+    "repo": "helix-editor/helix",
+    "site": "helix-term/src/commands.rs:5910",
+    "target": "helix-term/src/commands.rs:165 Context.count",
+    "who": "both",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "right",
+    "repo": "alacritty/alacritty",
+    "site": "alacritty_terminal/src/term/mod.rs:393",
+    "target": "alacritty_terminal/src/grid/mod.rs:432 Grid.display_offset",
+    "who": "codegraph",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "examples/apps/demo/src/termwiz.rs:52",
+    "target": "examples/apps/demo/src/app.rs:312 App.on_left",
+    "who": "codegraph",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/searcher/src/lines.rs:122",
+    "target": "crates/matcher/src/lib.rs:250 LineTerminator.as_bytes",
+    "who": "codegraph",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/ignore/src/gitignore.rs:111",
+    "target": "crates/ignore/src/gitignore.rs:349 GitignoreBuilder.build",
+    "who": "both",
+    "pymtheg": "unresolved(later-probe-step; too-many-targets)"
+   },
+   {
+    "verdict": "right",
+    "repo": "helix-editor/helix",
+    "site": "helix-term/src/handlers/document_highlight.rs:16",
+    "target": "helix-view/src/editor.rs:1478 Editor.config",
+    "who": "codegraph",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "right",
+    "repo": "helix-editor/helix",
+    "site": "helix-term/src/commands.rs:5016",
+    "target": "helix-term/src/commands.rs:165 Context.count",
+    "who": "both",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "right",
+    "repo": "rust-lang/mdBook",
+    "site": "tests/testsuite/toc.rs:147",
+    "target": "tests/testsuite/book_test.rs:167 BookTest.check_toc_js",
+    "who": "codegraph",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/regex/src/literal.rs:159",
+    "target": "crates/regex/src/literal.rs:553 TSeq.is_good",
+    "who": "both",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "right",
+    "repo": "alacritty/alacritty",
+    "site": "alacritty/src/event.rs:1038",
+    "target": "alacritty/src/display/window.rs:367 Window.id",
+    "who": "codegraph",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "right",
+    "repo": "fjall-rs/fjall",
+    "site": "src/snapshot_nonce.rs:36",
+    "target": "src/snapshot_tracker.rs:102 SnapshotTracker.close",
+    "who": "codegraph",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "right",
+    "repo": "helix-editor/helix",
+    "site": "xtask/src/main.rs:493",
+    "target": "helix-core/src/syntax.rs:339 Loader.language_for_name",
+    "who": "codegraph",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/searcher/src/line_buffer.rs:849",
+    "target": "crates/searcher/src/line_buffer.rs:196 LineBufferBuilder.binary_detection",
+    "who": "both",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/regex/src/matcher.rs:78",
+    "target": "crates/regex/src/literal.rs:106 InnerLiterals.one_regex",
+    "who": "codegraph",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "examples/apps/demo/src/crossterm.rs:64",
+    "target": "examples/apps/demo/src/app.rs:312 App.on_left",
+    "who": "codegraph",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-widgets/examples/tabs.rs:47",
+    "target": "ratatui-core/src/terminal/frame.rs:68 Frame.area",
+    "who": "codegraph",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/searcher/src/searcher/glue.rs:530",
+    "target": "crates/searcher/src/testutil.rs:250 SearcherTester.test",
+    "who": "codegraph",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "right",
+    "repo": "rust-lang/mdBook",
+    "site": "tests/testsuite/init.rs:140",
+    "target": "tests/testsuite/book_test.rs:288 BookTest.run",
+    "who": "codegraph",
+    "pymtheg": "unresolved(later-probe-step)"
+   },
+   {
+    "verdict": "false",
+    "note": "args.mode.update linked to a flag's update method",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/core/flags/defs.rs:3506",
+    "target": "crates/core/flags/defs.rs:7549 WordRegexp.update",
+    "who": "graphify",
+    "pymtheg": "unresolved(later-probe-step; too-many-targets)"
+   }
+  ]
+ },
+ {
+  "language": "rust",
+  "feature": "inherent method on a generic receiver (impl applicability)",
+  "links": 1935,
+  "byTool": {
+   "both": 567,
+   "codegraph": 1270,
+   "graphify": 98
+  },
+  "judged": 20,
+  "right": 20,
+  "false": 0,
+  "arguable": 0,
+  "samples": [
+   {
+    "verdict": "right",
+    "repo": "serde-rs/serde",
+    "site": "serde_derive/src/internals/attr.rs:1025",
+    "target": "serde_derive/src/internals/attr.rs:101 VecAttr.none",
+    "who": "both",
+    "pymtheg": "unresolved(inherent-applicability-unverified; path-type-unverified; conditional-name-may-be-absent; opaque-item-may-shadow-name)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/printer/src/standard.rs:1185",
+    "target": "crates/printer/src/standard.rs:1681 PreludeWriter.write_line_number",
+    "who": "both",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "tokio-rs/axum",
+    "site": "axum/src/routing/tests/mod.rs:51",
+    "target": "axum/src/routing/route.rs:34 Route.new",
+    "who": "codegraph",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "tokio-rs/axum",
+    "site": "axum/src/serve/mod.rs:1975",
+    "target": "axum/src/serve/mod.rs:458 Serve.connection_lifetime_limits",
+    "who": "codegraph",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "helix-editor/helix",
+    "site": "helix-tui/src/widgets/block.rs:65",
+    "target": "helix-view/src/graphics.rs:603 Style.new",
+    "who": "codegraph",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "tokio-rs/axum",
+    "site": "axum-extra/src/response/file_stream.rs:277",
+    "target": "axum-extra/src/response/multipart.rs:72 Multipart.new",
+    "who": "codegraph",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "tokio-rs/axum",
+    "site": "axum/src/routing/method_routing.rs:771",
+    "target": "axum/src/routing/into_make_service.rs:17 IntoMakeService.new",
+    "who": "codegraph",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "helix-editor/helix",
+    "site": "helix-term/src/ui/lsp/hover.rs:84",
+    "target": "helix-tui/src/widgets/paragraph.rs:95 Paragraph.new",
+    "who": "codegraph",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "alacritty/alacritty",
+    "site": "alacritty_terminal/src/vi_mode.rs:843",
+    "target": "alacritty_terminal/src/vi_mode.rs:190 ViModeCursor.scroll",
+    "who": "both",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "tokio-rs/axum",
+    "site": "axum/src/routing/method_routing.rs:884",
+    "target": "axum/src/routing/route.rs:34 Route.new",
+    "who": "codegraph",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/searcher/src/searcher/mod.rs:763",
+    "target": "crates/searcher/src/searcher/glue.rs:38 ReadByLine.run",
+    "who": "codegraph",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "tests/util.rs:230",
+    "target": "tests/util.rs:203 Dir.link_dir",
+    "who": "graphify",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-core/src/backend/test.rs:945",
+    "target": "ratatui-core/src/backend/test.rs:244 TestBackend.assert_cursor_position",
+    "who": "both",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/ignore/src/walk.rs:587",
+    "target": "crates/ignore/src/walk.rs:722 WalkBuilder.add",
+    "who": "both",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-widgets/examples/sparkline.rs:113",
+    "target": "ratatui-core/src/terminal/frame.rs:106 Frame.render_widget",
+    "who": "codegraph",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "examples/apps/color-explorer/src/main.rs:83",
+    "target": "ratatui-core/src/terminal/frame.rs:106 Frame.render_widget",
+    "who": "codegraph",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-widgets/src/table/state.rs:627",
+    "target": "ratatui-widgets/src/table/state.rs:108 TableState.with_selected",
+    "who": "both",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "alacritty/alacritty",
+    "site": "alacritty_terminal/src/grid/tests.rs:91",
+    "target": "alacritty_terminal/src/grid/mod.rs:141 Grid.new",
+    "who": "codegraph",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/ignore/src/walk.rs:1892",
+    "target": "crates/ignore/src/walk.rs:389 DirEntryRaw.from_path",
+    "who": "both",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/printer/src/summary.rs:761",
+    "target": "crates/printer/src/summary.rs:612 SummarySink.write_line_term",
+    "who": "both",
+    "pymtheg": "unresolved(inherent-applicability-unverified)"
+   }
+  ]
+ },
+ {
+  "language": "rust",
+  "feature": "method chained on the result of a method whose return type is unknown",
+  "links": 1449,
+  "byTool": {
+   "codegraph": 1117,
+   "both": 225,
+   "graphify": 107
+  },
+  "judged": 20,
+  "right": 13,
+  "false": 7,
+  "arguable": 0,
+  "samples": [
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-core/src/terminal/inline.rs:568",
+    "target": "ratatui-core/src/backend/test.rs:109 TestBackend.buffer",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "false",
+    "note": "HashMap::insert linked to ChangeSet::insert",
+    "repo": "helix-editor/helix",
+    "site": "helix-lsp/src/file_event.rs:151",
+    "target": "helix-core/src/transaction.rs:122 ChangeSet.insert",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "false",
+    "note": "transaction get linked to the keyspace's get",
+    "repo": "fjall-rs/fjall",
+    "site": "examples/tx-ssi-atomic-counter/src/main.rs:28",
+    "target": "src/tx/optimistic/keyspace.rs:385 OptimisticTxKeyspace.get",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "ratatui/ratatui",
+    "site": "ratatui-core/src/terminal/inline.rs:898",
+    "target": "ratatui-core/src/terminal/inline.rs:111 Terminal.insert_before",
+    "who": "both",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "false",
+    "note": "str::split linked to Layout::split",
+    "repo": "helix-editor/helix",
+    "site": "helix-dap/src/client.rs:175",
+    "target": "helix-tui/src/layout.rs:179 Layout.split",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/printer/src/standard.rs:1500",
+    "target": "crates/printer/src/color.rs:258 ColorSpecs.highlight",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "alacritty/alacritty",
+    "site": "alacritty/src/event.rs:1695",
+    "target": "alacritty_terminal/src/grid/mod.rs:412 Grid.iter_from",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "false",
+    "note": "Iterator::map linked to Keymaps::map",
+    "repo": "helix-editor/helix",
+    "site": "helix-term/src/ui/prompt.rs:413",
+    "target": "helix-term/src/keymap.rs:282 Keymaps.map",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "fjall-rs/fjall",
+    "site": "src/keyspace/test.rs:12",
+    "target": "src/keyspace/mod.rs:300 Keyspace.start_ingestion",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "alacritty/alacritty",
+    "site": "alacritty/src/input/mod.rs:397",
+    "target": "alacritty_terminal/src/grid/mod.rs:510 Dimensions.bottommost_line",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "fjall-rs/fjall",
+    "site": "src/tx/optimistic/write_tx.rs:87",
+    "target": "src/iter.rs:31 Iter.next",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "false",
+    "note": "Iterator::filter linked to an unrelated filter",
+    "repo": "helix-editor/helix",
+    "site": "helix-loader/src/grammar.rs:290",
+    "target": "helix-view/src/annotations/diagnostics.rs:227 InlineDiagnosticAccumulator.filter",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "false",
+    "note": "Option::map linked to Match::map in another crate",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/matcher/tests/util.rs:74",
+    "target": "crates/ignore/src/lib.rs:475 Match.map",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/core/flags/hiargs.rs:701",
+    "target": "crates/core/search.rs:123 SearchWorkerBuilder.search_zip",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "false",
+    "note": "GlobBuilder chain .build() linked to GitignoreBuilder::build",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/ignore/src/gitignore.rs:531",
+    "target": "crates/ignore/src/gitignore.rs:349 GitignoreBuilder.build",
+    "who": "both",
+    "pymtheg": "unresolved(receiver-type-unverified; too-many-targets)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/ignore/src/dir.rs:1477",
+    "target": "crates/ignore/src/dir.rs:195 Ignore.add_parents",
+    "who": "both",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "fjall-rs/fjall",
+    "site": "src/tx/single_writer/keyspace.rs:247",
+    "target": "src/tx/single_writer/write_tx.rs:366 WriteTransaction.commit",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/core/flags/hiargs.rs:549",
+    "target": "crates/printer/src/path.rs:119 PathPrinterBuilder.terminator",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "alacritty/alacritty",
+    "site": "alacritty/src/event.rs:1335",
+    "target": "alacritty_terminal/src/index.rs:65 Point.sub",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   },
+   {
+    "verdict": "right",
+    "repo": "BurntSushi/ripgrep",
+    "site": "crates/ignore/benches/workloads.rs:281",
+    "target": "crates/ignore/src/walk.rs:675 WalkBuilder.build_matchers",
+    "who": "codegraph",
+    "pymtheg": "unresolved(receiver-type-unverified)"
+   }
+  ]
+ },
+ {
+  "language": "typescript",
+  "feature": "no link: function or method named as a value, not called (callback argument, object property, export list)",
+  "links": 701,
+  "byTool": {
+   "both": 395,
+   "codegraph": 249,
+   "graphify": 57
+  },
+  "judged": 20,
+  "right": 19,
+  "false": 1,
+  "arguable": 0,
+  "samples": [
+   {
+    "verdict": "right",
+    "repo": "colinhacks/zod",
+    "site": "packages/zod/src/v4/core/compile.ts:812",
+    "target": "packages/zod/src/v4/core/schemas.ts:1020 isValidBase64",
+    "who": "both",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "right",
+    "repo": "honojs/hono",
+    "site": "src/jsx/dom/index.ts:156",
+    "target": "src/jsx/dom/index.ts:76 memo",
+    "who": "both",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "right",
+    "repo": "trpc/trpc",
+    "site": "www/src/sponsors.test.ts:91",
+    "target": "www/src/sponsors.ts:313 partnersByTier",
+    "who": "codegraph",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "right",
+    "repo": "trpc/trpc",
+    "site": "www/src/demos/kit/blog-routes.tsx:70",
+    "target": "packages/tanstack-react-query/src/unstable-handles/handles.ts:754 fetchEntry",
+    "who": "both",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "right",
+    "repo": "trpc/trpc",
+    "site": "packages/react-query/test/regression/issue-2996-defined-data.test.tsx:41",
+    "target": "packages/react-query/test/regression/issue-2996-defined-data.test.tsx:14 fetchPosts",
+    "who": "both",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "right",
+    "repo": "honojs/hono",
+    "site": "src/jsx/dom/index.ts:145",
+    "target": "src/jsx/hooks/index.ts:375 createRef",
+    "who": "both",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "right",
+    "repo": "trpc/trpc",
+    "site": "packages/openapi/src/generate.ts:476",
+    "target": "packages/openapi/src/generate.ts:277 isNonEmptySchema",
+    "who": "both",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "right",
+    "repo": "trpc/trpc",
+    "site": "www/src/demos/kit/frame.tsx:155",
+    "target": "www/src/demos/kit/network.ts:51 latencies",
+    "who": "codegraph",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "right",
+    "repo": "trpc/trpc",
+    "site": "examples/next-prisma-todomvc/src/server/routers/todo.ts:6",
+    "target": "examples/next-prisma-todomvc/src/server/trpc.ts:10 baseProcedure",
+    "who": "codegraph",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "src/__tests__/useController.test.tsx:1216",
+    "target": "src/utils/noop.ts:1 noop",
+    "who": "both",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "right",
+    "repo": "honojs/hono",
+    "site": "src/jsx/components.ts:16",
+    "target": "src/jsx/components.ts:30 resolveChildEarly",
+    "who": "both",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "right",
+    "repo": "trpc/trpc",
+    "site": "examples/next-prisma-websockets-starter/src/server/routers/post.ts:129",
+    "target": "examples/next-prisma-websockets-starter/src/server/trpc.ts:38 publicProcedure",
+    "who": "codegraph",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "right",
+    "repo": "colinhacks/zod",
+    "site": "packages/zod/src/v3/types.ts:5074",
+    "target": "packages/zod/src/v3/types.ts:3190 ZodDiscriminatedUnion.create",
+    "who": "codegraph",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "right",
+    "repo": "colinhacks/zod",
+    "site": "packages/docs/app/blog/page.tsx:8",
+    "target": "packages/docs/loaders/source.ts:23 blog",
+    "who": "codegraph",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "right",
+    "repo": "colinhacks/zod",
+    "site": "packages/zod/src/v4/core/json-schema-processors.ts:873",
+    "target": "packages/zod/src/v4/core/json-schema-processors.ts:385 mapProcessor",
+    "who": "both",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "right",
+    "repo": "honojs/hono",
+    "site": "src/utils/jwt/jwt.test.ts:165",
+    "target": "src/utils/jwt/utf8.ts:6 utf8Encoder",
+    "who": "codegraph",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "false",
+    "note": "res is a parameter; linked to Context.res",
+    "repo": "honojs/hono",
+    "site": "src/adapter/service-worker/handler.test.ts:40",
+    "target": "src/context.ts:403 Context.res",
+    "who": "graphify",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/changelog-github/src/render-template.test.ts:83",
+    "target": "packages/changelog-github/src/render-template.ts:6 RELEASE_LINE_TOKENS",
+    "who": "codegraph",
+    "pymtheg": "no-link-at-site(partial-file)"
+   },
+   {
+    "verdict": "right",
+    "repo": "trpc/trpc",
+    "site": "packages/client/src/links/httpSubscriptionLink.ts:187",
+    "target": "packages/server/src/unstable-core-do-not-import/rpc/codes.ts:84 retryableRpcCodes",
+    "who": "codegraph",
+    "pymtheg": "no-link-at-site"
+   },
+   {
+    "verdict": "right",
+    "repo": "trpc/trpc",
+    "site": "www/src/sponsors.test.ts:73",
+    "target": "www/src/sponsors.ts:144 drawnSponsors",
+    "who": "codegraph",
+    "pymtheg": "no-link-at-site"
+   }
+  ]
+ },
+ {
+  "language": "typescript",
+  "feature": "checkout declaration with no graph symbol (local function value, parameter or local type)",
+  "links": 612,
+  "byTool": {
+   "codegraph": 576,
+   "graphify": 33,
+   "both": 3
+  },
+  "judged": 20,
+  "right": 14,
+  "false": 5,
+  "arguable": 1,
+  "samples": [
+   {
+    "verdict": "false",
+    "note": "parse is a local binding; linked to the top-level parse function",
+    "repo": "colinhacks/zod",
+    "site": "packages/zod/src/v4/core/schemas.ts:1865",
+    "target": "packages/zod/src/v4/core/parse.ts:39 parse",
+    "who": "graphify",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "src/__tests__/useFieldArray/remove.test.tsx:1159",
+    "target": "src/useFieldArray.ts:233 useFieldArray.remove",
+    "who": "codegraph",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "arguable",
+    "note": "outer onData binding; target line not confirmed",
+    "repo": "trpc/trpc",
+    "site": "packages/tests/server/websockets.test.ts:5026",
+    "target": "packages/tests/server/websockets.test.ts:371 onData",
+    "who": "graphify",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "src/__tests__/useForm/reset.test.tsx:45",
+    "target": "src/logic/createFormControl.ts:1992 createFormControl.register",
+    "who": "codegraph",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "src/__tests__/useFieldArray.test.tsx:6475",
+    "target": "src/useFieldArray.ts:181 useFieldArray.append",
+    "who": "codegraph",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "src/__tests__/useFieldArray.test.tsx:4045",
+    "target": "src/useFieldArray.ts:181 useFieldArray.append",
+    "who": "codegraph",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "src/__tests__/useFieldArray.test.tsx:4484",
+    "target": "src/useFieldArray.ts:251 useFieldArray.insert",
+    "who": "codegraph",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "false",
+    "note": "destructured text is Context.text; linked to ClientResponse.text",
+    "repo": "honojs/hono",
+    "site": "src/hono.test.ts:395",
+    "target": "src/client/types.ts:150 ClientResponse.text",
+    "who": "codegraph",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "src/__tests__/useFieldArray/swap.test.tsx:182",
+    "target": "src/useFieldArray.ts:181 useFieldArray.append",
+    "who": "codegraph",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "false",
+    "note": "setCount of another component",
+    "repo": "honojs/hono",
+    "site": "src/jsx/hooks/dom.test.tsx:74",
+    "target": "src/jsx/hooks/dom.test.tsx:579 setCount",
+    "who": "codegraph",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "src/__tests__/useFieldArray.test.tsx:5750",
+    "target": "src/useFieldArray.ts:209 useFieldArray.prepend",
+    "who": "codegraph",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "src/__tests__/useFieldArray/move.test.tsx:87",
+    "target": "src/useFieldArray.ts:181 useFieldArray.append",
+    "who": "codegraph",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "src/__tests__/logic/createFormControl.test.ts:42",
+    "target": "src/logic/createFormControl.ts:1992 createFormControl.register",
+    "who": "codegraph",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "src/__tests__/useFieldArray/remove.test.tsx:1834",
+    "target": "src/__tests__/useFieldArray/remove.test.tsx:1781 getValues",
+    "who": "codegraph",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "false",
+    "note": "method shorthand does not bind send; linked to the method itself",
+    "repo": "honojs/hono",
+    "site": "src/adapter/bun/websocket.test.ts:11",
+    "target": "src/adapter/bun/websocket.test.ts:10 send",
+    "who": "graphify",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "false",
+    "note": "b is a parameter",
+    "repo": "colinhacks/zod",
+    "site": "packages/zod/src/v4/classic/tests/cyclic-data.test.ts:938",
+    "target": "packages/zod/src/v4/classic/tests/cyclic-data.test.ts:26 b",
+    "who": "graphify",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "app/src/useFieldArray.tsx:266",
+    "target": "src/useFieldArray.ts:349 useFieldArray.replace",
+    "who": "codegraph",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "src/__tests__/useFieldArray/remove.test.tsx:477",
+    "target": "src/useFieldArray.ts:233 useFieldArray.remove",
+    "who": "codegraph",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "src/__tests__/useFieldArray/move.test.tsx:635",
+    "target": "src/__tests__/useFieldArray/move.test.tsx:605 getValues",
+    "who": "codegraph",
+    "pymtheg": "unresolved(local)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "app/src/useFieldArrayNested.tsx:87",
+    "target": "src/useFieldArray.ts:251 useFieldArray.insert",
+    "who": "codegraph",
+    "pymtheg": "unresolved(local)"
+   }
+  ]
+ },
+ {
+  "language": "typescript",
+  "feature": "file outside any readable project configuration",
+  "links": 373,
+  "byTool": {
+   "codegraph": 151,
+   "both": 220,
+   "graphify": 2
+  },
+  "judged": 20,
+  "right": 20,
+  "false": 0,
+  "arguable": 0,
+  "samples": [
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/assemble-release-plan/src/index.test.ts:753",
+    "target": "packages/assemble-release-plan/src/test-utils.ts:108 FakeFullState.updateDependencies",
+    "who": "codegraph",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/release-utils/src/run.test.ts:18",
+    "target": "packages/write/src/index.ts:26 writeChangeset",
+    "who": "both",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/pre/src/index.test.ts:13",
+    "target": "scripts/test-utils/src/index.ts:101 testdir",
+    "who": "codegraph",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/cli/src/commands/add/index.ts:42",
+    "target": "packages/cli/src/utils/read-config.ts:7 readConfig",
+    "who": "both",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/cli/src/lib/pnpm.test.ts:52",
+    "target": "packages/cli/src/lib/types.ts:7 PublishTool.info",
+    "who": "codegraph",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/changelog-github/src/render-template.test.ts:42",
+    "target": "packages/changelog-github/src/render-template.ts:30 buildReleaseLineTokens",
+    "who": "codegraph",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/cli/src/commands/version/version.test.ts:75",
+    "target": "scripts/test-utils/src/index.ts:54 silenceLogsInBlock",
+    "who": "codegraph",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/apply-release-plan/src/index.ts:292",
+    "target": "packages/apply-release-plan/src/get-changelog-entry.ts:16 getChangelogEntry",
+    "who": "both",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/release-utils/src/run.ts:139",
+    "target": "packages/release-utils/src/gitUtils.ts:64 checkIfClean",
+    "who": "both",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/cli/src/commands/add/index.ts:91",
+    "target": "packages/cli/src/commands/add/createChangeset.ts:141 createChangeset",
+    "who": "both",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/apply-release-plan/src/index.test.ts:3424",
+    "target": "scripts/test-utils/src/index.ts:179 outputFile",
+    "who": "codegraph",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/cli/src/commands/status/__tests__/status.test.ts:39",
+    "target": "scripts/test-utils/src/index.ts:54 silenceLogsInBlock",
+    "who": "codegraph",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/cli/src/lib/yarn.ts:204",
+    "target": "packages/cli/src/lib/common.ts:22 isAlreadyPublishedError",
+    "who": "both",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/apply-release-plan/src/index.test.ts:3240",
+    "target": "packages/apply-release-plan/src/index.ts:70 applyReleasePlan",
+    "who": "codegraph",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/get-version-range-type/src/index.test.ts:12",
+    "target": "packages/get-version-range-type/src/index.ts:1 getVersionRangeType",
+    "who": "codegraph",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/cli/src/commands/pre/index.test.ts:12",
+    "target": "scripts/test-utils/src/index.ts:54 silenceLogsInBlock",
+    "who": "codegraph",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/cli/src/commands/publish-plan/__tests__/getPublishPlan.test.ts:62",
+    "target": "packages/cli/src/commands/publish-plan/getPublishPlan.ts:273 getPublishPlan",
+    "who": "codegraph",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/cli/src/commands/version/index.ts:68",
+    "target": "packages/read/src/index.ts:25 readChangesets",
+    "who": "both",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/get-github-info/src/get-pull-request-info.test.ts:14",
+    "target": "packages/get-github-info/src/dataloader.ts:82 clearCache",
+    "who": "codegraph",
+    "pymtheg": "unresolved(incomplete-config)"
+   },
+   {
+    "verdict": "right",
+    "repo": "changesets/changesets",
+    "site": "packages/cli/src/commands/add/__tests__/add.test.ts:110",
+    "target": "scripts/test-utils/src/index.ts:101 testdir",
+    "who": "codegraph",
+    "pymtheg": "unresolved(incomplete-config)"
+   }
+  ]
+ },
+ {
+  "language": "typescript",
+  "feature": "sibling workspace package used through an unbuilt entry",
+  "links": 197,
+  "byTool": {
+   "codegraph": 184,
+   "both": 13
+  },
+  "judged": 20,
+  "right": 19,
+  "false": 0,
+  "arguable": 1,
+  "samples": [
+   {
+    "verdict": "right",
+    "repo": "colinhacks/zod",
+    "site": "packages/integration/fixtures/internal-types/cjs-test.cts:44",
+    "target": "packages/zod/src/v4/classic/schemas.ts:619 string",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-entry-unavailable)"
+   },
+   {
+    "verdict": "right",
+    "repo": "colinhacks/zod",
+    "site": "packages/integration/fixtures/internal-types/cjs-test.cts:13",
+    "target": "packages/zod/src/v4/classic/schemas.ts:1510 date",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-entry-unavailable)"
+   },
+   {
+    "verdict": "right",
+    "repo": "colinhacks/zod",
+    "site": "packages/integration/fixtures/internal-types/cjs-test.cts:36",
+    "target": "packages/zod/src/v4/classic/schemas.ts:1731 object",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-entry-unavailable)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "app/src/useWatchUseFieldArrayNested.tsx:26",
+    "target": "src/useFieldArray.ts:58 useFieldArray",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-build-output-missing)"
+   },
+   {
+    "verdict": "right",
+    "repo": "colinhacks/zod",
+    "site": "packages/integration/fixtures/internal-types/cjs-test.cts:40",
+    "target": "packages/zod/src/v4/classic/schemas.ts:1222 number",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-entry-unavailable)"
+   },
+   {
+    "verdict": "right",
+    "repo": "honojs/hono",
+    "site": "adapters/lambda-edge/src/handler.test.ts:228",
+    "target": "src/middleware/body-limit/index.ts:50 bodyLimit",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-build-output-missing)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "app/src/setValue.tsx:12",
+    "target": "src/useForm.ts:47 useForm",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-build-output-missing)"
+   },
+   {
+    "verdict": "right",
+    "repo": "honojs/hono",
+    "site": "adapters/lambda-edge/test/index.test.ts:62",
+    "target": "src/middleware/basic-auth/index.ts:81 basicAuth",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-build-output-missing)"
+   },
+   {
+    "verdict": "arguable",
+    "note": "z1 import path not checked (zod or zod/v3)",
+    "repo": "colinhacks/zod",
+    "site": "packages/resolution/src/index.ts:12",
+    "target": "packages/zod/src/v4/classic/schemas.ts:619 string",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-entry-unavailable)"
+   },
+   {
+    "verdict": "right",
+    "repo": "honojs/hono",
+    "site": "adapters/bun/src/websocket.ts:68",
+    "target": "src/helper/websocket/index.ts:111 defineWebSocketHelper",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-build-output-missing)"
+   },
+   {
+    "verdict": "right",
+    "repo": "colinhacks/zod",
+    "site": "packages/integration/fixtures/internal-types/mini.ts:9",
+    "target": "packages/zod/src/v4/mini/schemas.ts:635 int",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-entry-unavailable)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "app/src/setValueStrictMode.tsx:7",
+    "target": "src/useForm.ts:47 useForm",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-build-output-missing)"
+   },
+   {
+    "verdict": "right",
+    "repo": "react-hook-form/react-hook-form",
+    "site": "app/src/useFieldArrayNested.tsx:135",
+    "target": "src/useFieldArray.ts:58 useFieldArray",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-build-output-missing)"
+   },
+   {
+    "verdict": "right",
+    "repo": "colinhacks/zod",
+    "site": "packages/integration/fixtures/internal-types/index.ts:42",
+    "target": "packages/zod/src/v4/classic/schemas.ts:1731 object",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-entry-unavailable)"
+   },
+   {
+    "verdict": "right",
+    "repo": "colinhacks/zod",
+    "site": "packages/integration/fixtures/internal-types/cjs-test.cts:12",
+    "target": "packages/zod/src/v4/classic/schemas.ts:1444 unknown",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-entry-unavailable)"
+   },
+   {
+    "verdict": "right",
+    "repo": "colinhacks/zod",
+    "site": "packages/integration/fixtures/internal-types/cjs-test.cts:41",
+    "target": "packages/zod/src/v4/classic/schemas.ts:1875 intersection",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-entry-unavailable)"
+   },
+   {
+    "verdict": "right",
+    "repo": "honojs/hono",
+    "site": "adapters/aws-lambda/src/handler.test.ts:610",
+    "target": "src/middleware/body-limit/index.ts:50 bodyLimit",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-build-output-missing)"
+   },
+   {
+    "verdict": "right",
+    "repo": "colinhacks/zod",
+    "site": "packages/integration/fixtures/internal-types/cjs-test.cts:46",
+    "target": "packages/zod/src/v4/classic/schemas.ts:619 string",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-entry-unavailable)"
+   },
+   {
+    "verdict": "right",
+    "repo": "colinhacks/zod",
+    "site": "packages/resolution/src/index.ts:17",
+    "target": "packages/zod/src/v4/mini/schemas.ts:125 string",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-entry-unavailable)"
+   },
+   {
+    "verdict": "right",
+    "repo": "colinhacks/zod",
+    "site": "packages/integration/fixtures/internal-types/index.ts:45",
+    "target": "packages/zod/src/v4/classic/schemas.ts:619 string",
+    "who": "codegraph",
+    "pymtheg": "unresolved(workspace-entry-unavailable)"
+   }
+  ]
+ },
+ {
+  "language": "typescript",
+  "feature": "compiler returns no symbol",
+  "links": 117,
+  "byTool": {
+   "codegraph": 117
+  },
+  "judged": 20,
+  "right": 9,
+  "false": 11,
+  "arguable": 0,
+  "samples": [
+   {
+    "verdict": "right",
+    "repo": "trpc/trpc",
+    "site": "www/src/rendered-path.test.ts:7",
+    "target": "www/src/rendered-path.ts:26 renderedPathRewrite.input",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "false",
+    "note": "mocha global describe linked to a fixture's describe",
+    "repo": "yargs/yargs",
+    "site": "test/validation.mjs:13",
+    "target": "test/esm/fixtures/commands/a.mjs:4 describe",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "right",
+    "repo": "trpc/trpc",
+    "site": "www/src/rendered-path.test.ts:9",
+    "target": "www/src/rendered-path.ts:30 renderedPathRewrite.output",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "false",
+    "note": "createTRPCReact proxy linked to createTRPCNext's useUtils",
+    "repo": "trpc/trpc",
+    "site": "packages/react-query/test/polymorphism.test.tsx:148",
+    "target": "packages/next/src/createTRPCNext.tsx:40 CreateTRPCNextBase.useUtils",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "false",
+    "note": "node http ServerResponse.write linked by name",
+    "repo": "trpc/trpc",
+    "site": "packages/tests/server/errors.test.ts:415",
+    "target": "packages/server/src/adapters/node-http/types.ts:59 NodeHTTPResponse.write",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "false",
+    "note": "ws WebSocket.send linked by name",
+    "repo": "trpc/trpc",
+    "site": "packages/tests/server/websockets.test.ts:3772",
+    "target": "packages/client/src/links/wsLink/wsClient/wsClient.ts:798 WsClient.send",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "false",
+    "note": "mocha describe",
+    "repo": "yargs/yargs",
+    "site": "test/command.mjs:19",
+    "target": "test/esm/fixtures/commands/a.mjs:4 describe",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "right",
+    "repo": "honojs/hono",
+    "site": "adapters/vercel/src/handler.test.ts:25",
+    "target": "src/hono-base.ts:267 Hono.basePath",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "right",
+    "repo": "trpc/trpc",
+    "site": "examples/minimal-per-procedure-errors/server/index.ts:163",
+    "target": "packages/server/src/unstable-core-do-not-import/procedureBuilder.ts:299 ProcedureBuilder.errors",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "right",
+    "repo": "honojs/hono",
+    "site": "benchmarks/routers/src/bench-includes-init.mts:64",
+    "target": "src/router/reg-exp-router/router.ts:54 RegExpRouter.add",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "right",
+    "repo": "trpc/trpc",
+    "site": "examples/lambda-api-gateway/src/server.ts:25",
+    "target": "packages/server/src/unstable-core-do-not-import/procedureBuilder.ts:232 ProcedureBuilder.input",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "right",
+    "repo": "trpc/trpc",
+    "site": "examples/vercel-edge-runtime/src/router.ts:31",
+    "target": "packages/server/src/unstable-core-do-not-import/procedureBuilder.ts:429 ProcedureBuilder.query",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "right",
+    "repo": "honojs/hono",
+    "site": "adapters/bun/test/index.test.ts:37",
+    "target": "src/hono-base.ts:518 Hono.request",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "false",
+    "note": "mocha describe",
+    "repo": "yargs/yargs",
+    "site": "test/argsert.mjs:8",
+    "target": "test/esm/fixtures/commands/a.mjs:4 describe",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "false",
+    "note": "mocha describe",
+    "repo": "yargs/yargs",
+    "site": "test/obj-filter.mjs:6",
+    "target": "test/esm/fixtures/commands/a.mjs:4 describe",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "false",
+    "note": "mocha describe",
+    "repo": "yargs/yargs",
+    "site": "test/helpers.mjs:6",
+    "target": "test/esm/fixtures/commands/a.mjs:4 describe",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "right",
+    "repo": "trpc/trpc",
+    "site": "packages/tests/server/httpSubscriptionLink.test.ts:194",
+    "target": "packages/server/src/observable/types.ts:4 Unsubscribable.unsubscribe",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "false",
+    "note": "server.url linked to an unrelated Processor.url",
+    "repo": "trpc/trpc",
+    "site": "www/src/og/live.test.ts:77",
+    "target": "packages/server/src/adapters/aws-lambda/getPlanner.ts:40 Processor.url",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "false",
+    "note": "TanStack QueryClient.isMutating linked by name",
+    "repo": "trpc/trpc",
+    "site": "packages/react-query/src/utils/createUtilityFunctions.ts:282",
+    "target": "packages/react-query/src/shared/proxy/utilsProxy.ts:378 DecorateMutationProcedure.isMutating",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   },
+   {
+    "verdict": "false",
+    "note": "mocha describe",
+    "repo": "yargs/yargs",
+    "site": "test/middleware.mjs:17",
+    "target": "test/esm/fixtures/commands/a.mjs:4 describe",
+    "who": "codegraph",
+    "pymtheg": "unresolved(no-symbol)"
+   }
+  ]
+ }
+]

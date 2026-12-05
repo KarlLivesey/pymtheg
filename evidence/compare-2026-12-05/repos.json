@@ -1,0 +1,194 @@
+[
+ {
+  "id": "BurntSushi/ripgrep",
+  "language": "rust",
+  "url": "https://github.com/BurntSushi/ripgrep.git",
+  "commit": "178cc027e283fd965cb72d0a7395b219eada170c",
+  "category": "CLI tool",
+  "why": "Search CLI with multiple crates and platform dispatch."
+ },
+ {
+  "id": "rust-lang/mdBook",
+  "language": "rust",
+  "url": "https://github.com/rust-lang/mdBook.git",
+  "commit": "7f307f5e845284f41adeaf7f18f4783f7711343c",
+  "category": "CLI / dev tool",
+  "why": "Documentation compiler with CLI, rendering and preprocessors."
+ },
+ {
+  "id": "fjall-rs/fjall",
+  "language": "rust",
+  "url": "https://github.com/fjall-rs/fjall.git",
+  "commit": "87006048139bfe1b072bbc29a5a92bf1f97628e3",
+  "category": "database / storage",
+  "why": "Small embeddable LSM key-value storage library."
+ },
+ {
+  "id": "tokio-rs/axum",
+  "language": "rust",
+  "url": "https://github.com/tokio-rs/axum.git",
+  "commit": "36d38c4cf2766cd7313dd53d808f30546ee36b1e",
+  "category": "web / server framework",
+  "why": "Async web framework using generic handlers and proc macros."
+ },
+ {
+  "id": "alacritty/alacritty",
+  "language": "rust",
+  "url": "https://github.com/alacritty/alacritty.git",
+  "commit": "aa5d942f46c40184a3f214830ff5f7989f4733a1",
+  "category": "UI / app",
+  "why": "Terminal emulator with platform code and a multi-crate workspace."
+ },
+ {
+  "id": "ratatui/ratatui",
+  "language": "rust",
+  "url": "https://github.com/ratatui/ratatui.git",
+  "commit": "60feb0eb09789f4c0ed11c0c532bb605689fbbc0",
+  "category": "UI library",
+  "why": "Terminal UI widgets and multiple workspace crates with examples."
+ },
+ {
+  "id": "helix-editor/helix",
+  "language": "rust",
+  "url": "https://github.com/helix-editor/helix.git",
+  "commit": "872b240251876e56787ad7ec312cefae70e3e28e",
+  "category": "UI / app",
+  "why": "Editor workspace with terminal UI and build.rs."
+ },
+ {
+  "id": "serde-rs/serde",
+  "language": "rust",
+  "url": "https://github.com/serde-rs/serde.git",
+  "commit": "e306b0c7c40ad21d5bdf52bcd20da513904682ae",
+  "category": "library",
+  "why": "Serialization trait library with derive proc macros and macro_rules-heavy internals."
+ },
+ {
+  "id": "gin-gonic/gin",
+  "language": "go",
+  "url": "https://github.com/gin-gonic/gin.git",
+  "commit": "0f09c3a9b4626d9fe9979cf4d0521d6ae32ab646",
+  "category": "web / server framework",
+  "why": "Small routing and middleware framework."
+ },
+ {
+  "id": "spf13/cobra",
+  "language": "go",
+  "url": "https://github.com/spf13/cobra.git",
+  "commit": "adbc8813901bba65827259daa8e22ff94ec1f30e",
+  "category": "CLI library",
+  "why": "Small command framework with independent command and completion implementations."
+ },
+ {
+  "id": "charmbracelet/bubbletea",
+  "language": "go",
+  "url": "https://github.com/charmbracelet/bubbletea.git",
+  "commit": "6b30ecf3280d88d949dcc916bb91fc5e9d56f667",
+  "category": "UI library",
+  "why": "Terminal UI and component examples in a small codebase."
+ },
+ {
+  "id": "etcd-io/bbolt",
+  "language": "go",
+  "url": "https://github.com/etcd-io/bbolt.git",
+  "commit": "622eada16b5e733bc3bcacf17ca394452fc621f0",
+  "category": "database / storage",
+  "why": "Small embedded key-value store with architecture-specific files."
+ },
+ {
+  "id": "junegunn/fzf",
+  "language": "go",
+  "url": "https://github.com/junegunn/fzf.git",
+  "commit": "4499615fe9c06c0651aa5650e5d0d0a5face99a8",
+  "category": "UI / app",
+  "why": "Interactive fuzzy finder with terminal and platform-specific implementations."
+ },
+ {
+  "id": "labstack/echo",
+  "language": "go",
+  "url": "https://github.com/labstack/echo.git",
+  "commit": "f275a6b1109ee90f288b51a5e2a6fcc617491255",
+  "category": "web / server framework",
+  "why": "Routing and middleware with interfaces and HTTP examples."
+ },
+ {
+  "id": "go-task/task",
+  "language": "go",
+  "url": "https://github.com/go-task/task.git",
+  "commit": "bb2a8adae96a43af1fc8bddb9efd6e4e68ca3b38",
+  "category": "CLI tool",
+  "why": "Task runner with configuration packages and tool modules."
+ },
+ {
+  "id": "restic/restic",
+  "language": "go",
+  "url": "https://github.com/restic/restic.git",
+  "commit": "74f00280e21a67b6dd80de7a6b4a79db3b2770e5",
+  "category": "CLI / storage",
+  "why": "Backup CLI with multiple storage backends and restore logic."
+ },
+ {
+  "id": "pmndrs/zustand",
+  "language": "typescript",
+  "url": "https://github.com/pmndrs/zustand.git",
+  "commit": "9fed2eb2f3af672da9f7bf694b996df3831fc207",
+  "category": "library",
+  "why": "Small state library with generic middleware and React examples."
+ },
+ {
+  "id": "yargs/yargs",
+  "language": "typescript",
+  "url": "https://github.com/yargs/yargs.git",
+  "commit": "9588a764365c0fd9a6b5dd2f76f2e1be805c5426",
+  "category": "CLI library",
+  "why": "Small command-line parsing library with ESM and CommonJS entry points."
+ },
+ {
+  "id": "changesets/changesets",
+  "language": "typescript",
+  "url": "https://github.com/changesets/changesets.git",
+  "commit": "9a035ec36045aeb6141dd0bbac9ab9e3c69ac0bc",
+  "category": "CLI tool",
+  "why": "Release-management CLI with multiple published packages and fixture projects."
+ },
+ {
+  "id": "oclif/core",
+  "language": "typescript",
+  "url": "https://github.com/oclif/core.git",
+  "commit": "50a4bc0ecd123733cd974866f8db0f1cb5a6a06f",
+  "category": "CLI tool",
+  "why": "CLI framework with CommonJS and ESM plugin-loading examples."
+ },
+ {
+  "id": "react-hook-form/react-hook-form",
+  "language": "typescript",
+  "url": "https://github.com/react-hook-form/react-hook-form.git",
+  "commit": "66f4d72b8c66627d5542dd13e15070227d84d4a2",
+  "category": "UI library",
+  "why": "Generic React hooks with TSX and broad form fixtures."
+ },
+ {
+  "id": "colinhacks/zod",
+  "language": "typescript",
+  "url": "https://github.com/colinhacks/zod.git",
+  "commit": "90bf57b8e96a3729d766fff3185d39b2ab3ba016",
+  "category": "library",
+  "why": "Schema validation with heavily generic types and type-level tests."
+ },
+ {
+  "id": "honojs/hono",
+  "language": "typescript",
+  "url": "https://github.com/honojs/hono.git",
+  "commit": "676c8f80fcafc49e6e74c847a8f0d9c44cc7faee",
+  "category": "web / server framework",
+  "why": "Server framework with runtime-specific adapters and routing types."
+ },
+ {
+  "id": "trpc/trpc",
+  "language": "typescript",
+  "url": "https://github.com/trpc/trpc.git",
+  "commit": "1abda6cc6cd9ac149e474936f5dfcb679a983fb3",
+  "category": "web / server framework",
+  "why": "Inference-heavy RPC client/server library with cross-workspace examples."
+ }
+]
