@@ -15,6 +15,7 @@ import type {
 } from "../../types.js";
 import { fileFacts } from "../../identity.js";
 import { joinScip, type JoinOutcome } from "./toolchain-join.js";
+import { gapOf, withoutScriptOutputs } from "./toolchain-script-gaps.js";
 import { inputsReport, verifyRustInputs } from "./toolchain-inputs.js";
 import {
   cargoHomeFor,
@@ -214,7 +215,17 @@ async function route(
       known.key = key;
     },
     previous?.key,
+    request.rustRefresh?.mode === "source-first",
   );
+  if ("pending" in run) {
+    request.note({
+      status: "stale",
+      pending: true,
+      reason:
+        "Rust toolchain answers are pending: the route runs after this index",
+    });
+    return undefined;
+  }
   if ("unavailable" in run) return unavailable(run.unavailable);
   known.key = run.key;
   const standardImpls = await verifiedStandardImpls(install, request.signal);
@@ -241,8 +252,17 @@ async function route(
         .map((path) => `crate root ${path} is not in the index`),
     ]),
   ];
-  // Files where a proc macro failed to expand give no answers.
-  const withheld = run.withheld;
+  // Files where a proc macro failed to expand give no answers, nor do the
+  // files of a package whose build script did not finish.
+  const withheld = { ...run.withheld };
+  const gapSymbols = new Set<string>();
+  for (const file of rust) {
+    const gap = gapOf(run.scriptGaps, file.path);
+    if (!gap) continue;
+    withheld[file.path] ??= `build script of ${gap.package} did not finish`;
+    for (const symbol of fileFacts(projectId, file).symbols)
+      gapSymbols.add(symbol.id);
+  }
   const binary = run.facts.selected;
   const configuration =
     configurationFor(install, run.target, run.cfgFlags) +
@@ -263,6 +283,11 @@ async function route(
         symbolIds: fileFacts(projectId, file).symbols.map((s) => s.id),
       })),
     { ...run.facts, standardImpls: standardImpls.methods },
+  );
+  const scriptWithheld = withoutScriptOutputs(
+    joined,
+    run.scriptGaps,
+    gapSymbols,
   );
   request.note({
     status: "available",
@@ -292,6 +317,14 @@ async function route(
     analyzerMs: Math.round(run.elapsedMs),
     documents: joined.documents,
     partial,
+    ...(run.scriptGaps.length
+      ? {
+          degraded: run.scriptGaps.map(
+            (gap) => `build script of ${gap.package} did not finish`,
+          ),
+          buildScriptWithheld: scriptWithheld,
+        }
+      : {}),
     withheld: withheld as unknown as Json,
     join: joined.counts as unknown as Json,
   });

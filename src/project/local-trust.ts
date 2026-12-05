@@ -17,7 +17,7 @@
  * worktree is its own path and is asked once.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { chmodSync, mkdirSync, realpathSync } from "node:fs";
+import { chmodSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import {
   chmod,
   link,
@@ -30,7 +30,8 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
+import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { identity, json } from "../shared/identity.js";
 import {
   projectTrustValues,
@@ -154,6 +155,26 @@ export async function toolInsideCheckout(
     /* the route reports a missing tool */
   }
   return insideCheckout(dirname(path), root);
+}
+/**
+ * A tool on the user's PATH by name, as an absolute file path, unless it
+ * resolves inside the checkout (never run: it is the repository's code).
+ */
+export async function toolOnPath(
+  name: string,
+  root: string,
+): Promise<string | undefined> {
+  const file = process.platform === "win32" ? `${name}.exe` : name;
+  for (const dir of (process.env.PATH ?? "").split(delimiter)) {
+    if (!isAbsolute(dir)) continue;
+    const path = join(dir, file);
+    try {
+      if (!statSync(path).isFile()) continue;
+    } catch {
+      continue;
+    }
+    return (await toolInsideCheckout(path, root)) ? undefined : path;
+  }
 }
 /** The user's trust answers. */
 export const trustFile = () => join(userConfigDirectory(), "trust.json");
@@ -289,8 +310,8 @@ export async function readLocalTrust(
 /** Test seam: a pause inside a write, while the lock is held. */
 export const trustLockHooks: { afterLock?: () => Promise<void> } = {};
 
-/** How long a writer waits for another to finish (SQLite busy timeout). */
-const LOCK_WAIT_MS = 30_000;
+/** How often a writer looks again while another holds the lock. */
+const LOCK_POLL_MS = 50;
 /** Writes in this process, one at a time (the database lock is per connection). */
 let inProcess: Promise<unknown> = Promise.resolve();
 
@@ -304,8 +325,10 @@ const ownFolder = (directory: string) =>
  * file. The lock is released when its holder commits, rolls back or dies, so
  * there is no stale lock to judge or take over. Inside it the file is
  * re-read, merged, written to a user-only temporary file and renamed into
- * place. A lock database that cannot be opened or locked fails the write:
- * nothing is ever written unlocked.
+ * place. A writer waits for another as long as it holds the lock, with no
+ * deadline: on a slow machine the answer is late, never refused. A lock
+ * database that cannot be opened or locked fails the write: nothing is ever
+ * written unlocked.
  */
 async function update(
   change: (entries: Record<string, Entry>) => void,
@@ -334,8 +357,7 @@ async function locked(
     const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
     db = new DatabaseSync(lockPath);
     await chmod(lockPath, 0o600);
-    db.exec(`PRAGMA busy_timeout=${LOCK_WAIT_MS}`);
-    db.exec("BEGIN IMMEDIATE");
+    await lockWrites(db);
   } catch (error) {
     throw Error(
       `The trust answers cannot be locked (${lockPath}): ${error instanceof Error ? error.message : String(error)}. Nothing was written.`,
@@ -363,6 +385,24 @@ async function locked(
   } finally {
     if (db.isTransaction) db.exec("ROLLBACK");
     db.close();
+  }
+}
+
+/**
+ * Takes the lock database's write lock, looking again while another writer
+ * holds it. SQLite's own busy wait would block this process's event loop
+ * (and its signal handlers) for the whole wait; this waits between tries.
+ */
+async function lockWrites(db: import("node:sqlite").DatabaseSync) {
+  db.exec("PRAGMA busy_timeout=0");
+  for (;;) {
+    try {
+      db.exec("BEGIN IMMEDIATE");
+      return;
+    } catch (error) {
+      if (!/database is locked|SQLITE_BUSY/i.test(String(error))) throw error;
+    }
+    await pause(LOCK_POLL_MS);
   }
 }
 

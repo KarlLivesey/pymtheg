@@ -14,7 +14,6 @@ const options = {
   seed: "42",
   maxSteps: 6,
   maxSamples: 40,
-  timeoutMs: 120000,
   scopeFile: null,
 };
 const run = (
@@ -107,7 +106,8 @@ test("production coordinator cancellation, controlled timeout and worker errors 
       };
       const records = await run(
         ir,
-        { stateBudget: Number.MAX_SAFE_INTEGER },
+        // The time budget under test, on the controlled clock below.
+        { stateBudget: Number.MAX_SAFE_INTEGER, timeoutMs: 1000 },
         controller.signal,
         {
           clock,

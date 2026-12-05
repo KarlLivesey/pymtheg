@@ -24,6 +24,12 @@ import {
   requirementsFor,
   unlinkedWork,
 } from "../dist/architecture/code-links.js";
+import {
+  changePlanVersion,
+  planItemDetail,
+  planVersionStatus,
+} from "../dist/architecture/plan-versions-store.js";
+import { planDrift } from "../dist/architecture/plan-drift.js";
 
 const run = promisify(execFile);
 const cli = join(import.meta.dirname, "..", "dist", "cli", "main.js");
@@ -338,6 +344,16 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     assert.ok(!publicNames.includes("helper")); // private Rust
     assert.ok(!publicNames.includes("inner")); // not exported
 
+    // Relink the renamed symbol explicitly: same link ID, ok again.
+    const relinked = await refreshCodeLink({
+      ...options,
+      link: ts.link.id,
+      to: "begin",
+    });
+    assert.equal(relinked.status, "refreshed");
+    assert.equal(relinked.link.id, ts.link.id);
+    assert.equal(byIdentity(await listCodeLinks(options), "begin").state, "ok");
+
     // Remove, then re-add: a new UUID with a previous reference.
     const removed = await removeCodeLink({
       ...options,
@@ -364,6 +380,7 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       ["added", ts.link.id],
       ["updated", go.link.id],
       ["added", history.entries[4].link],
+      ["updated", ts.link.id],
       ["removed", ts.link.id],
       ["added", readded.link.id],
     ]);
@@ -478,6 +495,14 @@ test("a genuine file move is moved; check fails until refreshed unless --allow-m
     assert.equal(link.state, "ok");
     assert.equal(link.link.id, made.link.id);
     assert.equal(link.link.symbol.path, "three/c.go");
+    // Moved out of a file that remains: followed the same way.
+    await writeFile(join(root, "three", "c.go"), "package three\n");
+    await mkdir(join(root, "five"));
+    await writeFile(join(root, "five", "e.go"), goSave("five"));
+    ({ link } = await only(root));
+    assert.equal(link.state, "moved");
+    assert.equal(link.current.path, "five/e.go");
+    await rm(join(root, "five"), { recursive: true });
     // Same name but different text at the only new path: never moved.
     await rm(join(root, "three"), { recursive: true });
     await mkdir(join(root, "four"));
@@ -490,7 +515,7 @@ test("a genuine file move is moved; check fails until refreshed unless --allow-m
   }
 });
 
-test("fingerprint: only line endings and trailing spaces are ignored", async () => {
+test("fingerprint: formatting and comments are ignored, literal contents are not", async () => {
   const root = await goProject({
     "one/a.go": 'package one\n\nfunc Name() string {\n\treturn "a b"\n}\n',
   });
@@ -513,7 +538,12 @@ test("fingerprint: only line endings and trailing spaces are ignored", async () 
       'package one\n\nfunc Name() string {\n    return "a b"\n}\n',
     );
     ({ link } = await only(root));
-    assert.equal(link.state, "changed"); // reformatting is a change (refresh it)
+    assert.equal(link.state, "ok"); // reformatting builds nothing
+    await writeFile(
+      join(root, "one", "a.go"),
+      'package one\n\n// Name names.\nfunc Name() string { /* why */ return "a b" }\n',
+    );
+    assert.equal((await only(root)).link.state, "ok"); // comments are notes
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -649,6 +679,10 @@ pub extern "C" fn ffi_entry() -> u32 {
 pub fn platform() -> u32 {
     2
 }
+#[cfg(windows)]
+pub fn platform() -> u32 {
+    7
+}
 
 pub struct Disk;
 impl Disk {
@@ -728,7 +762,7 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
     for (const selector of [
       "Header",
       "ffi_entry",
-      "platform",
+      "rs/src/lib.rs:13",
       "impl Disk::read",
       "same_line",
       "multi",
@@ -745,6 +779,13 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
     }
     assert.deepEqual(await states(), allOk);
     await edit("#[repr(C)]\n", "", only("Header", "attributes"));
+    // Deleting the linked one of two #[cfg] variants: the remaining variant is
+    // a different declaration, never the linked one "changed".
+    await edit(
+      "#[cfg(unix)]\npub fn platform() -> u32 {\n    2\n}\n",
+      "",
+      only("platform", "ambiguous"),
+    );
     await edit(
       "    #[cfg(unix)]\n    #[inline(always)]",
       "    #[cfg(windows)]\n    #[inline(always)]",
@@ -781,6 +822,173 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
       goFile,
       goDirectiveSource,
     );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("plan versions: built comes from code links; finish needs every item built, dropped or carried", async () => {
+  const root = await project();
+  const options = { root, writer };
+  const app = join(root, "ts", "app.ts");
+  const states = (s) => s.version.items.map((i) => [i.item, i.state]);
+  try {
+    // One call on a project with no plan: start v1, creating its records
+    // with notes and a planned connection.
+    await changePlanVersion({
+      ...options,
+      action: "start",
+      id: "v1",
+      items: [
+        {
+          item: "R1",
+          title: "Start",
+          note: "Starts the count.",
+          group: "core",
+        },
+        { item: "R2", title: "Later" },
+        {
+          item: "R3",
+          title: "Not needed",
+          connections: [{ kind: "depends-on", to: "R1" }],
+        },
+      ],
+    });
+    assert.equal(
+      (await planItemDetail({ ...options, item: "R1" })).note,
+      "Starts the count.",
+    );
+    await assert.rejects(
+      changePlanVersion({ ...options, action: "finish", next: { id: "v2" } }),
+      { code: "unfinished-items", items: ["R1", "R2", "R3"] },
+    );
+    await createCodeLink({ ...options, record: "R1", selector: "start" });
+    await changePlanVersion({ ...options, action: "drop", item: "R3" });
+    const v1 = await changePlanVersion({
+      ...options,
+      action: "carry",
+      item: "R2",
+    });
+    assert.deepEqual(states(v1), [
+      ["R1", "built"],
+      ["R2", "carried"],
+      ["R3", "dropped"],
+    ]);
+    assert.deepEqual(
+      v1.version.groups.map((g) => [g.group, g.progress.built]),
+      [
+        ["core", 1],
+        ["", 0],
+      ],
+    );
+    const v2 = await changePlanVersion({
+      ...options,
+      action: "finish",
+      next: { id: "v2" },
+    });
+    assert.equal(v2.version.id, "v2");
+    assert.deepEqual(states(v2), [["R2", "planned"]]);
+    // A built item planned again is built only once its linked code changes.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R1" }],
+    });
+    assert.deepEqual(states(await planVersionStatus(options)), [
+      ["R2", "planned"],
+      ["R1", "planned"],
+    ]);
+    await writeFile(app, tsSource.replace("n + 1", "n + 2"));
+    assert.deepEqual(states(await planVersionStatus(options))[1], [
+      "R1",
+      "built",
+    ]);
+    // History: the finished version keeps what it built, dropped and carried.
+    const history = await planVersionStatus({ ...options, version: "v1" });
+    assert.equal(history.version.status, "finished");
+    assert.deepEqual(states(history), [
+      ["R1", "built"],
+      ["R2", "carried"],
+      ["R3", "dropped"],
+    ]);
+    assert.equal(history.version.items[0].links.length, 1);
+    // Drift: code connections the plan lacks, planned ones the code lacks.
+    await createCodeLink({ ...options, record: "R2", selector: "inner" });
+    await createCodeLink({ ...options, record: "R3", selector: "ts/app.ts:4" });
+    const drift = await planDrift(options);
+    assert.deepEqual(
+      drift.unplanned.map((d) => [d.from, d.to]),
+      [["plan:R2", "plan:R1"]],
+    );
+    assert.deepEqual(
+      drift.missing.map((d) => [d.from, d.to]),
+      [["plan:R3", "plan:R1"]],
+      JSON.stringify(drift),
+    );
+    // CLI: status text, finish, and a refused finish (exit 1, items named).
+    assert.match(
+      (await pym(root, "plan", "status")).stdout,
+      /^Version v2 \(open\): 2 of 2 built/,
+    );
+    assert.equal((await pym(root, "plan", "finish", "v3")).code, 0);
+    // R1's link still reads "changed" from v2; planned again, it is not
+    // built until its code changes again.
+    assert.equal((await pym(root, "plan", "add", "R3", "R1")).code, 0);
+    const refused = await pym(root, "plan", "finish", "v4", "--json");
+    assert.equal(refused.code, 1);
+    assert.deepEqual(JSON.parse(refused.stdout).error.items, ["R3", "R1"]);
+    // A linked type holds its methods (graph ownership links): Repo's Load
+    // calls Save, and a new Repo method makes the type's item built.
+    for (const [id, selector] of [
+      ["R4", "Repo"],
+      ["R5", "Save"],
+    ]) {
+      await createRequirement({ ...options, id, title: id });
+      await createCodeLink({ ...options, record: id, selector });
+    }
+    assert.ok(
+      (await planDrift(options)).unplanned.some(
+        (d) => d.from === "plan:R4" && d.to === "plan:R5",
+      ),
+    );
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R4" }],
+    });
+    const r4 = async () =>
+      (await planVersionStatus(options)).version.items.find(
+        (i) => i.item === "R4",
+      ).state;
+    assert.equal(await r4(), "planned");
+    await writeFile(
+      join(root, "gopkg", "store.go"),
+      goSource + "\nfunc (r *Repo) Count() int { return 0 }\n",
+    );
+    assert.equal(await r4(), "built");
+    // A Rust impl belongs to its type too: editing a method in `impl Index`
+    // makes the item linked to the struct built.
+    await createRequirement({ ...options, id: "R6", title: "R6" });
+    await createCodeLink({
+      ...options,
+      record: "R6",
+      selector: "rs/src/lib.rs:1",
+    });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R6" }],
+    });
+    const r6 = async () =>
+      (await planVersionStatus(options)).version.items.find(
+        (i) => i.item === "R6",
+      ).state;
+    assert.equal(await r6(), "planned");
+    await writeFile(
+      join(root, "rs", "src", "lib.rs"),
+      rustSource.replace("k * 2", "k * 3"),
+    );
+    assert.equal(await r6(), "built");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

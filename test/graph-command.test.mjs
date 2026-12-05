@@ -207,6 +207,25 @@ test("queries sync content changes; no-sync and status report hashes, additions,
       ),
     );
     assert.equal(status.sync.mode, "status");
+    // In a Git work tree, ignored files leave the graph, as do graph.exclude patterns.
+    await mkdir(join(root, ".git"));
+    await writeFile(join(root, ".gitignore"), "/ts/extra.ts\n");
+    await writeFile(
+      join(root, ".pymtheg/settings.json"),
+      JSON.stringify({
+        version: 1,
+        scenarios: {},
+        graph: { exclude: ["broken/"] },
+      }),
+    );
+    const filtered = await executeGraph({ command: "index", root });
+    assert.deepEqual(filtered.failedFiles, []);
+    const added = await executeGraph({
+      command: "search",
+      args: ["Added"],
+      root,
+    });
+    assert.deepEqual(added.data.matches, []);
   });
 });
 
@@ -285,7 +304,9 @@ test("bounds never turn unresolved calls or a bounded absence into a definite re
       root,
       limit: 1,
     });
-    assert.equal(tinyPath.data.found, false);
+    // A small result limit bounds what is returned, not the route search.
+    assert.equal(tinyPath.data.found, true);
+    assert.ok(tinyPath.data.observedLinks.length <= 1);
     assert.ok(tinyPath.data.visited <= tinyPath.data.maxNodes);
     const search = await executeGraph({
       command: "search",

@@ -2681,7 +2681,11 @@ directly above it. TypeScript ranges already include `export` and decorators.
 Doc comments are never included. In that text, CRLF is read as LF and trailing
 spaces/tabs at line ends are dropped; every other character counts. A formatter
 run therefore reads as `changed` (cleared by refresh), and a change inside a
-literal or an attribute is never `ok`. The
+literal or an attribute is never `ok`. **Revised 5 December 2026 (what
+"built" means):** for Go and Rust a new link's signature and body hash the
+symbol's syntax-tree tokens, extra nodes (comments, doc comments) skipped, so a
+formatter run or a comment edit reads `ok`; text-basis links are still read by
+text and gain tokens on refresh. The
 link does not store a graph row; the graph's symbol ID is a hint only. State is
 recomputed against the current graph each time.
 
@@ -2694,7 +2698,8 @@ link and is not detected.
 A link is never dropped or retargeted by resolution. `moved` requires
 established continuity, all of the following:
 
-- the recorded file is gone;
+- the symbol is gone from the recorded file (the file deleted, or the symbol
+  moved out of a file that remains; revised 5 December 2026);
 - exactly one same-identity symbol has identical text at a path that held no
   twin;
 - no twin on record has identical text (identical copies make every path's
@@ -4639,3 +4644,22 @@ links decided from it name the lock entry's package and version. Git
 dependencies are not read yet. Rust module 74; reading
 exported `macro_rules!` bodies is module 75, and re-exports and item
 kinds module 76.
+
+A workspace without Cargo.lock gets its versions the way Cargo picks them
+offline: `cargo generate-lockfile --offline` on a temporary copy of the
+manifests (a cargo on PATH outside the checkout), or else the highest cached
+version meeting each requirement and its features. It is asked again on every
+run, nothing of it is kept, and the checkout is never written. It selects
+the source to read only; links name the package but no version. Rust module 83.
+
+Missing packages are now fetched (Rust module 84). A committed lock gets
+`cargo fetch --locked`. Without one, if the offline resolve fails, plain
+`cargo fetch` resolves and downloads. Both run on the temporary copy, with
+Cargo's own offline setting in force. A failed fetch shows as a
+`dependency-fetch-failed` warning in the index result and as a
+`pymtheg doctor` finding, and the index continues with what is cached.
+
+A failed fetch is retried by the next `graph index` even when nothing
+else changed (Rust module 85). It is recorded as a dependency input the
+next index run analyses again, while queries still treat the stored graph
+as current.

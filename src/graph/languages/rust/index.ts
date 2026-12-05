@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MIT
-import type { LanguageModule } from "../../types.js";
+import type {
+  ContextFile,
+  LanguageModule,
+  ModuleNotice,
+  ResolutionInput,
+  ResolutionPage,
+} from "../../types.js";
 import type { Json } from "../../types.js";
 import { rustRoute } from "./toolchain-route.js";
 import { parseRust } from "./parse.js";
@@ -15,6 +21,12 @@ import { rustPhases } from "./index-phases.js";
 import { cargoHome, dependencySources } from "./dependency-source.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
 import { dependencyFactsFolder } from "./dependency-cache.js";
+import { withDerivedLocks } from "./cargo-derived-lock.js";
+import { hostCargo } from "./cargo-run.js";
+import {
+  type DependencyInputs,
+  retryNextRun,
+} from "../../dependency-inputs.js";
 import { moduleVersion } from "../module-version.js";
 
 export {
@@ -26,14 +38,61 @@ export {
 export { rustPhases } from "./index-phases.js";
 
 // The leading number is a readable label; bumping it is no longer required.
-const VERSION = moduleVersion("rust", "82");
+const VERSION = moduleVersion("rust", "86");
+
+/**
+ * The Cargo contexts the phases read, with a lock derived beside every
+ * workspace root that commits none. Analysis (given the checkout root)
+ * fetches what Cargo's cache lacks and reports a failed fetch.
+ */
+async function rustContexts(
+  contextFiles: Parameters<typeof cargoInputs>[0],
+  analysis?: {
+    root: string;
+    signal?: AbortSignal | undefined;
+    notice?: ((notice: ModuleNotice) => void) | undefined;
+    fetch?: boolean | undefined;
+    inputs?: DependencyInputs | undefined;
+  },
+) {
+  const base = cargoInputs(contextFiles);
+  const key = JSON.stringify(base.map((c) => [c.path, c.status, c.text]));
+  // Resolve reads what this run's analysis derived; nothing outlives a run.
+  if (!analysis && current?.key === key) return current.contexts;
+  const { contexts, notices } = await withDerivedLocks(
+    base,
+    cargoHome(process.env),
+    analysis
+      ? {
+          cargo: await hostCargo(analysis.root),
+          fetch: analysis.fetch !== false,
+          signal: analysis.signal,
+        }
+      : {},
+  );
+  for (const notice of notices) analysis?.notice?.(notice);
+  // A failed fetch is tried again on the next run, whatever else changes;
+  // the records are this run's, so a fetch that worked leaves none.
+  if (analysis?.inputs) {
+    analysis.inputs.entries.clear();
+    analysis.inputs.refreshed = true;
+    for (const notice of notices)
+      for (const file of notice.files)
+        retryNextRun(analysis.inputs, `${file}#cargo-fetch`);
+  }
+  current = { key, contexts };
+  return contexts;
+}
+let current:
+  | { key: string; contexts: ReturnType<typeof cargoInputs> }
+  | undefined;
 
 /** The locked dependency sources the phases may read (docs/decisions.md). */
-async function sourcesFor(contextFiles: Parameters<typeof cargoInputs>[0]) {
+async function sourcesFor(contexts: ReturnType<typeof cargoInputs>) {
   await prepareDependencyParser();
   const factsFolder = dependencyFactsFolder(VERSION);
   return {
-    ...dependencySources(cargoInputs(contextFiles), cargoHome(process.env)),
+    ...dependencySources(contexts, cargoHome(process.env)),
     ...(factsFolder ? { factsFolder } : {}),
   };
 }
@@ -49,12 +108,18 @@ const rust: LanguageModule = {
     "**/.cargo/config",
   ],
   incrementalAnalysis: true,
+  // Its unscoped resolution input is read a page of files at a time and
+  // sent on to the resolve worker, never held whole by this thread.
+  readsResolutionInput: true,
+  // Records a failed dependency fetch, so the next run retries it.
+  dependencyInputs: true,
   // Read by path: without the toolchain route only the facts are read, as
   // text, and decoded where the phase runs (no source text, no deep clone).
   readsAnalysisInput: true,
   parse: parseRust,
   async analyze({
     projectId,
+    root,
     files: given,
     input,
     contextFiles,
@@ -62,6 +127,9 @@ const rust: LanguageModule = {
     previousFiles,
     changedContextFiles,
     toolchain,
+    notice,
+    fetchDependencies,
+    dependencyInputs,
   }) {
     // A caller with records at hand (not the indexer) passes them as `files`.
     if (!(input ? input.paths.length : given.length)) return [];
@@ -77,6 +145,19 @@ const rust: LanguageModule = {
     const route = toolchain
       ? await rustRoute(toolchain, projectId, files, contextFiles)
       : undefined;
+    const checkout = root ?? toolchain?.root;
+    const contexts = await rustContexts(
+      contextFiles,
+      checkout === undefined
+        ? undefined
+        : {
+            root: checkout,
+            signal,
+            notice,
+            fetch: fetchDependencies,
+            inputs: dependencyInputs,
+          },
+    );
     const context: RustAnalysisInput = {
       ...(facts ? { facts } : {}),
       projectId,
@@ -126,8 +207,8 @@ const rust: LanguageModule = {
               : result,
         };
       }),
-      contextFiles: cargoInputs(contextFiles),
-      dependencySources: await sourcesFor(contextFiles),
+      contextFiles: contexts,
+      dependencySources: await sourcesFor(contexts),
       ...(route
         ? {
             toolchain: {
@@ -189,8 +270,12 @@ const rust: LanguageModule = {
     links,
     signal,
     resolutionFiles,
+    input: paged,
   }) {
+    if (paged)
+      return await resolvePaged(projectId, contextFiles, paged, signal);
     if (!links.length) return [];
+    const contexts = await rustContexts(contextFiles);
     if (resolutionFiles) {
       // The scoped analysis proved these decisions with this exact input:
       // every stored record's links and symbols, ordered by the phase.
@@ -204,8 +289,8 @@ const rust: LanguageModule = {
           (records as readonly RustRecord[]).map(
             ({ path, module, result }) => ({ path, module, result }),
           ),
-          cargoInputs(contextFiles),
-          await sourcesFor(contextFiles),
+          contexts,
+          await sourcesFor(contexts),
         ),
         scope: [...resolutionFiles],
       };
@@ -221,8 +306,8 @@ const rust: LanguageModule = {
     // Parsed drafts and raw source text are not consumed by the resolver.
     const input = {
       projectId,
-      contextFiles: cargoInputs(contextFiles),
-      dependencySources: await sourcesFor(contextFiles),
+      contextFiles: contexts,
+      dependencySources: await sourcesFor(contexts),
       files: files
         .filter((file) => file.module === "rust")
         .map(({ path, module, result }) => {
@@ -249,3 +334,88 @@ const rust: LanguageModule = {
   },
 };
 export default rust;
+
+/** One page of resolution input as the resolve phase takes it. */
+const phasePart = (page: ResolutionPage) => ({
+  files: page.files.map(({ path, module, result }) => {
+    const { status, diagnostics, data } = result;
+    return {
+      path,
+      module,
+      result: { status, diagnostics, ...(data === undefined ? {} : { data }) },
+    };
+  }),
+  symbols: page.symbols,
+  links: page.links,
+});
+
+/**
+ * The unscoped resolution, its input read a page of files at a time. In a
+ * worker each page is sent on as it is read; inline, the pages are joined.
+ * Either way the phase takes the same lists as from whole input: its own
+ * order (C-24) sorts them by path and position. As with whole input, a
+ * module with no parsed links decides nothing and reads no Cargo context:
+ * pages are held back until the first one with a link.
+ */
+async function resolvePaged(
+  projectId: string,
+  contextFiles: readonly ContextFile[],
+  paged: ResolutionInput,
+  signal: AbortSignal | undefined,
+) {
+  // Pages are taken with `next()`: leaving a `for await` loop early would
+  // close the reader, and the pages after the first link would be lost.
+  const pages = paged.pages();
+  const held: ResolutionPage[] = [];
+  let files = 0;
+  for (;;) {
+    const next = await pages.next();
+    if (next.done) break;
+    held.push(next.value);
+    files += next.value.files.length;
+    if (next.value.links.length) break;
+  }
+  if (!held.some((page) => page.links.length)) return [];
+  const contexts = await rustContexts(contextFiles);
+  const base = {
+    projectId,
+    contextFiles: contexts,
+    dependencySources: await sourcesFor(contexts),
+  };
+  async function* parts() {
+    while (held.length) yield phasePart(held.shift()!);
+    for (;;) {
+      const next = await pages.next();
+      if (next.done) return;
+      files += next.value.files.length;
+      yield phasePart(next.value);
+    }
+  }
+  let output: ReturnType<typeof rustPhases.resolve>;
+  if (signal)
+    output = await runRustPhase(
+      {
+        phase: "resolve",
+        context: { ...base, files: [], symbols: [], links: [] },
+      },
+      signal,
+      parts(),
+    );
+  else {
+    const input = {
+      ...base,
+      files: [] as ReturnType<typeof phasePart>["files"],
+      symbols: [] as ResolutionPage["symbols"],
+      links: [] as ResolutionPage["links"],
+    };
+    for await (const part of parts()) {
+      for (const file of part.files) input.files.push(file);
+      for (const symbol of part.symbols) input.symbols.push(symbol);
+      for (const link of part.links) input.links.push(link);
+    }
+    output = rustPhases.resolve(input);
+  }
+  count("resolve.rust.decisionFiles", files);
+  count("resolve.rust.lookupCuts", output.cuts);
+  return output.result;
+}

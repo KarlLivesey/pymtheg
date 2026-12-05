@@ -106,6 +106,18 @@ export async function initCommand(run: CliRun): Promise<void> {
     },
   );
   const { documentation, ...initialized } = response;
+  // Packages that aren't downloaded: asked once the trust answer is kept.
+  if (process.stdin.isTTY && process.stderr.isTTY) {
+    const { settleDependencies, askDependencies } = await import(
+      "../project/dependency-answers.js"
+    );
+    await settleDependencies(initialized.root, {
+      ask: (gaps) =>
+        askDependencies(gaps, process.stdin, process.stderr, signal),
+      write: (text) => process.stderr.write(text),
+      signal,
+    });
+  }
   const { printLegacyNotice } = await import("../storage/legacy.js");
   printLegacyNotice(initialized.root);
   const shellRoot = "'" + initialized.root.replace(/'/g, "'\\''") + "'";
@@ -161,7 +173,9 @@ export async function initCommand(run: CliRun): Promise<void> {
                   : []),
               ]
             : []),
-          ...("files" in documentation
+          // The changes above already name the documents; list them once.
+          ...("files" in documentation &&
+          !("changes" in documentation && documentation.changes)
             ? documentation.files.map((path) => "  " + path)
             : []),
           ...("warnings" in documentation

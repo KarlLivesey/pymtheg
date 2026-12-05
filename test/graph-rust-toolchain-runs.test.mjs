@@ -20,6 +20,7 @@ import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
 import { openSqliteGraphStore } from "../dist/graph/index.js";
 import { setRunControls } from "../dist/graph/languages/rust/toolchain-route.js";
+import { systemClock } from "../dist/backends/process.js";
 import { storagePath } from "../dist/storage/local.js";
 import { controlledClock } from "./controlled-clock.mjs";
 import {
@@ -138,11 +139,12 @@ test("the run limit: a hang past the limit (a controlled clock) makes the route 
     });
     const clock = controlledClock();
     const LIMIT = 123456;
+    // Only the run limit is controlled; other timers keep the system clock.
     const real = {
       schedule: (cb, ms) =>
-        ms === LIMIT ? clock.schedule(cb, ms) : setTimeout(cb, ms),
+        ms === LIMIT ? clock.schedule(cb, ms) : systemClock.schedule(cb, ms),
       cancel: (h) =>
-        typeof h === "number" ? clock.cancel(h) : clearTimeout(h),
+        typeof h === "number" ? clock.cancel(h) : systemClock.cancel(h),
     };
     setRunControls({ clock: real, limitMs: LIMIT });
     try {
@@ -205,6 +207,35 @@ test("an edit that makes the route partial leaves no earlier outcome; the rows e
       "no record or outcome survives",
     );
     sameRows(warm, cold);
+  });
+});
+
+test("source first: an uncached route leaves source-only answers pending, index runs it, and a cached index answers at once", async () => {
+  await scratch(async (root) => {
+    await withTrustedTools(root, {}, undefined, async (project, tools) => {
+      const first = await executeGraph({
+        command: "index",
+        root: project,
+        rustSourceFirst: true,
+      });
+      assert.equal(first.sync.complete, true);
+      assert.equal(first.toolchain.rust.state, "stale");
+      assert.equal(first.toolchain.rust.pending, true);
+      assert.equal(runs(tools), 0);
+      const upgraded = await executeGraph({ command: "index", root: project });
+      assert.equal(upgraded.toolchain.rust.state, "used");
+      assert.equal(runs(tools), 1);
+      for (const suffix of ["", "-wal", "-shm"])
+        await rm(storagePath(project, "graph") + suffix, { force: true });
+      const cached = await executeGraph({
+        command: "index",
+        root: project,
+        rustSourceFirst: true,
+      });
+      assert.equal(cached.toolchain.rust.state, "used");
+      assert.equal(cached.toolchain.rust.cached, true);
+      assert.equal(runs(tools), 1);
+    });
   });
 });
 
