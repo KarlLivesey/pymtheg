@@ -35,3 +35,10 @@ two linked to code (`R1` → `ComputeTotal`, `R2` → `NewCart`), two not built.
 `plan-1-project`: planned-only items drawn dashed, plan tags on nodes, progress
 by group. `plan-2-folder`: `service/pricing` with plan tags. `plan-3-symbol`:
 `ComputeTotal` with its planned note beside its code note.
+## Store-backed folder levels
+
+Folder levels read a rollup kept in SQLite beside the graph (per-file
+declaration counts and links per file pair), not memory. Vector, two Studio
+sessions in a row (`/api/code-graph/*`, load ~90): first session root links
+28 s (rollup build), then root links 0.16 s, `src` 0.13 s, `src/sinks` 0.07 s,
+root nodes 0.6 s. Rollup file 4.2 MB.

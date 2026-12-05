@@ -3,6 +3,7 @@
 // lexical item container, recorded with its input (the attached item) and
 // linked as a library macro reference when its name can be one.
 import type { Node } from "web-tree-sitter";
+import { parentOf } from "./parse-parents.js";
 import { macroInput, type MacroInput } from "./macro-rules.js";
 import { attributeRules } from "./parse-attribute-rules.js";
 import type { ParseContext } from "./parse-context.js";
@@ -30,7 +31,7 @@ export function macroAttributes(cx: ParseContext) {
   function attributes(n: Node): void {
     if (["attribute_item", "inner_attribute_item"].includes(n.type)) {
       let item =
-        n.type === "inner_attribute_item" ? n.parent : n.nextNamedSibling;
+        n.type === "inner_attribute_item" ? parentOf(n) : n.nextNamedSibling;
       while (
         item &&
         ["attribute_item", "line_comment", "block_comment"].includes(item.type)
@@ -39,7 +40,7 @@ export function macroAttributes(cx: ParseContext) {
       if (
         item &&
         lexicalItemContainer(
-          n.type === "inner_attribute_item" ? item : item.parent,
+          n.type === "inner_attribute_item" ? item : parentOf(item),
         )
       )
         for (const app of applications(meta(n), item)) {
