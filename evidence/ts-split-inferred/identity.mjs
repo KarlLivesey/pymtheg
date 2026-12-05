@@ -13,11 +13,11 @@ const normal = (rows) => ({
     const row = JSON.parse(line);
     const file = JSON.parse(row.body);
     if (file.module !== "typescript") return line;
-    file.version = file.version.replace(/^\d+\+/, "N+");
+    file.version = file.version.replace(/^\d+(?:\+[0-9a-f]+)?\+/, "N+");
     const data = file.result?.data;
     if (data) {
       if (typeof data.analyzer === "string")
-        data.analyzer = data.analyzer.replace(/^\d+\+/, "N+");
+        data.analyzer = data.analyzer.replace(/^\d+(?:\+[0-9a-f]+)?\+/, "N+");
       delete data.inferredProgram;
       if (Array.isArray(data.loadedBy))
         data.loadedBy = [
@@ -33,7 +33,7 @@ const normal = (rows) => ({
   graph_parse_failures: rows.graph_parse_failures.map((line) => {
     const row = JSON.parse(line);
     if (row.module === "typescript")
-      row.version = row.version.replace(/^\d+\+/, "N+");
+      row.version = row.version.replace(/^\d+(?:\+[0-9a-f]+)?\+/, "N+");
     return JSON.stringify(row);
   }),
 });
