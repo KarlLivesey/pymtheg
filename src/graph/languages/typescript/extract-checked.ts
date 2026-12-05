@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
 import { otherRuntime } from "./global-types.js";
+import { nodeMayDeclare } from "./node-type-globals.js";
 import type { LibraryTarget } from "../../types.js";
 import { fromVirtual, LIB_ROOT, toVirtual } from "./project.js";
 import { receiverArms, receiverStatistics } from "./receiver-arms.js";
@@ -378,11 +379,17 @@ export function checkedResolution(state: ExtractionState) {
           if (proved) {
             if (meaning === "type" && importer.installedUnit(source))
               installedType = true;
-            // A missing requested type entry, node's included, may declare
-            // or merge into any global; a runtime other than node declares
-            // its own globals. Their facts come only from their declarations.
+            // A missing requested type entry may declare or merge into any
+            // global; a runtime other than node declares its own globals.
+            // Their facts come only from their declarations. Node expected
+            // and absent from the program: its installed declarations, when
+            // there are some, say which globals it declares or merges into.
             if (
-              (globals.incompleteGlobals || ex.missingNode || unknownRuntime) &&
+              (globals.incompleteGlobals ||
+                unknownRuntime ||
+                (ex.missingNode &&
+                  (!context.nodeGlobals ||
+                    nodeMayDeclare(context.nodeGlobals, declaration)))) &&
               ex.environmentDeclaration(declaration)
             ) {
               missingGlobalTypes = true;

@@ -403,3 +403,41 @@ test("an augmentation does not own a synthetic default export", async () => {
     assert.equal(target(call("main.ts", "React.open")).unit, "react");
   });
 });
+
+test("Node expected but left out of the program: its installed declarations say which globals stay withheld", async () => {
+  const { request, read, write } = await project();
+  for (const [path, text] of Object.entries({
+    "tsconfig.json": config({
+      target: "es2022",
+      lib: ["es2022", "dom"],
+      types: [],
+    }),
+    "src/main.ts": [
+      "process.exitCode = 1;",
+      "Math.max(1, 2);",
+      'new Error("x");',
+      'console.log("x");',
+      "",
+    ].join("\n"),
+    ...typesPackage(
+      "@types/node",
+      [
+        "declare var process: { exitCode?: number };",
+        "interface Console { log(...data: any[]): void }",
+        "interface ErrorConstructor { captureStackTrace(target: object): void }",
+      ].join("\n"),
+    ),
+  }))
+    await write(path, text);
+  await request("index");
+  read((store) => {
+    // Node declares neither `Math` nor a construct signature of `Error`.
+    for (const name of ["Math.max", "Error"])
+      assert.deepEqual(units(linkAt(store, name)), ["typescript-lib:es"], name);
+    // Node merges `log` into `Console`: the DOM answer alone is not the set.
+    assert.equal(
+      linkAt(store, "console.log").data.reason,
+      "missing-global-types",
+    );
+  });
+});

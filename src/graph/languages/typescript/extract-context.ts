@@ -20,11 +20,14 @@ import type { callLinks } from "./extract-calls.js";
 import type { nodeVisitor } from "./extract-visit.js";
 import type { valueReferences } from "./extract-values.js";
 import type { objectImplements } from "./extract-implements.js";
+import type { NodeGlobals } from "./node-type-globals.js";
 
 /** Per-file context for module-system names (see rename.ts). */
 export interface RenameContext {
   fresh: FreshNames;
   explicitTypes: boolean;
+  /** The installed `@types/node`'s global names, when one is above the config. */
+  nodeGlobals?: NodeGlobals | undefined;
   /** Present when this file's compiler text was renamed. */
   renamed?: Renamed | undefined;
   /** Resolves a module specifier from a file to a captured path, if any. */
