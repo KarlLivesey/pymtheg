@@ -67,7 +67,7 @@ export const graphSections = [
   "links",
   "possible_callers",
   "frontiers",
-  "candidates",
+  "targets",
   "failed_files",
   "stale_files",
   "warnings",
@@ -131,11 +131,12 @@ export function createGraphView(response: GraphResponse): GraphView {
         targetName: clip(l.targetName),
         ...location(view, l),
         reasons: reasons(view, l.data),
-        // A definite library link has a target, not candidates.
-        candidateCount:
+        // Members of a set of several targets (rows in the targets
+        // section); a single target or library target is not a set.
+        targetCount:
           l.certainty === "library"
             ? 0
-            : list(l.candidates).length + list(l.libraries).length,
+            : list(l.targets).length + list(l.libraries).length,
         // Library targets are outside this project, never local symbols.
         ...(l.certainty === "library"
           ? { library: library(view, list(l.libraries)[0]) }
@@ -143,15 +144,15 @@ export function createGraphView(response: GraphResponse): GraphView {
         detailRef: l.id,
       };
       view.linkRows.set(l.id, row);
-      for (const c of list(l.candidates).map(record))
-        view.tables.candidates!.push({
+      for (const c of list(l.targets).map(record))
+        view.tables.targets!.push({
           link: l.id,
           symbol: symbol(c.symbol) ?? c.id,
           status: c.status,
         });
       if (l.certainty !== "library")
         for (const c of list(l.libraries))
-          view.tables.candidates!.push({
+          view.tables.targets!.push({
             link: l.id,
             library: library(view, c),
           });
@@ -379,7 +380,7 @@ export function createGraphView(response: GraphResponse): GraphView {
     },
     locationBasis:
       "indexed snapshot; 1-based UTF-16 columns; current files may differ when stale",
-    next: "Repair named failed files first. If the index is absent/incomplete, start code_graph index (or a query with noSync:false) and await completion. Read named sections with graph_result; follow nextOffset. Candidate membership is in candidates (filter ref=link ref). Narrow code_graph selectors/limit/depth if core truncated; pages do not recover core omissions.",
+    next: "Repair named failed files first. If the index is absent/incomplete, start code_graph index (or a query with noSync:false) and await completion. Read named sections with graph_result; follow nextOffset. A link resolved to several targets lists them in targets (filter ref=link ref). Narrow code_graph selectors/limit/depth if core truncated; pages do not recover core omissions.",
   };
   return view;
 }

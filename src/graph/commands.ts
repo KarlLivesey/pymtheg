@@ -85,7 +85,6 @@ export interface GraphResponse {
     failed: number;
     partial: number;
     unresolved: number;
-    ambiguous: number;
     /** Links whose only target is a library outside the project. */
     library: number;
   };
@@ -308,13 +307,15 @@ export async function executeGraph(
         (!exists || stale.length > 0 || retryable || !complete));
     let invalidatedRustKey: string | undefined;
     let toolchainCurrent = true;
-    if (!(
-      verifiedNoEdit ||
-      wouldIndex ||
-      !toolchainOn ||
-      request.command === "status" ||
-      request.noSync
-    ))
+    if (
+      !(
+        verifiedNoEdit ||
+        wouldIndex ||
+        !toolchainOn ||
+        request.command === "status" ||
+        request.noSync
+      )
+    )
       ({ current: toolchainCurrent, invalidatedRustKey } = await routesCurrent(
         route,
         previousState?.toolchain,

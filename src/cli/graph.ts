@@ -23,7 +23,7 @@ function symbolText(symbol: DisplaySymbol) {
 export function formatGraph(response: GraphResponse): string {
   const lines = [
     `Graph ${response.command}: ${response.status}${response.indexExists ? "" : " (no index)"}`,
-    `${response.counts.files} files, ${response.counts.symbols} symbols, ${response.counts.links} links; ${response.counts.unresolved} unresolved, ${response.counts.ambiguous} candidate sets, ${response.counts.library} to libraries outside the project`,
+    `${response.counts.files} files, ${response.counts.symbols} symbols, ${response.counts.links} links; ${response.counts.unresolved} unresolved, ${response.counts.library} to libraries outside the project`,
     `Sync: ${response.sync.mode}${response.sync.durationMs === null ? "" : `; ${response.sync.durationMs.toFixed(1)} ms (observation)`}`,
   ];
   if (response.sync.report)
@@ -105,12 +105,12 @@ export function formatGraph(response: GraphResponse): string {
       column: number;
       endLine: number;
       endColumn: number;
-      candidates: (GraphLink["candidates"][number] & {
+      targets: (GraphLink["candidates"][number] & {
         symbol: DisplaySymbol | null;
       })[];
     })[]) {
       lines.push(
-        `  ${link.certainty}${link.decidedBy === "toolchain" ? " (toolchain)" : ""} ${link.kind}: ${link.source ? symbolText(link.source) : quote(link.file)} -> ${link.target ? symbolText(link.target) : link.resolution === "library" ? libraryText(link.libraries![0]!) : link.resolution === "ambiguous" ? "one of [" + [...link.candidates.map((item) => (item.symbol ? symbolText(item.symbol) : item.id)), ...(link.libraries ?? []).map(libraryText)].join("; ") + "]" : quote(link.targetName)} at ${locationText(link.file, link)}`,
+        `  ${link.certainty}${link.decidedBy === "toolchain" ? " (toolchain)" : ""} ${link.kind}: ${link.source ? symbolText(link.source) : quote(link.file)} -> ${link.target ? symbolText(link.target) : link.resolution === "library" ? libraryText(link.libraries![0]!) : link.resolution === "resolved" ? "all of [" + [...link.targets.map((item) => (item.symbol ? symbolText(item.symbol) : item.id)), ...(link.libraries ?? []).map(libraryText)].join("; ") + "]" : quote(link.targetName)} at ${locationText(link.file, link)}`,
       );
       if (link.data !== undefined)
         lines.push(`    Stored details: ${quote(link.data)}`);
@@ -154,7 +154,7 @@ export function formatGraph(response: GraphResponse): string {
     showLinks(data.links);
     if (data.hasPossibleCallers !== undefined) {
       lines.push(
-        `Possible callers (unresolved): ${data.hasPossibleCallers ? "present; suggestions only, not candidate sets or definite calls" : "none matched within reported bounds"}`,
+        `Possible callers (unresolved): ${data.hasPossibleCallers ? "present; suggestions only, not definite calls" : "none matched within reported bounds"}`,
       );
       if (data.classCounts)
         lines.push(

@@ -266,10 +266,10 @@ test("exact library queries include imports and invocations of known macros", as
       expected,
       `${unit} ${symbol}`,
     );
-    assert.deepEqual(graphStore.libraryUseCounts(store, unit, symbol), {
-      library: expected.length,
-      candidateSet: 0,
-    });
+    assert.equal(
+      graphStore.libraryUseCount(store, unit, symbol),
+      expected.length,
+    );
   }
 });
 

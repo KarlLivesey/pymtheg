@@ -32,8 +32,8 @@ function scan(attempt, repo, mode) {
   const audit = mode.startsWith("source-only");
   const db = new DatabaseSync(join(attempt, "checkout/.pymtheg/rebuildable/graph.sqlite"), { readOnly: true });
   try {
-    if (db.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()?.value !== "4") {
-      throw Error("A fresh coverage export requires the schema 4 store");
+    if (!["4", "5"].includes(db.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()?.value)) {
+      throw Error("A fresh coverage export requires a schema 4 or 5 store");
     }
     // D17 clarified: `seen` counts the Level 2 links a toolchain route
     // decided whose selection label is `seen` (checkout upgrades and
@@ -84,8 +84,9 @@ function scan(attempt, repo, mode) {
       totals.links++;
       byOutcome.set(outcome, byOutcome.get(outcome) + 1);
       const library = outcome === "library" ? storedLibraryIdentity({ file, resolution: outcome, library: row }) : null;
-      // D23: a merged environment global counts at Level 2 as proven.
-      const merged = outcome === "ambiguous" && data.mergedGlobal === true &&
+      // D23: a merged environment global counts at Level 2 as proven (a
+      // resolved set from graph schema 5; a candidate set before it).
+      const merged = (outcome === "ambiguous" || outcome === "resolved") && data.mergedGlobal === true &&
         mergedGlobalLevel2(data, mergedCandidates.all(id), checkoutCount.get(id).n);
       if (merged) totals.merged = (totals.merged ?? 0) + 1;
       if (outcome === "resolved" || library?.level === 2 || merged) {

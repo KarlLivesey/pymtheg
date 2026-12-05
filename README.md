@@ -71,12 +71,12 @@ check the design first; and to keep requirements tied to the code that serves th
 
 Read the answers with their limits:
 
-- **Definite, candidate, unresolved, failed.** A definite call has exactly one
-  target. A candidate set lists the possible targets in the project and never
-  picks one; a set marked open may have further targets outside the project or
-  in a file that could not be read, or members that are not verified. An
-  unresolved call has no target. A failed link depends on a file that could
-  not be read; Pymtheg never guesses its target.
+- **Resolved or unresolved; failed.** A resolved link has its complete target
+  set: one target, or several when every one is real (the build-constraint or
+  cfg variants of one declaration, union members, overloads). An unresolved
+  link has no target: which one is meant cannot be known, and `data` says why.
+  A failed link depends on a file that could not be read; Pymtheg never
+  guesses its target.
 - The default graph reads source without running project code. A checkout you
   trust can use installed Go or Rust tools for more definite answers. The
   Rust route can run the project's build scripts and procedural macros.

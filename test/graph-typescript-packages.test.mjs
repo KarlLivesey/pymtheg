@@ -54,7 +54,7 @@ test("bundled declarations prove the owner of an existing runtime use", async ()
       });
       assert.equal(any.resolution, "unresolved");
       assert.equal(unknown.resolution, "unresolved");
-      assert.equal(mixed.resolution, "ambiguous");
+      assert.equal(mixed.resolution, "resolved");
       assert.equal(mixed.libraries[0].symbol, "Map.prototype.delete");
       assert.ok(
         mixed.candidates.some(
@@ -73,7 +73,7 @@ test("bundled declarations prove the owner of an existing runtime use", async ()
         "ParentNode.prototype.querySelector",
       );
       const fetch = calls("fetch")[0];
-      assert.equal(fetch.resolution, "ambiguous");
+      assert.equal(fetch.resolution, "resolved");
       assert.deepEqual(
         fetch.libraries.map(({ unit, symbol }) => [unit, symbol]).sort(),
         [
@@ -82,7 +82,7 @@ test("bundled declarations prove the owner of an existing runtime use", async ()
         ],
       );
       const log = graph.link("script.js", "log", "calls");
-      assert.equal(log.resolution, "ambiguous");
+      assert.equal(log.resolution, "resolved");
       assert.deepEqual(
         log.libraries.map(({ unit, symbol }) => [unit, symbol]).sort(),
         [
@@ -278,7 +278,7 @@ test("bare packages need positive route evidence and builtin polyfills keep both
         ["calls", "parse", "parse"],
       ]) {
         const link = graph.link(file, text, kind);
-        assert.equal(link.resolution, "ambiguous");
+        assert.equal(link.resolution, "resolved");
         assert.deepEqual(roots(link), [
           ["node", "url", symbol],
           ["npm", "url", symbol],
@@ -510,7 +510,7 @@ test("captured declarations prove an inherited package member and preserve proje
         graph.target(call("__pymthegLocal")),
         "local.d.ts#Window.__pymthegLocal",
       );
-      assert.equal(call("log").resolution, "ambiguous");
+      assert.equal(call("log").resolution, "resolved");
       assert.equal(call("log").libraries[0].symbol, "Console.prototype.log");
     },
   );

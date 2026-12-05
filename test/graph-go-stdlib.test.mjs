@@ -268,7 +268,7 @@ test("graph uses finds a member by the exported type it is selected through", as
       unit: "testing",
       symbol: "common.Fatal",
     });
-    assert.deepEqual(uses.data.classCounts, { library: 2, candidateSet: 0 });
+    assert.deepEqual(uses.data.classCounts, { library: 2 });
     assert.match(
       formatGraph(uses),
       /Uses of library "testing" symbol "T.Fatal", declared by "testing" symbol "common.Fatal"/,

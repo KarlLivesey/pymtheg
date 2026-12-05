@@ -8,8 +8,9 @@ import {
 } from "./command-queries-view.js";
 import * as graphStore from "./store.js";
 
-/** A call path from `start` to `target`, definite routes before candidate
- * ones, with a separately bounded reverse walk for possible callers. */
+/** A call path from `start` to `target` over definite calls (a call
+ * resolved to several targets reaches each of them), with a separately
+ * bounded reverse walk for possible callers. */
 export function pathQuery(
   store: SqliteGraphStore,
   view: QueryView,
@@ -24,7 +25,7 @@ export function pathQuery(
   let truncated = false;
   const allVisited = new Set([start.id]);
   const observed = new Map<string, GraphLink>();
-  function find(allowCandidates: boolean) {
+  function find() {
     const queue = [
       {
         id: start.id,
@@ -61,9 +62,7 @@ export function pathQuery(
         if (!observed.has(link.id)) continue;
         const endpoints = link.targetId
           ? [link.targetId]
-          : allowCandidates
-            ? link.candidates.map((item) => item.id)
-            : [];
+          : link.candidates.map((item) => item.id);
         for (const endpoint of endpoints) {
           if (visited.has(endpoint)) continue;
           if (!allVisited.has(endpoint) && allVisited.size >= maxNodes) {
@@ -76,19 +75,16 @@ export function pathQuery(
             id: endpoint,
             ids: [...current.ids, endpoint],
             edges: [...current.edges, link],
-            certainty:
-              current.certainty === "definite" && link.targetId === endpoint
-                ? "definite"
-                : "candidate",
+            certainty: "definite",
           });
         }
       }
     }
     return null;
   }
-  const path = find(false) ?? find(true);
+  const path = find();
   // A separate reverse walk exposes unresolved suggestions, never relabels them
-  // as candidate/definite paths. It has its own explicitly reported budget.
+  // as definite paths. It has its own explicitly reported budget.
   const possibleReports = [];
   const reversePossible = new Map<
     string,

@@ -401,10 +401,10 @@ test("usage meaning selects declarations: calls, types and values", async () => 
           .find((s) => s.id === typeImport.targetId).kind,
         "type",
       );
-      // A value import keeps both meanings as candidates.
+      // A value import binds both meanings: resolved to both.
       assert.equal(
         graph.link("use.ts", "Thing", "imports").resolution,
-        "ambiguous",
+        "resolved",
       );
       // A value read is not a link; a type position picks the type.
       const typeRef = graph.link("use.ts", "T", "references");

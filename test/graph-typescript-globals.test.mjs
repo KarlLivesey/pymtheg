@@ -71,7 +71,7 @@ test("an expected missing global type package keeps overlapping runtime declarat
           ["postMessage", "worker_threads"],
         ]) {
           const call = graph.link(file, name, "calls");
-          assert.equal(call.resolution, "ambiguous");
+          assert.equal(call.resolution, "resolved");
           assert.deepEqual(
             call.libraries.map(({ unit }) => unit).sort(),
             ["dom", node].sort(),
@@ -88,7 +88,7 @@ test("an expected missing global type package keeps overlapping runtime declarat
           ],
         ]) {
           const link = graph.link(file, text, kind);
-          assert.equal(link.resolution, "ambiguous");
+          assert.equal(link.resolution, "resolved");
           assert.deepEqual(
             link.libraries
               .map(({ ecosystem, symbol }) => [ecosystem, symbol])
@@ -190,7 +190,7 @@ test("Node runtime evidence in a JavaScript file keeps shared globals open", asy
           ["setTimeout", "timers"],
         ]) {
           const link = graph.link(path, name, "calls");
-          assert.equal(link.resolution, "ambiguous", path + " " + name);
+          assert.equal(link.resolution, "resolved", path + " " + name);
           assert.deepEqual(
             link.libraries.map(({ unit }) => unit).sort(),
             ["dom", unit].sort(),
@@ -232,7 +232,7 @@ test("require in a JavaScript package without a type field supplies Node evidenc
       for (const file of ["direct/entry.js", "parenthesised/entry.js"])
         for (const name of ["log", "setTimeout"]) {
           const link = graph.link(file, name, "calls");
-          assert.equal(link.resolution, "ambiguous");
+          assert.equal(link.resolution, "resolved");
           assert.deepEqual(
             link.libraries.map(({ ecosystem }) => ecosystem).sort(),
             ["dom", "node"],
@@ -389,7 +389,7 @@ test("test globals require program evidence and respect shadowing", async () => 
       );
       for (const name of ["test", "expect"]) {
         const link = graph.link("ambiguous/main.ts", name, "calls");
-        assert.equal(link.resolution, "ambiguous");
+        assert.equal(link.resolution, "resolved");
         assert.deepEqual(
           link.libraries.map(({ unit, symbol }) => [unit, symbol]).sort(),
           [
@@ -399,7 +399,7 @@ test("test globals require program evidence and respect shadowing", async () => 
         );
       }
       const captured = graph.link("captured/main.ts", "test", "calls");
-      assert.equal(captured.resolution, "ambiguous");
+      assert.equal(captured.resolution, "resolved");
       assert.deepEqual(captured.libraries.map(({ unit }) => unit).sort(), [
         "jest",
         "mocha",

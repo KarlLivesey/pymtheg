@@ -46,14 +46,13 @@ test("CLI and MCP show library targets as outside the project and answer uses", 
       failed: 0,
       partial: 0,
       unresolved: 1,
-      ambiguous: 1,
       library: 3,
     });
     assert.equal(index.sync.report.library, 3);
 
     const unit = await graph(root, "uses", "zod");
     assert.equal(unit.status, "ok");
-    assert.deepEqual(unit.data.classCounts, { library: 2, candidateSet: 0 });
+    assert.deepEqual(unit.data.classCounts, { library: 2 });
     // Link order follows link ids, which depend on the project id.
     assert.deepEqual(
       unit.data.links
@@ -94,29 +93,29 @@ test("CLI and MCP show library targets as outside the project and answer uses", 
         .split("\n")
         .slice(1),
       [
-        "2 files, 5 symbols, 6 links; 1 unresolved, 1 candidate sets, 3 to libraries outside the project",
+        "2 files, 5 symbols, 6 links; 1 unresolved, 3 to libraries outside the project",
         "Sync: unchanged",
         "Failed files (0):",
         "Warning [unresolved-coverage]: Unresolved links may hide additional callers or paths; returned routes are observations, not a completeness proof.",
-        'Uses of library "zod" symbol "string" (outside this project): {"library":1,"candidateSet":0}',
+        'Uses of library "zod" symbol "string" (outside this project): {"library":1}',
         '  library calls: "main" (function) a.toy:3:1-3:9 [UTF-16 29..37] symbol:ID -> library npm "zod" symbol "string" (outside this project; import-binding) at a.toy:4:1-4:16 [UTF-16 38..53]',
         "",
       ],
     );
 
     const mixed = await graph(root, "uses", "lodash", "map");
-    assert.deepEqual(mixed.data.classCounts, { library: 0, candidateSet: 1 });
+    assert.deepEqual(mixed.data.classCounts, { library: 1 });
     assert.match(
       ids(formatGraph(mixed)),
-      /candidate-set calls: "main" .* -> one of \["map" \(function\) a\.toy:7:1-7:8 \[UTF-16 82\.\.89\] symbol:ID; library npm "lodash" symbol "map" \(outside this project; glob-import\)\]/,
+      /definite calls: "main" .* -> all of \["map" \(function\) a\.toy:7:1-7:8 \[UTF-16 82\.\.89\] symbol:ID; library npm "lodash" symbol "map" \(outside this project; import-binding\)\]/,
     );
     const none = await graph(root, "uses", "nothere");
     assert.deepEqual(
       [none.status, none.data.links, none.data.classCounts],
-      ["ok", [], { library: 0, candidateSet: 0 }],
+      ["ok", [], { library: 0 }],
     );
 
-    // MCP projection: link rows name the library; candidates mix both kinds.
+    // MCP projection: link rows name the library; a set's targets mix both kinds.
     const view = graphView.createGraphView(
       await graph(root, "callees", "main"),
     );
@@ -127,12 +126,12 @@ test("CLI and MCP show library targets as outside the project and answer uses", 
           row.certainty,
           row.targetName,
           row.target,
-          row.candidateCount,
+          row.targetCount,
           row.library ?? null,
         ])
         .sort((a, b) => (a[0] < b[0] ? -1 : 1)),
       [
-        ["candidate-set", "map", null, 2, null],
+        ["definite", "map", null, 2, null],
         [
           "library",
           "zod.string",
@@ -152,7 +151,7 @@ test("CLI and MCP show library targets as outside the project and answer uses", 
     );
     assert.deepEqual(
       graphView
-        .page(view, "candidates", 0, 20)
+        .page(view, "targets", 0, 20)
         .items.map((row) => row.library ?? "symbol"),
       [
         "symbol",
@@ -161,7 +160,7 @@ test("CLI and MCP show library targets as outside the project and answer uses", 
           ecosystem: "npm",
           unit: "lodash",
           symbol: "map",
-          evidence: "glob-import",
+          evidence: "import-binding",
           place: "outside-project",
         },
       ],
@@ -197,7 +196,7 @@ const schema3Triggers = `CREATE TRIGGER graph_target_changed AFTER UPDATE OF tar
       WHEN EXISTS(SELECT 1 FROM graph_candidates WHERE link=OLD.link) THEN 'ambiguous' ELSE 'unresolved' END;
   END;`;
 
-test("a 0.1.0 (schema 3) graph reads as having no library targets and migrates in place", async () => {
+test("a 0.1.0 (schema 3) graph needs a writable open, which migrates it in place", async () => {
   await project(async (root, scratch) => {
     await writeFile(join(root, "a.toy"), "def main\ncall helper\n");
     await mkdir(join(root, "lib"));
@@ -212,11 +211,11 @@ test("a 0.1.0 (schema 3) graph reads as having no library targets and migrates i
       ${schema3Triggers}
       UPDATE graph_meta SET value='3' WHERE key='schema';`);
     raw.close();
-    store = openSqliteGraphStore(database, undefined, { readOnly: true });
-    assert.deepEqual(graphStore.links(store), before);
-    assert.deepEqual(graphStore.libraryUses(store, "zod", undefined, 10), []);
-    assert.equal(graphStore.counts(store).library, 0);
-    graphStore.close(store);
+    // Its sets of possible targets would read as resolved: no read-only open.
+    assert.throws(
+      () => openSqliteGraphStore(database, undefined, { readOnly: true }),
+      /rebuild the index/,
+    );
     store = openSqliteGraphStore(database, "p");
     assert.deepEqual(graphStore.links(store), before);
     await writeFile(
@@ -235,7 +234,7 @@ test("a 0.1.0 (schema 3) graph reads as having no library targets and migrates i
     assert.equal(
       check.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()
         .value,
-      "4",
+      "5",
     );
     check.close();
   });

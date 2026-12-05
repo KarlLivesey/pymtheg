@@ -236,7 +236,7 @@ test("a physical workspace link with an unbuilt entry names the missing output",
     assert.equal(imported.resolution, "unresolved");
     assert.equal(imported.data.reason, "workspace-build-output-missing");
     const log = call("packages/app/main.ts", "console.log");
-    assert.equal(log.resolution, "ambiguous");
+    assert.equal(log.resolution, "resolved");
     assert.deepEqual(log.libraries.map(({ ecosystem }) => ecosystem).sort(), [
       "dom",
       "node",
@@ -391,7 +391,7 @@ test("a base config that projects only extend does not compete for their files (
   });
 });
 
-test("two project configs that bind different test globals stay undecided, even beside a shared base", async () => {
+test("two project configs that bind different test globals resolve to both, even beside a shared base", async () => {
   const { request, read, write } = await project();
   await testGlobals(write);
   await write(
@@ -422,11 +422,9 @@ test("two project configs that bind different test globals stay undecided, even 
       "tsconfig.vitest.json",
     ]);
     const expect = call("src/a.test.ts", "expect");
-    assert.notEqual(expect.resolution, "resolved");
-    assert.ok(
-      expect.resolution !== "library" || expect.libraries.length > 1,
-      JSON.stringify(expect),
-    );
+    // Each config is a build of the file: the link depends on both globals.
+    assert.equal(expect.resolution, "resolved", JSON.stringify(expect));
+    assert.ok(expect.libraries.length > 1, JSON.stringify(expect));
   });
 });
 

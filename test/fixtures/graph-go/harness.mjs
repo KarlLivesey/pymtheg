@@ -62,12 +62,17 @@ export async function project(files, steps = []) {
           targetName: link.targetName,
           at: text(link.file).slice(link.range.start, link.range.end),
           target: name(link.targetId),
-          candidates: link.candidates.map((item) => name(item.id)).sort(),
+          resolution: link.resolution,
+          // A resolved set's targets, or an unresolved link's would-be
+          // targets (`data.targets`): never links.
+          candidates: (link.candidates.length
+            ? link.candidates.map((item) => name(item.id))
+            : (link.data?.targets ?? []).map(name)
+          ).sort(),
           data: link.data,
           // Library targets (C-14), without their content-derived ids.
           ...(link.libraries
             ? {
-                resolution: link.resolution,
                 libraries: link.libraries.map(({ ...rest }) => {
                   delete rest.id;
                   return rest;

@@ -372,7 +372,7 @@ test("members on values of library types stay unresolved with their reason; the 
   });
 });
 
-test("two imports that could bind one qualifier are a set; a dot import proves nothing", async () => {
+test("two imports that could bind one qualifier leave it unresolved; a dot import proves nothing", async () => {
   const { links } = await project({
     "go.mod": lines(
       "module example.com/m",
@@ -397,18 +397,10 @@ test("two imports that could bind one qualifier are a set; a dot import proves n
       "}",
     ),
   });
-  // Both may declare `errors`: a candidate set of the two units.
-  const both = (unit) => ({
-    ecosystem: "go",
-    unit,
-    symbol: "New",
-    version: "v1.0.0",
-    versionSource: "go.mod",
-    evidence: "import-binding",
-  });
-  assert.deepEqual(outcome(at(links, "d/d.go", "errors.New")), {
-    set: [both("github.com/a/errors"), both("github.com/b/go-errors")],
-  });
+  // Both may declare `errors`, and only one does: unresolved, with why.
+  const both = at(links, "d/d.go", "errors.New");
+  assert.deepEqual(outcome(both), { unresolved: null });
+  assert.deepEqual(both.data.open, { reason: "qualifier-package-unproven" });
   assert.deepEqual(outcome(at(links, "d/d.go", "ToUpper")), {
     unresolved: null,
   });
@@ -456,7 +448,7 @@ test("a replace to any filesystem path is never a library", async () => {
   );
 });
 
-test("a qualifier two unnamed imports may declare is a set of both units", async () => {
+test("a qualifier two unnamed imports may declare is unresolved", async () => {
   const { links } = await project({
     "go.mod": lines(
       "module example.com/m",
@@ -479,16 +471,8 @@ test("a qualifier two unnamed imports may declare is a set of both units", async
       "func use() { client.New(); _ = lru.New }",
     ),
   });
-  const unit = (name) => ({
-    ecosystem: "go",
-    unit: name,
-    symbol: "New",
-    version: "v1.0.0",
-    versionSource: "go.mod",
-    evidence: "import-binding",
-  });
-  assert.deepEqual(outcome(at(links, "c/c.go", "client.New")), {
-    set: [unit("example.net/client"), unit("example.org/client-go")],
+  assert.deepEqual(at(links, "c/c.go", "client.New").data.open, {
+    reason: "qualifier-package-unproven",
   });
   // `lru` is no plausible name of `golang-lru/v2`: not followed.
   assert.deepEqual(outcome(at(links, "c/c.go", "lru.New")), {

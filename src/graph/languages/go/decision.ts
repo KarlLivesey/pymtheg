@@ -17,7 +17,7 @@ export interface Decision {
   definite: boolean;
   /** Candidate cap for this kind of decision. */
   limit?: number;
-  /** Why the set may omit a target (absent: complete); every reason that applies. */
+  /** Why the set may omit a target (absent: complete, so resolved to every member); every reason that applies. */
   open?: OpenReason[];
   /** An interface-dispatch set (always open: structural match unverified). */
   dispatch?: true;
@@ -40,7 +40,7 @@ export interface Decision {
   /** The source-only route's different definite target (a disagreement). */
   sourceOnly?: string;
 }
-/** Why a candidate set is open, i.e. may omit the true target. */
+/** Why a set of possible targets is open, i.e. may omit the true target (unresolved). */
 export type OpenReason =
   /** Dispatch on an interface that a type outside the project could satisfy. */
   | "external-implementers-possible"
@@ -51,7 +51,11 @@ export type OpenReason =
   /** Which `replace` destination Go uses is not proven; one is not captured. */
   | "import-destination-uncertain"
   /** Interface dispatch: members match by name and count only, not proven. */
-  | "structural-match-unverified";
+  | "structural-match-unverified"
+  /** Several imports may bind the qualifier (package names not proven); only one does. */
+  | "qualifier-package-unproven"
+  /** Several targets are possible and only one is right; which is not proven. */
+  | "several-possible-targets";
 export const UNRESOLVED: Decision = { ids: [], definite: false };
 /** An import two modules provide (Go: "ambiguous import"). */
 export const AMBIGUOUS_IMPORT: Decision = { ids: [], definite: false };

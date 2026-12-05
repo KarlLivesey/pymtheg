@@ -193,7 +193,7 @@ export function decideLinks(st: RustResolver) {
       continue;
     }
     if (targets.length > 1) {
-      st.uncertain?.(l, [], "multiple-checkout-candidates");
+      // cfg alternatives of one name: resolved to every alternative.
       st.resolutions.push({
         linkId: l.id,
         candidateIds: targets.map((s) => s.id),

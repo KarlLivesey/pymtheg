@@ -19,8 +19,10 @@ export interface Overflow {
 /** Facts about a parsed link that only whole-project resolution can establish. */
 export interface LinkNote {
   overflow?: Overflow;
-  /** The candidate set is open: it may omit the true target, for these reasons. */
+  /** Unresolved: its possible targets may omit the true one, or only one is right, for these reasons. */
   open?: OpenReason[];
+  /** With `open`: the project targets it may have (unverified, never links). */
+  targets?: string[];
   /** The call really is to a builtin (no package-level declaration shadows it). */
   builtin?: true;
   /** Failed (`invalid-code`): the code it needs is in these failed files. */
@@ -143,6 +145,7 @@ export function linkNotes(
     note(linkId).overflow = overflow;
   for (const linkId of resolver.builtins) note(linkId).builtin = true;
   for (const [linkId, reasons] of resolver.open) note(linkId).open = reasons;
+  for (const [linkId, ids] of resolver.wouldBe) note(linkId).targets = ids;
   for (const [linkId, files] of resolver.invalid) note(linkId).invalid = files;
   for (const linkId of resolver.libraryMembers)
     note(linkId).library = "library-member-unproven";

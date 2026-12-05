@@ -26,10 +26,10 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
     const legacyComparison = other?.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()?.value === "3";
     const legacyTypeScriptLosses = {};
     const graphSchema = db.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()?.value;
-    if (graphSchema !== "3" && graphSchema !== "4") throw Error("Coverage export supports graph schemas 3 and 4");
-    // Schema 4 stores library targets; schema 3 (0.1.0) has none, so its
-    // library identities are reconstructed from link facts.
-    const storedLibrary = graphSchema === "4" ? db.prepare(`SELECT ecosystem,unit,symbol,version,evidence
+    if (!["3", "4", "5"].includes(graphSchema)) throw Error("Coverage export supports graph schemas 3 to 5");
+    // Schemas 4 and 5 store library targets (5 has no candidate sets); schema
+    // 3 (0.1.0) has none, so its library identities are reconstructed from link facts.
+    const storedLibrary = graphSchema !== "3" ? db.prepare(`SELECT ecosystem,unit,symbol,version,evidence
       FROM graph_library_targets WHERE link=? AND role='target'`) : null;
     const files = db.prepare(`SELECT path,status,json_extract(body,'$.module') AS module,
       json_extract(body,'$.version') AS moduleVersion,
@@ -179,9 +179,9 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
         goExplicitAliases: new Set(records.map((link) => link.data?.alias).filter(Boolean)),
         goReturned: (desc) => goReturned(file.path, desc),
         rustImports: file.module === "rust" ? rustImports(records) : new Map(),
-        rustStoredTargets: file.module === "rust" && graphSchema === "4" && Number(file.moduleVersion) >= 29,
+        rustStoredTargets: file.module === "rust" && graphSchema !== "3" && Number(file.moduleVersion) >= 29,
         // Go records library targets from module 30 (C-14): no reconstruction.
-        goStoredTargets: file.module === "go" && graphSchema === "4" && Number(file.moduleVersion) >= 30,
+        goStoredTargets: file.module === "go" && graphSchema !== "3" && Number(file.moduleVersion) >= 30,
         tsSpecifiers: new Set(records.map((link) => link.data?.specifier).filter(Boolean)),
         tsImports: () => tsSourceBindings().imports,
         tsImportMember: (name) => {
