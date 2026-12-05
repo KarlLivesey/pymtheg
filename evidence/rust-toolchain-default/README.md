@@ -51,3 +51,14 @@ each `merged` note's `disagreements` with both symbols.
 The route costs 2–4× wall time and up to 4× peak memory (dioxus: 478 s and
 2.2 GiB without it, 1,249 s and 9.5 GiB with it). This is why indexing now
 publishes source-only answers first.
+
+## Source first, end to end (ripgrep, cold, loaded dev server)
+
+| Path | Source-only answers ready | Route answers ready |
+| --- | ---: | ---: |
+| CLI `pymtheg graph index` | 128 s | 376 s (`used`, 4,012 upgraded) |
+| MCP: index job, then the server's upgrade process | 109 s | 398 s (`used`, 4,012 upgraded) |
+
+A query during the MCP upgrade answered in 0.3 s (Rust `stale`, pending).
+Scripts: `e2e.sh` (CLI with per-line elapsed seconds) and `mcp-e2e.mjs`
+(`createGraphJobs`, an index job, a query, `upgrade.exited`, a query).
