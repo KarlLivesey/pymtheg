@@ -21,15 +21,12 @@ import {
   standardHome,
   standardTraitsNamed,
 } from "./library-std.js";
-import {
-  blanketRefMethods,
-  blanketValueMethods,
-  data,
-} from "./resolve-common.js";
+import { data } from "./resolve-common.js";
 import { coreReceiver, type StdReceiver } from "./resolve-core-receiver.js";
+import { checkoutTraitAt } from "./resolve-std-checkout.js";
 import { possible } from "./resolve-lazy.js";
-import { libraryAt } from "./resolve-library.js";
-import { referenceMethodNames } from "./resolve-methods.js";
+import { libraryAt, withoutTurbofish } from "./resolve-library.js";
+import { blanketMethods, referenceMethodNames } from "./std-trait-methods.js";
 import { scopedMembers, unknownMethods } from "./resolve-members.js";
 import { relevantFailures } from "./resolve-scope-effects.js";
 import type { RustResolver } from "./resolve-state.js";
@@ -53,6 +50,7 @@ import {
   stdMethodUncertain,
   stdPathItems,
   stdTraitItems,
+  type StdTraitItem,
 } from "./std-table.js";
 
 export type StdSelection = {
@@ -66,7 +64,7 @@ export type StdSelection = {
   self: string;
 };
 
-type Site = { file: string; scope: string };
+export type Site = { file: string; scope: string };
 const derefTrait = "core::ops::deref::Deref";
 
 /**
@@ -117,7 +115,7 @@ function inherentAt(
         autorefClear(st, name, form, receiver.key, loc, site)) ||
       (borrow === "mutable" &&
         form === "shared" &&
-        !referenceMethodNames.has(name) &&
+        !referenceMethodNames().has(name) &&
         autorefClear(st, name, "mutable", receiver.key, loc, site)));
   if (!reached) return;
   return selection(st, receiver.key, receiver, method, params, loc, site);
@@ -199,7 +197,7 @@ function derefAt(
   const target = depth < 3 ? derefTarget(st, receiver) : undefined;
   if (
     !target ||
-    referenceMethodNames.has(name) ||
+    referenceMethodNames().has(name) ||
     !autorefClear(st, name, "mutable", receiver.key, loc, site)
   )
     return;
@@ -254,6 +252,36 @@ function traitAt(
       return;
     t = next;
   }
+  const sole = soleStdTraitItem(st, name, arity, loc, site);
+  if (!sole) return;
+  return {
+    ...sole,
+    // A by-value item called through a reference may have the reference
+    // as `Self` (`impl IntoIterator for &Vec<T>`); its result is unknown.
+    returns:
+      sole.item.receiver === "owned" && receiver.borrow !== "owned"
+        ? "?"
+        : projected(sole.item.returns, receiver),
+    params: new Map(),
+    self: receiver.self,
+  };
+}
+
+/**
+ * The one std trait in scope with a method of the name, when no other trait
+ * source could supply one: whatever probe step finds a candidate, it is
+ * this trait's item, so a call with no inherent method of the name selects
+ * it. Its target is the trait method; implementations are separate.
+ */
+export function soleStdTraitItem(
+  st: RustResolver,
+  name: string,
+  arity: number,
+  loc: Place,
+  site: Site,
+):
+  | { item: StdTraitItem; symbol: string; unit: string; available: boolean }
+  | undefined {
   const traits = scopeTraits(st, name, loc, site);
   if (!traits) return;
   const candidates = [...traits].filter((trait) =>
@@ -275,17 +303,10 @@ function traitAt(
   const floor = compilerFloor(loc.crate.edition!, loc.crate.rustVersionMinor);
   if (mayBeNoStd(st, loc) && unit !== "core") return;
   return {
+    item,
     symbol: `${standardHome(unit, trait) ?? trait}::${name}`,
     unit,
     available: stableBy(item.since, floor),
-    // A by-value item called through a reference may have the reference
-    // as `Self` (`impl IntoIterator for &Vec<T>`); its result is unknown.
-    returns:
-      item.receiver === "owned" && receiver.borrow !== "owned"
-        ? "?"
-        : projected(item.returns, receiver),
-    params: new Map(),
-    self: receiver.self,
   };
 }
 
@@ -389,8 +410,8 @@ function autorefClear(
   loc: Place,
   site: Site,
 ): boolean {
-  if (blanketValueMethods.has(name)) return false;
-  if (form === "mutable" && blanketRefMethods.has(name)) return false;
+  if (blanketMethods().value.has(name)) return false;
+  if (form === "mutable" && blanketMethods().ref.has(name)) return false;
   const traits = scopeTraits(st, name, loc, site);
   if (!traits) return false;
   for (const trait of traits)
@@ -417,7 +438,7 @@ function soleCandidate(
   site: Site,
 ): boolean {
   return (
-    !referenceMethodNames.has(name) &&
+    !referenceMethodNames().has(name) &&
     !stdMayImplement(key, "core::ops::deref::Deref") &&
     autorefClear(st, name, "mutable", key, loc, site)
   );
@@ -433,8 +454,9 @@ export function stdMethodType(
   site: Site,
 ): Typing {
   const receiver = coreReceiver(st, t);
-  if (!receiver) return { gap: "receiver-method-unresolved" };
-  const selected = stdMethodAt(st, receiver, name, arity, loc, site);
+  const selected = receiver
+    ? stdMethodAt(st, receiver, name, arity, loc, site)
+    : checkoutTraitAt(st, t, name, arity, loc, site);
   if (!selected) return { gap: "receiver-method-unresolved" };
   if (!selected.available) return { gap: "std-method-version-unverified" };
   return stdResult(st, selected.returns, selected.params, selected.self, t);
@@ -453,6 +475,7 @@ export function stdPathType(
   site: Site,
 ): Typing {
   const edition = loc.crate.edition;
+  path = withoutTurbofish(path);
   if (!edition || /[<(]/.test(path)) return { gap: "callee-unresolved" };
   const target = libraryAt(
     st,
