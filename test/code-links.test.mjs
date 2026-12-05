@@ -27,6 +27,11 @@ import {
 import {
   changePlanVersion,
   planItemDetail,
+  planItemsWithCodeAt,
+  plannedAtPath,
+  plannedParts,
+  plannedPartsInVersion,
+  planVersionConnections,
   planVersionStatus,
 } from "../dist/architecture/plan-versions-store.js";
 import { planDrift } from "../dist/architecture/plan-drift.js";
@@ -1274,9 +1279,32 @@ test("planning records are rows that follow the active revision, filled for an o
           item: "F1",
           title: "Total",
           kind: "function",
+          parent: "M1",
+          location: { path: "src/pricing/total.ts" },
           connections: [{ kind: "depends-on", to: "M1" }],
         },
       ],
+    });
+    // What plan-version reads answer; the same from rows and from the plan
+    // document (the fallback while rows are behind).
+    const answers = async () => ({
+      title: (await planItemDetail({ ...options, item: "F1" })).title,
+      into: (await planItemDetail({ ...options, item: "M1" })).connections,
+      parts: (await plannedParts({ ...options, item: "M1" })).items.map(
+        (i) => i.id,
+      ),
+      atFolder: (
+        await plannedAtPath({ ...options, path: "src/pricing" })
+      ).items.map((i) => [i.item, i.state, i.inVersion]),
+      codeAtCounts: (await planItemsWithCodeAt({ ...options, path: "ts" }))
+        .counts,
+      connections: (await planVersionConnections(options)).items,
+      codeAt: (await planItemsWithCodeAt({ ...options, path: "ts" })).items.map(
+        (i) => [i.item, i.state],
+      ),
+      partsInVersion: (
+        await plannedPartsInVersion({ ...options, item: "M1" })
+      ).items.map((i) => [i.item, i.state, i.inVersion]),
     });
     const read = async (use) => {
       const store = await openArchitectureStore(root, { readOnly: true });
@@ -1303,6 +1331,31 @@ test("planning records are rows that follow the active revision, filled for an o
       into: [{ source: "plan:F1", kind: "depends-on" }],
     };
     assert.deepEqual(await read(view), expected);
+    await createCodeLink({ ...options, record: "F1", selector: "start" });
+    const fromRows = await answers();
+    assert.deepEqual(fromRows, {
+      title: "Total",
+      into: [
+        { direction: "in", kind: "depends-on", target: "plan:F1" },
+        { direction: "in", kind: "part-of", target: "plan:F1" },
+      ],
+      parts: ["F1"],
+      atFolder: [["F1", "built", true]],
+      codeAtCounts: {
+        total: 1,
+        planned: 0,
+        built: 1,
+        unverified: 0,
+        dropped: 0,
+        carried: 0,
+      },
+      connections: [
+        { from: "F1", to: "M1", kind: "depends-on" },
+        { from: "F1", to: "M1", kind: "part-of" },
+      ],
+      codeAt: [["F1", "built"]],
+      partsInVersion: [["F1", "built", true]],
+    });
     // A later checkpoint moves the rows with it.
     await changePlanVersion({
       ...options,
@@ -1313,11 +1366,14 @@ test("planning records are rows that follow the active revision, filled for an o
       await read((db) => planRecord(db, "F1")?.title),
       "Grand total",
     );
-    // A store from before rows existed: none until its next writable open.
+    // A store from before rows existed: none until its next writable open;
+    // meanwhile reads answer the same from the plan document.
+    const beforeDrop = await answers();
     const store = await openArchitectureStore(root, { writer });
     store.db.exec("DROP TABLE plan_records; DROP TABLE plan_record_links");
     closeArchitectureStore(store);
     assert.equal(await read(planRowsFresh), false);
+    assert.deepEqual(await answers(), beforeDrop);
     closeArchitectureStore(await openArchitectureStore(root, { writer }));
     assert.deepEqual(await read(view), { ...expected, f1: "Grand total" });
   } finally {
