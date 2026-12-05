@@ -164,6 +164,7 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
       loaded.root,
       loaded.excluded,
       source.id,
+      loaded.excludedOmitted,
     );
     const merged = mergeArchitectureImport(
       current,
@@ -225,6 +226,7 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
         sourceStatus: "imported_unverified",
         changes: merged.summary,
         excluded: loaded.excluded,
+        excludedOmitted: loaded.excludedOmitted,
         warnings: index.warnings,
         measurements: index.measurements,
       });

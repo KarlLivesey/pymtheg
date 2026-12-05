@@ -2,6 +2,7 @@
 import type { GraphLink, GraphSymbol, LinkResolution } from "../../types.js";
 import type { Crate } from "./cargo.js";
 import type { BlockingMacro } from "./library-audit.js";
+import { preludeDerives } from "./library-std.js";
 import {
   type ImportExpansion,
   createLookupMemo,
@@ -319,19 +320,18 @@ export class RustResolver {
 
   readonly methodIndex = new Map<string, Method[]>();
 
+  /** Each impl's self-type targets, and whether that set is not certain in
+   * some place the impl is compiled (an `impl` → type ownership link is
+   * stored only when certain). */
+  readonly implSelfTypes = new Map<
+    string,
+    { ids: Set<string>; uncertain: boolean }
+  >();
+
   readonly reachableCache = new Map<string, Set<string>>();
 
-  readonly standardDerives = new Set([
-    "Clone",
-    "Copy",
-    "Debug",
-    "Default",
-    "Eq",
-    "PartialEq",
-    "Ord",
-    "PartialOrd",
-    "Hash",
-  ]);
+  /** Derive macros the standard prelude brings, from the std table. */
+  readonly standardDerives = preludeDerives;
 
   // On stable Rust a derive name resolves among derive macros only, which
   // come from proc-macro crates (use, path, `#[macro_use] extern crate`) or
