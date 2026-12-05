@@ -13,8 +13,8 @@ import { recordChange } from "../storage/recorded-history.js";
 import { activeRevisionId } from "./store-records.js";
 import { ensureCodeLinkIndex } from "./plan-code.js";
 import type { ArchitectureStore } from "./store.js";
+import type { ProgressContext } from "./plan-progress.js";
 import {
-  entryProgress,
   PlanVersionError,
   type ItemLink,
   type PlanVersion,
@@ -93,6 +93,20 @@ export function chooseVersion(db: Database, id?: string): PlanVersion | null {
         .prepare("SELECT * FROM plan_versions ORDER BY ordinal DESC LIMIT 1")
         .get());
   return row ? toVersion(row) : null;
+}
+/** One item's entry in a version, if it is in it. */
+export function versionEntry(
+  db: Database,
+  version: string,
+  item: string,
+): PlanVersionEntry | undefined {
+  if (!hasPlanVersionTables(db)) return undefined;
+  const row = db
+    .prepare(
+      "SELECT * FROM plan_version_entries WHERE version = ? AND item = ?",
+    )
+    .get(version, item);
+  return row ? toEntry(row) : undefined;
 }
 /** A version's entries in plan order, one row at a time. */
 export function* versionEntries(
@@ -347,15 +361,17 @@ const shownItems = 100;
 export function finishVersion(
   store: ArchitectureStore,
   linksOf: (item: string) => readonly ItemLink[],
+  progressOf: (version: string) => ProgressContext,
   next: { id: string; title?: string; note?: string; startedFrom: string },
 ): PlanVersion {
   return write(store, (w) => {
     const db = w.db;
     const open = requireOpen(db);
+    const progress = progressOf(open.id);
     const unfinished: string[] = [];
     let count = 0;
     for (const entry of versionEntries(db, open.id)) {
-      const state = entryProgress(entry, linksOf(entry.item));
+      const state = progress.state(entry.item);
       if (state !== "planned" && state !== "unverified") continue;
       count++;
       if (unfinished.length < shownItems) unfinished.push(entry.item);

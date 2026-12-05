@@ -685,7 +685,9 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   verify explicit import namespaces. A registry crate's import namespace
   is read from its source when Cargo.lock pins it by checksum and Cargo's
   registry cache holds that archive (its items, modules, macros and
-  re-exports, every cfg alternative counted); otherwise, and when a module
+  re-exports, every cfg alternative counted). Without Cargo.lock the versions
+  are Cargo's own resolution; with no Cargo outside the checkout none are
+  chosen and the run reports it. Otherwise, and when a module
   on the path has unread macro output, it stays unverified. A
   re-export uses the public path the import spells. Successfully analysed
   links below Level 2 carry a stored
@@ -1762,7 +1764,10 @@ Implemented: named versions of planned records, stored as rows in the
 planning database with no limit on versions or items; status, item history
 and drift are read a page at a time. Records stay in the native plan.
 One version is open at a time. An item is `planned`, `dropped` or `carried` by
-request; `built` is computed from its code links: at least one link whose
+request. A decision or risk is done when its status is accepted, implemented
+or reviewed; any record is built through a built record that satisfies it,
+or when all its parts (records whose parent is it) are built; otherwise
+`built` is computed from its code links: at least one link whose
 symbol is present and that is new or changed since the item entered the
 version. A link the graph cannot confirm makes the item `unverified`. Finishing a version is refused
 until every item is built, dropped or carried; it records the outcome and
