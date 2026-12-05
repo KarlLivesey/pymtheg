@@ -69,13 +69,13 @@ function answer(state: WorkerState, request: CodeGraphRequest): unknown {
               (state.pairs ??= filePairs(store, state.files)),
               request.dir,
             )
-        : request.op === "file"
-          ? fileView(store, request.path)
-          : request.op === "source"
-            ? symbolSource(store, request.id)
-            : request.op === "detail"
-              ? nodeDetail(store, request.node)
-              : searchNodes(store, request.text);
+          : request.op === "file"
+            ? fileView(store, request.path)
+            : request.op === "source"
+              ? symbolSource(store, request.id)
+              : request.op === "detail"
+                ? nodeDetail(store, request.node)
+                : searchNodes(store, request.text);
   if (state.answers.size >= ANSWERS)
     state.answers.delete(state.answers.keys().next().value!);
   state.answers.set(key, result);
