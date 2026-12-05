@@ -299,6 +299,8 @@ export async function changePlanVersion(
       label = `Finish plan version ${openVersion(versions)!.id}; start ${input.next.id}`;
       break;
   }
+  // Only a shape every later read accepts is written (names, reasons, notes).
+  readPlanVersions({ versions: next });
   const text = JSON.stringify({ ...snapshot.plan, versions: next }, null, 2);
   const studio = await import("../studio/service.js");
   const service = studio.createStudioService(root);

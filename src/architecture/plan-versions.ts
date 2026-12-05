@@ -76,7 +76,10 @@ export function readPlanVersions(plan: { versions?: unknown }): PlanVersion[] {
   if (!parsed.success)
     throw new PlanVersionError(
       "invalid-input",
-      "The plan's versions are not in the supported shape; correct architecture/plan.json before changing them.",
+      `Plan versions not in the supported shape (${parsed.error.issues
+        .slice(0, 3)
+        .map((i) => `${i.path.join(".")}: ${i.message}`)
+        .join("; ")}). Nothing was changed by this request.`,
     );
   return parsed.data;
 }
