@@ -353,6 +353,11 @@ test("a planning record shows its requirement links to code and their state afte
     await checkCodeLinks({ root });
     const after = await ok("architecture/code-links?record=plan:R1");
     assert.equal(after.links[0].state, "changed");
+    const change = await ok(
+      "architecture/code-link-difference?link=" + after.links[0].id,
+    );
+    assert.equal(change.available, true);
+    assert.ok(change.rows.some((r) => r.kind === "added" && /n \+ 2/.test(r.text)));
   }));
 
 test("the overview lists the newest revisions and pages older ones from the store", () =>

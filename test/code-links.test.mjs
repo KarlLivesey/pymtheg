@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   checkCodeLinks,
+  codeLinkDifference,
   codeLinkHistory,
   createCodeLink,
   createRequirement,
@@ -253,6 +254,18 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     let check = await checkCodeLinks(options);
     assert.equal(check.passed, false);
     assert.deepEqual(check.failing, [go.link.id]);
+    // What changed since the link was made: the reviewed text against now.
+    const change = await codeLinkDifference({ ...options, link: go.link.id });
+    assert.equal(change.available, true);
+    assert.deepEqual(
+      change.difference.entries
+        .filter((row) => row.kind !== "context")
+        .map((row) => [row.kind, row.text.trim()]),
+      [
+        ["removed", "return x + 1"],
+        ["added", "return x + 2"],
+      ],
+    );
     // Explicit acceptance after review keeps the same link ID.
     const refreshed = await refreshCodeLink({ ...options, link: go.link.id });
     assert.equal(refreshed.status, "refreshed");
