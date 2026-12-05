@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 /** Graph requests and the read-only graph view the code-link commands resolve against. */
+import { existsSync } from "node:fs";
 import {
   executeGraph,
   type GraphRequest,
   type GraphResponse,
 } from "../graph/commands.js";
-import { GraphLocations } from "../graph/command-locations.js";
+import { graphLocations, locate } from "../graph/command-locations.js";
 import { openSqliteGraphStore, SqliteGraphStore } from "../graph/store.js";
 import type { GraphSymbol } from "../graph/types.js";
 import { storagePath } from "../storage/local.js";
@@ -100,6 +101,9 @@ export async function syncGraph(root: string, options: CodeLinkOptions) {
 
 export function openGraph(root: string): SqliteGraphStore | null {
   const path = storagePath(root, "graph");
+  // No index yet: a read-only open cannot create one, and SQLite reports a
+  // missing file as "unable to open database file", not ENOENT.
+  if (!existsSync(path)) return null;
   try {
     return openSqliteGraphStore(path, undefined, { readOnly: true });
   } catch (error) {
@@ -134,7 +138,7 @@ export function graphView(
       .filter((f) => f.status !== "clean")
       .map((f) => f.module),
   );
-  const locations = new GraphLocations(store);
+  const locations = graphLocations(store);
   const sources = new Map<string, ReturnType<typeof graphStore.fileSnapshot>>();
   const source = (path: string) => {
     if (!sources.has(path))
@@ -182,7 +186,7 @@ export function graphView(
       kind: symbol.kind,
       identity: symbol.identity,
       name: symbol.name,
-      line: locations.locate(symbol.file, symbol.range)?.line ?? null,
+      line: locate(locations, symbol.file, symbol.range)?.line ?? null,
       ...(reason ? { reason } : {}),
     }),
     fingerprint: (symbol) =>

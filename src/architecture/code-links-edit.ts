@@ -61,7 +61,8 @@ export async function createRequirement(
   // it does only once the item has validated and is being saved.
   service.firstWriteTrust = input.trust;
   try {
-    const head = (await studio.architectureOverview(service))?.index?.id ?? "";
+    // The current revision ID only: no index is built for it.
+    const head = (await studio.architectureHead(service)) ?? "";
     const item = {
       ...newPlanItem(input.id.replace(/^plan:/, "")),
       kind: input.kind ?? "requirement",

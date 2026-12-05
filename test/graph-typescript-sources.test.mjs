@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { executeGraph } from "../dist/graph/commands.js";
@@ -40,7 +40,7 @@ async function indexFiles(
     const read = async () => {
       const report = await indexProject(
         root,
-        new LanguageRegistry([language]),
+        languageRegistry([language]),
         graphStore.graphStorage(store),
       );
       const symbols = new Map(

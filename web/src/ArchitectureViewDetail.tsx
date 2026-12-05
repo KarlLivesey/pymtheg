@@ -8,6 +8,7 @@ import {
 } from "../../src/architecture/schema";
 import { DocumentReader } from "./DocumentReader";
 import { RecordCodeLinks } from "./RecordCodeLinks";
+import { PlanStructureSummary } from "./PlanStructureFields";
 import {
   object,
   status,
@@ -134,6 +135,13 @@ export function ArchitectureViewDetail({
                     Concerns revision <code>{data.evidenceRevision}</code>
                   </p>
                 )}
+              <PlanStructureSummary
+                id={detail.entity.id}
+                item={data}
+                edges={index.edges}
+                byId={byId}
+                inspect={inspect}
+              />
               <RecordCodeLinks record={detail.entity.id} />
               <button
                 className="button secondary"
