@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Syntax facts that many references ask for, memoised per parse by node id.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import { compact, field } from "./parse-syntax.js";
 

@@ -7,6 +7,10 @@ import { StudioError } from "./service.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
 import * as studio from "./service.js";
 import { listCodeLinks } from "../architecture/code-links-list.js";
+import {
+  planCodeStatuses,
+  PlanVersionError,
+} from "../architecture/plan-versions-store.js";
 import type { RecordCodeLinks } from "../shared/record-code-links.js";
 // Architecture reads and source-contract queries. Runs before architectureWriteRoutes, which claims every other POST under /api/architecture/.
 export async function architectureReadRoutes({
@@ -140,6 +144,28 @@ export async function architectureReadRoutes({
         url.searchParams.get("id") ?? "",
       ),
     );
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/code-status"
+  ) {
+    // Code items' shown status, from the last code index (never indexes).
+    const cancel = abortOnClose(res);
+    try {
+      return send(
+        (
+          await planCodeStatuses({
+            root: service.root,
+            noSync: true,
+            signal: cancel.signal,
+          })
+        ).statuses,
+      );
+    } catch (error) {
+      if (error instanceof PlanVersionError && error.code === "no-plan")
+        return send({});
+      throw error;
+    }
+  }
   if (req.method === "GET" && url.pathname === "/api/architecture/code-links") {
     // Read-only, from the last code index: Studio never indexes on a click.
     const cancel = abortOnClose(res);

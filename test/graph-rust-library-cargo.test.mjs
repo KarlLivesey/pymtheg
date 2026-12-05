@@ -533,7 +533,9 @@ test("a third-party trait in scope competes only for the methods its source decl
           "pub trait Helper { fn help(&self) -> u8; }\npub trait Sub: Helper { fn extra(&self); }\npub struct Thing;\npub trait Encode { fn encode(self) -> u8; fn peek(&self) -> u8; }\n" +
           "pub trait Paths { fn path(self) -> u8; }\npub struct Temp<F = u8>(F);\nimpl<F> Temp<F> { pub fn path(&self) -> u8 { 0 } pub fn take(self) -> u8 { 0 } }\nimpl Temp<u8> { pub fn new() -> Temp<u8> { Temp(0) } }\npub struct Bounded<R>(R);\nimpl<R: Helper> Bounded<R> { pub fn path(&self) -> u8 { 0 } }\n" +
           // A macro call may add names here, but not a second `Open`.
-          "pub mod open { other::make!(); pub trait Open { fn open(&self); } #[other::wrap] pub trait Wrapped { fn w(&self); } }\n",
+          "pub mod open { other::make!(); pub trait Open { fn open(&self); } #[other::wrap] pub trait Wrapped { fn w(&self); } }\n" +
+          // Its expansion binds no name but what its input holds.
+          "#[macro_export] macro_rules! note { ($($t:tt)*) => {{ let _ = format!($($t)*); }}; }\n",
       },
     ],
   ]);
@@ -557,6 +559,9 @@ mod wrapped {
   use ext::open::Wrapped;
   fn f(s: String) { s.as_str(); }
 }
+mod noted {
+  pub fn f(n: u8) -> u8 { ext::note!("x"); let kept = n; kept }
+}
 mod objects {
   use ext::Encode;
   fn g(h: &dyn Encode, b: Box<dyn Encode>, i: impl Encode, s: &dyn ext::Sub) { h.peek(); b.peek(); i.encode(); s.help(); }
@@ -565,6 +570,7 @@ mod objects {
 mod inherent {
   fn f(t: ext::Temp, b: ext::Bounded<u8>) { t.path(); t.take(); b.path(); make().path(); }
   fn make() -> ext::Temp { ext::Temp::new() }
+  fn g<P: ext::Helper, Q: Clone>(c: ext::Bounded<P>, e: ext::Bounded<Q>) { c.path(); e.path(); }
   mod competing {
     use ext::Paths;
     fn f(u: ext::Temp) { u.path(); }
@@ -593,6 +599,8 @@ mod inherent {
   );
   // An attribute macro on the trait itself may rewrite it.
   assert.deepEqual(lookup("calls", "s.as_str"), [null]);
+  // A local after a dependency's statement macro that cannot bind it.
+  assert.notDeepEqual(lookup("values", "kept"), [null]);
   // A dependency trait object's method, taking `self` as the value is held.
   assert.equal(lookup("calls", "h.peek")[0]?.symbol, "Encode::peek");
   assert.equal(lookup("calls", "i.encode")[0]?.symbol, "Encode::encode");
@@ -608,8 +616,11 @@ mod inherent {
   assert.equal(lookup("calls", "t.path")[0]?.symbol, "Temp::path");
   assert.equal(lookup("calls", "t.take")[0]?.symbol, "Temp::take");
   assert.equal(lookup("calls", "make().path")[0]?.symbol, "Temp::path");
-  // Bounds to prove, or a trait in scope taking `self` first: withheld.
+  // A bounded impl's predicates proved by the caller's own bounds.
+  assert.equal(lookup("calls", "c.path")[0]?.symbol, "Bounded::path");
+  // Bounds unproved, or a trait in scope taking `self` first: withheld.
   assert.deepEqual(lookup("calls", "b.path"), [null]);
+  assert.deepEqual(lookup("calls", "e.path"), [null]);
   assert.deepEqual(lookup("calls", "u.path"), [null]);
 });
 

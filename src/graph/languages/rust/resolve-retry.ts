@@ -34,9 +34,12 @@ export function retryMacroScope(
     st.scopeMode = mode;
     try {
       const d = adjustBindings(st, link, data(link));
+      // A local binding a statement macro left unproved can be proved once
+      // this mode reads what the macro introduces.
       const bindingChanged =
         !!d.blocked !== !!ordinary.blocked ||
-        !!d.conditionalBinding !== !!ordinary.conditionalBinding;
+        !!d.conditionalBinding !== !!ordinary.conditionalBinding ||
+        !!d.localBinding !== !!ordinary.localBinding;
       let canTryLibrary = libraryEligible;
       if (
         bindingChanged ||
