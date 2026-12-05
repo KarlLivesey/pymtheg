@@ -6,6 +6,7 @@ import {
   type QueryResult,
   type QueryView,
 } from "./command-queries-view.js";
+import * as graphStore from "./store.js";
 
 // Bounded breadth-first traversal. Keep shortest distance independent of
 // strongest route certainty: a longer definite route must not raise distance.
@@ -58,7 +59,12 @@ export function impactQuery(
     const next: typeof frontier = [];
     for (const current of frontier) {
       const target = symbol(current.id)!;
-      const incident = store.callLinks(current.id, "incoming", limit + 1);
+      const incident = graphStore.callLinks(
+        store,
+        current.id,
+        "incoming",
+        limit + 1,
+      );
       const priorReport = reports.get(current.id);
       const possible = priorReport
         ? {

@@ -145,23 +145,3 @@ export function trackedRegistry(
     })),
   );
 }
-
-/**
- * C-48 review: every store read of a query is a checkpoint, so a cancel
- * during query evaluation is acted on at the next read.
- */
-export function checkpointedStore<T extends object>(
-  reading: T,
-  signal: AbortSignal,
-): T {
-  return new Proxy(reading, {
-    get(target, key) {
-      const value: unknown = Reflect.get(target, key);
-      if (!isMethod(value)) return value;
-      return (...args: unknown[]) => {
-        signal.throwIfAborted();
-        return value.apply(target, args);
-      };
-    },
-  });
-}

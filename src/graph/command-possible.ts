@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { GraphLink, GraphSymbol } from "./types.js";
 import type { SqliteGraphStore } from "./store.js";
+import * as graphStore from "./store.js";
 
 export type PossibleMatch = "target-hint" | "receiver-qualified" | "name-only";
 export interface PossibleCall {
@@ -72,7 +73,7 @@ export function possibleCalls(
   limit: number,
 ): PossibleCall[] {
   const found: PossibleCall[] = [];
-  for (const link of store.unresolvedCallHints(target)) {
+  for (const link of graphStore.unresolvedCallHints(store, target)) {
     const matchKind = possibleMatch(link, target);
     if (matchKind) found.push({ link, matchKind });
     if (found.length >= limit) break;

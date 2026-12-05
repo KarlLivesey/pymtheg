@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { project, clean } from "./graph-typescript-fixture.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const libraryTarget = (link) => {
   assert.equal(
@@ -44,8 +45,8 @@ test("package members use their declarations through returns and re-exports", as
     async (graph, report) => {
       clean(report);
       const call = (name) =>
-        graph.store
-          .links()
+        graphStore
+          .links(graph.store)
           .find(
             (link) =>
               link.file === "main.ts" &&
@@ -195,7 +196,9 @@ test("checkout member chains use typed declarations and preserve open receivers"
     },
     async (graph, report) => {
       clean(report);
-      const calls = graph.store.links().filter((link) => link.kind === "calls");
+      const calls = graphStore
+        .links(graph.store)
+        .filter((link) => link.kind === "calls");
       const callOn = (line) => {
         const start = source.indexOf(line);
         const end = start + line.length;
@@ -331,9 +334,13 @@ test("object-member calls account for every explicit producer and withhold opaqu
     },
     async (graph, report) => {
       clean(report);
-      const calls = graph.store.links().filter((link) => link.kind === "calls");
+      const calls = graphStore
+        .links(graph.store)
+        .filter((link) => link.kind === "calls");
       const symbols = new Map(
-        graph.store.findSymbols().map((symbol) => [symbol.id, symbol]),
+        graphStore
+          .findSymbols(graph.store)
+          .map((symbol) => [symbol.id, symbol]),
       );
       const callOn = (line) => {
         const start = source.indexOf(line);
@@ -483,8 +490,8 @@ test("static object destructuring follows factory members and reachable defaults
       const backup = "use.ts#backup.[return].[object].resolveOldest";
       const callAt = (expression) => {
         const end = source.indexOf(`${expression}();`) + expression.length;
-        const call = graph.store
-          .links()
+        const call = graphStore
+          .links(graph.store)
           .find((link) => link.kind === "calls" && link.range.end === end);
         assert.ok(call, expression);
         return call;

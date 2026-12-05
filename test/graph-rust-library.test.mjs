@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { graph as index, indexed } from "./rust-graph-harness.mjs";
 import { macroLock } from "./graph-rust-macro-lock.mjs";
+import * as graphStore from "../dist/graph/store.js";
 
 const manifest = (edition = "2021", body = "") =>
   `[package]\nname="app"\nversion="0.1.0"\nedition="${edition}"\n${body}`;
@@ -123,7 +124,7 @@ test("core method ownership follows the Cargo compiler floor", async (t) => {
         "Cargo.toml": cargo,
         "src/lib.rs": source,
       });
-      const links = store.links();
+      const links = graphStore.links(store);
       function check(call, symbol, available) {
         const link = links.find(
           (l) => l.kind === "calls" && l.targetName === call,
@@ -294,7 +295,7 @@ test("no_core withholds implicit sysroot and ordinary prelude names", async (t) 
     fn main() {}
     `,
   });
-  const links = store.links();
+  const links = graphStore.links(store);
   for (const file of ["src/lib.rs", "src/bin/standalone.rs"]) {
     for (const [kind, spelling] of [
       ["imports", "std::cell::RefCell"],
@@ -312,11 +313,11 @@ test("no_core withholds implicit sysroot and ordinary prelude names", async (t) 
     }
   }
   assert.equal(
-    store.libraryUses("core", "cell::Cell", 10)[0].targetName,
+    graphStore.libraryUses(store, "core", "cell::Cell", 10)[0].targetName,
     "explicit::cell::Cell",
   );
   assert.equal(
-    store.libraryUses("std", "result::Result", 10)[0].targetName,
+    graphStore.libraryUses(store, "std", "result::Result", 10)[0].targetName,
     "Result",
   );
 });
@@ -329,8 +330,8 @@ test("bare macro_use imports report the unverified exports at a derive", async (
     "helper/Cargo.toml": manifest().replace('"app"', '"helper"'),
     "helper/src/lib.rs": "#[macro_export] macro_rules! ping { () => {} }",
   });
-  const derive = store
-    .links()
+  const derive = graphStore
+    .links(store)
     .find((l) => l.kind === "macros" && l.targetName === "Default");
   assert.equal(derive.resolution, "unresolved");
   assert.equal(derive.data.uncertainty, "macro-use-exports-unverified");
@@ -385,7 +386,7 @@ test("Rust links name shared prelude and known imports or explain the blocker", 
     `,
     "admin/threads-seq.rs": "fn elapsed() -> i32 { let end = 1; end }",
   });
-  const links = store.links();
+  const links = graphStore.links(store);
   for (const link of links) {
     if (
       link.resolution !== "resolved" &&

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { SqliteGraphStore } from "./store.js";
 import type { SourceRange } from "./types.js";
+import * as graphStore from "./store.js";
 export interface Located {
   line: number;
   column: number;
@@ -18,7 +19,7 @@ export class GraphLocations {
   constructor(private readonly store: SqliteGraphStore) {}
   private file(path: string) {
     if (!this.files.has(path)) {
-      const snapshot = this.store.fileSnapshot(path);
+      const snapshot = graphStore.fileSnapshot(this.store, path);
       if (!snapshot) this.files.set(path, null);
       else {
         // Editors/tooling count LF (including CRLF), not CR or Unicode separators.
