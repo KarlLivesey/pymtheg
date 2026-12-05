@@ -10,7 +10,7 @@ import {
   unique,
   withoutLifetimes,
 } from "./resolve-common.js";
-import { receiverForm } from "./resolve-bounds.js";
+import { callerImplProvesBounds, receiverForm } from "./resolve-bounds.js";
 import { find } from "./resolve-find.js";
 import { ownerPlace } from "./resolve-layout.js";
 import { itemPresence, possible } from "./resolve-lazy.js";
@@ -164,7 +164,10 @@ export function methods(
     // those never send the call elsewhere (confirmed with rustc 1.98).
     return m.implKey === sameImpl ||
       (m.universal && !m.bounded) ||
-      (m.universal && !instance && !withoutLifetimes(typeName).includes("<"))
+      (m.universal && !instance && !withoutLifetimes(typeName).includes("<")) ||
+      (m.bounded &&
+        !!sameImpl &&
+        callerImplProvesBounds(st, m, typeName, sameImpl))
       ? "yes"
       : m.bounded
         ? "unknown"
