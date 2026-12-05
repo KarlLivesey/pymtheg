@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { controlledClock } from "./controlled-clock.mjs";
-import { watch } from "node:fs";
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
@@ -30,6 +29,22 @@ async function fixture(fn) {
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+}
+// Waits for a plugin's readiness file by polling: an fs.watch event can be
+// missed under load, which left the test waiting forever.
+function readiness(path) {
+  let stopped = false;
+  const done = (async () => {
+    while (!stopped) {
+      try {
+        await access(path);
+        return;
+      } catch {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    }
+  })();
+  return Object.assign(done, { stop: () => (stopped = true) });
 }
 test("one checked contract document feeds all three targets while preserving interface declarations and body obligations", () =>
   fixture(async (root, ir) => {
@@ -112,12 +127,7 @@ test("cancelling an executing plugin reaps its process after explicit readiness"
       `import {writeFileSync,renameSync} from 'node:fs';export const apiVersion='pymtheg.emitter/v1',target='busy',extension='.txt';export function emit(){writeFileSync(${JSON.stringify(ready + ".staging")},String(process.pid));renameSync(${JSON.stringify(ready + ".staging")},${JSON.stringify(ready)});while(true){}}`,
     );
     const controller = new AbortController();
-    let watcher;
-    const started = new Promise((resolve) => {
-      watcher = watch(root, (_, name) => {
-        if (name === "ready") resolve();
-      });
-    });
+    const started = readiness(ready);
     const operation = emitPlugin(
       contractDocument(ir),
       file,
@@ -142,7 +152,7 @@ test("cancelling an executing plugin reaps its process after explicit readiness"
       assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
     } finally {
       controller.abort();
-      watcher.close();
+      started.stop();
       await operation.catch(() => {});
     }
   }));
@@ -211,12 +221,7 @@ test("plugin deadline and escalation are driven after readiness, independently o
       file,
       `import {writeFileSync,renameSync} from 'node:fs';export const apiVersion='pymtheg.emitter/v1',target='busy',extension='.txt';export function emit(){process.on('SIGTERM',()=>{});writeFileSync(${JSON.stringify(ready + ".staging")},String(process.pid));renameSync(${JSON.stringify(ready + ".staging")},${JSON.stringify(ready)});while(true){}}`,
     );
-    let watcher;
-    const started = new Promise((resolve) => {
-      watcher = watch(root, (_, name) => {
-        if (name === "deadline-ready") resolve();
-      });
-    });
+    const started = readiness(ready);
     const operation = emitPlugin(
       contractDocument(ir),
       file,
@@ -252,7 +257,7 @@ test("plugin deadline and escalation are driven after readiness, independently o
       assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
       assert.equal(clock.pending, 0);
     } finally {
-      watcher?.close();
+      started.stop();
       while (clock.pending) clock.fireNext();
       await operation.catch(() => {});
     }

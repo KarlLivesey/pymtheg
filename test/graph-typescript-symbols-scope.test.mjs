@@ -312,7 +312,7 @@ test("unnamed JSDoc function type parameters do not stop symbol extraction", asy
         "function plain() {}",
         "",
       ].join("\n"),
-      "use.js": "plain();\n",
+      "use.js": '/// <reference path="types.ts" />\nplain();\n',
     },
     async (graph, report) => {
       clean(report);
