@@ -36,11 +36,7 @@ import {
   codeKinds,
   type CodeItemStatus,
 } from "./plan-status.js";
-import {
-  recordsWithCodeAt,
-  withPlanCode,
-  type PlanCode,
-} from "./plan-code.js";
+import { recordsWithCodeAt, withPlanCode, type PlanCode } from "./plan-code.js";
 import { planRecordsReader, type PlanRecords } from "./plan-records-read.js";
 import type { ArchitectureStore } from "./store.js";
 
@@ -691,12 +687,51 @@ export async function planVersionConnections(
 
 /** One page of the records planned at a project path, or under a folder. */
 export async function plannedAtPath(
-  input: PlanPageInput & { path: string },
-): Promise<{ total: number; items: PlanItem[] }> {
+  input: PlanPageInput & { path: string; version?: string },
+): Promise<{
+  version: string | null;
+  total: number;
+  items: (PlanVersionItem & { inVersion: boolean })[];
+}> {
   const { offset, limit } = pageOf(input);
-  return withPlan(input, false, (_store, plan) =>
-    plan.records.atPath(input.path, offset, limit),
-  );
+  return withPlan(input, false, (store, plan, code) => {
+    const page = plan.records.atPath(input.path, offset, limit);
+    return {
+      ...inVersionRows(store, plan, code, input.version, page.items),
+      total: page.total,
+    };
+  });
+}
+
+/** Records as status rows with their state in a version (the open one,
+ * else the latest): the entry's state when in it, else judged by the same
+ * rules with no baseline (`inVersion` false). */
+function inVersionRows(
+  store: ArchitectureStore,
+  plan: PlanReading,
+  code: PlanCode,
+  versionId: string | undefined,
+  records: readonly PlanItem[],
+) {
+  const version = table.chooseVersion(store.db, versionId);
+  const entryOf = (id: string) =>
+    version ? table.versionEntry(store.db, version.id, id) : undefined;
+  const judge = progressContext(plan.records, code.linksOf, entryOf);
+  return {
+    version: version?.id ?? null,
+    items: records.map((record) => {
+      const entry = entryOf(record.id);
+      return {
+        ...itemRow(
+          plan.records,
+          entry ?? { item: record.id, group: "" },
+          judge.state(record.id),
+          code.linksOf(record.id),
+        ),
+        inVersion: !!entry,
+      };
+    }),
+  };
 }
 
 /** One page of a record's parts (records whose parent is it). */
@@ -717,12 +752,15 @@ export async function planItemsWithCodeAt(
 ): Promise<{
   version: string | null;
   total: number;
+  /** Counts by state over every match, not only the page. */
+  counts: ProgressCounts;
   items: PlanVersionItem[];
 }> {
   const { offset, limit } = pageOf(input);
   return withPlan(input, false, (store, plan, code) => {
     const version = table.chooseVersion(store.db, input.version);
-    if (!version) return { version: null, total: 0, items: [] };
+    const counts = emptyCounts();
+    if (!version) return { version: null, total: 0, counts, items: [] };
     const judge = progressContext(plan.records, code.linksOf, (id) =>
       table.versionEntry(store.db, version.id, id),
     );
@@ -731,18 +769,16 @@ export async function planItemsWithCodeAt(
     for (const record of recordsWithCodeAt(store.db, input.path)) {
       const entry = table.versionEntry(store.db, version.id, bare(record));
       if (!entry) continue;
+      const state = judge.state(entry.item);
+      counts.total++;
+      counts[state]++;
       if (total >= offset && items.length < limit)
         items.push(
-          itemRow(
-            plan.records,
-            entry,
-            judge.state(entry.item),
-            code.linksOf(entry.item),
-          ),
+          itemRow(plan.records, entry, state, code.linksOf(entry.item)),
         );
       total++;
     }
-    return { version: version.id, total, items };
+    return { version: version.id, total, counts, items };
   });
 }
 
@@ -758,28 +794,10 @@ export async function plannedPartsInVersion(
 }> {
   const { offset, limit } = pageOf(input);
   return withPlan(input, false, (store, plan, code) => {
-    const version = table.chooseVersion(store.db, input.version);
     const parts = plan.records.parts(input.item, offset, limit);
-    const judge = progressContext(plan.records, code.linksOf, (id) =>
-      version ? table.versionEntry(store.db, version.id, id) : undefined,
-    );
     return {
-      version: version?.id ?? null,
+      ...inVersionRows(store, plan, code, input.version, parts.items),
       total: parts.total,
-      items: parts.items.map((part) => {
-        const entry = version
-          ? table.versionEntry(store.db, version.id, part.id)
-          : undefined;
-        return {
-          ...itemRow(
-            plan.records,
-            entry ?? { item: part.id, group: "" },
-            judge.state(part.id),
-            code.linksOf(part.id),
-          ),
-          inVersion: !!entry,
-        };
-      }),
     };
   });
 }
