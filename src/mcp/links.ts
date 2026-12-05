@@ -313,7 +313,7 @@ export function registerLinkTools(
     "link_result",
     {
       description:
-        "Read a requirement_links job's progress or immutable bounded page. wait:true waits for worker exit (including SQLite's bounded lock wait), with progress notifications. section selects items, matches, failed_files, not_followed or symbols; continue at nextOffset. cancel joins its worker; mutations may already have committed, so reconcile using list/history before retry. Handles are connection-owned, retained for three jobs. Native lock cleanup can wait until SQLite returns, but the MCP event loop remains responsive.",
+        "Read a requirement_links job's progress or immutable bounded page. wait:true waits for the job to finish (including SQLite's bounded lock wait), with progress notifications. section selects items, matches, failed_files, not_followed or symbols; continue at nextOffset. cancel joins its worker; mutations may already have committed, so reconcile using list/history before retry. Handles are connection-owned, retained for three jobs. Native lock cleanup can wait until SQLite returns, but the MCP event loop remains responsive.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,

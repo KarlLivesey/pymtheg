@@ -319,6 +319,14 @@ export class RustResolver {
 
   readonly methodIndex = new Map<string, Method[]>();
 
+  /** Each impl's self-type targets, and whether that set is not certain in
+   * some place the impl is compiled (an `impl` → type ownership link is
+   * stored only when certain). */
+  readonly implSelfTypes = new Map<
+    string,
+    { ids: Set<string>; uncertain: boolean }
+  >();
+
   readonly reachableCache = new Map<string, Set<string>>();
 
   readonly standardDerives = new Set([
