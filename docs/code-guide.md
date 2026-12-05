@@ -248,7 +248,9 @@ Raise `limit` on the `code_graph` call itself. When `summary.truncated` is true
 the query kept only `limit` items and further pages cannot recover the rest:
 ask again with a larger `limit` (up to 100) or a narrower selector. Replies are
 capped at 64 KiB, so pages may hold fewer items than `limit`; always follow
-`nextOffset`. The CLI (`pymtheg graph … --limit N`) takes up to 10,000.
+`nextOffset`. The CLI (`pymtheg graph … --limit N`) takes up to 10,000. A `path` or `explore`
+route search reads up to 1,000 call links whatever `limit` is, so a small
+`limit` never hides a short route; `limit` bounds only the links returned.
 
 ## Requirements linked to code
 
