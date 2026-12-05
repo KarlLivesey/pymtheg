@@ -39,74 +39,82 @@ const validPattern = (value: string) =>
   !value.startsWith("/") &&
   !value.includes("\\") &&
   value.split("/").every((part) => part && part !== "." && part !== "..");
-export class LanguageRegistry {
+/** The language modules of an index, sorted by id. */
+export interface LanguageRegistry {
   readonly modules: readonly LanguageModule[];
-  constructor(modules: readonly LanguageModule[]) {
-    const ids = new Set<string>();
-    for (const module of modules) {
-      if (
-        !/^[a-z][a-z0-9-]*$/.test(module.id) ||
-        ids.has(module.id) ||
-        !module.version ||
-        (!module.parse && !module.analyze)
+}
+/** A registry of `modules`, each checked for a valid id, version and claims. */
+export function languageRegistry(
+  modules: readonly LanguageModule[],
+): LanguageRegistry {
+  const ids = new Set<string>();
+  for (const module of modules) {
+    if (
+      !/^[a-z][a-z0-9-]*$/.test(module.id) ||
+      ids.has(module.id) ||
+      !module.version ||
+      (!module.parse && !module.analyze)
+    )
+      throw Error("Invalid or duplicate language module");
+    if (
+      !module.extensions.length &&
+      !module.filenames?.length &&
+      !module.patterns?.length
+    )
+      throw Error("Module claims no files");
+    if (
+      module.extensions.some(
+        (extension) => !/^\.[a-zA-Z0-9]+$/.test(extension),
+      ) ||
+      module.filenames?.some(
+        (name) =>
+          !validPattern(name) || name.includes("/") || /[*?]/.test(name),
+      ) ||
+      [...(module.patterns ?? []), ...(module.contextFiles ?? [])].some(
+        (pattern) => !validPattern(pattern),
       )
-        throw Error("Invalid or duplicate language module");
-      if (
-        !module.extensions.length &&
-        !module.filenames?.length &&
-        !module.patterns?.length
-      )
-        throw Error("Module claims no files");
-      if (
-        module.extensions.some(
-          (extension) => !/^\.[a-zA-Z0-9]+$/.test(extension),
-        ) ||
-        module.filenames?.some(
-          (name) =>
-            !validPattern(name) || name.includes("/") || /[*?]/.test(name),
-        ) ||
-        [...(module.patterns ?? []), ...(module.contextFiles ?? [])].some(
-          (pattern) => !validPattern(pattern),
-        )
-      )
-        throw Error("Invalid file claim");
-      ids.add(module.id);
-    }
-    this.modules = [...modules].sort((a, b) => compare(a.id, b.id));
+    )
+      throw Error("Invalid file claim");
+    ids.add(module.id);
   }
-  claim(path: string): LanguageModule | undefined {
-    const scored = this.modules
-      .map((module) => {
-        const matches = [{ tier: -1, literals: 0 }];
-        if (!module.accepts || module.accepts(path)) {
-          if (module.extensions.includes(extname(path)))
-            matches.push({ tier: 1, literals: extname(path).length });
-          for (const pattern of module.patterns ?? [])
-            if (matchesPattern(path, pattern))
-              matches.push({
-                tier: 2,
-                literals: pattern.replace(/[*?]/g, "").length,
-              });
-          if (module.filenames?.includes(basename(path)))
-            matches.push({ tier: 3, literals: basename(path).length });
-        }
-        matches.sort((a, b) => b.tier - a.tier || b.literals - a.literals);
-        return { module, ...matches[0]! };
-      })
-      .sort((a, b) => b.tier - a.tier || b.literals - a.literals);
-    const best = scored[0];
-    const matches = scored.filter(
-      (item) =>
-        item.tier >= 0 &&
-        item.tier === best?.tier &&
-        item.literals === best.literals,
+  return { modules: [...modules].sort((a, b) => compare(a.id, b.id)) };
+}
+/** The module that claims `path`, if any; an ambiguous claim throws. */
+export function claimLanguage(
+  registry: LanguageRegistry,
+  path: string,
+): LanguageModule | undefined {
+  const scored = registry.modules
+    .map((module) => {
+      const matches = [{ tier: -1, literals: 0 }];
+      if (!module.accepts || module.accepts(path)) {
+        if (module.extensions.includes(extname(path)))
+          matches.push({ tier: 1, literals: extname(path).length });
+        for (const pattern of module.patterns ?? [])
+          if (matchesPattern(path, pattern))
+            matches.push({
+              tier: 2,
+              literals: pattern.replace(/[*?]/g, "").length,
+            });
+        if (module.filenames?.includes(basename(path)))
+          matches.push({ tier: 3, literals: basename(path).length });
+      }
+      matches.sort((a, b) => b.tier - a.tier || b.literals - a.literals);
+      return { module, ...matches[0]! };
+    })
+    .sort((a, b) => b.tier - a.tier || b.literals - a.literals);
+  const best = scored[0];
+  const matches = scored.filter(
+    (item) =>
+      item.tier >= 0 &&
+      item.tier === best?.tier &&
+      item.literals === best.literals,
+  );
+  if (matches.length > 1)
+    throw Error(
+      `Ambiguous language claims for ${path}: ${matches.map((item) => item.module.id).join(", ")}`,
     );
-    if (matches.length > 1)
-      throw Error(
-        `Ambiguous language claims for ${path}: ${matches.map((item) => item.module.id).join(", ")}`,
-      );
-    return matches[0]?.module;
-  }
+  return matches[0]?.module;
 }
 export async function discoverLanguages(
   directory = new URL("./languages/", import.meta.url),
@@ -124,5 +132,5 @@ export async function discoverLanguages(
       )) as { default: LanguageModule };
       if (!module.testOnly || options.includeTestOnly) modules.push(module);
     }
-  return new LanguageRegistry(modules);
+  return languageRegistry(modules);
 }

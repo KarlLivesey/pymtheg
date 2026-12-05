@@ -35,6 +35,8 @@ export type Binding = {
   order: number;
   macro?: boolean;
   item?: boolean;
+  /** Written by a block `use`. */
+  imported?: true;
   conditions?: string[];
   /** The binding's own identifier in its pattern. */
   node?: Node;
@@ -54,6 +56,9 @@ export type Bindings = (
   at: Node,
   name: string,
   conservative?: boolean,
+  /** Leave a block import in the binding's own block or outside it to the
+   * resolver, which looks the name up where it is used. */
+  importsChecked?: boolean,
 ) => BindingFacts;
 
 export function createBindings(
@@ -81,11 +86,12 @@ export function createBindings(
     at: Node,
     name: string,
     conservative = false,
+    importsChecked = false,
   ): BindingFacts {
-    const key = `${root.id}|${at.id}|${compact(name)}|${conservative}`;
+    const key = `${root.id}|${at.id}|${compact(name)}|${conservative}|${importsChecked}`;
     let answer = bindingAnswers.get(key);
     if (!answer) {
-      answer = bindingsUncached(root, at, name, conservative);
+      answer = bindingsUncached(root, at, name, conservative, importsChecked);
       bindingAnswers.set(key, answer);
     }
     return answer;
@@ -95,6 +101,7 @@ export function createBindings(
     at: Node,
     name: string,
     conservative = false,
+    importsChecked = false,
   ): BindingFacts {
     name = compact(name);
     let scopes = bindingCache.get(`${root.id}|${conservative}`);
@@ -174,7 +181,13 @@ export function createBindings(
             const names =
               scopes!.get(parentOf(n)!.id) ?? new Map<string, Binding[]>();
             names.set("?" + alias, [
-              { pattern: n, type: null, start: 0, order: order++ },
+              {
+                pattern: n,
+                type: null,
+                start: 0,
+                order: order++,
+                imported: true,
+              },
             ]);
             scopes!.set(parentOf(n)!.id, names);
           }
@@ -203,6 +216,7 @@ export function createBindings(
               start: 0,
               order: order++,
               item: true,
+              ...(n.type === "use_declaration" ? { imported: true } : {}),
             });
             names.set("*", list);
             scopes!.set(parentOf(n)!.id, names);
@@ -299,15 +313,8 @@ export function createBindings(
     let ancestor: Node | null = at;
     while (ancestor) {
       const names = scopes.get(ancestor.id);
-      // Unknown block generation can shadow a receiver, but cannot erase
-      // an enclosing runtime binding and expose an outer function value.
-      const generated =
-        name !== "self" &&
-        !!(names?.get("*")?.length || names?.get("?" + name)?.length);
-      if (generated) invalidated = true;
-      const insideBefore = invalidatedInside;
-      invalidatedInside ||= generated;
       const list = names?.get(name);
+      let item: Binding | undefined;
       if (list) {
         let lo = 0,
           hi = list.length;
@@ -316,12 +323,27 @@ export function createBindings(
           if (list[mid]!.start <= at.startIndex) lo = mid + 1;
           else hi = mid;
         }
-        let item = list[lo - 1];
+        item = list[lo - 1];
         while (
           item &&
           !possible([...callerConditions, ...(item.conditions ?? [])])
         )
           item = list[--lo - 1];
+      }
+      // Unknown block generation can shadow a receiver, but cannot erase
+      // an enclosing runtime binding and expose an outer function value. A
+      // block import in the binding's own block can only make its pattern
+      // a path, which `importsChecked` leaves to the resolver.
+      const own = importsChecked && !!item && !item.item;
+      const generated =
+        name !== "self" &&
+        [...(names?.get("*") ?? []), ...(names?.get("?" + name) ?? [])].some(
+          (entry) => !(own && entry.imported),
+        );
+      if (generated) invalidated = true;
+      const insideBefore = invalidatedInside;
+      invalidatedInside ||= generated;
+      if (list) {
         if (item) {
           const uncertain = (item.conditions ?? []).some(
             (c) => !implies(callerConditions, c),
@@ -342,6 +364,7 @@ export function createBindings(
               (name !== "self" &&
                 (names?.get("*") ?? []).some(
                   (w) =>
+                    !(importsChecked && w.imported) &&
                     w.pattern.startIndex >= after &&
                     w.pattern.startIndex < at.startIndex,
                 ));

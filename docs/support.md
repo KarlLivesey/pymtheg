@@ -1764,7 +1764,10 @@ Implemented: named versions of planned records, stored as rows in the
 planning database with no limit on versions or items; status, item history
 and drift are read a page at a time. Records stay in the native plan.
 One version is open at a time. An item is `planned`, `dropped` or `carried` by
-request; `built` is computed from its code links: at least one link whose
+request. A decision or risk is done when its status is accepted, implemented
+or reviewed; any record is built through a built record that satisfies it,
+or when all its parts (records whose parent is it) are built; otherwise
+`built` is computed from its code links: at least one link whose
 symbol is present and that is new or changed since the item entered the
 version. A link the graph cannot confirm makes the item `unverified`. Finishing a version is refused
 until every item is built, dropped or carried; it records the outcome and

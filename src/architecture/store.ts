@@ -6,6 +6,14 @@
  * database, its read-only flag, the index cache and the background index
  * readers, and the functions here take it as their first argument. */
 import {
+  branchCounts,
+  branchPage,
+  listRevisions,
+  revisionPage,
+  revisionsById,
+  type BranchState,
+} from "./store-revisions.js";
+import {
   createRecordedHistory,
   exportRecordedHistory,
   type RecordedHistory,
@@ -35,6 +43,7 @@ import {
 import {
   contentStorage,
   retainedBytes,
+  snapshotId,
   storageStats,
   storedVersion,
 } from "./store-accounting.js";
@@ -46,6 +55,7 @@ import {
   searchPage,
 } from "./store-content.js";
 import { commitValidatedHistory, exportHistory } from "./store-history.js";
+import { refreshPlanRows } from "./plan-rows.js";
 import {
   migrateSchema,
   prepareStorageFile,
@@ -61,7 +71,6 @@ import {
   writeCodeLink,
 } from "./store-records.js";
 import {
-  listRevisions,
   reviewBranch,
   reviewHistory,
   withdrawBranchReview,
@@ -137,6 +146,9 @@ export async function openArchitectureStore(
           throw Error("Recorded history exceeds retained-content quota");
       },
     );
+    // Fills the rows for a store made before they existed, and catches up
+    // after any change made while they were not refreshed.
+    refreshStorePlanRows(store);
     return store;
   } catch (e) {
     db.close();
@@ -175,7 +187,7 @@ export function saveStoreCheckpoint(
   options: { skipUnchanged?: boolean } = {},
 ) {
   writable(store);
-  return saveCheckpoint(
+  const saved = saveCheckpoint(
     store.db,
     store.recorded!,
     version(store),
@@ -189,6 +201,28 @@ export function saveStoreCheckpoint(
     expectedRevision,
     options,
   );
+  refreshStorePlanRows(store);
+  return saved;
+}
+/** Brings the planning-record rows up to the active revision (plan-rows.ts). */
+function refreshStorePlanRows(store: ArchitectureStore) {
+  const active = activeRevisionId(store.db);
+  refreshPlanRows(store.db, {
+    paths: () => {
+      const snapshot = active
+        ? snapshotId(store.db, version(store), active)
+        : null;
+      return snapshot
+        ? store.db
+            .prepare(
+              "SELECT path FROM documents WHERE revision = ? ORDER BY path",
+            )
+            .all(snapshot)
+            .map((r) => String(r.path))
+        : [];
+    },
+    text: (path) => readDocument(store.db, version(store), active!, path).text,
+  });
 }
 export function storeActiveRevisionId(store: ArchitectureStore): string | null {
   return activeRevisionId(store.db);
@@ -198,6 +232,38 @@ export function storeRevisions(
   includeRecords = true,
 ) {
   return listRevisions(store.db, version(store), includeRecords);
+}
+export function storeRevisionPage(
+  store: ArchitectureStore,
+  offset: number,
+  limit: number,
+  query = "",
+) {
+  return revisionPage(store.db, version(store), offset, limit, query);
+}
+export function storeRevisionsById(
+  store: ArchitectureStore,
+  ids: readonly string[],
+) {
+  return revisionsById(store.db, version(store), ids);
+}
+export function storeBranchPage(
+  store: ArchitectureStore,
+  state: BranchState,
+  offset: number,
+  limit: number,
+) {
+  return branchPage(
+    store.db,
+    version(store),
+    activeRevisionId(store.db),
+    state,
+    offset,
+    limit,
+  );
+}
+export function storeBranchCounts(store: ArchitectureStore) {
+  return branchCounts(store.db, version(store), activeRevisionId(store.db));
 }
 export function storeReviewHistory(
   store: ArchitectureStore,
@@ -383,12 +449,14 @@ export function commitStoreHistory(
   expectedActive?: string | null,
 ) {
   writable(store);
-  return commitValidatedHistory(
+  const committed = commitValidatedHistory(
     store.db,
     version(store),
     archive,
     expectedActive,
   );
+  refreshStorePlanRows(store);
+  return committed;
 }
 export function searchStore(
   store: ArchitectureStore,
