@@ -10,7 +10,7 @@ import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { SAFETY_BOUND_MS, closing, endChild } from "./owned-processes.mjs";
+import { closing, endChild } from "./owned-processes.mjs";
 
 const cli = fileURLToPath(new URL("../dist/cli/main.js", import.meta.url));
 const preload = new URL(
@@ -26,14 +26,13 @@ test("link check exits 130 on SIGINT during a stuck graph sync", async (t) => {
     join(root, "src", "app.ts"),
     "export function start(n: number): number {\n  return n + 1;\n}\n",
   );
-  await promisify(execFile)(
-    process.execPath,
-    [cli, "init", root, "--format", "json"],
-    {
-      timeout: SAFETY_BOUND_MS,
-      killSignal: "SIGKILL",
-    },
-  );
+  await promisify(execFile)(process.execPath, [
+    cli,
+    "init",
+    root,
+    "--format",
+    "json",
+  ]);
   // A changed file, so the sync analyses again.
   await writeFile(join(root, "src", "more.ts"), "export const more = 1;\n");
   const child = spawn(
@@ -46,7 +45,7 @@ test("link check exits 130 on SIGINT during a stuck graph sync", async (t) => {
     },
   );
   t.after(() => endChild(child));
-  const closed = closing(child, "the CLI to exit after SIGINT");
+  const closed = closing(child);
   let stdout = "";
   child.stdout.setEncoding("utf8").on("data", (text) => (stdout += text));
   let ready = false;

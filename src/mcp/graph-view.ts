@@ -381,6 +381,17 @@ export function createGraphView(response: GraphResponse): GraphView {
     // D22: the trust that applies on this machine, and how to answer it.
     ...(response.trust ? { trust: response.trust } : {}),
     ...(response.trustAnswer ? { trustAnswer: response.trustAnswer } : {}),
+    // graph index: packages that aren't downloaded and what each answer does
+    // (the full text is in the dependencies-missing warning).
+    ...(response.dependencies
+      ? {
+          dependencies: response.dependencies.map(({ missing, ...gap }) => ({
+            ...gap,
+            missing: missing.slice(0, 20),
+            missingCount: missing.length,
+          })),
+        }
+      : {}),
     status: response.status,
     exitCode: response.exitCode,
     indexExists: response.indexExists,

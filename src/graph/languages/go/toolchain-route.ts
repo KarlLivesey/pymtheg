@@ -21,6 +21,7 @@ import type {
 } from "../../types.js";
 import type { Decision } from "./decision.js";
 import { TYPE_KINDS } from "./model.js";
+import { unique } from "./resolver-types.js";
 import type { ToolchainFact, ToolchainPair } from "./toolchain-facts.js";
 
 /** How the toolchain route decided a link, for the link notes. */
@@ -29,8 +30,6 @@ export interface ToolchainNote {
   from: "definite" | "candidates" | "unresolved" | "invalid";
   sourceOnly?: string;
 }
-
-const unique = <T>(items: T[]) => [...new Set(items)];
 
 /** The toolchain route's inputs and the indexes it builds from them on first use. */
 export interface ToolchainRoute {
