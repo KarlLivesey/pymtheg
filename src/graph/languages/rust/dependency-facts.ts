@@ -102,7 +102,14 @@ const typeItems = new Set([
 
 /** A non-builtin attribute on an item may be a macro that adds names. */
 function attributeMayAddNames(m: Meta, module: ModuleFacts): boolean {
-  const rule = attributeRules.get(m.name);
+  // A tool attribute (`rustfmt::skip`) is inert; any other path may be a
+  // macro.
+  const head = attributeRules.get(m.name.split("::")[0]!);
+  const rule = !m.name.includes("::")
+    ? attributeRules.get(m.name)
+    : head?.category === "tool"
+      ? head
+      : undefined;
   if (m.name === "derive")
     return (m.args ? payloads(m.args) : []).some(
       (derive) => !standardDerive(derive.name, module),
