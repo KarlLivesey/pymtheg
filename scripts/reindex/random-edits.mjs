@@ -282,7 +282,7 @@ const sourceOf = (file) =>
   sourceByFile.get(file) ??
   readFileSync(join(scratch, "pins", name, file), "utf8");
 const goEdit = goEditor({ random, pick, moreGo, goModMeaning, nameDelta, signatureTargets, sourceOf, sourceByFile });
-const rustEdit = rustEditor({ random, pick, scopedMix, signatureTargets, sourceOf, sourceByFile });
+const rustEdit = rustEditor({ random, pick, scopedMix, nameDelta, signatureTargets, sourceOf, sourceByFile });
 const siblingEdit = siblingEditor({ random, pick });
 for (let step = 0; step < expectedSteps; step++) {
   let file = pickFile();

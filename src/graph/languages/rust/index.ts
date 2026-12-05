@@ -135,9 +135,13 @@ const rust: LanguageModule = {
         : rustPhases.analyzeScoped(request);
       count("analyze.rust.lookupCuts", output.cuts);
       if (output.scoped) {
-        count("analyze.rust.scopedFiles", request.scope.length);
+        count("analyze.rust.scopedFiles", output.scope.length);
         if (output.isomorphic) count("analyze.rust.isomorphicScopes");
-        return { files: output.files, resolutionFiles: request.scope };
+        return {
+          files: output.files,
+          resolutionFiles: [...output.scope],
+          resolution: output.resolution,
+        };
       }
       count(`analyze.rust.fullPass.${output.reason}`);
       return output.files;
