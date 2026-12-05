@@ -4,6 +4,7 @@
 // its command line must carry a marker only this test's processes have: a
 // path in the test's own scratch directory, as a whole argument or a path
 // under it (never a substring of another argument, Sol review).
+import { randomUUID } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 
 const isProcessId = (pid) => Number.isInteger(pid) && pid > 1;
@@ -30,42 +31,6 @@ export function killOwned(pid, marker, { group = false } = {}) {
   }
 }
 
-// C-50 review: a test whose awaited event never comes fails instead of
-// hanging the run, and leaves nothing running. The bound only turns such a
-// wait into a failure; it decides nothing when the test passes.
-export const SAFETY_BOUND_MS = 3 * 60_000;
-
-/** `promise`; past the bound, `onExpiry` runs (it ends what the wait was for) and the wait fails. */
-export async function bounded(
-  promise,
-  what,
-  onExpiry = () => {},
-  ms = SAFETY_BOUND_MS,
-) {
-  let timer;
-  let expired = false;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise((_, reject) => {
-        timer = setTimeout(() => {
-          expired = true;
-          reject(
-            Error(
-              `Safety budget exhausted waiting for ${what}; evidence unresolved`,
-            ),
-          );
-        }, ms);
-      }),
-    ]);
-  } catch (error) {
-    if (expired) await onExpiry();
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /**
  * SIGKILL to a child process this test spawned, through its own handle:
  * Node signals it only while it has not been reaped, so the pid is still
@@ -76,21 +41,24 @@ export function endChild(child) {
     child.kill("SIGKILL");
 }
 
-/** Its [code, signal] once closed, within the bound; past it the child is killed and the wait fails. Call it at spawn. */
-export function closing(child, what) {
+/**
+ * Its [code, signal] once closed. Call it at spawn. There is no deadline: a
+ * child that never closes is a hang, for the test runner to report.
+ */
+export function closing(child) {
   const closed = new Promise((resolve, reject) => {
     child.once("close", (...result) => resolve(result));
     child.once("error", reject);
   });
   closed.catch(() => {});
-  return { wait: () => bounded(closed, what, () => endChild(child)) };
+  return { wait: () => closed };
 }
 
 /** The environment variable this run's fixtures carry (`ownerEnvironment`). */
 export const OWNER_VARIABLE = "PYMTHEG_TEST_OWNER";
 /** A value unique to one test's processes, to set in their environment. */
 export const ownerToken = () =>
-  `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  `${process.pid}-${randomUUID()}`;
 /** Whether `pid`'s environment holds `OWNER_VARIABLE=token`. */
 function ownedBy(pid, token) {
   try {
