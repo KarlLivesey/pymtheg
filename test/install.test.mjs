@@ -95,10 +95,11 @@ test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => 
     const refreshed = run("install", "--refresh", "-l", "global");
     assert.match(refreshed, /= Codex CLI: already present/);
     assert.doesNotMatch(refreshed, /Cursor/);
-    const mine = '\nstartup_timeout_sec = 30\n\n[mcp_servers.pymtheg.env]\nKEEP = "yes"\n';
+    const mine =
+      '\nstartup_timeout_sec = 30\n\n[mcp_servers.pymtheg.env]\nKEEP = "yes"\n';
     writeFileSync(
       join(home, ".codex/config.toml"),
-      read(".codex/config.toml").replace(/command = .*/, 'command = "old"') +
+      read(".codex/config.toml").replace(/command = "npx"/, 'command = "old"') +
         mine,
     );
     assert.match(
@@ -152,13 +153,19 @@ test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => 
     partial = attempt("uninstall", "-t", "claude", "-l", "local", "--yes");
     assert.equal(partial.status, 3, partial.stdout + partial.stderr);
     assert.equal(readFileSync(mcp, "utf8"), server);
-    writeFileSync(settings, '{ "permissions": { "allow": ["mcp__pymtheg__*"] } }');
+    writeFileSync(
+      settings,
+      '{ "permissions": { "allow": ["mcp__pymtheg__*"] } }',
+    );
     writeFileSync(mcp, '{ "mcpServers": {} }\n');
     assert.match(
       run("uninstall", "-t", "claude", "-l", "local", "--yes"),
       /✓ Claude Code: removed from .*settings\.json/,
     );
-    assert.deepEqual(JSON.parse(readFileSync(settings, "utf8")).permissions.allow, []);
+    assert.deepEqual(
+      JSON.parse(readFileSync(settings, "utf8")).permissions.allow,
+      [],
+    );
 
     // A project's own file reached through a link out of the project.
     symlinkSync(join(home, ".cursor"), join(cwd, ".cursor"));
