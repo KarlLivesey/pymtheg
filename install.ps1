@@ -41,9 +41,10 @@ function Test-Link($path) {
 function Get-LegacyVersion {
   if (Get-ChildItem -LiteralPath $InstallDir -Force | Where-Object { $_.Name -notin 'versions', 'current', 'bin' }) { return $null }
   if (-not (Test-Path -LiteralPath $Versions -PathType Container) -or (Test-Link $Versions) -or -not (Test-Link $Current)) { return $null }
-  $target = @((Get-Item -LiteralPath $Current -Force).Target)[0]
-  if (-not $target) { return $null }
-  $target = [System.IO.Path]::GetFullPath($target).TrimEnd('\')
+  try {
+    $target = @((Get-Item -LiteralPath $Current -Force).Target)[0] -replace '^\\(\?\?|\\\?)\\', ''
+    $target = [System.IO.Path]::GetFullPath($target).TrimEnd('\')
+  } catch { return $null }
   $v = Split-Path -Leaf $target
   if ((Test-Version $v) -and $target -eq (Join-Path $Versions $v)) { return $v }
   return $null
@@ -96,11 +97,18 @@ if ($Uninstall) {
   if ($null -ne $recorded) {
     if (Test-Link $Current) { (Get-Item -LiteralPath $Current -Force).Delete() }
     foreach ($v in $recorded) { Remove-Version $v }
-    Remove-Item -Force -LiteralPath $Receipt, "$Receipt.new" -ErrorAction SilentlyContinue
-    foreach ($dir in $Versions, (Join-Path $InstallDir 'bin'), $InstallDir) {
+    Remove-Item -Force -LiteralPath "$Receipt.new" -ErrorAction SilentlyContinue
+    foreach ($dir in $Versions, (Join-Path $InstallDir 'bin')) {
       if ((Test-Path -LiteralPath $dir -PathType Container) -and -not (Get-ChildItem -LiteralPath $dir -Force)) { Remove-Item -LiteralPath $dir }
     }
-    if (Test-Path -LiteralPath $InstallDir) { Write-Host "Left $InstallDir: it holds files this installer did not make." }
+    # The record goes last, so a folder left behind can still be uninstalled later.
+    if (-not (Get-ChildItem -LiteralPath $InstallDir -Force | Where-Object { $_.Name -ne '.pymtheg-install' })) {
+      Remove-Item -Force -LiteralPath $Receipt -ErrorAction SilentlyContinue
+      Remove-Item -LiteralPath $InstallDir
+    } else {
+      Write-Receipt @()
+      Write-Host "Left ${InstallDir}: it holds files this installer did not make."
+    }
   }
   Write-Host "Pymtheg uninstalled (removed its files in $InstallDir)."
   Write-Host "Agent entries made by 'pymtheg install' stay; remove them first with 'pymtheg uninstall'."

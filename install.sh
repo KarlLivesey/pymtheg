@@ -116,9 +116,16 @@ if [ "${1:-}" = "--uninstall" ]; then
   if [ -n "$root" ]; then
     [ ! -L "$root/current" ] || rm -f "$root/current"
     for v in $recorded; do remove_version "$v"; done
-    rm -f "$root/$RECEIPT" "$root/$RECEIPT.new"
+    rm -f "$root/$RECEIPT.new"
     rmdir "$root/versions" 2>/dev/null || true
-    rmdir "$root" 2>/dev/null || say "Left $INSTALL_DIR: it holds files this installer did not make."
+    # The record goes last, so a folder left behind can still be uninstalled later.
+    if [ -z "$(ls -A "$root" | grep -v -x -e "$RECEIPT")" ]; then
+      rm -f "$root/$RECEIPT"
+      rmdir "$root"
+    else
+      write_receipt
+      say "Left $INSTALL_DIR: it holds files this installer did not make."
+    fi
   fi
   say "Pymtheg uninstalled (removed its files in $INSTALL_DIR and $link)."
   say "Agent entries made by 'pymtheg install' stay; remove them first with 'pymtheg uninstall'."
