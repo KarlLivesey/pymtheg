@@ -34,7 +34,7 @@ try {
     note: "One measurement per size, warm process; no theoretical runtime guarantee. Counts are deterministic; timings are observations.",
   };
   writeFileSync(
-    "evidence/benchmarks.json",
+    join(process.env.PYM_SCRATCH ?? tmpdir(), "pymtheg-benchmarks.json"),
     JSON.stringify(result, null, 2) + "\n",
   );
   console.log(JSON.stringify(result, null, 2));

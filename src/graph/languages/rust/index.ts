@@ -102,7 +102,7 @@ let current:
     }
   | undefined;
 
-/** The locked dependency sources the phases may read (docs/decisions.md). */
+/** The locked dependency sources the phases may read. */
 async function sourcesFor(contexts: ReturnType<typeof cargoInputs>) {
   await prepareDependencyParser();
   const factsFolder = dependencyFactsFolder(VERSION);

@@ -180,6 +180,8 @@ async function execute(
         report.diagnostics.push(...results.flatMap((r) => r.diagnostics));
       }
       report.session.requested = run.request.kind;
+      if (run.request.kind !== "check" && run.request.entry)
+        report.session.entry = run.request.entry;
       report.session.staleFiles = await staleSourcesAsync(
         ir.snapshot.sources.filter(
           (source) => !Object.hasOwn(buffers, source.file),

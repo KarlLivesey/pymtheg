@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { resolve, basename, join } from "node:path";
 import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
 const helper =
   process.env.PYM_HEADLESS_HELPER ?? "/home/user/.local/bin/pc-tools";
 if (!existsSync(helper)) {
@@ -141,7 +142,7 @@ const selected = files.slice(start, start + count);
 const evidenceArg = process.argv.indexOf("--evidence-dir");
 const evidenceRoot =
   evidenceArg < 0
-    ? mkdtempSync(resolve("evidence/gui-run-"))
+    ? mkdtempSync(join(tmpdir(), "pymtheg-gui-run-"))
     : resolve(process.argv[evidenceArg + 1] ?? "");
 mkdirSync(evidenceRoot, { recursive: true });
 console.log(`GUI artifacts: ${evidenceRoot}`);

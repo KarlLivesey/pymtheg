@@ -116,9 +116,10 @@ export function ProjectSetup({
                 disabled={busy}
                 onChange={() => setTrust("source-only")}
               />{" "}
-              Source only: Pymtheg starts no program on this repository's
-              behalf, neither a build tool nor Git; it only reads the
-              repository's files and writes its own .pymtheg/ files.
+              Source only: Pymtheg runs none of the repository's code (no build
+              scripts, macros or tests) and no Git on it; as your download
+              answer allows, a package tool may fetch its declared dependencies
+              into your package cache from a copy of the manifests.
             </label>
           </fieldset>
         )}
@@ -126,7 +127,7 @@ export function ProjectSetup({
           <p>
             {result.trust === "trusted"
               ? "Trusted: the languages' official tools may run on this project."
-              : "Source only: Pymtheg starts no program on this project's behalf; it only reads the repository's files and writes its own .pymtheg/ files."}{" "}
+              : "Source only: none of the repository's code or Git runs on it; its declared dependencies may be fetched into your package cache, as your download answer allows."}{" "}
             Kept for this checkout in your own Pymtheg configuration, never in
             the repository; run pymtheg trust --revoke to answer again.
           </p>

@@ -302,6 +302,13 @@ test("conjunctive integer/Bool feasibility exposes contradiction and witnesses",
       .witnessOrDerivation.entryWitness.x,
     "4",
   );
+  // Fields of a record parameter are constrained the same way.
+  assert.equal(
+    check(
+      "type C = { n: Nat, on: Bool }; flow g(c: C) -> Unit requires c.n > 3 requires c.on { return unit; }",
+    ).code,
+    0,
+  );
 });
 test("repeated work remains a candidate until a stability contract exists", () => {
   const src =
@@ -401,6 +408,22 @@ test("type aliases, generic types and tuples", () => {
       ["T001"],
     ],
     ["type Pair = (Nat, String);", 1, ["P002"]],
+    [
+      "type Maybe<T> = Some(T) | Nothing; op first<T>(xs: List<T>) -> Maybe<T>; flow f(ns: List<Nat>) -> Nat { call first(ns) as m; match m { Some(n) => { return n; } Nothing => { return 0; } } }",
+      0,
+      [],
+    ],
+    [
+      "type Maybe<T> = Some(T) | Nothing; op first<T>(xs: List<T>) -> Maybe<T>; flow f(ns: List<Nat>) -> Bool { call first(ns) as m; match m { Some(n) => { return n; } Nothing => { return false; } } }",
+      1,
+      ["T002"],
+    ],
+    [
+      "op make<T>() -> T; flow f() -> Unit { call make() as x; return unit; }",
+      1,
+      ["T001"],
+    ],
+    ["flow f<T>(x: T) -> Unit { return unit; }", 1, ["T001"]],
   ]) {
     const r = check(source);
     assert.equal(r.code, code, source);
@@ -448,6 +471,8 @@ test("interface calls use the interface contract for every implementation", () =
       "type Http = { url: String }; impl Sink for Http { op build(n: Nat) -> Result<Nat, E> effects(io.A) cost calls exact 1; } " +
       "type Bad = { x: Nat }; impl Sink for Bad { op build(n: Int) -> Result<Nat, E> effects(io.C) cost calls exact 3; } " +
       "type Partial = { y: Nat }; impl Sink for Partial { } " +
+      // Generic members conform with their own type parameter names.
+      "interface Id { op apply<T>(v: T) -> T; } impl Id for Http { op apply<U>(v: U) -> U; } " +
       "flow run(sink: Sink) -> Result<Nat, E> effects(io.A, io.B) budget calls <= 2 { call sink.build(1) as r; propagate r; } " +
       'flow concrete() -> Result<Nat, E> effects(io.A, io.B) { call run(Http { url: "u" }) as r; propagate r; }',
   );

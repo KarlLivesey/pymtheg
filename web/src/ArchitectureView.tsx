@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { PlanVersionsPanel } from "./PlanVersionsPanel";
 import type { PlanItem } from "../../src/architecture/schema";
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useChanged } from "./useChanged";
 import { useArchitectureDraft } from "./useArchitectureDraft";
 import { api, ApiError } from "./api";
@@ -46,11 +46,14 @@ export function ArchitectureView({
   refresh = 0,
   planningChange = { count: 0, revision: null },
   onOpenSource,
+  openRecord,
 }: {
   refresh?: number;
   /** Each planning store change seen by Studio, with its head revision. */
   planningChange?: { count: number; revision: string | null };
   onOpenSource?: ((file: string) => void) | undefined;
+  /** A record another screen asked to open (`plan:R1`), counted per ask. */
+  openRecord?: { id: string; count: number } | undefined;
 } = {}) {
   const draft = useArchitectureDraft();
   const [naming, setNaming] = useState(false),
@@ -296,6 +299,19 @@ export function ArchitectureView({
   useEffect(() => {
     if (behind && !editOpen && !busy && !overviewPending) reloadFromStore();
   }, [behind, editOpen, busy, overviewPending, planningChange.count]);
+  // A record another screen asked for: shown once the records are loaded
+  // and no edit is open.
+  const openedAsk = useRef(0);
+  const showAsked = useEffectEvent(() => {
+    if (!openRecord || openRecord.count === openedAsk.current || !index) return;
+    openedAsk.current = openRecord.count;
+    clearFilters();
+    setView("records");
+    void inspect(openRecord.id, index);
+  });
+  useEffect(() => {
+    if (!editOpen) showAsked();
+  }, [openRecord?.count, index, editOpen]);
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
   return (
     <section className="architecture-workspace" aria-busy={overviewPending}>
@@ -534,9 +550,6 @@ export function ArchitectureView({
           {view === "versions" ? (
             <PlanVersionsPanel
               changes={planningChange.count}
-              records={(index?.entities ?? []).filter(
-                (e) => e.planning && e.document === "architecture/plan.json",
-              )}
               onChanged={() => {
                 void load().catch((e) => setError(String(e)));
               }}

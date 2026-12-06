@@ -9,6 +9,7 @@
  * is unknown (`_`); anywhere else the result is withheld.
  */
 import { crateSource } from "./dependency-source.js";
+import { dependencyInherentMethod } from "./resolve-dependency-methods.js";
 import { sourceAssociatedFunction } from "./library-registry.js";
 import { preludePath } from "./library-std.js";
 import { compact, withoutLifetimes } from "./resolve-common.js";
@@ -16,7 +17,7 @@ import { find } from "./resolve-find.js";
 import { withoutTurbofish } from "./resolve-library.js";
 import type { RustResolver } from "./resolve-state.js";
 import { finishType, stdText } from "./resolve-std-types.js";
-import type { Place, Typing } from "./resolve-types.js";
+import type { Place, Typed, Typing } from "./resolve-types.js";
 import { stdPathItems } from "./std-table.js";
 
 const PRIMITIVE =
@@ -58,6 +59,34 @@ export function dependencyPathType(
   const text = edition && callerType(fn.returns, fn.owner, owner, edition);
   if (!text) return { gap: "generic-return" };
   return finishType(st, text, { loc, scope, generics: "" });
+}
+
+/**
+ * The type of a method call on a dependency type's value (`buf.format(..)`):
+ * the inherent method the call reaches, read as for a path call, with
+ * `Self` the receiver's own written type.
+ */
+export function dependencyMethodType(
+  st: RustResolver,
+  t: Typed,
+  name: string,
+  arity: number,
+  loc: Place,
+  site: { file: string; scope: string },
+): Typing | undefined {
+  const selected = dependencyInherentMethod(st, t, name, loc, site, undefined);
+  if (!selected) return undefined;
+  const { lib, method, self } = selected;
+  if (method.arity !== arity) return { gap: "receiver-method-unresolved" };
+  const edition = crateSource(lib.source.reader, lib.source.key)?.edition;
+  const text =
+    edition && callerType(method.returns, method.owner, self, edition);
+  if (!text) return { gap: "generic-return" };
+  return finishType(st, text, {
+    loc: t.loc,
+    scope: t.scope,
+    generics: t.generics,
+  });
 }
 
 /**

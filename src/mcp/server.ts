@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import { registerGraphTools } from "./graph.js";
-import { registerImplementationTools } from "./implementation.js";
 import {
   closeOutputRegistry,
   emptyOutputRegistry,
@@ -77,7 +76,6 @@ export function createAgentServer(
     }),
   );
   registerArchitectureTools(server, workspace, output);
-  registerImplementationTools(server, workspace, output);
   registerGraphTools(server, workspace);
   server.registerResource(
     "language-syntax",
@@ -233,5 +231,9 @@ export async function runAgentStdio(
   } finally {
     signal.removeEventListener("abort", onAbort);
     await close();
+    // A transport that closes itself (an over-long message) only pauses
+    // stdin, and the open pipe keeps the process alive with the client's
+    // calls unanswered. Release it so the client reads end-of-file.
+    process.stdin.destroy();
   }
 }

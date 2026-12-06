@@ -93,9 +93,9 @@ try {
       violations: audit.violations,
     });
   }
-  await mkdir(browserEvidence("evidence/studio"), { recursive: true });
+  await mkdir(browserEvidence("studio"), { recursive: true });
   await writeFile(
-    browserEvidence("evidence/studio/accessibility.json"),
+    browserEvidence("studio/accessibility.json"),
     JSON.stringify(results, null, 2) + "\n",
   );
   const scriptPolicy = [
@@ -103,7 +103,7 @@ try {
     ...(await page.evaluate(() => globalThis.__pymCspViolations)),
   ];
   await writeFile(
-    browserEvidence("evidence/studio/script-policy.json"),
+    browserEvidence("studio/script-policy.json"),
     JSON.stringify(scriptPolicy, null, 2),
   );
   if (scriptPolicy.some((event) => event.blocked === "eval"))

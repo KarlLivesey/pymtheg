@@ -27,7 +27,7 @@ import {
   fileStatusIndex,
   graphSchema,
   schemaCurrent,
-  GRAPH_SCHEMA,
+  readableSchema,
 } from "./store-schema.js";
 import { storeHooks, storeSettings } from "./store-hooks.js";
 import type { ContextFile } from "./types.js";
@@ -257,7 +257,7 @@ export function openSqliteGraphStore(
       }
       if (schema === undefined || saved === undefined)
         throw new GraphIndexUnborn();
-      if (schema !== GRAPH_SCHEMA)
+      if (!readableSchema(schema))
         throw Error("Unsupported graph schema; rebuild the index");
       if (
         typeof saved !== "string" ||
