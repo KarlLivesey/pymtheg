@@ -708,24 +708,24 @@ export async function changePlanVersion(
       let checkpoint: string;
       try {
         checkpoint = await saveRecords(
-        input,
-        root,
-        snapshot,
-        next,
-        await recordsLabel(input, root, items.length),
-        (db, recorded, saved) => {
-          const target = { db, recorded };
-          changed =
-            action.action === "start"
-              ? table.startVersionIn(
-                  target,
-                  { ...action, startedFrom: saved },
-                  entries,
-                  linksOf,
-                )
-              : table.planItemsIn(target, entries, linksOf);
-        },
-      );
+          input,
+          root,
+          snapshot,
+          next,
+          await recordsLabel(input, root, items.length),
+          (db, recorded, saved) => {
+            const target = { db, recorded };
+            changed =
+              action.action === "start"
+                ? table.startVersionIn(
+                    target,
+                    { ...action, startedFrom: saved },
+                    entries,
+                    linksOf,
+                  )
+                : table.planItemsIn(target, entries, linksOf);
+          },
+        );
       } catch (error) {
         const moved = (error as { headMoved?: boolean }).headMoved === true;
         if (moved && attempt < planRebaseAttempts) continue;
