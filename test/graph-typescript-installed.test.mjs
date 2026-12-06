@@ -95,7 +95,7 @@ test("installed declarations prove a detached call, a mapped member and a factor
   );
   await installed(
     "query-kit",
-    'export type Bound = { [Name in "find"]: () => void }; export declare const screen: Bound;',
+    'export type Bound = { [Name in "find"]: () => void }; export declare const screen: Bound; export type Screen<Q> = Q extends string ? { get(): void } : { [K in "x"]: () => void }; export declare const screen2: Screen<string> & { debug(): void };',
   );
   await installed(
     "fixture-checker",
@@ -112,7 +112,7 @@ test("installed declarations prove a detached call, a mapped member and a factor
   );
   await write(
     "mapped.ts",
-    'import { screen } from "query-kit"; screen.find();',
+    'import { screen, screen2 } from "query-kit"; screen.find(); screen2.get(); screen2.debug();',
   );
   await write(
     "factory.ts",
@@ -141,6 +141,12 @@ test("installed declarations prove a detached call, a mapped member and a factor
       evidence: "declaring-owner",
       ...version("query-kit"),
     });
+    // A literal reached through a conditional branch or an intersection.
+    for (const [name, symbol] of [
+      ["screen2.get", "index.d.ts:Screen.get"],
+      ["screen2.debug", "index.d.ts:screen2.debug"],
+    ])
+      assert.equal(target(call("mapped.ts", name)).symbol, symbol, name);
     assert.deepEqual(target(call("factory.ts", "linter.getRootFileNames")), {
       ecosystem: "npm",
       unit: "fixture-checker",
