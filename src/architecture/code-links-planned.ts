@@ -192,16 +192,17 @@ export function proposeLink(
   // TypeScript module), when its kind can carry the record.
   let whole = false;
   if (!found.length && file && where.symbol === undefined) {
-    // The symbol whose range holds every other symbol in the file (a
-    // leading comment may sit outside it).
-    const all = graphStore.findSymbols(graph, { file: where.path! });
-    const own = all.filter(
-      (s) =>
-        kindFits(item.kind, s.kind) &&
-        all.every(
-          (o) => o.range.start >= s.range.start && o.range.end <= s.range.end,
-        ),
-    );
+    const length = (
+      graphStore.fileSnapshot(graph, where.path!)?.text ?? ""
+    ).trimEnd().length;
+    const own = graphStore
+      .findSymbols(graph, { file: where.path! })
+      .filter(
+        (s) =>
+          s.range.start === 0 &&
+          s.range.end >= length &&
+          kindFits(item.kind, s.kind),
+      );
     if (own.length === 1) {
       found = own;
       whole = true;
