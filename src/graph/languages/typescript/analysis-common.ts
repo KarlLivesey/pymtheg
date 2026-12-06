@@ -95,4 +95,3 @@ export const moduleKindOf = (source: ts.SourceFile | undefined) => {
     | undefined;
   return !!flags?.externalModuleIndicator || !!flags?.commonJsModuleIndicator;
 };
-
