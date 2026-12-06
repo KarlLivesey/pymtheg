@@ -1,0 +1,86 @@
+# The full test tier (npm run test:full) on every pull request and every push
+# to main, as parallel shards balanced by measured duration
+# (scripts/test/shard.mjs), beside one build, format and lint job. The
+# release workflow calls it and publishes only when it passes.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The toolchains the tests run (the dev server's pins).
+  GO_VERSION: "1.27.4"
+  RUST_VERSION: "1.98.1"
+  GOTOOLCHAIN: local
+
+jobs:
+  quality:
+    name: Build, format and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run format:check
+      - run: npm run lint
+
+  test:
+    name: Tests ${{ matrix.shard }}/8
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: Rust with rust-src and rust-analyzer
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component rust-src,rust-analyzer
+          rustup default "$RUST_VERSION"
+          echo "RUSTUP_TOOLCHAIN=$RUST_VERSION" >> "$GITHUB_ENV"
+      - name: Git identity for test repositories
+        run: |
+          git config --global user.name "Pymtheg tests"
+          git config --global user.email "tests@example.invalid"
+          git config --global init.defaultBranch main
+      - run: npm ci
+      - run: npm run build
+      - name: Tests (shard ${{ matrix.shard }} of 8)
+        env:
+          PYM_TEST_CONCURRENCY: "4"
+        run: >-
+          node scripts/test/run.mjs --full --shard=${{ matrix.shard }}/8
+          --test-reporter=dot --test-reporter-destination=stdout
+          --test-reporter=./scripts/test/duration-reporter.mjs
+          --test-reporter-destination=durations-${{ matrix.shard }}.ndjson
+      - name: Keep the durations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: durations-${{ matrix.shard }}
+          path: durations-${{ matrix.shard }}.ndjson
+          if-no-files-found: ignore
