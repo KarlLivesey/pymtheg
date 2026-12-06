@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: MIT
 import type { Span } from "../shared/identity.js";
 import type { ProjectIR } from "../semantic/core.js";
-import { compileFlow, initialFlowStates, flowSuccessors } from "./flow.js";
+import {
+  blockedStep,
+  compileFlow,
+  initialFlowStates,
+  flowSuccessors,
+} from "./flow.js";
 import { json } from "../shared/identity.js";
 import { type TrialResult } from "./trial-schema.js";
 export * from "./trial-schema.js";
@@ -123,6 +128,15 @@ export function tryFlow(
       const next = flowSuccessors(plan, current).filter(
         (edge) => edge.operation !== "cancel",
       );
+      const blocked = next.length ? undefined : blockedStep(plan, current);
+      if (blocked) {
+        const violation = { code: "progress", ...blocked };
+        inspection?.onViolation?.(violation);
+        return {
+          ...result("violated", steps, null, blocked.message),
+          violation,
+        };
+      }
       if (next.length !== 1)
         return result(
           "unsupported",

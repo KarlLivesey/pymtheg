@@ -88,6 +88,11 @@ export interface FlowGraph {
   edges: { from: number; to: number; operation: string; span: Span }[];
   assumptions: string[];
   entryId: string;
+  /**
+   * States where the flow can take no step and no path reaches a finished
+   * state: it cannot complete (a call that is never submitted or answered).
+   */
+  blocked?: { state: number; message: string; span: Span }[];
 }
 function program(flow: Callable): Program {
   const code: Instruction[] = [];
