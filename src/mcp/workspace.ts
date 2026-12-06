@@ -409,6 +409,7 @@ async function execute(
     report.diagnostics.push(...results.flatMap((r) => r.diagnostics));
   }
   report.session.requested = kind;
+  if (kind !== "check" && request.entry) report.session.entry = request.entry;
   if (signal.aborted) report.session.state = "Cancelled";
   if (ir && !signal.aborted) {
     try {

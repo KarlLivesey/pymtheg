@@ -18,7 +18,8 @@ import {
 } from "./flow.js";
 import { hash, type Span, json } from "../shared/identity.js";
 import { checkedMachine } from "./machine-data.js";
-import { composeMachine } from "./machine-compose.js";
+import { composeMachine, composedParts } from "./machine-compose.js";
+import { formatDuration } from "./machine-time.js";
 export type State = Record<string, Scalar>;
 export interface GeneratedModel {
   flow?: {
@@ -165,6 +166,18 @@ function lowerMachine(
   source: Machine,
   scope: unknown,
 ): Preflight {
+  const steps = new Set(
+    composedParts(ir, source).flatMap((m) =>
+      m.clock ? [formatDuration(m.clock.step)] : [],
+    ),
+  );
+  if (steps.size > 1)
+    return {
+      kind: "unsupported",
+      reasons: [
+        `${source.name} composes machines with different clock steps (${[...steps].join(", ")}); give them one clock step`,
+      ],
+    };
   const composed = composeMachine(ir, source);
   if (!composed.invariants.length && !composed.liveness?.length)
     return {
@@ -201,7 +214,12 @@ function lowerMachine(
       reasons.push(
         "Behavioural literals support Bool, Int/Nat and enum variants only",
       );
-    if (!["literal", "name", "unary", "binary"].includes(e.kind))
+    if (
+      e.kind === "call" &&
+      !(["min", "max"].includes(e.name) && e.args.length === 2)
+    )
+      reasons.push(`Unsupported call ${e.name} at ${e.span.start}`);
+    if (!["literal", "name", "unary", "binary", "call"].includes(e.kind))
       reasons.push(`Unsupported expression ${e.kind} at ${e.span.start}`);
     if (
       e.kind === "literal" &&
@@ -266,6 +284,18 @@ function lowerMachine(
         d.liveness?.length
           ? "Events are atomic simultaneous updates; deadlock stutters; one finite machine instance"
           : "Events are atomic simultaneous updates; deadlock stutters; safety only; one finite machine instance",
+        ...(d.clock
+          ? [
+              `Time passes by tick, one clock step of ${formatDuration(d.clock.step)}${d.clock.guard ? " while the clock guard holds" : ""}; events take no time; durations are counted in steps${
+                composed.states.some((s) => s.timer)
+                  ? `; a timer at its bound + 1 step stands for "more than its bound" (${composed.states
+                      .filter((s) => s.timer)
+                      .map((s) => `${s.name} upto ${formatDuration(s.max!)}`)
+                      .join(", ")})`
+                  : ""
+              }`,
+            ]
+          : []),
         ...(d.liveness?.length ? [fairness(source, d)] : []),
         ...(composed.params?.length
           ? [
