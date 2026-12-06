@@ -179,6 +179,22 @@ export function lowerBody(
         : undefined;
     return field && base ? memberType(ir, base, field.type) : info(e)?.type;
   };
+  // A value of an implementing type passed where its interface is expected
+  // needs a conversion (an adapter, a trait object) not emitted yet.
+  const asInterface = (args: { expr: Expr }[], callee: Callable) =>
+    args.forEach((a, i) => {
+      const param = callee.params[i],
+        want = param ? ir.types.get(nodeKey(param.type.span)) : undefined,
+        have = typeOf(a.expr);
+      if (
+        want?.kind === "nominal" &&
+        ir.symbols.get(want.id)?.kind === "interface" &&
+        (have?.kind !== "nominal" || have.id !== want.id)
+      )
+        throw new BodyUnsupported(
+          `Passing a value as interface ${ir.symbols.get(want.id)!.name} is not emitted in bodies yet`,
+        );
+    });
   const bind = (name: string | null, t: Type | null | undefined) => {
     if (name && t) locals.set(name, t);
   };
@@ -228,6 +244,7 @@ export function lowerBody(
       case "call": {
         const target = info(e)?.target,
           callee = target ? ir.symbols.get(target) : undefined;
+        if (callee && callable(callee)) asInterface(e.args, callee);
         if (callee && callable(callee))
           return {
             kind: "call",
@@ -298,6 +315,11 @@ export function lowerBody(
           callee = target ? ir.symbols.get(target) : undefined;
         if (!callee || !callable(callee))
           throw new BodyUnsupported(`Unresolved call ${s.name}`);
+        if (callee.member)
+          throw new BodyUnsupported(
+            `Method call ${s.name} is not emitted in bodies yet`,
+          );
+        asInterface(s.args, callee);
         const t = info(s)?.type,
           args = s.args.map((a) => expr(a.expr));
         bind(s.binding, t);
