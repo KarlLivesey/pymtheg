@@ -416,7 +416,7 @@ connections with resolved links: `unplanned`, `missing` and `unconfirmed`.
 MCP `plan_versions`, CLI `pymtheg plan` (`finish` exits 1 while items remain),
 and Studio's Architecture → Plan versions.
 
-## Architecture, Studio and observation
+## Architecture and Studio
 
 - **Planning records** keep their own acceptance criteria and evidence notes.
   Search covers records, retained sections and source contracts. Plans can
@@ -440,16 +440,9 @@ and Studio's Architecture → Plan versions.
 - **Output.** `stubs` (default, fail-fast) and `contracts` modes for
   TypeScript, Go and Rust; plugins must confirm contracts mode. Output
   correctness belongs to the chosen emitter.
-- **Observing existing TypeScript/JavaScript.** `observe FILE... --root
-  PROJECT --label VERSION --out GRAPH.json` captures files with the TypeScript
-  parser without running them; `--retain` stores a version. Limits: 2 MiB per
-  file and 32 MiB per capture (oversized files are named and skipped, exit 2),
-  plus AST, heap and storage bounds. A capture too large for its heap is
-  retried in parse partitions; relationships between partitions stay unknown
-  and the result is partial. Dynamic dispatch, uncaptured mutations and
-  loaders stay unresolved. A present body is not a verified implementation,
-  and an unchanged fingerprint or an accepted review does not prove behaviour.
-  Readers for Rust and Go observations are not built.
+- **Existing code** is read through the code graph and linked to records
+  with requirement links. The older captured code versions (`observe`) are
+  retired; stores and history archives that hold them still open and import.
 
 ## Not built yet
 
