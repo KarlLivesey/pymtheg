@@ -31,7 +31,14 @@ export type GroupEvent =
 
 export type WorkerMessage =
   | {
+      /** The model is built: the heap it holds before any program. */
+      readonly kind: "ready";
+      readonly heap: number;
+    }
+  | {
       readonly kind: "group";
+      /** This worker's largest heap so far (see `heapNow`). */
+      readonly heap: number;
       readonly index: number;
       readonly name: string;
       readonly events: GroupEvent[];
@@ -76,6 +83,16 @@ const run: GroupRun = {
   loadedBy,
   askedBy,
 };
+/** The heap this worker holds now: its isolate's heap and external memory. */
+const heapNow = () => {
+  const memory = process.memoryUsage();
+  return memory.heapTotal + memory.external;
+};
+let largest = heapNow();
+parentPort!.postMessage({
+  kind: "ready",
+  heap: largest,
+} satisfies WorkerMessage);
 const counter = new Int32Array(input.counter);
 for (;;) {
   const index = Atomics.add(counter, 0, 1);
@@ -83,8 +100,10 @@ for (;;) {
   const group = model.groups[index]!;
   events = [];
   analyzeGroup(run, group);
+  largest = Math.max(largest, heapNow());
   const message: WorkerMessage = {
     kind: "group",
+    heap: largest,
     index,
     name: groupName(group),
     events,
