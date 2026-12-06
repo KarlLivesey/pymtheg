@@ -129,3 +129,12 @@ pub struct Holder {
 pub fn through_arc(h: &Holder) -> usize {
     h.shared.label.width()
 }
+
+/// A field typed by the struct's own parameter.
+pub struct Pair<T> {
+    pub first: T,
+}
+
+pub fn pair_field(p: &Pair<Outer>) -> usize {
+    p.first.label.width()
+}
