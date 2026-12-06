@@ -93,6 +93,17 @@ write_receipt() {
     || fail "cannot write $INSTALL_DIR/$RECEIPT."
 }
 
+# True when $link is absent or a link this installer made: it points into the
+# install folder. A file or another link there is never replaced or removed.
+link="$BIN_DIR/pymtheg"
+root=""
+our_link() {
+  [ -e "$link" ] || [ -L "$link" ] || return 0
+  [ -L "$link" ] || return 1
+  case "$(readlink "$link")" in "$INSTALL_DIR"/* | "${root:-$INSTALL_DIR}"/*) return 0 ;; esac
+  return 1
+}
+
 # Removes a version folder the installer made; a link put in its place goes, not its target.
 remove_version() {
   d="$root/versions/$1"
@@ -101,17 +112,14 @@ remove_version() {
 
 if [ "${1:-}" = "--uninstall" ]; then
   [ $# -eq 1 ] || fail "--uninstall takes no other arguments."
-  root=""
   if [ -e "$INSTALL_DIR" ] || [ -L "$INSTALL_DIR" ]; then
     resolve_root
     claim
   fi
-  link="$BIN_DIR/pymtheg"
-  if [ -L "$link" ]; then
-    case "$(readlink "$link")" in
-      "$INSTALL_DIR"/* | "${root:-$INSTALL_DIR}"/*) rm -f "$link" ;;
-      *) say "Left $link: it does not point into $INSTALL_DIR." ;;
-    esac
+  if ! our_link; then
+    say "Left $link: it is not a link into $INSTALL_DIR."
+  elif [ -L "$link" ]; then
+    rm -f "$link"
   fi
   if [ -n "$root" ]; then
     [ ! -L "$root/current" ] || rm -f "$root/current"
@@ -175,7 +183,9 @@ fi
 case "$version" in v*) ;; *) version="v$version" ;; esac
 valid_version "$version" || fail "'$version' is not a release tag."
 
-# 3. Download and verify against the release's SHA256SUMS.
+# 3. Check the link can be placed, then download and verify against the release's SHA256SUMS.
+[ ! -d "$INSTALL_DIR" ] || resolve_root
+our_link || fail "$link exists and is not a link into $INSTALL_DIR; nothing changed. Remove it, or set PYMTHEG_BIN_DIR to another folder."
 asset="pymtheg-$target.tar.gz"
 say "Installing Pymtheg $version ($target)..."
 tmp="$(mktemp -d)"

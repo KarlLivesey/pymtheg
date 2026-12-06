@@ -339,6 +339,12 @@ test(
       r = sh({ PYMTHEG_INSTALL_DIR: foreign });
       assert.equal(r.status, 1);
       assert.ok(existsSync(join(dir, "outside", "data")));
+      // A second install folder never takes over another install's link.
+      r = sh({ PYMTHEG_INSTALL_DIR: join(dir, "second") });
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /is not a link into .*nothing changed/);
+      assert.ok(!existsSync(join(dir, "second")));
+      assert.equal(version(), "1.1.0");
       r = sh({}, "--uninstall");
       assert.equal(r.status, 0, r.stderr);
       assert.ok(!existsSync(link) && !existsSync(installed));
