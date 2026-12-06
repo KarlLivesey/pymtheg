@@ -547,7 +547,16 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     assert.equal(relinked.link.id, ts.link.id);
     assert.equal(byIdentity(await listCodeLinks(options), "begin").state, "ok");
 
-    // A removal naming the target as shown before the relink is refused.
+    // A removal or an accept naming the target as shown before the relink
+    // is refused.
+    await assert.rejects(
+      refreshCodeLink({
+        ...options,
+        link: ts.link.id,
+        expectedTarget: linkTargetDigest(ts.link),
+      }),
+      { code: "link-changed" },
+    );
     await assert.rejects(
       removeCodeLink({
         ...options,

@@ -170,6 +170,9 @@ export interface RefreshCodeLinkInput extends CodeLinkIdInput {
   /** Explicitly re-target the link to this selector's symbol (for example after
    * a rename), whatever the link's state. Same link ID and history. */
   to?: string;
+  /** `linkTargetDigest` as the caller showed the link: the refresh is
+   * refused, recording nothing, when the link has changed since. */
+  expectedTarget?: string;
 }
 
 export interface RefreshCodeLinkResult {
@@ -194,6 +197,14 @@ export async function refreshCodeLink(
   const root = await projectRoot(input.root);
   return withStore(root, true, input.writer, async (store) => {
     const link = findLink(readLinks(store), input.link);
+    if (
+      input.expectedTarget !== undefined &&
+      linkTargetDigest(link) !== input.expectedTarget
+    )
+      throw new CodeLinkError(
+        "link-changed",
+        "The link changed since you opened it; nothing was accepted.",
+      );
     const { resolved } = await resolveAll(
       root,
       [link],
