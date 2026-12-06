@@ -391,20 +391,15 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
   const worker = join(root, "busy.mjs");
   await writeFile(
     worker,
-    `import {parentPort} from 'node:worker_threads';parentPort.postMessage({kind:'snapshot',value:{id:'controlled',sources:[],diagnostics:[],measurements:{bytes:0,files:0,tokens:0,parses:0}}});while(true){}`,
+    // Like the production worker, it takes its job when started or, as a
+    // pre-started spare, from its first message; then it never finishes.
+    `import {parentPort} from 'node:worker_threads';import {workerJob} from ${JSON.stringify(pathToFileURL(join(process.cwd(), "dist/shared/worker-job.js")).href)};await workerJob();parentPort.postMessage({kind:'snapshot',value:{id:'controlled',sources:[],diagnostics:[],measurements:{bytes:0,files:0,tokens:0,parses:0}}});while(true){}`,
   );
-  let observed = false;
-  let resolveObserved;
-  const cancelled = new Promise((r) => (resolveObserved = r));
+  let observed = 0;
   const workspace = agentWorkspace.createAgentWorkspace(root, (options) => {
-    options.signal.addEventListener(
-      "abort",
-      () => {
-        observed = true;
-        resolveObserved();
-      },
-      { once: true },
-    );
+    options.signal.addEventListener("abort", () => observed++, {
+      once: true,
+    });
     return analyseInWorker({ ...options, workerURL: pathToFileURL(worker) });
   });
   const server = createAgentServer(workspace),
@@ -413,28 +408,35 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
   try {
     await server.connect(left);
     await client.connect(right);
-    const controller = new AbortController();
-    let ready = false;
-    const request = client.callTool(
-      { name: "check_design", arguments: { file: "main.pym" } },
-      {
-        signal: controller.signal,
-        onprogress: () => {
-          ready = true;
-          controller.abort();
+    // The first request starts its own thread; the second takes the spare
+    // started after it. Each cancelled run settles only once its spinning
+    // thread is terminated.
+    for (const round of [1, 2]) {
+      const controller = new AbortController();
+      let ready = false;
+      const request = client.callTool(
+        { name: "check_design", arguments: { file: "main.pym" } },
+        {
+          signal: controller.signal,
+          onprogress: () => {
+            ready = true;
+            controller.abort();
+          },
         },
-      },
-    );
-    await assert.rejects(request);
-    await cancelled;
-    await agentWorkspace.waitForIdle(workspace);
-    assert.equal(ready, true);
-    assert.equal(observed, true);
+      );
+      await assert.rejects(request);
+      await agentWorkspace.waitForIdle(workspace);
+      assert.equal(ready, true);
+      assert.equal(observed, round);
+      assert.equal(workspace.spares.taken, round - 1);
+    }
     const project = await call(client, "project_info");
-    assert.equal(project.runIds.length, 1);
-    const result = await call(client, "read_run", { runId: project.runIds[0] });
-    assert.equal(result.session.state, "Cancelled");
-    assert.equal(result.exitStatus, 130);
+    assert.equal(project.runIds.length, 2);
+    for (const runId of project.runIds) {
+      const result = await call(client, "read_run", { runId });
+      assert.equal(result.session.state, "Cancelled");
+      assert.equal(result.exitStatus, 130);
+    }
   } finally {
     await agentWorkspace.close(workspace);
     await client.close();

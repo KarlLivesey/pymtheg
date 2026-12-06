@@ -215,12 +215,6 @@ machine M {
         body,
       );
     }
-    writeFileSync(join(timeDir, "main.pym"), "op wait(d: Duration) -> Unit;");
-    assert.ok(
-      analyseFile(join(timeDir, "main.pym")).ir.diagnostics.some(
-        (d) => d.code === "T005" && /machine/.test(d.message),
-      ),
-    );
   } finally {
     rmSync(timeDir, { recursive: true, force: true });
   }

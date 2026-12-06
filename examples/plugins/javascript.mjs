@@ -37,6 +37,7 @@ export function emit(document) {
           Nat: "bigint",
           String: "string",
           Unit: "void",
+          Duration: "number",
         }[t.name];
       case "named":
         return names.get(t.symbolId);
