@@ -61,6 +61,13 @@ export class PlanVersionError extends Error {
   }
 }
 
+/** A plan save refused only because another writer saved first (marked
+ * retryable by `retryableWhenStale`): it may be prepared again. */
+export const staleConflict = (error: unknown) =>
+  error instanceof PlanVersionError &&
+  error.code === "conflict" &&
+  (error as { retryable?: boolean }).retryable === true;
+
 /** An entry as a page shows it (state, reason and group): a change made
  * from that page sends it back and is refused when the entry changed since. */
 export function entryDigest(

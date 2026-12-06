@@ -5,6 +5,7 @@ import { hash } from "../shared/identity.js";
 import { sourceContractsPath } from "../shared/source-contracts.js";
 import {
   ArchitectureConflict,
+  DocumentChanged,
   withNativeDocuments,
   sourceRegistry,
   sourceRegistryPath,
@@ -86,11 +87,13 @@ export async function editArchitectureDocument(
     const before = index?.documents.find((d) => d.path === path);
     const now = headDocuments.find((d) => d.path === path);
     if (before?.hash !== now?.hash && now?.hash !== hash(text))
-      throw new ArchitectureConflict(
-        now
-          ? "This document changed since your edit began. Your draft is preserved. Review the current document before applying your changes."
-          : "This draft's document is absent from the current architecture. Your text is preserved. Restore it as a new document, or review the deletion before applying it.",
-      );
+      throw now
+        ? new DocumentChanged(
+            "This document changed since your edit began. Your draft is preserved. Review the current document before applying your changes.",
+          )
+        : new ArchitectureConflict(
+            "This draft's document is absent from the current architecture. Your text is preserved. Restore it as a new document, or review the deletion before applying it.",
+          );
     const documents = headDocuments
       .filter((d) => d.path !== path)
       .map((d) => readStoreDocument(store, head!.id, d.path));
