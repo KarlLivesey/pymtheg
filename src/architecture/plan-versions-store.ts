@@ -512,11 +512,17 @@ export type ChangePlanVersionInput = CodeLinkOptions &
 
 const bare = (id: string) => id.replace(/^plan:/, "");
 
+/** What a write of the plan's records uses from its caller. */
+export type RecordWriteInput = CodeLinkOptions & {
+  studio?: StudioService;
+  source?: string;
+};
+
 /** Writes records changed by `items` as a plan checkpoint (only when they
  * change), returning the plan revision to use afterwards. */
 /** The plan a change starts from: the head plan, or an empty one when the
  * project has no records yet (its first change creates the plan). */
-async function planToChange(input: ChangePlanVersionInput) {
+export async function planToChange(input: RecordWriteInput) {
   const root = await projectRoot(input.root);
   const snapshot = await withStore(
     root,
@@ -550,8 +556,8 @@ async function linksNow(input: ChangePlanVersionInput, items: string[]) {
 
 /** Saves the plan with `items` as one checkpoint, with `inTransaction`
  * written in the same transaction: a refusal there saves neither. */
-async function saveRecords(
-  input: ChangePlanVersionInput,
+export async function saveRecords(
+  input: RecordWriteInput,
   root: string,
   snapshot: PlanSnapshot,
   items: PlanItem[],

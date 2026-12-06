@@ -8,6 +8,7 @@ import {
 } from "../../src/architecture/schema";
 import { DocumentReader } from "./DocumentReader";
 import { RecordCodeLinks } from "./RecordCodeLinks";
+import { RemovePlanRecord } from "./RemovePlanRecord";
 import { useCodeStatus } from "./ArchitectureViewBrowser";
 import { PlanStructureSummary } from "./PlanStructureFields";
 import {
@@ -38,6 +39,7 @@ export function ArchitectureViewDetail({
   editBlocked,
   startPlanning,
   editDocument,
+  onRecordRemoved,
 }: {
   index: ArchitectureIndex;
   view: string;
@@ -55,6 +57,8 @@ export function ArchitectureViewDetail({
   planBlocked: boolean;
   /** Whether another edit or draft recovery prevents document editing. */
   editBlocked: boolean;
+  /** A planning record was deleted (in a new revision). */
+  onRecordRemoved: (id: string) => void;
   startPlanning: (
     initial: PlanItem | undefined,
     target: PlanTarget | undefined,
@@ -168,7 +172,15 @@ export function ArchitectureViewDetail({
                 }
               >
                 Edit planning record
-              </button>
+              </button>{" "}
+              {detail.entity.document === "architecture/plan.json" && (
+                <RemovePlanRecord
+                  key={detail.entity.id}
+                  id={planItemSchema.parse(detail.data).id}
+                  disabled={planBlocked}
+                  onRemoved={onRecordRemoved}
+                />
+              )}
             </>
           ) : detail.entity.id.startsWith("source:") ? (
             <>

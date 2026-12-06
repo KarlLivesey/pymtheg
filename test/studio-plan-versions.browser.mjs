@@ -135,6 +135,22 @@ try {
   await createRequirement({ ...options, id: "R4", title: "Report" });
   await expect(page.getByRole("button", { name: /^Report/ })).toBeVisible();
   await expect(linked).toContainText("start (function)");
+  // Deleting a record asks first, and is refused while code links to it.
+  const detail = page.getByRole("main");
+  await detail.getByRole("button", { name: "Delete planning record" }).click();
+  await detail
+    .getByRole("group", { name: "Delete R2?" })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(detail.getByText(/^R2 has 2 code links/)).toBeVisible();
+  await page.getByRole("button", { name: /^Report/ }).click();
+  await detail.getByRole("button", { name: "Delete planning record" }).click();
+  await detail
+    .getByRole("group", { name: "Delete R4?" })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(page.getByText("Deleted planning record R4")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Report/ })).toHaveCount(0);
   await page
     .getByRole("button", { name: "Plan versions", exact: true })
     .click();
