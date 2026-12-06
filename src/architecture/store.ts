@@ -59,6 +59,7 @@ import {
   readDocument,
   saveCheckpoint,
   searchPage,
+  type CheckpointOptions,
 } from "./store-content.js";
 import { commitValidatedHistory, exportHistory } from "./store-history.js";
 import {
@@ -196,7 +197,7 @@ export async function saveStoreCheckpoint(
   documents: ArchitectureDocument[],
   prepared?: ArchitectureIndex,
   expectedRevision?: string | null,
-  options: { skipUnchanged?: boolean } = {},
+  options: CheckpointOptions = {},
   signal?: AbortSignal,
 ) {
   writable(store);

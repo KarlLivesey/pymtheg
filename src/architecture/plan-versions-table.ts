@@ -10,7 +10,10 @@
 import { beginImmediate } from "../storage/write-lock.js";
 import { createHash, type Hash } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
-import { recordChange } from "../storage/recorded-history.js";
+import {
+  recordChange,
+  type RecordedHistory,
+} from "../storage/recorded-history.js";
 import { activeRevisionId } from "./store-records.js";
 import { ensureCodeLinkIndex } from "./plan-code.js";
 import type { ArchitectureStore } from "./store.js";
@@ -153,43 +156,55 @@ export function itemHistory(
 // of the entry rows written, so recorded history grows with versions and
 // writes, not with entries.
 
-interface Write {
-  store: ArchitectureStore;
+/** Where a version change is written: a writable store's database and its
+ * recorded history. */
+export interface VersionTarget {
   db: Database;
+  recorded: RecordedHistory;
+}
+
+interface Write extends VersionTarget {
   /** Hash of the entry rows written, per touched version. */
   touched: Map<string, Hash>;
 }
 
+/** One change in its own transaction. */
 function write<T>(store: ArchitectureStore, change: (w: Write) => T): T {
   if (store.readOnly || !store.recorded)
     throw new PlanVersionError(
       "invalid-input",
       "The planning store is open read-only.",
     );
-  const db = store.db;
-  ensurePlanVersionTables(db);
-  beginImmediate(db);
+  beginImmediate(store.db);
   try {
-    const w: Write = { store, db, touched: new Map() };
-    const result = change(w);
-    for (const [id, hash] of w.touched) {
-      const row = db
-        .prepare("SELECT * FROM plan_versions WHERE id = ?")
-        .get(id);
-      recordChange(
-        store.recorded,
-        "plan-version",
-        id,
-        { version: row ? toVersion(row) : null, entries: hash.digest("hex") },
-        activeRevisionId(db),
-      );
-    }
-    db.exec("COMMIT");
+    const result = writeIn(
+      { db: store.db, recorded: store.recorded },
+      change,
+    );
+    store.db.exec("COMMIT");
     return result;
   } catch (error) {
-    db.exec("ROLLBACK");
+    store.db.exec("ROLLBACK");
     throw error;
   }
+}
+/** One change inside the caller's transaction, with its recorded changes. */
+function writeIn<T>(target: VersionTarget, change: (w: Write) => T): T {
+  const { db, recorded } = target;
+  ensurePlanVersionTables(db);
+  const w: Write = { db, recorded, touched: new Map() };
+  const result = change(w);
+  for (const [id, hash] of w.touched) {
+    const row = db.prepare("SELECT * FROM plan_versions WHERE id = ?").get(id);
+    recordChange(
+      recorded,
+      "plan-version",
+      id,
+      { version: row ? toVersion(row) : null, entries: hash.digest("hex") },
+      activeRevisionId(db),
+    );
+  }
+  return result;
 }
 function touch(w: Write, version: string, row?: unknown) {
   const hash = w.touched.get(version) ?? createHash("sha256");
@@ -276,6 +291,7 @@ function requireOpen(db: Database): PlanVersion {
  * change. An item already in the version keeps the baseline it entered with
  * (planning it again, as an edit of the record does, is not new work); a
  * dropped or carried one is planned again, and a group given moves it. */
+type LinksOf = (item: string) => readonly ItemLink[];
 function planInto(
   w: Write,
   version: string,
@@ -314,29 +330,56 @@ function planInto(
   }
 }
 
-export function startVersion(
-  store: ArchitectureStore,
-  input: { id: string; title?: string; note?: string; startedFrom: string },
-  items: readonly { item: string; group?: string | undefined }[],
-  linksOf: (item: string) => readonly ItemLink[],
-): PlanVersion {
-  return write(store, (w) => {
+type Planned = readonly { item: string; group?: string | undefined }[];
+type VersionInput = {
+  id: string;
+  title?: string;
+  note?: string;
+  startedFrom: string;
+};
+const start =
+  (input: VersionInput, items: Planned, linksOf: LinksOf) => (w: Write) => {
     const version = insertVersion(w, input);
     planInto(w, version.id, items, linksOf);
     return version;
-  });
-}
+  };
+const plan = (items: Planned, linksOf: LinksOf) => (w: Write) => {
+  const open = requireOpen(w.db);
+  planInto(w, open.id, items, linksOf);
+  return open;
+};
 
+export function startVersion(
+  store: ArchitectureStore,
+  input: VersionInput,
+  items: Planned,
+  linksOf: LinksOf,
+): PlanVersion {
+  return write(store, start(input, items, linksOf));
+}
 export function planItems(
   store: ArchitectureStore,
-  items: readonly { item: string; group?: string | undefined }[],
-  linksOf: (item: string) => readonly ItemLink[],
+  items: Planned,
+  linksOf: LinksOf,
 ): PlanVersion {
-  return write(store, (w) => {
-    const open = requireOpen(w.db);
-    planInto(w, open.id, items, linksOf);
-    return open;
-  });
+  return write(store, plan(items, linksOf));
+}
+/** `startVersion` and `planItems` inside the caller's transaction (the
+ * checkpoint that saves the records they plan). */
+export function startVersionIn(
+  target: VersionTarget,
+  input: VersionInput,
+  items: Planned,
+  linksOf: LinksOf,
+): PlanVersion {
+  return writeIn(target, start(input, items, linksOf));
+}
+export function planItemsIn(
+  target: VersionTarget,
+  items: Planned,
+  linksOf: LinksOf,
+): PlanVersion {
+  return writeIn(target, plan(items, linksOf));
 }
 
 export function setEntryState(
