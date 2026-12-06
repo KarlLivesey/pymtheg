@@ -5,7 +5,7 @@ import {
   type ArchitectureEntity,
   type ArchitectureIndex,
 } from "../architecture/schema.js";
-import { codeKinds } from "../architecture/plan-status.js";
+import { statusFromCode } from "../architecture/plan-status.js";
 import {
   planCodeStatuses,
   PlanVersionError,
@@ -38,7 +38,7 @@ async function shownStatus(
   if (
     revision ||
     !index.entities.some(
-      (e) => e.id.startsWith("plan:") && codeKinds.has(e.kind),
+      (e) => e.id.startsWith("plan:") && statusFromCode(e.kind),
     )
   )
     return stored;
