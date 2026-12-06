@@ -164,7 +164,12 @@ function lookup(
   }
   if (macros.includes(name))
     out.push({ atom: "macro_rules", origin: { key: place.key, name } });
-  if (!globs) return out;
+  // An item of the module shadows any glob in the type namespace (E0428,
+  // E0255), so a type-only lookup of it reads no glob.
+  const own = (module.names.get(name) ?? []).some((b) =>
+    ["module", "type", "type-value"].includes(b.kind),
+  );
+  if (!globs || (typeOnly && own)) return out;
   for (const glob of module.globs) {
     if (external && !glob.public) continue;
     const targets = resolvePath(reader, place, glob.path, depth + 1, typeOnly);
