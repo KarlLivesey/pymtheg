@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import { CodeIndexNotice, useCodeIndex } from "./ReindexCode";
+import { shownRecordId } from "./display";
 import { RecordPicker, type PickedRecord } from "./RecordPicker";
 
 interface Counts {
@@ -236,7 +237,7 @@ export function PlanVersionsPanel({
               <ul>
                 {v.missingCode.map((m) => (
                   <li key={m.item}>
-                    {m.item} {m.title}:{" "}
+                    {shownRecordId(m.item)} {m.title}:{" "}
                     {m.links.map((l) => (
                       <span key={l.id}>
                         <code>{l.identity}</code> in {l.path}{" "}
@@ -263,7 +264,7 @@ export function PlanVersionsPanel({
               {[...v.items, ...moreItems].map((i) => (
                 <tr key={i.item}>
                   <td>
-                    {i.item} {i.title}
+                    {shownRecordId(i.item)} {i.title}
                     {i.group ? ` [${i.group}]` : ""}
                   </td>
                   <td>
@@ -293,7 +294,7 @@ export function PlanVersionsPanel({
                               {i.kind === "question"
                                 ? "Answered by"
                                 : "Built through"}{" "}
-                              {t.item} {t.title}
+                              {shownRecordId(t.item)} {t.title}
                               {t.links.map((l) => (
                                 <span key={l.identity + l.path}>
                                   {": "}
@@ -425,7 +426,8 @@ export function PlanVersionsPanel({
               />
               {adding ? (
                 <p>
-                  Adding {bare(adding.id)} {adding.name} ({adding.kind})
+                  Adding {shownRecordId(adding.id)} {adding.name} ({adding.kind}
+                  )
                 </p>
               ) : null}
               <label>
