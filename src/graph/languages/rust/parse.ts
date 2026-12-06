@@ -178,11 +178,15 @@ function mapTree(root: Node, result: ParseResult): void {
   addNotes(result.symbols, text);
 }
 /** Rust doc comments: `///` lines, outer doc blocks and `#[doc = "…"]` above an item, past its attributes. */
+// Rust Reference, "Comments": a line comment that starts with exactly three
+// slashes (or `//!`) is documentation; any other line comment (`//`, `////`)
+// is whitespace, so it sits between a doc comment and its item like an
+// attribute does.
 const RUST_DOC = {
   line: ["///"],
   block: "/**",
   docLine: /^#\[doc\s*=\s*"(.*)"\]$/,
-  skip: /^#\[/,
+  skip: /^#\[|^\/\/(?:\/\/|[^/!]|$)/,
 };
 /** Each item's doc comment as `data.doc`, and the file's inner `//!` doc on the file. */
 function addNotes(symbols: SymbolDraft[], text: string): void {
