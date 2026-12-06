@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
+  cp,
   mkdtemp,
   mkdir,
   readFile,
@@ -15,6 +16,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   checkCodeLinks,
+  codeLinkDifference,
   codeLinkHistory,
   createCodeLink,
   createRequirement,
@@ -30,6 +32,8 @@ import {
   planItemsWithCodeAt,
   plannedAtPath,
   plannedParts,
+  plannedAtPaths,
+  planItemsWithCodeAtPaths,
   plannedPartsInVersion,
   plannedUnplaced,
   planVersionConnections,
@@ -47,6 +51,8 @@ import {
   planRecordsPage,
   planRowsFresh,
 } from "../dist/architecture/plan-rows.js";
+import { writeLocalTrust } from "../dist/project/local-trust.js";
+import { executeGraph } from "../dist/graph/commands.js";
 
 const run = promisify(execFile);
 const cli = join(import.meta.dirname, "..", "dist", "cli", "main.js");
@@ -88,23 +94,53 @@ const tsSource = `export function start(n: number): number {
 export class Index {}
 function inner() { return start(2); }
 `;
-async function project() {
-  const root = await mkdtemp(join(tmpdir(), "pym-code-links-"));
-  await mkdir(join(root, "gopkg"));
-  await mkdir(join(root, "rs", "src"), { recursive: true });
-  await mkdir(join(root, "ts"));
-  await writeFile(join(root, "go.mod"), "module example.com/demo\n\ngo 1.22\n");
-  await writeFile(join(root, "gopkg", "store.go"), goSource);
-  await writeFile(
-    join(root, "rs", "Cargo.toml"),
-    '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2021"\n',
-  );
-  await writeFile(join(root, "rs", "src", "lib.rs"), rustSource);
-  await writeFile(join(root, "ts", "app.ts"), tsSource);
+/**
+ * Projects are set up once per file and copied for each test: the stores keep
+ * paths relative to the root, so a copy is fresh at its new path. The copy
+ * gets the trust answer `init` records for a new checkout (source only).
+ */
+const templates = new Map();
+after(async () => {
+  for (const made of templates.values())
+    await rm(await made, { recursive: true, force: true });
+});
+async function copyOf(name, make) {
+  if (!templates.has(name)) templates.set(name, make());
+  const root = await mkdtemp(join(tmpdir(), `pym-code-links-${name}-`));
+  await cp(await templates.get(name), root, { recursive: true });
+  await writeLocalTrust(root, "source-only");
+  return root;
+}
+async function initialized(write) {
+  const root = await mkdtemp(join(tmpdir(), "pym-code-links-template-"));
+  await write(root);
   const init = await pym(root, "init", ".", "--format", "json");
   assert.equal(init.code, 0, init.stdout + init.stderr);
   return root;
 }
+/** The Go, Rust and TypeScript project, initialised and indexed. */
+const project = () =>
+  copyOf("mixed", async () => {
+    const root = await initialized(async (root) => {
+      await mkdir(join(root, "gopkg"));
+      await mkdir(join(root, "rs", "src"), { recursive: true });
+      await mkdir(join(root, "ts"));
+      await writeFile(
+        join(root, "go.mod"),
+        "module example.com/demo\n\ngo 1.22\n",
+      );
+      await writeFile(join(root, "gopkg", "store.go"), goSource);
+      await writeFile(
+        join(root, "rs", "Cargo.toml"),
+        '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2021"\n',
+      );
+      await writeFile(join(root, "rs", "src", "lib.rs"), rustSource);
+      await writeFile(join(root, "ts", "app.ts"), tsSource);
+    });
+    const index = await executeGraph({ command: "index", root });
+    assert.equal(index.sync.complete, true);
+    return root;
+  });
 const byIdentity = (list, identity) =>
   list.links.find((r) => r.link.symbol.identity === identity);
 
@@ -259,6 +295,18 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     let check = await checkCodeLinks(options);
     assert.equal(check.passed, false);
     assert.deepEqual(check.failing, [go.link.id]);
+    // What changed since the link was made: the reviewed text against now.
+    const change = await codeLinkDifference({ ...options, link: go.link.id });
+    assert.equal(change.available, true);
+    assert.deepEqual(
+      change.difference.entries
+        .filter((row) => row.kind !== "context")
+        .map((row) => [row.kind, row.text.trim()]),
+      [
+        ["removed", "return x + 1"],
+        ["added", "return x + 2"],
+      ],
+    );
     // Explicit acceptance after review keeps the same link ID.
     const refreshed = await refreshCodeLink({ ...options, link: go.link.id });
     assert.equal(refreshed.status, "refreshed");
@@ -519,14 +567,15 @@ test("link CLI: text and JSON shapes, exit codes, nothing created on ambiguity",
 // ---- round 1 review: continuity, fingerprints, concurrency, codes ----
 
 async function goProject(files) {
-  const root = await mkdtemp(join(tmpdir(), "pym-code-links-go-"));
-  await writeFile(join(root, "go.mod"), "module example.com/m\n\ngo 1.22\n");
+  const root = await copyOf("go", () =>
+    initialized((root) =>
+      writeFile(join(root, "go.mod"), "module example.com/m\n\ngo 1.22\n"),
+    ),
+  );
   for (const [path, text] of Object.entries(files)) {
     await mkdir(join(root, path, ".."), { recursive: true });
     await writeFile(join(root, path), text);
   }
-  const init = await pym(root, "init", ".", "--format", "json");
-  assert.equal(init.code, 0, init.stdout + init.stderr);
   await createRequirement({ root, id: "R1", title: "First" });
   return root;
 }
@@ -849,6 +898,13 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
       assert.equal(made.status, "created", `${selector}: ${made.message}`);
     }
     assert.deepEqual(await states(), allOk);
+    // A linked declaration's doc comment comes with its current symbol.
+    assert.equal(
+      (await listCodeLinks({ root, writer })).links.find(
+        (r) => r.link.symbol.name === "Fast",
+      ).current.doc,
+      "Fast adds one.",
+    );
     await edit("#[repr(C)]\n", "", only("Header", "attributes"));
     // Deleting the linked one of two #[cfg] variants: the remaining variant is
     // a different declaration, never the linked one "changed".
@@ -1170,6 +1226,52 @@ test("plan versions: built comes from code links; finish needs every item built,
       (await planDrift(options)).missing.map((d) => [d.from, d.to]),
       [["plan:R3", "plan:R1"]],
     );
+    // CLI, as MCP: a decision settled by its status; records that connect
+    // to each other created in one step; every version listed.
+    const decision = await pym(
+      root,
+      "plan",
+      "add",
+      "D9",
+      "--title",
+      "Keep counts",
+      "--kind",
+      "decision",
+      "--status",
+      "accepted",
+      "--json",
+    );
+    assert.equal(decision.code, 0, decision.stdout + decision.stderr);
+    assert.equal(
+      JSON.parse(decision.stdout).version.items.find((i) => i.item === "D9")
+        .state,
+      "built",
+    );
+    const records = join(root, "records.json");
+    await writeFile(
+      records,
+      JSON.stringify([
+        {
+          item: "F1",
+          title: "Front",
+          connections: [{ kind: "calls", to: "F2" }],
+        },
+        { item: "F2", title: "Back" },
+      ]),
+    );
+    const both = await pym(root, "plan", "add", "--file", records);
+    assert.equal(both.code, 0, both.stdout + both.stderr);
+    const versions = JSON.parse(
+      (await pym(root, "plan", "versions", "--json")).stdout,
+    );
+    assert.deepEqual(
+      versions.versions.map((v) => [v.id, v.status]),
+      [
+        ["v3", "open"],
+        ["v2", "finished"],
+        ["v1", "finished"],
+      ],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -1230,23 +1332,41 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       action: "start",
       id: "v1",
       items: [
-        { item: "D1", title: "Count from one", kind: "decision" },
+        { item: "Q1", title: "Where does the count start?", kind: "question" },
+        {
+          item: "D1",
+          title: "Count from one",
+          kind: "decision",
+          connections: [{ kind: "satisfies", to: "Q1" }],
+        },
         { item: "K1", title: "Overflow", kind: "risk" },
         { item: "A1", title: "Counter user", kind: "actor" },
+        // Replaced by D1: not to be built, so it does not hold finish back.
+        {
+          item: "D0",
+          title: "Count from zero",
+          kind: "decision",
+          status: "superseded",
+        },
         { item: "R1", title: "Starts the count" },
+        { item: "C1", title: "Counter", kind: "component" },
         {
           item: "F1",
           title: "start()",
           kind: "function",
+          parent: "C1",
           connections: [{ kind: "satisfies", to: "R1" }],
         },
       ],
     });
     assert.deepEqual(await states(), {
+      Q1: "planned",
       D1: "planned",
       K1: "planned",
       A1: "planned",
+      D0: "dropped",
       R1: "planned",
+      C1: "planned",
       F1: "planned",
     });
     await changePlanVersion({
@@ -1260,12 +1380,21 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     });
     await createCodeLink({ ...options, record: "F1", selector: "start" });
     assert.deepEqual(await states(), {
+      Q1: "built",
       D1: "built",
       K1: "built",
       A1: "built",
+      D0: "dropped",
       R1: "built",
+      C1: "built",
       F1: "built",
     });
+    // A component built through its parts shows built, not its recorded
+    // "proposed".
+    assert.equal(
+      (await planItemDetail({ ...options, item: "C1" })).status,
+      "built",
+    );
     const next = await changePlanVersion({
       ...options,
       action: "finish",
@@ -1317,6 +1446,31 @@ test("planning records are rows that follow the active revision, filled for an o
       partsInVersion: (
         await plannedPartsInVersion({ ...options, item: "M1" })
       ).items.map((i) => [i.item, i.state, i.inVersion]),
+      atFolderBuilt: (await plannedAtPath({ ...options, path: "src/pricing" }))
+        .counts.built,
+      exact: [
+        (await plannedAtPath({ ...options, path: "src/pricing", exact: true }))
+          .total,
+        (
+          await plannedAtPath({
+            ...options,
+            path: "src/pricing/total.ts",
+            exact: true,
+          })
+        ).total,
+      ],
+      batchedPaths: Object.entries(
+        (await plannedAtPaths({ ...options, paths: ["src/pricing", "src"] }))
+          .byPath,
+      ).map(([path, answer]) => [path, answer.total, answer.counts.built]),
+      batchedCode: Object.entries(
+        (await planItemsWithCodeAtPaths({ ...options, paths: ["ts", "rs"] }))
+          .byPath,
+      ).map(([path, answer]) => [path, answer.total]),
+      unplacedParts: (await plannedUnplaced(options)).items.map((i) => [
+        i.item,
+        i.parts,
+      ]),
     });
     const read = async (use) => {
       const store = await openArchitectureStore(root, { readOnly: true });
@@ -1367,6 +1521,17 @@ test("planning records are rows that follow the active revision, filled for an o
       ],
       codeAt: [["F1", "built"]],
       partsInVersion: [["F1", "built", true]],
+      atFolderBuilt: 1,
+      exact: [0, 1],
+      batchedPaths: [
+        ["src/pricing", 1, 1],
+        ["src", 1, 1],
+      ],
+      batchedCode: [
+        ["ts", 1],
+        ["rs", 0],
+      ],
+      unplacedParts: [["M1", 1]],
     });
     // A later checkpoint moves the rows with it.
     await changePlanVersion({
