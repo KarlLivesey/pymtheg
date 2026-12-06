@@ -483,6 +483,29 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       ).code,
       0,
     );
+    // A module planned at a file is proposed the file itself; a component
+    // planned at a folder is reported present (a folder has no symbol).
+    for (const [id, kind, title, path] of [
+      ["M4", "module", "Persistence", "gopkg/persist.go"],
+      ["M5", "component", "Go code", "gopkg"],
+    ])
+      assert.equal(
+        (
+          await pym(
+            root,
+            "plan",
+            "add",
+            id,
+            "--kind",
+            kind,
+            "--title",
+            title,
+            "--path",
+            path,
+          )
+        ).code,
+        0,
+      );
     const proposals = Object.fromEntries(
       (await planVersionStatus(options)).version.items
         .filter((i) => i.item.startsWith("M"))
@@ -497,6 +520,8 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       M1: "proposed method (*Repo).Load",
       M2: "missing: No symbol",
       M3: "missing: No compatible symbol",
+      M4: "proposed file persist.go",
+      M5: "present: gopkg is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).",
     });
     assert.equal(
       (await listCodeLinks({ ...options, record: "M1" })).links.length,

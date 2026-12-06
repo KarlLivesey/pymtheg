@@ -89,6 +89,22 @@ export function invalid(result: ParseResult): boolean {
     (result.data as { invalid?: unknown }).invalid === true
   );
 }
+/**
+ * A file that failed for its own syntax errors, recovered as a compiler
+ * test transcript (compiler-baseline.ts). The recovery reads only the
+ * file's text, so the same text gives the same result, and no program
+ * loads the file: it stands as an invalid file does.
+ */
+export function recoveredBaseline(result: ParseResult): boolean {
+  const data = result.data as
+    | { analyzer?: unknown; invalid?: unknown; compilerBaseline?: unknown }
+    | undefined;
+  return (
+    data?.analyzer === MODULE_VERSION &&
+    data.invalid === true &&
+    data.compilerBaseline !== undefined
+  );
+}
 export function taintLimited(result: ParseResult): boolean {
   return result.links.some((link) => {
     const data = link.data as
@@ -199,7 +215,8 @@ export function scopedCandidate(attempt: ScopedAttempt):
         file.path !== path &&
         !retried.some((old) => old.path === file.path) &&
         !stored(file.result) &&
-        !invalid(file.result),
+        !invalid(file.result) &&
+        !recoveredBaseline(file.result),
     )
   )
     return declined("a stored result it cannot stand on");
@@ -211,7 +228,9 @@ export function scopedCandidate(attempt: ScopedAttempt):
       (file.result.data as { loadedBy?: string[] } | undefined)?.loadedBy ?? []
     ).some((name) => loaders.has(name));
   const failedInPrograms = files.filter(
-    (file) => file.result.status === "failed" && inLoadingProgram(file),
+    (file) =>
+      (file.result.status === "failed" || recoveredBaseline(file.result)) &&
+      inLoadingProgram(file),
   );
   if (failedInPrograms.some((file) => !quiet(file.path)))
     return declined("a loading program reads a failed file");
@@ -233,10 +252,11 @@ export function scopedCandidate(attempt: ScopedAttempt):
     (before === undefined || before !== syntacticSurface(path, current.text))
   )
     return declined("syntactic surface");
-  // C-52's walk charges syntax even for a quiet failure. A body edit
-  // could exhaust a walk that an unedited file previously depended on.
-  if (failedInPrograms.length && !sameSyntax())
-    return declined("failed-file walk input");
+  // C-52's walk charges syntax even for a quiet failure, so a body edit
+  // could exhaust a walk that an unedited file depended on: the scoped
+  // analysis requires the edited program's own walk to finish
+  // (analysis-group.ts), and any other loading program that asks for a
+  // failed file to have the same syntax (`scopedAnalysis`).
   // C-41 walks references in other files, even in statements the
   // syntactic surface omits. Only programs with another file doing
   // such a walk need the full token comparison.
@@ -287,6 +307,7 @@ export function retriedOnly(
         !retriedPaths.has(file.path) &&
         !stored(file.result) &&
         !invalid(file.result) &&
+        !recoveredBaseline(file.result) &&
         !(
           file.result.status === "failed" &&
           file.result.failureKind === "content"
@@ -404,6 +425,18 @@ export function scopedAnalysis(
     return declined("shared receiver walks");
   if (taintLimited(item.result))
     return declined("edited file reached a taint limit");
+  // A body edit can bind a failed file anew (`await import("./fixture")`),
+  // which other files may then depend on: the edited file names no failed
+  // file its stored result did not.
+  if (!sameSyntax()) {
+    const before = JSON.stringify(previous.result.links);
+    const after = JSON.stringify(item.result.links);
+    for (const failure of model.parseFailures.keys()) {
+      const named = JSON.stringify(failure);
+      if (after.includes(named) && !before.includes(named))
+        return declined("edited file names a failed file");
+    }
+  }
   const virtual = toVirtual(path);
   for (const group of hooks.trustSurface ? [] : (loaders as ProjectGroup[])) {
     const roots = group.roots;

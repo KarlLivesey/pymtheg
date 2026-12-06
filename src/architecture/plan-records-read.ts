@@ -27,6 +27,10 @@ export interface PlanRecords {
   satisfiersOf(id: string): string[];
   /** IDs of the records whose parent is this one. */
   partsOf(id: string): string[];
+  /** This reader with the records, satisfiers and parts of `ids` read
+   * together (one chunk of a version's entries: a few queries rather than a
+   * few per record). Every answer is the same; other IDs are read as before. */
+  near(ids: readonly string[]): PlanRecords;
   /** Planned connections into this record, parts included (`part-of`). */
   connectionsInto(id: string): { from: string; kind: string }[];
   /** Every planned connection between records, in plan order: each
@@ -73,6 +77,16 @@ function fromRows(db: Database): PlanRecords {
   );
   const parts = db.prepare(
     "SELECT id FROM plan_records WHERE document = ? AND parent = ? ORDER BY position",
+  );
+  // The three above for a set of records (a JSON array of bare IDs).
+  const nearRecords = db.prepare(
+    "SELECT id, body FROM plan_records WHERE document = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY position",
+  );
+  const nearSatisfiers = db.prepare(
+    "SELECT target, source FROM plan_record_links WHERE document = ? AND kind = 'satisfies' AND target IN (SELECT 'plan:' || value FROM json_each(?)) ORDER BY position, ordinal",
+  );
+  const nearParts = db.prepare(
+    "SELECT parent, id FROM plan_records WHERE document = ? AND parent IN (SELECT 'plan:' || value FROM json_each(?)) ORDER BY position",
   );
   const into = db.prepare(
     "SELECT position, 0 AS part, ordinal, source AS from_record, kind FROM plan_record_links WHERE document = ? AND target = ? " +
@@ -121,7 +135,7 @@ function fromRows(db: Database): PlanRecords {
       [path, prefix, prefix + "\uffff"],
     ];
   };
-  return {
+  const reader: PlanRecords = {
     all: function* () {
       for (const r of every.iterate(doc))
         yield JSON.parse(String(r.body)) as PlanItem;
@@ -150,6 +164,28 @@ function fromRows(db: Database): PlanRecords {
         .map((r) => bare(String(r.source))),
     partsOf: (id) =>
       parts.all(doc, "plan:" + bare(id)).map((r) => String(r.id)),
+    near: (ids) => {
+      const wanted = ids.map(bare);
+      const json = JSON.stringify(wanted);
+      const records = new Map<string, PlanItem>();
+      for (const r of nearRecords.iterate(doc, json))
+        if (!records.has(String(r.id)))
+          records.set(String(r.id), JSON.parse(String(r.body)) as PlanItem);
+      const satisfied = new Map(wanted.map((id) => [id, [] as string[]]));
+      for (const r of nearSatisfiers.iterate(doc, json))
+        satisfied.get(bare(String(r.target)))!.push(bare(String(r.source)));
+      const made = new Map(wanted.map((id) => [id, [] as string[]]));
+      for (const r of nearParts.iterate(doc, json))
+        made.get(bare(String(r.parent)))!.push(String(r.id));
+      return {
+        ...reader,
+        record: (id) =>
+          satisfied.has(bare(id)) ? records.get(bare(id)) : reader.record(id),
+        satisfiersOf: (id) =>
+          satisfied.get(bare(id))?.slice() ?? reader.satisfiersOf(id),
+        partsOf: (id) => made.get(bare(id))?.slice() ?? reader.partsOf(id),
+      };
+    },
     connectionsInto: (id) => {
       const target = "plan:" + bare(id);
       return into.all(doc, target, doc, target).map((r) => ({
@@ -166,6 +202,7 @@ function fromRows(db: Database): PlanRecords {
         };
     },
   };
+  return reader;
 }
 
 function fromItems(items: readonly PlanItem[]): PlanRecords {
@@ -183,7 +220,29 @@ function fromItems(items: readonly PlanItem[]): PlanRecords {
     total: matching.length,
     items: matching.slice(offset, offset + limit),
   });
-  return {
+  // Satisfiers and parts by record, built on first use: a status asks for
+  // them once per item, so a scan of every item per question is quadratic.
+  let satisfied: Map<string, string[]> | undefined;
+  let made: Map<string, string[]> | undefined;
+  const byTarget = () => {
+    if (satisfied) return satisfied;
+    satisfied = new Map();
+    for (const item of items)
+      for (const target of new Set(
+        item.links.filter((l) => l.kind === "satisfies").map((l) => l.target),
+      ))
+        satisfied.set(target, [...(satisfied.get(target) ?? []), item.id]);
+    return satisfied;
+  };
+  const byParent = () => {
+    if (made) return made;
+    made = new Map();
+    for (const item of items)
+      if (item.parent)
+        made.set(item.parent, [...(made.get(item.parent) ?? []), item.id]);
+    return made;
+  };
+  const reader: PlanRecords = {
     all: () => items,
     atPath: (path, offset, limit, exact) =>
       page(
@@ -206,16 +265,10 @@ function fromItems(items: readonly PlanItem[]): PlanRecords {
         limit,
       ),
     record: (id) => byId.get(bare(id)),
-    satisfiersOf: (id) =>
-      items
-        .filter((i) =>
-          i.links.some(
-            (l) => l.kind === "satisfies" && l.target === "plan:" + bare(id),
-          ),
-        )
-        .map((i) => i.id),
-    partsOf: (id) =>
-      items.filter((i) => i.parent === "plan:" + bare(id)).map((i) => i.id),
+    satisfiersOf: (id) => [...(byTarget().get("plan:" + bare(id)) ?? [])],
+    partsOf: (id) => [...(byParent().get("plan:" + bare(id)) ?? [])],
+    // Every record is already in memory.
+    near: () => reader,
     connectionsInto: (id) =>
       items
         .flatMap(connections)
@@ -223,6 +276,7 @@ function fromItems(items: readonly PlanItem[]): PlanRecords {
         .map(({ from, kind }) => ({ from, kind })),
     planned: () => items.flatMap(connections),
   };
+  return reader;
 }
 
 /** The records of a plan read in full (an earlier revision's). */
