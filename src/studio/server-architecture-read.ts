@@ -214,7 +214,7 @@ export async function architectureReadRoutes({
     const listed = await listCodeLinks({
       root: service.root,
       record: url.searchParams.get("record") ?? "",
-      noSync: true,
+      storedGraph: true,
       signal: cancel.signal,
     });
     const proposal = listed.links.length
@@ -222,7 +222,7 @@ export async function architectureReadRoutes({
       : await recordLinkProposal({
           root: service.root,
           record: url.searchParams.get("record") ?? "",
-          noSync: true,
+          storedGraph: true,
           signal: cancel.signal,
         });
     const proposed = proposal?.status === "proposed" ? proposal.symbol : null;
