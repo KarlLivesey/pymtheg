@@ -238,6 +238,10 @@ specified by the user's machine; Pymtheg supplies no implicit idempotency.
 - Empty property families are not emitted as five superficial safety passes. A
   flow without explicit obligations gets only `executionSafe`, with a visible
   assumption that no business-safety assertion was exercised.
+- A flow that cannot complete never passes. When a running flow state has no
+  step of its own and no path, other than cancellation, reaches a return or a
+  violation (a protocol call that is never submitted or never answered),
+  `flowCanComplete` is violated at that statement with a source-replayed trace.
 - Studio has per-document bounded undo history; changing files or opening a
   historical snapshot cannot apply another file's edits. The original volatile workspace was superseded by transactional draft recovery
   described below. Source saves remain explicit.
