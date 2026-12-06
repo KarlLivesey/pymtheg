@@ -178,9 +178,11 @@ export function PlannedEdit({
     e.preventDefault();
     setState({ busy: true, error: "" });
     try {
+      // The note only when it was changed here, with the note this form
+      // showed, so a stale form never reverts a note saved elsewhere.
       await api("code-graph/plan-edit", {
         item,
-        note: text,
+        ...(text !== note ? { note: text, noteBase: note } : {}),
         ...(connect.to ? { connect } : {}),
       });
       setConnect({ kind: "depends-on", to: "" });
