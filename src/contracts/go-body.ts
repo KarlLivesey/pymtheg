@@ -6,7 +6,12 @@
  * parameter is native and converted at the boundary), Unit is struct{}.
  * Machines use plain int state.
  */
-import { machineFields, machineIdentifier } from "./body.js";
+import {
+  fitsInt64,
+  machineFields,
+  machineIdentifier,
+  machineInt64Problem,
+} from "./body.js";
 import type {
   ContractBody,
   ContractExpr,
@@ -137,14 +142,8 @@ function native(code: string, rep: GoRep): string {
         ? `${code}.Uint64()`
         : code;
 }
-const fitsInt64 = (value: string) =>
-  BigInt(value) < 2n ** 63n && BigInt(value) >= -(2n ** 63n);
 function integer(f: Frame, value: string): string {
-  if (f.machine) {
-    if (!fitsInt64(value))
-      throw new GoUnsupported(`machine literal ${value} exceeds int64`);
-    return value;
-  }
+  if (f.machine) return value;
   f.scope.imports.add("math/big");
   if (fitsInt64(value)) return `big.NewInt(${value})`;
   f.scope.helpers.add("pymthegBig");
@@ -593,10 +592,9 @@ export function goMachine(
   // `X` need distinct fields, as record fields do.
   const stateFields = machineFields(m.states, upper);
   const field = (name: string) => stateFields.get(name)!;
-  // Machine integers are Go ints; a wider declared range is not narrowed.
-  for (const s of m.states)
-    if ([s.min, s.max].some((v) => v !== undefined && !fitsInt64(v)))
-      throw new GoUnsupported(`machine state ${s.name} range exceeds int64`);
+  // Machine integers are Go ints; a wider range or literal is not narrowed.
+  const wide = machineInt64Problem(m);
+  if (wide) throw new GoUnsupported(wide);
   const frame = (): Frame => ({
     scope,
     locals: new Map(),
