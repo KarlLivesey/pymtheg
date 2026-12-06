@@ -38,11 +38,15 @@ expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
      | 'if' expr '{' expr '}' 'else' ( '{' expr '}' | ifExpr )
      | 'match' expr '{' arm { ',' arm } [','] '}' ;
 arm = ( name ['(' name ')'] | '_' ) '=>' expr ;
-machine = 'machine' name '{' { state | event | invariant } '}' ;
-state = 'state' name ':' ('Bool'|'Int'|'Nat') ['in' integer '..' integer]
-        '=' expr ';' ;
-event = 'event' name 'when' expr '{' { name '=' expr ';' } '}' ;
-invariant = 'invariant' name '=' expr ';' ;
+machine = 'machine' name [ '(' name ':' 'Nat' '=' integer { ',' ... } ')' ]
+          '{' { state | event | invariant } '}' ;
+state = 'state' name [ '[' size ']' ] ':' ('Bool'|'Int'|'Nat')
+        ['in' integer '..' integer] '=' expr ';' ;
+event = 'event' name [ binders ] 'when' expr
+        '{' { name [ '[' expr ']' ] '=' expr ';' } '}' ;
+invariant = 'invariant' name [ binders ] '=' expr ';' ;
+binders = '(' name 'in' size { ',' ... } ')' ;  size = integer | name ;
+machineExpr = ... | name '[' expr ']' | ('all'|'any') '(' name 'in' size ',' expr ')' ;
 ```
 
 `for i in N` is a cardinality loop, not list iteration; `for i in list`
@@ -62,13 +66,23 @@ variables keep their values. Enabled events are nondeterministic. Deadlock
 stutters explicitly; safety only. Out-of-domain assignments are model errors,
 not silently disabled events. Bounds must be supplied by the author.
 
+Machine parameters are fixed sizes (`machine Pool(workers: Nat = 3)`).
+`state busy[workers]: Bool = false;` holds one element per index 0..size-1.
+`event start(w in workers)` is one event per index; `invariant ok(a in n)`
+must hold for every index; `all(o in n, e)`/`any(o in n, e)` are bounded
+quantifiers. Indices must be fixed by binders and parameters, not by state.
+Checking expands the machine (at most 4,096 states, event instances and
+invariant terms) and reports a larger one as unsupported.
+
 `creates result` marks fresh direct/Result-wrapped owned resources from an abstract
 operation. A protocol links an abstract operation to an ordinary finite machine.
 Its submit event occurs at the call; other machine events interleave, including
 beyond cancellation/return. Enabled outcome guards permit response observation in
-a separate step. The bounded first slice supports parameterless, non-resource
-protocol operations and one shared instance per referenced machine. Protocol
-machine state is visible to its outcome guards/results, not to normal flow bodies.
+a separate step. Protocol operations may take plain and borrowed parameters;
+outcome guards and values read the machine state and the call's arguments (a
+parameter may not share a state variable's name). `take` parameters and
+resource-valued results are not linked yet. One shared instance per referenced
+machine. Protocol machine state is not visible to normal flow bodies.
 
 `fmt` normalises indentation, trailing whitespace and line endings to LF. It
 preserves tokens and comment text and retains at most one blank line between

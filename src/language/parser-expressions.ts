@@ -143,6 +143,29 @@ export function expr(c: Cursor, min = 0): Expr {
     }
     need(c, "}");
     e = { kind: "match", expr: subject, arms, span: span(c, t.span) };
+  } else if (
+    (t.text === "all" || t.text === "any") &&
+    is(c, "(") &&
+    c.tokens[c.p + 1]?.kind === "id" &&
+    c.tokens[c.p + 2]?.text === "in"
+  ) {
+    // Bounded machine quantifier: all(o in clients, expr).
+    take(c);
+    const binderStart = peek(c).span,
+      name = id(c);
+    need(c, "in");
+    const size = expr(c);
+    const binder = { name, size, span: span(c, binderStart) };
+    need(c, ",");
+    const body = expr(c);
+    need(c, ")");
+    e = {
+      kind: "quantifier",
+      op: t.text,
+      binder,
+      body,
+      span: span(c, t.span),
+    };
   } else if (t.kind === "id") {
     let name = t.text;
     while (eat(c, ".")) name += "." + id(c);
@@ -171,6 +194,12 @@ export function expr(c: Cursor, min = 0): Expr {
   while (true) {
     if (eat(c, ".")) {
       e = { kind: "field", base: e, name: id(c), span: span(c, t.span) };
+      continue;
+    }
+    if (eat(c, "[")) {
+      const index = expr(c);
+      need(c, "]");
+      e = { kind: "index", base: e, index, span: span(c, t.span) };
       continue;
     }
     const op = peek(c).text,
