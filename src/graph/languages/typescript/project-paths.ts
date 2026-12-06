@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import ts from "typescript";
 import { matchesPattern } from "../../index.js";
-import { denoConfigPatterns, importMapNames } from "./deno.js";
+import { CONTEXT_PATTERNS } from "./module-claims.js";
 
 export const LIB_ROOT = "/__pymtheg_typescript_lib__";
 const libDirectory = dirname(
@@ -81,18 +81,7 @@ export const matchesPathAlias = (text: string, patterns: readonly string[]) =>
 export const grouped = (value: number) =>
   String(value).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
-/** Context patterns; also used to tell a missing base from an uncaptured one. */
-export const CONTEXT_PATTERNS = [
-  "*tsconfig*.json",
-  "*jsconfig*.json",
-  // Shared configs in a folder named for them (C-39). Any other file a
-  // config's `extends` names is captured by following it (project-follow.ts).
-  "**/*tsconfig*/*.json",
-  "package.json",
-  "pnpm-workspace.yaml",
-  ...denoConfigPatterns,
-  ...importMapNames,
-] as const;
+export { CONTEXT_PATTERNS };
 export const isContextPath = (path: string) =>
   CONTEXT_PATTERNS.some((pattern) => matchesPattern(path, pattern));
 /** Directory depth: the project root is 0, `a` is 1, `a/b` is 2. */

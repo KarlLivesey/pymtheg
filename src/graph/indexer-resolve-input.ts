@@ -20,6 +20,7 @@ import type {
   LinkResolution,
   ParseStatus,
   ResolutionFile,
+  ResolutionContext,
   ResolutionInput,
   ResolutionResult,
 } from "./types.js";
@@ -155,6 +156,8 @@ export async function runResolve(
   resolutionFiles?: ReadonlySet<string>,
   kept?: KeptState,
   keptInput?: KeptInputs,
+  /** Where an emitting module's decisions go (`emitsResolutions`). */
+  emitDecisions?: ResolutionContext["emitDecisions"],
 ): Promise<readonly LinkResolution[] | ResolutionResult> {
   if (!module.resolve) return [];
   // Only a store that declares independent reads is trusted not to share
@@ -186,6 +189,9 @@ export async function runResolve(
           symbols: [],
           links: [],
           input: pagedInput(store, module, ownPaths),
+          ...(module.emitsResolutions && emitDecisions
+            ? { emitDecisions }
+            : {}),
         }),
       )) ?? []
     );

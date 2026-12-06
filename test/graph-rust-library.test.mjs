@@ -84,9 +84,12 @@ pub struct Foo;
 impl Foo {
   pub fn bar(&self) -> u32 { 0 }
   pub fn make() -> Option<Foo> { None }
+  // A std alias names the type its methods come from.
+  pub fn open() -> std::io::Result<Foo> { Ok(Foo) }
 }
 pub fn chains(v: Vec<Foo>, m: HashMap<u32, Foo>, s: String, foo: Foo) -> std::io::Result<usize> {
   Foo::make().unwrap().bar();
+  Foo::open().unwrap().bar();
   m.get(&1).unwrap().bar();
   v.first().unwrap().bar();
   v.iter().next().unwrap().bar();
@@ -119,6 +122,8 @@ mod elsewhere {
   fn check(s: String) { s.capacity(); }
   pub struct Y;
   impl AsRef<str> for Y { fn as_ref(&self) -> &str { "" } }
+  impl missing::Lookup for Y { fn len(&self) -> usize { 0 } }
+  fn count(v: Vec<u8>) -> usize { v.len() }
   fn view(s: String) -> usize { AsRef::<str>::as_ref(&Y).len() + s.as_ref().len() }
 }`,
   });
@@ -127,6 +132,7 @@ mod elsewhere {
   ];
   for (const call of [
     "Foo::make().unwrap().bar",
+    "Foo::open().unwrap().bar",
     "m.get(&1).unwrap().bar",
     "v.first().unwrap().bar",
     "v.iter().next().unwrap().bar",
@@ -170,6 +176,8 @@ mod elsewhere {
     lookup("calls", "s.as_ref"),
     std("core", "convert::AsRef::as_ref"),
   );
+  // An impl for a checkout type adds no candidate to a std receiver.
+  assert.deepEqual(lookup("calls", "v.len"), std("alloc", "vec::Vec::len"));
   assert.deepEqual(lookup("calls", "w.clone"), [null]);
   // A checkout trait's by-value method comes before String's `&self` one,
   // but only where the trait is in scope.
