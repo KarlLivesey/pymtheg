@@ -126,16 +126,15 @@ export function PlanVersionsPanel({
     };
   }, [selected, reads, changes]);
 
-  // `clear` empties only the form that made the change: the panel may show
-  // the result (from a planning event) before this call returns, and the
-  // user may already be filling another form.
-  const change = async (data: Record<string, unknown>, clear?: () => void) => {
+  // Once saved, `done` clears only the fields of the form that asked, so
+  // what was typed elsewhere meanwhile (the version may refresh before the
+  // save returns) stays.
+  const change = async (data: Record<string, unknown>, done = () => {}) => {
     setBusy(true);
     setError("");
     try {
       await api("plan-versions", data);
-      setSelected("");
-      clear?.();
+      done();
       setReads((n) => n + 1);
       onChanged();
     } catch (e) {
@@ -430,6 +429,7 @@ export function PlanVersionsPanel({
             void change(
               open ? { action: "finish", next } : { action: "start", ...next },
               () => {
+                setSelected("");
                 setNextId("");
                 setNextTitle("");
               },
