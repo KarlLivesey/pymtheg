@@ -133,6 +133,7 @@ export const failsCheck = (r: ResolvedCodeLink, allowMoved = false) =>
   r.state === "missing" ||
   r.state === "changed" ||
   r.state === "unverifiable" ||
+  r.recordChanged ||
   (r.state === "moved" && !allowMoved);
 export async function checkCodeLinks(
   input: CheckCodeLinksInput = {},

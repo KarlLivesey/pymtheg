@@ -197,6 +197,7 @@ export function panelFor(
   id: string,
 ): PanelNode | null {
   if (id.startsWith("plan:")) return { type: "plan", item: id.slice(5) };
+  let folder: string | undefined;
   if ("focus" in data) return { type: "symbol", id };
   if ("planItem" in data) return null;
   if ("symbols" in data) {
@@ -206,6 +207,7 @@ export function panelFor(
   } else {
     const n = data.nodes.find((x) => x.id === id);
     if (n?.type === "file") return { type: "file", path: n.path };
+    if (n?.type === "dir") folder = n.path;
   }
   const node = drawn.nodes.find((n) => n.id === id);
   if (!node) return null;
@@ -226,5 +228,7 @@ export function panelFor(
         class: o.resolution,
         count: o.count,
       });
-  return { type: "group", node, fan };
+  return folder === undefined
+    ? { type: "group", node, fan }
+    : { type: "group", node, fan, path: folder };
 }
