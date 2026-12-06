@@ -92,6 +92,17 @@ export function openArchitectureWork(
     group.push(edge);
     outgoing.set(edge.from, group);
   }
+  const settled = new Set(["accepted", "implemented", "reviewed"]);
+  const answeredBy = new Set(
+    index.edges
+      .filter(
+        (e) =>
+          e.kind === "satisfies" &&
+          settled.has(current.get(e.from)?.status ?? ""),
+      )
+      .map((e) => e.to),
+  );
+  const answered = (id: string) => answeredBy.has(id);
   for (const entity of index.entities) {
     const plan = entity.planning;
     if (!plan) continue;
@@ -124,6 +135,17 @@ export function openArchitectureWork(
       ["proposed", "in-progress"].includes(entity.status)
     )
       add("open-decision", "This decision or risk is still open.");
+    // A question is answered by a settled record that satisfies it (a
+    // decision, once accepted), as plan progress reads it.
+    if (
+      entity.kind === "question" &&
+      entity.status !== "superseded" &&
+      !answered(entity.id)
+    )
+      add(
+        "open-question",
+        "This question is still open: no accepted decision satisfies it.",
+      );
     const links = outgoing.get(entity.id) ?? [];
     // A baseline records when a never-reviewed link was added; only an explicit review is a review.
     const referenceFor = (to: string) => {

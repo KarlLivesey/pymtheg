@@ -35,11 +35,15 @@ args = [ ['take'|'borrow'] expr { ',' ... } ] ;
 expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
      | name '(' args ')' | name '{' fieldsValues '}' | '[' [args] ']'
      | '(' expr ')' | unary expr | expr binary expr | 'unknown' string ;
-machine = 'machine' name '{' { state | event | invariant } '}' ;
-state = 'state' name ':' ('Bool'|'Int'|'Nat') ['in' integer '..' integer]
-        '=' expr ';' ;
-event = 'event' name 'when' expr '{' { name '=' expr ';' } '}' ;
-invariant = 'invariant' name '=' expr ';' ;
+machine = 'machine' name [ '(' name ':' 'Nat' '=' integer { ',' ... } ')' ]
+          '{' { state | event | invariant } '}' ;
+state = 'state' name [ '[' size ']' ] ':' ('Bool'|'Int'|'Nat')
+        ['in' integer '..' integer] '=' expr ';' ;
+event = 'event' name [ binders ] 'when' expr
+        '{' { [ name '.' ] name [ '[' expr ']' ] '=' expr ';' } '}' ;
+invariant = 'invariant' name [ binders ] '=' expr ';' ;
+binders = '(' name 'in' size { ',' ... } ')' ;  size = integer | name ;
+machineExpr = ... | name '[' expr ']' | ('all'|'any') '(' name 'in' size ',' expr ')' ;
 ```
 
 `for i in N` is a cardinality loop, not list iteration; `for i in list`
@@ -53,6 +57,18 @@ Machine event guards and assignment RHSs use pre-state values; unassigned
 variables keep their values. Enabled events are nondeterministic. Deadlock
 stutters explicitly; safety only. Out-of-domain assignments are model errors,
 not silently disabled events. Bounds must be supplied by the author.
+
+Machine parameters are fixed sizes (`machine Pool(workers: Nat = 3)`).
+`state busy[workers]: Bool = false;` holds one element per index 0..size-1.
+`event start(w in workers)` is one event per index; `invariant ok(a in n)`
+must hold for every index; `all(o in n, e)`/`any(o in n, e)` are bounded
+quantifiers. Indices must be fixed by binders and parameters, not by state.
+Checking expands the machine (at most 4,096 states, event instances and
+invariant terms) and reports a larger one as unsupported.
+A machine may read and assign another machine's state as `M.s`. Checking it
+composes it with every machine it reaches: their states, events and rules are
+merged (named `M.s`, `M.e`, `M.rule`) and the events interleave. A machine
+that another machine composes needs no rules of its own.
 
 `creates result` marks fresh direct/Result-wrapped owned resources from an abstract
 operation. A protocol links an abstract operation to an ordinary finite machine.
