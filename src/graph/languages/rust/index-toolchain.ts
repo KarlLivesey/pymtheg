@@ -124,8 +124,7 @@ export function decideToolchain(
           // The path the code writes, beside the declaring path the key uses.
           written: l.targetName,
           rustAnalyzer: toolchain.rustAnalyzer,
-          configuration:
-            toolchain.configurations?.[file] ?? toolchain.configuration,
+          configuration: toolchain.configuration,
           selection: selection ? "seen" : "none-seen",
           ...(selection ? { selectionReason: selection } : {}),
           // The complete route-off data (D17 clarified).
@@ -261,8 +260,7 @@ export function decideToolchain(
       decided.toolchain = {
         origin: "toolchain",
         rustAnalyzer: toolchain.rustAnalyzer,
-        configuration:
-          toolchain.configurations?.[f.path] ?? toolchain.configuration,
+        configuration: toolchain.configuration,
         upgrade: "definite",
         from,
         ...(from === "definite" ? {} : { target }),
