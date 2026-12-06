@@ -37,11 +37,15 @@ export type Check = {
  */
 const SUPPORTED_NODE = "24.15+, 25.7+ or 26+";
 export function nodeCheck(version: string = process.version): Check {
-  const [, major, minor] = (/^v?(\d+)\.(\d+)\./.exec(version) ?? []).map(Number);
+  const [, major, minor] = (/^v?(\d+)\.(\d+)\./.exec(version) ?? []).map(
+    Number,
+  );
   const supported =
     major !== undefined &&
     minor !== undefined &&
-    ((major === 24 && minor >= 15) || (major === 25 && minor >= 7) || major >= 26);
+    ((major === 24 && minor >= 15) ||
+      (major === 25 && minor >= 7) ||
+      major >= 26);
   return supported
     ? {
         name: "Node",

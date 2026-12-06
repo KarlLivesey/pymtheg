@@ -195,7 +195,10 @@ test("doctor's Node check accepts the engines range and refuses older versions",
   for (const version of ["v24.0.0", "v24.14.0", "v25.6.0", "v23.11.0"]) {
     const check = nodeCheck(version);
     assert.equal(check.status, "incompatible", version);
-    assert.match(check.detail, /not supported: Pymtheg needs Node 24\.15\+, 25\.7\+ or 26\+/);
+    assert.match(
+      check.detail,
+      /not supported: Pymtheg needs Node 24\.15\+, 25\.7\+ or 26\+/,
+    );
   }
 });
 const doctor = (options) => {
