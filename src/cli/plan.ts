@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: MIT
 /** `pymtheg plan …`: plan versions. Formatting only; logic is in
  * src/architecture/plan-versions-store.ts and plan-drift.ts. */
+import { readFile } from "node:fs/promises";
+import { z } from "zod";
 import { useGraphRunner } from "../architecture/code-links.js";
+import { plannedItemSchema } from "../architecture/plan-item-input.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import {
   changePlanVersion,
   planItemDetail,
   planVersionStatus,
+  planVersionsPage,
   planVersionsSchema,
   PlanVersionError,
   type PlanVersionChange,
@@ -16,6 +20,7 @@ import { runGraphInWorker } from "./graph-runner.js";
 import type { PlanRecordInput } from "../architecture/plan-records.js";
 import {
   planConnectionKinds,
+  planItemSchema,
   planKinds,
   type PlanConnectionKind,
   type PlanKind,
@@ -23,16 +28,23 @@ import {
 
 export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [--no-sync]
   status [VERSION]                       the open (or named) version: progress and items
+  versions                               every version, newest first, with its item count
   item RECORD                            one record's note, connections, code links and versions
   drift                                  code connections the plan lacks, and planned ones the code lacks
   start ID [--title TEXT] [--note TEXT]  open a version
   add RECORD... [--group NAME]           plan records into the open version
   add RECORD [--group NAME] [--title TEXT] [--kind KIND] [--note TEXT]
-      [--acceptance TEXT] [--owner NAME] [--parent RECORD|none]
+      [--status STATUS] [--acceptance TEXT] [--owner NAME] [--parent RECORD|none]
       [--path PATH] [--symbol NAME] [--signature TEXT]
       [--connect KIND:RECORD]... [--disconnect KIND:RECORD]...
                                          create or change one record and plan it;
-                                         --path, --symbol and --signature replace its location
+                                         --path, --symbol and --signature replace its location;
+                                         --status accepted settles a decision or risk
+  add --file FILE                        plan several records in one step: a JSON list of
+                                         {item, group?, title?, kind?, note?, status?, acceptance?,
+                                         owner?, parent?, location?, connections?, disconnect?}
+                                         (MCP plan_versions items); connections may name
+                                         records the same file creates
   drop|carry|replan RECORD [--reason TEXT]
   finish NEXT_ID [--title TEXT] [--note TEXT]
                                          exit 1 while items are neither built, dropped nor carried
@@ -42,6 +54,7 @@ const usage = (message: string) =>
 
 const recordOptions = [
   "--kind",
+  "--status",
   "--acceptance",
   "--owner",
   "--parent",
@@ -59,6 +72,10 @@ function recordFields(
   const kind = values.get("--kind");
   if (kind !== undefined && !planKinds.includes(kind as PlanKind))
     throw usage(`--kind must be one of: ${planKinds.join(", ")}`);
+  const statuses = planItemSchema.shape.status.options;
+  const status = values.get("--status");
+  if (status !== undefined && !statuses.includes(status as never))
+    throw usage(`--status must be one of: ${statuses.join(", ")}`);
   const connections = (option: string) =>
     lists.get(option)?.map((value) => {
       const at = value.indexOf(":");
@@ -80,6 +97,7 @@ function recordFields(
   const fields: Omit<PlanRecordInput, "item"> = {
     title: values.get("--title"),
     kind: kind as PlanKind | undefined,
+    status: status as PlanRecordInput["status"],
     note: values.get("--note"),
     acceptance: values.get("--acceptance"),
     owner: values.get("--owner"),
@@ -91,6 +109,30 @@ function recordFields(
   return Object.fromEntries(
     Object.entries(fields).filter(([, v]) => v !== undefined),
   );
+}
+
+/** `plan add --file`: the records to plan, as MCP's `plan` action takes them. */
+async function fileItems(values: Map<string, string>) {
+  if (values.has("--group"))
+    throw usage("plan add --file: give each record its own group in the file");
+  const path = values.get("--file")!;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(await readFile(path, "utf8"));
+  } catch (error) {
+    throw usage(
+      `${path} is not a readable JSON file: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  const items = z.array(plannedItemSchema).min(1).safeParse(parsed);
+  if (!items.success)
+    throw usage(
+      `${path} must be a list of records: ${items.error.issues
+        .slice(0, 3)
+        .map((i) => `${i.path.join(".") || "(list)"}: ${i.message}`)
+        .join("; ")}`,
+    );
+  return items.data;
 }
 
 function statusText(s: PlanVersionStatus): string[] {
@@ -125,6 +167,8 @@ export async function planCommand(
 ): Promise<number> {
   const json = args.includes("--json");
   const sub = args[0] ?? "";
+  /** What a refusal to name an unknown record adds, for this command. */
+  let unknownRecordHint = "";
   useGraphRunner((request, own) =>
     runGraphInWorker(request, { signal: own ?? signal }),
   );
@@ -138,6 +182,7 @@ export async function planCommand(
       "--note",
       "--group",
       "--reason",
+      "--file",
       ...recordOptions,
     ];
     for (let i = 1; i < args.length; i++) {
@@ -192,12 +237,36 @@ export async function planCommand(
           (c) =>
             `  ${c.direction === "out" ? "->" : "<-"} ${c.kind} ${c.target}`,
         ),
-        ...d.code.map((c) => `  code: ${c.identity} ${c.path} (${c.state})`),
+        ...d.code.flatMap((c) => [
+          `  code: ${c.identity} ${c.path} (${c.state})`,
+          ...(c.doc
+            ? [`    doc: ${c.doc.split("\n").join("\n         ")}`]
+            : []),
+        ]),
         ...d.versions.map(
           (v) =>
             `  ${v.version} (${v.status}): ${v.state}${v.reason ? ` (${v.reason})` : ""}`,
         ),
       ];
+    } else if (sub === "versions") {
+      if (positional.length) throw usage("plan versions takes no arguments");
+      // Every version, a page at a time; the count is read with the first.
+      const versions: PlanVersionStatus["versions"] = [];
+      let total = 0;
+      for (let offset = 0; offset === 0 || offset < total; ) {
+        const page = await planVersionsPage(common, offset, 1000);
+        total = page.versionsTotal;
+        versions.push(...page.versions);
+        if (!page.versions.length) break;
+        offset += page.versions.length;
+      }
+      data = { schema: planVersionsSchema, versions, versionsTotal: total };
+      lines = versions.length
+        ? versions.map(
+            (v) =>
+              `${v.id.padEnd(12)} ${v.status.padEnd(8)} ${String(v.items).padStart(5)} item(s)${v.title ? `  ${v.title}` : ""}`,
+          )
+        : ["No plan version yet. Start one with: plan start v1"];
     } else if (sub === "drift") {
       if (positional.length) throw usage("plan drift takes no arguments");
       const d = await planDrift(common);
@@ -226,18 +295,32 @@ export async function planCommand(
           ...text("--note"),
         };
       else if (sub === "add") {
-        if (!positional.length) throw usage("plan add takes RECORD...");
         const record = recordFields(values, lists);
-        if (Object.keys(record).length && positional.length !== 1)
-          throw usage("Record options change one record: plan add RECORD");
-        change = {
-          action: "plan",
-          items: positional.map((item) => ({
-            item,
-            group: values.get("--group"),
-            ...record,
-          })),
-        };
+        if (values.has("--file")) {
+          if (positional.length || Object.keys(record).length)
+            throw usage(
+              "plan add --file FILE takes its records from the file only",
+            );
+          change = { action: "plan", items: await fileItems(values) };
+        } else {
+          if (!positional.length)
+            throw usage("plan add takes RECORD... or --file FILE");
+          if (record.connections || typeof record.parent === "string")
+            unknownRecordHint =
+              " To create records that connect to each other in one step: plan add --file FILE.";
+          if (Object.keys(record).length && positional.length !== 1)
+            throw usage(
+              "Record options change one record: plan add RECORD, or plan add --file FILE for several",
+            );
+          change = {
+            action: "plan",
+            items: positional.map((item) => ({
+              item,
+              group: values.get("--group"),
+              ...record,
+            })),
+          };
+        }
       } else if (sub === "drop" || sub === "carry" || sub === "replan")
         change = { action: sub, item: one("RECORD"), ...text("--reason") };
       else if (sub === "finish")
@@ -262,12 +345,14 @@ export async function planCommand(
     );
     return 0;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
     const code =
       error instanceof PlanVersionError ||
       typeof (error as { code?: unknown })?.code === "string"
         ? String((error as { code: string }).code)
         : "error";
+    const message =
+      (error instanceof Error ? error.message : String(error)) +
+      (code === "item-not-found" ? unknownRecordHint : "");
     const exitCode = signal.aborted ? 130 : code === "unfinished-items" ? 1 : 3;
     if (json)
       process.stdout.write(

@@ -73,10 +73,20 @@ export function PlanProgress({
 /** The planned notes of up to three items, read one by one. */
 export function PlannedNotes({
   items,
+  total = items.length,
+  pending = false,
+  version,
   revision,
   edit,
 }: {
   items: string[];
+  /** How many there are, when `items` is a first page. */
+  total?: number;
+  /** More items may yet be found: no "nothing links here" until then. */
+  pending?: boolean;
+  /** The version viewed and the versions' titles: an item outside it says
+   * which version last held it. */
+  version?: { id: string; titles: Record<string, string> } | undefined;
   /** The plan revision read: a new one reads the notes again. */
   revision: string;
   /** Editing, where offered: the version's items and what to do once saved. */
@@ -121,10 +131,12 @@ export function PlannedNotes({
   return (
     <section aria-label="Planned">
       <h4>Planned</h4>
-      {!items.length && (
+      {!items.length && !pending && (
         <p className="muted">No planned item links to this code.</p>
       )}
-      {items.length > 0 && !current && <p className="muted">Loading…</p>}
+      {((items.length > 0 && !current) || (!items.length && pending)) && (
+        <p className="muted">Loading…</p>
+      )}
       {current?.error && (
         <p className="message error-message">{current.error}</p>
       )}
@@ -133,6 +145,7 @@ export function PlannedNotes({
           <strong>{d.title || d.item}</strong>{" "}
           <span className="muted">
             {d.kind} · {d.status}
+            {outside(d, version)}
           </span>
           <p className={d.note ? "code-graph-note" : "muted"}>
             {d.note || "No planned note."}
@@ -168,11 +181,24 @@ export function PlannedNotes({
           )}
         </article>
       ))}
-      {items.length > 3 && (
-        <p className="muted">and {items.length - 3} more planned items.</p>
+      {total > 3 && (
+        <p className="muted">and {total - 3} more planned items.</p>
       )}
     </section>
   );
+}
+
+/** Where an item outside the viewed version was last planned, e.g. " · built in v1". */
+function outside(
+  detail: PlanItemDetail,
+  version: { id: string; titles: Record<string, string> } | undefined,
+) {
+  if (!version || detail.versions.some((v) => v.version === version.id))
+    return "";
+  const last = detail.versions.at(-1);
+  return last
+    ? ` · ${STATE_LABEL[last.state]} in ${version.titles[last.version] || last.version}`
+    : "";
 }
 
 export const itemStates = (items: PlanVersionItem[]) =>

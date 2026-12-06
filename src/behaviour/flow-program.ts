@@ -11,6 +11,8 @@ import {
 } from "../semantic/core.js";
 import type { Span } from "../shared/identity.js";
 import type { Value, Environment } from "./values.js";
+import { expandMachine } from "./machine-expand.js";
+import { composeMachine } from "./machine-compose.js";
 export class FlowUnsupported extends Error {}
 export interface FlowScope {
   inputs?: Record<string, unknown[]>;
@@ -48,7 +50,7 @@ export interface Frame {
   lastTag: string | null;
   loops: Record<string, { index: bigint; values: Value[] | bigint }>;
   cancelling: boolean;
-  pending?: { op: string; binding: string | null };
+  pending?: { op: string; binding: string | null; args: Environment };
 }
 export interface RuntimeResource {
   type: string;
@@ -236,18 +238,25 @@ export function compileFlow(
       if (machine?.kind !== "machine")
         throw new FlowUnsupported("Unresolved operation protocol");
       if (
-        d.params.length ||
+        machine.events.find((e) => e.name === d.meta.protocol!.submit)?.params
+          ?.length
+      )
+        throw new FlowUnsupported(
+          "A protocol submit event cannot take index binders yet",
+        );
+      if (
+        d.params.some((p) => p.mode === "take") ||
         resourceResult(ir, ir.types.get(nodeKey(d.result.span)))
       )
         throw new FlowUnsupported(
-          "Linked protocol operations currently require no parameters and no resource-valued result",
+          "Linked protocol operations currently cannot take resources or return a resource-valued result",
         );
       if (scope.results?.[d.name])
         throw new FlowUnsupported(
           "Linked protocol outcomes cannot be replaced by a result scope",
         );
       const instance = protocols.get(machine.id) ?? {
-        machine,
+        machine: expandProtocol(ir, machine),
         submits: new Set<string>(),
       };
       instance.submits.add(d.meta.protocol.submit);
@@ -266,4 +275,11 @@ export function compileFlow(
       "Sequential structured flow semantics; abstract operation outcomes are contract assumptions; safety only",
     ]),
   };
+}
+function expandProtocol(ir: ProjectIR, machine: Machine): Machine {
+  try {
+    return expandMachine(composeMachine(ir, machine));
+  } catch (error) {
+    throw new FlowUnsupported(String(error));
+  }
 }

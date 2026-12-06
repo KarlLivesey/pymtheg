@@ -59,7 +59,7 @@ function graphLines(graph: GraphSummary | null): string[] {
 function linkLines(r: ResolvedCodeLink): string[] {
   const s = r.link.symbol;
   const lines = [
-    `${r.state.toUpperCase().padEnd(12)} ${r.link.id.slice(0, 8)} ${r.link.record}${r.recordPresent ? "" : " (record no longer exists)"} -> ${s.language} ${s.kind} ${s.identity} ${s.path}`,
+    `${r.state.toUpperCase().padEnd(12)} ${r.link.id.slice(0, 8)} ${r.link.record}${r.recordPresent ? "" : " (record no longer exists)"}${r.recordChanged ? " (record changed since review)" : ""} -> ${s.language} ${s.kind} ${s.identity} ${s.path}`,
   ];
   if (r.state !== "ok") lines.push(`  ${r.message}`);
   if (r.current && r.state !== "ok")
