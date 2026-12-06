@@ -200,8 +200,12 @@ export function useArchitectureOverview({
       setError(String(e));
     }
   }
-  async function openDocument(name: string, fragment = "") {
-    if (!index) return;
+  async function openDocument(
+    name: string,
+    fragment = "",
+    selectedIndex = index,
+  ) {
+    if (!selectedIndex) return;
     selection.current?.abort();
     const request = new AbortController();
     selection.current = request;
@@ -209,7 +213,7 @@ export function useArchitectureOverview({
       const doc = documentSchema.parse(
         await api(
           "architecture/document?revision=" +
-            index.id +
+            selectedIndex.id +
             "&path=" +
             encodeURIComponent(name),
           undefined,

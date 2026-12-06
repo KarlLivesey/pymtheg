@@ -46,6 +46,7 @@ import { ArchitectureViewDetail } from "./ArchitectureViewDetail";
  */
 export function ArchitectureView({
   refresh = 0,
+  planningChange = { count: 0, revision: null },
   onOpenSource,
   checkedRunId,
   implementationDrafts = [],
@@ -53,6 +54,8 @@ export function ArchitectureView({
   recoverySaved = false,
 }: {
   refresh?: number;
+  /** Each planning store change seen by Studio, with its head revision. */
+  planningChange?: { count: number; revision: string | null };
   onOpenSource?: ((file: string) => void) | undefined;
   checkedRunId?: string | undefined;
   implementationDrafts?: ImplementationDraft[];
@@ -276,6 +279,31 @@ export function ArchitectureView({
       : planning || editing || naming
         ? "Finish or close the current edit before adding another planning record."
         : "";
+  // The planning store moved past the shown head revision (a CLI, MCP or
+  // other Studio write): reload it, keeping the open record or document,
+  // once no edit, save or load is running.
+  const behind =
+    !!planningChange.revision &&
+    planningChange.revision !== activeRevision &&
+    (!index || index.id === activeRevision);
+  const editOpen = planning || editing || naming || importing;
+  const reloadFromStore = useEffectEvent(async () => {
+    const record = detail?.entity.id,
+      document = openedDocument;
+    try {
+      const loaded = await load();
+      if (record && loaded.index?.entities.some((e) => e.id === record))
+        await inspect(record, loaded.index);
+      else if (document && loaded.index)
+        await openDocument(document.path, document.fragment, loaded.index);
+    } catch (e) {
+      if (!(e instanceof Error && e.name === "AbortError")) setError(String(e));
+    }
+  });
+  useEffect(() => {
+    if (behind && !editOpen && !busy && !overviewPending)
+      void reloadFromStore();
+  }, [behind, editOpen, busy, overviewPending]);
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
   return (
     <section className="architecture-workspace" aria-busy={overviewPending}>
@@ -313,6 +341,13 @@ export function ArchitectureView({
       )}
       {(planning || editing) && (
         <p>Closing the editor keeps your unfinished draft for recovery.</p>
+      )}
+      {behind && editOpen && (
+        <p role="status" className="message notice-message">
+          Planning records changed elsewhere (CLI, MCP or another Studio). This
+          view refreshes when you close the editor; saving checks your edit
+          against the newest records.
+        </p>
       )}
       {error && (
         <p className="message error-message" role="alert">
@@ -520,6 +555,7 @@ export function ArchitectureView({
             </nav>
             {view === "versions" ? (
               <PlanVersionsPanel
+                changes={planningChange.count}
                 onChanged={() => {
                   void load().catch((e) => setError(String(e)));
                 }}
@@ -579,6 +615,7 @@ export function ArchitectureView({
                   inspect={inspect}
                   openDocument={openDocument}
                   onOpenSource={onOpenSource}
+                  planningChanges={planningChange.count}
                   planBlocked={planBlocked}
                   editBlocked={planBlocked || naming}
                   startPlanning={startPlanning}

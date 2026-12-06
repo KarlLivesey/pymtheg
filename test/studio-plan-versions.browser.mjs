@@ -91,6 +91,30 @@ try {
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
     "To build",
   );
+  // Writes made elsewhere (the CLI or MCP) show without navigating.
+  await changePlanVersion({
+    ...options,
+    action: "plan",
+    items: [{ item: "R1" }],
+  });
+  await expect(items.getByRole("row", { name: /R1 Start/ })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Design records", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: /^Total/ })
+    .first()
+    .click();
+  const linked = page.getByRole("region", { name: "Linked code" });
+  await expect(linked).toContainText("total (function)");
+  await createCodeLink({ ...options, record: "R2", selector: "start" });
+  await expect(linked).toContainText("start (function)");
+  await createRequirement({ ...options, id: "R3", title: "Refund" });
+  await expect(page.getByRole("button", { name: /^Refund/ })).toBeVisible();
+  await expect(linked).toContainText("start (function)");
+  await page
+    .getByRole("button", { name: "Plan versions", exact: true })
+    .click();
   await panel.getByRole("button", { name: "v1 (finished)" }).click();
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 1 dropped, 1 carried",
