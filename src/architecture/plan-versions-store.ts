@@ -753,7 +753,20 @@ export async function changePlanVersion(
           input.reason,
         );
         break;
-      case "finish":
+      case "finish": {
+        // What a finish records as built is kept for good: it is read only
+        // from a graph current for every file, and no entry it records as
+        // built may have a link the graph could not verify. Failed files
+        // elsewhere in the project do not stop it.
+        if (code.summary?.staleFiles.length)
+          throw new PlanVersionError(
+            "graph-not-current",
+            "Files changed since the code was last indexed, so finish cannot tell what is built; nothing was changed. Index the code, then finish again.",
+            code.summary.staleFiles.slice(0, 20),
+          );
+        const failed = new Set(
+          code.summary?.failedFiles.map((file) => file.path) ?? [],
+        );
         changed = table.finishVersion(
           store,
           code.linksOf,
@@ -765,8 +778,10 @@ export async function changePlanVersion(
             ...input.next,
             startedFrom: snapshot.revision,
           },
+          (link) => link.state === "unverifiable" || failed.has(link.path),
         );
         break;
+      }
     }
     return {
       ...statusFrom(store, snapshot, code, { ...input, version: changed.id }),

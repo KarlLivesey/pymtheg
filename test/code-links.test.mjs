@@ -1175,12 +1175,40 @@ test("plan versions: built comes from code links; finish needs every item built,
         ["", 0],
       ],
     );
+    // A finish keeps what it records as built, so it reads only a current
+    // graph: with a file changed since the last index (read without a
+    // sync), it is refused and nothing changes.
+    const extra = join(root, "ts", "extra.ts");
+    await writeFile(extra, "export const extra = 1;\n");
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        noSync: true,
+        action: "finish",
+        next: { id: "v2" },
+      }),
+      { code: "graph-not-current" },
+    );
+    assert.equal(
+      (await planVersionStatus({ ...options, noSync: true })).version.id,
+      "v1",
+    );
+    await rm(extra);
+    // A failed file that holds none of the built entries' code does not
+    // stop a finish; the answer still names it.
+    const broken = join(root, "ts", "broken.ts");
+    await writeFile(broken, "export function (\n");
     const v2 = await changePlanVersion({
       ...options,
       action: "finish",
       next: { id: "v2" },
     });
     assert.equal(v2.version.id, "v2");
+    assert.ok(
+      v2.graph.failedFiles.some((file) => file.path === "ts/broken.ts"),
+      JSON.stringify(v2.graph),
+    );
+    await rm(broken);
     assert.deepEqual(states(v2), [["R2", "planned"]]);
     // A refused change saves nothing: the record it would create is absent.
     await assert.rejects(

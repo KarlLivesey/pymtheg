@@ -67,6 +67,7 @@ function studioError(error: unknown): unknown {
     "version-exists",
     "no-open-version",
     "record-in-use",
+    "graph-not-current",
   ].includes(error.code);
   return new StudioError(
     error.code === "no-plan" ? 404 : conflict ? 409 : 400,

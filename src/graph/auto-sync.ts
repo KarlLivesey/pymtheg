@@ -199,9 +199,11 @@ function beat(sync: AutoSync): void {
     return;
   }
   if (sync.mode === "reading" && acquireLease(sync.lease)) {
-    setMode(sync, "watching");
-    // What the previous holder had not synced is synced now.
+    // What the previous holder had not synced is synced now. Pending is set
+    // before "watching" is published, so no reader sees the index as
+    // current before that sync.
     sync.pending = true;
+    setMode(sync, "watching");
     schedule(sync, 0);
   }
 }
@@ -233,8 +235,9 @@ async function claim(sync: AutoSync): Promise<void> {
     setMode(sync, "reading");
     return;
   }
-  setMode(sync, "watching");
+  // The first sync is pending before "watching" is published (see beat).
   sync.pending = true;
+  setMode(sync, "watching");
   schedule(sync, 0);
 }
 
