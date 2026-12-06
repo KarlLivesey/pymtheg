@@ -11,7 +11,7 @@ import {
   type RecordedHistory,
 } from "../storage/recorded-history.js";
 import { documentSetHash } from "./history.js";
-import { ArchitectureConflict } from "./import-merge.js";
+import { headMovedConflict } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
 import {
   documentSchema,
@@ -77,7 +77,7 @@ export function saveCheckpoint(
       db.prepare("SELECT value FROM meta WHERE key='active'").get()?.value ??
       null;
     if (expectedRevision !== undefined && active !== expectedRevision)
-      throw new ArchitectureConflict(
+      throw headMovedConflict(
         "The current architecture changed since this operation began. This operation did not replace the saved version. Refresh the current revision before retrying.",
       );
     if (typeof active === "string") {

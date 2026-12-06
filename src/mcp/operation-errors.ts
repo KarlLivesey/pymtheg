@@ -49,7 +49,8 @@ export function operationError(error: unknown, fallback = "error") {
       e?.retryable ??
       (code === "graph-changed" ||
         code === "busy" ||
-        code === "concurrent-update"),
+        code === "concurrent-update" ||
+        code === "conflict"),
     action:
       e?.action ??
       "Correct the input, finish active jobs, or narrow the query. Reconcile interrupted mutations before retrying. No complete answer is claimed.",

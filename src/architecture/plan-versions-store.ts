@@ -11,7 +11,11 @@
  * JSON-safe data for CLI, MCP and Studio wrappers. */
 import { proposeLink, type LinkProposal } from "./code-links-planned.js";
 import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
-import { ArchitectureConflict, nativePlanPath } from "./import-merge.js";
+import {
+  ArchitectureConflict,
+  headMoved,
+  nativePlanPath,
+} from "./import-merge.js";
 import { lockError, projectRoot, withStore } from "./code-links-store.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
@@ -541,16 +545,48 @@ async function linksNow(input: ChangePlanVersionInput, items: string[]) {
   }
 }
 
+/** Attempts before a change that keeps losing the race to other writers is
+ * refused: a backstop against a hang, not a limit on ordinary concurrency. */
+const planRebaseAttempts = 16;
+/** The record field each change input writes. */
+const writes: Partial<Record<keyof PlanRecordInput, keyof PlanItem>> = {
+  title: "title",
+  note: "detail",
+  kind: "kind",
+  acceptance: "acceptance",
+  owner: "owner",
+  parent: "parent",
+  location: "location",
+  status: "status",
+  connections: "links",
+  disconnect: "links",
+};
+/** The fields a change writes, as they stand in `plan` before it (an absent
+ * record is null). Another writer changing one of them is a real conflict;
+ * a change to any other field or record is not. */
+const touchedRecords = (
+  plan: readonly PlanItem[],
+  items: readonly PlanRecordInput[],
+) =>
+  items.map((input) => {
+    const record = plan.find((r) => r.id === input.item);
+    if (!record) return null;
+    return Object.entries(writes)
+      .filter(([key]) => input[key as keyof PlanRecordInput] !== undefined)
+      .map(([, field]) => record[field] ?? null);
+  });
+
 /** Saves the plan with `items` as one checkpoint, with `inTransaction`
  * written in the same transaction: a refusal there saves neither. */
 async function saveRecords(
+  attempt: number,
   input: ChangePlanVersionInput,
   root: string,
   snapshot: PlanSnapshot,
   items: PlanItem[],
   label: string,
   inTransaction: NonNullable<CheckpointOptions["inTransaction"]>,
-): Promise<string> {
+): Promise<string | null> {
   const studio = await import("../studio/service.js");
   const service = input.studio ?? studio.createStudioService(root);
   try {
@@ -569,11 +605,15 @@ async function saveRecords(
   } catch (error) {
     const mapped = lockError(error);
     if (mapped !== error) throw mapped;
-    if (error instanceof ArchitectureConflict)
+    // Null: the plan moved on; the caller prepares the change again.
+    if (headMoved(error) && attempt < planRebaseAttempts) return null;
+    if (headMoved(error))
       throw new PlanVersionError(
         "conflict",
-        "The plan changed while these records were prepared; nothing was saved. Read the version again and retry.",
+        "The plan kept changing while these records were prepared; nothing was saved. Read the version again and retry.",
       );
+    if (error instanceof ArchitectureConflict)
+      throw new PlanVersionError("invalid-input", error.message);
     throw error;
   } finally {
     if (!input.studio) await studio.close(service);
@@ -613,8 +653,22 @@ export async function changePlanVersion(
     input.action === "start" || input.action === "plan"
       ? (input.items ?? []).map((i) => ({ ...i, item: bare(i.item) }))
       : [];
-  if (items.length && (input.action === "start" || input.action === "plan")) {
+  // Another writer's commit between reading the plan and saving it is
+  // rebased: the change is made again on the newer plan, unless a field it
+  // writes changed meanwhile (a real conflict, refused).
+  for (
+    let attempt = 1, first: ReturnType<typeof touchedRecords> | undefined;
+    items.length && (input.action === "start" || input.action === "plan");
+    attempt++
+  ) {
     const { root, snapshot } = await planToChange(input);
+    const touched = touchedRecords(snapshot.plan.items, items);
+    if (first && JSON.stringify(touched) !== JSON.stringify(first))
+      throw new PlanVersionError(
+        "conflict",
+        "Another change edited the same fields of these records while they were prepared; nothing was saved. Read the records again and retry.",
+      );
+    first ??= touched;
     // Refuses an unknown record with no title before anything is written.
     const next = planRecords(snapshot.plan.items, items, snapshot.revision);
     if (JSON.stringify(next) !== JSON.stringify(snapshot.plan.items)) {
@@ -627,6 +681,7 @@ export async function changePlanVersion(
       const action = input;
       let changed: PlanVersion | undefined;
       const checkpoint = await saveRecords(
+        attempt,
         input,
         root,
         snapshot,
@@ -645,11 +700,13 @@ export async function changePlanVersion(
               : table.planItemsIn(target, entries, linksOf);
         },
       );
+      if (checkpoint === null) continue;
       return {
         ...(await planVersionStatus({ ...input, version: changed!.id })),
         checkpoint,
       };
     }
+    break;
   }
   const checkpoint: string | null = null;
   // A version can start before the project has its first record.
