@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import { registerGraphTools } from "./graph.js";
-import { registerImplementationTools } from "./implementation.js";
 import {
   emptyOutputRegistry,
   type OutputRegistry,
@@ -54,7 +53,6 @@ export function createAgentServer(workspace: AgentWorkspace) {
     }),
   );
   registerArchitectureTools(server, workspace, output);
-  registerImplementationTools(server, workspace, output);
   registerGraphTools(server, workspace);
   server.registerResource(
     "language-syntax",

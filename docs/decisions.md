@@ -4665,3 +4665,12 @@ A failed fetch is retried by the next `graph index` even when nothing
 else changed (Rust module 85). It is recorded as a dependency input the
 next index run analyses again, while queries still treat the stored graph
 as current.
+
+### Code versions retire in favour of the code graph
+
+**Decided (manager, 6 December 2026):** the observed-code store (captured
+TS/JS code versions) is retired in favour of the code graph; requirement links
+are the one record-to-code store. The MCP tools `read_implementation`,
+`observe_implementation`, `link_implementation`, `compare_implementation` and
+`unlink_implementation` are removed: use `code_graph`, `requirement_links`
+(`add`, `remove`, `check`, `difference`) and `plan_versions`.
