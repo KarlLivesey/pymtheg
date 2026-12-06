@@ -233,10 +233,11 @@ export function scopedCandidate(attempt: ScopedAttempt):
     (before === undefined || before !== syntacticSurface(path, current.text))
   )
     return declined("syntactic surface");
-  // C-52's walk charges syntax even for a quiet failure. A body edit
-  // could exhaust a walk that an unedited file previously depended on.
-  if (failedInPrograms.length && !sameSyntax())
-    return declined("failed-file walk input");
+  // C-52's walk charges syntax even for a quiet failure, so a body edit
+  // could exhaust a walk that an unedited file depended on: the scoped
+  // analysis requires the edited program's own walk to finish
+  // (analysis-group.ts), and any other loading program that asks for a
+  // failed file to have the same syntax (`scopedAnalysis`).
   // C-41 walks references in other files, even in statements the
   // syntactic surface omits. Only programs with another file doing
   // such a walk need the full token comparison.
@@ -404,6 +405,18 @@ export function scopedAnalysis(
     return declined("shared receiver walks");
   if (taintLimited(item.result))
     return declined("edited file reached a taint limit");
+  // A body edit can bind a failed file anew (`await import("./fixture")`),
+  // which other files may then depend on: the edited file names no failed
+  // file its stored result did not.
+  if (!sameSyntax()) {
+    const before = JSON.stringify(previous.result.links);
+    const after = JSON.stringify(item.result.links);
+    for (const failure of model.parseFailures.keys()) {
+      const named = JSON.stringify(failure);
+      if (after.includes(named) && !before.includes(named))
+        return declined("edited file names a failed file");
+    }
+  }
   const virtual = toVirtual(path);
   for (const group of hooks.trustSurface ? [] : (loaders as ProjectGroup[])) {
     const roots = group.roots;
