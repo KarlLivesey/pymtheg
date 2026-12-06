@@ -1219,6 +1219,48 @@ test("plan versions: built comes from code links; finish needs every item built,
       (await planDrift(options)).missing.map((d) => [d.from, d.to]),
       [["plan:R3", "plan:R1"]],
     );
+    // An unresolved link leaves a planned connection unconfirmed only when
+    // it could be that connection: `sink.flush()` cannot reach `start`,
+    // `host.start(1)` can, and the reason names it.
+    await writeFile(
+      join(root, "ts", "report.ts"),
+      "declare const sink: any;\nexport function report() { sink.flush(); }\nexport function relay(host: any) { host.start(1); }\n",
+    );
+    for (const [id, selector] of [
+      ["R8", "report"],
+      ["R9", "relay"],
+    ]) {
+      await createRequirement({ ...options, id, title: id });
+      await createCodeLink({ ...options, record: id, selector });
+    }
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: ["R8", "R9"].map((item) => ({
+        item,
+        connections: [{ kind: "calls", to: "R1" }],
+      })),
+    });
+    const gaps = await planDrift(options);
+    assert.deepEqual(
+      [
+        gaps.missing.map((d) => [d.from, d.to, d.kind]),
+        gaps.unconfirmed.map((d) => [d.from, d.to, d.reason]),
+      ],
+      [
+        [
+          ["plan:R3", "plan:R1", "depends-on"],
+          ["plan:R8", "plan:R1", "calls"],
+        ],
+        [
+          [
+            "plan:R9",
+            "plan:R1",
+            "an unresolved calls to host.start in ts/report.ts",
+          ],
+        ],
+      ],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
