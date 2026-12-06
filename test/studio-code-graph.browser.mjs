@@ -41,6 +41,15 @@ try {
     await node(id).focus();
     await page.keyboard.press("Enter");
   };
+  // Search: matches are listed; no match says so.
+  const search = page.getByRole("textbox", { name: "Search the code graph" });
+  await search.fill("ComputeTotal");
+  await expect(
+    page.getByRole("list", { name: "Search results" }),
+  ).toContainText("ComputeTotal");
+  await search.fill("NoSuchDeclarationAnywhere");
+  await expect(page.getByText("Nothing matches")).toBeVisible();
+  await search.fill("");
   // Levels: the project, a folder, a file; the path above goes back out.
   await open("service");
   await expect(node("main.go")).toBeVisible();

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Statement checking for flow bodies and cancellation handlers.
 import { outcomeHandled } from "../shared/judgements.js";
-import type { Callable, Stmt } from "../language/ast.js";
-import { nodeKey } from "../language/ast.js";
+import type { Callable, Expr, Stmt } from "../language/ast.js";
+import { exprChildren, expressions, nodeKey } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 import {
   add,
@@ -14,7 +14,12 @@ import {
   type CheckContext,
   type Env,
 } from "./core-context.js";
-import { expression, invocation, variantOrigins } from "./core-expressions.js";
+import {
+  expression,
+  invocation,
+  matchArms,
+  passOn,
+} from "./core-expressions.js";
 import {
   callable,
   errorType,
@@ -25,7 +30,10 @@ import {
 function consumes(name: string, body: Stmt[]): boolean {
   for (const s of body) {
     if (
-      (s.kind === "match" || s.kind === "return" || s.kind === "propagate") &&
+      (s.kind === "match" ||
+        s.kind === "try" ||
+        s.kind === "return" ||
+        s.kind === "propagate") &&
       s.expr.kind === "name" &&
       s.expr.name === name
     )
@@ -35,6 +43,11 @@ function consumes(name: string, body: Stmt[]): boolean {
     if (s.kind === "return" || s.kind === "propagate") return false;
   }
   return false;
+}
+/** A match expression on a named result handles that result's outcomes. */
+function forgetMatched(e: Expr, pending: Map<string, unknown>): void {
+  if (e.kind === "match" && e.expr.kind === "name") pending.delete(e.expr.name);
+  for (const child of exprChildren(e)) forgetMatched(child, pending);
 }
 export function statements(
   ctx: CheckContext,
@@ -61,6 +74,25 @@ export function statements(
       case "let": {
         const t = expression(ctx, s.expr, env, owner);
         bind(ctx, env, s.name, t, s.span);
+        break;
+      }
+      case "try": {
+        const t = expression(ctx, s.expr, env, owner),
+          expected = resolve(ctx, owner.result, owner);
+        if (t.kind !== "error" && t.kind !== "result")
+          add(ctx, "T002", "? needs a Result value", s.expr.span);
+        else if (expected.kind !== "result" && expected.kind !== "error")
+          add(
+            ctx,
+            "T002",
+            "? passes an error on, so the flow must return a Result",
+            s.span,
+            [owner.result.span],
+          );
+        else if (t.kind === "result")
+          passOn(ctx, t, expected, s.expr.span, [owner.result.span], true);
+        bind(ctx, env, s.name, t.kind === "result" ? t.ok : errorType, s.span);
+        if (s.expr.kind === "name") pending.delete(s.expr.name);
         break;
       }
       case "invoke": {
@@ -93,44 +125,27 @@ export function statements(
         break;
       }
       case "match": {
-        const t = expression(ctx, s.expr, env, owner),
-          vs = variants(ctx.ir, t),
-          seen = new Set<string>();
-        if (!vs.size && t.kind !== "error")
-          add(ctx, "C002", "Match requires a tagged outcome", s.expr.span);
         let all = s.arms.length > 0;
-        for (const arm of s.arms) {
-          if (seen.has(arm.tag))
-            add(ctx, "C002", `Duplicate handler ${arm.tag}`, arm.span);
-          seen.add(arm.tag);
-          if (t.kind !== "error" && !vs.has(arm.tag))
-            add(
-              ctx,
-              "T006",
-              `Unknown variant ${arm.tag}`,
-              arm.span,
-              variantOrigins(ctx, t),
-            );
-          const local = new Map(env),
-            payload = vs.get(arm.tag);
-          if (arm.binding) {
-            if (t.kind !== "error" && !payload)
-              add(ctx, "T006", `Variant ${arm.tag} has no payload`, arm.span);
-            bind(ctx, local, arm.binding, payload ?? errorType, arm.span);
-          } else if (payload)
-            add(
-              ctx,
-              "T006",
-              `Variant ${arm.tag} requires a payload binding`,
-              arm.span,
-            );
-          all = statements(ctx, arm.body, local, owner, arm.bodySpan) && all;
-        }
+        const { variants: vs, handled } = matchArms(
+          ctx,
+          expression(ctx, s.expr, env, owner),
+          s.expr.span,
+          s.arms,
+          env,
+          (arm, local, covers) => {
+            // In an arm that cannot be Ok, the matched result is an error.
+            const name = s.expr.kind === "name" ? s.expr.name : null,
+              subject = name ? local.get(name) : undefined;
+            if (name && subject && !covers.includes("Ok"))
+              local.set(name, { ...subject, errorsOnly: true });
+            all = statements(ctx, arm.body, local, owner, arm.bodySpan) && all;
+          },
+        );
         for (const v of vs.keys())
-          if (!seen.has(v))
+          if (!handled.has(v))
             add(ctx, "C002", `Unhandled declared outcome ${v}`, s.span);
         if (s.expr.kind === "name") pending.delete(s.expr.name);
-        terminated = all && outcomeHandled(vs.keys(), seen);
+        terminated = all && outcomeHandled(vs.keys(), handled);
         break;
       }
       case "for":
@@ -156,7 +171,7 @@ export function statements(
           );
           if (!tags.has(s.outcome))
             add(ctx, "C002", `Unknown retry outcome ${s.outcome}`, s.span);
-          for (const e of [s.backoff?.base, s.backoff?.cap])
+          for (const e of [s.backoff?.base, s.backoff?.cap, s.within?.expr])
             if (e)
               expect(
                 ctx,
@@ -188,7 +203,14 @@ export function statements(
       case "propagate": {
         const actual = expression(ctx, s.expr, env, owner),
           expected = resolve(ctx, owner.result, owner);
-        expect(ctx, actual, expected, s.expr.span, [owner.result.span]);
+        passOn(
+          ctx,
+          actual,
+          expected,
+          s.expr.span,
+          [owner.result.span],
+          s.expr.kind === "name" && env.get(s.expr.name)?.errorsOnly,
+        );
         if (s.expr.kind === "name") pending.delete(s.expr.name);
         terminated = true;
         break;
@@ -231,6 +253,7 @@ export function statements(
         );
         break;
     }
+    for (const e of expressions(s)) forgetMatched(e, pending);
   }
   for (const [name, v] of pending)
     if (!consumes(name, body))
