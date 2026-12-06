@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Read-only architecture queries for Studio: revisions and versions, records
 // and documents, search, open work, planning impact, exports and comparison.
+import { codeAttention } from "./code-attention.js";
 import type { ArchitectureStore } from "../architecture/store.js";
 import type { BranchState } from "../architecture/store-revisions.js";
 import { setImmediate as yieldToCoordinator } from "node:timers/promises";
@@ -29,11 +30,6 @@ import {
 import { planningRecordsFor } from "../architecture/plan-entities.js";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
-import {
-  versionCatalog,
-  VersionCatalogChanged,
-} from "../implementation/versions.js";
-import { versionCatalogQuerySchema } from "../implementation/protocol.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
@@ -55,8 +51,6 @@ import {
   storeRevisionsById,
   storeReviewHistory,
   storeRevisionPage,
-  storeRevisionLabelCount,
-  storeRevisionMetadata,
   storeWithdrawalHistory,
 } from "../architecture/store.js";
 
@@ -169,33 +163,6 @@ export async function architectureOverview(
         }))
       : [],
   };
-}
-export async function implementationVersions(
-  architecture: ArchitectureAccess,
-  offset = 0,
-  limit = 50,
-  options: Record<string, unknown> = {},
-) {
-  try {
-    const query = versionCatalogQuerySchema.parse({
-      ...options,
-      offset,
-      limit,
-    });
-    const store = await architectureAccess.open(architecture);
-    // One pass over the stored metadata; only the requested page is kept.
-    return versionCatalog(
-      store ? storeRevisionMetadata(store) : [],
-      store ? storeActiveRevisionId(store) : null,
-      query,
-      store ? (label) => storeRevisionLabelCount(store, label) : undefined,
-    );
-  } catch (error) {
-    throw new StudioError(
-      error instanceof VersionCatalogChanged ? 409 : 400,
-      error instanceof Error ? error.message : String(error),
-    );
-  }
 }
 /** One page of stored revisions, newest first, and the named ones that exist. */
 export async function architectureRevisionPage(
@@ -423,6 +390,9 @@ export async function architectureWork(
   if (sourcePlans.length) {
     issues.push(...(await sourceAttention(sources, sourcePlans, signal)));
   }
+  // Linked code and drift describe today's code: only for the current version.
+  if (index.id === storeActiveRevisionId(store))
+    issues.push(...(await codeAttention(architecture.root)));
   return issues;
 }
 export async function architectureRecord(

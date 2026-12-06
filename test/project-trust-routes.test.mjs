@@ -153,13 +153,13 @@ test("graph answers report the trust on this machine, and a spy go on PATH start
         await rm(marker, { force: true });
         const response = await index(project);
         assert.equal(existsSync(marker), answer === "trusted", name);
-        if (answer === null) assert.equal("trust" in response, false);
-        else assert.equal(response.trust, answer ?? "unanswered");
+        // A project never set up has no answer either, and says how to give one.
+        assert.equal(response.trust, answer ?? "unanswered");
         if (answer !== "trusted") assert.equal(response.toolchain, undefined);
-        if (answer === undefined)
+        if (!answer)
           assert.match(
             response.trustAnswer,
-            /^No trust answer on this machine, so Pymtheg starts no program on this repository's behalf/,
+            /^No trust answer on this machine, so it is treated as source only: Pymtheg runs none of the repository's code/,
           );
       }
     });

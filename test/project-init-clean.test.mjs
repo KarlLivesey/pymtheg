@@ -251,6 +251,8 @@ test("clean init writes only its metadata, is idempotent, and leaves legacy data
           .sort(),
         [
           ".pymtheg/.gitignore",
+          ".pymtheg/design/.gitattributes",
+          ".pymtheg/design/.gitignore",
           ".pymtheg/project.json",
           ".pymtheg/settings.json",
         ],
@@ -260,7 +262,7 @@ test("clean init writes only its metadata, is idempotent, and leaves legacy data
       assert.match(second.stdout, /Already initialized.*no metadata changes/s);
       assert.deepEqual(await tree(root), after);
       assert.match(second.stdout, /Commit .*project.json.*settings.json/);
-      assert.match(second.stdout, /Planning\/history.*stay local and ignored/);
+      assert.match(second.stdout, /planning database.*stay local and ignored/);
       for (const command of ["doctor", "studio", "mcp"])
         assert.match(second.stdout, new RegExp(`pymtheg ${command}`));
       if (kind === "non-git") continue;

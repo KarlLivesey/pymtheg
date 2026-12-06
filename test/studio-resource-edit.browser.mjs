@@ -84,7 +84,7 @@ try {
     [],
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/resource-edit-preview.png"),
+    path: browserEvidence("product-audit/resource-edit-preview.png"),
     fullPage: true,
   });
   await dialog

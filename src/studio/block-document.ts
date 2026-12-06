@@ -118,7 +118,7 @@ export const blockDocumentSchema = z.object({
       params: z.array(
         z.object({
           name: z.string(),
-          mode: z.enum(["value", "take", "borrow"]),
+          mode: z.enum(["value", "take", "borrow", "borrow mut"]),
         }),
       ),
       returnsUnit: z.boolean(),

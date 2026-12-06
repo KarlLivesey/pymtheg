@@ -227,7 +227,10 @@ export function migrateSchema(db: Database, version: number | bigint) {
     db.exec(
       "CREATE TABLE IF NOT EXISTS code_links (id TEXT PRIMARY KEY,key TEXT NOT NULL,body TEXT NOT NULL,removed INTEGER NOT NULL DEFAULT 0);",
     );
-    db.exec("PRAGMA user_version=7; COMMIT");
+    // A store already at version 7 has nothing to write: setting the version
+    // again would make every open commit a changed header with a full sync.
+    if (Number(version) !== 7) db.exec("PRAGMA user_version=7");
+    db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
