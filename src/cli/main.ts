@@ -132,6 +132,10 @@ try {
     process.exitCode = await (
       await import("./install.js")
     ).installCommand(args.slice(1), args[0] === "uninstall");
+  } else if (args[0] === "upgrade") {
+    process.exitCode = (await import("./upgrade.js")).upgradeCommand(
+      args.slice(1),
+    );
   } else if (args[0] === "init") {
     await initCommand(run);
   } else if (args[0] === "import-architecture") {
@@ -244,7 +248,7 @@ try {
     process.stderr.write(e.message + "\n");
     process.exitCode = 1;
   } else {
-    if (args[0] === "mcp" || args[0] === "install" || args[0] === "uninstall")
+    if (["mcp", "install", "uninstall", "upgrade"].includes(args[0]!))
       process.stderr.write(identity.cli + ": " + invocationMessage(e) + "\n");
     else writeReport(run);
     process.exitCode = exitStatus(run.report);
