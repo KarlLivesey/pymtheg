@@ -220,6 +220,10 @@ function statements(
           throw new TypeScriptUnsupported(
             "A parallel block inside a retry is not emitted yet",
           );
+        if (s.each) {
+          out.push(...fanOut(f, s, s.each, indent));
+          break;
+        }
         // Arguments are evaluated before any result is bound.
         const branches = s.calls.map((c) => {
           const callee = f.scope.callee(c.symbolId);
@@ -500,4 +504,39 @@ export function typeScriptMachine(
       ]),
     );
   return lines;
+}
+/**
+ * `parallel for`: the list is read once and every call starts at once. The
+ * first failing outcome is the result. Scaffold signatures carry no abort
+ * signal, so calls still running are not stopped; the design allows that
+ * (it lets the remaining calls be stopped, not requires it).
+ */
+function fanOut(
+  f: Frame,
+  s: Extract<ContractStatement, { kind: "parallel" }>,
+  each: NonNullable<Extract<ContractStatement, { kind: "parallel" }>["each"]>,
+  indent: string,
+): string[] {
+  const c = s.calls[0]!,
+    callee = f.scope.callee(c.symbolId);
+  if (!callee) throw new TypeScriptUnsupported("Unknown callee");
+  const items = fresh(f, "items"),
+    source = expression(f, each.source),
+    element = local(f, each.name),
+    call = `${callee.name}(${c.args.map((a) => expression(f, a)).join(", ")})`;
+  if (callee.async) f.awaits = true;
+  const all = callee.async
+    ? `await Promise.all(${items}.map((${element}) => ${call}))`
+    : `${items}.map((${element}) => ${call})`;
+  const out = [
+    `${indent}const ${items} = ${each.over === "list" ? source : `Array.from({ length: Number(${source}) }, (_, index) => BigInt(index))`};`,
+    `${indent}// Every call starts at once; calls still running when one fails are not stopped (no abort signal in these signatures).`,
+  ];
+  if (!c.binding) return [...out, `${indent}${all};`];
+  const outcomes = fresh(f, "outcomes");
+  return [
+    ...out,
+    `${indent}const ${outcomes} = ${all};`,
+    `${indent}const ${local(f, c.binding)} = ${outcomes}.find((o) => o.tag !== "Ok") ?? { tag: "Ok" as const, value: undefined };`,
+  ];
 }

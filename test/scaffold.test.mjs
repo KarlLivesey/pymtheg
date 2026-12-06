@@ -96,7 +96,11 @@ test("generic types, operations and interfaces keep their shape in every target"
         // Parallel blocks: in turn when nothing suspends, joined otherwise.
         "op label(id: String) -> String; op far(id: String) -> String effects(remote.S); " +
         "flow both(id: String) -> String { parallel { call label(id) as a; call label(id) as b; } return a; } " +
-        "flow remote(id: String) -> String effects(remote.S) { parallel { call far(id) as a; call far(id) as b; } return a; }",
+        "flow remote(id: String) -> String effects(remote.S) { parallel { call far(id) as a; call far(id) as b; } return a; } " +
+        // A fan-out: the first error is the result.
+        "type Fail = Lost; op putOne(id: String) -> Result<Unit, Fail> effects(remote.S); op tagOne(id: String) -> Result<Unit, Fail>; " +
+        "flow putAll(ids: List<String>) -> Result<Unit, Fail> effects(remote.S) bound ids <= 4 { parallel for i in ids { call putOne(i) as r; } propagate r; } " +
+        "flow tagAll(ids: List<String>) -> Result<Unit, Fail> bound ids <= 4 { parallel for i in ids { call tagOne(i) as r; } propagate r; }",
     );
     const { ir } = analyseFile(file);
     for (const [target, expected] of [
@@ -112,6 +116,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "Using a value as an interface is not emitted in bodies yet",
           "none of these calls suspends, so they run in turn",
           "const [a, b] = await Promise.all([far(id), far(id)]);",
+          "await Promise.all(items.map((i) => putOne(i)))",
+          '.find((o) => o.tag !== "Ok")',
         ],
       ],
       [
@@ -132,6 +138,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "Using a value as an interface is not emitted in bodies yet",
           "var group sync.WaitGroup",
           "a = Far(ctx, id)",
+          "groupCtx, cancel := context.WithCancel(ctx)",
+          "if err := PutOne(ctx, i); err != nil {",
         ],
       ],
       [
@@ -147,6 +155,7 @@ test("generic types, operations and interfaces keep their shape in every target"
           "s: std::sync::Arc<dyn Sink>",
           "std::thread::scope(|scope| {",
           "need an async runtime's join",
+          "if first.is_ok() { first = outcome; }",
         ],
       ],
     ]) {
