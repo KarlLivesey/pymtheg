@@ -7,6 +7,7 @@
  * Machines use plain int state.
  */
 import {
+  durationRangeProblem,
   fitsInt64,
   machineFields,
   machineIdentifier,
@@ -167,9 +168,17 @@ function expression(f: Frame, e: ContractExpr): string {
       return e.value === null ? "struct{}{}" : JSON.stringify(e.value);
     case "integer":
       return integer(f, e.value);
-    case "duration":
+    case "duration": {
+      // time.Duration is signed 64-bit nanoseconds.
+      const problem = durationRangeProblem(
+        e.ms,
+        (2n ** 63n - 1n) / 1_000_000n,
+        "Go's time.Duration",
+      );
+      if (problem) throw new GoUnsupported(problem);
       f.scope.imports.add("time");
       return `${e.ms} * time.Millisecond`;
+    }
     case "local": {
       const local = lookup(f, e.name);
       if (local.split)
