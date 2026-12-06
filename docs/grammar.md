@@ -12,7 +12,7 @@ variant = name [ '(' typeRef ')' ] ;
 typeRef = name [ '<' typeRef { ',' typeRef } '>' ] ;
 resource = 'resource' name '{' 'states' names ';' 'initial' name ';'
            'terminal' names ';' { name '->' name ';' } '}' ;
-params = '(' [ [ 'take' | 'borrow' ] name ':' typeRef { ',' ... } ] ')' ;
+params = '(' [ [ 'take' | 'borrow' [ 'mut' ] ] name ':' typeRef { ',' ... } ] ')' ;
 op = 'op' name params '->' typeRef metadata ';' ;
 rule = 'rule' name params '->' typeRef metadata '=' expr ';' ;
 flow = 'flow' name params '->' typeRef metadata block [ 'on' 'cancel' block ] ;
@@ -31,28 +31,54 @@ statement = 'let' name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
           | 'own' name ':' name ';' | 'move' name ';'
           | 'transition' name '->' name ';' | 'unknown' string ';' ;
-args = [ ['take'|'borrow'] expr { ',' ... } ] ;
+args = [ ['take'|'borrow' ['mut']] expr { ',' ... } ] ;
 expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
      | name '(' args ')' | name '{' fieldsValues '}' | '[' [args] ']'
      | '(' expr ')' | unary expr | expr binary expr | 'unknown' string ;
-machine = 'machine' name '{' { state | event | invariant } '}' ;
-state = 'state' name ':' ('Bool'|'Int'|'Nat') ['in' integer '..' integer]
-        '=' expr ';' ;
-event = 'event' name 'when' expr '{' { name '=' expr ';' } '}' ;
-invariant = 'invariant' name '=' expr ';' ;
+machine = 'machine' name [ '(' name ':' 'Nat' '=' integer { ',' ... } ')' ]
+          '{' { state | event | invariant } '}' ;
+state = 'state' name [ '[' size ']' ] ':' ('Bool'|'Int'|'Nat')
+        ['in' integer '..' integer] '=' expr ';' ;
+event = [ 'fair' ] 'event' name [ binders ] 'when' expr
+        '{' { [ name '.' ] name [ '[' expr ']' ] '=' expr ';' } '}' ;
+invariant = 'invariant' name [ binders ] '=' expr ';' ;
+eventually = 'eventually' name [ binders ] [ 'after' expr ] '=' expr ';' ;
+binders = '(' name 'in' size { ',' ... } ')' ;  size = integer | name ;
+machineExpr = ... | name '[' expr ']' | ('all'|'any') '(' name 'in' size ',' expr ')' ;
 ```
 
 `for i in N` is a cardinality loop, not list iteration; `for i in list`
 uses the list bound. Integer cardinality loops bind a Nat index; list loops bind an element. Bounded collection types and symbolic Nat
-parameters use `bound parameter <= integer`. Result errors are a named union;
+parameters use `bound parameter <= integer`. A callee's `ensures result.count <= E`
+(or `result.field.count`) bounds loops over the value bound by `call … as x`.
+An op with any `cost` line costs 0 in the metrics it does not name. Result errors are a named union;
 Ok carries its success payload. Unit is `unit`. No implicit exceptions.
 Effects are qualified service tokens such as `remote.Payments` or `state.file`.
 Resource parameters use `take f: File`; initial state is the resource's initial
 state. `settles f on (Ok, ParseError, Cancelled)` is a trusted abstract contract.
 Machine event guards and assignment RHSs use pre-state values; unassigned
 variables keep their values. Enabled events are nondeterministic. Deadlock
-stutters explicitly; safety only. Out-of-domain assignments are model errors,
+stutters explicitly. Out-of-domain assignments are model errors,
 not silently disabled events. Bounds must be supplied by the author.
+
+Machine parameters are fixed sizes (`machine Pool(workers: Nat = 3)`).
+`state busy[workers]: Bool = false;` holds one element per index 0..size-1.
+`event start(w in workers)` is one event per index; `invariant ok(a in n)`
+must hold for every index; `all(o in n, e)`/`any(o in n, e)` are bounded
+quantifiers. Indices must be fixed by binders and parameters, not by state.
+Checking expands the machine (at most 4,096 states, event instances and
+invariant terms) and reports a larger one as unsupported.
+A machine may read and assign another machine's state as `M.s`. Checking it
+composes it with every machine it reaches: their states, events and rules are
+merged (named `M.s`, `M.e`, `M.rule`) and the events interleave. A machine
+that another machine composes needs no rules of its own.
+`eventually done after p = q;` says that whenever p holds, q holds then or
+later (without `after`, from the start); with binders it is one rule per
+index. `verify` decides it on the complete state graph, assuming progress
+(while an event is enabled one happens) and weak fairness only for events
+marked `fair`. A failure is a replayed run that stops or loops fairly without
+q; a trigger that is never reached, an unfinished search or `simulate` leaves
+the rule unresolved.
 
 `creates result` marks fresh direct/Result-wrapped owned resources from an abstract
 operation. A protocol links an abstract operation to an ordinary finite machine.

@@ -21,7 +21,9 @@ import {
   importStoreHistory,
   readStoreDraft,
   saveStoreDraft,
+  writeStoreCodeLink,
 } from "../dist/architecture/store.js";
+import { startVersion } from "../dist/architecture/plan-versions-table.js";
 import { branchReview } from "../dist/architecture/branches.js";
 import { validateHistory } from "../dist/architecture/history.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
@@ -160,6 +162,17 @@ test("checkpoints keep their save order through equal or backward clocks, reopen
     } finally {
       Date.prototype.toISOString = savedISO;
     }
+    // Design data beside checkpoints: a link updated, removed and re-added
+    // (new identity), and a plan version.
+    const key = "link-key";
+    for (const value of [{ n: 1 }, { n: 2 }, null, { n: 3 }])
+      await writeStoreCodeLink(source, key, value);
+    startVersion(
+      source,
+      { id: "v1", startedFrom: "" },
+      [{ item: "R1" }],
+      () => [],
+    );
     const destination = await open("destination");
     await importStoreHistory(destination, exportStoreHistory(source));
     for (const store of [source, destination])
@@ -168,6 +181,11 @@ test("checkpoints keep their save order through equal or backward clocks, reopen
         ids.toReversed(),
       );
     assert.equal(readStoreIndex(destination).id, ids.at(-1));
+    const designOf = (store) => exportStoreHistory(store).design;
+    assert.deepEqual(designOf(destination), designOf(source));
+    assert.equal(designOf(source).codeLinks.length, 2);
+    assert.equal(designOf(source).planVersions.length, 1);
+    assert.equal(designOf(source).changes.length, 5);
     // Merged branches keep their parents; a cycle or a missing parent is refused.
     const right = await open("right");
     await importStoreHistory(right, exportStoreHistory(source));
@@ -177,10 +195,24 @@ test("checkpoints keep their save order through equal or backward clocks, reopen
       "local",
       design("right"),
     );
+    await writeStoreCodeLink(right, key, { n: 4 });
     await importStoreHistory(source, exportStoreHistory(right));
     assert.equal(
       storeRevisions(source).find((rev) => rev.id === r.id).parentId,
       ids.at(-1),
+    );
+    // A link changed on one side only takes the newer state; changed on both
+    // sides, the import is refused and nothing changes.
+    assert.deepEqual(designOf(source), designOf(right));
+    await writeStoreCodeLink(source, key, { n: 5 });
+    await writeStoreCodeLink(right, key, { n: 6 });
+    await assert.rejects(
+      () => importStoreHistory(source, exportStoreHistory(right)),
+      /changed differently/,
+    );
+    assert.equal(
+      designOf(source).codeLinks.find((l) => !l.removed).body,
+      JSON.stringify({ n: 5 }),
     );
     const corrupt = exportStoreHistory(source);
     corrupt.revisions.find((rev) => rev.id === ids[0]).parentId = r.id;

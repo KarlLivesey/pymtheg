@@ -32,6 +32,9 @@ support creates machines; it does not rewrite existing machine declarations.
   The real parser validates field boundaries; a field cannot inject a second
   declaration or statement. Name/type/finite-backend checking remains in the
   canonical checker, not in browser code.
+- Optional sizes (at most 10, whole numbers) make the parameterised form:
+  a state can hold one value per copy, events and safety rules can repeat for
+  each copy (at most 4 indices), and a change to such a state names which one.
 - At most 20 states, 20 events, 20 assignments per event and 20 safety rules.
   Draft fields retain incomplete values; explicit caps refuse expansion without
   evicting work. Numeric values remain decimal strings until BigInt validation.

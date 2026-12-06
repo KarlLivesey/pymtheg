@@ -108,6 +108,8 @@ scope uses source-declared machine domains or complete supported default flow
 domains. Nonempty machine scopes must list all domains exactly; they cannot
 silently narrow them. For flows, `inputs` names entry parameters and `results`
 names abstract operations (nested payload paths such as `read.Ok` are allowed).
+For example `{"results": {"size": ["7"], "read.Ok": ["4"]}}`; MCP `try_inputs`
+takes the same `scope.results`, with one value each for a deterministic example.
 Booleans/Unit/closed tags can be enumerated automatically. Lists, String and
 unbounded integers need explicit values. Big integers can be decimal strings.
 An explicit data scope is an assumption, not proof for values outside that scope.

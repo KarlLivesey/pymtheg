@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Expression typing for method receivers. */
+import { dependencyPathType } from "./resolve-dependency-types.js";
 import type { GraphSymbol } from "../../types.js";
 import { lookupMode } from "./resolve-attributes.js";
 import { base, compact, data, str, unique } from "./resolve-common.js";
@@ -291,14 +292,21 @@ export function typing(
           ? resultOf(st, s)
           : selfPath
             ? { gap: "callee-unresolved" }
-            : stdPathType(
+            : (dependencyPathType(
+                st,
+                compact(str(r.p)),
+                Number(r.c),
+                loc,
+                str(r.s),
+              ) ??
+              stdPathType(
                 st,
                 compact(str(r.p)),
                 Number(r.c),
                 loc,
                 str(r.s),
                 site,
-              );
+              ));
         break;
       }
       case "u": {
