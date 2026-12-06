@@ -50,6 +50,9 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     assert.ok(go.includes("new(big.Int).Quo(n, big.NewInt(2))"), go);
     assert.ok(go.includes("new(big.Int).Rem(n, big.NewInt(3))"), go);
     assert.ok(go.includes("utf8.RuneCountInString("), go);
+    const rust = scaffold(ir, "rust", "empty").source;
+    assert.ok(rust.includes(".chars().count()"), rust);
+    assert.ok(rust.includes('format!("{}{}", s.clone(), t.clone())'), rust);
     assert.match(result.source, /amount: bigint/);
     assert.match(result.source, /readonly "id": string/);
     assert.match(result.source, /Effects: remote.Payment/);

@@ -62,6 +62,8 @@ export type ContractExpr =
       numeric?: true;
       /** String operands of an ordering, compared by code point. */
       text?: true;
+      /** `+` joining two Strings. */
+      concat?: true;
     }
   | {
       kind: "quantifier";
@@ -326,6 +328,7 @@ export function lowerBody(
           ...(isText(operand) && ["<", "<=", ">", ">="].includes(e.op)
             ? { text: true as const }
             : {}),
+          ...(isText(operand) && e.op === "+" ? { concat: true as const } : {}),
         };
       }
       case "quantifier":
