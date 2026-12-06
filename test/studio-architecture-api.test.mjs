@@ -286,6 +286,45 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       });
       assert.equal(conflict.status, 409);
       assert.equal(conflict.body.conflictKind, "architecture");
+      // A stale code-graph form never reverts a note saved meanwhile: its
+      // note is refused, its connection alone still applies.
+      await studio.savePlanItem(
+        app.service,
+        await studio.architectureHead(app.service),
+        { ...newPlanItem("R2"), title: "Connection target" },
+        "Add R2",
+        new AbortController().signal,
+      );
+      const noteOf = async () =>
+        (
+          await studio.architectureRecord(
+            app.service,
+            await studio.architectureHead(app.service),
+            "plan:R1",
+          )
+        ).data;
+      const shown = (await noteOf()).detail;
+      await ok("code-graph/plan-edit", {
+        item: "R1",
+        note: "New note from tab A",
+        noteBase: shown,
+      });
+      const staleNote = await call("code-graph/plan-edit", {
+        item: "R1",
+        note: "Note from tab B",
+        noteBase: shown,
+        connect: { kind: "depends-on", to: "R2" },
+      });
+      assert.equal(staleNote.status, 409);
+      assert.match(staleNote.body.error, /changed elsewhere/);
+      assert.ok(!(await noteOf()).links.some((l) => l.target === "plan:R2"));
+      await ok("code-graph/plan-edit", {
+        item: "R1",
+        connect: { kind: "depends-on", to: "R2" },
+      });
+      const after = await noteOf();
+      assert.equal(after.detail, "New note from tab A");
+      assert.ok(after.links.some((l) => l.target === "plan:R2"));
     },
     (root) =>
       writeFile(
