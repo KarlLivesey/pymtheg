@@ -241,6 +241,40 @@ export function namedDeclaration(
   return one(dotted);
 }
 
+/**
+ * The identity of a named type declared more than once in one package: build
+ * alternatives, since Go allows one declaration of a name per build. When
+ * every one is a defined type (an alias may name anything), the type is
+ * `<package>.<name>` in whichever build compiles. Undefined otherwise.
+ */
+function variantIdentity(
+  r: GoResolver,
+  term: Extract<TypeTerm, { k: "n" }>,
+  file: string,
+): string | undefined {
+  const info = r.files.get(file);
+  if (!info) return undefined;
+  let found: GraphSymbol[];
+  if (term.q !== undefined) {
+    const entry = info.imports.get(term.q);
+    if (!entry || !exported(term.n)) return undefined;
+    found = entry.pkgs.flatMap((pkg) => packageDecl(r, pkg, term.n, file));
+  } else found = info.pkg ? packageDecl(r, info.pkg, term.n, file) : [];
+  const types = unique(found.filter(isTypeSymbol));
+  const keys = unique(types.map((symbol) => pkgOf(r, symbol)?.key));
+  const pkg = types[0] && pkgOf(r, types[0]);
+  if (
+    types.length < 2 ||
+    types.length !== found.length ||
+    keys.length !== 1 ||
+    !pkg ||
+    lossy(r, pkg) ||
+    types.some((symbol) => symbol.kind === "alias")
+  )
+    return undefined;
+  return `${pkgIdentity(r, pkg)}.${term.n}`;
+}
+
 /** A named type's identity: its declaration, never its spelling. */
 export function namedIdentity(
   r: GoResolver,
@@ -262,6 +296,10 @@ export function namedIdentity(
       return { k: "n", id: `${entry.path}.${term.n}`, a: args, ext: true };
   }
   const symbol = namedDeclaration(r, term, file);
+  if (!symbol) {
+    const id = variantIdentity(r, term, file);
+    if (id) return { k: "n", id, a: args };
+  }
   if (symbol) {
     const pkg = pkgOf(r, symbol)!;
     if (symbol.kind !== "alias")
