@@ -61,6 +61,7 @@ export type ContractDeclaration = Origin &
       }
     | {
         kind: "callable";
+        typeParameters?: string[];
         parameters: {
           name: string;
           mode: PassMode;
@@ -319,6 +320,7 @@ export function contractDocument(
         declarations.push({
           ...base,
           kind: "callable",
+          ...(d.typeParams ? { typeParameters: d.typeParams } : {}),
           parameters: d.params.map((p) => {
             const t = ref(p.type),
               bound = d.meta.bounds[p.name];

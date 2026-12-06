@@ -417,6 +417,22 @@ test("type aliases, generic types and tuples", () => {
       ["T001"],
     ],
     ["type Pair = (Nat, String);", 1, ["P002"]],
+    [
+      "type Maybe<T> = Some(T) | Nothing; op first<T>(xs: List<T>) -> Maybe<T>; flow f(ns: List<Nat>) -> Nat { call first(ns) as m; match m { Some(n) => { return n; } Nothing => { return 0; } } }",
+      0,
+      [],
+    ],
+    [
+      "type Maybe<T> = Some(T) | Nothing; op first<T>(xs: List<T>) -> Maybe<T>; flow f(ns: List<Nat>) -> Bool { call first(ns) as m; match m { Some(n) => { return n; } Nothing => { return false; } } }",
+      1,
+      ["T002"],
+    ],
+    [
+      "op make<T>() -> T; flow f() -> Unit { call make() as x; return unit; }",
+      1,
+      ["T001"],
+    ],
+    ["flow f<T>(x: T) -> Unit { return unit; }", 1, ["T001"]],
   ]) {
     const r = check(source);
     assert.equal(r.code, code, source);
