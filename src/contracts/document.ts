@@ -13,7 +13,7 @@ import {
   type ProjectIR,
   type Type,
 } from "../semantic/core.js";
-import { nodeKey, type TypeRef } from "../language/ast.js";
+import { nodeKey, type PassMode, type TypeRef } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 export type ContractType =
   | { kind: "primitive"; name: "Bool" | "Int" | "Nat" | "String" | "Unit" }
@@ -44,7 +44,7 @@ export type ContractDeclaration = Origin &
         kind: "callable";
         parameters: {
           name: string;
-          mode: "value" | "take" | "borrow";
+          mode: PassMode;
           type: ContractType;
         }[];
         result: ContractType;
@@ -247,7 +247,7 @@ export function contractDocument(
               .filter((p) => p.mode !== "value")
               .map(
                 (p) =>
-                  `${p.mode} ${p.name}: ${p.mode === "take" ? "ownership is transferred" : "read-only borrow for this call"}`,
+                  `${p.mode} ${p.name}: ${p.mode === "take" ? "ownership is transferred" : p.mode === "borrow mut" ? "mutable borrow for this call; lifecycle state and ownership stay with the caller" : "read-only borrow for this call"}`,
               ),
             ...(d.meta.effects.length
               ? ["Effects: " + d.meta.effects.join(", ")]
