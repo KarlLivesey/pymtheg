@@ -16,7 +16,6 @@ import {
   type ArchitectureBuild,
 } from "./model-build.js";
 
-
 /** The retained document itself, plus Markdown headings and generic types. */
 export function indexDocumentText(
   build: ArchitectureBuild,

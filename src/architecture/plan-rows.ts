@@ -38,7 +38,8 @@ function ensureTables(db: Database) {
       "CREATE INDEX IF NOT EXISTS plan_records_doc_id ON plan_records (document, id, position);" +
       "CREATE INDEX IF NOT EXISTS plan_records_doc_parent ON plan_records (document, parent, position);" +
       "CREATE INDEX IF NOT EXISTS plan_records_doc_location ON plan_records (document, location, position);" +
-      "CREATE INDEX IF NOT EXISTS plan_record_links_doc_target ON plan_record_links (document, target, kind, position, ordinal);",
+      "CREATE INDEX IF NOT EXISTS plan_record_links_doc_target ON plan_record_links (document, target, kind, position, ordinal);" +
+      "CREATE INDEX IF NOT EXISTS plan_records_title ON plan_records (title);",
   );
 }
 
@@ -57,7 +58,7 @@ function activeSnapshot(db: Database): string | null {
 export function planRowIndexesCurrent(db: Database): boolean {
   return !!db
     .prepare(
-      "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'plan_record_links_doc_target'",
+      "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'plan_records_title'",
     )
     .get();
 }

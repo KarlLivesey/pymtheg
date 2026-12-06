@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 /** Computes each stored link's state against the current graph. */
+import type { PlanningRecords } from "./plan-entities.js";
 import type { GraphResponse } from "../graph/commands.js";
 import type { GraphSymbol } from "../graph/types.js";
-import type { ArchitectureEntity } from "./schema.js";
 import {
   graphView,
   openGraph,
@@ -252,11 +252,11 @@ export function recordTwins(
 export async function resolveAll(
   root: string,
   links: StoredCodeLink[],
-  records: ArchitectureEntity[],
+  records: PlanningRecords,
   options: CodeLinkOptions,
 ) {
   const { summary } = await syncGraph(root, options);
-  const present = new Set(records.map((r) => r.id));
+  const present = { has: (id: string) => !!records.get(id) };
   const graph = openGraph(root);
   if (!graph)
     return {

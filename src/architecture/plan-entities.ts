@@ -34,7 +34,9 @@ function fromRows(db: Database): PlanningRecords {
     if (Number(duplicates.get(item.id)?.n ?? 0) > 1) {
       entity.conflictOf = entity.id;
       entity.id =
-        entity.id + "@" + hash(JSON.stringify([entity.document, entity.pointer]));
+        entity.id +
+        "@" +
+        hash(JSON.stringify([entity.document, entity.pointer]));
     }
     return entity;
   };
@@ -62,7 +64,9 @@ function fromRows(db: Database): PlanningRecords {
   };
 }
 
-function fromEntities(entities: readonly ArchitectureEntity[]): PlanningRecords {
+function fromEntities(
+  entities: readonly ArchitectureEntity[],
+): PlanningRecords {
   const planning = entities.filter((e) => e.planning);
   return {
     get: (id) => planning.find((e) => e.id === id),
