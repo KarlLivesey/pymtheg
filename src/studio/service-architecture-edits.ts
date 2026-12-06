@@ -142,8 +142,7 @@ export async function editArchitectureDocument(
       owned,
     );
     const regression = head
-      ? (planningIntegrityRegression(head, prepared.index) ??
-        removedRecordsInUse(store, head, prepared.index))
+      ? planningIntegrityRegression(head, prepared.index)
       : null;
     if (regression) throw new ArchitectureConflict(regression);
     if (owned.aborted)
@@ -155,7 +154,16 @@ export async function editArchitectureDocument(
       prepared.documents,
       prepared.index,
       head?.id ?? null,
-      inTransaction ? { inTransaction } : {},
+      {
+        // Records the edit deletes are checked after the caller's own writes
+        // in the same transaction (a removal that drops its version entry),
+        // so only what is still in use then is refused.
+        inTransaction: (db, recorded, saved) => {
+          inTransaction?.(db, recorded, saved);
+          const inUse = head && removedRecordsInUse(store, head, prepared.index);
+          if (inUse) throw new ArchitectureConflict(inUse);
+        },
+      },
       owned,
     );
   });
