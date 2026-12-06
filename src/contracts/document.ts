@@ -13,7 +13,7 @@ import {
   type ProjectIR,
   type Type,
 } from "../semantic/core.js";
-import { nodeKey, type TypeRef } from "../language/ast.js";
+import { nodeKey, type PassMode, type TypeRef } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 export type ContractType =
   | { kind: "primitive"; name: "Bool" | "Int" | "Nat" | "String" | "Unit" }
@@ -44,8 +44,10 @@ export type ContractDeclaration = Origin &
         kind: "callable";
         parameters: {
           name: string;
-          mode: "value" | "take" | "borrow";
+          mode: PassMode;
           type: ContractType;
+          /** Stated `bound name <= N` of a Nat parameter, as a decimal. */
+          bound?: string;
         }[];
         result: ContractType;
         maySuspend?: boolean;
@@ -229,11 +231,20 @@ export function contractDocument(
         declarations.push({
           ...base,
           kind: "callable",
-          parameters: d.params.map((p) => ({
-            name: p.name,
-            mode: p.mode,
-            type: ref(p.type),
-          })),
+          parameters: d.params.map((p) => {
+            const t = ref(p.type),
+              bound = d.meta.bounds[p.name];
+            return {
+              name: p.name,
+              mode: p.mode,
+              type: t,
+              ...(bound !== undefined &&
+              t.kind === "primitive" &&
+              t.name === "Nat"
+                ? { bound: String(bound) }
+                : {}),
+            };
+          }),
           result: ref(d.result),
           ...([...(ir.effects.get(d.id) ?? [])].some((effect) =>
             /^(remote|io)\./.test(effect),
@@ -247,7 +258,7 @@ export function contractDocument(
               .filter((p) => p.mode !== "value")
               .map(
                 (p) =>
-                  `${p.mode} ${p.name}: ${p.mode === "take" ? "ownership is transferred" : "read-only borrow for this call"}`,
+                  `${p.mode} ${p.name}: ${p.mode === "take" ? "ownership is transferred" : p.mode === "borrow mut" ? "mutable borrow for this call; lifecycle state and ownership stay with the caller" : "read-only borrow for this call"}`,
               ),
             ...(d.meta.effects.length
               ? ["Effects: " + d.meta.effects.join(", ")]

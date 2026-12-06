@@ -259,5 +259,12 @@ export async function sourceCommand(run: CliRun): Promise<void> {
         scenarioEntry,
       }),
     );
-  process.exitCode = exitStatus(report);
+  // simulate/verify answer for their entry; other declarations' results are
+  // reported but do not decide the exit status.
+  process.exitCode = exitStatus(
+    report,
+    command === "simulate" || command === "verify"
+      ? backendOptions.entry
+      : undefined,
+  );
 }

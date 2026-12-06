@@ -6,7 +6,8 @@
  * records wait for its analysis (C-53). So no phase holds every parsed
  * file in memory. A module that emits its analysis results one file at a
  * time has them staged too (graph_results), until they are validated and
- * written.
+ * written, and so does a resolver that emits its decisions grouped by the
+ * file of the links they decide (graph_decisions).
  *
  * The stage is a private temporary SQLite database of its own connection:
  * SQLite keeps it in its temporary directory and removes it when it is
@@ -14,7 +15,12 @@
  * takes no part in the store's transactions, run claims or row counts.
  */
 import { DatabaseSync } from "node:sqlite";
-import type { AnalyzedFile, GraphFile } from "./types.js";
+import type {
+  AddedLink,
+  AnalyzedFile,
+  GraphFile,
+  LinkResolution,
+} from "./types.js";
 
 export interface ParseStaging {
   readonly db: DatabaseSync;
@@ -30,6 +36,10 @@ export function openStaging(): ParseStaging {
   );
   db.exec("CREATE INDEX graph_pending_module ON graph_pending(module)");
   db.exec("CREATE TABLE graph_results(path TEXT NOT NULL,body TEXT NOT NULL)");
+  db.exec(
+    "CREATE TABLE graph_decisions(file TEXT NOT NULL,resolutions INTEGER NOT NULL,links INTEGER NOT NULL,body TEXT NOT NULL)",
+  );
+  db.exec("CREATE INDEX graph_decisions_file ON graph_decisions(file)");
   return { db };
 }
 
@@ -195,4 +205,75 @@ export function* stagedResultPages(
 /** Releases every staged result. */
 export function clearResults(staging: ParseStaging): void {
   staging.db.exec("DELETE FROM graph_results");
+}
+
+/** One file's emitted decisions and added links, as a resolver emitted them. */
+export interface FileDecisions {
+  resolutions: LinkResolution[];
+  links: AddedLink[];
+}
+
+/** Stages the decisions a resolver emitted for links in `file`. */
+export function stageDecisions(
+  staging: ParseStaging,
+  file: string,
+  decisions: FileDecisions,
+): void {
+  staging.db
+    .prepare("INSERT INTO graph_decisions VALUES (?,?,?,?)")
+    .run(
+      file,
+      decisions.resolutions.length,
+      decisions.links.length,
+      JSON.stringify(decisions),
+    );
+}
+
+/** The staged decisions for links in these files, in the order staged. */
+export function stagedDecisionsAt(
+  staging: ParseStaging,
+  paths: readonly string[],
+): FileDecisions {
+  const out: FileDecisions = { resolutions: [], links: [] };
+  for (const row of staging.db
+    .prepare(
+      "SELECT body FROM graph_decisions WHERE file IN (SELECT value FROM json_each(?)) ORDER BY rowid",
+    )
+    .iterate(JSON.stringify(paths))) {
+    const group = JSON.parse(row.body as string) as FileDecisions;
+    for (const decision of group.resolutions) out.resolutions.push(decision);
+    for (const link of group.links) out.links.push(link);
+  }
+  return out;
+}
+
+/** How many decisions and added links are staged, over every file. */
+export function stagedDecisionTotals(staging: ParseStaging): {
+  resolutions: number;
+  links: number;
+} {
+  const row = staging.db
+    .prepare(
+      "SELECT coalesce(sum(resolutions),0) AS r, coalesce(sum(links),0) AS l FROM graph_decisions",
+    )
+    .get()!;
+  return { resolutions: Number(row.r), links: Number(row.l) };
+}
+
+/** Every staged decision and added link, in the order staged. */
+export function allStagedDecisions(staging: ParseStaging): FileDecisions {
+  const out: FileDecisions = { resolutions: [], links: [] };
+  for (const row of staging.db
+    .prepare("SELECT body FROM graph_decisions ORDER BY rowid")
+    .iterate()) {
+    const group = JSON.parse(row.body as string) as FileDecisions;
+    for (const decision of group.resolutions) out.resolutions.push(decision);
+    for (const link of group.links) out.links.push(link);
+  }
+  return out;
+}
+
+/** Releases every staged decision. */
+export function clearDecisions(staging: ParseStaging): void {
+  staging.db.exec("DELETE FROM graph_decisions");
 }

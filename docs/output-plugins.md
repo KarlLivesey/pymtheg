@@ -43,6 +43,10 @@ business logic or establishes implementation correctness.
 mathematical integers and declares that dependency without installing it. Go uses
 `math/big.Int`; Nat nonnegativity and ownership rules remain obligations. Go
 represents closed tagged unions with an interface and empty marker methods.
+A Nat parameter with a stated bound uses a native integer (Rust `u64`; Go `int`,
+`int64` or `uint64`). A callable's `Result<T, E>` is Go's `(T, error)` (or
+`error`), and its error types implement `error`. Callables with remote or io
+effects take `ctx context.Context` first in Go and are `async` in Rust.
 Literal empty non-unit return bodies can fail return checking. Default stubs are
 compiler-tested with records, tagged outcomes, booleans and Unit returns.
 
