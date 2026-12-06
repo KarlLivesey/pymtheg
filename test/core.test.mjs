@@ -542,6 +542,13 @@ test("type aliases, generic types, tuples and string operations", () => {
       ["T001"],
     ],
     ["flow f<T>(x: T) -> Unit { return unit; }", 1, ["T001"]],
+    // List membership, and all/any over a list's elements.
+    [
+      "type Sink = { port: Nat }; rule known(p: Nat, ps: List<Nat>) -> Bool = p in ps; rule distinct(sinks: List<Sink>) -> Bool = all(a in sinks, !any(b in sinks, a != b && a.port == b.port));",
+      0,
+      [],
+    ],
+    ["rule bad(p: Nat, ps: List<String>) -> Bool = p in ps;", 1, ["T002"]],
     // Built-in Map: lookup gives the built-in Option, updates give new maps.
     [
       "flow f(m: Map<String, Nat>, k: String) -> Nat { match m.get(k) { Some(n) => { return n; } None => { let more = m.insert(k, 1); let less = more.remove(k); return less.size; } } }",

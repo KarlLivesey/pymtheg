@@ -303,6 +303,17 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           (e.op === "||" && e.left.kind === "literal" && e.left.value === true))
       )
         return expression(e.left, bindings);
+      if (e.kind === "quantifier") {
+        // The body runs at most once per element.
+        upper = true;
+        return add(
+          expression(e.binder.size, bindings),
+          multiply(
+            resolvedSize(e.binder.size, bindings),
+            expression(e.body, bindings),
+          ),
+        );
+      }
       if (e.kind === "if" || e.kind === "match") {
         const test = expression(e.kind === "if" ? e.test : e.expr, bindings);
         if (

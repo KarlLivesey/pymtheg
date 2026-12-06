@@ -2,7 +2,7 @@
 
 Identifiers are ASCII, comments `//` through newline, strings JSON quoted,
 integers arbitrary precision. Whitespace insignificant. Semicolons required.
-Expression precedence: ||, &&, == !=, < <= > >=, + -, * / %, unary ! -, postfix.
+Expression precedence: ||, &&, == !=, < <= > >=, + -, \* / %, unary ! -, postfix.
 `Option<T>` is built in as the union `Some(T) | None`; a file that declares
 its own `Option` uses that one.
 `Map<K, V>` is built in, with a String, Int, Nat or Bool key. `Map()` is the
@@ -13,6 +13,8 @@ and `m.size` is a Nat that `bound m <= N` limits.
 a divisor not shown to be nonzero is a checked finding (C010, C011).
 Strings: `s.length` is a Nat counting Unicode code points, `a + b` joins
 two Strings, and `<` `<=` `>` `>=` order Strings by code point.
+`x in xs` tests list membership. `all(x in xs, p)` and `any(x in xs, p)`
+quantify over a list's elements, or over the indices below a Nat.
 
 ```ebnf
 project = { import | type | resource | op | rule | flow | machine | interface | impl } ;
@@ -99,6 +101,7 @@ all at once; the list is read once, before any call. g returns Unit or
 `Result<Unit, E>`, and r is Ok or the error of one failing call, after which
 the remaining calls may be skipped or stopped (running their own cancellation
 cleanup). `time` is one call's, other metrics are per element.
+A protocol call in a `parallel for` is pending per element, as in a block.
 `within 15min` starts no attempt once 15min have passed: the retry then takes
 at most 15min plus one attempt, and checking explores stopping at any attempt.
 An op with any `cost` line costs 0 in the metrics it does not name. `if` and `match` are also expressions that choose a value; every branch

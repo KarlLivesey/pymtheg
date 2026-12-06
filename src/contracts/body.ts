@@ -31,12 +31,17 @@ export type ContractExpr =
   /** `recordId`: the record declaring the field, when it is a record. */
   | { kind: "field"; base: ContractExpr; name: string; recordId?: string }
   | { kind: "count"; base: ContractExpr }
-  /** A built-in Map operation: `Map()`, get, insert, remove or size. */
+  /**
+   * A built-in Map operation: `Map()`, get, insert, remove or size. `map`
+   * is its map type; `get` builds the built-in Option union `option`.
+   */
   | {
       kind: "map";
       op: "empty" | "get" | "insert" | "remove" | "size";
       receiver?: ContractExpr;
       args: ContractExpr[];
+      map?: Extract<ContractType, { kind: "map" }>;
+      option?: { unionId: string; unionArgs?: ContractType[] };
     }
   /** A String's length in Unicode code points. */
   | { kind: "length"; base: ContractExpr }
@@ -122,8 +127,17 @@ export type ContractExpr =
       kind: "quantifier";
       op: "all" | "any";
       binder: string;
+      /** A list's elements, or the indices below a count. */
+      over: "list" | "count";
       size: ContractExpr;
       body: ContractExpr;
+    }
+  /** `item in list`; `structural` when elements compare as values. */
+  | {
+      kind: "member";
+      item: ContractExpr;
+      list: ContractExpr;
+      structural?: true;
     }
   | { kind: "unknown"; reason: string };
 export type ContractStatement =
@@ -282,6 +296,8 @@ function integers(e: ContractExpr): string[] {
       return [...integers(e.left), ...integers(e.right)];
     case "quantifier":
       return [...integers(e.size), ...integers(e.body)];
+    case "member":
+      return [...integers(e.item), ...integers(e.list)];
     default:
       return [];
   }
@@ -457,6 +473,22 @@ export function lowerBody(
       ...(payload ? { payload: type(payload) } : {}),
     };
   };
+  /** A map operation's map type and, for `get`, the Option it builds. */
+  const mapFacts = (t: Type | undefined, option: Type | undefined) => {
+    if (t?.kind !== "map") return {};
+    const union = option ? owner(option, "Some") : undefined;
+    return {
+      map: { kind: "map" as const, key: type(t.key), value: type(t.value) },
+      ...(union?.unionId
+        ? {
+            option: {
+              unionId: union.unionId,
+              ...(union.unionArgs ? { unionArgs: union.unionArgs } : {}),
+            },
+          }
+        : {}),
+    };
+  };
   const isText = (t: Type | undefined) =>
     t?.kind === "primitive" && t.name === "String";
   const numeric = (t: Type | undefined) =>
@@ -489,9 +521,16 @@ export function lowerBody(
             };
       case "field":
         if (e.name === "size") {
-          const kind = typeOf(e.base)?.kind;
+          const base = typeOf(e.base),
+            kind = base?.kind;
           if (kind === "map" || kind === "set")
-            return { kind, op: "size", receiver: expr(e.base), args: [] };
+            return {
+              kind,
+              op: "size",
+              receiver: expr(e.base),
+              args: [],
+              ...mapFacts(base, undefined),
+            };
         }
         return e.name === "count" && typeOf(e.base)?.kind === "list"
           ? { kind: "count", base: expr(e.base) }
@@ -505,13 +544,21 @@ export function lowerBody(
           callee = target ? ir.symbols.get(target) : undefined;
         const builtin = builtinCall(target);
         if (builtin) {
-          const dot = e.name.indexOf(".");
+          const dot = e.name.indexOf("."),
+            receiver = dot > 0 ? e.name.slice(0, dot) : null,
+            result = info(e)?.type;
           return {
             ...builtin,
-            ...(dot > 0
-              ? { receiver: { kind: "local", name: e.name.slice(0, dot) } }
+            ...(receiver
+              ? { receiver: { kind: "local", name: receiver } }
               : {}),
             args: e.args.map((a) => expr(a.expr)),
+            ...(builtin.kind === "map"
+              ? mapFacts(
+                  receiver ? locals.get(receiver) : result,
+                  builtin.op === "get" ? result : undefined,
+                )
+              : {}),
           };
         }
         if (callee && callable(callee))
@@ -576,6 +623,13 @@ export function lowerBody(
           throw new BodyUnsupported(
             "Multiplying a duration by a count is not emitted yet",
           );
+        if (e.op === "in")
+          return {
+            kind: "member",
+            item: expr(e.left),
+            list: expr(e.right),
+            ...(operand?.kind !== "primitive" ? { structural: true } : {}),
+          };
         return {
           kind: "binary",
           op: e.op,
@@ -599,6 +653,7 @@ export function lowerBody(
           kind: "quantifier",
           op: e.op,
           binder: e.binder.name,
+          over: typeOf(e.binder.size)?.kind === "list" ? "list" : "count",
           size: expr(e.binder.size),
           body: expr(e.body),
         };
@@ -860,6 +915,7 @@ export function lowerMachine(m: Machine): ContractMachine {
           kind: "quantifier",
           op: e.op,
           binder: e.binder.name,
+          over: "count",
           size: { kind: "integer", value: size(e.binder.size) },
           body: expr(e.body, new Set([...locals, e.binder.name])),
         };

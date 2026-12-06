@@ -86,17 +86,30 @@ test("tagged outcomes and nested calls share source semantics", () => {
   assert.ok(together.states.some((s) => s.status === "violated"));
   // Protocol calls in parallel branches interleave on the shared machine:
   // both submits may come before either answer.
-  const racing = (guard) =>
+  const racing = (guard, block) =>
     model(
-      `machine C { state inflight: Nat in 0..2 = 0; event send when ${guard} { inflight = inflight + 1; } event ack when inflight > 0 { inflight = inflight - 1; } invariant one = inflight <= 1; } op save() -> Unit protocol C { submit send; outcome unit when inflight == 0; }; flow main() -> Unit { parallel { call save(); call save(); } return unit; }`,
+      `machine C { state inflight: Nat in 0..2 = 0; event send when ${guard} { inflight = inflight + 1; } event ack when inflight > 0 { inflight = inflight - 1; } invariant one = inflight <= 1; } op save() -> Unit protocol C { submit send; outcome unit when inflight == 0; }; flow main() -> Unit { ${block} return unit; }`,
     );
-  assert.ok(racing("true").states.some((s) => s.error?.code === "environment"));
-  const serial = racing("inflight == 0");
-  assert.equal(
-    serial.states.some((s) => s.status === "violated"),
-    false,
-  );
-  assert.ok(serial.states.some((s) => s.status === "returned"));
+  // The same for a parallel block and a fan-out, one pending call each.
+  for (const block of [
+    "parallel { call save(); call save(); }",
+    "parallel for i in 2 { call save(); }",
+  ]) {
+    assert.ok(
+      racing("true", block).states.some((s) => s.error?.code === "environment"),
+      block,
+    );
+    const serial = racing("inflight == 0", block);
+    assert.equal(
+      serial.states.some((s) => s.status === "violated"),
+      false,
+      block,
+    );
+    assert.ok(
+      serial.states.some((s) => s.status === "returned"),
+      block,
+    );
+  }
   // A protocol call inside a flow that a branch runs is still refused.
   assert.throws(
     () =>
@@ -148,6 +161,14 @@ test("a mutable accumulator carries its value across iterations", () => {
     false,
   );
   assert.equal(ports("clashes == 0"), true);
+  // Membership and quantifiers evaluate over the actual list.
+  const violated = (check) =>
+    model(
+      `flow main(xs: List<Nat>) -> Unit bound xs <= 2 { assert ${check}; }`,
+      { inputs: { xs: [[], ["1"], ["1", "2"]] } },
+    ).states.some((s) => s.status === "violated");
+  assert.equal(violated("all(x in xs, x > 0) && !(0 in xs)"), false);
+  assert.equal(violated("any(x in xs, x == 2)"), true);
 });
 test("bounded loops include zero iterations and short circuiting", () => {
   const graph = model(
