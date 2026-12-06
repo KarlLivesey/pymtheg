@@ -1,28 +1,36 @@
 // SPDX-License-Identifier: MIT
 /**
- * Whether a Rust file the default pass did not index may be compiled with
- * some Cargo feature on: its module is declared under a cfg that names a
- * feature (`#[cfg(feature = "x")] mod m;`, or an ancestor module is), or it
- * is the root of a Cargo target with `required-features`. The all-features
- * pass costs a second rust-analyzer run, so it runs only when this finds
- * such a file. It only decides whether to try: the pass still answers just
- * what rust-analyzer indexes, so a file this misses stays source-only.
+ * Which Rust files the default pass did not index may be compiled with
+ * some Cargo feature on, and the condition that gates each: its module is
+ * declared under a cfg that names a feature (`#[cfg(feature = "x")] mod m;`,
+ * or an ancestor module is), or it is the root of a Cargo target with
+ * `required-features`. The all-features pass (opt-in, `graph.rustAllFeatures`)
+ * runs only when this finds such a file; with the pass off, those files'
+ * links say which feature and setting would answer them. It only decides
+ * whether to try: the pass still answers just what rust-analyzer indexes.
  */
 import { posix } from "node:path";
 import type { GraphFile } from "../../types.js";
 
-const featureCondition = (conditions: unknown) =>
-  Array.isArray(conditions) &&
-  conditions.some((c) => typeof c === "string" && /\bfeature\b/.test(c));
+/** The project setting that turns the all-features pass on. */
+export const ALL_FEATURES_SETTING = "graph.rustAllFeatures";
 
-/** Folders whose files a feature-gated `mod` declaration may load. */
-function gatedModuleFolders(rust: readonly GraphFile[]): Set<string> {
-  const out = new Set<string>();
+const featureCondition = (conditions: unknown) =>
+  Array.isArray(conditions)
+    ? (conditions.find(
+        (c): c is string => typeof c === "string" && /\bfeature\b/.test(c),
+      ) ?? null)
+    : null;
+
+/** Folders a feature-gated `mod` declaration may load, with its condition. */
+function gatedModuleFolders(rust: readonly GraphFile[]): Map<string, string> {
+  const out = new Map<string, string>();
   for (const file of rust)
     for (const symbol of file.result.symbols) {
       const data = (symbol.data ?? {}) as Record<string, unknown>;
       if (symbol.kind !== "module" || data.inline || data.unit) continue;
-      if (!featureCondition(data.conditions)) continue;
+      const condition = featureCondition(data.conditions);
+      if (!condition) continue;
       const dir = posix.dirname(file.path);
       const stem = posix.basename(file.path, ".rs");
       // A crate root or mod.rs declares children beside it; any other
@@ -30,9 +38,9 @@ function gatedModuleFolders(rust: readonly GraphFile[]): Set<string> {
       const base = ["lib", "main", "mod"].includes(stem)
         ? dir
         : posix.join(dir, stem);
-      out.add(posix.join(base, symbol.name));
+      out.set(posix.join(base, symbol.name), condition);
       if (typeof data.path === "string" && data.path)
-        out.add(posix.join(dir, data.path).replace(/\.rs$/, ""));
+        out.set(posix.join(dir, data.path).replace(/\.rs$/, ""), condition);
     }
   return out;
 }
@@ -70,20 +78,27 @@ function requiredFeatureRoots(
   return out;
 }
 
-/** Whether any of `skipped` may be compiled with some feature on. */
-export function featureGated(
+/** Each of `skipped` that some feature may compile, with its gate. */
+export function featureGates(
   skipped: readonly GraphFile[],
   rust: readonly GraphFile[],
   contexts: readonly { path: string; text?: string | undefined }[],
-): boolean {
-  if (!skipped.length) return false;
+): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!skipped.length) return out;
   const folders = gatedModuleFolders(rust);
   const roots = requiredFeatureRoots(contexts);
-  return skipped.some((file) => {
-    if (roots.has(file.path)) return true;
+  for (const file of skipped) {
+    if (roots.has(file.path)) {
+      out.set(file.path, "required-features");
+      continue;
+    }
     const module = file.path.replace(/(\/mod)?\.rs$/, "");
-    for (const folder of folders)
-      if (module === folder || module.startsWith(`${folder}/`)) return true;
-    return false;
-  });
+    for (const [folder, condition] of folders)
+      if (module === folder || module.startsWith(`${folder}/`)) {
+        out.set(file.path, condition);
+        break;
+      }
+  }
+  return out;
 }
