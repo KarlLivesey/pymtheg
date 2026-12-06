@@ -10,10 +10,12 @@ import { nodeKey, wildcard } from "../language/ast.js";
 import {
   callable,
   memberType,
+  typeKey,
   variants,
   type ProjectIR,
   type Type,
 } from "../semantic/core.js";
+import { holdsInterface } from "../semantic/core-interfaces.js";
 import type { ContractType } from "./document.js";
 
 export type ContractExpr =
@@ -285,20 +287,32 @@ export function lowerBody(
   };
   // A value of an implementing type passed where its interface is expected
   // needs a conversion (an adapter, a trait object) not emitted yet.
+  // A value used where a type holding an interface is expected, other than
+  // a value of that same type, needs a conversion (an adapter, a trait
+  // object) that is not emitted yet: returns, arguments, fields, variant
+  // payloads and list items alike.
+  const declared = (r: { span: Expr["span"] } | null | undefined) =>
+    r ? ir.types.get(nodeKey(r.span)) : undefined;
+  const convertible = (e: Expr, want: Type | undefined) => {
+    if (!want || !holdsInterface(ir, want)) return;
+    const have = typeOf(e);
+    if (!have || typeKey(have) !== typeKey(want))
+      throw new BodyUnsupported(
+        "Using a value as an interface is not emitted in bodies yet",
+      );
+  };
   const asInterface = (args: { expr: Expr }[], callee: Callable) =>
-    args.forEach((a, i) => {
-      const param = callee.params[i],
-        want = param ? ir.types.get(nodeKey(param.type.span)) : undefined,
-        have = typeOf(a.expr);
-      if (
-        want?.kind === "nominal" &&
-        ir.symbols.get(want.id)?.kind === "interface" &&
-        (have?.kind !== "nominal" || have.id !== want.id)
-      )
-        throw new BodyUnsupported(
-          `Passing a value as interface ${ir.symbols.get(want.id)!.name} is not emitted in bodies yet`,
-        );
-    });
+    args.forEach((a, i) =>
+      convertible(a.expr, declared(callee.params[i]?.type)),
+    );
+  const payloadType = (t: Type | undefined, name: string) => {
+    if (t?.kind === "result" && name === "Ok") return t.ok;
+    const union = t?.kind === "result" ? t.error : t;
+    const d = union?.kind === "nominal" ? ir.symbols.get(union.id) : undefined;
+    return d?.kind === "type"
+      ? declared(d.variants.find((v) => v.name === name)?.payload)
+      : undefined;
+  };
   const bind = (name: string | null, t: Type | null | undefined) => {
     if (name && t) locals.set(name, t);
   };
@@ -359,6 +373,8 @@ export function lowerBody(
           };
         if (e.args.length > 1)
           throw new BodyUnsupported(`Unresolved call ${e.name}`);
+        if (e.args[0])
+          convertible(e.args[0].expr, payloadType(info(e)?.type, e.name));
         return {
           kind: "variant",
           name: e.name,
@@ -370,6 +386,14 @@ export function lowerBody(
         const t = info(e)?.type;
         if (t?.kind !== "nominal")
           throw new BodyUnsupported(`Unresolved record ${e.name}`);
+        const decl = ir.symbols.get(t.id);
+        for (const f of e.fields)
+          convertible(
+            f.value,
+            decl?.kind === "type"
+              ? declared(decl.fields?.find((x) => x.name === f.name)?.type)
+              : undefined,
+          );
         return {
           kind: "record",
           symbolId: t.id,
@@ -377,8 +401,12 @@ export function lowerBody(
           fields: e.fields.map((f) => ({ name: f.name, value: expr(f.value) })),
         };
       }
-      case "list":
+      case "list": {
+        const t = info(e)?.type;
+        for (const item of e.items)
+          convertible(item, t?.kind === "list" ? t.element : undefined);
         return { kind: "list", items: e.items.map(expr), ...listType(e) };
+      }
       case "unary":
         return { kind: "unary", op: e.op as "!" | "-", expr: expr(e.expr) };
       case "binary": {
@@ -538,6 +566,7 @@ export function lowerBody(
         };
       case "return":
       case "propagate":
+        convertible(s.expr, declared(d.result));
         return { kind: "return", value: expr(s.expr) };
       case "assert":
         return { kind: "assert", value: expr(s.expr) };
