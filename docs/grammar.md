@@ -14,7 +14,7 @@ typeRef = name [ '<' typeRef { ',' typeRef } '>' ] ;
 resource = 'resource' name '{' 'states' names ';' 'initial' name ';'
            'terminal' names ';' { name '->' name ';' } '}' ;
 params = '(' [ [ 'take' | 'borrow' [ 'mut' ] ] name ':' typeRef { ',' ... } ] ')' ;
-op = 'op' name params '->' typeRef metadata ';' ;
+op = 'op' name [ '<' name { ',' name } '>' ] params '->' typeRef metadata ';' ;
 rule = 'rule' name params '->' typeRef metadata '=' expr ';' ;
 flow = 'flow' name params '->' typeRef metadata block [ 'on' 'cancel' block ] ;
 metadata = { 'effects' '(' [ names ] ')' | 'cost' metric ('exact'|'upper') expr
@@ -41,8 +41,12 @@ impl = 'impl' name 'for' name '{' { 'op' name params '->' typeRef metadata ';' }
 (* call recv.m(args): dispatch through recv's interface, or Type.m for a value of an implementing type *)
 machine = 'machine' name [ '(' name ':' 'Nat' '=' integer { ',' ... } ')' ]
           '{' { state | event | invariant } '}' ;
-state = 'state' name [ '[' size ']' ] ':' ('Bool'|'Int'|'Nat'|enum|record)
-        ['in' integer '..' integer] '=' expr ';' ;
+state = 'state' name [ '[' size ']' ] ':'
+        ('Bool'|'Int'|'Nat'|'Duration'|enum|record)
+        ['in' bound '..' bound] '=' expr ';' ;  bound = integer | duration ;
+clock = 'clock' duration [ 'when' expr ] ';' ;
+timer = 'timer' name 'upto' duration [ '=' expr ] ';' ;
+duration = integer ('ms'|'s'|'min'|'h'|'d') ;   (* no space: 30min *)
 event = [ 'fair' ] 'event' name [ binders ] 'when' expr
         '{' { [ name '.' ] name [ '[' expr ']' ] '=' expr ';' } '}' ;
 invariant = 'invariant' name [ binders ] '=' expr ';' ;
@@ -63,8 +67,10 @@ use has the target type, and contracts expand them. A bare user name
 also a declared type.
 `type Page<T> = { items: List<T>, next: Nat };` declares a generic record or
 union; every use names its arguments (`Page<Nat>`). A record value takes its
-arguments from the expected type or from its fields. Operations and flows are
-not generic yet. Tuples are not built in: use a record with named fields.
+arguments from the expected type or from its fields. An abstract operation may
+be generic, `op first<T>(xs: List<T>) -> Maybe<T>;`: each call infers its type
+arguments from its arguments, and a type argument cannot hold a resource.
+Flows and rules are not generic yet. Tuples are not built in: use a record with named fields.
 Effects are qualified service tokens such as `remote.Payments` or `state.file`.
 Resource parameters use `take f: File`; initial state is the resource's initial
 state. `settles f on (Ok, ParseError, Cancelled)` is a trusted abstract contract.
@@ -90,6 +96,13 @@ Int, Nat or enums; its numeric fields share the state's `in` range. Read a
 field as `r.a`, assign one as `r.a = e;` or the whole record with a record
 literal. Records are compared field by field. Lists are not machine state.
 
+A machine with `clock 5min;` counts time in whole clock steps (a duration
+that is not a whole number of steps is refused). Time passes by an implicit
+fair `tick` event, enabled while the clock's `when` guard holds, which
+advances every `timer` by one step; events take no time. A timer `upto B`
+stands for "more than B" after B, so it may only be compared with durations
+up to B or reset to one. `Duration` state (for example a backoff delay) takes
+`+`, `-`, `* Nat`, comparisons and `min`/`max`; Duration is machine-only.
 `eventually done after p = q;` says that whenever p holds, q holds then or
 later (without `after`, from the start); with binders it is one rule per
 index. `verify` decides it on the complete state graph, assuming progress

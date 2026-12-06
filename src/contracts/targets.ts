@@ -31,9 +31,14 @@ const rustReserved = new Set(
   ),
 );
 const goReserved = new Set(
-  "PymthegContracts panic big _ break default func interface select case defer go map struct chan else goto package switch const fallthrough if range type continue for import return var Result ResultOk ResultErr".split(
-    " ",
-  ),
+  [
+    "PymthegContracts panic big _ break default func interface select case defer go map struct chan else goto package switch const fallthrough if range type continue for import return var Result ResultOk ResultErr",
+    // Predeclared identifiers: a parameter or local of the same name would
+    // shadow the builtin that generated bodies call.
+    "any bool byte comparable complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr true false iota nil append cap clear close complex copy delete imag len make max min new print println real recover",
+  ]
+    .join(" ")
+    .split(" "),
 );
 const upper = (name: string) => {
   const publicName = name.replace(/^_+/, "");
@@ -323,7 +328,7 @@ export function emitRust(
         if (contractsOnly) {
           methods.push(
             ...d.notes.map((n) => "    // " + cleanComment(n)),
-            `    ${prefix} ${name}(${["&self", ...params].join(", ")}) -> ${type(d.result)};`,
+            `    ${prefix} ${name}${generics(d.typeParameters, "")}(${["&self", ...params].join(", ")}) -> ${type(d.result)};`,
           );
           break;
         }
@@ -352,7 +357,7 @@ export function emitRust(
             ? ["// Design body not emitted: " + cleanComment(skipped)]
             : []),
           designed ? rustBodyAllow : "#[allow(unused_variables)]",
-          `pub ${prefix} ${name}(${params.join(", ")}) -> ${type(d.result)} {`,
+          `pub ${prefix} ${name}${generics(d.typeParameters, "")}(${params.join(", ")}) -> ${type(d.result)} {`,
           ...(designed ??
             (body === "fail-fast"
               ? ['    todo!("Not implemented");']
@@ -582,6 +587,7 @@ export function emitGo(
       "context",
       "big",
       "reflect",
+      ...Object.keys(goHelpers),
     ]),
     imports,
     helpers: new Set<GoHelper>(),
@@ -666,11 +672,14 @@ export function emitGo(
                 ]
               : [];
         if (contractsOnly) {
+          // Go interface methods cannot take type parameters.
           methods.push(
             ...[...d.notes, ...errorNote].map(
               (n) => "    // " + cleanComment(n),
             ),
-            `    ${name}(${params})${returns}`,
+            d.typeParameters?.length
+              ? `    // ${name} is generic; Go interface methods cannot take type parameters, so implement func ${name}${generics(d.typeParameters, " any", "[]")}(${params})${returns} separately.`
+              : `    ${name}(${params})${returns}`,
           );
           break;
         }
@@ -699,7 +708,7 @@ export function emitGo(
           ...(skipped
             ? ["// Design body not emitted: " + cleanComment(skipped)]
             : []),
-          `func ${name}(${params})${returns} {`,
+          `func ${name}${generics(d.typeParameters, " any", "[]")}(${params})${returns} {`,
           ...(designed ??
             (body === "fail-fast"
               ? ['    panic("Not implemented")']

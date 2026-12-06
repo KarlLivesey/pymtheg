@@ -136,11 +136,16 @@ function native(code: string, rep: GoRep): string {
         ? `${code}.Uint64()`
         : code;
 }
+const fitsInt64 = (value: string) =>
+  BigInt(value) < 2n ** 63n && BigInt(value) >= -(2n ** 63n);
 function integer(f: Frame, value: string): string {
-  if (f.machine) return value;
+  if (f.machine) {
+    if (!fitsInt64(value))
+      throw new GoUnsupported(`machine literal ${value} exceeds int64`);
+    return value;
+  }
   f.scope.imports.add("math/big");
-  if (BigInt(value) < 2n ** 63n && BigInt(value) >= -(2n ** 63n))
-    return `big.NewInt(${value})`;
+  if (fitsInt64(value)) return `big.NewInt(${value})`;
   f.scope.helpers.add("pymthegBig");
   return `pymthegBig(${JSON.stringify(value)})`;
 }
@@ -191,7 +196,7 @@ function expression(f: Frame, e: ContractExpr): string {
         if (!name) throw new GoUnsupported(`Unknown field ${x.name}`);
         return `${name}: ${expression(f, x.value)}`;
       });
-      return `${f.scope.type({ kind: "named", symbolId: e.symbolId })}{${fields.join(", ")}}`;
+      return `${f.scope.type({ kind: "named", symbolId: e.symbolId, ...(e.args ? { args: e.args } : {}) })}{${fields.join(", ")}}`;
     }
     case "list":
       if (!e.type) throw new GoUnsupported("Untyped list");
@@ -224,13 +229,16 @@ function expression(f: Frame, e: ContractExpr): string {
       throw new GoUnsupported("An open decision inside an expression");
   }
 }
+/** `[A, B]` naming a generic union's variant type with its arguments. */
+const instance = (f: Frame, args: ContractType[] | undefined) =>
+  args?.length ? `[${args.map((a) => f.scope.type(a)).join(", ")}]` : "";
 function variantValue(
   f: Frame,
   e: Extract<ContractExpr, { kind: "variant" }>,
 ): string {
   const name = e.unionId && f.scope.variant(e.unionId, e.name);
   if (!name) throw new GoUnsupported(`Unresolved variant ${e.name}`);
-  return `${name}{${e.payload ? `Value: ${expression(f, e.payload)}` : ""}}`;
+  return `${name}${instance(f, e.unionArgs)}{${e.payload ? `Value: ${expression(f, e.payload)}` : ""}}`;
 }
 function callArgs(f: Frame, callee: GoCallee, args: ContractExpr[]): string {
   const out = args.map((a, i) => {
@@ -260,11 +268,16 @@ function tagOf(f: Frame, value: string, t: ContractType, err?: string) {
       : t.kind === "named"
         ? t.symbolId
         : undefined;
+  const union = t.kind === "result" ? t.error : t;
+  const args = instance(f, union.kind === "named" ? union.args : undefined);
   const subject = t.kind === "result" ? err! : value;
   const cases = unionId
     ? f.scope
         .variants(unionId)
-        .map((v) => `case ${v.type}: lastTag = ${JSON.stringify(v.name)}`)
+        .map(
+          (v) =>
+            `case ${v.type}${args}, *${v.type}${args}: lastTag = ${JSON.stringify(v.name)}`,
+        )
     : [];
   return [
     `lastTag = ""`,
@@ -463,16 +476,31 @@ function match(
     }
     return [...lines, ...statements(f, a.body, deeper)];
   };
+  // An implementation may return a variant as a pointer (`&V{}`), which
+  // satisfies the interface through the value methods. Normalise it to the
+  // value first, so each arm matches one form.
+  const pointer = arms.length ? unique(f, "pointer") : "";
+  const variantTypes = arms.map((a) => {
+    const variant = a.unionId && f.scope.variant(a.unionId, a.tag);
+    if (!variant) throw new GoUnsupported(`Unresolved arm ${a.tag}`);
+    return variant + instance(f, a.unionArgs);
+  });
   const switchLines = (inner: string) => [
+    ...(pointer
+      ? [
+          `${inner}switch ${pointer} := ${subject}.(type) {`,
+          ...variantTypes.flatMap((t) => [
+            `${inner}case *${t}:`,
+            `${inner}    ${subject} = *${pointer}`,
+          ]),
+          `${inner}}`,
+        ]
+      : []),
     `${inner}switch ${typed ? typed + " := " : ""}${subject}.(type) {`,
-    ...arms.flatMap((a) => {
-      const variant = a.unionId && f.scope.variant(a.unionId, a.tag);
-      if (!variant) throw new GoUnsupported(`Unresolved arm ${a.tag}`);
-      return [
-        `${inner}case ${variant}:`,
-        ...bodyOf(a, `${typed}.Value`, inner + "    "),
-      ];
-    }),
+    ...arms.flatMap((a, i) => [
+      `${inner}case ${variantTypes[i]}:`,
+      ...bodyOf(a, `${typed}.Value`, inner + "    "),
+    ]),
     `${inner}default:`,
     `${inner}    panic("an outcome outside the design")`,
     `${inner}}`,
@@ -558,6 +586,10 @@ export function goMachine(
     stateFields.set(s.name, field);
   }
   const field = (name: string) => stateFields.get(name)!;
+  // Machine integers are Go ints; a wider declared range is not narrowed.
+  for (const s of m.states)
+    if ([s.min, s.max].some((v) => v !== undefined && !fitsInt64(v)))
+      throw new GoUnsupported(`machine state ${s.name} range exceeds int64`);
   const frame = (): Frame => ({
     scope,
     locals: new Map(),
