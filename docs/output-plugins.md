@@ -39,7 +39,15 @@ arbitrary languages. Legacy CLI emitters without policy metadata remain
 `plugin_defined` only when no `--body` was requested. Neither mode contains
 business logic or establishes implementation correctness.
 
- `Duration` is a whole number of milliseconds: TypeScript `number`, Rust
+ A `parallel` block of calls is `Promise.all` in TypeScript (calls run in turn
+when none suspends), goroutines with a `sync.WaitGroup` in Go, and
+`std::thread::scope` in Rust; Rust bodies with suspending parallel calls are
+withheld with a reason, as the scaffold does not choose an async runtime.
+A `parallel for` reads its list once and returns the first failing outcome:
+Go runs each call in a goroutine under a cancellable context, so the first
+error cancels calls that take `ctx` and skips calls not yet begun; TypeScript
+uses `Promise.all` and Rust scoped threads, where calls still running finish.
+`Duration` is a whole number of milliseconds: TypeScript `number`, Rust
 `std::time::Duration`, Go `time.Duration`. Rust uses `num_bigint::BigInt/BigUint` for
 mathematical integers and declares that dependency without installing it. Go uses
 `math/big.Int`; Nat nonnegativity and ownership rules remain obligations. Go

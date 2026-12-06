@@ -12,9 +12,11 @@
  * Every exported function returns plain JSON-safe data and writes nothing to
  * stdout/stderr, so CLI and MCP wrappers only format. */
 import type { GraphSymbol } from "../graph/types.js";
+import type { ArchitectureEntity } from "./schema.js";
 import { graphView, openGraph } from "./code-links-graph.js";
 import { plannedItems, type PlannedItem } from "./code-links-planned.js";
 import { resolveAll } from "./code-links-resolve.js";
+import { linkReviewHash } from "./plan-entity.js";
 import {
   captureSymbol,
   chooseSymbol,
@@ -62,6 +64,7 @@ export {
   createRequirement,
   refreshCodeLink,
   removeCodeLink,
+  linkTargetDigest,
   type CodeLinkIdInput,
   type CreateRequirementInput,
   type CreateRequirementResult,
@@ -145,6 +148,21 @@ export async function createCodeLink(
           ? `“${input.record}” names several planning records; use a record ID. Nothing was linked.`
           : `No planning record “${input.record}”. Create it with “plan add ${input.record} --title TEXT” (MCP: plan_versions, action plan). Nothing was linked.`,
       };
+    // One of several definitions of a duplicated ID: a link to it would be
+    // orphaned when an edit resolves the duplicate, so it is refused.
+    const duplicate = chosen.record.conflictOf;
+    if (duplicate) {
+      const definitions: ArchitectureEntity[] = [];
+      for (const r of records.each())
+        if (r.conflictOf === duplicate) definitions.push(r);
+      return {
+        schema: codeLinkSchema,
+        ...empty,
+        status: "record-ambiguous",
+        records: definitions.map((r) => ({ id: r.id, title: r.name })),
+        message: `${duplicate.slice(5)} has ${definitions.length} definitions; resolve the duplicate first (edit one to a new ID), then link. Nothing was linked.`,
+      };
+    }
     const choice = await chooseSymbol(root, input.selector, input);
     const graph = choice.graph;
     if (!choice.symbol)
@@ -183,7 +201,7 @@ export async function createCodeLink(
       refreshed: null,
       note: input.note ?? "",
       ...reviewedTextField(text),
-      reviewedRecordHash: chosen.record.contentHash,
+      reviewedRecordHash: linkReviewHash(chosen.record),
     };
     if (input.writer) value.created = input.writer.now();
     const key = JSON.stringify([

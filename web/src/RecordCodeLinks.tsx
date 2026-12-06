@@ -4,10 +4,10 @@ import {
   recordCodeLinksSchema,
   type RecordCodeLinks as Links,
 } from "../../src/shared/record-code-links";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { LinkedCodeDifference } from "./LinkedCodeDifference";
 import { LinkCodeSearch } from "./LinkCodeSearch";
-import { ReindexCode } from "./ReindexCode";
+import { ReindexCode, useCodeIndex } from "./ReindexCode";
 
 const stateLabel: Record<string, string> = {
   ok: "unchanged",
@@ -58,19 +58,25 @@ export function RecordCodeLinks({
   }, [record, key]);
   const [notice, setNotice] = useState("");
   const reload = useCallback(() => setVersion((v) => v + 1), []);
-  // Accept a changed link after review (the CLI and MCP refresh).
-  const accept = (link: string) =>
-    api("architecture/code-links/refresh", { link })
+  const codeIndex = useCodeIndex(changes + version);
+  // A link changed elsewhere since it was shown (409): say so and show it
+  // as it is now; any other failure replaces the links with the error.
+  const failed = (e: unknown) => {
+    if (e instanceof ApiError && e.status === 409) {
+      setNotice(e.message);
+      setVersion((v) => v + 1);
+      return;
+    }
+    setLoaded({ key, error: e instanceof Error ? e.message : String(e) });
+  };
+  // Accept a changed link after review (the CLI and MCP refresh), as shown.
+  const accept = (link: string, expectedTarget: string) =>
+    api("architecture/code-links/refresh", { link, expectedTarget })
       .then((value) => {
         setNotice((value as { message: string }).message);
         setVersion((v) => v + 1);
       })
-      .catch((e: unknown) =>
-        setLoaded({
-          key,
-          error: e instanceof Error ? e.message : String(e),
-        }),
-      );
+      .catch(failed);
   // Accept the link the record's planned location proposes (never automatic).
   const linkProposed = (ref: string) =>
     api("architecture/code-links/add", { record, selector: ref })
@@ -86,18 +92,17 @@ export function RecordCodeLinks({
       );
   // Removing asks first: the link whose removal is being confirmed.
   const [confirming, setConfirming] = useState("");
-  const remove = (link: string) =>
-    api("architecture/code-links/remove", { link })
+  // With the target shown: a link changed elsewhere since is kept (409).
+  const remove = (link: string, expectedTarget: string) =>
+    api("architecture/code-links/remove", { link, expectedTarget })
       .then(() => {
         setConfirming("");
         setVersion((v) => v + 1);
       })
-      .catch((e: unknown) =>
-        setLoaded({
-          key,
-          error: e instanceof Error ? e.message : String(e),
-        }),
-      );
+      .catch((e: unknown) => {
+        setConfirming("");
+        failed(e);
+      });
   const current = loaded?.key === key ? loaded : null,
     previous = loaded?.key.startsWith(record + "\n") ? loaded : null,
     reading = !current,
@@ -136,7 +141,12 @@ export function RecordCodeLinks({
             </p>
           ) : (
             links.proposal && (
-              <p className="muted">No link proposed: {links.proposal.reason}</p>
+              <p className="muted">
+                {links.proposal.status === "present"
+                  ? "Planned location present: "
+                  : "No link proposed: "}
+                {links.proposal.reason}
+              </p>
             )
           )}
         </>
@@ -164,7 +174,7 @@ export function RecordCodeLinks({
                     <button
                       type="button"
                       className="text-link"
-                      onClick={() => void remove(link.id)}
+                      onClick={() => void remove(link.id, link.target)}
                     >
                       Remove
                     </button>{" "}
@@ -193,7 +203,7 @@ export function RecordCodeLinks({
                     <button
                       type="button"
                       className="text-link"
-                      onClick={() => void accept(link.id)}
+                      onClick={() => void accept(link.id, link.target)}
                     >
                       Accept change to {link.name}
                     </button>
@@ -206,18 +216,26 @@ export function RecordCodeLinks({
             ))}
           </ul>
           {reading && <p role="status">Updating linked code…</p>}
-          <p className="muted">
-            {links.staleFiles
-              ? `${links.staleFiles} source files changed since the last code index; re-index to update these states.`
-              : "States are from the last code index."}
-          </p>
+          {codeIndex?.indexExists !== false && (
+            <p className="muted">
+              {links.staleFiles
+                ? `${links.staleFiles} source files changed since the last code index; re-index to update these states.`
+                : "States are from the last code index."}
+            </p>
+          )}
         </>
       )}
       {notice && <p role="status">{notice}</p>}
+      {codeIndex && !codeIndex.indexExists && (
+        <p role="status">
+          The code has not been indexed yet. Re-index it to check and link code.
+        </p>
+      )}
       <ReindexCode onIndexed={reload} />
       {previous && (
         <LinkCodeSearch
           record={record}
+          indexed={codeIndex?.indexExists ?? true}
           onLinked={() => setVersion((v) => v + 1)}
         />
       )}

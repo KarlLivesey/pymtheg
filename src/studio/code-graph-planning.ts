@@ -41,7 +41,13 @@ export interface PlanHere {
 export interface PlanEdit {
   item: string;
   note?: string | undefined;
+  /** The note as the form showed it: a note given with it is written only
+   * if the record still has that note, so a stale form never reverts a
+   * newer one. */
+  noteBase?: string | undefined;
   acceptance?: string | undefined;
+  /** The acceptance as the form showed it (as `noteBase`). */
+  acceptanceBase?: string | undefined;
   connect?: { kind: Connection["kind"]; to: string } | undefined;
 }
 
@@ -95,7 +101,9 @@ export function planEditInput(raw: unknown): PlanEdit {
   return {
     item: text(v.item, "The planned item", 120, true)!.replace(/^plan:/, ""),
     note: text(v.note, "The note", 20000),
+    noteBase: text(v.noteBase, "The note", 20000),
     acceptance: text(v.acceptance, "Done when", 20000),
+    acceptanceBase: text(v.acceptanceBase, "Done when", 20000),
     connect: connection(v.connect),
   };
 }
@@ -125,10 +133,12 @@ export async function planHere(
       ? { connections: [{ kind: input.connect.kind, to: input.connect.to }] }
       : {}),
   };
+  // Studio never indexes on a click: the plan is read and written against
+  // the graph as last indexed, without walking and hashing the project.
   // A project with no planning records yet has no version: start the first.
   const current = await planVersionStatus({
     root,
-    noSync: true,
+    storedGraph: true,
     limit: 1,
   }).catch((error: unknown) => {
     if (error instanceof PlanVersionError && error.code === "no-plan")
@@ -139,13 +149,13 @@ export async function planHere(
   const result = open
     ? await changePlanVersion({
         root,
-        noSync: true,
+        storedGraph: true,
         action: "plan",
         items: [item],
       })
     : await changePlanVersion({
         root,
-        noSync: true,
+        storedGraph: true,
         action: "start",
         // Versions are paged; their total numbers the next one.
         id: `v${current.versionsTotal + 1}`,
@@ -170,6 +180,20 @@ export async function editPlanned(
       "item-not-found",
       `No planning record ${input.item}.`,
       [input.item],
+    );
+  // A field written from a form that showed an older value would undo a
+  // change made elsewhere meanwhile: refuse, and save nothing.
+  if (
+    (input.note !== undefined &&
+      input.noteBase !== undefined &&
+      input.noteBase !== record.detail) ||
+    (input.acceptance !== undefined &&
+      input.acceptanceBase !== undefined &&
+      input.acceptanceBase !== record.acceptance)
+  )
+    throw new StudioError(
+      409,
+      `${record.id} was changed elsewhere since this form opened, so nothing was saved. Open it again to see the current text, then make your change.`,
     );
   const links = [...record.links];
   if (

@@ -16,7 +16,7 @@ import {
   type ContractMethod,
   type ContractType,
 } from "./document.js";
-import { emitRust, emitGo, generics, typeParameter } from "./targets.js";
+import { emitRust, emitGo, generics, typeParameterNames } from "./targets.js";
 import { portableContractDocument } from "./portable.js";
 import {
   typeScriptBody,
@@ -56,7 +56,6 @@ const tsReserved = new Set(
     " ",
   ),
 );
-const tsParameter = typeParameter(tsReserved);
 export function nameMap(
   doc: ContractDocument,
   reserved: ReadonlySet<string>,
@@ -104,6 +103,10 @@ function emitTypeScript(
 ): Emission {
   const names = nameMap(doc, tsReserved, implementationName),
     symbols: Emission["symbols"] = [];
+  // The current declaration's type parameter names (see typeParameterNames).
+  let typeParams: ReadonlyMap<string, string> = new Map();
+  const typeParameter = (name: string) => typeParams.get(name) ?? name,
+    typeReserved = new Set([...tsReserved, ...names.values()]);
   const type = (t: ContractType): string => {
     switch (t.kind) {
       case "primitive":
@@ -122,9 +125,11 @@ function emitTypeScript(
           (t.args?.length ? `<${t.args.map(type).join(", ")}>` : "")
         );
       case "parameter":
-        return tsParameter(t.name);
+        return typeParameter(t.name);
       case "list":
         return `ReadonlyArray<${type(t.element)}>`;
+      case "map":
+        return `ReadonlyMap<${type(t.key)}, ${type(t.value)}>`;
       case "result":
         return `Result<${type(t.ok)}, ${type(t.error)}>`;
     }
@@ -147,11 +152,32 @@ function emitTypeScript(
       d.kind === "callable" ? [[d.symbolId, d] as const] : [],
     ),
   );
+  // Interface and implementation methods, called on their receiver.
+  const methodsById = new Map(
+    doc.declarations.flatMap((d) =>
+      d.kind === "interface" || d.kind === "implementation"
+        ? d.methods.map((m) => [m.symbolId, m] as const)
+        : [],
+    ),
+  );
+  const adapters = new Map(
+    doc.declarations.flatMap((d) =>
+      d.kind === "implementation"
+        ? [[`${d.target}\u0000${d.interface}`, names.get(d.symbolId)!] as const]
+        : [],
+    ),
+  );
   const scope: TypeScriptScope = {
     callee: (id) => {
-      const d = callables.get(id);
-      return d ? { name: names.get(id)!, async: !!d.maySuspend } : undefined;
+      const d = callables.get(id),
+        m = methodsById.get(id);
+      return d
+        ? { name: names.get(id)!, async: !!d.maySuspend }
+        : m
+          ? { name: m.name, async: !!m.maySuspend }
+          : undefined;
     },
+    adapter: (type, iface) => adapters.get(`${type}\u0000${iface}`),
     type,
     reserved: new Set([...tsReserved, ...names.values()]),
     helpers: new Set<TypeScriptHelper>(),
@@ -170,13 +196,17 @@ function emitTypeScript(
   const helpersAt = lines.length;
   for (const d of doc.declarations) {
     const name = names.get(d.symbolId)!;
+    typeParams = typeParameterNames(
+      "typeParameters" in d ? d.typeParameters : undefined,
+      typeReserved,
+    );
     symbols.push({ name, symbolId: d.symbolId });
     if (!(contractsOnly && d.kind === "callable"))
       lines.push(...d.notes.map((n) => "// " + cleanComment(n)));
     switch (d.kind) {
       case "record":
         lines.push(
-          `export interface ${name}${generics(d.typeParameters, "", "<>", tsParameter)} {`,
+          `export interface ${name}${generics(d.typeParameters, "", "<>", typeParameter)} {`,
           ...d.fields.map(
             (f) => `  readonly ${JSON.stringify(f.name)}: ${type(f.type)};`,
           ),
@@ -185,7 +215,7 @@ function emitTypeScript(
         break;
       case "union":
         lines.push(
-          `export type ${name}${generics(d.typeParameters, "", "<>", tsParameter)} = ${d.variants.map((v) => `{ readonly tag: ${JSON.stringify(v.name)}${v.payload ? `; readonly value: ${type(v.payload)}` : ""} }`).join(" | ")};`,
+          `export type ${name}${generics(d.typeParameters, "", "<>", typeParameter)} = ${d.variants.map((v) => `{ readonly tag: ${JSON.stringify(v.name)}${v.payload ? `; readonly value: ${type(v.payload)}` : ""} }`).join(" | ")};`,
         );
         break;
       case "resource":
@@ -248,7 +278,7 @@ function emitTypeScript(
         if (contractsOnly) {
           methods.push(
             ...d.notes.map((n) => "  // " + cleanComment(n)),
-            `  ${name}${generics(d.typeParameters, "", "<>", tsParameter)}(${ps.join(", ")}): ${resultType};`,
+            `  ${name}${generics(d.typeParameters, "", "<>", typeParameter)}(${ps.join(", ")}): ${resultType};`,
           );
           break;
         }
@@ -271,7 +301,7 @@ function emitTypeScript(
           ...(skipped
             ? ["// Design body not emitted: " + cleanComment(skipped)]
             : []),
-          `export ${d.maySuspend ? "async " : ""}function ${name}${generics(d.typeParameters, "", "<>", tsParameter)}(${ps.join(", ")}): ${resultType} {`,
+          `export ${d.maySuspend ? "async " : ""}function ${name}${generics(d.typeParameters, "", "<>", typeParameter)}(${ps.join(", ")}): ${resultType} {`,
           ...(designed ??
             (body === "fail-fast"
               ? ['  throw new Error("Not implemented");']

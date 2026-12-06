@@ -23,6 +23,7 @@ import {
   listCodeLinks,
   refreshCodeLink,
   removeCodeLink,
+  linkTargetDigest,
   requirementsFor,
   unlinkedWork,
 } from "../dist/architecture/code-links.js";
@@ -44,6 +45,7 @@ import { startVersion as startVersionRows } from "../dist/architecture/plan-vers
 import {
   closeArchitectureStore,
   openArchitectureStore,
+  storeCodeLinkRows,
   writeStoreCodeLink,
 } from "../dist/architecture/store.js";
 import {
@@ -289,6 +291,7 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       ["ok", "ok", "ok"],
     );
     assert.equal((await checkCodeLinks(options)).passed, true);
+    assert.equal((await checkCodeLinks(options)).passed, true);
 
     // Body edit → changed.
     await writeFile(
@@ -483,6 +486,29 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       ).code,
       0,
     );
+    // A module planned at a file is proposed the file itself; a component
+    // planned at a folder is reported present (a folder has no symbol).
+    for (const [id, kind, title, path] of [
+      ["M4", "module", "Persistence", "gopkg/persist.go"],
+      ["M5", "component", "Go code", "gopkg"],
+    ])
+      assert.equal(
+        (
+          await pym(
+            root,
+            "plan",
+            "add",
+            id,
+            "--kind",
+            kind,
+            "--title",
+            title,
+            "--path",
+            path,
+          )
+        ).code,
+        0,
+      );
     const proposals = Object.fromEntries(
       (await planVersionStatus(options)).version.items
         .filter((i) => i.item.startsWith("M"))
@@ -497,6 +523,8 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       M1: "proposed method (*Repo).Load",
       M2: "missing: No symbol",
       M3: "missing: No compatible symbol",
+      M4: "proposed file persist.go",
+      M5: "present: gopkg is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).",
     });
     assert.equal(
       (await listCodeLinks({ ...options, record: "M1" })).links.length,
@@ -519,6 +547,24 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     assert.equal(relinked.link.id, ts.link.id);
     assert.equal(byIdentity(await listCodeLinks(options), "begin").state, "ok");
 
+    // A removal or an accept naming the target as shown before the relink
+    // is refused.
+    await assert.rejects(
+      refreshCodeLink({
+        ...options,
+        link: ts.link.id,
+        expectedTarget: linkTargetDigest(ts.link),
+      }),
+      { code: "link-changed" },
+    );
+    await assert.rejects(
+      removeCodeLink({
+        ...options,
+        link: ts.link.id,
+        expectedTarget: linkTargetDigest(ts.link),
+      }),
+      { code: "link-changed" },
+    );
     // Remove, then re-add: a new UUID with a previous reference.
     const removed = await removeCodeLink({
       ...options,
@@ -567,6 +613,26 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       selector: "Repo",
     });
     assert.equal(fits.warning, null);
+    // A link whose planning record no longer exists (a damaged or older
+    // store) fails the check, which names the record.
+    const damaged = await openArchitectureStore(root, { writer });
+    const [row] = storeCodeLinkRows(damaged);
+    const orphanKey = JSON.stringify([
+      "plan:GHOST",
+      ...JSON.parse(row.key).slice(1),
+    ]);
+    const orphan = await writeStoreCodeLink(damaged, orphanKey, {
+      ...JSON.parse(row.body),
+      record: "plan:GHOST",
+    });
+    const orphanCheck = await checkCodeLinks(options);
+    assert.equal(orphanCheck.passed, false);
+    assert.ok(orphanCheck.failing.includes(orphan.id));
+    assert.deepEqual(orphanCheck.orphaned, [orphan.id]);
+    assert.match(orphanCheck.message, /plan:GHOST/);
+    await writeStoreCodeLink(damaged, orphanKey, null);
+    closeArchitectureStore(damaged);
+    assert.deepEqual((await checkCodeLinks(options)).orphaned, []);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -775,23 +841,28 @@ test("two link writers wait for a held planning lock and both succeed", async ()
         ),
       };
     });
-    // Readiness: both writers have the locked database open.
+    // Readiness: one writer has the locked database open, and the other
+    // has it open too or waits for the design lock that writer holds.
+    const designLock = join(root, ".pymtheg", "shared", "design.lock");
     const opened = async (pid) => {
+      const files = new Set();
       try {
         for (const fd of await readdir(`/proc/${pid}/fd`))
-          if (
-            (await readlink(`/proc/${pid}/fd/${fd}`).catch(() => "")) ===
-            database
-          )
-            return true;
+          files.add(await readlink(`/proc/${pid}/fd/${fd}`).catch(() => ""));
       } catch {
-        return true; // exited already (reported by its result below)
+        return { database: true, lock: true }; // exited (result below)
       }
-      return false;
+      return { database: files.has(database), lock: files.has(designLock) };
     };
-    for (const { child } of adds)
-      while (!(await opened(child.pid)))
-        await new Promise((next) => setImmediate(next));
+    for (;;) {
+      const states = await Promise.all(adds.map((a) => opened(a.child.pid)));
+      if (
+        states.some((s) => s.database) &&
+        states.every((s) => s.database || s.lock)
+      )
+        break;
+      await new Promise((next) => setImmediate(next));
+    }
     holder.stdin.write("go\n");
     const results = await Promise.all(adds.map((a) => a.done));
     for (const { code, out } of results) {
@@ -1145,12 +1216,40 @@ test("plan versions: built comes from code links; finish needs every item built,
         ["", 0],
       ],
     );
+    // A finish keeps what it records as built, so it reads only a current
+    // graph: with a file changed since the last index (read without a
+    // sync), it is refused and nothing changes.
+    const extra = join(root, "ts", "extra.ts");
+    await writeFile(extra, "export const extra = 1;\n");
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        noSync: true,
+        action: "finish",
+        next: { id: "v2" },
+      }),
+      { code: "graph-not-current" },
+    );
+    assert.equal(
+      (await planVersionStatus({ ...options, noSync: true })).version.id,
+      "v1",
+    );
+    await rm(extra);
+    // A failed file that holds none of the built entries' code does not
+    // stop a finish; the answer still names it.
+    const broken = join(root, "ts", "broken.ts");
+    await writeFile(broken, "export function (\n");
     const v2 = await changePlanVersion({
       ...options,
       action: "finish",
       next: { id: "v2" },
     });
     assert.equal(v2.version.id, "v2");
+    assert.ok(
+      v2.graph.failedFiles.some((file) => file.path === "ts/broken.ts"),
+      JSON.stringify(v2.graph),
+    );
+    await rm(broken);
     assert.deepEqual(states(v2), [["R2", "planned"]]);
     // A refused change saves nothing: the record it would create is absent.
     await assert.rejects(
@@ -1244,7 +1343,13 @@ test("plan versions: built comes from code links; finish needs every item built,
       (await pym(root, "plan", "status")).stdout,
       /^Version v2 \(open\): 2 of 2 built/,
     );
-    assert.equal((await pym(root, "plan", "finish", "v3")).code, 0);
+    const finished = await pym(root, "plan", "finish", "v3");
+    assert.equal(finished.code, 0);
+    // The finish names what it left open: the drift above and R1's link.
+    assert.match(
+      finished.stdout,
+      /^Left open: 1 code connection not in the plan, 1 planned connection not in the code, 1 code link changed since review\./m,
+    );
     // R1's link still reads "changed" from v2; planned again, it is not
     // built until its code changes again.
     assert.equal((await pym(root, "plan", "add", "R3", "R1")).code, 0);
@@ -1415,7 +1520,7 @@ test("plan versions: built comes from code links; finish needs every item built,
     // Every write left the committed design text whole: a file per record,
     // version, link and change, reading back exactly as the store holds it.
     const text = await readDesignText(root);
-    for (const path of ["plan/records/R1.json", "versions/v1.jsonl"])
+    for (const path of ["plan/records/R1.json", "versions/v1/version.json"])
       assert.ok(text.has(path), path);
     const store = await openArchitectureStore(root, { readOnly: true });
     try {
@@ -1484,12 +1589,26 @@ test("plan versions: built comes from code links; finish needs every item built,
       );
       assert.equal(await titleOf(), "Pulled title");
       await writeFile(r2, merged);
+      // A merge resolved by dropping R2's line from plan/order: refused
+      // naming the file, and R2.json is kept.
+      const order = join(clone, ".pymtheg/design/plan/order");
+      const lines = await readFile(order, "utf8");
+      await writeFile(order, lines.replace(/^R2\n/m, ""));
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /plan\/records\/R2\.json is not in plan\/order/,
+      );
+      assert.equal(await readFile(r2, "utf8"), merged);
+      await writeFile(order, lines);
       // The database and the folder both changed: refused, nothing changed.
       const direct = await openArchitectureStore(clone, { writer });
       await writeStoreCodeLink(direct, "local-only", { record: "R2" });
       closeArchitectureStore(direct);
       await edit("Pulled again");
-      await assert.rejects(() => codeLinkHistory(cloned), /both changed/);
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /changed outside Pymtheg/,
+      );
       assert.equal(await titleOf(), "Pulled title");
     } finally {
       await rm(clone, { recursive: true, force: true });

@@ -10,7 +10,7 @@ const log = process.env.ACC_SPAWN_LOG;
 if (log) {
   const fs = require("node:fs");
   const childProcess = require("node:child_process");
-  const record = (via, file, args) => {
+  const record = (via, file, args, cwd) => {
     try {
       fs.appendFileSync(
         log,
@@ -20,6 +20,7 @@ if (log) {
           via,
           file: String(file),
           args: Array.isArray(args) ? args.map(String).slice(0, 12) : [],
+          cwd: String(cwd ?? process.cwd()),
         }) + "\n",
       );
     } catch {
@@ -30,13 +31,14 @@ if (log) {
   const spawn = proto.spawn;
   proto.spawn = function (options) {
     // options.args is the full argv, argv[0] included; record the arguments only.
-    record("spawn", options && options.file, options && Array.isArray(options.args) ? options.args.slice(1) : []);
+    record("spawn", options && options.file, options && Array.isArray(options.args) ? options.args.slice(1) : [], options && options.cwd);
     return spawn.apply(this, arguments);
   };
   for (const name of ["spawnSync", "execFileSync", "execSync"]) {
     const original = childProcess[name];
-    childProcess[name] = function (file, args) {
-      record(name, file, Array.isArray(args) ? args : []);
+    childProcess[name] = function (file, args, options) {
+      const opts = Array.isArray(args) ? options : args;
+      record(name, file, Array.isArray(args) ? args : [], opts && typeof opts === "object" ? opts.cwd : undefined);
       return original.apply(this, arguments);
     };
   }

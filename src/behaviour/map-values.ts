@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: MIT
+/** Built-in Map values: entries sorted by key, so equal maps are one state. */
+import { json } from "../shared/identity.js";
+import { mapBuiltin } from "../semantic/core-maps.js";
+import type { Value } from "./values.js";
+
+export type MapValue = { map: [Value, Value][] };
+/** A value in the form inputs accept: a map becomes its [key, value]
+ * pairs, so an output can be given back as an input. */
+export function inputForm(v: Value): unknown {
+  if (Array.isArray(v)) return v.map(inputForm);
+  if (!v || typeof v !== "object") return v;
+  if ("map" in v) return v.map.map(([k, x]) => [inputForm(k), inputForm(x)]);
+  if ("tag" in v)
+    return { tag: v.tag, value: v.value === null ? null : inputForm(v.value) };
+  if ("fields" in v)
+    return {
+      ...v,
+      fields: Object.fromEntries(
+        Object.entries(v.fields).map(([k, x]) => [k, inputForm(x)]),
+      ),
+    };
+  return v;
+}
+export const isMap = (v: Value): v is MapValue =>
+  !!v && typeof v === "object" && !Array.isArray(v) && "map" in v;
+
+const keyOrder = (a: Value, b: Value): number =>
+  typeof a === "bigint" && typeof b === "bigint"
+    ? a < b
+      ? -1
+      : a > b
+        ? 1
+        : 0
+    : json(a) < json(b)
+      ? -1
+      : json(a) > json(b)
+        ? 1
+        : 0;
+
+/** A map from entries; a later entry for the same key replaces an earlier one. */
+export function mapOf(entries: [Value, Value][]): MapValue {
+  const byKey = new Map<string, [Value, Value]>();
+  for (const [k, v] of entries) byKey.set(json(k), [k, v]);
+  return { map: [...byKey.values()].sort((a, b) => keyOrder(a[0], b[0])) };
+}
+
+/** Evaluate a built-in map call, or undefined when `target` is not one. */
+export function mapCall(
+  target: string,
+  receiver: Value | undefined,
+  args: Value[],
+): Value | undefined {
+  if (target === mapBuiltin.empty) return { map: [] };
+  if (!Object.values(mapBuiltin).includes(target as never)) return undefined;
+  if (!receiver || !isMap(receiver)) throw Error("Map operation needs a map");
+  const key = json(args[0] ?? null),
+    rest = receiver.map.filter(([k]) => json(k) !== key);
+  switch (target) {
+    case mapBuiltin.get: {
+      const found = receiver.map.find(([k]) => json(k) === key);
+      return found
+        ? { tag: "Some", value: found[1] }
+        : { tag: "None", value: null };
+    }
+    case mapBuiltin.insert:
+      return mapOf([...rest, [args[0]!, args[1]!]]);
+    default:
+      return { map: rest };
+  }
+}

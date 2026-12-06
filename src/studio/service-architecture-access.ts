@@ -10,6 +10,7 @@ import {
   openArchitectureStore,
   storeSnapshotChanged,
 } from "../architecture/store.js";
+import { withDesignLock } from "../architecture/design-lock.js";
 import {
   loadDesignText,
   markDesignWrite,
@@ -65,14 +66,25 @@ export async function write<T>(
   signal.addEventListener("abort", cancel, { once: true });
   if (signal.aborted) cancel();
   // The store first takes in a changed design folder (pull, branch
-  // switch); the folder then follows the write before it is answered.
-  const done = loadDesignText(access.root)
-    .then(() => operation(abort.signal))
-    .then(async (result) => {
+  // switch); the folder then follows the write before it is answered, all
+  // under the design lock (design-lock.ts).
+  const done = withDesignLock(
+    access.root,
+    async () => {
+      await loadDesignText(access.root);
+      const result = await operation(abort.signal);
       if (access.architectureStore)
         await saveDesignText(await access.architectureStore);
       return result;
-    });
+    },
+    abort.signal,
+  ).catch((error: unknown) => {
+    // Cancelled while it waited for the design lock: reported as a
+    // cancelled write, as the write itself reports one.
+    if (abort.signal.aborted && (error as Error)?.name === "AbortError")
+      throw new StudioError(409, "Architecture write cancelled");
+    throw error;
+  });
   access.architectureJob = { abort, done };
   try {
     return await done;

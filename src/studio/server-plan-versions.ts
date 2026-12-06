@@ -4,6 +4,7 @@
  * answer names stale files so the page can say built-ness may be behind. */
 import { z } from "zod";
 import { planDrift } from "../architecture/plan-drift.js";
+import { driftTitles } from "./drift-titles.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
   changePlanVersion,
@@ -12,9 +13,12 @@ import {
   type PlanVersionChange,
 } from "../architecture/plan-versions-store.js";
 import { StudioError } from "./service.js";
+import type { AutoSyncStatus } from "../graph/auto-sync.js";
 import { abortOnClose, body, type StudioRoute } from "./server-http.js";
 
 const name = z.string().min(1).max(60);
+// The open version the page showed: a change is refused when it is not open now.
+const expectedVersion = name.optional();
 const text = (max: number) => z.string().max(max).optional();
 const changeSchema = z.discriminatedUnion("action", [
   z
@@ -36,6 +40,7 @@ const changeSchema = z.discriminatedUnion("action", [
         )
         .min(1)
         .max(200),
+      expectedVersion,
     })
     .strict(),
   z
@@ -43,6 +48,7 @@ const changeSchema = z.discriminatedUnion("action", [
       action: z.enum(["drop", "carry", "replan"]),
       item: z.string().min(1).max(120),
       reason: text(4000),
+      expectedVersion,
     })
     .strict(),
   z
@@ -51,6 +57,7 @@ const changeSchema = z.discriminatedUnion("action", [
       next: z
         .object({ id: name, title: text(240), note: text(10000) })
         .strict(),
+      expectedVersion,
     })
     .strict(),
 ]);
@@ -65,6 +72,7 @@ function studioError(error: unknown): unknown {
     "version-exists",
     "no-open-version",
     "record-in-use",
+    "graph-not-current",
   ].includes(error.code);
   return new StudioError(
     error.code === "no-plan" ? 404 : conflict ? 409 : 400,
@@ -72,63 +80,95 @@ function studioError(error: unknown): unknown {
   );
 }
 
-export async function planVersionRoutes({
-  req,
-  res,
-  url,
-  service,
-  send,
-}: StudioRoute): Promise<boolean> {
-  if (!url.pathname.startsWith("/api/plan-versions")) return false;
-  const cancel = abortOnClose(res);
-  const options = { root: service.root, noSync: true, signal: cancel.signal };
-  try {
-    if (req.method === "GET" && url.pathname === "/api/plan-versions")
-      return send(
-        await planVersionStatus({
-          ...options,
-          ...(url.searchParams.get("version")
-            ? { version: url.searchParams.get("version")! }
-            : {}),
-          // A page of the version's items: "Show more" asks for the next.
-          ...(url.searchParams.has("offset")
-            ? { offset: Number(url.searchParams.get("offset")) }
-            : {}),
-        }),
-      );
-    if (req.method === "GET" && url.pathname === "/api/plan-versions/drift")
-      return send(await planDrift(options));
-    if (
-      req.method === "POST" &&
-      url.pathname === "/api/plan-versions/remove-record"
-    ) {
-      const parsed = z
-        .object({ item: z.string().min(1).max(120) })
-        .strict()
-        .safeParse(await body(req));
-      if (!parsed.success)
-        throw new StudioError(400, "Choose a planning record to remove.");
-      return send(
-        await removePlanRecord({
-          ...options,
-          item: parsed.data.item,
-          studio: service,
-        }),
-      );
+/** The plan-versions routes. With auto-sync watching and nothing pending
+ * there is nothing stale to report, so reads use the graph as indexed
+ * instead of walking and hashing the project; otherwise they check files
+ * and report what changed since the graph was synced. */
+export function planVersionRoutes(
+  autoSync: () => Promise<AutoSyncStatus> = () =>
+    Promise.resolve({ mode: "off", pending: false }),
+) {
+  return async function planVersionRoute({
+    req,
+    res,
+    url,
+    service,
+    send,
+  }: StudioRoute): Promise<boolean> {
+    if (!url.pathname.startsWith("/api/plan-versions")) return false;
+    const cancel = abortOnClose(res);
+    const auto = await autoSync();
+    const current =
+      (auto.mode === "watching" || auto.mode === "reading") && !auto.pending;
+    const options = {
+      root: service.root,
+      ...(current ? { storedGraph: true } : { noSync: true }),
+      signal: cancel.signal,
+    };
+    try {
+      if (req.method === "GET" && url.pathname === "/api/plan-versions")
+        return send(
+          await planVersionStatus({
+            ...options,
+            ...(url.searchParams.get("version")
+              ? { version: url.searchParams.get("version")! }
+              : {}),
+            // A page of the version's items: "Show more" asks for the next.
+            ...(url.searchParams.has("offset")
+              ? { offset: Number(url.searchParams.get("offset")) }
+              : {}),
+          }),
+        );
+      if (req.method === "GET" && url.pathname === "/api/plan-versions/drift") {
+        const drift = await planDrift(options);
+        return send({
+          ...drift,
+          titles: await driftTitles(options.root, [
+            ...drift.unplanned,
+            ...drift.missing,
+            ...drift.unconfirmed,
+          ]),
+        });
+      }
+      if (
+        req.method === "POST" &&
+        url.pathname === "/api/plan-versions/remove-record"
+      ) {
+        const parsed = z
+          .object({
+            item: z.string().min(1).max(120),
+            // The record's content hash as the page showed it.
+            expectedHash: z.string().min(1).max(128).optional(),
+          })
+          .strict()
+          .safeParse(await body(req));
+        if (!parsed.success)
+          throw new StudioError(400, "Choose a planning record to remove.");
+        return send(
+          await removePlanRecord({
+            ...options,
+            item: parsed.data.item,
+            ...(parsed.data.expectedHash
+              ? { expectedHash: parsed.data.expectedHash }
+              : {}),
+            studio: service,
+          }),
+        );
+      }
+      if (req.method === "POST" && url.pathname === "/api/plan-versions") {
+        const parsed = changeSchema.safeParse(await body(req));
+        if (!parsed.success)
+          throw new StudioError(400, "Choose a valid plan-version change.");
+        const change = Object.fromEntries(
+          Object.entries(parsed.data).filter(([, v]) => v !== undefined),
+        ) as PlanVersionChange;
+        return send(
+          await changePlanVersion({ ...options, ...change, studio: service }),
+        );
+      }
+    } catch (error) {
+      throw studioError(error);
     }
-    if (req.method === "POST" && url.pathname === "/api/plan-versions") {
-      const parsed = changeSchema.safeParse(await body(req));
-      if (!parsed.success)
-        throw new StudioError(400, "Choose a valid plan-version change.");
-      const change = Object.fromEntries(
-        Object.entries(parsed.data).filter(([, v]) => v !== undefined),
-      ) as PlanVersionChange;
-      return send(
-        await changePlanVersion({ ...options, ...change, studio: service }),
-      );
-    }
-  } catch (error) {
-    throw studioError(error);
-  }
-  return false;
+    return false;
+  };
 }

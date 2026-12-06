@@ -7,7 +7,7 @@
  * without syncing on this thread. When the update cannot finish in time, or
  * another job holds the graph, the answer says so and keeps
  * `graph.staleFiles`. */
-import { graphSyncStatus } from "./graph-sync.js";
+import { autoSyncSettled, graphSyncStatus } from "./graph-sync.js";
 import { plannedItemSchema } from "../architecture/plan-item-input.js";
 import { z } from "zod";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
@@ -18,6 +18,7 @@ import * as graphJobs from "./graph-jobs.js";
 import * as linkJobs from "./links-jobs.js";
 import * as agentWorkspace from "./workspace.js";
 import { planDrift } from "../architecture/plan-drift.js";
+import { leftOpenAtFinish, leftOpenText } from "../architecture/plan-finish.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
   changePlanVersion,
@@ -54,16 +55,22 @@ const changing = new Set([
 const syncing = new Set(["status", "item", "drift", "finish"]);
 
 interface GraphUpdate {
-  /** `current` and `pending`: auto-sync keeps the index (nothing waited for). */
+  /** `current` and `pending`: auto-sync keeps the index (its noticed
+   * changes waited for, up to a backstop). */
   state: "updated" | "running" | "failed" | "busy" | "current" | "pending";
   jobId?: string;
 }
 /** Syncs stale files with the existing graph job (an incremental re-index of
  * changed files), waiting at most the inline bound. Never refuses the call. */
-async function updateGraph(workspace: AgentWorkspace): Promise<GraphUpdate> {
-  const auto = await graphSyncStatus(workspace.sync);
-  if (auto.mode === "watching" || auto.mode === "reading")
+async function updateGraph(
+  workspace: AgentWorkspace,
+  signal: AbortSignal,
+): Promise<GraphUpdate> {
+  let auto = await graphSyncStatus(workspace.sync);
+  if (auto.mode === "watching" || auto.mode === "reading") {
+    auto = await autoSyncSettled(workspace.sync, auto, signal);
     return { state: auto.pending ? "pending" : "current" };
+  }
   const running = graphJobs.activeId(workspace.graph);
   if (running) return { state: "busy", jobId: running };
   if (linkJobs.activeId(workspace.links)) return { state: "busy" };
@@ -113,6 +120,8 @@ const advice: Record<string, string> = {
   "record-in-use":
     "Remove the listed connections or code links first, or set the record's status to superseded (action plan) instead of removing it.",
   "no-plan": "Start a version with items that have titles; they are created.",
+  "graph-not-current":
+    "Run finish again when the graph job ends (graph_result with wait:true on jobId, or code_graph status).",
 };
 
 function output(value: Record<string, unknown>, isError = false) {
@@ -233,7 +242,7 @@ export function registerPlanVersionTools(
             .max(60)
             .optional()
             .describe(
-              "status: which version, default the open one; item: read the record as that version shaped it (note, connections, location), default the current plan",
+              "status: which version, default the open one; item: read the record as that version shaped it (note, connections, location), default the current plan; plan, drop, carry, replan, finish: refused, changing nothing, unless it is the open version",
             ),
           item: id.optional().describe("item, drop, carry, replan"),
           items: z
@@ -288,8 +297,26 @@ export function registerPlanVersionTools(
         else if (changing.has(a.action))
           await agentWorkspace.trustForFirstWrite(workspace, undefined);
         const update = syncing.has(a.action)
-          ? await updateGraph(workspace)
+          ? await updateGraph(workspace, ctx.mcpReq.signal)
           : null;
+        // A finish records what is built for good: only from a graph known
+        // to be current, never one a job is still writing or could not sync.
+        if (
+          a.action === "finish" &&
+          update &&
+          update.state !== "current" &&
+          update.state !== "updated"
+        )
+          throw Object.assign(
+            Error(
+              `The code graph is not current (graph update ${update.state}), so finish cannot tell what is built; nothing was changed.`,
+            ),
+            {
+              code: "graph-not-current",
+              retryable: true,
+              ...(update.jobId ? { jobId: update.jobId } : {}),
+            },
+          );
         const options = {
           root: workspace.root,
           noSync: true,
@@ -378,9 +405,26 @@ export function registerPlanVersionTools(
             ...options,
             ...page,
             ...change,
+            ...(a.version && change.action !== "start"
+              ? { expectedVersion: a.version }
+              : {}),
             source: "Saved over MCP (plan_versions)",
           });
           body = statusView(result, update, a.linkIds, result.checkpoint);
+          // A finish says what it left open between the plan and the code.
+          if (change.action === "finish") {
+            const left = await leftOpenAtFinish(options);
+            const notice = leftOpenText(left);
+            body = {
+              ...body,
+              leftOpen: left,
+              ...(notice
+                ? {
+                    next: `${notice} ${typeof body.next === "string" ? body.next : ""}`.trim(),
+                  }
+                : {}),
+            };
+          }
         }
         const result = output(body);
         if (
@@ -392,7 +436,7 @@ export function registerPlanVersionTools(
           );
         return result;
       } catch (error) {
-        const e = error as { items?: unknown; code?: unknown };
+        const e = error as { items?: unknown; code?: unknown; jobId?: unknown };
         const known = typeof e.code === "string" ? advice[e.code] : undefined;
         return output(
           {
@@ -403,6 +447,7 @@ export function registerPlanVersionTools(
             ...(Array.isArray(e.items) && e.items.length
               ? { items: e.items }
               : {}),
+            ...(typeof e.jobId === "string" ? { jobId: e.jobId } : {}),
           },
           true,
         );

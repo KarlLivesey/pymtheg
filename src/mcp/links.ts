@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { graphSyncStatus } from "./graph-sync.js";
+import { autoSyncSettled, graphSyncStatus } from "./graph-sync.js";
 import { operationError } from "./operation-errors.js";
 import { agentLimits } from "./limits.js";
 import { z } from "zod";
@@ -181,6 +181,7 @@ function result(
     }
   }
 }
+
 export function registerLinkTools(
   server: McpServer,
   workspace: AgentWorkspace,
@@ -313,8 +314,12 @@ export function registerLinkTools(
         if (
           readActions.has(a.action) &&
           (auto?.mode === "watching" || auto?.mode === "reading")
-        )
+        ) {
           input.noSync = true;
+          // An edit auto-sync has noticed but not synced would be read as
+          // it was before: the read waits for that sync.
+          await autoSyncSettled(workspace.sync, auto, ctx.mcpReq.signal);
+        }
         if (
           !input.noSync &&
           workspace.graph &&

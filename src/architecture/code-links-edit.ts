@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 /** Requirement creation and the remove/refresh link commands. */
 import type { PlanKind } from "./schema.js";
-import { ArchitectureConflict } from "./import-merge.js";
+import { ArchitectureConflict, retryableWhenStale } from "./import-merge.js";
 import { newPlanItem } from "./planning.js";
 import { sha } from "./code-links-fingerprint.js";
+import { linkReviewHash } from "./plan-entity.js";
 import { graphView, openGraph, symbolReference } from "./code-links-graph.js";
 import { recordTwins, resolveAll } from "./code-links-resolve.js";
 import {
@@ -88,7 +89,10 @@ export async function createRequirement(
       const mapped = lockError(error);
       if (mapped !== error) throw mapped;
       if (error instanceof ArchitectureConflict)
-        throw new CodeLinkError("record-conflict", (error as Error).message);
+        throw retryableWhenStale(
+          new CodeLinkError("record-conflict", error.message),
+          error,
+        );
       throw error;
     }
     return {
@@ -109,13 +113,26 @@ export async function createRequirement(
 
 /** The record's current content hash, recorded as reviewed with the link. */
 const recordHash = (store: ArchitectureStore, record: string) => {
-  const hash = planningRecords(store).get(record)?.contentHash;
-  return hash === undefined ? {} : { reviewedRecordHash: hash };
+  const current = planningRecords(store).get(record);
+  return current === undefined
+    ? {}
+    : { reviewedRecordHash: linkReviewHash(current) };
 };
 
 export interface CodeLinkIdInput extends CodeLinkOptions {
   /** Link UUID, or a unique prefix of at least 8 characters. */
   link: string;
+}
+
+/** What a link targets as stored (symbol and fingerprint), so a caller can
+ * say which target it showed; a refresh or retarget changes it. */
+export const linkTargetDigest = (link: StoredCodeLink): string =>
+  sha(JSON.stringify({ symbol: link.symbol, fingerprint: link.fingerprint }));
+
+export interface RemoveCodeLinkInput extends CodeLinkIdInput {
+  /** `linkTargetDigest` as the caller showed the link: the removal is
+   * refused, removing nothing, when the link has changed since. */
+  expectedTarget?: string;
 }
 
 export interface RemoveCodeLinkResult {
@@ -125,11 +142,20 @@ export interface RemoveCodeLinkResult {
 }
 
 export async function removeCodeLink(
-  input: CodeLinkIdInput,
+  input: RemoveCodeLinkInput,
 ): Promise<RemoveCodeLinkResult> {
   const root = await projectRoot(input.root);
+  // Read and removed under the design lock the write holds.
   return withStore(root, true, input.writer, async (store) => {
     const link = findLink(readLinks(store), input.link);
+    if (
+      input.expectedTarget !== undefined &&
+      linkTargetDigest(link) !== input.expectedTarget
+    )
+      throw new CodeLinkError(
+        "link-changed",
+        "The link changed since you opened it; nothing was removed.",
+      );
     const row = storeCodeLinkRows(store!).find((r) => r.id === link.id)!;
     await writeStoreCodeLink(store!, row.key, null);
     return {
@@ -144,6 +170,9 @@ export interface RefreshCodeLinkInput extends CodeLinkIdInput {
   /** Explicitly re-target the link to this selector's symbol (for example after
    * a rename), whatever the link's state. Same link ID and history. */
   to?: string;
+  /** `linkTargetDigest` as the caller showed the link: the refresh is
+   * refused, recording nothing, when the link has changed since. */
+  expectedTarget?: string;
 }
 
 export interface RefreshCodeLinkResult {
@@ -168,6 +197,14 @@ export async function refreshCodeLink(
   const root = await projectRoot(input.root);
   return withStore(root, true, input.writer, async (store) => {
     const link = findLink(readLinks(store), input.link);
+    if (
+      input.expectedTarget !== undefined &&
+      linkTargetDigest(link) !== input.expectedTarget
+    )
+      throw new CodeLinkError(
+        "link-changed",
+        "The link changed since you opened it; nothing was accepted.",
+      );
     const { resolved } = await resolveAll(
       root,
       [link],

@@ -9,7 +9,10 @@
 //   node scripts/rust-std/macros.mjs --out src/graph/languages/rust/std/macros.txt
 //
 // Format: a `#` header with the rustc version, then one line per macro,
-// sorted: `name<TAB>args|first|consume[<TAB>semi]` (std-macro-shapes.ts).
+// sorted: `name<TAB>args|first|consume[<TAB>semi][<TAB>neutral]`: the shape
+// (std-macro-shapes.ts), and `neutral` for a macro the toolchain shows
+// scope-neutral (std-macro-facts.ts), which a source-only index assumes
+// without running the user's rustc.
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,15 +23,27 @@ if (!args.includes("--out") || !out) throw Error("--out is required");
 const { standardMacroShapes } = await import(
   "../../dist/graph/languages/rust/std-macro-shapes.js"
 );
+const { standardMacroFacts } = await import(
+  "../../dist/graph/languages/rust/std-macro-facts.js"
+);
 const { standardMacroUnits } = await import(
   "../../dist/graph/languages/rust/library-std.js"
 );
 const shapes = await standardMacroShapes(tmpdir());
-if (!shapes) throw Error("rustc with rust-src is required");
+const facts = await standardMacroFacts(tmpdir());
+if (!shapes || !facts) throw Error("rustc with rust-src is required");
+const neutral = new Set(facts.neutral);
 const lines = [...shapes]
   .filter(([name]) => standardMacroUnits(name).size > 0)
   .sort(([a], [b]) => (a < b ? -1 : 1))
-  .map(([name, s]) => [name, s.shape, ...(s.semi ? ["semi"] : [])].join("\t"));
+  .map(([name, s]) =>
+    [
+      name,
+      s.shape,
+      ...(s.semi ? ["semi"] : []),
+      ...(neutral.has(name) ? ["neutral"] : []),
+    ].join("\t"),
+  );
 const version = execFileSync("rustc", ["-V"], { encoding: "utf8" }).trim();
 writeFileSync(out, `# ${version}\n${lines.join("\n")}\n`);
 console.log(`${lines.length} macros -> ${out}`);

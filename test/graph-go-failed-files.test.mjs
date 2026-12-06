@@ -44,7 +44,7 @@ test("a syntax error fails the whole file; the message brackets the error's line
     [
       "package p\n\nfunc F() {\n\ta := 1\n\tb := 2\n\ta++ ++\n\t_ = b\n}\n",
       6,
-      "syntax error in lines 3–6: unexpected `+`",
+      "syntax error in line 6: unexpected `+`",
     ],
     [
       "package p\n\nfunc Good() {}\n\nfunc Bad( {\n}\n",

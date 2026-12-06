@@ -27,6 +27,7 @@ import { dependencyFactsFolder } from "./dependency-cache.js";
 import { withDerivedLocks } from "./cargo-derived-lock.js";
 import { hostCargo } from "./cargo-run.js";
 import { standardMacroFacts } from "./std-macro-facts.js";
+import { shippedNeutralMacros } from "./std-macro-table.js";
 import {
   type DependencyInputs,
   retryNextRun,
@@ -57,6 +58,11 @@ async function rustContexts(
     notice?: ((notice: ModuleNotice) => void) | undefined;
     fetch?: boolean | undefined;
     inputs?: DependencyInputs | undefined;
+    /**
+     * The project's toolchain is trusted: only then is rustc asked for the
+     * standard macro facts, and Cargo may run credential providers.
+     */
+    trusted?: boolean | undefined;
   },
 ) {
   const base = cargoInputs(contextFiles);
@@ -68,7 +74,7 @@ async function rustContexts(
     cargoHome(process.env),
     analysis
       ? {
-          cargo: await hostCargo(analysis.root),
+          cargo: await hostCargo(analysis.root, analysis.trusted),
           fetch: analysis.fetch !== false,
           signal: analysis.signal,
         }
@@ -85,9 +91,13 @@ async function rustContexts(
         retryNextRun(analysis.inputs, `${file}#cargo-fetch`);
   }
   // The installed toolchain's standard macro facts, asked with the checkout
-  // root (a rustc outside it) and read by this run's later phases.
+  // root (a rustc outside it) and read by this run's later phases. Only a
+  // trusted toolchain runs: a source-only index starts no rustc and reads
+  // the pinned toolchain's shipped facts instead.
   const standardMacros = analysis
-    ? (await standardMacroFacts(analysis.root))?.neutral
+    ? analysis.trusted
+      ? (await standardMacroFacts(analysis.root))?.neutral
+      : [...shippedNeutralMacros]
     : current?.key === key
       ? current.standardMacros
       : undefined;
@@ -182,6 +192,7 @@ const rust: LanguageModule = {
             notice,
             fetch: fetchDependencies,
             inputs: dependencyInputs,
+            trusted: toolchain !== undefined,
           },
     );
     const context: RustAnalysisInput = {
@@ -243,6 +254,9 @@ const rust: LanguageModule = {
               functionTraces: Object.fromEntries(route.functionTraces),
               ...(route.configurations
                 ? { configurations: Object.fromEntries(route.configurations) }
+                : {}),
+              ...(route.featureGates
+                ? { featureGates: Object.fromEntries(route.featureGates) }
                 : {}),
             },
           }

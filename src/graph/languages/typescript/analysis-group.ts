@@ -19,6 +19,7 @@ import {
 } from "./project.js";
 import type { Renamed } from "./rename.js";
 import { optionsKey } from "./project-parses.js";
+import { taintFinished } from "./taint.js";
 import { neutralizeAssumed } from "./untrusted.js";
 import {
   COMPILER_FAILURE,
@@ -248,7 +249,12 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
       normal.drops ||
       normal.rebuilds ||
       [...unseen].some((asked) => !quiet(asked)) ||
-      (unseen.size > 0 && !scope.sameSyntax()) ||
+      // The failed-file walk charges every node of the program (C-52):
+      // after an edit of the syntax, whether it stays within its budget
+      // is known only from this program's own walk, which must have run.
+      (unseen.size > 0 &&
+        !scope.sameSyntax() &&
+        !taintFinished(normal.checker)) ||
       exhaustedSessions.has(normal) ||
       assumedTexts.size ||
       workspaceAssumed

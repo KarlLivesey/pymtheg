@@ -267,6 +267,8 @@ export interface ToolchainRequest {
   setting: Json;
   /** A selected Cargo.toml for a trusted, rootless Rust checkout. */
   rustManifest?: string;
+  /** `graph.rustAllFeatures`: run the all-features pass. */
+  rustAllFeatures?: boolean;
   /** C-109: this machine's declared Rust compiler inputs (never committed). */
   rustInputs?: import("../shared/config.js").RustInputs;
   /** A rebuildable directory the module may use (built helpers, caches). */
@@ -378,6 +380,8 @@ export interface ModuleNotice {
   code: string;
   message: string;
   files: string[];
+  /** Answers may be incomplete because of it (see GraphResponse warnings). */
+  incomplete?: boolean;
 }
 /**
  * The analysis path a module took for one index (C-38A), shown in the index

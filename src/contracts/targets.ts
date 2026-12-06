@@ -88,6 +88,26 @@ function methodNames(
     byInterface.get(iface)?.get(m.name) ??
     outputNames([m.name], reserved, transform, reservedSuffix)[0]!;
 }
+/** Each interface or implementation method by its symbol, with the interface
+ * whose method names it uses; calls through either reach it on a receiver. */
+function methodsBySymbol(doc: ContractDocument) {
+  return new Map(
+    doc.declarations.flatMap((d) =>
+      d.kind === "interface" || d.kind === "implementation"
+        ? d.methods.map(
+            (m) =>
+              [
+                m.symbolId,
+                {
+                  method: m,
+                  iface: d.kind === "interface" ? d.symbolId : d.interface,
+                },
+              ] as const,
+          )
+        : [],
+    ),
+  );
+}
 function localNames(
   names: string[],
   reserved: ReadonlySet<string>,
@@ -106,6 +126,8 @@ function hasDuration(t: ContractType): boolean {
       return false;
     case "list":
       return hasDuration(t.element);
+    case "map":
+      return hasDuration(t.key) || hasDuration(t.value);
     case "result":
       return hasDuration(t.ok) || hasDuration(t.error);
   }
@@ -120,6 +142,8 @@ function hasIntegers(t: ContractType): boolean {
       return false;
     case "list":
       return hasIntegers(t.element);
+    case "map":
+      return hasIntegers(t.key) || hasIntegers(t.value);
     case "result":
       return hasIntegers(t.ok) || hasIntegers(t.error);
   }
@@ -182,13 +206,17 @@ export function generics(
         brackets[1]
     : "";
 }
-/** A type parameter named like a reserved word of the target gets a suffix. */
-export const typeParameter =
-  (reserved: ReadonlySet<string>) =>
-  (name: string): string =>
-    reserved.has(name) ? name + "T" : name;
-const rustParameter = typeParameter(rustReserved),
-  goParameter = typeParameter(goReserved);
+/** A declaration's type parameters, allocated together: one named like a
+ * reserved word or another name in scope gets a suffix, and never takes the
+ * spelling of another of its parameters (`error` and `errorT`). */
+export function typeParameterNames(
+  params: readonly string[] | undefined,
+  reserved: ReadonlySet<string>,
+): ReadonlyMap<string, string> {
+  const list = [...(params ?? [])],
+    allocated = outputNames(list, reserved, (s) => s, "T");
+  return new Map(list.map((p, i) => [p, allocated[i]!]));
+}
 const isUnit = (t: ContractType) => t.kind === "primitive" && t.name === "Unit";
 export function emitRust(
   doc: ContractDocument,
@@ -209,6 +237,9 @@ export function emitRust(
         .filter((d) => d.kind === "interface")
         .map((d) => d.symbolId),
     );
+  // The current declaration's type parameter names (see typeParameterNames).
+  let typeParams: ReadonlyMap<string, string> = new Map();
+  const typeParameter = (name: string) => typeParams.get(name) ?? name;
   const type = (t: ContractType, owner?: string): string => {
     switch (t.kind) {
       case "primitive":
@@ -233,9 +264,12 @@ export function emitRust(
           : named;
       }
       case "parameter":
-        return rustParameter(t.name);
+        return typeParameter(t.name);
       case "list":
         return `std::vec::Vec<${type(t.element)}>`;
+      // Ordered, so iteration and debug output are stable.
+      case "map":
+        return `std::collections::BTreeMap<${type(t.key)}, ${type(t.value, owner)}>`;
       case "result":
         return `std::result::Result<${type(t.ok, owner)}, ${type(t.error, owner)}>`;
     }
@@ -330,8 +364,24 @@ export function emitRust(
   const declared = new Map(doc.declarations.map((d) => [d.symbolId, d]));
   const boxed = (owner: string, t: ContractType | null | undefined) =>
     t?.kind === "named" && layout.needsIndirection(owner, t.symbolId);
+  const methodSymbols = methodsBySymbol(doc);
   const scope: RustScope = {
     callee: (id) => {
+      const found = methodSymbols.get(id);
+      if (found)
+        return {
+          name: methodName(found.iface, found.method),
+          async: !!found.method.maySuspend,
+          params: found.method.parameters.map((p) => {
+            const native = nativeNat(p, rustNat);
+            return {
+              mode: p.mode,
+              type: p.type,
+              ...(native ? { native } : {}),
+            };
+          }),
+          result: found.method.result,
+        };
       const d = declared.get(id);
       return d?.kind === "callable"
         ? {
@@ -409,6 +459,10 @@ export function emitRust(
   ];
   for (const d of doc.declarations) {
     const name = names.get(d.symbolId)!;
+    typeParams = typeParameterNames(
+      "typeParameters" in d ? d.typeParameters : undefined,
+      scope.reserved,
+    );
     // An implementation is methods on its target, not a symbol of its own.
     if (d.kind !== "implementation")
       symbols.push({ name, symbolId: d.symbolId });
@@ -419,7 +473,7 @@ export function emitRust(
         const fields = fieldNames.get(d.symbolId)!;
         lines.push(
           derive(d.symbolId),
-          `pub struct ${name}${generics(d.typeParameters, "", "<>", rustParameter)} {`,
+          `pub struct ${name}${generics(d.typeParameters, "", "<>", typeParameter)} {`,
           ...d.fields.map(
             (f, i) => `    pub ${fields[i]}: ${type(f.type, d.symbolId)},`,
           ),
@@ -431,7 +485,7 @@ export function emitRust(
         const variants = variantNames.get(d.symbolId)!;
         lines.push(
           derive(d.symbolId),
-          `pub enum ${name}${generics(d.typeParameters, "", "<>", rustParameter)} {`,
+          `pub enum ${name}${generics(d.typeParameters, "", "<>", typeParameter)} {`,
           ...d.variants.map(
             (v, i) =>
               `    ${variants[i]}${v.payload ? `(${type(v.payload, d.symbolId)})` : ""},`,
@@ -503,7 +557,7 @@ export function emitRust(
         if (contractsOnly) {
           methods.push(
             ...d.notes.map((n) => "    // " + cleanComment(n)),
-            `    ${prefix} ${name}${generics(d.typeParameters, "", "<>", rustParameter)}(${["&self", ...params].join(", ")}) -> ${type(d.result)};`,
+            `    ${prefix} ${name}${generics(d.typeParameters, "", "<>", typeParameter)}(${["&self", ...params].join(", ")}) -> ${type(d.result)};`,
           );
           break;
         }
@@ -533,7 +587,7 @@ export function emitRust(
             : []),
           designed ? rustBodyAllow : "#[allow(unused_variables)]",
           // A designed body clones and compares its values.
-          `pub ${prefix} ${name}${generics(d.typeParameters, designed ? ": Clone + PartialEq" : "", "<>", rustParameter)}(${(designed
+          `pub ${prefix} ${name}${generics(d.typeParameters, designed ? ": Clone + PartialEq" : "", "<>", typeParameter)}(${(designed
             ? // A designed body may mutably borrow an owned parameter.
               params.map((p, i) =>
                 d.parameters[i]!.mode === "value" ||
@@ -657,6 +711,9 @@ export function emitGo(
           ? d.variants.flatMap((v) => (v.payload ? [v.payload] : []))
           : []
       ).forEach((t) => scan(t));
+  // The current declaration's type parameter names (see typeParameterNames).
+  let typeParams: ReadonlyMap<string, string> = new Map();
+  const typeParameter = (name: string) => typeParams.get(name) ?? name;
   const type = (t: ContractType, owner?: string): string => {
     switch (t.kind) {
       case "primitive":
@@ -677,9 +734,13 @@ export function emitGo(
             : "")
         );
       case "parameter":
-        return goParameter(t.name);
+        return typeParameter(t.name);
       case "list":
         return `[]${type(t.element)}`;
+      // A *big.Int key would compare by pointer, so integer keys are
+      // their decimal strings.
+      case "map":
+        return `map[${t.key.kind === "primitive" && (t.key.name === "Int" || t.key.name === "Nat") ? "string" : type(t.key)}]${type(t.value, owner)}`;
       case "result":
         return `Result[${type(t.ok)}, ${type(t.error)}]`;
     }
@@ -699,7 +760,7 @@ export function emitGo(
       new Set([
         ...goReserved,
         ...(d.maySuspend ? ["ctx"] : []),
-        ...(d.typeParameters ?? []).map(goParameter),
+        ...typeParams.values(),
       ]),
     );
     const params = [
@@ -802,8 +863,20 @@ export function emitGo(
       d.kind === "callable" ? [[d.symbolId, d] as const] : [],
     ),
   );
+  const methodSymbols = methodsBySymbol(doc);
   const scope: GoScope = {
     callee: (id) => {
+      const found = methodSymbols.get(id);
+      if (found)
+        return {
+          name: methodName(found.iface, found.method),
+          context: !!found.method.maySuspend,
+          params: found.method.parameters.map((p) => ({
+            mode: p.mode,
+            rep: (nativeNat(p, goNat) as GoRep | undefined) ?? "value",
+          })),
+          result: found.method.result,
+        };
       const d = callables.get(id);
       return d
         ? {
@@ -821,6 +894,22 @@ export function emitGo(
     variant: (unionId, name) =>
       variantNames.get(unionId)?.find((v) => v.name === name)?.type,
     variants: (unionId) => variantNames.get(unionId) ?? [],
+    implementation: (type, iface) => {
+      const impl = doc.declarations.some(
+        (x) =>
+          x.kind === "implementation" &&
+          x.target === type &&
+          x.interface === iface,
+      );
+      const target = doc.declarations.find((x) => x.symbolId === type);
+      return !impl
+        ? undefined
+        : target?.kind === "union"
+          ? target.typeParameters?.length
+            ? undefined
+            : "value"
+          : "pointer";
+    },
     field: (recordId, name) => {
       const d = doc.declarations.find((x) => x.symbolId === recordId);
       const i =
@@ -840,6 +929,10 @@ export function emitGo(
   };
   for (const d of doc.declarations) {
     const name = names.get(d.symbolId)!;
+    typeParams = typeParameterNames(
+      "typeParameters" in d ? d.typeParameters : undefined,
+      scope.reserved,
+    );
     // An implementation is methods on its target, not a symbol of its own.
     if (d.kind !== "implementation")
       symbols.push({ name, symbolId: d.symbolId });
@@ -849,7 +942,7 @@ export function emitGo(
       case "record": {
         const fields = fieldNames.get(d.symbolId)!;
         lines.push(
-          `type ${name}${generics(d.typeParameters, " any", "[]", goParameter)} struct {`,
+          `type ${name}${generics(d.typeParameters, " any", "[]", typeParameter)} struct {`,
           ...d.fields.map(
             (f, i) =>
               `    ${fields[i]} ${type(f.type, d.symbolId)} // source field: ${cleanComment(f.name)}`,
@@ -861,8 +954,8 @@ export function emitGo(
       }
       case "union": {
         const marker = "is" + name,
-          params = generics(d.typeParameters, " any", "[]", goParameter),
-          applied = generics(d.typeParameters, "", "[]", goParameter),
+          params = generics(d.typeParameters, " any", "[]", typeParameter),
+          applied = generics(d.typeParameters, "", "[]", typeParameter),
           error = errors.has(d.symbolId);
         // A union implementing an interface embeds it: every variant
         // provides its methods, so a value of the union is one.
@@ -963,14 +1056,14 @@ export function emitGo(
           if (d.typeParameters?.length)
             omitted.push({
               name: d.name,
-              reason: `Go interface methods cannot take type parameters; implement func ${name}${generics(d.typeParameters, " any", "[]", goParameter)}(${params})${returns} separately.`,
+              reason: `Go interface methods cannot take type parameters; implement func ${name}${generics(d.typeParameters, " any", "[]", typeParameter)}(${params})${returns} separately.`,
             });
           methods.push(
             ...[...d.notes, ...errorNote].map(
               (n) => "    // " + cleanComment(n),
             ),
             d.typeParameters?.length
-              ? `    // ${name} is generic; Go interface methods cannot take type parameters, so implement func ${name}${generics(d.typeParameters, " any", "[]", goParameter)}(${params})${returns} separately.`
+              ? `    // ${name} is generic; Go interface methods cannot take type parameters, so implement func ${name}${generics(d.typeParameters, " any", "[]", typeParameter)}(${params})${returns} separately.`
               : `    ${name}(${params})${returns}`,
           );
           break;
@@ -1000,7 +1093,7 @@ export function emitGo(
           ...(skipped
             ? ["// Design body not emitted: " + cleanComment(skipped)]
             : []),
-          `func ${name}${generics(d.typeParameters, " any", "[]", goParameter)}(${params})${returns} {`,
+          `func ${name}${generics(d.typeParameters, " any", "[]", typeParameter)}(${params})${returns} {`,
           ...(designed ??
             (body === "fail-fast"
               ? ['    panic("Not implemented")']

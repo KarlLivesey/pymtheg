@@ -28,11 +28,20 @@ const npxInstall = async () => {
   await installStep("install-npx-file-spec", npx(["--version"]), HOME);
 };
 
-const gitStatus = (id, extra = {}) => ({
+// Init writes these; every later design write adds committed text under
+// .pymtheg/design/ and nothing else in the repository.
+const INIT_FILES = ["?? .pymtheg/.gitignore", "?? .pymtheg/design/.gitattributes", "?? .pymtheg/design/.gitignore", "?? .pymtheg/project.json", "?? .pymtheg/settings.json"];
+const gitStatus = (id, { designText = false, ...extra } = {}) => ({
   id,
   cmd: ["git", "status", "--porcelain", "--untracked-files=all"],
   harnessOutput: true,
-  expect: all(exit(0), (r) => same(r.stdout.split("\n").filter(Boolean).sort(), ["?? .pymtheg/.gitignore", "?? .pymtheg/project.json", "?? .pymtheg/settings.json"], "untracked files")),
+  expect: all(exit(0), (r) => {
+    const lines = r.stdout.split("\n").filter(Boolean).sort();
+    if (!designText) return same(lines, INIT_FILES, "untracked files");
+    const other = lines.filter((l) => !INIT_FILES.includes(l) && !l.startsWith("?? .pymtheg/design/"));
+    if (other.length) return `untracked files outside .pymtheg/design/: ${JSON.stringify(other)}`;
+    return same(INIT_FILES.filter((f) => !lines.includes(f)), [], "init files still untracked") ?? (lines.some((l) => l.startsWith("?? .pymtheg/design/plan/")) ? null : "no plan text under .pymtheg/design/plan/");
+  }),
   ...extra,
 });
 
@@ -60,8 +69,8 @@ const scenarios = {
       await coreSteps(npx, {
         afterInit: [gitStatus("git-status-after-init"), { id: "git-tracked-unchanged", cmd: ["sh", "-c", "git diff --exit-code --stat && git diff --cached --exit-code --stat"], harnessOutput: true, expect: exit(0) }],
       });
-      // After graph, links (edit undone), MCP and Studio, only the same three files are visible.
-      await step(gitStatus("git-status-end"));
+      // After graph, links (edit undone), MCP and Studio: init's files and the design text only.
+      await step(gitStatus("git-status-end", { designText: true }));
       await writesOutside();
     },
   },
@@ -123,9 +132,9 @@ const scenarios = {
   },
 };
 
-// e. Node version edges. engines is ">=24": all three are supported, so
-// install, doctor and the core commands are required.
-for (const edge of ["e-node-24.0.0", "e-node-25", "e-node-26"])
+// e. Node version edges. engines is "^24.15.0 || >=25.7.0": all three are
+// supported, so install, doctor and the core commands are required.
+for (const edge of ["e-node-24.15.0", "e-node-25", "e-node-26"])
   scenarios[edge] = {
     install: npxInstall,
     run: async () => {

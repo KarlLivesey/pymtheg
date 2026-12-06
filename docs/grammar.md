@@ -3,8 +3,16 @@
 Identifiers are ASCII, comments `//` through newline, strings JSON quoted,
 integers arbitrary precision. Whitespace insignificant. Semicolons required.
 Expression precedence: ||, &&, == !=, < <= > >=, + -, * / %, unary ! -, postfix.
+`Option<T>` is built in as the union `Some(T) | None`; a file that declares
+its own `Option` uses that one.
+`Map<K, V>` is built in, with a String, Int, Nat or Bool key. `Map()` is the
+empty map where a map type is known (`let m: Map<String, Nat> = Map();`);
+`m.get(k)` is `Option<V>`, `m.insert(k, v)` and `m.remove(k)` give new maps,
+and `m.size` is a Nat that `bound m <= N` limits.
 `/` and `%` are integer division and remainder (truncating, as in Rust and Go);
 a divisor not shown to be nonzero is a checked finding (C010, C011).
+Strings: `s.length` is a Nat counting Unicode code points, `a + b` joins
+two Strings, and `<` `<=` `>` `>=` order Strings by code point.
 
 ```ebnf
 project = { import | type | resource | op | rule | flow | machine | interface | impl } ;
@@ -28,12 +36,13 @@ metadata = { 'effects' '(' [ names ] ')' | 'cost' metric ('exact'|'upper') expr
 protocol = 'protocol' name '{' 'submit' name ';'
            { 'outcome' expr 'when' expr ';' } '}' ;
 block = '{' { statement } '}' ;
-statement = 'let' ['mut'] name '=' expr ['?'] ';' | name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
+statement = 'let' ['mut'] name [ ':' typeRef ] '=' expr ['?'] ';' | name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
           | 'if' expr block [ 'else' block ]
           | 'match' expr '{' { name ['(' name ')'] '=>' block } [ '_' '=>' block ] '}'
           | 'for' name 'in' expr block | 'retry' expr 'on' name
             [ 'backoff' expr [ '..' expr ] ] [ 'within' expr ] block
-          | 'parallel' '{' { 'call' name '(' args ')' ['as' name] ';' } '}'
+          | 'parallel' [ 'for' name 'in' expr ]
+            '{' { 'call' name '(' args ')' ['as' name] ';' } '}'
           | 'while' expr [ 'bound' expr ] block
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
           | 'own' name ':' name ';' | 'move' name ';'
@@ -70,7 +79,8 @@ parameters use `bound parameter <= integer`. A callee's `ensures result.count <=
 (or `result.field.count`) bounds loops over the value bound by `call … as x`.
 An abstract op's `bound result <= N` sizes its List or Nat result; on a
 `Result` it sizes the Ok payload, so `match x { Ok(items) => … }` bounds loops
-over `items`.
+over `items`. To size the Ok payload from the inputs, state it in a match:
+`ensures match result { Ok(items) => items.count <= n, _ => true }`.
 The `time` metric counts elapsed time in durations (`cost time upper 2s`,
 `budget time <= 30s`); flows run their calls in sequence, so times add.
 `timeout 5s` on an op is `cost time upper 5s` and its result must have a
@@ -83,6 +93,11 @@ when all have; results are used after the block, and no branch sees another's.
 Branches may share a resource only by read borrow. `verify` explores every
 order of the branches (a branch reaching a protocol machine is refused for
 now); `time` is the longest branch, other metrics add up.
+`parallel for x in xs { call g(x) as r; }` calls g once per element (or index),
+all at once; the list is read once, before any call. g returns Unit or
+`Result<Unit, E>`, and r is Ok or the error of one failing call, after which
+the remaining calls may be skipped or stopped (running their own cancellation
+cleanup). `time` is one call's, other metrics are per element.
 `within 15min` starts no attempt once 15min have passed: the retry then takes
 at most 15min plus one attempt, and checking explores stopping at any attempt.
 An op with any `cost` line costs 0 in the metrics it does not name. `if` and `match` are also expressions that choose a value; every branch

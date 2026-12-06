@@ -6,6 +6,8 @@ export const recordCodeLinksSchema = z.object({
   links: z.array(
     z.object({
       id: z.string(),
+      /** The stored target's digest, sent back with a removal. */
+      target: z.string(),
       state: z.string(),
       recordChanged: z.boolean(),
       name: z.string(),
@@ -19,7 +21,13 @@ export const recordCodeLinksSchema = z.object({
    * exactly one symbol is there), or why none is; null without a location. */
   proposal: z
     .object({
-      status: z.enum(["proposed", "ambiguous", "missing", "unverifiable"]),
+      status: z.enum([
+        "proposed",
+        "ambiguous",
+        "missing",
+        "unverifiable",
+        "present",
+      ]),
       reason: z.string(),
       ref: z.string().nullable(),
       name: z.string().nullable(),

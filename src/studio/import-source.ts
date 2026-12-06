@@ -3,16 +3,19 @@
 // Studio, into a project's architecture history: `pymtheg
 // import-architecture` and MCP `design_documents` both run it. A preview
 // reads the store (or none) and writes nothing.
-import { readFile, realpath, stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import type { z } from "zod";
 import {
+  ArchitectureConflict,
   mergeArchitectureImport,
   sourceRegistry,
 } from "../architecture/import-merge.js";
+import { importRemovesRecordsInUse } from "./service-architecture-imports.js";
 import { withImportInventory } from "../architecture/import-policy.js";
 import { prepareAndIndexInWorker } from "../architecture/runner.js";
 import {
   bundleSchema,
+  nonCanonicalDocumentPath,
   type importResolutionSchema,
 } from "../architecture/schema.js";
 import {
@@ -25,6 +28,10 @@ import {
 import { newlyBrokenAuthoredLinks } from "../architecture/work.js";
 import { projectDocumentation } from "../project/documents.js";
 import { hash } from "../shared/identity.js";
+import type { StudioService } from "./service.js";
+import * as studio from "./service.js";
+import { readSourceBytes, SourceReadError } from "../shared/source-read.js";
+import { architectureLimits } from "../architecture/limits.js";
 import { externalSourceLabel, sharedSourceLabel } from "../storage/paths.js";
 
 export interface ImportOptions {
@@ -52,14 +59,36 @@ export interface ImportOutcome {
 }
 export type ArchitectureBundle = z.infer<typeof bundleSchema>;
 
-/** The architecture bundle a source file holds, or null for any other source. */
+/**
+ * The architecture bundle a source file holds, or null for any other source.
+ * The file is read as a regular file (its final link is not followed) and
+ * bounded by the archive limit before it is parsed; a larger one is refused.
+ */
 export async function architectureBundle(
   source: string,
+  signal: AbortSignal = new AbortController().signal,
 ): Promise<ArchitectureBundle | null> {
-  if (!source.endsWith(".json") || !(await stat(source)).isFile()) return null;
+  if (!source.endsWith(".json")) return null;
+  const real = await realpath(source);
+  if (!(await stat(real)).isFile()) return null;
+  let bytes: Buffer;
+  try {
+    bytes = await readSourceBytes(
+      real,
+      signal,
+      architectureLimits.archiveBytes,
+    );
+  } catch (error) {
+    if (error instanceof SourceReadError && error.kind === "too-large")
+      throw Error(
+        "This .json file exceeds the 64 MiB archive limit; nothing was imported.",
+        { cause: error },
+      );
+    throw error;
+  }
   let value: unknown;
   try {
-    value = JSON.parse(await readFile(source, "utf8"));
+    value = JSON.parse(bytes.toString("utf8"));
   } catch {
     return null;
   }
@@ -74,58 +103,69 @@ export async function architectureBundle(
   return bundleSchema.parse(value);
 }
 
-/** A bundle's preview: it is restored as the design it holds. */
-export function bundlePreview(
-  bundle: ArchitectureBundle,
-  options: ImportOptions,
-): ImportOutcome {
-  return {
-    summary: {
-      committed: false,
-      source: { kind: "bundle", label: bundleLabel(bundle, options) },
-      changes: {
-        added: bundle.documents.map((d) => d.path),
-        changed: [],
-        removed: [],
-      },
-    },
-    exitCode: 0,
-  };
-}
-export const bundleLabel = (
-  bundle: ArchitectureBundle,
-  options: ImportOptions,
-) => options.name ?? bundle.revision?.label ?? "Imported architecture bundle";
+const bundleLabel = (bundle: ArchitectureBundle, options: ImportOptions) =>
+  options.name ?? bundle.revision?.label ?? "Imported architecture bundle";
 
-/** What importing a bundle saved, from the index it produced. */
-export function bundleOutcome(
+/**
+ * Imports (or previews) a design exported from Studio as Studio's own import
+ * does: previewed against the current design, so conflicts, kept native
+ * work and newly broken planning links show, with `resolutions` applied;
+ * conflicts, and newly broken links unless allowed, stop it at the preview.
+ */
+export async function importArchitectureBundleSource(
+  service: StudioService,
   bundle: ArchitectureBundle,
   options: ImportOptions,
-  index: {
-    id: string;
-    documents: unknown[];
-    entities: unknown[];
-    edges: unknown[];
-    warnings: string[];
-  },
-): ImportOutcome {
+  signal: AbortSignal,
+): Promise<ImportOutcome> {
+  const preview = await studio.previewArchitectureImport(
+    service,
+    bundleLabel(bundle, options),
+    { bundle, resolutions: options.resolutions ?? [] },
+    signal,
+  );
+  const broken = preview.newlyBrokenAuthoredLinks;
+  const blocked = broken.length > 0 && !options.allowBrokenLinks;
+  const stopped = preview.conflicts.length > 0 || blocked;
+  const shown = {
+    source: preview.source,
+    changes: preview.summary,
+    newlyBrokenAuthoredLinks: broken,
+  };
+  if (options.preview || stopped)
+    return {
+      summary: {
+        committed: false,
+        ...shown,
+        ...(blocked
+          ? {
+              message:
+                "Native planning links would break. Review this preview; use --allow-broken-links only to accept that change explicitly.",
+            }
+          : {}),
+        conflicts: preview.conflicts,
+        warnings: preview.warnings,
+        ready: !stopped,
+      },
+      exitCode: stopped ? 2 : 0,
+    };
+  const index = await studio.commitPreparedArchitectureImport(
+    service,
+    preview.token,
+    signal,
+  );
   return {
     summary: {
       committed: true,
       revision: index.id,
-      source: { kind: "bundle", label: bundleLabel(bundle, options) },
+      ...shown,
       documents: index.documents.length,
       entities: index.entities.length,
       edges: index.edges.length,
       sourceStatus: "imported_unverified",
-      changes: {
-        added: bundle.documents.map((d) => d.path),
-        changed: [],
-        removed: [],
-      },
       warnings: index.warnings,
     },
-    exitCode: 0,
+    exitCode: broken.length ? 2 : 0,
   };
 }
 
@@ -217,6 +257,8 @@ export async function importArchitectureFolder(
         selectedId +
         ". Run an import preview to see source IDs.",
     );
+  const problem = nonCanonicalDocumentPath(loaded.documents.map((d) => d.path));
+  if (problem) throw Error(problem);
   const source = {
     id: existing?.id ?? "folder:" + hash(loaded.root),
     label: shared(options.sourceName ?? existing?.label ?? loaded.root),
@@ -248,6 +290,9 @@ export async function importArchitectureFolder(
     prepared.documents,
   );
   const allowBroken = options.allowBrokenLinks ?? false;
+  const inUse = store
+    ? importRemovesRecordsInUse(store, head, prepared.index)
+    : null;
   if (
     options.preview ||
     !store ||
@@ -266,12 +311,19 @@ export async function importArchitectureFolder(
           : {}),
         changes: merged.summary,
         conflicts: merged.conflicts,
-        warnings: prepared.index.warnings,
-        ready: !merged.conflicts.length && (!brokenLinks.length || allowBroken),
+        warnings: inUse
+          ? [...prepared.index.warnings, inUse]
+          : prepared.index.warnings,
+        ready:
+          !merged.conflicts.length &&
+          (!brokenLinks.length || allowBroken) &&
+          !inUse,
         newlyBrokenAuthoredLinks: brokenLinks,
       },
-      exitCode: merged.conflicts.length || brokenLinks.length ? 2 : 0,
+      exitCode: merged.conflicts.length || brokenLinks.length || inUse ? 2 : 0,
     };
+  // Records that work still uses may not disappear through an import.
+  if (inUse) throw new ArchitectureConflict(inUse);
   const index = await saveStoreCheckpoint(
     store,
     options.name ?? "Imported architecture",

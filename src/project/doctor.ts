@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: MIT
 import { printLegacyNotice } from "../storage/legacy.js";
-import { findProjectRoot, openDatabase } from "../storage/local.js";
+import {
+  findProjectRoot,
+  openDatabase,
+  storagePath,
+} from "../storage/local.js";
+import { errorMessage } from "../shared/error-message.js";
+import {
+  closeArchitectureStore,
+  openArchitectureStore,
+  type ArchitectureStore,
+} from "../architecture/store.js";
 import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,19 +30,32 @@ export type Check = {
   status: "ready" | "missing" | "incompatible" | "failed";
   detail: string;
 };
-/** Node 24 or newer is supported; there is no upper bound. */
+/**
+ * The supported Node releases, as package.json `engines` states them: 24.15
+ * or later in 24, 25.7 or later in 25, and every later major. Earlier 24 and
+ * 25 releases print an ExperimentalWarning when node:sqlite loads.
+ */
+const SUPPORTED_NODE = "24.15+, 25.7+ or 26+";
 export function nodeCheck(version: string = process.version): Check {
-  const major = Number(/^v?(\d+)\./.exec(version)?.[1]);
-  return Number.isInteger(major) && major >= 24
+  const [, major, minor] = (/^v?(\d+)\.(\d+)\./.exec(version) ?? []).map(
+    Number,
+  );
+  const supported =
+    major !== undefined &&
+    minor !== undefined &&
+    ((major === 24 && minor >= 15) ||
+      (major === 25 && minor >= 7) ||
+      major >= 26);
+  return supported
     ? {
         name: "Node",
         status: "ready",
-        detail: `${version} (supported: 24 or newer)`,
+        detail: `${version} (supported: ${SUPPORTED_NODE})`,
       }
     : {
         name: "Node",
         status: "incompatible",
-        detail: `${version} is not supported: Pymtheg needs Node 24 or newer`,
+        detail: `${version} is not supported: Pymtheg needs Node ${SUPPORTED_NODE}`,
       };
 }
 /** A machine with one failing and one holding invariant; never written to disk. */
@@ -133,6 +156,43 @@ function storage(): Check {
     };
   } catch (e) {
     return { name: "Storage", status: "missing", detail: String(e) };
+  }
+}
+/**
+ * The project's planning store: it opens with this Pymtheg (a supported
+ * storage version, readable project files) and SQLite finds no damage.
+ * Absent before the first planning write.
+ */
+async function planningStore(root: string): Promise<Check | undefined> {
+  if (!existsSync(storagePath(root, "planning"))) return undefined;
+  const name = "Project store";
+  let store: ArchitectureStore | undefined;
+  try {
+    store = await openArchitectureStore(root, { readOnly: true });
+    const problems = store.db
+      .prepare("PRAGMA quick_check")
+      .all()
+      .map((row) => String(Object.values(row)[0]))
+      .filter((result) => result !== "ok");
+    return problems.length
+      ? {
+          name,
+          status: "failed",
+          detail: `SQLite reports damage in ${storagePath(root, "planning")}: ${problems.slice(0, 3).join("; ")}. Restore it from a backup or a history archive.`,
+        }
+      : {
+          name,
+          status: "ready",
+          detail: `Planning store readable (storage version ${store.storageVersion})`,
+        };
+  } catch (error) {
+    return {
+      name,
+      status: "failed",
+      detail: `${storagePath(root, "planning")} cannot be read: ${errorMessage(error)}`,
+    };
+  } finally {
+    if (store) closeArchitectureStore(store);
   }
 }
 /** One small source per production language module; each must index clean. */
@@ -282,6 +342,8 @@ export async function doctor(
   const checks: Check[] = [nodeCheck(options.nodeVersion)];
   checks.push(...(await engines(signal)));
   checks.push(storage());
+  const project = await planningStore(findProjectRoot(process.cwd()));
+  if (project) checks.push(project);
   checks.push(...(await codeGraph()));
   const dependencySource = await rustDependencySource();
   if (dependencySource) checks.push(dependencySource);

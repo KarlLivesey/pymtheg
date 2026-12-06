@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Re-index the code from Studio: the index job MCP's `code_graph index` runs,
-// in Studio's own graph-jobs instance, one at a time, with its progress.
+// in Studio's own graph-jobs instance, one at a time, with its progress. It is
+// the fallback when auto-sync is off or cannot watch: every answer says which
+// (`autoSync`), and Studio offers the button only then.
 // An overlapping auto-sync is safe: the later run wins and the other writes
 // nothing (C-62), and the next sync after this index finds nothing changed.
 import * as graphJobs from "../mcp/graph-jobs.js";
 import type { GraphJobs, GraphJob } from "../mcp/graph-jobs.js";
 import { StudioError } from "./service.js";
 import type { StudioRoute } from "./server-http.js";
+import type { AutoSyncStatus } from "../graph/auto-sync.js";
 
 export interface CodeIndex {
   jobs: GraphJobs | null;
@@ -39,19 +42,32 @@ function view(job: GraphJob | null) {
   };
 }
 
-export function codeIndexRoutes(index: CodeIndex) {
-  const handle = ({ req, url, send }: StudioRoute): boolean => {
+export function codeIndexRoutes(
+  index: CodeIndex,
+  autoSync: () => Promise<AutoSyncStatus> = () =>
+    Promise.resolve({ mode: "off", pending: false }),
+  /** Holds auto-sync while the index runs (holdGraphSync). */
+  hold: () => Promise<() => Promise<void>> = () =>
+    Promise.resolve(() => Promise.resolve()),
+) {
+  const handle = async ({ req, url, send }: StudioRoute): Promise<boolean> => {
     if (url.pathname !== "/api/code-index") return false;
-    if (req.method === "GET") return send(view(index.last));
+    if (req.method === "GET")
+      return send({ ...view(index.last), autoSync: await autoSync() });
     if (req.method !== "POST") throw new StudioError(405, "Use GET or POST");
     index.jobs ??= graphJobs.createGraphJobs(index.root);
     // One run at a time: a second click shows the run already going.
-    if (!graphJobs.activeId(index.jobs))
-      index.last = graphJobs.start(index.jobs, { command: "index" });
+    if (!graphJobs.activeId(index.jobs)) {
+      const release = await hold();
+      if (graphJobs.activeId(index.jobs)) await release();
+      else {
+        index.last = graphJobs.start(index.jobs, { command: "index" });
+        void index.last.done.finally(release);
+      }
+    }
     return send(view(index.last));
   };
-  return (route: StudioRoute): Promise<boolean> =>
-    Promise.resolve().then(() => handle(route));
+  return (route: StudioRoute): Promise<boolean> => handle(route);
 }
 
 export async function closeCodeIndex(index: CodeIndex) {

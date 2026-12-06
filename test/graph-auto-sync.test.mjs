@@ -4,7 +4,7 @@
 // cold index as files change, with each answer naming its revision. Every
 // wait is on an answer, never on a time.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -12,9 +12,12 @@ import {
   rmSync,
   symlinkSync,
   writeFileSync,
+  realpathSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { until } from "./until.mjs";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
@@ -32,6 +35,12 @@ import {
   noticeChange,
 } from "../dist/graph/live-inventory.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import {
+  autoSyncStatus,
+  holdAutoSync,
+  startAutoSync,
+  stopAutoSync,
+} from "../dist/graph/auto-sync.js";
 
 const signal = new AbortController().signal;
 const write = (root, path, text) => {
@@ -39,7 +48,7 @@ const write = (root, path, text) => {
   writeFileSync(join(root, path), text);
 };
 
-test("a live inventory fed change notices captures what a full walk does", async () => {
+test("a live inventory fed change notices captures what a full walk does", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "pym-live-"));
   try {
     execFileSync("git", ["init", "-q", root]);
@@ -87,6 +96,33 @@ test("a live inventory fed change notices captures what a full walk does", async
     write(root, ".gitignore", "");
     noticeChange(live, ".gitignore");
     await same("ignore rules changed");
+    // Another process reading this auto-sync sees its first sync pending
+    // until it has run (here it is held, so it has not): "watching" is
+    // never published before the pending sync.
+    const options = {
+      registry,
+      loadFilter: () => projectSourceFilter(root),
+      leasePath: join(root, ".pymtheg/rebuildable/sync.lease"),
+      runSync: async () => {},
+      retryMs: 60_000,
+    };
+    const holder = startAutoSync(root, options);
+    const release = await holdAutoSync(holder);
+    let reader;
+    try {
+      await until(() => holder.mode !== "off");
+      if (holder.mode !== "watching") t.skip(holder.reason);
+      else {
+        reader = startAutoSync(root, options);
+        await until(() => reader.mode !== "off");
+        assert.equal(reader.mode, "reading");
+        assert.equal(autoSyncStatus(reader).pending, true);
+      }
+    } finally {
+      if (reader) stopAutoSync(reader);
+      release();
+      stopAutoSync(holder);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -119,10 +155,10 @@ test("a running MCP server keeps the graph equal to a cold index as files change
         stderr: "pipe",
       }),
     );
-    const status = async () => {
+    const graphCall = async (action) => {
       let reply = await client.callTool({
         name: "code_graph",
-        arguments: { action: "status", wait: true },
+        arguments: { action, wait: true },
       });
       reply = reply.structuredContent ?? JSON.parse(reply.content[0].text);
       while (reply.state === "running") {
@@ -132,12 +168,17 @@ test("a running MCP server keeps the graph equal to a cold index as files change
         });
         reply = next.structuredContent ?? JSON.parse(next.content[0].text);
       }
-      return reply.summary.sync;
+      assert.ok(reply.summary, JSON.stringify(reply));
+      return reply;
     };
+    const status = async () => (await graphCall("status")).summary.sync;
     /** The revision once a newer one than `after` shows with nothing pending. */
     const synced = async (after) => {
       for (;;) {
         const sync = await status();
+        // Auto-sync starts alongside the server: until it watches, a reply
+        // carries no `autoSync` (or mode "off"), and the test asks again.
+        if (!sync.autoSync || sync.autoSync.mode === "off") continue;
         // A machine whose watches are used up cannot run this test.
         if (
           /system's (file )?watch limit|limit on open watches/.test(
@@ -191,14 +232,116 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     revision = await synced(revision);
     if (revision === null) return;
     await equalToCold("edit");
+    // A link check straight after an edit reads the edit: it waits for
+    // auto-sync to sync what it has noticed.
+    const link = async (args) => {
+      let reply = await client.callTool({
+        name: "requirement_links",
+        arguments: args,
+      });
+      assert.equal(reply.isError, undefined, JSON.stringify(reply));
+      reply = reply.structuredContent;
+      if (reply.state === "running")
+        reply = (
+          await client.callTool({
+            name: "link_result",
+            arguments: { jobId: reply.jobId, wait: true },
+          })
+        ).structuredContent;
+      return reply;
+    };
+    await link({
+      action: "requirement",
+      id: "R1",
+      title: "B",
+      trust: "source-only",
+    });
+    await link({ action: "add", record: "R1", selector: "b" });
+    write(
+      root,
+      "src/b.ts",
+      "export function b() {\n  return 4;\n}\nexport const c = 3;\n",
+    );
+    const checked = await link({ action: "check" });
+    assert.equal(checked.summary.counts.changed, 1, JSON.stringify(checked));
+    revision = await synced(revision);
+    if (revision === null) return;
     write(
       root,
       "src/new.ts",
       'import { c } from "./b.js";\nexport const d = c;\n',
     );
     rmSync(join(root, "src/a.ts"));
-    if ((await synced(revision)) === null) return;
+    revision = await synced(revision);
+    if (revision === null) return;
     await equalToCold("add and delete");
+    // An explicit index right after an edit, while auto-sync syncs the same
+    // edit, ends complete: auto-sync holds while it runs, so neither takes
+    // the store from the other. Over MCP and from the CLI.
+    for (let round = 0; round < 5; round++) {
+      const edit = (n) =>
+        write(
+          root,
+          "src/b.ts",
+          `export function b() {\n  return ${n};\n}\nexport const c = 3;\n`,
+        );
+      edit(10 + round);
+      const indexed = await graphCall("index");
+      assert.equal(indexed.state, "complete", JSON.stringify(indexed));
+      assert.equal(
+        indexed.summary.sync.complete,
+        true,
+        JSON.stringify(indexed),
+      );
+      edit(20 + round);
+      const cli = spawnSync(
+        process.execPath,
+        [
+          resolve("dist/cli/main.js"),
+          "graph",
+          "index",
+          "--root",
+          root,
+          "--json",
+        ],
+        { encoding: "utf8" },
+      );
+      assert.equal(cli.status, 0, cli.stdout + cli.stderr);
+    }
+    revision = await synced(revision);
+    if (revision === null) return;
+    await equalToCold("explicit indexes");
+    // A holder that dies (killed, crashed) releases its hold with its
+    // connection: auto-sync syncs the edit made while it held.
+    const holder = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `const daemon = await import(${JSON.stringify(
+          pathToFileURL(resolve("dist/mcp/graph-daemon-client.js")).href,
+        )});
+        const client = await daemon.connectDaemon(process.env.HOLD_ROOT, { start: false });
+        if (!client) process.exit(1);
+        await daemon.holdDaemonSync(client);
+        console.log("held");
+        setInterval(() => {}, 1 << 30);`,
+      ],
+      {
+        env: { ...process.env, HOLD_ROOT: realpathSync(root) },
+        stdio: ["ignore", "pipe", "inherit"],
+      },
+    );
+    const gone = new Promise((done) => holder.once("exit", done));
+    let said = "";
+    holder.stdout.on("data", (chunk) => (said += chunk));
+    await until(() => said.includes("held") || holder.exitCode !== null);
+    assert.equal(said.trim(), "held");
+    write(root, "src/held.ts", "export const held = 1;\n");
+    holder.kill("SIGKILL");
+    await gone;
+    if ((await synced(revision)) === null) return;
+    await equalToCold("after a dead holder");
   } finally {
     await client?.close();
     rmSync(base, { recursive: true, force: true });

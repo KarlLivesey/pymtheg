@@ -7,6 +7,7 @@
  * Machines use plain int state.
  */
 import {
+  durationRangeProblem,
   fitsInt64,
   machineFields,
   machineIdentifier,
@@ -34,11 +35,22 @@ export interface GoScope {
   variant: (unionId: string, name: string) => string | undefined;
   variants: (unionId: string) => { name: string; type: string }[];
   field: (recordId: string, name: string) => string | undefined;
+  /** How a value of `type` becomes interface `iface`: a record's methods
+   * take a pointer, a union's variants the value itself. */
+  implementation: (
+    type: string,
+    iface: string,
+  ) => "pointer" | "value" | undefined;
   reserved: ReadonlySet<string>;
   imports: Set<string>;
   helpers: Set<GoHelper>;
 }
 export const goHelpers = {
+  pymthegRef: [
+    "func pymthegRef[T any](value T) *T {",
+    "    return &value",
+    "}",
+  ],
   pymthegBig: [
     "func pymthegBig(digits string) *big.Int {",
     "    value, _ := new(big.Int).SetString(digits, 10)",
@@ -156,9 +168,17 @@ function expression(f: Frame, e: ContractExpr): string {
       return e.value === null ? "struct{}{}" : JSON.stringify(e.value);
     case "integer":
       return integer(f, e.value);
-    case "duration":
+    case "duration": {
+      // time.Duration is signed 64-bit nanoseconds.
+      const problem = durationRangeProblem(
+        e.ms,
+        (2n ** 63n - 1n) / 1_000_000n,
+        "Go's time.Duration",
+      );
+      if (problem) throw new GoUnsupported(problem);
       f.scope.imports.add("time");
       return `${e.ms} * time.Millisecond`;
+    }
     case "local": {
       const local = lookup(f, e.name);
       if (local.split)
@@ -176,9 +196,17 @@ function expression(f: Frame, e: ContractExpr): string {
       if (!name) throw new GoUnsupported(`Field ${e.name} of a non-record`);
       return `${expression(f, e.base)}.${name}`;
     }
+    case "map":
+      throw new GoUnsupported(
+        "Map operations are not emitted in Go bodies yet",
+      );
     case "count":
       f.scope.imports.add("math/big");
       return `big.NewInt(int64(len(${expression(f, e.base)})))`;
+    case "length":
+      f.scope.imports.add("math/big");
+      f.scope.imports.add("unicode/utf8");
+      return `big.NewInt(int64(utf8.RuneCountInString(${expression(f, e.base)})))`;
     case "index":
       return `${expression(f, e.base)}[${f.machine ? expression(f, e.index) : `${expression(f, e.index)}.Int64()`}]`;
     case "call": {
@@ -186,6 +214,13 @@ function expression(f: Frame, e: ContractExpr): string {
       if (!callee || callee.result.kind === "result")
         throw new GoUnsupported("A call inside an expression must be a rule");
       return `${callee.name}(${callArgs(f, callee, e.args)})`;
+    }
+    case "implementation": {
+      const how = f.scope.implementation(e.typeId, e.interfaceId);
+      if (!how) throw new GoUnsupported("Unknown implementation");
+      if (how === "value") return expression(f, e.value);
+      f.scope.helpers.add("pymthegRef");
+      return `pymthegRef(${expression(f, e.value)})`;
     }
     case "variant":
       if (e.result)
@@ -339,7 +374,10 @@ function statements(
       case "call": {
         const callee = f.scope.callee(s.symbolId);
         if (!callee) throw new GoUnsupported("Unknown callee");
-        const call = `${callee.name}(${callArgs(f, callee, s.args)})`,
+        const target = s.receiver
+          ? `${expression(f, s.receiver)}.${callee.name}`
+          : callee.name;
+        const call = `${target}(${callArgs(f, callee, s.args)})`,
           r = callee.result,
           name = s.binding ?? "outcome";
         if (r.kind === "result") {
@@ -372,6 +410,70 @@ function statements(
         }
         break;
       }
+      case "parallel": {
+        if (f.tracksTag)
+          throw new GoUnsupported(
+            "A parallel block inside a retry is not emitted yet",
+          );
+        if (s.each) {
+          out.push(...fanOut(f, s, s.each, indent));
+          break;
+        }
+        // Results are declared first, then each call runs in a goroutine.
+        f.scope.imports.add("sync");
+        const declared: string[] = [],
+          calls: string[] = [],
+          names: string[] = [];
+        for (const c of s.calls) {
+          const callee = f.scope.callee(c.symbolId);
+          if (!callee) throw new GoUnsupported("Unknown callee");
+          const call = `${callee.name}(${callArgs(f, callee, c.args)})`,
+            r = callee.result,
+            name = c.binding ?? "outcome";
+          if (r.kind === "result") {
+            const ok = isUnit(r.ok) ? null : unique(f, name + "Value"),
+              err = unique(f, name + "Err");
+            if (c.binding)
+              f.locals.set(c.binding, {
+                go: err,
+                rep: "value",
+                split: { ok, err },
+                type: r,
+              });
+            if (ok) declared.push(`var ${ok} ${f.scope.type(r.ok)}`);
+            declared.push(`var ${err} error`);
+            calls.push(`${ok ? ok + ", " : ""}${err} = ${call}`);
+            names.push(...(ok ? [ok, err] : [err]));
+          } else if (isUnit(r)) calls.push(call);
+          else {
+            const go = c.binding
+              ? declare(f, c.binding, {
+                  rep: isInteger(r) ? "big" : "value",
+                  type: r,
+                })
+              : unique(f, "outcome");
+            declared.push(`var ${go} ${f.scope.type(r)}`);
+            calls.push(`${go} = ${call}`);
+            names.push(go);
+          }
+        }
+        const group = unique(f, "group");
+        out.push(
+          ...declared.map((d) => indent + d),
+          `${indent}var ${group} sync.WaitGroup`,
+          `${indent}${group}.Add(${calls.length})`,
+        );
+        for (const call of calls)
+          out.push(
+            `${indent}go func() {`,
+            `${indent}    defer ${group}.Done()`,
+            `${indent}    ${call}`,
+            `${indent}}()`,
+          );
+        out.push(`${indent}${group}.Wait()`);
+        if (names.length) use(...names);
+        break;
+      }
       case "if":
         out.push(
           `${indent}if ${expression(f, s.test)} {`,
@@ -393,9 +495,12 @@ function statements(
           out.push(`${indent}for _, ${go} := range ${source} {`);
         } else {
           f.scope.imports.add("math/big");
-          const go = declare(f, s.name, { rep: "big" });
+          // The count is read once, before the loop.
+          const limit = unique(f, "limit"),
+            go = declare(f, s.name, { rep: "big" });
           out.push(
-            `${indent}for ${go} := big.NewInt(0); ${go}.Cmp(${source}) < 0; ${go} = new(big.Int).Add(${go}, big.NewInt(1)) {`,
+            `${indent}${limit} := ${source}`,
+            `${indent}for ${go} := big.NewInt(0); ${go}.Cmp(${limit}) < 0; ${go} = new(big.Int).Add(${go}, big.NewInt(1)) {`,
           );
         }
         out.push(
@@ -406,14 +511,21 @@ function statements(
         break;
       }
       case "while": {
-        const iterations = s.bound ? unique(f, "iterations") : null;
+        // The bound is read once, before the loop.
+        const iterations = s.bound ? unique(f, "iterations") : null,
+          bound = s.bound ? unique(f, "bound") : null;
         if (iterations) f.scope.imports.add("math/big");
         out.push(
-          ...(iterations ? [`${indent}${iterations} := big.NewInt(0)`] : []),
-          `${indent}for ${expression(f, s.test)} {`,
-          ...(iterations && s.bound
+          ...(iterations && bound && s.bound
             ? [
-                `${indent}    if ${iterations}.Cmp(${expression(f, s.bound)}) >= 0 {`,
+                `${indent}${bound} := ${expression(f, s.bound)}`,
+                `${indent}${iterations} := big.NewInt(0)`,
+              ]
+            : []),
+          `${indent}for ${expression(f, s.test)} {`,
+          ...(iterations && bound
+            ? [
+                `${indent}    if ${iterations}.Cmp(${bound}) >= 0 {`,
                 `${indent}        panic("while loop exceeded its bound")`,
                 `${indent}    }`,
                 `${indent}    ${iterations} = new(big.Int).Add(${iterations}, big.NewInt(1))`,
@@ -426,9 +538,11 @@ function statements(
       }
       case "retry": {
         f.scope.imports.add("math/big");
-        const attempt = unique(f, "attempt");
+        const attempt = unique(f, "attempt"),
+          attempts = unique(f, "attempts");
         out.push(
-          `${indent}for ${attempt} := big.NewInt(1); ${attempt}.Cmp(${expression(f, s.count)}) <= 0; ${attempt} = new(big.Int).Add(${attempt}, big.NewInt(1)) {`,
+          `${indent}${attempts} := ${expression(f, s.count)}`,
+          `${indent}for ${attempt} := big.NewInt(1); ${attempt}.Cmp(${attempts}) <= 0; ${attempt} = new(big.Int).Add(${attempt}, big.NewInt(1)) {`,
           ...(s.backoff ? [`${indent}    // Backoff: ${s.backoff}.`] : []),
           ...(s.within
             ? [`${indent}    // Start no attempt once ${s.within} have passed.`]
@@ -459,6 +573,13 @@ function statements(
           `${indent}panic(${JSON.stringify("Open decision: " + s.reason)})`,
         );
         break;
+      default: {
+        // A statement kind added later is withheld, never dropped.
+        const unhandled: never = s;
+        throw new GoUnsupported(
+          `Statement ${(unhandled as ContractStatement).kind} is not emitted in Go`,
+        );
+      }
     }
   return out;
 }
@@ -704,4 +825,100 @@ export function goMachine(
       ]),
     );
   return lines;
+}
+
+/**
+ * `parallel for` as an errgroup: the list is read once, every call runs in
+ * a goroutine under a cancellable context, the first error is kept and
+ * cancels the context, so calls that take a context are stopped and calls
+ * not yet begun are skipped.
+ */
+function fanOut(
+  f: Frame,
+  s: Extract<ContractStatement, { kind: "parallel" }>,
+  each: NonNullable<Extract<ContractStatement, { kind: "parallel" }>["each"]>,
+  indent: string,
+): string[] {
+  const c = s.calls[0]!,
+    callee = f.scope.callee(c.symbolId);
+  if (!callee) throw new GoUnsupported("Unknown callee");
+  const r = callee.result;
+  if (!(isUnit(r) || (r.kind === "result" && isUnit(r.ok))))
+    throw new GoUnsupported(
+      "A parallel for call returns Unit or Result<Unit, E>",
+    );
+  f.scope.imports.add("sync");
+  f.scope.imports.add("context");
+  const source = expression(f, each.source),
+    items = unique(f, "items"),
+    first = unique(f, "first"),
+    once = unique(f, "once"),
+    group = unique(f, "group"),
+    groupCtx = unique(f, "groupCtx"),
+    cancel = unique(f, "cancel"),
+    big = each.over === "count";
+  const element = declare(f, each.name, {
+    rep: big || isInteger(each.element) ? "big" : "value",
+    ...(each.element ? { type: each.element } : {}),
+  });
+  const elementType = big ? "*big.Int" : f.scope.type(each.element!);
+  // Inside each goroutine `ctx` is the group's context.
+  const outer = f.context;
+  f.context = true;
+  const call = `${callee.name}(${callArgs(f, callee, c.args)})`;
+  f.context = outer;
+  const out: string[] = [];
+  if (big) {
+    f.scope.imports.add("math/big");
+    const limit = unique(f, "limit"),
+      i = unique(f, "index");
+    out.push(
+      `${indent}${limit} := ${source}`,
+      `${indent}${items} := []*big.Int{}`,
+      `${indent}for ${i} := big.NewInt(0); ${i}.Cmp(${limit}) < 0; ${i} = new(big.Int).Add(${i}, big.NewInt(1)) {`,
+      `${indent}    ${items} = append(${items}, ${i})`,
+      `${indent}}`,
+    );
+  } else out.push(`${indent}${items} := ${source}`);
+  out.push(
+    ...(isUnit(r)
+      ? []
+      : [`${indent}var ${first} error`, `${indent}var ${once} sync.Once`]),
+    `${indent}var ${group} sync.WaitGroup`,
+    `${indent}${groupCtx}, ${cancel} := context.WithCancel(${outer ? "ctx" : "context.Background()"})`,
+    `${indent}for _, ${element} := range ${items} {`,
+    `${indent}    ${group}.Add(1)`,
+    `${indent}    go func(${element} ${elementType}) {`,
+    `${indent}        defer ${group}.Done()`,
+    `${indent}        if ${groupCtx}.Err() != nil {`,
+    `${indent}            return // the fan-out already failed: skip this call`,
+    `${indent}        }`,
+    `${indent}        ctx := ${groupCtx}`,
+    `${indent}        _ = ctx`,
+    ...(isUnit(r)
+      ? [`${indent}        ${call}`]
+      : [
+          `${indent}        if err := ${call}; err != nil {`,
+          `${indent}            ${once}.Do(func() { ${first} = err; ${cancel}() })`,
+          `${indent}        }`,
+        ]),
+    `${indent}    }(${element})`,
+    `${indent}}`,
+    `${indent}${group}.Wait()`,
+    `${indent}${cancel}()`,
+  );
+  if (c.binding && r.kind === "result")
+    f.locals.set(c.binding, {
+      go: first,
+      rep: "value",
+      split: { ok: null, err: first },
+      type: r,
+    });
+  else if (c.binding) {
+    // A Unit call's binding is unit once every call has finished.
+    const unit = declare(f, c.binding, { rep: "value", type: r });
+    out.push(`${indent}${unit} := struct{}{}`, `${indent}_ = ${unit}`);
+  }
+  if (!isUnit(r)) out.push(`${indent}_ = ${first}`);
+  return out;
 }

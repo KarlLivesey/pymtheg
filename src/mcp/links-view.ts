@@ -204,7 +204,8 @@ export function makeLinkView(
     (graph.complete &&
       !graph.failedFiles.length &&
       !graph.staleFiles.length &&
-      !graph.warnings.length);
+      // Informational warnings are shown but do not block.
+      !graph.warningsIncomplete);
   const summary = {
     action,
     status:

@@ -2,7 +2,7 @@
 // The MCP server steps and the stdio client they drive it with.
 
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BROKEN_CODE, BROKEN_MESSAGE, PROJECT, UNLINKED_PUBLIC, baseEnv } from "./driver-env.mjs";
 import { exit, same } from "./driver-expect.mjs";
@@ -387,6 +387,71 @@ export async function mcpSteps(pym) {
     // `available:false` is reported only without a store; each requirement made one revision.
     expect: ok((j) => same([j.available, j.totalRevisions], [undefined, 2], "architecture summary (available; two revisions: plan:R2 by CLI, plan:R1 by MCP)")),
   });
+  // Plan versions: plan:R1 (made over MCP, linked above) planned into v1.
+  await call(
+    "mcp-plan_versions",
+    'plan_versions {action:"start", id:"v1", items:[{item:"R1"}]}, then plan_versions {}',
+    ["plan_versions"],
+    guarded(async () => {
+      const started = await tool("plan_versions", { action: "start", id: "v1", title: "Acceptance", items: [{ item: "R1" }] });
+      const status = await tool("plan_versions", {});
+      return { started, status };
+    }),
+    {
+      expect: ok(({ started, status }) =>
+        same([started.version?.id, status.version?.id, status.version?.progress?.total, (status.version?.items ?? []).map((i) => i.item)], ["v1", "v1", 1, ["R1"]], "plan version v1 with R1"),
+      ),
+    },
+  );
+  // History archive over MCP: export everything, import it back (nothing new),
+  // then remove the archive so the repository holds only design text.
+  await call(
+    "mcp-design_history",
+    'design_history {action:"export", file}, then {action:"import", file}',
+    ["design_history"],
+    guarded(async () => {
+      const file = "acceptance-history.json";
+      try {
+        const exported = await tool("design_history", { action: "export", file });
+        const imported = await tool("design_history", { action: "import", file });
+        return { exported, imported };
+      } finally {
+        rmSync(join(PROJECT, file), { force: true });
+      }
+    }),
+    {
+      expect: ok(({ exported, imported }) =>
+        same(
+          [exported.planVersions, exported.codeLinks >= 6, exported.checkpoints >= 1, imported.keptCurrent, imported.design?.planVersions, imported.design?.codeLinks],
+          [1, true, true, true, 0, 0],
+          "history export and re-import",
+        ),
+      ),
+    },
+  );
+  // Design documents over MCP: add one, read it back, replace it at that revision.
+  await call(
+    "mcp-design_documents",
+    'design_documents {action:"put", path, text}, read_architecture {section:"document"}, then put again with {revision}',
+    ["design_documents", "read_architecture"],
+    guarded(async () => {
+      const path = "acceptance-overview.md";
+      const put = await tool("design_documents", { action: "put", path, text: "# Overview\n\nOne service.\n" });
+      const read = await tool("read_architecture", { section: "document", path });
+      const edited = await tool("design_documents", { action: "put", path, text: "# Overview\n\nTwo services.\n", revision: put.revision });
+      const after = await tool("read_architecture", { section: "document", path });
+      return { put, read, edited, after };
+    }),
+    {
+      expect: ok(({ put, read, edited, after }) =>
+        same(
+          [read.revision === put.revision, read.text?.includes("One service"), typeof edited.revision, after.text?.includes("Two services")],
+          [true, true, "string", true],
+          "document put, read and replaced",
+        ),
+      ),
+    },
+  );
   // Every listed tool must have been exercised above; a new tool fails here
   // until the harness calls it.
   await step({

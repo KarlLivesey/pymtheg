@@ -107,6 +107,7 @@ export function fakeToolchain(dir, behaviour) {
     analyzerCalls: join(dir, "analyzer-calls.txt"),
     processCalls: join(dir, "process-calls.txt"),
     seen: join(dir, "seen.json"),
+    started: join(dir, "started.txt"),
     ready: join(dir, "ready.txt"),
     ...behaviour,
   };
@@ -139,7 +140,7 @@ if (a[0] === "scip") {
   fs.writeFileSync(b.seen, JSON.stringify({ cwd: process.cwd(), env: process.env, config: JSON.parse(fs.readFileSync(a[a.indexOf("--config-path") + 1], "utf8")),
     files: fs.readdirSync(process.cwd(), { recursive: true }).map(String).sort(), lib: fs.existsSync("src/lib.rs") ? fs.readFileSync("src/lib.rs", "utf8") : null,
     manifest: fs.existsSync("Cargo.toml") ? fs.readFileSync("Cargo.toml", "utf8") : null }));
-  if (b.hang) { if (b.alive) fs.openSync(b.alive, "w"); fs.writeFileSync(b.ready, String(process.pid)); setInterval(() => {}, 1000); return; }
+  if (b.hang) { fs.writeFileSync(b.started, String(process.pid)); if (b.alive) fs.openSync(b.alive, "w"); fs.writeFileSync(b.ready, String(process.pid)); setInterval(() => {}, 1000); return; }
   if (b.scipExit) { console.error("error: the fake scip failed"); process.exit(b.scipExit); }
   for (const o of b.buildOutputs ?? []) {
     const d = path.join(process.env.CARGO_TARGET_DIR, b.triple ?? "", "debug", "build", o.dir);
@@ -389,6 +390,7 @@ export async function index(project, work, options = {}) {
         ),
         environment: options.environment,
         ...(options.rustInputs ? { rustInputs: options.rustInputs } : {}),
+        ...(options.rustAllFeatures ? { rustAllFeatures: true } : {}),
         ...(options.toolchains === null
           ? {}
           : { toolchains: options.toolchains ?? { rust: true } }),

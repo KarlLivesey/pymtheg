@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: MIT
 /** Record pickers in Studio: one page of the records a revision shows that
- * match a search, so a picker never lists a whole plan. A revision never
- * changes, so the records of the last revision asked are kept per Studio and
- * a search reads no store until another revision is asked. */
+ * match a search, so a picker never lists a whole plan. The revision's index
+ * is kept per Studio (`service-revision-index.ts`). */
 import { nativePlanPath } from "../architecture/import-merge.js";
 import { versionEntries } from "../architecture/plan-versions-table.js";
-import {
-  readStoreIndexAsync,
-  storeActiveRevisionId,
-} from "../architecture/store.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
-import * as architectureAccess from "./service-architecture-access.js";
+import { revisionIndex } from "./service-revision-index.js";
 
 export interface PickerRecord {
   id: string;
@@ -44,20 +39,10 @@ export interface PickerQuery {
   limit: number;
 }
 
-const listed = new WeakMap<
-  ArchitectureAccess,
-  { revision: string; records: Listed[] }
->();
-
 async function recordsOf(access: ArchitectureAccess, revision?: string) {
-  const store = await architectureAccess.open(access);
-  if (!store) return { store, records: [] as Listed[] };
-  const id = revision || storeActiveRevisionId(store) || "";
-  const kept = listed.get(access);
-  if (kept && kept.revision === id) return { store, records: kept.records };
-  const index = await readStoreIndexAsync(store, id || undefined);
-  if (!index) throw new StudioError(404, "Architecture revision not found");
-  const records = index.entities
+  const read = await revisionIndex(access, revision);
+  if (!read) return { store: null, records: [] as Listed[] };
+  const records = read.index.entities
     .filter((e) => e.kind !== "owner" && !e.id.startsWith("source:"))
     .map((e) => ({
       id: e.id,
@@ -69,8 +54,7 @@ async function recordsOf(access: ArchitectureAccess, revision?: string) {
       text: `${e.id} ${e.name} ${e.summary}`.toLowerCase(),
       conflict: !!e.conflictOf,
     }));
-  listed.set(access, { revision: index.id, records });
-  return { store, records };
+  return { store: read.store, records };
 }
 
 /** One page of matching records, in the revision's order, and how many match. */

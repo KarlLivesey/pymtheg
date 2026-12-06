@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Computes each stored link's state against the current graph. */
 import type { PlanningRecords } from "./plan-entities.js";
+import { reviewStillHolds } from "./plan-entity.js";
 import type { GraphResponse } from "../graph/commands.js";
 import type { GraphSymbol } from "../graph/types.js";
 import {
@@ -265,13 +266,13 @@ export async function resolveAll(
   const present = { has: (id: string) => !!records.get(id) };
   // The design side of a link: has its record changed since review?
   const withRecord = <T extends { link: StoredCodeLink }>(r: T) => {
-    const current = records.get(r.link.record)?.contentHash;
+    const current = records.get(r.link.record);
     return {
       ...r,
       recordChanged:
         r.link.reviewedRecordHash !== undefined &&
         current !== undefined &&
-        current !== r.link.reviewedRecordHash,
+        !reviewStillHolds(r.link.reviewedRecordHash, current),
     };
   };
   const graph = openGraph(root);
@@ -281,14 +282,15 @@ export async function resolveAll(
       resolved: links.map((link) =>
         withRecord({
           link,
-          state: "missing" as const,
+          // Not indexed yet: the link cannot be checked; the code may be there.
+          state: "unverifiable" as const,
           recordPresent: present.has(link.record),
           current: null,
           differs: [],
           suggestions: [],
           unverifiableFile: null,
           mayBeHiddenBy: [],
-          message: "No code graph exists.",
+          message: "The code has not been indexed yet.",
         }),
       ),
     };

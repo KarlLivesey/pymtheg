@@ -39,6 +39,8 @@ export function portableContractDocument(
         return value;
       case "list":
         return { ...value, element: type(value.element) };
+      case "map":
+        return { ...value, key: type(value.key), value: type(value.value) };
       case "result":
         return { ...value, ok: type(value.ok), error: type(value.error) };
       case "primitive":
@@ -52,8 +54,9 @@ export function portableContractDocument(
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         key,
-        ["symbolId", "unionId", "recordId"].includes(key) &&
-        typeof item === "string"
+        ["symbolId", "unionId", "recordId", "typeId", "interfaceId"].includes(
+          key,
+        ) && typeof item === "string"
           ? coordinate(item)
           : rebased(item),
       ]),

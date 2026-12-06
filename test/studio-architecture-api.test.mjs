@@ -2,9 +2,14 @@
 // Studio's HTTP architecture API: results and actionable errors.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { until } from "./until.mjs";
+import * as graphStore from "../dist/graph/store.js";
+import { storagePath } from "../dist/storage/local.js";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
@@ -13,7 +18,10 @@ import {
   closeArchitectureStore,
   openArchitectureStore,
   saveStoreCheckpoint,
+  storeCodeLinkRows,
+  writeStoreCodeLink,
 } from "../dist/architecture/store.js";
+import { planningRecordsReader } from "../dist/architecture/plan-entities.js";
 import { createRequirement } from "../dist/architecture/code-links.js";
 
 async function withStudio(run, prepare = async () => {}) {
@@ -222,6 +230,24 @@ test("invalid requests, missing content and busy stores return actionable errors
 test("plan saves refuse source choices the user did not review and concurrent plan edits", () =>
   withStudio(
     async ({ app, call, ok, root }) => {
+      // The first save is held to the planning rules too: two definitions
+      // of one ID are refused.
+      const duplicate = { ...newPlanItem("DUP"), owner: "team" };
+      const twice = await call("architecture/document", {
+        revision: "",
+        label: "Duplicate IDs",
+        path: "architecture/plan.json",
+        createOnly: true,
+        text: JSON.stringify({
+          schema: "pymtheg.plan/v1",
+          items: [
+            { ...duplicate, title: "One definition" },
+            { ...duplicate, title: "Another" },
+          ],
+        }),
+      });
+      assert.equal(twice.status, 409);
+      assert.match(twice.body.error, /The ID DUP is already used/);
       const viewed = await ok("architecture/source-contracts");
       const target = JSON.stringify(viewed).match(/source:[^"]+#decide/)[0];
       await writeFile(
@@ -281,6 +307,45 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       });
       assert.equal(conflict.status, 409);
       assert.equal(conflict.body.conflictKind, "architecture");
+      // A stale code-graph form never reverts a note saved meanwhile: its
+      // note is refused, its connection alone still applies.
+      await studio.savePlanItem(
+        app.service,
+        await studio.architectureHead(app.service),
+        { ...newPlanItem("R2"), title: "Connection target" },
+        "Add R2",
+        new AbortController().signal,
+      );
+      const noteOf = async () =>
+        (
+          await studio.architectureRecord(
+            app.service,
+            await studio.architectureHead(app.service),
+            "plan:R1",
+          )
+        ).data;
+      const shown = (await noteOf()).detail;
+      await ok("code-graph/plan-edit", {
+        item: "R1",
+        note: "New note from tab A",
+        noteBase: shown,
+      });
+      const staleNote = await call("code-graph/plan-edit", {
+        item: "R1",
+        note: "Note from tab B",
+        noteBase: shown,
+        connect: { kind: "depends-on", to: "R2" },
+      });
+      assert.equal(staleNote.status, 409);
+      assert.match(staleNote.body.error, /changed elsewhere/);
+      assert.ok(!(await noteOf()).links.some((l) => l.target === "plan:R2"));
+      await ok("code-graph/plan-edit", {
+        item: "R1",
+        connect: { kind: "depends-on", to: "R2" },
+      });
+      const after = await noteOf();
+      assert.equal(after.detail, "New note from tab A");
+      assert.ok(after.links.some((l) => l.target === "plan:R2"));
     },
     (root) =>
       writeFile(
@@ -290,7 +355,7 @@ test("plan saves refuse source choices the user did not review and concurrent pl
   ));
 
 test("a planning record shows its requirement links to code and their state after a re-index", () =>
-  withStudio(async ({ ok, root }) => {
+  withStudio(async ({ app, ok, root }) => {
     const file = join(root, "total.ts");
     await writeFile(
       file,
@@ -333,6 +398,35 @@ test("a planning record shows its requirement links to code and their state afte
       shown.links.map((l) => [l.name, l.path, l.state, l.recordChanged]),
       [["total", "total.ts", "ok", false]],
     );
+    const linkOfR1 = async () =>
+      (await ok("architecture/code-links?record=plan:R1")).links[0];
+    // Accepting the record changes where it is in its life, not what it
+    // says: its links are not marked for review.
+    const accepting = (await ok("architecture")).index.id;
+    const toAccept = await ok(
+      "architecture/record?revision=" + accepting + "&id=plan:R1",
+    );
+    await ok("architecture/plan", {
+      revision: accepting,
+      label: "Accept",
+      target: { document: toAccept.entity.document, originalId: "R1" },
+      item: { ...toAccept.data, status: "accepted" },
+    });
+    assert.equal((await linkOfR1()).recordChanged, false);
+    // A link recorded before then holds the record's full hash, status
+    // included: it is not marked either.
+    const store = await openArchitectureStore(root);
+    try {
+      const [row] = storeCodeLinkRows(store).filter((r) => !r.removed);
+      await writeStoreCodeLink(store, row.key, {
+        ...JSON.parse(row.body),
+        reviewedRecordHash:
+          planningRecordsReader(store).get("plan:R1").contentHash,
+      });
+    } finally {
+      await closeArchitectureStore(store);
+    }
+    assert.equal((await linkOfR1()).recordChanged, false);
     // Editing the record after linking marks its links for review.
     const head = (await ok("architecture")).index.id;
     const record = await ok(
@@ -375,6 +469,81 @@ test("a planning record shows its requirement links to code and their state afte
     const accepted = (await ok("architecture/code-links?record=plan:R1"))
       .links[0];
     assert.deepEqual([accepted.state, accepted.recordChanged], ["ok", false]);
+    // An index run from outside Studio that cannot publish a completion (an
+    // unreadable file) tells open screens when it has finished, not only when
+    // it started writing: held after its claim it is announced once, and
+    // again, with the same revision, once it has finished.
+    const locked = join(root, "locked.ts");
+    await writeFile(locked, "export const locked = 1;\n");
+    await chmod(locked, 0);
+    await writeFile(
+      file,
+      "export function total(n: number) { return n + 3; }\n",
+    );
+    const listening = new AbortController();
+    const stream = await fetch(new URL("/api/events", app.url), {
+      headers: { Authorization: "Bearer " + app.token },
+      signal: listening.signal,
+    });
+    const announced = [];
+    void (async () => {
+      let text = "";
+      for await (const chunk of stream.body.pipeThrough(
+        new TextDecoderStream(),
+      )) {
+        text += chunk;
+        for (let end; (end = text.indexOf("\n")) >= 0; ) {
+          const event = JSON.parse(text.slice(0, end));
+          text = text.slice(end + 1);
+          if (event.kind === "code") announced.push(event.revision);
+        }
+      }
+    })().catch(() => {});
+    const go = root + ".go";
+    const index = spawn(
+      process.execPath,
+      [
+        "--import",
+        new URL("./fixtures/graph-cli/stop-points.mjs", import.meta.url).href,
+        fileURLToPath(new URL("../dist/cli/main.js", import.meta.url)),
+        ...["graph", "index", "--root", root, "--json"],
+      ],
+      {
+        env: {
+          ...process.env,
+          PYM_TEST_STOP_POINT: "after-claim",
+          PYM_TEST_STOP_GO: go,
+        },
+        stdio: ["ignore", "ignore", "pipe"],
+      },
+    );
+    let said = "";
+    index.stderr.on("data", (chunk) => (said += chunk));
+    const exited = new Promise((resolve) => index.once("exit", resolve));
+    try {
+      await until(() => said.includes("stop point after-claim"));
+      const store = graphStore.openSqliteGraphStore(
+        storagePath(root, "graph"),
+        undefined,
+        { readOnly: true },
+      );
+      const claimed = graphStore.indexRevision(store);
+      graphStore.close(store);
+      const times = () => announced.filter((r) => r === claimed).length;
+      await until(() => times() === 1);
+      await writeFile(go, "");
+      await exited;
+      await until(() => times() === 2);
+    } finally {
+      listening.abort();
+      index.kill();
+      await rm(go, { force: true });
+      await chmod(locked, 0o600);
+    }
+    assert.equal(
+      (await ok("architecture/code-links?record=plan:R1")).links[0].state,
+      "changed",
+    );
     await ok("architecture/code-links/remove", { link: after.links[0].id });
     assert.deepEqual(
       (await ok("architecture/code-links?record=plan:R1")).links,
