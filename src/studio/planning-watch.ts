@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: MIT
-/** Notices a change to the planning store or the code graph made by any
- * process (Studio, the CLI, the MCP server or auto-sync), so open Studio
- * screens can refresh: link states and built-ness are read from both. Each
- * store is a SQLite file; a commit rewrites the file or its write-ahead log,
- * or an index replaces the file, so the inode, size and modification time of
- * the file and its log identify the stored state. */
+/** Notices a change to the planning store made by any process (Studio, the
+ * CLI or the MCP server), so open Studio screens can refresh. The store is
+ * one SQLite file written in rollback-journal mode, so every commit rewrites
+ * it: its size, modification time and inode identify the stored state. */
 import { stat } from "node:fs/promises";
 import { storagePath } from "../storage/local.js";
 
@@ -25,14 +23,14 @@ async function fileState(path: string) {
   }
 }
 
-/** Looks at the stores every `intervalMs` and calls `changed` after each
- * look that finds them different from the previous one. */
+/** Looks at the planning store every `intervalMs` and calls `changed` after
+ * each look that finds it different from the previous one. */
 export function watchPlanning(
   root: string,
   changed: () => void,
   intervalMs = 1000,
 ): PlanningWatch {
-  const paths = [storagePath(root, "planning"), storagePath(root, "graph")];
+  const path = storagePath(root, "planning");
   const watch: PlanningWatch = {
     timer: setInterval(() => void look(), intervalMs),
     seen: null,
@@ -45,11 +43,7 @@ export function watchPlanning(
     if (watch.checking) return;
     watch.checking = true;
     try {
-      const state = (
-        await Promise.all(
-          paths.flatMap((path) => [fileState(path), fileState(path + "-wal")]),
-        )
-      ).join("|");
+      const state = await fileState(path);
       const previous = watch.seen;
       watch.seen = state;
       if (previous !== null && previous !== state) changed();
