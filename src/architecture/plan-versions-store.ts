@@ -9,6 +9,7 @@
  * checkpoint through Studio's revision-checked document edit; the version
  * change itself is one table transaction. Every function returns plain
  * JSON-safe data for CLI, MCP and Studio wrappers. */
+import { proposeLink, type LinkProposal } from "./code-links-planned.js";
 import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
 import { ArchitectureConflict, nativePlanPath } from "./import-merge.js";
 import { lockError, projectRoot, withStore } from "./code-links-store.js";
@@ -206,6 +207,9 @@ export interface PlanVersionItem {
   reason?: string;
   /** Active code links now (state from the code-link resolver). */
   links: { id: string; state: string; identity: string; path: string }[];
+  /** No code link yet and a planned location: the link it proposes (only
+   * when exactly one symbol is there), or why none is. Never applied. */
+  proposal?: LinkProposal;
 }
 export interface PlanVersionStatus {
   schema: typeof planVersionsSchema;
@@ -344,7 +348,16 @@ function statusFrom(
       if (page.toBuildOnly && !left) continue;
       const index = matching++;
       if (index < offset || index >= offset + limit) continue;
-      items.push(itemRow(snapshot.records, entry, state, current));
+      const row = itemRow(snapshot.records, entry, state, current);
+      const record = current.length
+        ? undefined
+        : snapshot.records.record(entry.item);
+      const proposal =
+        record && code.graph && code.view
+          ? proposeLink(code.graph, code.view, record)
+          : null;
+      if (proposal) row.proposal = proposal;
+      items.push(row);
     }
     version = {
       ...chosen,

@@ -10,6 +10,7 @@ import {
   codeLinkDifference,
   listCodeLinks,
 } from "../architecture/code-links-list.js";
+import { recordLinkProposal } from "../architecture/code-links-planned.js";
 import {
   planCodeStatuses,
   PlanVersionError,
@@ -197,7 +198,24 @@ export async function architectureReadRoutes({
       noSync: true,
       signal: cancel.signal,
     });
+    const proposal = listed.links.length
+      ? null
+      : await recordLinkProposal({
+          root: service.root,
+          record: url.searchParams.get("record") ?? "",
+          noSync: true,
+          signal: cancel.signal,
+        });
+    const proposed = proposal?.status === "proposed" ? proposal.symbol : null;
     const view: RecordCodeLinks = {
+      proposal: proposal && {
+        status: proposal.status,
+        reason: proposal.reason,
+        ref: proposed?.graphId ?? null,
+        name: proposed?.identity ?? null,
+        path: proposed?.path ?? null,
+        line: proposed?.line ?? null,
+      },
       links: listed.links.map((r) => ({
         id: r.link.id,
         state: r.state,
