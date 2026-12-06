@@ -116,7 +116,8 @@ fair `clock tick` event, enabled while the clock's `when` guard holds, which
 advances every `timer` by one step; events take no time. A timer `upto B`
 stands for "more than B" after B, so it may only be compared with durations
 up to B or reset to one. `Duration` state (for example a backoff delay) takes
-`+`, `-`, `* Nat`, comparisons and `min`/`max`; Duration is machine-only.
+`+`, `-`, `* Nat`, comparisons and `min`/`max`. `Duration` is also an
+ordinary type for parameters, results and fields (literals such as `30s`).
 `eventually done after p = q;` says that whenever p holds, q holds then or
 later (without `after`, from the start); with binders it is one rule per
 index. `verify` decides it on the complete state graph, assuming progress

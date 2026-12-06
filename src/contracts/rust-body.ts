@@ -30,8 +30,7 @@ export interface RustScope {
     unionId: string,
     name: string,
   ) =>
-    | { path: string; payload: ContractType | null; boxed: boolean }
-    | undefined;
+    { path: string; payload: ContractType | null; boxed: boolean } | undefined;
   variants: (unionId: string) => { name: string; path: string }[];
   record: (symbolId: string) => string | undefined;
   /** Rust field name, type and whether it is boxed. */
@@ -177,6 +176,8 @@ function expression(f: Frame, e: ContractExpr): string {
           : String(e.value);
     case "integer":
       return integer(f, e.value);
+    case "duration":
+      return `std::time::Duration::from_millis(${e.ms})`;
     case "local":
       return `${lookup(f, e.name).rust}.clone()`;
     case "state": {
