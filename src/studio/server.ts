@@ -33,6 +33,7 @@ import {
 import { closeCodeGraph, codeGraphJobs } from "./code-graph-jobs.js";
 import * as studio from "./service.js";
 import { stopPlanningWatch, watchPlanning } from "./planning-watch.js";
+import { stopCodeWatch, watchCode } from "./code-watch.js";
 export async function startStudio(options: {
   path: string;
   port?: number;
@@ -75,7 +76,7 @@ export async function startStudio(options: {
     projectRoutes(root),
     authoringRoutes,
     codeGraphRoutes(codeGraph, () => graphSyncStatus(sync)),
-    codeIndexRoutes(index),
+    codeIndexRoutes(index, () => graphSyncStatus(sync)),
   ];
   const streams = new Set<ServerResponse>();
   // A planning store change by any process tells open screens the head
@@ -88,6 +89,12 @@ export async function startStudio(options: {
         const line = JSON.stringify({ kind: "planning", revision }) + "\n";
         for (const stream of streams) if (!stream.destroyed) stream.write(line);
       });
+  });
+  // A new code index revision (auto-sync, or any index) tells open screens
+  // to read code-link states and graph views again.
+  const code = watchCode(root, (revision) => {
+    const line = JSON.stringify({ kind: "code", revision }) + "\n";
+    for (const stream of streams) if (!stream.destroyed) stream.write(line);
   });
   let origin = "";
   const server = createServer((req, res) => {
@@ -189,6 +196,7 @@ export async function startStudio(options: {
     service,
     close: async () => {
       stopPlanningWatch(planning);
+      stopCodeWatch(code);
       await studio.close(service);
       if (sync) await stopGraphSync(sync);
       await closeCodeGraph(codeGraph);
