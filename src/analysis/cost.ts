@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 import type { Expr, Callable, Stmt } from "../language/ast.js";
-import { costClauses, nodeKey, exprChildren } from "../language/ast.js";
+import {
+  assignedNames,
+  blocks,
+  costClauses,
+  nodeKey,
+  exprChildren,
+} from "../language/ast.js";
 import { formatDuration } from "../language/lexer.js";
 import { callable, blockedSymbols, type ProjectIR } from "../semantic/core.js";
 import { implementationsOf } from "../semantic/core-interfaces.js";
@@ -127,6 +133,17 @@ export function evaluate(
 }
 const containsUnknown = (c: Cost): boolean =>
   c.kind === "unknown" || ("terms" in c && c.terms.some(containsUnknown));
+/** Sizes a branch or loop body reassigns are no longer known after it. */
+function forgetReassigned(s: Stmt, bindings: Map<string, Cost>): void {
+  for (const b of blocks(s))
+    for (const name of assignedNames(b))
+      for (const key of [name, ...bindings.keys()])
+        if (key === name || key.startsWith(name + "."))
+          bindings.set(key, {
+            kind: "unknown",
+            reason: `${name} is reassigned in a branch or loop`,
+          });
+}
 /** `a.b.c` for a chain of field reads on a name, else null. */
 function pathOf(e: Expr): string | null {
   if (e.kind === "name") return e.name;
@@ -439,9 +456,15 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             break;
           }
           case "let":
-            bindings.set(s.name, resolvedSize(s.expr, bindings));
+          case "assign": {
+            // A new value drops any sizes known for the old one's fields.
+            const size = resolvedSize(s.expr, bindings);
+            for (const key of [...bindings.keys()])
+              if (key.startsWith(s.name + ".")) bindings.delete(key);
+            bindings.set(s.name, size);
             item.next = expression(s.expr, bindings);
             break;
+          }
           case "assert":
             item.next = expression(s.expr, bindings);
             break;
@@ -515,6 +538,8 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           case "for":
           case "retry": {
             const count = resolvedSize(s.count, bindings);
+            // Every iteration may see any value the body assigns.
+            forgetReassigned(s, bindings);
             if (evaluate(count, d.meta.bounds) === 0n) {
               item.next = zero;
               break;
@@ -547,6 +572,26 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             }
             break;
           }
+          case "while": {
+            // Only a stated bound limits the iterations; without one the
+            // work stays unknown.
+            forgetReassigned(s, bindings);
+            const count: Cost = s.bound
+                ? resolvedSize(s.bound, bindings)
+                : { kind: "unknown", reason: "while loop without a bound" },
+              test = expression(s.test, bindings),
+              a = walk(s.body, new Map(bindings)),
+              work = add(
+                test,
+                multiply(count, add(test, join(a.next, a.returned) ?? zero)),
+              );
+            item = {
+              next: work,
+              returned: a.returned === null ? null : work,
+              upper: true,
+            };
+            break;
+          }
           case "unknown":
             item.next = { kind: "unknown", reason: s.reason };
             break;
@@ -555,6 +600,7 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           case "transition":
             break;
         }
+        forgetReassigned(s, bindings);
         if (item.returned !== null)
           returned = join(returned, add(next, item.returned));
         next = item.next === null ? null : add(next, item.next);

@@ -498,8 +498,10 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             break;
           }
           case "for":
-          case "retry": {
-            if (s.count.kind === "literal" && s.count.value === 0n) break;
+          case "retry":
+          case "while": {
+            const count = s.kind === "while" ? s.bound : s.count;
+            if (count?.kind === "literal" && count.value === 0n) break;
             // Every iteration starts from the join of the loop entry and
             // the states earlier iterations leave behind. The domain is
             // finite (lifecycle state sets and transfer flags of the outer
@@ -596,8 +598,11 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
               }
               return { entry, after: iteration(entry) };
             };
+            // A while loop may stop after any iteration, so it takes the
+            // fixpoint below.
             const literal =
               !element &&
+              s.kind !== "while" &&
               s.count.kind === "literal" &&
               typeof s.count.value === "bigint"
                 ? s.count.value

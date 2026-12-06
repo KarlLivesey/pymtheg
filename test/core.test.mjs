@@ -107,6 +107,28 @@ test("cost zero, exclusive branch, early return, bounded retry and nested scan",
   assert.equal(cost(r, "scan").maximum, "400");
   assert.equal(cost(r, "scan").expression, "N * N");
 });
+test("let mut locals accumulate, and a size reassigned in a loop is not reused", () => {
+  const r = check(
+    work +
+      "flow sum(xs: List<Nat>) -> Nat bound xs <= 3 { let mut total = 0; for x in xs { total = total + x; } return total; } flow grow(xs: List<Nat>) -> Unit bound xs <= 3 { let mut n = 0; for x in xs { n = n + 1; } for i in n { call tick(); } }",
+  );
+  assert.deepEqual(
+    r.report.diagnostics.filter((d) => d.severity === "error"),
+    [],
+  );
+  assert.equal(cost(r, "grow").classification, "unknown");
+  const loops = check(
+    work +
+      "op more() -> Bool cost calls exact 1; flow open() -> Unit { let mut go = true; while go { call more() as m; go = m; } } flow capped() -> Unit { let mut go = true; while go bound 4 { call more() as m; go = m; } }",
+  );
+  assert.equal(cost(loops, "open").classification, "unknown");
+  assert.equal(cost(loops, "capped").maximum, "4");
+  assert.ok(
+    codes(check("flow f() -> Nat { let n = 0; n = 1; return n; }")).includes(
+      "N001",
+    ),
+  );
+});
 test("unknown costs and recursive costs never become zero", () => {
   const r = check(
     work +
