@@ -550,6 +550,18 @@ test("the code graph shows a folder's children with their links counted, a file'
     assert.deepEqual(r2.connections, [
       { direction: "out", kind: "depends-on", target: "plan:R3" },
     ]);
+    // Planned where no code is yet: drawn at the level that would hold it.
+    await post("plan-here", {
+      title: "Billing",
+      kind: "module",
+      group: "",
+      path: "billing",
+    });
+    const ahead = await level({ type: "folder", dir: "", nodes: ["service"] });
+    assert.deepEqual(
+      ahead.planned.map((i) => i.title),
+      ["Billing"],
+    );
   } finally {
     await app?.close();
     await rm(dir, { recursive: true, force: true });
