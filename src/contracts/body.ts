@@ -342,6 +342,11 @@ export function lowerBody(
         };
       case "unknown":
         return { kind: "unknown", reason: e.reason };
+      case "if":
+      case "match":
+        throw new BodyUnsupported(
+          "Conditional expressions are not emitted yet",
+        );
     }
   };
   const block = (body: Stmt[]): ContractStatement[] => body.map(statement);

@@ -39,7 +39,10 @@ statement = 'let' name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
 args = [ ['take'|'borrow' ['mut']] expr { ',' ... } ] ;
 expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
      | name '(' args ')' | name '{' fieldsValues '}' | '[' [args] ']'
-     | '(' expr ')' | unary expr | expr binary expr | 'unknown' string ;
+     | '(' expr ')' | unary expr | expr binary expr | 'unknown' string
+     | 'if' expr '{' expr '}' 'else' ( '{' expr '}' | ifExpr )
+     | 'match' expr '{' arm { ',' arm } [','] '}' ;
+arm = ( name ['(' name ')'] | '_' ) '=>' expr ;
 interface = 'interface' name '{' { 'op' name params '->' typeRef metadata ';' } '}' ;
 impl = 'impl' name 'for' name '{' { 'op' name params '->' typeRef metadata ';' } '}' ;
 (* call recv.m(args): dispatch through recv's interface, or Type.m for a value of an implementing type *)
@@ -73,7 +76,10 @@ The `time` metric counts elapsed time in durations (`cost time upper 2s`,
 `retry N on Busy backoff 1s..30s { … }` waits 1s, doubling up to 30s,
 before each later attempt; the waits count in `time` (exactly for a literal
 N, at most N × cap otherwise).
-An op with any `cost` line costs 0 in the metrics it does not name. A last `_ =>` arm handles every outcome no other arm names; it binds
+An op with any `cost` line costs 0 in the metrics it does not name. `if` and `match` are also expressions that choose a value; every branch
+has one type and a match expression must handle every outcome. Neither may
+choose or unpack an owned resource (O007); use the statement forms.
+A last `_ =>` arm handles every outcome no other arm names; it binds
 nothing, so it cannot cover a variant carrying an owned resource.
 Result errors are a named union;
 Ok carries its success payload. Unit is `unit`. No implicit exceptions.
