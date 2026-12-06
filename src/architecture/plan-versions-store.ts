@@ -23,7 +23,6 @@ import {
   storeHasDocument,
 } from "./store.js";
 import { planRecords, type PlanRecordInput } from "./plan-records.js";
-import { newPlanItem } from "./planning.js";
 import {
   planVersionsSchema,
   PlanVersionError,
@@ -502,8 +501,11 @@ async function planToChange(input: ChangePlanVersionInput) {
  * (none before the project has a plan). */
 async function linksNow(input: ChangePlanVersionInput, items: string[]) {
   try {
-    return await withPlan({ ...input, orEmpty: true }, false, (_s, _p, code) =>
-      new Map(items.map((item) => [item, code.linksOf(item)])),
+    return await withPlan(
+      { ...input, orEmpty: true },
+      false,
+      (_s, _p, code) =>
+        new Map(items.map((item) => [item, code.linksOf(item)])),
     );
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")

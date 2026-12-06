@@ -188,10 +188,7 @@ function write<T>(store: ArchitectureStore, change: (w: Write) => T): T {
     );
   beginImmediate(store.db);
   try {
-    const result = writeIn(
-      { db: store.db, recorded: store.recorded },
-      change,
-    );
+    const result = writeIn({ db: store.db, recorded: store.recorded }, change);
     store.db.exec("COMMIT");
     return result;
   } catch (error) {
