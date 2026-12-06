@@ -78,6 +78,10 @@ try {
   });
   await expect(work).toContainText("pay.pym#Order changed");
   console.log("Found source drift in Needs attention");
+  // The planning overview's categories are on the records view.
+  await page
+    .getByRole("button", { name: "Design records", exact: true })
+    .click();
   await page
     .getByRole("button", { name: /1 Requirement/, exact: true })
     .click();

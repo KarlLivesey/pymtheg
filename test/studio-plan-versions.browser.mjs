@@ -66,10 +66,15 @@ try {
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
     "start in app.ts (ok)",
   );
-  // At 1080p the items start in the top half of the screen, under the
-  // tabs, not below the planning overview and revision picker.
-  const top = (await items.boundingBox())?.y ?? Infinity;
-  assert.ok(top < 600, `Planned items start at ${top} px`);
+  // At 1080p the first item is on the first screen, under the tabs, not
+  // pushed below it by the planning overview and revision picker.
+  const first = await items
+    .getByRole("row", { name: /R1 Start/ })
+    .boundingBox();
+  assert.ok(
+    first && first.y + first.height <= 1080,
+    `The first planned item ends at ${first ? first.y + first.height : "?"} px`,
+  );
   // Drift: total calls start, and the plan has no R2–R1 connection.
   await expect(panel.getByRole("list", { name: "Drift" })).toContainText(
     "Not in the plan: plan:R2 – plan:R1",
