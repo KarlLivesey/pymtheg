@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
-import test from "node:test";
+import test, { after } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import {
+  cp,
   mkdtemp,
   mkdir,
   readFile,
@@ -48,6 +49,7 @@ import {
   planRecordsPage,
   planRowsFresh,
 } from "../dist/architecture/plan-rows.js";
+import { writeLocalTrust } from "../dist/project/local-trust.js";
 
 const run = promisify(execFile);
 const cli = join(import.meta.dirname, "..", "dist", "cli", "main.js");
@@ -89,23 +91,53 @@ const tsSource = `export function start(n: number): number {
 export class Index {}
 function inner() { return start(2); }
 `;
-async function project() {
-  const root = await mkdtemp(join(tmpdir(), "pym-code-links-"));
-  await mkdir(join(root, "gopkg"));
-  await mkdir(join(root, "rs", "src"), { recursive: true });
-  await mkdir(join(root, "ts"));
-  await writeFile(join(root, "go.mod"), "module example.com/demo\n\ngo 1.22\n");
-  await writeFile(join(root, "gopkg", "store.go"), goSource);
-  await writeFile(
-    join(root, "rs", "Cargo.toml"),
-    '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2021"\n',
-  );
-  await writeFile(join(root, "rs", "src", "lib.rs"), rustSource);
-  await writeFile(join(root, "ts", "app.ts"), tsSource);
+/**
+ * Projects are set up once per file and copied for each test: the stores keep
+ * paths relative to the root, so a copy is fresh at its new path. The copy
+ * gets the trust answer `init` records for a new checkout (source only).
+ */
+const templates = new Map();
+after(async () => {
+  for (const made of templates.values())
+    await rm(await made, { recursive: true, force: true });
+});
+async function copyOf(name, make) {
+  if (!templates.has(name)) templates.set(name, make());
+  const root = await mkdtemp(join(tmpdir(), `pym-code-links-${name}-`));
+  await cp(await templates.get(name), root, { recursive: true });
+  await writeLocalTrust(root, "source-only");
+  return root;
+}
+async function initialized(write) {
+  const root = await mkdtemp(join(tmpdir(), "pym-code-links-template-"));
+  await write(root);
   const init = await pym(root, "init", ".", "--format", "json");
   assert.equal(init.code, 0, init.stdout + init.stderr);
   return root;
 }
+/** The Go, Rust and TypeScript project, initialised and indexed. */
+const project = () =>
+  copyOf("mixed", async () => {
+    const root = await initialized(async (root) => {
+      await mkdir(join(root, "gopkg"));
+      await mkdir(join(root, "rs", "src"), { recursive: true });
+      await mkdir(join(root, "ts"));
+      await writeFile(
+        join(root, "go.mod"),
+        "module example.com/demo\n\ngo 1.22\n",
+      );
+      await writeFile(join(root, "gopkg", "store.go"), goSource);
+      await writeFile(
+        join(root, "rs", "Cargo.toml"),
+        '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2021"\n',
+      );
+      await writeFile(join(root, "rs", "src", "lib.rs"), rustSource);
+      await writeFile(join(root, "ts", "app.ts"), tsSource);
+    });
+    const index = await pym(root, "graph", "index", "--root", ".", "--json");
+    assert.equal(index.code, 0, index.stdout + index.stderr);
+    return root;
+  });
 const byIdentity = (list, identity) =>
   list.links.find((r) => r.link.symbol.identity === identity);
 
@@ -532,14 +564,15 @@ test("link CLI: text and JSON shapes, exit codes, nothing created on ambiguity",
 // ---- round 1 review: continuity, fingerprints, concurrency, codes ----
 
 async function goProject(files) {
-  const root = await mkdtemp(join(tmpdir(), "pym-code-links-go-"));
-  await writeFile(join(root, "go.mod"), "module example.com/m\n\ngo 1.22\n");
+  const root = await copyOf("go", () =>
+    initialized((root) =>
+      writeFile(join(root, "go.mod"), "module example.com/m\n\ngo 1.22\n"),
+    ),
+  );
   for (const [path, text] of Object.entries(files)) {
     await mkdir(join(root, path, ".."), { recursive: true });
     await writeFile(join(root, path), text);
   }
-  const init = await pym(root, "init", ".", "--format", "json");
-  assert.equal(init.code, 0, init.stdout + init.stderr);
   await createRequirement({ root, id: "R1", title: "First" });
   return root;
 }
