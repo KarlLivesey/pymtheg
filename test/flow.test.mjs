@@ -44,6 +44,11 @@ test("tagged outcomes and nested calls share source semantics", () => {
   );
   assert.ok(exit.states.some((s) => s.status === "violated"));
   assert.ok(exit.states.some((s) => s.status === "returned"));
+  const early = model(
+    "type E = Failed; op choose() -> Result<Unit, E>; flow main() -> Result<Unit, E> { call choose() as r; let v = r?; assert false; return Ok(unit); }",
+  );
+  assert.ok(early.states.some((s) => s.status === "violated"));
+  assert.ok(early.states.some((s) => s.status === "returned"));
 });
 test("bounded loops include zero iterations and short circuiting", () => {
   const graph = model(

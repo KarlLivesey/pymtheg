@@ -513,6 +513,8 @@ export function lowerBody(
         return { kind: "note", text: `transition ${s.name} -> ${s.state}` };
       case "unknown":
         return { kind: "unknown", reason: s.reason };
+      case "try":
+        throw new BodyUnsupported("? propagation is not emitted yet");
     }
   };
   if (d.kind === "op") return undefined;

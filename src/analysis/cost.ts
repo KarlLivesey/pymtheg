@@ -445,6 +445,12 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           case "assert":
             item.next = expression(s.expr, bindings);
             break;
+          case "try": {
+            // The error leaves here; the Ok payload continues.
+            const work = expression(s.expr, bindings);
+            item = { next: work, returned: work, upper: true };
+            break;
+          }
           case "return":
           case "propagate":
             item = {
