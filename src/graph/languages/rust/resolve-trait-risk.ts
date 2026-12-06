@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Whether a trait method may compete with an inherent one. */
 import type { GraphLink, GraphSymbol } from "../../types.js";
+import { preludeTraitKeys } from "./library-std.js";
 import { lookupMode } from "./resolve-attributes.js";
 import {
   compact,
@@ -226,14 +227,74 @@ export function mayBeCandidate(
     trait = implTrait(st, impl);
     st.implTraits.set(key, trait);
   }
+  // A std trait's impl declares only that trait's items (E0407), which
+  // the probe already weighs wherever the trait is in scope.
+  if (trait === "std") return false;
   return !trait || risk.checkoutTraits.has(trait);
 }
 
-/** The one checkout trait an impl implements wherever it is placed, or null. */
-function implTrait(st: RustResolver, impl: GraphSymbol): GraphSymbol | null {
+/**
+ * The method's impl is written for a checkout struct, enum or union (not a
+ * reference, pointer, trait object or parameter) wherever it is placed, so
+ * its methods are found only on receivers of that type.
+ */
+export function ownCheckoutSelf(st: RustResolver, m: GraphSymbol): boolean {
+  const impl = st.memberOwners.get(m.id);
+  if (!impl || impl.kind !== "impl") return false;
+  const key = `${impl.id}|${lookupMode(st)}`;
+  let own = st.implOwnSelf.get(key);
+  if (own === undefined) {
+    const written = compact(str(data(impl).implType));
+    const scope = str(data(impl).scope);
+    const places = ownerPlace(st, impl.file, scope);
+    const head = written.replace(/^::/, "").split(/::|</)[0]!;
+    const generics = ((data(impl).generics ?? []) as string[]).map(compact);
+    own =
+      !!places.length &&
+      !generics.includes(head) &&
+      /^(?:::)?[\p{ID_Start}_][\p{ID_Continue}_]*(?:::[\p{ID_Start}_][\p{ID_Continue}_]*)*(?:<.*>)?$/u.test(
+        written,
+      ) &&
+      places.every((place) => {
+        const f = find(
+          st,
+          written.replace(/<[\s\S]*$/, ""),
+          place,
+          scope,
+          "type",
+        );
+        return (
+          f.complete &&
+          !f.failedFiles?.length &&
+          f.symbols.length > 0 &&
+          f.symbols.every((t) => ["struct", "enum", "union"].includes(t.kind))
+        );
+      });
+    st.implOwnSelf.set(key, own);
+  }
+  return own;
+}
+
+/**
+ * The one checkout trait an impl implements wherever it is placed, "std"
+ * for a std trait, or null when it is neither or not settled.
+ */
+function implTrait(
+  st: RustResolver,
+  impl: GraphSymbol,
+): GraphSymbol | "std" | null {
   const path = compact(str(data(impl).trait)).replace(/<[\s\S]*$/, "");
   const scope = str(data(impl).scope);
   const places = ownerPlace(st, impl.file, scope);
+  if (
+    places.length &&
+    places.every(
+      (place) =>
+        !find(st, path, place, scope, "type").symbols.length &&
+        stdTrait(st, path, place, scope),
+    )
+  )
+    return "std";
   let trait: GraphSymbol | null = null;
   for (const place of places) {
     const f = find(st, path, place, scope, "type");
@@ -250,6 +311,32 @@ function implTrait(st: RustResolver, impl: GraphSymbol): GraphSymbol | null {
     trait = t;
   }
   return trait;
+}
+
+/** A trait path naming a std trait: written as a std path, or a prelude trait. */
+function stdTrait(
+  st: RustResolver,
+  path: string,
+  place: Place,
+  scope: string,
+): boolean {
+  const f = asLibrary(st, () => find(st, path, place, scope, "type"));
+  if (
+    f.complete &&
+    !f.symbols.length &&
+    !f.failedFiles?.length &&
+    f.library?.unit.ecosystem === "rust-std"
+  )
+    return true;
+  const edition = place.crate.edition;
+  return (
+    !path.includes("::") &&
+    !!edition &&
+    [...preludeTraitKeys(edition)].some(
+      (key) => key.split("::").pop() === path,
+    ) &&
+    preludeType(st, path, place, scope)
+  );
 }
 
 /** The checkout traits declared directly in one lexical scope of a file. */

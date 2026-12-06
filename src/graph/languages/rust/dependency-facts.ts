@@ -255,6 +255,21 @@ function standardDerive(path: string, module: ModuleFacts): boolean {
     );
   return !module.names.has(name) && !module.globs.length;
 }
+/**
+ * An item under `cfg(test)` or `cfg(doctest)` (alone or required by
+ * `all(…)`): Cargo sets them only when that crate itself is tested, never
+ * when it is built as a dependency, so a dependent never sees the item.
+ */
+function testOnly(attrs: readonly Meta[]): boolean {
+  const off = (m: Meta): boolean =>
+    m.name === "test" ||
+    m.name === "doctest" ||
+    (m.name === "all" && !!m.args && payloads(m.args).some(off));
+  return attrs.some((m) => {
+    const inner = m.name === "cfg" && m.args ? payloads(m.args) : [];
+    return inner.length === 1 && off(inner[0]!);
+  });
+}
 function visibility(item: Node): boolean {
   const v = item.namedChildren.find((c) => c.type === "visibility_modifier");
   return compact(v?.text ?? "") === "pub";
@@ -433,6 +448,7 @@ export function fileFacts(
       }
       if (/comment$|^attribute_item$/.test(item.type)) continue;
       const attrs = attributesBefore(item);
+      if (testOnly(attrs)) continue;
       if (attrs.some((m) => attributeMayAddNames(m, module)))
         attributeOpen = true;
       // Not a macro, but it may move a child module's file.
@@ -636,7 +652,18 @@ export function fileFacts(
     }
   };
   pending = (tree) => {
-    const root = syntaxTree(tree, text);
+    // Facts never read a function body or a constant's value, except for a
+    // `macro_rules!` definition there, found below by type.
+    const root = syntaxTree(
+      tree,
+      text,
+      (node) =>
+        (node.type === "block" ||
+          (node.field === "value" &&
+            (node.parent?.type === "const_item" ||
+              node.parent?.type === "static_item"))) &&
+        !node.text.includes("macro_rules"),
+    );
     facts.failed = root.hasError;
     walk(root, fileModule, directory, false);
     for (const definition of descendantsOfType(root, "macro_definition")) {
