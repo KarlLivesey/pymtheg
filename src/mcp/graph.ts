@@ -266,6 +266,21 @@ export function registerGraphTools(
           throw Error(
             "A requirement-link job is running; await link_result before starting graph work.",
           );
+        // The Rust toolchain route indexes the whole tree in the background
+        // after a sync left it pending: an index started now would only
+        // take the store over from it.
+        if (a.action === "index" && workspace.graph.upgrade.child)
+          throw Object.assign(
+            Error(
+              "The Rust toolchain route is indexing this project in the background.",
+            ),
+            {
+              code: "busy",
+              retryable: true,
+              action:
+                "Retry code_graph index when it finishes (code_graph status shows the Rust route pending until then); queries meanwhile answer from the last complete index.",
+            },
+          );
         // Auto-sync: while the tree is watched a query reads the index as it
         // stands and never syncs (the lease holder does); the tree comes
         // from the live inventory, never from a walk.

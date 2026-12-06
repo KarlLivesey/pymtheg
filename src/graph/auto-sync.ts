@@ -83,6 +83,11 @@ export interface AutoSyncOptions {
   maxWaitMs?: number;
   /** How often a reader tries to take the lease over (ms). */
   retryMs?: number;
+  /**
+   * Another index of the whole tree the host is running (the Rust toolchain
+   * route): a sync waits for it rather than both writing the store.
+   */
+  busy?: () => Promise<unknown> | undefined;
 }
 
 export interface AutoSync {
@@ -275,6 +280,12 @@ async function run(sync: AutoSync): Promise<void> {
   }
   sync.firstNotice = undefined;
   const task = (async () => {
+    for (
+      let other = sync.options.busy?.();
+      other;
+      other = sync.options.busy?.()
+    )
+      await other.catch(() => undefined);
     const snapshot = await sync.source.capture(new AbortController().signal);
     sync.pending = false;
     await sync.options.runSync(snapshot, sync.inventory.counter);

@@ -135,6 +135,9 @@ export async function startProjectSync(
     registry,
     loadFilter: () => projectSourceFilter(root),
     leasePath: storagePath(root, "graphSync"),
+    // The Rust toolchain route indexes the whole tree in its own process
+    // after a sync left it pending: the next sync follows it.
+    busy: () => (jobs.upgrade.child ? jobs.upgrade.exited : undefined),
     runSync: async (snapshot, counter) => {
       const job = graphJobs.start(
         jobs,
