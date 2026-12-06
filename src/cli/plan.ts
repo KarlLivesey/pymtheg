@@ -153,8 +153,23 @@ function statusText(s: PlanVersionStatus): string[] {
       `  ${i.state.toUpperCase().padEnd(10)} ${i.item} ${i.title}${i.group ? ` [${i.group}]` : ""}${i.reason ? ` (${i.reason})` : ""}` +
         i.links
           .map((l) => `\n    -> ${l.identity} ${l.path} (${l.state})`)
-          .join(""),
+          .join("") +
+        (i.proposal?.status === "proposed"
+          ? `\n    proposed link: ${i.proposal.symbol.identity} ${i.proposal.symbol.path}${i.proposal.symbol.line === null ? "" : ":" + i.proposal.symbol.line} (accept: pymtheg link add ${i.item} ${i.proposal.symbol.graphId})`
+          : i.proposal
+            ? `\n    no link proposed: ${i.proposal.reason}`
+            : ""),
     );
+  if (v.missingCodeTotal) {
+    lines.push(`Planned code no longer there (${v.missingCodeTotal}):`);
+    for (const m of v.missingCode)
+      lines.push(
+        `  MISSING    ${m.item} ${m.title}` +
+          m.links.map((l) => `\n    -> ${l.identity} ${l.path}`).join(""),
+      );
+    if (v.missingCodeTotal > v.missingCode.length)
+      lines.push(`  … ${v.missingCodeTotal - v.missingCode.length} more`);
+  }
   if (s.graph?.staleFiles.length)
     lines.push(
       `Stale files (graph not synced): ${s.graph.staleFiles.join(", ")}`,

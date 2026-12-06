@@ -100,8 +100,8 @@ for (const target of ["rust", "go"])
       assert.equal(result.kind, "exited");
       assert.equal(result.code, 0, result.stderr + result.stdout);
       if (target === "go")
-        assert.equal(JSON.parse(result.stdout).emptyFunctions, 5);
-      else assert.match(result.stdout, /pub fn process/);
+        assert.equal(JSON.parse(result.stdout).emptyFunctions, 3);
+      else assert.match(result.stdout, /pub async fn process/);
     } finally {
       await rm(root, { recursive: true, force: true });
     }

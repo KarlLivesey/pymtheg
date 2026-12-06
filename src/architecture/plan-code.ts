@@ -96,8 +96,19 @@ export async function withPlanCode<T>(
   beforeUse: () => Promise<void> = () => Promise.resolve(),
 ): Promise<T> {
   const any =
-    hasTable(db) &&
-    !!db.prepare("SELECT 1 FROM code_links WHERE removed = 0 LIMIT 1").get();
+    (hasTable(db) &&
+      !!db
+        .prepare("SELECT 1 FROM code_links WHERE removed = 0 LIMIT 1")
+        .get()) ||
+    // A planned location proposes links read from the graph (code-links-planned.ts).
+    (!!db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name='plan_records'")
+      .get() &&
+      !!db
+        .prepare(
+          "SELECT 1 FROM plan_records WHERE json_extract(body, '$.location') IS NOT NULL LIMIT 1",
+        )
+        .get());
   if (!any) {
     await beforeUse();
     return use({
