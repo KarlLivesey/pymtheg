@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Requirement creation and the remove/refresh link commands. */
 import type { PlanKind } from "./schema.js";
-import { ArchitectureConflict } from "./import-merge.js";
+import { ArchitectureConflict, retryableWhenStale } from "./import-merge.js";
 import { newPlanItem } from "./planning.js";
 import { sha } from "./code-links-fingerprint.js";
 import { graphView, openGraph, symbolReference } from "./code-links-graph.js";
@@ -88,7 +88,10 @@ export async function createRequirement(
       const mapped = lockError(error);
       if (mapped !== error) throw mapped;
       if (error instanceof ArchitectureConflict)
-        throw new CodeLinkError("record-conflict", (error as Error).message);
+        throw retryableWhenStale(
+          new CodeLinkError("record-conflict", error.message),
+          error,
+        );
       throw error;
     }
     return {

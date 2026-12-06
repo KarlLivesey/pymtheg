@@ -246,6 +246,8 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     });
     assert.equal(conflict.isError, true);
     assert.equal(conflict.structuredContent.error.code, "record-conflict");
+    // An ID that is already used needs a different request, not a retry.
+    assert.equal(conflict.structuredContent.error.retryable, false);
   }));
 
 test("MCP impact names candidate callers it did not follow, and does not promote them; check_design's first response has bounded actionable findings with a read_run continuation; graph and requirement-link selectors and file queries preview the requested failed file first", async () =>
