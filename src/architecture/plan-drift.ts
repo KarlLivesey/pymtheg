@@ -89,14 +89,15 @@ function paged(result: PlanDrift): PlanDrift {
 
 /** Planned connection kinds that must be shown by a code link of the same
  * kind; any other planned kind (depends-on, satisfies, tests, supersedes,
- * supports) is met by any code connection. `part-of` is a record's parent. */
+ * supports) is met by any code connection. `part-of` (a record's parent)
+ * is hierarchy: code between a part and its whole is planned, but the code
+ * need not connect them, so it is never reported missing. */
 const byCodeKind = new Set([
   "calls",
   "uses-type",
   "imports",
   "extends",
   "implements",
-  "part-of",
 ]);
 const typeKinds = new Set([
   "class",
@@ -362,6 +363,7 @@ export async function planDrift(
         // same code as either of them (the same code, whoever owns it).
         const rows = pairsBetween.all(from, from, to, to);
         for (const r of rows) markPlanned.run(String(r.a), String(r.b));
+        if (kind === "part-of") continue;
         const row = rows.length ? rows[0] : undefined;
         const codeKinds = [
           ...new Set(
