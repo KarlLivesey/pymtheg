@@ -197,8 +197,8 @@ the repository root.
 
 ```sh
 node scripts/sweep/coverage.mjs --results evidence/sw-6/coverage-plan-input.json.gz \
-  --plan docs/coverage-plan.md
-node evidence/sw-6/plan-sw6.mjs docs/coverage-plan.md
+  --plan "$PYM_SCRATCH/coverage-plan.md"
+node evidence/sw-6/plan-sw6.mjs "$PYM_SCRATCH/coverage-plan.md"
 node --test scripts/sweep/*.test.mjs
 ```
 

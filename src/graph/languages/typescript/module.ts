@@ -43,7 +43,7 @@ export { internalErrorMessage, invalidKeys } from "./analysis-results.js";
  * analysis, which its entry (index.ts) loads on first use. Analyze-only: one
  * Program per owning config, built over the captured snapshot through a virtual
  * host. Analysis records each link's checker targets as (file, symbol key)
- * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
+ * facts; resolve maps those facts to symbol IDs.
  */
 
 /** The receiver walk's counters (C-41): member calls walked, expressions computed. */
