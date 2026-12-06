@@ -201,6 +201,40 @@ test("borrows cannot mutate, transfer or escape; own per iteration settles", () 
       "flow good() -> Unit effects(state.File) { for i in 3 { own f: File; transition f -> Closed; } } on cancel { transition f -> Closed; }",
   );
   assert.equal(r.code, 0);
+  // borrow mut lends data mutation, never the lifecycle or a read borrow.
+  const seek =
+    resource + "op seek(borrow mut f: File) -> Unit effects(state.File); ";
+  assert.equal(
+    check(
+      seek +
+        "flow ok(take f: File) -> Unit effects(state.File) { call seek(borrow mut f); transition f -> Closed; } on cancel { transition f -> Closed; }",
+    ).code,
+    0,
+  );
+  for (const bad of [
+    "flow bad(borrow f: File) -> Unit effects(state.File) { call seek(borrow mut f); }",
+    "op touch(borrow f: File) -> Unit effects(state.File); flow bad(take f: File) -> Unit effects(state.File) { call touch(borrow f); transition f -> Closed; } on cancel { transition f -> Closed; }",
+  ])
+    assert.ok(codes(check(seek + bad)).includes("O005"), bad);
+  // Outer resources in loops: settled on every exit is established; a
+  // transfer repeated by a later iteration is a counterexample.
+  const loop = (body) =>
+    check(
+      seek +
+        "type E = Failed; op step(borrow mut f: File) -> Result<Unit, E> effects(state.File); op close(take f: File) -> Unit effects(state.File) settles f on (Unit, Cancelled); " +
+        `flow f(take f: File, n: Nat) -> Unit effects(state.File) bound n <= 4 { ${body} } on cancel { transition f -> Closed; }`,
+    );
+  assert.equal(
+    loop(
+      "for i in n { call step(borrow mut f) as r; match r { Ok(u) => { } Failed => { transition f -> Closed; return unit; } } } transition f -> Closed; return unit;",
+    ).code,
+    0,
+  );
+  assert.ok(
+    codes(loop("for i in 2 { call close(take f); } return unit;")).includes(
+      "O003",
+    ),
+  );
 });
 test("cancellation cleanup checked at intermediate resource states", () => {
   const r = check(
