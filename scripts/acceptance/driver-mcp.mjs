@@ -429,6 +429,29 @@ export async function mcpSteps(pym) {
       ),
     },
   );
+  // Design documents over MCP: add one, read it back, replace it at that revision.
+  await call(
+    "mcp-design_documents",
+    'design_documents {action:"put", path, text}, read_architecture {section:"document"}, then put again with {revision}',
+    ["design_documents", "read_architecture"],
+    guarded(async () => {
+      const path = "acceptance-overview.md";
+      const put = await tool("design_documents", { action: "put", path, text: "# Overview\n\nOne service.\n" });
+      const read = await tool("read_architecture", { section: "document", path });
+      const edited = await tool("design_documents", { action: "put", path, text: "# Overview\n\nTwo services.\n", revision: put.revision });
+      const after = await tool("read_architecture", { section: "document", path });
+      return { put, read, edited, after };
+    }),
+    {
+      expect: ok(({ put, read, edited, after }) =>
+        same(
+          [read.revision === put.revision, read.text?.includes("One service"), typeof edited.revision, after.text?.includes("Two services")],
+          [true, true, "string", true],
+          "document put, read and replaced",
+        ),
+      ),
+    },
+  );
   // Every listed tool must have been exercised above; a new tool fails here
   // until the harness calls it.
   await step({
