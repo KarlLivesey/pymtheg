@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { open, rename, unlink } from "node:fs/promises";
-import { dirname, join, basename } from "node:path";
+import { open, realpath, rename, unlink } from "node:fs/promises";
+import { dirname, join, basename, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 export async function atomicWrite(
   destination: string,
@@ -27,4 +27,23 @@ export async function atomicWrite(
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
     });
   }
+}
+/**
+ * Throws `message` when writing `destination` would replace one of `sources`.
+ * atomicWrite renames over the directory entry, so entries are compared with
+ * their directories' symlinks resolved.
+ */
+export async function refuseSourceDestination(
+  destination: string,
+  sources: readonly string[],
+  message: string,
+): Promise<void> {
+  const entry = async (file: string) => {
+    const path = resolve(file);
+    const directory = await realpath(dirname(path)).catch(() => dirname(path));
+    return join(directory, basename(path));
+  };
+  const target = await entry(destination);
+  for (const source of sources)
+    if ((await entry(source)) === target) throw Error(message);
 }

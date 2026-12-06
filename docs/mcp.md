@@ -1,8 +1,14 @@
 # Pymtheg for coding agents
 
-Start a local stdio server with `pymtheg mcp` from the project directory.
-If your MCP client starts it from elsewhere, set the client's working directory
-to the project or use `pymtheg mcp /absolute/project`. To launch a built checkout,
+```sh
+npm install --global pymtheg
+pymtheg install                    # once: adds `pymtheg mcp` to your coding agents
+cd your-project && pymtheg init
+```
+
+Without a directory, `pymtheg mcp` serves the project the agent is opened in:
+the client's first root when it offers roots, else its working folder.
+`pymtheg mcp /absolute/project` fixes the project. To launch a built checkout,
 use `node /absolute/checkout/dist/cli/main.js mcp` from the project directory.
 For checkout builds use `npm ci --ignore-scripts` then `npm run build:core`;
 contributors run these through `pymtheg-dev`, as AGENTS.md requires.
@@ -131,14 +137,18 @@ session for the two code tools and requirement links: selector forms for Go and
 Rust, how to read each section, limits, and turning on the Go toolchain route.
 
 **code_graph** asks the existing graph command layer a question. Actions:
-`index`, `status`, `search`, `symbol`, `callers`, `callees`, `path`, `impact`, `file`, `uses`.
-All but index/status require `query`; path also requires `to`. `uses` takes a
+`index`, `status`, `search`, `symbol`, `callers`, `callees`, `path`, `impact`, `file`, `uses`, `explore`.
+All but index/status require `query`; path also requires `to`. `explore` takes
+up to 8 selectors in `query` and answers in one text (`explore`): each
+symbol's numbered source from its doc comment, its direct callers and callees,
+and the call routes among them. Symbol rows carry `doc`, the declaration's doc
+comment, when the language module records one (Go, Rust, TypeScript). `uses` takes a
 library unit as `query` and an optional `symbol`, and lists the project links to
 it. A link to a library has certainty `library` and a `library` field (ecosystem,
 unit, symbol, version and `versionSource` (the manifest or lockfile that
 states it) when a manifest states one, evidence,
-`place:"outside-project"`); library members of a candidate set are rows of
-`candidates` with a `library` field instead of a `symbol`. Selectors are
+`place:"outside-project"`); library members of a set of several targets are
+rows of `targets` with a `library` field instead of a `symbol`. Selectors are
 exact names, recorded qualified names, `path:line[:column]` or an unchanged
 `symbol:<64 hex digits>` ref. Search folds ASCII case by default; opt out with
 `caseSensitive:true`. Name ambiguity lists matches, never picks one. A selector
@@ -203,8 +213,8 @@ A failed file makes the answer incomplete and is named in the preview; retrieve
 preview. Sections `stale_files`, `warnings`, `modules` are independently paged.
 
 - **definite:** stored target, subject to the module's retained assumptions.
-- **candidate-set:** one of the listed candidates; target stays null. Read
-  `section:"candidates", ref:LINK_REF` for every member and symbol ref.
+- **several targets:** a resolved link to every listed target; target stays
+  null. Read `section:"targets", ref:LINK_REF` for every member and symbol ref.
 - **unresolved/possible:** a suggestion or unknown call, never a definite target.
   Section `possible_callers` is separate from ordinary links; hasPossibleCallers and
   classCounts prevent an empty definite list reading as “nobody calls this”.
@@ -216,9 +226,10 @@ preview. Sections `stale_files`, `warnings`, `modules` are independently paged.
   other types/packages. Impact reports frontier hints and follows them only with
   `includePossible:true`; path's `possiblePath` remains separate from found paths.
 
-Sections: answer, symbols, links, possible_callers, frontiers, candidates,
-failed_files, stale_files, warnings, modules, legend, detail. Filter by `ref`;
-candidates use link ref, possible_callers use frontier ref. Reason/assumption/
+Sections: answer, symbols, links, possible_callers, frontiers, targets,
+failed_files, stale_files, warnings, modules, legend; `graph_result` also has
+detail (with a ref), which `code_graph` does not accept. Filter by `ref`;
+targets use link ref, possible_callers use frontier ref. Reason/assumption/
 condition codes such as r1 expand in `legend`; exact stored JSON is in `detail`
 with its ref/detailRef. Detail offsets count UTF-16 units, pages carry a SHA-256
 contentHash and do not split Unicode characters. Reasons absent in the store
@@ -369,8 +380,10 @@ expect(reqRemoved.summary.status === "removed");
 
 Use **plan_versions** to plan work in versions and follow it to built code. A
 version is a named set of planning records. `status` (the default) shows the
-open version, progress per group and `toBuild`; `item` shows one record's note,
-planned connections, code links and version history; `drift` lists code
+open version, progress per group, `toBuild` and `missingCode` (records whose
+linked code is gone, built in any version); `item` shows one record's note,
+planned connections, code links (each with the linked declaration's doc
+comment as `doc`, to read beside the note) and version history; `drift` lists code
 connections the plan lacks and planned ones the code lacks. `start`, `plan`, `drop`,
 `carry`, `replan` and `finish` change it. Built is read from code links, never
 claimed. Items given to `start` or `plan` are planned in one checkpoint: a new

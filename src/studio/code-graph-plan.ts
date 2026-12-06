@@ -3,11 +3,19 @@
 // so the browser holds only what the level shows: per node, how many planned
 // items it holds and how many are built (with a short list), the planned
 // items drawn at this level, the parts folded into each node, and the
-// version's progress as totals. The version is read a page at a time and
-// only the items this level shows are kept.
+// version's progress as totals. Each read is a bounded lookup by what is on
+// screen (the plan model's lookups by code path, planned place, parts and
+// unplaced items), not a pass over the whole version.
 import {
+  planItemsWithCodeAt,
+  planItemsWithCodeAtPaths,
+  plannedAtPath,
+  plannedAtPaths,
+  plannedPartsInVersion,
+  plannedUnplaced,
+  planVersionConnections,
   planVersionStatus,
-  requirePlanSnapshot,
+  type PlannedRow,
   type PlanVersionItem,
   type PlanVersionStatus,
 } from "../architecture/plan-versions-store.js";
@@ -79,12 +87,14 @@ export async function planLevel(
   version: string | undefined,
   level: PlanLevelRequest,
 ): Promise<PlanLevel> {
+  // The version's totals, with the first items still to build.
   let first: PlanVersionStatus;
   try {
     first = await planVersionStatus({
       root,
-      noSync: true,
-      limit: PAGE,
+      storedGraph: true,
+      toBuildOnly: true,
+      limit: TO_BUILD_LISTED,
       ...(version ? { version } : {}),
     });
   } catch (error) {
@@ -93,148 +103,219 @@ export async function planLevel(
     throw error;
   }
   if (!first.version) return { ...empty(), versions: first.versions };
-  const { snapshot } = await requirePlanSnapshot({ root, noSync: true });
-  const records = new Map(
-    snapshot.plan.items.map((r) => [
-      r.id,
-      {
-        title: r.title,
-        parent: r.parent?.replace(/^plan:/, ""),
-        path: r.location?.path,
-        links: r.links,
-      },
-    ]),
-  );
-  // An item's planned place: its own, or the nearest ancestor's.
-  const placeOf = (id: string) => {
-    let current: string | undefined = id;
-    for (let step = 0; current && step < 64; step++) {
-      const path = records.get(current)?.path;
-      if (path) return path;
-      current = records.get(current)?.parent;
-    }
-    return undefined;
-  };
-  const known = new Set(
-    level.type === "folder" || level.type === "declarations" ? level.nodes : [],
-  );
-  const within = level.type === "plan" ? level.item : null;
-  /** The node key a path is shown in at this level, if any. */
-  const nodeOfPath = (path: string, identity?: string): string | undefined => {
-    if (level.type === "folder") {
-      const prefix = level.dir ? level.dir + "/" : "";
-      if (!path.startsWith(prefix)) return undefined;
-      return path.slice(prefix.length).split("/")[0];
-    }
-    if (level.type === "file")
-      return path === level.path ? (identity ?? "@file") : undefined;
-    if (level.type === "declarations" && identity !== undefined) {
-      const key = path + "\u0000" + identity;
-      return known.has(key) ? key : undefined;
-    }
-    return undefined;
-  };
-  // Where each relevant item goes here: its own node, or a node's tag.
-  const placed = new Map<string, "here" | { node: string }>();
-  const items = new Map<string, PlanVersionItem>();
-  const keep = (item: PlanVersionItem) => {
-    if (within !== null) {
-      if (records.get(item.item)?.parent === within) {
-        placed.set(item.item, "here");
-        items.set(item.item, item);
-      }
-      return;
-    }
-    if (item.links.length) {
-      for (const link of item.links) {
-        const node = nodeOfPath(link.path, link.identity);
-        if (node !== undefined) {
-          placed.set(item.item, { node });
-          items.set(item.item, item);
-          return;
-        }
-      }
-      return;
-    }
-    if (item.state !== "planned" || !CODE_KINDS.has(item.kind)) return;
-    const path = placeOf(item.item);
-    let place: "here" | { node: string } | undefined;
-    if (level.type === "folder") {
-      if (!path) place = level.dir === "" ? "here" : undefined;
-      else if (path === level.dir) place = "here";
-      else {
-        const node = nodeOfPath(path);
-        if (node !== undefined) place = known.has(node) ? { node } : "here";
-      }
-    } else if (level.type === "file" && path === level.path) place = "here";
-    if (place) {
-      placed.set(item.item, place);
-      items.set(item.item, item);
-    }
-  };
-  for (const item of first.version.items) keep(item);
-  for (let next = first.version.nextOffset; next !== null; ) {
-    const page = await planVersionStatus({
-      root,
-      noSync: true,
-      version: first.version.id,
-      offset: next,
-      limit: PAGE,
-    });
-    for (const item of page.version?.items ?? []) keep(item);
-    next = page.version?.nextOffset ?? null;
-  }
-  // A part folds into the nearest ancestor shown at this level.
-  const hostOf = (id: string): string | undefined => {
-    let ancestor = records.get(id)?.parent;
-    for (let step = 0; ancestor && ancestor !== within && step < 64; step++) {
-      const place = placed.get(ancestor);
-      if (place === "here") return "plan:" + ancestor;
-      if (place) return place.node;
-      ancestor = records.get(ancestor)?.parent;
-    }
-    return undefined;
-  };
+  const asked = {
+    root,
+    storedGraph: true,
+    version: first.version.id,
+  } as const;
   const result = empty();
+  /** Where each item shown here is: its node key, or `plan:<id>`. */
   const holder = new Map<string, string>();
   const tag = (node: string, item: PlanVersionItem) => {
     const entry = (result.nodes[node] ??= { items: 0, built: 0, list: [] });
-    entry.items++;
-    if (item.state === "built") entry.built++;
     if (entry.list.length < NODE_LIST) entry.list.push(item);
+    holder.set(item.item, node);
   };
-  for (const [id, place] of placed) {
-    const item = items.get(id)!;
-    const host =
-      place === "here" && !item.links.length ? hostOf(id) : undefined;
-    if (host) {
-      result.parts[host] = (result.parts[host] ?? 0) + 1;
-      if (!host.startsWith("plan:")) tag(host, item);
-      holder.set(id, host);
-    } else if (place === "here") {
-      result.plannedTotal++;
-      if (result.planned.length < PLANNED_LIMIT) result.planned.push(item);
-      holder.set(id, "plan:" + id);
-    } else {
-      tag(place.node, item);
-      holder.set(id, place.node);
+  const drawHere = (item: PlanVersionItem) => {
+    if (holder.has(item.item)) return;
+    holder.set(item.item, "plan:" + item.item);
+    result.plannedTotal++;
+    if (result.planned.length < PLANNED_LIMIT) result.planned.push(item);
+  };
+  // Drawn as planned: a code item in the version with no code of its own,
+  // still planned, or built through its parts (a component or module stays
+  // drawn so its parts can be opened from it).
+  const plannedCode = (item: PlannedRow) =>
+    item.inVersion &&
+    (item.state === "planned" || item.state === "built") &&
+    !item.links.length &&
+    CODE_KINDS.has(item.kind);
+  /** Every planned item placed exactly at a path (paged). */
+  const placedExactly = async (path: string) => {
+    const found: PlannedRow[] = [];
+    for (let offset = 0; ; offset += PAGE) {
+      const page = await plannedAtPath({
+        ...asked,
+        path,
+        exact: true,
+        offset,
+        limit: PAGE,
+      });
+      found.push(...page.items.filter(plannedCode));
+      if (offset + PAGE >= page.total) return found;
     }
-  }
+  };
+  if (level.type === "folder") {
+    // Every child on screen in one read of each kind: code under it, and
+    // items planned under it (with counts over all of them).
+    const prefix = level.dir ? level.dir + "/" : "";
+    const paths = level.nodes.map((node) => prefix + node);
+    const code = await planItemsWithCodeAtPaths({
+      ...asked,
+      paths,
+      limit: NODE_LIST,
+    });
+    const placed = await plannedAtPaths({ ...asked, paths, limit: NODE_LIST });
+    level.nodes.forEach((node, index) => {
+      const withCode = code.byPath[paths[index]!],
+        planned = placed.byPath[paths[index]!];
+      const listed = (planned?.items ?? []).filter(plannedCode);
+      const items =
+        (withCode?.counts.total ?? 0) +
+        (planned?.counts.planned ?? 0) +
+        // Parts with no place of their own go where their parent goes.
+        listed.reduce((sum, item) => sum + item.parts, 0);
+      if (!items) return;
+      result.nodes[node] = {
+        items,
+        built: withCode?.counts.built ?? 0,
+        list: [],
+      };
+      for (const item of [...(withCode?.items ?? []), ...listed])
+        tag(node, item);
+    });
+    // Planned below this folder where no node here holds it (its code is
+    // not there yet): drawn here. Counted first, so a level whose nodes hold
+    // every placed item reads no more.
+    const shownUnder = paths.reduce(
+      (total, path) => total + (placed.byPath[path]?.total ?? 0),
+      0,
+    );
+    const under = await plannedAtPath({
+      ...asked,
+      path: level.dir,
+      limit: 1,
+      counts: false,
+    });
+    if (under.total > shownUnder) {
+      const shown = new Set(level.nodes);
+      const unshown = new Map<string, PlannedRow>();
+      // What each record below is part of, to fold parts across records
+      // that are not drawn themselves.
+      const parentOf = new Map<string, string>();
+      for (let offset = 0; ; offset += PAGE) {
+        const page = await plannedAtPath({
+          ...asked,
+          path: level.dir,
+          offset,
+          limit: PAGE,
+          counts: false,
+        });
+        for (const item of page.items) {
+          if (item.parent) parentOf.set(item.item, item.parent);
+          const below = item.path?.slice(prefix.length) ?? "";
+          if (below && !shown.has(below.split("/")[0]!) && plannedCode(item))
+            unshown.set(item.item, item);
+        }
+        if (offset + PAGE >= page.total) break;
+      }
+      // A part folds into the topmost of its ancestors drawn here (a cycle
+      // stops after a few steps).
+      const hostOf = (item: PlannedRow) => {
+        let host: string | undefined;
+        let ancestor = item.parent;
+        for (let step = 0; ancestor && step < 64; step++) {
+          if (unshown.has(ancestor)) host = ancestor;
+          ancestor = parentOf.get(ancestor);
+        }
+        return host;
+      };
+      for (const item of unshown.values()) if (!hostOf(item)) drawHere(item);
+      for (const item of unshown.values()) {
+        const host = hostOf(item);
+        if (host && !holder.has(item.item))
+          holder.set(item.item, "plan:" + host);
+      }
+    }
+    // Planned in this folder itself; at the project, the unplaced items.
+    if (level.dir)
+      for (const item of await placedExactly(level.dir)) drawHere(item);
+    else
+      for (let offset = 0; ; offset += PAGE) {
+        const page = await plannedUnplaced({ ...asked, offset, limit: PAGE });
+        for (const item of page.items) if (plannedCode(item)) drawHere(item);
+        if (offset + PAGE >= page.total) break;
+      }
+  } else if (level.type === "file") {
+    for (let offset = 0; ; offset += PAGE) {
+      const page = await planItemsWithCodeAt({
+        ...asked,
+        path: level.path,
+        offset,
+        limit: PAGE,
+      });
+      for (const item of page.items) {
+        const link = item.links.find((l) => l.path === level.path);
+        const node = link?.identity ?? "@file";
+        const entry = (result.nodes[node] ??= { items: 0, built: 0, list: [] });
+        entry.items++;
+        if (item.state === "built") entry.built++;
+        tag(node, item);
+      }
+      if (offset + PAGE >= page.total) break;
+    }
+    for (const item of await placedExactly(level.path)) drawHere(item);
+  } else if (level.type === "declarations") {
+    const files = [
+      ...new Set(level.nodes.map((key) => key.split("\u0000")[0]!)),
+    ];
+    const code = await planItemsWithCodeAtPaths({
+      ...asked,
+      paths: files,
+      limit: PAGE,
+    });
+    for (const answer of Object.values(code.byPath))
+      for (const item of answer.items)
+        for (const link of item.links) {
+          const node = link.path + "\u0000" + link.identity;
+          if (!level.nodes.includes(node)) continue;
+          const entry = (result.nodes[node] ??= {
+            items: 0,
+            built: 0,
+            list: [],
+          });
+          entry.items++;
+          if (item.state === "built") entry.built++;
+          tag(node, item);
+          break;
+        }
+  } else
+    for (let offset = 0; ; offset += PAGE) {
+      const page = await plannedPartsInVersion({
+        ...asked,
+        item: level.item,
+        offset,
+        limit: PAGE,
+      });
+      for (const item of page.items) if (item.inVersion) drawHere(item);
+      if (offset + PAGE >= page.total) break;
+    }
+  // Parts of each planned item drawn here, as its row counts them.
+  for (const item of result.planned)
+    if ("parts" in item && typeof item.parts === "number" && item.parts)
+      result.parts["plan:" + item.item] = item.parts;
   // Planned connections between the nodes showing their two items.
   const joined = new Map<string, PlanLevel["connections"][number]>();
-  for (const [id] of placed)
-    for (const link of records.get(id)?.links ?? []) {
-      const from = holder.get(id),
-        to = holder.get(link.target.replace(/^plan:/, ""));
+  for (let offset = 0; ; offset += PAGE) {
+    const page = await planVersionConnections({
+      ...asked,
+      offset,
+      limit: PAGE,
+    });
+    for (const c of page.items) {
+      if (c.kind === "part-of") continue;
+      const from = holder.get(c.from),
+        to = holder.get(c.to);
       if (!from || !to || from === to) continue;
       const key = from + "\u0000" + to;
       const edge = joined.get(key) ?? { from, to, kinds: {} };
-      edge.kinds[link.kind] = (edge.kinds[link.kind] ?? 0) + 1;
+      edge.kinds[c.kind] = (edge.kinds[c.kind] ?? 0) + 1;
       joined.set(key, edge);
     }
+    if (offset + PAGE >= page.total) break;
+  }
   result.connections = [...joined.values()];
   const drawn = new Set(result.planned.map((i) => i.item));
-  // Totals and lists for the whole version, without this page's items.
   const totals: Partial<typeof first.version> = { ...first.version };
   delete totals.items;
   return {
@@ -242,10 +323,10 @@ export async function planLevel(
     version: totals as PlanLevel["version"],
     versions: first.versions,
     revision: first.revision,
-    toBuild: first.version.toBuild.slice(0, TO_BUILD_LISTED).map((item) => ({
-      item,
-      title: records.get(item)?.title || item,
-      drawn: drawn.has(item),
+    toBuild: first.version.items.map((item) => ({
+      item: item.item,
+      title: item.title || item.item,
+      drawn: drawn.has(item.item),
     })),
   };
 }

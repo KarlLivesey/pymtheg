@@ -82,7 +82,7 @@ export function sourceCatalogue(ir: ProjectIR, root: string): SourceCatalogue {
       kind: d.kind,
       file: portable(d.span.file),
       signature:
-        "params" in d
+        "result" in d
           ? `${d.kind} ${d.name}(${d.params.map((p) => `${p.mode === "value" ? "" : p.mode + " "}${p.name}: ${type(p.type)}`).join(", ")}) -> ${type(d.result)}`
           : `${d.kind} ${d.name}`,
       declaration,

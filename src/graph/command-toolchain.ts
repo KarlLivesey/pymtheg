@@ -66,6 +66,16 @@ export interface ToolchainModuleState {
    */
   degraded?: string[];
   /**
+   * Rust: the all-features pass over the files the default configuration
+   * does not compile: how many, and whether it was used.
+   */
+  allFeatures?: {
+    files: number;
+    state: string;
+    reason?: string;
+    degraded?: string[];
+  };
+  /**
    * C-109: the declared compiler inputs the route verified and used: each
    * Git link's path, commit, tree and content digest, the native digest and
    * the fingerprint the key includes.
@@ -200,6 +210,23 @@ function rustState(
     ...(Array.isArray(available.roots)
       ? { roots: available.roots as { root: string; reason: string }[] }
       : {}),
+    ...(available.allFeatures && typeof available.allFeatures === "object"
+      ? {
+          allFeatures: (({ files, state, reason, degraded }) => ({
+            files,
+            state,
+            ...(reason === undefined ? {} : { reason }),
+            ...(degraded ? { degraded: degraded.slice(0, 20) } : {}),
+          }))(
+            available.allFeatures as {
+              files: number;
+              state: string;
+              reason?: string;
+              degraded?: string[];
+            },
+          ),
+        }
+      : {}),
     ...(Array.isArray(available.degraded)
       ? { degraded: (available.degraded as string[]).slice(0, 20) }
       : {}),
@@ -277,6 +304,7 @@ export async function goToolchainKey(
   inventory: readonly CapturedPath[],
   workDir: string,
   signal?: AbortSignal,
+  toolsDir?: string,
 ): Promise<string | null> {
   try {
     if (!inventory.some((file) => file.path === "go.mod" && file.context))
@@ -304,6 +332,8 @@ export async function goToolchainKey(
       sources,
       dir,
       signal,
+      {},
+      toolsDir ? join(toolsDir, "go") : dir,
     );
     return "unavailable" in run ? `unavailable:${run.unavailable}` : run.key;
   } catch (error) {

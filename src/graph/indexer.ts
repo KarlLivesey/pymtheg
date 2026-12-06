@@ -92,6 +92,8 @@ export interface IndexOptions {
   rustInputs?: import("../shared/config.js").RustInputs;
   /** Rebuildable directory for toolchain routes (default <root>/.pymtheg/rebuildable/toolchain). */
   toolchainDirectory?: string;
+  /** Tools a route builds from Pymtheg's own source, shared by every project (default: in `toolchainDirectory`). */
+  toolsDirectory?: string;
   /** The environment a toolchain is located from (default process.env). */
   environment?: Readonly<Record<string, string | undefined>>;
   signal?: AbortSignal;
@@ -322,7 +324,7 @@ async function indexStaged(
       report.removed++;
     }
   const resolutionScopes = new Map<string, ReadonlySet<string>>();
-  const scopedResolutions = new Map<string, ResolutionResult>();
+  const handedResolutions = new Map<string, ResolutionResult>();
   const analysis = {
     root,
     store,
@@ -343,7 +345,7 @@ async function indexStaged(
     unreadable,
     cacheableFailures,
     resolutionScopes,
-    scopedResolutions,
+    handedResolutions,
     writeParsed,
     batched,
   };
@@ -364,9 +366,10 @@ async function indexStaged(
     contexts,
     dependencies,
     resolutionScopes,
-    scopedResolutions,
+    handedResolutions,
     modules,
     batched,
+    staging,
   };
   for (const module of registry.modules)
     await resolveModule(resolution, module);

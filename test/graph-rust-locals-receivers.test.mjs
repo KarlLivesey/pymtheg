@@ -61,7 +61,7 @@ async function graph(name) {
       diagnostics: [],
     },
   ];
-  for (const a of await rust.analyze({
+  const analyzed = await rust.analyze({
     projectId: "c10",
     // A root outside any checkout: the toolchain's standard macro facts.
     root: tmpdir(),
@@ -69,7 +69,8 @@ async function graph(name) {
     contextFiles,
     changedFiles: files.map((f) => f.path),
     changedContextFiles: [],
-  }))
+  });
+  for (const a of analyzed.files ?? analyzed)
     files.find((f) => f.path === a.path).result = a.result;
   const facts = files.map((f) => fileFacts("c10", f));
   const symbols = facts.flatMap((f) => f.symbols);
@@ -322,6 +323,12 @@ test("method calls on checkout types: proved receivers are definite; calls whose
         method,
         "src/builder.rs",
       );
+    // A field reached through the owner's `Deref` impl.
+    definite("src/lib.rs", "g.label.width()", "width", "src/lib.rs");
+    definite("src/lib.rs", "s.label.width()", "width", "src/lib.rs");
+    definite("src/lib.rs", "h.shared.label.width()", "width", "src/lib.rs");
+    // A field typed by the owner's parameter: the owner's argument.
+    definite("src/lib.rs", "p.first.label.width()", "width", "src/lib.rs");
     // redb tests/integration_tests.rs:5008 shape: `?` through a Result alias.
     definite("src/db.rs", "db.begin_write()", "begin_write", "src/db.rs");
     definite(

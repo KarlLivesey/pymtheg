@@ -40,7 +40,12 @@ export interface PlanRecords {
     path: string,
     offset: number,
     limit: number,
+    exact?: boolean,
   ): { total: number; items: PlanItem[] };
+  /** Every record at a path (or under it unless `exact`), one at a time. */
+  eachAtPath(path: string, exact?: boolean): Iterable<PlanItem>;
+  /** How many records have this one as their parent. */
+  partsCount(id: string): number;
   /** One page of a record's parts (records whose parent is it). */
   parts(
     id: string,
@@ -49,9 +54,12 @@ export interface PlanRecords {
   ): { total: number; items: PlanItem[] };
 }
 
+/** At a path or under it; the empty path (the project) holds every placed record. */
 const underPath = (location: string | undefined, path: string) =>
   !!location &&
-  (location === path || location.startsWith(path.replace(/\/+$/, "") + "/"));
+  (!path ||
+    location === path ||
+    location.startsWith(path.replace(/\/+$/, "") + "/"));
 
 const bare = (id: string) => id.replace(/^plan:/, "");
 
@@ -100,20 +108,36 @@ function fromRows(db: Database): PlanRecords {
   const every = db.prepare(
     "SELECT body FROM plan_records WHERE document = ? ORDER BY position",
   );
+  const partCount = db.prepare(
+    "SELECT COUNT(*) AS n FROM plan_records WHERE document = ? AND parent = ?",
+  );
+  /** The location condition: the path itself, or also anything under it. */
+  const at = (path: string, exact?: boolean): [string, string[]] => {
+    if (exact) return ["location = ?", [path]];
+    if (!path) return ["location IS NOT NULL", []];
+    const prefix = path.replace(/\/+$/, "") + "/";
+    return [
+      "(location = ? OR (location >= ? AND location < ?))",
+      [path, prefix, prefix + "\uffff"],
+    ];
+  };
   return {
     all: function* () {
       for (const r of every.iterate(doc))
         yield JSON.parse(String(r.body)) as PlanItem;
     },
-    atPath: (path, offset, limit) => {
-      const prefix = path.replace(/\/+$/, "") + "/";
-      return page(
-        "(location = ? OR (location >= ? AND location < ?))",
-        [path, prefix, prefix + "\uffff"],
-        offset,
-        limit,
-      );
+    atPath: (path, offset, limit, exact) =>
+      page(...at(path, exact), offset, limit),
+    eachAtPath: function* (path, exact) {
+      const [where, args] = at(path, exact);
+      for (const r of db
+        .prepare(
+          `SELECT body FROM plan_records WHERE document = ? AND ${where} ORDER BY position`,
+        )
+        .iterate(doc, ...args))
+        yield JSON.parse(String(r.body)) as PlanItem;
     },
+    partsCount: (id) => Number(partCount.get(doc, "plan:" + bare(id))?.n ?? 0),
     parts: (id, offset, limit) =>
       page("parent = ?", ["plan:" + bare(id)], offset, limit),
     record: (id) => {
@@ -161,12 +185,20 @@ function fromItems(items: readonly PlanItem[]): PlanRecords {
   });
   return {
     all: () => items,
-    atPath: (path, offset, limit) =>
+    atPath: (path, offset, limit, exact) =>
       page(
-        items.filter((i) => underPath(i.location?.path, path)),
+        items.filter((i) =>
+          exact ? i.location?.path === path : underPath(i.location?.path, path),
+        ),
         offset,
         limit,
       ),
+    eachAtPath: (path, exact) =>
+      items.filter((i) =>
+        exact ? i.location?.path === path : underPath(i.location?.path, path),
+      ),
+    partsCount: (id) =>
+      items.filter((i) => i.parent === "plan:" + bare(id)).length,
     parts: (id, offset, limit) =>
       page(
         items.filter((i) => i.parent === "plan:" + bare(id)),
@@ -191,6 +223,11 @@ function fromItems(items: readonly PlanItem[]): PlanRecords {
         .map(({ from, kind }) => ({ from, kind })),
     planned: () => items.flatMap(connections),
   };
+}
+
+/** The records of a plan read in full (an earlier revision's). */
+export function planRecordsOf(items: readonly PlanItem[]): PlanRecords {
+  return fromItems(items);
 }
 
 /** The records from the rows when they are current, else from `items`

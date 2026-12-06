@@ -33,6 +33,7 @@ export function ArchitectureViewDetail({
   inspect,
   openDocument,
   onOpenSource,
+  planningChanges,
   planBlocked,
   editBlocked,
   startPlanning,
@@ -48,6 +49,8 @@ export function ArchitectureViewDetail({
   inspect: (id: string) => Promise<void>;
   openDocument: (path: string, fragment?: string) => Promise<void>;
   onOpenSource: ((file: string) => void) | undefined;
+  /** Counts planning store changes, so linked code is read again. */
+  planningChanges: number;
   /** Whether another edit or draft recovery prevents planning. */
   planBlocked: boolean;
   /** Whether another edit or draft recovery prevents document editing. */
@@ -63,7 +66,7 @@ export function ArchitectureViewDetail({
     createOnly: boolean,
   ) => void;
 }) {
-  const shown = useCodeStatus(index);
+  const shown = useCodeStatus(index.id);
   const data = detail && object(detail.data) ? detail.data : {};
   const calls = detail
     ? index.edges.filter((e) => e.from === detail.entity.id)
@@ -73,7 +76,9 @@ export function ArchitectureViewDetail({
       {detail ? (
         <>
           <span className="eyebrow">
-            STORED DESIGN · STATUS IS A RECORDED CLAIM
+            {shown(detail.entity) === detail.entity.status
+              ? "STORED DESIGN · STATUS IS A RECORDED CLAIM"
+              : "STORED DESIGN · STATUS FROM LINKED CODE"}
           </span>
           <h2>{detail.entity.key}</h2>
           {detail.entity.conflictOf && (
@@ -144,7 +149,10 @@ export function ArchitectureViewDetail({
                 byId={byId}
                 inspect={inspect}
               />
-              <RecordCodeLinks record={detail.entity.id} />
+              <RecordCodeLinks
+                record={detail.entity.id}
+                changes={planningChanges}
+              />
               <button
                 className="button secondary"
                 disabled={planBlocked}

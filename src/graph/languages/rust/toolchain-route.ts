@@ -14,8 +14,8 @@ import type {
   Json,
   ToolchainRequest,
 } from "../../types.js";
-import { contentHash, fileFacts } from "../../identity.js";
-import { joinScip, type JoinOutcome } from "./toolchain-join.js";
+import { contentHash } from "../../identity.js";
+import type { JoinOutcome } from "./toolchain-join.js";
 import {
   combinedKey,
   joinRoots,
@@ -28,7 +28,12 @@ import {
   type RootRun,
 } from "./toolchain-roots.js";
 import type { RustProbe } from "./toolchain-install.js";
-import { gapOf, withoutScriptOutputs } from "./toolchain-script-gaps.js";
+import { gapOf } from "./toolchain-script-gaps.js";
+import {
+  allFeaturesPass,
+  degraded,
+  joinPass,
+} from "./toolchain-all-features.js";
 import { inputsReport, verifyRustInputs } from "./toolchain-inputs.js";
 import {
   cargoHomeFor,
@@ -63,6 +68,8 @@ export interface RouteAnswers {
   functionTraces: JoinOutcome["functionTraces"];
   rustAnalyzer: string;
   configuration: string;
+  /** Files answered by the all-features pass, with its configuration. */
+  configurations?: ReadonlyMap<string, string>;
 }
 
 /** Test hooks for the run (controlled clock and limit). */
@@ -289,26 +296,23 @@ async function route(
         .map((path) => `crate root ${path} is not in the index`),
     ]),
   ];
-  // Files where a proc macro failed to expand give no answers, nor do the
-  // files of a package whose build script did not finish.
-  const withheld = { ...run.withheld };
-  const gapSymbols = new Set<string>();
-  for (const file of rust) {
-    const gap = gapOf(run.scriptGaps, file.path);
-    if (!gap) continue;
-    withheld[file.path] ??= `build script of ${gap.package} did not finish`;
-    for (const symbol of fileFacts(projectId, file).symbols)
-      gapSymbols.add(symbol.id);
-  }
   const binary = run.facts.selected;
   const configuration =
     configurationFor(install, run.target, run.cfgFlags) +
     (binary ? `, manifest ${plan.manifest}, bin ${binary.name}` : "");
   const probe = probeOf(install);
   if (sub) {
+    // The files the run's gaps reach give no answers (as joinPass withholds them).
+    const subWithheld = { ...run.withheld };
+    for (const file of rust) {
+      const gap = gapOf(run.scriptGaps, file.path);
+      if (gap)
+        subWithheld[file.path] ??=
+          `build script of ${gap.package} did not finish`;
+    }
     sub.collect({
       documents,
-      withheld,
+      withheld: subWithheld,
       partial,
       facts: run.facts,
       standardImpls: standardImpls.methods,
@@ -325,28 +329,50 @@ async function route(
     });
     return undefined;
   }
-  const joined = joinScip(
-    documents,
-    rust
-      .filter(
-        (file) =>
-          file.result.status !== "failed" &&
-          !(file.path in withheld) &&
-          (!run.facts.selected || file.path === run.facts.selected.source),
-      )
-      .map((file) => ({
-        path: file.path,
-        text: file.text,
-        result: file.result,
-        symbolIds: fileFacts(projectId, file).symbols.map((s) => s.id),
-      })),
-    { ...run.facts, standardImpls: standardImpls.methods },
+  // Files where a proc macro failed to expand give no answers, nor do the
+  // files of a package whose build script did not finish.
+  const { joined, withheld, scriptWithheld } = joinPass(
+    run,
+    rust,
+    projectId,
+    standardImpls.methods,
   );
-  const scriptWithheld = withoutScriptOutputs(
-    joined,
-    run.scriptGaps,
-    gapSymbols,
+  // Rust files the default configuration does not compile (a module behind
+  // a non-default feature): a second pass with every feature on.
+  const configurations = new Map<string, string>();
+  const unindexed = rust.filter(
+    (file) =>
+      file.result.status !== "failed" &&
+      !indexed.has(file.path) &&
+      !(file.path in withheld),
   );
+  const allFeatures =
+    !partial.length && !plan.manifest && unindexed.length
+      ? await allFeaturesPass(
+          request,
+          {
+            root,
+            install,
+            rust,
+            files: unindexed,
+            contexts,
+            workDir,
+            base,
+            controls,
+            cacheOnly:
+              !!previous || request.rustRefresh?.mode === "source-first",
+            projectId,
+            standardImpls: standardImpls.methods,
+            configuration: (second) =>
+              configurationFor(install, second.target, second.cfgFlags).replace(
+                "default features",
+                "all features",
+              ),
+          },
+          joined,
+          configurations,
+        )
+      : undefined;
   request.note({
     status: "available",
     rustAnalyzer: install.analyzer,
@@ -365,13 +391,9 @@ async function route(
     documents: joined.documents,
     partial,
     ...(run.scriptGaps.length
-      ? {
-          degraded: run.scriptGaps.map(
-            (gap) => `build script of ${gap.package} did not finish`,
-          ),
-          buildScriptWithheld: scriptWithheld,
-        }
+      ? { degraded: degraded(run), buildScriptWithheld: scriptWithheld }
       : {}),
+    ...(allFeatures ? { allFeatures } : {}),
     withheld: withheld as unknown as Json,
     join: joined.counts as unknown as Json,
   });
@@ -383,6 +405,7 @@ async function route(
     () => lockedIn(contextFiles, "Cargo.lock"),
     install.analyzerVersion,
     configuration,
+    configurations,
   );
 }
 
@@ -427,6 +450,8 @@ function routeAnswers(
   lockFor: (path: string) => Set<string>,
   rustAnalyzer: string,
   configuration: string,
+  /** Files answered by the all-features pass, with its configuration. */
+  configurations: ReadonlyMap<string, string> = new Map(),
 ): RouteAnswers {
   const libraryAnswers = new Map<string, Map<number, LibraryAnswer>>();
   for (const [path, group] of joined.libraryAnswers) {
@@ -452,6 +477,7 @@ function routeAnswers(
     functionTraces: joined.functionTraces,
     rustAnalyzer,
     configuration,
+    ...(configurations.size ? { configurations } : {}),
   };
 }
 

@@ -147,7 +147,9 @@ if (a[0] === "scip") {
     fs.writeFileSync(path.join(d, "invoked.timestamp"), "");
     if (o.output) fs.writeFileSync(path.join(d, "output"), "");
   }
-  fs.copyFileSync(b.scip, a[a.indexOf("--output") + 1]);
+  // The all-features pass gets its own index when the test gives one.
+  const all = JSON.parse(fs.readFileSync(a[a.indexOf("--config-path") + 1], "utf8")).cargo?.features === "all";
+  fs.copyFileSync(all && b.scipAll ? b.scipAll : b.scip, a[a.indexOf("--output") + 1]);
   process.exit(0);
 }
 process.exit(2);`,
@@ -309,17 +311,10 @@ export function gateScip(answer = [GO], overrides = {}) {
         ? [[...at(lib, "Vec::new()", "new"), overrides.vecNew, false]]
         : []),
     ],
-    ...(overrides.wrapped
-      ? {
-          "src/w.rs": [
-            [
-              ...at(GATES["src/w.rs"], "t.go()", "go"),
-              overrides.wrapped,
-              false,
-            ],
-          ],
-        }
-      : {}),
+    // Every module of the crate is indexed, as rust-analyzer would.
+    "src/w.rs": overrides.wrapped
+      ? [[...at(GATES["src/w.rs"], "t.go()", "go"), overrides.wrapped, false]]
+      : [],
     "src/a.rs": [
       [...at(a, "pub struct Thing", "Thing"), sym("a/Thing#"), true],
       [...at(a, "pub fn go", "go"), GO, true],
@@ -332,6 +327,7 @@ export function gateScip(answer = [GO], overrides = {}) {
       [...at(b, "pub fn run", "run"), sym("b/impl#[Other]run()."), true],
       [...at(b, "pub fn helper", "helper"), sym("b/helper()."), true],
     ],
+    ...overrides.docs,
   };
   return encodeScip(docs);
 }

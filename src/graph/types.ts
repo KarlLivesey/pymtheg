@@ -222,6 +222,16 @@ export interface ResolutionContext {
    */
   input?: ResolutionInput;
   /**
+   * Present with `input` to a module that declares `emitsResolutions`:
+   * hands over the decisions for links in `file` and the links added in
+   * `file`, staged until they are validated and written a page of files at
+   * a time. Decisions the module also returns join them.
+   */
+  emitDecisions?: (
+    file: string,
+    decisions: { resolutions: LinkResolution[]; links: AddedLink[] },
+  ) => void;
+  /**
    * Every captured file: this module's with their facts, other modules' as
    * path, module and status only. Resolve from facts or the program
    * constructed by analyze, never disk.
@@ -261,6 +271,8 @@ export interface ToolchainRequest {
   rustInputs?: import("../shared/config.js").RustInputs;
   /** A rebuildable directory the module may use (built helpers, caches). */
   workDir: string;
+  /** Where tools built from Pymtheg's own source are kept for every project (default: `workDir`). */
+  toolsDir?: string;
   /** The caller's environment, for locating the user's own toolchain only. */
   environment: Readonly<Record<string, string | undefined>>;
   /**
@@ -394,6 +406,15 @@ export interface ScopedAnalysis {
    */
   resolution?: ResolutionResult;
 }
+/**
+ * A whole-project analysis that also resolved every file over the records it
+ * writes: the indexer validates and writes that resolution instead of
+ * calling `resolve`.
+ */
+export interface ResolvedAnalysis {
+  files: readonly AnalyzedFile[];
+  resolution: ResolutionResult;
+}
 export interface LanguageModule {
   /** Also accept source files marked as UTF-16, in either byte order. */
   utf16Source?: true;
@@ -434,6 +455,11 @@ export interface LanguageModule {
    */
   readsResolutionInput?: true;
   /**
+   * With `readsResolutionInput`: hands its decisions over grouped by file
+   * through `context.emitDecisions` instead of returning them all at once.
+   */
+  emitsResolutions?: true;
+  /**
    * Hands its analysis results over one file at a time through
    * `context.emit` instead of returning them all at once.
    */
@@ -464,7 +490,8 @@ export interface LanguageModule {
   ) =>
     | readonly AnalyzedFile[]
     | ScopedAnalysis
-    | Promise<readonly AnalyzedFile[] | ScopedAnalysis>;
+    | ResolvedAnalysis
+    | Promise<readonly AnalyzedFile[] | ScopedAnalysis | ResolvedAnalysis>;
   resolve?: (
     context: ResolutionContext,
   ) =>

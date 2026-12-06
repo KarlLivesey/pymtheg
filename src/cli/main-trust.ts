@@ -82,3 +82,29 @@ export async function trustCommand(run: CliRun): Promise<void> {
       "Usage: pymtheg trust [--list] | pymtheg trust --revoke [DIRECTORY] | pymtheg trust --rust-inputs FILE|none [DIRECTORY]",
     );
 }
+
+/**
+ * D22: before a CLI write initialises a project that was never set up
+ * (`plan`, `link requirement`), its trust answer, got as `pymtheg init` gets
+ * it: asked on a terminal, otherwise source only, and said so.
+ */
+export async function initialiseForCliWrite(
+  directory: string | undefined,
+  signal: AbortSignal,
+): Promise<void> {
+  const { findWorkspace, initializeWorkspace } = await import(
+    "../project/workspace.js"
+  );
+  const start = resolve(directory ?? ".");
+  if (await findWorkspace(start).catch(() => null)) return;
+  const { askTrust } = await import("../project/trust.js");
+  const asked = process.stdin.isTTY && process.stderr.isTTY;
+  const trust = asked
+    ? await askTrust(process.stdin, process.stderr, signal)
+    : "source-only";
+  if (!asked)
+    process.stderr.write(
+      "No terminal to ask whether you trust this repository, so recorded source only (pymtheg trust --revoke, then pymtheg init --trust, changes it).\n",
+    );
+  await initializeWorkspace(start, undefined, { trust });
+}

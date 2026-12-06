@@ -7,7 +7,7 @@ import {
 import { architectureDetail } from "../architecture/model.js";
 import { planDisplay } from "./plan-display.js";
 import type { ImplementationComparisonQuery } from "./comparison-protocol.js";
-import { codeDifference } from "./code-difference.js";
+import { codeDifference } from "../shared/code-difference.js";
 import { relationshipDifference } from "./relationship-difference.js";
 import type {
   ImplementationState,
