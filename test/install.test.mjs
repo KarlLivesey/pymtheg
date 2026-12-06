@@ -8,9 +8,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { resolve, join } from "node:path";
+import { createHash } from "node:crypto";
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -160,3 +163,87 @@ test("pymtheg mcp without a directory serves the client's root, else its working
     rmSync(elsewhere, { recursive: true, force: true });
   }
 });
+
+// install.sh against a local download base, with small stand-in bundles.
+test(
+  "install.sh installs a verified release, refuses a mismatch, keeps one version and uninstalls only its own folder",
+  {
+    skip:
+      process.platform === "win32" && "install.ps1 is the Windows installer",
+  },
+  () => {
+    const dir = mkdtempSync(join(tmpdir(), "pym-install-sh-"));
+    const os = process.platform === "darwin" ? "darwin" : "linux";
+    const arch = process.arch === "arm64" ? "arm64" : "x64";
+    const asset = `pymtheg-${os}-${arch}.tar.gz`;
+    const release = (tag, version, sum) => {
+      const stage = join(dir, "stage", tag);
+      mkdirSync(join(stage, `pymtheg-${os}-${arch}`, "bin"), {
+        recursive: true,
+      });
+      writeFileSync(
+        join(stage, `pymtheg-${os}-${arch}`, "bin", "pymtheg"),
+        `#!/bin/sh\necho ${version}\n`,
+        { mode: 0o755 },
+      );
+      const out = join(dir, "dl", tag);
+      mkdirSync(out, { recursive: true });
+      spawnSync("tar", [
+        "-czf",
+        join(out, asset),
+        "-C",
+        stage,
+        `pymtheg-${os}-${arch}`,
+      ]);
+      const hash = createHash("sha256").update(readFileSync(join(out, asset)));
+      writeFileSync(
+        join(out, "SHA256SUMS"),
+        `${sum ?? hash.digest("hex")}  ${asset}\n`,
+      );
+    };
+    release("v1.0.0", "1.0.0");
+    release("v1.1.0", "1.1.0");
+    release("v9.0.0", "9.0.0", "0".repeat(64));
+    writeFileSync(join(dir, "dl", "latest"), "v1.0.0\n");
+    const home = join(dir, "home");
+    mkdirSync(home);
+    const env = { ...process.env, HOME: home };
+    for (const name of [
+      "XDG_DATA_HOME",
+      "PYMTHEG_VERSION",
+      "PYMTHEG_INSTALL_DIR",
+      "PYMTHEG_BIN_DIR",
+    ])
+      delete env[name];
+    env.PYMTHEG_DOWNLOAD_BASE = pathToFileURL(join(dir, "dl")).href;
+    const sh = (extra, ...args) =>
+      spawnSync("sh", [resolve("install.sh"), ...args], {
+        env: { ...env, ...extra },
+        encoding: "utf8",
+      });
+    const link = join(home, ".local", "bin", "pymtheg");
+    const installed = join(home, ".local", "share", "pymtheg");
+    const version = () => spawnSync(link, { encoding: "utf8" }).stdout.trim();
+    try {
+      let r = sh({});
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(version(), "1.0.0");
+      r = sh({ PYMTHEG_VERSION: "v9.0.0" });
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /does not match SHA256SUMS.*nothing installed/);
+      assert.equal(version(), "1.0.0");
+      r = sh({ PYMTHEG_VERSION: "1.1.0" });
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(version(), "1.1.0");
+      assert.deepEqual(readdirSync(join(installed, "versions")), ["v1.1.0"]);
+      r = sh({ PYMTHEG_INSTALL_DIR: home }, "--uninstall");
+      assert.equal(r.status, 1);
+      assert.ok(existsSync(installed));
+      r = sh({}, "--uninstall");
+      assert.equal(r.status, 0, r.stderr);
+      assert.ok(!existsSync(link) && !existsSync(installed));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
