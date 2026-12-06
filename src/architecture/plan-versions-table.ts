@@ -28,7 +28,7 @@ export function hasPlanVersionTables(db: Database): boolean {
     .get();
 }
 
-function ensureTables(db: Database) {
+export function ensurePlanVersionTables(db: Database) {
   ensureCodeLinkIndex(db);
   db.exec(
     "CREATE TABLE IF NOT EXISTS plan_versions (ordinal INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, title TEXT NOT NULL, note TEXT NOT NULL, status TEXT NOT NULL, started_from TEXT NOT NULL);" +
@@ -167,7 +167,7 @@ function write<T>(store: ArchitectureStore, change: (w: Write) => T): T {
       "The planning store is open read-only.",
     );
   const db = store.db;
-  ensureTables(db);
+  ensurePlanVersionTables(db);
   beginImmediate(db);
   try {
     const w: Write = { store, db, touched: new Map() };
