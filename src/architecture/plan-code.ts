@@ -7,12 +7,7 @@
  * record's links are a key range; the index on `code_links(key)` is created
  * with the plan-version tables. Without it the range is still correct. */
 import type { DatabaseSync as Database } from "node:sqlite";
-import {
-  graphView,
-  openGraph,
-  storedGraph,
-  syncGraph,
-} from "./code-links-graph.js";
+import { graphView, openGraph, syncGraph } from "./code-links-graph.js";
 import type { GraphView } from "./code-links-graph.js";
 import { resolveOne } from "./code-links-resolve.js";
 import type {
@@ -113,9 +108,7 @@ export async function withPlanCode<T>(
       summary: null,
     });
   }
-  const { summary } = options.storedGraph
-    ? storedGraph(root)
-    : await syncGraph(root, options);
+  const { summary } = await syncGraph(root, options);
   const graph = openGraph(root);
   const range = db.prepare(
     "SELECT id, key, body FROM code_links WHERE removed = 0 AND key >= ? AND key < ? ORDER BY rowid",
