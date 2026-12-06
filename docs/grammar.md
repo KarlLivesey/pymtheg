@@ -61,6 +61,9 @@ machineExpr = ... | name '[' expr ']' | ('all'|'any') '(' name 'in' size ',' exp
 uses the list bound. Integer cardinality loops bind a Nat index; list loops bind an element. Bounded collection types and symbolic Nat
 parameters use `bound parameter <= integer`. A callee's `ensures result.count <= E`
 (or `result.field.count`) bounds loops over the value bound by `call … as x`.
+An abstract op's `bound result <= N` sizes its List or Nat result; on a
+`Result` it sizes the Ok payload, so `match x { Ok(items) => … }` bounds loops
+over `items`.
 The `time` metric counts elapsed time in durations (`cost time upper 2s`,
 `budget time <= 30s`); flows run their calls in sequence, so times add.
 `timeout 5s` on an op is `cost time upper 5s` and its result must have a
