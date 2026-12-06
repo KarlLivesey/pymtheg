@@ -35,6 +35,12 @@ import {
   noticeChange,
 } from "../dist/graph/live-inventory.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+import {
+  autoSyncStatus,
+  holdAutoSync,
+  startAutoSync,
+  stopAutoSync,
+} from "../dist/graph/auto-sync.js";
 
 const signal = new AbortController().signal;
 const write = (root, path, text) => {
@@ -42,7 +48,7 @@ const write = (root, path, text) => {
   writeFileSync(join(root, path), text);
 };
 
-test("a live inventory fed change notices captures what a full walk does", async () => {
+test("a live inventory fed change notices captures what a full walk does", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "pym-live-"));
   try {
     execFileSync("git", ["init", "-q", root]);
@@ -90,6 +96,33 @@ test("a live inventory fed change notices captures what a full walk does", async
     write(root, ".gitignore", "");
     noticeChange(live, ".gitignore");
     await same("ignore rules changed");
+    // Another process reading this auto-sync sees its first sync pending
+    // until it has run (here it is held, so it has not): "watching" is
+    // never published before the pending sync.
+    const options = {
+      registry,
+      loadFilter: () => projectSourceFilter(root),
+      leasePath: join(root, ".pymtheg/rebuildable/sync.lease"),
+      runSync: async () => {},
+      retryMs: 60_000,
+    };
+    const holder = startAutoSync(root, options);
+    const release = await holdAutoSync(holder);
+    let reader;
+    try {
+      await until(() => holder.mode !== "off");
+      if (holder.mode !== "watching") t.skip(holder.reason);
+      else {
+        reader = startAutoSync(root, options);
+        await until(() => reader.mode !== "off");
+        assert.equal(reader.mode, "reading");
+        assert.equal(autoSyncStatus(reader).pending, true);
+      }
+    } finally {
+      if (reader) stopAutoSync(reader);
+      release();
+      stopAutoSync(holder);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
