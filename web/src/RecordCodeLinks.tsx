@@ -207,11 +207,13 @@ export function RecordCodeLinks({
             ))}
           </ul>
           {reading && <p role="status">Updating linked code…</p>}
-          <p className="muted">
-            {links.staleFiles
-              ? `${links.staleFiles} source files changed since the last code index; re-index to update these states.`
-              : "States are from the last code index."}
-          </p>
+          {codeIndex?.indexExists !== false && (
+            <p className="muted">
+              {links.staleFiles
+                ? `${links.staleFiles} source files changed since the last code index; re-index to update these states.`
+                : "States are from the last code index."}
+            </p>
+          )}
         </>
       )}
       {notice && <p role="status">{notice}</p>}
