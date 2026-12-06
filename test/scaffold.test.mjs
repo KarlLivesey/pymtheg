@@ -18,7 +18,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3;",
+      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s;",
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir, "typescript", "empty");
@@ -31,7 +31,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     );
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
-    assert.equal(functions.length, 3);
+    assert.equal(functions.length, 5);
     // The empty policy applies to abstract operations; rules keep their design.
     const body = (name) =>
       functions.find((fn) => fn.name.text === name).body.getText(tree);
@@ -45,6 +45,14 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const go = scaffold(ir, "go", "empty").source;
     assert.ok(go.includes("new(big.Int).Quo(n, big.NewInt(2))"), go);
     assert.ok(go.includes("new(big.Int).Rem(n, big.NewInt(3))"), go);
+    // Durations: milliseconds in TypeScript, the standard type elsewhere.
+    assert.match(body("longer"), /return \(a > 5000\);/);
+    assert.match(result.source, /d: number/);
+    assert.ok(go.includes('"time"') && go.includes("d time.Duration"), go);
+    assert.ok(go.includes("5000 * time.Millisecond"), go);
+    const rust = scaffold(ir, "rust", "empty").source;
+    assert.ok(rust.includes("d: std::time::Duration"), rust);
+    assert.ok(rust.includes("std::time::Duration::from_millis(5000)"), rust);
     assert.match(result.source, /amount: bigint/);
     assert.match(result.source, /readonly "id": string/);
     assert.match(result.source, /Effects: remote.Payment/);
