@@ -8,6 +8,7 @@
  * `symbol` name or qualified identity, in its `path` file when given; or the
  * record title in its `path` file), otherwise symbols named like the title.
  * `location.signature` is not compared. */
+import type { PlanningRecords } from "./plan-entities.js";
 import type { ArchitectureEntity, PlanLocation } from "./schema.js";
 import type { ArchitectureStore } from "./store.js";
 import { planRecord, planRowsFresh } from "./plan-rows.js";
@@ -46,14 +47,14 @@ export interface PlannedItem {
 
 export async function plannedItems(
   root: string,
-  records: ArchitectureEntity[],
+  records: PlanningRecords,
   linked: ReadonlySet<string>,
   options: CodeLinkOptions,
   store: ArchitectureStore | null,
 ): Promise<{ planned: PlannedItem[]; graph: GraphSummary | null }> {
-  const unlinked = records.filter(
-    (r) => codeKinds.has(r.kind) && !linked.has(r.id) && !r.conflictOf,
-  );
+  const unlinked: ArchitectureEntity[] = [];
+  for (const r of records.each(codeKinds))
+    if (!linked.has(r.id) && !r.conflictOf) unlinked.push(r);
   if (!unlinked.length) return { planned: [], graph: null };
   const { summary } = await syncGraph(root, options);
   const graph = openGraph(root);

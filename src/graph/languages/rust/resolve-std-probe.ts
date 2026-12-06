@@ -38,7 +38,11 @@ import {
   stdResult,
   stdText,
 } from "./resolve-std-types.js";
-import { mayBeCandidate, traitRisk } from "./resolve-trait-risk.js";
+import {
+  mayBeCandidate,
+  ownCheckoutSelf,
+  traitRisk,
+} from "./resolve-trait-risk.js";
 import type { Place, Typed, Typing } from "./resolve-types.js";
 import {
   rustStdTable,
@@ -284,7 +288,7 @@ function traitAt(
       return;
     t = next;
   }
-  const sole = soleStdTraitItem(st, name, arity, loc, site);
+  const sole = soleStdTraitItem(st, name, arity, loc, site, true);
   if (!sole) return;
   return {
     ...sole,
@@ -313,10 +317,12 @@ export function soleStdTraitItem(
   arity: number,
   loc: Place,
   site: Site,
+  /** The receiver has a std type: a checkout type's own impls cannot apply. */
+  stdReceiver = false,
 ):
   | { item: StdTraitItem; symbol: string; unit: string; available: boolean }
   | undefined {
-  const traits = scopeTraits(st, name, loc, site);
+  const traits = scopeTraits(st, name, loc, site, stdReceiver);
   if (!traits) return;
   const candidates = [...traits].filter((trait) =>
     stdTraitItems(trait, name).some(
@@ -410,14 +416,18 @@ function scopeTraits(
   name: string,
   loc: Place,
   site: Site,
+  stdReceiver = false,
 ): Set<string> | undefined {
   if (relevantFailures(st, loc.crate.root).length) return;
   if (loc.file !== site.file || !loc.crate.edition) return;
   const risk = traitRisk(st, site.scope, loc);
   if (risk.other || risk.standardGlob || risk.names.has(name)) return;
   if (
-    unknownMethods(st, loc.crate.root, name).some((m) =>
-      mayBeCandidate(st, m, risk),
+    unknownMethods(st, loc.crate.root, name).some(
+      (m) =>
+        mayBeCandidate(st, m, risk) &&
+        // An impl for a checkout type adds methods to that type only.
+        !(stdReceiver && ownCheckoutSelf(st, m)),
     )
   )
     return;
@@ -451,7 +461,7 @@ function autorefClear(
 ): boolean {
   if (blanketMethods().value.has(name)) return false;
   if (form === "mutable" && blanketMethods().ref.has(name)) return false;
-  const traits = scopeTraits(st, name, loc, site);
+  const traits = scopeTraits(st, name, loc, site, key !== undefined);
   if (!traits) return false;
   for (const trait of traits)
     for (const item of stdTraitItems(trait, name)) {

@@ -64,6 +64,9 @@ export interface StoredCodeLink {
    * changed link is compared with. Absent on older links and on symbols
    * over `reviewedTextLimit` characters. */
   reviewedText?: string;
+  /** The planning record's content hash when the link was made or last
+   * refreshed; a different current hash means its design changed since. */
+  reviewedRecordHash?: string;
 }
 
 /** Symbols longer than this keep no reviewed text (a diff then says why). */
@@ -96,6 +99,10 @@ export interface ResolvedCodeLink {
   state: CodeLinkState;
   /** The planning record still exists in the current architecture. */
   recordPresent: boolean;
+  /** The planning record changed since the link was reviewed (made or
+   * refreshed). False when unknown (older links record no hash); absent
+   * where the reader does not compare records (plan progress). */
+  recordChanged?: boolean;
   /** Current symbol for ok/changed/moved. */
   current: SymbolSummary | null;
   /** What differs from the recorded fingerprint/location. */

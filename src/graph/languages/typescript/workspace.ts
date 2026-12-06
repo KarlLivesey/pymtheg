@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { posix } from "node:path";
-import ts from "typescript";
+import type ts from "typescript";
 import type { ContextFile } from "../../types.js";
+import { compiler } from "./compiler.js";
 
 export interface Manifest {
   path: string;
@@ -18,12 +19,13 @@ export const validPackageName = (name: string) =>
   name.split("/").every((part) => part !== "." && part !== "..");
 // The compiler uses these semver parsers for its own package metadata.
 type Version = object;
-const semver = ts as typeof ts & {
-  Version: { tryParse(value: string): Version | undefined };
-  VersionRange: {
-    tryParse(value: string): { test(version: Version): boolean } | undefined;
+const semver = () =>
+  compiler() as typeof ts & {
+    Version: { tryParse(value: string): Version | undefined };
+    VersionRange: {
+      tryParse(value: string): { test(version: Version): boolean } | undefined;
+    };
   };
-};
 /**
  * The compiler's parsers throw on some valid manifest ranges (for example
  * `^1.0.0-beta.9-8d6992`, a published prerelease form); a throw is reported
@@ -38,8 +40,8 @@ function tryParse<T>(parse: (value: string) => T, value: string) {
 }
 function matchesVersion(range: string, value: unknown): boolean {
   if (typeof value !== "string") return false;
-  const version = tryParse((v) => semver.Version.tryParse(v), value);
-  const parsed = tryParse((v) => semver.VersionRange.tryParse(v), range);
+  const version = tryParse((v) => semver().Version.tryParse(v), value);
+  const parsed = tryParse((v) => semver().VersionRange.tryParse(v), range);
   // An unparseable version or range proves no match.
   return (
     !!version &&
@@ -57,7 +59,7 @@ function matchesVersion(range: string, value: unknown): boolean {
  */
 export const registryRange = (value: string): "known" | "unknown" | false => {
   if (/^[a-z][\w.-]*$/i.test(value)) return "known";
-  const parsed = tryParse((v) => semver.VersionRange.tryParse(v), value);
+  const parsed = tryParse((v) => semver().VersionRange.tryParse(v), value);
   if (parsed === "unparseable") return /[:/\\]/.test(value) ? false : "unknown";
   return parsed ? "known" : false;
 };
