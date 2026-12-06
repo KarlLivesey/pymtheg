@@ -60,6 +60,9 @@ export type ContractExpr =
       structural?: true;
       /** Integer operands (Int or Nat). */
       numeric?: true;
+      /** Duration operands: signed whole milliseconds, so `a - b` may be
+       * negative. */
+      duration?: true;
     }
   | {
       kind: "quantifier";
@@ -400,6 +403,9 @@ export function lowerBody(
             ? { structural: true as const }
             : {}),
           ...(numeric(operand) ? { numeric: true as const } : {}),
+          ...(operand?.kind === "primitive" && operand.name === "Duration"
+            ? { duration: true as const }
+            : {}),
         };
       }
       case "quantifier":

@@ -18,7 +18,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s;",
+      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s; rule under(a: Duration, b: Duration) -> Bool = a - b < 1s;",
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir, "typescript", "empty");
@@ -31,7 +31,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     );
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
-    assert.equal(functions.length, 5);
+    assert.equal(functions.length, 6);
     // The empty policy applies to abstract operations; rules keep their design.
     const body = (name) =>
       functions.find((fn) => fn.name.text === name).body.getText(tree);
@@ -53,6 +53,16 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const rust = scaffold(ir, "rust", "empty").source;
     assert.ok(rust.includes("d: std::time::Duration"), rust);
     assert.ok(rust.includes("std::time::Duration::from_millis(5000)"), rust);
+    // A Duration difference may be negative: TypeScript and Go subtract
+    // signed values; Rust's unsigned Duration would panic, so it is withheld.
+    assert.match(body("under"), /return \(\(a - b\) < 1000\);/);
+    assert.ok(go.includes("((a - b) < 1000 * time.Millisecond)"), go);
+    assert.ok(
+      rust.includes(
+        "Design body not emitted: a Duration difference can be negative",
+      ),
+      rust,
+    );
     assert.match(result.source, /amount: bigint/);
     assert.match(result.source, /readonly "id": string/);
     assert.match(result.source, /Effects: remote.Payment/);
