@@ -27,7 +27,7 @@ import {
   fileStatusIndex,
   graphSchema,
   schemaCurrent,
-  GRAPH_SCHEMA,
+  readableSchema,
 } from "./store-schema.js";
 import { storeHooks, storeSettings } from "./store-hooks.js";
 import type { ContextFile } from "./types.js";
@@ -245,7 +245,7 @@ export function openSqliteGraphStore(
     if (options.readOnly) {
       // An older schema stored sets of possible targets that read as
       // resolved here; a writable open migrates it (see createGraphSchema).
-      if (graphSchema(db) !== GRAPH_SCHEMA)
+      if (!readableSchema(graphSchema(db)))
         throw Error("Unsupported graph schema; rebuild the index");
       const saved = db
         .prepare("SELECT value FROM graph_meta WHERE key='project'")

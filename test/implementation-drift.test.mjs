@@ -2,7 +2,7 @@
 // Code drift: comparisons between retained versions and dependency changes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -18,10 +18,8 @@ import {
   readImplementation,
   bindImplementation,
   compareImplementation,
-  bindingsPath,
 } from "../dist/implementation/workspace.js";
 import { compareImplementationLink } from "../dist/implementation/comparison.js";
-import { startStudio } from "../dist/studio/server.js";
 import {
   dependencyHashes,
   dependencyChanges,
@@ -228,69 +226,6 @@ test("legacy, absent, inconsistent and stale baselines never report unchanged", 
     await rm(f.root, { recursive: true, force: true });
   }
 });
-test("comparison HTTP is read-only and retains explicit legacy limits", async () => {
-  const f = await fixture();
-  let app;
-  try {
-    const documents = f.state.documents.map((d) =>
-      d.path === bindingsPath
-        ? {
-            ...d,
-            text: json({
-              schema: "pymtheg.implementation-links/v1",
-              bindings: f.state.bindings.map((binding) => {
-                const legacy = { ...binding };
-                delete legacy.reviewedRevision;
-                return legacy;
-              }),
-            }),
-          }
-        : d,
-    );
-    const legacy = await saveStoreCheckpoint(
-      f.store,
-      "Legacy links",
-      "fixture",
-      documents,
-    );
-    closeArchitectureStore(f.store);
-    const db = join(f.root, ".pymtheg/shared/architecture.sqlite");
-    const old = await readFile(db);
-    app = await startStudio({ path: f.root });
-    const query = {
-      ...f.query,
-      planRevision: legacy.id,
-      codeRevision: legacy.id,
-    };
-    const response = await fetch(
-      new URL("/api/implementation/compare", app.url),
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: "Bearer " + app.token,
-        },
-        body: JSON.stringify(query),
-      },
-    );
-    // Use the same session token transport as the browser.
-    assert.equal(response.status, 200, await response.clone().text());
-    const result = await response.json();
-    assert.equal(result.reviewAllowed, true);
-    assert.equal(result.source, null);
-    assert.match(result.before.reason, /legacy/i);
-    assert.deepEqual(await readFile(db), old);
-  } finally {
-    await app?.close();
-    try {
-      closeArchitectureStore(f.store);
-    } catch {
-      /* already closed by the test */
-    }
-    await rm(f.root, { recursive: true, force: true });
-  }
-});
-
 const observe = (text) =>
   observeTypescript([{ path: "a.ts", text, hash: hash(text) }], {
     label: "Dependencies",

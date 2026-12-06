@@ -93,7 +93,7 @@ try {
     [],
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/document-reader.png"),
+    path: browserEvidence("product-audit/document-reader.png"),
     fullPage: true,
   });
   console.log(

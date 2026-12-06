@@ -302,6 +302,13 @@ test("conjunctive integer/Bool feasibility exposes contradiction and witnesses",
       .witnessOrDerivation.entryWitness.x,
     "4",
   );
+  // Fields of a record parameter are constrained the same way.
+  assert.equal(
+    check(
+      "type C = { n: Nat, on: Bool }; flow g(c: C) -> Unit requires c.n > 3 requires c.on { return unit; }",
+    ).code,
+    0,
+  );
 });
 test("repeated work remains a candidate until a stability contract exists", () => {
   const src =

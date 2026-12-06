@@ -177,7 +177,7 @@ export function runTables(modes) {
     ]), ""].join("\n");
 }
 
-export function renderPlan(input, base, pins, catalog, legacy, archiveName) {
+export function renderPlan(input, base, pins, catalog, legacy) {
   if (input.schema !== schema || !/^[a-f0-9]{40}$/.test(input.measuredCommit) || input.seed !== seed || input.sampleSize !== sampleSize) {
     throw Error("Invalid refresh archive");
   }
@@ -200,7 +200,6 @@ export function renderPlan(input, base, pins, catalog, legacy, archiveName) {
   const replays = Map.groupBy(installed.filter(({ measuredCommit }) => measuredCommit), ({ measuredCommit }) => measuredCommit);
   const replayNotes = [...replays].map(([commit, rows]) =>
     `Installed attempts for ${rows.map(({ id }) => id).join(", ")} were measured later at ${inline(commit)}. The installed totals use these attempts where usable and keep the original measurements for the other pins.`);
-  const archive = archiveName ?? (replays.size ? "sw-5" : "sw-4");
   const changes = catalogChanges(input.modes, catalog, legacy);
   const typescriptPins = bare.filter(({ language }) => language === "typescript");
   const allFailed = typescriptPins.filter((repo) => repo.counts?.typescript.links === 0 && repo.failedModules?.typescript);
@@ -219,10 +218,8 @@ export function renderPlan(input, base, pins, catalog, legacy, archiveName) {
     "Level 2 credits a resolved checkout target or a library unit with a named symbol. The gap is the number of additional Level 2 links required at the current link count.",
     "Under D20, a link whose referent is a library module or package (an import of the module) is complete when it names the library unit. These library module links count at Level 2 and are shown as a separate part. Each figure is given with and without them. A member link that names only the package stays below Level 2.", "",
     `Measured main commit ${inline(input.measuredCommit)}. Each 0.1.0 entry uses the release's finished bare graphs. The earlier exporter inferred named library targets from the stored facts where it could.`,
-    ...replayNotes,
-    `[Current sweep and source audit](../evidence/${archive}/coverage-plan-input.json.gz) · [0.1.0 breakdown](../evidence/sw-3/breakdown.json.gz)`, "",
+    ...replayNotes, "",
     "## Coverage within each language's own pins", "", scoreTable(input.modes, base, true), "",
-    "[C-19, experimental Rust toolchain coverage measurement](changes/C-19.md), measured a possible route that Pymtheg has yet to implement.", "",
     "## Pin completion", "",
     `**${finished}/${bare.length} bare pins finished.** ${missed.length ? `Unfinished attempts were ${missed.join(", ")}.` : "All bare graphs contribute to the totals."}`,
     ...(replays.size ? [] : zeroTypeScriptNote),
@@ -232,14 +229,12 @@ export function renderPlan(input, base, pins, catalog, legacy, archiveName) {
     ...(installedFallback.length ? [`Installed-mode fallbacks include ${installedFallback.join(", ")}.`] : []),
     ...(installedWithoutTypeScript.length ? [`Installed graphs with zero TypeScript links after analysis failed include ${installedWithoutTypeScript.join(", ")}.`] : []),
     `The offline Go toolchain provided facts on ${goUsed.length}/${go.length} Go pins. Go links in other languages' pins use the bare graph.${goUsed.length < go.length ? " Go pins with unusable opt-in attempts also use the bare graph." : ""}`,
-    ...(rust.length ? [`The offline Rust toolchain (rust-analyzer) answered on ${rustUsed.length}/${rust.length} Rust pins. Rust links in other languages' pins, and Rust pins whose attempt was unavailable or partial, use the source-only graph.`] : []),
-    `[Per-pin outcomes, fallback details, time and memory](../evidence/${archive}/${replays.size ? "README.md" : "attempts.md"})`, "",
+    ...(rust.length ? [`The offline Rust toolchain (rust-analyzer) answered on ${rustUsed.length}/${rust.length} Rust pins. Rust links in other languages' pins, and Rust pins whose attempt was unavailable or partial, use the source-only graph.`] : []), "",
     "## Support items", "",
     "Each missing link belongs to its first stored blocker. Read the direct reason first, then the ordered reasons for an open candidate set, then uncertainty and the reason saved before a configuration override. Split semicolon lists left to right and keep the first occurrence. A link without a reason is grouped by its outcome.",
     "Counts and pin totals are exact. Link kinds and examples use the bare group when available. An alternate group can supply another example when the bare group has one source line. The archive retains every combination and count, including secondary reasons.",
     `The audit draws ${sampleSize} bare links per language. Estimated points show how much Level 2 could rise if the item gave a definite answer at those links. Ranges include source-review uncertainty. An asterisk marks the full possible range for a group with no sampled link.`,
-    "The audit counts a target as reachable from a bare checkout when checked-in source and shipped standard-library data establish its owner and name, including third-party targets whose library unit and symbol the source spells out.",
-    "[Sampling and uncertainty](../evidence/sw-4/README.md)", "",
+    "The audit counts a target as reachable from a bare checkout when checked-in source and shipped standard-library data establish its owner and name, including third-party targets whose library unit and symbol the source spells out.", "",
     ...modules.flatMap((module) => {
       const groups = missGroups(bare, module);
       const review = samples.filter((row) => row.module === module);
@@ -253,8 +248,8 @@ export function renderPlan(input, base, pins, catalog, legacy, archiveName) {
         itemTable(groups, review, module, totals, catalog, missGroups(alternate, module)), ""];
     }),
     "## Changes to the item list", "",
-    `The Rust failed-file reason appears on ${number(taint)} links below Level 2. The old 13.04-point estimate came from an overbroad diagnostic. The reason was corrected and grammar fixes removed the remaining reported misses in the affected pins. [Failed-file diagnosis](changes/C-15.md) · [Rust grammar recovery](changes/C-21.md)`, "",
-    `The fresh inventory adds ${changes.added.length} reason groups and reuses ${changes.retained.length} previous item IDs. [Added and retired items](../evidence/sw-4/items.md)`, "",
+    `The Rust failed-file reason appears on ${number(taint)} links below Level 2. The old 13.04-point estimate came from an overbroad diagnostic. The reason was corrected and grammar fixes removed the remaining reported misses in the affected pins.`, "",
+    `The fresh inventory adds ${changes.added.length} reason groups and reuses ${changes.retained.length} previous item IDs.`, "",
   ].join("\n");
 }
 

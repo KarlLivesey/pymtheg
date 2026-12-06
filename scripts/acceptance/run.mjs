@@ -9,7 +9,7 @@
 //   --scenarios a-node-only,b-node-git,...   subset (default: all; an unknown name is an error)
 //   --tarball PATH                           reuse a packed tarball (skip build)
 //   --pack-only                              build the tarball, print `TARBALL=<path>`, stop
-//   --out DIR                                result directory (default evidence/r1-f)
+//   --out DIR                                result directory (default $PYM_SCRATCH/pymtheg-acceptance, or a temporary folder)
 //   --commit SHA                             recorded in the result (the mirror has no .git)
 //   --restic DIR                             restic checkout (default ~/pymtheg-dev/corpora/restic)
 //   --keep-images                            do not remove images this harness pulled
@@ -57,7 +57,7 @@ const opt = (name, fallback) => {
 const flag = (name) => argv.includes(name);
 const REPO = resolve(new URL("../..", import.meta.url).pathname);
 const HERE = join(REPO, "scripts/acceptance");
-const OUT = resolve(opt("--out", join(REPO, "evidence/r1-f")));
+const OUT = resolve(opt("--out", join(process.env.PYM_SCRATCH ?? tmpdir(), "pymtheg-acceptance")));
 const SCRATCH = mkdtempSync(join(process.env.PYM_SCRATCH ?? tmpdir(), "acc-"));
 const RESTIC = resolve(opt("--restic", join(homedir(), "pymtheg-dev/corpora/restic")));
 const RUN_ID = randomBytes(4).toString("hex");

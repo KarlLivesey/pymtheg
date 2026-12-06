@@ -53,7 +53,7 @@ try {
   assert.ok(project.agentConnection.args.includes("--plugin"));
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/post-eighth/studio-registered-plugin.png",
+      "product-audit/post-eighth/studio-registered-plugin.png",
     ),
     fullPage: true,
   });

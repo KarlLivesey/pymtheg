@@ -18,7 +18,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0;",
+      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3;",
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir, "typescript", "empty");
@@ -31,7 +31,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     );
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
-    assert.equal(functions.length, 2);
+    assert.equal(functions.length, 3);
     // The empty policy applies to abstract operations; rules keep their design.
     const body = (name) =>
       functions.find((fn) => fn.name.text === name).body.getText(tree);
@@ -40,6 +40,11 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
       0,
     );
     assert.match(body("positive"), /return \(n > 0n\);/);
+    // Division and remainder truncate in both targets (bigint, big.Int).
+    assert.match(body("half"), /return \(\(n \/ 2n\) \+ \(n % 3n\)\);/);
+    const go = scaffold(ir, "go", "empty").source;
+    assert.ok(go.includes("new(big.Int).Quo(n, big.NewInt(2))"), go);
+    assert.ok(go.includes("new(big.Int).Rem(n, big.NewInt(3))"), go);
     assert.match(result.source, /amount: bigint/);
     assert.match(result.source, /readonly "id": string/);
     assert.match(result.source, /Effects: remote.Payment/);

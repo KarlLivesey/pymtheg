@@ -98,7 +98,7 @@ try {
   await expect(continueButton).toBeEnabled();
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/post-eighth/interface-field-conflict.png",
+      "product-audit/post-eighth/interface-field-conflict.png",
     ),
     fullPage: true,
   });
