@@ -1559,6 +1559,14 @@ test("plan versions: built comes from code links; finish needs every item built,
         (await codeLinkHistory(options)).entries,
       );
       assert.deepEqual(await designAt(clone), await designAt(root));
+      // The clone lacks the checkpoint finished v1 ended on; its rows keep
+      // their records' titles.
+      const titles = async (o) =>
+        (
+          await planVersionStatus({ ...o, noSync: true, version: "v1" })
+        ).version.items.map((i) => [i.item, i.title]);
+      assert.deepEqual(await titles(cloned), await titles(options));
+      assert.ok((await titles(cloned)).every(([, title]) => title));
       // A pull that changes a record is loaded by the next command.
       const r2 = join(clone, ".pymtheg/design/plan/records/R2.json");
       const edit = async (title) => {
