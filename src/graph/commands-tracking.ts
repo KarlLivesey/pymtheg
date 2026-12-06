@@ -109,7 +109,13 @@ export function trackedRegistry(
               };
               const result = await inModule(() => {
                 const refresh = rustRefresh();
-                if (module.id !== "rust" || !refresh)
+                // Source first with no toolchain record to clear (MCP's
+                // runs) keeps the scoped path open.
+                if (
+                  module.id !== "rust" ||
+                  !refresh ||
+                  (!context.toolchain && refresh.mode === "source-first")
+                )
                   return module.analyze!(context);
                 if (context.toolchain)
                   return module.analyze!({

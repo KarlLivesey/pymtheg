@@ -89,7 +89,13 @@ export async function runBackend(
   } catch (e) {
     return failed("B101", String(e));
   }
-  const plan = await lowerInWorker(ir, options.entry, scopeData ?? {}, signal);
+  const plan = await lowerInWorker(
+    ir,
+    options.entry,
+    scopeData ?? {},
+    signal,
+    exploreOptions.spares,
+  );
   if (signal.aborted) return failed("B130", "User cancelled", "cancelled");
   if (plan.kind !== "supported")
     return failed(

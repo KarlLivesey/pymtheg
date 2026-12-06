@@ -78,7 +78,10 @@ export async function parseChanged(
     }
     if (reuse) {
       if (previous.file) previousFiles.set(path, previous.file);
-      else incompatible.add(module.id);
+      else {
+        incompatible.add(module.id);
+        count(`index.incompatible.${module.id}`);
+      }
     }
     let result: ParseResult;
     if (source.status === "failed")

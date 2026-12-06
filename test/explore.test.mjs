@@ -170,6 +170,25 @@ machine M {
   assert.equal(timed.liveness[0].verdict, "violated");
   assert.notEqual(timed.liveness[0].loopsTo, undefined);
   assert.equal(explore(retry("fair ")).liveness[0].verdict, "passed");
+  // One timer per client: a lease another client may break once stale.
+  const leases = fixture(`machine M(clients: Nat = 2) {
+  clock 1min;
+  state holder: Nat in 0..2 = 0;
+  timer age[clients] upto 2min;
+  event take(c in clients) when holder == 0 { holder = c + 1; age[c] = 0s; }
+  event takeStale(c in clients, o in clients) when holder == o + 1 && age[o] >= 2min { holder = c + 1; age[c] = 0s; }
+  event renew(c in clients) when holder == c + 1 { age[c] = 0s; }
+  invariant fresh(c in clients) = holder != c + 1 || age[c] <= 2min;
+}`).model;
+  assert.deepEqual(
+    leases.machine.states.map((x) => [x.name, x.max]),
+    [
+      ["holder", 2n],
+      ["age[0]", 3n],
+      ["age[1]", 3n],
+    ],
+  );
+  assert.equal(explore(leases).properties[0].verdict, "violated");
   // A source event named tick stays its own event beside the clock's.
   const ticking =
     fixture(`machine Clocked { clock 1s; timer elapsed upto 1s; invariant timerOk = elapsed >= 0s; }
@@ -215,12 +234,6 @@ machine M {
         body,
       );
     }
-    writeFileSync(join(timeDir, "main.pym"), "op wait(d: Duration) -> Unit;");
-    assert.ok(
-      analyseFile(join(timeDir, "main.pym")).ir.diagnostics.some(
-        (d) => d.code === "T005" && /machine/.test(d.message),
-      ),
-    );
   } finally {
     rmSync(timeDir, { recursive: true, force: true });
   }

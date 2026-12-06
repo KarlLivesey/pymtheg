@@ -7,6 +7,7 @@ import { mkdtemp, mkdir, chmod, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
+import { spawn } from "node:child_process";
 import {
   closeArchitectureStore,
   exportStoreBundle,
@@ -20,6 +21,7 @@ import {
   saveStoreDraft,
   searchStore,
   storeRevisions,
+  storeStorageStats,
 } from "../dist/architecture/store.js";
 import { indexArchitecture } from "../dist/architecture/model.js";
 import { architectureIndexVersion } from "../dist/architecture/schema.js";
@@ -241,6 +243,34 @@ test("read-only browsing of an outdated database changes no bytes or permissions
     }
     assert.deepEqual(await readFile(database(root)), before);
     assert.equal((await stat(database(root))).mode, mode);
+    // A writer killed after its transaction spilled to the file leaves a hot
+    // journal; the next read-only open rolls it back instead of failing.
+    await chmod(join(root, ".pymtheg/shared"), 0o700);
+    await chmod(database(root), 0o600);
+    const writer = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `import {DatabaseSync} from 'node:sqlite';const db=new DatabaseSync(process.argv[1]);db.exec('PRAGMA cache_size=10');db.exec('BEGIN IMMEDIATE');db.exec("UPDATE checkpoints SET label='lost'");const put=db.prepare('INSERT INTO blobs VALUES(?,?)');for(let i=0;i<200;i++)put.run('spill'+i,'x'.repeat(4000));console.log('READY');setInterval(()=>{},1000);`,
+        database(root),
+      ],
+      { stdio: ["ignore", "pipe", "inherit"] },
+    );
+    const exited = new Promise((resolve) => writer.once("exit", resolve));
+    await new Promise((resolve, reject) => {
+      writer.stdout.on("data", (d) => String(d).includes("READY") && resolve());
+      writer.once("exit", () => reject(Error("Writer exited before READY")));
+    });
+    writer.kill("SIGKILL");
+    await exited;
+    assert.ok((await stat(database(root) + "-journal")).size > 0);
+    store = await openArchitectureStore(root, { readOnly: true });
+    try {
+      assert.equal(storeRevisions(store)[0].label, "Legacy");
+    } finally {
+      closeArchitectureStore(store);
+    }
   }));
 
 test("portable history round-trips versions and drafts; a corrupt archive changes nothing", async () =>
@@ -255,6 +285,25 @@ test("portable history round-trips versions and drafts; a corrupt archive change
         { path: "note.md", text: "Original" },
         { path: "new.md", text: "New decision" },
       ]);
+    // A long document: a one-line edit stores a small part of it, and both
+    // versions read, search and travel in the archive whole.
+    const lines = Array.from({ length: 6000 }, (_, i) => `- item ${i}: kept`);
+    const long = lines.join("\n");
+    lines[2000] = "- item 2000: changed";
+    const edited = lines.join("\n");
+    await saveStoreCheckpoint(a, "Long", "origin", [
+      { path: "long.md", text: long },
+    ]);
+    const before = storeStorageStats(a).uniqueBytes;
+    const v4 = await saveStoreCheckpoint(a, "Edit", "origin", [
+      { path: "long.md", text: edited },
+    ]);
+    assert.ok(storeStorageStats(a).uniqueBytes - before < long.length / 4);
+    assert.equal(readStoreDocument(a, v4.id, "long.md").text, edited);
+    assert.deepEqual(
+      searchStore(a, v4.id, "2000: CHANGED").map((d) => d.path),
+      ["long.md"],
+    );
     await saveStoreDraft(a, 0, {
       kind: "plan",
       baseRevision: v1.id,
@@ -268,8 +317,10 @@ test("portable history round-trips versions and drafts; a corrupt archive change
     assert.equal(storeRevisions(b).length, 0);
     await importStoreHistory(b, archive);
     assert.deepEqual(storeRevisions(b), storeRevisions(a));
-    assert.equal(readStoreIndex(b).id, v2.id);
+    assert.equal(readStoreIndex(b).id, v4.id);
     assert.equal(readStoreDocument(b, v1.id, "note.md").text, "Original");
+    assert.equal(readStoreDocument(b, v2.id, "new.md").text, "New decision");
+    assert.equal(readStoreDocument(b, v4.id, "long.md").text, edited);
     assert.equal(readStoreDraft(b).draft.item.title, "Unfinished");
     assert.deepEqual(exportStoreHistory(b), archive);
     const local = await saveStoreCheckpoint(b, "Local newer work", "local", [
