@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { Worker } from "node:worker_threads";
+import { startWorker, type SparePool } from "../shared/spare-workers.js";
 import type { Snapshot } from "../language/project.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { emptyReport, type Report } from "../reporting/report.js";
@@ -11,6 +11,8 @@ export async function analyseInWorker(options: {
   onProgress?: (message: WorkerMessage) => void;
   workerURL?: URL;
   workerData?: Record<string, unknown>;
+  /** Pre-started workers of a long-lived process (the MCP server). */
+  spares?: SparePool;
 }): Promise<{
   snapshot: Snapshot;
   report: Report;
@@ -29,12 +31,11 @@ export async function analyseInWorker(options: {
     report = emptyReport("check"),
     ir: ProjectIR | null = null;
   await new Promise<void>((resolve, reject) => {
-    const worker = new Worker(
+    const worker = startWorker(
+      options.spares,
       options.workerURL ?? new URL("./worker.js", import.meta.url),
-      {
-        workerData: { ...options.workerData, file: options.file },
-        resourceLimits: { maxOldGenerationSizeMb: 512 },
-      },
+      { resourceLimits: { maxOldGenerationSizeMb: 512 } },
+      { ...options.workerData, file: options.file },
     );
     let settled = false;
     const finish = (): void => {

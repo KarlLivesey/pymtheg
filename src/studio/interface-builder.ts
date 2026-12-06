@@ -2,7 +2,13 @@
 import type { SignatureInput } from "./interface-data.js";
 import { interfaceTypeSource } from "./interface-syntax.js";
 import { identifierProblem } from "../shared/names.js";
-export type ScalarType = "Nat" | "Int" | "String" | "Bool" | "Unit";
+export type ScalarType =
+  | "Nat"
+  | "Int"
+  | "String"
+  | "Bool"
+  | "Unit"
+  | "Duration";
 export type InterfaceType =
   | ScalarType
   | { kind: "unselected" }
@@ -51,7 +57,7 @@ export function appendDefinitionMember(
       }
     : { ...value, variants: [...value.variants, { name: prefix + number }] };
 }
-const scalars = new Set(["Nat", "Int", "String", "Bool", "Unit"]);
+const scalars = new Set(["Nat", "Int", "String", "Bool", "Unit", "Duration"]);
 const object = (value: unknown): value is Record<string, unknown> =>
   !!value && typeof value === "object" && !Array.isArray(value);
 const name = (value: unknown, label: string) => {
