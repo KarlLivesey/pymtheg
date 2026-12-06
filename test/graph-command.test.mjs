@@ -50,7 +50,7 @@ const broken = (answer) => {
   );
 };
 
-test("mixed graph commands expose exact selections, certainty, failed files and JSON/text for every subcommand", async () => {
+test("mixed graph commands expose exact selections, certainty, failed files and JSON/text for every subcommand; bounds never make a result definite; queries sync content changes, and no-sync and status report them", async () => {
   await project(async (root) => {
     const progress = [];
     const index = await executeGraph(
@@ -155,77 +155,138 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
       assert.match(text.stdout, /broken\/bad.go/);
       assert.match(text.stdout, new RegExp(`Graph ${command}:`));
     }
-  });
-});
-
-test("queries sync content changes; no-sync and status report hashes, additions, removals, context and version changes", async () => {
-  await project(async (root) => {
-    await executeGraph({ command: "index", root });
-    const path = join(root, "go/code.go");
-    const before = await stat(path);
-    const source = await readFile(path, "utf8");
-    await writeFile(path, source.replace("LeafGo", "NewGo!")); // same byte length, invalid syntax
-    const fs = await import("node:fs/promises");
-    await fs.utimes(path, before.atime, before.mtime);
-    const stale = await executeGraph({
-      command: "symbol",
-      args: ["LeafGo"],
-      root,
-      noSync: true,
-    });
-    assert.ok(stale.staleFiles.some((f) => f.path === "go/code.go"));
-    assert.equal(stale.data.symbol.name, "LeafGo");
-    await writeFile(path, source.replaceAll("LeafGo", "NewGoX"));
-    const fresh = await executeGraph({
-      command: "symbol",
-      args: ["NewGoX"],
-      root,
-    });
-    assert.equal(fresh.sync.mode, "updated");
-    assert.equal(fresh.data.symbol.name, "NewGoX");
-    assert.deepEqual(fresh.staleFiles, []);
-    await writeFile(join(root, "ts/extra.ts"), "export function Added() {}\n");
-    await rm(join(root, "src/lib.rs"));
-    await writeFile(
-      join(root, "go.mod"),
-      "module example.com/new\n\ngo 1.23\n",
-    );
-    const status = await executeGraph({ command: "status", root });
-    assert.ok(
-      status.staleFiles.some(
-        (f) => f.path === "ts/extra.ts" && f.change === "added",
-      ),
-    );
-    assert.ok(
-      status.staleFiles.some(
-        (f) => f.path === "src/lib.rs" && f.change === "removed",
-      ),
-    );
-    assert.ok(
-      status.staleFiles.some(
-        (f) => f.path === "go.mod" && f.change === "context",
-      ),
-    );
-    assert.equal(status.sync.mode, "status");
-    // In a Git work tree, ignored files leave the graph, as do graph.exclude patterns.
-    await mkdir(join(root, ".git"));
-    await writeFile(join(root, ".gitignore"), "/ts/extra.ts\n");
-    await writeFile(
-      join(root, ".pymtheg/settings.json"),
-      JSON.stringify({
-        version: 1,
-        scenarios: {},
-        graph: { exclude: ["broken/"] },
-      }),
-    );
-    const filtered = await executeGraph({ command: "index", root });
-    assert.deepEqual(filtered.failedFiles, []);
-    const added = await executeGraph({
-      command: "search",
-      args: ["Added"],
-      root,
-    });
-    assert.deepEqual(added.data.matches, []);
+    // Bounds never turn unresolved calls or a bounded absence into a
+    // definite result.
+    {
+      const bounded = await executeGraph({
+        command: "path",
+        args: ["TopGo", "LeafGo"],
+        root,
+        depth: 1,
+      });
+      assert.equal(bounded.data.found, false);
+      assert.equal(bounded.status, "bounded");
+      assert.equal(bounded.truncated, true);
+      assert.equal(bounded.data.depth, 1);
+      // An implementer is reached through `implements`, not as a callee.
+      const possible = await executeGraph({
+        command: "path",
+        args: ["DispatchGo", "(A).Run"],
+        root,
+      });
+      assert.equal(possible.data.found, false);
+      const impact = await executeGraph({
+        command: "impact",
+        args: ["LeafGo"],
+        root,
+        depth: 1,
+      });
+      assert.equal(impact.truncated, true);
+      assert.deepEqual(
+        impact.data.callers.map((c) => c.symbol.name),
+        ["MidGo"],
+      );
+      const ambiguity = await executeGraph({
+        command: "symbol",
+        args: ["Shared"],
+        root,
+        limit: 1,
+      });
+      assert.equal(ambiguity.status, "ambiguous");
+      assert.equal(ambiguity.truncated, true);
+      assert.equal(ambiguity.data.inputs[0].matches.length, 1);
+      const tinyPath = await executeGraph({
+        command: "path",
+        args: ["TopGo", "LeafGo"],
+        root,
+        limit: 1,
+      });
+      // A small result limit bounds what is returned, not the route search.
+      assert.equal(tinyPath.data.found, true);
+      assert.ok(tinyPath.data.observedLinks.length <= 1);
+      assert.ok(tinyPath.data.visited <= tinyPath.data.maxNodes);
+      const search = await executeGraph({
+        command: "search",
+        args: [""],
+        root,
+        limit: 1,
+      });
+      assert.equal(search.truncated, true);
+      assert.equal(search.data.matches.length, 1);
+    }
+    // Queries sync content changes; no-sync and status report hashes,
+    // additions, removals, context and version changes.
+    {
+      await executeGraph({ command: "index", root });
+      const path = join(root, "go/code.go");
+      const before = await stat(path);
+      const source = await readFile(path, "utf8");
+      await writeFile(path, source.replace("LeafGo", "NewGo!")); // same byte length, invalid syntax
+      const fs = await import("node:fs/promises");
+      await fs.utimes(path, before.atime, before.mtime);
+      const stale = await executeGraph({
+        command: "symbol",
+        args: ["LeafGo"],
+        root,
+        noSync: true,
+      });
+      assert.ok(stale.staleFiles.some((f) => f.path === "go/code.go"));
+      assert.equal(stale.data.symbol.name, "LeafGo");
+      await writeFile(path, source.replaceAll("LeafGo", "NewGoX"));
+      const fresh = await executeGraph({
+        command: "symbol",
+        args: ["NewGoX"],
+        root,
+      });
+      assert.equal(fresh.sync.mode, "updated");
+      assert.equal(fresh.data.symbol.name, "NewGoX");
+      assert.deepEqual(fresh.staleFiles, []);
+      await writeFile(
+        join(root, "ts/extra.ts"),
+        "export function Added() {}\n",
+      );
+      await rm(join(root, "src/lib.rs"));
+      await writeFile(
+        join(root, "go.mod"),
+        "module example.com/new\n\ngo 1.23\n",
+      );
+      const status = await executeGraph({ command: "status", root });
+      assert.ok(
+        status.staleFiles.some(
+          (f) => f.path === "ts/extra.ts" && f.change === "added",
+        ),
+      );
+      assert.ok(
+        status.staleFiles.some(
+          (f) => f.path === "src/lib.rs" && f.change === "removed",
+        ),
+      );
+      assert.ok(
+        status.staleFiles.some(
+          (f) => f.path === "go.mod" && f.change === "context",
+        ),
+      );
+      assert.equal(status.sync.mode, "status");
+      // In a Git work tree, ignored files leave the graph, as do graph.exclude patterns.
+      await mkdir(join(root, ".git"));
+      await writeFile(join(root, ".gitignore"), "/ts/extra.ts\n");
+      await writeFile(
+        join(root, ".pymtheg/settings.json"),
+        JSON.stringify({
+          version: 1,
+          scenarios: {},
+          graph: { exclude: ["broken/"] },
+        }),
+      );
+      const filtered = await executeGraph({ command: "index", root });
+      assert.deepEqual(filtered.failedFiles, []);
+      const added = await executeGraph({
+        command: "search",
+        args: ["Added"],
+        root,
+      });
+      assert.deepEqual(added.data.matches, []);
+    }
   });
 });
 
@@ -242,6 +303,7 @@ test("missing index is read-only for status/no-sync; legacy state is ignored and
     });
     assert.equal(noSync.indexExists, false);
     assert.equal(noSync.data, null);
+    assert.equal(cli(root, "search", "Leaf", "--no-sync", "--json").status, 2);
     assert.equal(cli(root, "search", "--json").status, 3);
     assert.equal(
       JSON.parse(cli(root, "bad-command", "--json").stdout).status,
@@ -255,66 +317,5 @@ test("missing index is read-only for status/no-sync; legacy state is ignored and
     assert.equal(indexed.indexExists, true);
     broken(indexed);
     assert.deepEqual(await readdir(join(root, ".pymtheg-architecture")), []);
-  });
-});
-
-test("bounds never turn unresolved calls or a bounded absence into a definite result", async () => {
-  await project(async (root) => {
-    await executeGraph({ command: "index", root });
-    const bounded = await executeGraph({
-      command: "path",
-      args: ["TopGo", "LeafGo"],
-      root,
-      depth: 1,
-    });
-    assert.equal(bounded.data.found, false);
-    assert.equal(bounded.status, "bounded");
-    assert.equal(bounded.truncated, true);
-    assert.equal(bounded.data.depth, 1);
-    // An implementer is reached through `implements`, not as a callee.
-    const possible = await executeGraph({
-      command: "path",
-      args: ["DispatchGo", "(A).Run"],
-      root,
-    });
-    assert.equal(possible.data.found, false);
-    const impact = await executeGraph({
-      command: "impact",
-      args: ["LeafGo"],
-      root,
-      depth: 1,
-    });
-    assert.equal(impact.truncated, true);
-    assert.deepEqual(
-      impact.data.callers.map((c) => c.symbol.name),
-      ["MidGo"],
-    );
-    const ambiguity = await executeGraph({
-      command: "symbol",
-      args: ["Shared"],
-      root,
-      limit: 1,
-    });
-    assert.equal(ambiguity.status, "ambiguous");
-    assert.equal(ambiguity.truncated, true);
-    assert.equal(ambiguity.data.inputs[0].matches.length, 1);
-    const tinyPath = await executeGraph({
-      command: "path",
-      args: ["TopGo", "LeafGo"],
-      root,
-      limit: 1,
-    });
-    // A small result limit bounds what is returned, not the route search.
-    assert.equal(tinyPath.data.found, true);
-    assert.ok(tinyPath.data.observedLinks.length <= 1);
-    assert.ok(tinyPath.data.visited <= tinyPath.data.maxNodes);
-    const search = await executeGraph({
-      command: "search",
-      args: [""],
-      root,
-      limit: 1,
-    });
-    assert.equal(search.truncated, true);
-    assert.equal(search.data.matches.length, 1);
   });
 });

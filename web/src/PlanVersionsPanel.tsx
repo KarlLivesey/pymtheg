@@ -71,13 +71,16 @@ interface PlanRecord {
 
 /** Plan versions panel. `records` are the plan's records, to add to the open
  * version; `onChanged` refreshes the surrounding architecture view after a
- * change saves a new plan checkpoint. */
+ * change saves a new plan checkpoint; each count of `changes` (a planning
+ * store change made anywhere) reads the versions again. */
 export function PlanVersionsPanel({
   records,
   onChanged,
+  changes = 0,
 }: {
   records: readonly PlanRecord[];
   onChanged: () => void;
+  changes?: number;
 }) {
   const [selected, setSelected] = useState("");
   const [status, setStatus] = useState<Status | null>(null);
@@ -118,7 +121,7 @@ export function PlanVersionsPanel({
     return () => {
       live = false;
     };
-  }, [selected, reads]);
+  }, [selected, reads, changes]);
 
   const change = async (data: Record<string, unknown>) => {
     setBusy(true);

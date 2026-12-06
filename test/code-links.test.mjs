@@ -1127,6 +1127,32 @@ test("plan versions: built comes from code links; finish needs every item built,
     });
     assert.equal(v2.version.id, "v2");
     assert.deepEqual(states(v2), [["R2", "planned"]]);
+    // A refused change saves nothing: the record it would create is absent.
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "start",
+        id: "v9",
+        items: [{ item: "R99", title: "Refused" }],
+      }),
+      { code: "version-open" },
+    );
+    await assert.rejects(planItemDetail({ ...options, item: "R99" }), {
+      code: "item-not-found",
+    });
+    // v1 keeps its own shape: a note changed in v2 reads as it was in v1.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R2", note: "Later, in v2." }],
+    });
+    assert.deepEqual(
+      [
+        (await planItemDetail({ ...options, item: "R2", version: "v1" })).note,
+        (await planItemDetail({ ...options, item: "R2" })).note,
+      ],
+      ["", "Later, in v2."],
+    );
     // A built item planned again is built only once its linked code changes.
     await changePlanVersion({
       ...options,
