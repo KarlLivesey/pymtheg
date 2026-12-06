@@ -432,7 +432,9 @@ export function emitGo(
                 : " " + type(r),
           errorNote =
             r.kind === "result"
-              ? [`Errors: ${r.error.kind === "named" ? names.get(r.error.symbolId)! : type(r.error)}`]
+              ? [
+                  `Errors: ${r.error.kind === "named" ? names.get(r.error.symbolId)! : type(r.error)}`,
+                ]
               : [];
         if (contractsOnly) {
           methods.push(
