@@ -181,6 +181,7 @@ export function graphView(
     return sources.get(path);
   };
   const failedByPath = new Map(failed.map((f) => [f.path, f.reason]));
+  const statuses = new Map<string, { status: string; reason: string } | null>();
   const fileSymbols = new Map<string, GraphSymbol[]>();
   const textFingerprint = (symbol: GraphSymbol) => {
     const text = source(symbol.file)?.text ?? "";
@@ -241,16 +242,24 @@ export function graphView(
     fileStatus: (path) => {
       if (failedByPath.has(path))
         return { status: "failed", reason: failedByPath.get(path)! };
-      const file = graphStore.getFile(store, path);
-      if (!file) return null;
-      if (file.result.status !== "clean")
-        return {
-          status: file.result.status,
-          reason:
-            file.result.diagnostics[0]?.message ??
-            `File parsed ${file.result.status}`,
-        };
-      return { status: "clean", reason: "" };
+      // The file's status and first diagnostic, without decoding its record;
+      // one lookup per file for the whole view.
+      if (!statuses.has(path)) {
+        const file = graphStore.fileInventory(store, path)[0];
+        statuses.set(
+          path,
+          !file
+            ? null
+            : file.status === "clean"
+              ? { status: "clean", reason: "" }
+              : {
+                  status: file.status,
+                  reason:
+                    file.diagnostic?.message ?? `File parsed ${file.status}`,
+                },
+        );
+      }
+      return statuses.get(path)!;
     },
   };
 }

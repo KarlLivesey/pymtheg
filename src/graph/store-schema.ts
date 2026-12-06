@@ -79,6 +79,24 @@ const graphObjects = [
 ].map((match) => match[1]!);
 
 /**
+ * One prepared statement per connection and SQL text, for read paths that
+ * consume a statement's result completely before returning (so no use of
+ * the same statement is ever open while another starts). Preparing a long
+ * query on every call cost more than running it on a plan read.
+ */
+const preparedByConnection = new WeakMap<
+  DatabaseSync,
+  Map<string, StatementSync>
+>();
+export function prepared(db: DatabaseSync, sql: string): StatementSync {
+  let statements = preparedByConnection.get(db);
+  if (!statements) preparedByConnection.set(db, (statements = new Map()));
+  let statement = statements.get(sql);
+  if (!statement) statements.set(sql, (statement = db.prepare(sql)));
+  return statement;
+}
+
+/**
  * Counts every SQL statement this connection executes (C-22 observation:
  * `store.sqlStatements`). The statements and their results are unchanged.
  */
