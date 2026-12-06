@@ -5,18 +5,9 @@
 import { relative, resolve } from "node:path";
 import { loadConfig } from "../project/config.js";
 import { staleSourcesAsync } from "../language/project.js";
-import { errorMessage } from "../shared/error-message.js";
 import { hash, json } from "../shared/identity.js";
-import { sourceContractsPath } from "../shared/source-contracts.js";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
-import { sourceRegistryPath } from "../architecture/import-merge.js";
-import {
-  type ArchitectureStore,
-  readStoreDocument,
-} from "../architecture/store.js";
-import { implementationDesignPlans } from "../implementation/design-attention.js";
-import type { queryImplementation } from "../implementation/query-runner.js";
 import { StudioError } from "./errors.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import * as sourceCatalogues from "./service-source-catalogue.js";
@@ -197,66 +188,4 @@ export async function sourceAttention(
     plans,
     await sourceAttentionCatalogue(sources, plans, signal),
   );
-}
-export async function implementationDesignAttention(
-  sources: SourceCatalogues,
-  plan: Parameters<typeof queryImplementation>[0],
-  store: ArchitectureStore,
-  signal: AbortSignal,
-  selectedPlan?: string,
-) {
-  const path = sourceContractsPath;
-  if (
-    plan.index.documents.some((d) => d.path === sourceRegistryPath) &&
-    !plan.documents.some((d) => d.path === sourceRegistryPath)
-  )
-    plan.documents.push(
-      readStoreDocument(store, plan.index.id, sourceRegistryPath),
-    );
-  if (
-    plan.index.documents.some((d) => d.path === path) &&
-    !plan.documents.some((d) => d.path === path)
-  )
-    plan.documents.push(readStoreDocument(store, plan.index.id, path));
-  let plans: ReturnType<typeof implementationDesignPlans>;
-  try {
-    plans = implementationDesignPlans(plan);
-  } catch (error) {
-    signal.throwIfAborted();
-    return {
-      issues: plan.index.entities
-        .filter((e) => e.planning || e.id.startsWith("source:"))
-        .map((e) => ({
-          id: e.id,
-          kind: "unknown-link-review" as const,
-          origin: "authored" as const,
-          message:
-            "Current design comparison is unavailable: " + errorMessage(error),
-          target: e.id,
-        })),
-      current: [],
-    };
-  }
-  if (!plans.length) return { issues: [], current: [] };
-  const catalogue = await sourceAttentionCatalogue(sources, plans, signal);
-  const issues = sourcePlanningIssues(plans, catalogue);
-  const targets = new Set(
-    issues.filter((i) => i.id === selectedPlan).map((i) => i.target),
-  );
-  return {
-    issues,
-    current:
-      "unavailable" in catalogue
-        ? []
-        : catalogue.entries
-            .filter((e) => targets.has(e.id))
-            .map((e) => ({
-              id: e.id,
-              source: e.source.slice(0, 12000),
-              truncated: e.source.length > 12000,
-              sourceHash: e.sourceHash,
-              fileHash: e.sourceHash,
-              declarationHash: e.declarationHash,
-            })),
-  };
 }

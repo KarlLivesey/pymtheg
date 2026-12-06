@@ -9,7 +9,7 @@ import { outputRegistryTargets } from "../contracts/registry.js";
 import { StudioError } from "./service.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
 import * as studio from "./service.js";
-// Implementation graphs, observations, links, checks and scaffolds.
+// Implementation checks and scaffolds.
 export async function implementationRoutes({
   req,
   res,
@@ -17,63 +17,6 @@ export async function implementationRoutes({
   service,
   send,
 }: StudioRoute): Promise<boolean> {
-  if (req.method === "GET" && url.pathname === "/api/implementation/versions")
-    return send(
-      await studio.implementationVersions(
-        service,
-        Number(url.searchParams.get("offset") ?? 0),
-        Number(url.searchParams.get("limit") ?? 50),
-        Object.fromEntries(
-          ["query", "category", "selectedId", "catalogHash"].flatMap((key) =>
-            url.searchParams.has(key) ? [[key, url.searchParams.get(key)]] : [],
-          ),
-        ),
-      ),
-    );
-  if (req.method === "POST" && url.pathname === "/api/implementation") {
-    const abort = abortOnClose(res);
-    return send(
-      await studio.implementationGraph(service, await body(req), abort.signal),
-    );
-  }
-  if (req.method === "POST" && url.pathname === "/api/implementation/compare") {
-    const abort = abortOnClose(res);
-    return send(
-      await studio.implementationComparison(
-        service,
-        await body(req),
-        abort.signal,
-      ),
-    );
-  }
-  if (req.method === "POST" && url.pathname === "/api/implementation/files") {
-    const abort = abortOnClose(res);
-    return send(
-      await studio.implementationFiles(service, await body(req), abort.signal),
-    );
-  }
-  if (
-    req.method === "POST" &&
-    [
-      "/api/implementation/observe",
-      "/api/implementation/link",
-      "/api/implementation/unlink",
-    ].includes(url.pathname)
-  ) {
-    const abort = abortOnClose(res);
-    const data = await body(req);
-    return send(
-      url.pathname.endsWith("/observe")
-        ? await studio.storageHooks.observeImplementation(
-            service,
-            data,
-            abort.signal,
-          )
-        : url.pathname.endsWith("/unlink")
-          ? await studio.unlinkImplementation(service, data, abort.signal)
-          : await studio.linkImplementation(service, data, abort.signal),
-    );
-  }
   if (req.method === "POST" && url.pathname === "/api/implementation-check") {
     const data = await body(req);
     if (!object(data) || typeof data.id !== "string")

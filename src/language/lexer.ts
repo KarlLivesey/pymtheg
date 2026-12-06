@@ -93,7 +93,7 @@ export function lex(
         p += 2;
       else p++;
       push("punct", start);
-      if (!"{}()[]<>:;,=.+-*!|?".includes(c) && p === start + 1)
+      if (!"{}()[]<>:;,=.+-*/%!|?".includes(c) && p === start + 1)
         diagnostics.push(
           finding("P001", `Unexpected character ${c}`, { file, start, end: p }),
         );
