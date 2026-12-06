@@ -12,11 +12,15 @@ import {
 } from "../semantic/core-types.js";
 import { ExpansionError, expandMachine } from "./machine-expand.js";
 import { composeMachine } from "./machine-compose.js";
+import { timeMachine } from "./machine-time.js";
 type State = Machine["states"][number];
 /** The scalar machine the engines check for a source machine: composed
- * with the machines it reaches, indices expanded, then data lowered. */
+ * with the machines it reaches, indices expanded, data lowered, then time
+ * counted in clock steps. */
 export function checkedMachine(ir: ProjectIR, source: Machine): Machine {
-  return lowerMachineData(ir, expandMachine(composeMachine(ir, source)));
+  return timeMachine(
+    lowerMachineData(ir, expandMachine(composeMachine(ir, source))),
+  );
 }
 export function lowerMachineData(ir: ProjectIR, m: Machine): Machine {
   const shapes = new Map<string, MachineValue>();
@@ -146,6 +150,9 @@ export function lowerMachineData(ir: ProjectIR, m: Machine): Machine {
     states,
     events,
     invariants: m.invariants.map((i) => ({ ...i, expr: expr(i.expr) })),
+    ...(m.clock?.guard
+      ? { clock: { ...m.clock, guard: expr(m.clock.guard) } }
+      : {}),
     ...(m.liveness
       ? {
           liveness: m.liveness.map((l) => ({

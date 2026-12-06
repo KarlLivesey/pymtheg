@@ -87,11 +87,14 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
         action: "start",
         id: "v0",
         title: "First",
-        items: [{ item: "R0" }],
+        items: [{ item: "R0" }, { item: "N0", title: "Planned over MCP" }],
       }),
     ]);
     assert.equal(created.items[0].id, "plan:R0");
     assert.equal(version.error, undefined, JSON.stringify(version.error));
+    // The revision says where it was made.
+    const summary = await call("read_architecture", { section: "summary" });
+    assert.equal(summary.revisions[0].source, "Saved over MCP (plan_versions)");
     const ids = [];
     for (const [i, path, selector] of [
       [1, "a.go", "SaveGo"],

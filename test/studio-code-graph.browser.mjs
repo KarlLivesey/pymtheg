@@ -185,6 +185,21 @@ try {
   await node("service").focus();
   await page.keyboard.press(" ");
   await expect(planned).toContainText("Compute the total");
+  // Editing the built function shows its status from code, read-only,
+  // beside the design status the form records.
+  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await page
+    .getByRole("button", { name: /^Compute the total/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Edit planning record" }).click();
+  const editForm = page.getByRole("region", { name: "Planning record" });
+  await expect(editForm.getByLabel("Shown status")).toContainText(
+    "Shown as built",
+  );
+  await expect(editForm.getByLabel("Status", { exact: true })).toHaveValue(
+    "proposed",
+  );
   console.log(
     "The code graph opens folders, files and declarations with their source, focuses on what touches a declaration, and plans items from the graph where they will live and as parts of a planned item.",
   );

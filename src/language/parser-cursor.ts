@@ -33,6 +33,8 @@ const semicolonBoundaries = new Set([
   "invariant",
   "eventually",
   "fair",
+  "clock",
+  "timer",
   "initial",
   "terminal",
   "}",
