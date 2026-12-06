@@ -423,19 +423,15 @@ export function autorefClear(
 ): boolean {
   if (blanketMethods().value.has(name)) return false;
   if (form === "mutable" && blanketMethods().ref.has(name)) return false;
-  st.checkoutTraitMethodNames ??= new Set(
-    st.symbols
-      .filter((s) => s.kind === "trait")
-      .flatMap((s) => scopedMembers(st, s))
-      .map((m) => m.name),
-  );
-  if (st.checkoutTraitMethodNames.has(name)) return false;
   if (unknownMethods(st, loc.crate.root, name).length) return false;
   // Unreadable code in reach could declare or import a candidate.
   if (relevantFailures(st, loc.crate.root).length) return false;
   if (loc.file !== site.file) return false;
   const risk = traitRisk(st, site.scope, loc);
   if (risk.other || risk.names.has(name)) return false;
+  // A checkout trait's method competes only where the trait is in scope.
+  for (const trait of risk.checkoutTraits)
+    if (scopedMembers(st, trait).some((m) => m.name === name)) return false;
   for (const t of types) {
     // A written impl of a trait whose methods are not known (it resolves
     // neither to the checkout nor to a known standard trait) is unproved.

@@ -15,6 +15,7 @@ import { graphConfig, graphToolchains } from "../dist/shared/config.js";
 import {
   GATES,
   GO,
+  at,
   decidedLink,
   environment,
   fakeToolchain,
@@ -525,6 +526,50 @@ test("build scripts: an unfinished one withholds only the answers in or through 
       }
     });
   }
+});
+
+test("a module behind a non-default feature is answered by an all-features pass, which each answer records", async () => {
+  await scratch(async (root) => {
+    const project = join(root, "project");
+    const extra = "use crate::a;\n\npub fn extra() {\n    a::helper();\n}\n";
+    writeProject(project, {
+      ...GATES,
+      "src/lib.rs": `${GATES["src/lib.rs"]}#[cfg(feature = "x")]\npub mod x;\n`,
+      "src/x.rs": extra,
+    });
+    const scip = join(root, "answer.scip");
+    const scipAll = join(root, "all.scip");
+    writeFileSync(scip, gateScip());
+    writeFileSync(
+      scipAll,
+      gateScip(undefined, {
+        docs: {
+          "src/x.rs": [
+            [...at(extra, "a::helper()", "helper"), sym("a/helper()."), false],
+          ],
+        },
+      }),
+    );
+    const tools = fakeToolchain(join(root, "tools"), {
+      scip,
+      scipAll,
+      metadata: metadata(),
+    });
+    const dump = await index(project, root, {
+      environment: environment(tools),
+    });
+    assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+    // src/x.rs, and src/w.rs, which the default index has no document for.
+    assert.deepEqual(dump.state.allFeatures, { files: 2, state: "used" });
+    const [inX] = dump.links.filter(
+      (l) => l.file === "src/x.rs" && l.targetName === "a::helper",
+    );
+    assert.match(inX.data.toolchain.configuration, /, all features,/);
+    const [inLib] = dump.links.filter(
+      (l) => l.file === "src/lib.rs" && l.targetName === "a::helper",
+    );
+    assert.match(inLib.data.toolchain.configuration, /, default features,/);
+  });
 });
 
 // ---------------------------------------------------------------- off is unchanged
