@@ -12,8 +12,10 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,9 +33,10 @@ test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => 
     XDG_CONFIG_HOME: join(home, ".config"),
     PATH: "",
   };
+  let cwd = home;
   const run = (...args) => {
     const r = spawnSync(process.execPath, [cli, ...args], {
-      cwd: home,
+      cwd,
       env,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
@@ -111,6 +114,19 @@ test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => 
       JSON.parse(read(".claude/settings.json")).permissions.allow,
       [],
     );
+
+    // A project's own file reached through a link out of the project.
+    cwd = join(home, "project");
+    mkdirSync(cwd);
+    symlinkSync(join(home, ".cursor"), join(cwd, ".cursor"));
+    const local = spawnSync(
+      process.execPath,
+      [cli, "install", "-t", "cursor", "-l", "local"],
+      { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
+    );
+    assert.equal(local.status, 3, local.stdout + local.stderr);
+    assert.match(local.stdout, /✗ Cursor: .*symbolic link/);
+    assert.deepEqual(readdirSync(join(home, ".cursor")), []);
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
