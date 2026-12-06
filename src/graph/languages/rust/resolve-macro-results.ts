@@ -7,11 +7,7 @@
 import { compact, str } from "./resolve-common.js";
 import { siteLoc, standardSafe } from "./resolve-macro-safety.js";
 import type { RustResolver } from "./resolve-state.js";
-import {
-  finishType,
-  parameterNames,
-  stdText,
-} from "./resolve-std-types.js";
+import { finishType, parameterNames, stdText } from "./resolve-std-types.js";
 import type { Data, Place, Typing } from "./resolve-types.js";
 import { standardMacroResult } from "./std-macro-table.js";
 import { rustStdTable } from "./std-table.js";
@@ -39,9 +35,9 @@ export function standardMacroType(
     : "";
   if (generics === undefined) return { gap: "macro" };
   const own = parameterNames(generics).map(() => "_");
-  return finishType(
-    st,
-    ref + (key.includes("::") ? stdText(key, own) : key),
-    { loc, scope, generics: "" },
-  );
+  return finishType(st, ref + (key.includes("::") ? stdText(key, own) : key), {
+    loc,
+    scope,
+    generics: "",
+  });
 }
