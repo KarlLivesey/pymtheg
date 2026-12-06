@@ -1450,6 +1450,18 @@ test("plan versions: built comes from code links; finish needs every item built,
           ).text,
         ).items.find((i) => i.id === "R2").title;
       assert.equal(await titleOf(), "Pulled title");
+      // A merge left Git's conflict markers in a record: reported, not loaded.
+      const merged = await readFile(r2, "utf8");
+      await writeFile(
+        r2,
+        `<<<<<<< HEAD\n${merged}=======\n${merged.replace("Pulled title", "Theirs")}>>>>>>> topic\n`,
+      );
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /merge conflicts in \.pymtheg\/design\/: plan\/records\/R2\.json/,
+      );
+      assert.equal(await titleOf(), "Pulled title");
+      await writeFile(r2, merged);
       // The database and the folder both changed: refused, nothing changed.
       const direct = await openArchitectureStore(clone, { writer });
       await writeStoreCodeLink(direct, "local-only", { record: "R2" });

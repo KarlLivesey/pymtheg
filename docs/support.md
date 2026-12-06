@@ -124,8 +124,9 @@ Every design write also writes `.pymtheg/design/`, one file per record, plan
 version, code link and change: commit it to share the design. The next
 command after a clone, pull or branch switch loads a changed folder into the
 database; when both the folder and the database changed since they last
-matched, it is refused and nothing changes. Not yet: reporting Git merge
-conflict markers in the folder as conflicts.
+matched, it is refused and nothing changes. A file still holding Git's
+conflict markers is reported by name and nothing is loaded until it is
+resolved.
 
 - **Graph writes.** The graph uses SQLite's write-ahead log, so readers are not
   blocked by an index, only with a SQLite that has the log-reset fix (3.51.3,
