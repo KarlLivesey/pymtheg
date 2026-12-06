@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // W2-S: Go shapes the vendored grammar (tree-sitter-go v0.25.0 + PRs #202,
-// #198) reads, and the ones that still cannot be read. The fixtures under
+// #198 and Pymtheg's empty-statement patch) reads, and the ones that still cannot be read. The fixtures under
 // test/fixtures/graph-go/grammar are real Go modules (`go vet` output in
 // evidence/w2-s/fixtures-go-vet.txt).
 import assert from "node:assert/strict";
@@ -141,16 +141,24 @@ test("a generic method is not an implementer; a generic type's plain method is",
   assert.equal(call(links, file, "m.Map").target, `${file}:method:Mapper.Map`);
 });
 
+test("empty statements before or between statements on one line are read", async () => {
+  const { report, links } = await project({
+    ...read("fixed/emptyblock"),
+    ...read("fixed/emptybody"),
+    ...read("fixed/emptyfunclit"),
+  });
+  assert.deepEqual(report.failed, []);
+  for (const name of ["emptyblock", "emptybody", "emptyfunclit"])
+    assert.equal(
+      call(links, `fixed/${name}/${name}.go`, "G").target,
+      `fixed/${name}/${name}.go:function:G`,
+    );
+});
+
 test("remaining gaps still fail the file honestly", async () => {
   const { report, symbols, links } = await project(read("remaining"));
-  // An empty statement (`;` after `{` or another `;`) followed by another
-  // statement on the same line, and a non-BMP identifier on web-tree-sitter's 5,119-unit chunk boundary.
-  assert.deepEqual(report.failed, [
-    "remaining/chunkboundary/chunkboundary.go",
-    "remaining/emptyblock/emptyblock.go",
-    "remaining/emptybody/emptybody.go",
-    "remaining/emptyfunclit/emptyfunclit.go",
-  ]);
+  // A non-BMP identifier on web-tree-sitter's 5,119-unit chunk boundary.
+  assert.deepEqual(report.failed, ["remaining/chunkboundary/chunkboundary.go"]);
   for (const path of report.failed) {
     assert.deepEqual(
       symbols.filter((symbol) => symbol.file === path),

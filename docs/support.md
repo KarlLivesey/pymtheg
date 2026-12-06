@@ -478,12 +478,13 @@ descriptors. Genuinely nested operands still use the
 
 Grammar: the module loads `grammars/go/tree-sitter-go.wasm`, built by Pymtheg
 from upstream `tree-sitter-go` v0.25.0 plus upstream PRs #202 (`new(expr)`, and
-user-declared `new`/`make` called with values) and #198 (Go 1.27 generic methods).
+user-declared `new`/`make` called with values) and #198 (Go 1.27 generic methods),
+and Pymtheg's own patch for empty statements before or between statements on one
+line (`{ ; G() }`, `a(); ; b()`).
 The manifest records the upstream commit, patches, tool versions and sha256, and
 `test/grammar-vendored.test.mjs` checks the file against it; rebuilding is a
 maintainer step (`node grammars/build.mjs go`) that install and tests never run.
-Still failing a valid file: an empty statement followed by another statement on
-the same line (`{; G() }`), and a non-BMP character in an identifier that
+Still failing a valid file: a non-BMP character in an identifier that
 straddles one of the parser runtime's 5,119-unit input chunk boundaries (the same
 character in a comment or string there is read). Sources: [W2-B](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-B.md),
 [W2-B2](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-B2.md), [W2-S](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-S.md), `grammars/README.md`.
