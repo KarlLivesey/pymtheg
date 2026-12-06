@@ -242,7 +242,7 @@ export function registerPlanVersionTools(
             .max(60)
             .optional()
             .describe(
-              "status: which version, default the open one; item: read the record as that version shaped it (note, connections, location), default the current plan",
+              "status: which version, default the open one; item: read the record as that version shaped it (note, connections, location), default the current plan; plan, drop, carry, replan, finish: refused, changing nothing, unless it is the open version",
             ),
           item: id.optional().describe("item, drop, carry, replan"),
           items: z
@@ -405,6 +405,9 @@ export function registerPlanVersionTools(
             ...options,
             ...page,
             ...change,
+            ...(a.version && change.action !== "start"
+              ? { expectedVersion: a.version }
+              : {}),
             source: "Saved over MCP (plan_versions)",
           });
           body = statusView(result, update, a.linkIds, result.checkpoint);

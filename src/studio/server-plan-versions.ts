@@ -17,6 +17,8 @@ import type { AutoSyncStatus } from "../graph/auto-sync.js";
 import { abortOnClose, body, type StudioRoute } from "./server-http.js";
 
 const name = z.string().min(1).max(60);
+// The open version the page showed: a change is refused when it is not open now.
+const expectedVersion = name.optional();
 const text = (max: number) => z.string().max(max).optional();
 const changeSchema = z.discriminatedUnion("action", [
   z
@@ -38,6 +40,7 @@ const changeSchema = z.discriminatedUnion("action", [
         )
         .min(1)
         .max(200),
+      expectedVersion,
     })
     .strict(),
   z
@@ -45,6 +48,7 @@ const changeSchema = z.discriminatedUnion("action", [
       action: z.enum(["drop", "carry", "replan"]),
       item: z.string().min(1).max(120),
       reason: text(4000),
+      expectedVersion,
     })
     .strict(),
   z
@@ -53,6 +57,7 @@ const changeSchema = z.discriminatedUnion("action", [
       next: z
         .object({ id: name, title: text(240), note: text(10000) })
         .strict(),
+      expectedVersion,
     })
     .strict(),
 ]);
