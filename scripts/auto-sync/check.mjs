@@ -43,12 +43,20 @@ const probe = (n) =>
       : `\npub fn auto_sync_probe_${n}() -> u32 {\n    ${n}\n}\n`;
 /** A statement for the first function body in `text`, or undefined. */
 const inBody = (text, n) => {
-  const head = { ts: /\bfunction\b[^{;]*\{\n/, go: /\bfunc\b[^{]*\{\n/, rs: /\bfn\b[^{;]*\{\n/ }[language];
+  const head = {
+    ts: /\bfunction\b[^{;]*\{\n/,
+    go: /\bfunc\b[^{]*\{\n/,
+    rs: /\bfn\b[^{;]*\{\n/,
+  }[language];
   const found = head.exec(text);
   if (!found) return undefined;
   const at = found.index + found[0].length;
   const line =
-    language === "ts" ? `  void ${n};\n` : language === "go" ? `\t_ = ${n}\n` : `    let _auto_sync_probe = ${n};\n`;
+    language === "ts"
+      ? `  void ${n};\n`
+      : language === "go"
+        ? `\t_ = ${n}\n`
+        : `    let _auto_sync_probe = ${n};\n`;
   return text.slice(0, at) + line + text.slice(at);
 };
 /** A new file's text: a Go file names its folder's package. */
@@ -153,7 +161,9 @@ await step("body edit", () =>
 );
 await step("body revert", () => writeFileSync(join(root, edited), original));
 await step("add function", () => appendFileSync(join(root, edited), probe(1)));
-await step("remove function", () => writeFileSync(join(root, edited), original));
+await step("remove function", () =>
+  writeFileSync(join(root, edited), original),
+);
 const added = join(
   sources[0].split("/").slice(0, -1).join("/") || ".",
   `auto_sync_probe${ext}`,
