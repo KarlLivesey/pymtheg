@@ -158,6 +158,22 @@ test("guarded calls stay established and definite violations retain their existi
       type,
     );
   }
+  // A record field's precondition is carried by the caller's own precondition or guard.
+  for (const [pre, body, established] of [
+    ["requires o.amount >= 1", "call charge(o);", true],
+    ["", "if o.amount > 0 { call charge(o); }", true],
+    ["requires o.amount >= 0", "call charge(o);", false],
+  ]) {
+    const report = reportOf(
+      `type Order = { amount: Nat }; op charge(o: Order) -> Unit requires o.amount >= 1; flow checkout(o: Order) -> Unit ${pre} { ${body} return unit; }`,
+    );
+    assert.equal(
+      report.results.find((r) => r.analysisKind === "call-contract").outcome ===
+        "established",
+      established,
+      pre || body,
+    );
+  }
   const violated = reportOf(
     "op charge(amount: Nat) -> Unit requires amount > 0; flow checkout() -> Unit { call charge(0); return unit; }",
   );

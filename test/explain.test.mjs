@@ -161,7 +161,10 @@ test("an operation in an expression gets call syntax guidance rather than an unr
     "op charge(order: Nat) -> Bool effects(remote.Payments); flow pay(order: Nat) -> Bool { let r = charge(order); return r; }",
     (report) => {
       const finding = report.diagnostics.find((d) => d.code === "E001");
-      assert.ok(finding);
+      assert.match(
+        finding.message,
+        /^Only rules can be called inside an expression; charge is an operation\./,
+      );
       const explanation = findingPresenter(report)(finding);
       assert.match(explanation.title, /separate step/);
       assert.match(explanation.nextStep, /call charge\(order\) as result;/);

@@ -31,7 +31,8 @@ implementation evidence. This ledger refines its contracts. No approval gate.
   All exits, including match alternatives/cancellation, preserve obligations.
   Transfer records a new obligation owner; abstract callees require `settles`
   summaries indexed by each result alternative and Cancelled. Absence leaves
-  an obligation pending. No general aliasing or owned collections.
+  an obligation pending. No general aliasing; owned collections only as
+  `List<R>` parameters.
 - `retry A on Variant { ... }` means at most A total executions. Local accounting
   is a conservative upper bound; retry outcomes must be declared result tags.
   Cancellation is an explicit alternative `on cancel { ... }` on a flow; checks
@@ -4717,6 +4718,17 @@ state-dependent index is reported unsupported rather than expanded into case
 splits. Expansion is capped at 4,096 states, event instances and invariant
 terms, and a larger machine is reported unsupported with its size.
 
+
+### History archives carry design data
+A history archive (v4) carries plan versions with their entries, code links
+and the recorded changes of both, as stored rows, beside the checkpoints.
+Import adds what the project lacks. Where both sides hold the same version,
+link or record identity differently, recorded change IDs decide: the side
+holding changes to it that the other lacks is newer and wins; when both sides
+changed it, or neither history explains the difference, the whole import is
+refused and nothing changes. Nothing is dropped or overwritten silently.
+v1–v3 archives import as before, with no design data.
+
 ### Machine composition
 A machine reads or assigns another machine's state as `M.s` (and `M.s[i]`
 for indexed state). Checking a machine composes it with every machine it
@@ -4749,3 +4761,47 @@ flags are finite, so it always stops. Findings come from the final walk, so
 a transfer, illegal transition or wrong state in a later iteration is a
 counterexample. A literal positive count leaves the loop only from an
 iteration's end state; any other count may also skip the body.
+
+### Scaffolds keep flow bodies and machines
+
+The contract document now carries each flow and rule body, plus each
+self-contained machine, in lowered form (`src/contracts/body.ts`). Every
+name in it is already classified from the typed IR as a local, variant,
+callable or machine state, so emitters make no semantic choices. TypeScript
+stubs emit these bodies as real control flow: `switch` on the outcome tag,
+loops, `retry` as a bounded loop that repeats while the last call's outcome
+is the named tag, and `await` for suspending calls. Ownership steps become
+comments, and `on cancel` cleanup becomes a commented block. Abstract ops
+stay stubs, and the `fail-fast`/`empty` policy applies only to them. A
+machine becomes a state record plus initial, enabled, step and invariant
+functions. Composed machines and bodies a target cannot express are left
+out with a reason comment. Bodies are implementation, not contract, so they
+do not count as contract drift. Rust and Go bodies follow.
+
+### Owned collections: `take`/`borrow` `List<R>` parameters
+
+A parameter of type `List<R>`, where `R` is a resource, may be passed by
+`take`, `borrow` or `borrow mut`. Every element starts in `R`'s initial state.
+An owned list is settled by a `for x in list` loop whose body settles `x` on
+every path; the loop consumes the list. Returning before that loop, or from
+inside it, leaves the remaining elements unsettled (O004). A cancellation
+handler settles them with its own loop over the list, which also covers an
+element an interrupted iteration left in another state. The list can be
+transferred whole with `take`. List literals of resources, nested containers,
+aliases and resource lists in results stay O007. Behaviour checks enumerate
+every length up to the list's `bound`, each element a fresh resource.
+
+### Eventually rules and fair events
+A machine states liveness as `eventually name [binders] [after p] = q;`:
+always, p leads to q (without `after`, q from the initial state). Fairness is
+explicit: `verify` assumes only progress (while some event is enabled, one
+happens; a state with none stays as it is) plus weak fairness for events
+written `fair event`. Fairness is opt-in because a fair failure or timeout
+event would force the failure to happen and make a rule pass for the wrong
+reason. The rule is decided on the complete reachable graph: within the
+states where q is false and that a p-state reaches, a stopping state, or a
+strongly connected component that is fair to every fair event, is a
+counterexample, replayed against the source as a run or a loop. A trigger that
+no reachable state satisfies is reported as never exercised, not passed; an
+incomplete search and `simulate` leave the rule unresolved. Strong fairness is
+not offered yet.

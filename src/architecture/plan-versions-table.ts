@@ -34,7 +34,7 @@ export function hasPlanVersionTables(db: Database): boolean {
   return found;
 }
 
-function ensureTables(db: Database) {
+export function ensurePlanVersionTables(db: Database) {
   ensureCodeLinkIndex(db);
   db.exec(
     "CREATE TABLE IF NOT EXISTS plan_versions (ordinal INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, title TEXT NOT NULL, note TEXT NOT NULL, status TEXT NOT NULL, started_from TEXT NOT NULL);" +
@@ -100,6 +100,17 @@ export function chooseVersion(db: Database, id?: string): PlanVersion | null {
         .prepare("SELECT * FROM plan_versions ORDER BY ordinal DESC LIMIT 1")
         .get());
   return row ? toVersion(row) : null;
+}
+/** The plan revision a finished version ended on: the one the next version
+ * started from, since finishing starts it. Null for the open version. */
+export function shapeRevision(db: Database, version: string): string | null {
+  if (!hasPlanVersionTables(db)) return null;
+  const row = db
+    .prepare(
+      "SELECT n.started_from AS revision FROM plan_versions v JOIN plan_versions n ON n.ordinal > v.ordinal WHERE v.id = ? AND v.status = 'finished' ORDER BY n.ordinal LIMIT 1",
+    )
+    .get(version);
+  return typeof row?.revision === "string" ? row.revision : null;
 }
 const entryStatements = new WeakMap<Database, StatementSync>();
 /** One item's entry in a version, if it is in it. */
@@ -179,7 +190,7 @@ function write<T>(store: ArchitectureStore, change: (w: Write) => T): T {
       "The planning store is open read-only.",
     );
   const db = store.db;
-  ensureTables(db);
+  ensurePlanVersionTables(db);
   beginImmediate(db);
   try {
     const w: Write = { store, db, touched: new Map() };

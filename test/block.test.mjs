@@ -44,10 +44,16 @@ test("data-member cards edit one type while preserving comments and exposing aff
 test("event cards edit guards and updates using the actual source-step semantics", () => {
   const text = `machine Counter {
   state count: Nat in 0..2 = 0;
-  event advance when count < 2 { count = count + 1; }
+  fair event advance when count < 2 { count = count + 1; }
   invariant bounded = count <= 1;
+  eventually done after count == 1 = count == 2;
 }`;
   const { doc } = checked(text);
+  const rule = doc.blocks[0].children.find((b) => b.kind === "eventually");
+  assert.deepEqual(
+    rule.fields.map((f) => f.label),
+    ["Whenever this holds", "Eventually holds"],
+  );
   const event = doc.blocks[0].children.find((b) => b.kind === "event");
   const guard = event.fields.find((f) => f.label === "When this can happen");
   const edited = replaceBlockField(doc, guard, "count < 1");
@@ -64,6 +70,7 @@ test("event cards edit guards and updates using the actual source-step semantics
   const result = checked(changed.text).ir.declarations[0];
   assert.equal(step(result, initial(result), "advance").count, 2n);
   assert.match(changed.text, /invariant bounded = count <= 1;/);
+  assert.match(changed.text, /fair event advance/);
 });
 
 // Resource cards, on the shipped files example.
