@@ -16,6 +16,7 @@ import {
   type Type,
 } from "../semantic/core.js";
 import { holdsInterface } from "../semantic/core-interfaces.js";
+import { mapBuiltin } from "../semantic/core-maps.js";
 import type { ContractType } from "./document.js";
 
 export type ContractExpr =
@@ -29,6 +30,13 @@ export type ContractExpr =
   /** `recordId`: the record declaring the field, when it is a record. */
   | { kind: "field"; base: ContractExpr; name: string; recordId?: string }
   | { kind: "count"; base: ContractExpr }
+  /** A built-in Map operation: `Map()`, get, insert, remove or size. */
+  | {
+      kind: "map";
+      op: "empty" | "get" | "insert" | "remove" | "size";
+      receiver?: ContractExpr;
+      args: ContractExpr[];
+    }
   | { kind: "index"; base: ContractExpr; index: ContractExpr }
   | { kind: "call"; symbolId: string; args: ContractExpr[] }
   /**
@@ -194,6 +202,11 @@ function integers(e: ContractExpr): string[] {
     case "field":
     case "count":
       return integers(e.base);
+    case "map":
+      return [
+        ...(e.receiver ? integers(e.receiver) : []),
+        ...e.args.flatMap(integers),
+      ];
     case "index":
       return [...integers(e.base), ...integers(e.index)];
     case "call":
@@ -278,7 +291,10 @@ export function lowerBody(
     if (e.kind === "name") return locals.get(e.name) ?? info(e)?.type;
     if (e.kind !== "field") return info(e)?.type;
     const base = typeOf(e.base);
-    if (base?.kind === "list" && e.name === "count")
+    if (
+      (base?.kind === "list" && e.name === "count") ||
+      (base?.kind === "map" && e.name === "size")
+    )
       return { kind: "primitive", name: "Nat" };
     const record = base?.kind === "nominal" ? ir.symbols.get(base.id) : null;
     const field =
@@ -358,6 +374,8 @@ export function lowerBody(
               ...owner(info(e)?.type, e.name),
             };
       case "field":
+        if (e.name === "size" && typeOf(e.base)?.kind === "map")
+          return { kind: "map", op: "size", receiver: expr(e.base), args: [] };
         return e.name === "count" && typeOf(e.base)?.kind === "list"
           ? { kind: "count", base: expr(e.base) }
           : { kind: "field", base: expr(e.base), name: e.name, ...record(e) };
@@ -366,6 +384,20 @@ export function lowerBody(
       case "call": {
         const target = info(e)?.target,
           callee = target ? ir.symbols.get(target) : undefined;
+        const op = (
+          Object.keys(mapBuiltin) as (keyof typeof mapBuiltin)[]
+        ).find((k) => mapBuiltin[k] === target);
+        if (op) {
+          const dot = e.name.indexOf(".");
+          return {
+            kind: "map",
+            op,
+            ...(dot > 0
+              ? { receiver: { kind: "local", name: e.name.slice(0, dot) } }
+              : {}),
+            args: e.args.map((a) => expr(a.expr)),
+          };
+        }
         if (callee && callable(callee)) asInterface(e.args, callee);
         if (callee && callable(callee))
           return {
@@ -469,7 +501,7 @@ export function lowerBody(
           }),
         };
       case "let": {
-        const t = typeOf(s.expr);
+        const t = s.type ? ir.types.get(nodeKey(s.type.span)) : typeOf(s.expr);
         if (!t) throw new BodyUnsupported(`Untyped local ${s.name}`);
         const value = expr(s.expr);
         bind(s.name, t);

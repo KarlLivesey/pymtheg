@@ -125,6 +125,8 @@ function emitTypeScript(
         return tsParameter(t.name);
       case "list":
         return `ReadonlyArray<${type(t.element)}>`;
+      case "map":
+        return `ReadonlyMap<${type(t.key)}, ${type(t.value)}>`;
       case "result":
         return `Result<${type(t.ok)}, ${type(t.error)}>`;
     }

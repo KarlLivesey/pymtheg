@@ -233,8 +233,7 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
           "Map keys are String, Int, Nat or Bool",
           t.args[0]!.span,
         );
-      else
-        r = { kind: "map", key, value: resolve(ctx, t.args[1]!, owner) };
+      else r = { kind: "map", key, value: resolve(ctx, t.args[1]!, owner) };
     }
   } else {
     const d = lookup(ctx, t.name, t.span, owner);
@@ -297,8 +296,8 @@ export const containsResource = (ctx: CheckContext, t: Type): boolean =>
       : t.kind === "map"
         ? containsResource(ctx, t.value)
         : t.kind === "result"
-        ? containsResource(ctx, t.ok) || containsResource(ctx, t.error)
-        : false;
+          ? containsResource(ctx, t.ok) || containsResource(ctx, t.error)
+          : false;
 export function expect(
   ctx: CheckContext,
   a: Type,

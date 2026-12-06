@@ -49,7 +49,12 @@ export function mapCall(
   };
   if (e.name === "Map" && !ctx.visible.get(e.span.file)?.has("Map")) {
     if (e.args.length)
-      add(ctx, "T004", "Map() takes no arguments; add entries with insert", e.span);
+      add(
+        ctx,
+        "T004",
+        "Map() takes no arguments; add entries with insert",
+        e.span,
+      );
     if (expected?.kind === "map") return record(expected, mapBuiltin.empty);
     add(
       ctx,

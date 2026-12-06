@@ -5,6 +5,10 @@ integers arbitrary precision. Whitespace insignificant. Semicolons required.
 Expression precedence: ||, &&, == !=, < <= > >=, + -, * / %, unary ! -, postfix.
 `Option<T>` is built in as the union `Some(T) | None`; a file that declares
 its own `Option` uses that one.
+`Map<K, V>` is built in, with a String, Int, Nat or Bool key. `Map()` is the
+empty map where a map type is known (`let m: Map<String, Nat> = Map();`);
+`m.get(k)` is `Option<V>`, `m.insert(k, v)` and `m.remove(k)` give new maps,
+and `m.size` is a Nat that `bound m <= N` limits.
 `/` and `%` are integer division and remainder (truncating, as in Rust and Go);
 a divisor not shown to be nonzero is a checked finding (C010, C011).
 
@@ -30,7 +34,7 @@ metadata = { 'effects' '(' [ names ] ')' | 'cost' metric ('exact'|'upper') expr
 protocol = 'protocol' name '{' 'submit' name ';'
            { 'outcome' expr 'when' expr ';' } '}' ;
 block = '{' { statement } '}' ;
-statement = 'let' ['mut'] name '=' expr ['?'] ';' | name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
+statement = 'let' ['mut'] name [ ':' typeRef ] '=' expr ['?'] ';' | name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
           | 'if' expr block [ 'else' block ]
           | 'match' expr '{' { name ['(' name ')'] '=>' block } [ '_' '=>' block ] '}'
           | 'for' name 'in' expr block | 'retry' expr 'on' name

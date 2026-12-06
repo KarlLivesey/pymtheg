@@ -112,7 +112,14 @@ export type Stmt = Located & {
   yesSpan?: Span;
   noSpan?: Span;
 } & (
-    | { kind: "let"; name: string; expr: Expr; mutable?: boolean }
+    | {
+        kind: "let";
+        name: string;
+        expr: Expr;
+        mutable?: boolean;
+        /** `let x: T = e;` states the local's type. */
+        type?: TypeRef;
+      }
     /** `name = expr;` replaces the value of a `let mut` local. */
     | { kind: "assign"; name: string; expr: Expr; nameSpan?: Span }
     /** `let name = result?;` binds the Ok payload or passes the error on. */

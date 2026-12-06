@@ -196,6 +196,10 @@ function expression(f: Frame, e: ContractExpr): string {
       if (field?.boxed) return `(*${place(f, e)}).clone()`;
       return `${place(f, e)}.clone()`;
     }
+    case "map":
+      throw new RustUnsupported(
+        "Map operations are not emitted in Rust bodies yet",
+      );
     case "count":
       return big(f, `${place(f, e.base)}.len()`);
     case "index":

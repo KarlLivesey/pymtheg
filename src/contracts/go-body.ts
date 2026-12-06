@@ -176,6 +176,10 @@ function expression(f: Frame, e: ContractExpr): string {
       if (!name) throw new GoUnsupported(`Field ${e.name} of a non-record`);
       return `${expression(f, e.base)}.${name}`;
     }
+    case "map":
+      throw new GoUnsupported(
+        "Map operations are not emitted in Go bodies yet",
+      );
     case "count":
       f.scope.imports.add("math/big");
       return `big.NewInt(int64(len(${expression(f, e.base)})))`;

@@ -77,7 +77,7 @@ test("generic types, operations and interfaces keep their shape in every target"
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; op find(id: Nat) -> Option<String>; " +
+      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; op find(id: Nat) -> Option<String>; op index(m: Map<String, Nat>) -> Nat; " +
         "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
         "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; } " +
         // Using a concrete value as its interface needs a conversion.
@@ -100,6 +100,7 @@ test("generic types, operations and interfaces keep their shape in every target"
           "DiskAsSink(self: Disk): Sink",
           // The built-in Option is emitted where the design uses it.
           "find(id: bigint): Option<string>",
+          "index(m: ReadonlyMap<string, bigint>): bigint",
           "export type Option<T>",
           "Using a value as an interface is not emitted in bodies yet",
           "none of these calls suspends, so they run in turn",
@@ -122,6 +123,7 @@ test("generic types, operations and interfaces keep their shape in every target"
           "func (self Mode_Slow) Build() bool",
           "var _ Sink = (Mode)(nil)",
           "Find(id *big.Int) Option[string]",
+          "Index(m map[string]*big.Int) *big.Int",
           "Using a value as an interface is not emitted in bodies yet",
           "var group sync.WaitGroup",
           "a = Far(ctx, id)",
@@ -139,6 +141,7 @@ test("generic types, operations and interfaces keep their shape in every target"
           "Using a value as an interface is not emitted in bodies yet",
           "s: std::sync::Arc<dyn Sink>",
           "-> Option<std::string::String>",
+          "m: std::collections::BTreeMap<std::string::String, num_bigint::BigUint>",
           "std::thread::scope(|scope| {",
           "need an async runtime's join",
         ],

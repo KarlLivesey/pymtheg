@@ -15,7 +15,7 @@ import {
   take,
   type Cursor,
 } from "./parser-cursor.js";
-import { args, expr } from "./parser-expressions.js";
+import { args, expr, typeRef } from "./parser-expressions.js";
 export function meta(c: Cursor): Meta {
   const m: Meta = {
     clauses: [],
@@ -116,13 +116,14 @@ export function stmt(c: Cursor): Stmt {
     case "let": {
       const mutable = is(c, "mut") && c.tokens[c.p + 1]?.kind === "id";
       if (mutable) take(c);
-      const name = id(c);
+      const name = id(c),
+        declared = eat(c, ":") ? typeRef(c) : undefined;
       need(c, "=");
       const e = expr(c),
         propagates = eat(c, "?");
       need(c, ";");
-      if (propagates && mutable)
-        throw new ParseError(t, "A ? binding cannot be mut");
+      if (propagates && (mutable || declared))
+        throw new ParseError(t, "A ? binding takes no mut or type");
       s = propagates
         ? { kind: "try", name, expr: e, span: span(c, t.span) }
         : {
@@ -130,6 +131,7 @@ export function stmt(c: Cursor): Stmt {
             name,
             expr: e,
             ...(mutable ? { mutable } : {}),
+            ...(declared ? { type: declared } : {}),
             span: span(c, t.span),
           };
       break;

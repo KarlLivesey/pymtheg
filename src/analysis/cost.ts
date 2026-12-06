@@ -155,7 +155,7 @@ function resolvedSize(e: Expr, bindings: Map<string, Cost>): Cost {
   const path = pathOf(e);
   if (path !== null && bindings.has(path)) return bindings.get(path)!;
   if (e.kind === "name") return size(e);
-  if (e.kind === "field" && e.name === "count") {
+  if (e.kind === "field" && (e.name === "count" || e.name === "size")) {
     const base = pathOf(e.base);
     if (base !== null && bindings.has(base)) return bindings.get(base)!;
     return size(e);
@@ -179,8 +179,9 @@ export function size(e: Expr): Cost {
         : { kind: "unknown", reason: "not a nonnegative integer" };
     case "name":
       return { kind: "variable", name: e.name };
+    // A list's count or a map's size is the collection's bounded size.
     case "field":
-      return e.name === "count" && e.base.kind === "name"
+      return (e.name === "count" || e.name === "size") && e.base.kind === "name"
         ? { kind: "variable", name: e.base.name }
         : { kind: "unknown", reason: "dependent size" };
     case "binary":
