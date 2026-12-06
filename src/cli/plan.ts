@@ -6,6 +6,7 @@ import { z } from "zod";
 import { useGraphRunner } from "../architecture/code-links.js";
 import { plannedItemSchema } from "../architecture/plan-item-input.js";
 import { planDrift } from "../architecture/plan-drift.js";
+import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
   changePlanVersion,
   planItemDetail,
@@ -48,6 +49,9 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
                                          (MCP plan_versions items); connections may name
                                          records the same file creates
   drop|carry|replan RECORD [--reason TEXT]
+  remove RECORD                          delete a record nothing depends on (no connections,
+                                         parts, document references, code links or finished
+                                         version); earlier revisions keep it
   finish NEXT_ID [--title TEXT] [--note TEXT]
                                          exit 1 while items are neither built, dropped nor carried
 `;
@@ -156,7 +160,7 @@ function statusText(s: PlanVersionStatus): string[] {
           .map((l) => `\n    -> ${l.identity} ${l.path} (${l.state})`)
           .join("") +
         (i.proposal?.status === "proposed"
-          ? `\n    proposed link: ${i.proposal.symbol.identity} ${i.proposal.symbol.path}${i.proposal.symbol.line === null ? "" : ":" + i.proposal.symbol.line} (accept: pymtheg link add ${i.item} ${i.proposal.symbol.graphId})`
+          ? `\n    proposed link: ${i.proposal.symbol.kind} ${i.proposal.symbol.identity} ${i.proposal.symbol.path}${i.proposal.symbol.line === null ? "" : ":" + i.proposal.symbol.line} (accept: pymtheg link add ${i.item} ${i.proposal.symbol.graphId})`
           : i.proposal
             ? `\n    no link proposed: ${i.proposal.reason}`
             : ""),
@@ -250,6 +254,13 @@ export async function planCommand(
         `${d.record} ${d.kind} "${d.title}"`,
         ...(d.note ? [`  note: ${d.note}`] : []),
         ...(d.acceptance ? [`  acceptance: ${d.acceptance}`] : []),
+        ...(d.answeredBy
+          ? [
+              d.answeredBy.length
+                ? `  answered by: ${d.answeredBy.join(", ")}`
+                : "  open: no accepted decision satisfies it yet",
+            ]
+          : []),
         `  owner: ${d.owner} · status: ${d.status}`,
         ...(d.location
           ? [
@@ -308,6 +319,15 @@ export async function planCommand(
           (m) => `UNCONFIRMED ${m.from} ${m.kind} ${m.to}: ${m.reason}`,
         ),
       ];
+    } else if (sub === "remove") {
+      const removed = await removePlanRecord({
+        ...common,
+        item: one("RECORD"),
+      });
+      data = removed;
+      lines = [
+        `Removed ${removed.removed}; plan checkpoint ${removed.checkpoint.slice(0, 12)}.`,
+      ];
     } else {
       let change: PlanVersionChange;
       if (sub === "start")
@@ -354,7 +374,11 @@ export async function planCommand(
       else throw usage(`Unknown plan subcommand "${sub}".\n${planUsage}`);
       // D22: a first change to a project never set up gets its trust answer.
       await initialiseForCliWrite(values.get("--root"), signal);
-      const s = await changePlanVersion({ ...common, ...change });
+      const s = await changePlanVersion({
+        ...common,
+        ...change,
+        source: "Saved by pymtheg plan",
+      });
       data = s;
       lines = [
         s.checkpoint

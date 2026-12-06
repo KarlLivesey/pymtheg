@@ -7,6 +7,7 @@ import type { ProjectIR } from "../semantic/core.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import {
   displayTrace,
+  entryDeclaration,
   type GeneratedModel,
   replay,
   sourceMappingValid,
@@ -49,6 +50,14 @@ async function readJson(file: string): Promise<unknown> {
     throw Error("Scope file exceeds 16 MiB limit");
   return JSON.parse(await readFile(file, "utf8")) as unknown;
 }
+/**
+ * The entry a report session records: the selected flow or machine's
+ * declaration ID, so that only its results decide the exit status; the name
+ * as given when no single entry matches.
+ */
+export function sessionEntry(ir: ProjectIR, entry: string): string {
+  return entryDeclaration(ir, entry)?.id ?? entry;
+}
 /** Runs `verify` (exhaustive) or `simulate` (sample) on the built-in engines. */
 export async function runBackend(
   ir: ProjectIR,
@@ -56,8 +65,8 @@ export async function runBackend(
   signal: AbortSignal,
   exploreOptions: RunExploreOptions = {},
 ): Promise<AnalysisResult[]> {
-  const d = ir.declarations.find((d) => d.name === options.entry),
-    id = d?.id ?? options.entry,
+  const d = entryDeclaration(ir, options.entry),
+    id = sessionEntry(ir, options.entry),
     span = d?.span ?? { file: ir.snapshot.sources[0]!.file, start: 0, end: 0 };
   const failed = (
     category: string,
@@ -89,7 +98,13 @@ export async function runBackend(
   } catch (e) {
     return failed("B101", String(e));
   }
-  const plan = await lowerInWorker(ir, options.entry, scopeData ?? {}, signal);
+  const plan = await lowerInWorker(
+    ir,
+    options.entry,
+    scopeData ?? {},
+    signal,
+    exploreOptions.spares,
+  );
   if (signal.aborted) return failed("B130", "User cancelled", "cancelled");
   if (plan.kind !== "supported")
     return failed(
@@ -130,7 +145,7 @@ export async function runBackend(
   const scopeIssue = scopeIssueResult(ir, model);
   const reason =
     search.completion === "state_budget"
-      ? `State budget stateBudget=${options.stateBudget ?? 1_000_000} exhausted. This property remains unresolved.`
+      ? `State budget stateBudget=${options.stateBudget ?? 1_000_000} exhausted.${model.machine.clock ? " Each timer multiplies the states by its bound in clock steps; a coarser clock step or shorter timer bounds make the model smaller." : ""} This property remains unresolved.`
       : search.completion === "timed_out"
         ? `Time budget timeoutMs=${options.timeoutMs} exhausted. This property remains unresolved.`
         : search.completion === "cancelled"

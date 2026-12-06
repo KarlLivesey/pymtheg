@@ -13,8 +13,6 @@ import {
   branchPage,
   childCount,
   listRevisions,
-  revisionLabelCount,
-  revisionMetadata,
   revisionPage,
   revisionsById,
   type BranchState,
@@ -26,6 +24,7 @@ import {
   type HistoryWriter,
 } from "../storage/recorded-history.js";
 import { localHistoryWriter } from "../storage/writer.js";
+import { checkProjectFiles } from "../project/workspace.js";
 import { openDatabase } from "../storage/local.js";
 import { rmSync } from "node:fs";
 import { chmod } from "node:fs/promises";
@@ -68,8 +67,10 @@ import {
   refreshPlanRows,
 } from "./plan-rows.js";
 import {
+  checkStoreProject,
   migrateSchema,
   prepareJournal,
+  recordStoreProject,
   prepareStorageFile,
   snapshotChanged,
   storedVersionOnOpen,
@@ -131,6 +132,7 @@ export async function openArchitectureStore(
   root: string,
   options: { readOnly?: boolean; writer?: HistoryWriter } = {},
 ) {
+  const project = (await checkProjectFiles(root))?.id;
   const { file, databaseFile, snapshotDirectory, snapshotSource } =
     await prepareStorageFile(root, options.readOnly);
   const db = openDatabase(databaseFile, {
@@ -138,7 +140,8 @@ export async function openArchitectureStore(
   });
   try {
     const version = storedVersionOnOpen(db);
-    if (options.readOnly)
+    if (options.readOnly) {
+      if (project) checkStoreProject(db, project);
       return createStore(
         db,
         true,
@@ -146,8 +149,11 @@ export async function openArchitectureStore(
         snapshotSource,
         Number(version),
       );
+    }
     prepareJournal(db);
     await withWriteLock(db, () => migrateSchema(db, version));
+    if (project && checkStoreProject(db, project))
+      await withWriteLock(db, () => recordStoreProject(db, project));
     await chmod(file, 0o600);
     const store = createStore(db);
     store.projectRoot = root;
@@ -188,7 +194,7 @@ export function storeContentStorage(
   store: ArchitectureStore,
   documents: readonly ArchitectureDocument[],
 ) {
-  return contentStorage(store.db, documents);
+  return contentStorage(store.db, version(store), documents);
 }
 export async function saveStoreCheckpoint(
   store: ArchitectureStore,
@@ -284,17 +290,6 @@ export function storeRevisionPage(
   query = "",
 ) {
   return revisionPage(store.db, version(store), offset, limit, query);
-}
-/** Stored revisions' metadata, newest first, one at a time. */
-export function storeRevisionMetadata(store: ArchitectureStore) {
-  return revisionMetadata(store.db, version(store));
-}
-/** How many stored revisions carry a label. */
-export function storeRevisionLabelCount(
-  store: ArchitectureStore,
-  label: string,
-) {
-  return revisionLabelCount(store.db, version(store), label);
 }
 export function storeRevisionsById(
   store: ArchitectureStore,

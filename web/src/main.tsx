@@ -74,6 +74,11 @@ function App() {
   const [codeGraphOpen, setCodeGraphOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [architectureRefresh, setArchitectureRefresh] = useState(0);
+  // A planning record another screen asked to open in the architecture view.
+  const [openRecord, setOpenRecord] = useState<{
+    id: string;
+    count: number;
+  }>();
   // Each planning store change, with the head revision it reported.
   const [planningChange, setPlanningChange] = useState({
     count: 0,
@@ -118,7 +123,6 @@ function App() {
     operationDraft,
     rangeDrafts,
     setRangeDrafts,
-    implementationDrafts,
   } = drafts;
   const [clientId] = useState(() => crypto.randomUUID());
   const lastLocalRequest = useRef("");
@@ -194,7 +198,6 @@ function App() {
       typeDraft,
       declarationDraft,
       operationDraft,
-      implementationDrafts,
       rangeDrafts,
       newDesign,
     },
@@ -332,6 +335,10 @@ function App() {
     observeExternal: recovery.observeExternal,
     observePlanning: (revision) =>
       setPlanningChange((old) => ({ count: old.count + 1, revision })),
+    // A new code index reads code links and graph views again, as a
+    // planning change does.
+    observeCode: () =>
+      setPlanningChange((old) => ({ ...old, count: old.count + 1 })),
   });
   // Edits, not file switches or unfreezing, start an automatic check.
   const editNeedsCheck = useEffectEvent(
@@ -490,12 +497,27 @@ function App() {
             ))}
           </details>
         )}
-        {codeGraphOpen && <CodeGraphView />}
+        {codeGraphOpen && (
+          <CodeGraphView
+            planningChanges={planningChange.count}
+            onOpenRecord={(item) => {
+              workspaceViewChosen.current = true;
+              setOpenRecord((ask) => ({
+                id: "plan:" + item,
+                count: (ask?.count ?? 0) + 1,
+              }));
+              setCodeGraphOpen(false);
+              setArchitectureVisited(true);
+              setArchitectureOpen(true);
+            }}
+          />
+        )}
         {(architectureVisited || architectureOpen) && (
           <div hidden={!architectureOpen || codeGraphOpen}>
             <ArchitectureView
               refresh={architectureRefresh}
               planningChange={planningChange}
+              openRecord={openRecord}
               onOpenSource={(file) => {
                 void openFile(file);
                 setArchitectureOpen(false);

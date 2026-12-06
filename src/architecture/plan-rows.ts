@@ -72,9 +72,123 @@ export function planRowsFresh(db: Database): boolean {
   return rows === (activeSnapshot(db) ?? "");
 }
 
-/** Rebuilds the rows from the active revision's plan documents when they
- * are behind it. `documents` reads one document of that revision; it is
- * called for each `.json` document, one at a time. */
+/** The projection rule the rows were written with; rows written under
+ * another are rebuilt in full once. */
+const rowsRule = "2";
+
+/** The planning records of one document, or none when it is not a plan
+ * that parses: the same rule as the index (`indexPlan`). */
+function planItemsOf(text: string): PlanItem[] {
+  if (!text.includes(marker)) return [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text.replace(/^\uFEFF/, ""));
+  } catch {
+    return [];
+  }
+  const plan = planSchema.safeParse(raw);
+  return plan.success ? plan.data.items : [];
+}
+
+/** The rows brought to revision `snapshot`, whose documents are `now` (path
+ * to content hash) and read with `text`, in the caller's transaction.
+ * Rows of the current rule start from the revision they reflect, so only
+ * documents whose content changed are read, and in those only the records
+ * that changed are rewritten; rows of another rule are rebuilt. */
+function applyPlanRows(
+  db: Database,
+  snapshot: string,
+  now: ReadonlyMap<string, string | undefined>,
+  text: (path: string) => string,
+  existed: boolean,
+): void {
+  const meta = (key: string) =>
+    db.prepare("SELECT value FROM meta WHERE key = ?").get(key)?.value;
+  const setMeta = db.prepare(
+    "INSERT INTO meta VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+  );
+  const incremental = existed && meta("plan_rows_rule") === rowsRule;
+  if (!incremental)
+    db.exec("DELETE FROM plan_records; DELETE FROM plan_record_links;");
+  const before = incremental
+    ? documentHashes(db, meta("plan_rows"))
+    : new Map<string, string>();
+  const record = db.prepare(
+    "INSERT INTO plan_records (document, position, id, kind, title, parent, location, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+  );
+  const link = db.prepare(
+    "INSERT INTO plan_record_links (document, position, ordinal, source, kind, target) VALUES (?, ?, ?, ?, ?, ?)",
+  );
+  const bodies = db.prepare(
+    "SELECT position, body FROM plan_records WHERE document = ?",
+  );
+  const removeRecord = db.prepare(
+    "DELETE FROM plan_records WHERE document = ? AND position = ?",
+  );
+  const removeLinks = db.prepare(
+    "DELETE FROM plan_record_links WHERE document = ? AND position = ?",
+  );
+  for (const path of new Set([...before.keys(), ...now.keys()])) {
+    if (!path.toLowerCase().endsWith(".json")) continue;
+    if (now.has(path) && before.get(path) === now.get(path)) continue;
+    const items = now.has(path) ? planItemsOf(text(path)) : [];
+    // What the rows hold for the document now, by position.
+    const held = new Map(
+      bodies.all(path).map((r) => [Number(r.position), String(r.body)]),
+    );
+    items.forEach((item, position) => {
+      const body = JSON.stringify(item);
+      const old = held.get(position);
+      held.delete(position);
+      if (old === body) return;
+      if (old !== undefined) {
+        removeRecord.run(path, position);
+        removeLinks.run(path, position);
+      }
+      // Optional hierarchy and intended location (passed-through fields):
+      // indexed so children and the records planned in a folder or file page.
+      const extra = item as { parent?: unknown; location?: unknown };
+      const location = (extra.location ?? {}) as { path?: unknown };
+      record.run(
+        path,
+        position,
+        item.id,
+        item.kind,
+        item.title,
+        typeof extra.parent === "string" ? extra.parent : null,
+        typeof location.path === "string" ? location.path : null,
+        body,
+      );
+      item.links.forEach((l, ordinal) =>
+        link.run(path, position, ordinal, "plan:" + item.id, l.kind, l.target),
+      );
+    });
+    // Records past the document's new end.
+    for (const position of held.keys()) {
+      removeRecord.run(path, position);
+      removeLinks.run(path, position);
+    }
+  }
+  setMeta.run("plan_rows", snapshot);
+  setMeta.run("plan_rows_rule", rowsRule);
+}
+
+/** Each document's content hash in revision snapshot `revision`. */
+function documentHashes(db: Database, revision: unknown) {
+  return new Map<string, string>(
+    typeof revision === "string" && revision
+      ? db
+          .prepare("SELECT path, hash FROM documents WHERE revision = ?")
+          .all(revision)
+          .map((r): [string, string] => [String(r.path), String(r.hash)])
+      : [],
+  );
+}
+
+/** Brings the rows up to the active revision's plan documents when they are
+ * behind it (a store saved by an earlier version, or a read-only open
+ * before any write). `documents` reads one document of the active
+ * revision. */
 export function refreshPlanRows(
   db: Database,
   documents: { paths: () => string[]; text: (path: string) => string },
@@ -98,62 +212,39 @@ export function refreshPlanRows(
   const snapshot = activeSnapshot(db) ?? "";
   beginImmediate(db);
   try {
-    db.exec("DELETE FROM plan_records; DELETE FROM plan_record_links;");
-    const record = db.prepare(
-      "INSERT INTO plan_records (document, position, id, kind, title, parent, location, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    const current = documentHashes(db, snapshot);
+    const now = new Map(
+      snapshot
+        ? documents.paths().map((path) => [path, current.get(path)])
+        : [],
     );
-    const link = db.prepare(
-      "INSERT INTO plan_record_links (document, position, ordinal, source, kind, target) VALUES (?, ?, ?, ?, ?, ?)",
-    );
-    for (const path of snapshot ? documents.paths() : []) {
-      if (!path.toLowerCase().endsWith(".json")) continue;
-      const text = documents.text(path);
-      if (!text.includes(marker)) continue;
-      let raw: unknown;
-      try {
-        raw = JSON.parse(text.replace(/^\uFEFF/, ""));
-      } catch {
-        continue;
-      }
-      // The same rule as the index (`indexPlan`): a plan document that does
-      // not parse holds no planning records (the index reports it).
-      const plan = planSchema.safeParse(raw);
-      if (!plan.success) continue;
-      plan.data.items.forEach((item, position) => {
-        // Optional hierarchy and intended location (passed-through fields):
-        // indexed so children and the records planned in a folder or file page.
-        const extra = item as { parent?: unknown; location?: unknown };
-        const location = (extra.location ?? {}) as { path?: unknown };
-        record.run(
-          path,
-          position,
-          item.id,
-          item.kind,
-          item.title,
-          typeof extra.parent === "string" ? extra.parent : null,
-          typeof location.path === "string" ? location.path : null,
-          JSON.stringify(item),
-        );
-        item.links.forEach((l, ordinal) =>
-          link.run(
-            path,
-            position,
-            ordinal,
-            "plan:" + item.id,
-            l.kind,
-            l.target,
-          ),
-        );
-      });
-    }
-    db.prepare(
-      "INSERT INTO meta VALUES ('plan_rows', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-    ).run(snapshot);
+    applyPlanRows(db, snapshot, now, documents.text, existed);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
   }
+}
+
+/** The rows written by a checkpoint save, in its transaction: revision
+ * snapshot `snapshot` holds `documents` (their texts in hand, hashed by
+ * `hashOf`), so the rows are current as the checkpoint commits. */
+export function writePlanRowsInSave(
+  db: Database,
+  snapshot: string,
+  documents: readonly { path: string; text: string }[],
+  hashOf: (path: string) => string,
+): void {
+  const existed = hasRows(db);
+  ensureTables(db);
+  const texts = new Map(documents.map((d) => [d.path, d.text]));
+  applyPlanRows(
+    db,
+    snapshot,
+    new Map(documents.map((d) => [d.path, hashOf(d.path)])),
+    (path) => texts.get(path) ?? "",
+    existed,
+  );
 }
 
 // Reads: one record or one page; callers check `planRowsFresh` first.

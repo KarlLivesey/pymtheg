@@ -27,7 +27,7 @@ import {
 } from "./indexer-staging.js";
 import { resolveModule } from "./indexer-resolve.js";
 import type { LanguageRegistry } from "./registry.js";
-import { stage } from "./work.js";
+import { count, stage } from "./work.js";
 import type {
   AnalysisPath,
   ModuleNotice,
@@ -264,6 +264,20 @@ async function indexStaged(
     store.moduleInputLinksAt &&
     claims.size === oldFiles.length &&
     oldFiles.every((file) => claims.get(file.path)?.id === file.module);
+  // Why a run could not reuse earlier analyses (an observation).
+  count(
+    `index.reuse.${
+      canReuse
+        ? "yes"
+        : unfinished
+          ? "unfinished"
+          : !completed
+            ? "notCompleted"
+            : "claimsChanged"
+    }`,
+  );
+  if (changedContexts.length)
+    count("index.changedContexts", changedContexts.length);
   const { cacheableFailures, changed, previousFiles, incompatible } =
     await parseChanged(
       {

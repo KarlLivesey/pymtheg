@@ -16,6 +16,7 @@ import {
   PlanVersionError,
 } from "../architecture/plan-versions-store.js";
 import type { RecordCodeLinks } from "../shared/record-code-links.js";
+import { recordPickerPage } from "./service-record-picker.js";
 // Architecture reads and source-contract queries. Runs before architectureWriteRoutes, which claims every other POST under /api/architecture/.
 export async function architectureReadRoutes({
   req,
@@ -140,6 +141,23 @@ export async function architectureReadRoutes({
         Number(url.searchParams.get("limit") ?? 100),
       ),
     );
+  if (req.method === "GET" && url.pathname === "/api/architecture/records") {
+    const scope = url.searchParams.get("scope") ?? "targets";
+    if (scope !== "plan" && scope !== "planning" && scope !== "targets")
+      throw new StudioError(400, "Choose the plan, planning or targets scope");
+    const notInVersion = url.searchParams.get("notInVersion");
+    return send(
+      await recordPickerPage(service.architecture, {
+        revision: url.searchParams.get("revision") ?? "",
+        query: url.searchParams.get("q") ?? "",
+        scope,
+        ...(notInVersion ? { notInVersion } : {}),
+        exclude: url.searchParams.getAll("exclude"),
+        offset: Number(url.searchParams.get("offset") ?? 0),
+        limit: Number(url.searchParams.get("limit") ?? 20),
+      }),
+    );
+  }
   if (req.method === "GET" && url.pathname === "/api/architecture/record")
     return send(
       await studio.architectureRecord(
@@ -196,7 +214,7 @@ export async function architectureReadRoutes({
     const listed = await listCodeLinks({
       root: service.root,
       record: url.searchParams.get("record") ?? "",
-      noSync: true,
+      storedGraph: true,
       signal: cancel.signal,
     });
     const proposal = listed.links.length
@@ -204,7 +222,7 @@ export async function architectureReadRoutes({
       : await recordLinkProposal({
           root: service.root,
           record: url.searchParams.get("record") ?? "",
-          noSync: true,
+          storedGraph: true,
           signal: cancel.signal,
         });
     const proposed = proposal?.status === "proposed" ? proposal.symbol : null;
@@ -214,6 +232,7 @@ export async function architectureReadRoutes({
         reason: proposal.reason,
         ref: proposed?.graphId ?? null,
         name: proposed?.identity ?? null,
+        kind: proposed?.kind ?? null,
         path: proposed?.path ?? null,
         line: proposed?.line ?? null,
       },

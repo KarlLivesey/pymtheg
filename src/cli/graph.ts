@@ -76,7 +76,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
       response.trust === "trusted"
         ? "Trust: trusted on this machine (build tools may run on this project)"
         : response.trust === "source-only"
-          ? "Trust: source only (Pymtheg starts no program on its behalf; it only reads the repository's files and writes its own .pymtheg/ files)"
+          ? "Trust: source only (none of the repository's code or Git runs; its declared dependencies may be fetched into the package cache, as your download answer allows)"
           : `Trust: unanswered. ${response.trustAnswer ?? ""}`,
     );
   // Which analysis path each module took (C-38A).

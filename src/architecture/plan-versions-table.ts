@@ -9,7 +9,7 @@
  * per version it touches, so there is no count limit. */
 import { beginImmediate } from "../storage/write-lock.js";
 import { createHash, type Hash } from "node:crypto";
-import type { DatabaseSync as Database } from "node:sqlite";
+import type { DatabaseSync as Database, StatementSync } from "node:sqlite";
 import {
   recordChange,
   type RecordedHistory,
@@ -25,10 +25,16 @@ import {
   type PlanVersionEntry,
 } from "./plan-versions.js";
 
+/** Connections that have seen the tables committed (never dropped after). */
+const withTables = new WeakSet<Database>();
 export function hasPlanVersionTables(db: Database): boolean {
-  return !!db
+  if (withTables.has(db)) return true;
+  const found = !!db
     .prepare("SELECT 1 FROM sqlite_master WHERE name='plan_version_entries'")
     .get();
+  // Inside a transaction the tables may be its own, not yet committed.
+  if (found && !db.isTransaction) withTables.add(db);
+  return found;
 }
 
 export function ensurePlanVersionTables(db: Database) {
@@ -109,6 +115,7 @@ export function shapeRevision(db: Database, version: string): string | null {
     .get(version);
   return typeof row?.revision === "string" ? row.revision : null;
 }
+const entryStatements = new WeakMap<Database, StatementSync>();
 /** One item's entry in a version, if it is in it. */
 export function versionEntry(
   db: Database,
@@ -116,11 +123,16 @@ export function versionEntry(
   item: string,
 ): PlanVersionEntry | undefined {
   if (!hasPlanVersionTables(db)) return undefined;
-  const row = db
-    .prepare(
-      "SELECT * FROM plan_version_entries WHERE version = ? AND item = ?",
-    )
-    .get(version, item);
+  // Asked once per item of a version (status, drift): prepared once.
+  let statement = entryStatements.get(db);
+  if (!statement)
+    entryStatements.set(
+      db,
+      (statement = db.prepare(
+        "SELECT * FROM plan_version_entries WHERE version = ? AND item = ?",
+      )),
+    );
+  const row = statement.get(version, item);
   return row ? toEntry(row) : undefined;
 }
 /** A version's entries in plan order, one row at a time. */
@@ -416,6 +428,35 @@ export function setEntryState(
     else delete entry.reason;
     putEntry(w, open.id, entry);
     return open;
+  });
+}
+
+/** Removes a record's entries, inside the caller's transaction: its entry
+ * in the open version goes with it; a finished version's entry is that
+ * version's history, so a record in one is refused. */
+export function removeItemIn(target: VersionTarget, item: string) {
+  writeIn(target, (w) => {
+    const rows = w.db
+      .prepare(
+        "SELECT v.id AS id, v.status AS status FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE e.item = ? ORDER BY v.ordinal",
+      )
+      .all(item)
+      .map((r) => ({ id: String(r.id), status: String(r.status) }));
+    const finished = rows.filter((r) => r.status === "finished");
+    if (finished.length)
+      throw new PlanVersionError(
+        "record-in-use",
+        `${item} is in finished version ${finished.map((r) => r.id).join(", ")}, whose history keeps it. Mark it superseded instead.`,
+        [item],
+      );
+    for (const { id } of rows) {
+      w.db
+        .prepare(
+          "DELETE FROM plan_version_entries WHERE version = ? AND item = ?",
+        )
+        .run(id, item);
+      touch(w, id, { removed: item });
+    }
   });
 }
 

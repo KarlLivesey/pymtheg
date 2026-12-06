@@ -1,15 +1,30 @@
 // SPDX-License-Identifier: MIT
-import type { Callable, Expr, Param } from "../language/ast.js";
-import type { ProjectIR } from "../semantic/core.js";
+import type {
+  Callable,
+  Expr,
+  ExprArm,
+  Param,
+  TypeRef,
+} from "../language/ast.js";
+import { nodeKey } from "../language/ast.js";
+import type { ProjectIR, Type } from "../semantic/core.js";
+import { variants } from "../semantic/core-types.js";
+import { pathKey } from "./facts-core.js";
+import { scalarFields } from "./facts.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding } from "../shared/identity.js";
 interface Interval {
   lo: bigint | null;
   hi: bigint | null;
 }
+/** A scalar value a constraint can name: a parameter or a field path on one. */
+interface Variable {
+  path: string;
+  type: TypeRef;
+}
 /** Exact only for conjunctive scalar constraints; unsupported expressions never prove feasibility. */
 export function scalarFeasibility(
-  params: Param[],
+  variables: Variable[],
   bounds: Record<string, bigint>,
   constraints: Expr[],
 ): {
@@ -21,11 +36,11 @@ export function scalarFeasibility(
     booleans = new Map<string, boolean>();
   let supported = true,
     impossible = false;
-  for (const p of params) {
-    if (p.type.name === "Int" || p.type.name === "Nat")
-      ranges.set(p.name, {
-        lo: p.type.name === "Nat" ? 0n : null,
-        hi: bounds[p.name] ?? null,
+  for (const v of variables) {
+    if (v.type.name === "Int" || v.type.name === "Nat")
+      ranges.set(v.path, {
+        lo: v.type.name === "Nat" ? 0n : null,
+        hi: bounds[v.path] ?? null,
       });
   }
   const setBool = (name: string, value: boolean): void => {
@@ -43,8 +58,10 @@ export function scalarFeasibility(
         ? -e.expr.value
         : null;
   const boolParams = new Set(
-    params.filter((p) => p.type.name === "Bool").map((p) => p.name),
+    variables.filter((v) => v.type.name === "Bool").map((v) => v.path),
   );
+  // A name or field path the constraints may bound.
+  const path = (e: Expr): string | null => pathKey(e) ?? null;
   function constrain(e: Expr): void {
     if (e.kind === "literal" && typeof e.value === "boolean") {
       if (!e.value) impossible = true;
@@ -55,27 +72,19 @@ export function scalarFeasibility(
       constrain(e.right);
       return;
     }
-    if (e.kind === "name" && boolParams.has(e.name)) {
-      setBool(e.name, true);
+    const flag = path(e);
+    if (flag !== null && boolParams.has(flag)) {
+      setBool(flag, true);
       return;
     }
-    if (
-      e.kind === "unary" &&
-      e.op === "!" &&
-      e.expr.kind === "name" &&
-      boolParams.has(e.expr.name)
-    ) {
-      setBool(e.expr.name, false);
+    const negated = e.kind === "unary" && e.op === "!" ? path(e.expr) : null;
+    if (negated !== null && boolParams.has(negated)) {
+      setBool(negated, false);
       return;
     }
     if (e.kind === "binary") {
       if (e.op === "==" || e.op === "!=") {
-        const name =
-          e.left.kind === "name"
-            ? e.left
-            : e.right.kind === "name"
-              ? e.right
-              : null;
+        const name = path(e.left) ?? path(e.right);
         const literal =
           e.left.kind === "literal"
             ? e.left
@@ -83,23 +92,23 @@ export function scalarFeasibility(
               ? e.right
               : null;
         if (
-          name &&
+          name !== null &&
           literal &&
-          boolParams.has(name.name) &&
+          boolParams.has(name) &&
           typeof literal.value === "boolean"
         ) {
-          setBool(name.name, e.op === "==" ? literal.value : !literal.value);
+          setBool(name, e.op === "==" ? literal.value : !literal.value);
           return;
         }
       }
       let name: string | null = null,
         n: bigint | null = null,
         op = e.op;
-      if (e.left.kind === "name") {
-        name = e.left.name;
+      if (path(e.left) !== null) {
+        name = path(e.left);
         n = int(e.right);
-      } else if (e.right.kind === "name") {
-        name = e.right.name;
+      } else if (path(e.right) !== null) {
+        name = path(e.right);
         n = int(e.left);
         op =
           (
@@ -137,15 +146,82 @@ export function scalarFeasibility(
   return { supported, impossible, witness };
 }
 
-export function guaranteeFeasibility(d: Callable) {
+const scalars = (params: Param[]): Variable[] =>
+  params.map((p) => ({ path: p.name, type: p.type }));
+/** The scalars a value of type `t` named `path` offers to a constraint:
+ * itself when scalar, a list's `count` (never negative), and the scalar
+ * fields of a record. */
+function valueVariables(
+  ir: ProjectIR,
+  path: string,
+  t: Type | undefined,
+  ref: TypeRef,
+): Variable[] {
+  if (t?.kind === "primitive")
+    return [{ path, type: { ...ref, name: t.name } }];
+  if (t?.kind === "list")
+    return [{ path: path + ".count", type: { ...ref, name: "Nat", args: [] } }];
+  return scalarFields(ir, path, t);
+}
+/** Scalar parameters and the result, with the scalar fields of record ones. */
+function contractVariables(ir: ProjectIR, d: Callable): Variable[] {
+  const values = [
+    ...d.params,
+    { name: "result", type: d.result, span: d.span, mode: "value" as const },
+  ];
+  return [
+    ...scalars(values),
+    ...values.flatMap((p) => {
+      const t = ir.types.get(nodeKey(p.type.span));
+      return t?.kind === "list"
+        ? valueVariables(ir, p.name, t, p.type)
+        : scalarFields(ir, p.name, t);
+    }),
+  ];
+}
+/** An ensures of the form `match result { Tag(x) => ..., _ => ... }`. */
+const resultMatch = (e: Expr): e is Extract<Expr, { kind: "match" }> =>
+  e.kind === "match" && e.expr.kind === "name" && e.expr.name === "result";
+/** Whether one arm of a `match result` postcondition can hold, together with
+ * the operation's other contract conditions. The arm's binding offers its
+ * payload's scalars (a list payload its count). */
+export function armFeasibility(ir: ProjectIR, d: Callable, arm: ExprArm) {
+  const resultType = ir.types.get(nodeKey(d.result.span));
+  const payload =
+    arm.binding && resultType
+      ? (variants(ir, resultType).get(arm.tag) ?? undefined)
+      : undefined;
   return scalarFeasibility(
     [
-      ...d.params,
-      { name: "result", type: d.result, span: d.span, mode: "value" },
+      ...contractVariables(ir, d),
+      ...(arm.binding && payload
+        ? valueVariables(ir, arm.binding, payload, d.result)
+        : []),
     ],
     d.meta.bounds,
-    [...d.meta.requires, ...d.meta.ensures],
+    [
+      ...d.meta.requires,
+      ...d.meta.ensures.filter((e) => !resultMatch(e)),
+      arm.value,
+    ],
   );
+}
+export function guaranteeFeasibility(ir: ProjectIR, d: Callable) {
+  const plain = scalarFeasibility(contractVariables(ir, d), d.meta.bounds, [
+    ...d.meta.requires,
+    ...d.meta.ensures.filter((e) => !resultMatch(e)),
+  ]);
+  if (plain.impossible) return plain;
+  // Each `match result` postcondition holds when one of its arms can: the
+  // contract is impossible when every arm of one of them is.
+  let supported = plain.supported;
+  for (const m of d.meta.ensures.filter(resultMatch)) {
+    const arms = m.arms.map((arm) => armFeasibility(ir, d, arm));
+    if (arms.every((a) => a.impossible))
+      return { supported: true, impossible: true, witness: {} };
+    if (!arms.some((a) => a.supported && !a.impossible)) supported = false;
+  }
+  return { ...plain, supported };
 }
 export function feasibility(
   ir: ProjectIR,
@@ -154,8 +230,15 @@ export function feasibility(
 ): AnalysisResult[] {
   const results: AnalysisResult[] = [];
   if (d.meta.requires.length) {
+    // Record parameters contribute their scalar fields (`cfg.headerLen`).
+    const variables = [
+      ...scalars(d.params),
+      ...d.params.flatMap((p) =>
+        scalarFields(ir, p.name, ir.types.get(nodeKey(p.type.span))),
+      ),
+    ];
     const { supported, impossible, witness } = scalarFeasibility(
-      d.params,
+      variables,
       d.meta.bounds,
       d.meta.requires,
     );
@@ -191,14 +274,14 @@ export function feasibility(
             ? {
                 entryWitness: witness,
                 scope:
-                  "literal/conjunctive integer intervals and Bool parameters only",
+                  "literal/conjunctive integer intervals and Bool parameters or record fields only",
               }
             : null,
       }),
     );
   }
   if (d.meta.ensures.length && d.kind === "op") {
-    const guarantees = guaranteeFeasibility(d);
+    const guarantees = guaranteeFeasibility(ir, d);
     results.push(
       result(ir, d.id + "/postconditions", "contracts", {
         outcome: guarantees.impossible ? "counterexample" : "not_run",

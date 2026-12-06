@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { binary, unary, type Scalar } from "../shared/operators.js";
-import { nodeKey, type Expr } from "../language/ast.js";
+import {
+  binary,
+  DivisionByZero,
+  unary,
+  type Scalar,
+} from "../shared/operators.js";
+import { nodeKey, wildcard, type Expr } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { json } from "../shared/identity.js";
 export type Value =
@@ -11,7 +16,7 @@ export type Value =
   | { resource: string };
 export class EvaluationViolation extends Error {
   constructor(
-    readonly code: "precondition" | "postcondition",
+    readonly code: "precondition" | "postcondition" | "arithmetic",
     message: string,
     readonly span: import("../shared/identity.js").Span,
   ) {
@@ -50,6 +55,9 @@ export function expressionValue(
     case "field": {
       const base = expressionValue(ir, e.base, env, depth + 1);
       if (Array.isArray(base) && e.name === "count") return BigInt(base.length);
+      // A String's length in Unicode code points.
+      if (typeof base === "string" && e.name === "length")
+        return BigInt([...base].length);
       if (
         base &&
         typeof base === "object" &&
@@ -85,7 +93,30 @@ export function expressionValue(
       if (["==", "!="].includes(e.op) && (!scalar(a) || !scalar(b)))
         return e.op === "==" ? json(a) === json(b) : json(a) !== json(b);
       if (!scalar(a) || !scalar(b)) throw Error("Invalid binary values");
-      return binary(e.op, a, b);
+      try {
+        return binary(e.op, a, b);
+      } catch (error) {
+        if (!(error instanceof DivisionByZero)) throw error;
+        throw new EvaluationViolation("arithmetic", error.message, e.span);
+      }
+    }
+    case "if": {
+      const test = expressionValue(ir, e.test, env, depth + 1);
+      if (typeof test !== "boolean") throw Error("Condition must be Bool");
+      return expressionValue(ir, test ? e.yes : e.no, env, depth + 1);
+    }
+    case "match": {
+      const subject = expressionValue(ir, e.expr, env, depth + 1);
+      if (!subject || typeof subject !== "object" || !("tag" in subject))
+        throw Error("Match requires a tagged value");
+      const arm =
+        e.arms.find((a) => a.tag === subject.tag) ??
+        e.arms.find((a) => a.tag === wildcard);
+      if (!arm) throw Error("Unhandled outcome " + subject.tag);
+      const scope = arm.binding
+        ? { ...env, [arm.binding]: subject.value }
+        : env;
+      return expressionValue(ir, arm.value, scope, depth + 1);
     }
     case "call": {
       const target = ir.info.get(nodeKey(e.span))?.target,

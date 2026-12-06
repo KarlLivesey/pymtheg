@@ -16,6 +16,11 @@ import {
   storeCodeLinkRows,
 } from "./store.js";
 import { CodeLinkError, type StoredCodeLink } from "./code-links-types.js";
+import {
+  loadDesignText,
+  markDesignWrite,
+  saveDesignText,
+} from "./design-sync.js";
 
 /** SQLite busy/locked after the store's bounded writer wait → `locked`. */
 export function lockError(error: unknown): unknown {
@@ -60,6 +65,13 @@ export async function withStore<T>(
   /** Create the planning store for a write that needs none to exist yet. */
   create = false,
 ): Promise<T> {
+  // The committed design text first: a clone, pull or branch switch is
+  // loaded into this checkout's store before the command reads it.
+  try {
+    await loadDesignText(root, writer);
+  } catch (error) {
+    throw lockError(error);
+  }
   // A write that needs existing records or links (add, remove, refresh)
   // cannot succeed without a planning store: it reports that and writes
   // nothing, so a failed first write never initialises the project.
@@ -75,7 +87,10 @@ export async function withStore<T>(
     throw lockError(error);
   }
   try {
-    return await use(store);
+    if (write) await markDesignWrite(store);
+    const result = await use(store);
+    if (write) await saveDesignText(store);
+    return result;
   } catch (error) {
     throw lockError(error);
   } finally {

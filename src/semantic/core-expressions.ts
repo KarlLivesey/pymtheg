@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Expression and call typing.
 import type { Arg, Decl, Expr, Machine } from "../language/ast.js";
-import { nodeKey } from "../language/ast.js";
+import { nodeKey, wildcard } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 import {
   add,
+  bind,
   containsResource,
   expect,
+  floorKey,
   hint,
   lookup,
   resolve,
@@ -28,7 +30,7 @@ import {
   variants,
   type Type,
 } from "./core-types.js";
-import { interfaceMember } from "./core-interfaces.js";
+import { holdsInterface, interfaceMember } from "./core-interfaces.js";
 /** `recv.m(...)` with a local receiver: an interface-typed receiver dispatches
  * to the interface's member m, whose contract holds for every
  * implementation; a receiver of an implementing type calls `Type.m`
@@ -99,18 +101,38 @@ export function invocation(
       span,
       [d.span],
     );
+  // A generic operation's type arguments come from its arguments, in order.
+  const typeParams = d.typeParams ?? [],
+    inferred = new Map<string, Type>();
+  const instance = (t: Type) =>
+    typeParams.length
+      ? substitute(
+          t,
+          d.id,
+          typeParams,
+          typeParams.map(
+            (p): Type =>
+              inferred.get(p) ?? { kind: "param", name: p, owner: d.id },
+          ),
+        )
+      : t;
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!,
       p = d.params[i];
+    const declared = p ? resolve(ctx, p.type, d) : undefined;
+    const want = declared && instance(declared);
     const actual = expression(
       ctx,
       a.expr,
       env,
       owner,
-      p ? resolve(ctx, p.type, d) : undefined,
+      want && !hasParam(want) ? want : undefined,
     );
+    if (declared) bindParams(declared, actual, d.id, inferred);
+    const wanted = declared && instance(declared);
     if (p) {
-      expect(ctx, actual, resolve(ctx, p.type, d), a.expr.span, [p.span]);
+      if (wanted && !hasParam(wanted))
+        expect(ctx, actual, wanted, a.expr.span, [p.span]);
       // The resource a borrowed argument lends: itself or a list's elements.
       const lent = (t: Type) =>
         t.kind === "nominal"
@@ -151,6 +173,32 @@ export function invocation(
         );
     }
   }
+  const open = typeParams.filter((p) => !inferred.has(p));
+  if (open.length)
+    add(
+      ctx,
+      "T001",
+      `Cannot infer type argument ${open.join(", ")} of ${name} from its arguments; each type parameter must appear in a parameter type`,
+      span,
+      [d.span],
+    );
+  // Ownership is tracked only for resources the signature names.
+  for (const [p, t] of inferred)
+    if (containsResource(ctx, t))
+      add(
+        ctx,
+        "T001",
+        `Type argument ${p} of ${name} would hold a resource; pass resources through parameters that name the resource type`,
+        span,
+        [d.span],
+      );
+  const result = instance(resolve(ctx, d.result, d));
+  if (typeParams.length)
+    ctx.ir.info.set(nodeKey(span), {
+      type: hasParam(result) ? errorType : result,
+      target: d.id,
+      local: null,
+    });
   if (pure && d.kind !== "rule")
     add(
       ctx,
@@ -159,7 +207,7 @@ export function invocation(
       span,
       [d.span],
     );
-  return resolve(ctx, d.result, d);
+  return hasParam(result) ? errorType : result;
 }
 export function variantOrigins(ctx: CheckContext, t: Type | undefined): Span[] {
   if (!t) return [];
@@ -169,6 +217,137 @@ export function variantOrigins(ctx: CheckContext, t: Type | undefined): Span[] {
     return d ? [d.span] : [];
   }
   return [];
+}
+/**
+ * Check the arms of a match statement or expression against the subject's
+ * outcomes: duplicates, unknown tags, payload bindings and the last wildcard
+ * arm. `each` checks one arm's body in its own scope. Returns the subject's
+ * outcomes and those the arms handle.
+ */
+export function matchArms<A extends ArmShape>(
+  ctx: CheckContext,
+  t: Type,
+  subject: Span,
+  arms: readonly A[],
+  env: Env,
+  each: (arm: A, local: Env, covers: string[]) => void,
+): { variants: Map<string, Type | null>; handled: Set<string> } {
+  const vs = variants(ctx.ir, t),
+    seen = new Set<string>();
+  if (!vs.size && t.kind !== "error")
+    add(ctx, "C002", "Match requires a tagged outcome", subject);
+  for (const [index, arm] of arms.entries()) {
+    if (seen.has(arm.tag))
+      add(ctx, "C002", `Duplicate handler ${arm.tag}`, arm.span);
+    seen.add(arm.tag);
+    let covers = [arm.tag];
+    if (arm.tag === wildcard) {
+      if (index !== arms.length - 1)
+        add(ctx, "C002", "The wildcard arm must be last", arm.span);
+      const rest = [...vs].filter(([v]) => !seen.has(v));
+      if (t.kind !== "error" && !rest.length)
+        add(
+          ctx,
+          "C002",
+          "Wildcard arm matches no remaining outcome",
+          arm.span,
+          [],
+          "warning",
+        );
+      for (const [v, payload] of rest)
+        if (resourceResult(ctx.ir, payload ?? undefined))
+          add(
+            ctx,
+            "T006",
+            `Wildcard arm cannot discard the owned resource in ${v}; give ${v} its own arm`,
+            arm.span,
+          );
+      covers = rest.map(([v]) => v);
+      for (const v of covers) seen.add(v);
+    } else if (t.kind !== "error" && !vs.has(arm.tag))
+      add(
+        ctx,
+        "T006",
+        `Unknown variant ${arm.tag}`,
+        arm.span,
+        variantOrigins(ctx, t),
+      );
+    const local = new Map(env),
+      payload = vs.get(arm.tag);
+    if (arm.binding) {
+      if (t.kind !== "error" && !payload)
+        add(ctx, "T006", `Variant ${arm.tag} has no payload`, arm.span);
+      bind(ctx, local, arm.binding, payload ?? errorType, arm.span);
+    } else if (payload)
+      add(
+        ctx,
+        "T006",
+        `Variant ${arm.tag} requires a payload binding`,
+        arm.span,
+      );
+    each(arm, local, covers);
+  }
+  return { variants: vs, handled: seen };
+}
+interface ArmShape {
+  tag: string;
+  binding: string | null;
+  span: Span;
+}
+/**
+ * Check that `actual` may leave a flow whose result is `expected`: the same
+ * success type (unless the value is known to be an error) and every error
+ * outcome present in the flow's error union with a compatible payload.
+ */
+export function passOn(
+  ctx: CheckContext,
+  actual: Type,
+  expected: Type,
+  span: Span,
+  related: Span[],
+  errorsOnly = false,
+): void {
+  if (actual.kind !== "result" || expected.kind !== "result") {
+    expect(ctx, actual, expected, span, related);
+    return;
+  }
+  if (!errorsOnly) expect(ctx, actual.ok, expected.ok, span, related);
+  const into = variants(ctx.ir, expected.error);
+  for (const [tag, payload] of variants(ctx.ir, actual.error)) {
+    if (!into.has(tag))
+      add(
+        ctx,
+        "T002",
+        `Error ${tag} is not an outcome of the flow's result`,
+        span,
+        [...related, ...variantOrigins(ctx, expected.error)],
+      );
+    else {
+      const target = into.get(tag) ?? null;
+      if (
+        (payload === null) !== (target === null) ||
+        (payload && target && !compatible(payload, target))
+      )
+        add(
+          ctx,
+          "T002",
+          `Error ${tag} carries a different payload in the flow's result`,
+          span,
+          [...related, ...variantOrigins(ctx, expected.error)],
+        );
+    }
+  }
+}
+/** The type both branch values fit, or an error type after reporting T002. */
+function branchType(ctx: CheckContext, types: Type[], span: Span): Type {
+  let joined: Type = errorType;
+  for (const t of types)
+    if (joined.kind === "error" || compatible(joined, t)) joined = t;
+    else if (!compatible(t, joined)) {
+      add(ctx, "T002", "Branches have incompatible types", span);
+      return errorType;
+    }
+  return joined;
 }
 export function expression(
   ctx: CheckContext,
@@ -182,6 +361,10 @@ export function expression(
     local: string | null = null;
   switch (e.kind) {
     case "literal":
+      if (e.duration) {
+        t = primitive("Duration");
+        break;
+      }
       t =
         e.value === null
           ? primitive("Unit")
@@ -236,6 +419,9 @@ export function expression(
       }
       const b = expression(ctx, e.base, env, owner);
       if (b.kind === "list" && e.name === "count") t = primitive("Nat");
+      // A String's length in Unicode code points.
+      else if (typeKey(b) === "String" && e.name === "length")
+        t = primitive("Nat");
       else if (b.kind === "nominal") {
         const d = ctx.ir.symbols.get(b.id);
         const f =
@@ -253,7 +439,14 @@ export function expression(
             e.span,
             d ? [d.span] : [],
           );
-      } else if (b.kind !== "error")
+      } else if (b.kind === "result" && e.name === "count")
+        add(
+          ctx,
+          "T005",
+          "A Result has no count; size its Ok payload with a match, for example ensures match result { Ok(items) => items.count <= 10, _ => true }",
+          e.span,
+        );
+      else if (b.kind !== "error")
         add(ctx, "T005", `Field ${e.name} on non-record ${typeKey(b)}`, e.span);
       break;
     }
@@ -307,6 +500,10 @@ export function expression(
       break;
     }
     case "call": {
+      if (owner.kind === "machine" && (e.name === "min" || e.name === "max")) {
+        t = machineExtreme(ctx, e, env, owner);
+        break;
+      }
       const vs = expected
         ? variants(ctx.ir, expected)
         : new Map<string, Type | null>();
@@ -413,6 +610,48 @@ export function expression(
       t = primitive(e.op === "!" ? "Bool" : "Int");
       break;
     }
+    case "if": {
+      expect(
+        ctx,
+        expression(ctx, e.test, env, owner),
+        primitive("Bool"),
+        e.test.span,
+      );
+      t = branchType(
+        ctx,
+        [
+          expression(ctx, e.yes, env, owner, expected),
+          expression(ctx, e.no, env, owner, expected),
+        ],
+        e.span,
+      );
+      break;
+    }
+    case "match": {
+      const values: Type[] = [],
+        { variants: vs, handled } = matchArms(
+          ctx,
+          expression(ctx, e.expr, env, owner),
+          e.expr.span,
+          e.arms,
+          env,
+          (arm, local) =>
+            values.push(expression(ctx, arm.value, local, owner, expected)),
+        );
+      for (const [v, payload] of vs) {
+        if (!handled.has(v))
+          add(ctx, "C002", `Unhandled declared outcome ${v}`, e.span);
+        if (resourceResult(ctx.ir, payload ?? undefined))
+          add(
+            ctx,
+            "O007",
+            `A match expression cannot take the owned resource in ${v}; use a match statement`,
+            e.expr.span,
+          );
+      }
+      t = branchType(ctx, values, e.span);
+      break;
+    }
     case "binary": {
       const bool = ["&&", "||"].includes(e.op),
         cmp = ["==", "!=", "<", "<=", ">", ">="].includes(e.op);
@@ -437,24 +676,47 @@ export function expression(
           variantName(e.right) ? a : undefined,
         );
       }
+      // Strings join with `+` and order by code point.
+      const text =
+        typeKey(a) === "String" &&
+        typeKey(b) === "String" &&
+        ["+", "<", "<=", ">", ">="].includes(e.op);
+      if (text) {
+        t = primitive(e.op === "+" ? "String" : "Bool");
+        break;
+      }
+      if (typeKey(a) === "Duration" || typeKey(b) === "Duration") {
+        t = durationOperation(ctx, e, a, b);
+        break;
+      }
       if (bool) {
         expect(ctx, a, primitive("Bool"), e.left.span);
         expect(ctx, b, primitive("Bool"), e.right.span);
       } else if (["==", "!="].includes(e.op)) {
         if (!compatible(a, b) && !compatible(b, a))
           add(ctx, "T002", "Incompatible equality operands", e.span);
+        // An interface value is any implementation: there is no equality
+        // that every target and the behaviour checks share.
+        else if (holdsInterface(ctx.ir, a) || holdsInterface(ctx.ir, b))
+          add(
+            ctx,
+            "T002",
+            "Values that are or hold an interface cannot be compared",
+            e.span,
+          );
       } else {
         expect(ctx, a, primitive("Int"), e.left.span);
         expect(ctx, b, primitive("Int"), e.right.span);
       }
       // `n - k` stays Nat where the enclosing conditions bound n by at least k.
+      const guarded = floorKey(e.left);
       const guardedNat =
         e.op === "-" &&
         typeKey(a) === "Nat" &&
-        e.left.kind === "name" &&
+        guarded !== undefined &&
         e.right.kind === "literal" &&
         typeof e.right.value === "bigint" &&
-        (ctx.floors.get(e.left.name) ?? 0n) >= e.right.value;
+        (ctx.floors.get(guarded) ?? 0n) >= e.right.value;
       t =
         bool || cmp
           ? primitive("Bool")
@@ -483,9 +745,19 @@ export function expression(
       break;
     }
   }
+  if (
+    (e.kind === "if" || e.kind === "match") &&
+    (resourceResult(ctx.ir, t) || containsResource(ctx, t))
+  )
+    add(
+      ctx,
+      "O007",
+      "A conditional expression cannot choose an owned resource; use an if or match statement",
+      e.span,
+    );
   // A name may denote an owned collection parameter; any other expression
   // building or holding resources (list literals, records) stays unsupported.
-  if (
+  else if (
     containsResource(ctx, t) &&
     !resourceResult(ctx.ir, t) &&
     !(e.kind === "name" && resourceCollection(ctx.ir, t))
@@ -556,4 +828,57 @@ export function machineState(
     machine.span,
   ]);
   return undefined;
+}
+/** Duration arithmetic: durations add and subtract, scale by a Nat count and
+ * compare with durations. */
+function durationOperation(
+  ctx: CheckContext,
+  e: Extract<Expr, { kind: "binary" }>,
+  a: Type,
+  b: Type,
+): Type {
+  const duration = (t: Type) => typeKey(t) === "Duration" || t.kind === "error";
+  const count = (t: Type) => typeKey(t) === "Nat" || t.kind === "error";
+  const ok = ["+", "-", "==", "!=", "<", "<=", ">", ">="].includes(e.op)
+    ? duration(a) && duration(b)
+    : e.op === "*" && ((duration(a) && count(b)) || (count(a) && duration(b)));
+  if (!ok)
+    add(
+      ctx,
+      "T002",
+      `Durations combine with durations by ${e.op === "*" ? "+ and -" : e.op}, and multiply by a Nat count`,
+      e.span,
+    );
+  return primitive(["+", "-", "*"].includes(e.op) ? "Duration" : "Bool");
+}
+/** `min(a, b)` / `max(a, b)` in a machine: two numbers or durations. */
+function machineExtreme(
+  ctx: CheckContext,
+  e: Extract<Expr, { kind: "call" }>,
+  env: Env,
+  owner: Decl,
+): Type {
+  const types = e.args.map((a) => expression(ctx, a.expr, env, owner));
+  const [a, b] = types;
+  if (
+    e.args.length !== 2 ||
+    e.args.some((x) => x.mode !== "value") ||
+    !a ||
+    !b ||
+    types.some((t) => !["Nat", "Int", "Duration"].includes(typeKey(t))) ||
+    (typeKey(a) === "Duration") !== (typeKey(b) === "Duration")
+  ) {
+    add(
+      ctx,
+      "T004",
+      `${e.name}(a, b) takes two numbers or two durations`,
+      e.span,
+    );
+    return errorType;
+  }
+  return typeKey(a) === "Nat" && typeKey(b) === "Nat"
+    ? primitive("Nat")
+    : typeKey(a) === "Duration"
+      ? primitive("Duration")
+      : primitive("Int");
 }

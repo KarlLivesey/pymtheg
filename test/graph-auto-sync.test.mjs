@@ -92,7 +92,7 @@ test("a live inventory fed change notices captures what a full walk does", async
   }
 });
 
-test("a running MCP server keeps the graph equal to a cold index as files change", async () => {
+test("a running MCP server keeps the graph equal to a cold index as files change", async (t) => {
   const base = mkdtempSync(join(tmpdir(), "pym-auto-sync-"));
   const root = join(base, "project");
   let client;
@@ -132,13 +132,30 @@ test("a running MCP server keeps the graph equal to a cold index as files change
         });
         reply = next.structuredContent ?? JSON.parse(next.content[0].text);
       }
+      assert.ok(reply.summary, JSON.stringify(reply));
       return reply.summary.sync;
     };
     /** The revision once a newer one than `after` shows with nothing pending. */
     const synced = async (after) => {
       for (;;) {
         const sync = await status();
-        assert.equal(sync.autoSync.mode, "watching");
+        // Auto-sync starts alongside the server: until it watches, a reply
+        // carries no `autoSync` (or mode "off"), and the test asks again.
+        if (!sync.autoSync || sync.autoSync.mode === "off") continue;
+        // A machine whose watches are used up cannot run this test.
+        if (
+          /system's (file )?watch limit|limit on open watches/.test(
+            sync.autoSync.reason ?? "",
+          )
+        ) {
+          t.skip(sync.autoSync.reason);
+          return null;
+        }
+        assert.equal(
+          sync.autoSync.mode,
+          "watching",
+          JSON.stringify(sync.autoSync),
+        );
         if (!sync.autoSync.pending && (sync.revision ?? 0) > after)
           return sync.revision;
       }
@@ -168,6 +185,7 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       );
     };
     let revision = await synced(0);
+    if (revision === null) return;
     await equalToCold("first sync");
     write(
       root,
@@ -175,6 +193,7 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       "export function b() {\n  return 2;\n}\nexport const c = 3;\n",
     );
     revision = await synced(revision);
+    if (revision === null) return;
     await equalToCold("edit");
     write(
       root,
@@ -182,7 +201,7 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       'import { c } from "./b.js";\nexport const d = c;\n',
     );
     rmSync(join(root, "src/a.ts"));
-    await synced(revision);
+    if ((await synced(revision)) === null) return;
     await equalToCold("add and delete");
   } finally {
     await client?.close();

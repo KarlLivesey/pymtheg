@@ -12,11 +12,15 @@ import {
 } from "../semantic/core-types.js";
 import { ExpansionError, expandMachine } from "./machine-expand.js";
 import { composeMachine } from "./machine-compose.js";
+import { timeMachine } from "./machine-time.js";
 type State = Machine["states"][number];
 /** The scalar machine the engines check for a source machine: composed
- * with the machines it reaches, indices expanded, then data lowered. */
+ * with the machines it reaches, indices expanded, data lowered, then time
+ * counted in clock steps. */
 export function checkedMachine(ir: ProjectIR, source: Machine): Machine {
-  return lowerMachineData(ir, expandMachine(composeMachine(ir, source)));
+  return timeMachine(
+    lowerMachineData(ir, expandMachine(composeMachine(ir, source))),
+  );
 }
 export function lowerMachineData(ir: ProjectIR, m: Machine): Machine {
   const shapes = new Map<string, MachineValue>();
@@ -130,15 +134,28 @@ export function lowerMachineData(ir: ProjectIR, m: Machine): Machine {
       }));
     }),
   }));
+  // Before index expansion (scaffolds) an update keeps its index, so the
+  // element is part of the identity: `s[0].a` and `s[1].a` are different
+  // targets. The same index written twice is still a duplicate.
+  const target = (u: Machine["events"][number]["updates"][number]) =>
+    u.index
+      ? `${u.name}[${JSON.stringify(u.index, (key, value: unknown) =>
+          key === "span"
+            ? undefined
+            : typeof value === "bigint"
+              ? String(value)
+              : value,
+        )}]`
+      : u.name;
   for (const ev of events) {
     const seen = new Set<string>();
     for (const u of ev.updates) {
-      if (seen.has(u.name))
+      if (seen.has(target(u)))
         throw new ExpansionError(
           `Event ${ev.name} assigns ${u.name} twice`,
           u.span,
         );
-      seen.add(u.name);
+      seen.add(target(u));
     }
   }
   return {
@@ -146,6 +163,9 @@ export function lowerMachineData(ir: ProjectIR, m: Machine): Machine {
     states,
     events,
     invariants: m.invariants.map((i) => ({ ...i, expr: expr(i.expr) })),
+    ...(m.clock?.guard
+      ? { clock: { ...m.clock, guard: expr(m.clock.guard) } }
+      : {}),
     ...(m.liveness
       ? {
           liveness: m.liveness.map((l) => ({

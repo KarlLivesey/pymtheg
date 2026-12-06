@@ -18,7 +18,9 @@ export function errorMessage(error: unknown): string {
     /* ordinary error text */
   }
   if (
-    /Unexpected (end|token|non-whitespace).*JSON|JSON.*position/i.test(message)
+    /^(Unexpected (end|token|non-whitespace).*JSON|[^:]*JSON.*position)/i.test(
+      message,
+    )
   )
     return "Stored data is not valid JSON. Re-export a healthy version before importing.";
   let imported = false;

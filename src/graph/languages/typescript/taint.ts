@@ -38,7 +38,7 @@ export {
  * looking for seeds or reading a declaration's parts, an edge followed to
  * the fixpoint, and a cause stored, compared or copied. A count, never a time or memory reading, so the outcome
  * depends only on the snapshot. Far above every measured pin
- * (docs/changes/C-13.md). A walk that reaches it stops: its program's taint
+ * A walk that reaches it stops: its program's taint
  * is unknown, and the module reports every link that would have consulted
  * it as unresolved (`taint-budget-exhausted`), never as untainted.
  */

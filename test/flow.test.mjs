@@ -35,6 +35,63 @@ test("tagged outcomes and nested calls share source semantics", () => {
   );
   assert.ok(graph.states.some((s) => s.status === "violated"));
   assert.ok(graph.edges.some((e) => e.operation === "choose"));
+  const other = model(
+    "type E = Failed | Lost; op choose() -> Result<Unit, E>; flow main() -> Unit { call choose() as r; match r { Ok(v) => { assert true; } _ => { assert false; } } }",
+  );
+  assert.ok(other.states.some((s) => s.status === "violated"));
+  const exit = model(
+    "type E = Failed | Lost; op choose() -> Result<Unit, E>; flow main() -> Unit { call choose() as r; let code = match r { Ok(v) => 0, Failed => 1, _ => if true { 3 } else { 4 } }; assert code < 3; }",
+  );
+  assert.ok(exit.states.some((s) => s.status === "violated"));
+  assert.ok(exit.states.some((s) => s.status === "returned"));
+  // Parallel calls run in every order, and their results join afterwards.
+  const together = model(
+    "type E = Failed; op a() -> Result<Unit, E>; op b() -> Result<Unit, E>; flow main() -> Unit { parallel { call a() as x; call b() as y; } match x { Ok(v) => { } Failed => { assert false; } } match y { Ok(v) => { } Failed => { } } }",
+  );
+  const choices = together.edges.filter(
+    (e) => e.operation === "parallel branch",
+  );
+  assert.ok(
+    new Set(choices.map((e) => e.from)).size < choices.length,
+    "a state offers both branches",
+  );
+  assert.ok(together.edges.some((e) => e.operation === "parallel join"));
+  // A fan-out: after a failure, the other calls are skipped or stopped.
+  const fanned = model(
+    "type E = Failed; op g(n: Nat) -> Result<Unit, E>; flow h(n: Nat) -> Result<Unit, E> { call g(n) as x; propagate x; } flow main() -> Unit { parallel for i in 2 { call h(i) as r; } match r { Ok(v) => { } Failed => { assert false; } } }",
+  );
+  for (const operation of ["parallel skip", "parallel stop", "parallel join"])
+    assert.ok(
+      fanned.edges.some((e) => e.operation === operation),
+      operation,
+    );
+  assert.ok(fanned.states.some((s) => s.status === "violated"));
+  assert.ok(fanned.states.some((s) => s.status === "returned"));
+  assert.ok(together.states.some((s) => s.status === "violated"));
+  assert.throws(
+    () =>
+      model(
+        "machine G { state open: Bool = true; event go when open { open = false; } invariant ok = true; } op ask() -> Unit protocol G { submit go; outcome unit when true; }; op other() -> Unit; flow main() -> Unit { parallel { call ask(); call other(); } return unit; }",
+      ),
+    /linked to a protocol machine/,
+  );
+  const early = model(
+    "type E = Failed; op choose() -> Result<Unit, E>; flow main() -> Result<Unit, E> { call choose() as r; let v = r?; assert false; return Ok(unit); }",
+  );
+  assert.ok(early.states.some((s) => s.status === "violated"));
+  assert.ok(early.states.some((s) => s.status === "returned"));
+});
+test("a mutable accumulator carries its value across iterations", () => {
+  const graph = model(
+    "flow main(N: Nat) -> Unit bound N <= 3 { let mut total = 0; for i in N { total = total + 1; } assert total < 3; }",
+  );
+  assert.ok(graph.states.some((s) => s.status === "violated"));
+  assert.ok(graph.states.some((s) => s.status === "returned"));
+  const capped = model(
+    "flow main(N: Nat) -> Unit bound N <= 3 { let mut n = 0; while n < N bound 2 { n = n + 1; } }",
+  );
+  assert.ok(capped.states.some((s) => s.error?.code === "assertion"));
+  assert.ok(capped.states.some((s) => s.status === "returned"));
 });
 test("bounded loops include zero iterations and short circuiting", () => {
   const graph = model(

@@ -23,6 +23,18 @@ try {
     page = await context.newPage();
   await page.goto(app.url);
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  // An empty workspace can start with a design document.
+  await page.getByRole("button", { name: "Add document", exact: true }).click();
+  await page.getByLabel("Document path").fill("design/storage.md");
+  await page
+    .getByLabel("Decision or document text")
+    .fill("# Storage\n\nWrites are acknowledged after fsync.\n");
+  await page
+    .getByRole("button", { name: "Save new architecture revision" })
+    .click();
+  await expect(
+    page.getByText("Saved a new architecture revision."),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Add planning record", exact: true })
     .click();
@@ -55,9 +67,9 @@ try {
   await expect(page.locator(".architecture-detail")).toContainText(
     "No supporting evidence recorded.",
   );
-  await mkdir(browserEvidence("evidence/product-audit"), { recursive: true });
+  await mkdir(browserEvidence("product-audit"), { recursive: true });
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/planning-overview.png"),
+    path: browserEvidence("product-audit/planning-overview.png"),
     fullPage: true,
   });
   await page
@@ -108,9 +120,10 @@ try {
   await form.getByLabel("Kind").selectOption("data-store");
   await form.getByLabel("Short title").fill("Cart store");
   await form.getByLabel("Owner or team").fill("storage");
+  await form.getByLabel("Part of").fill("accepted writes");
   await form
-    .getByLabel("Part of")
-    .selectOption({ label: "Keep accepted writes (requirement)" });
+    .getByRole("button", { name: /Keep accepted writes \(requirement\)/ })
+    .click();
   await form.getByLabel("Location path").fill("src/cart.ts");
   await form.getByLabel("Relationship").selectOption("calls");
   await form

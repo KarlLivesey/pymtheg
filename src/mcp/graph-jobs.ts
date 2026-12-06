@@ -246,8 +246,16 @@ export function start(
     );
   if (jobs.closed) throw Error("Graph session closed; reconnect.");
   if (activeId(jobs))
-    throw Error(
-      "A graph job is running. Read or cancel its jobId with graph_result before starting another.",
+    // Retryable: the job ends, and the same request then starts.
+    throw Object.assign(
+      Error(
+        "A graph job is running. Read or cancel its jobId with graph_result before starting another.",
+      ),
+      {
+        code: "busy",
+        retryable: true,
+        action: `Wait for graph job ${activeId(jobs)} with graph_result (wait:true) or cancel it, then retry.`,
+      },
     );
   releaseIfIdle(jobs);
   // A worker started under other code (an upgrade or rebuild on disk) is

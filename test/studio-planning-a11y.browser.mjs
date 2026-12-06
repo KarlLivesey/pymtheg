@@ -52,7 +52,7 @@ try {
   assert.deepEqual(violations, []);
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/post-eighth/planning-accessibility.png",
+      "product-audit/post-eighth/planning-accessibility.png",
     ),
     fullPage: true,
   });

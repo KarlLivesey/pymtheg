@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Bounded explicit evidence capture; never overwrites historical research logs.
 import { spawnSync } from "node:child_process";
-import { writeFileSync, existsSync } from "node:fs";
+import { writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import Ajv from "ajv";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
@@ -39,14 +41,17 @@ for (const name of ["double-charge", "stock-leak", "missing-refund", "fixed"])
     ["verify", `examples/mvp/checkout-${name}.pym`, "--entry", "Checkout"],
     name === "fixed" ? 0 : 1,
   ]);
+// Captures go to $PYM_SCRATCH (or a temporary folder), never into the checkout.
+const out = join(process.env.PYM_SCRATCH ?? tmpdir(), "pymtheg-capture");
+mkdirSync(out, { recursive: true });
 const selected = process.argv[2] === "--case" ? process.argv[3] : null;
 assert.ok(
   !selected || cases.some((c) => c[0] === selected),
   "Unknown capture case",
 );
 const previous =
-  selected && existsSync("evidence/acceptance.json")
-    ? JSON.parse(readFileSync("evidence/acceptance.json", "utf8"))
+  selected && existsSync(join(out, "acceptance.json"))
+    ? JSON.parse(readFileSync(join(out, "acceptance.json"), "utf8"))
     : null;
 const summary = previous
   ? previous.cases
@@ -85,7 +90,7 @@ for (const [name, args, expected] of cases.filter(
     assert.equal(p.status, expected, `${name}: ${p.stdout}${p.stderr}`);
   if (unresolved) process.exitCode = 2;
   assert.equal(validate(report), true, JSON.stringify(validate.errors));
-  writeFileSync(`evidence/${name}.json`, p.stdout);
+  writeFileSync(join(out, `${name}.json`), p.stdout);
   summary.push({
     case: name,
     capturedAt: new Date().toISOString(),
@@ -109,7 +114,7 @@ for (const [name, args, expected] of cases.filter(
   );
 }
 writeFileSync(
-  "evidence/acceptance.json",
+  join(out, "acceptance.json"),
   JSON.stringify(
     {
       date: new Date().toISOString(),

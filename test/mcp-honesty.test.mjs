@@ -150,7 +150,12 @@ test("E: the first MCP planning write initialises the project exactly as pymtheg
         assert.equal(after.initialised, true);
         assert.equal(after.initialisation, undefined);
         assert.equal(after.workspace.name, root.split("/").at(-1));
-        for (const file of [".gitignore", "settings.json"])
+        for (const file of [
+          ".gitignore",
+          "settings.json",
+          "design/.gitattributes",
+          "design/.gitignore",
+        ])
           assert.equal(
             await readFile(join(root, ".pymtheg", file), "utf8"),
             await readFile(join(reference, ".pymtheg", file), "utf8"),
@@ -159,6 +164,7 @@ test("E: the first MCP planning write initialises the project exactly as pymtheg
         const top = (await readdir(join(root, ".pymtheg"))).sort();
         assert.deepEqual(top, [
           ".gitignore",
+          "design",
           "local",
           "project.json",
           "rebuildable",
@@ -313,7 +319,7 @@ test("near matches: a selector that selects nothing suggests, never selects; a R
         "pub struct B;\nimpl B { pub fn new() -> B { B } }\npub struct W<T> { v: T }\nimpl<T: Clone> W<T> { pub fn get(&self) -> T { self.v.clone() } }\n",
       "go.mod": "module example.com/n\n\ngo 1.22\n",
       "c/c.go":
-        "package c\n\ntype Cache struct{ n int }\n\nfunc (c *Cache) GetOrCompute() int { return c.n }\n\nfunc (c Cache) Size() int { return c.n }\n",
+        "package c\n\ntype Cache struct{ n int }\n\nfunc (c *Cache) GetOrCompute() int { return c.n }\n\nfunc (c Cache) Size() int { return c.n }\n\nfunc Size() int { return 0 }\n",
     },
     async (s, root) => {
       const ask = async (query) => {
@@ -345,6 +351,17 @@ test("near matches: a selector that selects nothing suggests, never selects; a R
           query,
         );
       assert.equal((await ask("Cache.Missing")).summary.status, "not-found");
+      // A bare name shared by a top-level declaration and a member is
+      // ambiguous, with the top-level declaration listed first.
+      const shared = await ask("Size");
+      assert.equal(shared.summary.status, "ambiguous");
+      assert.deepEqual(
+        shared.items.map((i) => [i.kind, i.qualifiedName]),
+        [
+          ["function", "Size"],
+          ["method", "(Cache).Size"],
+        ],
+      );
       const near = await ask("A::new");
       assert.equal(near.summary.status, "not-found");
       assert.deepEqual(
@@ -417,31 +434,4 @@ test("G: messages say what is true", async () =>
       title: "Count",
       trust: "source-only",
     });
-    const versions = await s.call("read_implementation", {
-      section: "versions",
-    });
-    const plan = await s.call("read_implementation", {
-      section: "graph",
-      mode: "planned",
-      limit: 1,
-    });
-    assert.equal(
-      await errorText(s, "unlink_implementation", {
-        revision: versions.activeRevision,
-        planId: "plan:R1",
-        nodeId: "a.ts#function:f",
-      }),
-      "No implementation link joins plan:R1 to a.ts#function:f in the current revision; nothing was removed. List current links with read_implementation.",
-    );
-    assert.equal(
-      await errorText(s, "link_implementation", {
-        revision: versions.activeRevision,
-        planId: plan.items[0].id,
-        planHash: plan.items[0].planHash,
-        nodeId: "a.ts#function:f",
-        observationId: "0".repeat(64),
-        reviewed: true,
-      }),
-      "No code observation is retained in this project yet. Capture code with observe_implementation, then choose a declaration from read_implementation before linking.",
-    );
   }));

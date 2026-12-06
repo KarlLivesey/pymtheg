@@ -24,7 +24,7 @@ import {
 import { trustFile, writeLocalTrust } from "../dist/project/local-trust.js";
 import { askTrust, TrustCancelled } from "../dist/project/trust.js";
 import * as agentWorkspace from "../dist/mcp/workspace.js";
-import * as studioService from "../dist/studio/service.js";
+import * as architectureAccess from "../dist/studio/service-architecture-access.js";
 
 const cli = resolve("dist/cli/main.js");
 const settings = async (root) =>
@@ -99,6 +99,8 @@ test("init records the answer in the user's own configuration, user-only, never 
     git(root, "add", "-A");
     assert.deepEqual(git(root, "ls-files").split("\n").filter(Boolean).sort(), [
       ".pymtheg/.gitignore",
+      ".pymtheg/design/.gitattributes",
+      ".pymtheg/design/.gitignore",
       ".pymtheg/project.json",
       ".pymtheg/settings.json",
     ]);
@@ -381,18 +383,18 @@ test("over MCP, the trust parameter answers a checkout (initialising one never s
   });
   await scratch(async (root) => {
     const workspace = await agentWorkspace.openAgentWorkspace(root);
-    const observe = (files) => () =>
-      studioService.observeImplementation(
-        workspace.access,
-        { files, label: "A", expectedRevision: null },
+    // A store write that fails before opening the store, then one that opens it.
+    const write = (fails) => () =>
+      architectureAccess.write(
+        workspace.access.architecture,
         new AbortController().signal,
+        async () => {
+          if (fails) throw Error("missing input");
+          return architectureAccess.open(workspace.access.architecture, true);
+        },
       );
     await assert.rejects(
-      agentWorkspace.writeWithTrust(
-        workspace,
-        "trusted",
-        observe(["missing.ts"]),
-      ),
+      agentWorkspace.writeWithTrust(workspace, "trusted", write(true)),
     );
     await assert.rejects(
       agentWorkspace.writeWithTrust(workspace, undefined, async () =>
@@ -401,12 +403,7 @@ test("over MCP, the trust parameter answers a checkout (initialising one never s
       /Do you trust this repository\?/,
     );
     assert.equal(existsSync(join(root, ".pymtheg")), false);
-    await writeFile(join(root, "a.ts"), "export const a = 1;\n");
-    await agentWorkspace.writeWithTrust(
-      workspace,
-      "trusted",
-      observe(["a.ts"]),
-    );
+    await agentWorkspace.writeWithTrust(workspace, "trusted", write(false));
     assert.equal(await checkoutTrust(root), "trusted");
   });
 });

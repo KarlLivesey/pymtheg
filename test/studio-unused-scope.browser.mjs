@@ -67,7 +67,7 @@ try {
     .click();
   await expect(page.locator(".trace-summary")).toContainText(/precondition/i);
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/unused-scope-trace.png"),
+    path: browserEvidence("product-audit/unused-scope-trace.png"),
     fullPage: true,
   });
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);

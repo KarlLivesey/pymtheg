@@ -31,7 +31,12 @@ export function propertyKinds(
     (d) => reached.has(d.id) && callable(d),
   ) as Callable[];
   const hasAssertion = (body: Stmt[]): boolean =>
-    body.some((s) => s.kind === "assert" || blocks(s).some(hasAssertion));
+    body.some(
+      (s) =>
+        s.kind === "assert" ||
+        (s.kind === "while" && s.bound !== null) ||
+        blocks(s).some(hasAssertion),
+    );
   const kinds: string[] = [
     ...new Set(states.flatMap((s) => (s.error ? [s.error.code] : []))),
   ];
@@ -125,9 +130,11 @@ export function graphMachine(
                 ? "environmentInvariantsHold"
                 : code === "execution"
                   ? "executionSafe"
-                  : code === "progress"
-                    ? "flowCanComplete"
-                    : "postconditionsHold",
+                  : code === "arithmetic"
+                    ? "arithmeticDefined"
+                    : code === "progress"
+                      ? "flowCanComplete"
+                      : "postconditionsHold",
       expr: all(
         code === "progress"
           ? (graph.blocked ?? []).map((b) => comparison("!=", b.state + 1))

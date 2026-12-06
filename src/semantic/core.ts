@@ -40,12 +40,14 @@ export {
   variants,
 } from "./core-types.js";
 export type { Edge, ExprInfo, ProjectIR, Type } from "./core-types.js";
+import { preludeDeclarations, preludeFile } from "./prelude.js";
 const builtinTypeNames = [
   "Int",
   "Nat",
   "Bool",
   "String",
   "Unit",
+  "Duration",
   "List",
   "Result",
 ];
@@ -53,7 +55,10 @@ export function typecheck(snapshot: Snapshot): ProjectIR {
   const ir: ProjectIR = {
     schemaVersion: "1",
     snapshot,
-    declarations: snapshot.sources.flatMap((s) => s.parsed.declarations),
+    declarations: [
+      ...snapshot.sources.flatMap((s) => s.parsed.declarations),
+      ...preludeDeclarations(snapshot),
+    ],
     symbols: new Map(),
     visibleSymbols: new Map(),
     info: new Map(),
@@ -132,6 +137,9 @@ function declareSymbols(ctx: CheckContext, snapshot: Snapshot): void {
       for (const i of sourcesByFile.get(f)?.imports ?? []) collect(i);
     }
     collect(source.file);
+    // Built-in declarations a file does not shadow with its own.
+    for (const d of byFile.get(preludeFile)?.values() ?? [])
+      if (!v.has(d.name)) v.set(d.name, [d]);
     visibleSyntax.set(
       source.file,
       [...seen].flatMap((file) => syntaxByFile.get(file) ?? []),
@@ -179,6 +187,13 @@ function checkSignatures(ctx: CheckContext): void {
           "warning",
         );
     }
+    if (callable(d) && d.typeParams && d.kind !== "op")
+      add(
+        ctx,
+        "T001",
+        `Only abstract operations take type parameters; give ${d.name} concrete types`,
+        d.nameSpan ?? d.span,
+      );
     if ("typeParams" in d && d.typeParams) {
       const params = new Set<string>();
       for (const p of d.typeParams) {

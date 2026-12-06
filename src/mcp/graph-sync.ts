@@ -135,6 +135,9 @@ export async function startProjectSync(
     registry,
     loadFilter: () => projectSourceFilter(root),
     leasePath: storagePath(root, "graphSync"),
+    // The Rust toolchain route indexes the whole tree in its own process
+    // after a sync left it pending: the next sync follows it.
+    busy: () => (jobs.upgrade.child ? jobs.upgrade.exited : undefined),
     runSync: async (snapshot, counter) => {
       const job = graphJobs.start(
         jobs,
@@ -185,7 +188,9 @@ function trace(job: graphJobs.GraphJob, ms: number): void {
         // Which path each module's analysis took (scoped, or full and why).
         paths: Object.fromEntries(
           Object.entries(job.work?.counts ?? {}).filter(([name]) =>
-            /fullPass|scoped|handedOver|isomorphic/.test(name),
+            /fullPass|scoped|handedOver|isomorphic|index\.reuse|changedContexts|previousFiles|incompatible/.test(
+              name,
+            ),
           ),
         ),
       }) + "\n",

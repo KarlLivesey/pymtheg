@@ -251,6 +251,8 @@ test("clean init writes only its metadata, is idempotent, and leaves legacy data
           .sort(),
         [
           ".pymtheg/.gitignore",
+          ".pymtheg/design/.gitattributes",
+          ".pymtheg/design/.gitignore",
           ".pymtheg/project.json",
           ".pymtheg/settings.json",
         ],
@@ -260,7 +262,7 @@ test("clean init writes only its metadata, is idempotent, and leaves legacy data
       assert.match(second.stdout, /Already initialized.*no metadata changes/s);
       assert.deepEqual(await tree(root), after);
       assert.match(second.stdout, /Commit .*project.json.*settings.json/);
-      assert.match(second.stdout, /Planning\/history.*stay local and ignored/);
+      assert.match(second.stdout, /planning database.*stay local and ignored/);
       for (const command of ["doctor", "studio", "mcp"])
         assert.match(second.stdout, new RegExp(`pymtheg ${command}`));
       if (kind === "non-git") continue;
@@ -397,6 +399,36 @@ test("read-only and invalid metadata errors identify the path and corrective act
     assert.equal(result.status, 3);
     assert.ok(result.stderr.includes(invalid));
     assert.match(result.stderr, /Repair invalid metadata/);
+    // Planning commands refuse the same metadata, and a marker naming
+    // another project, instead of carrying on without them.
+    const merged = join(root, "merged");
+    await mkdir(merged);
+    ok(cli(merged, "init", ".", "--source-only"));
+    ok(cli(merged, "link", "requirement", "R1", "--title", "One"));
+    const settingsFile = join(merged, ".pymtheg/settings.json"),
+      settings = await readFile(settingsFile, "utf8");
+    await writeFile(
+      settingsFile,
+      `<<<<<<< ours\n${settings}=======\n${settings}>>>>>>> theirs\n`,
+    );
+    for (const args of [
+      ["plan", "status"],
+      ["link", "requirement", "R2", "--title", "Two"],
+    ]) {
+      const refused = cli(merged, ...args);
+      assert.notEqual(refused.status, 0, args.join(" "));
+      assert.match(refused.stderr, /Invalid project settings[^]*Repair/);
+    }
+    await writeFile(settingsFile, settings);
+    const markerFile = join(merged, ".pymtheg/project.json"),
+      marker = JSON.parse(await readFile(markerFile, "utf8"));
+    await writeFile(
+      markerFile,
+      JSON.stringify({ ...marker, id: "00000000-0000-4000-8000-000000000000" }),
+    );
+    const foreign = cli(merged, "plan", "status");
+    assert.notEqual(foreign.status, 0);
+    assert.match(foreign.stderr, /belongs to project/);
   }));
 
 test("help and no-argument first run direct users to init", () =>
@@ -441,14 +473,15 @@ test("printed next commands quote shell metacharacters literally", () =>
     await mkdir(root);
     const output = ok(cli(scratch, "init", root)).stdout;
     const lines = output.split("\n").map((line) => line.trim());
-    const studio = lines.find((line) => line.startsWith("pymtheg studio "));
-    const mcp = lines.find((line) => line.endsWith("&& pymtheg mcp)"));
+    // `npx pymtheg` when Pymtheg is not installed on PATH.
+    const studio = lines.find((line) => /^(npx )?pymtheg studio /.test(line));
+    const mcp = lines.find((line) => /&& (npx )?pymtheg mcp\)$/.test(line));
     assert.ok(studio);
     assert.ok(mcp);
     // Check the shell's argument and working directory without launching either server.
     for (const command of [
-      studio.replace("pymtheg studio", "printf '%s'"),
-      mcp.replace("pymtheg mcp", "printf '%s' \"$PWD\""),
+      studio.replace(/(npx )?pymtheg studio/, "printf '%s'"),
+      mcp.replace(/(npx )?pymtheg mcp/, "printf '%s' \"$PWD\""),
     ]) {
       const parsed = spawnSync("sh", ["-c", command], {
         cwd: scratch,
@@ -457,5 +490,5 @@ test("printed next commands quote shell metacharacters literally", () =>
       assert.equal(parsed.status, 0, parsed.stderr);
       assert.equal(parsed.stdout, root);
     }
-    assert.match(ok(cli(root, "init", ".")).stdout, /^\s+pymtheg mcp$/m);
+    assert.match(ok(cli(root, "init", ".")).stdout, /^\s+(npx )?pymtheg mcp$/m);
   }));

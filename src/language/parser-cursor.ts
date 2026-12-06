@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { Token } from "./lexer.js";
 import type { Span, Finding } from "../shared/identity.js";
+import { wildcard } from "./ast.js";
 
 export const declarationStarts = [
   "import",
@@ -22,7 +23,9 @@ const semicolonBoundaries = new Set([
   "if",
   "match",
   "for",
+  "while",
   "retry",
+  "parallel",
   "assert",
   "own",
   "move",
@@ -33,6 +36,8 @@ const semicolonBoundaries = new Set([
   "invariant",
   "eventually",
   "fair",
+  "clock",
+  "timer",
   "initial",
   "terminal",
   "}",
@@ -83,7 +88,7 @@ export function need(c: Cursor, s: string): Token {
   return take(c);
 }
 export function id(c: Cursor): string {
-  if (peek(c).kind !== "id")
+  if (peek(c).kind !== "id" || peek(c).text === wildcard)
     throw new ParseError(peek(c), "Expected identifier");
   return take(c).text;
 }

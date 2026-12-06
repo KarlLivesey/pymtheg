@@ -224,7 +224,7 @@ export function registerGraphTools(
             .enum(["trusted", "source-only"])
             .optional()
             .describe(
-              'The answer to "Do you trust this repository?" when this machine has none (summary.trust "unanswered", or a project that was never initialised, which it initialises as pymtheg init would). Trusted lets the languages\' official build tools run on it, as building it would; source-only means Pymtheg starts no program on its behalf, neither a build tool nor Git, and only reads the repository\'s files and writes its own .pymtheg/ files. Recorded for this checkout only; an existing answer is never changed.',
+              'The answer to "Do you trust this repository?" when this machine has none (summary.trust "unanswered", or a project that was never initialised, which it initialises as pymtheg init would). Trusted lets the languages\' official build tools run on it, as building it would; source-only means none of the repository\'s code (no build scripts, macros or tests) and no Git runs on it, while a package tool may fetch its declared dependencies into the package cache from a copy of the manifests, as the download answer allows. Recorded for this checkout only; an existing answer is never changed.',
             ),
           download: z
             .object({
@@ -265,6 +265,21 @@ export function registerGraphTools(
         if (workspace.links && linkJobs.activeId(workspace.links))
           throw Error(
             "A requirement-link job is running; await link_result before starting graph work.",
+          );
+        // The Rust toolchain route indexes the whole tree in the background
+        // after a sync left it pending: an index started now would only
+        // take the store over from it.
+        if (a.action === "index" && workspace.graph.upgrade.child)
+          throw Object.assign(
+            Error(
+              "The Rust toolchain route is indexing this project in the background.",
+            ),
+            {
+              code: "busy",
+              retryable: true,
+              action:
+                "Retry code_graph index when it finishes (code_graph status shows the Rust route pending until then); queries meanwhile answer from the last complete index.",
+            },
           );
         // Auto-sync: while the tree is watched a query reads the index as it
         // stands and never syncs (the lease holder does); the tree comes

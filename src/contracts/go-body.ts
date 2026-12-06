@@ -6,6 +6,12 @@
  * parameter is native and converted at the boundary), Unit is struct{}.
  * Machines use plain int state.
  */
+import {
+  fitsInt64,
+  machineFields,
+  machineIdentifier,
+  machineInt64Problem,
+} from "./body.js";
 import type {
   ContractBody,
   ContractExpr,
@@ -28,11 +34,22 @@ export interface GoScope {
   variant: (unionId: string, name: string) => string | undefined;
   variants: (unionId: string) => { name: string; type: string }[];
   field: (recordId: string, name: string) => string | undefined;
+  /** How a value of `type` becomes interface `iface`: a record's methods
+   * take a pointer, a union's variants the value itself. */
+  implementation: (
+    type: string,
+    iface: string,
+  ) => "pointer" | "value" | undefined;
   reserved: ReadonlySet<string>;
   imports: Set<string>;
   helpers: Set<GoHelper>;
 }
 export const goHelpers = {
+  pymthegRef: [
+    "func pymthegRef[T any](value T) *T {",
+    "    return &value",
+    "}",
+  ],
   pymthegBig: [
     "func pymthegBig(digits string) *big.Int {",
     "    value, _ := new(big.Int).SetString(digits, 10)",
@@ -89,6 +106,8 @@ interface Frame {
   result: ContractType;
   /** Machine functions: integers are native ints and state is `state`. */
   machine?: string;
+  /** Machine state name to its unique exported Go field name. */
+  stateFields?: ReadonlyMap<string, string>;
   tracksTag: boolean;
   temp: number;
 }
@@ -107,6 +126,11 @@ function declare(f: Frame, name: string, local: Omit<Local, "go">): string {
   const go = unique(f, name);
   f.locals.set(name, { ...local, go });
   return go;
+}
+function stateField(f: Frame, name: string): string {
+  const field = f.stateFields?.get(name);
+  if (!field) throw new GoUnsupported(`Unknown machine state ${name}`);
+  return field;
 }
 function lookup(f: Frame, name: string): Local {
   const local = f.locals.get(name);
@@ -132,8 +156,7 @@ function native(code: string, rep: GoRep): string {
 function integer(f: Frame, value: string): string {
   if (f.machine) return value;
   f.scope.imports.add("math/big");
-  if (BigInt(value) < 2n ** 63n && BigInt(value) >= -(2n ** 63n))
-    return `big.NewInt(${value})`;
+  if (fitsInt64(value)) return `big.NewInt(${value})`;
   f.scope.helpers.add("pymthegBig");
   return `pymthegBig(${JSON.stringify(value)})`;
 }
@@ -144,6 +167,9 @@ function expression(f: Frame, e: ContractExpr): string {
       return e.value === null ? "struct{}{}" : JSON.stringify(e.value);
     case "integer":
       return integer(f, e.value);
+    case "duration":
+      f.scope.imports.add("time");
+      return `${e.ms} * time.Millisecond`;
     case "local": {
       const local = lookup(f, e.name);
       if (local.split)
@@ -155,7 +181,7 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "state":
       if (!f.machine) throw new GoUnsupported("State outside a machine");
-      return `${f.machine}.${upper(e.name)}`;
+      return `${f.machine}.${stateField(f, e.name)}`;
     case "field": {
       const name = e.recordId && f.scope.field(e.recordId, e.name);
       if (!name) throw new GoUnsupported(`Field ${e.name} of a non-record`);
@@ -164,6 +190,10 @@ function expression(f: Frame, e: ContractExpr): string {
     case "count":
       f.scope.imports.add("math/big");
       return `big.NewInt(int64(len(${expression(f, e.base)})))`;
+    case "length":
+      f.scope.imports.add("math/big");
+      f.scope.imports.add("unicode/utf8");
+      return `big.NewInt(int64(utf8.RuneCountInString(${expression(f, e.base)})))`;
     case "index":
       return `${expression(f, e.base)}[${f.machine ? expression(f, e.index) : `${expression(f, e.index)}.Int64()`}]`;
     case "call": {
@@ -171,6 +201,13 @@ function expression(f: Frame, e: ContractExpr): string {
       if (!callee || callee.result.kind === "result")
         throw new GoUnsupported("A call inside an expression must be a rule");
       return `${callee.name}(${callArgs(f, callee, e.args)})`;
+    }
+    case "implementation": {
+      const how = f.scope.implementation(e.typeId, e.interfaceId);
+      if (!how) throw new GoUnsupported("Unknown implementation");
+      if (how === "value") return expression(f, e.value);
+      f.scope.helpers.add("pymthegRef");
+      return `pymthegRef(${expression(f, e.value)})`;
     }
     case "variant":
       if (e.result)
@@ -184,7 +221,7 @@ function expression(f: Frame, e: ContractExpr): string {
         if (!name) throw new GoUnsupported(`Unknown field ${x.name}`);
         return `${name}: ${expression(f, x.value)}`;
       });
-      return `${f.scope.type({ kind: "named", symbolId: e.symbolId })}{${fields.join(", ")}}`;
+      return `${f.scope.type({ kind: "named", symbolId: e.symbolId, ...(e.args ? { args: e.args } : {}) })}{${fields.join(", ")}}`;
     }
     case "list":
       if (!e.type) throw new GoUnsupported("Untyped list");
@@ -201,7 +238,14 @@ function expression(f: Frame, e: ContractExpr): string {
         return `${e.op === "!=" ? "!" : ""}reflect.DeepEqual(${left}, ${right})`;
       }
       if (e.numeric && !f.machine) {
-        const method = { "+": "Add", "-": "Sub", "*": "Mul" }[e.op];
+        // big.Int's Quo and Rem truncate toward zero, as `/` and `%` do.
+        const method = {
+          "+": "Add",
+          "-": "Sub",
+          "*": "Mul",
+          "/": "Quo",
+          "%": "Rem",
+        }[e.op];
         if (method) return `new(big.Int).${method}(${left}, ${right})`;
         return `(${left}.Cmp(${right}) ${e.op} 0)`;
       }
@@ -217,13 +261,16 @@ function expression(f: Frame, e: ContractExpr): string {
       throw new GoUnsupported("An open decision inside an expression");
   }
 }
+/** `[A, B]` naming a generic union's variant type with its arguments. */
+const instance = (f: Frame, args: ContractType[] | undefined) =>
+  args?.length ? `[${args.map((a) => f.scope.type(a)).join(", ")}]` : "";
 function variantValue(
   f: Frame,
   e: Extract<ContractExpr, { kind: "variant" }>,
 ): string {
   const name = e.unionId && f.scope.variant(e.unionId, e.name);
   if (!name) throw new GoUnsupported(`Unresolved variant ${e.name}`);
-  return `${name}{${e.payload ? `Value: ${expression(f, e.payload)}` : ""}}`;
+  return `${name}${instance(f, e.unionArgs)}{${e.payload ? `Value: ${expression(f, e.payload)}` : ""}}`;
 }
 function callArgs(f: Frame, callee: GoCallee, args: ContractExpr[]): string {
   const out = args.map((a, i) => {
@@ -253,11 +300,16 @@ function tagOf(f: Frame, value: string, t: ContractType, err?: string) {
       : t.kind === "named"
         ? t.symbolId
         : undefined;
+  const union = t.kind === "result" ? t.error : t;
+  const args = instance(f, union.kind === "named" ? union.args : undefined);
   const subject = t.kind === "result" ? err! : value;
   const cases = unionId
     ? f.scope
         .variants(unionId)
-        .map((v) => `case ${v.type}: lastTag = ${JSON.stringify(v.name)}`)
+        .map(
+          (v) =>
+            `case ${v.type}${args}, *${v.type}${args}: lastTag = ${JSON.stringify(v.name)}`,
+        )
     : [];
   return [
     `lastTag = ""`,
@@ -301,10 +353,18 @@ function statements(
         use(go);
         break;
       }
+      case "assign": {
+        const value = expression(f, s.value);
+        out.push(`${indent}${lookup(f, s.name).go} = ${value}`);
+        break;
+      }
       case "call": {
         const callee = f.scope.callee(s.symbolId);
         if (!callee) throw new GoUnsupported("Unknown callee");
-        const call = `${callee.name}(${callArgs(f, callee, s.args)})`,
+        const target = s.receiver
+          ? `${expression(f, s.receiver)}.${callee.name}`
+          : callee.name;
+        const call = `${target}(${callArgs(f, callee, s.args)})`,
           r = callee.result,
           name = s.binding ?? "outcome";
         if (r.kind === "result") {
@@ -337,6 +397,66 @@ function statements(
         }
         break;
       }
+      case "parallel": {
+        if (f.tracksTag)
+          throw new GoUnsupported(
+            "A parallel block inside a retry is not emitted yet",
+          );
+        // Results are declared first, then each call runs in a goroutine.
+        f.scope.imports.add("sync");
+        const declared: string[] = [],
+          calls: string[] = [],
+          names: string[] = [];
+        for (const c of s.calls) {
+          const callee = f.scope.callee(c.symbolId);
+          if (!callee) throw new GoUnsupported("Unknown callee");
+          const call = `${callee.name}(${callArgs(f, callee, c.args)})`,
+            r = callee.result,
+            name = c.binding ?? "outcome";
+          if (r.kind === "result") {
+            const ok = isUnit(r.ok) ? null : unique(f, name + "Value"),
+              err = unique(f, name + "Err");
+            if (c.binding)
+              f.locals.set(c.binding, {
+                go: err,
+                rep: "value",
+                split: { ok, err },
+                type: r,
+              });
+            if (ok) declared.push(`var ${ok} ${f.scope.type(r.ok)}`);
+            declared.push(`var ${err} error`);
+            calls.push(`${ok ? ok + ", " : ""}${err} = ${call}`);
+            names.push(...(ok ? [ok, err] : [err]));
+          } else if (isUnit(r)) calls.push(call);
+          else {
+            const go = c.binding
+              ? declare(f, c.binding, {
+                  rep: isInteger(r) ? "big" : "value",
+                  type: r,
+                })
+              : unique(f, "outcome");
+            declared.push(`var ${go} ${f.scope.type(r)}`);
+            calls.push(`${go} = ${call}`);
+            names.push(go);
+          }
+        }
+        const group = unique(f, "group");
+        out.push(
+          ...declared.map((d) => indent + d),
+          `${indent}var ${group} sync.WaitGroup`,
+          `${indent}${group}.Add(${calls.length})`,
+        );
+        for (const call of calls)
+          out.push(
+            `${indent}go func() {`,
+            `${indent}    defer ${group}.Done()`,
+            `${indent}    ${call}`,
+            `${indent}}()`,
+          );
+        out.push(`${indent}${group}.Wait()`);
+        if (names.length) use(...names);
+        break;
+      }
       case "if":
         out.push(
           `${indent}if ${expression(f, s.test)} {`,
@@ -358,9 +478,12 @@ function statements(
           out.push(`${indent}for _, ${go} := range ${source} {`);
         } else {
           f.scope.imports.add("math/big");
-          const go = declare(f, s.name, { rep: "big" });
+          // The count is read once, before the loop.
+          const limit = unique(f, "limit"),
+            go = declare(f, s.name, { rep: "big" });
           out.push(
-            `${indent}for ${go} := big.NewInt(0); ${go}.Cmp(${source}) < 0; ${go} = new(big.Int).Add(${go}, big.NewInt(1)) {`,
+            `${indent}${limit} := ${source}`,
+            `${indent}for ${go} := big.NewInt(0); ${go}.Cmp(${limit}) < 0; ${go} = new(big.Int).Add(${go}, big.NewInt(1)) {`,
           );
         }
         out.push(
@@ -370,11 +493,43 @@ function statements(
         );
         break;
       }
+      case "while": {
+        // The bound is read once, before the loop.
+        const iterations = s.bound ? unique(f, "iterations") : null,
+          bound = s.bound ? unique(f, "bound") : null;
+        if (iterations) f.scope.imports.add("math/big");
+        out.push(
+          ...(iterations && bound && s.bound
+            ? [
+                `${indent}${bound} := ${expression(f, s.bound)}`,
+                `${indent}${iterations} := big.NewInt(0)`,
+              ]
+            : []),
+          `${indent}for ${expression(f, s.test)} {`,
+          ...(iterations && bound
+            ? [
+                `${indent}    if ${iterations}.Cmp(${bound}) >= 0 {`,
+                `${indent}        panic("while loop exceeded its bound")`,
+                `${indent}    }`,
+                `${indent}    ${iterations} = new(big.Int).Add(${iterations}, big.NewInt(1))`,
+              ]
+            : []),
+          ...nested(s.body),
+          `${indent}}`,
+        );
+        break;
+      }
       case "retry": {
         f.scope.imports.add("math/big");
-        const attempt = unique(f, "attempt");
+        const attempt = unique(f, "attempt"),
+          attempts = unique(f, "attempts");
         out.push(
-          `${indent}for ${attempt} := big.NewInt(1); ${attempt}.Cmp(${expression(f, s.count)}) <= 0; ${attempt} = new(big.Int).Add(${attempt}, big.NewInt(1)) {`,
+          `${indent}${attempts} := ${expression(f, s.count)}`,
+          `${indent}for ${attempt} := big.NewInt(1); ${attempt}.Cmp(${attempts}) <= 0; ${attempt} = new(big.Int).Add(${attempt}, big.NewInt(1)) {`,
+          ...(s.backoff ? [`${indent}    // Backoff: ${s.backoff}.`] : []),
+          ...(s.within
+            ? [`${indent}    // Start no attempt once ${s.within} have passed.`]
+            : []),
           ...nested(s.body),
           `${indent}    if lastTag != ${JSON.stringify(s.outcome)} {`,
           `${indent}        break`,
@@ -401,6 +556,13 @@ function statements(
           `${indent}panic(${JSON.stringify("Open decision: " + s.reason)})`,
         );
         break;
+      default: {
+        // A statement kind added later is withheld, never dropped.
+        const unhandled: never = s;
+        throw new GoUnsupported(
+          `Statement ${(unhandled as ContractStatement).kind} is not emitted in Go`,
+        );
+      }
     }
   return out;
 }
@@ -456,16 +618,31 @@ function match(
     }
     return [...lines, ...statements(f, a.body, deeper)];
   };
+  // An implementation may return a variant as a pointer (`&V{}`), which
+  // satisfies the interface through the value methods. Normalise it to the
+  // value first, so each arm matches one form.
+  const pointer = arms.length ? unique(f, "pointer") : "";
+  const variantTypes = arms.map((a) => {
+    const variant = a.unionId && f.scope.variant(a.unionId, a.tag);
+    if (!variant) throw new GoUnsupported(`Unresolved arm ${a.tag}`);
+    return variant + instance(f, a.unionArgs);
+  });
   const switchLines = (inner: string) => [
+    ...(pointer
+      ? [
+          `${inner}switch ${pointer} := ${subject}.(type) {`,
+          ...variantTypes.flatMap((t) => [
+            `${inner}case *${t}:`,
+            `${inner}    ${subject} = *${pointer}`,
+          ]),
+          `${inner}}`,
+        ]
+      : []),
     `${inner}switch ${typed ? typed + " := " : ""}${subject}.(type) {`,
-    ...arms.flatMap((a) => {
-      const variant = a.unionId && f.scope.variant(a.unionId, a.tag);
-      if (!variant) throw new GoUnsupported(`Unresolved arm ${a.tag}`);
-      return [
-        `${inner}case ${variant}:`,
-        ...bodyOf(a, `${typed}.Value`, inner + "    "),
-      ];
-    }),
+    ...arms.flatMap((a, i) => [
+      `${inner}case ${variantTypes[i]}:`,
+      ...bodyOf(a, `${typed}.Value`, inner + "    "),
+    ]),
     `${inner}default:`,
     `${inner}    panic("an outcome outside the design")`,
     `${inner}}`,
@@ -488,7 +665,7 @@ const hasRetry = (body: ContractStatement[]): boolean =>
       s.kind === "retry" ||
       (s.kind === "if" && (hasRetry(s.yes) || hasRetry(s.no))) ||
       (s.kind === "match" && s.arms.some((a) => hasRetry(a.body))) ||
-      (s.kind === "for" && hasRetry(s.body)),
+      ((s.kind === "for" || s.kind === "while") && hasRetry(s.body)),
   );
 
 /** Function body lines for a lowered flow or rule; throws GoUnsupported. */
@@ -539,7 +716,16 @@ export function goMachine(
 ): string[] {
   const stateType = allocate(upper(m.name) + "State"),
     base = upper(m.name),
-    element = (t: string) => (t === "Bool" ? "bool" : "int");
+    member = (name: string) => upper(machineIdentifier(name)),
+    element = (t: string) =>
+      t === "Bool" ? "bool" : t === "Enum" ? "string" : "int";
+  // Exported field names differ only by case from their states, so `x` and
+  // `X` need distinct fields, as record fields do.
+  const stateFields = machineFields(m.states, upper);
+  const field = (name: string) => stateFields.get(name)!;
+  // Machine integers are Go ints; a wider range or literal is not narrowed.
+  const wide = machineInt64Problem(m);
+  if (wide) throw new GoUnsupported(wide);
   const frame = (): Frame => ({
     scope,
     locals: new Map(),
@@ -547,6 +733,7 @@ export function goMachine(
     context: false,
     result: { kind: "primitive", name: "Unit" },
     machine: "state",
+    stateFields,
     tracksTag: false,
     temp: 0,
   });
@@ -570,7 +757,7 @@ export function goMachine(
     `// Machine ${m.name}: one state struct and plain functions. A step requires its event to be enabled.`,
     `type ${stateType} struct {`,
     ...m.states.map(
-      (s) => `    ${upper(s.name)} ${s.size ? "[]" : ""}${element(s.type)}`,
+      (s) => `    ${field(s.name)} ${s.size ? "[]" : ""}${element(s.type)}`,
     ),
     "}",
     `func ${allocate(base + "Initial")}() ${stateType} {`,
@@ -578,18 +765,18 @@ export function goMachine(
       .map((s) => {
         const value = expression(init, s.init);
         if (s.size) scope.helpers.add("pymthegFill");
-        return `${upper(s.name)}: ${s.size ? `pymthegFill(${s.size}, ${value})` : value}`;
+        return `${field(s.name)}: ${s.size ? `pymthegFill(${s.size}, ${value})` : value}`;
       })
       .join(", ")}}`,
     "}",
   ];
   for (const e of m.events) {
-    const enabled = allocate(base + upper(e.name) + "Enabled");
+    const enabled = allocate(base + member(e.name) + "Enabled");
     lines.push(
       ...fn(enabled, e.params, "bool", (f) => [
         `    return ${expression(f, e.guard)}`,
       ]),
-      ...fn(allocate(base + upper(e.name)), e.params, stateType, (f) => {
+      ...fn(allocate(base + member(e.name)), e.params, stateType, (f) => {
         const state = f.machine!,
           args = [state, ...e.params.map((p) => lookup(f, p.name).go)],
           next = unique(f, "next");
@@ -603,11 +790,11 @@ export function goMachine(
           `    ${next} := ${state}`,
           ...arrays.map(
             (a) =>
-              `    ${next}.${upper(a)} = append(${next}.${upper(a)}[:0:0], ${state}.${upper(a)}...)`,
+              `    ${next}.${field(a)} = append(${next}.${field(a)}[:0:0], ${state}.${field(a)}...)`,
           ),
           ...e.updates.map(
             (u) =>
-              `    ${next}.${upper(u.name)}${u.index ? `[${expression(f, u.index)}]` : ""} = ${expression(f, u.value)}`,
+              `    ${next}.${stateField(f, u.name)}${u.index ? `[${expression(f, u.index)}]` : ""} = ${expression(f, u.value)}`,
           ),
           `    return ${next}`,
         ];
@@ -616,7 +803,7 @@ export function goMachine(
   }
   for (const i of m.invariants)
     lines.push(
-      ...fn(allocate(base + upper(i.name)), i.params, "bool", (f) => [
+      ...fn(allocate(base + member(i.name)), i.params, "bool", (f) => [
         `    return ${expression(f, i.value)}`,
       ]),
     );

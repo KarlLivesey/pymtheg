@@ -334,6 +334,12 @@ export const guidance: Record<
     nextStep:
       "Review the assertion and earlier guards or caller rules. Use Try inputs to inspect executions; removing an unreachable path does not establish the rest of the design.",
   },
+  C012: {
+    title: "A parallel block holds only calls",
+    why: "Each statement of a parallel block is one branch, and branches run at once, so each is a single call whose result is used after the block.",
+    nextStep:
+      "Move other statements before or after the block, or into a flow that the branch calls.",
+  },
   C009: {
     title: "A violation depends on reaching this path",
     why: "The inferred values fail a contract, but the analysis has not validated that execution can reach this call or return. This is not a confirmed counterexample.",

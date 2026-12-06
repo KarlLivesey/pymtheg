@@ -132,9 +132,9 @@ try {
   await page.getByRole("dialog").locator("summary").first().click();
   await expect(page.getByRole("dialog")).toContainText("current window newer");
   const { mkdir } = await import("node:fs/promises");
-  await mkdir(browserEvidence("evidence/recovery"), { recursive: true });
+  await mkdir(browserEvidence("recovery"), { recursive: true });
   await page.screenshot({
-    path: browserEvidence("evidence/recovery/conflict-review.png"),
+    path: browserEvidence("recovery/conflict-review.png"),
     fullPage: true,
   });
   if (

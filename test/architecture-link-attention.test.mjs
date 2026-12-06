@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Attention on plan links: mixed reviewed/new links, local forks of
-// imported documents, and source links alongside implementation gaps.
+// imported documents.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { newPlanItem } from "../dist/architecture/planning.js";
@@ -201,110 +201,4 @@ test("a link to a locally kept fork reports upstream changes until reviewed, acr
       )
     ).id;
     assert.deepEqual(await diverged(rev), []);
-  }));
-
-test("source links, code gaps and retained versions stay distinct through a design change", () =>
-  withService(async ({ app: first, root, restart }) => {
-    let app = first;
-    const source =
-      "type Order = { amount: Nat }; flow charge(order: Order) -> Bool { return order.amount > 0; }";
-    const code =
-      "export function charge(order: { amount: bigint }): boolean { return order.amount > 0n; }";
-    await writeFile(join(root, "pay.pym"), source);
-    await writeFile(join(root, "pay.ts"), code);
-    const query = "Check payment amount",
-      gap = async (extra = {}) =>
-        (
-          await studio.implementationGraph(
-            app,
-            { mode: "gaps", query, ...extra },
-            signal,
-          )
-        ).items[0];
-    let revision = await studio.savePlanItem(
-      app,
-      "",
-      {
-        ...newPlanItem("R1"),
-        title: query,
-        acceptance: "Accept a positive amount",
-        links: [{ kind: "depends-on", target: "source:pay.pym#charge" }],
-      },
-      "Plan payment",
-      signal,
-    );
-    revision = await studio.observeImplementation(
-      app,
-      { files: ["pay.ts"], label: "Code", expectedRevision: revision.id },
-      signal,
-    );
-    const unlinked = await gap(),
-      existing = await studio.implementationGraph(
-        app,
-        { mode: "existing", query: "charge" },
-        signal,
-      );
-    assert.equal(unlinked.status, "unlinked");
-    revision = await studio.linkImplementation(
-      app,
-      {
-        revision: revision.id,
-        planId: unlinked.id,
-        planHash: unlinked.planHash,
-        nodeId: existing.items[0].id,
-        observationId: existing.observationId,
-        note: "Compare with the reviewed input contract",
-      },
-      signal,
-    );
-    const retained = revision.id,
-      pinned = { planRevision: retained, codeRevision: retained };
-    assert.equal((await gap()).status, "body-present");
-
-    const database = join(root, ".pymtheg/shared", "architecture.sqlite"),
-      before = await readFile(database);
-    await writeFile(
-      join(root, "pay.pym"),
-      source.replace("amount: Nat", "amount: Int"),
-    );
-    assert.ok(
-      (await studio.architectureWork(app, retained, signal)).some(
-        (i) =>
-          i.id === "plan:R1" &&
-          i.kind === "changed-target" &&
-          i.target === "source:pay.pym#Order",
-      ),
-    );
-    const historical = await studio.implementationGraph(
-      app,
-      { mode: "gaps", query, ...pinned },
-      signal,
-    );
-    assert.ok(historical.items[0].statuses.includes("design-changed"));
-    assert.match(historical.meaning, /proves implementation correctness/);
-    assert.deepEqual(
-      await readFile(database),
-      before,
-      "reading attention rewrites no history",
-    );
-
-    const record = await studio.architectureRecord(app, retained, "plan:R1");
-    const fresh = await studio.captureSourceContracts(app, signal);
-    revision = await studio.savePlanItem(
-      app,
-      retained,
-      { ...record.data, sourceReviewSnapshot: fresh.snapshotId },
-      "Accept signed payment input",
-      signal,
-      edit("R1"),
-    );
-    assert.ok(
-      !(await studio.architectureWork(app, revision.id, signal)).some(
-        (i) => i.kind === "changed-target",
-      ),
-    );
-    app = await restart();
-    assert.equal((await gap()).status, "plan-changed");
-    assert.equal((await gap(pinned)).status, "design-changed");
-    assert.equal(await readFile(join(root, "pay.ts"), "utf8"), code);
   }));

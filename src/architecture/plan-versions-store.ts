@@ -12,7 +12,12 @@
 import { proposeLink, type LinkProposal } from "./code-links-planned.js";
 import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
 import { ArchitectureConflict, nativePlanPath } from "./import-merge.js";
-import { lockError, projectRoot, withStore } from "./code-links-store.js";
+import {
+  lockError,
+  planningExists,
+  projectRoot,
+  withStore,
+} from "./code-links-store.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
 import { planSchema, type PlanItem } from "./schema.js";
@@ -32,7 +37,7 @@ import {
   type PlanVersionEntry,
 } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
-import { progressContext } from "./plan-progress.js";
+import { progressContext, settledStatuses } from "./plan-progress.js";
 import {
   codeItemStatuses,
   statusFromCode,
@@ -103,10 +108,7 @@ export async function withPlan<T>(
   return withStore(root, write, input.writer, withHeadPlan, orEmpty);
   async function withHeadPlan(store: ArchitectureStore | null) {
     if (!store || (!orEmpty && !storeHasDocument(store, nativePlanPath)))
-      throw new PlanVersionError(
-        "no-plan",
-        "This project has no planning records yet. Start a version with items that have titles (they are created), or create a record first.",
-      );
+      throw new PlanVersionError("no-plan", noPlan(!!store));
     let items: readonly PlanItem[] | undefined;
     const plan: PlanReading = {
       revision: storeActiveRevisionId(store) ?? "",
@@ -132,6 +134,18 @@ export async function withPlan<T>(
   }
 }
 
+/** Why there is no plan. With no planning database (and so no committed
+ * `.pymtheg/design/`, which would have been loaded), says where one comes from. */
+function noPlan(hasDatabase: boolean) {
+  return (
+    "This project has no planning records yet. " +
+    (hasDatabase
+      ? ""
+      : "This checkout has no committed design data (.pymtheg/design/) and no local planning database; if the design was made in another checkout, commit its .pymtheg/design/ there and pull. ") +
+    "Start a version with items that have titles (they are created), or create a record first."
+  );
+}
+
 /** The head plan (records and revision), without reading code; refuses
  * when there is none. */
 export async function requirePlanSnapshot(input: CodeLinkOptions) {
@@ -140,10 +154,7 @@ export async function requirePlanSnapshot(input: CodeLinkOptions) {
     readPlanDocument(store),
   );
   if (!snapshot)
-    throw new PlanVersionError(
-      "no-plan",
-      "This project has no planning records yet. Start a version with items that have titles (they are created), or create a record first.",
-    );
+    throw new PlanVersionError("no-plan", noPlan(await planningExists(root)));
   return { root, snapshot };
 }
 
@@ -167,6 +178,13 @@ export interface PlanVersionItem {
   reason?: string;
   /** Active code links now (state from the code-link resolver). */
   links: { id: string; state: string; identity: string; path: string }[];
+  /** Built with no code link of its own: the built records that satisfy it
+   * or are its parts (at most five), each with some of its linked code. */
+  builtThrough?: {
+    item: string;
+    title: string;
+    links: { identity: string; path: string }[];
+  }[];
   /** No code link yet and a planned location: the link it proposes (only
    * when exactly one symbol is there), or why none is. Never applied. */
   proposal?: LinkProposal;
@@ -349,8 +367,15 @@ function statusFrom(
     );
   let version: PlanVersionStatus["version"] = null;
   if (chosen) {
-    const judge = progressContext(shape.records, code.linksOf, (id) =>
-      table.versionEntry(db, chosen.id, id),
+    // The entry being read and its links, which the judge asks for again.
+    let current: { entry: PlanVersionEntry; links: ItemLink[] } | undefined;
+    const judge = progressContext(
+      shape.records,
+      (id) => (id === current?.entry.item ? current.links : code.linksOf(id)),
+      (id) =>
+        id === current?.entry.item
+          ? current.entry
+          : table.versionEntry(db, chosen.id, id),
     );
     const progress = emptyCounts();
     const groups = new Map<string, ProgressCounts>();
@@ -358,7 +383,7 @@ function statusFrom(
     const items: PlanVersionItem[] = [];
     let matching = 0;
     for (const entry of table.versionEntries(db, chosen.id)) {
-      const current = code.linksOf(entry.item);
+      current = { entry, links: code.linksOf(entry.item) };
       const state = judge.state(entry.item);
       const counts = groups.get(entry.group) ?? emptyCounts();
       for (const c of [progress, counts]) {
@@ -371,8 +396,26 @@ function statusFrom(
       if (page.toBuildOnly && !left) continue;
       const index = matching++;
       if (index < offset || index >= offset + limit) continue;
-      const row = itemRow(shape.records, entry, state, current);
-      const record = current.length
+      const row = itemRow(shape.records, entry, state, current.links);
+      // Built through other records: name them and their code.
+      if (state === "built" && !current.links.length) {
+        const through = [
+          ...shape.records.satisfiersOf(entry.item),
+          ...shape.records.partsOf(entry.item),
+        ]
+          .filter((id) => judge.state(id) === "built")
+          .slice(0, 5);
+        if (through.length)
+          row.builtThrough = through.map((id) => ({
+            item: id,
+            title: shape.records.record(id)?.title ?? "",
+            links: code
+              .linksOf(id)
+              .slice(0, 3)
+              .map(({ identity, path }) => ({ identity, path })),
+          }));
+      }
+      const record = current.links.length
         ? undefined
         : shape.records.record(entry.item);
       const proposal =
@@ -474,15 +517,23 @@ export type ChangePlanVersionInput = CodeLinkOptions &
   PlanVersionChange & {
     /** Studio passes its own service so the write goes through its writer. */
     studio?: StudioService;
+    /** Who made the change, shown with the revision (default: Studio). */
+    source?: string;
   } & Omit<StatusPage, "version">;
 
 const bare = (id: string) => id.replace(/^plan:/, "");
+
+/** What a write of the plan's records uses from its caller. */
+export type RecordWriteInput = CodeLinkOptions & {
+  studio?: StudioService;
+  source?: string;
+};
 
 /** Writes records changed by `items` as a plan checkpoint (only when they
  * change), returning the plan revision to use afterwards. */
 /** The plan a change starts from: the head plan, or an empty one when the
  * project has no records yet (its first change creates the plan). */
-async function planToChange(input: ChangePlanVersionInput) {
+export async function planToChange(input: RecordWriteInput) {
   const root = await projectRoot(input.root);
   const snapshot = await withStore(
     root,
@@ -516,8 +567,8 @@ async function linksNow(input: ChangePlanVersionInput, items: string[]) {
 
 /** Saves the plan with `items` as one checkpoint, with `inTransaction`
  * written in the same transaction: a refusal there saves neither. */
-async function saveRecords(
-  input: ChangePlanVersionInput,
+export async function saveRecords(
+  input: RecordWriteInput,
   root: string,
   snapshot: PlanSnapshot,
   items: PlanItem[],
@@ -536,6 +587,7 @@ async function saveRecords(
       input.signal ?? new AbortController().signal,
       false,
       inTransaction,
+      input.source,
     );
     return saved.id;
   } catch (error) {
@@ -698,6 +750,9 @@ export interface PlanItemDetail {
   acceptance: string;
   /** Where the item is meant to live in code, when the plan says. */
   location?: PlanItem["location"];
+  /** A question's answer: the settled records (an accepted decision) that
+   * satisfy it. Empty while it is open; absent for other kinds. */
+  answeredBy?: string[];
   /** Planned connections: this record's links, and records linking to it.
    * part-of is the record's parent (out) and its parts (in). */
   connections: { direction: "out" | "in"; kind: string; target: string }[];
@@ -792,6 +847,21 @@ export async function planItemDetail(
       note: record.detail,
       acceptance: record.acceptance,
       ...(record.location ? { location: record.location } : {}),
+      ...(record.kind === "question"
+        ? {
+            answeredBy: snapshot.records
+              .connectionsInto(id)
+              .filter(
+                (c) =>
+                  c.kind === "satisfies" &&
+                  settledStatuses.has(
+                    snapshot.records.record(c.from.replace(/^plan:/, ""))
+                      ?.status ?? "",
+                  ),
+              )
+              .map((c) => c.from),
+          }
+        : {}),
       connections: [
         ...partOf(record).map((target) => ({
           direction: "out" as const,

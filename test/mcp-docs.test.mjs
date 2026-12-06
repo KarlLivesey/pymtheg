@@ -9,6 +9,8 @@ import {
   readFile,
   mkdir,
   readdir,
+  symlink,
+  truncate,
 } from "node:fs/promises";
 import { join, dirname, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -154,10 +156,46 @@ test("every documented MCP call executes as written, including explicit legacy r
       blocks.join("\n"),
     )(
       s.call,
-      (file, text) => writeFile(join(root, file), text),
+      async (file, text) => {
+        await mkdir(dirname(join(root, file)), { recursive: true });
+        await writeFile(join(root, file), text);
+      },
       (condition) => assert.ok(condition),
       refuse,
     );
+    {
+      // An import source is inside the project once links are followed;
+      // a refusal names no machine path. A bundle is bounded before parsing.
+      const outside = await mkdtemp(join(tmpdir(), "pym-outside-"));
+      try {
+        await writeFile(join(outside, "secret.md"), "# Outside\n");
+        await writeFile(join(outside, "design.json"), "{}");
+        await symlink(outside, join(root, "linked"));
+        await symlink(join(outside, "design.json"), join(root, "linked.json"));
+        // Sparse: refused by its size before a byte is read.
+        await writeFile(join(root, "huge.json"), "");
+        await truncate(join(root, "huge.json"), 65 * 1024 * 1024);
+        for (const source of ["..", outside, "linked", "linked.json"]) {
+          const r = await refuse("design_documents", {
+            action: "import",
+            source,
+            preview: true,
+          });
+          const text = JSON.stringify(r.result.content);
+          assert.match(text, /outside the project/, source);
+          // Only the path the agent gave is named, never a resolved one.
+          if (source !== outside) assert.ok(!text.includes(tmpdir()), source);
+        }
+        const huge = await refuse("design_documents", {
+          action: "import",
+          source: "huge.json",
+          preview: true,
+        });
+        assert.match(JSON.stringify(huge.result.content), /64 MiB/);
+      } finally {
+        await rm(outside, { recursive: true, force: true });
+      }
+    }
     const tools = (await s.client.listTools()).tools.map((t) => t.name);
     const exercised = new Set(s.log.map((e) => e.name));
     assert.deepEqual(
@@ -192,84 +230,6 @@ test("every documented MCP call executes as written, including explicit legacy r
 
 const guide = await readFile("docs/code-guide.md", "utf8");
 
-test("the code guide resource is served and every example in it runs as written", async () => {
-  const root = await mkdtemp(join(tmpdir(), "pym-r1j-guide-"));
-  let s;
-  try {
-    execFileSync("git", ["init", "-q", root]);
-    s = await connect(root);
-    const { resources } = await s.client.listResources();
-    assert.ok(resources.some((r) => r.uri === "pymtheg://code/guide"));
-    const served = await s.client.readResource({
-      uri: "pymtheg://code/guide",
-    });
-    assert.equal(served.contents[0].text, guide);
-    const blocks = [
-      ...guide.matchAll(/```js\n\/\/ verified-mcp\n([\s\S]*?)```/g),
-    ].map((m) => m[1]);
-    assert.ok(blocks.length >= 7);
-    const AsyncFunction = Object.getPrototypeOf(
-      async function () {},
-    ).constructor;
-    await new AsyncFunction("call", "write", "expect", blocks.join("\n"))(
-      s.call,
-      async (file, text) => {
-        await mkdir(dirname(join(root, file)), { recursive: true });
-        await writeFile(join(root, file), text);
-      },
-      (condition) => assert.ok(condition),
-    );
-    if (process.env.R1J_GUIDE_LOG)
-      await writeFile(
-        process.env.R1J_GUIDE_LOG,
-        JSON.stringify(s.log, null, 1) + "\n",
-      );
-    // The first planning write left exactly what pymtheg init leaves for Git.
-    const status = execFileSync(
-      "git",
-      ["-C", root, "status", "--porcelain", "-uall", ".pymtheg"],
-      { encoding: "utf8" },
-    );
-    assert.deepEqual(status.trim().split("\n").sort(), [
-      "?? .pymtheg/.gitignore",
-      "?? .pymtheg/project.json",
-      "?? .pymtheg/settings.json",
-    ]);
-  } finally {
-    await s?.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("every tool and action the code guide names exists in tools/list", async () => {
-  const root = await mkdtemp(join(tmpdir(), "pym-r1j-guide-names-"));
-  let s;
-  try {
-    s = await connect(root);
-    const { tools } = await s.client.listTools();
-    const byName = new Map(tools.map((t) => [t.name, t]));
-    const called = [...guide.matchAll(/call\("([a-z_]+)"/g)].map((m) => m[1]);
-    assert.ok(called.length > 10);
-    for (const name of called) assert.ok(byName.has(name), name);
-    const actions = (tool) =>
-      byName.get(tool).inputSchema.properties.action.enum;
-    for (const m of guide.matchAll(/action: "([a-z_]+)"/g))
-      assert.ok(
-        actions("code_graph").includes(m[1]) ||
-          actions("requirement_links").includes(m[1]),
-        m[1],
-      );
-    for (const m of guide.matchAll(/links_\("([a-z_]+)"/g))
-      assert.ok(actions("requirement_links").includes(m[1]), m[1]);
-    // The argument table lists exactly the requirement_links actions.
-    const table = [...guide.matchAll(/^\| `([a-z_]+)` +\|/gm)].map((m) => m[1]);
-    assert.deepEqual(table.sort(), [...actions("requirement_links")].sort());
-  } finally {
-    await s?.close();
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
 const Ajv2020 = Ajv2020Module.default ?? Ajv2020Module;
 // The formats defined by JSON Schema 2020-12 (Validation, section 7.3). Strict
 // ajv without a format plugin rejects every format it does not know, standard
@@ -303,36 +263,111 @@ const standardFormats = Object.fromEntries(
 // validator. Every schema the real server lists must compile under ajv's
 // default (strict) settings: a non-standard keyword or format, such as zod's
 // `format: "starts_with"`, fails here.
-test("every MCP tool schema compiles with strict Ajv2020", async () => {
-  const root = await mkdtemp(join(tmpdir(), "pym-tool-schemas-"));
-  const transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [resolve("dist/cli/main.js"), "mcp", root],
-    stderr: "pipe",
-  });
-  const client = new Client({ name: "tool-schemas", version: "1.0" });
+test("the code guide resource is served, every tool and action it names exists, every tool schema compiles with strict Ajv2020, and every example in it runs as written", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pym-r1j-guide-"));
+  let s;
   try {
-    await client.connect(transport);
-    const { tools } = await client.listTools();
-    assert.ok(tools.length > 0);
-    const compiled = new Map();
-    for (const tool of tools)
-      for (const kind of ["inputSchema", "outputSchema"]) {
-        const schema = tool[kind];
-        if (schema === undefined) continue;
-        let validate;
-        assert.doesNotThrow(() => {
-          validate = new Ajv2020({ formats: standardFormats }).compile(schema);
-        }, `${tool.name}.${kind}`);
-        compiled.set(`${tool.name}.${kind}`, validate);
-      }
-    // The source-target rule still reaches clients, as a pattern.
-    const read = compiled.get("read_architecture.inputSchema");
-    assert.ok(read);
-    assert.equal(read({ sourceTargets: ["source:a.ts#f"] }), true);
-    assert.equal(read({ sourceTargets: ["a.ts#f"] }), false);
+    execFileSync("git", ["init", "-q", root]);
+    s = await connect(root);
+    const { resources } = await s.client.listResources();
+    assert.ok(resources.some((r) => r.uri === "pymtheg://code/guide"));
+    const served = await s.client.readResource({
+      uri: "pymtheg://code/guide",
+    });
+    assert.equal(served.contents[0].text, guide);
+    {
+      // Every tool and action the code guide names exists in tools/list.
+      const { tools } = await s.client.listTools();
+      const byName = new Map(tools.map((t) => [t.name, t]));
+      const called = [...guide.matchAll(/call\("([a-z_]+)"/g)].map((m) => m[1]);
+      assert.ok(called.length > 10);
+      for (const name of called) assert.ok(byName.has(name), name);
+      const actions = (tool) =>
+        byName.get(tool).inputSchema.properties.action.enum;
+      for (const m of guide.matchAll(/action: "([a-z_]+)"/g))
+        assert.ok(
+          actions("code_graph").includes(m[1]) ||
+            actions("requirement_links").includes(m[1]),
+          m[1],
+        );
+      for (const m of guide.matchAll(/links_\("([a-z_]+)"/g))
+        assert.ok(actions("requirement_links").includes(m[1]), m[1]);
+      // The argument table lists exactly the requirement_links actions.
+      const table = [...guide.matchAll(/^\| `([a-z_]+)` +\|/gm)].map(
+        (m) => m[1],
+      );
+      assert.deepEqual(table.sort(), [...actions("requirement_links")].sort());
+    }
+    {
+      // Every tool schema compiles with strict Ajv2020 (comment above).
+      const { tools } = await s.client.listTools();
+      assert.ok(tools.length > 0);
+      const compiled = new Map();
+      for (const tool of tools)
+        for (const kind of ["inputSchema", "outputSchema"]) {
+          const schema = tool[kind];
+          if (schema === undefined) continue;
+          let validate;
+          assert.doesNotThrow(() => {
+            validate = new Ajv2020({ formats: standardFormats }).compile(
+              schema,
+            );
+          }, `${tool.name}.${kind}`);
+          compiled.set(`${tool.name}.${kind}`, validate);
+        }
+      // The source-target rule still reaches clients, as a pattern.
+      const read = compiled.get("read_architecture.inputSchema");
+      assert.ok(read);
+      assert.equal(read({ sourceTargets: ["source:a.ts#f"] }), true);
+      assert.equal(read({ sourceTargets: ["a.ts#f"] }), false);
+    }
+    const blocks = [
+      ...guide.matchAll(/```js\n\/\/ verified-mcp\n([\s\S]*?)```/g),
+    ].map((m) => m[1]);
+    assert.ok(blocks.length >= 7);
+    const AsyncFunction = Object.getPrototypeOf(
+      async function () {},
+    ).constructor;
+    await new AsyncFunction("call", "write", "expect", blocks.join("\n"))(
+      s.call,
+      async (file, text) => {
+        await mkdir(dirname(join(root, file)), { recursive: true });
+        await writeFile(join(root, file), text);
+      },
+      (condition) => assert.ok(condition),
+    );
+    if (process.env.R1J_GUIDE_LOG)
+      await writeFile(
+        process.env.R1J_GUIDE_LOG,
+        JSON.stringify(s.log, null, 1) + "\n",
+      );
+    // The first planning write left for Git what pymtheg init leaves, plus
+    // the design it wrote.
+    const status = execFileSync(
+      "git",
+      ["-C", root, "status", "--porcelain", "-uall", ".pymtheg"],
+      { encoding: "utf8" },
+    )
+      .trim()
+      .split("\n")
+      .sort();
+    assert.deepEqual(
+      status.filter(
+        (line) =>
+          !line.startsWith("?? .pymtheg/design/") ||
+          /design\/\.git(attributes|ignore)$/.test(line),
+      ),
+      [
+        "?? .pymtheg/.gitignore",
+        "?? .pymtheg/design/.gitattributes",
+        "?? .pymtheg/design/.gitignore",
+        "?? .pymtheg/project.json",
+        "?? .pymtheg/settings.json",
+      ],
+    );
+    assert.ok(status.includes("?? .pymtheg/design/plan/records/R1.json"));
   } finally {
-    await client.close();
+    await s?.close();
     await rm(root, { recursive: true, force: true });
   }
 });
@@ -374,6 +409,7 @@ test("MCP launched without a path recognizes an initialized empty project from i
     assert.deepEqual((await readdir(root)).sort(), [".pymtheg", "src"]);
     assert.deepEqual((await readdir(join(root, ".pymtheg"))).sort(), [
       ".gitignore",
+      "design",
       "project.json",
       "settings.json",
     ]);

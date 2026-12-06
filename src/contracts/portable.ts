@@ -52,8 +52,9 @@ export function portableContractDocument(
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         key,
-        ["symbolId", "unionId", "recordId"].includes(key) &&
-        typeof item === "string"
+        ["symbolId", "unionId", "recordId", "typeId", "interfaceId"].includes(
+          key,
+        ) && typeof item === "string"
           ? coordinate(item)
           : rebased(item),
       ]),
@@ -100,6 +101,30 @@ export function portableContractDocument(
             states: d.states,
             initial: d.initial,
             terminal: d.terminal,
+          };
+        case "interface":
+        case "implementation":
+          return {
+            ...origin,
+            ...d,
+            ...(d.kind === "implementation"
+              ? {
+                  interface: coordinate(d.interface),
+                  target: coordinate(d.target),
+                }
+              : {}),
+            symbolId: origin.symbolId,
+            span: origin.span,
+            methods: d.methods.map((m) => ({
+              ...m,
+              symbolId: coordinate(m.symbolId),
+              span: { ...m.span, file: coordinate(m.span.file) },
+              parameters: m.parameters.map((p) => ({
+                ...p,
+                type: type(p.type),
+              })),
+              result: type(m.result),
+            })),
           };
       }
     }),

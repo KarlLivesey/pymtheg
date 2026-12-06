@@ -137,7 +137,7 @@ try {
     false,
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/machine-authoring-form.png"),
+    path: browserEvidence("product-audit/machine-authoring-form.png"),
     fullPage: true,
   });
   await dialog

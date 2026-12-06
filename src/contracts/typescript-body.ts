@@ -5,6 +5,7 @@
  * or Result value is `{ tag, value? }`, a record is an object keyed by its
  * source field names, Unit is undefined.
  */
+import { machineFields, machineIdentifier } from "./body.js";
 import type {
   ContractBody,
   ContractExpr,
@@ -24,6 +25,17 @@ export const typeScriptHelpers = {
     "  return keys.length === Object.keys(y).length && keys.every((k) => pymthegEqual(x[k], y[k]));",
     "}",
   ],
+  // Code-point order, as Rust and Go compare strings (JS `<` uses UTF-16 units).
+  pymthegCompareText: [
+    "function pymthegCompareText(a: string, b: string): number {",
+    "  const x = [...a], y = [...b];",
+    "  for (let i = 0; i < Math.min(x.length, y.length); i++) {",
+    "    const d = x[i]!.codePointAt(0)! - y[i]!.codePointAt(0)!;",
+    "    if (d !== 0) return d;",
+    "  }",
+    "  return x.length - y.length;",
+    "}",
+  ],
   pymthegOpen: [
     "function pymthegOpen(reason: string): never {",
     '  throw new Error("Open decision: " + reason);',
@@ -35,6 +47,8 @@ export type TypeScriptHelper = keyof typeof typeScriptHelpers;
 export interface TypeScriptScope {
   /** Output name and async-ness of a callable symbol. */
   callee: (symbolId: string) => { name: string; async: boolean } | undefined;
+  /** The adapter making a value of `type` its interface `iface`. */
+  adapter: (type: string, iface: string) => string | undefined;
   type: (t: ContractType) => string;
   /** Names a local must not take: reserved words and top-level names. */
   reserved: ReadonlySet<string>;
@@ -46,6 +60,8 @@ interface Frame {
   used: Set<string>;
   /** Current machine state variable, inside machine functions. */
   state?: string;
+  /** Machine state name to its property name. */
+  stateFields?: ReadonlyMap<string, string>;
   async: boolean;
   awaits: boolean;
   /** The flow has a retry, so every call records its outcome tag. */
@@ -89,6 +105,12 @@ function fresh(f: Frame, base: string): string {
   return out;
 }
 export class TypeScriptUnsupported extends Error {}
+/**
+ * An object literal key. A plain `__proto__` key sets the prototype instead
+ * of creating a property, so that key is written in computed form.
+ */
+const objectKey = (name: string) =>
+  name === "__proto__" ? `[${JSON.stringify(name)}]` : JSON.stringify(name);
 
 function expression(f: Frame, e: ContractExpr): string {
   switch (e.kind) {
@@ -96,15 +118,19 @@ function expression(f: Frame, e: ContractExpr): string {
       return e.value === null ? "undefined" : JSON.stringify(e.value);
     case "integer":
       return e.value + "n";
+    case "duration":
+      return e.ms;
     case "local":
       return local(f, e.name);
     case "state":
       if (!f.state) throw new TypeScriptUnsupported("State outside a machine");
-      return `${f.state}.${e.name}`;
+      return `${f.state}.${f.stateFields?.get(e.name) ?? e.name}`;
     case "field":
       return `${expression(f, e.base)}.${e.name}`;
     case "count":
       return `BigInt(${expression(f, e.base)}.length)`;
+    case "length":
+      return `BigInt([...${expression(f, e.base)}].length)`;
     case "index":
       return `${expression(f, e.base)}[Number(${expression(f, e.index)})]`;
     case "call": {
@@ -115,12 +141,17 @@ function expression(f: Frame, e: ContractExpr): string {
       f.awaits = true;
       return `(await ${call})`;
     }
+    case "implementation": {
+      const adapter = f.scope.adapter(e.typeId, e.interfaceId);
+      if (!adapter) throw new TypeScriptUnsupported("Unknown implementation");
+      return `${adapter}(${expression(f, e.value)})`;
+    }
     case "variant":
       return e.payload
         ? `{ tag: ${JSON.stringify(e.name)}, value: ${expression(f, e.payload)} }`
         : `{ tag: ${JSON.stringify(e.name)} }`;
     case "record":
-      return `{ ${e.fields.map((x) => `${JSON.stringify(x.name)}: ${expression(f, x.value)}`).join(", ")} }`;
+      return `{ ${e.fields.map((x) => `${objectKey(x.name)}: ${expression(f, x.value)}`).join(", ")} }`;
     case "list":
       return `[${e.items.map((x) => expression(f, x)).join(", ")}]`;
     case "unary":
@@ -131,6 +162,10 @@ function expression(f: Frame, e: ContractExpr): string {
       if (e.structural) {
         f.scope.helpers.add("pymthegEqual");
         return `${e.op === "!=" ? "!" : ""}pymthegEqual(${left}, ${right})`;
+      }
+      if (e.text) {
+        f.scope.helpers.add("pymthegCompareText");
+        return `(pymthegCompareText(${left}, ${right}) ${e.op} 0)`;
       }
       const op = e.op === "==" ? "===" : e.op === "!=" ? "!==" : e.op;
       return `(${left} ${op} ${right})`;
@@ -162,14 +197,20 @@ function statements(
     switch (s.kind) {
       case "let":
         out.push(
-          `${indent}const ${local(f, s.name)}: ${f.scope.type(s.type)} = ${expression(f, s.value)};`,
+          `${indent}${s.mutable ? "let" : "const"} ${local(f, s.name)}: ${f.scope.type(s.type)} = ${expression(f, s.value)};`,
         );
+        break;
+      case "assign":
+        out.push(`${indent}${local(f, s.name)} = ${expression(f, s.value)};`);
         break;
       case "call": {
         const callee = f.scope.callee(s.symbolId);
         if (!callee) throw new TypeScriptUnsupported("Unknown callee");
         if (callee.async) f.awaits = true;
-        const call = `${callee.async ? "await " : ""}${callee.name}(${s.args.map((a) => expression(f, a)).join(", ")})`;
+        const target = s.receiver
+          ? `${expression(f, s.receiver)}.${callee.name}`
+          : callee.name;
+        const call = `${callee.async ? "await " : ""}${target}(${s.args.map((a) => expression(f, a)).join(", ")})`;
         const name = s.binding
           ? local(f, s.binding)
           : f.tracksTag && s.tagged
@@ -182,6 +223,45 @@ function statements(
           out.push(
             `${indent}lastTag = ${s.tagged && name ? name + ".tag" : "undefined"};`,
           );
+        break;
+      }
+      case "parallel": {
+        if (f.tracksTag)
+          throw new TypeScriptUnsupported(
+            "A parallel block inside a retry is not emitted yet",
+          );
+        // Arguments are evaluated before any result is bound.
+        const branches = s.calls.map((c) => {
+          const callee = f.scope.callee(c.symbolId);
+          if (!callee) throw new TypeScriptUnsupported("Unknown callee");
+          return {
+            callee,
+            binding: c.binding,
+            call: `${callee.name}(${c.args.map((a) => expression(f, a)).join(", ")})`,
+          };
+        });
+        if (branches.some((b) => b.callee.async)) {
+          f.awaits = true;
+          const names = branches.map((b) =>
+              b.binding ? local(f, b.binding) : "",
+            ),
+            all = `await Promise.all([${branches.map((b) => b.call).join(", ")}])`;
+          out.push(
+            names.some(Boolean)
+              ? `${indent}const [${names.join(", ")}] = ${all};`
+              : `${indent}${all};`,
+          );
+        } else {
+          out.push(
+            `${indent}// Parallel in the design: none of these calls suspends, so they run in turn.`,
+          );
+          for (const b of branches)
+            out.push(
+              b.binding
+                ? `${indent}const ${local(f, b.binding)} = ${b.call};`
+                : `${indent}${b.call};`,
+            );
+        }
         break;
       }
       case "if":
@@ -216,21 +296,51 @@ function statements(
         break;
       }
       case "for": {
+        // A loop's count or source is read once, before the loop.
         const name = local(f, s.name),
-          source = expression(f, s.source);
+          source = expression(f, s.source),
+          limit = s.over === "list" ? null : fresh(f, "limit");
         out.push(
-          s.over === "list"
-            ? `${indent}for (const ${name} of ${source}) {`
-            : `${indent}for (let ${name} = 0n; ${name} < ${source}; ${name}++) {`,
+          ...(limit ? [`${indent}const ${limit} = ${source};`] : []),
+          limit
+            ? `${indent}for (let ${name} = 0n; ${name} < ${limit}; ${name}++) {`
+            : `${indent}for (const ${name} of ${source}) {`,
+          ...nested(s.body),
+          `${indent}}`,
+        );
+        break;
+      }
+      case "while": {
+        const iterations = s.bound ? fresh(f, "iterations") : null,
+          bound = s.bound ? fresh(f, "bound") : null;
+        out.push(
+          ...(iterations && bound && s.bound
+            ? [
+                `${indent}const ${bound} = ${expression(f, s.bound)};`,
+                `${indent}let ${iterations} = 0n;`,
+              ]
+            : []),
+          `${indent}while (${expression(f, s.test)}) {`,
+          ...(iterations && bound
+            ? [
+                `${indent}  if (${iterations}++ >= ${bound}) throw new Error("While loop exceeded its bound");`,
+              ]
+            : []),
           ...nested(s.body),
           `${indent}}`,
         );
         break;
       }
       case "retry": {
-        const attempt = fresh(f, "attempt");
+        const attempt = fresh(f, "attempt"),
+          attempts = fresh(f, "attempts");
         out.push(
-          `${indent}for (let ${attempt} = 1n; ${attempt} <= ${expression(f, s.count)}; ${attempt}++) {`,
+          `${indent}const ${attempts} = ${expression(f, s.count)};`,
+          `${indent}for (let ${attempt} = 1n; ${attempt} <= ${attempts}; ${attempt}++) {`,
+          ...(s.backoff ? [`${indent}  // Backoff: ${s.backoff}.`] : []),
+          ...(s.within
+            ? [`${indent}  // Start no attempt once ${s.within} have passed.`]
+            : []),
           ...nested(s.body),
           `${indent}  if (lastTag !== ${JSON.stringify(s.outcome)}) break;`,
           `${indent}}`,
@@ -257,6 +367,13 @@ function statements(
           `${indent}throw new Error(${JSON.stringify("Open decision: " + s.reason)});`,
         );
         break;
+      default: {
+        // A statement kind added later is withheld, never dropped.
+        const unhandled: never = s;
+        throw new TypeScriptUnsupported(
+          `Statement ${(unhandled as ContractStatement).kind} is not emitted in TypeScript`,
+        );
+      }
     }
   return out;
 }
@@ -266,7 +383,7 @@ const hasRetry = (body: ContractStatement[]): boolean =>
       s.kind === "retry" ||
       (s.kind === "if" && (hasRetry(s.yes) || hasRetry(s.no))) ||
       (s.kind === "match" && s.arms.some((a) => hasRetry(a.body))) ||
-      (s.kind === "for" && hasRetry(s.body)),
+      ((s.kind === "for" || s.kind === "while") && hasRetry(s.body)),
   );
 
 /** Function body lines for a lowered flow or rule; throws TypeScriptUnsupported. */
@@ -312,7 +429,15 @@ export function typeScriptMachine(
 ): string[] {
   const stateType = allocate(upper(m.name) + "State"),
     base = m.name.charAt(0).toLowerCase() + m.name.slice(1),
-    element = (t: string) => (t === "Bool" ? "boolean" : "bigint");
+    member = (name: string) => upper(machineIdentifier(name)),
+    fields = machineFields(m.states, (n) => n),
+    field = (name: string) => fields.get(name)!,
+    element = (s: ContractMachine["states"][number]) =>
+      s.type === "Bool"
+        ? "boolean"
+        : s.type === "Enum"
+          ? (s.values ?? []).map((v) => JSON.stringify(v)).join(" | ")
+          : "bigint";
   const fn = (
     name: string,
     params: { name: string; size: string }[],
@@ -323,6 +448,7 @@ export function typeScriptMachine(
     const ps = params.map((p) => `${local(f, p.name)}: bigint`);
     const state = unique(f, "state");
     f.state = state;
+    f.stateFields = fields;
     return [
       `export function ${name}(${[`${state}: ${stateType}`, ...ps].join(", ")}): ${result} {`,
       ...body(f, state),
@@ -334,45 +460,52 @@ export function typeScriptMachine(
     `export interface ${stateType} {`,
     ...m.states.map(
       (s) =>
-        `  ${s.name}: ${s.size ? `${element(s.type)}[]` : element(s.type)};`,
+        `  ${field(s.name)}: ${s.size ? `(${element(s)})[]` : element(s)};`,
     ),
     "}",
     `export function ${allocate(base + "Initial")}(): ${stateType} {`,
     `  return { ${m.states
       .map((s) => {
         const init = expression(frame(scope, false), s.init);
-        return `${s.name}: ${s.size ? `Array.from({ length: ${s.size} }, () => ${init})` : init}`;
+        return `${field(s.name) === "__proto__" ? objectKey(field(s.name)) : field(s.name)}: ${s.size ? `Array.from({ length: ${s.size} }, () => ${init})` : init}`;
       })
       .join(", ")} };`,
     "}",
   ];
   for (const e of m.events) {
-    const enabled = allocate(base + upper(e.name) + "Enabled");
+    const enabled = allocate(base + member(e.name) + "Enabled");
     lines.push(
       ...fn(enabled, e.params, "boolean", (f) => [
         `  return ${expression(f, e.guard)};`,
       ]),
-      ...fn(allocate(base + upper(e.name)), e.params, stateType, (f, state) => {
-        const args = [state, ...e.params.map((p) => local(f, p.name))];
-        const arrays = [
-          ...new Set(e.updates.filter((u) => u.index).map((u) => u.name)),
-        ];
-        const next = unique(f, "next");
-        return [
-          `  if (!${enabled}(${args.join(", ")})) throw new Error(${JSON.stringify(`Event ${e.name} is not enabled`)});`,
-          `  const ${next}: ${stateType} = { ...${state}${arrays.map((a) => `, ${a}: [...${state}.${a}]`).join("")} };`,
-          ...e.updates.map(
-            (u) =>
-              `  ${next}.${u.name}${u.index ? `[Number(${expression(f, u.index)})]` : ""} = ${expression(f, u.value)};`,
-          ),
-          `  return ${next};`,
-        ];
-      }),
+      ...fn(
+        allocate(base + member(e.name)),
+        e.params,
+        stateType,
+        (f, state) => {
+          const args = [state, ...e.params.map((p) => local(f, p.name))];
+          const arrays = [
+            ...new Set(
+              e.updates.filter((u) => u.index).map((u) => field(u.name)),
+            ),
+          ];
+          const next = unique(f, "next");
+          return [
+            `  if (!${enabled}(${args.join(", ")})) throw new Error(${JSON.stringify(`Event ${e.name} is not enabled`)});`,
+            `  const ${next}: ${stateType} = { ...${state}${arrays.map((a) => `, ${a}: [...${state}.${a}]`).join("")} };`,
+            ...e.updates.map(
+              (u) =>
+                `  ${next}.${field(u.name)}${u.index ? `[Number(${expression(f, u.index)})]` : ""} = ${expression(f, u.value)};`,
+            ),
+            `  return ${next};`,
+          ];
+        },
+      ),
     );
   }
   for (const i of m.invariants)
     lines.push(
-      ...fn(allocate(base + upper(i.name)), i.params, "boolean", (f) => [
+      ...fn(allocate(base + member(i.name)), i.params, "boolean", (f) => [
         `  return ${expression(f, i.value)};`,
       ]),
     );

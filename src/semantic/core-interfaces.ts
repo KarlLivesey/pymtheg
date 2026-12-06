@@ -2,8 +2,14 @@
 // Interfaces and implementations: which types implement which interface, and
 // whether each implementation's operations conform to the interface contract.
 import type { Callable, CostAnnotation, Decl, Impl } from "../language/ast.js";
+import { nodeKey } from "../language/ast.js";
 import { add, lookup, resolve, type CheckContext } from "./core-context.js";
-import { typeKey } from "./core-types.js";
+import {
+  substitute,
+  typeKey,
+  type ProjectIR,
+  type Type,
+} from "./core-types.js";
 
 /** Records every implementation, then checks each one's members. */
 export function checkInterfaces(ctx: CheckContext): void {
@@ -27,6 +33,11 @@ export function checkInterfaces(ctx: CheckContext): void {
         [target.span],
       );
     if (iface?.kind !== "interface" || target?.kind !== "type") continue;
+    ctx.ir.types.set(nodeKey(d.interfaceSpan), {
+      kind: "nominal",
+      id: iface.id,
+    });
+    ctx.ir.types.set(nodeKey(d.targetSpan), { kind: "nominal", id: target.id });
     const byType = implementations.get(iface.id) ?? new Map<string, string>();
     byType.set(target.id, d.id);
     implementations.set(iface.id, byType);
@@ -44,6 +55,19 @@ function checkImpl(
   for (const required of iface.members) {
     const name = required.member!.name,
       m = provided.get(name);
+    if (required.kind === "flow") {
+      // A shared default runs its own body for every implementation, which
+      // is what calls through the interface analyse; it cannot be replaced.
+      if (m)
+        add(
+          ctx,
+          "T008",
+          `${iface.name}.${name} is shared by every implementation and cannot be replaced`,
+          m.span,
+          [required.span],
+        );
+      continue;
+    }
     if (!m)
       add(
         ctx,
@@ -65,8 +89,21 @@ function checkImpl(
  * signature and contract is the interface's. */
 function conform(ctx: CheckContext, m: Callable, required: Callable): void {
   const problems: string[] = [];
+  // The implementation's own type parameters stand for the interface's, by
+  // position, so `op apply<U>(v: U) -> U` conforms to `op apply<T>(v: T) -> T`.
+  const own = m.typeParams ?? [],
+    theirs = required.typeParams ?? [];
+  if (own.length !== theirs.length)
+    problems.push(`takes ${theirs.length} type parameters`);
+  const renamed = theirs.map(
+    (name): Type => ({ kind: "param", name, owner: required.id }),
+  );
   const type = (t: Callable["result"], owner: Callable): string =>
-    typeKey(resolve(ctx, t, owner));
+    typeKey(
+      owner === m
+        ? substitute(resolve(ctx, t, owner), m.id, own, renamed)
+        : resolve(ctx, t, owner),
+    );
   if (m.params.length !== required.params.length)
     problems.push(`takes ${required.params.length} inputs`);
   else
@@ -146,3 +183,58 @@ export const interfaceMember = (
   d?.kind === "interface"
     ? d.members.find((m) => m.member!.name === name)
     : undefined;
+
+/** For an interface member, the same-named member of every implementation
+ * in the project; null when some implementation does not provide it. */
+export function implementationsOf(
+  ir: ProjectIR,
+  member: Callable,
+): Callable[] | null {
+  if (!member.member || member.kind !== "op") return [];
+  const found: Callable[] = [];
+  for (const implId of ir.implementations?.get(member.member.of)?.values() ??
+    []) {
+    const impl = ir.symbols.get(implId);
+    const m =
+      impl?.kind === "impl"
+        ? impl.members.find((x) => x.member!.name === member.member!.name)
+        : undefined;
+    if (!m) return null;
+    found.push(m);
+  }
+  return found;
+}
+
+/** True when `t` is an interface or holds one in a field, variant, list
+ * element or result. */
+export function holdsInterface(
+  ir: ProjectIR,
+  t: Type,
+  seen = new Set<string>(),
+): boolean {
+  switch (t.kind) {
+    case "list":
+      return holdsInterface(ir, t.element, seen);
+    case "result":
+      return (
+        holdsInterface(ir, t.ok, seen) || holdsInterface(ir, t.error, seen)
+      );
+    case "nominal": {
+      if (seen.has(t.id)) return false;
+      seen.add(t.id);
+      const d = ir.symbols.get(t.id);
+      if (d?.kind === "interface") return true;
+      if ((t.args ?? []).some((a) => holdsInterface(ir, a, seen))) return true;
+      if (d?.kind !== "type") return false;
+      const held = d.fields
+        ? d.fields.map((f) => f.type)
+        : d.variants.flatMap((v) => (v.payload ? [v.payload] : []));
+      return held.some((r) => {
+        const resolved = ir.types.get(nodeKey(r.span));
+        return !!resolved && holdsInterface(ir, resolved, seen);
+      });
+    }
+    default:
+      return false;
+  }
+}

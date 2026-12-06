@@ -142,6 +142,10 @@ test("the local API needs the token, refuses other origins and keeps saves insid
         external,
       );
       assert.equal((await fetch(new URL("/api/project", app.url))).status, 401);
+      // A missing asset is a plain 404 that names no filesystem path.
+      const missing = await fetch(new URL("/assets/missing.js", app.url));
+      assert.equal(missing.status, 404);
+      assert.deepEqual(await missing.json(), { error: "Not found" });
       assert.equal(
         (
           await api(app, "/api/project", undefined, {
