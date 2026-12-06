@@ -3,7 +3,8 @@
 import type { GraphSymbol } from "../../types.js";
 import { implies } from "./resolve-attributes.js";
 import { data, str, unique, withoutLifetimes } from "./resolve-common.js";
-import { clearReceiverScope } from "./resolve-core-receiver.js";
+import { implScopeClear } from "./resolve-impl-bound.js";
+import { implNames } from "./resolve-std-paths.js";
 import { find } from "./resolve-find.js";
 import { itemPresence } from "./resolve-lazy.js";
 import { expandType, reachable } from "./resolve-lookup-path.js";
@@ -57,11 +58,14 @@ export function traitPathTarget(
   // at a call in the type's own crate (inherent impls stay there, E0116).
   if (implementedOutside(st, t).unknown) return undefined;
   const place = declarationPlace(st, t);
-  if (!place || !clearReceiverScope(st, place, str(data(t).scope)))
+  if (
+    !place ||
+    !implScopeClear(st, place, str(data(t).scope), implNames(st, t))
+  )
     return undefined;
   if (
     place.crate.root === loc.crate.root &&
-    !clearReceiverScope(st, loc, scope)
+    !implScopeClear(st, loc, scope, implNames(st, t))
   )
     return undefined;
   const matches = st.methodIndex.get(`${t.id}|${name}`) ?? [];

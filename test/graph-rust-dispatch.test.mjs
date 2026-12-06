@@ -106,6 +106,24 @@ fn run(small: u8, wide: u16, _t: Thing) { let _ = Cfg::default(); let _ = W::def
     ["default::Default::default"],
   );
   g.one("W::default", "impl Default for W::default");
+  // A readable macro writes an inherent impl only of a type its tokens name.
+  const bounded = await graph(
+    lib(
+      `macro_rules! consts { ($n:ident) => { pub const $n: u8 = 1; }; }
+macro_rules! inherent { ($t:ident) => { impl $t { pub fn default() -> Self { $t } } }; }
+mod held { consts!(LIMIT); #[derive(Default)] pub struct Held; }
+mod own { inherent!(Own); #[derive(Default)] pub struct Own; }
+fn run() { let _ = held::Held::default(); let _ = own::Own::default(); }`,
+    ),
+  );
+  assert.deepEqual(
+    bounded.library("calls", "held::Held::default").map((t) => t?.symbol),
+    ["default::Default::default"],
+  );
+  assert.notDeepEqual(
+    bounded.library("calls", "own::Own::default").map((t) => t?.symbol),
+    ["default::Default::default"],
+  );
   // An impl of a foreign trait in another crate has a self type local to
   // that crate (E0117), even when a macro makes it unknown.
   const crates = await graph(

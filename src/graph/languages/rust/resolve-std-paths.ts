@@ -27,7 +27,7 @@ import {
   str,
   withoutLifetimes,
 } from "./resolve-common.js";
-import { clearReceiverScope } from "./resolve-core-receiver.js";
+import { implScopeClear } from "./resolve-impl-bound.js";
 import { corePreludeUnavailable, find } from "./resolve-find.js";
 import { ownerPlace, sitePlaces } from "./resolve-layout.js";
 import { itemPresence } from "./resolve-lazy.js";
@@ -76,7 +76,7 @@ export function stdTraitPathTarget(
   // crate (E0116); a trait it brings into scope would be ambiguous (E0034).
   if (
     type.place.crate.root === loc.crate.root &&
-    !clearReceiverScope(st, loc, scope)
+    !implScopeClear(st, loc, scope, implNames(st, t))
   )
     return undefined;
   // An inherent function of the name, or a source that could write one.
@@ -216,7 +216,10 @@ function checkoutType(
   )
     return undefined;
   const place = declarationPlace(st, t);
-  if (!place || !clearReceiverScope(st, place, str(data(t).scope)))
+  if (
+    !place ||
+    !implScopeClear(st, place, str(data(t).scope), implNames(st, t))
+  )
     return undefined;
   return { symbol: t, place };
 }
@@ -367,6 +370,14 @@ function foreignTraitElsewhere(
 }
 
 const renamed = new WeakMap<RustResolver, ReadonlySet<string>>();
+/** The names an inherent impl of `t` can write: its own, or an alias. */
+export function implNames(
+  st: RustResolver,
+  t: GraphSymbol,
+): ReadonlySet<string> {
+  return new Set([t.name, ...aliasNames(st)]);
+}
+
 /**
  * Names that can mean a type other than by its own name: import aliases
  * and type aliases anywhere in the checkout.

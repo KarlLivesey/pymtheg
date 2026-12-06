@@ -489,7 +489,8 @@ function transcriberWords(rules: readonly Node[]): string[] | null {
     if (/\$\s*[_\p{ID_Start}][_\p{ID_Continue}]*\s*!/u.test(text)) return null;
     // An attribute is inert, a standard derive, or may write anything.
     for (const m of text.matchAll(/#\s*!?\s*\[\s*([^\]]*)/g)) {
-      const head = m[1]!.match(/^[_\p{ID_Start}][_\p{ID_Continue}]*/u)?.[0] ?? "";
+      const head =
+        m[1]!.match(/^[_\p{ID_Start}][_\p{ID_Continue}]*/u)?.[0] ?? "";
       if (head === "derive") {
         const names = m[1]!
           .slice(m[1]!.indexOf("(") + 1)
