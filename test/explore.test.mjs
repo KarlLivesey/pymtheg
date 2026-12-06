@@ -138,6 +138,76 @@ test("per-property verdicts, deterministic shortest witness, source replay", () 
     [false, true],
   );
   assert.equal(never.verdict, "vacuous");
+  // Time: a clock, a capped backoff delay and two timers, counted in steps.
+  // The retry ends only if giving up is fair once the time is spent.
+  const retry = (fair) =>
+    fixture(`machine M {
+  clock 1s;
+  state delay: Duration in 1s..4s = 1s;
+  state done: Bool = false;
+  timer waited upto 4s;
+  timer elapsed upto 10s;
+  event attempt when !done && waited >= delay { delay = min(delay * 2, 4s); waited = 0s; }
+  ${fair}event giveUp when !done && elapsed >= 10s { done = true; }
+  invariant capped = delay <= 4s;
+  eventually ends = done;
+}`).model;
+  const endless = retry("");
+  assert.deepEqual(
+    endless.machine.states.map((x) => [x.name, x.max]),
+    [
+      ["delay", 4n],
+      ["done", null],
+      ["waited", 5n],
+      ["elapsed", 11n],
+    ],
+  );
+  assert.match(endless.assumptions[1], /one clock step of 1s/);
+  const timed = explore(endless);
+  assert.equal(timed.properties[0].verdict, "passed");
+  assert.equal(timed.liveness[0].verdict, "violated");
+  assert.notEqual(timed.liveness[0].loopsTo, undefined);
+  assert.equal(explore(retry("fair ")).liveness[0].verdict, "passed");
+  // Time that is not exact is refused, never rounded or guessed.
+  const timeDir = mkdtempSync(join(tmpdir(), "pym-explore-"));
+  try {
+    for (const [body, reason] of [
+      [
+        "clock 1min; timer t upto 30s;",
+        /30s is not a whole number of clock steps/,
+      ],
+      [
+        "clock 1s; timer t upto 5s; state b: Bool = false; event e when t < 9s { b = true; }",
+        /exact only up to its bound 5s/,
+      ],
+      [
+        "clock 1s; timer t upto 5s; state d: Duration in 0s..9s = 0s; event e when true { d = t; }",
+        /exact only up to/,
+      ],
+      ["timer t upto 5s;", /declare how time passes/],
+    ]) {
+      const file = join(timeDir, "main.pym");
+      writeFileSync(file, `machine M { ${body} invariant i = true; }`);
+      const { ir } = analyseFile(file);
+      const plan = lower(ir, "M");
+      // Refused by lowering, or by the checker before it.
+      assert.ok(
+        plan.kind !== "supported" &&
+          [...plan.reasons, ...ir.diagnostics.map((d) => d.message)].some((r) =>
+            reason.test(r),
+          ),
+        body,
+      );
+    }
+    writeFileSync(join(timeDir, "main.pym"), "op wait(d: Duration) -> Unit;");
+    assert.ok(
+      analyseFile(join(timeDir, "main.pym")).ir.diagnostics.some(
+        (d) => d.code === "T005" && /machine/.test(d.message),
+      ),
+    );
+  } finally {
+    rmSync(timeDir, { recursive: true, force: true });
+  }
   assert.ok(
     sample(stuck, { seed: "1", maxSteps: 3, maxSamples: 2 }).liveness.every(
       (l) => l.verdict === "incomplete",

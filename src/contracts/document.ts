@@ -103,8 +103,7 @@ export interface NotApplicableContractOmission {
   applicability: "not-contract-material";
 }
 export type ContractOmission =
-  | UnresolvedContractOmission
-  | NotApplicableContractOmission;
+  UnresolvedContractOmission | NotApplicableContractOmission;
 /** True only for the explicit marker; anything else is treated as unresolved. */
 export const isNotContractMaterial = (
   omission: ContractOmission,
@@ -140,7 +139,9 @@ export function contractDocument(
       case "error":
         throw Error("Unresolved type");
       case "primitive":
-        return t;
+        // Durations exist only in machines, never in a signature.
+        if (t.name === "Duration") throw Error("Duration is machine-only");
+        return { kind: "primitive", name: t.name };
       case "nominal":
         if (blocked.has(t.id))
           throw Error("Referenced type or resource is unresolved");
