@@ -458,6 +458,18 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           case "parallel": {
             // Branches run at once: elapsed time is the longest branch, and
             // work in every other metric adds up.
+            if (s.each) {
+              // One call per element, all at once: time is one call's,
+              // other work is per element.
+              const count = resolvedSize(s.each.count, bindings),
+                one = walk(s.body, new Map(bindings)).next ?? zero;
+              item = {
+                next: metric === "time" ? one : multiply(count, one),
+                returned: null,
+                upper: true,
+              };
+              break;
+            }
             const branches = s.body.map((b) => walk([b], bindings));
             const costs = branches.map((b) => b.next ?? zero);
             item = {

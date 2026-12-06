@@ -94,6 +94,15 @@ flow main() -> Result<Unit, Err> deadline 2s { call fetch() as r; propagate r; }
       .witnessOrDerivation.expression;
   assert.equal(metric("time"), "3s");
   assert.equal(metric("calls"), "2");
+  // A fan-out: all calls at once, so one call's time; calls per element.
+  const fan = check(
+    "op a(n: Nat) -> Unit cost calls exact 1 cost time upper 2s; flow main(n: Nat) -> Unit bound n <= 5 { parallel for i in n { call a(i); } }",
+  ).results;
+  const fanned = (m) =>
+    fan.find((r) => r.propertyId.endsWith("#main/cost/" + m))
+      .witnessOrDerivation.expression;
+  assert.equal(fanned("time"), "2s");
+  assert.equal(fanned("calls"), "n");
   assert.ok(
     check("op f() -> Unit timeout 1s;").diagnostics.some(
       (d) => d.code === "T005" && /Timeout outcome/.test(d.message),

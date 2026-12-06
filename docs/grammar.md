@@ -33,7 +33,8 @@ statement = 'let' ['mut'] name '=' expr ['?'] ';' | name '=' expr ';' | 'call' n
           | 'match' expr '{' { name ['(' name ')'] '=>' block } [ '_' '=>' block ] '}'
           | 'for' name 'in' expr block | 'retry' expr 'on' name
             [ 'backoff' expr [ '..' expr ] ] [ 'within' expr ] block
-          | 'parallel' '{' { 'call' name '(' args ')' ['as' name] ';' } '}'
+          | 'parallel' [ 'for' name 'in' expr ]
+            '{' { 'call' name '(' args ')' ['as' name] ';' } '}'
           | 'while' expr [ 'bound' expr ] block
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
           | 'own' name ':' name ';' | 'move' name ';'
@@ -83,6 +84,11 @@ when all have; results are used after the block, and no branch sees another's.
 Branches may share a resource only by read borrow. `verify` explores every
 order of the branches (a branch reaching a protocol machine is refused for
 now); `time` is the longest branch, other metrics add up.
+`parallel for x in xs { call g(x) as r; }` calls g once per element (or index),
+all at once; the list is read once, before any call. g returns Unit or
+`Result<Unit, E>`, and r is Ok or the error of one failing call, after which
+the remaining calls may be skipped or stopped (running their own cancellation
+cleanup). `time` is one call's, other metrics are per element.
 `within 15min` starts no attempt once 15min have passed: the retry then takes
 at most 15min plus one attempt, and checking explores stopping at any attempt.
 An op with any `cost` line costs 0 in the metrics it does not name. `if` and `match` are also expressions that choose a value; every branch
