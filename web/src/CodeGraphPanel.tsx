@@ -60,6 +60,7 @@ export function CodeGraphPanel({
   /** Planning here: the group a new item joins, the version's items, and a refresh. */
   planning: {
     group: string;
+    parent?: { item: string; title: string } | undefined;
     revision: string;
     items: PlanVersionItem[];
     onChanged: (select?: string) => void;
@@ -111,7 +112,9 @@ export function CodeGraphPanel({
   }, [key]);
   if (!selected) {
     const degree = new Map<string, number>();
-    for (const e of edges)
+    // Code links only: planned connections are not links in the code.
+    const code = edges.filter((e) => !e.planned);
+    for (const e of code)
       if (e.from !== e.to)
         for (const id of [e.from, e.to])
           degree.set(id, (degree.get(id) ?? 0) + sum(e));
@@ -119,7 +122,7 @@ export function CodeGraphPanel({
       .filter((n) => n.type !== "elsewhere")
       .sort((a, b) => (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0));
     const label = (id: string) => nodes.find((n) => n.id === id)?.label ?? id;
-    const ties = edges
+    const ties = code
       .filter((e) => e.from !== e.to)
       .sort((a, b) => sum(b) - sum(a))
       .slice(0, 6);
@@ -130,6 +133,7 @@ export function CodeGraphPanel({
         {plan?.version && <PlanDrift plan={plan} onSelect={onSelect} />}
         <PlanHereForm
           group={planning.group}
+          parent={planning.parent}
           items={planning.items}
           onPlanned={(item) => planning.onChanged("plan:" + item)}
         />
@@ -178,7 +182,10 @@ export function CodeGraphPanel({
     );
   }
   if (selected.type === "plan") {
-    const item = plan?.version?.items.find((i) => i.item === selected.item);
+    const item = [
+      ...(plan?.planned ?? []),
+      ...Object.values(plan?.nodes ?? {}).flatMap((n) => n.list),
+    ].find((i) => i.item === selected.item);
     return (
       <aside
         className="code-graph-panel"
@@ -186,7 +193,8 @@ export function CodeGraphPanel({
       >
         <h3>{item?.title || selected.item}</h3>
         <p className="muted">
-          {item ? STATE_LABEL[item.state] : "planned"}; no code links to it yet.
+          {item ? STATE_LABEL[item.state] : "planned"}
+          {item?.links.length ? "" : "; no code links to it yet."}
         </p>
         <PlannedNotes
           items={[selected.item]}

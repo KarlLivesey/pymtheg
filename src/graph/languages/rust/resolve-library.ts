@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Library targets for names that resolve outside the checkout. */
-import type { GraphLink, LibraryTarget } from "../../types.js";
+import type { GraphLink, LibraryEvidence, LibraryTarget } from "../../types.js";
+import { crateSource } from "./dependency-source.js";
 import {
   cargoCrateReplaced,
   exportNamespace,
@@ -12,14 +13,18 @@ import {
   valuePathKind,
 } from "./library.js";
 import { compilerFloor } from "./core-methods.js";
-import { standardFormatName } from "./macro-rules.js";
+import { FIRST_PIECE_ONLY, standardFormatName } from "./macro-rules-tokens.js";
 import { compact, data, str } from "./resolve-common.js";
 import { corePreludeUnavailable, find } from "./resolve-find.js";
 import { libraryOpaque, qualified, sitePlaces } from "./resolve-layout.js";
 import { possible } from "./resolve-lazy.js";
 import { findUsePath } from "./resolve-lookup-path.js";
 import { forwardShadow, rebound, siteLoc } from "./resolve-macro-safety.js";
-import { macroUseDerive, standardUnsafe } from "./resolve-standard-macros.js";
+import {
+  macroUseDerive,
+  macroUseProcMacro,
+  standardUnsafe,
+} from "./resolve-standard-macros.js";
 import type { RustResolver } from "./resolve-state.js";
 import { textualMacro } from "./resolve-text-macros.js";
 import type { Data, Found, Place } from "./resolve-types.js";
@@ -49,7 +54,7 @@ export function argumentsProven(
       i === 0
         ? site
         : { ...site, range: { start: starts[i]!, end: starts[i]! } };
-    if (standardFormatName(name) === "matches") {
+    if (FIRST_PIECE_ONLY.has(standardFormatName(name) ?? "")) {
       if (standardUnsafe(st, { name, scope, start: starts[i]! }, l.file, at))
         return false;
       continue;
@@ -111,7 +116,11 @@ export function libraryAt(
   // has no such binding on stable Rust. The outer `derive` must itself be
   // the built-in attribute rather than an imported proc macro.
   if (!st.libraryProbe && namespace === "macro" && bare) {
-    if (macroUseDerive(st, loc.crate.root, head))
+    if (
+      flavor === "derive" || flavor === "attribute"
+        ? macroUseProcMacro(st, loc.crate.root, head)
+        : macroUseDerive(st, loc.crate.root, head)
+    )
       return refuseLibrary(st, "macro-use-exports-unverified");
     if (!flavor && textualMacro(st, head, l, loc, scope))
       return refuseLibrary(st, "competing macro import");
@@ -119,7 +128,7 @@ export function libraryAt(
   if (
     !st.libraryProbe &&
     flavor === "derive" &&
-    macroUseDerive(st, loc.crate.root, "derive")
+    macroUseProcMacro(st, loc.crate.root, "derive")
   )
     return refuseLibrary(st, "macro-use-exports-unverified");
 
@@ -274,7 +283,10 @@ export function libraryAt(
       l.kind === "imports" &&
       (!exported || exported === "multiple")
     )
-      return refuseLibrary(st, "import export namespace unavailable");
+      return (
+        undownloadedCrate(st, path, "import-path") ??
+        refuseLibrary(st, "import export namespace unavailable")
+      );
     if (
       namespace === "macro" &&
       exported &&
@@ -297,7 +309,17 @@ export function libraryAt(
         path,
         compilerFloor(loc.crate.edition, loc.crate.rustVersionMinor),
       );
-      if (!kind) return refuseLibrary(st, "associated-owner-unverified");
+      if (!kind)
+        return (
+          // A checkout trait declaring this name may supply the item.
+          (st.extensionNames.has(path.parts.at(-1)!)
+            ? undefined
+            : undownloadedCrate(
+                st,
+                path,
+                path.imported ? "import-binding" : "qualified-path",
+              )) ?? refuseLibrary(st, "associated-owner-unverified")
+        );
       if (kind === "owner") {
         if (
           l.kind !== "calls" ||
@@ -370,6 +392,29 @@ export function withoutTurbofish(path: string): string {
   return out;
 }
 
+/**
+ * A path whose crate is proven (a registry dependency, by its Cargo name or
+ * an import of it) while the item it names cannot be read because the
+ * crate's source is not downloaded: the crate alone, never a guessed item.
+ */
+function undownloadedCrate(
+  st: RustResolver,
+  path: LibraryPath,
+  evidence: LibraryEvidence,
+): LibraryTarget | undefined {
+  if (
+    path.unit.ecosystem !== "cargo" ||
+    !path.registry?.some(
+      ({ version, requirement }) =>
+        version !== undefined || requirement !== undefined,
+    ) ||
+    (path.source && crateSource(path.source.reader, path.source.key))
+  )
+    return undefined;
+  st.libraryUndownloaded = true;
+  return { ...path.unit, evidence };
+}
+
 export function refuseLibrary(
   st: RustResolver,
   detail: string,
@@ -404,6 +449,7 @@ export function libraryFor(
     ].includes(l.kind)
   )
     return;
+  st.libraryUndownloaded = false;
   const scope = str(d.scope);
   const targets = sitePlaces(
     st,

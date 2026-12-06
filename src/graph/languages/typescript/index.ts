@@ -87,6 +87,8 @@ export function typescriptModule(
     dependencyInputs: true,
     reportsAnalysisPath: true,
     incrementalAnalysis: true,
+    // A full analysis hands each project's results over as it finishes.
+    emitsAnalysisResults: true,
     analyze(context) {
       /** This analysis's decline reasons, in order, for its index report. */
       const declines: string[] = [];
@@ -267,10 +269,18 @@ export function typescriptModule(
       }
       return run(buildModel());
       function run(model: ProjectModel, scope?: Scope): AnalyzedFile[] {
+        const { emit, reviseEmitted } = context;
         return runAnalysis(
-          { files, dependencyInputs: context.dependencyInputs, hooks, quiet },
+          {
+            files,
+            dependencyInputs: context.dependencyInputs,
+            hooks,
+            quiet,
+            progress: context.progress,
+          },
           model,
           scope,
+          emit && reviseEmitted ? { emit, reviseEmitted } : undefined,
         );
       }
     },

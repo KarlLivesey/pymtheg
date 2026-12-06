@@ -2,6 +2,7 @@
 import type { GraphLink, GraphSymbol, LinkResolution } from "../../types.js";
 import type { Crate } from "./cargo.js";
 import type { BlockingMacro } from "./library-audit.js";
+import { preludeDerives } from "./library-std.js";
 import {
   type ImportExpansion,
   createLookupMemo,
@@ -329,17 +330,8 @@ export class RustResolver {
 
   readonly reachableCache = new Map<string, Set<string>>();
 
-  readonly standardDerives = new Set([
-    "Clone",
-    "Copy",
-    "Debug",
-    "Default",
-    "Eq",
-    "PartialEq",
-    "Ord",
-    "PartialOrd",
-    "Hash",
-  ]);
+  /** Derive macros the standard prelude brings, from the std table. */
+  readonly standardDerives = preludeDerives;
 
   // On stable Rust a derive name resolves among derive macros only, which
   // come from proc-macro crates (use, path, `#[macro_use] extern crate`) or
@@ -349,25 +341,9 @@ export class RustResolver {
   // `#[macro_use] mod m;` cannot change a derive. A named extern-crate import
   // list risks only the names it lists; a bare one risks every name (strict).
   readonly macroUseCrates = new Map<string, Set<string> | null>();
-
-  // Visible captured bindings defeat the std assumption. Checking the whole
-  // project for definitions is intentionally conservative; imports are checked
-  // in the caller's lexical module. Unseen output is ignored under E4.
-  readonly coreStatementMacros = new Set([
-    "assert",
-    "assert_eq",
-    "assert_ne",
-    "debug_assert",
-    "debug_assert_eq",
-    "debug_assert_ne",
-    "panic",
-    "todo",
-    "unreachable",
-    "unimplemented",
-    "matches",
-    "write",
-    "writeln",
-  ]);
+  // The derive and attribute macros among them: only proc macros, which come
+  // from proc-macro crates in the imported crate's dependency closure.
+  readonly macroUseProcNames = new Map<string, Set<string> | null>();
 
   readonly sysrootNames = new Set(["std", "core", "alloc"]);
 
@@ -393,6 +369,12 @@ export class RustResolver {
   readonly scopeBounds = new Map<string, MacroScopeEffect>();
 
   scopeEffectsReady = false;
+
+  /** The modes decisions began with; set when bounds become lazy. */
+  decisionModes: Record<string, unknown> | undefined;
+
+  /** Opaque scopes whose bound has been computed (ensureScopeBound). */
+  readonly boundScopes = new Set<string>();
 
   preparingScopes = false;
 
@@ -499,6 +481,8 @@ export class RustResolver {
   libraryRefusals: Refusal[] = [];
 
   diagnosingLibrary = false;
+  /** The last library lookup named a crate whose source is not downloaded. */
+  libraryUndownloaded = false;
 
   libraryDiagnostic: string | undefined;
 

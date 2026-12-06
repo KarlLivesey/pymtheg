@@ -4,7 +4,8 @@
 import ts from "typescript";
 import { createHash } from "node:crypto";
 import { qualifyObservation } from "./partitions.js";
-import { json, identity } from "../shared/identity.js";
+import { json } from "../shared/identity.js";
+import { packageVersion } from "../shared/package-version.js";
 import { compareText } from "../shared/order.js";
 import { type ObservedGraph, type ObservedSource } from "./schema.js";
 import {
@@ -57,7 +58,7 @@ export function observeTypescript(
   const { files, virtual, nodes, edges, diagnostics } = obs;
   const reader = {
     id: "typescript-ast/v21",
-    version: `${identity.version}; TypeScript ${ts.version}`,
+    version: `${packageVersion}; TypeScript ${ts.version}`,
   };
   const identityHash = createHash("sha256").update(
     json({

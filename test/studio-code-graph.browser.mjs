@@ -1,0 +1,122 @@
+// SPDX-License-Identifier: MIT
+// The code graph screen: a project's folders, a folder's files, a file's
+// declarations with their source, a focus on what touches a declaration,
+// and planning an item from the graph.
+import { browserExecutable, browserType } from "./browser-launch.mjs";
+import { browserEvidence } from "./browser-evidence.mjs";
+import { expect as baseExpect } from "@playwright/test";
+import { cp, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { executeGraph } from "../dist/graph/commands.js";
+import { startStudio } from "../dist/studio/server.js";
+const root = await mkdtemp(join(tmpdir(), "pym-code-graph-ui-")),
+  expect = baseExpect.configure({ timeout: 0 });
+let app, browser;
+try {
+  await cp(
+    new URL("fixtures/acceptance/sample/service", import.meta.url),
+    join(root, "service"),
+    { recursive: true },
+  );
+  await executeGraph({ command: "index", root });
+  app = await startStudio({ path: root });
+  browser = await browserType().launch({
+    headless: true,
+    executablePath: browserExecutable(),
+  });
+  const page = await browser.newPage({
+    viewport: { width: 1440, height: 1000 },
+  });
+  page.setDefaultTimeout(0);
+  await page.goto(app.url);
+  for (let i = 0; i < 3 && (await page.getByRole("dialog").count()); i++)
+    await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Code graph", exact: true }).click();
+  const graph = page.getByRole("region", { name: "Code graph" });
+  const node = (id) => graph.locator(`.code-graph-node[data-node="${id}"]`);
+  const open = async (id) => {
+    await node(id).focus();
+    await page.keyboard.press("Enter");
+  };
+  // Levels: the project, a folder, a file; the path above goes back out.
+  await open("service");
+  await expect(node("main.go")).toBeVisible();
+  await open("pricing");
+  await expect(
+    graph.getByRole("navigation", { name: "Graph level" }),
+  ).toContainText("Project / service / pricing");
+  await open("total.go");
+  const total = graph.locator(".code-graph-node.type-symbol", {
+    hasText: "ComputeTotal",
+  });
+  await total.focus();
+  await page.keyboard.press(" ");
+  const panel = page.locator(".code-graph-panel");
+  await expect(panel.locator(".code-graph-source")).toContainText(
+    "func ComputeTotal",
+  );
+  await expect(panel.locator(".code-graph-fan")).toContainText("calls");
+  // Focus: what touches ComputeTotal, one click.
+  await panel.getByRole("button", { name: "What touches this" }).click();
+  await expect(graph.locator(".code-graph-crumbs")).toContainText(
+    "what touches ComputeTotal",
+  );
+  await expect(
+    graph.locator(".code-graph-node.type-symbol", { hasText: "main" }),
+  ).toBeVisible();
+  await page.screenshot({
+    path: browserEvidence("evidence/product-audit/code-graph-focus.png"),
+    fullPage: true,
+  });
+  // Plan from the graph: a planned item appears as its own node.
+  await graph
+    .getByRole("navigation", { name: "Graph level" })
+    .getByRole("button", { name: "Project" })
+    .click();
+  await page.getByText("Plan something here").click();
+  const form = page.locator(".code-graph-plan-form form").first();
+  await form.getByLabel("Name").fill("Refunds");
+  await form.getByLabel("Note: what it is for").fill("Refund once, in full.");
+  await form.getByRole("button", { name: "Add to the plan" }).click();
+  await expect(
+    graph.locator(".code-graph-node.type-planned", { hasText: "Refunds" }),
+  ).toBeVisible();
+  await expect(panel).toContainText("Refund once, in full.");
+  await page.screenshot({
+    path: browserEvidence("evidence/product-audit/code-graph-planned.png"),
+    fullPage: true,
+  });
+  // Planned where you are: an item planned in a folder lives there.
+  const crumbs = graph.getByRole("navigation", { name: "Graph level" });
+  const planHere = async (name) => {
+    await page.getByText("Plan something here").click();
+    const here = page.locator(".code-graph-plan-form form").first();
+    await here.getByLabel("Name").fill(name);
+    await here.getByRole("button", { name: "Add to the plan" }).click();
+    await expect(
+      graph.locator(".code-graph-node.type-planned", { hasText: name }),
+    ).toBeVisible();
+  };
+  await open("service");
+  await planHere("Refund handler");
+  // Inside a planned item, what is planned becomes one of its parts.
+  await open("plan:R2");
+  await expect(crumbs).toContainText("inside planned Refund handler");
+  await planHere("Check the refund");
+  // At the project, both are planned work inside service, not nodes there.
+  await crumbs.getByRole("button", { name: "Project" }).click();
+  await expect(node("service")).toContainText("plan 0/2");
+  await expect(
+    graph.locator(".code-graph-node.type-planned", {
+      hasText: "Refund handler",
+    }),
+  ).toHaveCount(0);
+  console.log(
+    "The code graph opens folders, files and declarations with their source, focuses on what touches a declaration, and plans items from the graph where they will live and as parts of a planned item.",
+  );
+} finally {
+  await browser?.close();
+  await app?.close();
+  await rm(root, { recursive: true, force: true });
+}
