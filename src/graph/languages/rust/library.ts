@@ -270,7 +270,7 @@ export function valuePathKind(
     if (sourceModulePrefix(path)) return "export";
     // A type's associated function, read from the crate's inherent impls.
     return path.source &&
-      sourceAssociatedFunction(
+      !!sourceAssociatedFunction(
         path.source,
         path.parts.slice(0, -1),
         path.parts.at(-1)!,
