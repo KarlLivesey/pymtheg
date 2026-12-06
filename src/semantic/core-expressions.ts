@@ -365,20 +365,30 @@ export function expression(
         expect(ctx, a, primitive("Int"), e.left.span);
         expect(ctx, b, primitive("Int"), e.right.span);
       }
+      // `n - k` stays Nat where the enclosing conditions bound n by at least k.
+      const guardedNat =
+        e.op === "-" &&
+        typeKey(a) === "Nat" &&
+        e.left.kind === "name" &&
+        e.right.kind === "literal" &&
+        typeof e.right.value === "bigint" &&
+        (ctx.floors.get(e.left.name) ?? 0n) >= e.right.value;
       t =
         bool || cmp
           ? primitive("Bool")
           : primitive(
-              e.op === "-"
-                ? "Int"
-                : a.kind === "primitive" &&
-                    a.name === "Nat" &&
-                    b.kind === "primitive" &&
-                    b.name === "Nat"
-                  ? "Nat"
-                  : "Int",
+              guardedNat
+                ? "Nat"
+                : e.op === "-"
+                  ? "Int"
+                  : a.kind === "primitive" &&
+                      a.name === "Nat" &&
+                      b.kind === "primitive" &&
+                      b.name === "Nat"
+                    ? "Nat"
+                    : "Int",
             );
-      if (!bool && !cmp) {
+      if (!bool && !cmp && !guardedNat) {
         const origin =
           e.op === "-"
             ? typeKey(a) === "Nat"

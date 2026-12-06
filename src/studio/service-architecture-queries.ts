@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Read-only architecture queries for Studio: revisions and versions, records
 // and documents, search, open work, planning impact, exports and comparison.
+import { codeAttention } from "./code-attention.js";
 import type { ArchitectureStore } from "../architecture/store.js";
 import type { BranchState } from "../architecture/store-revisions.js";
 import { setImmediate as yieldToCoordinator } from "node:timers/promises";
@@ -423,6 +424,9 @@ export async function architectureWork(
   if (sourcePlans.length) {
     issues.push(...(await sourceAttention(sources, sourcePlans, signal)));
   }
+  // Linked code and drift describe today's code: only for the current version.
+  if (index.id === storeActiveRevisionId(store))
+    issues.push(...(await codeAttention(architecture.root)));
   return issues;
 }
 export async function architectureRecord(

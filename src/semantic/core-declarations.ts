@@ -21,6 +21,7 @@ import {
   expect,
   lookup,
   resolve,
+  withFloors,
   type CheckContext,
   type Env,
 } from "./core-context.js";
@@ -167,14 +168,19 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
     const expected = resolve(ctx, d.result, d);
     expect(
       ctx,
-      expression(ctx, d.expr, env, d, expected),
+      withFloors(ctx, d.meta.requires, () =>
+        expression(ctx, d.expr!, env, d, expected),
+      ),
       expected,
       d.expr.span,
       [d.result.span],
     );
   }
   if (d.body) {
-    const returns = statements(ctx, d.body, new Map(env), d, d.bodySpan);
+    const body = d.body;
+    const returns = withFloors(ctx, d.meta.requires, () =>
+      statements(ctx, body, new Map(env), d, d.bodySpan),
+    );
     if (!returns && typeKey(resolve(ctx, d.result, d)) !== "Unit")
       add(
         ctx,
@@ -455,7 +461,9 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
         );
       const elementType =
         target?.type.kind === "list" ? target.type.element : target?.type;
-      const t = expression(ctx, u.expr, eventEnv, d, elementType);
+      const t = withFloors(ctx, [e.guard], () =>
+        expression(ctx, u.expr, eventEnv, d, elementType),
+      );
       if (target && elementType)
         expect(
           ctx,
@@ -480,8 +488,16 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
       i.span,
     );
   }
+  for (const l of d.liveness ?? []) {
+    if (seen.has(l.name))
+      add(ctx, "N001", `Duplicate machine member ${l.name}`, l.span);
+    seen.add(l.name);
+    const ruleEnv = scoped(l.params);
+    for (const e of l.after ? [l.after, l.expr] : [l.expr])
+      expect(ctx, expression(ctx, e, ruleEnv, d), primitive("Bool"), e.span);
+  }
 }
-/** A machine needs states, and safety rules unless another machine
+/** A machine needs states, and rules unless another machine
  * composes it (its rules may then live in the composing machine). */
 export function checkMachineHasRules(ctx: CheckContext, d: Machine): void {
   const composed = ctx.ir.edges.some(
@@ -491,11 +507,14 @@ export function checkMachineHasRules(ctx: CheckContext, d: Machine): void {
       e.kind === "assumption" &&
       ctx.ir.symbols.get(e.from)?.kind === "machine",
   );
-  if (!d.states.length || (!d.invariants.length && !composed))
+  if (
+    !d.states.length ||
+    (!d.invariants.length && !d.liveness?.length && !composed)
+  )
     add(
       ctx,
       "B001",
-      "An event model needs at least one state and at least one safety rule (invariant) to check",
+      "An event model needs at least one state and at least one rule (invariant or eventually) to check",
       d.span,
     );
 }

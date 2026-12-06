@@ -146,5 +146,14 @@ export function lowerMachineData(ir: ProjectIR, m: Machine): Machine {
     states,
     events,
     invariants: m.invariants.map((i) => ({ ...i, expr: expr(i.expr) })),
+    ...(m.liveness
+      ? {
+          liveness: m.liveness.map((l) => ({
+            ...l,
+            ...(l.after ? { after: expr(l.after) } : {}),
+            expr: expr(l.expr),
+          })),
+        }
+      : {}),
   };
 }
