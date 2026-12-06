@@ -13,7 +13,7 @@
  * before any refresh). */
 import { beginImmediate } from "../storage/write-lock.js";
 import type { DatabaseSync as Database } from "node:sqlite";
-import { planItemSchema, type PlanItem } from "./schema.js";
+import { planSchema, type PlanItem } from "./schema.js";
 
 const marker = '"pymtheg.plan/v1"';
 
@@ -106,7 +106,7 @@ export function refreshPlanRows(
       "INSERT INTO plan_record_links (document, position, ordinal, source, kind, target) VALUES (?, ?, ?, ?, ?, ?)",
     );
     for (const path of snapshot ? documents.paths() : []) {
-      if (!path.endsWith(".json")) continue;
+      if (!path.toLowerCase().endsWith(".json")) continue;
       const text = documents.text(path);
       if (!text.includes(marker)) continue;
       let raw: unknown;
@@ -115,17 +115,11 @@ export function refreshPlanRows(
       } catch {
         continue;
       }
-      const items =
-        (raw as { schema?: unknown; items?: unknown }).schema ===
-          "pymtheg.plan/v1" && Array.isArray((raw as { items?: unknown }).items)
-          ? (raw as { items: unknown[] }).items
-          : [];
-      // The same rule as the index: a record that does not parse is not a
-      // planning record (the index reports it), so it gets no row.
-      items.forEach((value, position) => {
-        const parsed = planItemSchema.safeParse(value);
-        if (!parsed.success) return;
-        const item = parsed.data;
+      // The same rule as the index (`indexPlan`): a plan document that does
+      // not parse holds no planning records (the index reports it).
+      const plan = planSchema.safeParse(raw);
+      if (!plan.success) continue;
+      plan.data.items.forEach((item, position) => {
         // Optional hierarchy and intended location (passed-through fields):
         // indexed so children and the records planned in a folder or file page.
         const extra = item as { parent?: unknown; location?: unknown };

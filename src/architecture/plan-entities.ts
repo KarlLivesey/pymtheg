@@ -11,8 +11,16 @@ import type { DatabaseSync as Database } from "node:sqlite";
 import { hash } from "../shared/identity.js";
 import { planEntity } from "./plan-entity.js";
 import { planRowsFresh } from "./plan-rows.js";
-import type { ArchitectureEntity, PlanItem } from "./schema.js";
-import { readStoreIndex, type ArchitectureStore } from "./store.js";
+import type {
+  ArchitectureEntity,
+  ArchitectureIndex,
+  PlanItem,
+} from "./schema.js";
+import {
+  readStoreIndex,
+  storeActiveRevisionId,
+  type ArchitectureStore,
+} from "./store.js";
 
 export interface PlanningRecords {
   /** A record by its entity ID (`plan:R1`, or `plan:R1@…` for a conflict). */
@@ -22,6 +30,10 @@ export interface PlanningRecords {
   /** Every planning record, in document and position order, optionally only
    * of these kinds. */
   each(kinds?: ReadonlySet<string>): Iterable<ArchitectureEntity>;
+  /** The documents that hold planning records, in path order. */
+  documents(): string[];
+  /** One document's planning records, in position order. */
+  ofDocument(path: string): Iterable<ArchitectureEntity>;
 }
 
 function fromRows(db: Database): PlanningRecords {
@@ -46,7 +58,18 @@ function fromRows(db: Database): PlanningRecords {
   const byTitle = db.prepare(
     "SELECT document, position, body FROM plan_records WHERE title = ? ORDER BY document, position",
   );
+  const inDocument = db.prepare(
+    "SELECT document, position, body FROM plan_records WHERE document = ? ORDER BY position",
+  );
   return {
+    documents: () =>
+      db
+        .prepare("SELECT DISTINCT document FROM plan_records ORDER BY document")
+        .all()
+        .map((r) => String(r.document)),
+    ofDocument: function* (path) {
+      for (const row of inDocument.iterate(path)) yield toEntity(row);
+    },
     get: (id) => {
       const bare = id.replace(/^plan:/, "");
       const at = bare.indexOf("@");
@@ -69,6 +92,8 @@ function fromEntities(
 ): PlanningRecords {
   const planning = entities.filter((e) => e.planning);
   return {
+    documents: () => [...new Set(planning.map((e) => e.document))].sort(),
+    ofDocument: (path) => planning.filter((e) => e.document === path),
     get: (id) => planning.find((e) => e.id === id),
     byTitle: (title) => planning.filter((e) => e.key === title),
     each: (kinds) =>
@@ -84,4 +109,53 @@ export function planningRecordsReader(
   if (!store) return fromEntities([]);
   if (planRowsFresh(store.db)) return fromRows(store.db);
   return fromEntities(readStoreIndex(store)?.entities ?? []);
+}
+
+// The index lists each document's own entities (the document, its headings
+// and types, catalogue entries) then its planning records, document by
+// document; the entities named by catalogues and the owners come after
+// every document (`indexArchitecture`).
+const afterDocuments = new Set([
+  "route",
+  "command",
+  "review",
+  "profile",
+  "release",
+  "owner",
+]);
+
+/** Every entity of `index`, in the index's order, with the planning records
+ * taken from `records`, where the index places them. The answer is the same
+ * whether or not the index still holds planning records. */
+export function* entitiesInIndexOrder(
+  index: ArchitectureIndex,
+  records: PlanningRecords,
+): Generator<ArchitectureEntity> {
+  const order = new Map(index.documents.map((d, i) => [d.path, i]));
+  const at = (path: string) => order.get(path) ?? Infinity;
+  const plans = records.documents().sort((a, b) => at(a) - at(b));
+  let next = 0;
+  for (const entity of index.entities) {
+    if (entity.planning) continue;
+    const before = afterDocuments.has(entity.kind)
+      ? Infinity
+      : (order.get(entity.document) ?? -1);
+    while (next < plans.length && at(plans[next]!) < before)
+      yield* records.ofDocument(plans[next++]!);
+    yield entity;
+  }
+  while (next < plans.length) yield* records.ofDocument(plans[next++]!);
+}
+
+/** The planning records of the revision `index` shows: the rows when it is
+ * the active revision and they are current, its own entities otherwise. */
+export function planningRecordsFor(
+  store: ArchitectureStore | null,
+  index: ArchitectureIndex,
+): PlanningRecords {
+  return store &&
+    storeActiveRevisionId(store) === index.id &&
+    planRowsFresh(store.db)
+    ? planningRecordsReader(store)
+    : fromEntities(index.entities);
 }
