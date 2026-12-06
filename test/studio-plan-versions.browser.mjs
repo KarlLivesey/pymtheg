@@ -6,6 +6,7 @@
 import { browserExecutable, browserType } from "./browser-launch.mjs";
 import { browserEvidence } from "./browser-evidence.mjs";
 import { expect as baseExpect } from "@playwright/test";
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -50,7 +51,7 @@ try {
     executablePath: browserExecutable(),
   });
   const page = await (
-    await browser.newContext({ viewport: { width: 1400, height: 1000 } })
+    await browser.newContext({ viewport: { width: 1920, height: 1080 } })
   ).newPage();
   await page.goto(app.url);
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
@@ -65,6 +66,10 @@ try {
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
     "start in app.ts (ok)",
   );
+  // At 1080p the items start in the top half of the screen, under the
+  // tabs, not below the planning overview and revision picker.
+  const top = (await items.boundingBox())?.y ?? Infinity;
+  assert.ok(top < 600, `Planned items start at ${top} px`);
   // Drift: total calls start, and the plan has no R2–R1 connection.
   await expect(panel.getByRole("list", { name: "Drift" })).toContainText(
     "Not in the plan: plan:R2 – plan:R1",
