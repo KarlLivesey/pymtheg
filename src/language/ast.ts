@@ -7,8 +7,19 @@ export interface TypeRef extends Located {
   name: string;
   args: TypeRef[];
 }
+/** Passing mode. `borrow` reads the resource; `borrow mut` may also change
+ * its data (state effects) but never its lifecycle state or ownership. */
+export type PassMode = "value" | "take" | "borrow" | "borrow mut";
+export const passModes: readonly PassMode[] = [
+  "value",
+  "take",
+  "borrow",
+  "borrow mut",
+];
+export const isBorrow = (mode: PassMode): boolean =>
+  mode === "borrow" || mode === "borrow mut";
 export interface Arg {
-  mode: "value" | "take" | "borrow";
+  mode: PassMode;
   expr: Expr;
 }
 export type Expr = Located &
