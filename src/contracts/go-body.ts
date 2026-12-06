@@ -395,6 +395,7 @@ function statements(
         const attempt = unique(f, "attempt");
         out.push(
           `${indent}for ${attempt} := big.NewInt(1); ${attempt}.Cmp(${expression(f, s.count)}) <= 0; ${attempt} = new(big.Int).Add(${attempt}, big.NewInt(1)) {`,
+          ...(s.backoff ? [`${indent}    // Backoff: ${s.backoff}.`] : []),
           ...nested(s.body),
           `${indent}    if lastTag != ${JSON.stringify(s.outcome)} {`,
           `${indent}        break`,

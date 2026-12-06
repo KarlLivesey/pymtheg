@@ -365,6 +365,14 @@ export function contractDocument(
               (c) =>
                 `${c.kind} ${c.metric} ${c.quality}: ${contractExpression(c.expr)}`,
             ),
+            ...(d.meta.timeout
+              ? [
+                  `Timeout: ${contractExpression(d.meta.timeout.expr)}, then the Timeout outcome`,
+                ]
+              : []),
+            ...(d.meta.deadline
+              ? [`Deadline: ${contractExpression(d.meta.deadline.expr)}`]
+              : []),
             ...d.meta.requires.map((e) => "Requires: " + contractExpression(e)),
             ...d.meta.ensures.map((e) => "Ensures: " + contractExpression(e)),
             ...d.meta.settles.map(

@@ -237,6 +237,7 @@ function statements(
         const attempt = fresh(f, "attempt");
         out.push(
           `${indent}for (let ${attempt} = 1n; ${attempt} <= ${expression(f, s.count)}; ${attempt}++) {`,
+          ...(s.backoff ? [`${indent}  // Backoff: ${s.backoff}.`] : []),
           ...nested(s.body),
           `${indent}  if (lastTag !== ${JSON.stringify(s.outcome)}) break;`,
           `${indent}}`,
