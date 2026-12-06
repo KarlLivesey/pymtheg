@@ -247,9 +247,18 @@ test("borrows cannot mutate, transfer or escape; own per iteration settles", () 
     ).code,
     0,
   );
+  assert.equal(
+    check(
+      seek +
+        "op peek(borrow f: File) -> Unit; flow ok(take f: File) -> Unit effects(state.File) { parallel { call peek(borrow f); call peek(borrow f); } transition f -> Closed; } on cancel { transition f -> Closed; }",
+    ).code,
+    0,
+  );
   for (const bad of [
     "flow bad(borrow f: File) -> Unit effects(state.File) { call seek(borrow mut f); }",
     "op touch(borrow f: File) -> Unit effects(state.File); flow bad(take f: File) -> Unit effects(state.File) { call touch(borrow f); transition f -> Closed; } on cancel { transition f -> Closed; }",
+    // Parallel branches may share only read borrows.
+    "flow bad(take f: File) -> Unit effects(state.File) { parallel { call seek(borrow mut f); call seek(borrow mut f); } transition f -> Closed; } on cancel { transition f -> Closed; }",
   ])
     assert.ok(codes(check(seek + bad)).includes("O005"), bad);
   // Outer resources in loops: settled on every exit is established; a

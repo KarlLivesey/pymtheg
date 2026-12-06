@@ -183,6 +183,16 @@ export function stmt(c: Cursor): Stmt {
       s = { kind: "match", expr: e, arms, span: span(c, t.span) };
       break;
     }
+    case "parallel": {
+      const body = block(c);
+      s = {
+        kind: "parallel",
+        body: body.body,
+        bodySpan: body.span,
+        span: span(c, t.span),
+      };
+      break;
+    }
     case "for": {
       const name = id(c);
       need(c, "in");

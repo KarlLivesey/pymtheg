@@ -68,6 +68,15 @@ flow main(n: Nat) -> Result<Unit, Err> deadline ${deadline} {
     timed("11", "1min", "1s..2s", " within 20s").witnessOrDerivation.expression,
     "22s",
   );
+  // Parallel branches: time is the longest branch, calls add up.
+  const together = check(
+    "op a() -> Unit cost calls exact 1 cost time upper 2s; op b() -> Unit cost calls exact 1 cost time upper 3s; flow main() -> Unit { parallel { call a(); call b(); } }",
+  ).results;
+  const metric = (m) =>
+    together.find((r) => r.propertyId.endsWith("#main/cost/" + m))
+      .witnessOrDerivation.expression;
+  assert.equal(metric("time"), "3s");
+  assert.equal(metric("calls"), "2");
   assert.ok(
     check("op f() -> Unit timeout 1s;").diagnostics.some(
       (d) => d.code === "T005" && /Timeout outcome/.test(d.message),
