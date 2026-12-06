@@ -91,7 +91,6 @@ async function setMeta(
 const empty = ({ documents, design }: DesignContent) =>
   !documents.length && Object.values(design).every((rows) => !rows.length);
 
-<<<<<<< HEAD
 /** Marks a design write as started: until its text is written, the next
  * command compares the store with the folder. */
 export async function markDesignWrite(store: ArchitectureStore) {
