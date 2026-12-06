@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Expression and call typing.
-import type { Arg, Decl, Expr } from "../language/ast.js";
+import type { Arg, Decl, Expr, Machine } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 import {
@@ -18,6 +18,7 @@ import {
   compatible,
   errorType,
   primitive,
+  resourceCollection,
   resourceResult,
   typeKey,
   variants,
@@ -63,10 +64,22 @@ export function invocation(
     );
     if (p) {
       expect(ctx, actual, resolve(ctx, p.type, d), a.expr.span, [p.span]);
-      if (a.mode === "borrow" && actual.kind === "nominal") {
-        const resource = ctx.ir.symbols.get(actual.id);
+      // The resource a borrowed argument lends: itself or a list's elements.
+      const lent = (t: Type) =>
+        t.kind === "nominal"
+          ? ctx.ir.symbols.get(t.id)
+          : (resourceCollection(ctx.ir, t) ?? undefined);
+      if (a.mode === "borrow") {
+        const resource = lent(actual);
+        // A state effect on R is attributed to a parameter of R passed by
+        // take or borrow mut; only without one does it mutate a read borrow.
         if (
           resource?.kind === "resource" &&
+          !d.params.some(
+            (q) =>
+              (q.mode === "take" || q.mode === "borrow mut") &&
+              lent(resolve(ctx, q.type, d)) === resource,
+          ) &&
           [...(ctx.ir.effects.get(d.id) ?? new Set(d.meta.effects))].some(
             (effect) =>
               effect === "state." + resource.name ||
@@ -76,7 +89,7 @@ export function invocation(
           add(
             ctx,
             "O005",
-            "Borrowed resource passed to a mutating operation",
+            "Borrowed resource passed to a mutating operation; use borrow mut",
             a.expr.span,
             [p.span],
           );
@@ -95,7 +108,7 @@ export function invocation(
     add(
       ctx,
       "E001",
-      `Pure expression calls effectful operation ${name}. In a flow, use call ${ctx.sourcesByFile.get(span.file)?.text.slice(span.start, span.end).slice(0, 160) || name + "(input)"} as result; then use result in the expression.`,
+      `Only rules can be called inside an expression; ${name} is ${d.kind === "flow" ? "a flow" : "an operation"}. In a flow, use call ${ctx.sourcesByFile.get(span.file)?.text.slice(span.start, span.end).slice(0, 160) || name + "(input)"} as result; then use result in the expression.`,
       span,
       [d.span],
     );
@@ -161,6 +174,19 @@ export function expression(
       break;
     }
     case "field": {
+      // `M.s`: another machine's state, read by a composed machine.
+      if (
+        owner.kind === "machine" &&
+        e.base.kind === "name" &&
+        !env.has(e.base.name)
+      ) {
+        const other = machineState(ctx, owner, e.base.name, e.name, e.span);
+        if (other) {
+          t = other.type;
+          target = other.machine.id;
+        }
+        break;
+      }
       const b = expression(ctx, e.base, env, owner);
       if (b.kind === "list" && e.name === "count") t = primitive("Nat");
       else if (b.kind === "nominal") {
@@ -180,6 +206,55 @@ export function expression(
           );
       } else if (b.kind !== "error")
         add(ctx, "T005", `Field ${e.name} on non-record ${typeKey(b)}`, e.span);
+      break;
+    }
+    case "index": {
+      // Indexed machine state only: `busy[w]` with a Nat index.
+      const b = expression(ctx, e.base, env, owner);
+      expect(
+        ctx,
+        expression(ctx, e.index, env, owner),
+        primitive("Nat"),
+        e.index.span,
+      );
+      if (
+        owner.kind !== "machine" ||
+        (e.base.kind !== "name" && e.base.kind !== "field")
+      )
+        add(
+          ctx,
+          "T005",
+          "Indexing applies to indexed machine state, for example busy[w]",
+          e.span,
+        );
+      else if (b.kind === "list") t = b.element;
+      else if (b.kind !== "error")
+        add(ctx, "T005", "Only indexed state is indexed", e.span);
+      break;
+    }
+    case "quantifier": {
+      // Machine-only; the binder size is checked with the machine.
+      const inner: Env = new Map(env);
+      inner.set(e.binder.name, {
+        type: primitive("Nat"),
+        span: e.binder.span,
+      });
+      if (env.has(e.binder.name))
+        add(ctx, "N001", `Duplicate local ${e.binder.name}`, e.binder.span);
+      expect(
+        ctx,
+        expression(ctx, e.body, inner, owner),
+        primitive("Bool"),
+        e.body.span,
+      );
+      if (owner.kind !== "machine")
+        add(
+          ctx,
+          "T005",
+          `${e.op}(...) applies to machine guards and invariants`,
+          e.span,
+        );
+      t = primitive("Bool");
       break;
     }
     case "call": {
@@ -271,20 +346,30 @@ export function expression(
         expect(ctx, a, primitive("Int"), e.left.span);
         expect(ctx, b, primitive("Int"), e.right.span);
       }
+      // `n - k` stays Nat where the enclosing conditions bound n by at least k.
+      const guardedNat =
+        e.op === "-" &&
+        typeKey(a) === "Nat" &&
+        e.left.kind === "name" &&
+        e.right.kind === "literal" &&
+        typeof e.right.value === "bigint" &&
+        (ctx.floors.get(e.left.name) ?? 0n) >= e.right.value;
       t =
         bool || cmp
           ? primitive("Bool")
           : primitive(
-              e.op === "-"
-                ? "Int"
-                : a.kind === "primitive" &&
-                    a.name === "Nat" &&
-                    b.kind === "primitive" &&
-                    b.name === "Nat"
-                  ? "Nat"
-                  : "Int",
+              guardedNat
+                ? "Nat"
+                : e.op === "-"
+                  ? "Int"
+                  : a.kind === "primitive" &&
+                      a.name === "Nat" &&
+                      b.kind === "primitive" &&
+                      b.name === "Nat"
+                    ? "Nat"
+                    : "Int",
             );
-      if (!bool && !cmp) {
+      if (!bool && !cmp && !guardedNat) {
         const origin =
           e.op === "-"
             ? typeKey(a) === "Nat"
@@ -297,7 +382,13 @@ export function expression(
       break;
     }
   }
-  if (containsResource(ctx, t) && !resourceResult(ctx.ir, t))
+  // A name may denote an owned collection parameter; any other expression
+  // building or holding resources (list literals, records) stays unsupported.
+  if (
+    containsResource(ctx, t) &&
+    !resourceResult(ctx.ir, t) &&
+    !(e.kind === "name" && resourceCollection(ctx.ir, t))
+  )
     add(
       ctx,
       "O007",
@@ -331,4 +422,37 @@ export function expression(
       : {}),
   });
   return t;
+}
+/** State (or a fixed parameter) `name` of machine `machineName`, as seen
+ * from a composed machine; records the composition edge. */
+export function machineState(
+  ctx: CheckContext,
+  owner: Decl,
+  machineName: string,
+  name: string,
+  span: Span,
+):
+  | { machine: Machine; state: Machine["states"][number] | null; type: Type }
+  | undefined {
+  const machine = lookup(ctx, machineName, span, owner, "assumption");
+  if (machine?.kind !== "machine") {
+    if (machine)
+      add(ctx, "T005", `${machineName} is not a machine`, span, [machine.span]);
+    return undefined;
+  }
+  const state = machine.states.find((s) => s.name === name);
+  if (state) {
+    const element = resolve(ctx, state.type, machine);
+    return {
+      machine,
+      state,
+      type: state.size ? { kind: "list", element } : element,
+    };
+  }
+  if (machine.params?.some((p) => p.name === name))
+    return { machine, state: null, type: primitive("Nat") };
+  add(ctx, "T005", `Machine ${machineName} has no state ${name}`, span, [
+    machine.span,
+  ]);
+  return undefined;
 }

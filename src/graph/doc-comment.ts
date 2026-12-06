@@ -26,9 +26,23 @@ export function docAbove(
   start: number,
   syntax: CommentSyntax,
 ): string | undefined {
+  return docBlockAbove(text, start, syntax)?.doc;
+}
+
+/**
+ * The documentation comment above the line holding `start`, and how many
+ * source lines it and what follows it take before that line (`lines`), so a
+ * reader can show the declaration from its comment.
+ */
+export function docBlockAbove(
+  text: string,
+  start: number,
+  syntax: CommentSyntax,
+): { doc: string; lines: number } | undefined {
   let end = text.lastIndexOf("\n", start - 1); // end of the previous line
   const lines: string[] = [];
-  let block: string | undefined;
+  let block: { text: string; open: number } | undefined;
+  let first = -1;
   for (let seen = 0; end >= 0 && seen < LINE_LIMIT; seen++) {
     const from = text.lastIndexOf("\n", end - 1) + 1;
     const lineEnd = end;
@@ -37,23 +51,32 @@ export function docAbove(
     const doc = syntax.docLine?.exec(line);
     if (doc) {
       lines.unshift(doc[1] ?? "");
+      first = from;
       continue;
     }
     if (syntax.skip?.test(line)) continue;
     const marker = syntax.line?.find((m) => line.startsWith(m));
     if (marker) {
       lines.unshift(line.slice(marker.length));
+      first = from;
       continue;
     }
     if (syntax.block && !lines.length && line.endsWith("*/"))
       block = blockAt(text, lineEnd, syntax.block);
     break;
   }
-  return note(
+  const doc = note(
     block !== undefined
-      ? block.split("\n").map((l) => l.replace(/^\s*\*?/, ""))
+      ? block.text.split("\n").map((l) => l.replace(/^\s*\*?/, ""))
       : lines,
   );
+  if (doc === undefined) return undefined;
+  if (block) first = text.lastIndexOf("\n", block.open) + 1;
+  const declarationLine = text.lastIndexOf("\n", start - 1) + 1;
+  let count = 0;
+  for (let at = first; at < declarationLine; at++)
+    if (text.charCodeAt(at) === 10) count++;
+  return { doc, lines: count };
 }
 
 /** The text of the block comment that closes on the line ending at `lineEnd`, if it starts its own line. */
@@ -63,7 +86,7 @@ function blockAt(text: string, lineEnd: number, opener: string) {
   return open >= 0 &&
     text.startsWith(opener, open) &&
     !text.slice(text.lastIndexOf("\n", open) + 1, open).trim()
-    ? text.slice(open + opener.length, end)
+    ? { text: text.slice(open + opener.length, end), open }
     : undefined;
 }
 
@@ -112,5 +135,6 @@ export function withoutNote(data: Json | undefined): Json {
     return data ?? null;
   const rest = { ...data };
   delete rest.doc;
+  delete rest.docLines;
   return rest;
 }

@@ -29,6 +29,7 @@ import {
   type ResolvedCodeLink,
   type StoredCodeLink,
   type SymbolSummary,
+  reviewedTextField,
 } from "./code-links-types.js";
 import * as graphStore from "../graph/store.js";
 import { storeCodeLinkRows, writeStoreCodeLink } from "./store.js";
@@ -105,6 +106,12 @@ export async function createRequirement(
     await studio.close(service);
   }
 }
+
+/** The record's current content hash, recorded as reviewed with the link. */
+const recordHash = (store: ArchitectureStore, record: string) => {
+  const hash = planningRecords(store).get(record)?.contentHash;
+  return hash === undefined ? {} : { reviewedRecordHash: hash };
+};
 
 export interface CodeLinkIdInput extends CodeLinkOptions {
   /** Link UUID, or a unique prefix of at least 8 characters. */
@@ -186,9 +193,10 @@ export async function refreshCodeLink(
     const graph = openGraph(root)!;
     let fingerprint: CodeFingerprint,
       ref: CodeSymbolRef,
-      twins: StoredCodeLink["twins"];
+      twins: StoredCodeLink["twins"],
+      text: string;
     try {
-      ({ fingerprint, ref, twins } = graphStore.readCommandSnapshot(
+      ({ fingerprint, ref, twins, text } = graphStore.readCommandSnapshot(
         graph,
         () => {
           const s = graphStore.getSymbol(graph, before.current!.graphId);
@@ -202,6 +210,7 @@ export async function refreshCodeLink(
             ref: symbolReference(view, s),
             fingerprint: view.fingerprint(s),
             twins: recordTwins(view, s),
+            text: view.text(s),
           };
         },
       ));
@@ -214,7 +223,10 @@ export async function refreshCodeLink(
       before.state === "ok" &&
       JSON.stringify(fingerprint) === JSON.stringify(link.fingerprint) &&
       JSON.stringify(ref) === JSON.stringify(link.symbol) &&
-      JSON.stringify(twins) === JSON.stringify(link.twins)
+      JSON.stringify(twins) === JSON.stringify(link.twins) &&
+      link.reviewedText === reviewedTextField(text).reviewedText &&
+      !before.recordChanged &&
+      link.reviewedRecordHash !== undefined
     )
       return {
         schema: codeLinkSchema,
@@ -237,6 +249,9 @@ export async function refreshCodeLink(
       symbol: ref,
       fingerprint,
       twins,
+      reviewedText: undefined,
+      ...reviewedTextField(text),
+      ...recordHash(store!, link.record),
       hint: { line: before.current.line ?? 0, graphId: before.current.graphId },
       refreshed: input.writer ? input.writer.now() : new Date().toISOString(),
     });
@@ -298,12 +313,15 @@ async function relink(
     symbol: captured.ref,
     fingerprint: captured.fingerprint,
     twins: captured.twins,
+    reviewedText: undefined,
+    ...reviewedTextField(captured.text),
+    ...recordHash(store, link.record),
     hint: { line: symbol.line ?? 0, graphId: symbol.id },
     refreshed: options.writer ? options.writer.now() : new Date().toISOString(),
   });
   const warning = kindWarning(
     link.record,
-    planningRecords(store).find((r) => r.id === link.record)?.kind,
+    planningRecords(store).get(link.record)?.kind,
     symbol,
   );
   return {

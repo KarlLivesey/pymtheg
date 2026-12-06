@@ -16,7 +16,12 @@ import { preludeDerives } from "./library-std.js";
 import { attributeRules } from "./parse-attribute-rules.js";
 import { meta, payloads, type Meta } from "./parse-meta.js";
 import { compact, field, receiverInfo, useTree } from "./parse-syntax.js";
-import { isScopeNeutralMacro } from "./macro-rules-tokens.js";
+import {
+  flat,
+  inner,
+  isScopeNeutralMacro,
+  word,
+} from "./macro-rules-tokens.js";
 import { macroProfile } from "./macro-rules.js";
 import { macroInput } from "./macro-rules-scope.js";
 import {
@@ -91,6 +96,12 @@ export type ModuleFacts = {
   procWords?: Set<string>;
   procWordsOnly?: true;
   procWordsUnbounded?: true;
+  /**
+   * Every identifier its local `macro_rules!` invocations can bind at item
+   * level (see `itemWords`), or unbounded when one of them cannot be read.
+   */
+  itemWords?: Set<string>;
+  itemWordsUnbounded?: true;
   /** An attribute or derive here may be a macro, which adds names. */
   attributeOpen?: true;
 };
@@ -217,6 +228,16 @@ function attributeMayAddNames(m: Meta, module: ModuleFacts): boolean {
     (m.name === "cfg_attr" && !!m.args && cfgAttrMayAddNames(m.args, module))
   );
 }
+/** `#[cfg_attr(…, path = …)]`. */
+function cfgAttrPath(m: Meta): boolean {
+  return (
+    m.name === "cfg_attr" &&
+    !!m.args &&
+    payloads(m.args)
+      .slice(1)
+      .some((p) => p.name === "path")
+  );
+}
 function cfgAttrMayAddNames(args: Node, module: ModuleFacts): boolean {
   return payloads(args)
     .slice(1)
@@ -233,6 +254,21 @@ function standardDerive(path: string, module: ModuleFacts): boolean {
       (parts.length === 2 || parts[1] === preludeDerives.get(name))
     );
   return !module.names.has(name) && !module.globs.length;
+}
+/**
+ * An item under `cfg(test)` or `cfg(doctest)` (alone or required by
+ * `all(…)`): Cargo sets them only when that crate itself is tested, never
+ * when it is built as a dependency, so a dependent never sees the item.
+ */
+function testOnly(attrs: readonly Meta[]): boolean {
+  const off = (m: Meta): boolean =>
+    m.name === "test" ||
+    m.name === "doctest" ||
+    (m.name === "all" && !!m.args && payloads(m.args).some(off));
+  return attrs.some((m) => {
+    const inner = m.name === "cfg" && m.args ? payloads(m.args) : [];
+    return inner.length === 1 && off(inner[0]!);
+  });
 }
 function visibility(item: Node): boolean {
   const v = item.namedChildren.find((c) => c.type === "visibility_modifier");
@@ -348,6 +384,44 @@ export function fileFacts(
     }
     return words;
   };
+  /**
+   * Identifiers an invocation of a macro in textual scope can bind at item
+   * level. A `macro_rules!` expansion names its items with tokens at the top
+   * level of a transcriber (a group holds an item's body, fields, attributes
+   * or initializer, which bind no name here) or with tokens of its input.
+   * Undefined when a transcriber defines a macro (`#[macro_export]` from any
+   * depth lands at the crate root) or invokes one this cannot bound.
+   */
+  const itemWords = (
+    macro: string,
+    input: string,
+    textual: ReadonlyMap<string, Node>,
+    depth: number,
+  ): Set<string> | undefined => {
+    const definition = textual.get(macro);
+    if (!definition || depth > 8) return undefined;
+    const words = new Set(input.match(/[A-Za-z_][A-Za-z0-9_]*/g) ?? []);
+    for (const rule of definition.namedChildren) {
+      if (rule.type !== "macro_rule") continue;
+      const body = field(rule, "right");
+      if (!body || /\bmacro(?:_rules)?\b|\$\w+\s*!/.test(body.text))
+        return undefined;
+      for (const token of flat(inner(body))) {
+        const name = word(token);
+        if (/^[A-Za-z_]/.test(name)) words.add(name);
+      }
+    }
+    // A nested invocation's input is any of this definition's tokens.
+    const rules = definition.text.replace(/^macro_rules\s*!\s*\w+/, "");
+    for (const nested of macroProfile(definition).nested) {
+      if (textual.has(nested)) {
+        const bound = itemWords(nested, rules, textual, depth + 1);
+        if (!bound) return undefined;
+        for (const name of bound) words.add(name);
+      } else if (!isScopeNeutralMacro(nested)) return undefined;
+    }
+    return words;
+  };
   const walk = (
     container: Node,
     path: string,
@@ -369,12 +443,16 @@ export function fileFacts(
     for (const item of container.namedChildren) {
       if (item.type === "inner_attribute_item") {
         if (attributeMayAddNames(meta(item), module)) attributeOpen = true;
+        if (cfgAttrPath(meta(item))) module.open = true;
         continue;
       }
       if (/comment$|^attribute_item$/.test(item.type)) continue;
       const attrs = attributesBefore(item);
+      if (testOnly(attrs)) continue;
       if (attrs.some((m) => attributeMayAddNames(m, module)))
         attributeOpen = true;
+      // Not a macro, but it may move a child module's file.
+      if (attrs.some(cfgAttrPath)) module.open = true;
       // A derive only adds items; any other macro attribute takes the item.
       const rewritten = attrs.some(
         (m) => m.name !== "derive" && attributeMayAddNames(m, module),
@@ -421,10 +499,23 @@ export function fileFacts(
           for (const word of words) module.procWords.add(word);
         } else if (procMacroCrate && textual.has(macro))
           module.procWordsUnbounded = true;
+        const items = textual.has(macro)
+          ? itemWords(
+              macro,
+              invocation.namedChildren.find((c) => c.type === "token_tree")
+                ?.text ?? "",
+              textual,
+              0,
+            )
+          : undefined;
+        if (items) {
+          module.itemWords ??= new Set();
+          for (const word of items) module.itemWords.add(word);
+        } else if (textual.has(macro)) module.itemWordsUnbounded = true;
         if (expanded) {
           module.expanded ??= new Set();
           for (const added of expanded) module.expanded.add(added);
-        } else if (words) textualOpen = true;
+        } else if (words || items) textualOpen = true;
         else if (!isScopeNeutralMacro(macro.split("::").at(-1)!))
           module.open = true;
       } else if (item.type === "mod_item" && name) {
@@ -561,7 +652,18 @@ export function fileFacts(
     }
   };
   pending = (tree) => {
-    const root = syntaxTree(tree, text);
+    // Facts never read a function body or a constant's value, except for a
+    // `macro_rules!` definition there, found below by type.
+    const root = syntaxTree(
+      tree,
+      text,
+      (node) =>
+        (node.type === "block" ||
+          (node.field === "value" &&
+            (node.parent?.type === "const_item" ||
+              node.parent?.type === "static_item"))) &&
+        !node.text.includes("macro_rules"),
+    );
     facts.failed = root.hasError;
     walk(root, fileModule, directory, false);
     for (const definition of descendantsOfType(root, "macro_definition")) {

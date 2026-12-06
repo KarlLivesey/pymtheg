@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 import type {
+  AnalyzedFile,
   ContextFile,
   LanguageModule,
   ModuleNotice,
+  ResolutionContext,
   ResolutionInput,
   ResolutionPage,
 } from "../../types.js";
@@ -10,7 +12,8 @@ import type { Json } from "../../types.js";
 import { rustRoute } from "./toolchain-route.js";
 import { parseRust } from "./parse.js";
 import { count } from "../../work.js";
-import { runRustPhase } from "./phase-runner.js";
+import { runRustPhase, type DecisionGroup } from "./phase-runner.js";
+import { DECISION_PAGE, decisionGroups } from "./decision-groups.js";
 import {
   cargoInputs,
   resolutionInput,
@@ -132,6 +135,12 @@ const rust: LanguageModule = {
   // Read by path: without the toolchain route only the facts are read, as
   // text, and decoded where the phase runs (no source text, no deep clone).
   readsAnalysisInput: true,
+  // The full pass's results come back from the worker a page at a time and
+  // are handed over as they arrive, never decoded whole on this thread.
+  emitsAnalysisResults: true,
+  // Its decisions go back grouped by file, a page of files at a time, so the
+  // main thread's write never holds them all.
+  emitsResolutions: true,
   parse: parseRust,
   async analyze({
     projectId,
@@ -146,6 +155,7 @@ const rust: LanguageModule = {
     notice,
     fetchDependencies,
     dependencyInputs,
+    emit,
   }) {
     // A caller with records at hand (not the indexer) passes them as `files`.
     if (!(input ? input.paths.length : given.length)) return [];
@@ -231,6 +241,9 @@ const rust: LanguageModule = {
               rustAnalyzer: route.rustAnalyzer,
               configuration: route.configuration,
               functionTraces: Object.fromEntries(route.functionTraces),
+              ...(route.configurations
+                ? { configurations: Object.fromEntries(route.configurations) }
+                : {}),
             },
           }
         : {}),
@@ -267,7 +280,16 @@ const rust: LanguageModule = {
       return output.files;
     }
     const output = signal
-      ? await runRustPhase({ phase: "analyze", context }, signal)
+      ? await runRustPhase(
+          { phase: "analyze", context, ...(emit ? { pagedFiles: true } : {}) },
+          signal,
+          undefined,
+          emit
+            ? (page) => {
+                for (const file of page as AnalyzedFile[]) emit(file);
+              }
+            : undefined,
+        )
       : rustPhases.analyze(context);
     count("analyze.rust.lookupCuts", output.cuts);
     if (toolchain && output.toolchain)
@@ -287,9 +309,16 @@ const rust: LanguageModule = {
     signal,
     resolutionFiles,
     input: paged,
+    emitDecisions,
   }) {
     if (paged)
-      return await resolvePaged(projectId, contextFiles, paged, signal);
+      return await resolvePaged(
+        projectId,
+        contextFiles,
+        paged,
+        signal,
+        emitDecisions,
+      );
     if (!links.length) return [];
     const contexts = await rustContexts(contextFiles);
     if (resolutionFiles) {
@@ -378,7 +407,15 @@ async function resolvePaged(
   contextFiles: readonly ContextFile[],
   paged: ResolutionInput,
   signal: AbortSignal | undefined,
+  emitDecisions?: ResolutionContext["emitDecisions"],
 ) {
+  const emitGroups = (groups: DecisionGroup[]) => {
+    for (const group of groups)
+      emitDecisions!(group.file, {
+        resolutions: group.resolutions,
+        links: group.links,
+      });
+  };
   // Pages are taken with `next()`: leaving a `for await` loop early would
   // close the reader, and the pages after the first link would be lost.
   const pages = paged.pages();
@@ -413,9 +450,12 @@ async function resolvePaged(
       {
         phase: "resolve",
         context: { ...base, files: [], symbols: [], links: [] },
+        ...(emitDecisions ? { pagedDecisions: true } : {}),
       },
       signal,
       parts(),
+      undefined,
+      emitDecisions ? emitGroups : undefined,
     );
   else {
     const input = {
@@ -430,6 +470,21 @@ async function resolvePaged(
       for (const link of part.links) input.links.push(link);
     }
     output = rustPhases.resolve(input);
+    // Emitted by file as from a worker, so the main thread's write reads
+    // a page of decisions at a time either way.
+    if (emitDecisions) {
+      const groups = decisionGroups(
+        input.links,
+        output.result.resolutions,
+        output.result.links,
+      );
+      for (let start = 0; start < groups.length; start += DECISION_PAGE)
+        emitGroups(groups.slice(start, start + DECISION_PAGE));
+      output = {
+        ...output,
+        result: { ...output.result, resolutions: [], links: [] },
+      };
+    }
   }
   count("resolve.rust.decisionFiles", files);
   count("resolve.rust.lookupCuts", output.cuts);

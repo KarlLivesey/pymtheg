@@ -13,7 +13,7 @@
  * before any refresh). */
 import { beginImmediate } from "../storage/write-lock.js";
 import type { DatabaseSync as Database } from "node:sqlite";
-import { planItemSchema, type PlanItem } from "./schema.js";
+import { planSchema, type PlanItem } from "./schema.js";
 
 const marker = '"pymtheg.plan/v1"';
 
@@ -31,7 +31,15 @@ function ensureTables(db: Database) {
       "CREATE INDEX IF NOT EXISTS plan_records_kind ON plan_records (kind, id);" +
       "CREATE TABLE IF NOT EXISTS plan_record_links (document TEXT NOT NULL, position INTEGER NOT NULL, ordinal INTEGER NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, PRIMARY KEY (document, position, ordinal));" +
       "CREATE INDEX IF NOT EXISTS plan_record_links_source ON plan_record_links (source);" +
-      "CREATE INDEX IF NOT EXISTS plan_record_links_target ON plan_record_links (target);",
+      "CREATE INDEX IF NOT EXISTS plan_record_links_target ON plan_record_links (target);" +
+      // Lookups scoped to one plan document (plan-records-read.ts) lead with
+      // the document and the looked-up column, so a lookup reads its own
+      // rows instead of walking the document in position order.
+      "CREATE INDEX IF NOT EXISTS plan_records_doc_id ON plan_records (document, id, position);" +
+      "CREATE INDEX IF NOT EXISTS plan_records_doc_parent ON plan_records (document, parent, position);" +
+      "CREATE INDEX IF NOT EXISTS plan_records_doc_location ON plan_records (document, location, position);" +
+      "CREATE INDEX IF NOT EXISTS plan_record_links_doc_target ON plan_record_links (document, target, kind, position, ordinal);" +
+      "CREATE INDEX IF NOT EXISTS plan_records_title ON plan_records (title);",
   );
 }
 
@@ -43,6 +51,16 @@ function activeSnapshot(db: Database): string | null {
     )
     .get();
   return typeof row?.snapshot === "string" ? row.snapshot : null;
+}
+
+/** Every row index this version expects exists (a store made by an earlier
+ * version gets the missing ones on its next writable open). */
+export function planRowIndexesCurrent(db: Database): boolean {
+  return !!db
+    .prepare(
+      "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'plan_records_title'",
+    )
+    .get();
 }
 
 /** The rows reflect the active revision's plan documents. */
@@ -63,7 +81,19 @@ export function refreshPlanRows(
 ): void {
   // Tables made just now are empty whatever `meta` says.
   const existed = hasRows(db);
-  ensureTables(db);
+  // Missing tables or indexes are made in their own committed transaction:
+  // under `takeWriteLock` an unused transaction is rolled back, which would
+  // undo them when the rows turn out to be current.
+  if (!existed || !planRowIndexesCurrent(db)) {
+    beginImmediate(db);
+    try {
+      ensureTables(db);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
   if (existed && planRowsFresh(db)) return;
   const snapshot = activeSnapshot(db) ?? "";
   beginImmediate(db);
@@ -76,7 +106,7 @@ export function refreshPlanRows(
       "INSERT INTO plan_record_links (document, position, ordinal, source, kind, target) VALUES (?, ?, ?, ?, ?, ?)",
     );
     for (const path of snapshot ? documents.paths() : []) {
-      if (!path.endsWith(".json")) continue;
+      if (!path.toLowerCase().endsWith(".json")) continue;
       const text = documents.text(path);
       if (!text.includes(marker)) continue;
       let raw: unknown;
@@ -85,17 +115,11 @@ export function refreshPlanRows(
       } catch {
         continue;
       }
-      const items =
-        (raw as { schema?: unknown; items?: unknown }).schema ===
-          "pymtheg.plan/v1" && Array.isArray((raw as { items?: unknown }).items)
-          ? (raw as { items: unknown[] }).items
-          : [];
-      // The same rule as the index: a record that does not parse is not a
-      // planning record (the index reports it), so it gets no row.
-      items.forEach((value, position) => {
-        const parsed = planItemSchema.safeParse(value);
-        if (!parsed.success) return;
-        const item = parsed.data;
+      // The same rule as the index (`indexPlan`): a plan document that does
+      // not parse holds no planning records (the index reports it).
+      const plan = planSchema.safeParse(raw);
+      if (!plan.success) continue;
+      plan.data.items.forEach((item, position) => {
         // Optional hierarchy and intended location (passed-through fields):
         // indexed so children and the records planned in a folder or file page.
         const extra = item as { parent?: unknown; location?: unknown };

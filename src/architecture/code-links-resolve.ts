@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 /** Computes each stored link's state against the current graph. */
+import type { PlanningRecords } from "./plan-entities.js";
 import type { GraphResponse } from "../graph/commands.js";
 import type { GraphSymbol } from "../graph/types.js";
-import type { ArchitectureEntity } from "./schema.js";
 import {
   graphView,
   openGraph,
@@ -18,6 +18,12 @@ import type {
   SymbolSummary,
 } from "./code-links-types.js";
 import * as graphStore from "../graph/store.js";
+
+/** A linked symbol's summary with its doc comment, read beside the record's note. */
+function withDoc(summary: SymbolSummary, symbol: GraphSymbol): SymbolSummary {
+  const doc = (symbol.data as { doc?: unknown } | undefined)?.doc;
+  return typeof doc === "string" ? { ...summary, doc } : summary;
+}
 
 export function resolveOne(
   link: StoredCodeLink,
@@ -119,7 +125,7 @@ export function resolveOne(
     return {
       ...base,
       state: differs.length ? "changed" : "ok",
-      current: view.summarize(atPath),
+      current: withDoc(view.summarize(atPath), atPath),
       differs,
       message: differs.length
         ? `Symbol ${ref.identity} changed (${differs.join(", ")}) since it was linked.`
@@ -193,7 +199,7 @@ export function resolveOne(
     return {
       ...base,
       state: "moved",
-      current: view.summarize(moved),
+      current: withDoc(view.summarize(moved), moved),
       differs: ["path"],
       suggestions,
       message: `Symbol ${ref.identity} is now in ${moved.file} with identical text (${recordedFileGone ? `${ref.path} no longer exists` : `no longer in ${ref.path}`}). Not verified until refreshed.`,
@@ -252,26 +258,39 @@ export function recordTwins(
 export async function resolveAll(
   root: string,
   links: StoredCodeLink[],
-  records: ArchitectureEntity[],
+  records: PlanningRecords,
   options: CodeLinkOptions,
 ) {
   const { summary } = await syncGraph(root, options);
-  const present = new Set(records.map((r) => r.id));
+  const present = { has: (id: string) => !!records.get(id) };
+  // The design side of a link: has its record changed since review?
+  const withRecord = <T extends { link: StoredCodeLink }>(r: T) => {
+    const current = records.get(r.link.record)?.contentHash;
+    return {
+      ...r,
+      recordChanged:
+        r.link.reviewedRecordHash !== undefined &&
+        current !== undefined &&
+        current !== r.link.reviewedRecordHash,
+    };
+  };
   const graph = openGraph(root);
   if (!graph)
     return {
       graph: summary,
-      resolved: links.map((link) => ({
-        link,
-        state: "missing" as const,
-        recordPresent: present.has(link.record),
-        current: null,
-        differs: [],
-        suggestions: [],
-        unverifiableFile: null,
-        mayBeHiddenBy: [],
-        message: "No code graph exists.",
-      })),
+      resolved: links.map((link) =>
+        withRecord({
+          link,
+          state: "missing" as const,
+          recordPresent: present.has(link.record),
+          current: null,
+          differs: [],
+          suggestions: [],
+          unverifiableFile: null,
+          mayBeHiddenBy: [],
+          message: "No code graph exists.",
+        }),
+      ),
     };
   try {
     return {
@@ -279,7 +298,14 @@ export async function resolveAll(
       resolved: graphStore.readCommandSnapshot(graph, () => {
         const view = graphView(graph, summary.failedFiles);
         return links.map((link) =>
-          resolveOne(link, view, summary.failedFiles, present.has(link.record)),
+          withRecord(
+            resolveOne(
+              link,
+              view,
+              summary.failedFiles,
+              present.has(link.record),
+            ),
+          ),
         );
       }),
     };

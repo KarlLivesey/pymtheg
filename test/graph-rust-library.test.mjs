@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { graph as index, indexed } from "./rust-graph-harness.mjs";
-import { macroLock } from "./graph-rust-macro-lock.mjs";
+import { macroLock, registrySource } from "./graph-rust-macro-lock.mjs";
 import * as graphStore from "../dist/graph/store.js";
 
 const manifest = (edition = "2021", body = "") =>
@@ -84,9 +84,12 @@ pub struct Foo;
 impl Foo {
   pub fn bar(&self) -> u32 { 0 }
   pub fn make() -> Option<Foo> { None }
+  // A std alias names the type its methods come from.
+  pub fn open() -> std::io::Result<Foo> { Ok(Foo) }
 }
 pub fn chains(v: Vec<Foo>, m: HashMap<u32, Foo>, s: String, foo: Foo) -> std::io::Result<usize> {
   Foo::make().unwrap().bar();
+  Foo::open().unwrap().bar();
   m.get(&1).unwrap().bar();
   v.first().unwrap().bar();
   v.iter().next().unwrap().bar();
@@ -114,6 +117,14 @@ mod competing {
   trait Capacity { fn capacity(self) -> usize; }
   impl Capacity for String { fn capacity(self) -> usize { 0 } }
   fn check(s: String) { s.capacity(); }
+}
+mod elsewhere {
+  fn check(s: String) { s.capacity(); }
+  pub struct Y;
+  impl AsRef<str> for Y { fn as_ref(&self) -> &str { "" } }
+  impl missing::Lookup for Y { fn len(&self) -> usize { 0 } }
+  fn count(v: Vec<u8>) -> usize { v.len() }
+  fn view(s: String) -> usize { AsRef::<str>::as_ref(&Y).len() + s.as_ref().len() }
 }`,
   });
   const std = (unit, symbol) => [
@@ -121,6 +132,7 @@ mod competing {
   ];
   for (const call of [
     "Foo::make().unwrap().bar",
+    "Foo::open().unwrap().bar",
     "m.get(&1).unwrap().bar",
     "v.first().unwrap().bar",
     "v.iter().next().unwrap().bar",
@@ -159,9 +171,20 @@ mod competing {
   );
   // An inherent method comes first; a deref target may have its own.
   assert.deepEqual(lookup("calls", "s.clone"), ["own::impl S::clone"]);
+  // A checkout impl of a std trait adds no method the probe does not know.
+  assert.deepEqual(
+    lookup("calls", "s.as_ref"),
+    std("core", "convert::AsRef::as_ref"),
+  );
+  // An impl for a checkout type adds no candidate to a std receiver.
+  assert.deepEqual(lookup("calls", "v.len"), std("alloc", "vec::Vec::len"));
   assert.deepEqual(lookup("calls", "w.clone"), [null]);
-  // A checkout trait's by-value method comes before String's `&self` one.
-  assert.deepEqual(lookup("calls", "s.capacity"), [null]);
+  // A checkout trait's by-value method comes before String's `&self` one,
+  // but only where the trait is in scope.
+  assert.deepEqual(lookup("calls", "s.capacity"), [
+    null,
+    ...std("alloc", "string::String::capacity"),
+  ]);
 });
 
 test("pattern, for and closure bindings take their type from the bound value", async () => {
@@ -283,7 +306,10 @@ test("core method ownership follows the Cargo compiler floor", async (t) => {
   assert.equal(lookup("calls", "a.abs")[0]?.symbol, "f32::abs");
 });
 
-test("extension methods, a type alias, and a local enum do not become library member links", async () => {
+test("extension methods, a type alias, and a local enum do not become library member links", async (t) => {
+  // An empty Cargo cache of the test's own, offline: the fixture's
+  // dependencies are not downloaded, whatever the machine's cache holds.
+  await registrySource(t, []);
   const fixture = new URL("./fixtures/graph-rust-library/", import.meta.url);
   const text = await readFile(new URL("src/lib.rs", fixture), "utf8");
   const cargo = await readFile(new URL("Cargo.toml", fixture), "utf8");

@@ -94,14 +94,17 @@ fn run() { let a = A::new(); assert_eq!(1, a.f()); assert_eq!(2, a.b().f()); ass
     "a checkout type's method through a standard pointer to it",
     lib(`use std::rc::Rc;
 use std::sync::Arc;
+use std::cell::Ref;
 pub struct W; impl W { pub fn find(&self) -> u8 { 1 } }
 pub struct V; impl V { pub fn find(&self) -> u8 { 2 } }
-fn run(a: Arc<W>, b: Box<W>, r: Rc<W>) { a.find(); b.find(); r.find(); }`),
+fn run(a: Arc<W>, b: Box<W>, r: Rc<W>, c: Ref<W>) { a.find(); b.find(); r.find(); c.find(); }`),
     undefined,
     [
       ["one", "a.find", "impl W::find"],
       ["one", "b.find", "impl W::find"],
       ["one", "r.find", "impl W::find"],
+      // Any std type the std table shows dereferencing to its parameter.
+      ["one", "c.find", "impl W::find"],
     ],
   ],
   [
