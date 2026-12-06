@@ -74,6 +74,11 @@ function App() {
   const [codeGraphOpen, setCodeGraphOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [architectureRefresh, setArchitectureRefresh] = useState(0);
+  // A planning record another screen asked to open in the architecture view.
+  const [openRecord, setOpenRecord] = useState<{
+    id: string;
+    count: number;
+  }>();
   // Each planning store change, with the head revision it reported.
   const [planningChange, setPlanningChange] = useState({
     count: 0,
@@ -491,13 +496,26 @@ function App() {
           </details>
         )}
         {codeGraphOpen && (
-          <CodeGraphView planningChanges={planningChange.count} />
+          <CodeGraphView
+            planningChanges={planningChange.count}
+            onOpenRecord={(item) => {
+              workspaceViewChosen.current = true;
+              setOpenRecord((ask) => ({
+                id: "plan:" + item,
+                count: (ask?.count ?? 0) + 1,
+              }));
+              setCodeGraphOpen(false);
+              setArchitectureVisited(true);
+              setArchitectureOpen(true);
+            }}
+          />
         )}
         {(architectureVisited || architectureOpen) && (
           <div hidden={!architectureOpen || codeGraphOpen}>
             <ArchitectureView
               refresh={architectureRefresh}
               planningChange={planningChange}
+              openRecord={openRecord}
               onOpenSource={(file) => {
                 void openFile(file);
                 setArchitectureOpen(false);

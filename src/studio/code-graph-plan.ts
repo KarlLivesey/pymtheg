@@ -90,13 +90,20 @@ export async function planLevel(
   // The version's totals, with the first items still to build.
   let first: PlanVersionStatus;
   try {
-    first = await planVersionStatus({
-      root,
-      storedGraph: true,
-      toBuildOnly: true,
-      limit: TO_BUILD_LISTED,
-      ...(version ? { version } : {}),
-    });
+    const status = (chosen?: string) =>
+      planVersionStatus({
+        root,
+        storedGraph: true,
+        toBuildOnly: true,
+        limit: TO_BUILD_LISTED,
+        ...(chosen ? { version: chosen } : {}),
+      });
+    first = await status(version);
+    // Unasked, an open version with nothing in it yet shows the latest one
+    // that has items, so finishing a version does not blank the graph.
+    const latest = first.versions.find((v) => v.items > 0);
+    if (!version && first.version && !first.version.progress.total && latest)
+      first = await status(latest.id);
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
       return empty();
