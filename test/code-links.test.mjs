@@ -440,6 +440,43 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       ],
     );
     assert.match(unlinked.planned[0].suggestions[0].graphId, /^symbol:/);
+    // Plan status proposes the link at a planned location only when exactly
+    // one symbol is there; it is never made by itself.
+    assert.equal(
+      (
+        await pym(
+          root,
+          "plan",
+          "add",
+          "M2",
+          "--kind",
+          "method",
+          "--title",
+          "Later",
+          "--symbol",
+          "Repo.Unwritten",
+        )
+      ).code,
+      0,
+    );
+    const proposals = Object.fromEntries(
+      (await planVersionStatus(options)).version.items
+        .filter((i) => i.item.startsWith("M"))
+        .map((i) => [
+          i.item,
+          i.proposal.status === "proposed"
+            ? `proposed ${i.proposal.symbol.identity}`
+            : i.proposal.status,
+        ]),
+    );
+    assert.deepEqual(proposals, {
+      M1: "proposed (*Repo).Load",
+      M2: "missing",
+    });
+    assert.equal(
+      (await listCodeLinks({ ...options, record: "M1" })).links.length,
+      0,
+    );
     const publicNames = unlinked.symbols.map((s) => s.identity);
     assert.ok(publicNames.includes("Repo"), publicNames.join());
     assert.ok(publicNames.includes("begin"));
