@@ -88,6 +88,7 @@ test("generic types, operations and interfaces keep their shape in every target"
     await writeFile(
       file,
       "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; op find(id: Nat) -> Option<String>; op index(m: Map<String, Nat>) -> Nat; " +
+        "flow sameMap(a: Map<String, Nat>, b: Map<String, Nat>) -> Bool { return a == b; } " +
         "flow loops() -> Nat { let mut limit = 1; let mut n = 0; while n < 2 bound limit { n = n + 1; limit = 3; } return n; } " +
         "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
         "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; } " +
@@ -125,6 +126,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           // The built-in Option is emitted where the design uses it.
           "find(id: bigint): Option<string>",
           "index(m: ReadonlyMap<string, bigint>): bigint",
+          // Two Maps are equal by their entries, not their (empty) own keys.
+          "if (a instanceof Map || b instanceof Map) {",
           "export type Option<T>",
         ],
       ],

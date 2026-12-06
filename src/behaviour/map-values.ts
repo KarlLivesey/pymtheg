@@ -5,6 +5,23 @@ import { mapBuiltin } from "../semantic/core-maps.js";
 import type { Value } from "./values.js";
 
 export type MapValue = { map: [Value, Value][] };
+/** A value in the form inputs accept: a map becomes its [key, value]
+ * pairs, so an output can be given back as an input. */
+export function inputForm(v: Value): unknown {
+  if (Array.isArray(v)) return v.map(inputForm);
+  if (!v || typeof v !== "object") return v;
+  if ("map" in v) return v.map.map(([k, x]) => [inputForm(k), inputForm(x)]);
+  if ("tag" in v)
+    return { tag: v.tag, value: v.value === null ? null : inputForm(v.value) };
+  if ("fields" in v)
+    return {
+      ...v,
+      fields: Object.fromEntries(
+        Object.entries(v.fields).map(([k, x]) => [k, inputForm(x)]),
+      ),
+    };
+  return v;
+}
 export const isMap = (v: Value): v is MapValue =>
   !!v && typeof v === "object" && !Array.isArray(v) && "map" in v;
 

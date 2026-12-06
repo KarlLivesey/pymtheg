@@ -40,7 +40,7 @@ test("chosen inputs return actual decisions and reject invalid arguments", () =>
   }));
 test("example execution preserves large integers and refuses to choose external outcomes", async () => {
   await withSource(
-    'flow main(value: Int) -> Int { return value; } flow size(s: String) -> Nat { return (s + "e").length; } flow before(a: String, b: String) -> Bool { return a < b; } flow first(o: Option<Nat>) -> Nat { match o { Some(n) => { return n; } None => { return 0; } } }',
+    'flow main(value: Int) -> Int { return value; } flow size(s: String) -> Nat { return (s + "e").length; } flow before(a: String, b: String) -> Bool { return a < b; } flow first(o: Option<Nat>) -> Nat { match o { Some(n) => { return n; } None => { return 0; } } } flow echo(m: Map<Nat, String>) -> Map<Nat, String> bound m <= 2 { return m; } flow same(a: Map<String, Nat>, b: Map<String, Nat>) -> Bool { return a == b; }',
     (ir) => {
       assert.equal(
         tryFlow(ir, "main", { value: "9007199254740993" }).output,
@@ -58,6 +58,14 @@ test("example execution preserves large integers and refuses to choose external 
         "3",
       );
       assert.equal(tryFlow(ir, "first", { o: "None" }).output, "0");
+      // A Map output is in the [key, value] form inputs accept.
+      const echoed = tryFlow(ir, "echo", { m: [["1", "one"]] }).output;
+      assert.deepEqual(echoed, [["1", "one"]]);
+      assert.deepEqual(tryFlow(ir, "echo", { m: echoed }).output, echoed);
+      assert.equal(
+        tryFlow(ir, "same", { a: [["left", "1"]], b: [["right", "2"]] }).output,
+        false,
+      );
     },
   );
   await withSource(
