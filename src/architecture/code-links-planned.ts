@@ -171,7 +171,9 @@ export function proposeLink(
       reason: `No compatible symbol at the planned location (${at}): ${located
         .slice(0, 3)
         .map((s) => `${s.kind} ${s.identity}`)
-        .join(", ")}${located.length > 3 ? ", …" : ""} cannot carry a planned ${item.kind}.`,
+        .join(
+          ", ",
+        )}${located.length > 3 ? ", …" : ""} cannot carry a planned ${item.kind}.`,
     };
   if (found.length === 1)
     return {
