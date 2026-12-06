@@ -67,7 +67,7 @@ export function declarationTypeInventory(
             ": syntax errors may hide types; correct the file before using its definitions.",
         );
       const declarations = parsed.declarations.filter(
-        (d) => d.kind === "type" || d.kind === "resource",
+        (d) => (d.kind === "type" && !d.alias) || d.kind === "resource",
       );
       const counts = new Map<string, number>();
       for (const d of parsed.declarations)

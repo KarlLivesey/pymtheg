@@ -22,6 +22,7 @@ import {
   useGraphRunner,
 } from "../architecture/code-links.js";
 import { runGraphInWorker } from "./graph-runner.js";
+import { initialiseForCliWrite } from "./main-trust.js";
 
 export const linkUsage = `pymtheg link SUBCOMMAND [--root DIRECTORY] [--json] [--no-sync]
   requirement ID --title TITLE [--text TEXT] [--kind ${planKinds.join("|")}]
@@ -59,7 +60,7 @@ function graphLines(graph: GraphSummary | null): string[] {
 function linkLines(r: ResolvedCodeLink): string[] {
   const s = r.link.symbol;
   const lines = [
-    `${r.state.toUpperCase().padEnd(12)} ${r.link.id.slice(0, 8)} ${r.link.record}${r.recordPresent ? "" : " (record no longer exists)"} -> ${s.language} ${s.kind} ${s.identity} ${s.path}`,
+    `${r.state.toUpperCase().padEnd(12)} ${r.link.id.slice(0, 8)} ${r.link.record}${r.recordPresent ? "" : " (record no longer exists)"}${r.recordChanged ? " (record changed since review)" : ""} -> ${s.language} ${s.kind} ${s.identity} ${s.path}`,
   ];
   if (r.state !== "ok") lines.push(`  ${r.message}`);
   if (r.current && r.state !== "ok")
@@ -141,6 +142,8 @@ export async function linkCommand(
       const kind = values.get("--kind") as PlanKind | undefined;
       if (kind !== undefined && !planKinds.includes(kind))
         throw usage(`--kind must be one of: ${planKinds.join(", ")}`);
+      // D22: a first record in a project never set up gets its trust answer.
+      await initialiseForCliWrite(values.get("--root"), signal);
       const result = await createRequirement({
         ...common,
         id: positional[0]!,

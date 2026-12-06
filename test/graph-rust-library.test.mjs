@@ -84,9 +84,12 @@ pub struct Foo;
 impl Foo {
   pub fn bar(&self) -> u32 { 0 }
   pub fn make() -> Option<Foo> { None }
+  // A std alias names the type its methods come from.
+  pub fn open() -> std::io::Result<Foo> { Ok(Foo) }
 }
 pub fn chains(v: Vec<Foo>, m: HashMap<u32, Foo>, s: String, foo: Foo) -> std::io::Result<usize> {
   Foo::make().unwrap().bar();
+  Foo::open().unwrap().bar();
   m.get(&1).unwrap().bar();
   v.first().unwrap().bar();
   v.iter().next().unwrap().bar();
@@ -122,6 +125,7 @@ mod elsewhere {
   impl missing::Lookup for Y { fn len(&self) -> usize { 0 } }
   fn count(v: Vec<u8>) -> usize { v.len() }
   fn view(s: String) -> usize { AsRef::<str>::as_ref(&Y).len() + s.as_ref().len() }
+  fn lower(t: &str) -> String { t.to_lowercase() }
 }`,
   });
   const std = (unit, symbol) => [
@@ -129,6 +133,7 @@ mod elsewhere {
   ];
   for (const call of [
     "Foo::make().unwrap().bar",
+    "Foo::open().unwrap().bar",
     "m.get(&1).unwrap().bar",
     "v.first().unwrap().bar",
     "v.iter().next().unwrap().bar",
@@ -174,6 +179,11 @@ mod elsewhere {
   );
   // An impl for a checkout type adds no candidate to a std receiver.
   assert.deepEqual(lookup("calls", "v.len"), std("alloc", "vec::Vec::len"));
+  // alloc's inherent `str` methods, documented on std's primitive.
+  assert.deepEqual(
+    lookup("calls", "t.to_lowercase"),
+    std("alloc", "str::to_lowercase"),
+  );
   assert.deepEqual(lookup("calls", "w.clone"), [null]);
   // A checkout trait's by-value method comes before String's `&self` one,
   // but only where the trait is in scope.

@@ -12,7 +12,7 @@ import { status, type Detail } from "./ArchitectureViewData";
 
 /** A record's status as shown: a code item's comes from its code links
  * (built, planned, unverified, superseded), read once per revision. */
-export function useCodeStatus(index: ArchitectureIndex) {
+export function useCodeStatus(revision: string) {
   const [statuses, setStatuses] = useState<Record<string, string>>({});
   useEffect(() => {
     let live = true;
@@ -24,9 +24,9 @@ export function useCodeStatus(index: ArchitectureIndex) {
     return () => {
       live = false;
     };
-  }, [index.id]);
+  }, [revision]);
   return useMemo(
-    () => (e: ArchitectureIndex["entities"][number]) =>
+    () => (e: { id: string; status: string }) =>
       (e.id.startsWith("plan:") ? statuses[e.id.slice(5)] : undefined) ??
       e.status,
     [statuses],
@@ -182,7 +182,7 @@ export function ArchitectureViewBrowser({
         result.set(e.owner, (result.get(e.owner) ?? 0) + 1);
     return [...result].sort(([a], [b]) => a.localeCompare(b));
   }, [index]);
-  const shown = useCodeStatus(index);
+  const shown = useCodeStatus(index.id);
   const entities = useMemo(
     () =>
       index.entities.filter(

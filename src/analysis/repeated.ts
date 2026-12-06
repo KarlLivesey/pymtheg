@@ -110,17 +110,19 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
             (a) => a.mode === "value" && inputsStable(a.expr, e.loopVars),
           ),
         ),
+        // Each call of a `creates result` operation makes a fresh resource.
         mutationAbsent =
           mutationCache.get(target.id) ??
-          target.meta.effects.every((effect) => {
-            effectVisits++;
-            const targets = effectTargets.get(effect);
-            return (
-              !targets ||
-              targets.size === 0 ||
-              (targets.size === 1 && targets.has(target.id))
-            );
-          });
+          (!target.meta.creates &&
+            target.meta.effects.every((effect) => {
+              effectVisits++;
+              const targets = effectTargets.get(effect);
+              return (
+                !targets ||
+                targets.size === 0 ||
+                (targets.size === 1 && targets.has(target.id))
+              );
+            }));
       mutationCache.set(target.id, mutationAbsent);
       const hoist = safeToSuggestHoist(
           target.meta.stable,

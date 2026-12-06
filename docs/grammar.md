@@ -5,15 +5,16 @@ integers arbitrary precision. Whitespace insignificant. Semicolons required.
 Expression precedence: ||, &&, == !=, < <= > >=, + -, *, unary ! -, postfix.
 
 ```ebnf
-project = { import | type | resource | op | rule | flow | machine } ;
+project = { import | type | resource | op | rule | flow | machine | interface | impl } ;
 import = 'import' string ';' ;
-type = 'type' name '=' ( '{' fields '}' | variant { '|' variant } ) ';' ;
+type = 'type' name [ '<' name { ',' name } '>' ] '=' ( '{' fields '}' | alias | variant { '|' variant } ) ';' ;
+alias = builtinTypeRef | name '<' typeRef { ',' typeRef } '>' ;
 variant = name [ '(' typeRef ')' ] ;
 typeRef = name [ '<' typeRef { ',' typeRef } '>' ] ;
 resource = 'resource' name '{' 'states' names ';' 'initial' name ';'
            'terminal' names ';' { name '->' name ';' } '}' ;
-params = '(' [ [ 'take' | 'borrow' ] name ':' typeRef { ',' ... } ] ')' ;
-op = 'op' name params '->' typeRef metadata ';' ;
+params = '(' [ [ 'take' | 'borrow' [ 'mut' ] ] name ':' typeRef { ',' ... } ] ')' ;
+op = 'op' name [ '<' name { ',' name } '>' ] params '->' typeRef metadata ';' ;
 rule = 'rule' name params '->' typeRef metadata '=' expr ';' ;
 flow = 'flow' name params '->' typeRef metadata block [ 'on' 'cancel' block ] ;
 metadata = { 'effects' '(' [ names ] ')' | 'cost' metric ('exact'|'upper') expr
@@ -31,36 +32,94 @@ statement = 'let' name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
           | 'own' name ':' name ';' | 'move' name ';'
           | 'transition' name '->' name ';' | 'unknown' string ';' ;
-args = [ ['take'|'borrow'] expr { ',' ... } ] ;
+args = [ ['take'|'borrow' ['mut']] expr { ',' ... } ] ;
 expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
      | name '(' args ')' | name '{' fieldsValues '}' | '[' [args] ']'
      | '(' expr ')' | unary expr | expr binary expr | 'unknown' string ;
-machine = 'machine' name '{' { state | event | invariant } '}' ;
-state = 'state' name ':' ('Bool'|'Int'|'Nat') ['in' integer '..' integer]
-        '=' expr ';' ;
-event = 'event' name 'when' expr '{' { name '=' expr ';' } '}' ;
-invariant = 'invariant' name '=' expr ';' ;
+interface = 'interface' name '{' { 'op' name params '->' typeRef metadata ';' } '}' ;
+impl = 'impl' name 'for' name '{' { 'op' name params '->' typeRef metadata ';' } '}' ;
+(* call recv.m(args): dispatch through recv's interface, or Type.m for a value of an implementing type *)
+machine = 'machine' name [ '(' name ':' 'Nat' '=' integer { ',' ... } ')' ]
+          '{' { state | event | invariant } '}' ;
+state = 'state' name [ '[' size ']' ] ':'
+        ('Bool'|'Int'|'Nat'|'Duration'|enum|record)
+        ['in' bound '..' bound] '=' expr ';' ;  bound = integer | duration ;
+clock = 'clock' duration [ 'when' expr ] ';' ;
+timer = 'timer' name 'upto' duration [ '=' expr ] ';' ;
+duration = integer ('ms'|'s'|'min'|'h'|'d') ;   (* no space: 30min *)
+event = [ 'fair' ] 'event' name [ binders ] 'when' expr
+        '{' { [ name '.' ] name [ '[' expr ']' ] '=' expr ';' } '}' ;
+invariant = 'invariant' name [ binders ] '=' expr ';' ;
+eventually = 'eventually' name [ binders ] [ 'after' expr ] '=' expr ';' ;
+binders = '(' name 'in' size { ',' ... } ')' ;  size = integer | name ;
+machineExpr = ... | name '[' expr ']' | ('all'|'any') '(' name 'in' size ',' expr ')' ;
 ```
 
 `for i in N` is a cardinality loop, not list iteration; `for i in list`
 uses the list bound. Integer cardinality loops bind a Nat index; list loops bind an element. Bounded collection types and symbolic Nat
-parameters use `bound parameter <= integer`. Result errors are a named union;
+parameters use `bound parameter <= integer`. A callee's `ensures result.count <= E`
+(or `result.field.count`) bounds loops over the value bound by `call … as x`.
+An op with any `cost` line costs 0 in the metrics it does not name. Result errors are a named union;
 Ok carries its success payload. Unit is `unit`. No implicit exceptions.
+`type Id = String;` and `type Bytes = List<Nat>;` are transparent aliases: every
+use has the target type, and contracts expand them. A bare user name
+(`type A = B;`) is still a one-variant union; a warning says so when `B` is
+also a declared type.
+`type Page<T> = { items: List<T>, next: Nat };` declares a generic record or
+union; every use names its arguments (`Page<Nat>`). A record value takes its
+arguments from the expected type or from its fields. An abstract operation may
+be generic, `op first<T>(xs: List<T>) -> Maybe<T>;`: each call infers its type
+arguments from its arguments, and a type argument cannot hold a resource.
+Flows and rules are not generic yet. Tuples are not built in: use a record with named fields.
 Effects are qualified service tokens such as `remote.Payments` or `state.file`.
 Resource parameters use `take f: File`; initial state is the resource's initial
 state. `settles f on (Ok, ParseError, Cancelled)` is a trusted abstract contract.
 Machine event guards and assignment RHSs use pre-state values; unassigned
 variables keep their values. Enabled events are nondeterministic. Deadlock
-stutters explicitly; safety only. Out-of-domain assignments are model errors,
+stutters explicitly. Out-of-domain assignments are model errors,
 not silently disabled events. Bounds must be supplied by the author.
+
+Machine parameters are fixed sizes (`machine Pool(workers: Nat = 3)`).
+`state busy[workers]: Bool = false;` holds one element per index 0..size-1.
+`event start(w in workers)` is one event per index; `invariant ok(a in n)`
+must hold for every index; `all(o in n, e)`/`any(o in n, e)` are bounded
+quantifiers. Indices must be fixed by binders and parameters, not by state.
+Checking expands the machine (at most 4,096 states, event instances and
+invariant terms) and reports a larger one as unsupported.
+A machine may read and assign another machine's state as `M.s`. Checking it
+composes it with every machine it reaches: their states, events and rules are
+merged (named `M.s`, `M.e`, `M.rule`) and the events interleave. A machine
+that another machine composes needs no rules of its own.
+Machine state may also be an enum (a union whose variants carry no data,
+compared and assigned by variant name) or a record whose fields are Bool,
+Int, Nat or enums; its numeric fields share the state's `in` range. Read a
+field as `r.a`, assign one as `r.a = e;` or the whole record with a record
+literal. Records are compared field by field. Lists are not machine state.
+
+A machine with `clock 5min;` counts time in whole clock steps (a duration
+that is not a whole number of steps is refused). Time passes by an implicit
+fair `tick` event, enabled while the clock's `when` guard holds, which
+advances every `timer` by one step; events take no time. A timer `upto B`
+stands for "more than B" after B, so it may only be compared with durations
+up to B or reset to one. `Duration` state (for example a backoff delay) takes
+`+`, `-`, `* Nat`, comparisons and `min`/`max`; Duration is machine-only.
+`eventually done after p = q;` says that whenever p holds, q holds then or
+later (without `after`, from the start); with binders it is one rule per
+index. `verify` decides it on the complete state graph, assuming progress
+(while an event is enabled one happens) and weak fairness only for events
+marked `fair`. A failure is a replayed run that stops or loops fairly without
+q; a trigger that is never reached, an unfinished search or `simulate` leaves
+the rule unresolved.
 
 `creates result` marks fresh direct/Result-wrapped owned resources from an abstract
 operation. A protocol links an abstract operation to an ordinary finite machine.
 Its submit event occurs at the call; other machine events interleave, including
 beyond cancellation/return. Enabled outcome guards permit response observation in
-a separate step. The bounded first slice supports parameterless, non-resource
-protocol operations and one shared instance per referenced machine. Protocol
-machine state is visible to its outcome guards/results, not to normal flow bodies.
+a separate step. Protocol operations may take plain and borrowed parameters;
+outcome guards and values read the machine state and the call's arguments (a
+parameter may not share a state variable's name). `take` parameters and
+resource-valued results are not linked yet. One shared instance per referenced
+machine. Protocol machine state is not visible to normal flow bodies.
 
 `fmt` normalises indentation, trailing whitespace and line endings to LF. It
 preserves tokens and comment text and retains at most one blank line between
