@@ -14,6 +14,8 @@ export type Type =
   // A type parameter of a generic declaration, seen inside that declaration.
   | { kind: "param"; name: string; owner: string }
   | { kind: "list"; element: Type }
+  /** Built-in `Map<K, V>`: a finite key/value map with scalar keys. */
+  | { kind: "map"; key: Type; value: Type }
   | { kind: "result"; ok: Type; error: Type }
   | { kind: "error" };
 export const errorType: Type = { kind: "error" };
@@ -32,6 +34,8 @@ export const typeKey = (t: Type): string => {
       return `${t.owner}::${t.name}`;
     case "list":
       return `List<${typeKey(t.element)}>`;
+    case "map":
+      return `Map<${typeKey(t.key)},${typeKey(t.value)}>`;
     case "result":
       return `Result<${typeKey(t.ok)},${typeKey(t.error)}>`;
     case "error":
@@ -129,6 +133,12 @@ export function substitute(
         kind: "list",
         element: substitute(t.element, owner, params, args),
       };
+    case "map":
+      return {
+        kind: "map",
+        key: substitute(t.key, owner, params, args),
+        value: substitute(t.value, owner, params, args),
+      };
     case "result":
       return {
         kind: "result",
@@ -152,7 +162,10 @@ export function bindParams(
       out.set(declared.name, actual);
   } else if (declared.kind === "list" && actual.kind === "list")
     bindParams(declared.element, actual.element, owner, out);
-  else if (declared.kind === "result" && actual.kind === "result") {
+  else if (declared.kind === "map" && actual.kind === "map") {
+    bindParams(declared.key, actual.key, owner, out);
+    bindParams(declared.value, actual.value, owner, out);
+  } else if (declared.kind === "result" && actual.kind === "result") {
     bindParams(declared.ok, actual.ok, owner, out);
     bindParams(declared.error, actual.error, owner, out);
   } else if (
@@ -169,6 +182,7 @@ export const hasParam = (t: Type): boolean =>
   t.kind === "param" ||
   (t.kind === "nominal" && (t.args ?? []).some(hasParam)) ||
   (t.kind === "list" && hasParam(t.element)) ||
+  (t.kind === "map" && (hasParam(t.key) || hasParam(t.value))) ||
   (t.kind === "result" && (hasParam(t.ok) || hasParam(t.error)));
 /** The type of a field or variant payload `ref` declared by the type of
  * `value`, with the value's type arguments in place of its parameters. */

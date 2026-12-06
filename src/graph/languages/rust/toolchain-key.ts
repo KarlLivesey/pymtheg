@@ -19,7 +19,7 @@ import type { PreparedRun } from "./toolchain-prepare.js";
 import { skipped } from "./toolchain-run-folder.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-14";
+export const ROUTE_VERSION = "c43-15";
 const standardImplToolchains = [
   {
     compiler: "48a229ceaefd4985c50990b14116b6d856af0985",
@@ -230,8 +230,9 @@ export async function crateCacheState(
     }
   }
   const gitDb = await gitCacheState(join(cargoHome, "git", "db"), signal);
-  if (lockText === undefined)
-    return `no Cargo.lock\n${[...archives].sort().join("\n")}\n${gitDb}`;
+  // Without a lock the packages cargo resolves are recorded with the run
+  // (ResolvedInputs.registry): the rest of the cache is not an input.
+  if (lockText === undefined) return `no Cargo.lock\n${gitDb}`;
   const lines: string[] = [];
   for (const block of lockText.split(/^\[\[package\]\]\s*$/m).slice(1)) {
     const name = /^name = "([^"]+)"/m.exec(block)?.[1];

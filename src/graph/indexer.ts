@@ -87,6 +87,8 @@ export interface IndexOptions {
    */
   toolchains?: Readonly<Record<string, Json>>;
   rustManifest?: string;
+  /** `graph.rustAllFeatures`: the Rust route's opt-in all-features pass. */
+  rustAllFeatures?: boolean;
   /** Whether modules may download missing dependencies into a shared cache (default true). */
   fetchDependencies?: boolean;
   /** C-109: this machine's declared Rust compiler inputs. */

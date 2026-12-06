@@ -483,6 +483,29 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       ).code,
       0,
     );
+    // A module planned at a file is proposed the file itself; a component
+    // planned at a folder is reported present (a folder has no symbol).
+    for (const [id, kind, title, path] of [
+      ["M4", "module", "Persistence", "gopkg/persist.go"],
+      ["M5", "component", "Go code", "gopkg"],
+    ])
+      assert.equal(
+        (
+          await pym(
+            root,
+            "plan",
+            "add",
+            id,
+            "--kind",
+            kind,
+            "--title",
+            title,
+            "--path",
+            path,
+          )
+        ).code,
+        0,
+      );
     const proposals = Object.fromEntries(
       (await planVersionStatus(options)).version.items
         .filter((i) => i.item.startsWith("M"))
@@ -497,6 +520,8 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       M1: "proposed method (*Repo).Load",
       M2: "missing: No symbol",
       M3: "missing: No compatible symbol",
+      M4: "proposed file persist.go",
+      M5: "present: gopkg is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).",
     });
     assert.equal(
       (await listCodeLinks({ ...options, record: "M1" })).links.length,
@@ -1244,7 +1269,13 @@ test("plan versions: built comes from code links; finish needs every item built,
       (await pym(root, "plan", "status")).stdout,
       /^Version v2 \(open\): 2 of 2 built/,
     );
-    assert.equal((await pym(root, "plan", "finish", "v3")).code, 0);
+    const finished = await pym(root, "plan", "finish", "v3");
+    assert.equal(finished.code, 0);
+    // The finish names what it left open: the drift above and R1's link.
+    assert.match(
+      finished.stdout,
+      /^Left open: 1 code connection not in the plan, 1 planned connection not in the code, 1 code link changed since review\./m,
+    );
     // R1's link still reads "changed" from v2; planned again, it is not
     // built until its code changes again.
     assert.equal((await pym(root, "plan", "add", "R3", "R1")).code, 0);
@@ -1415,7 +1446,7 @@ test("plan versions: built comes from code links; finish needs every item built,
     // Every write left the committed design text whole: a file per record,
     // version, link and change, reading back exactly as the store holds it.
     const text = await readDesignText(root);
-    for (const path of ["plan/records/R1.json", "versions/v1.jsonl"])
+    for (const path of ["plan/records/R1.json", "versions/v1/version.json"])
       assert.ok(text.has(path), path);
     const store = await openArchitectureStore(root, { readOnly: true });
     try {

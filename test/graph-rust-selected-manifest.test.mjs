@@ -175,8 +175,11 @@ test(
     assert.deepEqual(rows(), bare);
 
     select(manifest);
+    // One run (no retry): the run whose selection changed under it is
+    // refused and writes nothing.
     await assert.rejects(
       index({
+        retryTakeOver: false,
         progress(event) {
           if (
             event.phase === "analyze" &&

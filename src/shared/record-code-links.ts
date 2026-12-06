@@ -19,7 +19,13 @@ export const recordCodeLinksSchema = z.object({
    * exactly one symbol is there), or why none is; null without a location. */
   proposal: z
     .object({
-      status: z.enum(["proposed", "ambiguous", "missing", "unverifiable"]),
+      status: z.enum([
+        "proposed",
+        "ambiguous",
+        "missing",
+        "unverifiable",
+        "present",
+      ]),
       reason: z.string(),
       ref: z.string().nullable(),
       name: z.string().nullable(),

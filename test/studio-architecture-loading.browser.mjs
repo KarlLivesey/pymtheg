@@ -36,11 +36,15 @@ try {
   const arrived = new Promise((resolve) => {
     requested = resolve;
   });
-  await page.route("**/api/architecture", async (route) => {
-    requested();
-    await gate;
-    await route.continue();
-  });
+  // The overview request, with or without its query (`summary=1`).
+  await page.route(
+    (url) => url.pathname === "/api/architecture",
+    async (route) => {
+      requested();
+      await gate;
+      await route.continue();
+    },
+  );
   await page.goto(app.url);
   await arrived;
   const architecture = page.getByRole("button", {

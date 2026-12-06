@@ -18,6 +18,7 @@ import * as graphJobs from "./graph-jobs.js";
 import * as linkJobs from "./links-jobs.js";
 import * as agentWorkspace from "./workspace.js";
 import { planDrift } from "../architecture/plan-drift.js";
+import { leftOpenAtFinish, leftOpenText } from "../architecture/plan-finish.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
   checkpointPage,
@@ -404,6 +405,20 @@ export function registerPlanVersionTools(
             source: "Saved over MCP (plan_versions)",
           });
           body = statusView(result, update, a.linkIds, result.checkpoint);
+          // A finish says what it left open between the plan and the code.
+          if (change.action === "finish") {
+            const left = await leftOpenAtFinish(options);
+            const notice = leftOpenText(left);
+            body = {
+              ...body,
+              leftOpen: left,
+              ...(notice
+                ? {
+                    next: `${notice} ${typeof body.next === "string" ? body.next : ""}`.trim(),
+                  }
+                : {}),
+            };
+          }
         }
         const result = output(body);
         if (

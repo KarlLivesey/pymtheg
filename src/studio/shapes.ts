@@ -99,6 +99,11 @@ function visitShape(
       };
     case "list":
       return { kind: "list", label: "List", item: nested(type.element) };
+    case "map":
+      return {
+        kind: "unsupported",
+        label: "Map: write its entries in the source",
+      };
     case "result": {
       const errors = nested(type.error);
       if (errors.kind !== "tagged")

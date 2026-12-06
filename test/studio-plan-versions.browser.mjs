@@ -5,13 +5,17 @@
 // from visible page state, never from sleeps.
 import { browserExecutable, browserType } from "./browser-launch.mjs";
 import { browserEvidence } from "./browser-evidence.mjs";
+import { until } from "./until.mjs";
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
+import { storagePath } from "../dist/storage/local.js";
+import { daemonSocketPath } from "../dist/mcp/graph-daemon-client.js";
 import {
   createCodeLink,
   createRequirement,
@@ -45,7 +49,10 @@ try {
     items: [{ item: "R1", group: "core" }, { item: "R2" }],
   });
   // R2 is planned again after its link, so it is to build until its code changes.
-  app = await startStudio({ path: root });
+  // Auto-sync keeps the code index current (its daemon leaves with Studio).
+  process.env.PYMTHEG_AUTO_SYNC = "1";
+  process.env.PYMTHEG_GRAPH_DAEMON_LINGER_MS = "0";
+  app = await startStudio({ path: root, autoSync: true });
   browser = await browserType().launch({
     headless: true,
     executablePath: browserExecutable(),
@@ -77,7 +84,7 @@ try {
   );
   // Drift: total calls start, and the plan has no R2–R1 connection.
   await expect(panel.getByRole("list", { name: "Drift" })).toContainText(
-    "Not in the plan: plan:R2 – plan:R1",
+    "Not in the plan: Total – Start (calls: total → start)",
   );
   // Carry and drop ask for a reason, stored as the CLI and MCP store it.
   const mark = async (row, action, reason) => {
@@ -173,6 +180,9 @@ try {
   await page
     .getByRole("button", { name: "Plan versions", exact: true })
     .click();
+  await page
+    .getByRole("button", { name: "Plan versions", exact: true })
+    .click();
   await panel.getByRole("button", { name: "v1 (finished)" }).click();
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 1 dropped, 1 carried",
@@ -183,6 +193,48 @@ try {
   const shot = browserEvidence("plan-versions/studio-panel.png");
   await mkdir(join(shot, ".."), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });
+  // Auto-sync: an edit on disk reaches the open record's links with no click,
+  // and no re-index button is offered while the index keeps itself current.
+  // A machine whose watches are used up cannot show it (it syncs on demand).
+  let auto;
+  await until(async () => {
+    auto = (
+      await (
+        await fetch(new URL("/api/code-index", app.url), {
+          headers: { authorization: `Bearer ${app.token}` },
+        })
+      ).json()
+    ).autoSync;
+    return auto.mode !== "off";
+  });
+  if (/watch limit|limit on open watches/.test(auto.reason ?? ""))
+    console.log(`auto-sync skipped: ${auto.reason}`);
+  else {
+    await page
+      .getByRole("button", { name: "Design records", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: /^Total/ })
+      .first()
+      .click();
+    await expect(linked).toContainText("total (function)");
+    await expect(linked).toContainText("kept current as files change");
+    await expect(
+      linked.getByRole("button", { name: "Re-index code" }),
+    ).toHaveCount(0);
+    await expect(linked).not.toContainText("code changed");
+    await writeFile(
+      join(root, "app.ts"),
+      "export function start(n: number) { return n + 1; }\nexport function total() { return start(2); }\n",
+    );
+    await expect(linked).toContainText("code changed");
+    // Closing Studio leaves nothing writing: the daemon it was the last
+    // client of (no linger here) has released its lease and its socket.
+    await app.close();
+    app = undefined;
+    assert.equal(existsSync(storagePath(root, "graphSync")), false);
+    assert.equal(existsSync(daemonSocketPath(root)), false);
+  }
   console.log("plan versions panel: ok");
 } finally {
   await browser?.close();

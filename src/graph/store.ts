@@ -588,6 +588,13 @@ export function neighbourhood(
   );
 }
 /** Command preflight reads metadata without returning source text or parse facts. */
+export function hasFilesUnder(
+  store: SqliteGraphStore,
+  folder: string,
+): boolean {
+  store.readCheckpoint?.();
+  return fileRows.hasFilesUnder(store.db, folder);
+}
 export function fileInventory(
   store: SqliteGraphStore,
   path?: string,

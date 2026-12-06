@@ -40,6 +40,7 @@ import {
   type RouteInputs,
 } from "./commands-freshness.js";
 import { runCommandIndex } from "./commands-index.js";
+import { retryAfterTakeOver } from "./commands-retry.js";
 import { retryPending } from "./dependency-inputs.js";
 import { commandResponse } from "./commands-response.js";
 import {
@@ -206,6 +207,20 @@ export interface GraphExecutionOptions {
    * so a cancellation set before it is never missed.
    */
   onModuleCall?: (inside: boolean | "awaiting") => void;
+  /**
+   * Holds the project's running auto-sync while this command writes the
+   * index, so the two never take the store from each other with neither
+   * finishing (C-62); resolves once auto-sync is not writing, with the
+   * release. Auto-sync's own syncs are never held. By default the shared
+   * daemon, when one runs (none is started).
+   */
+  holdSync?: (root: string) => Promise<() => Promise<void>>;
+  /**
+   * A run another run took the store from runs again (commands-retry.ts),
+   * unless false: then the command is one run, and reports the take-over
+   * (C-62's ownership tests watch single runs).
+   */
+  retryTakeOver?: boolean;
 }
 const arity: Record<GraphCommand, number> = {
   index: 0,
@@ -224,10 +239,31 @@ const arity: Record<GraphCommand, number> = {
 /** explore takes one to this many selectors. */
 export const EXPLORE_SELECTORS = 8;
 
+/** Loaded only when a command writes the index. */
+const holdRunningDaemon = async (root: string) =>
+  (await import("../mcp/graph-daemon-client.js")).holdRunningDaemon(root);
+
 /** Data-only entry point for CLI and future MCP wrappers. No stdout/stderr or module execution of project code. */
-export async function executeGraph(
+export function executeGraph(
   request: GraphRequest,
   options: GraphExecutionOptions = {},
+): Promise<GraphResponse> {
+  if (options.retryTakeOver === false)
+    return executeGraphOnce(request, options);
+  return retryAfterTakeOver(
+    async () =>
+      storagePath(
+        findProjectRoot(await realpath(request.root ?? ".")),
+        "graph",
+      ),
+    () => executeGraphOnce(request, options),
+    options.signal ?? new AbortController().signal,
+  );
+}
+
+async function executeGraphOnce(
+  request: GraphRequest,
+  options: GraphExecutionOptions,
 ): Promise<GraphResponse> {
   const signal = options.signal ?? new AbortController().signal;
   signal.throwIfAborted();
@@ -451,28 +487,37 @@ export async function executeGraph(
       store ??= stageSync("command.sqliteOpen", () =>
         openSqliteGraphStore(storagePath(root, "graph", true)),
       );
-      const indexed = await runCommandIndex({
-        request,
-        options,
-        signal,
-        root,
-        path,
-        registry,
-        store,
-        inventory,
-        metadata,
-        stale,
-        settings,
-        configuration,
-        checkpointSettings: recordedSettings,
-        sourceFilter,
-        toolchainDirectory: route.toolchainDirectory,
-        toolsDirectory: route.toolsDirectory,
-        moduleCall,
-        rustSettingsCurrent,
-        fingerprintOf,
-        invalidatedRustKey,
-      });
+      const release =
+        request.command === "sync"
+          ? undefined
+          : await (options.holdSync ?? holdRunningDaemon)(root);
+      let indexed: Awaited<ReturnType<typeof runCommandIndex>>;
+      try {
+        indexed = await runCommandIndex({
+          request,
+          options,
+          signal,
+          root,
+          path,
+          registry,
+          store,
+          inventory,
+          metadata,
+          stale,
+          settings,
+          configuration,
+          checkpointSettings: recordedSettings,
+          sourceFilter,
+          toolchainDirectory: route.toolchainDirectory,
+          toolsDirectory: route.toolsDirectory,
+          moduleCall,
+          rustSettingsCurrent,
+          fingerprintOf,
+          invalidatedRustKey,
+        });
+      } finally {
+        await release?.();
+      }
       ({ report, reportedToolchain, durationMs, inventory, metadata, stale } =
         indexed);
       invalidatedRustKey = indexed.invalidatedRustKey;

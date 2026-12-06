@@ -87,16 +87,26 @@ test("generic types, operations and interfaces keep their shape in every target"
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; " +
+      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; op find(id: Nat) -> Option<String>; op index(m: Map<String, Nat>) -> Nat; " +
+        "flow sameMap(a: Map<String, Nat>, b: Map<String, Nat>) -> Bool { return a == b; } " +
         "flow loops() -> Nat { let mut limit = 1; let mut n = 0; while n < 2 bound limit { n = n + 1; limit = 3; } return n; } " +
         "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
         "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; } " +
         // Using a concrete value as its interface needs a conversion.
         "flow asSink(d: Disk) -> Sink { return d; } " +
+        // A method call on an interface value.
+        "flow named(s: Sink) -> String { call s.build(1) as r; return r; } " +
         // Parallel blocks: in turn when nothing suspends, joined otherwise.
         "op label(id: String) -> String; op far(id: String) -> String effects(remote.S); " +
         "flow both(id: String) -> String { parallel { call label(id) as a; call label(id) as b; } return a; } " +
-        "flow remote(id: String) -> String effects(remote.S) { parallel { call far(id) as a; call far(id) as b; } return a; }",
+        "flow remote(id: String) -> String effects(remote.S) { parallel { call far(id) as a; call far(id) as b; } return a; } " +
+        // A fan-out: the first error is the result.
+        "type Fail = Lost; op putOne(id: String) -> Result<Unit, Fail> effects(remote.S); op tagOne(id: String) -> Result<Unit, Fail>; " +
+        "flow putAll(ids: List<String>) -> Result<Unit, Fail> effects(remote.S) bound ids <= 4 { parallel for i in ids { call putOne(i) as r; } propagate r; } " +
+        "flow tagAll(ids: List<String>) -> Result<Unit, Fail> bound ids <= 4 { parallel for i in ids { call tagOne(i) as r; } propagate r; } " +
+        "op ping(id: String) -> Unit; flow pingAll(ids: List<String>) -> Unit bound ids <= 4 { parallel for i in ids { call ping(i) as done; } assert done == unit; } " +
+        // Each thread shares the other locals by reference (DB-52).
+        "op pair(a: String, b: String) -> Unit; flow pairAll(ids: List<String>, prefix: String) -> Unit bound ids <= 4 { parallel for i in ids { call pair(prefix, i); } }",
     );
     const { ir } = analyseFile(file);
     for (const [target, expected] of [
@@ -109,9 +119,18 @@ test("generic types, operations and interfaces keep their shape in every target"
           "export interface Sink",
           "build(size: bigint): string;",
           "DiskAsSink(self: Disk): Sink",
-          "Using a value as an interface is not emitted in bodies yet",
+          "return DiskAsSink(d);",
+          "s.build(",
           "none of these calls suspends, so they run in turn",
           "const [a, b] = await Promise.all([far(id), far(id)]);",
+          ".map((i) => putOne(i)))",
+          '.find((o) => o.tag !== "Ok")',
+          // The built-in Option is emitted where the design uses it.
+          "find(id: bigint): Option<string>",
+          "index(m: ReadonlyMap<string, bigint>): bigint",
+          // Two Maps are equal by their entries, not their (empty) own keys.
+          "if (a instanceof Map || b instanceof Map) {",
+          "export type Option<T>",
         ],
       ],
       [
@@ -129,9 +148,14 @@ test("generic types, operations and interfaces keep their shape in every target"
           "type Mode interface { Sink; isMode() }",
           "func (self Mode_Slow) Build() bool",
           "var _ Sink = (Mode)(nil)",
-          "Using a value as an interface is not emitted in bodies yet",
+          "return pymthegRef(d)",
+          "s.Build2(",
           "var group sync.WaitGroup",
           "a = Far(ctx, id)",
+          "groupCtx, cancel := context.WithCancel(ctx)",
+          "if err := PutOne(ctx, i); err != nil {",
+          "Find(id *big.Int) Option[string]",
+          "Index(m map[string]*big.Int) *big.Int",
         ],
       ],
       [
@@ -143,10 +167,15 @@ test("generic types, operations and interfaces keep their shape in every target"
           "pub trait Sink",
           "impl Sink for Disk",
           "fn build2(&self) -> bool",
-          "Using a value as an interface is not emitted in bodies yet",
+          "std::sync::Arc::new(d.clone()) as std::sync::Arc<dyn Sink>",
+          "s.build(",
           "s: std::sync::Arc<dyn Sink>",
           "std::thread::scope(|scope| {",
           "need an async runtime's join",
+          'let outcome = handle.join().expect("parallel call panicked");',
+          "let prefix = &prefix; scope.spawn(move ||",
+          "-> Option<std::string::String>",
+          "m: std::collections::BTreeMap<std::string::String, num_bigint::BigUint>",
         ],
       ],
     ]) {
@@ -180,7 +209,8 @@ test("a missing body decision preserves a declared signature and its open obliga
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      'flow missing() -> Unit { unknown "how does this work?"; } rule independent(n: Nat) -> Bool = n > 0;',
+      // Built-in names in comments and strings add no built-in types.
+      '// Option and Map are only words here.\nflow missing() -> Unit { unknown "how does this work? Option?"; } rule independent(n: Nat) -> Bool = n > 0;',
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir);
@@ -188,6 +218,7 @@ test("a missing body decision preserves a declared signature and its open obliga
     assert.match(result.source, /function missing/);
     assert.match(result.source, /Open decision:.*how does this work/);
     assert.match(result.source, /function independent/);
+    assert.ok(!/type Option/.test(result.source), result.source);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
