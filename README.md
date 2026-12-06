@@ -114,6 +114,10 @@ The full support matrix is in [docs/support.md](docs/support.md).
 
 ## Quick start
 
+This version is a pre-release on npm's `next` tag: write `npx pymtheg@next`
+where the commands below say `npx pymtheg` (plain `npx pymtheg` runs 0.1.0),
+or install it with the install.sh line under "Connect your coding agents".
+
 Create the project files, then check the setup:
 
 ```sh
@@ -247,8 +251,9 @@ prebuilt.
 
 ## Status, contributing and licence
 
-Version 0.1.0 is the first public release. It is early: commands, MCP tools
-and file formats may change before 1.0.
+Version 0.2.0-trial.1 is a pre-release (npm tag `next`); 0.1.0, the first
+public release, is npm's default. It is early: commands, MCP tools and file
+formats may change before 1.0.
 
 Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Tests run
 with `npm test`.

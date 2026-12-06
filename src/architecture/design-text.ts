@@ -9,7 +9,8 @@
  *   plan/document.json         the native plan without its records (`items: []`)
  *   plan/order                 its record IDs in plan order, one per line (union merge)
  *   plan/records/<id>.json     one planning record
- *   versions/<id>.jsonl        a plan version, then one entry per line
+ *   versions/<id>/version.json a plan version (its record identity, no digest)
+ *   versions/<id>/entries/<item>.json  one item in that version
  *   links/<id>.json            one code link (removed ones too)
  *   history/<id>.json          one recorded change (never edited)
  *
@@ -38,7 +39,7 @@ import {
   designStagingName,
 } from "../storage/layout.js";
 import { ArchitectureConflict, nativePlanPath } from "./import-merge.js";
-import type { ArchitectureDocument } from "./schema.js";
+import { planItemSchema, type ArchitectureDocument } from "./schema.js";
 
 /** Relative path in the design folder → file text. */
 export type DesignText = Map<string, string>;
@@ -78,7 +79,10 @@ export function designText({ documents, design }: DesignContent): DesignText {
       plan.items.map((i) => fileName(i.id) + "\n").join(""),
     );
     for (const item of plan.items)
-      files.set(`plan/records/${fileName(item.id)}.json`, pretty(item));
+      files.set(
+        `plan/records/${fileName(item.id)}.json`,
+        pretty(canonicalPlanItem(item)),
+      );
   }
   const records = new Map(design.records.map((r) => [r.id, r]));
   for (const version of design.planVersions) {
@@ -96,13 +100,15 @@ export function designText({ documents, design }: DesignContent): DesignText {
         baseline: parseJson(e.baseline),
         links: parseJson(e.links),
       }));
+    // One file per entry, and a header without the record's digest (it is
+    // the last recorded change's), so adding different items merges cleanly.
+    const folder = `versions/${fileName(version.id)}`;
     files.set(
-      `versions/${fileName(version.id)}.jsonl`,
-      line({
-        ...version,
-        record: record && { id: record.id, hash: record.hash },
-      }) + entries.map(line).join(""),
+      `${folder}/version.json`,
+      pretty({ ...version, ...(record ? { record: record.id } : {}) }),
     );
+    for (const entry of entries)
+      files.set(`${folder}/entries/${fileName(entry.item)}.json`, line(entry));
   }
   for (const link of design.codeLinks) {
     const previous = records.get(link.id)?.previous;
@@ -121,6 +127,24 @@ export function designText({ documents, design }: DesignContent): DesignText {
     files.set(`history/${fileName(change.id)}.json`, line(change));
   return files;
 }
+
+/** A record in the plan-item schema's key order, the order Pymtheg's own
+ * writes give it, so a record file changes only when the record does. A
+ * record the schema would change keeps its own order. */
+function canonicalPlanItem(item: { id: string }) {
+  const parsed = planItemSchema.safeParse(item);
+  return parsed.success && sortedJson(parsed.data) === sortedJson(item)
+    ? parsed.data
+    : item;
+}
+const sortedJson = (value: unknown): string =>
+  JSON.stringify(value, (_, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.entries(v).sort(([a], [b]) => compareText(a, b)),
+        )
+      : v,
+  );
 
 function splitPlan(text: string) {
   let plan: { items?: unknown };
@@ -143,6 +167,17 @@ function splitPlan(text: string) {
   if (ids.includes("") || new Set(ids).size !== ids.length) return null;
   return { document: { ...plan, items: [] }, items };
 }
+
+/** A version entry as stored: its baseline and links as JSON text. */
+const entry = (
+  version: string,
+  e: Record<string, unknown>,
+): DesignData["planVersionEntries"][number] => ({
+  ...(e as unknown as DesignData["planVersionEntries"][number]),
+  version,
+  baseline: e.baseline === undefined ? null : JSON.stringify(e.baseline),
+  links: e.links === undefined ? null : JSON.stringify(e.links),
+});
 
 /** Rebuilds documents and design data from the text form. Throws on text
  * that is not a whole design (unreadable JSON, a missing record). */
@@ -182,6 +217,11 @@ export function parseDesignText(files: DesignText): DesignContent {
     records: [],
     changes: [],
   };
+  // Version folders: their version IDs, their entry files, and the
+  // version records whose digest comes from the history.
+  const versionIn = new Map<string, string>();
+  const entryFiles: [string, Record<string, unknown>][] = [];
+  const derived = new Set<string>();
   for (const path of [...files.keys()].sort(compareText)) {
     if (path.startsWith("history/"))
       design.changes.push(
@@ -209,7 +249,27 @@ export function parseDesignText(files: DesignText): DesignContent {
         hash: link.removed ? null : hash(body),
         ...(link.previous === undefined ? {} : { previous: link.previous }),
       });
-    } else if (path.startsWith("versions/")) {
+    } else if (/^versions\/[^/]+\/version\.json$/.test(path)) {
+      const { record, ...version } = json(
+        path,
+      ) as unknown as DesignData["planVersions"][number] & {
+        record?: string;
+      };
+      design.planVersions.push(version);
+      versionIn.set(dirname(path), version.id);
+      if (record !== undefined) {
+        design.records.push({
+          id: record,
+          kind: "plan-version",
+          key: version.id,
+          hash: null,
+        });
+        derived.add(record);
+      }
+    } else if (/^versions\/[^/]+\/entries\/[^/]+\.json$/.test(path))
+      entryFiles.push([dirname(dirname(path)), json(path)]);
+    else if (path.startsWith("versions/")) {
+      // Before version folders: a header line, then one entry per line.
       const [head, ...entries] = read(path)
         .split("\n")
         .filter(Boolean)
@@ -236,18 +296,23 @@ export function parseDesignText(files: DesignText): DesignContent {
           hash: record.hash,
         });
       for (const e of entries)
-        design.planVersionEntries.push({
-          ...(e as unknown as DesignData["planVersionEntries"][number]),
-          version: version.id,
-          baseline:
-            e.baseline === undefined ? null : JSON.stringify(e.baseline),
-          links: e.links === undefined ? null : JSON.stringify(e.links),
-        });
+        design.planVersionEntries.push(entry(version.id, e));
     }
+  }
+  for (const [folder, e] of entryFiles) {
+    const version = versionIn.get(folder);
+    if (version === undefined)
+      throw Error(`Design text is missing ${folder}/version.json`);
+    design.planVersionEntries.push(entry(version, e));
   }
   // Versions and links in the order they were made: by the first recorded
   // change to each (the store's own insertion order), then by ID.
   design.changes.sort(compareRecordedChanges);
+  // A version record's digest is its last recorded change's.
+  for (const change of design.changes)
+    for (const d of change.changes)
+      if (derived.has(d.record))
+        for (const r of design.records) if (r.id === d.record) r.hash = d.after;
   const first = new Map<string, number>();
   design.changes.forEach((change, i) => {
     for (const d of change.changes)
