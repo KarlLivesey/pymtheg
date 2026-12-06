@@ -11,6 +11,8 @@ import {
   rustBodyAllow,
   rustMachine,
   RustUnsupported,
+  SLEEP,
+  rustSleepHelper,
   snake,
   type RustScope,
 } from "./rust-body.js";
@@ -438,7 +440,7 @@ export function emitRust(
             boxed: !!boxed(recordId, d.fields[i]!.type),
           };
     },
-    reserved: new Set([...rustReserved, ...names.values()]),
+    reserved: new Set([...rustReserved, ...names.values(), SLEEP]),
     usage: { bigint: false },
   };
   const lines = [
@@ -635,6 +637,7 @@ export function emitRust(
         "",
       );
     }
+  if (scope.usage.sleep) lines.push(...rustSleepHelper, "");
   const bigints = integers || scope.usage.bigint;
   if (bigints && !integers)
     lines.splice(
