@@ -138,6 +138,7 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
             root: jobs.root,
             item: parameter(url, "item"),
             noSync: true,
+            stored: true,
             limit: 20,
           }),
         ),
@@ -171,6 +172,7 @@ async function plannedFor(root: string, path: string, symbol?: string) {
       path,
       ...(symbol === undefined ? {} : { symbol }),
       noSync: true,
+      stored: true,
       limit: LINKED_LISTED,
     });
   } catch (error) {
@@ -183,7 +185,7 @@ async function plannedFor(root: string, path: string, symbol?: string) {
 async function drift(root: string) {
   let found;
   try {
-    found = await planDrift({ root, noSync: true });
+    found = await planDrift({ root, noSync: true, stored: true });
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
       found = { compared: 0, unplanned: [], missing: [], unconfirmed: [] };
@@ -203,7 +205,7 @@ async function drift(root: string) {
   );
   const titles: Record<string, string> = {};
   if (named.size) {
-    const { snapshot } = await requirePlanSnapshot({ root, noSync: true });
+    const { snapshot } = await requirePlanSnapshot({ root, noSync: true, stored: true });
     for (const record of snapshot.plan.items)
       if (named.has("plan:" + record.id) && record.title)
         titles["plan:" + record.id] = record.title;

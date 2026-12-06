@@ -129,6 +129,9 @@ export interface CodeLinkOptions {
   root?: string;
   /** Skip syncing the graph with current files (answers may be stale). */
   noSync?: boolean;
+  /** Read the graph as last indexed, without a pass over the project's
+   * files (implies `noSync`): no stale files are reported. */
+  stored?: boolean;
   signal?: AbortSignal;
   /** Tests inject a writer/clock; production uses `.pymtheg/local/writer.json`. */
   writer?: HistoryWriter;
