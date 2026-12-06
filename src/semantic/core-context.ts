@@ -40,6 +40,33 @@ export interface CheckContext {
   floors: Map<string, bigint>;
 }
 /** Lower bounds a true condition gives its names: `n > 0`, `n >= 2`, `1 <= n`, joined by `&&`. */
+/**
+ * The floor key of a value a guard can bound: a name, a field path on one
+ * (`o.amount`, `Jobs.queued`), or an element whose index is a name or a
+ * literal (`pending[w]`). The same text in the guard and the expression is the
+ * same value, because names bind once per scope and machine updates read the
+ * state before the event.
+ */
+export function floorKey(e: Expr): string | undefined {
+  if (e.kind === "name") return e.name;
+  if (e.kind === "field") {
+    const base = floorKey(e.base);
+    return base === undefined ? undefined : `${base}.${e.name}`;
+  }
+  if (e.kind === "index") {
+    const base = floorKey(e.base);
+    const index =
+      e.index.kind === "name"
+        ? e.index.name
+        : e.index.kind === "literal" && typeof e.index.value === "bigint"
+          ? String(e.index.value)
+          : undefined;
+    return base === undefined || index === undefined
+      ? undefined
+      : `${base}[${index}]`;
+  }
+  return undefined;
+}
 function conditionFloors(e: Expr, floors: Map<string, bigint>): void {
   if (e.kind !== "binary") return;
   if (e.op === "&&") {
@@ -49,11 +76,11 @@ function conditionFloors(e: Expr, floors: Map<string, bigint>): void {
   }
   const constant = (x: Expr) =>
     x.kind === "literal" && typeof x.value === "bigint" ? x.value : null;
-  const bound = (name: Expr, k: bigint | null, strict: boolean) => {
-    if (name.kind !== "name" || k === null) return;
+  const bound = (value: Expr, k: bigint | null, strict: boolean) => {
+    const key = floorKey(value);
+    if (key === undefined || k === null) return;
     const floor = strict ? k + 1n : k;
-    if (floor > (floors.get(name.name) ?? floor - 1n))
-      floors.set(name.name, floor);
+    if (floor > (floors.get(key) ?? floor - 1n)) floors.set(key, floor);
   };
   if (e.op === ">" || e.op === ">=")
     bound(e.left, constant(e.right), e.op === ">");
