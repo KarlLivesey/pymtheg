@@ -377,13 +377,37 @@ function statements(
       }
       case "retry": {
         const attempt = fresh(f, "attempt"),
-          attempts = fresh(f, "attempts");
+          attempts = fresh(f, "attempts"),
+          started = s.within ? fresh(f, "started") : "",
+          wait = s.backoff ? fresh(f, "wait") : "";
+        // Durations are milliseconds; the wait is an awaited timer.
+        if (s.backoff) f.awaits = true;
+        const between = [
+          ...(s.backoff
+            ? [
+                `${indent}    // Backoff: ${s.backoff.text}.`,
+                `${indent}    await new Promise<void>((resolve) => setTimeout(resolve, ${wait}));`,
+                s.backoff.cap
+                  ? `${indent}    ${wait} = Math.min(${wait} * 2, ${expression(f, s.backoff.cap)});`
+                  : `${indent}    ${wait} *= 2;`,
+              ]
+            : []),
+          ...(s.within
+            ? [
+                `${indent}    // Start no attempt once ${s.within.text} have passed.`,
+                `${indent}    if (Date.now() - ${started} >= ${expression(f, s.within.limit)}) break;`,
+              ]
+            : []),
+        ];
         out.push(
           `${indent}const ${attempts} = ${expression(f, s.count)};`,
+          ...(s.within ? [`${indent}const ${started} = Date.now();`] : []),
+          ...(s.backoff
+            ? [`${indent}let ${wait} = ${expression(f, s.backoff.base)};`]
+            : []),
           `${indent}for (let ${attempt} = 1n; ${attempt} <= ${attempts}; ${attempt}++) {`,
-          ...(s.backoff ? [`${indent}  // Backoff: ${s.backoff}.`] : []),
-          ...(s.within
-            ? [`${indent}  // Start no attempt once ${s.within} have passed.`]
+          ...(between.length
+            ? [`${indent}  if (${attempt} > 1n) {`, ...between, `${indent}  }`]
             : []),
           ...nested(s.body),
           `${indent}  if (lastTag !== ${JSON.stringify(s.outcome)}) break;`,

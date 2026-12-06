@@ -25,10 +25,12 @@ import {
 } from "../semantic/core.js";
 import { interfaceMember } from "../semantic/core-interfaces.js";
 import {
+  blocks,
   nodeKey,
   type Callable,
   type Decl,
   type PassMode,
+  type Stmt,
   type TypeRef,
 } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
@@ -215,10 +217,30 @@ export function contractDocument(
     if (!resolved) throw Error("Unresolved type");
     return type(resolved);
   };
-  const suspends = (d: Callable) =>
-    [...(ir.effects.get(d.id) ?? [])].some((effect) =>
-      /^(remote|io)\./.test(effect),
+  // A callable suspends when it reaches remote or io, waits in a retry's
+  // backoff, or calls (at any depth) a callable that does.
+  const suspension = new Map<string, boolean>();
+  const waits = (body: Stmt[]): boolean =>
+    body.some(
+      (s) => (s.kind === "retry" && !!s.backoff) || blocks(s).some(waits),
     );
+  const suspends = (d: Callable): boolean => {
+    const known = suspension.get(d.id);
+    if (known !== undefined) return known;
+    suspension.set(d.id, false);
+    const result =
+      [...(ir.effects.get(d.id) ?? [])].some((effect) =>
+        /^(remote|io)\./.test(effect),
+      ) ||
+      waits(d.body ?? []) ||
+      ir.edges.some((e) => {
+        if (e.from !== d.id || e.kind !== "call") return false;
+        const callee = ir.symbols.get(e.to);
+        return !!callee && callable(callee) && suspends(callee);
+      });
+    suspension.set(d.id, result);
+    return result;
+  };
   const origin = (d: Decl) => ({
     symbolId: d.id,
     name: d.name,

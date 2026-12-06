@@ -577,13 +577,47 @@ function statements(
       case "retry": {
         f.scope.imports.add("math/big");
         const attempt = unique(f, "attempt"),
-          attempts = unique(f, "attempts");
+          attempts = unique(f, "attempts"),
+          started = s.within ? unique(f, "started") : "",
+          wait = s.backoff ? unique(f, "wait") : "";
+        if (s.backoff || s.within) f.scope.imports.add("time");
+        const between = [
+          ...(s.backoff
+            ? [
+                `${indent}        // Backoff: ${s.backoff.text}.`,
+                ...backoffWait(f, wait, `${indent}        `),
+                `${indent}        ${wait} *= 2`,
+                ...(s.backoff.cap
+                  ? [
+                      `${indent}        if ${wait} > ${expression(f, s.backoff.cap)} {`,
+                      `${indent}            ${wait} = ${expression(f, s.backoff.cap)}`,
+                      `${indent}        }`,
+                    ]
+                  : []),
+              ]
+            : []),
+          ...(s.within
+            ? [
+                `${indent}        // Start no attempt once ${s.within.text} have passed.`,
+                `${indent}        if time.Since(${started}) >= ${expression(f, s.within.limit)} {`,
+                `${indent}            break`,
+                `${indent}        }`,
+              ]
+            : []),
+        ];
         out.push(
           `${indent}${attempts} := ${expression(f, s.count)}`,
+          ...(s.within ? [`${indent}${started} := time.Now()`] : []),
+          ...(s.backoff
+            ? [`${indent}${wait} := ${expression(f, s.backoff.base)}`]
+            : []),
           `${indent}for ${attempt} := big.NewInt(1); ${attempt}.Cmp(${attempts}) <= 0; ${attempt} = new(big.Int).Add(${attempt}, big.NewInt(1)) {`,
-          ...(s.backoff ? [`${indent}    // Backoff: ${s.backoff}.`] : []),
-          ...(s.within
-            ? [`${indent}    // Start no attempt once ${s.within} have passed.`]
+          ...(between.length
+            ? [
+                `${indent}    if ${attempt}.Cmp(big.NewInt(1)) > 0 {`,
+                ...between,
+                `${indent}    }`,
+              ]
             : []),
           ...nested(s.body),
           `${indent}    if lastTag != ${JSON.stringify(s.outcome)} {`,
@@ -620,6 +654,22 @@ function statements(
       }
     }
   return out;
+}
+/** Waits `wait` before a later attempt. With a context and an error result
+ * a cancelled context ends the wait and returns its error; otherwise the
+ * wait sleeps. */
+function backoffWait(f: Frame, wait: string, indent: string): string[] {
+  const r = f.result;
+  if (!f.context || r.kind !== "result")
+    return [`${indent}time.Sleep(${wait})`];
+  const zero = isUnit(r.ok) ? "" : `*new(${f.scope.type(r.ok)}), `;
+  return [
+    `${indent}select {`,
+    `${indent}case <-ctx.Done():`,
+    `${indent}    return ${zero}ctx.Err()`,
+    `${indent}case <-time.After(${wait}):`,
+    `${indent}}`,
+  ];
 }
 function returnStatement(f: Frame, value: ContractExpr): string {
   const r = f.result;

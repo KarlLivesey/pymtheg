@@ -278,12 +278,27 @@ for (const target of ["typescript", "rust", "go"]) {
   });
 }
 
-test("generated TypeScript fails immediately instead of returning a fabricated value or silently completing Unit", async () => {
+test("generated TypeScript fails immediately instead of returning a fabricated value or silently completing Unit", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "pym-stub-runtime-"));
   try {
     const file = join(root, "source.pym");
-    await writeFile(file, "op enabled() -> Bool; op finish() -> Unit;");
-    const source = scaffold(analyseFile(file).ir).source;
+    // `busy` always answers Busy, so a retry runs its whole wait schedule.
+    await writeFile(
+      file,
+      `op enabled() -> Bool; op finish() -> Unit;
+type E = Busy;
+flow busy() -> Result<Unit, E> effects(remote.S) { return Busy; }
+flow spaced() -> Result<Unit, E> effects(remote.S) {
+  retry 4 on Busy backoff 1s..2s { call busy() as r; match r { Ok(v) => { return Ok(unit); } Busy => { } } }
+  return Busy;
+}
+flow limited() -> Result<Unit, E> effects(remote.S) {
+  retry 10 on Busy backoff 1s..4s within 6s { call busy() as r; match r { Ok(v) => { return Ok(unit); } Busy => { } } }
+  return Busy;
+}`,
+    );
+    const { ir } = analyseFile(file);
+    const source = scaffold(ir).source;
     const js = ts.transpileModule(source, {
       compilerOptions: {
         target: ts.ScriptTarget.ES2022,
@@ -295,6 +310,34 @@ test("generated TypeScript fails immediately instead of returning a fabricated v
     );
     assert.throws(() => generated.enabled(), /Not implemented/);
     assert.throws(() => generated.finish(), /Not implemented/);
+    // Retries wait their backoff (1s, 2s, 2s) and `within` stops further
+    // attempts, on a controlled clock: nothing here really sleeps.
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+    const elapsed = async (run, ms) => {
+      let done = false;
+      run().then(() => (done = true));
+      const settled = [];
+      for (let at = 0; at <= ms; at++) {
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        settled.push(done);
+        if (at < ms) t.mock.timers.tick(1);
+      }
+      return settled.indexOf(true);
+    };
+    assert.equal(await elapsed(generated.spaced, 6000), 5000);
+    // Waits 1s, 2s and 4s: at 7s no attempt starts, since 6s have passed.
+    assert.equal(await elapsed(generated.limited, 9000), 7000);
+    t.mock.timers.reset();
+    // Go and Rust run the same schedule.
+    const go = scaffold(ir, "go").source,
+      rust = scaffold(ir, "rust").source;
+    assert.ok(go.includes("case <-time.After(wait):"), go);
+    assert.ok(
+      go.includes("if time.Since(started) >= 6000 * time.Millisecond {"),
+      go,
+    );
+    assert.ok(rust.includes("pymtheg_sleep(wait).await;"), rust);
+    assert.ok(rust.includes("async fn pymtheg_sleep("), rust);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
