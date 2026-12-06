@@ -108,6 +108,8 @@ export async function runAnalysisInWorkers(
   };
   /** Half of the memory free at the start: the rest is for everything else. */
   const budget = freemem() / 2;
+  /** The process's memory before any worker: what workers add is theirs. */
+  const rssBefore = process.memoryUsage().rss;
   /** The largest heap a worker has reported after a group. */
   let peak = 0;
   /** The largest heap of a built model, before any program. */
@@ -118,11 +120,17 @@ export async function runAnalysisInWorkers(
    * the model's heap).
    */
   const wanted = () => {
-    const need = Math.max(peak * HEADROOM, model0 * 2);
+    // What the workers cost the process, each: its isolate, code and
+    // native memory too, which a worker's own heap figure leaves out.
+    const perWorker = threads.length
+      ? Math.max(0, process.memoryUsage().rss - rssBefore) / threads.length
+      : 0;
+    const need = Math.max(peak, perWorker) * HEADROOM || model0 * 2;
     return need === 0
       ? 1
       : Math.max(1, Math.min(workers, Math.floor(budget / need)));
   };
+
   let live = 0;
   let settle: { resolve: () => void; reject: (error: Error) => void };
   const finished = new Promise<void>((resolve, reject) => {
@@ -149,12 +157,22 @@ export async function runAnalysisInWorkers(
         dependencies.entries.set(path, entry as never);
     if (message.refreshed) dependencies.refreshed = true;
   };
-  /** Adds workers while the measured heaps fit the budget and groups remain. */
+  /** Workers that have not yet built their model: their cost is not yet seen. */
+  let starting = 0;
+  /**
+   * Adds workers while the measured costs fit the budget and groups remain;
+   * never while a worker is still starting, so each addition rests on
+   * workers that are already running.
+   */
   const grow = () => {
+    if (starting) return;
+    // One target from the running workers' costs, before any is added.
+    const target = wanted();
+    const taken = new Int32Array(counter);
     while (
       !failed &&
-      threads.length < wanted() &&
-      Atomics.load(new Int32Array(counter), 0) < groups.length
+      threads.length < target &&
+      Atomics.load(taken, 0) < groups.length
     )
       spawn();
   };
@@ -168,12 +186,13 @@ export async function runAnalysisInWorkers(
     );
     threads.push(thread);
     live++;
+    starting++;
     thread.on("message", (message: WorkerMessage) => {
       try {
         if (message.kind === "done") return merge(message);
         if (message.kind === "ready") {
           model0 = Math.max(model0, message.heap);
-          grow();
+          starting--;
           return;
         }
         peak = Math.max(peak, message.heap);
