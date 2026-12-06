@@ -1219,6 +1219,14 @@ test("plan versions: built comes from code links; finish needs every item built,
       (await planDrift(options)).missing.map((d) => [d.from, d.to]),
       [["plan:R3", "plan:R1"]],
     );
+    // Planned code that is deleted shows in the open version, whether or
+    // not its record is in that version (R5 never was).
+    await rm(join(root, "gopkg", "store.go"));
+    const gone = (await planVersionStatus(options)).version;
+    assert.deepEqual(
+      [gone.missingCode.map((m) => m.item), gone.missingCodeTotal],
+      [["R4", "R5"], 2],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
