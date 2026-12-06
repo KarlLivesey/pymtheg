@@ -16,12 +16,42 @@ export function composedParts(ir: ProjectIR, entry: Machine): Machine[] {
     }
   return parts;
 }
+/** Each part's prefix, keyed by declaration: `M.` for a part named M, and
+ * `M#1.`, `M#2.` (in reach order) when distinct parts share the name M. */
+function partPrefixes(entry: Machine, parts: Machine[]): Map<string, string> {
+  const named = new Map<string, Machine[]>();
+  for (const m of parts)
+    if (m !== entry) named.set(m.name, [...(named.get(m.name) ?? []), m]);
+  const prefixes = new Map([[entry.id, ""]]);
+  for (const [name, same] of named)
+    same.forEach((m, i) =>
+      prefixes.set(m.id, same.length > 1 ? `${name}#${i + 1}.` : `${name}.`),
+    );
+  return prefixes;
+}
+/** The prefixes `m` sees: each machine it names, by the declaration that
+ * name resolves to in `m`'s own scope. */
+function visiblePrefixes(
+  ir: ProjectIR,
+  m: Machine,
+  prefixes: Map<string, string>,
+): Map<string, string> {
+  const visible = new Map<string, string>();
+  for (const e of ir.edges) {
+    if (e.from !== m.id || e.kind !== "assumption") continue;
+    const d = ir.symbols.get(e.to),
+      prefix = prefixes.get(e.to);
+    if (d?.kind === "machine" && prefix !== undefined)
+      visible.set(d.name, prefix);
+  }
+  return visible;
+}
 export function composeMachine(ir: ProjectIR, entry: Machine): Machine {
   const parts = composedParts(ir, entry);
-  const prefixes = new Map(
-    parts.map((m) => [m.name, m === entry ? "" : `${m.name}.`]),
+  const prefixes = partPrefixes(entry, parts);
+  const renamed = parts.map((m) =>
+    rename(m, prefixes.get(m.id)!, visiblePrefixes(ir, m, prefixes)),
   );
-  const renamed = parts.map((m) => rename(m, prefixes.get(m.name)!, prefixes));
   return {
     ...entry,
     ...(renamed.some((m) => m.params?.length)
