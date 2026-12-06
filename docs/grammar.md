@@ -60,9 +60,11 @@ not silently disabled events. Bounds must be supplied by the author.
 operation. A protocol links an abstract operation to an ordinary finite machine.
 Its submit event occurs at the call; other machine events interleave, including
 beyond cancellation/return. Enabled outcome guards permit response observation in
-a separate step. The bounded first slice supports parameterless, non-resource
-protocol operations and one shared instance per referenced machine. Protocol
-machine state is visible to its outcome guards/results, not to normal flow bodies.
+a separate step. Protocol operations may take plain and borrowed parameters;
+outcome guards and values read the machine state and the call's arguments (a
+parameter may not share a state variable's name). `take` parameters and
+resource-valued results are not linked yet. One shared instance per referenced
+machine. Protocol machine state is not visible to normal flow bodies.
 
 `fmt` normalises indentation, trailing whitespace and line endings to LF. It
 preserves tokens and comment text and retains at most one blank line between
