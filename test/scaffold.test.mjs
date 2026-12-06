@@ -67,7 +67,7 @@ test("generic types, operations and interfaces keep their shape in every target"
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; " +
+      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op find(id: Nat) -> Option<String>; " +
         "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
         "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; }",
     );
@@ -82,6 +82,9 @@ test("generic types, operations and interfaces keep their shape in every target"
           "export interface Sink",
           "build(size: bigint): string;",
           "DiskAsSink(self: Disk): Sink",
+          // The built-in Option is emitted where the design uses it.
+          "find(id: bigint): Option<string>",
+          "export type Option<T>",
         ],
       ],
       [
@@ -97,6 +100,7 @@ test("generic types, operations and interfaces keep their shape in every target"
           "type Mode interface { Sink; isMode() }",
           "func (self Mode_Slow) Build() bool",
           "var _ Sink = (Mode)(nil)",
+          "Find(id *big.Int) Option[string]",
         ],
       ],
       [
@@ -109,6 +113,7 @@ test("generic types, operations and interfaces keep their shape in every target"
           "impl Sink for Disk",
           "fn build2(&self) -> bool",
           "s: std::sync::Arc<dyn Sink>",
+          "-> Option<std::string::String>",
         ],
       ],
     ]) {

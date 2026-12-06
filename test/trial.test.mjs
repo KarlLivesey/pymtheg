@@ -39,12 +39,21 @@ test("chosen inputs return actual decisions and reject invalid arguments", () =>
     );
   }));
 test("example execution preserves large integers and refuses to choose external outcomes", async () => {
-  await withSource("flow main(value: Int) -> Int { return value; }", (ir) => {
-    assert.equal(
-      tryFlow(ir, "main", { value: "9007199254740993" }).output,
-      "9007199254740993",
-    );
-  });
+  await withSource(
+    "flow main(value: Int) -> Int { return value; } flow first(o: Option<Nat>) -> Nat { match o { Some(n) => { return n; } None => { return 0; } } }",
+    (ir) => {
+      assert.equal(
+        tryFlow(ir, "main", { value: "9007199254740993" }).output,
+        "9007199254740993",
+      );
+      // The built-in Option takes tagged inputs like any union.
+      assert.equal(
+        tryFlow(ir, "first", { o: { tag: "Some", value: "3" } }).output,
+        "3",
+      );
+      assert.equal(tryFlow(ir, "first", { o: "None" }).output, "0");
+    },
+  );
   await withSource(
     "type E = Bad; op read() -> Result<Unit,E> effects(remote.Store) atomic; flow main() -> Result<Unit,E> effects(remote.Store) { call read() as result; return result; }",
     (ir) => {

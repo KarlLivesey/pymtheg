@@ -3,6 +3,8 @@
 Identifiers are ASCII, comments `//` through newline, strings JSON quoted,
 integers arbitrary precision. Whitespace insignificant. Semicolons required.
 Expression precedence: ||, &&, == !=, < <= > >=, + -, * / %, unary ! -, postfix.
+`Option<T>` is built in as the union `Some(T) | None`; a file that declares
+its own `Option` uses that one.
 `/` and `%` are integer division and remainder (truncating, as in Rust and Go);
 a divisor not shown to be nonzero is a checked finding (C010, C011).
 

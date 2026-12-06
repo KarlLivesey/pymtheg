@@ -207,10 +207,7 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
   } else if (["List", "Result"].includes(t.name))
     add(ctx, "T001", `Invalid type argument count for ${t.name}`, t.span);
   else {
-    if (
-      !ctx.visible.get(t.span.file)?.has(t.name) &&
-      t.name === "Map"
-    ) {
+    if (!ctx.visible.get(t.span.file)?.has(t.name) && t.name === "Map") {
       add(
         ctx,
         "T001",
