@@ -95,6 +95,8 @@ export interface CapturedSymbol {
   fingerprint: CodeFingerprint;
   ref: CodeSymbolRef;
   twins: StoredCodeLink["twins"];
+  /** The symbol's source text in the indexed snapshot. */
+  text: string;
   /** `clean` unless the symbol's file failed or only partly parsed. */
   fileState: string;
   reason: string;
@@ -120,6 +122,7 @@ export function captureSymbol(
       const state = view.fileStatus(symbol.file);
       return {
         fingerprint: view.fingerprint(current),
+        text: view.text(current),
         ref: symbolReference(view, current),
         twins: recordTwins(view, current),
         fileState: state?.status ?? "missing",
