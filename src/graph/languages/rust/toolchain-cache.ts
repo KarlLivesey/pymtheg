@@ -32,11 +32,6 @@ export interface RunControls {
    * product, which always runs one recorded configuration.
    */
   noDefaultFeatures?: boolean;
-  /**
-   * The route's second pass: every feature on, for the files the default
-   * configuration does not compile (toolchain-route).
-   */
-  allFeatures?: boolean;
 }
 
 /**
@@ -235,12 +230,9 @@ export async function resolvedKey(
  * kept never depends on how the tie fell.
  */
 async function prune(workDir: string, keep: string): Promise<void> {
-  // Each pass (default features, all features) keeps its own newest.
-  const suffix = keep.endsWith("-allfeatures") ? "-allfeatures" : "";
-  const kind = new RegExp(`^scip-[0-9a-f]{32}${suffix}\\.json$`);
   const entries: { stem: string; time: bigint }[] = [];
   for (const name of await readdir(workDir)) {
-    if (!kind.test(name)) continue;
+    if (!/^scip-[0-9a-f]{32}\.json$/.test(name)) continue;
     const stem = join(workDir, name.slice(0, -5));
     try {
       const { mtimeNs } = await stat(join(workDir, name), { bigint: true });
