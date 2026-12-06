@@ -11,6 +11,7 @@ import { freemem } from "node:os";
 import {
   autoSyncDisabled,
   autoSyncStatus,
+  holdAutoSync,
   startAutoSync,
   stopAutoSync,
   watchedSource,
@@ -87,6 +88,21 @@ export async function graphSyncStatus(
       reason: "the shared graph daemon is not reachable",
     };
   }
+}
+
+/**
+ * Holds this process's own auto-sync (one that runs here, not in the shared
+ * daemon) while an explicit index runs in this process's graph jobs, so the
+ * two never take the store from each other (C-62). The shared daemon is held
+ * by the command itself while it writes (GraphExecutionOptions.holdSync).
+ * Resolves once no sync is writing, with the release.
+ */
+export async function holdGraphSync(
+  sync: GraphSync | undefined,
+): Promise<() => Promise<void>> {
+  if (sync?.kind !== "local") return () => Promise.resolve();
+  const release = await holdAutoSync(sync.project.autoSync);
+  return () => Promise.resolve(release());
 }
 
 /**
