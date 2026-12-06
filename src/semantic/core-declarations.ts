@@ -414,7 +414,7 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
         add(
           ctx,
           "B001",
-          `${s.name} counts time; declare how time passes, for example clock 1min;`,
+          `${s.name} is a Duration, which counts in clock steps: add a clock to ${d.name}, for example clock 1min;`,
           s.span,
         );
   const seen = new Set<string>();
