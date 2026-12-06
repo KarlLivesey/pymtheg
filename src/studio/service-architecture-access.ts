@@ -78,7 +78,13 @@ export async function write<T>(
       return result;
     },
     abort.signal,
-  );
+  ).catch((error: unknown) => {
+    // Cancelled while it waited for the design lock: reported as a
+    // cancelled write, as the write itself reports one.
+    if (abort.signal.aborted && (error as Error)?.name === "AbortError")
+      throw new StudioError(409, "Architecture write cancelled");
+    throw error;
+  });
   access.architectureJob = { abort, done };
   try {
     return await done;

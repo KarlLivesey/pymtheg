@@ -17,7 +17,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
-import { openDatabase, storagePath } from "../storage/local.js";
+import { openDatabase, storageDirectory } from "../storage/local.js";
 import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
 
 /** Checkouts whose lock the current call chain holds. */
@@ -42,7 +42,11 @@ export async function withDesignLock<T>(
   queues.set(root, tail);
   try {
     await before;
-    const db = openDatabase(storagePath(root, "designLock", true));
+    // Beside the planning database; made on first use and kept, a lock
+    // file rather than a project store.
+    const db = openDatabase(
+      join(storageDirectory(root, "planning", true), "design.lock"),
+    );
     try {
       await takeWriteLock(db, signal);
       try {
