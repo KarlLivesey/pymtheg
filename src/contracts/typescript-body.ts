@@ -171,8 +171,11 @@ function statements(
     switch (s.kind) {
       case "let":
         out.push(
-          `${indent}const ${local(f, s.name)}: ${f.scope.type(s.type)} = ${expression(f, s.value)};`,
+          `${indent}${s.mutable ? "let" : "const"} ${local(f, s.name)}: ${f.scope.type(s.type)} = ${expression(f, s.value)};`,
         );
+        break;
+      case "assign":
+        out.push(`${indent}${local(f, s.name)} = ${expression(f, s.value)};`);
         break;
       case "call": {
         const callee = f.scope.callee(s.symbolId);

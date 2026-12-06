@@ -455,13 +455,15 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             break;
           }
           case "let":
-          case "assign":
+          case "assign": {
             // A new value drops any sizes known for the old one's fields.
+            const size = resolvedSize(s.expr, bindings);
             for (const key of [...bindings.keys()])
               if (key.startsWith(s.name + ".")) bindings.delete(key);
-            bindings.set(s.name, resolvedSize(s.expr, bindings));
+            bindings.set(s.name, size);
             item.next = expression(s.expr, bindings);
             break;
+          }
           case "assert":
             item.next = expression(s.expr, bindings);
             break;

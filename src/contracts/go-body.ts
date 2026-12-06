@@ -329,6 +329,11 @@ function statements(
         use(go);
         break;
       }
+      case "assign": {
+        const value = expression(f, s.value);
+        out.push(`${indent}${lookup(f, s.name).go} = ${value}`);
+        break;
+      }
       case "call": {
         const callee = f.scope.callee(s.symbolId);
         if (!callee) throw new GoUnsupported("Unknown callee");
