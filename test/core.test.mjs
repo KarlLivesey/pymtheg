@@ -379,11 +379,23 @@ test("nested resource containers cannot silently lose ownership obligations", ()
       ),
     ).includes("O007"),
   );
-  assert.ok(
-    codes(
-      check(resource + "flow bad(files: List<File>) -> Unit { return unit; }"),
-    ).includes("O007"),
+  // An owned List<File> is settled element by element in a for loop over it;
+  // copying it, returning before the loop or skipping an element is not.
+  const r = check(
+    resource +
+      "flow copied(files: List<File>) -> Unit { return unit; } " +
+      "flow closeAll(take files: List<File>) -> Unit effects(state.File) bound files <= 3 { for f in files { transition f -> Closed; } return unit; } on cancel { for f in files { transition f -> Closed; } } " +
+      "flow leak(take files: List<File>) -> Unit effects(state.File) bound files <= 3 { return unit; } on cancel { for f in files { transition f -> Closed; } }",
   );
+  const ownership = (name) =>
+    r.report.results.find(
+      (x) =>
+        x.analysisKind === "ownership-lifecycle" &&
+        x.propertyId.includes("#" + name + "/"),
+    );
+  assert.ok(codes(r).includes("O001"));
+  assert.equal(ownership("closeAll").outcome, "established");
+  assert.equal(ownership("leak").outcome, "counterexample");
 });
 test("identifier spelling cannot access object prototypes in symbolic bounds", () => {
   const r = check(

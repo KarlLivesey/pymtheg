@@ -72,7 +72,7 @@ try {
     path = join(root, "history.json");
   await download.saveAs(path);
   const archive = JSON.parse(await readFile(path, "utf8"));
-  assert.equal(archive.schema, "pymtheg.architecture-history/v3");
+  assert.equal(archive.schema, "pymtheg.architecture-history/v4");
   assert.equal(archive.snapshots.length, 1);
   assert.equal(archive.revisions.length, 2);
   assert.equal(archive.revisions[0].parentId, original.id);
@@ -87,7 +87,7 @@ try {
     page.getByRole("button", { name: "Name current version", exact: true }),
   ).toBeDisabled();
   console.log(
-    "Named checkpoint GUI: two names, one content snapshot, no invented content diff, portable v3 history, reload and historical-view protection.",
+    "Named checkpoint GUI: two names, one content snapshot, no invented content diff, portable v4 history, reload and historical-view protection.",
   );
 } finally {
   await browser?.close();
