@@ -98,7 +98,13 @@ export function contractManifest(doc: ContractDocument): ContractManifest {
     snapshotId: doc.snapshotId,
     entries: doc.declarations
       .map((d) => {
-        const { implementationNotes, ...contract } = d;
+        // Flow and rule bodies are implementation, not declared contract.
+        const { implementationNotes, ...rest } = d;
+        const contract = Object.fromEntries(
+          Object.entries(rest).filter(
+            ([key]) => key !== "body" && key !== "bodyUnsupported",
+          ),
+        ) as typeof rest;
         return {
           id: d.symbolId,
           contract: JSON.stringify(

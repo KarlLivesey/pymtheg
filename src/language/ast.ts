@@ -168,6 +168,8 @@ export interface Machine extends BaseDecl {
   events: {
     name: string;
     params?: MachineIndex[];
+    /** `fair event`: weakly fair, so if it stays enabled it eventually happens. */
+    fair?: boolean;
     guard: Expr;
     updates: { name: string; index?: Expr; expr: Expr; span: Span }[];
     span: Span;
@@ -175,6 +177,15 @@ export interface Machine extends BaseDecl {
   invariants: {
     name: string;
     params?: MachineIndex[];
+    expr: Expr;
+    span: Span;
+  }[];
+  /** `eventually name [after p] = q;`: whenever p holds (or from the start
+   * without `after`), q holds then or in a later state. */
+  liveness?: {
+    name: string;
+    params?: MachineIndex[];
+    after?: Expr;
     expr: Expr;
     span: Span;
   }[];
@@ -241,7 +252,7 @@ export function blocks(s: Stmt): Stmt[][] {
       return [];
   }
 }
-/** Every guard, update, invariant and index expression of a machine. */
+/** Every guard, update, rule and index expression of a machine. */
 export function machineExpressions(m: Machine): Expr[] {
   return [
     ...m.events.flatMap((e) => [
@@ -249,5 +260,8 @@ export function machineExpressions(m: Machine): Expr[] {
       ...e.updates.flatMap((u) => (u.index ? [u.index, u.expr] : [u.expr])),
     ]),
     ...m.invariants.map((i) => i.expr),
+    ...(m.liveness ?? []).flatMap((l) =>
+      l.after ? [l.after, l.expr] : [l.expr],
+    ),
   ];
 }

@@ -32,9 +32,14 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
     assert.equal(functions.length, 2);
-    assert.ok(
-      functions.every((fn) => fn.body && fn.body.statements.length === 0),
+    // The empty policy applies to abstract operations; rules keep their design.
+    const body = (name) =>
+      functions.find((fn) => fn.name.text === name).body.getText(tree);
+    assert.equal(
+      functions.find((fn) => fn.name.text === "pay").body.statements.length,
+      0,
     );
+    assert.match(body("positive"), /return \(n > 0n\);/);
     assert.match(result.source, /amount: bigint/);
     assert.match(result.source, /readonly "id": string/);
     assert.match(result.source, /Effects: remote.Payment/);

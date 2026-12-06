@@ -11,6 +11,11 @@ import {
   type State,
   type TraceState,
 } from "./model.js";
+import {
+  livenessVerdicts,
+  type LivenessVerdict,
+  type ReachableGraph,
+} from "./explore-liveness.js";
 
 export type Completion =
   | "complete"
@@ -29,6 +34,8 @@ export interface ExploreResult {
   method: "exhaustive" | "sample";
   completion: Completion;
   properties: PropertyVerdict[];
+  /** Eventually rules; judged only by a complete exhaustive search. */
+  liveness?: LivenessVerdict[];
   domain: PropertyVerdict;
   /** Null when the coordinator terminates a worker before receiving a result. */
   measurements: {
@@ -67,6 +74,14 @@ export function unresolved(
       property: p.source,
       verdict: "incomplete",
     })),
+    ...(model.machine.liveness?.length
+      ? {
+          liveness: model.machine.liveness.map((l) => ({
+            property: l.name,
+            verdict: "incomplete" as const,
+          })),
+        }
+      : {}),
     domain: { property: "state-domains", verdict: "incomplete" },
     measurements: null,
     ...(error === undefined ? {} : { error }),
@@ -231,7 +246,11 @@ export function explore(
       inspect = inspector(model, result, ir);
     const first = initial(model.machine);
     const nodes: Node[] = [{ values: first, event: -2, parent: -1, depth: 0 }];
-    const seen = new Set([canonicalState(first)]);
+    const seen = new Map([[canonicalState(first), 0]]);
+    // Every transition, kept only when an eventually rule needs the graph.
+    const edges: ReachableGraph["edges"] | null = model.machine.liveness?.length
+      ? [[]]
+      : null;
     result.measurements.statesVisited = 1;
     const valid: boolean[] = [inspect(first, () => traceTo(nodes, 0))];
     if (!valid[0]) result.completion = "domain_boundary";
@@ -244,14 +263,20 @@ export function explore(
       for (const event of events) {
         const next = step(event.machine, node.values, event.name);
         result.measurements.transitionsTaken++;
-        const key = canonicalState(next);
-        if (seen.has(key)) continue;
+        const key = canonicalState(next),
+          known = seen.get(key);
+        if (known !== undefined) {
+          edges?.[head]!.push({ event: event.index, to: known });
+          continue;
+        }
         if (seen.size === budget) {
           result.completion = "state_budget";
           break search;
         }
-        seen.add(key);
         const index = nodes.length;
+        seen.set(key, index);
+        edges?.[head]!.push({ event: event.index, to: index });
+        edges?.push([]);
         nodes.push({
           values: next,
           event: event.index,
@@ -264,6 +289,8 @@ export function explore(
         if (!valid[index]) result.completion = "domain_boundary";
       }
     }
+    if (edges && result.completion === "complete")
+      result.liveness = livenessVerdicts(model, { nodes, edges });
     return finish(result);
   } catch (error) {
     // An engine failure invalidates all verdicts, including any earlier witnesses.

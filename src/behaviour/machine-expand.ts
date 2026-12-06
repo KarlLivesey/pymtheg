@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Expansion of a parameterised machine into the plain scalar machine the
 // engines check: fixed parameters become literals, indexed state becomes one
-// scalar per element, events get one instance per index binding, and an
-// invariant with binders becomes the conjunction over every binding.
+// scalar per element, events and eventually rules get one instance per index
+// binding, and an invariant with binders becomes the conjunction over every
+// binding.
 import type { Expr, Machine, MachineIndex } from "../language/ast.js";
 import { exprChildren, machineExpressions } from "../language/ast.js";
 import { evaluateScalar } from "../shared/scalar-expression.js";
@@ -24,6 +25,7 @@ export function parameterised(m: Machine): boolean {
     m.states.some((s) => s.size) ||
     m.events.some((e) => e.params?.length) ||
     m.invariants.some((i) => i.params?.length) ||
+    !!m.liveness?.some((l) => l.params?.length) ||
     machineExpressions(m).some(quantified)
   );
 }
@@ -168,9 +170,26 @@ export function expandMachine(m: Machine): Machine {
       return { ...i, expr: combine("&&", terms, i.span) };
     },
   );
+  // An eventually rule with binders is one rule per binding: "each acquired
+  // lock is released" is not "once all are acquired, all are released".
+  const liveness: Machine["liveness"] = m.liveness?.flatMap(
+    ({ params, ...l }) =>
+      all(params, l.span).map(({ bound, values }) => ({
+        ...l,
+        name: params?.length ? `${l.name}(${values.join(", ")})` : l.name,
+        ...(l.after ? { after: substitute(l.after, bound) } : {}),
+        expr: substitute(l.expr, bound),
+      })),
+  );
   const { params: _params, ...rest } = m;
   void _params;
-  return { ...rest, states, events, invariants };
+  return {
+    ...rest,
+    states,
+    events,
+    invariants,
+    ...(liveness ? { liveness } : {}),
+  };
 }
 /** A balanced `&&`/`||` tree, so evaluation depth grows with log(terms). */
 function combine(op: "&&" | "||", terms: Expr[], span: Span): Expr {
