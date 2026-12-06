@@ -488,8 +488,13 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             if (s.each) {
               // One call per element, all at once: time is one call's,
               // other work is per element.
-              const count = resolvedSize(s.each.count, bindings),
-                one = walk(s.body, new Map(bindings)).next ?? zero;
+              const count = resolvedSize(s.each.count, bindings);
+              // A provably empty fan-out makes no call, as a loop.
+              if (evaluate(count, d.meta.bounds) === 0n) {
+                item.next = zero;
+                break;
+              }
+              const one = walk(s.body, new Map(bindings)).next ?? zero;
               item = {
                 next: metric === "time" ? one : multiply(count, one),
                 returned: null,

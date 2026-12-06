@@ -2,7 +2,7 @@
 // One ordinary execution step of the top flow frame.
 import type { Expr } from "../language/ast.js";
 import { nodeKey, wildcard } from "../language/ast.js";
-import { callable, resourceResult } from "../semantic/core.js";
+import { callable, resourceResult, variants } from "../semantic/core.js";
 import { expressionValue } from "./values.js";
 import {
   FlowUnsupported,
@@ -145,8 +145,16 @@ export function ordinarySuccessors(
         delete frame.fanout[key];
         if (!Object.keys(frame.fanout).length) delete frame.fanout;
       }
-      if (binding)
-        frame.env[binding] = run.failure ?? { tag: "Ok", value: null };
+      if (binding) {
+        // A Result call joins to Ok or the first error; a Unit call to
+        // unit, as its binding is typed.
+        const type = plan.ir.info.get(nodeKey(call.span))?.type;
+        frame.env[binding] =
+          run.failure ??
+          (type && variants(plan.ir, type).size
+            ? { tag: "Ok", value: null }
+            : null);
+      }
       frame.pc = instruction.next;
       return [edge(next, "parallel join")];
     }

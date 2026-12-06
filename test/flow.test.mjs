@@ -67,6 +67,14 @@ test("tagged outcomes and nested calls share source semantics", () => {
     );
   assert.ok(fanned.states.some((s) => s.status === "violated"));
   assert.ok(fanned.states.some((s) => s.status === "returned"));
+  // A Unit call's binding joins to unit, as it is typed.
+  const units = model(
+    "op work(n: Nat) -> Unit; flow main() -> Unit { parallel for i in 1 { call work(i) as combined; } assert combined == unit; return unit; }",
+  );
+  assert.equal(
+    units.states.some((s) => s.status === "violated"),
+    false,
+  );
   // A huge count stays a range: too many orders is reported, not allocated.
   assert.throws(
     () =>

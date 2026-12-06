@@ -103,6 +103,13 @@ flow main() -> Result<Unit, Err> deadline 2s { call fetch() as r; propagate r; }
       .witnessOrDerivation.expression;
   assert.equal(fanned("time"), "2s");
   assert.equal(fanned("calls"), "n");
+  // An empty fan-out makes no call: no time, so a zero deadline holds.
+  assert.equal(
+    check(
+      "op a(n: Nat) -> Unit cost calls exact 1 cost time upper 2s; flow main() -> Unit deadline 0s { parallel for i in 0 { call a(i); } }",
+    ).diagnostics.some((d) => d.code === "K002"),
+    false,
+  );
   assert.ok(
     check("op f() -> Unit timeout 1s;").diagnostics.some(
       (d) => d.code === "T005" && /Timeout outcome/.test(d.message),
