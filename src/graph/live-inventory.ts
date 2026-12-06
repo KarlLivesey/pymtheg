@@ -58,6 +58,8 @@ export interface InventorySnapshot {
 /** Paths whose change can change which files the walk takes. */
 export const changesWalkRules = (path: string): boolean =>
   path.split("/").at(-1) === ".gitignore" ||
+  path === ".git" ||
+  path === ".git/info/exclude" ||
   path === ".pymtheg/settings.json" ||
   path === ".pymtheg";
 

@@ -256,6 +256,13 @@ production discovery offers `go`, `rust` and `typescript` (the `toy` fixture is
 test-only). Each module's current version, and the versions the index was built
 with, are in every graph answer (`modules`: `id`, `version`, `indexedVersions`;
 MCP section `modules`); a changed module version makes the next query sync the index.
+While an MCP server or Studio runs, auto-sync keeps the index current: one
+process per project watches the tree and re-indexes the files that change
+(the others read). A query reads the index as it stands and reports its
+`revision` and whether a sync is `pending`. Where the tree cannot be watched
+(network or FUSE filesystems, the system's watch limit), queries sync on
+demand and say why. `--no-auto-sync` or `PYMTHEG_AUTO_SYNC=0` turns it off.
+A change to Git's global excludes file is seen when the server restarts.
 The index reads the files Git would list: inside a Git work tree it applies
 `.gitignore` files (nested too), `.git/info/exclude` and the global excludes
 file, read as files (Git is not run), and keeps every file Git tracks. It

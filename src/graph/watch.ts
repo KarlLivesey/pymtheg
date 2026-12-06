@@ -198,17 +198,26 @@ function walked(filter: SourceFilter | undefined, path: string): boolean {
   return true;
 }
 
-/** The project's settings (`graph.exclude`), in the folder no walk enters. */
+/**
+ * The project's settings (`graph.exclude`) and Git's own exclude file, in
+ * folders no walk enters. (Git's global excludes file is read when the
+ * rules are loaded; a change to it is seen when they are loaded again.)
+ */
 function watchSettings(state: ProjectWatch): void {
-  try {
-    const watcher = watch(join(state.root, ".pymtheg"), (_event, name) => {
-      if (!state.closed && (name === null || name === "settings.json"))
-        state.changed(".pymtheg/settings.json");
-    });
-    watcher.on("error", () => watcher.close());
-    state.watchers.set(".pymtheg", watcher);
-  } catch {
-    // No settings folder: the defaults apply until one is made, and making
-    // it is a change in the root, which is watched.
-  }
+  for (const [folder, name, path] of [
+    [".pymtheg", "settings.json", ".pymtheg/settings.json"],
+    [".git/info", "exclude", ".git/info/exclude"],
+  ] as const)
+    try {
+      const watcher = watch(join(state.root, folder), (_event, changed) => {
+        if (!state.closed && (changed === null || changed === name))
+          state.changed(path);
+      });
+      watcher.on("error", () => watcher.close());
+      state.watchers.set(folder, watcher);
+    } catch {
+      // No such folder yet: making it is a change in the root, which is
+      // watched (a linked worktree's .git is a file: its rules are its
+      // main checkout's).
+    }
 }
