@@ -48,7 +48,7 @@ export interface Frame {
   lastTag: string | null;
   loops: Record<string, { index: bigint; values: Value[] | bigint }>;
   cancelling: boolean;
-  pending?: { op: string; binding: string | null };
+  pending?: { op: string; binding: string | null; args: Environment };
 }
 export interface RuntimeResource {
   type: string;
@@ -231,11 +231,11 @@ export function compileFlow(
       if (machine?.kind !== "machine")
         throw new FlowUnsupported("Unresolved operation protocol");
       if (
-        d.params.length ||
+        d.params.some((p) => p.mode === "take") ||
         resourceResult(ir, ir.types.get(nodeKey(d.result.span)))
       )
         throw new FlowUnsupported(
-          "Linked protocol operations currently require no parameters and no resource-valued result",
+          "Linked protocol operations currently cannot take resources or return a resource-valued result",
         );
       if (scope.results?.[d.name])
         throw new FlowUnsupported(
