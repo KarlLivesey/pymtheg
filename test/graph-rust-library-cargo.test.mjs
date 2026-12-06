@@ -551,6 +551,11 @@ mod unread {
   use unknown::Thing;
   fn f(s: String) { s.capacity(); }
 }
+mod reexport { pub use ext::Thing; }
+mod via {
+  use crate::reexport::Thing;
+  fn f(mut s: String) -> Option<Thing> { s.truncate(1); None }
+}
 mod opened {
   use ext::open::Open;
   fn f(s: String) { s.is_empty(); }
@@ -597,6 +602,11 @@ mod inherent {
   assert.equal(
     lookup("calls", "s.is_empty")[0]?.symbol,
     "string::String::is_empty",
+  );
+  // A re-exported dependency struct is no trait: its source says so.
+  assert.equal(
+    lookup("calls", "s.truncate")[0]?.symbol,
+    "string::String::truncate",
   );
   // An attribute macro on the trait itself may rewrite it.
   assert.deepEqual(lookup("calls", "s.as_str"), [null]);
