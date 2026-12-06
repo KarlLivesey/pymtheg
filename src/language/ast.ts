@@ -392,3 +392,44 @@ export function machineExpressions(m: Machine): Expr[] {
     ),
   ];
 }
+/** The name of every type a declaration writes: its signatures, fields,
+ * variants, states and `let` annotations, with their type arguments. */
+export function typeNames(d: Decl): Set<string> {
+  const names = new Set<string>();
+  const ref = (t: TypeRef | null | undefined): void => {
+    if (!t) return;
+    names.add(t.name);
+    t.args.forEach(ref);
+  };
+  const body = (statements: Stmt[] | null): void => {
+    for (const s of statements ?? []) {
+      if (s.kind === "let") ref(s.type);
+      blocks(s).forEach(body);
+    }
+  };
+  const callable = (c: Callable): void => {
+    c.params.forEach((p) => ref(p.type));
+    ref(c.result);
+    body(c.body);
+    body(c.cancel);
+  };
+  switch (d.kind) {
+    case "type":
+      ref(d.alias);
+      d.fields?.forEach((f) => ref(f.type));
+      d.variants.forEach((v) => ref(v.payload));
+      break;
+    case "interface":
+    case "impl":
+      d.members.forEach(callable);
+      break;
+    case "machine":
+      d.states.forEach((s) => ref(s.type));
+      break;
+    case "resource":
+      break;
+    default:
+      callable(d);
+  }
+  return names;
+}
