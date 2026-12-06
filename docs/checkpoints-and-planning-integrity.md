@@ -9,8 +9,9 @@ including a reversal to earlier content. Current selection follows that log.
 Opening supported v1–v6 storage read-only never migrates it. An authorized write creates
 legacy checkpoints with their original IDs, preserving draft and evidence
 references. Migration, checkpoint creation and activation are transactional.
-New history exports use `pymtheg.architecture-history/v3`, with separate snapshots
-and checkpoints; v1/v2 archives remain accepted. Selected-revision bundles use v3;
+New history exports use `pymtheg.architecture-history/v4`: separate snapshots
+and checkpoints, plus plan versions, code links and their recorded changes;
+v1–v3 archives remain accepted. Selected-revision bundles use v3;
 v1/v2 bundles retain their original locale-based checksum compatibility.
 
 Adding a planning record is create-only. Editing requires the target document
