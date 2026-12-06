@@ -464,6 +464,23 @@ export function readStoreDocument(
 ): ArchitectureDocument {
   return readDocument(store.db, version(store), revision, path);
 }
+/** The paths and content hashes of a checkpoint's documents, in path order
+ * (as its index lists them; no document is read or indexed); null for an
+ * unknown checkpoint. */
+export function storeDocumentHashes(
+  store: ArchitectureStore,
+  revision: string,
+): { path: string; hash: string }[] | null {
+  const snapshot = snapshotId(store.db, version(store), revision);
+  return snapshot
+    ? store.db
+        .prepare(
+          "SELECT path,hash FROM documents WHERE revision=? ORDER BY path",
+        )
+        .all(snapshot)
+        .map((d) => ({ path: String(d.path), hash: String(d.hash) }))
+    : null;
+}
 export function exportStoreBundle(store: ArchitectureStore, revision: string) {
   const index = readStoreIndex(store, revision);
   if (!index) throw Error("Unknown architecture revision");
