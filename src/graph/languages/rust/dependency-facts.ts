@@ -36,6 +36,10 @@ export type DependencyMacro = {
   scope: MacroScopeProfile;
   /** Macros invoked at the top level of some arm, as written. */
   nested: string[];
+  /** The identifiers its transcribers can emit (null: any); see macroProfile. */
+  implWords?: string[] | null;
+  /** Macros invoked anywhere in its transcribers' code. */
+  bodyMacros?: string[];
 };
 
 /** The namespaces one binding occupies; `use` is resolved at query time. */
@@ -662,6 +666,8 @@ export function fileFacts(
               ? profile.scope
               : { ...profile.scope, opaque: true },
             nested: profile.nested,
+            implWords: profile.implWords,
+            bodyMacros: [...new Set(profile.bodyMacros.map((m) => m.name))],
           },
         ]);
       }
