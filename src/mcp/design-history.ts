@@ -5,14 +5,13 @@
  * results. Sharing a design normally needs neither: `.pymtheg/design/` is
  * committed with the code. */
 import { writeFile } from "node:fs/promises";
-import { join } from "node:path";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { architectureLimits } from "../architecture/limits.js";
 import { sharedProjectPath } from "../storage/paths.js";
 import * as studio from "../studio/service.js";
 import { readSourceBytes, SourceReadError } from "../shared/source-read.js";
-import { insideProject } from "./inside-project.js";
+import { insideProject, insideProjectForWrite } from "./inside-project.js";
 import { operationError } from "./operation-errors.js";
 import { output } from "./server-shared.js";
 import type { AgentWorkspace } from "./workspace.js";
@@ -57,8 +56,9 @@ export function registerDesignHistoryTools(
       try {
         await slot?.ready;
         const relative = sharedProjectPath(workspace.root, a.file);
-        const file = join(workspace.root, relative);
         if (a.action === "export") {
+          // Checked before the archive is built: no write leaves the project.
+          const file = await insideProjectForWrite(workspace.root, relative);
           const archive = await studio.exportArchitectureHistory(
             workspace.access,
           );

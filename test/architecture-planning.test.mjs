@@ -216,6 +216,27 @@ test("edits that would overwrite, duplicate or silently break records are refuse
       target("R1"),
     );
     assert.ok(renamed.edges.some((e) => e.to === "plan:R1" && !e.unresolved));
+    // Another spelling of a document path, and a version name too long for
+    // a design folder, are refused before anything is saved.
+    await assert.rejects(
+      studioService.savePlanItem(
+        app,
+        renamed.id,
+        item("R1", "Aliased"),
+        "Alias",
+        signal,
+        { document: "architecture//plan.json", originalId: "R1" },
+      ),
+      /spelt one way/,
+    );
+    await assert.rejects(
+      changePlanVersion({ root, action: "start", id: "🧭".repeat(22) }),
+      /too long to name a design file/,
+    );
+    assert.equal(
+      (await studioService.architectureOverview(app)).index.id,
+      renamed.id,
+    );
     // A record the open version still counts cannot be deleted by a raw edit.
     await changePlanVersion({
       root,

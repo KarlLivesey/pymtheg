@@ -28,6 +28,11 @@ test("source assertions expose real branch outcomes", () => {
   );
   assert.ok(graph.states.some((s) => s.error?.code === "assertion"));
   assert.ok(graph.states.some((s) => s.status === "returned"));
+  // Records are equal field by field, whatever order a literal writes them in.
+  const reordered = model(
+    "type Pair = { a: Nat, b: Nat }; flow main() -> Unit { let x = Pair { a: 1, b: 2 }; let y = Pair { b: 2, a: 1 }; assert x != y; }",
+  );
+  assert.ok(reordered.states.some((s) => s.error?.code === "assertion"));
 });
 test("tagged outcomes and nested calls share source semantics", () => {
   const graph = model(
