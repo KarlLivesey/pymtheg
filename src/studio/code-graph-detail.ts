@@ -4,6 +4,7 @@
 // SQL aggregate of the node's own links.
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
+import { hasNotes } from "../graph/store-notes.js";
 import { checkedPath, lineOf, lineStarts, STRUCTURE } from "./code-graph.js";
 
 export type NodeRef =
@@ -301,19 +302,29 @@ export function searchNodes(
     .sort(
       (a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name),
     );
-  // Then declarations whose note mentions the text (the first found).
+  // Then declarations whose note mentions the text (the first found):
+  // through the notes index when the store has one and the text has a
+  // trigram (any characters: the phrase is quoted), else by a pass that
+  // skips most bodies first. Both keep the same rule: the note contains the
+  // text, ignoring ASCII case.
   store.readCheckpoint?.();
+  const indexed = hasNotes(db) && [...text].length >= 3;
   const noted = db
     .prepare(
-      `SELECT id,name,kind,file FROM graph_symbols
-       WHERE body LIKE :like ESCAPE '\\'
-         AND instr(lower(json_extract(body,'$.data.doc')),lower(:text))>0 LIMIT :limit`,
+      indexed
+        ? `SELECT s.id AS id,s.name AS name,s.kind AS kind,s.file AS file
+           FROM graph_notes JOIN graph_symbols s ON s.id=graph_notes.id
+           WHERE graph_notes MATCH :phrase
+             AND instr(lower(graph_notes.doc),lower(:text))>0 LIMIT :limit`
+        : `SELECT id,name,kind,file FROM graph_symbols
+           WHERE body LIKE :like ESCAPE '\\'
+             AND instr(lower(json_extract(body,'$.data.doc')),lower(:text))>0 LIMIT :limit`,
     )
     .all({
-      // A LIKE on the stored body (any ASCII case) passes over most
-      // declarations before their note is parsed.
-      like: "%" + text.replace(/[\\%_]/g, (c) => "\\" + c) + "%",
       text,
+      ...(indexed
+        ? { phrase: '"' + text.replaceAll('"', '""') + '"' }
+        : { like: "%" + text.replace(/[\\%_]/g, (c) => "\\" + c) + "%" }),
       limit: SEARCH_LIMIT / 2,
     })
     .filter((row) => !found.has(row.id as string))
