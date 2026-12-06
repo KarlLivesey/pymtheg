@@ -14,6 +14,13 @@ export function newPlanItem(id: string): PlanItem {
     links: [],
   };
 }
+/** The first readable record ID (`R1`, `R2`, …) that `taken` does not
+ * hold: what a new record gets when it is not given an ID. */
+export function nextRecordId(taken: (id: string) => boolean): string {
+  let n = 1;
+  while (taken(`R${n}`)) n++;
+  return `R${n}`;
+}
 /** A proposal is separate from the retained contract, tied to its exact baseline. */
 export function proposeContractChange(
   id: string,

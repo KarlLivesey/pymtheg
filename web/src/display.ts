@@ -16,3 +16,11 @@ export function displayValue(value: unknown): string {
       return value === null ? "null" : (JSON.stringify(value) ?? "");
   }
 }
+
+/** A record's ID as shown beside its title: a readable ID (R1, auth-login)
+ * as it is, a long generated one (such as a UUID) cut to its first eight
+ * characters, since the title already names the record. */
+export function shownRecordId(id: string): string {
+  const bare = id.replace(/^plan:/, "");
+  return bare.length > 16 ? bare.slice(0, 8) + "…" : bare;
+}

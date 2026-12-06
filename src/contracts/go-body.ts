@@ -45,6 +45,29 @@ export interface GoScope {
   helpers: Set<GoHelper>;
 }
 export const goHelpers = {
+  // Maps are shared references in Go; a design's insert and remove make new
+  // maps, so these copy first.
+  pymthegMapInsert: [
+    "func pymthegMapInsert[K comparable, V any](m map[K]V, k K, v V) map[K]V {",
+    "    out := make(map[K]V, len(m)+1)",
+    "    for key, value := range m {",
+    "        out[key] = value",
+    "    }",
+    "    out[k] = v",
+    "    return out",
+    "}",
+  ],
+  pymthegMapRemove: [
+    "func pymthegMapRemove[K comparable, V any](m map[K]V, k K) map[K]V {",
+    "    out := make(map[K]V, len(m))",
+    "    for key, value := range m {",
+    "        if key != k {",
+    "            out[key] = value",
+    "        }",
+    "    }",
+    "    return out",
+    "}",
+  ],
   pymthegRef: [
     "func pymthegRef[T any](value T) *T {",
     "    return &value",
@@ -110,6 +133,8 @@ interface Frame {
   stateFields?: ReadonlyMap<string, string>;
   tracksTag: boolean;
   temp: number;
+  /** Inside a Unit-valued function literal: `return` yields `struct{}{}`. */
+  unitValue?: boolean | undefined;
 }
 const isUnit = (t: ContractType | undefined) =>
   t?.kind === "primitive" && t.name === "Unit";
@@ -188,8 +213,10 @@ function expression(f: Frame, e: ContractExpr): string {
       return `${expression(f, e.base)}.${name}`;
     }
     case "map":
+      return mapOperation(f, e);
+    case "set":
       throw new GoUnsupported(
-        "Map operations are not emitted in Go bodies yet",
+        "Set operations are not emitted in Go bodies yet",
       );
     case "count":
       f.scope.imports.add("math/big");
@@ -220,6 +247,10 @@ function expression(f: Frame, e: ContractExpr): string {
         );
       return variantValue(f, e);
     case "record": {
+      if (e.base)
+        throw new GoUnsupported(
+          "A record update is not emitted in Go bodies yet",
+        );
       const fields = e.fields.map((x) => {
         const name = f.scope.field(e.symbolId, x.name);
         if (!name) throw new GoUnsupported(`Unknown field ${x.name}`);
@@ -255,6 +286,10 @@ function expression(f: Frame, e: ContractExpr): string {
       }
       return `(${left} ${e.op} ${right})`;
     }
+    case "member":
+      throw new GoUnsupported(
+        "List membership is not emitted in Go bodies yet",
+      );
     case "quantifier": {
       if (!f.machine) throw new GoUnsupported("Quantifier outside a machine");
       f.scope.helpers.add(e.op === "all" ? "pymthegAll" : "pymthegAny");
@@ -263,6 +298,95 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "unknown":
       throw new GoUnsupported("An open decision inside an expression");
+    case "if":
+    case "match":
+      return conditional(f, e);
+  }
+}
+/**
+ * `if` or `match` used as a value: an immediately called function literal
+ * whose branches return the chosen value (Go has no conditional expression).
+ */
+function conditional(
+  f: Frame,
+  e: Extract<ContractExpr, { kind: "if" | "match" }>,
+): string {
+  if (f.machine)
+    throw new GoUnsupported("A conditional expression inside a machine");
+  if (e.type.kind === "result")
+    throw new GoUnsupported(
+      "A Result chosen by a conditional expression is emitted in Go only when it is returned, bound with let or assigned",
+    );
+  const outer = f.result,
+    outerUnit = f.unitValue;
+  f.result = e.type;
+  f.unitValue = isUnit(e.type);
+  try {
+    const lines =
+      e.kind === "if"
+        ? [
+            `if ${expression(f, e.test)} {`,
+            `    ${returnStatement(f, e.yes)}`,
+            "}",
+            returnStatement(f, e.no),
+          ]
+        : match(
+            f,
+            {
+              kind: "match",
+              value: e.value,
+              ...(e.result ? { result: e.result } : {}),
+              arms: e.arms.map(({ value, ...arm }) => ({
+                ...arm,
+                body: [{ kind: "return", value }],
+              })),
+            },
+            "",
+          );
+    return `func() ${f.scope.type(e.type)} {\n${lines.join("\n")}\n}()`;
+  } finally {
+    f.result = outer;
+    f.unitValue = outerUnit;
+  }
+}
+/** A built-in Map operation. Integer keys are their decimal strings, as the
+ * scaffold's map type states, since a *big.Int key compares by pointer. */
+function mapOperation(
+  f: Frame,
+  e: Extract<ContractExpr, { kind: "map" }>,
+): string {
+  const map = e.map;
+  if (!map) throw new GoUnsupported("Untyped map");
+  const integerKey = isInteger(map.key),
+    m = e.receiver ? expression(f, e.receiver) : "",
+    [k, v] = e.args.map((a) => expression(f, a)),
+    key = k && integerKey ? `${k}.String()` : k;
+  switch (e.op) {
+    case "empty":
+      return `${f.scope.type(map)}{}`;
+    case "size":
+      f.scope.imports.add("math/big");
+      return `big.NewInt(int64(len(${m})))`;
+    case "insert":
+      f.scope.helpers.add("pymthegMapInsert");
+      return `pymthegMapInsert(${m}, ${key}, ${v})`;
+    case "remove":
+      f.scope.helpers.add("pymthegMapRemove");
+      return `pymthegMapRemove(${m}, ${key})`;
+    case "get": {
+      const option = e.option;
+      const some = option && f.scope.variant(option.unionId, "Some"),
+        none = option && f.scope.variant(option.unionId, "None");
+      if (!option || !some || !none)
+        throw new GoUnsupported("Map lookup needs the built-in Option");
+      const args = instance(f, option.unionArgs),
+        result = f.scope.type({
+          kind: "named",
+          symbolId: option.unionId,
+          ...(option.unionArgs ? { args: option.unionArgs } : {}),
+        });
+      return `func() ${result} { if found, ok := ${m}[${key}]; ok { return ${some}${args}{Value: found} }; return ${none}${args}{} }()`;
+    }
   }
 }
 /** `[A, B]` naming a generic union's variant type with its arguments. */
@@ -348,6 +472,26 @@ function statements(
   for (const s of body)
     switch (s.kind) {
       case "let": {
+        if (s.type.kind === "result") {
+          // A Result local is split into its value and error variables.
+          const r = s.type,
+            ok = isUnit(r.ok) ? null : unique(f, s.name + "Value"),
+            err = unique(f, s.name + "Err");
+          const local: Local = {
+            go: err,
+            rep: "value",
+            split: { ok, err },
+            type: r,
+          };
+          out.push(
+            ...(ok ? [`${indent}var ${ok} ${f.scope.type(r.ok)}`] : []),
+            `${indent}var ${err} error`,
+          );
+          use(...(ok ? [ok, err] : [err]));
+          f.locals.set(s.name, local);
+          out.push(...resultAssignLines(f, local, s.value, s.name, indent));
+          break;
+        }
         const value = expression(f, s.value);
         const go = declare(f, s.name, {
           rep: isInteger(s.type) ? "big" : "value",
@@ -358,8 +502,13 @@ function statements(
         break;
       }
       case "assign": {
+        const local = lookup(f, s.name);
+        if (local.split) {
+          out.push(...resultAssignLines(f, local, s.value, s.name, indent));
+          break;
+        }
         const value = expression(f, s.value);
-        out.push(`${indent}${lookup(f, s.name).go} = ${value}`);
+        out.push(`${indent}${local.go} = ${value}`);
         break;
       }
       case "call": {
@@ -530,13 +679,47 @@ function statements(
       case "retry": {
         f.scope.imports.add("math/big");
         const attempt = unique(f, "attempt"),
-          attempts = unique(f, "attempts");
+          attempts = unique(f, "attempts"),
+          started = s.within ? unique(f, "started") : "",
+          wait = s.backoff ? unique(f, "wait") : "";
+        if (s.backoff || s.within) f.scope.imports.add("time");
+        const between = [
+          ...(s.backoff
+            ? [
+                `${indent}        // Backoff: ${s.backoff.text}.`,
+                ...backoffWait(f, wait, `${indent}        `),
+                `${indent}        ${wait} *= 2`,
+                ...(s.backoff.cap
+                  ? [
+                      `${indent}        if ${wait} > ${expression(f, s.backoff.cap)} {`,
+                      `${indent}            ${wait} = ${expression(f, s.backoff.cap)}`,
+                      `${indent}        }`,
+                    ]
+                  : []),
+              ]
+            : []),
+          ...(s.within
+            ? [
+                `${indent}        // Start no attempt once ${s.within.text} have passed.`,
+                `${indent}        if time.Since(${started}) >= ${expression(f, s.within.limit)} {`,
+                `${indent}            break`,
+                `${indent}        }`,
+              ]
+            : []),
+        ];
         out.push(
           `${indent}${attempts} := ${expression(f, s.count)}`,
+          ...(s.within ? [`${indent}${started} := time.Now()`] : []),
+          ...(s.backoff
+            ? [`${indent}${wait} := ${expression(f, s.backoff.base)}`]
+            : []),
           `${indent}for ${attempt} := big.NewInt(1); ${attempt}.Cmp(${attempts}) <= 0; ${attempt} = new(big.Int).Add(${attempt}, big.NewInt(1)) {`,
-          ...(s.backoff ? [`${indent}    // Backoff: ${s.backoff}.`] : []),
-          ...(s.within
-            ? [`${indent}    // Start no attempt once ${s.within} have passed.`]
+          ...(between.length
+            ? [
+                `${indent}    if ${attempt}.Cmp(big.NewInt(1)) > 0 {`,
+                ...between,
+                `${indent}    }`,
+              ]
             : []),
           ...nested(s.body),
           `${indent}    if lastTag != ${JSON.stringify(s.outcome)} {`,
@@ -547,7 +730,17 @@ function statements(
         break;
       }
       case "return":
-        out.push(indent + returnStatement(f, s.value));
+        // A Result chosen by a conditional returns from each branch.
+        if (f.result.kind === "result" && isConditional(s.value))
+          out.push(
+            ...conditionalLines(
+              f,
+              s.value,
+              (v) => [{ kind: "return", value: v }],
+              indent,
+            ),
+          );
+        else out.push(indent + returnStatement(f, s.value));
         break;
       case "assert":
         out.push(
@@ -574,23 +767,112 @@ function statements(
     }
   return out;
 }
+/** Waits `wait` before a later attempt. With a context and an error result
+ * a cancelled context ends the wait and returns its error; otherwise the
+ * wait sleeps. */
+function backoffWait(f: Frame, wait: string, indent: string): string[] {
+  const r = f.result;
+  if (!f.context || r.kind !== "result")
+    return [`${indent}time.Sleep(${wait})`];
+  const zero = isUnit(r.ok) ? "" : `*new(${f.scope.type(r.ok)}), `;
+  return [
+    `${indent}select {`,
+    `${indent}case <-ctx.Done():`,
+    `${indent}    return ${zero}ctx.Err()`,
+    `${indent}case <-time.After(${wait}):`,
+    `${indent}}`,
+  ];
+}
 function returnStatement(f: Frame, value: ContractExpr): string {
   const r = f.result;
-  if (isUnit(r)) return "return";
+  if (isUnit(r)) return f.unitValue ? "return struct{}{}" : "return";
   if (r.kind !== "result") return `return ${expression(f, value)}`;
-  const zero = isUnit(r.ok) ? "" : `*new(${f.scope.type(r.ok)}), `;
+  return `return ${resultParts(f, r, value).join(", ")}`;
+}
+/**
+ * A Result value as Go's (value, error) parts: the value part is absent when
+ * the Ok type is Unit. Taken from an Ok or error variant, or a split local.
+ */
+function resultParts(
+  f: Frame,
+  r: Extract<ContractType, { kind: "result" }>,
+  value: ContractExpr,
+): string[] {
+  const unitOk = isUnit(r.ok),
+    zero = unitOk ? [] : [`*new(${f.scope.type(r.ok)})`];
   if (value.kind === "local") {
     const local = lookup(f, value.name);
-    if (!local.split) throw new GoUnsupported("Returning a non-Result local");
-    return `return ${local.split.ok ? local.split.ok + ", " : zero}${local.split.err}`;
+    if (!local.split) throw new GoUnsupported("A non-Result local as a Result");
+    return [...(local.split.ok ? [local.split.ok] : zero), local.split.err];
   }
   if (value.kind !== "variant")
-    throw new GoUnsupported("A Result is returned as a variant or a result");
+    throw new GoUnsupported(
+      "A Result is taken from a variant, a result or a conditional",
+    );
   if (value.name === "Ok" && !value.unionId)
-    return isUnit(r.ok)
-      ? "return nil"
-      : `return ${value.payload ? expression(f, value.payload) : "struct{}{}"}, nil`;
-  return `return ${zero}${variantValue(f, value)}`;
+    return unitOk
+      ? ["nil"]
+      : [value.payload ? expression(f, value.payload) : "struct{}{}", "nil"];
+  return [...zero, variantValue(f, value)];
+}
+const isConditional = (
+  e: ContractExpr,
+): e is Extract<ContractExpr, { kind: "if" | "match" }> =>
+  e.kind === "if" || e.kind === "match";
+/**
+ * A conditional as statements: each arm's value goes to `body`, which gives
+ * the statements that use it (a return, or an assignment to a split Result).
+ */
+function conditionalLines(
+  f: Frame,
+  e: Extract<ContractExpr, { kind: "if" | "match" }>,
+  body: (value: ContractExpr) => ContractStatement[],
+  indent: string,
+): string[] {
+  if (e.kind === "if")
+    return [
+      `${indent}if ${expression(f, e.test)} {`,
+      ...statements(f, body(e.yes), indent + "    "),
+      `${indent}} else {`,
+      ...statements(f, body(e.no), indent + "    "),
+      `${indent}}`,
+    ];
+  return match(
+    f,
+    {
+      kind: "match",
+      value: e.value,
+      ...(e.result ? { result: e.result } : {}),
+      arms: e.arms.map(({ value, ...arm }) => ({ ...arm, body: body(value) })),
+    },
+    indent,
+  );
+}
+/** Assign a Result value to a split local: branch by branch for a conditional. */
+function resultAssignLines(
+  f: Frame,
+  local: Local,
+  value: ContractExpr,
+  name: string,
+  indent: string,
+): string[] {
+  const r = local.type;
+  if (!local.split || r?.kind !== "result")
+    throw new GoUnsupported("Assigning a Result to a non-Result local");
+  if (isConditional(value))
+    return conditionalLines(
+      f,
+      value,
+      (v) => [{ kind: "assign", name, value: v }],
+      indent,
+    );
+  const targets = [
+    ...(local.split.ok ? [local.split.ok] : []),
+    local.split.err,
+  ];
+  return [
+    `${indent}${targets.join(", ")} = ${resultParts(f, r, value).join(", ")}`,
+  ];
 }
 function match(
   f: Frame,

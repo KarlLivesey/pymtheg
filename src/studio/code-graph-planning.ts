@@ -5,6 +5,7 @@
 // note and connections are edited as Studio's planning form edits a record
 // (savePlanItem). The design documents and the MCP design tools see the same
 // records; nothing here is a second model.
+import { nextRecordId } from "../architecture/planning.js";
 import { nativePlanPath } from "../architecture/import-merge.js";
 import {
   changePlanVersion,
@@ -12,19 +13,18 @@ import {
   requirePlanSnapshot,
 } from "../architecture/plan-versions-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
-import { planKindSchema, type PlanItem } from "../architecture/schema.js";
+import {
+  planConnectionKinds,
+  planKindSchema,
+  type PlanItem,
+} from "../architecture/schema.js";
 import { StudioError, type StudioService } from "./service.js";
 import * as studio from "./service.js";
 
 type Kind = PlanItem["kind"];
 type Connection = PlanItem["links"][number];
-const CONNECTIONS: readonly Connection["kind"][] = [
-  "depends-on",
-  "supports",
-  "implements",
-  "satisfies",
-  "tests",
-];
+/** Every planned connection kind, as the plan's schema has them. */
+const CONNECTIONS: readonly string[] = planConnectionKinds;
 
 export interface PlanHere {
   title: string;
@@ -43,6 +43,8 @@ export interface PlanEdit {
   note?: string | undefined;
   acceptance?: string | undefined;
   connect?: { kind: Connection["kind"]; to: string } | undefined;
+  /** A planned connection to take out (one the code does not show). */
+  disconnect?: { kind: Connection["kind"]; to: string } | undefined;
 }
 
 const text = (value: unknown, name: string, max: number, required = false) => {
@@ -62,7 +64,7 @@ const connection = (value: unknown) => {
   if (value === undefined || value === null) return undefined;
   const v = value as { kind?: unknown; to?: unknown };
   if (
-    !CONNECTIONS.includes(v.kind as Connection["kind"]) ||
+    !CONNECTIONS.includes(v.kind as string) ||
     typeof v.to !== "string" ||
     !/^R?[\w.-]{1,120}$/.test(v.to)
   )
@@ -97,6 +99,7 @@ export function planEditInput(raw: unknown): PlanEdit {
     note: text(v.note, "The note", 20000),
     acceptance: text(v.acceptance, "Done when", 20000),
     connect: connection(v.connect),
+    disconnect: connection(v.disconnect),
   };
 }
 
@@ -107,9 +110,7 @@ export async function planHere(
 ): Promise<{ item: string; version: string }> {
   const index = (await studio.architectureOverview(service))?.index;
   const used = new Set(index?.entities.map((e) => e.id) ?? []);
-  let n = 1;
-  while (used.has(`plan:R${n}`)) n++;
-  const id = `R${n}`;
+  const id = nextRecordId((id) => used.has("plan:" + id));
   const root = service.root;
   // The record and its place in the open version, in one plan checkpoint;
   // a first version is started with it when none is open.
@@ -156,7 +157,8 @@ export async function planHere(
   return { item: id, version: result.version!.id };
 }
 
-/** A planned item's note, its acceptance, or one more planned connection. */
+/** A planned item's note, its acceptance, one more planned connection or
+ * one fewer. */
 export async function editPlanned(
   service: StudioService,
   input: PlanEdit,
@@ -173,7 +175,17 @@ export async function editPlanned(
       `No planning record ${input.item}.`,
       [input.item],
     );
-  const links = [...record.links];
+  const links = record.links.filter(
+    (l) =>
+      !input.disconnect ||
+      l.kind !== input.disconnect.kind ||
+      l.target !== "plan:" + input.disconnect.to,
+  );
+  if (input.disconnect && links.length === record.links.length)
+    throw new PlanVersionError(
+      "invalid-input",
+      `${record.id} has no planned ${input.disconnect.kind} connection to ${input.disconnect.to}.`,
+    );
   if (
     input.connect &&
     !links.some(

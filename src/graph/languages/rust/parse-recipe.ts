@@ -8,6 +8,7 @@ import type { Bindings } from "./parse-bindings.js";
 import type { SyntaxMemo } from "./parse-memo.js";
 import { inner, pieces } from "./macro-rules-tokens.js";
 import { bindingRecipe } from "./parse-recipe-bindings.js";
+import { standardMacroResult } from "./std-macro-table.js";
 import {
   arity,
   compact,
@@ -296,8 +297,16 @@ export function createReceiverRecipes(
           ia: argumentSyntax(impl.node && field(impl.node, "type")),
         };
       }
-      case "macro_invocation":
-        return gap("macro");
+      case "macro_invocation": {
+        // A standard macro whose result has one type head: the resolver
+        // types it once the name is proved the standard macro at the site.
+        const m = field(n, "macro");
+        const name = m ? compact(m.text) : "";
+        const bare = /^(?:(?:::)?(?:std|core|alloc)::)?([a-z_]+)$/.exec(name);
+        return m && bare && standardMacroResult(bare[1]!)
+          ? { k: "mac", n: name, o: m.startIndex, s: sc }
+          : gap("macro");
+      }
       case "index_expression":
         return gap("index");
       case "closure_expression":

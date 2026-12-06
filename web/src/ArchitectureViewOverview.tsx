@@ -31,7 +31,11 @@ export function ArchitectureViewOverview({
   const planningKinds = summary?.planningKinds ?? {};
   const planningCount = Object.values(planningKinds).reduce((a, b) => a + b, 0);
   const sections = summary?.headings ?? { total: 0, first: [] };
-  const hasContracts = !!kinds.function || !!kinds.type;
+  // Contracts are the design's own functions and types; planning records of
+  // those kinds (planned code) are counted with the planning overview.
+  const contracts = (kind: string) =>
+    (kinds[kind] ?? 0) - (planningKinds[kind] ?? 0);
+  const hasContracts = !!contracts("function") || !!contracts("type");
   return (
     <>
       {hasContracts && (
@@ -40,10 +44,10 @@ export function ArchitectureViewOverview({
             <strong>{designDocumentCount}</strong> source documents
           </span>
           <span>
-            <strong>{kinds.function ?? 0}</strong> function contracts
+            <strong>{contracts("function")}</strong> function contracts
           </span>
           <span>
-            <strong>{kinds.type ?? 0}</strong> type contracts
+            <strong>{contracts("type")}</strong> type contracts
           </span>
           <span>
             <strong>{summary?.partialBindings ?? 0}</strong> catalogue call
