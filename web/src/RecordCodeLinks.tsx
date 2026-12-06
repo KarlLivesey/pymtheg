@@ -83,7 +83,10 @@ export function RecordCodeLinks({ record }: { record: string }) {
                   {link.line ? ":" + link.line : ""}
                 </code>{" "}
                 — <strong>{stateLabel[link.state] ?? link.state}</strong>
-                {link.state !== "ok" && <> · {link.message}</>}{" "}
+                {link.state !== "ok" && <> · {link.message}</>}
+                {link.recordChanged && (
+                  <> · this record changed since the link was reviewed</>
+                )}{" "}
                 <button
                   type="button"
                   className="text-link"

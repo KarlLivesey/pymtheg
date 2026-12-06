@@ -257,21 +257,32 @@ export async function resolveAll(
 ) {
   const { summary } = await syncGraph(root, options);
   const present = new Set(records.map((r) => r.id));
+  const hashes = new Map(records.map((r) => [r.id, r.contentHash]));
+  // The design side of a link: has its record changed since review?
+  const withRecord = <T extends { link: StoredCodeLink }>(r: T) => ({
+    ...r,
+    recordChanged:
+      r.link.reviewedRecordHash !== undefined &&
+      hashes.has(r.link.record) &&
+      hashes.get(r.link.record) !== r.link.reviewedRecordHash,
+  });
   const graph = openGraph(root);
   if (!graph)
     return {
       graph: summary,
-      resolved: links.map((link) => ({
-        link,
-        state: "missing" as const,
-        recordPresent: present.has(link.record),
-        current: null,
-        differs: [],
-        suggestions: [],
-        unverifiableFile: null,
-        mayBeHiddenBy: [],
-        message: "No code graph exists.",
-      })),
+      resolved: links.map((link) =>
+        withRecord({
+          link,
+          state: "missing" as const,
+          recordPresent: present.has(link.record),
+          current: null,
+          differs: [],
+          suggestions: [],
+          unverifiableFile: null,
+          mayBeHiddenBy: [],
+          message: "No code graph exists.",
+        }),
+      ),
     };
   try {
     return {
@@ -279,7 +290,14 @@ export async function resolveAll(
       resolved: graphStore.readCommandSnapshot(graph, () => {
         const view = graphView(graph, summary.failedFiles);
         return links.map((link) =>
-          resolveOne(link, view, summary.failedFiles, present.has(link.record)),
+          withRecord(
+            resolveOne(
+              link,
+              view,
+              summary.failedFiles,
+              present.has(link.record),
+            ),
+          ),
         );
       }),
     };
