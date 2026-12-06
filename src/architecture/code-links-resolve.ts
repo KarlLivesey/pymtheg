@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 /** Computes each stored link's state against the current graph. */
+import type { PlanningRecords } from "./plan-entities.js";
 import type { GraphResponse } from "../graph/commands.js";
 import type { GraphSymbol } from "../graph/types.js";
-import type { ArchitectureEntity } from "./schema.js";
 import {
   graphView,
   openGraph,
@@ -252,20 +252,22 @@ export function recordTwins(
 export async function resolveAll(
   root: string,
   links: StoredCodeLink[],
-  records: ArchitectureEntity[],
+  records: PlanningRecords,
   options: CodeLinkOptions,
 ) {
   const { summary } = await syncGraph(root, options);
-  const present = new Set(records.map((r) => r.id));
-  const hashes = new Map(records.map((r) => [r.id, r.contentHash]));
+  const present = { has: (id: string) => !!records.get(id) };
   // The design side of a link: has its record changed since review?
-  const withRecord = <T extends { link: StoredCodeLink }>(r: T) => ({
-    ...r,
-    recordChanged:
-      r.link.reviewedRecordHash !== undefined &&
-      hashes.has(r.link.record) &&
-      hashes.get(r.link.record) !== r.link.reviewedRecordHash,
-  });
+  const withRecord = <T extends { link: StoredCodeLink }>(r: T) => {
+    const current = records.get(r.link.record)?.contentHash;
+    return {
+      ...r,
+      recordChanged:
+        r.link.reviewedRecordHash !== undefined &&
+        current !== undefined &&
+        current !== r.link.reviewedRecordHash,
+    };
+  };
   const graph = openGraph(root);
   if (!graph)
     return {

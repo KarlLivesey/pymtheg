@@ -109,7 +109,7 @@ export async function createRequirement(
 
 /** The record's current content hash, recorded as reviewed with the link. */
 const recordHash = (store: ArchitectureStore, record: string) => {
-  const hash = planningRecords(store).find((r) => r.id === record)?.contentHash;
+  const hash = planningRecords(store).get(record)?.contentHash;
   return hash === undefined ? {} : { reviewedRecordHash: hash };
 };
 
@@ -321,7 +321,7 @@ async function relink(
   });
   const warning = kindWarning(
     link.record,
-    planningRecords(store).find((r) => r.id === link.record)?.kind,
+    planningRecords(store).get(link.record)?.kind,
     symbol,
   );
   return {
