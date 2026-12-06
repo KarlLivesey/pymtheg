@@ -249,6 +249,8 @@ test("borrows cannot mutate, transfer or escape; own per iteration settles", () 
       "O003",
     ),
   );
+  // A literal count of one runs the body exactly once.
+  assert.equal(loop("for i in 1 { call close(take f); } return unit;").code, 0);
 });
 test("cancellation cleanup checked at intermediate resource states", () => {
   const r = check(
