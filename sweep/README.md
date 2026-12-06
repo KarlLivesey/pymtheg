@@ -64,7 +64,7 @@ monorepos.
 ```sh
 pymtheg-dev --name sw1 -- node --test scripts/sweep/run.test.mjs
 pymtheg-dev --name sw1 -- node scripts/sweep/run.mjs --parallel 12
-pymtheg-dev --name sw1 --no-sync -- bash -c 'cat "$PYM_SCRATCH/results.json"' > evidence/sw-1/results.json
+pymtheg-dev --name sw1 --no-sync -- bash -c 'cat "$PYM_SCRATCH/results.json"' > results.json
 ```
 
 Use a separate scratch folder for independent runs. The runner uses
@@ -106,7 +106,8 @@ record by repository ID and SHA. Rerun with the same scratch path to skip those
 records and regenerate the aggregate. Use a new scratch folder for an independent
 rerun of the same commits. Only the compact aggregate and report belong in Git.
 
-The committed `evidence/sw-1/results.json` also contains two things the three
+The 0.1.0 release sweep, `scripts/sweep/fixtures/release-sweep-results.json`
+(which `run-refresh.mjs` reads), also contains two things the three
 commands above do not reproduce on their own: a sampled memory high-water mark
 for runs that were force-stopped, and a re-run of the callee query after a
 harness mistake in the symbol reference was corrected.
@@ -187,18 +188,15 @@ These estimates prioritise work. They do not add definite score credit.
 
 ### Reproduce the coverage plan for 0.2.0
 
-The plan uses SW-4's bare and offline Go graphs and SW-6's installed
-TypeScript graphs. All 20 TypeScript pins were refreshed at SW-6 on main
-`2dc05be`. The input includes all pin outcomes, exact link inventories, the
-original fixed-seed source review, and the build provenance of each
-refreshed pin. The 0.1.0 archive supplies the comparison. SW-6's post-step
-adds the remaining-work list for TypeScript. Regenerate the whole plan from
-the repository root.
+The plan uses the bare and offline Go graphs of the 0.2.0 sweep and the
+refreshed installed TypeScript graphs. The input includes all pin outcomes,
+exact link inventories, the original fixed-seed source review, and the build
+provenance of each refreshed pin. The 0.1.0 archive supplies the comparison.
+Regenerate the plan from the repository root.
 
 ```sh
-node scripts/sweep/coverage.mjs --results evidence/sw-6/coverage-plan-input.json.gz \
-  --plan docs/coverage-plan.md
-node evidence/sw-6/plan-sw6.mjs docs/coverage-plan.md
+node scripts/sweep/coverage.mjs --results scripts/sweep/fixtures/typescript-refresh-input.json.gz \
+  --plan "$PYM_SCRATCH/coverage-plan.md"
 node --test scripts/sweep/*.test.mjs
 ```
 
@@ -210,24 +208,7 @@ default 60-minute budget per attempt and puts checkouts and stores on disk
 under `$PYM_SCRATCH`. `node scripts/sweep/refresh-evidence.mjs export` reads
 the finished graphs and verifies their totals against the warm CLI answers.
 The `draw` and `context` subcommands list the sampled links and their pinned
-source. See the [SW-4 evidence](../evidence/sw-4/README.md) for the review
-fields and intervals. The [SW-6 evidence](../evidence/sw-6/README.md) gives
-the installed refresh and archive commands.
-
-### Reproduce the committed Rust plan
-
-Run this command from the repository root.
-
-```sh
-node scripts/sweep/coverage.mjs --results evidence/c-18/coverage-plan-input.json.gz \
-  --plan "$PYM_SCRATCH/historical-plan.md" --rust-section
-```
-
-This historical archive overlays 18 measured pins on the C-15 plan input.
-Its embedded comparison is SW-3. Use the command with a copy of the C-18
-plan to reproduce its Rust section. The current plan uses the full refresh
-above. `sweep/plan-input.json.gz` remains the previous combined archive
-for the historical change notes.
+source.
 
 ### Recompute a historical comparison after a candidate run
 
@@ -242,8 +223,7 @@ npm runs `ci --ignore-scripts`. pnpm, Bun and Nub use
 and project Yarn plugins. One installation must leave other checkouts'
 installed files as they were: pnpm before 12 copies packages from the shared
 store with `--package-import-method=copy`, and pnpm 12, native or through
-Corepack, gets a separate store for each installation directory
-([C-113](../evidence/c-113/README.md)). It keeps installer caches and checksum-verified
+Corepack, gets a separate store for each installation directory. It keeps installer caches and checksum-verified
 native tools in scratch on the dev server. The install receipt records the
 observed version and arguments. Git dependencies and unavailable tools or
 lockfiles are reported in the receipt. The Nest pin uses its contributor
@@ -287,11 +267,11 @@ pymtheg-dev --name sw3 -- bash -c '
     --output "$PYM_SCRATCH/candidate-run.json" --parallel 12
   node scripts/sweep/coverage-export.mjs --results "$PYM_SCRATCH/candidate-run.json" \
     --output "$PYM_SCRATCH/candidate-coverage.json" \
-    --reference-samples evidence/sw-3/samples.json.gz
+    --reference-samples scripts/sweep/fixtures/baseline-samples.json.gz
 '
 pymtheg-dev --name sw3 --no-sync -- bash -c 'cat "$PYM_SCRATCH/candidate-coverage.json"' > /tmp/pymtheg-candidate-coverage.json
 node scripts/sweep/coverage.mjs --results /tmp/pymtheg-candidate-coverage.json \
-  --base evidence/sw-3/breakdown.json.gz --plan "$PYM_SCRATCH/historical-plan.md"
+  --base scripts/sweep/fixtures/baseline-breakdown.json.gz --plan "$PYM_SCRATCH/historical-plan.md"
 ```
 
 After a full run or subset overlay, `--scoreboard FILE` also writes the rates

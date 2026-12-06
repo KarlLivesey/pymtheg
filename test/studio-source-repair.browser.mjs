@@ -108,9 +108,7 @@ try {
     "source:old.pym#charge",
   );
   await page.screenshot({
-    path: browserEvidence(
-      "evidence/product-audit/source-repair-comparison.png",
-    ),
+    path: browserEvidence("product-audit/source-repair-comparison.png"),
     fullPage: true,
   });
   await compare

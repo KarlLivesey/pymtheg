@@ -15,21 +15,13 @@
  */
 import type { Expr, Machine } from "../language/ast.js";
 import { exprChildren } from "../language/ast.js";
+import { formatDuration } from "../language/lexer.js";
 import { ExpansionError } from "./machine-expand.js";
 
 const comparisons = new Set(["==", "!=", "<", "<=", ">", ">="]);
-
-/** A duration as text, in the largest unit that divides it. */
-export function formatDuration(ms: bigint): string {
-  for (const [unit, size] of [
-    ["d", 86_400_000n],
-    ["h", 3_600_000n],
-    ["min", 60_000n],
-    ["s", 1000n],
-  ] as const)
-    if (ms !== 0n && ms % size === 0n) return `${ms / size}${unit}`;
-  return `${ms}ms`;
-}
+/** The implicit clock event. The space keeps it apart from every event a
+ * source can name, including composed `M.e` and expanded `e(0)` names. */
+export const CLOCK_EVENT = "clock tick";
 
 export function timeMachine(m: Machine): Machine {
   const durations = m.states.filter((s) => s.type.name === "Duration");
@@ -146,7 +138,7 @@ export function timeMachine(m: Machine): Machine {
     span,
   });
   const tick: Machine["events"][number] = {
-    name: "tick",
+    name: CLOCK_EVENT,
     fair: true,
     guard: m.clock.guard ? convert(m.clock.guard) : literal(true),
     updates: [...timers].map(([name, bound]) => ({

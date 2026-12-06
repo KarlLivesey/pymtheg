@@ -168,7 +168,7 @@ async function largeAnswer(t) {
   return { root, child, closed, drain, said, stderr: () => stderr };
 }
 
-// decisions.md, C-50: no CLI graph run that only SIGKILL can stop, also
+// C-50: no CLI graph run that only SIGKILL can stop, also
 // while its output drains to a reader that never reads.
 test("the CLI can always be stopped: a second signal while its output drains to a reader that never reads ends it with 130", async (t) => {
   const { child, closed, drain, said } = await largeAnswer(t);

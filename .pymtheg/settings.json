@@ -3,8 +3,6 @@
   "defaultFile": "examples/mvp/checkout.pym",
   "graph": {
     "exclude": [
-      "/evidence/r1-k/controls2/d2_declarative_derive.rs",
-      "/evidence/r1-k/controls2/d3_attribute_macro_rules.rs",
       "/test/fixtures/graph-command/mixed/broken/",
       "/test/fixtures/graph-go/grammar/remaining/",
       "/test/fixtures/graph-go/sample/broken/",

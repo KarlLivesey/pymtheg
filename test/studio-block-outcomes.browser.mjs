@@ -46,7 +46,7 @@ try {
     "Rejected(returnedValue)",
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/block-outcomes.png"),
+    path: browserEvidence("product-audit/block-outcomes.png"),
     fullPage: true,
   });
   const result = await new AxeBuilder({ page })
@@ -85,7 +85,7 @@ try {
     true,
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/block-yes-no-narrow.png"),
+    path: browserEvidence("product-audit/block-yes-no-narrow.png"),
     fullPage: true,
   });
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), original);

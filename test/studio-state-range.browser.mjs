@@ -162,7 +162,7 @@ try {
     false,
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/state-range-narrow.png"),
+    path: browserEvidence("product-audit/state-range-narrow.png"),
     fullPage: true,
   });
   await min.fill("1");

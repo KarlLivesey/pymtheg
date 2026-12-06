@@ -3,6 +3,7 @@
  * the open version's actions, and drift between planned and code connections. */
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { RecordPicker, type PickedRecord } from "./RecordPicker";
 
 interface Counts {
   total: number;
@@ -40,6 +41,8 @@ interface Status {
     missingCode: Omit<Item, "group" | "state" | "reason">[];
     missingCodeTotal: number;
     items: Item[];
+    itemsTotal: number;
+    nextOffset: number | null;
   } | null;
   graph: { staleFiles: string[]; complete: boolean } | null;
 }
@@ -50,7 +53,7 @@ interface Drift {
     to: string;
     via: { from: string; to: string }[];
   }[];
-  missing: { from: string; to: string; kind: string }[];
+  missing: { from: string; to: string; kind: string; codeKinds?: string[] }[];
   unconfirmed: { from: string; to: string; kind: string; reason: string }[];
 }
 
@@ -67,23 +70,13 @@ const progressText = (c: Counts) =>
   (c.carried ? `, ${c.carried} carried` : "") +
   (c.planned + c.unverified ? `, ${c.planned + c.unverified} to build` : "");
 
-/** A planning record that can be planned into a version (`plan:R1`). */
-interface PlanRecord {
-  id: string;
-  name: string;
-  kind: string;
-}
-
-/** Plan versions panel. `records` are the plan's records, to add to the open
- * version; `onChanged` refreshes the surrounding architecture view after a
- * change saves a new plan checkpoint; each count of `changes` (a planning
- * store change made anywhere) reads the versions again. */
+/** Plan versions panel. `onChanged` refreshes the surrounding architecture
+ * view after a change saves a new plan checkpoint; each count of `changes`
+ * (a planning store change made anywhere) reads the versions again. */
 export function PlanVersionsPanel({
-  records,
   onChanged,
   changes = 0,
 }: {
-  records: readonly PlanRecord[];
   onChanged: () => void;
   changes?: number;
 }) {
@@ -100,7 +93,10 @@ export function PlanVersionsPanel({
     action: "drop" | "carry";
   } | null>(null);
   const [reason, setReason] = useState("");
-  const [adding, setAdding] = useState("");
+  const [adding, setAdding] = useState<PickedRecord | null>(null);
+  // Items after the first page of the version, read with "Show more items".
+  const [moreItems, setMoreItems] = useState<Item[]>([]);
+  const [nextItems, setNextItems] = useState<number | null>(null);
   const [addGroup, setAddGroup] = useState("");
 
   // Bumped after a change, so the effect reads the new checkpoint.
@@ -117,6 +113,8 @@ export function PlanVersionsPanel({
       .then(([s, d]) => {
         if (!live) return;
         setStatus(s as Status);
+        setMoreItems([]);
+        setNextItems((s as Status).version?.nextOffset ?? null);
         setDrift(d as Drift);
       })
       .catch(
@@ -128,18 +126,15 @@ export function PlanVersionsPanel({
     };
   }, [selected, reads, changes]);
 
-  const change = async (data: Record<string, unknown>) => {
+  // Once saved, `done` clears only the fields of the form that asked, so
+  // what was typed elsewhere meanwhile (the version may refresh before the
+  // save returns) stays.
+  const change = async (data: Record<string, unknown>, done = () => {}) => {
     setBusy(true);
     setError("");
     try {
       await api("plan-versions", data);
-      setSelected("");
-      setNextId("");
-      setNextTitle("");
-      setMarking(null);
-      setReason("");
-      setAdding("");
-      setAddGroup("");
+      done();
       setReads((n) => n + 1);
       onChanged();
     } catch (e) {
@@ -152,8 +147,23 @@ export function PlanVersionsPanel({
   const v = status?.version ?? null;
   const open = v?.status === "open";
   const bare = (id: string) => id.replace(/^plan:/, "");
-  const inVersion = new Set(v?.items.map((i) => i.item) ?? []);
-  const addable = records.filter((r) => !inVersion.has(bare(r.id)));
+  const showMore = () => {
+    if (!v || nextItems === null) return;
+    api(
+      "plan-versions?version=" +
+        encodeURIComponent(v.id) +
+        "&offset=" +
+        nextItems,
+    )
+      .then((raw) => {
+        const page = (raw as Status).version;
+        setMoreItems((old) => [...old, ...(page?.items ?? [])]);
+        setNextItems(page?.nextOffset ?? null);
+      })
+      .catch((e: unknown) =>
+        setError(e instanceof Error ? e.message : String(e)),
+      );
+  };
   const stale = status?.graph?.staleFiles ?? [];
   return (
     <section className="plan-versions" aria-labelledby="plan-versions-heading">
@@ -239,7 +249,7 @@ export function PlanVersionsPanel({
               </tr>
             </thead>
             <tbody>
-              {v.items.map((i) => (
+              {[...v.items, ...moreItems].map((i) => (
                 <tr key={i.item}>
                   <td>
                     {i.item} {i.title}
@@ -286,13 +296,19 @@ export function PlanVersionsPanel({
                           aria-label={`${marking.action === "drop" ? "Drop" : "Carry"} ${i.item}`}
                           onSubmit={(e) => {
                             e.preventDefault();
-                            void change({
-                              action: marking.action,
-                              item: i.item,
-                              ...(reason.trim()
-                                ? { reason: reason.trim() }
-                                : {}),
-                            });
+                            void change(
+                              {
+                                action: marking.action,
+                                item: i.item,
+                                ...(reason.trim()
+                                  ? { reason: reason.trim() }
+                                  : {}),
+                              },
+                              () => {
+                                setMarking(null);
+                                setReason("");
+                              },
+                            );
                           }}
                         >
                           <label>
@@ -345,40 +361,47 @@ export function PlanVersionsPanel({
               ))}
             </tbody>
           </table>
+          {nextItems !== null ? (
+            <button className="button secondary" onClick={showMore}>
+              Show more items ({nextItems} of {v.itemsTotal} shown)
+            </button>
+          ) : null}
           {open ? (
             <form
               aria-label="Add records to this version"
               onSubmit={(e) => {
                 e.preventDefault();
-                void change({
-                  action: "plan",
-                  items: [
-                    {
-                      item: bare(adding),
-                      ...(addGroup.trim() ? { group: addGroup.trim() } : {}),
-                    },
-                  ],
-                });
+                if (!adding) return;
+                void change(
+                  {
+                    action: "plan",
+                    items: [
+                      {
+                        item: bare(adding.id),
+                        ...(addGroup.trim() ? { group: addGroup.trim() } : {}),
+                      },
+                    ],
+                  },
+                  () => {
+                    setAdding(null);
+                    setAddGroup("");
+                  },
+                );
               }}
             >
-              <label>
-                Add a record{" "}
-                <select
-                  value={adding}
-                  onChange={(e) => setAdding(e.target.value)}
-                >
-                  <option value="">
-                    {addable.length
-                      ? "Choose a record"
-                      : "Every record is in this version"}
-                  </option>
-                  {addable.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {bare(r.id)} {r.name} ({r.kind})
-                    </option>
-                  ))}
-                </select>
-              </label>{" "}
+              <RecordPicker
+                key={reads}
+                label="Add a record"
+                scope="plan"
+                notInVersion={v.id}
+                placeholder="Search the plan's records not in this version"
+                onPick={setAdding}
+              />
+              {adding ? (
+                <p>
+                  Adding {bare(adding.id)} {adding.name} ({adding.kind})
+                </p>
+              ) : null}
               <label>
                 Group{" "}
                 <input
@@ -405,6 +428,11 @@ export function PlanVersionsPanel({
             };
             void change(
               open ? { action: "finish", next } : { action: "start", ...next },
+              () => {
+                setSelected("");
+                setNextId("");
+                setNextTitle("");
+              },
             );
           }}
         >
@@ -452,6 +480,8 @@ export function PlanVersionsPanel({
               {drift.missing.map((d) => (
                 <li key={"m" + d.from + d.to}>
                   Not in the code: {d.from} {d.kind} {d.to}
+                  {d.codeKinds &&
+                    ` (the code shows: ${d.codeKinds.join(", ") || "other links"})`}
                 </li>
               ))}
               {drift.unconfirmed.map((d) => (

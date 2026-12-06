@@ -77,7 +77,7 @@ try {
     /from "\.\/service"/,
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/implementation-check.png"),
+    path: browserEvidence("product-audit/implementation-check.png"),
     fullPage: true,
   });
   await page.getByLabel("Scaffold language").selectOption("go");
@@ -127,9 +127,7 @@ try {
     "The checked design changed",
   );
   await page.screenshot({
-    path: browserEvidence(
-      "evidence/product-audit/implementation-check-retry.png",
-    ),
+    path: browserEvidence("product-audit/implementation-check-retry.png"),
     fullPage: true,
   });
   await expect(

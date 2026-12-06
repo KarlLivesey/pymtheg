@@ -28,6 +28,8 @@ const precedence: Record<string, number> = {
   "+": 5,
   "-": 5,
   "*": 6,
+  "/": 6,
+  "%": 6,
 };
 export function typeRef(c: Cursor): TypeRef {
   if (is(c, "("))
@@ -50,7 +52,7 @@ export function typeRef(c: Cursor): TypeRef {
   if (is(c, "?"))
     throw new ParseError(
       peek(c),
-      `Optional results use an explicit outcome type, for example type MaybeValue = None | Some(${name}); then return MaybeValue. The '?' shorthand is not supported.`,
+      `Optional results use an explicit outcome type: declare type Option<T> = Some(T) | None; then return Option<${name}>. The '?' shorthand is not supported.`,
     );
   return { name, args, span: span(c, start) };
 }
@@ -216,7 +218,7 @@ export function params(c: Cursor): Param[] {
     if (is(c, "?"))
       throw new ParseError(
         peek(c),
-        "Optional inputs use an explicit outcome type, for example type MaybeValue = None | Some(Nat); then value: MaybeValue. The '?' shorthand is not supported.",
+        "Optional inputs use an explicit outcome type: declare type Option<T> = Some(T) | None; then value: Option<Nat>. The '?' shorthand is not supported.",
       );
     need(c, ":");
     a.push({ mode, name, type: typeRef(c), span: span(c, start) });

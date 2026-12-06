@@ -55,9 +55,9 @@ try {
   await expect(page.locator(".architecture-detail")).toContainText(
     "No supporting evidence recorded.",
   );
-  await mkdir(browserEvidence("evidence/product-audit"), { recursive: true });
+  await mkdir(browserEvidence("product-audit"), { recursive: true });
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/planning-overview.png"),
+    path: browserEvidence("product-audit/planning-overview.png"),
     fullPage: true,
   });
   await page
@@ -108,9 +108,10 @@ try {
   await form.getByLabel("Kind").selectOption("data-store");
   await form.getByLabel("Short title").fill("Cart store");
   await form.getByLabel("Owner or team").fill("storage");
+  await form.getByLabel("Part of").fill("accepted writes");
   await form
-    .getByLabel("Part of")
-    .selectOption({ label: "Keep accepted writes (requirement)" });
+    .getByRole("button", { name: /Keep accepted writes \(requirement\)/ })
+    .click();
   await form.getByLabel("Location path").fill("src/cart.ts");
   await form.getByLabel("Relationship").selectOption("calls");
   await form

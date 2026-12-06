@@ -22,7 +22,15 @@ interface Status {
   counts?: { files: number; symbols: number; links: number };
 }
 
-export function CodeGraphView() {
+export function CodeGraphView({
+  planningChanges = 0,
+  onOpenRecord,
+}: {
+  /** Counts planning store changes by any process, so the plan is read again. */
+  planningChanges?: number;
+  /** Opens a planning record (`R1`) in the architecture view. */
+  onOpenRecord?: ((item: string) => void) | undefined;
+} = {}) {
   const [status, setStatus] = useState<Status | null>(null);
   const [level, setLevel] = useState<Level>({ type: "folder", dir: "" });
   const levelKey = JSON.stringify(level);
@@ -64,12 +72,15 @@ export function CodeGraphView() {
   // answer is kept for the legend while the next level's is read.
   const [planRead, setPlanRead] = useState<{
     key: string;
+    /** The level and version it answers: kept on screen while re-read. */
+    shape: string;
     plan: PlanStatus;
   } | null>(null);
   const plan = planRead?.plan ?? null;
   const [showPlan, setShowPlan] = useState(true);
   const [planOnly, setPlanOnly] = useState(false);
-  // Read the plan again after planning from the graph.
+  // Read the plan again after planning from the graph (or any change to
+  // the planning store, by Studio, the CLI or an agent).
   const [planTick, setPlanTick] = useState(0);
   // The version shown: the open one (or the latest) unless one is chosen.
   const [planVersion, setPlanVersion] = useState("");
@@ -87,7 +98,8 @@ export function CodeGraphView() {
     file: string;
   } | null>(null);
   const planAsk = useMemo(() => planRequest(level, data), [level, data]);
-  const planKey = JSON.stringify([planAsk, planVersion, planTick]);
+  const planShape = JSON.stringify([planAsk, planVersion]);
+  const planKey = JSON.stringify([planShape, planTick, planningChanges]);
   const [planFailed, setPlanFailed] = useState("");
   useEffect(() => {
     // The plan over the nodes on screen (none when the project has no plan).
@@ -98,7 +110,9 @@ export function CodeGraphView() {
       { level: planAsk, ...(planVersion ? { version: planVersion } : {}) },
       abort.signal,
     )
-      .then((p) => setPlanRead({ key: planKey, plan: p as PlanStatus }))
+      .then((p) =>
+        setPlanRead({ key: planKey, shape: planShape, plan: p as PlanStatus }),
+      )
       .catch((e) => {
         // The graph stands without its plan; the error says why.
         if (!abort.signal.aborted) {
@@ -107,7 +121,7 @@ export function CodeGraphView() {
         }
       });
     return () => abort.abort();
-  }, [planAsk, planKey, planVersion]);
+  }, [planAsk, planKey, planShape, planVersion]);
 
   useEffect(() => {
     void api("code-graph/status")
@@ -201,10 +215,10 @@ export function CodeGraphView() {
   }, [query]);
   const overlay = useMemo(
     () =>
-      data && showPlan && planRead?.key === planKey && plan?.version
+      data && showPlan && planRead?.shape === planShape && plan?.version
         ? planOverlay(plan, data)
         : null,
-    [data, showPlan, planRead, planKey, plan],
+    [data, showPlan, planRead, planShape, plan],
   );
   const drawn = useMemo(
     () => (data ? draw(data, kinds, overlay) : null),
@@ -474,6 +488,7 @@ export function CodeGraphView() {
               setPlanTick((n) => n + 1);
               if (select) setSelected(select);
             },
+            onOpenRecord,
           }}
           pathStart={pathStart}
           onPathStart={setPathStart}

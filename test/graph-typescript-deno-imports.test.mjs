@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Deno import routes: a manual node_modules link to a workspace package
-// (expected answers follow Deno 2.9.8 controls in
-// evidence/c-99/presence-controls.sh), package aliases, scoped maps and
+// (expected answers follow Deno 2.9.8 controls), package aliases, scoped maps and
 // dynamic imports through the captured specifier map.
 import assert from "node:assert/strict";
 import { test } from "node:test";

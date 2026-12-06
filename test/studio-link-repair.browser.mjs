@@ -110,7 +110,7 @@ try {
     form.getByRole("region", { name: "Previously reviewed target" }),
   ).toContainText("nightly full backup");
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/post-eighth/link-repair.png"),
+    path: browserEvidence("product-audit/post-eighth/link-repair.png"),
     fullPage: true,
   });
   await form

@@ -101,7 +101,7 @@ try {
     .analyze();
   assert.deepEqual(a11y.violations, []);
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/type-choices-narrow.png"),
+    path: browserEvidence("product-audit/type-choices-narrow.png"),
     fullPage: true,
   });
   await dialog

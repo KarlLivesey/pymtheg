@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Deterministic cross-tool edge matching for the SW-2 comparison.
 //
-// MATCHING RULE (stated in evidence/sw-2/summary.md and scripts/compare/README.md)
+// MATCHING RULE (stated in scripts/compare/README.md)
 //
 // 1. Only in-project symbol-to-symbol edges are compared: class `call`,
 //    `reference` or `heritage` (see lib/common.mjs), both ends in a
