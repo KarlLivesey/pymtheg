@@ -100,7 +100,12 @@ export function resetTraces() {
 export function readTraces() {
   const calls = [];
   const spawns = [];
-  for (const line of readFileSync(SHIM_LOG, "utf8").split("\n").filter(Boolean)) calls.push({ tool: line.split(" ")[0], detail: `shim: ${line}` });
+  for (const line of readFileSync(SHIM_LOG, "utf8").split("\n").filter(Boolean)) {
+    const [call, facts = ""] = line.split("\t");
+    const [tool, ...args] = call.split(" ");
+    const fact = (key) => new RegExp(`(?:^| )${key}=(.*?)(?= \\w+=|$)`).exec(facts)?.[1];
+    calls.push({ tool, args, via: "shim", pid: fact("pid"), ppid: fact("ppid"), cwd: fact("cwd"), exec: fact("exec"), detail: `shim: ${line}` });
+  }
   for (const line of readFileSync(SPAWN_LOG, "utf8").split("\n").filter(Boolean)) {
     let s;
     try {
@@ -119,7 +124,26 @@ export function readTraces() {
             ? "quint"
             : "java"
           : null;
-    if (tool) calls.push({ tool, detail: `spawn: ${file} ${s.args.slice(0, 3).join(" ")}`.trim() });
+    if (tool) calls.push({ tool, args: s.args, via: "spawn", cwd: s.cwd, detail: `spawn: ${file} ${s.args.slice(0, 3).join(" ")}`.trim() });
   }
   return { calls, spawns };
+}
+
+/**
+ * The calls that make up Pymtheg's Cargo dependency fetch for an untrusted
+ * Rust project: `cargo fetch` or `cargo generate-lockfile` run in a temp copy
+ * outside every checkout, and the `rustc -vV` Cargo itself asks of the
+ * user's rustc as their child, also outside every checkout. Any other cargo
+ * or rustc call (one Pymtheg starts itself, another subcommand, or one run in
+ * or from a checkout) stays a toolchain process.
+ */
+export function dependencyFetchCalls(calls, checkouts) {
+  const outside = (path) => typeof path === "string" && path.startsWith("/") && !checkouts.some((c) => path === c || path.startsWith(c + "/"));
+  const isFetch = (c) => c.tool === "cargo" && ["fetch", "generate-lockfile"].includes(c.args?.[0]) && outside(c.cwd) && (c.via !== "shim" || outside(c.exec));
+  const fetches = calls.filter(isFetch);
+  const fetchPids = new Set(fetches.filter((c) => c.via === "shim").map((c) => c.pid));
+  const versionAsks = calls.filter(
+    (c) => c.via === "shim" && c.tool === "rustc" && c.args.join(" ") === "-vV" && fetchPids.has(c.ppid) && outside(c.cwd) && outside(c.exec),
+  );
+  return new Set([...fetches, ...versionAsks]);
 }

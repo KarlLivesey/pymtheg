@@ -3,8 +3,8 @@
 
 import { appendFileSync } from "node:fs";
 import { TOOLCHAIN_PROGRAM, wordingHits } from "./wording.mjs";
-import { NODE_VERSION, RESULTS, phase, scenario } from "./driver-env.mjs";
-import { readTraces, resetTraces, run } from "./driver-process.mjs";
+import { CHECKOUTS, NODE_VERSION, RESULTS, phase, scenario } from "./driver-env.mjs";
+import { dependencyFetchCalls, readTraces, resetTraces, run } from "./driver-process.mjs";
 
 // ---------------------------------------------------------------- output rules
 
@@ -136,7 +136,9 @@ function record(def, r) {
     const warnings = def.skipWarnings ? [] : nodeWarnings(r.stderr ?? "");
     if (warnings.length) problems.push({ kind: "node-warning", reason: `Node warning: ${warnings.join(" / ").slice(0, 300)}`, gapChunk: knownWarningGap(warnings) });
   }
-  for (const call of r.calls ?? []) {
+  const fetch = dependencyFetchCalls(r.calls ?? [], CHECKOUTS);
+  const processes = (r.calls ?? []).filter((c) => !fetch.has(c));
+  for (const call of processes) {
     if (TOOLCHAIN_PROGRAM.test(call.tool) && (def.allowToolchain ?? []).includes(call.tool)) continue;
     problems.push({ kind: "process", reason: `started ${call.tool} (${call.detail})` });
   }
@@ -175,7 +177,8 @@ function record(def, r) {
     durationMs: r.durationMs === undefined ? null : Math.round(r.durationMs),
     ...(r.peakRssKiB ? { peakRssKiB: r.peakRssKiB } : {}),
     ...(r.timedOut ? { timedOut: true } : {}),
-    ...(r.calls?.length ? { processes: r.calls.map((c) => c.detail) } : {}),
+    ...(processes.length ? { processes: processes.map((c) => c.detail) } : {}),
+    ...(fetch.size ? { dependencyFetch: [...fetch].map((c) => c.detail) } : {}),
     excerpt: excerpt(text),
     ...(def.fingerprint ? { fingerprint: safe(def.fingerprint, r) } : {}),
     ...(def.observation ? { observation: safe(def.observation, r) } : {}),
