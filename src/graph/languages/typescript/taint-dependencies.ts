@@ -211,7 +211,7 @@ const isCommonJsExport = (left: ts.Node): boolean =>
  * CommonJS export assignment's. Never a name the checker must resolve in an
  * arbitrary expression: resolving every member access of a program asks the
  * checker for each one's type (a single member access on a cross-product of
- * unions and intersections exhausted the heap, see docs/changes/C-13.md).
+ * unions and intersections exhausted the heap).
  */
 export function aliasDeclared(
   node: ts.Node,
