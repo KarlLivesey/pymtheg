@@ -107,6 +107,7 @@ export function ArchitectureView({
     impactCount,
     setImpactCount,
     load,
+    refreshLatest,
     inspect,
     openDocument,
     compareWith,
@@ -287,23 +288,27 @@ export function ArchitectureView({
     planningChange.revision !== activeRevision &&
     (!index || index.id === activeRevision);
   const editOpen = planning || editing || naming || importing;
-  const reloadFromStore = useEffectEvent(async () => {
+  const reloadFromStore = useEffectEvent(() => {
     const record = detail?.entity.id,
       document = openedDocument;
-    try {
-      const loaded = await load();
-      if (record && loaded.index?.entities.some((e) => e.id === record))
-        await inspect(record, loaded.index);
-      else if (document && loaded.index)
-        await openDocument(document.path, document.fragment, loaded.index);
-    } catch (e) {
-      if (!(e instanceof Error && e.name === "AbortError")) setError(String(e));
-    }
+    void refreshLatest()
+      .then((loaded) => {
+        if (!loaded) return;
+        if (record && loaded.index?.entities.some((e) => e.id === record))
+          return inspect(record, loaded.index);
+        if (document && loaded.index)
+          return openDocument(document.path, document.fragment, loaded.index);
+        setDetail(null);
+        setDocument(null);
+      })
+      .catch((e: unknown) => {
+        if (!(e instanceof Error && e.name === "AbortError"))
+          setError(String(e));
+      });
   });
   useEffect(() => {
-    if (behind && !editOpen && !busy && !overviewPending)
-      void reloadFromStore();
-  }, [behind, editOpen, busy, overviewPending]);
+    if (behind && !editOpen && !busy && !overviewPending) reloadFromStore();
+  }, [behind, editOpen, busy, overviewPending, planningChange.count]);
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
   return (
     <section className="architecture-workspace" aria-busy={overviewPending}>

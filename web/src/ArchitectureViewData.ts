@@ -145,6 +145,13 @@ export function useArchitectureOverview({
       overviewSettled(request);
     }
   }
+  /** Reads the newest overview while the shown one stays on screen; null
+   * when a later load replaced this one. */
+  async function refreshLatest() {
+    const request = startLoad();
+    const data = await fetchOverview(request);
+    return request.signal.aborted ? null : showOverview(request, data);
+  }
   if (useChanged([refresh])) clearOverviewView();
   const loadLatest = useEffectEvent(() => {
     const request = startLoad();
@@ -286,6 +293,7 @@ export function useArchitectureOverview({
     impactCount,
     setImpactCount,
     load,
+    refreshLatest,
     inspect,
     openDocument,
     compareWith,
