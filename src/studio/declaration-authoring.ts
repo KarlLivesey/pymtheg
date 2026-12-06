@@ -67,9 +67,9 @@ export function createDeclaration(
     notices.push(
       "Events are atomic model steps. Assignments use the old state; unassigned state stays unchanged. This does not prove production behaviour or eventual completion.",
     );
-    if (!item.invariants.length)
+    if (!item.invariants.length && !item.eventually?.length)
       notices.push(
-        "No safety rules were added. Add a rule stating what must always hold before asking for a safety check.",
+        "No rules were added. Add a safety rule (what must always hold) or an eventually rule before asking for a check.",
       );
   } else {
     const edit = readSignatureEdit(item.signature);

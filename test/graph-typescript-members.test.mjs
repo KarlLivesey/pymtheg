@@ -453,7 +453,7 @@ test("object-member calls account for every explicit producer and withhold opaqu
             "use.ts#legacySecond.inspect",
           ],
           // An element access the producers cannot follow: the checker's
-          // answer stands (docs/changes/C-41.md, "Found, not built").
+          // answer stands.
           "legacyList[key].inspect();": [
             "use.ts#legacyFirst.inspect",
             "use.ts#legacySecond.inspect",
