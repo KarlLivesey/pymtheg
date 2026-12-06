@@ -92,6 +92,7 @@ export async function planLevel(
     first = await planVersionStatus({
       root,
       noSync: true,
+      stored: true,
       toBuildOnly: true,
       limit: TO_BUILD_LISTED,
       ...(version ? { version } : {}),
@@ -102,7 +103,12 @@ export async function planLevel(
     throw error;
   }
   if (!first.version) return { ...empty(), versions: first.versions };
-  const asked = { root, noSync: true, version: first.version.id } as const;
+  const asked = {
+    root,
+    noSync: true,
+    stored: true,
+    version: first.version.id,
+  } as const;
   const result = empty();
   /** Where each item shown here is: its node key, or `plan:<id>`. */
   const holder = new Map<string, string>();

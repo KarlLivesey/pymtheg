@@ -7,6 +7,8 @@ import {
   type GraphResponse,
 } from "../graph/commands.js";
 import { graphLocations, locate } from "../graph/command-locations.js";
+import { readCheckpoint } from "../graph/command-checkpoint.js";
+import { storedFailures } from "../graph/commands-response.js";
 import { openSqliteGraphStore, SqliteGraphStore } from "../graph/store.js";
 import type { GraphSymbol } from "../graph/types.js";
 import { storagePath } from "../storage/local.js";
@@ -97,6 +99,18 @@ export async function syncGraph(root: string, options: CodeLinkOptions) {
       .map((w) => `${w.code}: ${w.message}`),
   };
   return { response, summary };
+}
+
+/** The graph as last indexed: the failures it recorded, read from the
+ * store without a pass over the project's files (no stale files). */
+export function storedSummary(graph: SqliteGraphStore | null): GraphSummary {
+  return {
+    complete: !!graph && readCheckpoint(graph) !== null,
+    syncMode: "stored",
+    failedFiles: graph ? storedFailures(graph) : [],
+    staleFiles: [],
+    warnings: [],
+  };
 }
 
 export function openGraph(root: string): SqliteGraphStore | null {

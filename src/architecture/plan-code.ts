@@ -7,7 +7,12 @@
  * record's links are a key range; the index on `code_links(key)` is created
  * with the plan-version tables. Without it the range is still correct. */
 import type { DatabaseSync as Database } from "node:sqlite";
-import { graphView, openGraph, syncGraph } from "./code-links-graph.js";
+import {
+  graphView,
+  openGraph,
+  storedSummary,
+  syncGraph,
+} from "./code-links-graph.js";
 import type { GraphView } from "./code-links-graph.js";
 import { resolveOne } from "./code-links-resolve.js";
 import type {
@@ -84,7 +89,7 @@ function itemLink(
 }
 
 /** Runs `use` with code links readable a record at a time. The graph is
- * synced once (unless `noSync`) and read in one snapshot for the whole call;
+ * synced once (unless `noSync` or `stored`) and read in one snapshot for the whole call;
  * a project with no code links never touches the graph. */
 export async function withPlanCode<T>(
   root: string,
@@ -108,8 +113,13 @@ export async function withPlanCode<T>(
       summary: null,
     });
   }
-  const { summary } = await syncGraph(root, options);
+  // A stored read takes the graph as last indexed; otherwise the graph is
+  // synced (or checked, with noSync) against the project's files first.
+  const synced = options.stored
+    ? null
+    : (await syncGraph(root, options)).summary;
   const graph = openGraph(root);
+  const summary = synced ?? storedSummary(graph);
   const range = db.prepare(
     "SELECT id, key, body FROM code_links WHERE removed = 0 AND key >= ? AND key < ? ORDER BY rowid",
   );
