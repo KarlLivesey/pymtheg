@@ -898,6 +898,13 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
       assert.equal(made.status, "created", `${selector}: ${made.message}`);
     }
     assert.deepEqual(await states(), allOk);
+    // A linked declaration's doc comment comes with its current symbol.
+    assert.equal(
+      (await listCodeLinks({ root, writer })).links.find(
+        (r) => r.link.symbol.name === "Fast",
+      ).current.doc,
+      "Fast adds one.",
+    );
     await edit("#[repr(C)]\n", "", only("Header", "attributes"));
     // Deleting the linked one of two #[cfg] variants: the remaining variant is
     // a different declaration, never the linked one "changed".

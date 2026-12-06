@@ -40,6 +40,7 @@ import {
 import { recordsWithCodeAt, withPlanCode, type PlanCode } from "./plan-code.js";
 import { planRecordsReader, type PlanRecords } from "./plan-records-read.js";
 import type { ArchitectureStore } from "./store.js";
+import * as graphStore from "../graph/store.js";
 
 export {
   PlanVersionError,
@@ -578,8 +579,17 @@ export interface PlanItemDetail {
   /** Planned connections: this record's links, and records linking to it.
    * part-of is the record's parent (out) and its parts (in). */
   connections: { direction: "out" | "in"; kind: string; target: string }[];
-  /** Active code links now. */
-  code: { id: string; state: string; identity: string; path: string }[];
+  /**
+   * Active code links now; `doc` is the linked declaration's doc comment, to
+   * read beside the item's design note (`note`).
+   */
+  code: {
+    id: string;
+    state: string;
+    identity: string;
+    path: string;
+    doc?: string;
+  }[];
   /** One page of the versions that included the item, oldest first, with its
    * state there, and how many there are. */
   versions: {
@@ -666,12 +676,23 @@ export async function planItemDetail(
           target: c.from,
         })),
       ],
-      code: links.map(({ id, state, identity, path }) => ({
-        id,
-        state,
-        identity,
-        path,
-      })),
+      code: links.map(({ id, state, identity, path, graphId }) => {
+        const doc =
+          code.graph && graphId
+            ? (
+                graphStore.getSymbol(code.graph, graphId)?.data as
+                  | { doc?: unknown }
+                  | undefined
+              )?.doc
+            : undefined;
+        return {
+          id,
+          state,
+          identity,
+          path,
+          ...(typeof doc === "string" ? { doc } : {}),
+        };
+      }),
       versions: history.rows.map(({ version, status, entry }) => ({
         version,
         status,

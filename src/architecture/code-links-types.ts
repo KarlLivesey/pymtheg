@@ -89,6 +89,8 @@ export interface SymbolSummary {
   line: number | null;
   /** Why a suggestion is offered (suggestions only; never applied). */
   reason?: string;
+  /** A linked symbol's doc comment, as its language module records it. */
+  doc?: string;
 }
 
 export interface ResolvedCodeLink {
