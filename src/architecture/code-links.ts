@@ -61,6 +61,11 @@ export {
 } from "./code-links-fingerprint.js";
 export { useGraphRunner } from "./code-links-graph.js";
 export {
+  linkCandidates,
+  type LinkCandidatesInput,
+  type LinkCandidatesResult,
+} from "./code-links-candidates.js";
+export {
   createRequirement,
   refreshCodeLink,
   removeCodeLink,
