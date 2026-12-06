@@ -302,7 +302,7 @@ export function witnessInputs(
   function body(statements: Stmt[], inherited: Map<string, Fact>) {
     const env = new Map(inherited);
     for (const s of statements) {
-      if (s.kind === "let") {
+      if (s.kind === "let" || s.kind === "assign") {
         env.set(s.name, fact(s.expr, env));
         continue;
       }

@@ -90,6 +90,8 @@ test("graph help lists every action, a graph action alone points to it, and ever
     "uses",
   ])
     assert.match(graph.stdout, new RegExp(`^  ${action}\\b`, "m"));
+  // plan has its own usage too.
+  assert.match(run(["plan", "--help"]).stdout, /^ {2}versions\b/m);
   const index = run(["index"]);
   assert.equal(index.status, 3);
   assert.match(

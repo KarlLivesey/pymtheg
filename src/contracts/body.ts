@@ -60,6 +60,9 @@ export type ContractExpr =
       structural?: true;
       /** Integer operands (Int or Nat). */
       numeric?: true;
+      /** Duration operands: signed whole milliseconds, so `a - b` may be
+       * negative. */
+      duration?: true;
     }
   | {
       kind: "quantifier";
@@ -70,7 +73,15 @@ export type ContractExpr =
     }
   | { kind: "unknown"; reason: string };
 export type ContractStatement =
-  | { kind: "let"; name: string; type: ContractType; value: ContractExpr }
+  | {
+      kind: "let";
+      name: string;
+      type: ContractType;
+      value: ContractExpr;
+      /** A `let mut` local that later assignments replace. */
+      mutable?: true;
+    }
+  | { kind: "assign"; name: string; value: ContractExpr }
   | {
       kind: "call";
       symbolId: string;
@@ -108,6 +119,13 @@ export type ContractStatement =
       source: ContractExpr;
       body: ContractStatement[];
       element?: ContractType;
+    }
+  /** Repeats while `test` holds; past `bound` iterations it fails. */
+  | {
+      kind: "while";
+      test: ContractExpr;
+      bound?: ContractExpr;
+      body: ContractStatement[];
     }
   /** Up to `count` attempts; another while the last call's tag is `outcome`. */
   | {
@@ -385,6 +403,9 @@ export function lowerBody(
             ? { structural: true as const }
             : {}),
           ...(numeric(operand) ? { numeric: true as const } : {}),
+          ...(operand?.kind === "primitive" && operand.name === "Duration"
+            ? { duration: true as const }
+            : {}),
         };
       }
       case "quantifier":
@@ -412,8 +433,16 @@ export function lowerBody(
         if (!t) throw new BodyUnsupported(`Untyped local ${s.name}`);
         const value = expr(s.expr);
         bind(s.name, t);
-        return { kind: "let", name: s.name, type: type(t), value };
+        return {
+          kind: "let",
+          name: s.name,
+          type: type(t),
+          value,
+          ...(s.mutable ? { mutable: true as const } : {}),
+        };
       }
+      case "assign":
+        return { kind: "assign", name: s.name, value: expr(s.expr) };
       case "invoke": {
         const target = info(s)?.target,
           callee = target ? ir.symbols.get(target) : undefined;
@@ -487,6 +516,13 @@ export function lowerBody(
           body: block(s.body),
         };
       }
+      case "while":
+        return {
+          kind: "while",
+          test: expr(s.test),
+          ...(s.bound ? { bound: expr(s.bound) } : {}),
+          body: block(s.body),
+        };
       case "retry":
         return {
           kind: "retry",
