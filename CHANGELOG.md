@@ -1,9 +1,6 @@
 # Changes
 
-## 0.2.0-trial.1 (pre-release)
-
-A trial build ahead of 0.2.0. Install it with `npx pymtheg@next`; plain
-`npx pymtheg` stays on 0.1.0.
+## 0.2.0
 
 **Code graph.** Links are now either resolved (one target, or several when
 the source allows several, such as dynamic dispatch) or unresolved with a
@@ -43,8 +40,8 @@ Indexing streams results a file at a time, so memory stays flat as a
 project grows, and progress is shown per phase. Checks have no time limit
 unless you set one.
 
-**Known limits.** This is a pre-release: the 0.2.0 goal of 90% overall is
-not met yet, and Rust is furthest from it. Rust macros are not expanded
-without the toolchain route. Very large checkouts (for example the
+**Known limits.** The goal of 90% link coverage overall is not met yet, and
+Rust is furthest from it. Rust macros are not expanded without the
+toolchain route. Very large checkouts (for example the
 TypeScript compiler's own repository) can take over an hour to index.
 Studio does not index; run `pymtheg graph index` first.
