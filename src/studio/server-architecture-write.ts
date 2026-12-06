@@ -1,8 +1,5 @@
 // SPDX-License-Identifier: MIT
-import {
-  createCodeLink,
-  removeCodeLink,
-} from "../architecture/code-links.js";
+import { createCodeLink, removeCodeLink } from "../architecture/code-links.js";
 import { StudioError } from "./service.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
 import * as studio from "./service.js";
