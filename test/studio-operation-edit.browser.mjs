@@ -184,7 +184,7 @@ try {
   );
   await page.screenshot({
     path: browserEvidence(
-      `evidence/product-audit/operation-edit-${engine}.png`,
+      `product-audit/operation-edit-${engine}.png`,
     ),
     fullPage: true,
   });

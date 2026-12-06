@@ -109,7 +109,7 @@ try {
   );
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/source-repair-comparison.png",
+      "product-audit/source-repair-comparison.png",
     ),
     fullPage: true,
   });

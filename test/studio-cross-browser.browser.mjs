@@ -116,7 +116,7 @@ try {
   assert.ok(layout.mainTop >= layout.headerBottom - 1, JSON.stringify(layout));
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/cross-browser-" + name + ".png",
+      "product-audit/cross-browser-" + name + ".png",
     ),
     fullPage: true,
   });

@@ -144,7 +144,7 @@ try {
     )
     .toBe(true);
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/declaration-operation.png"),
+    path: browserEvidence("product-audit/declaration-operation.png"),
     fullPage: true,
   });
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
@@ -175,7 +175,7 @@ try {
   );
   await page
     ?.screenshot({
-      path: browserEvidence("evidence/product-audit/declaration-failure.png"),
+      path: browserEvidence("product-audit/declaration-failure.png"),
       fullPage: true,
     })
     .catch(() => {});

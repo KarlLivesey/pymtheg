@@ -207,7 +207,7 @@ try {
   evidence.status = "passed";
   await writeFile(
     browserEvidence(
-      "evidence/product-audit/virtual-reader-" + engine + ".json",
+      "product-audit/virtual-reader-" + engine + ".json",
     ),
     JSON.stringify(evidence, null, 2) + "\n",
   );

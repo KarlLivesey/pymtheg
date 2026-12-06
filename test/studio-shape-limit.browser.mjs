@@ -60,7 +60,7 @@ try {
   await expect(panel.locator(".trial-result")).toContainText("true");
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/post-sixth/guided-shape-limit.png",
+      "product-audit/post-sixth/guided-shape-limit.png",
     ),
     fullPage: true,
   });

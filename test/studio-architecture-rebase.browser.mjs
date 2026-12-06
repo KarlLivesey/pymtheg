@@ -88,7 +88,7 @@ try {
   await expect(originalPanel).toContainText("Original decision");
   await expect(originalPanel).not.toContainText("My recovered decision");
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/conflict-review.png"),
+    path: browserEvidence("product-audit/conflict-review.png"),
     fullPage: true,
   });
   await form
@@ -110,7 +110,7 @@ try {
   );
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/recovered-record-current.png",
+      "product-audit/recovered-record-current.png",
     ),
     fullPage: true,
   });

@@ -154,7 +154,7 @@ try {
   ).toContainText("Reassess provider assumptions");
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/post-eighth/branch-reviewed.png",
+      "product-audit/post-eighth/branch-reviewed.png",
     ),
     fullPage: true,
   });

@@ -36,7 +36,7 @@ try {
   ).toBeVisible();
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/architecture-first-landing.png",
+      "product-audit/architecture-first-landing.png",
     ),
     fullPage: true,
   });
@@ -62,7 +62,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/post-sixth/seventh-narrow-architecture.png",
+      "product-audit/post-sixth/seventh-narrow-architecture.png",
     ),
     fullPage: true,
   });
@@ -127,7 +127,7 @@ try {
   await expect(page.getByLabel("Search architecture")).toHaveValue("Recovery");
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/architecture-readable-revision.png",
+      "product-audit/architecture-readable-revision.png",
     ),
     fullPage: true,
   });

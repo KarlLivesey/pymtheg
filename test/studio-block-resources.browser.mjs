@@ -80,7 +80,7 @@ try {
   );
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/resource-create-controls.png",
+      "product-audit/resource-create-controls.png",
     ),
     fullPage: true,
   });
@@ -168,7 +168,7 @@ try {
   );
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/block-resource-lifecycle.png",
+      "product-audit/block-resource-lifecycle.png",
     ),
     fullPage: true,
   });

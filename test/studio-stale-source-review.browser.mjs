@@ -70,7 +70,7 @@ try {
   await expect(form).toHaveCount(0);
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/stale-source-review-recovered.png",
+      "product-audit/stale-source-review-recovered.png",
     ),
     fullPage: true,
   });
