@@ -112,7 +112,9 @@ export type Stmt = Located & {
   yesSpan?: Span;
   noSpan?: Span;
 } & (
-    | { kind: "let"; name: string; expr: Expr }
+    | { kind: "let"; name: string; expr: Expr; mutable?: boolean }
+    /** `name = expr;` replaces the value of a `let mut` local. */
+    | { kind: "assign"; name: string; expr: Expr; nameSpan?: Span }
     /** `let name = result?;` binds the Ok payload or passes the error on. */
     | { kind: "try"; name: string; expr: Expr }
     | { kind: "invoke"; name: string; args: Arg[]; binding: string | null }
@@ -129,6 +131,8 @@ export type Stmt = Located & {
         }[];
       }
     | { kind: "for"; name: string; count: Expr; body: Stmt[] }
+    /** Repeats while `test` holds; `bound` caps the iterations it may take. */
+    | { kind: "while"; test: Expr; bound: Expr | null; body: Stmt[] }
     | {
         kind: "retry";
         count: Expr;
@@ -140,6 +144,9 @@ export type Stmt = Located & {
         body: Stmt[];
       }
     | { kind: "return" | "propagate" | "assert"; expr: Expr }
+    /** `parallel { call a() as x; call b() as y; }`: each statement is a
+     * branch; the branches run at once and the block ends when all have. */
+    | { kind: "parallel"; body: Stmt[] }
     | {
         kind: "own";
         name: string;
@@ -303,6 +310,7 @@ export function exprChildren(e: Expr): Expr[] {
 export function expressions(s: Stmt): Expr[] {
   switch (s.kind) {
     case "let":
+    case "assign":
     case "try":
     case "return":
     case "propagate":
@@ -313,6 +321,8 @@ export function expressions(s: Stmt): Expr[] {
       return s.args.map((a) => a.expr);
     case "if":
       return [s.test];
+    case "while":
+      return s.bound ? [s.test, s.bound] : [s.test];
     case "for":
       return [s.count];
     case "retry":
@@ -326,6 +336,18 @@ export function expressions(s: Stmt): Expr[] {
       return [];
   }
 }
+/** Locals that `body` assigns anywhere inside it, nested blocks included. */
+export function assignedNames(body: Stmt[]): Set<string> {
+  const names = new Set<string>();
+  const visit = (statements: Stmt[]): void => {
+    for (const s of statements) {
+      if (s.kind === "assign") names.add(s.name);
+      for (const b of blocks(s)) visit(b);
+    }
+  };
+  visit(body);
+  return names;
+}
 export function blocks(s: Stmt): Stmt[][] {
   switch (s.kind) {
     case "if":
@@ -334,6 +356,8 @@ export function blocks(s: Stmt): Stmt[][] {
       return s.arms.map((a) => a.body);
     case "for":
     case "retry":
+    case "parallel":
+    case "while":
       return [s.body];
     default:
       return [];
