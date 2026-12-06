@@ -361,6 +361,7 @@ export function registerPlanVersionTools(
             ...options,
             ...page,
             ...change,
+            source: "Saved over MCP (plan_versions)",
           });
           body = statusView(result, update, a.linkIds, result.checkpoint);
         }
