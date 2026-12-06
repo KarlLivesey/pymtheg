@@ -61,6 +61,33 @@ function allocator(initial: Iterable<string>) {
     return name;
   };
 }
+/** Each interface's method names, allocated once after the target's case
+ * transform so distinct members never meet (`x` and `X` in Go or Rust); every
+ * implementation of the interface uses the same names. */
+function methodNames(
+  doc: ContractDocument,
+  reserved: ReadonlySet<string>,
+  transform: (s: string) => string,
+  reservedSuffix: string,
+) {
+  const byInterface = new Map<string, Map<string, string>>();
+  for (const d of doc.declarations)
+    if (d.kind === "interface") {
+      const names = outputNames(
+        d.methods.map((m) => m.name),
+        reserved,
+        transform,
+        reservedSuffix,
+      );
+      byInterface.set(
+        d.symbolId,
+        new Map(d.methods.map((m, i) => [m.name, names[i]!])),
+      );
+    }
+  return (iface: string, m: ContractMethod) =>
+    byInterface.get(iface)?.get(m.name) ??
+    outputNames([m.name], reserved, transform, reservedSuffix)[0]!;
+}
 function localNames(
   names: string[],
   reserved: ReadonlySet<string>,
@@ -68,6 +95,20 @@ function localNames(
   reservedSuffix = "Value",
 ) {
   return outputNames(names, reserved, transform, reservedSuffix);
+}
+function hasDuration(t: ContractType): boolean {
+  switch (t.kind) {
+    case "primitive":
+      return t.name === "Duration";
+    case "named":
+      return (t.args ?? []).some(hasDuration);
+    case "parameter":
+      return false;
+    case "list":
+      return hasDuration(t.element);
+    case "result":
+      return hasDuration(t.ok) || hasDuration(t.error);
+  }
 }
 function hasIntegers(t: ContractType): boolean {
   switch (t.kind) {
@@ -177,6 +218,7 @@ export function emitRust(
           Nat: "num_bigint::BigUint",
           String: "std::string::String",
           Unit: "()",
+          Duration: "std::time::Duration",
         }[t.name];
       case "named": {
         if (interfaces.has(t.symbolId))
@@ -235,7 +277,8 @@ export function emitRust(
     body === "fail-fast"
       ? 'todo!("Not implemented")'
       : "// Implementation intentionally left empty.";
-  const method = (m: ContractMethod) => {
+  const methodName = methodNames(doc, rustReserved, snake, "_contract");
+  const method = (m: ContractMethod, iface: string) => {
     const ps = localNames(
       m.parameters.map((p) => p.name),
       rustReserved,
@@ -248,13 +291,12 @@ export function emitRust(
         : m.receiver === "borrow mut"
           ? "&mut self"
           : "&self";
-    const callable = snake(m.name);
     // A trait with async methods cannot be a trait object, so a suspending
     // method returns a boxed future, as async-trait expansions do.
     const result = m.maySuspend
       ? `std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = ${type(m.result)}> + Send + '_>>`
       : type(m.result);
-    return `fn ${rustReserved.has(callable) ? callable + "_contract" : callable}(${[self, ...m.parameters.map((p, i) => `${ps[i]}: ${p.mode === "borrow" ? "&" : p.mode === "borrow mut" ? "&mut " : ""}${nativeNat(p, rustNat) ?? type(p.type)}`)].join(", ")}) -> ${result}${m.receiver === "take" ? " where Self: Sized" : ""}`;
+    return `fn ${methodName(iface, m)}(${[self, ...m.parameters.map((p, i) => `${ps[i]}: ${p.mode === "borrow" ? "&" : p.mode === "borrow mut" ? "&mut " : ""}${nativeNat(p, rustNat) ?? type(p.type)}`)].join(", ")}) -> ${result}${m.receiver === "take" ? " where Self: Sized" : ""}`;
   };
   const methodBody = (m: ContractMethod) =>
     m.maySuspend && body === "fail-fast"
@@ -416,8 +458,12 @@ export function emitRust(
           ...d.methods.flatMap((m) => [
             ...m.notes.map((n) => "    // " + cleanComment(n)),
             ...(m.provided
-              ? [`    ${method(m)} {`, `        ${methodBody(m)}`, "    }"]
-              : [`    ${method(m)};`]),
+              ? [
+                  `    ${method(m, d.symbolId)} {`,
+                  `        ${methodBody(m)}`,
+                  "    }",
+                ]
+              : [`    ${method(m, d.symbolId)};`]),
           ]),
           "}",
         );
@@ -433,7 +479,7 @@ export function emitRust(
           `impl ${names.get(d.interface)!} for ${names.get(d.target)!} {`,
           ...d.methods.flatMap((m) => [
             "    #[allow(unused_variables)]",
-            `    ${method(m)} {`,
+            `    ${method(m, d.interface)} {`,
             `        ${methodBody(m)}`,
             "    }",
           ]),
@@ -617,6 +663,7 @@ export function emitGo(
           Nat: "*big.Int",
           String: "string",
           Unit: "struct{}",
+          Duration: "time.Duration",
         }[t.name];
       case "named":
         return (
@@ -669,9 +716,10 @@ export function emitGo(
           : [];
     return { ps, params, returns, errorNote };
   };
-  const signature = (m: ContractMethod) => {
+  const methodName = methodNames(doc, goReserved, upper, "Value");
+  const signature = (m: ContractMethod, iface: string) => {
     const { params, returns } = shape(m);
-    return `${upper(m.name)}(${params})${returns}`;
+    return `${methodName(iface, m)}(${params})${returns}`;
   };
   const contractsOnly = doc.outputMode === "contracts",
     methods: string[] = [];
@@ -737,6 +785,7 @@ export function emitGo(
   const imports = new Set<string>([
     ...(suspends ? ["context"] : []),
     ...(integers ? ["math/big"] : []),
+    ...(types(doc, goNat).some(hasDuration) ? ["time"] : []),
   ]);
   const callables = new Map(
     doc.declarations.flatMap((d) =>
@@ -836,7 +885,7 @@ export function emitGo(
           `type ${name} interface {`,
           ...d.methods.flatMap((m) => [
             ...m.notes.map((n) => "    // " + cleanComment(n)),
-            `    ${signature(m)}`,
+            `    ${signature(m, d.symbolId)}`,
           ]),
           "}",
         );
@@ -864,7 +913,7 @@ export function emitGo(
         ];
         for (const m of all)
           lines.push(
-            `func (self ${m.receiver === "borrow" || m.receiver === "borrow mut" ? "*" : ""}${typeName}) ${signature(m)} {`,
+            `func (self ${m.receiver === "borrow" || m.receiver === "borrow mut" ? "*" : ""}${typeName}) ${signature(m, d.interface)} {`,
             body === "fail-fast"
               ? '    panic("Not implemented")'
               : "    // Implementation intentionally left empty.",

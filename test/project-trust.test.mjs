@@ -99,6 +99,8 @@ test("init records the answer in the user's own configuration, user-only, never 
     git(root, "add", "-A");
     assert.deepEqual(git(root, "ls-files").split("\n").filter(Boolean).sort(), [
       ".pymtheg/.gitignore",
+      ".pymtheg/design/.gitattributes",
+      ".pymtheg/design/.gitignore",
       ".pymtheg/project.json",
       ".pymtheg/settings.json",
     ]);

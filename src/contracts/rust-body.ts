@@ -177,6 +177,8 @@ function expression(f: Frame, e: ContractExpr): string {
           : String(e.value);
     case "integer":
       return integer(f, e.value);
+    case "duration":
+      return `std::time::Duration::from_millis(${e.ms})`;
     case "local":
       return `${lookup(f, e.name).rust}.clone()`;
     case "state": {

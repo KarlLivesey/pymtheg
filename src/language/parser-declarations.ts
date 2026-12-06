@@ -32,6 +32,7 @@ const builtinTypes = new Set([
   "Bool",
   "String",
   "Unit",
+  "Duration",
   "List",
   "Result",
 ]);
