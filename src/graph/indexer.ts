@@ -92,6 +92,8 @@ export interface IndexOptions {
   rustInputs?: import("../shared/config.js").RustInputs;
   /** Rebuildable directory for toolchain routes (default <root>/.pymtheg/rebuildable/toolchain). */
   toolchainDirectory?: string;
+  /** Tools a route builds from Pymtheg's own source, shared by every project (default: in `toolchainDirectory`). */
+  toolsDirectory?: string;
   /** The environment a toolchain is located from (default process.env). */
   environment?: Readonly<Record<string, string | undefined>>;
   signal?: AbortSignal;

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { CodeLinkDifferenceResult } from "../architecture/code-links.js";
 import type { PlannedItem } from "../architecture/code-links-planned.js";
 import type {
   CheckCodeLinksResult,
@@ -102,6 +103,11 @@ interface LinkResult {
   before?: ResolvedCodeLink;
   matches?: SymbolSummary[];
   records?: (string | RecordRef)[];
+  linkId?: string;
+  state?: string;
+  available?: boolean;
+  reason?: string;
+  difference?: CodeLinkDifferenceResult["difference"];
 }
 interface RecordRef {
   id: string;
@@ -246,7 +252,22 @@ export function makeLinkView(
   tables.failed_files = (graph?.failedFiles ?? [])
     .map((f) => ({ ...f, reason: preview(f.reason) }))
     .sort((a, b) => Number(isSelected(b.path)) - Number(isSelected(a.path)));
-  if (result.links)
+  if (result.difference !== undefined)
+    tables.items = [
+      {
+        link: result.linkId,
+        state: result.state,
+        available: result.available,
+        reason: preview(result.reason),
+        ...(result.difference
+          ? {
+              complete: result.difference.complete,
+              rows: result.difference.entries,
+            }
+          : {}),
+      },
+    ];
+  else if (result.links)
     tables.items = [...result.links]
       .sort(
         (a, b) =>
