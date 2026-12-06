@@ -463,6 +463,7 @@ export async function editArchitectureDocument(
   signal: AbortSignal,
   createOnly?: boolean,
   inTransaction?: CheckpointOptions["inTransaction"],
+  source?: string,
 ) {
   return edits.editArchitectureDocument(
     service.architecture,
@@ -473,6 +474,7 @@ export async function editArchitectureDocument(
     signal,
     createOnly,
     inTransaction,
+    source,
   );
 }
 
