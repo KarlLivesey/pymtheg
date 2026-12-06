@@ -440,7 +440,7 @@ export function replay(
       if (!ir) throw Error("Source IR required for flow replay");
       const source = ir.symbols.get(model.flow.sourceId);
       if (source?.kind !== "flow") throw Error("Missing source flow");
-      const plan = compileFlow(ir, source.name, model.flow.scope),
+      const plan = compileFlow(ir, source.id, model.flow.scope),
         graph = model.flow.graph;
       for (let i = 1; i < trace.length; i++) {
         const from = Number(trace[i - 1]!.values.state),
@@ -498,7 +498,7 @@ export function sourceMappingValid(
       return false;
     try {
       const expected = graphMachine(
-        compileFlow(ir, source.name, model.flow.scope),
+        compileFlow(ir, source.id, model.flow.scope),
         model.flow.graph,
       );
       return (
