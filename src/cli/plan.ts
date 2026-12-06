@@ -154,6 +154,16 @@ function statusText(s: PlanVersionStatus): string[] {
           .map((l) => `\n    -> ${l.identity} ${l.path} (${l.state})`)
           .join(""),
     );
+  if (v.missingCodeTotal) {
+    lines.push(`Planned code no longer there (${v.missingCodeTotal}):`);
+    for (const m of v.missingCode)
+      lines.push(
+        `  MISSING    ${m.item} ${m.title}` +
+          m.links.map((l) => `\n    -> ${l.identity} ${l.path}`).join(""),
+      );
+    if (v.missingCodeTotal > v.missingCode.length)
+      lines.push(`  … ${v.missingCodeTotal - v.missingCode.length} more`);
+  }
   if (s.graph?.staleFiles.length)
     lines.push(
       `Stale files (graph not synced): ${s.graph.staleFiles.join(", ")}`,
