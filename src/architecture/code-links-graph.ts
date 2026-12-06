@@ -75,7 +75,11 @@ async function pastPendingSignals(): Promise<void> {
   await new Promise(setImmediate);
 }
 
-export async function syncGraph(root: string, options: CodeLinkOptions) {
+export async function syncGraph(
+  root: string,
+  options: CodeLinkOptions,
+): Promise<{ summary: GraphSummary }> {
+  if (options.storedGraph) return storedGraph(root);
   // A path query with a fixed name: the answer is unused; only the sync and
   // failure/stale reports are read.
   const response = await runGraph(
@@ -96,7 +100,7 @@ export async function syncGraph(root: string, options: CodeLinkOptions) {
       .filter((w) => w.code !== "unresolved-coverage")
       .map((w) => `${w.code}: ${w.message}`),
   };
-  return { response, summary };
+  return { summary };
 }
 
 /** The graph as last indexed, read from the store without walking the
