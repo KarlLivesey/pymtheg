@@ -96,6 +96,10 @@ pub fn chains(v: Vec<Foo>, m: HashMap<u32, Foo>, s: String, foo: Foo) -> std::io
   s.chars().count();
   foo.clone().bar();
   Vec::<u8>::new().len();
+  // A std type's function from the one trait that supplies it.
+  let _ = String::from("x");
+  let _ = std::path::PathBuf::from("p");
+  let _: u8 = Default::default();
   assert!(Foo::make().is_some());
   Ok(std::fs::read_to_string("x")?.len())
 }
@@ -172,6 +176,17 @@ mod elsewhere {
     lookup("calls", "foo.clone"),
     std("core", "clone::Clone::clone"),
   );
+  // A std type's function from the one trait that supplies it.
+  for (const [call, unit, symbol] of [
+    ["String::from", "core", "convert::From::from"],
+    ["std::path::PathBuf::from", "core", "convert::From::from"],
+    ["Default::default", "std", "default::Default::default"],
+  ])
+    assert.deepEqual(
+      lookup("calls", call).map((t) => t && `${t.unit}:${t.symbol}`),
+      [`${unit}:${symbol}`],
+      call,
+    );
   assert.deepEqual(
     lookup("calls", "Vec::<u8>::new().len"),
     std("alloc", "vec::Vec::len"),
