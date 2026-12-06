@@ -160,7 +160,8 @@ export async function editArchitectureDocument(
         // so only what is still in use then is refused.
         inTransaction: (db, recorded, saved) => {
           inTransaction?.(db, recorded, saved);
-          const inUse = head && removedRecordsInUse(store, head, prepared.index);
+          const inUse =
+            head && removedRecordsInUse(store, head, prepared.index);
           if (inUse) throw new ArchitectureConflict(inUse);
         },
       },
