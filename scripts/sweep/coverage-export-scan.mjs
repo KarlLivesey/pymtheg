@@ -21,12 +21,14 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
   try {
     if (previous)
       other = new DatabaseSync(join(selectAttempt(scratch, previous), "checkout/.pymtheg/rebuildable/graph.sqlite"), { readOnly: true });
-    const otherLinks = other?.prepare("SELECT body,kind,module,resolution FROM graph_links WHERE file=?");
+    const otherLinks = other?.prepare("SELECT body,kind,module,origin,resolution FROM graph_links WHERE file=?");
     const shared = {};
     const legacyComparison = other?.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()?.value === "3";
     const legacyTypeScriptLosses = {};
     const graphSchema = db.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()?.value;
-    if (!["3", "4", "5"].includes(graphSchema)) throw Error("Coverage export supports graph schemas 3 to 5");
+    // Schema 6 keeps in a link's body only what its row does not hold; the
+    // fields read here (kind, target name, range, data) stay in the body.
+    if (!["3", "4", "5", "6"].includes(graphSchema)) throw Error("Coverage export supports graph schemas 3 to 6");
     // Schemas 4 and 5 store library targets (5 has no candidate sets); schema
     // 3 (0.1.0) has none, so its library identities are reconstructed from link facts.
     const storedLibrary = graphSchema !== "3" ? db.prepare(`SELECT ecosystem,unit,symbol,version,evidence
@@ -37,7 +39,7 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
     const getFile = db.prepare(`SELECT json_extract(body,'$.text') AS text,
       json_extract(body,'$.result.diagnostics[0].message') AS reason,
       json_extract(body,'$.result.diagnostics[0].range.start') AS start FROM graph_files WHERE path=?`);
-    const getLinks = db.prepare("SELECT id,body,resolution,kind,module FROM graph_links WHERE file=?");
+    const getLinks = db.prepare("SELECT id,body,resolution,kind,module,origin FROM graph_links WHERE file=?");
     const imports = db.prepare("SELECT body,resolution FROM graph_links WHERE file=? AND kind='imports'");
     const declared = db.prepare(`SELECT 1 AS present FROM graph_symbols WHERE name=? AND file=?
       AND json_extract(body,'$.kind') IN ('enum','struct','type','trait','class','interface','function','method') LIMIT 1`);
@@ -134,7 +136,7 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
     const checks = {};
     for (const file of files) {
       const previousLinks = otherLinks?.all(file.path).map((row) => ({
-        ...JSON.parse(row.body), kind: row.kind, module: row.module, resolution: row.resolution,
+        ...JSON.parse(row.body), file: file.path, origin: row.origin, kind: row.kind, module: row.module, resolution: row.resolution,
       }));
       const sharedKeys = previousLinks && new Set(previousLinks.map((link) => sampleKey(repo, link)));
       const compareLegacy = legacyComparison && file.module === "typescript" && Number.parseInt(file.moduleVersion, 10) >= 23;
@@ -200,7 +202,8 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
         },
       };
       for (const row of getLinks.iterate(file.path)) {
-        const link = { ...JSON.parse(row.body), module: row.module, moduleVersion: file.moduleVersion, kind: row.kind, resolution: row.resolution };
+        // Schema 6 keeps the row's own fields (id, file, origin …) out of the body.
+        const link = { ...JSON.parse(row.body), id: row.id, file: file.path, origin: row.origin, module: row.module, moduleVersion: file.moduleVersion, kind: row.kind, resolution: row.resolution };
         const unbuilt = row.module === "typescript" &&
           link.data?.assumes?.includes("ts-unbuilt-entry-is-compiler-emit");
         if (row.module === "typescript" && row.resolution === "resolved" && !unbuilt &&
