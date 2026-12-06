@@ -4878,18 +4878,3 @@ an implementing type it calls `T.m`. Behaviour checks treat an `I` value as
 one opaque value, since flows reach it only through those contracts.
 Scaffolds omit interfaces, implementations and signatures that use them with
 an explicit unresolved omission until their emission is built.
-
-
-### Machine time: clocks, timers and durations
-Time in a machine is discrete: `clock <step>` fixes the step, and durations
-(`30min`) are counted in whole steps; one that is not a whole number of steps
-is refused, not rounded. An implicit `tick` event advances every `timer` by
-one step at once and is fair, so time never stops for ever; `clock ... when g`
-lets time pass only while g holds, which is how a design says an event
-happens before a deadline. A timer `upto B` has the values 0..B plus one for
-"more than B", where it stays, so it is exact only against durations up to
-B: other uses are refused. Events take no time. Each timer multiplies the
-state space by its bound in steps, so a state-budget result names the clock
-step and timer bounds as the levers. Duration stays machine-only until flows
-and scaffolds give it a meaning.
-
