@@ -214,7 +214,14 @@ function expression(f: Frame, e: ContractExpr): string {
         return `${e.op === "!=" ? "!" : ""}reflect.DeepEqual(${left}, ${right})`;
       }
       if (e.numeric && !f.machine) {
-        const method = { "+": "Add", "-": "Sub", "*": "Mul" }[e.op];
+        // big.Int's Quo and Rem truncate toward zero, as `/` and `%` do.
+        const method = {
+          "+": "Add",
+          "-": "Sub",
+          "*": "Mul",
+          "/": "Quo",
+          "%": "Rem",
+        }[e.op];
         if (method) return `new(big.Int).${method}(${left}, ${right})`;
         return `(${left}.Cmp(${right}) ${e.op} 0)`;
       }

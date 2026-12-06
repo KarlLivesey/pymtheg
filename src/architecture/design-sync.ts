@@ -64,6 +64,21 @@ export async function recordDesignTextHash(
 const empty = ({ documents, design }: DesignContent) =>
   !documents.length && Object.values(design).every((rows) => !rows.length);
 
+/** Digest of the design folder with no design in it, as init makes it. */
+const blankDesignText = () =>
+  designTextHash(
+    designText({
+      documents: [],
+      design: {
+        planVersions: [],
+        planVersionEntries: [],
+        codeLinks: [],
+        records: [],
+        changes: [],
+      },
+    }),
+  );
+
 /** Writes the store's design to the text form after a write. Returns
  * "written", "unchanged", or "changed-outside" when the folder was changed
  * since this store last wrote it and so is not overwritten. */
@@ -80,8 +95,10 @@ export async function saveDesignText(store: ArchitectureStore) {
       if (recorded !== digest) await recordDesignTextHash(store, digest);
       return "unchanged" as const;
     }
-    // Text this store never wrote, or changed since it did, is kept.
-    if (held !== recorded) return "changed-outside" as const;
+    // Text this store never wrote, or changed since it did, is kept; the
+    // folder as init leaves it holds no design yet.
+    if (held !== recorded && held !== blankDesignText())
+      return "changed-outside" as const;
   }
   await writeDesignText(store.projectRoot, next, current);
   await recordDesignTextHash(store, digest);

@@ -65,6 +65,24 @@ export function readCommandSnapshot<T>(
     throw error;
   }
 }
+/**
+ * The published completion record as it is stored, or null while there is
+ * none (an unfinished run, or any graph write since: the store's triggers
+ * remove it). Equal values mean the same indexed graph, so a long-lived
+ * reader may keep answers derived from it under this key.
+ */
+export function publishedCompletion(store: SqliteGraphStore): string | null {
+  try {
+    const row = store.db
+      .prepare(
+        "SELECT (SELECT value FROM graph_meta WHERE key='command-complete') || '|' || coalesce((SELECT value FROM graph_meta WHERE key='completion-sequence'),'') AS value WHERE EXISTS(SELECT 1 FROM graph_meta WHERE key='command-complete') AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')",
+      )
+      .get();
+    return row ? String(row.value) : null;
+  } catch {
+    return null;
+  }
+}
 export function graphCommandState(store: SqliteGraphStore): unknown {
   try {
     // An index run that did not finish leaves no complete graph (C-22).
