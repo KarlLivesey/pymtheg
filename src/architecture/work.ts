@@ -178,9 +178,15 @@ export function openArchitectureWork(
             linkReview,
           );
       }
-    // A record is never stale with respect to itself.
+    // A record is never stale with respect to itself. A target linked by
+    // several connection kinds is compared once, not once per kind.
+    const compared = new Set<string>();
     const documentLinks = links.filter(
-      (link) => !link.to.startsWith("source:") && link.to !== entity.id,
+      (link) =>
+        !link.to.startsWith("source:") &&
+        link.to !== entity.id &&
+        !compared.has(link.to) &&
+        !!compared.add(link.to),
     );
     const unknownReported = new Set<string>();
     for (const link of documentLinks) {
@@ -225,7 +231,7 @@ export function openArchitectureWork(
       if (before?.name && after && before.name !== after.name)
         addLink(
           "retitled-target",
-          `Linked target was renamed from “${before.name.slice(0, 240)}” to “${after.name.slice(0, 240)}” ${since(linkReview)}. Review whether this decision still points to the intended design.`,
+          `Linked target was renamed from “${before.name.slice(0, 240)}” to “${after.name.slice(0, 240)}” ${since(linkReview)}. Review whether this record still points to the intended design.`,
           link.to,
           linkReview,
         );
