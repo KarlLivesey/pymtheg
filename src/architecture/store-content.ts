@@ -160,12 +160,18 @@ export function saveCheckpoint(
 }
 
 /** The stored index JSON of a checkpoint (default: the active one). */
-export function indexRecord(db: Database, version: number, id?: string) {
+/** Which revision `id` (or the active one) is, and its snapshot; reads no index. */
+export function indexLocation(db: Database, version: number, id?: string) {
   const chosen =
     id ?? db.prepare("SELECT value FROM meta WHERE key='active'").get()?.value;
   if (typeof chosen !== "string") return null;
   const snapshot = snapshotId(db, version, chosen);
-  if (!snapshot) return null;
+  return snapshot ? { chosen, snapshot } : null;
+}
+export function indexRecord(db: Database, version: number, id?: string) {
+  const at = indexLocation(db, version, id);
+  if (!at) return null;
+  const { chosen, snapshot } = at;
   const row = db
     .prepare("SELECT index_json FROM revisions WHERE id=?")
     .get(snapshot);
