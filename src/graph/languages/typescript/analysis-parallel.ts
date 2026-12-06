@@ -76,8 +76,21 @@ export async function runAnalysisInWorkers(
   const analysis = openAnalysis(inputs, model, undefined, sink);
   const { run } = analysis;
   const groups = model.groups;
-  /** Events held for in-order application, by group index. */
-  const held = new Map<number, Extract<WorkerMessage, { kind: "group" }>>();
+  /**
+   * What each group still has to apply in group order, by group index: its
+   * other events with their places, and the files its program loaded or
+   * asked for. Results emitted on arrival are not kept here, so a slow
+   * early group never holds back the later groups' results in memory.
+   */
+  const held = new Map<
+    number,
+    {
+      readonly name: string;
+      readonly events: [number, GroupEvent][];
+      readonly loaded: string[] | undefined;
+      readonly asked: string[] | undefined;
+    }
+  >();
   let next = 0;
   const applyInOrder = () => {
     for (let message = held.get(next); message; message = held.get(next)) {
@@ -87,11 +100,11 @@ export async function runAnalysisInWorkers(
         throw Error(
           `A TypeScript analysis worker built a different project group ${next}`,
         );
-      message.events.forEach((event, at) => {
+      for (const [at, event] of message.events) {
         const order = next * EVENTS_PER_GROUP + at;
         if ("retract" in event) run.retract(...event.retract, order);
-        else if (!emitsAtOnce(event)) run.deliver(...event.deliver, order);
-      });
+        else run.deliver(...event.deliver, order);
+      }
       if (message.loaded) run.loadedBy.set(group, new Set(message.loaded));
       if (message.asked) run.askedBy.set(group, new Set(message.asked));
       next++;
@@ -205,14 +218,21 @@ export async function runAnalysisInWorkers(
         }
         peak = Math.max(peak, message.heap);
         {
+          const rest: [number, GroupEvent][] = [];
           message.events.forEach((event, at) => {
             if (emitsAtOnce(event) && "deliver" in event)
               run.deliver(
                 ...event.deliver,
                 message.index * EVENTS_PER_GROUP + at,
               );
+            else rest.push([at, event]);
           });
-          held.set(message.index, message);
+          held.set(message.index, {
+            name: message.name,
+            events: rest,
+            loaded: message.loaded,
+            asked: message.asked,
+          });
           applyInOrder();
           // A group's measured peak decides whether another worker fits.
           grow();
