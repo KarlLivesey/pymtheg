@@ -213,7 +213,8 @@ properties it has not violated by then are inconclusive (exit 2), never passed.
 state.
 
 **Options for `check`, `verify` and `simulate`.** `--out report.json` also
-writes the JSON report to a file, atomically, and still prints the findings.
+writes the JSON report to a file, atomically, and still prints the text
+findings; with `--format json` the report goes only to the file.
 `--verbose` prints progress phases on stderr, so stdout stays clean. For
 `verify` and `simulate` only, `--timeout 500ms` or `45s` sets a time budget for
 the behavioural exploration (1ms to 120s); running out leaves the result

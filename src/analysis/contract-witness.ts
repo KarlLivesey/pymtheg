@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { ProjectIR, Type } from "../semantic/core.js";
+import { memberType, type ProjectIR, type Type } from "../semantic/core.js";
 import { nodeKey, type Callable, type Expr } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 import { tryFlow } from "../behaviour/trial.js";
@@ -92,7 +92,7 @@ export function contractWitnessSearch(ir: ProjectIR) {
         if (d.fields) {
           const record: Record<string, unknown> = {};
           for (const f of d.fields) {
-            const v = values(ir.types.get(nodeKey(f.type.span)), "", depth + 1);
+            const v = values(memberType(ir, type, f.type), "", depth + 1);
             if (!v.length) return [];
             record[f.name] = v[0];
           }
