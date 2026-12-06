@@ -214,7 +214,7 @@ export function emitRust(
         );
         const params = d.parameters.map(
             (p, i) =>
-              `${ps[i]}: ${p.mode === "borrow" ? "&" : ""}${nativeNat(p, rustNat) ?? type(p.type)}`,
+              `${ps[i]}: ${p.mode === "borrow" ? "&" : p.mode === "borrow mut" ? "&mut " : ""}${nativeNat(p, rustNat) ?? type(p.type)}`,
           ),
           prefix = d.maySuspend ? "async fn" : "fn";
         if (contractsOnly) {
@@ -252,7 +252,7 @@ export function emitRust(
     symbols,
     dependencies: integers ? ["num-bigint 0.4"] : [],
     notes: [
-      "Rust owns value/take parameters and borrows borrow parameters; domain lifecycle rules still need implementation.",
+      "Rust owns value/take parameters, borrows borrow parameters and mutably borrows borrow mut parameters; domain lifecycle rules still need implementation.",
       "Unbounded integers are never silently narrowed; a Nat parameter with a stated bound uses u64.",
       "Callables with remote or io effects are async.",
       ...(layout.recursive
@@ -418,7 +418,7 @@ export function emitGo(
             ...(d.maySuspend ? ["ctx context.Context"] : []),
             ...d.parameters.map(
               (p, i) =>
-                `${ps[i]} ${p.mode === "borrow" ? "*" : ""}${nativeNat(p, goNat) ?? type(p.type)}`,
+                `${ps[i]} ${p.mode === "borrow" || p.mode === "borrow mut" ? "*" : ""}${nativeNat(p, goNat) ?? type(p.type)}`,
             ),
           ].join(", "),
           r = d.result,

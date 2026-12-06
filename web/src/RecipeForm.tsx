@@ -213,7 +213,8 @@ export function RecipeFields({
                               mode: event.target.value as
                                 | "value"
                                 | "take"
-                                | "borrow",
+                                | "borrow"
+                                | "borrow mut",
                             }
                           : p,
                       ),
@@ -223,6 +224,9 @@ export function RecipeFields({
                   <option value="value">Value</option>
                   <option value="borrow">
                     Borrow resource (caller keeps ownership)
+                  </option>
+                  <option value="borrow mut">
+                    Mutably borrow resource (caller keeps ownership)
                   </option>
                   <option value="take">
                     Take resource (callee must settle it)

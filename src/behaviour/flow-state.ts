@@ -2,7 +2,7 @@
 // Flow state helpers: initial states, resource materialisation, returns
 // and linked protocol machines.
 import type { Machine } from "../language/ast.js";
-import { nodeKey } from "../language/ast.js";
+import { isBorrow, nodeKey } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 import { expressionValue, type Value } from "./values.js";
 import {
@@ -64,7 +64,7 @@ export function initialFlowStates(plan: FlowProgram): FlowState[] {
         plan,
         state,
         state.frames[0]!.env[param.name]!,
-        param.mode === "borrow" ? -1 : 0,
+        isBorrow(param.mode) ? -1 : 0,
       );
   const feasible = states.filter((s) =>
     entry.meta.requires.every(
