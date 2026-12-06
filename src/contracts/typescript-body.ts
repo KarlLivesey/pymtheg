@@ -5,7 +5,11 @@
  * or Result value is `{ tag, value? }`, a record is an object keyed by its
  * source field names, Unit is undefined.
  */
-import { machineFields, machineIdentifier } from "./body.js";
+import {
+  durationRangeProblem,
+  machineFields,
+  machineIdentifier,
+} from "./body.js";
 import type {
   ContractBody,
   ContractExpr,
@@ -124,8 +128,16 @@ function expression(f: Frame, e: ContractExpr): string {
       return e.value === null ? "undefined" : JSON.stringify(e.value);
     case "integer":
       return e.value + "n";
-    case "duration":
+    case "duration": {
+      // Durations are millisecond numbers: exact up to 2^53 - 1.
+      const problem = durationRangeProblem(
+        e.ms,
+        BigInt(Number.MAX_SAFE_INTEGER),
+        "a TypeScript number",
+      );
+      if (problem) throw new TypeScriptUnsupported(problem);
       return e.ms;
+    }
     case "local":
       return local(f, e.name);
     case "state":
