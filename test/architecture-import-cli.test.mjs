@@ -84,16 +84,27 @@ test("CLI imports keep separate sources apart and follow a moved source by its I
       refreshed.json().changes.sources.find((s) => s.id === sourceId).label,
       "Service design",
     );
+    // The design text is committed to Git, so a folder outside the project
+    // is recorded with no path: once moved, it is named by its ID each time.
+    assert.match(cli(moved, "--into", into).stderr, /may have moved/);
     assert.equal(
-      cli(moved, "--into", into).json().revision,
+      cli(moved, "--into", into, "--source-id", sourceId).json().revision,
       refreshed.json().revision,
     );
     const store = await openArchitectureStore(into, { readOnly: true });
     try {
+      const index = readStoreIndex(store);
       assert.equal(
-        readStoreDocument(store, readStoreIndex(store).id, "req.md").text,
+        readStoreDocument(store, index.id, "req.md").text,
         "Changed after move",
       );
+      // No stored document (and so no committed design file) names the
+      // machine path of an imported folder.
+      for (const { path } of index.documents)
+        assert.ok(
+          !readStoreDocument(store, index.id, path).text.includes(root),
+          path,
+        );
     } finally {
       closeArchitectureStore(store);
     }

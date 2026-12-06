@@ -658,17 +658,30 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
         }
       } else if (!annotations.length && declaresCosts)
         assumptions.add(`${d.id}: ${metric} exact 0 (not declared)`);
-      if (!iface || annotations.length)
-        cost = annotations.length
-          ? add(...annotations.map((c) => size(c.expr)))
+      // A timeout bounds the stated time; it is not more time.
+      const timeout = metric === "time" ? timeoutOf(d) : null,
+        stated = annotations.filter((c) => c.expr !== d.meta.timeout?.expr);
+      if (!iface || annotations.length) {
+        cost = stated.length
+          ? add(...stated.map((c) => size(c.expr)))
           : declaresCosts
             ? zero
             : { kind: "unknown", reason: `no ${metric} summary for ${d.name}` };
-      for (const a of annotations)
+        if (timeout) {
+          const bound = bounded(cost, timeout, stated.length > 0);
+          cost = bound.cost;
+          upper ||= bound.upper;
+        }
+      }
+      for (const a of stated)
         assumptions.add(
           `${d.id}: ${metric} ${a.quality} ${metric === "time" ? show(size(a.expr), formatDuration) : show(size(a.expr))}`,
         );
-      upper ||= annotations.some((a) => a.quality === "upper");
+      if (timeout)
+        assumptions.add(
+          `${d.id}: time is at most its timeout ${show(timeout, formatDuration)}`,
+        );
+      upper ||= stated.some((a) => a.quality === "upper");
     } else {
       const p = d.body
         ? walk(d.body)
@@ -754,6 +767,10 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
                 [d.name],
               ),
             );
+        }
+        if (metric === "time" && d.kind === "op") {
+          const over = statedOverTimeout(d);
+          if (over) diagnostics.push(over);
         }
         const unvalidatedBudget =
           s.upper && diagnostics.some((d) => d.code === "K002");
@@ -861,4 +878,41 @@ function withinLimit(attempts: Cost, within: Cost, attempt: Cost): Cost {
   return attempts.kind === "constant" && attempts.value <= limit.value
     ? attempts
     : limit;
+}
+/** An operation's `timeout d` as a time cost, or null. */
+function timeoutOf(d: Callable): Cost | null {
+  return d.meta.timeout ? size(d.meta.timeout.expr) : null;
+}
+/** The stated time of an operation bounded by its timeout: the smaller when
+ * both are fixed, else the fixed one (a call never outlasts its timeout). */
+function bounded(
+  cost: Cost,
+  timeout: Cost,
+  statedAny: boolean,
+): { cost: Cost; upper: boolean } {
+  if (!statedAny) return { cost: timeout, upper: true };
+  if (cost.kind === "constant" && timeout.kind === "constant")
+    return cost.value <= timeout.value
+      ? { cost, upper: false }
+      : { cost: timeout, upper: false };
+  return timeout.kind === "constant"
+    ? { cost: timeout, upper: true }
+    : { cost, upper: true };
+}
+/** A warning when an operation states more fixed time than its timeout. */
+function statedOverTimeout(d: Callable): Finding | null {
+  const timeout = timeoutOf(d);
+  const stated = d.meta.costs.filter((c) => c.metric === "time");
+  if (!timeout || timeout.kind !== "constant" || !stated.length) return null;
+  const total = add(...stated.map((c) => size(c.expr)));
+  if (total.kind !== "constant" || total.value <= timeout.value) return null;
+  const exact = stated.every((c) => c.quality === "exact");
+  return finding(
+    "K007",
+    `${d.name} states ${show(total, formatDuration)} of time but times out after ${show(timeout, formatDuration)}; ${exact ? "every call times out" : "the timeout bounds it"}`,
+    d.meta.timeout!.span,
+    "warning",
+    [],
+    [d.name],
+  );
 }
