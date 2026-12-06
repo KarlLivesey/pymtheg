@@ -23,6 +23,7 @@ import { checkEffects } from "./core-effects.js";
 import {
   callable,
   errorType,
+  resourceCollection,
   resourceResult,
   type ProjectIR,
   type Type,
@@ -33,6 +34,7 @@ export {
   errorType,
   memberType,
   primitive,
+  resourceCollection,
   resourceResult,
   typeKey,
   variants,
@@ -245,7 +247,8 @@ function checkSignatures(ctx: CheckContext): void {
       for (const p of d.params) {
         const t = ir.types.get(nodeKey(p.type.span))!;
         const direct =
-          t.kind === "nominal" && ir.symbols.get(t.id)?.kind === "resource";
+          (t.kind === "nominal" && ir.symbols.get(t.id)?.kind === "resource") ||
+          resourceCollection(ir, t) !== null;
         if (direct && p.mode === "value")
           add(
             ctx,
@@ -264,7 +267,7 @@ function checkSignatures(ctx: CheckContext): void {
           add(
             ctx,
             "O007",
-            "Owned collections or nested resources are unsupported",
+            "Nested resource containers are unsupported; use List<Resource>",
             p.span,
           );
         if (d.kind === "rule" && direct)

@@ -98,10 +98,10 @@ export function registerInterfaceTool(
           a.runId,
           ctx.mcpReq.signal,
         ),
-        ir = run.ir;
+        ir = await agentWorkspace.typedModel(workspace, run, ctx.mcpReq.signal);
       if (!ir)
         throw Error(
-          "This run’s typed model is no longer retained (only the three newest are kept). Check the source again and use the new runId.",
+          "The typed model for this run cannot be derived again because its source changed. Check the design again and use the new runId.",
         );
       if (a.action === "symbols" || a.action === "types") {
         const file = a.file
