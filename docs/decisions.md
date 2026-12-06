@@ -4674,3 +4674,16 @@ the machine state plus the call's arguments, so a handler can return what it
 was given. Bounds and preconditions are checked at the call as for any
 operation. `take` parameters (which need settlement on each response) and
 resource-valued results stay unsupported with a located behaviour finding.
+
+### Idiomatic Go and Rust contract signatures
+
+Generated Go and Rust contracts follow each language's usual form, so that
+code written the usual way can satisfy them. In Go, a callable's own
+`Result<T, E>` returns `(T, error)`, or `error` when T is Unit. Its error
+types get an `Error()` method, and the error type is named in a comment.
+`Result` nested inside other types keeps the generic `Result[S, E]`. A
+callable with a `remote.` or `io.` effect (the same rule that makes
+TypeScript return a Promise) takes `ctx context.Context` first in Go and is
+`async` in Rust. A Nat parameter with a stated `bound` uses the smallest
+native type that holds the bound (Rust `u64`; Go `int` up to 2^31-1, then
+`int64`, then `uint64`). Unbounded Nat and Int stay arbitrary-precision.
