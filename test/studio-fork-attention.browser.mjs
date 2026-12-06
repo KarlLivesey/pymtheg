@@ -106,7 +106,7 @@ try {
     page.getByText("Retry three times.", { exact: true }),
   ).toBeVisible();
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/fork-attention.png"),
+    path: browserEvidence("product-audit/fork-attention.png"),
     fullPage: true,
   });
   console.log(

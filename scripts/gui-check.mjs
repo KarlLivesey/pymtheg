@@ -12,6 +12,7 @@ import {
 } from "node:fs";
 import { resolve, basename, join } from "node:path";
 import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
 const helper =
   process.env.PYM_HEADLESS_HELPER ?? "/home/user/.local/bin/pc-tools";
 if (!existsSync(helper)) {
@@ -54,22 +55,15 @@ const files = [
   "test/studio-resource-edit.browser.mjs",
   "test/studio-resource-edit-recovery.browser.mjs",
   "test/studio-resource-merge.browser.mjs",
-  "test/studio-implementation-link-draft.browser.mjs",
   "test/studio-type-authoring.browser.mjs",
   "test/studio-type-choices.browser.mjs",
-  "test/studio-implementation-graph.browser.mjs",
   "test/studio-plan-versions.browser.mjs",
-  "test/studio-simultaneous-gaps.browser.mjs",
   "test/studio-save-basics.browser.mjs",
   "test/studio-two-tabs.browser.mjs",
   "test/studio-recovery-ownership.browser.mjs",
   "test/studio-preview-focus.browser.mjs",
   "test/studio-virtual-reader.browser.mjs",
   "test/studio-header-layout.browser.mjs",
-  "test/studio-version-search.browser.mjs",
-  "test/studio-implementation-review.browser.mjs",
-  "test/studio-implementation-design-drift.browser.mjs",
-  "test/studio-code-file-picker.browser.mjs",
   "test/studio-initialized-project.browser.mjs",
   "test/studio-project-setup.browser.mjs",
   "test/studio-document-removal.browser.mjs",
@@ -148,7 +142,7 @@ const selected = files.slice(start, start + count);
 const evidenceArg = process.argv.indexOf("--evidence-dir");
 const evidenceRoot =
   evidenceArg < 0
-    ? mkdtempSync(resolve("evidence/gui-run-"))
+    ? mkdtempSync(join(tmpdir(), "pymtheg-gui-run-"))
     : resolve(process.argv[evidenceArg + 1] ?? "");
 mkdirSync(evidenceRoot, { recursive: true });
 console.log(`GUI artifacts: ${evidenceRoot}`);

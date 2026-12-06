@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
-import type { Callable } from "../language/ast.js";
+import type { Callable, TypeRef } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
+import type { Type } from "../semantic/core-types.js";
 import { typeFact, type Facts } from "./facts-core.js";
 import { refine, refineResolved } from "./facts-refine.js";
 export {
   unknown,
+  argumentFacts,
   rememberPredicate,
   typeFact,
   pathFact,
@@ -21,14 +23,46 @@ export { fact, truth } from "./facts-evaluate.js";
 export { refine, refineResolved } from "./facts-refine.js";
 export function initialFacts(owner: Callable, ir?: ProjectIR): Facts {
   const facts: Facts = new Map();
-  for (const p of owner.params)
+  for (const p of owner.params) {
     facts.set(p.name, {
       ...typeFact(p.type, owner.meta.bounds[p.name]),
       bindingId: nodeKey(p.span),
     });
+    if (ir) fieldFacts(ir, facts, p.name, ir.types.get(nodeKey(p.type.span)));
+  }
   for (const pre of owner.meta.requires) {
     if (ir) refineResolved(ir, facts, pre, true);
     else refine(facts, pre, true);
   }
   return facts;
+}
+/** Facts for the scalar fields of a record value, so its field preconditions can be refined. */
+function fieldFacts(
+  ir: ProjectIR,
+  facts: Facts,
+  path: string,
+  type: Type | undefined,
+): void {
+  for (const field of scalarFields(ir, path, type))
+    facts.set(field.path, typeFact(field.type));
+}
+/**
+ * The primitive fields of a record value, nested records included, each with
+ * its path from `path` (`cfg.headerLen`).
+ */
+export function scalarFields(
+  ir: ProjectIR,
+  path: string,
+  type: Type | undefined,
+  depth = 0,
+): { path: string; type: TypeRef }[] {
+  const d = type?.kind === "nominal" ? ir.symbols.get(type.id) : undefined;
+  if (d?.kind !== "type" || !d.fields || depth > 3) return [];
+  return d.fields.flatMap((field) => {
+    const key = `${path}.${field.name}`;
+    const resolved = ir.types.get(nodeKey(field.type.span));
+    return resolved?.kind === "primitive"
+      ? [{ path: key, type: { ...field.type, name: resolved.name } }]
+      : scalarFields(ir, key, resolved, depth + 1);
+  });
 }

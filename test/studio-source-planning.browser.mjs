@@ -109,7 +109,7 @@ try {
     .click();
   await expect(link.locator("details pre").last()).toContainText("flow charge");
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/source-linked-plan.png"),
+    path: browserEvidence("product-audit/source-linked-plan.png"),
     fullPage: true,
   });
   await form

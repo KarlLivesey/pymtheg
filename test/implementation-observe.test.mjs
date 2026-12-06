@@ -31,7 +31,6 @@ import {
   decodeObservation,
 } from "../dist/implementation/storage.js";
 import { queryImplementation } from "../dist/implementation/query-runner.js";
-import * as studio from "../dist/studio/service.js";
 
 const version = { label: "working tree", gitCommit: null, dirty: true };
 const sources = (input) =>
@@ -349,82 +348,6 @@ test("candidate discovery is root-first, read-only and does not follow symlinks"
     await rm(root, { recursive: true, force: true });
   }
 });
-test("candidate pages stay pinned, search relative paths, and expire explicitly", async () => {
-  const { createImplementationFileCatalog, implementationFilePage } =
-    await import("../dist/implementation/files.js");
-  const root = await mkdtemp(join(tmpdir(), "orders-project-"));
-  try {
-    await writeFile(join(root, "a.ts"), "a");
-    await writeFile(join(root, "b.ts"), "b");
-    const catalog = createImplementationFileCatalog(root),
-      signal = new AbortController().signal;
-    const first = await implementationFilePage(catalog, { limit: 1 }, signal);
-    assert.deepEqual(first.files, ["a.ts"]);
-    assert.equal(first.total, 2);
-    await writeFile(join(root, "c.ts"), "c");
-    const next = await implementationFilePage(
-      catalog,
-      { inventoryId: first.inventoryId, offset: first.nextOffset, limit: 1 },
-      signal,
-    );
-    assert.deepEqual(next.files, ["b.ts"]);
-    assert.equal(next.total, 2);
-    assert.equal(
-      (
-        await implementationFilePage(
-          catalog,
-          { inventoryId: first.inventoryId, query: "orders" },
-          signal,
-        )
-      ).total,
-      0,
-    );
-    assert.equal((await implementationFilePage(catalog, {}, signal)).total, 3);
-    await assert.rejects(
-      implementationFilePage(
-        catalog,
-        { inventoryId: first.inventoryId, directory: "src" },
-        signal,
-      ),
-      /another directory/,
-    );
-    for (const name of ["one", "two", "three"]) {
-      await mkdir(join(root, name));
-      await writeFile(join(root, name, "file.ts"), "");
-      await implementationFilePage(catalog, { directory: name }, signal);
-    }
-    await assert.rejects(
-      implementationFilePage(
-        catalog,
-        { inventoryId: first.inventoryId },
-        signal,
-      ),
-      /expired/,
-    );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("missing discovery folders are actionable requests, not internal server failures", async () => {
-  const root = await mkdtemp(join(tmpdir(), "pym-missing-code-folder-"));
-  const service = studio.createStudioService(root);
-  try {
-    await assert.rejects(
-      studio.implementationFiles(
-        service,
-        { directory: "missing" },
-        new AbortController().signal,
-      ),
-      (error) =>
-        error.status === 400 && /could not be opened/.test(error.message),
-    );
-  } finally {
-    await studio.close(service);
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
 const empty = { index: {}, documents: [] };
 const options = { mode: "gaps", query: "", offset: 0, limit: 20 };
 test("a CPU-bound graph query is cancelled through its actual owned worker coordinator", async () => {

@@ -137,7 +137,7 @@ try {
     false,
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/machine-authoring-form.png"),
+    path: browserEvidence("product-audit/machine-authoring-form.png"),
     fullPage: true,
   });
   await dialog
@@ -173,6 +173,34 @@ try {
       })
       .getByText("No violation in sampled runs", { exact: true }),
   ).toBeVisible();
+  // The parameterised form: one count per worker, the event repeated for
+  // each worker, built from the starting example.
+  await blocks
+    .getByRole("button", { name: "Add to this design", exact: true })
+    .click();
+  await dialog.getByRole("button", { name: /^Event model/ }).click();
+  await dialog.getByRole("button", { name: "Add size", exact: true }).click();
+  await expect(dialog.getByLabel("Size 1 name", { exact: true })).toBeFocused();
+  await dialog
+    .getByLabel("State 1 holds", { exact: true })
+    .selectOption("workers");
+  await dialog
+    .getByRole("button", { name: "Repeat Event 1 for each copy", exact: true })
+    .click();
+  await dialog
+    .getByLabel("When event 1 can happen", { exact: true })
+    .fill("count[w] < 3");
+  await dialog
+    .getByLabel("Event 1 change 1 which one", { exact: true })
+    .fill("w");
+  await dialog
+    .getByLabel("Event 1 change 1 new value", { exact: true })
+    .fill("count[w] + 1");
+  const sized = await preview();
+  assert.match(sized.text, /machine Events\(workers: Nat = 2\)/);
+  assert.match(sized.text, /state count\[workers\]: Nat in 0\.\.3 = 0;/);
+  assert.match(sized.text, /event add\(w in workers\) when count\[w\] < 3/);
+  assert.match(sized.text, /count\[w\] = count\[w\] \+ 1;/);
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), original);
   assert.deepEqual(errors, []);
   console.log(

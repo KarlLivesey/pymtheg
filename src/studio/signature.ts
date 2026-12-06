@@ -25,6 +25,8 @@ function describeType(ir: ProjectIR, type: Type | undefined): InterfaceType {
     );
   switch (type.kind) {
     case "primitive":
+      // Durations exist only in machines, never in a signature.
+      if (type.name === "Duration") throw Error("Duration is machine-only");
       return type.name;
     case "list":
       return { kind: "list", element: describeType(ir, type.element) };
@@ -34,10 +36,14 @@ function describeType(ir: ProjectIR, type: Type | undefined): InterfaceType {
         ok: describeType(ir, type.ok),
         error: describeType(ir, type.error),
       };
+    case "param":
+      throw Error("Generic type parameters are edited in the source.");
     case "nominal": {
       const declaration = ir.symbols.get(type.id);
       if (!declaration)
         throw Error("The signature refers to a missing declaration.");
+      if (type.args?.length)
+        throw Error("Generic type arguments are edited in the source.");
       return {
         kind: "named",
         name: declaration.name,
@@ -53,7 +59,12 @@ export function describeInterfaceTypes(
   return [...(ir.visibleSymbols.get(file)?.values() ?? [])].flatMap((ids) => {
     if (ids.length !== 1) return [];
     const d = ir.symbols.get(ids[0]!)!;
-    if (d.kind !== "type" && d.kind !== "resource") return [];
+    // Aliases are transparent: Studio shows and offers their target types.
+    if (
+      (d.kind !== "type" && d.kind !== "resource") ||
+      (d.kind === "type" && d.alias)
+    )
+      return [];
     return [
       {
         name: d.name,
@@ -89,6 +100,11 @@ export function describeTypeDefinition(
         .text.slice(d.span.start, d.span.end),
     ),
   };
+  if (d.alias)
+    return {
+      ...metadata,
+      unsupported: `${d.name} is a type alias; edit it in the source.`,
+    };
   try {
     const definition: InterfaceType =
       d.fields === null

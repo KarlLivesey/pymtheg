@@ -73,6 +73,7 @@ export function PlanProgress({
 /** The planned notes of up to three items, read one by one. */
 export function PlannedNotes({
   items,
+  onOpen,
   total = items.length,
   pending = false,
   version,
@@ -80,6 +81,8 @@ export function PlannedNotes({
   edit,
 }: {
   items: string[];
+  /** Opens an item's planning record, where offered. */
+  onOpen?: ((item: string) => void) | undefined;
   /** How many there are, when `items` is a first page. */
   total?: number;
   /** More items may yet be found: no "nothing links here" until then. */
@@ -92,7 +95,11 @@ export function PlannedNotes({
   /** Editing, where offered: the version's items and what to do once saved. */
   edit?: { items: PlanVersionItem[]; onSaved: () => void };
 }) {
-  const key = items.length ? revision + " " + items.slice(0, 3).join(" ") : "";
+  // Notes as the viewed version shaped them.
+  const asOf = version ? "&version=" + encodeURIComponent(version.id) : "";
+  const key = items.length
+    ? revision + asOf + " " + items.slice(0, 3).join(" ")
+    : "";
   const [read, setRead] = useState<{
     key: string;
     details: (PlanItemDetail & { connectionsTotal?: number })[];
@@ -107,7 +114,7 @@ export function PlannedNotes({
         .slice(1)
         .map((item) =>
           api(
-            "code-graph/plan-item?item=" + encodeURIComponent(item),
+            "code-graph/plan-item?item=" + encodeURIComponent(item) + asOf,
             undefined,
             abort.signal,
           ),
@@ -126,7 +133,7 @@ export function PlannedNotes({
           setRead({ key, details: [], error: String(e) });
       });
     return () => abort.abort();
-  }, [key]);
+  }, [key, asOf]);
   const current = read.key === key ? read : null;
   return (
     <section aria-label="Planned">
@@ -143,6 +150,11 @@ export function PlannedNotes({
       {current?.details.map((d) => (
         <article key={d.item} className="code-graph-planned">
           <strong>{d.title || d.item}</strong>{" "}
+          {onOpen && (
+            <button className="text-link" onClick={() => onOpen(d.item)}>
+              Open record {d.item}
+            </button>
+          )}{" "}
           <span className="muted">
             {d.kind} · {d.status}
             {outside(d, version)}
@@ -213,7 +225,7 @@ interface Drift {
     to: string;
     via: { path: string; kind: string }[];
   }[];
-  missing: { from: string; to: string; kind: string }[];
+  missing: { from: string; to: string; kind: string; codeKinds?: string[] }[];
   unconfirmed: { from: string; to: string; kind: string; reason: string }[];
   /** The listed records' titles, by record ID. */
   titles?: Record<string, string>;
@@ -293,6 +305,8 @@ export function PlanDrift({
             {drift.missing.map((d, i) => (
               <li key={i}>
                 {item(d.from)} {d.kind} {item(d.to)}
+                {d.codeKinds &&
+                  ` (the code shows: ${d.codeKinds.join(", ") || "other links"})`}
               </li>
             ))}
             {(drift.totals?.missing ?? 0) > drift.missing.length && (
