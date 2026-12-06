@@ -445,6 +445,20 @@ export async function editArchitectureDocument(
   );
 }
 
+export async function restoreArchitectureRevision(
+  service: StudioService,
+  checkpoint: string,
+  signal: AbortSignal,
+  source?: string,
+) {
+  return edits.restoreArchitectureRevision(
+    service.architecture,
+    checkpoint,
+    signal,
+    source,
+  );
+}
+
 export async function nameArchitectureVersion(
   service: StudioService,
   revision: string,

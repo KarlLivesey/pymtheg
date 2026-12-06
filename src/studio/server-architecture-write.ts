@@ -143,6 +143,17 @@ export async function architectureWriteRoutes({
             ),
       );
     }
+    if (url.pathname === "/api/architecture/restore") {
+      if (!object(data) || typeof data.revision !== "string")
+        throw new StudioError(400, "Choose the version to restore");
+      return send(
+        await studio.restoreArchitectureRevision(
+          service,
+          data.revision,
+          abortOnClose(res).signal,
+        ),
+      );
+    }
     if (!object(data) || typeof data.label !== "string")
       throw new StudioError(400, "Name this architecture revision");
     const cancel = abortOnClose(res);
