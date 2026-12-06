@@ -156,6 +156,14 @@ export function statements(
           );
           if (!tags.has(s.outcome))
             add(ctx, "C002", `Unknown retry outcome ${s.outcome}`, s.span);
+          for (const e of [s.backoff?.base, s.backoff?.cap])
+            if (e)
+              expect(
+                ctx,
+                expression(ctx, e, env, owner),
+                primitive("Duration"),
+                e.span,
+              );
         }
         statements(ctx, s.body, local, owner, s.bodySpan);
         break;

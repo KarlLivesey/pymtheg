@@ -1,7 +1,8 @@
 # Pymtheg working rules
 
-- Read README.md and the relevant docs/runtime-map.md, docs/support.md and
-  docs/decisions.md sections before changing semantic boundaries.
+- Read README.md, docs/support.md and the relevant internal notes (decision
+  ledger, runtime map, build plan) before changing semantic boundaries. The
+  internal notes live outside Git; the manager gives their location.
 - Keep loops small: one observable hypothesis, a narrow change, a fast meaningful
   check, and inspected output. Aim for 2–5 minutes. Do not weaken acceptance criteria
   to make a loop look successful.
@@ -14,7 +15,8 @@
 - Keep one typed ProjectIR and source snapshot. Analyses and lowering must not
   reparse sources or implement conflicting outcome, cost or ownership semantics.
 - Preserve historical research and logs. Keep new evidence small: the command,
-  the result and what it shows, under evidence/.
+  the result and what it shows. Evidence lives outside Git with the internal
+  notes; pull requests carry only the short result.
 - Keep documentation minimal (Karl, 4 December 2026): change docs/support.md or
   the decision ledger only when what a user can rely on changes, in a few lines.
   Do not spend time polishing notes, descriptions or evidence write-ups; they
@@ -41,8 +43,8 @@
 - Explain why the responsibilities of a large or substantially growing file
   belong together. Judge size by cohesion, coupling and testability. Extract
   independently verifiable responsibilities when doing so simplifies the code.
-- Build work follows docs/build-plan.md. Builders work in their own worktrees on
-  one assigned chunk and push each coherent, public-safe checkpoint to a topic
+- Build work follows the build plan in the internal notes. Builders work in
+  their own worktrees on one assigned chunk and push each coherent, public-safe checkpoint to a topic
   branch as soon as it is committed, including while checks are running. Use a
   draft pull request for work under verification. Preserve published history
   with follow-up commits. Reviewers review one pull request and do not change

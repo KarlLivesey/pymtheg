@@ -6,8 +6,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { check, graph } from "./rust-source-graph.mjs";
 
-// Each case's target is the one rustc prints
-// (evidence/w2-c2/compiler-controls.mjs).
+// Each case's target is the one rustc prints.
 const recall = JSON.parse(
   await readFile(
     new URL("./fixtures/graph-rust/macro-recall.json", import.meta.url),

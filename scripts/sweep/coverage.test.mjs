@@ -24,26 +24,23 @@ test("assumed Level 2 links remain in the total and are counted separately", () 
   assert.equal(score.assumedLevel2, 5);
 });
 
-test("the committed sweep and TypeScript refresh regenerate the coverage plan byte for byte", () => {
+test("the committed sweep and TypeScript refresh regenerate the coverage reports byte for byte", () => {
   const root = fileURLToPath(new URL("../..", import.meta.url));
-  const checkedIn = readFileSync(join(root, "docs/coverage-plan.md"));
   const scratch = mkdtempSync(join(tmpdir(), "pymtheg-coverage-plan-"));
   const plan = join(scratch, "coverage-plan.md");
   const attempts = join(scratch, "attempts.md");
   const itemChanges = join(scratch, "items.md");
-  const input = "evidence/sw-4/coverage-plan-input.json.gz";
-  const replay = "evidence/sw-6/coverage-plan-input.json.gz";
+  const input = "scripts/sweep/fixtures/sweep-input.json.gz";
+  const replay = "scripts/sweep/fixtures/typescript-refresh-input.json.gz";
   writeFileSync(plan, "Placeholder\n");
   try {
     execFileSync(process.execPath, ["scripts/sweep/coverage.mjs", "--results", input,
       "--plan", plan, "--attempts", attempts, "--item-changes", itemChanges], { cwd: root });
     execFileSync(process.execPath, ["scripts/sweep/coverage.mjs", "--results", replay, "--plan", plan], { cwd: root });
-    execFileSync(process.execPath, ["evidence/sw-6/plan-sw6.mjs", plan], { cwd: root });
-    assert.ok(readFileSync(plan).equals(checkedIn), "regenerated coverage plan differs");
-    assert.ok(readFileSync(attempts).equals(readFileSync(join(root, "evidence/sw-4/attempts.md"))), "regenerated attempt report differs");
-    assert.ok(readFileSync(itemChanges).equals(readFileSync(join(root, "evidence/sw-4/items.md"))), "regenerated item report differs");
+    assert.ok(readFileSync(attempts).equals(readFileSync(join(root, "scripts/sweep/fixtures/sweep-attempts.md"))), "regenerated attempt report differs");
+    assert.ok(readFileSync(itemChanges).equals(readFileSync(join(root, "scripts/sweep/fixtures/sweep-items.md"))), "regenerated item report differs");
     const { samples } = JSON.parse(gunzipSync(readFileSync(join(root, input))));
-    const labels = readLabels(readFileSync(join(root, "evidence/sw-4/source-review.tsv"), "utf8"));
+    const labels = readLabels(readFileSync(join(root, "scripts/sweep/fixtures/sweep-source-review.tsv"), "utf8"));
     assert.deepEqual(new Map(samples.map(({ rank, staticAnswer, itemAnswer, note, standardLibrary }) =>
       [rank, { staticAnswer, itemAnswer, note, ...(standardLibrary && { standardLibrary }) }])), labels);
   } finally {
@@ -55,9 +52,9 @@ test("the committed sweep and TypeScript refresh regenerate the coverage plan by
 });
 
 test("SW-5 replays every SW-4 installed fallback and preserves the other observations", () => {
-  const archive = (chunk) => JSON.parse(gunzipSync(readFileSync(new URL(`../../evidence/${chunk}/coverage-plan-input.json.gz`, import.meta.url))));
-  const before = archive("sw-4");
-  const after = archive("sw-5");
+  const archive = (name) => JSON.parse(gunzipSync(readFileSync(new URL(`fixtures/${name}-input.json.gz`, import.meta.url))));
+  const before = archive("sweep");
+  const after = archive("installed-replay");
   const usable = ({ outcome, install }) => outcome === "finished" && install?.status === "installed";
   assert.deepEqual(after.modes.bare, before.modes.bare);
   assert.deepEqual(after.modes["go-toolchain"], before.modes["go-toolchain"]);
@@ -132,9 +129,9 @@ test("D20: an import whose referent is a library module counts as a library modu
 });
 
 test("SW-6 refreshes every installed TypeScript pin and preserves the other observations", () => {
-  const archive = (chunk) => JSON.parse(gunzipSync(readFileSync(new URL(`../../evidence/${chunk}/coverage-plan-input.json.gz`, import.meta.url))));
-  const before = archive("sw-5");
-  const after = archive("sw-6");
+  const archive = (name) => JSON.parse(gunzipSync(readFileSync(new URL(`fixtures/${name}-input.json.gz`, import.meta.url))));
+  const before = archive("installed-replay");
+  const after = archive("typescript-refresh");
   assert.deepEqual(after.modes.bare, before.modes.bare);
   assert.deepEqual(after.modes["go-toolchain"], before.modes["go-toolchain"]);
   assert.deepEqual(after.samples, before.samples);

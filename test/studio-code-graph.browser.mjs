@@ -68,7 +68,7 @@ try {
     graph.locator(".code-graph-node.type-symbol", { hasText: "main" }),
   ).toBeVisible();
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/code-graph-focus.png"),
+    path: browserEvidence("product-audit/code-graph-focus.png"),
     fullPage: true,
   });
   // Plan from the graph: a planned item appears as its own node.
@@ -86,7 +86,7 @@ try {
   ).toBeVisible();
   await expect(panel).toContainText("Refund once, in full.");
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/code-graph-planned.png"),
+    path: browserEvidence("product-audit/code-graph-planned.png"),
     fullPage: true,
   });
   // Planned where you are: an item planned in a folder lives there.
@@ -140,10 +140,7 @@ try {
     record: "TOTAL",
     selector: "ComputeTotal",
   });
-  await page.reload();
-  for (let i = 0; i < 3 && (await page.getByRole("dialog").count()); i++)
-    await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Code graph", exact: true }).click();
+  // Written outside Studio: the open graph follows without a reload.
   await expect(
     graph.locator(".code-graph-node.type-planned", { hasText: "Pricing" }),
   ).toBeVisible();
@@ -175,9 +172,14 @@ try {
   const planned = panel.getByRole("region", { name: "Planned" });
   await expect(planned).toContainText("Compute the total");
   await expect(planned).toContainText("Sum the lines, then the tax.");
+  // The next version is still empty, so the plan shown is the latest one
+  // with items; choosing the open one says where the item was built.
+  const legend = graph.locator(".code-graph-legend");
+  await expect(legend).toContainText("Plan v1");
+  await legend.getByLabel("As of").selectOption("v2");
   await expect(planned).toContainText("built in");
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/code-graph-finished.png"),
+    path: browserEvidence("product-audit/code-graph-finished.png"),
     fullPage: true,
   });
   // And on the folder that holds it.
@@ -185,6 +187,11 @@ try {
   await node("service").focus();
   await page.keyboard.press(" ");
   await expect(planned).toContainText("Compute the total");
+  // The planned item opens as its record in the architecture view.
+  await planned.getByRole("button", { name: "Open record TOTAL" }).click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Compute the total" }),
+  ).toBeVisible();
   // Editing the built function shows its status from code, read-only,
   // beside the design status the form records.
   await page.getByRole("button", { name: "Architecture", exact: true }).click();

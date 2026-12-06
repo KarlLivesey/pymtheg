@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { binary, unary, type Scalar } from "../shared/operators.js";
+import {
+  binary,
+  DivisionByZero,
+  unary,
+  type Scalar,
+} from "../shared/operators.js";
 import { nodeKey, type Expr } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { json } from "../shared/identity.js";
@@ -11,7 +16,7 @@ export type Value =
   | { resource: string };
 export class EvaluationViolation extends Error {
   constructor(
-    readonly code: "precondition" | "postcondition",
+    readonly code: "precondition" | "postcondition" | "arithmetic",
     message: string,
     readonly span: import("../shared/identity.js").Span,
   ) {
@@ -85,7 +90,12 @@ export function expressionValue(
       if (["==", "!="].includes(e.op) && (!scalar(a) || !scalar(b)))
         return e.op === "==" ? json(a) === json(b) : json(a) !== json(b);
       if (!scalar(a) || !scalar(b)) throw Error("Invalid binary values");
-      return binary(e.op, a, b);
+      try {
+        return binary(e.op, a, b);
+      } catch (error) {
+        if (!(error instanceof DivisionByZero)) throw error;
+        throw new EvaluationViolation("arithmetic", error.message, e.span);
+      }
     }
     case "call": {
       const target = ir.info.get(nodeKey(e.span))?.target,

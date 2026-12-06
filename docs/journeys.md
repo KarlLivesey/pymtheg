@@ -15,4 +15,3 @@ useful output, not an installation failure.
 
 `verify` and `simulate` use the built-in engines in the CLI, Studio and MCP.
 No downloads happen implicitly.
-Current version/scopes and validation commands are in `evidence/`.
