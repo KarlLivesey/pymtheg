@@ -78,8 +78,9 @@ export async function startStudio(options: {
     codeIndexRoutes(index),
   ];
   const streams = new Set<ServerResponse>();
-  // A planning store change by any process tells open screens the head
-  // revision, so they refresh records, versions and code links.
+  // A planning store or code graph change by any process (auto-sync
+  // included) tells open screens the head revision, so they refresh
+  // records, versions and code links.
   const planning = watchPlanning(root, () => {
     void studio
       .architectureHead(service)

@@ -180,6 +180,13 @@ try {
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
     "Carried to next (needs the totals API)",
   );
+  // A code change shows as out of date; re-indexing in Studio clears it.
+  await writeFile(join(root, "extra.ts"), "export const extra = 1;\n");
+  await panel.getByRole("button", { name: /^v2/ }).click();
+  const outOfDate = panel.getByText(/1 file changed since the last code index/);
+  await expect(outOfDate).toBeVisible();
+  await panel.getByRole("button", { name: "Re-index code" }).click();
+  await expect(outOfDate).toHaveCount(0);
   const shot = browserEvidence("plan-versions/studio-panel.png");
   await mkdir(join(shot, ".."), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });
