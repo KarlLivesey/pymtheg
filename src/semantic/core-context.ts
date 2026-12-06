@@ -224,8 +224,8 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
         ctx,
         "T001",
         t.name === "Option"
-          ? "Option is not built in. Declare a closed union, for example type MaybeText = Some(String) | None; then use MaybeText"
-          : "Map is not built in. For bounded key/value data, declare an entry record and use List<Entry>; dictionary operations need explicit contracts",
+          ? "Option is not built in. Declare it once as a generic union, type Option<T> = Some(T) | None; then use Option<String>"
+          : "Map is not built in. For bounded key/value data, declare type Entry<K, V> = { key: K, value: V }; and use List<Entry<String, Nat>>; dictionary operations need explicit contracts",
         t.span,
       );
       ctx.ir.types.set(nodeKey(t.span), r);
