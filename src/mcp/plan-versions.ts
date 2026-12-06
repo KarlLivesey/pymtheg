@@ -89,6 +89,14 @@ async function updateGraph(workspace: AgentWorkspace): Promise<GraphUpdate> {
  * and how many files failed. Never the raw sync mode, which only describes
  * the read itself (no sync on this thread) and contradicts `graphUpdate`. */
 function graphNote(graph: PlanVersionStatus["graph"]) {
+  if (graph?.syncMode === "stored")
+    return {
+      asIndexed: true,
+      complete: graph.complete,
+      // Not checked: the read took the graph as last indexed.
+      staleFiles: [],
+      failedFiles: graph.failedFiles.length,
+    };
   return graph
     ? {
         complete: graph.complete,
@@ -208,19 +216,22 @@ function statusView(
     graph: graphNote(status.graph),
     next: !v
       ? "No version yet: start one with its items (new records need a title; add a note and connections)."
-      : stale.length
-        ? update?.jobId
-          ? `Files changed since the graph was synced and graph job ${update.jobId} is still running; built-ness may be out of date. Wait with graph_result, then read status again.`
-          : "Files changed since the graph was synced and the update did not complete; built-ness may be out of date. Read status again; if it stays stale, see graph.failedFiles and code_graph."
-        : v.status === "finished"
-          ? "This version is finished; read status without version for the open one."
-          : v.missingCodeTotal
-            ? "Code planned in the current plan is gone (missingCode): rebuild it, relink each link with requirement_links refresh and a new symbol, or remove the link; drop or supersede records that are no longer wanted."
-            : !v.progress.total
-              ? "Nothing is planned in this version yet: plan items into it (new records need a title; add a note and connections)."
-              : v.toBuildTotal
-                ? "Build the items in toBuild and link each to its code with requirement_links add; mark items you will not build dropped or carried. Finish when toBuild is empty."
-                : "Every item is built, dropped or carried: finish this version to start the next.",
+      : status.graph?.syncMode === "stored" &&
+          (update?.state === "running" || update?.state === "busy")
+        ? `Graph job ${update.jobId ?? "(another job)"} is still syncing changed files; built-ness is as of the last index until it finishes. Wait with graph_result, then read status again.`
+        : stale.length
+          ? update?.jobId
+            ? `Files changed since the graph was synced and graph job ${update.jobId} is still running; built-ness may be out of date. Wait with graph_result, then read status again.`
+            : "Files changed since the graph was synced and the update did not complete; built-ness may be out of date. Read status again; if it stays stale, see graph.failedFiles and code_graph."
+          : v.status === "finished"
+            ? "This version is finished; read status without version for the open one."
+            : v.missingCodeTotal
+              ? "Code planned in the current plan is gone (missingCode): rebuild it, relink each link with requirement_links refresh and a new symbol, or remove the link; drop or supersede records that are no longer wanted."
+              : !v.progress.total
+                ? "Nothing is planned in this version yet: plan items into it (new records need a title; add a note and connections)."
+                : v.toBuildTotal
+                  ? "Build the items in toBuild and link each to its code with requirement_links add; mark items you will not build dropped or carried. Finish when toBuild is empty."
+                  : "Every item is built, dropped or carried: finish this version to start the next.",
   };
 }
 
@@ -232,7 +243,7 @@ export function registerPlanVersionTools(
     "plan_versions",
     {
       description:
-        "Plan versions: a named set of planned records (requirements, components, …) on top of what is built. status (default) shows the open version (or version), progress per group, toBuild and missingCode (records in the current plan, built in any version, whose linked code is gone). item shows one record's note, planned connections, code links and version history. drift compares planned connections between records with the code: unplanned (code connects records the plan does not), missing (planned, both built, no code link) and unconfirmed (an unresolved call or failed file could be the link). start opens a version (id, title, note, and optionally items); plan adds items to the open version, each {item, group?, title?, note?, kind?, status?, acceptance?, owner?, parent?, location?, connections?: [{kind, to}], disconnect?: [{kind, to}]}: a new record needs a title and is created; title, kind, note, status, acceptance, owner, parent and location replace the record's own; disconnect removes planned connections; parent is the record it is part of (a tree), location is where it is meant to live in code ({path?, symbol?, signature?}), and connections (depends-on, satisfies, tests, implements, supersedes, supports, calls, uses-type, imports, extends) are planned links to other records, compared with the code by drift; drop, carry or replan mark one item (reason optional); finish closes the open version (refused while toBuild is not empty) and opens next. remove deletes one record (item) that nothing depends on; it is refused, naming what depends on it, while other records connect to it or are its parts, a document refers to it, it has code links, or a finished version holds it (earlier revisions keep it). Built is read, never claimed: a decision, risk, actor or external-system record is done when its status is accepted, implemented or reviewed (set status on the item), and a superseded record counts as dropped; a record is built by its code links (requirement_links add), by a built record that satisfies it, or when all its parts (records whose parent is it) are built. Versions and items have no count limit: status pages items (offset, limit; toBuildOnly), lists the newest versions with versionsTotal and gives toBuild (first 100) with toBuildTotal; item pages its version history; drift pages each list with totals. status rows are compact (linkIds:true adds code link IDs). status, item, drift and finish first sync changed files into the graph (waiting up to 5s); graphUpdate says whether that finished, and graph.staleFiles lists files still out of date.",
+        "Plan versions: a named set of planned records (requirements, components, …) on top of what is built. status (default) shows the open version (or version), progress per group, toBuild and missingCode (records in the current plan, built in any version, whose linked code is gone). item shows one record's note, planned connections, code links and version history. drift compares planned connections between records with the code: unplanned (code connects records the plan does not), missing (planned, both built, no code link) and unconfirmed (an unresolved call or failed file could be the link). start opens a version (id, title, note, and optionally items); plan adds items to the open version, each {item, group?, title?, note?, kind?, status?, acceptance?, owner?, parent?, location?, connections?: [{kind, to}], disconnect?: [{kind, to}]}: a new record needs a title and is created; title, kind, note, status, acceptance, owner, parent and location replace the record's own; disconnect removes planned connections; parent is the record it is part of (a tree), location is where it is meant to live in code ({path?, symbol?, signature?}), and connections (depends-on, satisfies, tests, implements, supersedes, supports, calls, uses-type, imports, extends) are planned links to other records, compared with the code by drift; drop, carry or replan mark one item (reason optional); finish closes the open version (refused while toBuild is not empty) and opens next. remove deletes one record (item) that nothing depends on; it is refused, naming what depends on it, while other records connect to it or are its parts, a document refers to it, it has code links, or a finished version holds it (earlier revisions keep it). Built is read, never claimed: a decision, risk, actor or external-system record is done when its status is accepted, implemented or reviewed (set status on the item), and a superseded record counts as dropped; a record is built by its code links (requirement_links add), by a built record that satisfies it, or when all its parts (records whose parent is it) are built. Versions and items have no count limit: status pages items (offset, limit; toBuildOnly), lists the newest versions with versionsTotal and gives toBuild (first 100) with toBuildTotal; item pages its version history; drift pages each list with totals. status rows are compact (linkIds:true adds code link IDs). status, item, drift and finish first sync changed files into the graph (waiting up to 5s); graphUpdate says whether that finished, and graph.staleFiles lists files still out of date; graph.asIndexed means the answer read the graph as last indexed, without checking files (graphUpdate says why).",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -307,10 +318,15 @@ export function registerPlanVersionTools(
         const options = {
           root: workspace.root,
           noSync: true,
-          // The sync job just brought the graph up to date: reading it as
-          // indexed skips walking and hashing every file a second time.
-          // Otherwise the read checks files and reports what is stale.
-          ...(update?.state === "updated" ? { storedGraph: true } : {}),
+          // The graph as indexed, without walking and hashing every file a
+          // second time: after a sync that finished, while auto-sync has
+          // nothing pending, while a sync job still runs (graphUpdate names
+          // it), and for a change, which does not sync. A failed sync, or
+          // changes auto-sync has noticed but not synced, are read by
+          // checking files, so what is stale is reported.
+          ...(update?.state === "failed" || update?.state === "pending"
+            ? {}
+            : { storedGraph: true }),
           signal: ctx.mcpReq.signal,
         };
         const need = (value: unknown, name: string) => {
