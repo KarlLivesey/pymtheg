@@ -89,6 +89,7 @@ test("generic types, operations and interfaces keep their shape in every target"
       file,
       "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; op find(id: Nat) -> Option<String>; op index(m: Map<String, Nat>) -> Nat; " +
         "flow loops() -> Nat { let mut limit = 1; let mut n = 0; while n < 2 bound limit { n = n + 1; limit = 3; } return n; } " +
+        "rule pick(m: Maybe<Nat>) -> Nat = match m { Some(n) => if n > 10 { n } else { 10 }, Nothing => 0 }; " +
         "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
         "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; } " +
         // Using a concrete value as its interface needs a conversion.
@@ -185,6 +186,16 @@ test("generic types, operations and interfaces keep their shape in every target"
           typescript: /if \(iterations\d*\+\+ >= bound\d*\)/,
           go: /iterations\d*\.Cmp\(bound\d*\) >= 0/,
           rust: /if iterations\d* >= bound\d* \{/,
+        }[target],
+      );
+      // `match` and `if` used as values keep the design's arms.
+      assert.match(
+        result.source,
+        {
+          typescript:
+            /case "Some": \{ const n = matched\d*\.value; return \(\(n > 10n\) \? n : 10n\); \}/,
+          go: /func\(\) \*big\.Int \{/,
+          rust: /\(match m\.clone\(\) \{ Maybe::Some\(mut n\) => \{ /,
         }[target],
       );
     }
