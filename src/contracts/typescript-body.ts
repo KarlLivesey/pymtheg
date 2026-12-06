@@ -5,6 +5,7 @@
  * or Result value is `{ tag, value? }`, a record is an object keyed by its
  * source field names, Unit is undefined.
  */
+import { machineFields, machineIdentifier } from "./body.js";
 import type {
   ContractBody,
   ContractExpr,
@@ -46,6 +47,8 @@ interface Frame {
   used: Set<string>;
   /** Current machine state variable, inside machine functions. */
   state?: string;
+  /** Machine state name to its property name. */
+  stateFields?: ReadonlyMap<string, string>;
   async: boolean;
   awaits: boolean;
   /** The flow has a retry, so every call records its outcome tag. */
@@ -89,6 +92,12 @@ function fresh(f: Frame, base: string): string {
   return out;
 }
 export class TypeScriptUnsupported extends Error {}
+/**
+ * An object literal key. A plain `__proto__` key sets the prototype instead
+ * of creating a property, so that key is written in computed form.
+ */
+const objectKey = (name: string) =>
+  name === "__proto__" ? `[${JSON.stringify(name)}]` : JSON.stringify(name);
 
 function expression(f: Frame, e: ContractExpr): string {
   switch (e.kind) {
@@ -96,11 +105,13 @@ function expression(f: Frame, e: ContractExpr): string {
       return e.value === null ? "undefined" : JSON.stringify(e.value);
     case "integer":
       return e.value + "n";
+    case "duration":
+      return e.ms;
     case "local":
       return local(f, e.name);
     case "state":
       if (!f.state) throw new TypeScriptUnsupported("State outside a machine");
-      return `${f.state}.${e.name}`;
+      return `${f.state}.${f.stateFields?.get(e.name) ?? e.name}`;
     case "field":
       return `${expression(f, e.base)}.${e.name}`;
     case "count":
@@ -120,7 +131,7 @@ function expression(f: Frame, e: ContractExpr): string {
         ? `{ tag: ${JSON.stringify(e.name)}, value: ${expression(f, e.payload)} }`
         : `{ tag: ${JSON.stringify(e.name)} }`;
     case "record":
-      return `{ ${e.fields.map((x) => `${JSON.stringify(x.name)}: ${expression(f, x.value)}`).join(", ")} }`;
+      return `{ ${e.fields.map((x) => `${objectKey(x.name)}: ${expression(f, x.value)}`).join(", ")} }`;
     case "list":
       return `[${e.items.map((x) => expression(f, x)).join(", ")}]`;
     case "unary":
@@ -231,6 +242,7 @@ function statements(
         const attempt = fresh(f, "attempt");
         out.push(
           `${indent}for (let ${attempt} = 1n; ${attempt} <= ${expression(f, s.count)}; ${attempt}++) {`,
+          ...(s.backoff ? [`${indent}  // Backoff: ${s.backoff}.`] : []),
           ...nested(s.body),
           `${indent}  if (lastTag !== ${JSON.stringify(s.outcome)}) break;`,
           `${indent}}`,
@@ -312,7 +324,15 @@ export function typeScriptMachine(
 ): string[] {
   const stateType = allocate(upper(m.name) + "State"),
     base = m.name.charAt(0).toLowerCase() + m.name.slice(1),
-    element = (t: string) => (t === "Bool" ? "boolean" : "bigint");
+    member = (name: string) => upper(machineIdentifier(name)),
+    fields = machineFields(m.states, (n) => n),
+    field = (name: string) => fields.get(name)!,
+    element = (s: ContractMachine["states"][number]) =>
+      s.type === "Bool"
+        ? "boolean"
+        : s.type === "Enum"
+          ? (s.values ?? []).map((v) => JSON.stringify(v)).join(" | ")
+          : "bigint";
   const fn = (
     name: string,
     params: { name: string; size: string }[],
@@ -323,6 +343,7 @@ export function typeScriptMachine(
     const ps = params.map((p) => `${local(f, p.name)}: bigint`);
     const state = unique(f, "state");
     f.state = state;
+    f.stateFields = fields;
     return [
       `export function ${name}(${[`${state}: ${stateType}`, ...ps].join(", ")}): ${result} {`,
       ...body(f, state),
@@ -334,45 +355,52 @@ export function typeScriptMachine(
     `export interface ${stateType} {`,
     ...m.states.map(
       (s) =>
-        `  ${s.name}: ${s.size ? `${element(s.type)}[]` : element(s.type)};`,
+        `  ${field(s.name)}: ${s.size ? `(${element(s)})[]` : element(s)};`,
     ),
     "}",
     `export function ${allocate(base + "Initial")}(): ${stateType} {`,
     `  return { ${m.states
       .map((s) => {
         const init = expression(frame(scope, false), s.init);
-        return `${s.name}: ${s.size ? `Array.from({ length: ${s.size} }, () => ${init})` : init}`;
+        return `${field(s.name) === "__proto__" ? objectKey(field(s.name)) : field(s.name)}: ${s.size ? `Array.from({ length: ${s.size} }, () => ${init})` : init}`;
       })
       .join(", ")} };`,
     "}",
   ];
   for (const e of m.events) {
-    const enabled = allocate(base + upper(e.name) + "Enabled");
+    const enabled = allocate(base + member(e.name) + "Enabled");
     lines.push(
       ...fn(enabled, e.params, "boolean", (f) => [
         `  return ${expression(f, e.guard)};`,
       ]),
-      ...fn(allocate(base + upper(e.name)), e.params, stateType, (f, state) => {
-        const args = [state, ...e.params.map((p) => local(f, p.name))];
-        const arrays = [
-          ...new Set(e.updates.filter((u) => u.index).map((u) => u.name)),
-        ];
-        const next = unique(f, "next");
-        return [
-          `  if (!${enabled}(${args.join(", ")})) throw new Error(${JSON.stringify(`Event ${e.name} is not enabled`)});`,
-          `  const ${next}: ${stateType} = { ...${state}${arrays.map((a) => `, ${a}: [...${state}.${a}]`).join("")} };`,
-          ...e.updates.map(
-            (u) =>
-              `  ${next}.${u.name}${u.index ? `[Number(${expression(f, u.index)})]` : ""} = ${expression(f, u.value)};`,
-          ),
-          `  return ${next};`,
-        ];
-      }),
+      ...fn(
+        allocate(base + member(e.name)),
+        e.params,
+        stateType,
+        (f, state) => {
+          const args = [state, ...e.params.map((p) => local(f, p.name))];
+          const arrays = [
+            ...new Set(
+              e.updates.filter((u) => u.index).map((u) => field(u.name)),
+            ),
+          ];
+          const next = unique(f, "next");
+          return [
+            `  if (!${enabled}(${args.join(", ")})) throw new Error(${JSON.stringify(`Event ${e.name} is not enabled`)});`,
+            `  const ${next}: ${stateType} = { ...${state}${arrays.map((a) => `, ${a}: [...${state}.${a}]`).join("")} };`,
+            ...e.updates.map(
+              (u) =>
+                `  ${next}.${field(u.name)}${u.index ? `[Number(${expression(f, u.index)})]` : ""} = ${expression(f, u.value)};`,
+            ),
+            `  return ${next};`,
+          ];
+        },
+      ),
     );
   }
   for (const i of m.invariants)
     lines.push(
-      ...fn(allocate(base + upper(i.name)), i.params, "boolean", (f) => [
+      ...fn(allocate(base + member(i.name)), i.params, "boolean", (f) => [
         `  return ${expression(f, i.value)};`,
       ]),
     );

@@ -4,6 +4,7 @@ import {
   storageDirectory,
   findProjectRoot,
 } from "../storage/local.js";
+import { designFolderFiles } from "../storage/layout.js";
 import { randomUUID } from "node:crypto";
 import {
   lstat,
@@ -174,10 +175,19 @@ async function protectLocalStorage(root: string): Promise<string[]> {
   if (
     await createOnce(
       resolve(storage, ".gitignore"),
-      "# Local databases and rebuildable state. Share exported history.\nshared/\nrebuildable/\n*.tmp\n",
+      "# Local databases and rebuildable state. Design data in design/ is shared.\nshared/\nrebuildable/\n*.tmp\n",
     )
   )
     filesCreated.push(".pymtheg/.gitignore");
+  // The committed design folder (written on every design change) starts
+  // with its merge and ignore rules, so init and a first write agree.
+  const design = resolve(storage, "design");
+  await mkdir(design).catch((error) => {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  });
+  for (const [name, text] of Object.entries(designFolderFiles))
+    if (await createOnce(resolve(design, name), text))
+      filesCreated.push(`.pymtheg/design/${name}`);
   return filesCreated;
 }
 export async function initializeWorkspace(

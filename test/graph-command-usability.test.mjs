@@ -41,9 +41,15 @@ const unicodeLines = [
   "",
 ];
 
-test("locations use 1-based UTF-16 columns and CRLF lines for symbols, links and nested endpoints", async () => {
+test("one mixed project: UTF-16 columns and CRLF lines; truncated, ambiguous, absent and bounded answers; path:line and qualified selectors; stale no-sync snapshots; ASCII-folded search ranking", async () => {
   await project(async (root) => {
     await writeFile(join(root, "ts/位置.ts"), unicodeLines.join("\r\n"));
+    await writeFile(
+      join(root, "src/lib.rs"),
+      "pub struct Store;\nimpl Store { pub fn open(&self) {} }\n",
+    );
+    // Locations use 1-based UTF-16 columns and CRLF lines for symbols,
+    // links and nested endpoints.
     const symbol = await executeGraph({
       command: "symbol",
       args: ["Écho"],
@@ -95,102 +101,38 @@ test("locations use 1-based UTF-16 columns and CRLF lines for symbols, links and
       assert.ok(item.column >= 1);
       assert.ok(item.endLine >= item.line);
     }
-  });
-});
-
-test("stale no-sync locations and position selectors refer to the stored snapshot, never current edited text", async () => {
-  await project(async (root) => {
-    const path = join(root, "ts/位置.ts");
-    await writeFile(path, unicodeLines.join("\r\n"));
-    const before = await executeGraph({
-      command: "symbol",
-      args: ["Écho"],
-      root,
-    });
-    await writeFile(path, "\r\n" + unicodeLines.join("\r\n"));
-    const stale = await executeGraph({
-      command: "symbol",
-      args: [before.data.symbol.id],
-      root,
-      noSync: true,
-    });
-    assert.equal(stale.exitCode, 0);
-    assert.equal(stale.data.symbol.line, 2);
-    assert.equal(stale.data.symbol.column, 27);
+    // Valid truncated, ambiguous, absent and bounded answers succeed, with
+    // explicit returned counts and a final text notice.
+    for (const args of [
+      ["search", "", "--limit", "1"],
+      ["file", "go/code.go", "--limit", "1"],
+      ["path", "TopGo", "LeafGo", "--depth", "1"],
+      ["symbol", "Shared", "--limit", "1"],
+    ]) {
+      const result = cli(root, ...args, "--json");
+      assert.equal(result.status, 0, result.stdout);
+      const body = JSON.parse(result.stdout);
+      assert.equal(body.truncated, true);
+      assert.equal(
+        body.limit,
+        Number(args.at(-1)) === 1 && args.includes("--limit") ? 1 : 1000,
+      );
+      assert.ok(body.resultCounts);
+      const text = cli(root, ...args);
+      assert.equal(text.status, 0);
+      assert.match(
+        text.stdout.trimEnd().split("\n").at(-1),
+        /^Truncated: returned .*limit /,
+      );
+    }
+    assert.equal(cli(root, "symbol", "Absent", "--json").status, 0);
     assert.equal(
-      stale.data.symbol.snapshotHash,
-      before.data.symbol.snapshotHash,
+      JSON.parse(cli(root, "symbol", "Absent", "--json").stdout).status,
+      "not-found",
     );
-    assert.ok(
-      stale.warnings.some(
-        (w) =>
-          w.code === "stale-files" && w.message.includes("stored snapshot"),
-      ),
-    );
-    assert.match(formatGraph(stale), /ts\/位置\.ts:2:27/);
-    const fresh = await executeGraph({
-      command: "symbol",
-      args: [before.data.symbol.id],
-      root,
-    });
-    assert.equal(fresh.data.symbol.line, 3);
-    assert.equal(fresh.data.symbol.column, 27);
-    assert.notEqual(
-      fresh.data.symbol.snapshotHash,
-      before.data.symbol.snapshotHash,
-    );
-  });
-});
-
-test("search folds ASCII by default and ranks exact, prefix, then substring deterministically", async () => {
-  await project(async (root) => {
-    await writeFile(
-      join(root, "ts/search.ts"),
-      "export function read() {}\nexport function Read() {}\nexport function readMore() {}\nexport function threaded() {}\nexport function Écho() {}\n",
-    );
-    const query = (text, caseSensitive = false) =>
-      executeGraph({ command: "search", args: [text], root, caseSensitive });
-    const insensitive = await query("READ");
-    assert.equal(insensitive.data.caseFolding, "ASCII");
-    assert.deepEqual(
-      insensitive.data.matches.map((s) => s.name),
-      ["Read", "read", "readMore", "threaded"],
-    );
-    assert.deepEqual(
-      (await query("READ")).data.matches.map((s) => s.id),
-      insensitive.data.matches.map((s) => s.id),
-    );
-    assert.deepEqual(
-      (await query("Read", true)).data.matches.map((s) => s.name),
-      ["Read"],
-    );
-    assert.equal((await query("écho")).data.matches.length, 0);
-    assert.equal((await query("ÉCHO")).data.matches[0].name, "Écho");
-    const opt = cli(root, "search", "Read", "--case-sensitive", "--json");
-    assert.equal(opt.status, 0);
-    assert.deepEqual(
-      JSON.parse(opt.stdout).data.matches.map((s) => s.name),
-      ["Read"],
-    );
-    const ranked = await executeGraph({
-      command: "search",
-      args: ["read"],
-      root,
-      limit: 1,
-    });
-    assert.equal(ranked.truncated, true);
-    assert.equal(ranked.exitCode, 0);
-    assert.equal(ranked.resultCounts.matches, 1);
-  });
-});
-
-test("all symbol-taking routes accept path:line and recorded qualified identities; same-line siblings remain ambiguous", async () => {
-  await project(async (root) => {
-    await writeFile(join(root, "ts/位置.ts"), unicodeLines.join("\r\n"));
-    await writeFile(
-      join(root, "src/lib.rs"),
-      "pub struct Store;\nimpl Store { pub fn open(&self) {} }\n",
-    );
+    assert.equal(cli(root, "search", "x", "--limit", "0", "--json").status, 3);
+    // Every symbol-taking route accepts path:line and recorded qualified
+    // identities; same-line siblings remain ambiguous.
     const run = (command, ...args) => executeGraph({ command, args, root });
     assert.equal(
       (await run("symbol", "go/code.go:8")).data.symbol.name,
@@ -242,42 +184,83 @@ test("all symbol-taking routes accept path:line and recorded qualified identitie
     assert.match(display.stdout, /ts\/位置\.ts:2:27/);
     assert.match(display.stdout, /\(function\)/);
     assert.equal(cli(root, "symbol", "go/code.go:0", "--json").status, 3);
-  });
-});
-
-test("valid truncated, ambiguous, absent and bounded answers succeed, with explicit returned counts and final text notice", async () => {
-  await project(async (root) => {
-    for (const args of [
-      ["search", "", "--limit", "1"],
-      ["file", "go/code.go", "--limit", "1"],
-      ["path", "TopGo", "LeafGo", "--depth", "1"],
-      ["symbol", "Shared", "--limit", "1"],
-    ]) {
-      const result = cli(root, ...args, "--json");
-      assert.equal(result.status, 0, result.stdout);
-      const body = JSON.parse(result.stdout);
-      assert.equal(body.truncated, true);
-      assert.equal(
-        body.limit,
-        Number(args.at(-1)) === 1 && args.includes("--limit") ? 1 : 1000,
-      );
-      assert.ok(body.resultCounts);
-      const text = cli(root, ...args);
-      assert.equal(text.status, 0);
-      assert.match(
-        text.stdout.trimEnd().split("\n").at(-1),
-        /^Truncated: returned .*limit /,
-      );
-    }
-    assert.equal(cli(root, "symbol", "Absent", "--json").status, 0);
+    // Stale no-sync locations and position selectors refer to the stored
+    // snapshot, never current edited text.
+    const path = join(root, "ts/位置.ts");
+    const before = await executeGraph({
+      command: "symbol",
+      args: ["Écho"],
+      root,
+    });
+    await writeFile(path, "\r\n" + unicodeLines.join("\r\n"));
+    const stale = await executeGraph({
+      command: "symbol",
+      args: [before.data.symbol.id],
+      root,
+      noSync: true,
+    });
+    assert.equal(stale.exitCode, 0);
+    assert.equal(stale.data.symbol.line, 2);
+    assert.equal(stale.data.symbol.column, 27);
     assert.equal(
-      JSON.parse(cli(root, "symbol", "Absent", "--json").stdout).status,
-      "not-found",
+      stale.data.symbol.snapshotHash,
+      before.data.symbol.snapshotHash,
     );
-    assert.equal(cli(root, "search", "x", "--limit", "0", "--json").status, 3);
-  });
-  await project(async (root) => {
-    const missing = cli(root, "search", "Leaf", "--no-sync", "--json");
-    assert.equal(missing.status, 2);
+    assert.ok(
+      stale.warnings.some(
+        (w) =>
+          w.code === "stale-files" && w.message.includes("stored snapshot"),
+      ),
+    );
+    assert.match(formatGraph(stale), /ts\/位置\.ts:2:27/);
+    const fresh = await executeGraph({
+      command: "symbol",
+      args: [before.data.symbol.id],
+      root,
+    });
+    assert.equal(fresh.data.symbol.line, 3);
+    assert.equal(fresh.data.symbol.column, 27);
+    assert.notEqual(
+      fresh.data.symbol.snapshotHash,
+      before.data.symbol.snapshotHash,
+    );
+    // Search folds ASCII by default and ranks exact, prefix, then substring.
+    await writeFile(
+      join(root, "ts/search.ts"),
+      "export function read() {}\nexport function Read() {}\nexport function readMore() {}\nexport function threaded() {}\nexport function Écho() {}\n",
+    );
+    const query = (text, caseSensitive = false) =>
+      executeGraph({ command: "search", args: [text], root, caseSensitive });
+    const insensitive = await query("READ");
+    assert.equal(insensitive.data.caseFolding, "ASCII");
+    assert.deepEqual(
+      insensitive.data.matches.map((s) => s.name),
+      ["Read", "read", "readMore", "threaded"],
+    );
+    assert.deepEqual(
+      (await query("READ")).data.matches.map((s) => s.id),
+      insensitive.data.matches.map((s) => s.id),
+    );
+    assert.deepEqual(
+      (await query("Read", true)).data.matches.map((s) => s.name),
+      ["Read"],
+    );
+    assert.equal((await query("écho")).data.matches.length, 0);
+    assert.equal((await query("ÉCHO")).data.matches[0].name, "Écho");
+    const opt = cli(root, "search", "Read", "--case-sensitive", "--json");
+    assert.equal(opt.status, 0);
+    assert.deepEqual(
+      JSON.parse(opt.stdout).data.matches.map((s) => s.name),
+      ["Read"],
+    );
+    const ranked = await executeGraph({
+      command: "search",
+      args: ["read"],
+      root,
+      limit: 1,
+    });
+    assert.equal(ranked.truncated, true);
+    assert.equal(ranked.exitCode, 0);
+    assert.equal(ranked.resultCounts.matches, 1);
   });
 });

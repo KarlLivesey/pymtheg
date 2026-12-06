@@ -4,10 +4,12 @@
  * emitters. Every name is already classified (local, variant, callable,
  * machine state), so emitters write target syntax without semantic choices.
  */
+import { contractExpression } from "./expression.js";
 import type { Callable, Expr, Machine, Stmt } from "../language/ast.js";
-import { nodeKey } from "../language/ast.js";
+import { nodeKey, wildcard } from "../language/ast.js";
 import {
   callable,
+  memberType,
   variants,
   type ProjectIR,
   type Type,
@@ -17,20 +19,37 @@ import type { ContractType } from "./document.js";
 export type ContractExpr =
   | { kind: "literal"; value: boolean | string | null }
   | { kind: "integer"; value: string }
+  /** A duration literal, in whole milliseconds. */
+  | { kind: "duration"; ms: string }
   | { kind: "local"; name: string }
   /** A machine's own state variable, read from the current state. */
   | { kind: "state"; name: string }
-  | { kind: "field"; base: ContractExpr; name: string }
+  /** `recordId`: the record declaring the field, when it is a record. */
+  | { kind: "field"; base: ContractExpr; name: string; recordId?: string }
   | { kind: "count"; base: ContractExpr }
   | { kind: "index"; base: ContractExpr; index: ContractExpr }
   | { kind: "call"; symbolId: string; args: ContractExpr[] }
-  | { kind: "variant"; name: string; payload: ContractExpr | null }
+  /**
+   * `unionId`: the union declaring the variant (absent for `Ok`);
+   * `result`: the value is a Result, so an error variant is its Err side.
+   */
+  | {
+      kind: "variant";
+      name: string;
+      payload: ContractExpr | null;
+      unionId?: string;
+      /** Type arguments of a generic union. */
+      unionArgs?: ContractType[];
+      result?: true;
+    }
   | {
       kind: "record";
       symbolId: string;
+      /** Type arguments of a generic record. */
+      args?: ContractType[];
       fields: { name: string; value: ContractExpr }[];
     }
-  | { kind: "list"; items: ContractExpr[] }
+  | { kind: "list"; items: ContractExpr[]; type?: ContractType }
   | { kind: "unary"; op: "!" | "-"; expr: ContractExpr }
   | {
       kind: "binary";
@@ -39,6 +58,8 @@ export type ContractExpr =
       right: ContractExpr;
       /** `==`/`!=` on records, unions or lists compare by value. */
       structural?: true;
+      /** Integer operands (Int or Nat). */
+      numeric?: true;
     }
   | {
       kind: "quantifier";
@@ -67,10 +88,17 @@ export type ContractStatement =
   | {
       kind: "match";
       value: ContractExpr;
+      /** The matched value is a Result. */
+      result?: true;
       arms: {
         tag: string;
         binding: string | null;
         body: ContractStatement[];
+        /** The union declaring the arm's variant (absent for `Ok`). */
+        unionId?: string;
+        /** Type arguments of a generic union. */
+        unionArgs?: ContractType[];
+        payload?: ContractType;
       }[];
     }
   | {
@@ -79,12 +107,15 @@ export type ContractStatement =
       over: "count" | "list";
       source: ContractExpr;
       body: ContractStatement[];
+      element?: ContractType;
     }
   /** Up to `count` attempts; another while the last call's tag is `outcome`. */
   | {
       kind: "retry";
       count: ContractExpr;
       outcome: string;
+      /** The wait schedule between attempts, as source text, for a note. */
+      backoff?: string;
       body: ContractStatement[];
     }
   | { kind: "return"; value: ContractExpr }
@@ -103,9 +134,14 @@ export interface ContractMachine {
   unsupported?: string;
   states: {
     name: string;
-    type: "Bool" | "Int" | "Nat";
+    /** `Enum` state holds one of `values`, the variant names, as a string. */
+    type: "Bool" | "Int" | "Nat" | "Enum";
+    values?: string[];
     /** Element count of indexed state. */
     size?: string;
+    /** Declared `in min..max` range of an integer state. */
+    min?: string;
+    max?: string;
     init: ContractExpr;
   }[];
   events: {
@@ -121,6 +157,30 @@ export interface ContractMachine {
   }[];
 }
 export class BodyUnsupported extends Error {}
+/** A machine member name (composed names contain `.`) as an identifier part. */
+export const machineIdentifier = (name: string) =>
+  name.replace(/[^A-Za-z0-9_]/g, "_");
+/**
+ * One unique target field name per machine state, from `transform` of its
+ * identifier form; later collisions get a counter, as record fields do.
+ */
+export function machineFields(
+  states: readonly { name: string }[],
+  transform: (name: string) => string,
+  reserved: ReadonlySet<string> = new Set(),
+): Map<string, string> {
+  const taken = new Set<string>(),
+    fields = new Map<string, string>();
+  for (const s of states) {
+    let start = transform(machineIdentifier(s.name));
+    if (reserved.has(start)) start += "_value";
+    let field = start;
+    for (let n = 2; taken.has(field); n++) field = start + n;
+    taken.add(field);
+    fields.set(s.name, field);
+  }
+  return fields;
+}
 
 /** Lower a flow body or rule expression; throws BodyUnsupported. */
 export function lowerBody(
@@ -148,30 +208,76 @@ export function lowerBody(
       record?.kind === "type"
         ? record.fields?.find((f) => f.name === e.name)
         : undefined;
-    return field ? ir.types.get(nodeKey(field.type.span)) : info(e)?.type;
+    return field && base ? memberType(ir, base, field.type) : info(e)?.type;
   };
+  // A value of an implementing type passed where its interface is expected
+  // needs a conversion (an adapter, a trait object) not emitted yet.
+  const asInterface = (args: { expr: Expr }[], callee: Callable) =>
+    args.forEach((a, i) => {
+      const param = callee.params[i],
+        want = param ? ir.types.get(nodeKey(param.type.span)) : undefined,
+        have = typeOf(a.expr);
+      if (
+        want?.kind === "nominal" &&
+        ir.symbols.get(want.id)?.kind === "interface" &&
+        (have?.kind !== "nominal" || have.id !== want.id)
+      )
+        throw new BodyUnsupported(
+          `Passing a value as interface ${ir.symbols.get(want.id)!.name} is not emitted in bodies yet`,
+        );
+    });
   const bind = (name: string | null, t: Type | null | undefined) => {
     if (name && t) locals.set(name, t);
+  };
+  /** The union declaring variant `name` of a value of type `t`. */
+  const owner = (t: Type | undefined, name: string) => {
+    const union = t?.kind === "result" ? (name === "Ok" ? null : t.error) : t;
+    return {
+      ...(union?.kind === "nominal" ? { unionId: union.id } : {}),
+      ...(union?.kind === "nominal" && union.args?.length
+        ? { unionArgs: union.args.map(type) }
+        : {}),
+      ...(t?.kind === "result" ? { result: true as const } : {}),
+    };
+  };
+  const numeric = (t: Type | undefined) =>
+    t?.kind === "primitive" && (t.name === "Int" || t.name === "Nat");
+  const record = (e: Extract<Expr, { kind: "field" }>) => {
+    const base = typeOf(e.base),
+      d = base?.kind === "nominal" ? ir.symbols.get(base.id) : undefined;
+    return d?.kind === "type" && d.fields ? { recordId: d.id } : {};
+  };
+  const listType = (e: Expr) => {
+    const t = info(e)?.type;
+    return t && t.kind !== "error" ? { type: type(t) } : {};
   };
   const expr = (e: Expr): ContractExpr => {
     switch (e.kind) {
       case "literal":
+        if (e.duration && typeof e.value === "bigint")
+          return { kind: "duration", ms: String(e.value) };
         return typeof e.value === "bigint"
           ? { kind: "integer", value: String(e.value) }
           : { kind: "literal", value: e.value };
       case "name":
         return info(e)?.local
           ? { kind: "local", name: e.name }
-          : { kind: "variant", name: e.name, payload: null };
+          : {
+              kind: "variant",
+              name: e.name,
+              payload: null,
+              ...owner(info(e)?.type, e.name),
+            };
       case "field":
         return e.name === "count" && typeOf(e.base)?.kind === "list"
           ? { kind: "count", base: expr(e.base) }
-          : { kind: "field", base: expr(e.base), name: e.name };
+          : { kind: "field", base: expr(e.base), name: e.name, ...record(e) };
       case "index":
         return { kind: "index", base: expr(e.base), index: expr(e.index) };
       case "call": {
         const target = info(e)?.target,
           callee = target ? ir.symbols.get(target) : undefined;
+        if (callee && callable(callee)) asInterface(e.args, callee);
         if (callee && callable(callee))
           return {
             kind: "call",
@@ -184,6 +290,7 @@ export function lowerBody(
           kind: "variant",
           name: e.name,
           payload: e.args[0] ? expr(e.args[0].expr) : null,
+          ...owner(info(e)?.type, e.name),
         };
       }
       case "record": {
@@ -193,15 +300,27 @@ export function lowerBody(
         return {
           kind: "record",
           symbolId: t.id,
+          ...(t.args?.length ? { args: t.args.map(type) } : {}),
           fields: e.fields.map((f) => ({ name: f.name, value: expr(f.value) })),
         };
       }
       case "list":
-        return { kind: "list", items: e.items.map(expr) };
+        return { kind: "list", items: e.items.map(expr), ...listType(e) };
       case "unary":
         return { kind: "unary", op: e.op as "!" | "-", expr: expr(e.expr) };
       case "binary": {
         const operand = typeOf(e.left);
+        // Durations add, subtract and compare in every target; scaling one
+        // by an arbitrary-precision count has no common form yet.
+        if (
+          e.op === "*" &&
+          [operand, typeOf(e.right)].some(
+            (t) => t?.kind === "primitive" && t.name === "Duration",
+          )
+        )
+          throw new BodyUnsupported(
+            "Multiplying a duration by a count is not emitted yet",
+          );
         return {
           kind: "binary",
           op: e.op,
@@ -210,6 +329,7 @@ export function lowerBody(
           ...(["==", "!="].includes(e.op) && operand?.kind !== "primitive"
             ? { structural: true as const }
             : {}),
+          ...(numeric(operand) ? { numeric: true as const } : {}),
         };
       }
       case "quantifier":
@@ -222,6 +342,11 @@ export function lowerBody(
         };
       case "unknown":
         return { kind: "unknown", reason: e.reason };
+      case "if":
+      case "match":
+        throw new BodyUnsupported(
+          "Conditional expressions are not emitted yet",
+        );
     }
   };
   const block = (body: Stmt[]): ContractStatement[] => body.map(statement);
@@ -239,6 +364,11 @@ export function lowerBody(
           callee = target ? ir.symbols.get(target) : undefined;
         if (!callee || !callable(callee))
           throw new BodyUnsupported(`Unresolved call ${s.name}`);
+        if (callee.member)
+          throw new BodyUnsupported(
+            `Method call ${s.name} is not emitted in bodies yet`,
+          );
+        asInterface(s.args, callee);
         const t = info(s)?.type,
           args = s.args.map((a) => expr(a.expr));
         bind(s.binding, t);
@@ -259,24 +389,46 @@ export function lowerBody(
         };
       case "match": {
         const t = typeOf(s.expr),
-          payloads = t ? variants(ir, t) : new Map<string, Type | null>();
+          payloads = t ? variants(ir, t) : new Map<string, Type | null>(),
+          named = new Set(s.arms.map((a) => a.tag));
+        // A wildcard arm becomes one arm per outcome it covers, so emitters
+        // only ever see named outcomes.
+        const arms = s.arms.flatMap((a) =>
+          a.tag === wildcard
+            ? [...payloads.keys()]
+                .filter((tag) => !named.has(tag))
+                .map((tag) => ({ ...a, tag }))
+            : [a],
+        );
         return {
           kind: "match",
           value: expr(s.expr),
-          arms: s.arms.map((a) => {
-            bind(a.binding, payloads.get(a.tag));
-            return { tag: a.tag, binding: a.binding, body: block(a.body) };
+          ...(t?.kind === "result" ? { result: true as const } : {}),
+          arms: arms.map((a) => {
+            const payload = payloads.get(a.tag),
+              { unionId, unionArgs } = owner(t, a.tag);
+            bind(a.binding, payload);
+            return {
+              tag: a.tag,
+              binding: a.binding,
+              ...(unionId ? { unionId } : {}),
+              ...(unionArgs ? { unionArgs } : {}),
+              ...(payload ? { payload: type(payload) } : {}),
+              body: block(a.body),
+            };
           }),
         };
       }
       case "for": {
         const t = typeOf(s.count);
-        bind(s.name, t?.kind === "list" ? t.element : t);
+        const element = t?.kind === "list" ? t.element : t;
+        bind(s.name, element);
         return {
           kind: "for",
           name: s.name,
           over: t?.kind === "list" ? "list" : "count",
           source: expr(s.count),
+          ...(element ? { element: type(element) } : {}),
           body: block(s.body),
         };
       }
@@ -285,6 +437,11 @@ export function lowerBody(
           kind: "retry",
           count: expr(s.count),
           outcome: s.outcome,
+          ...(s.backoff
+            ? {
+                backoff: `wait ${contractExpression(s.backoff.base)}${s.backoff.cap ? `, doubling up to ${contractExpression(s.backoff.cap)}` : ", doubling"}, before each later attempt`,
+              }
+            : {}),
           body: block(s.body),
         };
       case "return":
@@ -313,8 +470,16 @@ export function lowerBody(
 
 /** Lower a self-contained machine; throws BodyUnsupported for composition. */
 export function lowerMachine(m: Machine): ContractMachine {
+  if (m.clock)
+    throw new BodyUnsupported(
+      `Machine ${m.name} has a clock; timed machines are not emitted yet`,
+    );
   const params = new Map((m.params ?? []).map((p) => [p.name, p.value]));
   const states = new Set(m.states.map((s) => s.name));
+  // Enum variant names. Data lowering turns most into strings already; one
+  // inside a quantifier (not expanded here) is still a name, which checking
+  // resolved to a variant.
+  const variants = new Set(m.states.flatMap((s) => s.values ?? []));
   const size = (e: Expr): string => {
     if (e.kind === "literal" && typeof e.value === "bigint")
       return String(e.value);
@@ -333,6 +498,7 @@ export function lowerMachine(m: Machine): ContractMachine {
         if (params.has(e.name))
           return { kind: "integer", value: String(params.get(e.name)) };
         if (states.has(e.name)) return { kind: "state", name: e.name };
+        if (variants.has(e.name)) return { kind: "literal", value: e.name };
         throw new BodyUnsupported(`Unknown machine name ${e.name}`);
       case "index":
         return {
@@ -364,7 +530,7 @@ export function lowerMachine(m: Machine): ContractMachine {
       default:
         throw new BodyUnsupported(
           e.kind === "field"
-            ? `Machine ${m.name} reads another machine's state; composed machines are not emitted yet`
+            ? `Machine ${m.name} reads a field that is not machine state`
             : `Unsupported machine expression ${e.kind}`,
         );
     }
@@ -376,24 +542,27 @@ export function lowerMachine(m: Machine): ContractMachine {
     symbolId: m.id,
     name: m.name,
     states: m.states.map((s) => {
-      if (!["Bool", "Int", "Nat"].includes(s.type.name))
+      if (!s.values && !["Bool", "Int", "Nat"].includes(s.type.name))
         throw new BodyUnsupported(
           `Unsupported machine state type ${s.type.name}`,
         );
       return {
         name: s.name,
-        type: s.type.name as "Bool" | "Int" | "Nat",
+        ...(s.values
+          ? { type: "Enum" as const, values: s.values }
+          : { type: s.type.name as "Bool" | "Int" | "Nat" }),
         ...(s.size ? { size: size(s.size) } : {}),
+        ...(s.min !== null ? { min: String(s.min) } : {}),
+        ...(s.max !== null ? { max: String(s.max) } : {}),
         init: expr(s.init, none),
       };
     }),
     events: m.events.map((e) => {
       const params = binders(e.params),
         locals = new Set(params.map((p) => p.name));
-      if (e.updates.some((u) => u.name.includes(".")))
-        throw new BodyUnsupported(
-          `Machine ${m.name} assigns another machine's state; composed machines are not emitted yet`,
-        );
+      for (const u of e.updates)
+        if (!states.has(u.name))
+          throw new BodyUnsupported(`Unknown machine state ${u.name}`);
       return {
         name: e.name,
         params,

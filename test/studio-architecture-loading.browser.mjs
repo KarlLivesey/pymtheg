@@ -54,7 +54,7 @@ try {
     page.getByText("Loading saved architecture…", { exact: true }),
   ).toBeVisible();
   const button = page.getByRole("button", {
-    name: "Plan & code graphs",
+    name: "Import documents",
     exact: true,
   });
   const before = await button.boundingBox();
@@ -76,12 +76,10 @@ try {
   );
   await page.mouse.up();
   await expect(
-    page.getByRole("region", { name: "Planned and existing system" }),
+    page.getByRole("heading", { name: "Bring the existing design with you" }),
   ).toBeVisible();
   await page.screenshot({
-    path: browserEvidence(
-      "evidence/product-audit/architecture-loading-click.png",
-    ),
+    path: browserEvidence("product-audit/architecture-loading-click.png"),
     fullPage: true,
   });
   console.log(

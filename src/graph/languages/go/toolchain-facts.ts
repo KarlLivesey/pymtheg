@@ -2,7 +2,7 @@
 /**
  * The helper's records (toolchain/golinks.go) joined to the Go module's own
  * link drafts (W3-L). Joins, as in the W2-L comparison
- * (evidence/w2-l/scripts/compare-module.py): a `calls` link's range end equals
+ * a `calls` link's range end equals
  * the call's callee end (or, for `F[T](x)`, the end of F); a `references`,
  * `embeds` or `receiver` link's range end equals the used identifier's end.
  * Helper offsets are bytes; graph ranges are UTF-16 code units.

@@ -15,7 +15,6 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
-  readdirSync,
   realpathSync,
   rmSync,
   symlinkSync,
@@ -34,8 +33,12 @@ test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => 
     ...process.env,
     HOME: home,
     XDG_CONFIG_HOME: join(home, ".config"),
-    PATH: "",
+    // As under npx: Pymtheg only in a node_modules/.bin, which is not an
+    // install an agent started later can run.
+    PATH: join(home, "node_modules", ".bin"),
   };
+  mkdirSync(env.PATH, { recursive: true });
+  writeFileSync(join(env.PATH, "pymtheg"), "");
   let cwd = home;
   const run = (...args) => {
     const r = spawnSync(process.execPath, [cli, ...args], {
@@ -64,10 +67,11 @@ test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => 
     assert.match(first, /✓ Codex CLI: added to ~\/\.codex\/config\.toml/);
     assert.match(first, /✓ Gemini CLI: added to ~\/\.gemini\/settings\.json/);
     assert.match(first, /- Cursor: not detected, skipped/);
-    assert.match(first, /Next: cd your-project && pymtheg init/);
+    assert.match(first, /Next: cd your-project && npx pymtheg init/);
     const added = JSON.parse(read(".claude.json"));
     assert.deepEqual(added.mcpServers.other, { command: "x" });
     assert.equal(added.theme, "dark");
+    assert.equal(added.mcpServers.pymtheg.command, "npx");
     assert.equal(added.mcpServers.pymtheg.args.at(-1), "mcp");
     assert.match(read(".claude.json"), /^ {4}"mcpServers"/m);
     assert.ok(read(".codex/config.toml").startsWith(codex));

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One ordinary execution step of the top flow frame.
 import type { Expr } from "../language/ast.js";
-import { nodeKey } from "../language/ast.js";
+import { nodeKey, wildcard } from "../language/ast.js";
 import { callable, resourceResult } from "../semantic/core.js";
 import { expressionValue } from "./values.js";
 import {
@@ -193,7 +193,8 @@ export function ordinarySuccessors(
         !("tag" in outcome)
       )
         throw new FlowUnsupported("Match requires a tagged value");
-      const arm = instruction.arms?.[outcome.tag];
+      const arm =
+        instruction.arms?.[outcome.tag] ?? instruction.arms?.[wildcard];
       if (!arm)
         throw new FlowUnsupported("Unhandled runtime outcome " + outcome.tag);
       if (arm.binding) frame.env[arm.binding] = outcome.value;
@@ -291,10 +292,11 @@ export function ordinarySuccessors(
         if (stmt.binding) frame.env[stmt.binding] = result;
         return [edge(next, d.name)];
       }
-      if (
-        resourceResult(plan.ir, plan.ir.types.get(nodeKey(d.result.span))) &&
-        !d.meta.creates
-      )
+      // A generic operation's call records its instantiated result type.
+      const resultType =
+        plan.ir.info.get(nodeKey(stmt.span))?.type ??
+        plan.ir.types.get(nodeKey(d.result.span))!;
+      if (resourceResult(plan.ir, resultType) && !d.meta.creates)
         throw new FlowUnsupported(`${d.name} must declare creates result`);
       plan.assumptions.add(
         `Abstract outcomes/effects of ${d.id} are environment contracts${d.meta.atomic ? "; atomic boundary explicitly assumed in source" : ""}`,
@@ -305,7 +307,7 @@ export function ordinarySuccessors(
         );
       const outputs = domain(
         plan,
-        plan.ir.types.get(nodeKey(d.result.span))!,
+        resultType,
         d.name,
         d.meta.bounds.result,
       ).filter((output) =>

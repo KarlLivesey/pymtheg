@@ -15,6 +15,7 @@ import {
   plannedUnplaced,
   planVersionConnections,
   planVersionStatus,
+  type PlannedRow,
   type PlanVersionItem,
   type PlanVersionStatus,
 } from "../architecture/plan-versions-store.js";
@@ -89,13 +90,20 @@ export async function planLevel(
   // The version's totals, with the first items still to build.
   let first: PlanVersionStatus;
   try {
-    first = await planVersionStatus({
-      root,
-      storedGraph: true,
-      toBuildOnly: true,
-      limit: TO_BUILD_LISTED,
-      ...(version ? { version } : {}),
-    });
+    const status = (chosen?: string) =>
+      planVersionStatus({
+        root,
+        storedGraph: true,
+        toBuildOnly: true,
+        limit: TO_BUILD_LISTED,
+        ...(chosen ? { version: chosen } : {}),
+      });
+    first = await status(version);
+    // Unasked, an open version with nothing in it yet shows the latest one
+    // that has items, so finishing a version does not blank the graph.
+    const latest = first.versions.find((v) => v.items > 0);
+    if (!version && first.version && !first.version.progress.total && latest)
+      first = await status(latest.id);
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
       return empty();
@@ -121,7 +129,6 @@ export async function planLevel(
     result.plannedTotal++;
     if (result.planned.length < PLANNED_LIMIT) result.planned.push(item);
   };
-  type PlannedRow = PlanVersionItem & { inVersion: boolean; parts: number };
   // Drawn as planned: a code item in the version with no code of its own,
   // still planned, or built through its parts (a component or module stays
   // drawn so its parts can be opened from it).
@@ -174,6 +181,59 @@ export async function planLevel(
       for (const item of [...(withCode?.items ?? []), ...listed])
         tag(node, item);
     });
+    // Planned below this folder where no node here holds it (its code is
+    // not there yet): drawn here. Counted first, so a level whose nodes hold
+    // every placed item reads no more.
+    const shownUnder = paths.reduce(
+      (total, path) => total + (placed.byPath[path]?.total ?? 0),
+      0,
+    );
+    const under = await plannedAtPath({
+      ...asked,
+      path: level.dir,
+      limit: 1,
+      counts: false,
+    });
+    if (under.total > shownUnder) {
+      const shown = new Set(level.nodes);
+      const unshown = new Map<string, PlannedRow>();
+      // What each record below is part of, to fold parts across records
+      // that are not drawn themselves.
+      const parentOf = new Map<string, string>();
+      for (let offset = 0; ; offset += PAGE) {
+        const page = await plannedAtPath({
+          ...asked,
+          path: level.dir,
+          offset,
+          limit: PAGE,
+          counts: false,
+        });
+        for (const item of page.items) {
+          if (item.parent) parentOf.set(item.item, item.parent);
+          const below = item.path?.slice(prefix.length) ?? "";
+          if (below && !shown.has(below.split("/")[0]!) && plannedCode(item))
+            unshown.set(item.item, item);
+        }
+        if (offset + PAGE >= page.total) break;
+      }
+      // A part folds into the topmost of its ancestors drawn here (a cycle
+      // stops after a few steps).
+      const hostOf = (item: PlannedRow) => {
+        let host: string | undefined;
+        let ancestor = item.parent;
+        for (let step = 0; ancestor && step < 64; step++) {
+          if (unshown.has(ancestor)) host = ancestor;
+          ancestor = parentOf.get(ancestor);
+        }
+        return host;
+      };
+      for (const item of unshown.values()) if (!hostOf(item)) drawHere(item);
+      for (const item of unshown.values()) {
+        const host = hostOf(item);
+        if (host && !holder.has(item.item))
+          holder.set(item.item, "plan:" + host);
+      }
+    }
     // Planned in this folder itself; at the project, the unplaced items.
     if (level.dir)
       for (const item of await placedExactly(level.dir)) drawHere(item);

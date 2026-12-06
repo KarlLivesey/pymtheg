@@ -52,6 +52,11 @@ import {
   planRowsFresh,
 } from "../dist/architecture/plan-rows.js";
 import { writeLocalTrust } from "../dist/project/local-trust.js";
+import {
+  parseDesignText,
+  readDesignText,
+} from "../dist/architecture/design-text.js";
+import { storeDesignContent } from "../dist/architecture/design-sync.js";
 import { executeGraph } from "../dist/graph/commands.js";
 
 const run = promisify(execFile);
@@ -459,19 +464,38 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       ).code,
       0,
     );
+    // A planned type whose location holds only a method: nothing compatible.
+    assert.equal(
+      (
+        await pym(
+          root,
+          "plan",
+          "add",
+          "M3",
+          "--kind",
+          "type",
+          "--title",
+          "Loader",
+          "--symbol",
+          "(*Repo).Load",
+        )
+      ).code,
+      0,
+    );
     const proposals = Object.fromEntries(
       (await planVersionStatus(options)).version.items
         .filter((i) => i.item.startsWith("M"))
         .map((i) => [
           i.item,
           i.proposal.status === "proposed"
-            ? `proposed ${i.proposal.symbol.identity}`
-            : i.proposal.status,
+            ? `proposed ${i.proposal.symbol.kind} ${i.proposal.symbol.identity}`
+            : `${i.proposal.status}: ${i.proposal.reason.split(" at ")[0]}`,
         ]),
     );
     assert.deepEqual(proposals, {
-      M1: "proposed (*Repo).Load",
-      M2: "missing",
+      M1: "proposed method (*Repo).Load",
+      M2: "missing: No symbol",
+      M3: "missing: No compatible symbol",
     });
     assert.equal(
       (await listCodeLinks({ ...options, record: "M1" })).links.length,
@@ -1127,6 +1151,19 @@ test("plan versions: built comes from code links; finish needs every item built,
     });
     assert.equal(v2.version.id, "v2");
     assert.deepEqual(states(v2), [["R2", "planned"]]);
+    // A refused change saves nothing: the record it would create is absent.
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "start",
+        id: "v9",
+        items: [{ item: "R99", title: "Refused" }],
+      }),
+      { code: "version-open" },
+    );
+    await assert.rejects(planItemDetail({ ...options, item: "R99" }), {
+      code: "item-not-found",
+    });
     // v1 keeps its own shape: a note changed in v2 reads as it was in v1.
     await changePlanVersion({
       ...options,
@@ -1352,6 +1389,23 @@ test("plan versions: built comes from code links; finish needs every item built,
       [gone.missingCode.map((m) => m.item), gone.missingCodeTotal],
       [["R4", "R5"], 2],
     );
+    // Every write left the committed design text whole: a file per record,
+    // version, link and change, reading back exactly as the store holds it.
+    const text = await readDesignText(root);
+    for (const path of ["plan/records/R1.json", "versions/v1.jsonl"])
+      assert.ok(text.has(path), path);
+    const store = await openArchitectureStore(root, { readOnly: true });
+    try {
+      const held = storeDesignContent(store);
+      assert.ok(held.design.codeLinks.length && held.design.changes.length);
+      assert.equal(
+        [...text.keys()].filter((p) => p.startsWith("links/")).length,
+        held.design.codeLinks.length,
+      );
+      assert.deepEqual(parseDesignText(text), held);
+    } finally {
+      closeArchitectureStore(store);
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -1469,6 +1523,17 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       C1: "built",
       F1: "built",
     });
+    // R1 has no code of its own: status names what built it, F1 and its code.
+    const r1 = (await planVersionStatus(options)).version.items.find(
+      (i) => i.item === "R1",
+    );
+    assert.deepEqual(r1.builtThrough, [
+      {
+        item: "F1",
+        title: "start()",
+        links: [{ identity: "start", path: "ts/app.ts" }],
+      },
+    ]);
     // A component built through its parts shows built, not its recorded
     // "proposed".
     assert.equal(
@@ -1662,7 +1727,11 @@ test("drift compares planned connections by kind, and a record's parent with the
           item: "S",
           title: "Save",
           kind: "function",
-          connections: [{ kind: "satisfies", to: "Q" }],
+          // Planned the reverse of the code (Load calls Save).
+          connections: [
+            { kind: "satisfies", to: "Q" },
+            { kind: "calls", to: "L" },
+          ],
         },
         // A requirement linked to the same code as the function that
         // satisfies it; and an item with no place yet.
@@ -1679,14 +1748,18 @@ test("drift compares planned connections by kind, and a record's parent with the
       await createCodeLink({ ...options, record, selector });
     const drift = await planDrift(options);
     // Load's receiver is Repo (part-of met) and Load calls Save (calls met);
-    // nothing in the code uses Save as a type. S and Q share Save, so S
+    // nothing in the code uses Save as a type, and Save does not call Load
+    // (a call is met only the planned way). S and Q share Save, so S
     // satisfies Q holds, and Save's connections are S's, not Q's.
     assert.deepEqual(
       drift.missing.map((d) => [d.from, d.to, d.kind, d.codeKinds]),
-      [["plan:L", "plan:S", "uses-type", ["calls"]]],
+      [
+        ["plan:L", "plan:S", "uses-type", ["calls"]],
+        ["plan:S", "plan:L", "calls", ["calls"]],
+      ],
     );
     assert.deepEqual(drift.unplanned, []);
-    assert.equal(drift.compared, 4);
+    assert.equal(drift.compared, 5);
     assert.deepEqual(
       (await plannedUnplaced(options)).items.map((i) => [
         i.item,
