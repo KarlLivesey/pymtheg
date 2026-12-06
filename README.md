@@ -96,9 +96,10 @@ The full support matrix is in [docs/support.md](docs/support.md).
   package, cuts the network, then runs `init`, `doctor`, design checks, `verify`,
   `simulate`, graph indexing and queries, requirement links, the MCP server and
   Studio.
-- `pymtheg init` creates `.pymtheg/project.json`, `.pymtheg/settings.json` and
-  `.pymtheg/.gitignore` in the project folder, and nothing else. Commit those
-  three. Databases are created later, only when a feature needs them, under
+- `pymtheg init` creates `.pymtheg/project.json`, `.pymtheg/settings.json`,
+  `.pymtheg/.gitignore`, `.pymtheg/design/.gitattributes` and
+  `.pymtheg/design/.gitignore` in the project folder, and nothing else. Commit
+  those five, and the design records added later. Databases are created later, only when a feature needs them, under
   `.pymtheg/shared/` (requirements, decisions, history) and
   `.pymtheg/rebuildable/` (graph cache), which the generated `.gitignore`
   excludes. Details: [docs/project-init.md](docs/project-init.md#local-state-and-sharing).
