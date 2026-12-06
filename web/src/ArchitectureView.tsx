@@ -285,9 +285,7 @@ export function ArchitectureView({
                 encodeURIComponent(loaded.index.id) +
                 "&id=" +
                 encodeURIComponent(record),
-            ).then(
-              (raw) => (raw as { entities: { id: string }[] }).entities,
-            )
+            ).then((raw) => (raw as { entities: { id: string }[] }).entities)
           ).some((e) => e.id === record)
         )
           return inspect(record, loaded.index);

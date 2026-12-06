@@ -188,8 +188,7 @@ export function ArchitectureViewBrowser({
     planningChanges,
   );
   const owners = useMemo(
-    () =>
-      [...(records?.owners ?? [])].sort(([a], [b]) => a.localeCompare(b)),
+    () => [...(records?.owners ?? [])].sort(([a], [b]) => a.localeCompare(b)),
     [records?.owners],
   );
   const entities = records?.items ?? [];
@@ -289,13 +288,11 @@ export function ArchitectureViewBrowser({
               onChange={(e) => setStateFilter(e.target.value)}
             >
               <option value="">All statuses</option>
-              {[...(records?.statuses ?? [])]
-                .sort()
-                .map((value) => (
-                  <option key={value} value={value}>
-                    {status(value)}
-                  </option>
-                ))}
+              {[...(records?.statuses ?? [])].sort().map((value) => (
+                <option key={value} value={value}>
+                  {status(value)}
+                </option>
+              ))}
             </select>
           )}
           {(owner || kind || stateFilter || query || conflictsOnly) && (
