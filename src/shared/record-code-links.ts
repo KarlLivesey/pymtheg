@@ -7,6 +7,7 @@ export const recordCodeLinksSchema = z.object({
     z.object({
       id: z.string(),
       state: z.string(),
+      recordChanged: z.boolean(),
       name: z.string(),
       kind: z.string(),
       path: z.string(),
