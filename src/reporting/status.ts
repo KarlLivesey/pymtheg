@@ -37,6 +37,20 @@ export function exitStatus(r: Report, entry?: string): number {
   return 0;
 }
 
+/**
+ * The machines (by declaration id) a check-only report covered without
+ * running their events or testing their invariants.
+ */
+export function uncheckedMachines(
+  report: Report,
+  machineIds: readonly string[],
+): string[] {
+  if (report.session.requested !== "check") return [];
+  const reported = new Set(report.results.map((r) => r.propertyId));
+  return machineIds.filter((id) =>
+    reported.has(`${id}/types-effects-outcomes`),
+  );
+}
 export function reportStatus(report: Report): string {
   const status = exitStatus(report);
   if (report.session.staleFiles.length) return "Earlier source snapshot";
