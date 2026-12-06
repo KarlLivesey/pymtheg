@@ -108,20 +108,47 @@ function inherentAt(
   const found = inherentMethod(receiver.key, name, arity);
   if (!found) return;
   const { method, params, bounded } = found;
-  const form = method.receiver,
-    borrow = receiver.borrow;
   const reached =
     (!bounded || soleCandidate(st, name, receiver.key, loc, site)) &&
-    (form === borrow ||
-      (borrow === "owned" &&
-        (form === "shared" || form === "mutable") &&
-        autorefClear(st, name, form, receiver.key, loc, site)) ||
-      (borrow === "mutable" &&
-        form === "shared" &&
-        !referenceMethodNames().has(name) &&
-        autorefClear(st, name, "mutable", receiver.key, loc, site)));
+    inherentReached(
+      st,
+      name,
+      method.receiver,
+      receiver.borrow,
+      receiver.key,
+      loc,
+      site,
+    );
   if (!reached) return;
   return selection(st, receiver.key, receiver, method, params, loc, site);
+}
+
+/**
+ * The probe reaches an inherent method taking `self` as `form` on a
+ * receiver held as `borrow` before any trait method of the name: at the
+ * first step, or at the autoref step when no trait in scope comes first.
+ * `key` is the receiver's std table key; without one, the type may
+ * implement any trait.
+ */
+export function inherentReached(
+  st: RustResolver,
+  name: string,
+  form: string,
+  borrow: string,
+  key: string | undefined,
+  loc: Place,
+  site: Site,
+): boolean {
+  return (
+    form === borrow ||
+    (borrow === "owned" &&
+      (form === "shared" || form === "mutable") &&
+      autorefClear(st, name, form, key, loc, site)) ||
+    (borrow === "mutable" &&
+      form === "shared" &&
+      !referenceMethodNames().has(name) &&
+      autorefClear(st, name, "mutable", key, loc, site))
+  );
 }
 
 function selection(
@@ -415,7 +442,7 @@ function autorefClear(
   st: RustResolver,
   name: string,
   form: string,
-  key: string,
+  key: string | undefined,
   loc: Place,
   site: Site,
 ): boolean {
@@ -427,7 +454,10 @@ function autorefClear(
     for (const item of stdTraitItems(trait, name)) {
       if (item.receiver === "none" || item.receiver === "type") continue;
       if (form === "mutable") return false;
-      if (item.receiver !== "shared" && stdMayImplement(key, trait))
+      if (
+        item.receiver !== "shared" &&
+        (key === undefined || stdMayImplement(key, trait))
+      )
         return false;
     }
   return true;

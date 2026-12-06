@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: MIT
+/** Planning records' code links, read from the store a record at a time (or
+ * as one stream in key order) and resolved against one graph snapshot, so
+ * plan-version reads never hold every code link.
+ *
+ * A code link's key is a JSON array that starts with its record, so one
+ * record's links are a key range; the index on `code_links(key)` is created
+ * with the plan-version tables. Without it the range is still correct. */
+import type { DatabaseSync as Database } from "node:sqlite";
+import { graphView, openGraph, syncGraph } from "./code-links-graph.js";
+import type { GraphView } from "./code-links-graph.js";
+import { resolveOne } from "./code-links-resolve.js";
+import type {
+  CodeLinkOptions,
+  GraphSummary,
+  ResolvedCodeLink,
+  StoredCodeLink,
+} from "./code-links-types.js";
+import { ownedMembers } from "./plan-ownership.js";
+import { fingerprintHash, type ItemLink } from "./plan-versions.js";
+import * as graphStore from "../graph/store.js";
+import type { SqliteGraphStore } from "../graph/store.js";
+
+export interface PlanCode {
+  /** One item's active code links, resolved now (`R1`, not `plan:R1`). */
+  linksOf: (item: string) => ItemLink[];
+  /** Every active code link, grouped by record in key order. */
+  records: () => Generator<{ record: string; links: ItemLink[] }>;
+  /** The graph snapshot the links were resolved against; null without one. */
+  graph: SqliteGraphStore | null;
+  view: GraphView | null;
+  summary: GraphSummary | null;
+}
+
+const hasTable = (db: Database) =>
+  !!db.prepare("SELECT 1 FROM sqlite_master WHERE name='code_links'").get();
+
+export function ensureCodeLinkIndex(db: Database) {
+  if (hasTable(db))
+    db.exec(
+      "CREATE INDEX IF NOT EXISTS code_links_key ON code_links (key);" +
+        "CREATE INDEX IF NOT EXISTS code_links_path ON code_links (json_extract(body, '$.symbol.path'));",
+    );
+}
+
+const toLink = (row: Record<string, unknown>): StoredCodeLink => ({
+  ...(JSON.parse(String(row.body)) as Omit<StoredCodeLink, "id" | "removed">),
+  id: String(row.id),
+  removed: false,
+});
+
+/** The current code of a resolved link: a hash of its text and of the
+ * members its symbol holds, so built-ness sees a change since a baseline. */
+function itemLink(
+  r: ResolvedCodeLink,
+  graph: SqliteGraphStore | null,
+  view: GraphView | null,
+): ItemLink {
+  let fingerprint = fingerprintHash(r.link.fingerprint);
+  const symbol =
+    graph && view && r.current
+      ? graphStore.getSymbol(graph, r.current.graphId)
+      : undefined;
+  if (symbol && view && graph) {
+    const own = view.fingerprint(symbol);
+    const members = ownedMembers(graph, symbol)
+      .map((m): [string, string] => [
+        `${m.file}|${m.kind}|${m.identity}|${m.ordinal}`,
+        fingerprintHash(view.fingerprint(m)),
+      ])
+      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    fingerprint = members.length
+      ? fingerprintHash([own, members])
+      : fingerprintHash(own);
+  }
+  return {
+    id: r.link.id,
+    state: r.state,
+    fingerprint,
+    identity: r.current?.identity ?? r.link.symbol.identity,
+    path: r.current?.path ?? r.link.symbol.path,
+    graphId: r.current?.graphId ?? null,
+  };
+}
+
+/** Runs `use` with code links readable a record at a time. The graph is
+ * synced once (unless `noSync`) and read in one snapshot for the whole call;
+ * a project with no code links never touches the graph. */
+export async function withPlanCode<T>(
+  root: string,
+  db: Database,
+  present: (record: string) => boolean,
+  options: CodeLinkOptions,
+  use: (code: PlanCode) => T,
+  /** Runs right before `use` (after the graph sync): a writer takes its lock here. */
+  beforeUse: () => Promise<void> = () => Promise.resolve(),
+): Promise<T> {
+  const any =
+    hasTable(db) &&
+    !!db.prepare("SELECT 1 FROM code_links WHERE removed = 0 LIMIT 1").get();
+  if (!any) {
+    await beforeUse();
+    return use({
+      linksOf: () => [],
+      records: function* () {},
+      graph: null,
+      view: null,
+      summary: null,
+    });
+  }
+  const { summary } = await syncGraph(root, options);
+  const graph = openGraph(root);
+  const range = db.prepare(
+    "SELECT id, key, body FROM code_links WHERE removed = 0 AND key >= ? AND key < ? ORDER BY rowid",
+  );
+  const resolve = (view: GraphView | null, link: StoredCodeLink) =>
+    view
+      ? resolveOne(link, view, summary.failedFiles, present(link.record))
+      : ({
+          link,
+          state: "missing",
+          recordPresent: present(link.record),
+          current: null,
+          differs: [],
+          suggestions: [],
+          unverifiableFile: null,
+          mayBeHiddenBy: [],
+          message: "No code graph exists.",
+        } satisfies ResolvedCodeLink);
+  const code = (view: GraphView | null): PlanCode => ({
+    linksOf: (item) => {
+      const prefix = JSON.stringify(["plan:" + item]).slice(0, -1) + ",";
+      return range
+        .all(prefix, prefix + "￿")
+        .map((row) => itemLink(resolve(view, toLink(row)), graph, view));
+    },
+    records: function* () {
+      let record = "";
+      let links: ItemLink[] = [];
+      for (const row of db
+        .prepare(
+          "SELECT id, key, body FROM code_links WHERE removed = 0 ORDER BY key",
+        )
+        .iterate()) {
+        const link = toLink(row);
+        if (link.record !== record && links.length) {
+          yield { record, links };
+          links = [];
+        }
+        record = link.record;
+        links.push(itemLink(resolve(view, link), graph, view));
+      }
+      if (links.length) yield { record, links };
+    },
+    graph,
+    view,
+    summary,
+  });
+  await beforeUse();
+  if (!graph) return use(code(null));
+  try {
+    return graphStore.readCommandSnapshot(graph, () =>
+      use(code(graphView(graph, summary.failedFiles))),
+    );
+  } finally {
+    graphStore.close(graph);
+  }
+}
+
+/** The records (`plan:R1`) with an active code link recorded in a file, or
+ * under a folder, one at a time in record order. The path is the one the
+ * link recorded (a moved link keeps it until refreshed). */
+export function* recordsWithCodeAt(
+  db: Database,
+  path: string,
+): Generator<string> {
+  if (!hasTable(db)) return;
+  const prefix = path.replace(/\/+$/, "") + "/";
+  for (const row of db
+    .prepare(
+      "SELECT DISTINCT json_extract(body, '$.record') AS record FROM code_links WHERE removed = 0 AND (json_extract(body, '$.symbol.path') = ? OR (json_extract(body, '$.symbol.path') >= ? AND json_extract(body, '$.symbol.path') < ?)) ORDER BY record",
+    )
+    .iterate(path, prefix, prefix + "\uffff"))
+    yield String(row.record);
+}

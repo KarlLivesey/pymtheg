@@ -4,6 +4,7 @@
 // under fixtures/rust-c10 pass `cargo check --all-targets` with and without
 // their features; each negative case is one where rustc selects a different
 // method, or the source does not prove one target.
+import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -62,6 +63,8 @@ async function graph(name) {
   ];
   for (const a of await rust.analyze({
     projectId: "c10",
+    // A root outside any checkout: the toolchain's standard macro facts.
+    root: tmpdir(),
     files,
     contextFiles,
     changedFiles: files.map((f) => f.path),
@@ -223,6 +226,12 @@ test("locals and generic parameters: a proved binding targets its enclosing item
     }
     const x = g.at(file, "values", "x", "x + limited");
     assert.equal(g.target(x).name, "path_patterns");
+    // A block import is looked up where the local is used: a plain binding
+    // is proved, a constant it brings is a path pattern.
+    const doubled = g.at(file, "values", "doubled", "_ => doubled");
+    assert.equal(g.target(doubled).name, "block_imports");
+    const cap = g.at(file, "values", "CAP", "=> CAP,");
+    assert.notEqual(g.target(cap)?.name, "block_imports");
     // Locals add no symbols.
     for (const name of ["total", "check", "found", "made", "kept", "value"])
       assert.ok(!g.symbols.some((s) => s.name === name), name);

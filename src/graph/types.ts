@@ -323,6 +323,12 @@ export interface ProjectAnalysisContext {
    * the module also returns follow the emitted ones.
    */
   emit?: (file: AnalyzedFile) => void;
+  /**
+   * Present with `emit`: rewrites the emitted results, in the order they
+   * were emitted, one at a time. `revise` returns the result to keep (the
+   * same object when it is unchanged).
+   */
+  reviseEmitted?: (revise: (file: AnalyzedFile) => AnalyzedFile) => void;
   /** All matching declared context files, including unchanged ones. Missing files are absent. */
   contextFiles: readonly ContextFile[];
   changedFiles: readonly string[];
@@ -352,6 +358,8 @@ export interface ProjectAnalysisContext {
   firstIndex?: boolean;
   /** False when the user chose not to download missing dependencies. */
   fetchDependencies?: boolean;
+  /** Reports each file whose analysis is done, for index progress. */
+  progress?: (path: string) => void;
 }
 /** A module's problem the run went on past, for the index result. */
 export interface ModuleNotice {
@@ -566,6 +574,11 @@ export interface GraphStorage {
     module: string,
     paths: ReadonlySet<string>,
   ): StorageResult<GraphLink[]>;
+  /**
+   * Optional: write transactions this connection began with the rollback
+   * journal because another connection refused it the write-ahead log.
+   */
+  writesWithoutLog?(): number;
   /** Optional row counts; the indexer otherwise counts decoded reads. */
   counts?(): StorageResult<{
     symbols: number;

@@ -15,7 +15,7 @@ import { draw, panelFor, type Level, type LevelData } from "./code-graph-draw";
 import { api } from "./api";
 import { CodeGraphCanvas, KIND_GROUPS, short } from "./CodeGraphCanvas";
 import { CodeGraphPanel } from "./CodeGraphPanel";
-import { planByNode, plannedOnly, type PlanStatus } from "./code-graph-plan";
+import { planOverlay, planRequest, type PlanStatus } from "./code-graph-plan";
 
 interface Status {
   indexExists: boolean;
@@ -31,7 +31,16 @@ export function CodeGraphView() {
     key: string;
     data: LevelData;
   } | null>(null);
-  const data = loaded?.key === levelKey ? loaded.data : null;
+  const planItem = level.type === "plan" ? level.item : null;
+  const data = useMemo<LevelData | null>(
+    () =>
+      planItem !== null
+        ? { planItem }
+        : loaded?.key === levelKey
+          ? loaded.data
+          : null,
+    [planItem, loaded, levelKey],
+  );
   const [choice, setChoice] = useState<{
     key: string;
     id: string | null;
@@ -51,7 +60,13 @@ export function CodeGraphView() {
     () => new Set(KIND_GROUPS.map((g) => g.id)),
   );
   const [showOpen, setShowOpen] = useState(true);
-  const [plan, setPlan] = useState<PlanStatus | null>(null);
+  // The plan as the server works it out for this level's nodes; the last
+  // answer is kept for the legend while the next level's is read.
+  const [planRead, setPlanRead] = useState<{
+    key: string;
+    plan: PlanStatus;
+  } | null>(null);
+  const plan = planRead?.plan ?? null;
   const [showPlan, setShowPlan] = useState(true);
   const [planOnly, setPlanOnly] = useState(false);
   // Read the plan again after planning from the graph.
@@ -71,15 +86,22 @@ export function CodeGraphView() {
     name: string;
     file: string;
   } | null>(null);
+  const planAsk = useMemo(() => planRequest(level, data), [level, data]);
+  const planKey = JSON.stringify([planAsk, planVersion, planTick]);
   useEffect(() => {
-    // The plan version over the graph (none when the project has no plan).
-    void api(
-      "code-graph/plan" +
-        (planVersion ? "?version=" + encodeURIComponent(planVersion) : ""),
+    // The plan over the nodes on screen (none when the project has no plan).
+    if (!planAsk) return;
+    const abort = new AbortController();
+    api(
+      "code-graph/plan-level",
+      { level: planAsk, ...(planVersion ? { version: planVersion } : {}) },
+      abort.signal,
     )
-      .then((p) => setPlan(p as PlanStatus))
+      .then((p) => setPlanRead({ key: planKey, plan: p as PlanStatus }))
       .catch(() => {});
-  }, [planTick, planVersion]);
+    return () => abort.abort();
+  }, [planAsk, planKey, planVersion]);
+
   useEffect(() => {
     void api("code-graph/status")
       .then((s) => setStatus(s as Status))
@@ -91,6 +113,8 @@ export function CodeGraphView() {
     const fail = (e: unknown) => {
       if (!abort.signal.aborted) setError(String(e));
     };
+    // A planned item's parts come from the plan the view already has.
+    if (level.type === "plan") return;
     if (level.type === "focus" || level.type === "path")
       api(
         level.type === "focus"
@@ -170,10 +194,10 @@ export function CodeGraphView() {
   }, [query]);
   const overlay = useMemo(
     () =>
-      data && showPlan && plan?.version
-        ? { byNode: planByNode(plan, level, data), planned: plannedOnly(plan) }
+      data && showPlan && planRead?.key === planKey && plan?.version
+        ? planOverlay(plan, data)
         : null,
-    [data, showPlan, plan, level],
+    [data, showPlan, planRead, planKey, plan],
   );
   const drawn = useMemo(
     () => (data ? draw(data, kinds, overlay) : null),
@@ -203,7 +227,13 @@ export function CodeGraphView() {
     });
   const open = (id: string) => {
     if (!data) return;
-    if ("focus" in data) {
+    if (id.startsWith("plan:")) {
+      // Inside a planned item: its parts.
+      const item = id.slice(5);
+      const title =
+        overlay?.planned.find((i) => i.item === item)?.title || item;
+      setLevel({ type: "plan", item, title });
+    } else if ("focus" in data) {
       // Opening a declaration in a focus moves the focus to it.
       const node = data.nodes.find((n) => n.id === id);
       if (node) focusOn(node, data.direction === "in" ? "in" : "out");
@@ -306,6 +336,11 @@ export function CodeGraphView() {
         <span className="all-of-key">
           <span className="swatch" /> all of several targets
         </span>
+        {plan?.version && showPlan && (
+          <span className="planned-key">
+            <span className="swatch" /> planned connection
+          </span>
+        )}
         <label>
           <input
             type="checkbox"
@@ -403,7 +438,7 @@ export function CodeGraphView() {
           onSelect={setSelected}
           onFocus={focusOn}
           plan={overlay ? plan : null}
-          planItems={(selected && overlay?.byNode.get(selected)) || []}
+          planItems={(selected && overlay?.byNode.get(selected)?.list) || []}
           planning={{
             group:
               level.type === "folder"
@@ -411,8 +446,18 @@ export function CodeGraphView() {
                 : level.type === "file"
                   ? level.path
                   : "",
+            parent:
+              level.type === "plan"
+                ? { item: level.item, title: level.title }
+                : undefined,
             revision: plan && "revision" in plan ? String(plan.revision) : "",
-            items: plan?.version?.items ?? [],
+            // Items this level shows, to connect a new or edited one to.
+            items: overlay
+              ? [
+                  ...overlay.planned,
+                  ...[...overlay.byNode.values()].flatMap((n) => n.list),
+                ]
+              : [],
             onChanged: (select) => {
               setPlanTick((n) => n + 1);
               if (select) setSelected(select);
@@ -458,7 +503,9 @@ function crumbsOf(level: Level): { label: string; level: Level }[] {
       ? level.dir
       : level.type === "file"
         ? level.path
-        : level.file;
+        : level.type === "plan"
+          ? ""
+          : level.file;
   const parts = path ? path.split("/") : [];
   const list: { label: string; level: Level }[] = [
     { label: "Project", level: { type: "folder", dir: "" } },
@@ -480,5 +527,7 @@ function crumbsOf(level: Level): { label: string; level: Level }[] {
     });
   if (level.type === "path")
     list.push({ label: `call path from ${level.name}`, level });
+  if (level.type === "plan")
+    list.push({ label: `inside planned ${level.title}`, level });
   return list;
 }

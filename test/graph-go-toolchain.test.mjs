@@ -15,11 +15,11 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import go from "../dist/graph/languages/go/index.js";
@@ -34,17 +34,31 @@ const haveGo = (process.env.PATH ?? "")
   .some((dir) => dir && existsSync(join(dir, "go")));
 const needsGo = haveGo ? {} : { skip: "no go on PATH (toolchain route)" };
 
+/**
+ * The toolchain directory of the calls that bring no scratch of their own:
+ * one for the file, so the route builds its helper once (it keeps the
+ * helper there, by its source and Go version) rather than once per test.
+ */
+let sharedToolchain;
+after(
+  () =>
+    sharedToolchain && rm(sharedToolchain, { recursive: true, force: true }),
+);
+
 /** Indexes a fixture; returns a readable dump and the report. */
 async function index(fixture, options = {}, scratch) {
   const own = !scratch;
+  const toolchainDirectory = own
+    ? (sharedToolchain ??= await mkdtemp(join(tmpdir(), "pymtheg-go-shared-")))
+    : join(scratch, "toolchain");
   scratch ??= await mkdtemp(join(tmpdir(), "pymtheg-go-toolchain-"));
   const store = openSqliteGraphStore(join(scratch, "graph.sqlite"), "tc");
   try {
     const report = await indexProject(
       join(FIXTURES, fixture),
-      new LanguageRegistry([go]),
+      languageRegistry([go]),
       graphStore.graphStorage(store),
-      { toolchainDirectory: join(scratch, "toolchain"), ...options },
+      { toolchainDirectory, ...options },
     );
     const symbols = graphStore.findSymbols(store);
     const name = (id) => {
