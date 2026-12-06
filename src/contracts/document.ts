@@ -20,9 +20,11 @@ import {
   type ProjectIR,
   type Type,
 } from "../semantic/core.js";
+import { interfaceMember } from "../semantic/core-interfaces.js";
 import {
   nodeKey,
   type Callable,
+  type Decl,
   type PassMode,
   type TypeRef,
 } from "../language/ast.js";
@@ -59,24 +61,40 @@ export type ContractDeclaration = Origin &
         initial: string;
         terminal: string[];
       }
+    | ContractCallable
+    | { kind: "interface"; methods: ContractMethod[] }
     | {
-        kind: "callable";
-        typeParameters?: string[];
-        parameters: {
-          name: string;
-          mode: PassMode;
-          type: ContractType;
-          /** Stated `bound name <= N` of a Nat parameter, as a decimal. */
-          bound?: string;
-        }[];
-        result: ContractType;
-        maySuspend?: boolean;
-        /** Flow and rule bodies; abstract ops have none. */
-        body?: ContractBody;
-        /** Why a flow or rule body was not lowered. */
-        bodyUnsupported?: string;
+        kind: "implementation";
+        interface: string;
+        target: string;
+        methods: ContractMethod[];
       }
   );
+interface ContractCallable {
+  kind: "callable";
+  typeParameters?: string[];
+  parameters: {
+    name: string;
+    mode: PassMode;
+    type: ContractType;
+    /** Stated `bound name <= N` of a Nat parameter, as a decimal. */
+    bound?: string;
+  }[];
+  result: ContractType;
+  maySuspend?: boolean;
+  /** Flow and rule bodies; abstract ops have none. */
+  body?: ContractBody;
+  /** Why a flow or rule body was not lowered. */
+  bodyUnsupported?: string;
+}
+/** A member of an interface or implementation: its parameters exclude the
+ * receiver, passed with `receiver` mode. `provided` marks a member with a
+ * body in the design (an interface default). */
+export type ContractMethod = Origin &
+  ContractCallable & {
+    receiver: PassMode;
+    provided?: true;
+  };
 export interface ContractDocument {
   schema: "pymtheg.contracts/v1";
   snapshotId: string;
@@ -111,7 +129,8 @@ export interface NotApplicableContractOmission {
   applicability: "not-contract-material";
 }
 export type ContractOmission =
-  UnresolvedContractOmission | NotApplicableContractOmission;
+  | UnresolvedContractOmission
+  | NotApplicableContractOmission;
 /** True only for the explicit marker; anything else is treated as unresolved. */
 export const isNotContractMaterial = (
   omission: ContractOmission,
@@ -153,8 +172,6 @@ export function contractDocument(
       case "nominal":
         if (blocked.has(t.id))
           throw Error("Referenced type or resource is unresolved");
-        if (ir.symbols.get(t.id)?.kind === "interface")
-          throw Error("Interface types are not emitted yet");
         return t.args?.length
           ? { kind: "named", symbolId: t.id, args: t.args.map(type) }
           : { kind: "named", symbolId: t.id };
@@ -184,6 +201,85 @@ export function contractDocument(
     const resolved = ir.types.get(nodeKey(t.span));
     if (!resolved) throw Error("Unresolved type");
     return type(resolved);
+  };
+  const suspends = (d: Callable) =>
+    [...(ir.effects.get(d.id) ?? [])].some((effect) =>
+      /^(remote|io)\./.test(effect),
+    );
+  const origin = (d: Decl) => ({
+    symbolId: d.id,
+    name: d.name,
+    span: d.span,
+    notes: [] as string[],
+  });
+  const callableContract = (d: Callable): ContractCallable & Origin => {
+    const implementationNotes = [
+      `Source: ${d.name} (${d.kind})`,
+      ...(blocked.has(d.id)
+        ? [
+            "Body or dependent implementation is incomplete; this output preserves the declared interface only.",
+          ]
+        : []),
+      ...(diagnostics.get(d.id) ?? [])
+        .filter((f) => f.code === "U001")
+        .map((f) => "Open decision: " + f.message),
+    ];
+    return {
+      ...origin(d),
+      kind: "callable",
+      ...(d.typeParams ? { typeParameters: d.typeParams } : {}),
+      parameters: d.params.map((p) => {
+        const t = ref(p.type),
+          bound = d.meta.bounds[p.name];
+        return {
+          name: p.name,
+          mode: p.mode,
+          type: t,
+          ...(bound !== undefined && t.kind === "primitive" && t.name === "Nat"
+            ? { bound: String(bound) }
+            : {}),
+        };
+      }),
+      result: ref(d.result),
+      ...(suspends(d) ? { maySuspend: true } : {}),
+      ...(blocked.has(d.id) ? {} : lowered(d)),
+      implementationNotes,
+      notes: [
+        ...implementationNotes,
+        ...d.params
+          .filter((p) => p.mode !== "value")
+          .map(
+            (p) =>
+              `${p.mode} ${p.name}: ${p.mode === "take" ? "ownership is transferred" : p.mode === "borrow mut" ? "mutable borrow for this call; lifecycle state and ownership stay with the caller" : "read-only borrow for this call"}`,
+          ),
+        ...(d.meta.effects.length
+          ? ["Effects: " + d.meta.effects.join(", ")]
+          : []),
+        ...(d.meta.stable ? ["Stable: declared"] : []),
+        ...(d.meta.atomic ? ["Atomic: declared"] : []),
+        ...(d.meta.creates ? ["Creates: fresh owned resource"] : []),
+        ...Object.entries(d.meta.bounds).map(
+          ([name, bound]) => `Bound: ${name} <= ${bound}`,
+        ),
+        ...d.meta.costs.map(
+          (c) =>
+            `${c.kind} ${c.metric} ${c.quality}: ${contractExpression(c.expr)}`,
+        ),
+        ...(d.meta.timeout
+          ? [
+              `Timeout: ${contractExpression(d.meta.timeout.expr)}, then the Timeout outcome`,
+            ]
+          : []),
+        ...(d.meta.deadline
+          ? [`Deadline: ${contractExpression(d.meta.deadline.expr)}`]
+          : []),
+        ...d.meta.requires.map((e) => "Requires: " + contractExpression(e)),
+        ...d.meta.ensures.map((e) => "Ensures: " + contractExpression(e)),
+        ...d.meta.settles.map(
+          (s) => "Settles: " + s.param + " on " + s.outcomes.join(", "),
+        ),
+      ],
+    };
   };
   for (const d of ir.declarations) {
     if (d.kind === "machine") {
@@ -219,19 +315,8 @@ export function contractDocument(
         }
       continue;
     }
-    if (
-      d.kind === "interface" ||
-      d.kind === "impl" ||
-      (callable(d) && d.member)
-    ) {
-      if (d.kind === "interface" || d.kind === "impl")
-        omitted.push({
-          name: d.name,
-          reason:
-            "Interfaces and implementations are not emitted yet; no contract was invented.",
-        });
-      continue;
-    }
+    // Members are emitted inside their interface or implementation.
+    if (callable(d) && d.member) continue;
     if (d.kind === "type" && d.alias) {
       omitted.push({
         name: d.name,
@@ -306,80 +391,60 @@ export function contractDocument(
             ),
           ],
         });
-      else if (callable(d)) {
-        const implementationNotes = [
-          `Source: ${d.name} (${d.kind})`,
-          ...(blocked.has(d.id)
-            ? [
-                "Body or dependent implementation is incomplete; this output preserves the declared interface only.",
-              ]
-            : []),
-          ...(diagnostics.get(d.id) ?? [])
-            .filter((f) => f.code === "U001")
-            .map((f) => "Open decision: " + f.message),
-        ];
-        declarations.push({
-          ...base,
-          kind: "callable",
-          ...(d.typeParams ? { typeParameters: d.typeParams } : {}),
-          parameters: d.params.map((p) => {
-            const t = ref(p.type),
-              bound = d.meta.bounds[p.name];
-            return {
-              name: p.name,
-              mode: p.mode,
-              type: t,
-              ...(bound !== undefined &&
-              t.kind === "primitive" &&
-              t.name === "Nat"
-                ? { bound: String(bound) }
-                : {}),
-            };
-          }),
-          result: ref(d.result),
-          ...([...(ir.effects.get(d.id) ?? [])].some((effect) =>
-            /^(remote|io)\./.test(effect),
+      else if (callable(d)) declarations.push(callableContract(d));
+      else if (d.kind === "interface" || d.kind === "impl") {
+        // The receiver is implicit in the design: a shared borrow of the
+        // implementing value (`&self`, a pointer receiver).
+        const methods = d.members.map((m): ContractMethod => {
+          if (
+            diagnostics
+              .get(m.id)
+              ?.some((f) => f.severity === "error" && f.span.start < m.span.end)
           )
-            ? { maySuspend: true }
-            : {}),
-          ...(blocked.has(d.id) ? {} : lowered(d)),
-          implementationNotes,
-          notes: [
-            ...implementationNotes,
-            ...d.params
-              .filter((p) => p.mode !== "value")
-              .map(
-                (p) =>
-                  `${p.mode} ${p.name}: ${p.mode === "take" ? "ownership is transferred" : p.mode === "borrow mut" ? "mutable borrow for this call; lifecycle state and ownership stay with the caller" : "read-only borrow for this call"}`,
-              ),
-            ...(d.meta.effects.length
-              ? ["Effects: " + d.meta.effects.join(", ")]
-              : []),
-            ...(d.meta.stable ? ["Stable: declared"] : []),
-            ...(d.meta.atomic ? ["Atomic: declared"] : []),
-            ...(d.meta.creates ? ["Creates: fresh owned resource"] : []),
-            ...Object.entries(d.meta.bounds).map(
-              ([name, bound]) => `Bound: ${name} <= ${bound}`,
-            ),
-            ...d.meta.costs.map(
-              (c) =>
-                `${c.kind} ${c.metric} ${c.quality}: ${contractExpression(c.expr)}`,
-            ),
-            ...(d.meta.timeout
-              ? [
-                  `Timeout: ${contractExpression(d.meta.timeout.expr)}, then the Timeout outcome`,
-                ]
-              : []),
-            ...(d.meta.deadline
-              ? [`Deadline: ${contractExpression(d.meta.deadline.expr)}`]
-              : []),
-            ...d.meta.requires.map((e) => "Requires: " + contractExpression(e)),
-            ...d.meta.ensures.map((e) => "Ensures: " + contractExpression(e)),
-            ...d.meta.settles.map(
-              (s) => "Settles: " + s.param + " on " + s.outcomes.join(", "),
-            ),
-          ],
+            throw Error(
+              `Member ${m.name} has an unresolved signature; no contract was invented.`,
+            );
+          if (m.typeParams?.length)
+            throw Error(
+              `Generic member ${m.name} is not emitted yet (Go interface methods cannot take type parameters).`,
+            );
+          // An implementation keeps its interface's signature, so whether
+          // the method may suspend is the interface member's.
+          const { maySuspend, ...own } = callableContract(m);
+          const required =
+            d.kind === "impl"
+              ? interfaceMember(
+                  ir.symbols.get(
+                    (ir.types.get(nodeKey(d.interfaceSpan)) as { id?: string })
+                      ?.id ?? "",
+                  ),
+                  m.member!.name,
+                )
+              : m;
+          return {
+            ...own,
+            ...((required ? suspends(required) : maySuspend)
+              ? { maySuspend: true }
+              : {}),
+            name: m.member!.name,
+            receiver: "borrow",
+          };
         });
+        if (d.kind === "interface")
+          declarations.push({ ...base, kind: "interface", methods });
+        else {
+          const iface = ir.types.get(nodeKey(d.interfaceSpan)),
+            target = ir.types.get(nodeKey(d.targetSpan));
+          if (iface?.kind !== "nominal" || target?.kind !== "nominal")
+            throw Error("Unresolved implementation");
+          declarations.push({
+            ...base,
+            kind: "implementation",
+            interface: iface.id,
+            target: target.id,
+            methods,
+          });
+        }
       }
     } catch (error) {
       omitted.push({ name: d.name, reason: String(error) });

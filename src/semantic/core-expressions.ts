@@ -7,6 +7,7 @@ import {
   add,
   containsResource,
   expect,
+  floorKey,
   hint,
   lookup,
   resolve,
@@ -506,13 +507,14 @@ export function expression(
         expect(ctx, b, primitive("Int"), e.right.span);
       }
       // `n - k` stays Nat where the enclosing conditions bound n by at least k.
+      const guarded = floorKey(e.left);
       const guardedNat =
         e.op === "-" &&
         typeKey(a) === "Nat" &&
-        e.left.kind === "name" &&
+        guarded !== undefined &&
         e.right.kind === "literal" &&
         typeof e.right.value === "bigint" &&
-        (ctx.floors.get(e.left.name) ?? 0n) >= e.right.value;
+        (ctx.floors.get(guarded) ?? 0n) >= e.right.value;
       t =
         bool || cmp
           ? primitive("Bool")
