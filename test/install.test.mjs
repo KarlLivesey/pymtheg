@@ -89,10 +89,21 @@ test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => 
       /# Add to .*config\.toml\n\n\[mcp_servers\.pymtheg\]\ncommand = /,
     );
 
-    // uninstall: only Pymtheg's entries go.
-    const removed = run("uninstall", "-l", "global");
+    // uninstall asks first; with no terminal and no --yes nothing goes.
+    const unasked = spawnSync(process.execPath, [cli, "uninstall"], {
+      cwd: home,
+      env,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    assert.notEqual(unasked.status, 0);
+    assert.match(unasked.stderr, /pass --yes/);
+    assert.match(read(".codex/config.toml"), /mcp_servers\.pymtheg/);
+    // uninstall --yes: only Pymtheg's entries go; project data stays.
+    const removed = run("uninstall", "--yes");
     assert.match(removed, /✓ Codex CLI: removed from/);
-    assert.match(removed, /= Cursor: not configured/);
+    assert.match(removed, /- Cursor: not configured/);
+    assert.match(removed, /\.pymtheg\/ folders\) is never touched/);
     assert.equal(read(".codex/config.toml"), codex);
     const after = JSON.parse(read(".claude.json"));
     assert.deepEqual(Object.keys(after.mcpServers), ["other"]);

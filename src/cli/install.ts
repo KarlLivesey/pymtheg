@@ -18,7 +18,6 @@ import {
   putJson,
   putToml,
   tomlEntry,
-  type Change,
 } from "../install/config-files.js";
 import {
   installEnv,
@@ -171,20 +170,94 @@ async function installOne(
   return lines.join("\n");
 }
 
+/** Where Pymtheg is configured for an agent: each location, or why a file could not be read. */
+function configuredIn(target: Target, env: InstallEnv, only?: Location) {
+  const found: Location[] = [];
+  const unreadable: string[] = [];
+  for (const location of only ? [only] : (["global", "local"] as const)) {
+    const file = target.file(location, env);
+    if (!file) continue;
+    try {
+      const entry =
+        target.format.kind === "toml"
+          ? tomlEntry(file)
+          : jsonEntry(file, target.format.key);
+      if (entry !== undefined) found.push(location);
+    } catch (error) {
+      if (!(error instanceof ConfigError)) throw error;
+      unreadable.push(error.message);
+    }
+  }
+  return { found, unreadable };
+}
+
 async function uninstallOne(
   target: Target,
   location: Location,
   env: InstallEnv,
 ): Promise<string> {
   const file = target.file(location, env)!;
-  const change: Change =
-    target.format.kind === "toml"
-      ? await dropToml(file)
-      : await dropJson(file, target.format.key);
+  if (target.format.kind === "toml") await dropToml(file);
+  else await dropJson(file, target.format.key);
   if (target.permissions) await dropAllow(target.permissions(location, env));
-  return change === "removed"
-    ? `✓ ${target.name}: removed from ${shown(file, env)}`
-    : `= ${target.name}: not configured in ${shown(file, env)}`;
+  return `✓ ${target.name}: removed from ${shown(file, env)}`;
+}
+
+/**
+ * `pymtheg uninstall`: removes Pymtheg's entries from every agent that has
+ * them, globally and in this folder (or only `--location`), after one
+ * question unless `--yes`. Project data is never touched.
+ */
+async function uninstallCommand(options: Options, env: InstallEnv) {
+  const out = (line: string) => process.stdout.write(line + "\n");
+  const chosen = selected(options.targets ?? "all", env);
+  const plan = chosen.map((target) => ({
+    target,
+    ...configuredIn(target, env, options.location),
+  }));
+  const removing = plan.filter((p) => p.found.length);
+  if (removing.length && !options.yes) {
+    if (!(process.stdin.isTTY && process.stderr.isTTY))
+      throw Error("No terminal to ask on: pass --yes to remove the entries");
+    const where = removing
+      .flatMap((p) =>
+        p.found.map(
+          (l) => `${p.target.name} (${shown(p.target.file(l, env)!, env)})`,
+        ),
+      )
+      .join(", ");
+    const answer = await ask(`Remove Pymtheg from ${where}? [y/N] `);
+    if (!/^y(es)?$/i.test(answer)) {
+      out("Nothing removed.");
+      return 0;
+    }
+  }
+  let failed = false,
+    changed = false;
+  for (const { target, found, unreadable } of plan) {
+    for (const message of unreadable) {
+      failed = true;
+      out(`✗ ${target.name}: ${message}; remove its pymtheg entry by hand`);
+    }
+    for (const location of found) {
+      try {
+        out(await uninstallOne(target, location, env));
+        changed = true;
+      } catch (error) {
+        if (!(error instanceof ConfigError)) throw error;
+        failed = true;
+        out(`✗ ${target.name}: ${error.message}`);
+      }
+    }
+    if (!found.length && !unreadable.length)
+      out(`- ${target.name}: not configured`);
+  }
+  if (changed)
+    out(
+      "A changed file's earlier version is kept beside it as *.pymtheg-backup.",
+    );
+  out("Project data (.pymtheg/ folders) is never touched by uninstall.");
+  return failed ? 3 : 0;
 }
 
 async function ask(question: string): Promise<string> {
@@ -206,6 +279,7 @@ export async function installCommand(
 ): Promise<number> {
   const options = parse(args);
   const env = installEnv(process.cwd());
+  if (remove) return uninstallCommand(options, env);
   const out = (line: string) => process.stdout.write(line + "\n");
   if (options.printConfig) {
     const target = selected(options.printConfig, env)[0];
@@ -217,8 +291,8 @@ export async function installCommand(
   let location = options.location ?? (options.yes ? "global" : undefined);
   let spec =
     options.targets ??
-    // Refresh and uninstall look at every agent; nothing new is added.
-    (options.refresh || remove ? "all" : options.yes ? "auto" : undefined);
+    // Refresh looks at every agent; nothing new is added.
+    (options.refresh ? "all" : options.yes ? "auto" : undefined);
   if (!spec || !location) {
     if (!terminal)
       throw Error(
@@ -231,7 +305,7 @@ export async function installCommand(
       );
       spec =
         (await ask(
-          `${remove ? "Remove from" : "Add Pymtheg to"} which agents? [${found.join(",") || "none"}] `,
+          `Add Pymtheg to which agents? [${found.join(",") || "none"}] `,
         )) ||
         found.join(",") ||
         "none";
@@ -247,8 +321,8 @@ export async function installCommand(
   let chosen = selected(spec, env);
   if (options.refresh)
     // Only agents Pymtheg was already added to; never new ones.
-    chosen = chosen.filter((t) => configured(t, location!, env));
-  if (!options.targets && !options.refresh && !remove)
+    chosen = chosen.filter((t) => configured(t, location, env));
+  if (!options.targets && !options.refresh)
     for (const t of targets)
       if (!chosen.includes(t))
         out(
@@ -258,9 +332,7 @@ export async function installCommand(
     changed = false;
   for (const target of chosen) {
     try {
-      const line = remove
-        ? await uninstallOne(target, location!, env)
-        : await installOne(target, location!, env, options.permissions);
+      const line = await installOne(target, location, env, options.permissions);
       if (line.startsWith("✓")) changed = true;
       out(line);
     } catch (error) {
@@ -277,11 +349,11 @@ export async function installCommand(
     out(
       "A changed file's earlier version is kept beside it as *.pymtheg-backup.",
     );
-  if (!remove && chosen.length && !options.refresh)
+  if (chosen.length && !options.refresh)
     out(
       `Next: cd your-project && ${identity.cli} init, then start (or restart) your agent there.`,
     );
-  if (!remove && options.init && !failed) {
+  if (options.init && !failed) {
     const init = spawnSync(process.execPath, [process.argv[1]!, "init", "."], {
       stdio: "inherit",
     });

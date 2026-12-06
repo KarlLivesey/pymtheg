@@ -111,7 +111,9 @@ export async function putAllow(path: string): Promise<Change> {
   const read = readJson(path);
   const value = read?.value ?? {};
   const permissions = objectAt(value, ["permissions"], true)!;
-  const allow = Array.isArray(permissions.allow) ? permissions.allow : [];
+  const allow: unknown[] = Array.isArray(permissions.allow)
+    ? (permissions.allow as unknown[])
+    : [];
   if (allow.includes(ALLOW)) return "unchanged";
   permissions.allow = [...allow, ALLOW];
   const indent = read ? indentOf(read.text) : "  ";
