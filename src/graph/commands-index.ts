@@ -8,13 +8,10 @@ import {
   readMetadata,
   type CommandMetadata,
 } from "./command-checkpoint.js";
-import {
-  captureInventory,
-  type CapturedPath,
-  type StaleFile,
-} from "./command-snapshot.js";
+import { type CapturedPath, type StaleFile } from "./command-snapshot.js";
 import { toolchainState, type ToolchainState } from "./command-toolchain.js";
 import type { GraphExecutionOptions, GraphRequest } from "./commands.js";
+import { inventoryOf } from "./live-inventory.js";
 import { staleFilesOf } from "./commands-freshness.js";
 import type { CommandSettings } from "./commands-settings.js";
 import {
@@ -179,7 +176,19 @@ export async function runCommandIndex(
     : undefined;
   const run = sessionRun;
   try {
+    // Auto-sync: the tree as the live inventory holds it (never with a
+    // toolchain route, which reads every source).
+    const live = toolchainOn ? undefined : options.inventory;
+    const snapshot = live ? await live.capture(signal) : undefined;
     const indexed = await indexProject(root, tracked, adapter, {
+      ...(live && snapshot
+        ? {
+            inventory: {
+              snapshot,
+              current: () => live.notices() === snapshot.notices,
+            },
+          }
+        : {}),
       sourceFilter: input.sourceFilter,
       fetchDependencies:
         (request.dependencyAnswers?.rust ?? settings.dependencies?.rust) !==
@@ -232,7 +241,14 @@ export async function runCommandIndex(
     const durationMs = performance.now() - started;
     // A second hash check reports edits made during a long index instead of claiming freshness.
     inventory = await stage("command.inventory", () =>
-      captureInventory(root, registry, signal, undefined, input.sourceFilter),
+      inventoryOf(
+        root,
+        registry,
+        signal,
+        undefined,
+        input.sourceFilter,
+        options.inventory,
+      ),
     );
     metadata = await stage("command.metadata", () =>
       readMetadata(currentStore),

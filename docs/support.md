@@ -184,6 +184,14 @@ minus `graph.exclude` patterns in `.pymtheg/settings.json`, and always skips
 `.git`, `node_modules` and `.pymtheg`. Every answer lists each language
 module's version (`modules`); a changed version makes the next query re-index.
 
+**Auto-sync.** While an MCP server or Studio runs, the index is kept current:
+one process per project watches the tree and re-indexes the files that change.
+A query reads the index as it stands and reports its `revision` and whether a
+sync is `pending`. Where the tree cannot be watched (network or FUSE
+filesystems, the system's watch limits), queries sync on demand and say why.
+`--no-auto-sync` or `PYMTHEG_AUTO_SYNC=0` turns it off. A change to Git's
+global excludes file is seen when the server restarts.
+
 **Dependencies.** `graph index` names declared packages that are not
 downloaded (`dependencies`), from Cargo.lock/Cargo.toml, go.mod and
 package.json. On a terminal it asks, per language, whether to run the project's
