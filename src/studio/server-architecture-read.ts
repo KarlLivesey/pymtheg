@@ -17,6 +17,12 @@ import {
 } from "../architecture/plan-versions-store.js";
 import type { RecordCodeLinks } from "../shared/record-code-links.js";
 import { recordPickerPage } from "./service-record-picker.js";
+import {
+  entitiesById,
+  overviewSummary,
+  rememberIndex,
+  resolveTarget,
+} from "./service-revision-index.js";
 // Architecture reads and source-contract queries. Runs before architectureWriteRoutes, which claims every other POST under /api/architecture/.
 export async function architectureReadRoutes({
   req,
@@ -85,11 +91,36 @@ export async function architectureReadRoutes({
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/draft")
     return send(await studio.architectureDraft(service));
-  if (req.method === "GET" && url.pathname === "/api/architecture")
+  if (req.method === "GET" && url.pathname === "/api/architecture") {
+    const overview = await studio.architectureOverview(
+      service,
+      url.searchParams.get("revision") ?? undefined,
+    );
+    // `summary=1`: counts instead of every record and relationship (Studio
+    // pages records from records-page and looks them up by ID).
+    if (url.searchParams.get("summary") !== "1" || !overview.index)
+      return send(overview);
+    rememberIndex(service.architecture, overview.index);
+    return send({
+      ...overview,
+      index: { ...overview.index, entities: [], edges: [] },
+      summary: overviewSummary(overview.index),
+    });
+  }
+  if (req.method === "GET" && url.pathname === "/api/architecture/entities")
     return send(
-      await studio.architectureOverview(
-        service,
-        url.searchParams.get("revision") ?? undefined,
+      await entitiesById(
+        service.architecture,
+        url.searchParams.get("revision") ?? "",
+        url.searchParams.getAll("id"),
+      ),
+    );
+  if (req.method === "GET" && url.pathname === "/api/architecture/resolve")
+    return send(
+      await resolveTarget(
+        service.architecture,
+        url.searchParams.get("revision") ?? "",
+        url.searchParams.get("target") ?? "",
       ),
     );
   if (
@@ -166,6 +197,49 @@ export async function architectureReadRoutes({
         url.searchParams.get("id") ?? "",
       ),
     );
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/records-page"
+  ) {
+    // One page of the record browser, with code items' shown status.
+    const cancel = abortOnClose(res);
+    const param = (name: string) => url.searchParams.get(name) ?? undefined;
+    const count = (name: string, fallback: number, max: number) => {
+      const n = Number(url.searchParams.get(name) ?? fallback);
+      if (!Number.isSafeInteger(n) || n < 0 || n > max)
+        throw new StudioError(400, `${name} must be 0..${max}`);
+      return n;
+    };
+    let statuses: Record<string, string> = {};
+    try {
+      statuses = (
+        await planCodeStatuses({
+          root: service.root,
+          noSync: true,
+          signal: cancel.signal,
+        })
+      ).statuses;
+    } catch (error) {
+      if (!(error instanceof PlanVersionError && error.code === "no-plan"))
+        throw error;
+    }
+    return send(
+      await studio.architectureRecordsPage(
+        service,
+        param("revision"),
+        statuses,
+        {
+          owner: param("owner"),
+          kind: param("kind"),
+          state: param("state"),
+          conflicts: url.searchParams.get("conflicts") === "1",
+          query: param("query"),
+          offset: count("offset", 0, Number.MAX_SAFE_INTEGER),
+          limit: Math.max(1, count("limit", 100, 1000)),
+        },
+      ),
+    );
+  }
   if (
     req.method === "GET" &&
     url.pathname === "/api/architecture/code-status"
