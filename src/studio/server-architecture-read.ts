@@ -151,14 +151,15 @@ export async function architectureReadRoutes({
     req.method === "GET" &&
     url.pathname === "/api/architecture/code-status"
   ) {
-    // Code items' shown status, from the last code index (never indexes).
+    // Code items' shown status, from the last code index (never indexes,
+    // never walks the project).
     const cancel = abortOnClose(res);
     try {
       return send(
         (
           await planCodeStatuses({
             root: service.root,
-            noSync: true,
+            storedGraph: true,
             signal: cancel.signal,
           })
         ).statuses,

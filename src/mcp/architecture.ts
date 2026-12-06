@@ -44,8 +44,9 @@ async function shownStatus(
     return stored;
   let statuses: Record<string, string>;
   try {
-    statuses = (await planCodeStatuses({ root: workspace.root, noSync: true }))
-      .statuses;
+    statuses = (
+      await planCodeStatuses({ root: workspace.root, storedGraph: true })
+    ).statuses;
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
       return stored;

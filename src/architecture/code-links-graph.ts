@@ -99,6 +99,35 @@ export async function syncGraph(root: string, options: CodeLinkOptions) {
   return { response, summary };
 }
 
+/** The graph as last indexed, read from the store without walking the
+ * project: its recorded failed files, and no stale-file check. For answers
+ * that only need code links' states from the last index (as Studio shows
+ * them), where hashing every source file would cost more than the answer. */
+export function storedGraph(root: string): { summary: GraphSummary } {
+  const graph = openGraph(root);
+  let failed: GraphSummary["failedFiles"] = [];
+  if (graph)
+    try {
+      failed = graphStore.failedFiles(graph);
+    } finally {
+      graphStore.close(graph);
+    }
+  return {
+    summary: {
+      // Sync completeness is a property of a check this read does not make;
+      // callers use it right after a completed sync, or for an answer
+      // shown "as of the last index".
+      complete: true,
+      syncMode: "stored",
+      failedFiles: failed,
+      staleFiles: [],
+      warnings: [
+        "Read from the last index; files were not checked for changes.",
+      ],
+    },
+  };
+}
+
 export function openGraph(root: string): SqliteGraphStore | null {
   const path = storagePath(root, "graph");
   // No index yet: a read-only open cannot create one, and SQLite reports a
