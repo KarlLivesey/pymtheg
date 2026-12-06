@@ -107,7 +107,7 @@ export function declaration(c: Cursor, file: string): Decl {
           if (is(c, "?"))
             throw new ParseError(
               peek(c),
-              "Optional fields use an explicit outcome type, for example type MaybeValue = None | Some(Nat); then value: MaybeValue. The '?' shorthand is not supported.",
+              "Optional fields use an explicit outcome type: declare type Option<T> = Some(T) | None; then value: Option<Nat>. The '?' shorthand is not supported.",
             );
           need(c, ":");
           f.push({ name, type: typeRef(c), span: span(c, s) });
