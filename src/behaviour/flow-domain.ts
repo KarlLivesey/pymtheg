@@ -108,7 +108,7 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
 /** A value of an interface type: flows reach it only through the interface's
  * operations, whose contracts hold for every implementation, so one opaque
  * value stands for all of them. */
-const someImplementation = (name: string): Value => ({
+export const someImplementation = (name: string): Value => ({
   record: name,
   fields: Object.create(null) as Record<string, Value>,
 });

@@ -261,6 +261,9 @@ function statements(
         out.push(
           `${indent}for (let ${attempt} = 1n; ${attempt} <= ${expression(f, s.count)}; ${attempt}++) {`,
           ...(s.backoff ? [`${indent}  // Backoff: ${s.backoff}.`] : []),
+          ...(s.within
+            ? [`${indent}  // Start no attempt once ${s.within} have passed.`]
+            : []),
           ...nested(s.body),
           `${indent}  if (lastTag !== ${JSON.stringify(s.outcome)}) break;`,
           `${indent}}`,

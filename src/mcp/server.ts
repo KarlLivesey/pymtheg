@@ -7,6 +7,7 @@ import {
 } from "../contracts/registry.js";
 import { registerLinkTools } from "./links.js";
 import { registerPlanVersionTools } from "./plan-versions.js";
+import { registerDesignHistoryTools } from "./design-history.js";
 import { registerArchitectureTools } from "./architecture.js";
 import { McpServer } from "@modelcontextprotocol/server";
 import {
@@ -124,6 +125,7 @@ export function createAgentServer(
   registerResultTools(server, workspace);
   registerLinkTools(server, workspace);
   registerPlanVersionTools(server, workspace);
+  registerDesignHistoryTools(server, workspace);
   return server;
 }
 /**

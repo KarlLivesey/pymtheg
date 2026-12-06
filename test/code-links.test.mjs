@@ -44,6 +44,7 @@ import { startVersion as startVersionRows } from "../dist/architecture/plan-vers
 import {
   closeArchitectureStore,
   openArchitectureStore,
+  writeStoreCodeLink,
 } from "../dist/architecture/store.js";
 import {
   connectionsInto,
@@ -1406,6 +1407,59 @@ test("plan versions: built comes from code links; finish needs every item built,
     } finally {
       closeArchitectureStore(store);
     }
+    // A clone has the folder but no database: its first command loads it,
+    // with the same versions, links and link history.
+    const clone = await mkdtemp(join(tmpdir(), "pym-code-links-clone-"));
+    const local = [".pymtheg/shared", ".pymtheg/rebuildable"].map((p) =>
+      join(root, p),
+    );
+    await cp(root, clone, {
+      recursive: true,
+      filter: (path) => !local.some((p) => path.startsWith(p)),
+    });
+    const cloned = { root: clone, writer };
+    const designAt = async (at) => {
+      const s = await openArchitectureStore(at, { readOnly: true });
+      try {
+        return storeDesignContent(s);
+      } finally {
+        closeArchitectureStore(s);
+      }
+    };
+    try {
+      assert.deepEqual(
+        (await codeLinkHistory(cloned)).entries,
+        (await codeLinkHistory(options)).entries,
+      );
+      assert.deepEqual(await designAt(clone), await designAt(root));
+      // A pull that changes a record is loaded by the next command.
+      const r2 = join(clone, ".pymtheg/design/plan/records/R2.json");
+      const edit = async (title) => {
+        const record = JSON.parse(await readFile(r2, "utf8"));
+        await writeFile(
+          r2,
+          JSON.stringify({ ...record, title }, null, 2) + "\n",
+        );
+      };
+      await edit("Pulled title");
+      await codeLinkHistory(cloned);
+      const titleOf = async () =>
+        JSON.parse(
+          (await designAt(clone)).documents.find(
+            (d) => d.path === "architecture/plan.json",
+          ).text,
+        ).items.find((i) => i.id === "R2").title;
+      assert.equal(await titleOf(), "Pulled title");
+      // The database and the folder both changed: refused, nothing changed.
+      const direct = await openArchitectureStore(clone, { writer });
+      await writeStoreCodeLink(direct, "local-only", { record: "R2" });
+      closeArchitectureStore(direct);
+      await edit("Pulled again");
+      await assert.rejects(() => codeLinkHistory(cloned), /both changed/);
+      assert.equal(await titleOf(), "Pulled title");
+    } finally {
+      await rm(clone, { recursive: true, force: true });
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -1503,6 +1557,11 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       C1: "planned",
       F1: "planned",
     });
+    const q1 = async () => {
+      const d = await planItemDetail({ ...options, item: "Q1" });
+      return [d.status, d.answeredBy];
+    };
+    assert.deepEqual(await q1(), ["open", []]);
     await changePlanVersion({
       ...options,
       action: "plan",
@@ -1523,6 +1582,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       C1: "built",
       F1: "built",
     });
+    // An accepted decision that satisfies a question answers it.
+    assert.deepEqual(await q1(), ["answered", ["plan:D1"]]);
     // R1 has no code of its own: status names what built it, F1 and its code.
     const r1 = (await planVersionStatus(options)).version.items.find(
       (i) => i.item === "R1",

@@ -134,15 +134,28 @@ export function lowerMachineData(ir: ProjectIR, m: Machine): Machine {
       }));
     }),
   }));
+  // Before index expansion (scaffolds) an update keeps its index, so the
+  // element is part of the identity: `s[0].a` and `s[1].a` are different
+  // targets. The same index written twice is still a duplicate.
+  const target = (u: Machine["events"][number]["updates"][number]) =>
+    u.index
+      ? `${u.name}[${JSON.stringify(u.index, (key, value: unknown) =>
+          key === "span"
+            ? undefined
+            : typeof value === "bigint"
+              ? String(value)
+              : value,
+        )}]`
+      : u.name;
   for (const ev of events) {
     const seen = new Set<string>();
     for (const u of ev.updates) {
-      if (seen.has(u.name))
+      if (seen.has(target(u)))
         throw new ExpansionError(
           `Event ${ev.name} assigns ${u.name} twice`,
           u.span,
         );
-      seen.add(u.name);
+      seen.add(target(u));
     }
   }
   return {
