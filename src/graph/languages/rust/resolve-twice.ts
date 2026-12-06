@@ -27,9 +27,7 @@ type Callbacks = {
  * The analysis pass's resolutions, with its callbacks called as that pass
  * calls them, and the resolve pass's resolutions and derived links.
  */
-export function resolveRustTwice(
-  ...args: Parameters<typeof resolveRust>
-): {
+export function resolveRustTwice(...args: Parameters<typeof resolveRust>): {
   analysis: LinkResolution[];
   resolved: LinkResolution[];
   derived: AddedLink[];
@@ -119,7 +117,7 @@ function copyMemo(memo: LookupMemoLike) {
  */
 function saveState(st: RustResolver): Saved {
   const saved: Saved = new Map();
-  for (const [key, value] of Object.entries(st)) {
+  for (const [key, value] of Object.entries(st) as [string, unknown][]) {
     if (key === "ctx" || typeof value === "function") continue;
     const copy =
       value instanceof Map

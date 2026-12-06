@@ -301,7 +301,6 @@ export function decideLoop(st: RustResolver) {
       for (const [k, v] of entries) st.missing.set(k, v);
     }
   }
-
 }
 
 /** The derived links, after the first loop, and the loop's caches cleared. */
