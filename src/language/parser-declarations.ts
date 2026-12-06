@@ -25,6 +25,24 @@ import {
 } from "./parser-cursor.js";
 import { expr, params, typeRef } from "./parser-expressions.js";
 import { block, meta } from "./parser-statements.js";
+const builtinTypes = new Set([
+  "Int",
+  "Nat",
+  "Bool",
+  "String",
+  "Unit",
+  "List",
+  "Result",
+]);
+/** `type A = String;` or `type A = Name<...>;` is an alias; a bare user name
+ * stays a one-variant union, as it was before aliases existed. */
+function aliasStart(c: Cursor): boolean {
+  const t = peek(c);
+  return (
+    t.kind === "id" &&
+    (builtinTypes.has(t.text) || c.tokens[c.p + 1]?.text === "<")
+  );
+}
 export function declaration(c: Cursor, file: string): Decl {
   const start = take(c),
     nameStart = peek(c).span,
@@ -54,6 +72,22 @@ export function declaration(c: Cursor, file: string): Decl {
           need(c, ":");
           f.push({ name, type: typeRef(c), span: span(c, s) });
         });
+      } else if (aliasStart(c)) {
+        const alias = typeRef(c);
+        if (is(c, "|"))
+          throw new ParseError(
+            peek(c),
+            `${alias.name} is a type, so it cannot be a union variant. Name each variant and carry the type as its payload, for example Text(String) | Count(Nat)`,
+          );
+        need(c, ";");
+        return {
+          ...base,
+          kind: "type",
+          alias,
+          fields: null,
+          variants: [],
+          span: span(c, start.span),
+        };
       } else {
         if (is(c, "|"))
           throw new ParseError(

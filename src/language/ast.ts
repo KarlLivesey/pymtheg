@@ -117,6 +117,9 @@ export interface BaseDecl extends Located {
 }
 export interface TypeDecl extends BaseDecl {
   kind: "type";
+  /** Set for `type Name = Target;`: a transparent alias. Its uses resolve to
+   * the target type, and it has no fields or variants of its own. */
+  alias?: TypeRef;
   fields: { name: string; type: TypeRef; span: Span }[] | null;
   variants: { name: string; payload: TypeRef | null; span: Span }[];
 }

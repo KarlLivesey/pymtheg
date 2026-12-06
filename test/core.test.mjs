@@ -363,6 +363,27 @@ test("Result errors are closed unions and cannot override the success tag", () =
     ),
   );
 });
+test("type aliases are their target type", () => {
+  for (const [source, code, found] of [
+    ["type Id = String; flow f(s: String) -> Id { return s; }", 0, []],
+    [
+      "type Bytes = List<Nat>; rule n(b: Bytes) -> Nat = b.count; flow f(b: List<Nat>) -> Nat { return n(b); }",
+      0,
+      [],
+    ],
+    [
+      "type Loop = List<Loop>; flow f(x: Loop) -> Unit { return unit; }",
+      1,
+      ["T001"],
+    ],
+    ["type Choice = String | Int;", 1, ["P002"]],
+    ["type Key = { id: Nat }; type K = Key;", 0, ["T001"]],
+  ]) {
+    const r = check(source);
+    assert.equal(r.code, code, source);
+    assert.deepEqual(codes(r), found, source);
+  }
+});
 test("nested resource containers cannot silently lose ownership obligations", () => {
   assert.ok(
     codes(

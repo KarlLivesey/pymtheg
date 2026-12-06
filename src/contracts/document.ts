@@ -204,6 +204,15 @@ export function contractDocument(
         }
       continue;
     }
+    if (d.kind === "type" && d.alias) {
+      omitted.push({
+        name: d.name,
+        reason:
+          "Type alias; every use is expanded to its target type in the contracts.",
+        applicability: "not-contract-material",
+      });
+      continue;
+    }
     const headerEnd = callable(d)
       ? (d.body?.[0]?.span.start ?? d.expr?.span.start ?? d.span.end)
       : d.span.end;

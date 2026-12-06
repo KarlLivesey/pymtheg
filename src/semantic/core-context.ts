@@ -2,7 +2,7 @@
 // Shared state of one typecheck run and the name, type and diagnostic
 // helpers every checking phase uses.
 import { nearbyName } from "../shared/names.js";
-import type { Decl, Expr, TypeRef } from "../language/ast.js";
+import type { Decl, Expr, TypeDecl, TypeRef } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import type { Snapshot } from "../language/project.js";
 import { finding, type Finding, type Span } from "../shared/identity.js";
@@ -28,6 +28,9 @@ export interface CheckContext {
   // mismatch can say why and suggest a bounded Int (S21). "nat" means the
   // subtraction started from a Nat; "int" means its left side was already Int.
   subtractions: WeakMap<Span, "nat" | "int">;
+  // Alias declarations being expanded, so a self-referring alias is reported
+  // instead of recursing forever.
+  aliasesInProgress: Set<string>;
   // Lower bounds the enclosing conditions (requires, an if test, an event
   // guard) give names in the code being checked, so `n - 1` under `n > 0`
   // stays Nat. Names bind once per scope and machine updates read the state
@@ -179,12 +182,31 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
       return r;
     }
     const d = lookup(ctx, t.name, t.span, owner);
-    if (d && (d.kind === "type" || d.kind === "resource")) {
+    if (d?.kind === "type" && d.alias) {
+      r = resolveAlias(ctx, d, d.alias);
+      if (t.args.length)
+        add(ctx, "T001", `${t.name} takes no type arguments`, t.span);
+    } else if (d && (d.kind === "type" || d.kind === "resource")) {
       r = { kind: "nominal", id: d.id };
       if (t.args.length) add(ctx, "T001", "User types are not generic", t.span);
     } else if (d) add(ctx, "T001", `${t.name} is not a type`, t.span, [d.span]);
   }
   ctx.ir.types.set(nodeKey(t.span), r);
+  return r;
+}
+/** The target of a transparent alias; every use of the alias has this type. */
+export function resolveAlias(
+  ctx: CheckContext,
+  d: TypeDecl,
+  alias: TypeRef,
+): Type {
+  if (ctx.aliasesInProgress.has(d.id)) {
+    add(ctx, "T001", `Type alias ${d.name} refers to itself`, alias.span);
+    return errorType;
+  }
+  ctx.aliasesInProgress.add(d.id);
+  const r = resolve(ctx, alias, d);
+  ctx.aliasesInProgress.delete(d.id);
   return r;
 }
 export const containsResource = (ctx: CheckContext, t: Type): boolean =>
