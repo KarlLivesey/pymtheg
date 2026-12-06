@@ -11,6 +11,7 @@ import {
   unique,
   withoutLifetimes,
 } from "./resolve-common.js";
+import { derefTarget, stdDerefTarget } from "./resolve-field-deref.js";
 import { find } from "./resolve-find.js";
 import { ownerPlace } from "./resolve-layout.js";
 import { itemPresence } from "./resolve-lazy.js";
@@ -252,6 +253,7 @@ export function fieldOf(
   t: Typed,
   name: string,
   loc: Place,
+  depth = 0,
 ): Typing {
   if (t.future) return { gap: "future-receiver" };
   const ex = expandType(
@@ -264,6 +266,11 @@ export function fieldOf(
   );
   if (ex.unknown || ex.externalShape) return { gap: "field-owner" };
   const found = find(st, ex.text, ex.loc, ex.scope, "type");
+  // A std owner: its `Deref` target when it has no such accessible field.
+  if (!found.symbols.length && depth < 4) {
+    const target = stdDerefTarget(st, t, name);
+    if (!isGap(st, target)) return fieldOf(st, target, name, loc, depth + 1);
+  }
   const s = found.symbols[0];
   if (
     !found.complete ||
@@ -275,10 +282,16 @@ export function fieldOf(
   )
     return { gap: "field-owner" };
   const entry = (data(s).fields as string[][]).find((f) => f[0] === name);
-  if (!entry) return { gap: "field-unknown" };
   const place = declarationPlace(st, s);
   if (!place) return { gap: "declaration-placement" };
-  if (!visible(st, entry[2]!, place, loc)) return { gap: "field-private" };
+  // No field of the name the site can access: rustc goes on to the type's
+  // `Deref` target.
+  if (!entry || !visible(st, entry[2]!, place, loc)) {
+    const target = depth < 4 ? derefTarget(st, t, s) : undefined;
+    if (target && !isGap(st, target))
+      return fieldOf(st, target, name, loc, depth + 1);
+    return { gap: entry ? "field-private" : "field-unknown" };
+  }
   const ref = splitReference(st, entry[1]!);
   if (!ref) return { gap: "reference-to-reference" };
   const generics = ((data(s).typeGenerics ?? []) as string[]).join(",");

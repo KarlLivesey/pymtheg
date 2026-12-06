@@ -1246,11 +1246,20 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         { item: "D1", title: "Count from one", kind: "decision" },
         { item: "K1", title: "Overflow", kind: "risk" },
         { item: "A1", title: "Counter user", kind: "actor" },
+        // Replaced by D1: not to be built, so it does not hold finish back.
+        {
+          item: "D0",
+          title: "Count from zero",
+          kind: "decision",
+          status: "superseded",
+        },
         { item: "R1", title: "Starts the count" },
+        { item: "C1", title: "Counter", kind: "component" },
         {
           item: "F1",
           title: "start()",
           kind: "function",
+          parent: "C1",
           connections: [{ kind: "satisfies", to: "R1" }],
         },
       ],
@@ -1259,7 +1268,9 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       D1: "planned",
       K1: "planned",
       A1: "planned",
+      D0: "dropped",
       R1: "planned",
+      C1: "planned",
       F1: "planned",
     });
     await changePlanVersion({
@@ -1276,9 +1287,17 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       D1: "built",
       K1: "built",
       A1: "built",
+      D0: "dropped",
       R1: "built",
+      C1: "built",
       F1: "built",
     });
+    // A component built through its parts shows built, not its recorded
+    // "proposed".
+    assert.equal(
+      (await planItemDetail({ ...options, item: "C1" })).status,
+      "built",
+    );
     const next = await changePlanVersion({
       ...options,
       action: "finish",
