@@ -222,15 +222,20 @@ export async function architectureReadRoutes({
         throw error;
     }
     return send(
-      await studio.architectureRecordsPage(service, param("revision"), statuses, {
-        owner: param("owner"),
-        kind: param("kind"),
-        state: param("state"),
-        conflicts: url.searchParams.get("conflicts") === "1",
-        query: param("query"),
-        offset: count("offset", 0, Number.MAX_SAFE_INTEGER),
-        limit: Math.max(1, count("limit", 100, 1000)),
-      }),
+      await studio.architectureRecordsPage(
+        service,
+        param("revision"),
+        statuses,
+        {
+          owner: param("owner"),
+          kind: param("kind"),
+          state: param("state"),
+          conflicts: url.searchParams.get("conflicts") === "1",
+          query: param("query"),
+          offset: count("offset", 0, Number.MAX_SAFE_INTEGER),
+          limit: Math.max(1, count("limit", 100, 1000)),
+        },
+      ),
     );
   }
   if (

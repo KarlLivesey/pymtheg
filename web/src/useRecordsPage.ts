@@ -36,6 +36,24 @@ export interface RecordFilters {
 
 const PAGE = 100;
 
+function pagePath(
+  revision: string,
+  filters: RecordFilters,
+  offset: number,
+): string {
+  const p = new URLSearchParams({
+    revision,
+    offset: String(offset),
+    limit: String(PAGE),
+  });
+  if (filters.owner) p.set("owner", filters.owner);
+  if (filters.kind) p.set("kind", filters.kind);
+  if (filters.state) p.set("state", filters.state);
+  if (filters.conflicts) p.set("conflicts", "1");
+  if (filters.query) p.set("query", filters.query);
+  return "architecture/records-page?" + p.toString();
+}
+
 export function useRecordsPage(
   revision: string | undefined,
   active: boolean,
@@ -45,57 +63,43 @@ export function useRecordsPage(
   /** Bumped when the planning store changes, so code statuses are read again. */
   changes: number,
 ) {
-  const [page, setPage] = useState<Page | null>(null);
-  const [error, setError] = useState("");
-  const path = (offset: number) => {
-    const p = new URLSearchParams({
-      offset: String(offset),
-      limit: String(PAGE),
-    });
-    if (revision) p.set("revision", revision);
-    if (filters.owner) p.set("owner", filters.owner);
-    if (filters.kind) p.set("kind", filters.kind);
-    if (filters.state) p.set("state", filters.state);
-    if (filters.conflicts) p.set("conflicts", "1");
-    if (filters.query) p.set("query", filters.query);
-    return "architecture/records-page?" + p.toString();
-  };
-  const first = path(0);
+  // The rows read for one filter set (`key`), with the planning change count.
+  const [read, setRead] = useState<{ key: string; page: Page } | null>(null);
+  const key = revision ? pagePath(revision, filters, 0) + "#" + changes : "";
+  const page = read?.key === key ? read.page : null;
   useEffect(() => {
-    if (!active || !revision) return;
+    if (!active || !key) return;
     const request = new AbortController();
-    setPage(null);
-    api(first, undefined, request.signal)
-      .then((raw) => {
-        setPage(raw as Page);
-        setError("");
-      })
-      .catch((e: unknown) => {
-        if (!request.signal.aborted)
-          setError(e instanceof Error ? e.message : String(e));
+    api(key.slice(0, key.lastIndexOf("#")), undefined, request.signal)
+      .then((raw) => setRead({ key, page: raw as Page }))
+      .catch(() => {
+        // An aborted or failed read leaves the list waiting for the next one.
       });
     return () => request.abort();
-  }, [first, active, revision, changes]);
-  const next = page?.nextOffset ?? null;
-  const loaded = page?.items.length ?? 0;
+  }, [key, active]);
+  const more =
+    revision && page && page.nextOffset !== null && page.items.length < wanted
+      ? pagePath(revision, filters, page.nextOffset)
+      : null;
   useEffect(() => {
-    if (!page || next === null || loaded >= wanted) return;
+    if (!more) return;
     const request = new AbortController();
-    api(path(next), undefined, request.signal)
+    api(more, undefined, request.signal)
       .then((raw) => {
-        const more = raw as Page;
-        setPage((old) =>
-          old && old.items.length === next
-            ? { ...more, items: [...old.items, ...more.items] }
+        const next = raw as Page;
+        setRead((old) =>
+          old?.key === key && old.page.items.length === next.offset
+            ? {
+                key,
+                page: { ...next, items: [...old.page.items, ...next.items] },
+              }
             : old,
         );
       })
-      .catch((e: unknown) => {
-        if (!request.signal.aborted)
-          setError(e instanceof Error ? e.message : String(e));
+      .catch(() => {
+        // As above.
       });
     return () => request.abort();
-    // `path` follows the filters, which reset `page` when they change.
-  }, [page, next, loaded, wanted]);
-  return { page, error };
+  }, [more, key]);
+  return { page };
 }

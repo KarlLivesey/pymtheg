@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: MIT
-import {
-  newPlanItem,
-} from "../../src/architecture/planning";
+import { newPlanItem } from "../../src/architecture/planning";
 import { useState, useEffect, useEffectEvent, useRef } from "react";
 import { RecordPicker } from "./RecordPicker";
 import type { EntityLookup } from "./useEntityLookup";
@@ -22,7 +20,6 @@ import {
   planKinds,
   planConnectionKinds,
   type PlanItem,
-  type ArchitectureEntity,
 } from "../../src/architecture/schema";
 
 export function PlanEditor({
@@ -296,30 +293,33 @@ export function PlanEditor({
         <button
           className="button secondary"
           disabled={!target.trim()}
-          onClick={async () => {
-            if (target.trim().startsWith("source:")) {
-              setError(
-                "Use Connect to a checked component below to select current source.",
-              );
-              return;
-            }
-            const resolved = await resolveTarget(target);
-            if (!resolved.ok) {
-              setError(resolved.message);
-              return;
-            }
-            if (
-              !item.links.some(
-                (link) => link.kind === relation && link.target === resolved.id,
+          onClick={() =>
+            void (async () => {
+              if (target.trim().startsWith("source:")) {
+                setError(
+                  "Use Connect to a checked component below to select current source.",
+                );
+                return;
+              }
+              const resolved = await resolveTarget(target);
+              if (!resolved.ok) {
+                setError(resolved.message);
+                return;
+              }
+              if (
+                !item.links.some(
+                  (link) =>
+                    link.kind === relation && link.target === resolved.id,
+                )
               )
-            )
-              change("links", [
-                ...item.links,
-                { kind: relation, target: resolved.id },
-              ]);
-            setTarget("");
-            setError("");
-          }}
+                change("links", [
+                  ...item.links,
+                  { kind: relation, target: resolved.id },
+                ]);
+              setTarget("");
+              setError("");
+            })()
+          }
         >
           Add link
         </button>
@@ -394,26 +394,28 @@ export function PlanEditor({
                 <button
                   className="button secondary"
                   disabled={!replacementTargets[i]?.trim()}
-                  onClick={async () => {
-                    const resolved = await resolveTarget(
-                      replacementTargets[i]!,
-                    );
-                    if (!resolved.ok) {
-                      setError(resolved.message);
-                      return;
-                    }
-                    setPreviousTargets((old) => ({
-                      ...old,
-                      [i]: old[i] ?? link.target,
-                    }));
-                    change(
-                      "links",
-                      item.links.map((entry, j) =>
-                        j === i ? { ...entry, target: resolved.id } : entry,
-                      ),
-                    );
-                    setError("");
-                  }}
+                  onClick={() =>
+                    void (async () => {
+                      const resolved = await resolveTarget(
+                        replacementTargets[i]!,
+                      );
+                      if (!resolved.ok) {
+                        setError(resolved.message);
+                        return;
+                      }
+                      setPreviousTargets((old) => ({
+                        ...old,
+                        [i]: old[i] ?? link.target,
+                      }));
+                      change(
+                        "links",
+                        item.links.map((entry, j) =>
+                          j === i ? { ...entry, target: resolved.id } : entry,
+                        ),
+                      );
+                      setError("");
+                    })()
+                  }
                 >
                   Replace link {i + 1}
                 </button>

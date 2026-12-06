@@ -40,23 +40,14 @@ export function ArchitectureViewOverview({
             <strong>{designDocumentCount}</strong> source documents
           </span>
           <span>
-            <strong>
-              {kinds.function ?? 0}
-            </strong>{" "}
-            function contracts
+            <strong>{kinds.function ?? 0}</strong> function contracts
           </span>
           <span>
-            <strong>
-              {kinds.type ?? 0}
-            </strong>{" "}
-            type contracts
+            <strong>{kinds.type ?? 0}</strong> type contracts
           </span>
           <span>
-            <strong>
-              {summary?.partialBindings ?? 0}
-            </strong>{" "}
-            catalogue call relationships with unrecorded or partial argument
-            bindings
+            <strong>{summary?.partialBindings ?? 0}</strong> catalogue call
+            relationships with unrecorded or partial argument bindings
           </span>
         </div>
       )}
@@ -127,9 +118,9 @@ export function ArchitectureViewOverview({
           <h2>Imported design context</h2>
           <p>
             {sections.total} document{" "}
-            {sections.total === 1 ? "section" : "sections"} retained,
-            including requirements and decisions where recorded. These are
-            imported claims, not checked native plans.
+            {sections.total === 1 ? "section" : "sections"} retained, including
+            requirements and decisions where recorded. These are imported
+            claims, not checked native plans.
           </p>
           <div className="planning-counts">
             {sections.first.map((section) => (
