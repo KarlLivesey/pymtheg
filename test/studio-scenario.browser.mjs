@@ -106,9 +106,7 @@ try {
   await page.getByRole("button", { name: "Scenario", exact: true }).click();
   await mkdir(browserEvidence("recovery"), { recursive: true });
   await page.screenshot({
-    path: browserEvidence(
-      "product-audit/post-eighth/guided-scenario.png",
-    ),
+    path: browserEvidence("product-audit/post-eighth/guided-scenario.png"),
     fullPage: true,
   });
   const audit = await new AxeBuilder({ page })

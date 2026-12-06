@@ -127,9 +127,7 @@ try {
     "The checked design changed",
   );
   await page.screenshot({
-    path: browserEvidence(
-      "product-audit/implementation-check-retry.png",
-    ),
+    path: browserEvidence("product-audit/implementation-check-retry.png"),
     fullPage: true,
   });
   await expect(

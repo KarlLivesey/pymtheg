@@ -79,9 +79,7 @@ try {
     })),
   );
   await page.screenshot({
-    path: browserEvidence(
-      "product-audit/resource-create-controls.png",
-    ),
+    path: browserEvidence("product-audit/resource-create-controls.png"),
     fullPage: true,
   });
   await steps
@@ -167,9 +165,7 @@ try {
     [],
   );
   await page.screenshot({
-    path: browserEvidence(
-      "product-audit/block-resource-lifecycle.png",
-    ),
+    path: browserEvidence("product-audit/block-resource-lifecycle.png"),
     fullPage: true,
   });
   assert.equal(await readFile(join(root, "files.pym"), "utf8"), original);

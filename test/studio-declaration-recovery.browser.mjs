@@ -200,9 +200,7 @@ try {
     true,
   );
   await page.screenshot({
-    path: browserEvidence(
-      "product-audit/declaration-component-narrow.png",
-    ),
+    path: browserEvidence("product-audit/declaration-component-narrow.png"),
     fullPage: true,
   });
   await dialog
@@ -223,9 +221,7 @@ try {
   );
   await page
     ?.screenshot({
-      path: browserEvidence(
-        "product-audit/declaration-recovery-failure.png",
-      ),
+      path: browserEvidence("product-audit/declaration-recovery-failure.png"),
       fullPage: true,
     })
     .catch(() => {});

@@ -183,9 +183,7 @@ try {
     [],
   );
   await page.screenshot({
-    path: browserEvidence(
-      `product-audit/operation-edit-${engine}.png`,
-    ),
+    path: browserEvidence(`product-audit/operation-edit-${engine}.png`),
     fullPage: true,
   });
   await dialog

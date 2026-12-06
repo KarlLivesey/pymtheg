@@ -183,9 +183,7 @@ for (const width of [1440, 768, 390]) {
       "Preview/check never writes source",
     );
     await page.screenshot({
-      path: browserEvidence(
-        "product-audit/post-eighth/contract-drift.png",
-      ),
+      path: browserEvidence("product-audit/post-eighth/contract-drift.png"),
       fullPage: true,
     });
     console.log(

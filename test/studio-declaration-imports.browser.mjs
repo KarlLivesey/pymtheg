@@ -103,9 +103,7 @@ try {
     [],
   );
   await page.screenshot({
-    path: browserEvidence(
-      "product-audit/declaration-import-preview.png",
-    ),
+    path: browserEvidence("product-audit/declaration-import-preview.png"),
     fullPage: true,
   });
   await writeFile(
