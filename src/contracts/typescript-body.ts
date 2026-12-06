@@ -25,6 +25,17 @@ export const typeScriptHelpers = {
     "  return keys.length === Object.keys(y).length && keys.every((k) => pymthegEqual(x[k], y[k]));",
     "}",
   ],
+  // Code-point order, as Rust and Go compare strings (JS `<` uses UTF-16 units).
+  pymthegCompareText: [
+    "function pymthegCompareText(a: string, b: string): number {",
+    "  const x = [...a], y = [...b];",
+    "  for (let i = 0; i < Math.min(x.length, y.length); i++) {",
+    "    const d = x[i]!.codePointAt(0)! - y[i]!.codePointAt(0)!;",
+    "    if (d !== 0) return d;",
+    "  }",
+    "  return x.length - y.length;",
+    "}",
+  ],
   pymthegOpen: [
     "function pymthegOpen(reason: string): never {",
     '  throw new Error("Open decision: " + reason);',
@@ -118,6 +129,8 @@ function expression(f: Frame, e: ContractExpr): string {
       return `${expression(f, e.base)}.${e.name}`;
     case "count":
       return `BigInt(${expression(f, e.base)}.length)`;
+    case "length":
+      return `BigInt([...${expression(f, e.base)}].length)`;
     case "index":
       return `${expression(f, e.base)}[Number(${expression(f, e.index)})]`;
     case "call": {
@@ -149,6 +162,10 @@ function expression(f: Frame, e: ContractExpr): string {
       if (e.structural) {
         f.scope.helpers.add("pymthegEqual");
         return `${e.op === "!=" ? "!" : ""}pymthegEqual(${left}, ${right})`;
+      }
+      if (e.text) {
+        f.scope.helpers.add("pymthegCompareText");
+        return `(pymthegCompareText(${left}, ${right}) ${e.op} 0)`;
       }
       const op = e.op === "==" ? "===" : e.op === "!=" ? "!==" : e.op;
       return `(${left} ${op} ${right})`;
@@ -208,6 +225,45 @@ function statements(
           );
         break;
       }
+      case "parallel": {
+        if (f.tracksTag)
+          throw new TypeScriptUnsupported(
+            "A parallel block inside a retry is not emitted yet",
+          );
+        // Arguments are evaluated before any result is bound.
+        const branches = s.calls.map((c) => {
+          const callee = f.scope.callee(c.symbolId);
+          if (!callee) throw new TypeScriptUnsupported("Unknown callee");
+          return {
+            callee,
+            binding: c.binding,
+            call: `${callee.name}(${c.args.map((a) => expression(f, a)).join(", ")})`,
+          };
+        });
+        if (branches.some((b) => b.callee.async)) {
+          f.awaits = true;
+          const names = branches.map((b) =>
+              b.binding ? local(f, b.binding) : "",
+            ),
+            all = `await Promise.all([${branches.map((b) => b.call).join(", ")}])`;
+          out.push(
+            names.some(Boolean)
+              ? `${indent}const [${names.join(", ")}] = ${all};`
+              : `${indent}${all};`,
+          );
+        } else {
+          out.push(
+            `${indent}// Parallel in the design: none of these calls suspends, so they run in turn.`,
+          );
+          for (const b of branches)
+            out.push(
+              b.binding
+                ? `${indent}const ${local(f, b.binding)} = ${b.call};`
+                : `${indent}${b.call};`,
+            );
+        }
+        break;
+      }
       case "if":
         out.push(
           `${indent}if (${expression(f, s.test)}) {`,
@@ -240,25 +296,34 @@ function statements(
         break;
       }
       case "for": {
+        // A loop's count or source is read once, before the loop.
         const name = local(f, s.name),
-          source = expression(f, s.source);
+          source = expression(f, s.source),
+          limit = s.over === "list" ? null : fresh(f, "limit");
         out.push(
-          s.over === "list"
-            ? `${indent}for (const ${name} of ${source}) {`
-            : `${indent}for (let ${name} = 0n; ${name} < ${source}; ${name}++) {`,
+          ...(limit ? [`${indent}const ${limit} = ${source};`] : []),
+          limit
+            ? `${indent}for (let ${name} = 0n; ${name} < ${limit}; ${name}++) {`
+            : `${indent}for (const ${name} of ${source}) {`,
           ...nested(s.body),
           `${indent}}`,
         );
         break;
       }
       case "while": {
-        const iterations = s.bound ? fresh(f, "iterations") : null;
+        const iterations = s.bound ? fresh(f, "iterations") : null,
+          bound = s.bound ? fresh(f, "bound") : null;
         out.push(
-          ...(iterations ? [`${indent}let ${iterations} = 0n;`] : []),
-          `${indent}while (${expression(f, s.test)}) {`,
-          ...(iterations && s.bound
+          ...(iterations && bound && s.bound
             ? [
-                `${indent}  if (${iterations}++ >= ${expression(f, s.bound)}) throw new Error("While loop exceeded its bound");`,
+                `${indent}const ${bound} = ${expression(f, s.bound)};`,
+                `${indent}let ${iterations} = 0n;`,
+              ]
+            : []),
+          `${indent}while (${expression(f, s.test)}) {`,
+          ...(iterations && bound
+            ? [
+                `${indent}  if (${iterations}++ >= ${bound}) throw new Error("While loop exceeded its bound");`,
               ]
             : []),
           ...nested(s.body),
@@ -267,9 +332,11 @@ function statements(
         break;
       }
       case "retry": {
-        const attempt = fresh(f, "attempt");
+        const attempt = fresh(f, "attempt"),
+          attempts = fresh(f, "attempts");
         out.push(
-          `${indent}for (let ${attempt} = 1n; ${attempt} <= ${expression(f, s.count)}; ${attempt}++) {`,
+          `${indent}const ${attempts} = ${expression(f, s.count)};`,
+          `${indent}for (let ${attempt} = 1n; ${attempt} <= ${attempts}; ${attempt}++) {`,
           ...(s.backoff ? [`${indent}  // Backoff: ${s.backoff}.`] : []),
           ...(s.within
             ? [`${indent}  // Start no attempt once ${s.within} have passed.`]
@@ -300,6 +367,13 @@ function statements(
           `${indent}throw new Error(${JSON.stringify("Open decision: " + s.reason)});`,
         );
         break;
+      default: {
+        // A statement kind added later is withheld, never dropped.
+        const unhandled: never = s;
+        throw new TypeScriptUnsupported(
+          `Statement ${(unhandled as ContractStatement).kind} is not emitted in TypeScript`,
+        );
+      }
     }
   return out;
 }

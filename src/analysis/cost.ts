@@ -376,13 +376,14 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
       bindings: Map<string, Cost>,
     ): Map<string, Cost> {
       const sizes = new Map<string, Cost>();
-      const counted = (e: Expr) => {
+      // `root.count` or `root.f.count`: the sized path relative to root.
+      const counter = (root: string) => (e: Expr) => {
         if (e.kind !== "field" || e.name !== "count") return null;
         const path = pathOf(e.base);
-        return path === "result"
+        return path === root
           ? ""
-          : path?.startsWith("result.")
-            ? path.slice(6)
+          : path?.startsWith(root + ".")
+            ? path.slice(root.length)
             : null;
       };
       const values = new Map<string, Cost>(
@@ -393,8 +394,17 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             : { kind: "unknown", reason: "missing argument" },
         ]),
       );
-      for (const e of callee.meta.ensures) {
-        if (e.kind !== "binary") continue;
+      // Size clauses of a condition: comparisons, also inside `&&`.
+      const sizeClauses = (
+        e: Expr,
+        counted: (x: Expr) => string | null,
+      ): void => {
+        if (e.kind === "binary" && e.op === "&&") {
+          sizeClauses(e.left, counted);
+          sizeClauses(e.right, counted);
+          return;
+        }
+        if (e.kind !== "binary") return;
         const left = counted(e.left),
           right = counted(e.right);
         const [path, limit] =
@@ -403,13 +413,23 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             : [">=", ">", "=="].includes(e.op) && right !== null
               ? [right, e.left]
               : [null, null];
-        if (path === null || !limit || sizes.has(path)) continue;
+        if (path === null || !limit || sizes.has(path)) return;
         const bound = size(limit);
-        if (containsUnknown(bound)) continue;
+        if (containsUnknown(bound)) return;
         assumptions.add(
           `Result size of ${callee.id} assumes its declared postcondition`,
         );
         sizes.set(path, substitute(bound, values));
+      };
+      for (const e of callee.meta.ensures) {
+        sizeClauses(e, counter("result"));
+        // `match result { Ok(items) => items.count <= E, _ => true }`: the
+        // Ok arm sizes the Ok payload, which a match on the bound value
+        // hands to its Ok binding.
+        if (e.kind === "match" && pathOf(e.expr) === "result")
+          for (const arm of e.arms)
+            if (arm.tag === "Ok" && arm.binding)
+              sizeClauses(arm.value, counter(arm.binding));
       }
       // `bound result <= N`: the result's size, or its Ok payload's.
       const stated = callee.meta.bounds.result;
@@ -458,6 +478,18 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           case "parallel": {
             // Branches run at once: elapsed time is the longest branch, and
             // work in every other metric adds up.
+            if (s.each) {
+              // One call per element, all at once: time is one call's,
+              // other work is per element.
+              const count = resolvedSize(s.each.count, bindings),
+                one = walk(s.body, new Map(bindings)).next ?? zero;
+              item = {
+                next: metric === "time" ? one : multiply(count, one),
+                returned: null,
+                upper: true,
+              };
+              break;
+            }
             const branches = s.body.map((b) => walk([b], bindings));
             const costs = branches.map((b) => b.next ?? zero);
             item = {
