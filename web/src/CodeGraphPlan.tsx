@@ -217,7 +217,7 @@ interface Drift {
     to: string;
     via: { path: string; kind: string }[];
   }[];
-  missing: { from: string; to: string; kind: string }[];
+  missing: { from: string; to: string; kind: string; codeKinds?: string[] }[];
   unconfirmed: { from: string; to: string; kind: string; reason: string }[];
   /** The listed records' titles, by record ID. */
   titles?: Record<string, string>;
@@ -297,6 +297,8 @@ export function PlanDrift({
             {drift.missing.map((d, i) => (
               <li key={i}>
                 {item(d.from)} {d.kind} {item(d.to)}
+                {d.codeKinds &&
+                  ` (the code shows: ${d.codeKinds.join(", ") || "other links"})`}
               </li>
             ))}
             {(drift.totals?.missing ?? 0) > drift.missing.length && (
