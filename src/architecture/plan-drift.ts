@@ -176,6 +176,7 @@ export async function planDrift(
       "CREATE TEMP TABLE drift_owner (symbol TEXT NOT NULL, record TEXT NOT NULL, rank INTEGER NOT NULL, PRIMARY KEY (symbol, record));" +
         "CREATE INDEX temp.drift_owner_record ON drift_owner (record, symbol);" +
         "CREATE TEMP TABLE drift_record (record TEXT PRIMARY KEY, uncertain TEXT);" +
+        "CREATE TEMP TABLE drift_unresolved (record TEXT NOT NULL, link TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, file TEXT NOT NULL, PRIMARY KEY (record, link));" +
         "CREATE TEMP TABLE drift_gap (list TEXT NOT NULL, body TEXT NOT NULL);" +
         "CREATE TEMP TABLE drift_seen (a TEXT NOT NULL, b TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (a, b, kind));" +
         "CREATE TEMP TABLE drift_pair (a TEXT NOT NULL, b TEXT NOT NULL, origin TEXT NOT NULL, other TEXT NOT NULL, via TEXT NOT NULL, kinds TEXT NOT NULL, planned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (a, b));",
@@ -207,6 +208,10 @@ export async function planDrift(
       );
       const markUncertain = db.prepare(
         "UPDATE drift_record SET uncertain = ? WHERE record = ? AND uncertain IS NULL",
+      );
+      // Each unresolved link leaving a record's code, once.
+      const addUnresolved = db.prepare(
+        "INSERT INTO drift_unresolved VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
       );
       const symbolsOf = (links: { graphId: string | null }[]) =>
         links
@@ -245,9 +250,12 @@ export async function planDrift(
             if (!ownersOf(source.id).includes(record)) continue;
             for (const link of graphStore.outgoing(graph, source.id)) {
               if (link.resolution === "unresolved")
-                markUncertain.run(
-                  `an unresolved ${link.kind} to ${link.targetName} in ${link.file}`,
+                addUnresolved.run(
                   record,
+                  link.id,
+                  link.kind,
+                  link.targetName,
+                  link.file,
                 );
               for (const target of targets(link))
                 for (const other of ownersOf(target)) {
@@ -291,6 +299,24 @@ export async function planDrift(
       const coded = db.prepare(
         "SELECT uncertain FROM drift_record WHERE record = ?",
       );
+      const unresolvedOf = db.prepare(
+        "SELECT COUNT(*) AS n, (SELECT kind || char(0) || target || char(0) || file FROM drift_unresolved WHERE record = ?1 ORDER BY rowid LIMIT 1) AS first FROM drift_unresolved WHERE record = ?1",
+      );
+      /** Why a record's connections cannot be confirmed: its code did not
+       * parse, or it has unresolved links (counted, the first named). */
+      const uncertainty = (record: string, uncertain: unknown) => {
+        if (typeof uncertain === "string") return uncertain;
+        const row = unresolvedOf.get(record);
+        const n = Number(row?.n ?? 0);
+        if (!n) return null;
+        const [kind, written, file] = String(row!.first).split("\0");
+        // The target as written can be a whole multi-line call chain.
+        const flat = written!.replace(/\s+/g, " ").replace(/ \./g, ".").trim();
+        const target = flat.length > 60 ? flat.slice(0, 59) + "…" : flat;
+        return n === 1
+          ? `an unresolved link (${kind}) to ${target} in ${file}`
+          : `${n} unresolved links, the first (${kind}) to ${target} in ${file}`;
+      };
       const sameCode =
         "SELECT ? AS r UNION SELECT y.record FROM drift_owner x JOIN drift_owner y ON y.symbol = x.symbol WHERE x.record = ? AND x.rank % 2 = 1 AND y.rank % 2 = 1";
       const pairsBetween = db.prepare(
@@ -330,9 +356,9 @@ export async function planDrift(
           continue;
         // Records linked to the same code are connected in any planned way.
         if (shareCode.get(from, to)) continue;
-        const reason = (fromCode.uncertain ?? toCode.uncertain) as
-          | string
-          | null;
+        const reason =
+          uncertainty(from, fromCode.uncertain) ??
+          uncertainty(to, toCode.uncertain);
         const shown = row ? { codeKinds } : {};
         addGap.run(
           reason ? "unconfirmed" : "missing",
@@ -389,7 +415,7 @@ export async function planDrift(
       };
     } finally {
       db.exec(
-        "DROP TABLE IF EXISTS temp.drift_owner; DROP TABLE IF EXISTS temp.drift_record; DROP TABLE IF EXISTS temp.drift_pair; DROP TABLE IF EXISTS temp.drift_seen; DROP TABLE IF EXISTS temp.drift_gap;",
+        "DROP TABLE IF EXISTS temp.drift_owner; DROP TABLE IF EXISTS temp.drift_record; DROP TABLE IF EXISTS temp.drift_unresolved; DROP TABLE IF EXISTS temp.drift_pair; DROP TABLE IF EXISTS temp.drift_seen; DROP TABLE IF EXISTS temp.drift_gap;",
       );
     }
   });
