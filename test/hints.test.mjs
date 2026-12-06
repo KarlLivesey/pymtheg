@@ -120,13 +120,21 @@ test("Nat subtraction in machine state suggests a declaration that checks when p
   event bump when n < 2 { n = (n - 1) + 2; }
   invariant ok = n <= 3;
 }
+machine Pool(w: Nat = 2) {
+  state p[w]: Nat in 0..2 = 2;
+  state t: Nat in 0..1 = 0;
+  event dec(i in w) when p[i] > 0 { p[i] = p[i] - 1; }
+  event take when Counter.n > 0 && t == 0 { Counter.n = Counter.n - 1; t = 1; }
+  invariant ok(i in w) = p[i] <= 2;
+}
 `,
     (file) => {
       const checked = run("check", file, "--format", "json");
       const t002 = JSON.parse(checked.stdout).diagnostics.filter(
         (d) => d.code === "T002",
       );
-      // `n - 1` under the guard `n > 0` stays Nat; only bump's subtraction is Int.
+      // `n - 1` under the guard `n > 0` stays Nat, also for an element
+      // (`p[i]`) and another machine's state (`Counter.n`); only bump's is Int.
       assert.equal(t002.length, 1, checked.stdout);
       for (const d of t002)
         assert.equal(
