@@ -7,13 +7,25 @@ import {
 import { portableContractDocument } from "./portable.js";
 import { contractExpression } from "./expression.js";
 import {
+  BodyUnsupported,
+  lowerBody,
+  lowerMachine,
+  type ContractBody,
+  type ContractMachine,
+} from "./body.js";
+import {
   blockedSymbols,
   diagnosticsBySymbol,
   callable,
   type ProjectIR,
   type Type,
 } from "../semantic/core.js";
-import { nodeKey, type PassMode, type TypeRef } from "../language/ast.js";
+import {
+  nodeKey,
+  type Callable,
+  type PassMode,
+  type TypeRef,
+} from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 export type ContractType =
   | { kind: "primitive"; name: "Bool" | "Int" | "Nat" | "String" | "Unit" }
@@ -51,6 +63,10 @@ export type ContractDeclaration = Origin &
         }[];
         result: ContractType;
         maySuspend?: boolean;
+        /** Flow and rule bodies; abstract ops have none. */
+        body?: ContractBody;
+        /** Why a flow or rule body was not lowered. */
+        bodyUnsupported?: string;
       }
   );
 export interface ContractDocument {
@@ -60,6 +76,8 @@ export interface ContractDocument {
   outputMode?: OutputMode;
   sourceRoot?: string;
   declarations: ContractDeclaration[];
+  /** Behavioural machines for stub output; not interface contracts. */
+  machines?: ContractMachine[];
   omitted: ContractOmission[];
 }
 /**
@@ -109,6 +127,7 @@ export function contractDocument(
   }
   const blocked = blockedSymbols(ir),
     declarations: ContractDeclaration[] = [],
+    machines: ContractMachine[] = [],
     omitted: ContractDocument["omitted"] = [];
   for (const file of recoveredFiles)
     if (!ir.declarations.some((d) => d.span.file === file))
@@ -130,6 +149,20 @@ export function contractDocument(
         return { kind: "list", element: type(t.element) };
       case "result":
         return { kind: "result", ok: type(t.ok), error: type(t.error) };
+    }
+  };
+  const lowered = (
+    d: Callable,
+  ): { body?: ContractBody; bodyUnsupported?: string } => {
+    try {
+      const body = lowerBody(ir, d, type);
+      return body ? { body } : {};
+    } catch (error) {
+      if (error instanceof BodyUnsupported)
+        return { bodyUnsupported: error.message };
+      if (String(error).includes("Unresolved"))
+        return { bodyUnsupported: String(error) };
+      throw error;
     }
   };
   const ref = (t: TypeRef) => {
@@ -155,6 +188,20 @@ export function contractDocument(
               applicability: "not-contract-material",
             },
       );
+      if (!recoveredFiles.has(d.span.file) && !blocked.has(d.id))
+        try {
+          machines.push(lowerMachine(d));
+        } catch (error) {
+          if (!(error instanceof BodyUnsupported)) throw error;
+          machines.push({
+            symbolId: d.id,
+            name: d.name,
+            unsupported: error.message,
+            states: [],
+            events: [],
+            invariants: [],
+          });
+        }
       continue;
     }
     const headerEnd = callable(d)
@@ -251,6 +298,7 @@ export function contractDocument(
           )
             ? { maySuspend: true }
             : {}),
+          ...(blocked.has(d.id) ? {} : lowered(d)),
           implementationNotes,
           notes: [
             ...implementationNotes,
@@ -292,6 +340,7 @@ export function contractDocument(
       ...(ir.snapshot.root ? { sourceRoot: ir.snapshot.root } : {}),
       bodyPolicy,
       declarations,
+      ...(machines.length ? { machines } : {}),
       omitted,
     },
     ir.snapshot.sources.map((source) => source.file),
