@@ -48,7 +48,11 @@ export function analysisWorkers(groups: number, files: number): number {
   // Each worker builds the whole model before its first group: past one
   // worker per FILES_PER_WORKER files, that costs more than it saves.
   const byWork = Math.max(2, Math.floor(files / FILES_PER_WORKER));
-  return Math.max(1, Math.min(cpus().length, groups, byWork));
+  // Half of the CPUs, as half of the free memory: the machine keeps the
+  // rest. More workers only add model builds while the slowest group and
+  // the store's writes set the time (swc: 64 workers, 1:30 and 58 GB).
+  const byCpu = Math.max(1, Math.floor(cpus().length / 2));
+  return Math.max(1, Math.min(byCpu, groups, byWork));
 }
 const FILES_PER_WORKER = 250;
 /** The smallest heap a worker was measured to need (a small project's model and program). */
