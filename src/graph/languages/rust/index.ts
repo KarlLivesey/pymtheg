@@ -252,6 +252,7 @@ const rust: LanguageModule = {
     // indexer cannot compare with a previous record, use the full pass. So
     // does the toolchain route (C-27, C-43): its answers come from a full
     // rust-analyzer run of the snapshot.
+    count("analyze.rust.previousFiles", previousFiles?.size ?? 0);
     if (!toolchain && previousFiles?.size && !changedContextFiles.length) {
       const request = {
         ...context,

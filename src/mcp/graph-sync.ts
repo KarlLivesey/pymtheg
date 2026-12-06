@@ -185,7 +185,7 @@ function trace(job: graphJobs.GraphJob, ms: number): void {
         // Which path each module's analysis took (scoped, or full and why).
         paths: Object.fromEntries(
           Object.entries(job.work?.counts ?? {}).filter(([name]) =>
-            /fullPass|scoped|handedOver|isomorphic|index\.reuse|changedContexts/.test(
+            /fullPass|scoped|handedOver|isomorphic|index\.reuse|changedContexts|previousFiles|incompatible/.test(
               name,
             ),
           ),
