@@ -132,6 +132,9 @@ export interface ContractMachine {
     type: "Bool" | "Int" | "Nat";
     /** Element count of indexed state. */
     size?: string;
+    /** Declared `in min..max` range of an integer state. */
+    min?: string;
+    max?: string;
     init: ContractExpr;
   }[];
   events: {
@@ -456,6 +459,8 @@ export function lowerMachine(m: Machine): ContractMachine {
         name: s.name,
         type: s.type.name as "Bool" | "Int" | "Nat",
         ...(s.size ? { size: size(s.size) } : {}),
+        ...(s.min !== null ? { min: String(s.min) } : {}),
+        ...(s.max !== null ? { max: String(s.max) } : {}),
         init: expr(s.init, none),
       };
     }),

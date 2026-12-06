@@ -23,9 +23,14 @@ const rustReserved = new Set(
   ),
 );
 const goReserved = new Set(
-  "PymthegContracts panic big _ break default func interface select case defer go map struct chan else goto package switch const fallthrough if range type continue for import return var Result ResultOk ResultErr".split(
-    " ",
-  ),
+  [
+    "PymthegContracts panic big _ break default func interface select case defer go map struct chan else goto package switch const fallthrough if range type continue for import return var Result ResultOk ResultErr",
+    // Predeclared identifiers: a parameter or local of the same name would
+    // shadow the builtin that generated bodies call.
+    "any bool byte comparable complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr true false iota nil append cap clear close complex copy delete imag len make max min new print println real recover",
+  ]
+    .join(" ")
+    .split(" "),
 );
 const upper = (name: string) => {
   const publicName = name.replace(/^_+/, "");
@@ -459,6 +464,7 @@ export function emitGo(
       "context",
       "big",
       "reflect",
+      ...Object.keys(goHelpers),
     ]),
     imports,
     helpers: new Set<GoHelper>(),
