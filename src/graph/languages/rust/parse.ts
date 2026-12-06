@@ -4,7 +4,7 @@
 // parse-context.ts builds.
 import type { SyntaxNode as Node } from "./syntax-tree.js";
 import { fileURLToPath } from "node:url";
-import { docAbove, docAtStart } from "../../doc-comment.js";
+import { docBlockAbove, docAtStart } from "../../doc-comment.js";
 import { synchronousStretch } from "../../sections.js";
 import { createTagsParser } from "../../tree-sitter.js";
 import type {
@@ -189,11 +189,13 @@ function addNotes(symbols: SymbolDraft[], text: string): void {
   for (const symbol of symbols) {
     const data = symbol.data as { [key: string]: Json } | undefined;
     if (data?.scoped) continue;
-    const doc =
-      symbol.key === "file"
-        ? docAtStart(text, "//!", /^(?:\/\/(?![!/])|#!\[)/)
-        : docAbove(text, symbol.range.start, RUST_DOC);
-    if (doc) symbol.data = { ...data, doc };
+    if (symbol.key === "file") {
+      const doc = docAtStart(text, "//!", /^(?:\/\/(?![!/])|#!\[)/);
+      if (doc) symbol.data = { ...data, doc };
+      continue;
+    }
+    const found = docBlockAbove(text, symbol.range.start, RUST_DOC);
+    if (found) symbol.data = { ...data, doc: found.doc, docLines: found.lines };
   }
 }
 export async function parseRust(source: SourceInput): Promise<ParseResult> {
