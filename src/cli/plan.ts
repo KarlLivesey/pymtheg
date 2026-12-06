@@ -354,7 +354,11 @@ export async function planCommand(
       else throw usage(`Unknown plan subcommand "${sub}".\n${planUsage}`);
       // D22: a first change to a project never set up gets its trust answer.
       await initialiseForCliWrite(values.get("--root"), signal);
-      const s = await changePlanVersion({ ...common, ...change });
+      const s = await changePlanVersion({
+        ...common,
+        ...change,
+        source: "Saved by pymtheg plan",
+      });
       data = s;
       lines = [
         s.checkpoint

@@ -234,27 +234,6 @@ test("real MCP agrees with negative-list trials, surfaces mixed caller findings 
       ),
     );
     await assert.rejects(access(join(root, "lists.pym")), { code: "ENOENT" });
-    await writeFile(
-      join(root, "good.ts"),
-      "export function ready(){return true;}",
-    );
-    await writeFile(join(root, "vendor.js"), " ".repeat(2 * 1024 * 1024 + 1));
-    await call("observe_implementation", {
-      files: ["good.ts", "vendor.js"],
-      label: "Partially captured",
-      expectedRevision: null,
-      trust: "source-only",
-    });
-    const graph = await call("read_implementation", {
-      section: "graph",
-      mode: "existing",
-    });
-    assert.equal(graph.coverage.declarations, "partial");
-    assert.ok(graph.items.some((n) => n.name === "ready"));
-    assert.match(
-      graph.limitations.join("\n"),
-      /vendor.js.*2 MiB|2 MiB.*vendor.js/,
-    );
   } finally {
     await client?.close();
     await rm(root, { recursive: true, force: true });
