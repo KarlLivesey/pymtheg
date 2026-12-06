@@ -82,9 +82,14 @@ export function RecordCodeLinks({
           error: e instanceof Error ? e.message : String(e),
         }),
       );
+  // Removing asks first: the link whose removal is being confirmed.
+  const [confirming, setConfirming] = useState("");
   const remove = (link: string) =>
     api("architecture/code-links/remove", { link })
-      .then(() => setVersion((v) => v + 1))
+      .then(() => {
+        setConfirming("");
+        setVersion((v) => v + 1);
+      })
       .catch((e: unknown) =>
         setLoaded({
           key,
@@ -144,13 +149,36 @@ export function RecordCodeLinks({
                 {link.recordChanged && (
                   <> · this record changed since the link was reviewed</>
                 )}{" "}
-                <button
-                  type="button"
-                  className="text-link"
-                  onClick={() => void remove(link.id)}
-                >
-                  Remove link to {link.name}
-                </button>
+                {confirming === link.id ? (
+                  <span
+                    role="group"
+                    aria-label={`Remove link to ${link.name}?`}
+                  >
+                    Remove this link? Its history is kept.{" "}
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => void remove(link.id)}
+                    >
+                      Remove
+                    </button>{" "}
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => setConfirming("")}
+                    >
+                      Keep link
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="text-link"
+                    onClick={() => setConfirming(link.id)}
+                  >
+                    Remove link to {link.name}
+                  </button>
+                )}
                 {(link.state === "changed" ||
                   link.state === "moved" ||
                   link.recordChanged) && (
