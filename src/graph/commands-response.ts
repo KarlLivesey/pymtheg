@@ -176,6 +176,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       };
     response.warnings.push({
       code: "rust-toolchain-rows-stale",
+      incomplete: true,
       message:
         "Stored Rust toolchain links are stale. Sync the graph to get current source-only answers.",
       files: [],
@@ -195,6 +196,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
   if (failed.size)
     response.warnings.push({
       code: "failed-files",
+      incomplete: true,
       message:
         "Failed files can hide declarations or affect resolution. Answers are incomplete; inspect every named file.",
       files: response.failedFiles.map((f) => f.path),
@@ -205,12 +207,14 @@ export function commandResponse(input: ResponseInput): GraphResponse {
   if (partial.length)
     response.warnings.push({
       code: "partial-files",
+      incomplete: true,
       message: "Partial files may have missing declarations.",
       files: partial,
     });
   if (stale.length)
     response.warnings.push({
       code: "stale-files",
+      incomplete: true,
       message:
         "Captured facts differ from current content or module versions; answers may be affected. Line/column values use the stored snapshot and may not match the current file.",
       files: stale.map((f) => f.path),
@@ -218,6 +222,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
   if (report?.analysisErrors.length || report?.resolutionErrors.length)
     response.warnings.push({
       code: "module-errors",
+      incomplete: true,
       message:
         "Some module phases failed; inspect sync.report. Unresolved links are not proof of absence.",
       files: [],
@@ -228,11 +233,17 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       message: `${report.writesWithoutLog} writes committed one at a time: another program was reading the graph store when they began. Slower; the answers are the same.`,
       files: [],
     });
-  for (const { code, message, files } of report?.notices ?? [])
-    response.warnings.push({ code, message, files });
+  for (const { code, message, files, incomplete } of report?.notices ?? [])
+    response.warnings.push({
+      code,
+      message,
+      files,
+      ...(incomplete ? { incomplete } : {}),
+    });
   if (store && !trusted)
     response.warnings.push({
       code: "index-incomplete",
+      incomplete: true,
       message:
         "No matching completed command index is recorded for current inputs; sync is required before trusting stored answers.",
       files: [],
@@ -240,6 +251,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
   if (!store)
     response.warnings.push({
       code: "index-missing",
+      incomplete: true,
       message: "No graph index exists. Run graph index or enable sync.",
       files: [],
     });
@@ -284,6 +296,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
   )
     response.warnings.push({
       code: "unresolved-coverage",
+      incomplete: true,
       message:
         "Unresolved links may hide additional callers or paths; returned routes are observations, not a completeness proof.",
       files: [],
@@ -291,6 +304,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
   if (response.truncated)
     response.warnings.push({
       code: "query-bound",
+      incomplete: true,
       message:
         "Result reached a reported depth or result/node bound; omitted facts may exist.",
       files: [],
@@ -410,6 +424,7 @@ function pushSettingsWarnings(
   if (settings.cacheInside)
     response.warnings.push({
       code: "cache-home-inside-checkout",
+      incomplete: true,
       message:
         "The Pymtheg cache folder lies inside this checkout, so no toolchain route runs. Set PYMTHEG_CACHE_HOME to a folder outside it.",
       files: [],
@@ -423,18 +438,21 @@ function pushSettingsWarnings(
   if (insidePaths.length)
     response.warnings.push({
       code: "tool-path-inside-checkout",
+      incomplete: true,
       message: `The tool path for ${insidePaths.join(", ")} in your trust answer resolves inside this checkout, so it is never run and that route stays off. Name a tool outside the repository.`,
       files: [],
     });
   if (ignoredPaths.length)
     response.warnings.push({
       code: "committed-tool-path-ignored",
+      incomplete: true,
       message: `.pymtheg/settings.json names a tool path for ${ignoredPaths.join(", ")}; a committed path is never run (it could point into the repository). Tool paths go in your own trust answer file (pymtheg trust).`,
       files: [],
     });
   if (settingsError)
     response.warnings.push({
       code: "settings-unreadable",
+      incomplete: true,
       message: `.pymtheg/settings.json could not be read, so toolchain-backed links are off: ${settingsError}`,
       files: [],
     });

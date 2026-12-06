@@ -102,6 +102,7 @@ export async function withDerivedLocks(
   const failed = (root: string, error: string) =>
     notices.push({
       code: "dependency-fetch-failed",
+      incomplete: true,
       message: `cargo fetch failed for ${root}: ${error.replace(/\.$/, "")}. Links into packages missing from Cargo's cache stay unresolved.`,
       files: [root],
     });

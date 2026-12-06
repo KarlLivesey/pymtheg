@@ -136,7 +136,15 @@ export interface GraphResponse {
     range?: { start: number; end: number };
   }[];
   staleFiles: StaleFile[];
-  warnings: { code: string; message: string; files: string[] }[];
+  /** `incomplete`: the answer may be incomplete or wrong because of what
+   * the warning names (a link check does not pass while one is present);
+   * without it the warning only informs. */
+  warnings: {
+    code: string;
+    message: string;
+    files: string[];
+    incomplete?: boolean;
+  }[];
   truncated: boolean;
   limit: number;
   resultCounts: {

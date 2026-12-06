@@ -99,6 +99,9 @@ export async function syncGraph(
     warnings: response.warnings
       .filter((w) => w.code !== "unresolved-coverage")
       .map((w) => `${w.code}: ${w.message}`),
+    warningsIncomplete: response.warnings.some(
+      (w) => w.incomplete && w.code !== "unresolved-coverage",
+    ),
   };
   return { summary };
 }
@@ -128,6 +131,7 @@ export function storedGraph(root: string): { summary: GraphSummary } {
       warnings: [
         "Read from the last index; files were not checked for changes.",
       ],
+      warningsIncomplete: false,
     },
   };
 }
