@@ -140,6 +140,8 @@ export type ContractStatement =
       within?: string;
       body: ContractStatement[];
     }
+  /** Calls that run at once; their bindings are used after all finish. */
+  | { kind: "parallel"; calls: Extract<ContractStatement, { kind: "call" }>[] }
   | { kind: "return"; value: ContractExpr }
   | { kind: "assert"; value: ContractExpr }
   /** Ownership bookkeeping (own, move, transition) kept as a comment. */
@@ -457,7 +459,15 @@ export function lowerBody(
   const statement = (s: Stmt): ContractStatement => {
     switch (s.kind) {
       case "parallel":
-        throw new BodyUnsupported("Parallel blocks are not emitted yet");
+        return {
+          kind: "parallel",
+          calls: s.body.map((b) => {
+            const call = statement(b);
+            if (call.kind !== "call")
+              throw new BodyUnsupported("A parallel branch is one call");
+            return call;
+          }),
+        };
       case "let": {
         const t = typeOf(s.expr);
         if (!t) throw new BodyUnsupported(`Untyped local ${s.name}`);

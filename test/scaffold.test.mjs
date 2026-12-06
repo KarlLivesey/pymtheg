@@ -81,7 +81,11 @@ test("generic types, operations and interfaces keep their shape in every target"
         "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
         "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; } " +
         // Using a concrete value as its interface needs a conversion.
-        "flow asSink(d: Disk) -> Sink { return d; }",
+        "flow asSink(d: Disk) -> Sink { return d; } " +
+        // Parallel blocks: in turn when nothing suspends, joined otherwise.
+        "op label(id: String) -> String; op far(id: String) -> String effects(remote.S); " +
+        "flow both(id: String) -> String { parallel { call label(id) as a; call label(id) as b; } return a; } " +
+        "flow remote(id: String) -> String effects(remote.S) { parallel { call far(id) as a; call far(id) as b; } return a; }",
     );
     const { ir } = analyseFile(file);
     for (const [target, expected] of [
@@ -95,6 +99,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "build(size: bigint): string;",
           "DiskAsSink(self: Disk): Sink",
           "Using a value as an interface is not emitted in bodies yet",
+          "none of these calls suspends, so they run in turn",
+          "const [a, b] = await Promise.all([far(id), far(id)]);",
         ],
       ],
       [
@@ -113,6 +119,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "func (self Mode_Slow) Build() bool",
           "var _ Sink = (Mode)(nil)",
           "Using a value as an interface is not emitted in bodies yet",
+          "var group sync.WaitGroup",
+          "a = Far(ctx, id)",
         ],
       ],
       [
@@ -126,6 +134,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "fn build2(&self) -> bool",
           "Using a value as an interface is not emitted in bodies yet",
           "s: std::sync::Arc<dyn Sink>",
+          "std::thread::scope(|scope| {",
+          "need an async runtime's join",
         ],
       ],
     ]) {

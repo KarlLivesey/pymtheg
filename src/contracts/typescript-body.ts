@@ -198,6 +198,45 @@ function statements(
           );
         break;
       }
+      case "parallel": {
+        if (f.tracksTag)
+          throw new TypeScriptUnsupported(
+            "A parallel block inside a retry is not emitted yet",
+          );
+        // Arguments are evaluated before any result is bound.
+        const branches = s.calls.map((c) => {
+          const callee = f.scope.callee(c.symbolId);
+          if (!callee) throw new TypeScriptUnsupported("Unknown callee");
+          return {
+            callee,
+            binding: c.binding,
+            call: `${callee.name}(${c.args.map((a) => expression(f, a)).join(", ")})`,
+          };
+        });
+        if (branches.some((b) => b.callee.async)) {
+          f.awaits = true;
+          const names = branches.map((b) =>
+              b.binding ? local(f, b.binding) : "",
+            ),
+            all = `await Promise.all([${branches.map((b) => b.call).join(", ")}])`;
+          out.push(
+            names.some(Boolean)
+              ? `${indent}const [${names.join(", ")}] = ${all};`
+              : `${indent}${all};`,
+          );
+        } else {
+          out.push(
+            `${indent}// Parallel in the design: none of these calls suspends, so they run in turn.`,
+          );
+          for (const b of branches)
+            out.push(
+              b.binding
+                ? `${indent}const ${local(f, b.binding)} = ${b.call};`
+                : `${indent}${b.call};`,
+            );
+        }
+        break;
+      }
       case "if":
         out.push(
           `${indent}if (${expression(f, s.test)}) {`,
