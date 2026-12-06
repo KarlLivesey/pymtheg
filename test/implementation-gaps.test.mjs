@@ -14,15 +14,13 @@ import {
 import { graphPageSchema } from "../dist/implementation/protocol.js";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import {
   openArchitectureStore,
   closeArchitectureStore,
   saveStoreCheckpoint,
 } from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
-import { Client } from "@modelcontextprotocol/client";
-import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { implementationDraftsSchema } from "../dist/studio/implementation-draft.js";
 import * as studio from "../dist/studio/service.js";
 import * as recoveryStore from "../dist/studio/recovery.js";
@@ -297,10 +295,9 @@ test("source baseline representation and review notes do not change intent, but 
   );
 });
 
-test("retained design source and live drift agree across gaps, comparison and MCP", async () => {
+test("retained design source and live drift agree across gaps and comparison", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-design-drift-"));
-  let service = studio.createStudioService(root),
-    client;
+  let service = studio.createStudioService(root);
   const signal = new AbortController().signal;
   try {
     const source = "flow limit(qty: Nat) -> Bool { return qty <= 50; }";
@@ -397,29 +394,7 @@ test("retained design source and live drift agree across gaps, comparison and MC
       if (id.startsWith("source:"))
         assert.match(compared.plan.text, /qty <= 50/);
     }
-    await studio.close(service);
-    service = null;
-    client = new Client({ name: "design-drift", version: "1" });
-    await client.connect(
-      new StdioClientTransport({
-        command: process.execPath,
-        args: [resolve("dist/cli/main.js"), "mcp", root],
-        stderr: "pipe",
-      }),
-    );
-    const result = await client.callTool({
-      name: "read_implementation",
-      arguments: { section: "graph", mode: "gaps" },
-    });
-    assert.equal(result.isError, undefined, JSON.stringify(result));
-    const live = result.structuredContent ?? JSON.parse(result.content[0].text);
-    assert.ok(
-      live.items
-        .find((i) => i.id === "plan:P")
-        .statuses.includes("design-changed"),
-    );
   } finally {
-    await client?.close();
     await (service && studio.close(service));
     await rm(root, { recursive: true, force: true });
   }

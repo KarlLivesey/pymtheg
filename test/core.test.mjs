@@ -249,6 +249,8 @@ test("borrows cannot mutate, transfer or escape; own per iteration settles", () 
       "O003",
     ),
   );
+  // A literal count of one runs the body exactly once.
+  assert.equal(loop("for i in 1 { call close(take f); } return unit;").code, 0);
 });
 test("cancellation cleanup checked at intermediate resource states", () => {
   const r = check(
@@ -399,6 +401,22 @@ test("type aliases, generic types and tuples", () => {
       ["T001"],
     ],
     ["type Pair = (Nat, String);", 1, ["P002"]],
+    [
+      "type Maybe<T> = Some(T) | Nothing; op first<T>(xs: List<T>) -> Maybe<T>; flow f(ns: List<Nat>) -> Nat { call first(ns) as m; match m { Some(n) => { return n; } Nothing => { return 0; } } }",
+      0,
+      [],
+    ],
+    [
+      "type Maybe<T> = Some(T) | Nothing; op first<T>(xs: List<T>) -> Maybe<T>; flow f(ns: List<Nat>) -> Bool { call first(ns) as m; match m { Some(n) => { return n; } Nothing => { return false; } } }",
+      1,
+      ["T002"],
+    ],
+    [
+      "op make<T>() -> T; flow f() -> Unit { call make() as x; return unit; }",
+      1,
+      ["T001"],
+    ],
+    ["flow f<T>(x: T) -> Unit { return unit; }", 1, ["T001"]],
   ]) {
     const r = check(source);
     assert.equal(r.code, code, source);
@@ -439,6 +457,31 @@ test("identifier spelling cannot access object prototypes in symbolic bounds", (
   );
   assert.equal(r.code, 0);
   assert.equal(cost(r, "f").maximum, "6");
+});
+test("interface calls use the interface contract for every implementation", () => {
+  const r = check(
+    "type E = Failed; interface Sink { op build(n: Nat) -> Result<Nat, E> effects(io.A, io.B) cost calls upper 2; } " +
+      "type Http = { url: String }; impl Sink for Http { op build(n: Nat) -> Result<Nat, E> effects(io.A) cost calls exact 1; } " +
+      "type Bad = { x: Nat }; impl Sink for Bad { op build(n: Int) -> Result<Nat, E> effects(io.C) cost calls exact 3; } " +
+      "type Partial = { y: Nat }; impl Sink for Partial { } " +
+      "flow run(sink: Sink) -> Result<Nat, E> effects(io.A, io.B) budget calls <= 2 { call sink.build(1) as r; propagate r; } " +
+      'flow concrete() -> Result<Nat, E> effects(io.A, io.B) { call run(Http { url: "u" }) as r; propagate r; }',
+  );
+  assert.deepEqual(
+    codes(r)
+      .filter((c) => c === "T008" || c === "T009")
+      .sort(),
+    ["T008", "T009"],
+  );
+  const result = (name, kind) =>
+    r.report.results.find(
+      (x) => x.analysisKind === kind && x.propertyId.includes("#" + name + "/"),
+    );
+  assert.equal(result("run", "types-effects-outcomes").outcome, "established");
+  assert.equal(
+    result("concrete", "types-effects-outcomes").outcome,
+    "established",
+  );
 });
 test("call contracts distinguish literal violation, discharge, and pending proof", () => {
   const src =

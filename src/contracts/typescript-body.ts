@@ -89,6 +89,12 @@ function fresh(f: Frame, base: string): string {
   return out;
 }
 export class TypeScriptUnsupported extends Error {}
+/**
+ * An object literal key. A plain `__proto__` key sets the prototype instead
+ * of creating a property, so that key is written in computed form.
+ */
+const objectKey = (name: string) =>
+  name === "__proto__" ? `[${JSON.stringify(name)}]` : JSON.stringify(name);
 
 function expression(f: Frame, e: ContractExpr): string {
   switch (e.kind) {
@@ -120,7 +126,7 @@ function expression(f: Frame, e: ContractExpr): string {
         ? `{ tag: ${JSON.stringify(e.name)}, value: ${expression(f, e.payload)} }`
         : `{ tag: ${JSON.stringify(e.name)} }`;
     case "record":
-      return `{ ${e.fields.map((x) => `${JSON.stringify(x.name)}: ${expression(f, x.value)}`).join(", ")} }`;
+      return `{ ${e.fields.map((x) => `${objectKey(x.name)}: ${expression(f, x.value)}`).join(", ")} }`;
     case "list":
       return `[${e.items.map((x) => expression(f, x)).join(", ")}]`;
     case "unary":
@@ -341,7 +347,7 @@ export function typeScriptMachine(
     `  return { ${m.states
       .map((s) => {
         const init = expression(frame(scope, false), s.init);
-        return `${s.name}: ${s.size ? `Array.from({ length: ${s.size} }, () => ${init})` : init}`;
+        return `${s.name === "__proto__" ? objectKey(s.name) : s.name}: ${s.size ? `Array.from({ length: ${s.size} }, () => ${init})` : init}`;
       })
       .join(", ")} };`,
     "}",

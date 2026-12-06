@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /**
- * C-55: a module's decoded inputs kept between the runs of an index session
- * (see docs/changes/C-55.md). The indexer keeps, per stored path, what the
+ * C-55: a module's decoded inputs kept between the runs of an index session.
+ * The indexer keeps, per stored path, what the
  * store's reads returned: the analysis records (`filesAt`), the resolver
  * projection (`resolutionFiles`) and the symbols. A later run re-reads only
  * the paths written since (the store's record of `replaceFile` calls;

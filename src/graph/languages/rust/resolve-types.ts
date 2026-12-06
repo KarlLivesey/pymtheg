@@ -191,6 +191,8 @@ export type ScopeRetry = {
   associatedFallback?: true;
   trace?: ScopeTrace;
   selected?: true;
+  /** Kept for the resolve tail only (`bothTails`). */
+  resolveOnly?: true;
 };
 
 export type MacroRetry = {

@@ -103,6 +103,15 @@ export function resolveRust(
     scopeAudit,
     decide,
   );
+  setUpResolver(st);
+  decideLinks(st);
+  const resolutions = retryAndReport(st);
+  if (st.derived) libraryTraitImplMethods(st, resolutions, st.derived);
+  return resolutions;
+}
+
+/** The project-wide facts every decision reads. */
+export function setUpResolver(st: RustResolver) {
   readAttributeContexts(st);
   indexSymbols(st);
   layoutCrates(st);
@@ -116,8 +125,4 @@ export function resolveRust(
   indexImportsInScope(st);
   indexAttributeSites(st);
   st.libraryRefusals = [];
-  decideLinks(st);
-  const resolutions = retryAndReport(st);
-  if (st.derived) libraryTraitImplMethods(st, resolutions, st.derived);
-  return resolutions;
 }
