@@ -2,7 +2,9 @@
 
 Identifiers are ASCII, comments `//` through newline, strings JSON quoted,
 integers arbitrary precision. Whitespace insignificant. Semicolons required.
-Expression precedence: ||, &&, == !=, < <= > >=, + -, *, unary ! -, postfix.
+Expression precedence: ||, &&, == !=, < <= > >=, + -, * / %, unary ! -, postfix.
+`/` and `%` are integer division and remainder (truncating, as in Rust and Go);
+a divisor not shown to be nonzero is a checked finding (C010, C011).
 
 ```ebnf
 project = { import | type | resource | op | rule | flow | machine | interface | impl } ;
@@ -14,21 +16,23 @@ typeRef = name [ '<' typeRef { ',' typeRef } '>' ] ;
 resource = 'resource' name '{' 'states' names ';' 'initial' name ';'
            'terminal' names ';' { name '->' name ';' } '}' ;
 params = '(' [ [ 'take' | 'borrow' [ 'mut' ] ] name ':' typeRef { ',' ... } ] ')' ;
-op = 'op' name params '->' typeRef metadata ';' ;
+op = 'op' name [ '<' name { ',' name } '>' ] params '->' typeRef metadata ';' ;
 rule = 'rule' name params '->' typeRef metadata '=' expr ';' ;
 flow = 'flow' name params '->' typeRef metadata block [ 'on' 'cancel' block ] ;
 metadata = { 'effects' '(' [ names ] ')' | 'cost' metric ('exact'|'upper') expr
            | 'overhead' metric ('exact'|'upper') expr | 'budget' metric '<=' expr
            | 'bound' name '<=' integer | 'requires' expr
            | 'ensures' expr | 'settles' name 'on' '(' names ')' | 'stable'
-           | 'creates' 'result' | 'atomic' | protocol } ;
+           | 'creates' 'result' | 'atomic' | 'timeout' expr | 'deadline' expr
+           | protocol } ;
 protocol = 'protocol' name '{' 'submit' name ';'
            { 'outcome' expr 'when' expr ';' } '}' ;
 block = '{' { statement } '}' ;
 statement = 'let' name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
           | 'if' expr block [ 'else' block ]
           | 'match' expr '{' { name ['(' name ')'] '=>' block } '}'
-          | 'for' name 'in' expr block | 'retry' expr 'on' name block
+          | 'for' name 'in' expr block | 'retry' expr 'on' name
+            [ 'backoff' expr [ '..' expr ] ] block
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
           | 'own' name ':' name ';' | 'move' name ';'
           | 'transition' name '->' name ';' | 'unknown' string ';' ;
@@ -41,8 +45,12 @@ impl = 'impl' name 'for' name '{' { 'op' name params '->' typeRef metadata ';' }
 (* call recv.m(args): dispatch through recv's interface, or Type.m for a value of an implementing type *)
 machine = 'machine' name [ '(' name ':' 'Nat' '=' integer { ',' ... } ')' ]
           '{' { state | event | invariant } '}' ;
-state = 'state' name [ '[' size ']' ] ':' ('Bool'|'Int'|'Nat'|enum|record)
-        ['in' integer '..' integer] '=' expr ';' ;
+state = 'state' name [ '[' size ']' ] ':'
+        ('Bool'|'Int'|'Nat'|'Duration'|enum|record)
+        ['in' bound '..' bound] '=' expr ';' ;  bound = integer | duration ;
+clock = 'clock' duration [ 'when' expr ] ';' ;
+timer = 'timer' name 'upto' duration [ '=' expr ] ';' ;
+duration = integer ('ms'|'s'|'min'|'h'|'d') ;   (* no space: 30min *)
 event = [ 'fair' ] 'event' name [ binders ] 'when' expr
         '{' { [ name '.' ] name [ '[' expr ']' ] '=' expr ';' } '}' ;
 invariant = 'invariant' name [ binders ] '=' expr ';' ;
@@ -55,6 +63,16 @@ machineExpr = ... | name '[' expr ']' | ('all'|'any') '(' name 'in' size ',' exp
 uses the list bound. Integer cardinality loops bind a Nat index; list loops bind an element. Bounded collection types and symbolic Nat
 parameters use `bound parameter <= integer`. A callee's `ensures result.count <= E`
 (or `result.field.count`) bounds loops over the value bound by `call … as x`.
+An abstract op's `bound result <= N` sizes its List or Nat result; on a
+`Result` it sizes the Ok payload, so `match x { Ok(items) => … }` bounds loops
+over `items`.
+The `time` metric counts elapsed time in durations (`cost time upper 2s`,
+`budget time <= 30s`); flows run their calls in sequence, so times add.
+`timeout 5s` on an op is `cost time upper 5s` and its result must have a
+`Timeout` outcome; `deadline 30s` on a flow is `budget time <= 30s`.
+`retry N on Busy backoff 1s..30s { … }` waits 1s, doubling up to 30s,
+before each later attempt; the waits count in `time` (exactly for a literal
+N, at most N × cap otherwise).
 An op with any `cost` line costs 0 in the metrics it does not name. Result errors are a named union;
 Ok carries its success payload. Unit is `unit`. No implicit exceptions.
 `type Id = String;` and `type Bytes = List<Nat>;` are transparent aliases: every
@@ -63,8 +81,10 @@ use has the target type, and contracts expand them. A bare user name
 also a declared type.
 `type Page<T> = { items: List<T>, next: Nat };` declares a generic record or
 union; every use names its arguments (`Page<Nat>`). A record value takes its
-arguments from the expected type or from its fields. Operations and flows are
-not generic yet. Tuples are not built in: use a record with named fields.
+arguments from the expected type or from its fields. An abstract operation may
+be generic, `op first<T>(xs: List<T>) -> Maybe<T>;`: each call infers its type
+arguments from its arguments, and a type argument cannot hold a resource.
+Flows and rules are not generic yet. Tuples are not built in: use a record with named fields.
 Effects are qualified service tokens such as `remote.Payments` or `state.file`.
 Resource parameters use `take f: File`; initial state is the resource's initial
 state. `settles f on (Ok, ParseError, Cancelled)` is a trusted abstract contract.
@@ -90,6 +110,13 @@ Int, Nat or enums; its numeric fields share the state's `in` range. Read a
 field as `r.a`, assign one as `r.a = e;` or the whole record with a record
 literal. Records are compared field by field. Lists are not machine state.
 
+A machine with `clock 5min;` counts time in whole clock steps (a duration
+that is not a whole number of steps is refused). Time passes by an implicit
+fair `clock tick` event, enabled while the clock's `when` guard holds, which
+advances every `timer` by one step; events take no time. A timer `upto B`
+stands for "more than B" after B, so it may only be compared with durations
+up to B or reset to one. `Duration` state (for example a backoff delay) takes
+`+`, `-`, `* Nat`, comparisons and `min`/`max`; Duration is machine-only.
 `eventually done after p = q;` says that whenever p holds, q holds then or
 later (without `after`, from the start); with binders it is one rule per
 index. `verify` decides it on the complete state graph, assuming progress

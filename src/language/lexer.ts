@@ -2,8 +2,27 @@
 import { finding, type Finding, type Span } from "../shared/identity.js";
 export interface Token {
   text: string;
-  kind: "id" | "int" | "str" | "punct" | "eof";
+  kind: "id" | "int" | "duration" | "str" | "punct" | "eof";
   span: Span;
+}
+const unitMs: Record<string, bigint> = {
+  ms: 1n,
+  s: 1000n,
+  min: 60_000n,
+  h: 3_600_000n,
+  d: 86_400_000n,
+};
+/** A duration in the largest unit that divides it, as written in source. */
+export function formatDuration(ms: bigint): string {
+  for (const [unit, size] of Object.entries(unitMs).reverse())
+    if (ms !== 0n && size > 1n && ms % size === 0n)
+      return `${ms / size}${unit}`;
+  return `${ms}ms`;
+}
+/** Milliseconds of a duration token such as `30min`. */
+export function durationMs(text: string): bigint {
+  const [, digits, unit] = /^([0-9]+)([a-z]+)$/.exec(text)!;
+  return BigInt(digits!) * unitMs[unit!]!;
 }
 export function lex(
   file: string,
@@ -37,7 +56,10 @@ export function lex(
     } else if (/[0-9]/.test(c)) {
       p++;
       while (p < source.length && /[0-9]/.test(source[p]!)) p++;
-      push("int", start);
+      // `30min`: a duration literal, digits directly followed by a unit.
+      const unit = /^(ms|s|min|h|d)(?![A-Za-z_0-9])/.exec(source.slice(p));
+      if (unit) p += unit[0].length;
+      push(unit ? "duration" : "int", start);
     } else if (c === '"') {
       p++;
       let closed = false;
@@ -71,7 +93,7 @@ export function lex(
         p += 2;
       else p++;
       push("punct", start);
-      if (!"{}()[]<>:;,=.+-*!|?".includes(c) && p === start + 1)
+      if (!"{}()[]<>:;,=.+-*/%!|?".includes(c) && p === start + 1)
         diagnostics.push(
           finding("P001", `Unexpected character ${c}`, { file, start, end: p }),
         );
