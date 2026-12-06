@@ -33,6 +33,7 @@ import {
   declarationPlace,
   fieldOf,
   isGap,
+  itemValueOf,
   placeId,
   resultOf,
   splitReference,
@@ -329,7 +330,9 @@ export function typing(
                 mutable: true,
                 syntax: "",
               }
-            : { gap: "non-local-value" };
+            : s && (s.kind === "const" || s.kind === "static")
+              ? itemValueOf(st, s)
+              : { gap: "non-local-value" };
         break;
       }
       case "m": {
