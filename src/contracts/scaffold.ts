@@ -15,7 +15,7 @@ import {
   type ContractDocument,
   type ContractType,
 } from "./document.js";
-import { emitRust, emitGo } from "./targets.js";
+import { emitRust, emitGo, generics } from "./targets.js";
 import { portableContractDocument } from "./portable.js";
 import {
   typeScriptBody,
@@ -111,7 +111,12 @@ function emitTypeScript(
           Unit: "void",
         }[t.name];
       case "named":
-        return names.get(t.symbolId)!;
+        return (
+          names.get(t.symbolId)! +
+          (t.args?.length ? `<${t.args.map(type).join(", ")}>` : "")
+        );
+      case "parameter":
+        return t.name;
       case "list":
         return `ReadonlyArray<${type(t.element)}>`;
       case "result":
@@ -154,7 +159,7 @@ function emitTypeScript(
     switch (d.kind) {
       case "record":
         lines.push(
-          `export interface ${name} {`,
+          `export interface ${name}${generics(d.typeParameters, "")} {`,
           ...d.fields.map(
             (f) => `  readonly ${JSON.stringify(f.name)}: ${type(f.type)};`,
           ),
@@ -163,7 +168,7 @@ function emitTypeScript(
         break;
       case "union":
         lines.push(
-          `export type ${name} = ${d.variants.map((v) => `{ readonly tag: ${JSON.stringify(v.name)}${v.payload ? `; readonly value: ${type(v.payload)}` : ""} }`).join(" | ")};`,
+          `export type ${name}${generics(d.typeParameters, "")} = ${d.variants.map((v) => `{ readonly tag: ${JSON.stringify(v.name)}${v.payload ? `; readonly value: ${type(v.payload)}` : ""} }`).join(" | ")};`,
         );
         break;
       case "resource":
@@ -186,7 +191,7 @@ function emitTypeScript(
         if (contractsOnly) {
           methods.push(
             ...d.notes.map((n) => "  // " + cleanComment(n)),
-            `  ${name}(${ps.join(", ")}): ${resultType};`,
+            `  ${name}${generics(d.typeParameters, "")}(${ps.join(", ")}): ${resultType};`,
           );
           break;
         }
@@ -209,7 +214,7 @@ function emitTypeScript(
           ...(skipped
             ? ["// Design body not emitted: " + cleanComment(skipped)]
             : []),
-          `export ${d.maySuspend ? "async " : ""}function ${name}(${ps.join(", ")}): ${resultType} {`,
+          `export ${d.maySuspend ? "async " : ""}function ${name}${generics(d.typeParameters, "")}(${ps.join(", ")}): ${resultType} {`,
           ...(designed ??
             (body === "fail-fast"
               ? ['  throw new Error("Not implemented");']

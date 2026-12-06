@@ -117,6 +117,11 @@ export interface BaseDecl extends Located {
 }
 export interface TypeDecl extends BaseDecl {
   kind: "type";
+  /** Set for `type Name = Target;`: a transparent alias. Its uses resolve to
+   * the target type, and it has no fields or variants of its own. */
+  alias?: TypeRef;
+  /** Type parameters of a generic declaration, `type Page<T> = ...`. */
+  typeParams?: string[];
   fields: { name: string; type: TypeRef; span: Span }[] | null;
   variants: { name: string; payload: TypeRef | null; span: Span }[];
 }
@@ -129,6 +134,8 @@ export interface Resource extends BaseDecl {
 }
 export interface Callable extends BaseDecl {
   kind: "op" | "flow" | "rule";
+  /** Type parameters of a generic operation, `op first<T>(...)`. */
+  typeParams?: string[];
   params: Param[];
   paramsSpan?: Span;
   result: TypeRef;
@@ -138,6 +145,24 @@ export interface Callable extends BaseDecl {
   expr: Expr | null;
   cancel: Stmt[] | null;
   cancelSpan?: Span;
+  /** A member op of an interface or impl: the container's id and the
+   * member's own name (the callable's name is `Owner.member`). */
+  member?: { of: string; name: string };
+}
+/** `interface Sink { op build(...) -> T ...; }`: required operations and
+ * their contracts, which every implementation must conform to. */
+export interface Interface extends BaseDecl {
+  kind: "interface";
+  members: Callable[];
+}
+/** `impl Sink for HttpSink { op build(...) -> T ...; }` */
+export interface Impl extends BaseDecl {
+  kind: "impl";
+  interface: string;
+  interfaceSpan: Span;
+  target: string;
+  targetSpan: Span;
+  members: Callable[];
 }
 /** An index binder `w in workers`: w ranges over 0..size-1. */
 export interface MachineIndex extends Located {
@@ -158,11 +183,15 @@ export interface Machine extends BaseDecl {
     minSpan?: Span;
     maxSpan?: Span;
     init: Expr;
+    /** Enum domain (variant names) of a lowered state; never in source. */
+    values?: string[];
     span: Span;
   }[];
   events: {
     name: string;
     params?: MachineIndex[];
+    /** `fair event`: weakly fair, so if it stays enabled it eventually happens. */
+    fair?: boolean;
     guard: Expr;
     updates: { name: string; index?: Expr; expr: Expr; span: Span }[];
     span: Span;
@@ -173,8 +202,17 @@ export interface Machine extends BaseDecl {
     expr: Expr;
     span: Span;
   }[];
+  /** `eventually name [after p] = q;`: whenever p holds (or from the start
+   * without `after`), q holds then or in a later state. */
+  liveness?: {
+    name: string;
+    params?: MachineIndex[];
+    after?: Expr;
+    expr: Expr;
+    span: Span;
+  }[];
 }
-export type Decl = TypeDecl | Resource | Callable | Machine;
+export type Decl = TypeDecl | Resource | Callable | Machine | Interface | Impl;
 export interface Parsed {
   declarations: Decl[];
   imports: { path: string; span: Span }[];
@@ -236,7 +274,7 @@ export function blocks(s: Stmt): Stmt[][] {
       return [];
   }
 }
-/** Every guard, update, invariant and index expression of a machine. */
+/** Every guard, update, rule and index expression of a machine. */
 export function machineExpressions(m: Machine): Expr[] {
   return [
     ...m.events.flatMap((e) => [
@@ -244,5 +282,8 @@ export function machineExpressions(m: Machine): Expr[] {
       ...e.updates.flatMap((u) => (u.index ? [u.index, u.expr] : [u.expr])),
     ]),
     ...m.invariants.map((i) => i.expr),
+    ...(m.liveness ?? []).flatMap((l) =>
+      l.after ? [l.after, l.expr] : [l.expr],
+    ),
   ];
 }

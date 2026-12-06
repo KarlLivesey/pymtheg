@@ -547,49 +547,87 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
                 (n, r) => n + r.resource.states.length + 1,
                 0,
               );
-            let entry = state;
-            for (let round = 0; ; round++) {
-              quiet++;
-              const next = join(
-                entry,
-                outerOnly(walk(s.body, enter(entry), inCancel), outer),
-              );
-              quiet--;
-              if (!next || sameState(next, entry)) break;
-              if (round > height) {
-                obligations.add("Loop ownership states did not stabilise");
-                break;
-              }
-              entry = next;
-            }
-            const after = walk(s.body, enter(entry), inCancel);
-            if (after) {
-              for (const [name, r] of after)
-                if (
-                  !outer.has(name) &&
-                  !r.borrow &&
-                  !obligationDischarged(
-                    r.states,
-                    r.resource.terminal,
-                    r.moved === "yes",
+            // One iteration from `from`: findings are reported, a body-local
+            // resource left unsettled at its end is O004, and only the outer
+            // resources flow on.
+            const iteration = (from: State): State | null => {
+              const after = walk(s.body, enter(from), inCancel);
+              if (after)
+                for (const [name, r] of after)
+                  if (
+                    !outer.has(name) &&
+                    !r.borrow &&
+                    !obligationDischarged(
+                      r.states,
+                      r.resource.terminal,
+                      r.moved === "yes",
+                    )
                   )
-                )
-                  emit(
-                    "O004",
-                    `Iteration may leave ${name} unsettled`,
-                    s.span,
-                    [r.origin],
-                  );
-            }
-            // A literal positive count runs the body at least once, so the
-            // loop is left only from a state some iteration produced.
-            const atLeastOnce =
+                    emit(
+                      "O004",
+                      `Iteration may leave ${name} unsettled`,
+                      s.span,
+                      [r.origin],
+                    );
+              return outerOnly(after, outer);
+            };
+            // Every later iteration starts from the join of `from` and the
+            // states earlier iterations leave behind. The domain is finite
+            // (lifecycle state sets and transfer flags of the outer
+            // resources), so this fixpoint is reached; findings come from
+            // the final walk, which covers every iteration's entry state.
+            const fixpoint = (from: State) => {
+              let entry = from;
+              for (let round = 0; ; round++) {
+                quiet++;
+                const next = join(
+                  entry,
+                  outerOnly(walk(s.body, enter(entry), inCancel), outer),
+                );
+                quiet--;
+                if (!next || sameState(next, entry)) break;
+                if (round > height) {
+                  obligations.add("Loop ownership states did not stabilise");
+                  break;
+                }
+                entry = next;
+              }
+              return { entry, after: iteration(entry) };
+            };
+            const literal =
+              !element &&
               s.count.kind === "literal" &&
-              typeof s.count.value === "bigint" &&
-              s.count.value > 0n;
-            current = atLeastOnce
-              ? outerOnly(after, outer)
-              : join(entry, outerOnly(after, outer));
+              typeof s.count.value === "bigint"
+                ? s.count.value
+                : null;
+            if (literal !== null) {
+              // A literal count runs exactly that many iterations (retry: at
+              // most that many, leaving after any of them). Each one starts
+              // from the previous one's end; once a state repeats, the rest
+              // are identical, and a run longer than the domain's height
+              // falls back to the fixpoint for its remaining iterations.
+              let from: State | null = state,
+                left = literal,
+                leaves: State | null = null;
+              for (let k = 0; from && left > 0n; k++, left--) {
+                if (k > height) {
+                  const rest = fixpoint(from);
+                  from = rest.after;
+                  leaves = join(leaves, rest.after);
+                  break;
+                }
+                const out = iteration(from);
+                leaves = join(leaves, out);
+                const repeated = !out || sameState(out, from);
+                from = out;
+                if (repeated) break;
+              }
+              current = s.kind === "retry" ? leaves : from;
+            } else {
+              // Any other count may also skip the body.
+              const loop = fixpoint(state);
+              current = join(loop.entry, loop.after);
+            }
             const consumed = listed && element ? current?.get(listed) : null;
             if (consumed) {
               delete consumed.iterating;

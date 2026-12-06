@@ -16,8 +16,6 @@ export function ArchitectureViewHeader({
   editing,
   naming,
   busy,
-  implementationOpen,
-  setImplementationOpen,
   planningActionHelp,
   startPlanning,
   editDocument,
@@ -33,8 +31,6 @@ export function ArchitectureViewHeader({
   editing: boolean;
   naming: boolean;
   busy: boolean;
-  implementationOpen: boolean;
-  setImplementationOpen: React.Dispatch<React.SetStateAction<boolean>>;
   planningActionHelp: string;
   startPlanning: (
     initial: PlanItem | undefined,
@@ -98,14 +94,6 @@ export function ArchitectureViewHeader({
         </p>
       </div>
       <div className="architecture-actions">
-        <button
-          className="button secondary"
-          aria-pressed={implementationOpen}
-          disabled={planning || editing || naming}
-          onClick={() => setImplementationOpen((v) => !v)}
-        >
-          {implementationOpen ? "Back to architecture" : "Plan & code graphs"}
-        </button>
         <button
           className="button primary"
           disabled={

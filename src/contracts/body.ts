@@ -8,6 +8,7 @@ import type { Callable, Expr, Machine, Stmt } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import {
   callable,
+  memberType,
   variants,
   type ProjectIR,
   type Type,
@@ -20,17 +21,32 @@ export type ContractExpr =
   | { kind: "local"; name: string }
   /** A machine's own state variable, read from the current state. */
   | { kind: "state"; name: string }
-  | { kind: "field"; base: ContractExpr; name: string }
+  /** `recordId`: the record declaring the field, when it is a record. */
+  | { kind: "field"; base: ContractExpr; name: string; recordId?: string }
   | { kind: "count"; base: ContractExpr }
   | { kind: "index"; base: ContractExpr; index: ContractExpr }
   | { kind: "call"; symbolId: string; args: ContractExpr[] }
-  | { kind: "variant"; name: string; payload: ContractExpr | null }
+  /**
+   * `unionId`: the union declaring the variant (absent for `Ok`);
+   * `result`: the value is a Result, so an error variant is its Err side.
+   */
+  | {
+      kind: "variant";
+      name: string;
+      payload: ContractExpr | null;
+      unionId?: string;
+      /** Type arguments of a generic union. */
+      unionArgs?: ContractType[];
+      result?: true;
+    }
   | {
       kind: "record";
       symbolId: string;
+      /** Type arguments of a generic record. */
+      args?: ContractType[];
       fields: { name: string; value: ContractExpr }[];
     }
-  | { kind: "list"; items: ContractExpr[] }
+  | { kind: "list"; items: ContractExpr[]; type?: ContractType }
   | { kind: "unary"; op: "!" | "-"; expr: ContractExpr }
   | {
       kind: "binary";
@@ -39,6 +55,8 @@ export type ContractExpr =
       right: ContractExpr;
       /** `==`/`!=` on records, unions or lists compare by value. */
       structural?: true;
+      /** Integer operands (Int or Nat). */
+      numeric?: true;
     }
   | {
       kind: "quantifier";
@@ -67,10 +85,17 @@ export type ContractStatement =
   | {
       kind: "match";
       value: ContractExpr;
+      /** The matched value is a Result. */
+      result?: true;
       arms: {
         tag: string;
         binding: string | null;
         body: ContractStatement[];
+        /** The union declaring the arm's variant (absent for `Ok`). */
+        unionId?: string;
+        /** Type arguments of a generic union. */
+        unionArgs?: ContractType[];
+        payload?: ContractType;
       }[];
     }
   | {
@@ -79,6 +104,7 @@ export type ContractStatement =
       over: "count" | "list";
       source: ContractExpr;
       body: ContractStatement[];
+      element?: ContractType;
     }
   /** Up to `count` attempts; another while the last call's tag is `outcome`. */
   | {
@@ -148,10 +174,32 @@ export function lowerBody(
       record?.kind === "type"
         ? record.fields?.find((f) => f.name === e.name)
         : undefined;
-    return field ? ir.types.get(nodeKey(field.type.span)) : info(e)?.type;
+    return field && base ? memberType(ir, base, field.type) : info(e)?.type;
   };
   const bind = (name: string | null, t: Type | null | undefined) => {
     if (name && t) locals.set(name, t);
+  };
+  /** The union declaring variant `name` of a value of type `t`. */
+  const owner = (t: Type | undefined, name: string) => {
+    const union = t?.kind === "result" ? (name === "Ok" ? null : t.error) : t;
+    return {
+      ...(union?.kind === "nominal" ? { unionId: union.id } : {}),
+      ...(union?.kind === "nominal" && union.args?.length
+        ? { unionArgs: union.args.map(type) }
+        : {}),
+      ...(t?.kind === "result" ? { result: true as const } : {}),
+    };
+  };
+  const numeric = (t: Type | undefined) =>
+    t?.kind === "primitive" && (t.name === "Int" || t.name === "Nat");
+  const record = (e: Extract<Expr, { kind: "field" }>) => {
+    const base = typeOf(e.base),
+      d = base?.kind === "nominal" ? ir.symbols.get(base.id) : undefined;
+    return d?.kind === "type" && d.fields ? { recordId: d.id } : {};
+  };
+  const listType = (e: Expr) => {
+    const t = info(e)?.type;
+    return t && t.kind !== "error" ? { type: type(t) } : {};
   };
   const expr = (e: Expr): ContractExpr => {
     switch (e.kind) {
@@ -162,11 +210,16 @@ export function lowerBody(
       case "name":
         return info(e)?.local
           ? { kind: "local", name: e.name }
-          : { kind: "variant", name: e.name, payload: null };
+          : {
+              kind: "variant",
+              name: e.name,
+              payload: null,
+              ...owner(info(e)?.type, e.name),
+            };
       case "field":
         return e.name === "count" && typeOf(e.base)?.kind === "list"
           ? { kind: "count", base: expr(e.base) }
-          : { kind: "field", base: expr(e.base), name: e.name };
+          : { kind: "field", base: expr(e.base), name: e.name, ...record(e) };
       case "index":
         return { kind: "index", base: expr(e.base), index: expr(e.index) };
       case "call": {
@@ -184,6 +237,7 @@ export function lowerBody(
           kind: "variant",
           name: e.name,
           payload: e.args[0] ? expr(e.args[0].expr) : null,
+          ...owner(info(e)?.type, e.name),
         };
       }
       case "record": {
@@ -193,11 +247,12 @@ export function lowerBody(
         return {
           kind: "record",
           symbolId: t.id,
+          ...(t.args?.length ? { args: t.args.map(type) } : {}),
           fields: e.fields.map((f) => ({ name: f.name, value: expr(f.value) })),
         };
       }
       case "list":
-        return { kind: "list", items: e.items.map(expr) };
+        return { kind: "list", items: e.items.map(expr), ...listType(e) };
       case "unary":
         return { kind: "unary", op: e.op as "!" | "-", expr: expr(e.expr) };
       case "binary": {
@@ -210,6 +265,7 @@ export function lowerBody(
           ...(["==", "!="].includes(e.op) && operand?.kind !== "primitive"
             ? { structural: true as const }
             : {}),
+          ...(numeric(operand) ? { numeric: true as const } : {}),
         };
       }
       case "quantifier":
@@ -263,20 +319,32 @@ export function lowerBody(
         return {
           kind: "match",
           value: expr(s.expr),
+          ...(t?.kind === "result" ? { result: true as const } : {}),
           arms: s.arms.map((a) => {
-            bind(a.binding, payloads.get(a.tag));
-            return { tag: a.tag, binding: a.binding, body: block(a.body) };
+            const payload = payloads.get(a.tag),
+              { unionId, unionArgs } = owner(t, a.tag);
+            bind(a.binding, payload);
+            return {
+              tag: a.tag,
+              binding: a.binding,
+              ...(unionId ? { unionId } : {}),
+              ...(unionArgs ? { unionArgs } : {}),
+              ...(payload ? { payload: type(payload) } : {}),
+              body: block(a.body),
+            };
           }),
         };
       }
       case "for": {
         const t = typeOf(s.count);
-        bind(s.name, t?.kind === "list" ? t.element : t);
+        const element = t?.kind === "list" ? t.element : t;
+        bind(s.name, element);
         return {
           kind: "for",
           name: s.name,
           over: t?.kind === "list" ? "list" : "count",
           source: expr(s.count),
+          ...(element ? { element: type(element) } : {}),
           body: block(s.body),
         };
       }
