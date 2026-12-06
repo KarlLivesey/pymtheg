@@ -1,0 +1,595 @@
+// SPDX-License-Identifier: MIT
+/**
+ * Rust source for lowered flow and rule bodies and for machines, in the
+ * shapes of the Rust scaffold: std Result, unions as enums, Nat/Int as
+ * num-bigint values (a bounded Nat parameter is u64). Values are cloned
+ * where they are read, so moves never conflict. Integer arithmetic runs in
+ * BigInt and converts to the target type where the value is used. Machines
+ * use plain i64 and bool state.
+ */
+import { machineFields, machineIdentifier } from "./body.js";
+import type {
+  ContractBody,
+  ContractExpr,
+  ContractMachine,
+  ContractStatement,
+} from "./body.js";
+import type { ContractType } from "./document.js";
+
+export interface RustCallee {
+  name: string;
+  async: boolean;
+  params: { mode: string; type: ContractType; native?: string }[];
+  result: ContractType;
+}
+export interface RustScope {
+  callee: (symbolId: string) => RustCallee | undefined;
+  type: (t: ContractType) => string;
+  /** `Union::Variant` path, payload type and whether the payload is boxed. */
+  variant: (
+    unionId: string,
+    name: string,
+  ) =>
+    { path: string; payload: ContractType | null; boxed: boolean } | undefined;
+  variants: (unionId: string) => { name: string; path: string }[];
+  record: (symbolId: string) => string | undefined;
+  /** Rust field name, type and whether it is boxed. */
+  field: (
+    recordId: string,
+    name: string,
+  ) => { name: string; type: ContractType; boxed: boolean } | undefined;
+  reserved: ReadonlySet<string>;
+  /** Set when emitted code uses num-bigint. */
+  usage: { bigint: boolean };
+}
+export class RustUnsupported extends Error {}
+
+interface Local {
+  rust: string;
+  type?: ContractType;
+  /** A borrowed parameter: `&` or `&mut`. */
+  reference?: "&" | "&mut";
+}
+interface Frame {
+  scope: RustScope;
+  locals: Map<string, Local>;
+  used: Set<string>;
+  async: boolean;
+  result: ContractType;
+  /** Machine functions: integers are i64 and state is this variable. */
+  machine?: string;
+  stateFields?: ReadonlyMap<string, string>;
+  tracksTag: boolean;
+}
+const BIG = "num_bigint::BigInt";
+const isUnit = (t: ContractType | undefined) =>
+  t?.kind === "primitive" && t.name === "Unit";
+export const snake = (name: string) =>
+  name
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .toLowerCase();
+/** A Rust string literal (Rust escapes differ from JSON for control characters). */
+export function rustString(value: string): string {
+  let out = '"';
+  for (const ch of value) {
+    const code = ch.codePointAt(0)!;
+    out +=
+      ch === "\\"
+        ? "\\\\"
+        : ch === '"'
+          ? '\\"'
+          : ch === "\n"
+            ? "\\n"
+            : ch === "\r"
+              ? "\\r"
+              : ch === "\t"
+                ? "\\t"
+                : code < 0x20 || code === 0x7f
+                  ? `\\u{${code.toString(16)}}`
+                  : ch;
+  }
+  return out + '"';
+}
+function unique(f: Frame, base: string): string {
+  let out = f.scope.reserved.has(base) ? base + "_value" : base;
+  const start = out;
+  for (let n = 2; f.used.has(out); n++) out = start + n;
+  f.used.add(out);
+  return out;
+}
+function declare(f: Frame, name: string, local: Omit<Local, "rust">): string {
+  const rust = unique(f, name);
+  f.locals.set(name, { ...local, rust });
+  return rust;
+}
+function lookup(f: Frame, name: string): Local {
+  const local = f.locals.get(name);
+  if (!local) throw new RustUnsupported(`Unknown local ${name}`);
+  return local;
+}
+function big(f: Frame, code: string): string {
+  f.scope.usage.bigint = true;
+  return `${BIG}::from(${code})`;
+}
+function integer(f: Frame, value: string): string {
+  if (f.machine) return value;
+  f.scope.usage.bigint = true;
+  return BigInt(value) < 2n ** 64n
+    ? `${BIG}::from(${value}u64)`
+    : `${rustString(value)}.parse::<${BIG}>().unwrap()`;
+}
+/** A place expression (no clone) for locals and field chains. */
+function place(f: Frame, e: ContractExpr): string {
+  if (e.kind === "local") return lookup(f, e.name).rust;
+  if (e.kind === "field") {
+    const field = e.recordId && f.scope.field(e.recordId, e.name);
+    if (!field) throw new RustUnsupported(`Field ${e.name} of a non-record`);
+    return `${place(f, e.base)}.${field.name}`;
+  }
+  return `(${expression(f, e)})`;
+}
+/** `e` converted to `target` when the target is an integer. */
+function value(
+  f: Frame,
+  e: ContractExpr,
+  target: ContractType | undefined,
+  native?: string,
+): string {
+  if (e.kind === "variant") return variant(f, e, target);
+  if (e.kind === "list" && target?.kind === "list")
+    return `vec![${e.items.map((x) => value(f, x, target.element)).join(", ")}]`;
+  const code = expression(f, e);
+  if (f.machine) return code;
+  if (native) return `${native}::try_from(${big(f, code)}).unwrap()`;
+  if (target?.kind === "primitive" && target.name === "Nat")
+    return `${big(f, code)}.to_biguint().unwrap()`;
+  if (target?.kind === "primitive" && target.name === "Int")
+    return big(f, code);
+  return code;
+}
+function variant(
+  f: Frame,
+  e: Extract<ContractExpr, { kind: "variant" }>,
+  target: ContractType | undefined,
+): string {
+  if (e.name === "Ok" && !e.unionId) {
+    const ok = target?.kind === "result" ? target.ok : undefined;
+    return `Ok(${e.payload ? value(f, e.payload, ok) : "()"})`;
+  }
+  const v = e.unionId && f.scope.variant(e.unionId, e.name);
+  if (!v) throw new RustUnsupported(`Unresolved variant ${e.name}`);
+  let payload = e.payload ? value(f, e.payload, v.payload ?? undefined) : "";
+  if (payload && v.boxed) payload = `std::boxed::Box::new(${payload})`;
+  const made = payload ? `${v.path}(${payload})` : v.path;
+  return e.result ? `Err(${made})` : made;
+}
+function expression(f: Frame, e: ContractExpr): string {
+  switch (e.kind) {
+    case "literal":
+      return e.value === null
+        ? "()"
+        : typeof e.value === "string"
+          ? f.machine
+            ? rustString(e.value)
+            : `${rustString(e.value)}.to_string()`
+          : String(e.value);
+    case "integer":
+      return integer(f, e.value);
+    case "duration":
+      return `std::time::Duration::from_millis(${e.ms})`;
+    case "local":
+      return `${lookup(f, e.name).rust}.clone()`;
+    case "state": {
+      const field = f.stateFields?.get(e.name);
+      if (!f.machine || !field)
+        throw new RustUnsupported("State outside a machine");
+      return `${f.machine}.${field}`;
+    }
+    case "field": {
+      const field = e.recordId ? f.scope.field(e.recordId, e.name) : undefined;
+      if (field?.boxed) return `(*${place(f, e)}).clone()`;
+      return `${place(f, e)}.clone()`;
+    }
+    case "count":
+      return big(f, `${place(f, e.base)}.len()`);
+    case "index":
+      return f.machine
+        ? `${expression(f, e.base)}[(${expression(f, e.index)}) as usize]`
+        : `${place(f, e.base)}[usize::try_from(${big(f, expression(f, e.index))}).unwrap()].clone()`;
+    case "call": {
+      const callee = f.scope.callee(e.symbolId);
+      if (!callee) throw new RustUnsupported("Unknown callee");
+      if (callee.async)
+        throw new RustUnsupported("A suspending call inside an expression");
+      return `${callee.name}(${callArgs(f, callee, e.args)})`;
+    }
+    case "variant":
+      return variant(f, e, undefined);
+    case "record": {
+      const path = f.scope.record(e.symbolId);
+      if (!path) throw new RustUnsupported("Unknown record");
+      const fields = e.fields.map((x) => {
+        const field = f.scope.field(e.symbolId, x.name);
+        if (!field) throw new RustUnsupported(`Unknown field ${x.name}`);
+        const v = value(f, x.value, field.type);
+        return `${field.name}: ${field.boxed ? `std::boxed::Box::new(${v})` : v}`;
+      });
+      return `${path} { ${fields.join(", ")} }`;
+    }
+    case "list":
+      return `vec![${e.items
+        .map((x) =>
+          value(f, x, e.type?.kind === "list" ? e.type.element : undefined),
+        )
+        .join(", ")}]`;
+    case "unary":
+      if (e.op === "!") return `!(${expression(f, e.expr)})`;
+      return f.machine
+        ? `-(${expression(f, e.expr)})`
+        : `-(${big(f, expression(f, e.expr))})`;
+    case "binary": {
+      const left = expression(f, e.left),
+        right = expression(f, e.right);
+      if (e.numeric && !f.machine)
+        return `(${big(f, left)} ${e.op} ${big(f, right)})`;
+      return `(${left} ${e.op} ${right})`;
+    }
+    case "quantifier": {
+      if (!f.machine) throw new RustUnsupported("Quantifier outside a machine");
+      const binder = declare(f, e.binder, {});
+      return `(0..${expression(f, e.size)}i64).${e.op}(|${binder}: i64| ${expression(f, e.body)})`;
+    }
+    case "unknown":
+      return `unimplemented!(${rustString("Open decision: " + e.reason)})`;
+  }
+}
+function callArgs(f: Frame, callee: RustCallee, args: ContractExpr[]): string {
+  return args
+    .map((a, i) => {
+      const p = callee.params[i];
+      if (!p) throw new RustUnsupported("Argument count mismatch");
+      if (p.mode === "borrow" || p.mode === "borrow mut") {
+        const mutable = p.mode === "borrow mut";
+        if (a.kind === "local" && lookup(f, a.name).reference) {
+          const local = lookup(f, a.name);
+          if (mutable && local.reference !== "&mut")
+            throw new RustUnsupported(
+              `${a.name} is a shared borrow passed as a mutable one`,
+            );
+          return `${mutable ? "&mut " : "&"}*${local.rust}`;
+        }
+        return `${mutable ? "&mut " : "&"}${place(f, a)}`;
+      }
+      return value(f, a, p.type, p.native);
+    })
+    .join(", ");
+}
+/** Code that sets last_tag from a call's outcome. */
+function tagOf(f: Frame, subject: string, t: ContractType): string {
+  const union =
+    t.kind === "result"
+      ? t.error.kind === "named"
+        ? t.error.symbolId
+        : undefined
+      : t.kind === "named"
+        ? t.symbolId
+        : undefined;
+  const arms = (union ? f.scope.variants(union) : []).map(
+    (v) =>
+      `${t.kind === "result" ? `Err(${v.path} { .. })` : `${v.path} { .. }`} => ${rustString(v.name)},`,
+  );
+  if (t.kind === "result")
+    arms.unshift('Ok(_) => "Ok",', ...(union ? [] : ['Err(_) => "",']));
+  return arms.length
+    ? `last_tag = match &${subject} { ${arms.join(" ")} };`
+    : 'last_tag = "";';
+}
+const terminates = (body: ContractStatement[]): boolean => {
+  const last = body.at(-1);
+  if (!last) return false;
+  if (last.kind === "return" || last.kind === "unknown") return true;
+  if (last.kind === "if")
+    return last.no.length > 0 && terminates(last.yes) && terminates(last.no);
+  if (last.kind === "match") return last.arms.every((a) => terminates(a.body));
+  return false;
+};
+function statements(
+  f: Frame,
+  body: ContractStatement[],
+  indent: string,
+): string[] {
+  const out: string[] = [];
+  const nested = (b: ContractStatement[]) => statements(f, b, indent + "    ");
+  for (const s of body)
+    switch (s.kind) {
+      case "let": {
+        const v = value(f, s.value, s.type);
+        const rust = declare(f, s.name, { type: s.type });
+        out.push(`${indent}let mut ${rust}: ${f.scope.type(s.type)} = ${v};`);
+        break;
+      }
+      case "call": {
+        const callee = f.scope.callee(s.symbolId);
+        if (!callee) throw new RustUnsupported("Unknown callee");
+        if (callee.async && !f.async)
+          throw new RustUnsupported(
+            "The body awaits a suspending call but its own signature is synchronous",
+          );
+        const call = `${callee.name}(${callArgs(f, callee, s.args)})${callee.async ? ".await" : ""}`;
+        const tagged = f.tracksTag && s.tagged;
+        const name = s.binding
+          ? declare(f, s.binding, { type: callee.result })
+          : tagged
+            ? unique(f, "outcome")
+            : null;
+        out.push(
+          name
+            ? `${indent}let mut ${name} = ${call};`
+            : isUnit(callee.result)
+              ? `${indent}${call};`
+              : `${indent}let _ = ${call};`,
+        );
+        if (f.tracksTag)
+          out.push(
+            indent +
+              (name && s.tagged
+                ? tagOf(f, name, callee.result)
+                : 'last_tag = "";'),
+          );
+        break;
+      }
+      case "if":
+        out.push(
+          `${indent}if ${expression(f, s.test)} {`,
+          ...nested(s.yes),
+          ...(s.no.length ? [`${indent}} else {`, ...nested(s.no)] : []),
+          `${indent}}`,
+        );
+        break;
+      case "match": {
+        out.push(`${indent}match ${expression(f, s.value)} {`);
+        for (const arm of s.arms) {
+          const inner = indent + "        ";
+          let pattern: string;
+          const binding = arm.binding
+            ? declare(f, arm.binding, {
+                ...(arm.payload ? { type: arm.payload } : {}),
+              })
+            : null;
+          const lines: string[] = [];
+          if (arm.tag === "Ok" && !arm.unionId)
+            pattern = `Ok(${binding ? "mut " + binding : "_"})`;
+          else {
+            const v = arm.unionId && f.scope.variant(arm.unionId, arm.tag);
+            if (!v) throw new RustUnsupported(`Unresolved arm ${arm.tag}`);
+            const inside = v.payload
+              ? `(${binding ? "mut " + binding : "_"})`
+              : "";
+            pattern = s.result ? `Err(${v.path}${inside})` : v.path + inside;
+            if (binding && v.boxed)
+              lines.push(`${inner}let mut ${binding} = *${binding};`);
+          }
+          out.push(
+            `${indent}    ${pattern} => {`,
+            ...lines,
+            ...statements(f, arm.body, inner),
+            `${indent}    }`,
+          );
+        }
+        out.push(`${indent}}`);
+        break;
+      }
+      case "for": {
+        if (s.over === "list") {
+          const source = expression(f, s.source);
+          const rust = declare(f, s.name, {
+            ...(s.element ? { type: s.element } : {}),
+          });
+          out.push(
+            `${indent}for mut ${rust} in ${source} {`,
+            ...nested(s.body),
+            `${indent}}`,
+          );
+        } else {
+          const limit = unique(f, "limit"),
+            rust = declare(f, s.name, {
+              type: { kind: "primitive", name: "Int" },
+            });
+          out.push(
+            `${indent}let ${limit} = ${big(f, expression(f, s.source))};`,
+            `${indent}let mut ${rust} = ${BIG}::from(0u8);`,
+            `${indent}while ${rust} < ${limit} {`,
+            ...nested(s.body),
+            `${indent}    ${rust} += 1u8;`,
+            `${indent}}`,
+          );
+        }
+        break;
+      }
+      case "retry": {
+        const limit = unique(f, "attempts"),
+          attempt = unique(f, "attempt");
+        out.push(
+          `${indent}let ${limit} = ${big(f, expression(f, s.count))};`,
+          `${indent}let mut ${attempt} = ${BIG}::from(1u8);`,
+          `${indent}while ${attempt} <= ${limit} {`,
+          ...nested(s.body),
+          `${indent}    if last_tag != ${rustString(s.outcome)} {`,
+          `${indent}        break;`,
+          `${indent}    }`,
+          `${indent}    ${attempt} += 1u8;`,
+          `${indent}}`,
+        );
+        break;
+      }
+      case "return":
+        out.push(
+          isUnit(f.result)
+            ? `${indent}return;`
+            : `${indent}return ${value(f, s.value, f.result)};`,
+        );
+        break;
+      case "assert":
+        out.push(
+          `${indent}assert!(${expression(f, s.value)}, "assertion failed");`,
+        );
+        break;
+      case "note":
+        out.push(`${indent}// ${s.text}`);
+        break;
+      case "unknown":
+        out.push(
+          `${indent}unimplemented!(${rustString("Open decision: " + s.reason)});`,
+        );
+        break;
+    }
+  return out;
+}
+const hasRetry = (body: ContractStatement[]): boolean =>
+  body.some(
+    (s) =>
+      s.kind === "retry" ||
+      (s.kind === "if" && (hasRetry(s.yes) || hasRetry(s.no))) ||
+      (s.kind === "match" && s.arms.some((a) => hasRetry(a.body))) ||
+      (s.kind === "for" && hasRetry(s.body)),
+  );
+/** Lints a generated body may trip without being wrong. */
+export const rustBodyAllow =
+  "#[allow(unused_variables, unused_mut, unused_assignments, unused_parens, unreachable_code, non_snake_case)]";
+
+/** Function body lines for a lowered flow or rule; throws RustUnsupported. */
+export function rustBody(
+  scope: RustScope,
+  body: ContractBody,
+  params: { name: string; rust: string; type: ContractType; mode: string }[],
+  async: boolean,
+  result: ContractType,
+): string[] {
+  const f: Frame = {
+    scope,
+    locals: new Map(
+      params.map((p) => [
+        p.name,
+        {
+          rust: p.rust,
+          type: p.type,
+          ...(p.mode === "borrow"
+            ? { reference: "&" as const }
+            : p.mode === "borrow mut"
+              ? { reference: "&mut" as const }
+              : {}),
+        },
+      ]),
+    ),
+    used: new Set([
+      ...scope.reserved,
+      "last_tag",
+      ...params.map((p) => p.rust),
+    ]),
+    async,
+    result,
+    tracksTag: hasRetry(body.statements),
+  };
+  const lines = [
+    ...(f.tracksTag ? ['    let mut last_tag: &str = "";'] : []),
+    ...statements(f, body.statements, "    "),
+  ];
+  if (!isUnit(result) && !terminates(body.statements))
+    lines.push('    unreachable!("every design path returns")');
+  if (body.cancel?.length)
+    lines.push(
+      "    // On cancel the design runs cleanup; see the design's on cancel block.",
+    );
+  return lines;
+}
+
+/** A machine as a state struct plus plain functions; throws RustUnsupported. */
+export function rustMachine(
+  scope: RustScope,
+  m: ContractMachine,
+  allocate: (name: string) => string,
+): string[] {
+  const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  const stateType = allocate(upper(m.name) + "State"),
+    base = snake(m.name),
+    member = (name: string) => snake(machineIdentifier(name)),
+    element = (t: string) =>
+      t === "Bool" ? "bool" : t === "Enum" ? "&'static str" : "i64";
+  const stateFields = machineFields(m.states, snake, scope.reserved);
+  const frame = (): Frame => ({
+    scope,
+    locals: new Map(),
+    used: new Set(scope.reserved),
+    async: false,
+    result: { kind: "primitive", name: "Unit" },
+    machine: "state",
+    stateFields,
+    tracksTag: false,
+  });
+  const fn = (
+    name: string,
+    params: { name: string; size: string }[],
+    result: string,
+    body: (f: Frame) => string[],
+  ) => {
+    const f = frame();
+    const ps = params.map((p) => `${declare(f, p.name, {})}: i64`);
+    f.machine = unique(f, "state");
+    return [
+      "#[allow(unused_variables, unused_parens, non_snake_case)]",
+      `pub fn ${name}(${[`${f.machine}: &${stateType}`, ...ps].join(", ")}) -> ${result} {`,
+      ...body(f),
+      "}",
+    ];
+  };
+  const init = frame();
+  const lines = [
+    `// Machine ${m.name}: one state struct and plain functions. A step requires its event to be enabled.`,
+    "#[derive(Debug, Clone, PartialEq)]",
+    `pub struct ${stateType} {`,
+    ...m.states.map(
+      (s) =>
+        `    pub ${stateFields.get(s.name)}: ${s.size ? `std::vec::Vec<${element(s.type)}>` : element(s.type)},`,
+    ),
+    "}",
+    `pub fn ${allocate(base + "_initial")}() -> ${stateType} {`,
+    `    ${stateType} { ${m.states
+      .map((s) => {
+        const v = expression(init, s.init);
+        return `${stateFields.get(s.name)}: ${s.size ? `vec![${v}; ${s.size}]` : v}`;
+      })
+      .join(", ")} }`,
+    "}",
+  ];
+  for (const e of m.events) {
+    const enabled = allocate(`${base}_${member(e.name)}_enabled`);
+    lines.push(
+      ...fn(enabled, e.params, "bool", (f) => [
+        `    ${expression(f, e.guard)}`,
+      ]),
+      ...fn(allocate(`${base}_${member(e.name)}`), e.params, stateType, (f) => {
+        const state = f.machine!,
+          args = [state, ...e.params.map((p) => lookup(f, p.name).rust)],
+          next = unique(f, "next");
+        return [
+          `    assert!(${enabled}(${args.join(", ")}), ${rustString(`event ${e.name} is not enabled`)});`,
+          `    let mut ${next} = ${state}.clone();`,
+          ...e.updates.map((u) => {
+            const field = stateFields.get(u.name);
+            if (!field) throw new RustUnsupported(`Unknown state ${u.name}`);
+            return `    ${next}.${field}${u.index ? `[(${expression(f, u.index)}) as usize]` : ""} = ${expression(f, u.value)};`;
+          }),
+          `    ${next}`,
+        ];
+      }),
+    );
+  }
+  for (const i of m.invariants)
+    lines.push(
+      ...fn(allocate(`${base}_${member(i.name)}`), i.params, "bool", (f) => [
+        `    ${expression(f, i.value)}`,
+      ]),
+    );
+  return lines;
+}

@@ -80,6 +80,11 @@ function visitShape(
     visitShape(ir, t, ancestors, depth + 1, budget);
   switch (type.kind) {
     case "primitive":
+      if (type.name === "Duration")
+        return {
+          kind: "unsupported",
+          label: "Duration: write it in the source, for example 30s",
+        };
       return {
         kind: (
           {

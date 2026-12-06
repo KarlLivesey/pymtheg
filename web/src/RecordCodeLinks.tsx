@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   recordCodeLinksSchema,
   type RecordCodeLinks as Links,
@@ -7,6 +7,7 @@ import {
 import { api } from "./api";
 import { LinkedCodeDifference } from "./LinkedCodeDifference";
 import { LinkCodeSearch } from "./LinkCodeSearch";
+import { ReindexCode } from "./ReindexCode";
 
 const stateLabel: Record<string, string> = {
   ok: "unchanged",
@@ -56,6 +57,7 @@ export function RecordCodeLinks({
     };
   }, [record, key]);
   const [notice, setNotice] = useState("");
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
   // Accept a changed link after review (the CLI and MCP refresh).
   const accept = (link: string) =>
     api("architecture/code-links/refresh", { link })
@@ -110,7 +112,8 @@ export function RecordCodeLinks({
           </p>
           {links.proposal?.status === "proposed" && links.proposal.ref ? (
             <p>
-              The planned location matches <code>{links.proposal.name}</code> in{" "}
+              The planned location matches the {links.proposal.kind}{" "}
+              <code>{links.proposal.name}</code> in{" "}
               <code>
                 {links.proposal.path}
                 {links.proposal.line ? ":" + links.proposal.line : ""}
@@ -120,7 +123,7 @@ export function RecordCodeLinks({
                 type="button"
                 onClick={() => void linkProposed(links.proposal!.ref!)}
               >
-                Link {links.proposal.name}
+                Link {links.proposal.kind} {links.proposal.name}
               </button>
             </p>
           ) : (
@@ -173,12 +176,13 @@ export function RecordCodeLinks({
           </ul>
           <p className="muted">
             {links.staleFiles
-              ? `${links.staleFiles} source files changed since the last code index; run pymtheg link check to update these states.`
-              : "States are from the last code index; pymtheg link check re-indexes and checks."}
+              ? `${links.staleFiles} source files changed since the last code index; re-index to update these states.`
+              : "States are from the last code index."}
           </p>
         </>
       )}
       {notice && <p role="status">{notice}</p>}
+      <ReindexCode onIndexed={reload} />
       {loaded?.key.startsWith(record + "\n") && (
         <LinkCodeSearch
           record={record}

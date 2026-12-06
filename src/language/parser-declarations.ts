@@ -25,12 +25,14 @@ import {
 } from "./parser-cursor.js";
 import { expr, params, typeRef } from "./parser-expressions.js";
 import { block, meta } from "./parser-statements.js";
+import { durationMs, type Token } from "./lexer.js";
 const builtinTypes = new Set([
   "Int",
   "Nat",
   "Bool",
   "String",
   "Unit",
+  "Duration",
   "List",
   "Result",
 ]);
@@ -42,6 +44,15 @@ function aliasStart(c: Cursor): boolean {
     t.kind === "id" &&
     (builtinTypes.has(t.text) || c.tokens[c.p + 1]?.text === "<")
   );
+}
+/** `<T, U>` after a declaration's name, or none. */
+function typeParameterList(c: Cursor): string[] {
+  const params: string[] = [];
+  if (eat(c, "<"))
+    list(c, ">", () => {
+      params.push(id(c));
+    });
+  return params;
 }
 export function declaration(c: Cursor, file: string): Decl {
   const start = take(c),
@@ -83,11 +94,7 @@ export function declaration(c: Cursor, file: string): Decl {
       };
     }
     case "type": {
-      const params: string[] = [];
-      if (eat(c, "<"))
-        list(c, ">", () => {
-          params.push(id(c));
-        });
+      const params = typeParameterList(c);
       const generic = params.length ? { typeParams: params } : {};
       need(c, "=");
       const variants: Extract<Decl, { kind: "type" }>["variants"] = [];
@@ -101,7 +108,7 @@ export function declaration(c: Cursor, file: string): Decl {
           if (is(c, "?"))
             throw new ParseError(
               peek(c),
-              "Optional fields use an explicit outcome type, for example type MaybeValue = None | Some(Nat); then value: MaybeValue. The '?' shorthand is not supported.",
+              "Optional fields use an explicit outcome type: declare type Option<T> = Some(T) | None; then value: Option<Nat>. The '?' shorthand is not supported.",
             );
           need(c, ":");
           f.push({ name, type: typeRef(c), span: span(c, s) });
@@ -190,6 +197,7 @@ export function declaration(c: Cursor, file: string): Decl {
     case "op":
     case "flow":
     case "rule": {
+      const typeParams = typeParameterList(c);
       const paramsStart = peek(c).span,
         ps = params(c),
         paramsSpan = span(c, paramsStart);
@@ -219,6 +227,7 @@ export function declaration(c: Cursor, file: string): Decl {
       return {
         ...base,
         kind: start.text,
+        ...(typeParams.length ? { typeParams } : {}),
         params: ps,
         paramsSpan,
         result,
@@ -235,8 +244,9 @@ export function declaration(c: Cursor, file: string): Decl {
       const states: Machine["states"] = [],
         events: Machine["events"] = [],
         invariants: Machine["invariants"] = [],
-        liveness: NonNullable<Machine["liveness"]> = [],
-        machineParams: NonNullable<Machine["params"]> = [];
+        liveness: NonNullable<Machine["liveness"]> = [];
+      let clock: Machine["clock"];
+      const machineParams: NonNullable<Machine["params"]> = [];
       if (eat(c, "("))
         list(c, ")", () => {
           const s = peek(c).span,
@@ -266,7 +276,49 @@ export function declaration(c: Cursor, file: string): Decl {
         const t = take(c),
           fair = t.text === "fair";
         if (fair) need(c, "event");
+        if (t.text === "clock") {
+          if (clock) throw new ParseError(t, "A machine has one clock");
+          const step = take(c);
+          if (step.kind !== "duration")
+            throw new ParseError(
+              step,
+              "A clock step is a duration, for example clock 1min;",
+            );
+          const guard = eat(c, "when") ? expr(c) : undefined;
+          need(c, ";");
+          clock = {
+            step: durationMs(step.text),
+            stepSpan: step.span,
+            ...(guard ? { guard } : {}),
+            span: span(c, t.span),
+          };
+          continue;
+        }
         const n = id(c);
+        if (t.text === "timer") {
+          need(c, "upto");
+          const bound = take(c);
+          if (bound.kind !== "duration")
+            throw new ParseError(
+              bound,
+              `A timer bound is a duration, for example timer ${n} upto 30min;`,
+            );
+          const init: Expr = eat(c, "=")
+            ? expr(c)
+            : { kind: "literal", value: 0n, duration: true, span: bound.span };
+          need(c, ";");
+          states.push({
+            name: n,
+            type: { name: "Duration", args: [], span: bound.span },
+            min: 0n,
+            max: durationMs(bound.text),
+            maxSpan: bound.span,
+            init,
+            timer: true,
+            span: span(c, t.span),
+          });
+          continue;
+        }
         if (t.text === "state") {
           let size: Expr | undefined;
           if (eat(c, "[")) {
@@ -278,19 +330,27 @@ export function declaration(c: Cursor, file: string): Decl {
           let min: bigint | null = null,
             max: bigint | null = null;
           let minSpan: Span | undefined, maxSpan: Span | undefined;
+          // A Duration state's range is written in durations.
+          const bound = (limit: Token): bigint => {
+            const kind = type.name === "Duration" ? "duration" : "int";
+            if (limit.kind !== kind)
+              throw new ParseError(
+                limit,
+                kind === "int" ? "Expected integer" : "Expected a duration",
+              );
+            return kind === "int" ? BigInt(limit.text) : durationMs(limit.text);
+          };
           if (eat(c, "in")) {
             const minStart = peek(c).span.start;
             const negative = eat(c, "-");
             const a = take(c);
-            if (a.kind !== "int") throw new ParseError(a, "Expected integer");
-            min = BigInt(a.text) * (negative ? -1n : 1n);
+            min = bound(a) * (negative ? -1n : 1n);
             minSpan = { ...a.span, start: minStart };
             need(c, "..");
             const maxStart = peek(c).span.start;
             const neg = eat(c, "-"),
               b = take(c);
-            if (b.kind !== "int") throw new ParseError(b, "Expected integer");
-            max = BigInt(b.text) * (neg ? -1n : 1n);
+            max = bound(b) * (neg ? -1n : 1n);
             maxSpan = { ...b.span, start: maxStart };
           }
           need(c, "=");
@@ -369,7 +429,7 @@ export function declaration(c: Cursor, file: string): Decl {
         } else
           throw new ParseError(
             t,
-            "Expected state, event, fair event, invariant or eventually",
+            "Expected state, timer, clock, event, fair event, invariant or eventually",
           );
       }
       need(c, "}");
@@ -381,6 +441,7 @@ export function declaration(c: Cursor, file: string): Decl {
         events,
         invariants,
         ...(liveness.length ? { liveness } : {}),
+        ...(clock ? { clock } : {}),
         span: span(c, start.span),
       };
     }

@@ -46,6 +46,7 @@ const builtinTypeNames = [
   "Bool",
   "String",
   "Unit",
+  "Duration",
   "List",
   "Result",
 ];
@@ -179,6 +180,13 @@ function checkSignatures(ctx: CheckContext): void {
           "warning",
         );
     }
+    if (callable(d) && d.typeParams && d.kind !== "op")
+      add(
+        ctx,
+        "T001",
+        `Only abstract operations take type parameters; give ${d.name} concrete types`,
+        d.nameSpan ?? d.span,
+      );
     if ("typeParams" in d && d.typeParams) {
       const params = new Set<string>();
       for (const p of d.typeParams) {

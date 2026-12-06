@@ -88,6 +88,10 @@ export async function planVersionRoutes({
           ...(url.searchParams.get("version")
             ? { version: url.searchParams.get("version")! }
             : {}),
+          // A page of the version's items: "Show more" asks for the next.
+          ...(url.searchParams.has("offset")
+            ? { offset: Number(url.searchParams.get("offset")) }
+            : {}),
         }),
       );
     if (req.method === "GET" && url.pathname === "/api/plan-versions/drift")

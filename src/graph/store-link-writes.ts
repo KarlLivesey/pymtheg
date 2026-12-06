@@ -3,6 +3,7 @@ import type { StatementSync } from "node:sqlite";
 import type { fileFacts } from "./identity.js";
 import { count } from "./work.js";
 import type { GraphFile, GraphLink } from "./types.js";
+import { linkBody } from "./store-link-body.js";
 
 /** A write operation's statements, each prepared once (see `writer`). */
 export type Sql = (sql: string) => StatementSync;
@@ -26,7 +27,7 @@ export function insertLinkRows(link: GraphLink, sql: Sql): void {
     link.sourceId,
     link.targetId,
     link.kind,
-    JSON.stringify(link),
+    linkBody(link),
     link.module,
     link.origin,
     link.resolution,
@@ -119,7 +120,7 @@ export function writeTargets(
       const before = byId.get(link.id);
       if (before && before.data !== link.data)
         sql("UPDATE graph_links SET body=? WHERE id=?").run(
-          JSON.stringify(link),
+          linkBody(link),
           link.id,
         );
       // An unresolved link has no target rows. The library insert triggers
