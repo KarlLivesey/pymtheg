@@ -5,7 +5,7 @@ import { hash } from "../shared/identity.js";
 import { sourceContractsPath } from "../shared/source-contracts.js";
 import {
   ArchitectureConflict,
-  headMovedConflict,
+  StaleRevision,
   withNativeDocuments,
   sourceRegistry,
   sourceRegistryPath,
@@ -88,7 +88,7 @@ export async function editArchitectureDocument(
     const now = headDocuments.find((d) => d.path === path);
     if (before?.hash !== now?.hash && now?.hash !== hash(text))
       throw now
-        ? headMovedConflict(
+        ? new StaleRevision(
             "This document changed since your edit began. Your draft is preserved. Review the current document before applying your changes.",
           )
         : new ArchitectureConflict(

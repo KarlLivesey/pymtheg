@@ -9,12 +9,12 @@
 import { withStore } from "./code-links-store.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import {
-  planRebaseAttempts,
   planToChange,
   saveRecords,
   type RecordWriteInput,
 } from "./plan-versions-store.js";
-import { PlanVersionError } from "./plan-versions.js";
+import { staleAttempts } from "./import-merge.js";
+import { PlanVersionError, staleConflict } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
 import { readStoreIndex } from "./store.js";
 import { activeCodeLinkCount } from "./store-records.js";
@@ -32,8 +32,7 @@ export async function removePlanRecord(
     try {
       return await removeOnce(input);
     } catch (error) {
-      const moved = (error as { headMoved?: boolean }).headMoved === true;
-      if (!moved || attempt >= planRebaseAttempts) throw error;
+      if (!staleConflict(error) || attempt >= staleAttempts) throw error;
     }
 }
 async function removeOnce(

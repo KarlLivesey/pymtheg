@@ -50,29 +50,13 @@ export type ImportSource = Pick<
 export class ArchitectureConflict extends Error {
   readonly status = 409;
 }
-/** The conflict a save reports when another writer committed after it read
- * the current version. Nothing in the edit itself conflicted yet. */
-export const headMovedConflict = (message: string) =>
-  Object.assign(new ArchitectureConflict(message), { headMoved: true });
-export const headMoved = (error: unknown) =>
-  error instanceof ArchitectureConflict &&
-  (error as { headMoved?: boolean }).headMoved === true;
-/** Attempts before a save that keeps losing the race reports its conflict:
- * a backstop against a hang, not a limit on ordinary concurrency. */
-const rebaseAttempts = 16;
-/**
- * Runs `save` again, from a fresh read of the current version, while it fails
- * only because another writer committed first. An edit of a different record
- * then lands on top of the other one, as a merge would; an edit that really
- * conflicts is refused by `save` itself on the next attempt.
- */
-export async function rebaseWhenHeadMoved<T>(save: () => Promise<T>) {
-  for (let attempt = 1; ; attempt++)
-    try {
-      return await save();
-    } catch (error) {
-      if (!headMoved(error) || attempt >= rebaseAttempts) throw error;
-    }
+/** Another writer saved first: nothing of this request was saved, and
+ * repeating it against the new revision is safe. Other conflicts need a
+ * different request. */
+export class StaleRevision extends ArchitectureConflict {
+  readonly retryable = true;
+  readonly action =
+    "Another writer saved first; nothing of this request was saved. Repeat the request, reading the current state first if it depends on it.";
 }
 export function sourceRegistry(documents: readonly ArchitectureDocument[]) {
   const found = documents.find((d) => d.path === sourceRegistryPath);
@@ -432,4 +416,33 @@ export function mergeArchitectureImport(
       })),
     },
   };
+}
+/** Attempts before a save that keeps losing the race to other writers
+ * reports its conflict: a backstop against a hang, not a limit on ordinary
+ * concurrency. */
+export const staleAttempts = 16;
+/**
+ * Runs `save` again, from a fresh read of the current version, while it fails
+ * only because another writer saved first. An edit of a different record then
+ * lands on top of the other one, as a merge would; an edit that really
+ * conflicts is refused by `save` itself on the next attempt.
+ */
+export async function rebaseWhenStale<T>(save: () => Promise<T>) {
+  for (let attempt = 1; ; attempt++)
+    try {
+      return await save();
+    } catch (error) {
+      if (!(error instanceof StaleRevision) || attempt >= staleAttempts)
+        throw error;
+    }
+}
+/** `wrapped`, marked retryable (with the stale action) when `cause` is a
+ * stale revision; other conflicts stay not retryable. */
+export function retryableWhenStale<E extends Error>(
+  wrapped: E,
+  cause: ArchitectureConflict,
+): E {
+  return cause instanceof StaleRevision
+    ? Object.assign(wrapped, { retryable: true, action: cause.action })
+    : wrapped;
 }

@@ -13,8 +13,10 @@ import { proposeLink, type LinkProposal } from "./code-links-planned.js";
 import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
 import {
   ArchitectureConflict,
-  headMoved,
   nativePlanPath,
+  retryableWhenStale,
+  staleAttempts,
+  StaleRevision,
 } from "./import-merge.js";
 import {
   lockError,
@@ -35,6 +37,7 @@ import { planRecords, type PlanRecordInput } from "./plan-records.js";
 import {
   planVersionsSchema,
   PlanVersionError,
+  staleConflict,
   type EntryProgressState,
   type ItemLink,
   type PlanVersion,
@@ -569,9 +572,6 @@ async function linksNow(input: ChangePlanVersionInput, items: string[]) {
   }
 }
 
-/** Attempts before a change that keeps losing the race to other writers is
- * refused: a backstop against a hang, not a limit on ordinary concurrency. */
-export const planRebaseAttempts = 16;
 /** The record field each change input writes. */
 const writes: Partial<Record<keyof PlanRecordInput, keyof PlanItem>> = {
   title: "title",
@@ -628,17 +628,16 @@ export async function saveRecords(
   } catch (error) {
     const mapped = lockError(error);
     if (mapped !== error) throw mapped;
-    // The plan moved on before this save: a caller may prepare it again.
-    if (headMoved(error))
-      throw Object.assign(
+    if (error instanceof ArchitectureConflict)
+      throw retryableWhenStale(
         new PlanVersionError(
           "conflict",
-          "The plan changed while these records were prepared; nothing was saved. Read the version again and retry.",
+          error instanceof StaleRevision
+            ? "The plan changed while these records were prepared; nothing was saved. Read the version again and retry."
+            : error.message,
         ),
-        { headMoved: true },
+        error,
       );
-    if (error instanceof ArchitectureConflict)
-      throw new PlanVersionError("invalid-input", error.message);
     throw error;
   } finally {
     if (!input.studio) await studio.close(service);
@@ -678,7 +677,7 @@ export async function changePlanVersion(
     input.action === "start" || input.action === "plan"
       ? (input.items ?? []).map((i) => ({ ...i, item: bare(i.item) }))
       : [];
-  // Another writer's commit between reading the plan and saving it is
+  // Another writer's save between reading the plan and saving it is
   // rebased: the change is made again on the newer plan, unless a field it
   // writes changed meanwhile (a real conflict, refused).
   for (
@@ -707,28 +706,27 @@ export async function changePlanVersion(
       let changed: PlanVersion | undefined;
       let checkpoint: string;
       try {
-        checkpoint = await saveRecords(
-          input,
-          root,
-          snapshot,
-          next,
-          await recordsLabel(input, root, items.length),
-          (db, recorded, saved) => {
-            const target = { db, recorded };
-            changed =
-              action.action === "start"
-                ? table.startVersionIn(
-                    target,
-                    { ...action, startedFrom: saved },
-                    entries,
-                    linksOf,
-                  )
-                : table.planItemsIn(target, entries, linksOf);
-          },
-        );
+      checkpoint = await saveRecords(
+        input,
+        root,
+        snapshot,
+        next,
+        await recordsLabel(input, root, items.length),
+        (db, recorded, saved) => {
+          const target = { db, recorded };
+          changed =
+            action.action === "start"
+              ? table.startVersionIn(
+                  target,
+                  { ...action, startedFrom: saved },
+                  entries,
+                  linksOf,
+                )
+              : table.planItemsIn(target, entries, linksOf);
+        },
+      );
       } catch (error) {
-        const moved = (error as { headMoved?: boolean }).headMoved === true;
-        if (moved && attempt < planRebaseAttempts) continue;
+        if (staleConflict(error) && attempt < staleAttempts) continue;
         throw error;
       }
       return {

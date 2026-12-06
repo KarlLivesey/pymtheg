@@ -51,10 +51,12 @@ interface Drift {
   unplanned: {
     from: string;
     to: string;
-    via: { from: string; to: string }[];
+    via: { from: string; to: string; kind: string }[];
   }[];
   missing: { from: string; to: string; kind: string; codeKinds?: string[] }[];
   unconfirmed: { from: string; to: string; kind: string; reason: string }[];
+  /** The listed records' titles, by record ID. */
+  titles?: Record<string, string>;
 }
 
 const stateLabel: Record<string, string> = {
@@ -83,6 +85,8 @@ export function PlanVersionsPanel({
   const [selected, setSelected] = useState("");
   const [status, setStatus] = useState<Status | null>(null);
   const [drift, setDrift] = useState<Drift | null>(null);
+  // Drift names records by title (by ID when the record has none).
+  const named = (id: string) => drift?.titles?.[id] ?? id.replace(/^plan:/, "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [nextId, setNextId] = useState("");
@@ -473,20 +477,24 @@ export function PlanVersionsPanel({
             <ul aria-label="Drift">
               {drift.unplanned.map((d) => (
                 <li key={"u" + d.from + d.to}>
-                  Not in the plan: {d.from} – {d.to} (
-                  {d.via.map((x) => `${x.from} → ${x.to}`).join("; ")})
+                  Not in the plan: {named(d.from)} – {named(d.to)} (
+                  {d.via
+                    .map((x) => `${x.kind}: ${x.from} → ${x.to}`)
+                    .join("; ")}
+                  )
                 </li>
               ))}
               {drift.missing.map((d) => (
                 <li key={"m" + d.from + d.to}>
-                  Not in the code: {d.from} {d.kind} {d.to}
+                  Not in the code: {named(d.from)} {d.kind} {named(d.to)}
                   {d.codeKinds &&
                     ` (the code shows: ${d.codeKinds.join(", ") || "other links"})`}
                 </li>
               ))}
               {drift.unconfirmed.map((d) => (
                 <li key={"c" + d.from + d.to}>
-                  Cannot confirm: {d.from} {d.kind} {d.to} ({d.reason})
+                  Cannot confirm: {named(d.from)} {d.kind} {named(d.to)} (
+                  {d.reason})
                 </li>
               ))}
             </ul>

@@ -17,7 +17,7 @@ import {
 } from "../architecture/source-contracts.js";
 import {
   ArchitectureConflict,
-  rebaseWhenHeadMoved,
+  rebaseWhenStale,
   withNativeDocuments,
   sourceRegistry,
   sourceRegistryPath,
@@ -64,7 +64,7 @@ export async function savePlanItem(
   // A save that lost the race to another writer is prepared again on the
   // newer version; only a real conflict in this record is refused.
   return architectureAccess.write(architecture, signal, (owned) =>
-    rebaseWhenHeadMoved(() => saveOnce(owned)),
+    rebaseWhenStale(() => saveOnce(owned)),
   );
   async function saveOnce(owned: AbortSignal) {
     const store = (await architectureAccess.open(architecture, true))!,

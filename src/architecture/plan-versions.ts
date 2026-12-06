@@ -60,6 +60,13 @@ export class PlanVersionError extends Error {
   }
 }
 
+/** A plan save refused only because another writer saved first (marked
+ * retryable by `retryableWhenStale`): it may be prepared again. */
+export const staleConflict = (error: unknown) =>
+  error instanceof PlanVersionError &&
+  error.code === "conflict" &&
+  (error as { retryable?: boolean }).retryable === true;
+
 /** Hash of a link's recorded fingerprint, so a later refresh is noticed. */
 export function fingerprintHash(fingerprint: unknown) {
   return createHash("sha256")

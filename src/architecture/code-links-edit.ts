@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Requirement creation and the remove/refresh link commands. */
 import type { PlanKind } from "./schema.js";
-import { ArchitectureConflict, headMoved } from "./import-merge.js";
+import { ArchitectureConflict, retryableWhenStale } from "./import-merge.js";
 import { newPlanItem } from "./planning.js";
 import { sha } from "./code-links-fingerprint.js";
 import { graphView, openGraph, symbolReference } from "./code-links-graph.js";
@@ -88,17 +88,9 @@ export async function createRequirement(
       const mapped = lockError(error);
       if (mapped !== error) throw mapped;
       if (error instanceof ArchitectureConflict)
-        throw Object.assign(
-          new CodeLinkError("record-conflict", (error as Error).message),
-          // Only a save that kept losing the race to other writers may pass
-          // on a later try; a duplicate ID or a refused edit will not.
-          headMoved(error)
-            ? {
-                retryable: true,
-                action:
-                  "Other writers kept changing the plan; nothing was saved. Read the record again, then repeat the change.",
-              }
-            : {},
+        throw retryableWhenStale(
+          new CodeLinkError("record-conflict", error.message),
+          error,
         );
       throw error;
     }
