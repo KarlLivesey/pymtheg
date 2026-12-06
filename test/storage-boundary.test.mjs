@@ -71,8 +71,11 @@ test("initialization and all project stores use only .pymtheg", () =>
     const graph = openProjectGraph(root, initialized.workspace.id);
     graphStore.close(graph);
     assert.deepEqual(await readdir(root), [".pymtheg"]);
-    for (const item of Object.keys(layout))
-      await readFile(storagePath(root, item));
+    for (const [item, path] of Object.entries(layout)) {
+      assert.match(path, /^\.pymtheg\//, item);
+      // The sync lease exists only while a process keeps the graph current.
+      if (item !== "graphSync") await readFile(storagePath(root, item));
+    }
   }));
 
 test("deleting rebuildable state preserves history, decisions, links, settings and unsaved drafts; the graph regenerates identically", () =>

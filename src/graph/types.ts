@@ -267,6 +267,8 @@ export interface ToolchainRequest {
   setting: Json;
   /** A selected Cargo.toml for a trusted, rootless Rust checkout. */
   rustManifest?: string;
+  /** `graph.rustAllFeatures`: run the all-features pass. */
+  rustAllFeatures?: boolean;
   /** C-109: this machine's declared Rust compiler inputs (never committed). */
   rustInputs?: import("../shared/config.js").RustInputs;
   /** A rebuildable directory the module may use (built helpers, caches). */

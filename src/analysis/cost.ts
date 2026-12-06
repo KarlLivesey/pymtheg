@@ -13,6 +13,7 @@ import { implementationsOf } from "../semantic/core-interfaces.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/identity.js";
 import { compareBudget, budgetLimits } from "./budget.js";
+import { armFeasibility, guaranteeFeasibility } from "./feasibility.js";
 export type Cost =
   | { kind: "constant"; value: bigint }
   | { kind: "variable"; name: string }
@@ -155,7 +156,7 @@ function resolvedSize(e: Expr, bindings: Map<string, Cost>): Cost {
   const path = pathOf(e);
   if (path !== null && bindings.has(path)) return bindings.get(path)!;
   if (e.kind === "name") return size(e);
-  if (e.kind === "field" && e.name === "count") {
+  if (e.kind === "field" && (e.name === "count" || e.name === "size")) {
     const base = pathOf(e.base);
     if (base !== null && bindings.has(base)) return bindings.get(base)!;
     return size(e);
@@ -179,8 +180,9 @@ export function size(e: Expr): Cost {
         : { kind: "unknown", reason: "not a nonnegative integer" };
     case "name":
       return { kind: "variable", name: e.name };
+    // A list's count or a map's size is the collection's bounded size.
     case "field":
-      return e.name === "count" && e.base.kind === "name"
+      return (e.name === "count" || e.name === "size") && e.base.kind === "name"
         ? { kind: "variable", name: e.base.name }
         : { kind: "unknown", reason: "dependent size" };
     case "binary":
@@ -421,14 +423,20 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
         );
         sizes.set(path, substitute(bound, values));
       };
-      for (const e of callee.meta.ensures) {
+      // An impossible contract sizes nothing: no result satisfies it.
+      const possible = !guaranteeFeasibility(ir, callee).impossible;
+      for (const e of possible ? callee.meta.ensures : []) {
         sizeClauses(e, counter("result"));
         // `match result { Ok(items) => items.count <= E, _ => true }`: the
         // Ok arm sizes the Ok payload, which a match on the bound value
         // hands to its Ok binding.
         if (e.kind === "match" && pathOf(e.expr) === "result")
           for (const arm of e.arms)
-            if (arm.tag === "Ok" && arm.binding)
+            if (
+              arm.tag === "Ok" &&
+              arm.binding &&
+              !armFeasibility(ir, callee, arm).impossible
+            )
               sizeClauses(arm.value, counter(arm.binding));
       }
       // `bound result <= N`: the result's size, or its Ok payload's.
@@ -481,8 +489,13 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             if (s.each) {
               // One call per element, all at once: time is one call's,
               // other work is per element.
-              const count = resolvedSize(s.each.count, bindings),
-                one = walk(s.body, new Map(bindings)).next ?? zero;
+              const count = resolvedSize(s.each.count, bindings);
+              // A provably empty fan-out makes no call, as a loop.
+              if (evaluate(count, d.meta.bounds) === 0n) {
+                item.next = zero;
+                break;
+              }
+              const one = walk(s.body, new Map(bindings)).next ?? zero;
               item = {
                 next: metric === "time" ? one : multiply(count, one),
                 returned: null,

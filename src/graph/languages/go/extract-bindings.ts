@@ -48,7 +48,12 @@ export function finalize(desc: Desc, stack: Binding[] = []): Desc {
       return {
         k: "var",
         d,
-        alts: [d, ...binding.writes.map((write) => finalize(write, inner))],
+        alts: [
+          d,
+          ...distinct(binding.d, binding.writes).map((write) =>
+            finalize(write, inner),
+          ),
+        ],
       };
     }
     case "sel":
@@ -100,6 +105,32 @@ export function finalize(desc: Desc, stack: Binding[] = []): Desc {
       return desc;
   }
 }
+/**
+ * A binding's writes without repeats, in order: the values it may hold are a
+ * set, so a write described exactly like the declared value or an earlier
+ * write adds nothing. Generated code (a goyacc parser's 2,744 identical
+ * `sqlDollar = sqlS[...]` arms) would otherwise multiply every use's
+ * description. Live bindings compare by identity.
+ */
+function distinct(declared: Desc, writes: readonly Desc[]): Desc[] {
+  const ids = new Map<Binding, number>();
+  const key = (desc: Desc) =>
+    JSON.stringify(desc, (name, value: unknown) => {
+      if (name !== "b" || typeof value !== "object" || value === null)
+        return value;
+      const binding = value as Binding;
+      if (!ids.has(binding)) ids.set(binding, ids.size);
+      return ids.get(binding);
+    });
+  const seen = new Set([key(declared)]);
+  return writes.filter((write) => {
+    const k = key(write);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
 /** The innermost operand of a selector/call chain, looking through bindings. */
 export function rootKind(desc: Desc, depth = 0): string {
   if (depth > 12) return "unknown";

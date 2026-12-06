@@ -76,6 +76,11 @@ export interface ToolchainModuleState {
     degraded?: string[];
   };
   /**
+   * Rust, with the all-features pass off: how many skipped files only a
+   * non-default feature compiles, and the setting that answers them.
+   */
+  featureGated?: { files: number; setting: string };
+  /**
    * C-109: the declared compiler inputs the route verified and used: each
    * Git link's path, commit, tree and content digest, the native digest and
    * the fingerprint the key includes.
@@ -209,6 +214,14 @@ function rustState(
     ...(available.inputs ? { inputs: available.inputs as Json } : {}),
     ...(Array.isArray(available.roots)
       ? { roots: available.roots as { root: string; reason: string }[] }
+      : {}),
+    ...(available.featureGated && typeof available.featureGated === "object"
+      ? {
+          featureGated: available.featureGated as {
+            files: number;
+            setting: string;
+          },
+        }
       : {}),
     ...(available.allFeatures && typeof available.allFeatures === "object"
       ? {

@@ -34,6 +34,10 @@ import {
   degraded,
   joinPass,
 } from "./toolchain-all-features.js";
+import {
+  ALL_FEATURES_SETTING,
+  featureGates,
+} from "./toolchain-feature-gates.js";
 import { inputsReport, verifyRustInputs } from "./toolchain-inputs.js";
 import {
   cargoHomeFor,
@@ -70,6 +74,8 @@ export interface RouteAnswers {
   configuration: string;
   /** Files answered by the all-features pass, with its configuration. */
   configurations?: ReadonlyMap<string, string>;
+  /** With the pass off: files a non-default feature compiles, with the gate. */
+  featureGates?: ReadonlyMap<string, string>;
 }
 
 /** Test hooks for the run (controlled clock and limit). */
@@ -337,8 +343,10 @@ async function route(
     projectId,
     standardImpls.methods,
   );
-  // Rust files the default configuration does not compile (a module behind
-  // a non-default feature): a second pass with every feature on.
+  // Rust files the default configuration does not compile. One behind a
+  // non-default feature is answered by a second pass with every feature on,
+  // when the project opts in (`graph.rustAllFeatures`; it costs a second
+  // rust-analyzer run); otherwise its links say which feature and setting.
   const configurations = new Map<string, string>();
   const unindexed = rust.filter(
     (file) =>
@@ -346,8 +354,12 @@ async function route(
       !indexed.has(file.path) &&
       !(file.path in withheld),
   );
+  const gates =
+    !partial.length && !plan.manifest
+      ? featureGates(unindexed, rust, contexts)
+      : new Map<string, string>();
   const allFeatures =
-    !partial.length && !plan.manifest && unindexed.length
+    request.rustAllFeatures && gates.size
       ? await allFeaturesPass(
           request,
           {
@@ -395,6 +407,9 @@ async function route(
       ? { degraded: degraded(run), buildScriptWithheld: scriptWithheld }
       : {}),
     ...(allFeatures ? { allFeatures } : {}),
+    ...(gates.size && !allFeatures
+      ? { featureGated: { files: gates.size, setting: ALL_FEATURES_SETTING } }
+      : {}),
     withheld: withheld as unknown as Json,
     join: joined.counts as unknown as Json,
   });
@@ -407,6 +422,7 @@ async function route(
     install.analyzerVersion,
     configuration,
     configurations,
+    allFeatures ? new Map() : gates,
   );
 }
 
@@ -453,6 +469,8 @@ function routeAnswers(
   configuration: string,
   /** Files answered by the all-features pass, with its configuration. */
   configurations: ReadonlyMap<string, string> = new Map(),
+  /** With that pass off: files a non-default feature compiles, with the gate. */
+  gates: ReadonlyMap<string, string> = new Map(),
 ): RouteAnswers {
   const libraryAnswers = new Map<string, Map<number, LibraryAnswer>>();
   for (const [path, group] of joined.libraryAnswers) {
@@ -479,6 +497,7 @@ function routeAnswers(
     rustAnalyzer,
     configuration,
     ...(configurations.size ? { configurations } : {}),
+    ...(gates.size ? { featureGates: gates } : {}),
   };
 }
 

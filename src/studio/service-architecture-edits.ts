@@ -16,7 +16,7 @@ import {
   removedRecordsInUse,
 } from "../architecture/planning-integrity.js";
 import { prepareAndIndexInWorker } from "../architecture/runner.js";
-import { planSchema } from "../architecture/schema.js";
+import { documentPathProblem, planSchema } from "../architecture/schema.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
@@ -67,6 +67,8 @@ export async function editArchitectureDocument(
   /** Who made the change, shown with the revision. */
   source = "Edited in Studio",
 ) {
+  const problem = documentPathProblem(path);
+  if (problem) throw new StudioError(400, problem);
   return architectureAccess.write(architecture, signal, async (owned) => {
     const store = await architectureAccess.open(architecture, true);
     // A store with no revision yet takes its first document from none ("").

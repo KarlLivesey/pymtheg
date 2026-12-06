@@ -50,6 +50,14 @@ export type ImportSource = Pick<
 export class ArchitectureConflict extends Error {
   readonly status = 409;
 }
+/** Another writer saved first: nothing of this request was saved, and
+ * repeating it against the new revision is safe. Other conflicts need a
+ * different request. */
+export class StaleRevision extends ArchitectureConflict {
+  readonly retryable = true;
+  readonly action =
+    "Another writer saved first; nothing of this request was saved. Repeat the request, reading the current state first if it depends on it.";
+}
 export function sourceRegistry(documents: readonly ArchitectureDocument[]) {
   const found = documents.find((d) => d.path === sourceRegistryPath);
   if (!found)
@@ -408,4 +416,14 @@ export function mergeArchitectureImport(
       })),
     },
   };
+}
+/** `wrapped`, marked retryable (with the stale action) when `cause` is a
+ * stale revision; other conflicts stay not retryable. */
+export function retryableWhenStale<E extends Error>(
+  wrapped: E,
+  cause: ArchitectureConflict,
+): E {
+  return cause instanceof StaleRevision
+    ? Object.assign(wrapped, { retryable: true, action: cause.action })
+    : wrapped;
 }

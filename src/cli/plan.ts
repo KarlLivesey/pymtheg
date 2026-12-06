@@ -19,6 +19,7 @@ import {
 } from "../architecture/plan-versions-store.js";
 import { runGraphInWorker } from "./graph-runner.js";
 import { initialiseForCliWrite } from "./main-trust.js";
+import { leftOpenAtFinish, leftOpenText } from "../architecture/plan-finish.js";
 import type { PlanRecordInput } from "../architecture/plan-records.js";
 import {
   planConnectionKinds,
@@ -162,7 +163,7 @@ function statusText(s: PlanVersionStatus): string[] {
         (i.proposal?.status === "proposed"
           ? `\n    proposed link: ${i.proposal.symbol.kind} ${i.proposal.symbol.identity} ${i.proposal.symbol.path}${i.proposal.symbol.line === null ? "" : ":" + i.proposal.symbol.line} (accept: pymtheg link add ${i.item} ${i.proposal.symbol.graphId})`
           : i.proposal
-            ? `\n    no link proposed: ${i.proposal.reason}`
+            ? `\n    ${i.proposal.status === "present" ? "planned location present" : "no link proposed"}: ${i.proposal.reason}`
             : ""),
     );
   if (v.missingCodeTotal) {
@@ -379,11 +380,18 @@ export async function planCommand(
         ...change,
         source: "Saved by pymtheg plan",
       });
-      data = s;
+      // A finish says what it left open between the plan and the code.
+      const left =
+        change.action === "finish"
+          ? await leftOpenAtFinish({ ...common, noSync: true })
+          : null;
+      const notice = left && leftOpenText(left);
+      data = left ? { ...s, leftOpen: left } : s;
       lines = [
         s.checkpoint
           ? `Saved; plan checkpoint ${s.checkpoint.slice(0, 12)}.`
           : "Saved.",
+        ...(notice ? [notice] : []),
         ...statusText(s),
       ];
     }

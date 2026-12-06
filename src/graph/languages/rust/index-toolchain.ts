@@ -16,6 +16,7 @@ import {
 } from "./index-input.js";
 import { lastSegment, selectionFacts } from "./index-selection-facts.js";
 import { designB, importNamespaces, insideOpaque } from "./index-selection.js";
+import { ALL_FEATURES_SETTING } from "./toolchain-feature-gates.js";
 
 const DISAGREEMENT_LIMIT = 50;
 
@@ -149,7 +150,21 @@ export function decideToolchain(
     a.result.links = a.result.links.map((l, j) => {
       const data = (l.data ?? {}) as Record<string, Json>;
       if ("tcl" in data) return decideLibrary(l, data, f.path);
-      if (!("tc" in data)) return l;
+      if (!("tc" in data)) {
+        // A file only a non-default feature compiles: the default pass has
+        // no answer there, and the link says what would give one.
+        const gate = toolchain.featureGates?.[f.path];
+        if (!gate) return l;
+        bump("none:feature-off");
+        return {
+          ...l,
+          data: {
+            ...data,
+            toolchainOutcome: "none:feature-off",
+            featureGate: `${gate}; set ${ALL_FEATURES_SETTING} to answer it`,
+          },
+        };
+      }
       const { tc, tcLocal, tcTrace, ...rest } = data;
       // The strict join records a checkout symbol id; anything else names
       // no symbol.
