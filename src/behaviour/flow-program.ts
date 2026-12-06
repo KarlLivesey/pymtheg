@@ -12,6 +12,7 @@ import {
 import type { Span } from "../shared/identity.js";
 import type { Value, Environment } from "./values.js";
 import { expandMachine } from "./machine-expand.js";
+import { composeMachine } from "./machine-compose.js";
 export class FlowUnsupported extends Error {}
 export interface FlowScope {
   inputs?: Record<string, unknown[]>;
@@ -89,6 +90,11 @@ export interface FlowGraph {
   edges: { from: number; to: number; operation: string; span: Span }[];
   assumptions: string[];
   entryId: string;
+  /**
+   * States where the flow can take no step and no path reaches a finished
+   * state: it cannot complete (a call that is never submitted or answered).
+   */
+  blocked?: { state: number; message: string; span: Span }[];
 }
 function program(flow: Callable): Program {
   const code: Instruction[] = [];
@@ -250,7 +256,7 @@ export function compileFlow(
           "Linked protocol outcomes cannot be replaced by a result scope",
         );
       const instance = protocols.get(machine.id) ?? {
-        machine: expandProtocol(machine),
+        machine: expandProtocol(ir, machine),
         submits: new Set<string>(),
       };
       instance.submits.add(d.meta.protocol.submit);
@@ -270,9 +276,9 @@ export function compileFlow(
     ]),
   };
 }
-function expandProtocol(machine: Machine): Machine {
+function expandProtocol(ir: ProjectIR, machine: Machine): Machine {
   try {
-    return expandMachine(machine);
+    return expandMachine(composeMachine(ir, machine));
   } catch (error) {
     throw new FlowUnsupported(String(error));
   }

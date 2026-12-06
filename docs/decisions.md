@@ -27,7 +27,7 @@ implementation evidence. This ledger refines its contracts. No approval gate.
   is independent. All loop/retry compositions with variable stopping are upper
   bounds; zero loops eliminate unreachable unknown costs. Unbounded recursive
   call SCCs have unknown costs. No arbitrary algebra expansion.
-- Own/take and lexical read borrow only. Resources are explicit automata.
+- Own/take, lexical read borrow and `borrow mut`. Resources are explicit automata.
   All exits, including match alternatives/cancellation, preserve obligations.
   Transfer records a new obligation owner; abstract callees require `settles`
   summaries indexed by each result alternative and Cancelled. Absence leaves
@@ -238,6 +238,10 @@ specified by the user's machine; Pymtheg supplies no implicit idempotency.
 - Empty property families are not emitted as five superficial safety passes. A
   flow without explicit obligations gets only `executionSafe`, with a visible
   assumption that no business-safety assertion was exercised.
+- A flow that cannot complete never passes. When a running flow state has no
+  step of its own and no path, other than cancellation, reaches a return or a
+  violation (a protocol call that is never submitted or never answered),
+  `flowCanComplete` is violated at that statement with a source-replayed trace.
 - Studio has per-document bounded undo history; changing files or opening a
   historical snapshot cannot apply another file's edits. The original volatile workspace was superseded by transactional draft recovery
   described below. Source saves remain explicit.
@@ -4666,6 +4670,18 @@ else changed (Rust module 85). It is recorded as a dependency input the
 next index run analyses again, while queries still treat the stored graph
 as current.
 
+### Work budgets use stated result sizes and zero for unnamed metrics
+
+An op's `ensures result.count <= E` (also `<`, `==`, the mirrored forms and
+`result.field.count`) bounds the size of the value a flow binds with
+`call op(...) as x`, with the op's parameters replaced by the call's
+arguments, so a later `for` over `x` or `x.field` has a bounded count. The
+postcondition is recorded as an assumption. An op that states at least one
+`cost` has stated its cost profile: every metric it does not name is 0 for
+it, also recorded as an assumption. An op with no `cost` line at all stays
+unknown in every metric. A `Result<List<T>, E>` cannot state its Ok size yet.
+
+
 ### Protocol operations with parameters
 A linked protocol operation may take plain and borrowed parameters. The
 submit event stays parameterless: arguments do not change the machine, so the
@@ -4688,3 +4704,35 @@ state-dependent index is reported unsupported rather than expanded into case
 splits. Expansion is capped at 4,096 states, event instances and invariant
 terms, and a larger machine is reported unsupported with its size.
 
+### Machine composition
+A machine reads or assigns another machine's state as `M.s` (and `M.s[i]`
+for indexed state). Checking a machine composes it with every machine it
+reaches by such references: one merged machine whose events interleave, with
+the other machines' members renamed `M.s`, `M.e` and `M.rule`; an assignment
+to `M.s` happens in the same atomic step as the event. All composed rules are
+checked. This is shared-variable interleaving, the smallest form that covers
+a pool and its queue or a client and a server; there are no channels or
+synchronised event names. A machine that only serves as a part needs no rules
+of its own; the composed machine still needs one.
+
+### Mutable borrow: `borrow mut`
+
+A `borrow mut` parameter or argument lends a resource for one call. The
+callee may change the resource's data (a `state.R` effect) but not its
+lifecycle state, and it cannot transfer or settle it, as with a Rust
+`&mut` whose typestate is fixed. A read `borrow` passed to an operation that
+has a `state.R` effect and no `take`/`borrow mut` parameter of `R` is O005.
+A read-borrowed parameter cannot be lent mutably, and a resource passed by
+`take` or `borrow mut` cannot appear twice in one call (O005). Scaffolds
+emit `&mut T` for Rust and `*T` for Go.
+
+### Owned resources in loops: entry-state fixpoint
+
+`for` and `retry` bodies may now change, lend or transfer resources owned
+outside the loop (O008 is no longer reported). The ownership analysis walks
+the body from the join of the loop entry and every state earlier iterations
+leave, until that join stops growing; the lifecycle state sets and transfer
+flags are finite, so it always stops. Findings come from the final walk, so
+a transfer, illegal transition or wrong state in a later iteration is a
+counterexample. A literal positive count leaves the loop only from an
+iteration's end state; any other count may also skip the body.
