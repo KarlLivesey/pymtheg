@@ -13,6 +13,7 @@ import { withImportInventory } from "../architecture/import-policy.js";
 import { prepareAndIndexInWorker } from "../architecture/runner.js";
 import {
   bundleSchema,
+  nonCanonicalDocumentPath,
   type importResolutionSchema,
 } from "../architecture/schema.js";
 import {
@@ -25,6 +26,8 @@ import {
 import { newlyBrokenAuthoredLinks } from "../architecture/work.js";
 import { projectDocumentation } from "../project/documents.js";
 import { hash } from "../shared/identity.js";
+import type { StudioService } from "./service.js";
+import * as studio from "./service.js";
 import { readSourceBytes, SourceReadError } from "../shared/source-read.js";
 import { architectureLimits } from "../architecture/limits.js";
 import { externalSourceLabel, sharedSourceLabel } from "../storage/paths.js";
@@ -98,58 +101,69 @@ export async function architectureBundle(
   return bundleSchema.parse(value);
 }
 
-/** A bundle's preview: it is restored as the design it holds. */
-export function bundlePreview(
-  bundle: ArchitectureBundle,
-  options: ImportOptions,
-): ImportOutcome {
-  return {
-    summary: {
-      committed: false,
-      source: { kind: "bundle", label: bundleLabel(bundle, options) },
-      changes: {
-        added: bundle.documents.map((d) => d.path),
-        changed: [],
-        removed: [],
-      },
-    },
-    exitCode: 0,
-  };
-}
-export const bundleLabel = (
-  bundle: ArchitectureBundle,
-  options: ImportOptions,
-) => options.name ?? bundle.revision?.label ?? "Imported architecture bundle";
+const bundleLabel = (bundle: ArchitectureBundle, options: ImportOptions) =>
+  options.name ?? bundle.revision?.label ?? "Imported architecture bundle";
 
-/** What importing a bundle saved, from the index it produced. */
-export function bundleOutcome(
+/**
+ * Imports (or previews) a design exported from Studio as Studio's own import
+ * does: previewed against the current design, so conflicts, kept native
+ * work and newly broken planning links show, with `resolutions` applied;
+ * conflicts, and newly broken links unless allowed, stop it at the preview.
+ */
+export async function importArchitectureBundleSource(
+  service: StudioService,
   bundle: ArchitectureBundle,
   options: ImportOptions,
-  index: {
-    id: string;
-    documents: unknown[];
-    entities: unknown[];
-    edges: unknown[];
-    warnings: string[];
-  },
-): ImportOutcome {
+  signal: AbortSignal,
+): Promise<ImportOutcome> {
+  const preview = await studio.previewArchitectureImport(
+    service,
+    bundleLabel(bundle, options),
+    { bundle, resolutions: options.resolutions ?? [] },
+    signal,
+  );
+  const broken = preview.newlyBrokenAuthoredLinks;
+  const blocked = broken.length > 0 && !options.allowBrokenLinks;
+  const stopped = preview.conflicts.length > 0 || blocked;
+  const shown = {
+    source: preview.source,
+    changes: preview.summary,
+    newlyBrokenAuthoredLinks: broken,
+  };
+  if (options.preview || stopped)
+    return {
+      summary: {
+        committed: false,
+        ...shown,
+        ...(blocked
+          ? {
+              message:
+                "Native planning links would break. Review this preview; use --allow-broken-links only to accept that change explicitly.",
+            }
+          : {}),
+        conflicts: preview.conflicts,
+        warnings: preview.warnings,
+        ready: !stopped,
+      },
+      exitCode: stopped ? 2 : 0,
+    };
+  const index = await studio.commitPreparedArchitectureImport(
+    service,
+    preview.token,
+    signal,
+  );
   return {
     summary: {
       committed: true,
       revision: index.id,
-      source: { kind: "bundle", label: bundleLabel(bundle, options) },
+      ...shown,
       documents: index.documents.length,
       entities: index.entities.length,
       edges: index.edges.length,
       sourceStatus: "imported_unverified",
-      changes: {
-        added: bundle.documents.map((d) => d.path),
-        changed: [],
-        removed: [],
-      },
       warnings: index.warnings,
     },
-    exitCode: 0,
+    exitCode: broken.length ? 2 : 0,
   };
 }
 
@@ -241,6 +255,8 @@ export async function importArchitectureFolder(
         selectedId +
         ". Run an import preview to see source IDs.",
     );
+  const problem = nonCanonicalDocumentPath(loaded.documents.map((d) => d.path));
+  if (problem) throw Error(problem);
   const source = {
     id: existing?.id ?? "folder:" + hash(loaded.root),
     label: shared(options.sourceName ?? existing?.label ?? loaded.root),
