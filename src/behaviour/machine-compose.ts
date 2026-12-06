@@ -30,6 +30,7 @@ export function composeMachine(ir: ProjectIR, entry: Machine): Machine {
     states: renamed.flatMap((m) => m.states),
     events: renamed.flatMap((m) => m.events),
     invariants: renamed.flatMap((m) => m.invariants),
+    ...composedClock(renamed),
     ...(renamed.some((m) => m.liveness?.length)
       ? { liveness: renamed.flatMap((m) => m.liveness ?? []) }
       : {}),
@@ -117,6 +118,14 @@ function rename(
       ...(i.params ? { params: i.params.map(binder) } : {}),
       expr: expr(i.expr),
     })),
+    ...(m.clock
+      ? {
+          clock: {
+            ...m.clock,
+            ...(m.clock.guard ? { guard: expr(m.clock.guard) } : {}),
+          },
+        }
+      : {}),
     ...(m.liveness
       ? {
           liveness: m.liveness.map((l) => ({
@@ -129,4 +138,21 @@ function rename(
         }
       : {}),
   };
+}
+/** One clock for the composed machine: time passes for every part at once,
+ * so it may pass only while every part's clock guard holds. Parts with
+ * different steps are refused before composition. */
+function composedClock(parts: Machine[]): Pick<Machine, "clock"> {
+  const clocks = parts.flatMap((m) => (m.clock ? [m.clock] : []));
+  const first = clocks[0];
+  if (!first) return {};
+  const guards = clocks.flatMap((c) => (c.guard ? [c.guard] : []));
+  const guard = guards.reduce<Expr | undefined>(
+    (all, g) =>
+      all ? { kind: "binary", op: "&&", left: all, right: g, span: g.span } : g,
+    undefined,
+  );
+  const { guard: _guard, ...rest } = first;
+  void _guard;
+  return { clock: { ...rest, ...(guard ? { guard } : {}) } };
 }

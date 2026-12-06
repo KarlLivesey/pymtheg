@@ -8,6 +8,7 @@ import {
   readWorkspace,
 } from "../project/workspace.js";
 import {
+  sourceOnlyMeaning,
   trustAnswerHow,
   trustNextStep,
   trustQuestion,
@@ -272,7 +273,7 @@ export async function project(
       : {}),
     ...(page.workspace === null
       ? {
-          initialisation: `This project is not initialised: it has no .pymtheg/project.json. Trusted lets the languages' official tools run on it, as building it would; source only means Pymtheg starts no program on its behalf, neither a build tool nor Git, and only reads the repository's files and writes its own .pymtheg/ files. ${trustNextStep}`,
+          initialisation: `This project is not initialised: it has no .pymtheg/project.json. Trusted lets the languages' official tools run on it, as building it would; source only: ${sourceOnlyMeaning} ${trustNextStep}`,
         }
       : {}),
     runIds: [...workspace.runs.keys()],
