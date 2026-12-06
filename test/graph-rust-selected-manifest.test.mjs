@@ -7,6 +7,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
+import { standardMacroFacts } from "../dist/graph/languages/rust/std-macro-facts.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { openSqliteGraphStore } from "../dist/graph/store.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
@@ -78,6 +79,9 @@ test(
       }
     };
 
+    // The toolchain's standard macro facts are asked once per process; the
+    // launches counted below are the index's own.
+    await standardMacroFacts(root);
     const spawning = channel("child_process");
     let launches = 0;
     const onSpawn = () => launches++;

@@ -275,3 +275,75 @@ export function branchOf(
       }
     : null;
 }
+
+/** Which of `ids` are separate branches relative to `active` (one ancestry walk). */
+export function branchesAmong(
+  db: Database,
+  version: number,
+  active: string | null,
+  ids: readonly string[],
+): BranchRow[] {
+  if (!ids.length) return [];
+  const wanted = new Set(ids);
+  if (!paged(version))
+    return branchReview(listRevisions(db, version, false), active).filter((b) =>
+      wanted.has(b.id),
+    );
+  return db
+    .prepare(
+      `${tips} SELECT id,label,recorded,reviewed FROM tips WHERE id IN (SELECT value FROM json_each(?2))`,
+    )
+    .all(active ?? "", JSON.stringify([...wanted]))
+    .map((row) => ({
+      id: String(row.id),
+      label: String(row.label),
+      reviewed: !!row.reviewed,
+      lineage: row.recorded ? ("recorded" as const) : ("unknown" as const),
+    }));
+}
+
+/** How many saved versions continue directly from `id`. */
+export function childCount(db: Database, version: number, id: string) {
+  if (!paged(version))
+    return listRevisions(db, version, false).filter((r) => r.parentId === id)
+      .length;
+  return Number(
+    db
+      .prepare("SELECT count(*) AS n FROM checkpoint_parents WHERE parent=?")
+      .get(id)?.n ?? 0,
+  );
+}
+
+/** Every stored revision's id, label, created time and source, newest
+ * first (the order of `listRevisions`), one row at a time. */
+export function* revisionMetadata(
+  db: Database,
+  version: number,
+): Generator<{ id: string; label: string; created: string; source: string }> {
+  const sql =
+    version >= 4
+      ? "SELECT c.id,c.label,c.created,c.source FROM checkpoints c JOIN checkpoint_log l ON l.checkpoint=c.id ORDER BY l.ordinal DESC"
+      : version >= 3
+        ? "SELECT id,label,created,source FROM checkpoints ORDER BY rowid DESC"
+        : "SELECT id,label,created,source FROM revisions ORDER BY created DESC,id";
+  for (const row of db.prepare(sql).iterate())
+    yield {
+      id: String(row.id),
+      label: String(row.label),
+      created: String(row.created),
+      source: String(row.source),
+    };
+}
+
+/** How many stored revisions carry a label. */
+export function revisionLabelCount(
+  db: Database,
+  version: number,
+  label: string,
+): number {
+  const table = version >= 3 ? "checkpoints" : "revisions";
+  return Number(
+    db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE label = ?`).get(label)
+      ?.n ?? 0,
+  );
+}

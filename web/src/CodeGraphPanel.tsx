@@ -60,6 +60,7 @@ export function CodeGraphPanel({
   /** Planning here: the group a new item joins, the version's items, and a refresh. */
   planning: {
     group: string;
+    parent?: { item: string; title: string } | undefined;
     revision: string;
     items: PlanVersionItem[];
     onChanged: (select?: string) => void;
@@ -132,6 +133,7 @@ export function CodeGraphPanel({
         {plan?.version && <PlanDrift plan={plan} onSelect={onSelect} />}
         <PlanHereForm
           group={planning.group}
+          parent={planning.parent}
           items={planning.items}
           onPlanned={(item) => planning.onChanged("plan:" + item)}
         />
@@ -180,7 +182,10 @@ export function CodeGraphPanel({
     );
   }
   if (selected.type === "plan") {
-    const item = plan?.version?.items.find((i) => i.item === selected.item);
+    const item = [
+      ...(plan?.planned ?? []),
+      ...Object.values(plan?.nodes ?? {}).flatMap((n) => n.list),
+    ].find((i) => i.item === selected.item);
     return (
       <aside
         className="code-graph-panel"
@@ -188,7 +193,8 @@ export function CodeGraphPanel({
       >
         <h3>{item?.title || selected.item}</h3>
         <p className="muted">
-          {item ? STATE_LABEL[item.state] : "planned"}; no code links to it yet.
+          {item ? STATE_LABEL[item.state] : "planned"}
+          {item?.links.length ? "" : "; no code links to it yet."}
         </p>
         <PlannedNotes
           items={[selected.item]}

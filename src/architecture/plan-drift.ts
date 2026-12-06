@@ -23,6 +23,7 @@ import { withPlan } from "./plan-versions-store.js";
 import { planVersionsSchema, PlanVersionError } from "./plan-versions.js";
 import * as graphStore from "../graph/store.js";
 import { ownedSymbols } from "./plan-ownership.js";
+import { codeKinds as codeRecordKinds } from "./plan-status.js";
 import type { GraphLink, GraphSymbol } from "../graph/types.js";
 
 export interface DriftPair {
@@ -35,11 +36,20 @@ export interface PlanDrift {
   /** Planned connections between records that both have current code. */
   compared: number;
   unplanned: (DriftPair & {
+    /** The planned connection kinds the code shows between them (see
+     * `connectionKinds`); empty when it shows only general links. */
+    kinds: string[];
     /** Up to three code links that make the connection. */
     via: { from: string; to: string; path: string; kind: string }[];
   })[];
-  missing: (DriftPair & { kind: string })[];
-  unconfirmed: (DriftPair & { kind: string; reason: string })[];
+  /** `codeKinds`: present when the records are connected in code, but not
+   * by a link of the planned kind (the kinds the code does show). */
+  missing: (DriftPair & { kind: string; codeKinds?: string[] })[];
+  unconfirmed: (DriftPair & {
+    kind: string;
+    reason: string;
+    codeKinds?: string[];
+  })[];
   /** Each list above is one page (`offset`, `limit`); these are their sizes. */
   unplannedTotal: number;
   missingTotal: number;
@@ -67,6 +77,55 @@ function paged(result: PlanDrift): PlanDrift {
     missingTotal: result.missing.length,
     unconfirmedTotal: result.unconfirmed.length,
   };
+}
+
+/** Planned connection kinds that must be shown by a code link of the same
+ * kind; any other planned kind (depends-on, satisfies, tests, supersedes,
+ * supports) is met by any code connection. `part-of` is a record's parent. */
+const byCodeKind = new Set([
+  "calls",
+  "uses-type",
+  "imports",
+  "extends",
+  "implements",
+  "part-of",
+]);
+const typeKinds = new Set([
+  "class",
+  "interface",
+  "struct",
+  "enum",
+  "union",
+  "trait",
+  "type",
+]);
+/** The planned connection kinds one graph link shows, by the graph's
+ * language-independent link kinds: a reference counts as using a type when
+ * its target is a type declaration. */
+export function connectionKinds(
+  kind: string,
+  target: GraphSymbol | undefined,
+): string[] {
+  switch (kind) {
+    case "calls":
+      return ["calls"];
+    case "types":
+      return ["uses-type"];
+    case "references":
+      return target && typeKinds.has(target.kind) ? ["uses-type"] : [];
+    case "imports":
+      return ["imports"];
+    case "extends":
+    case "embeds":
+      return ["extends"];
+    case "implements":
+      return ["implements"];
+    case "contains":
+    case "receiver":
+      return ["part-of"];
+    default:
+      return [];
+  }
 }
 
 const targets = (link: GraphLink) =>
@@ -114,18 +173,32 @@ export async function planDrift(
     // when large): which record owns each symbol, which records have code,
     // and the record pairs the code connects.
     db.exec(
-      "CREATE TEMP TABLE drift_owner (symbol TEXT NOT NULL, record TEXT NOT NULL, direct INTEGER NOT NULL, PRIMARY KEY (symbol, record));" +
+      "CREATE TEMP TABLE drift_owner (symbol TEXT NOT NULL, record TEXT NOT NULL, rank INTEGER NOT NULL, PRIMARY KEY (symbol, record));" +
+        "CREATE INDEX temp.drift_owner_record ON drift_owner (record, symbol);" +
         "CREATE TEMP TABLE drift_record (record TEXT PRIMARY KEY, uncertain TEXT);" +
-        "CREATE TEMP TABLE drift_pair (a TEXT NOT NULL, b TEXT NOT NULL, origin TEXT NOT NULL, other TEXT NOT NULL, via TEXT NOT NULL, planned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (a, b));",
+        "CREATE TEMP TABLE drift_gap (list TEXT NOT NULL, body TEXT NOT NULL);" +
+        "CREATE TEMP TABLE drift_seen (a TEXT NOT NULL, b TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (a, b, kind));" +
+        "CREATE TEMP TABLE drift_pair (a TEXT NOT NULL, b TEXT NOT NULL, origin TEXT NOT NULL, other TEXT NOT NULL, via TEXT NOT NULL, kinds TEXT NOT NULL, planned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (a, b));",
     );
     try {
       const own = db.prepare(
-        "INSERT INTO drift_owner VALUES (?, ?, ?) ON CONFLICT (symbol, record) DO UPDATE SET direct = MAX(direct, excluded.direct)",
+        "INSERT INTO drift_owner VALUES (?, ?, ?) ON CONFLICT (symbol, record) DO UPDATE SET rank = MAX(rank, excluded.rank)",
       );
-      // A symbol's owners: every record that links it directly, or, when
-      // none does, every record whose linked symbol holds it.
+      // A symbol's owners are the records of its highest rank: a code-kind
+      // record (module, type, function, …) before a design record
+      // (requirement, decision, …), and within each, a direct link before
+      // holding it as a member or nested symbol. So a requirement linked to
+      // a function's code does not take that code's connections.
+      const rankOf = (record: string, direct: boolean) =>
+        (codeRecordKinds.has(snapshot.records.record(record)?.kind ?? "")
+          ? 2
+          : 0) + (direct ? 1 : 0);
       const ownersQuery = db.prepare(
-        "SELECT record FROM drift_owner o WHERE symbol = ? AND direct = (SELECT MAX(direct) FROM drift_owner WHERE symbol = o.symbol) ORDER BY record",
+        "SELECT record FROM drift_owner o WHERE symbol = ? AND rank = (SELECT MAX(rank) FROM drift_owner WHERE symbol = o.symbol) ORDER BY record",
+      );
+      // Two records that link the same symbol directly are the same code.
+      const shareCode = db.prepare(
+        "SELECT 1 FROM drift_owner x JOIN drift_owner y ON y.symbol = x.symbol WHERE x.record = ? AND y.record = ? AND x.rank % 2 = 1 AND y.rank % 2 = 1 LIMIT 1",
       );
       const ownersOf = (symbol: string) =>
         ownersQuery.all(symbol).map((r) => String(r.record));
@@ -150,20 +223,21 @@ export async function planDrift(
         for (const symbol of symbols) {
           if (view.fileStatus(symbol.file)?.status !== "clean")
             markUncertain.run(`${symbol.file} did not parse cleanly`, record);
-          own.run(symbol.id, record, 1);
+          own.run(symbol.id, record, rankOf(record, true));
           for (const s of ownedSymbols(graph, symbol))
-            if (s.id !== symbol.id) own.run(s.id, record, 0);
+            if (s.id !== symbol.id)
+              own.run(s.id, record, rankOf(record, false));
         }
       }
       // Pass 2: the graph links leaving each record's own code.
       const pairOf = db.prepare(
-        "SELECT via FROM drift_pair WHERE a = ? AND b = ?",
+        "SELECT via, kinds FROM drift_pair WHERE a = ? AND b = ?",
       );
       const addPair = db.prepare(
-        "INSERT INTO drift_pair (a, b, origin, other, via) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO drift_pair (a, b, origin, other, via, kinds) VALUES (?, ?, ?, ?, ?, ?)",
       );
-      const setVia = db.prepare(
-        "UPDATE drift_pair SET via = ? WHERE a = ? AND b = ?",
+      const setPair = db.prepare(
+        "UPDATE drift_pair SET via = ?, kinds = ? WHERE a = ? AND b = ?",
       );
       for (const { record, links } of code.records())
         for (const symbol of symbolsOf(links))
@@ -180,19 +254,35 @@ export async function planDrift(
                   if (other === record) continue;
                   const [a, b] =
                     record < other ? [record, other] : [other, record];
+                  const targetSymbol = graphStore.getSymbol(graph, target);
                   const step = {
                     from: source.identity,
-                    to: graphStore.getSymbol(graph, target)?.identity ?? target,
+                    to: targetSymbol?.identity ?? target,
                     path: link.file,
                     kind: link.kind,
                   };
+                  const supported = connectionKinds(link.kind, targetSymbol);
                   const row = pairOf.get(a, b);
                   if (!row)
-                    addPair.run(a, b, record, other, JSON.stringify([step]));
+                    addPair.run(
+                      a,
+                      b,
+                      record,
+                      other,
+                      JSON.stringify([step]),
+                      JSON.stringify(supported),
+                    );
                   else {
                     const via = JSON.parse(String(row.via)) as unknown[];
-                    if (via.length < 3)
-                      setVia.run(JSON.stringify([...via, step]), a, b);
+                    const kinds = JSON.parse(String(row.kinds)) as string[];
+                    setPair.run(
+                      JSON.stringify(via.length < 3 ? [...via, step] : via),
+                      JSON.stringify(
+                        [...new Set([...kinds, ...supported])].sort(),
+                      ),
+                      a,
+                      b,
+                    );
                   }
                 }
             }
@@ -201,29 +291,75 @@ export async function planDrift(
       const coded = db.prepare(
         "SELECT uncertain FROM drift_record WHERE record = ?",
       );
+      const sameCode =
+        "SELECT ? AS r UNION SELECT y.record FROM drift_owner x JOIN drift_owner y ON y.symbol = x.symbol WHERE x.record = ? AND x.rank % 2 = 1 AND y.rank % 2 = 1";
+      const pairsBetween = db.prepare(
+        `WITH f(r) AS (${sameCode}), t(r) AS (${sameCode}) SELECT p.a, p.b, p.kinds FROM drift_pair p JOIN f JOIN t ON (p.a = f.r AND p.b = t.r) OR (p.a = t.r AND p.b = f.r) ORDER BY p.rowid`,
+      );
       const markPlanned = db.prepare(
         "UPDATE drift_pair SET planned = 1 WHERE a = ? AND b = ?",
       );
-      const seen = new Set<string>();
-      for (const item of snapshot.plan.items)
-        for (const link of item.links) {
-          const from = "plan:" + item.id,
-            to = link.target;
-          const fromCode = coded.get(from),
-            toCode = to === from ? undefined : coded.get(to);
-          if (!fromCode || !toCode) continue;
-          const [a, b] = from < to ? [from, to] : [to, from];
-          if (seen.has(a + "\n" + b)) continue;
-          seen.add(a + "\n" + b);
-          result.compared++;
-          if (markPlanned.run(a, b).changes) continue;
-          const reason = (fromCode.uncertain ?? toCode.uncertain) as
-            | string
-            | null;
-          if (reason)
-            result.unconfirmed.push({ from, to, kind: link.kind, reason });
-          else result.missing.push({ from, to, kind: link.kind });
-        }
+      const addGap = db.prepare(
+        "INSERT INTO drift_gap (list, body) VALUES (?, ?)",
+      );
+      const firstSeen = db.prepare(
+        "INSERT INTO drift_seen VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
+      );
+      // Every planned connection, a record's parent as "part-of", streamed
+      // from the plan's rows (or its document when they are behind).
+      for (const { from, to, kind } of snapshot.records.planned()) {
+        const fromCode = coded.get(from),
+          toCode = to === from ? undefined : coded.get(to);
+        if (!fromCode || !toCode) continue;
+        const [a, b] = from < to ? [from, to] : [to, from];
+        if (!firstSeen.run(a, b, kind).changes) continue;
+        result.compared++;
+        // The code pairs between the two records, or records linked to the
+        // same code as either of them (the same code, whoever owns it).
+        const rows = pairsBetween.all(from, from, to, to);
+        for (const r of rows) markPlanned.run(String(r.a), String(r.b));
+        const row = rows.length ? rows[0] : undefined;
+        const codeKinds = [
+          ...new Set(
+            rows.flatMap((r) => JSON.parse(String(r.kinds)) as string[]),
+          ),
+        ].sort();
+        // A general kind (depends-on, supports, …) is met by any code
+        // connection; a code kind only by a connection of that kind.
+        if (row && (!byCodeKind.has(kind) || codeKinds.includes(kind)))
+          continue;
+        // Records linked to the same code are connected in any planned way.
+        if (shareCode.get(from, to)) continue;
+        const reason = (fromCode.uncertain ?? toCode.uncertain) as
+          | string
+          | null;
+        const shown = row ? { codeKinds } : {};
+        addGap.run(
+          reason ? "unconfirmed" : "missing",
+          JSON.stringify({
+            from,
+            to,
+            kind,
+            ...(reason ? { reason } : {}),
+            ...shown,
+          }),
+        );
+      }
+      const gaps = (list: string) => ({
+        total: Number(
+          db
+            .prepare("SELECT COUNT(*) AS n FROM drift_gap WHERE list = ?")
+            .get(list)?.n ?? 0,
+        ),
+        items: db
+          .prepare(
+            "SELECT body FROM drift_gap WHERE list = ? ORDER BY rowid LIMIT ? OFFSET ?",
+          )
+          .all(list, limit, offset)
+          .map((r) => JSON.parse(String(r.body)) as never),
+      });
+      const missing = gaps("missing"),
+        unconfirmed = gaps("unconfirmed");
       const unplannedTotal = Number(
         db
           .prepare("SELECT COUNT(*) AS n FROM drift_pair WHERE planned = 0")
@@ -231,21 +367,29 @@ export async function planDrift(
       );
       const unplanned = db
         .prepare(
-          "SELECT origin, other, via FROM drift_pair WHERE planned = 0 ORDER BY rowid LIMIT ? OFFSET ?",
+          "SELECT origin, other, via, kinds FROM drift_pair WHERE planned = 0 ORDER BY rowid LIMIT ? OFFSET ?",
         )
         .all(limit, offset)
         .map((r) => ({
           from: String(r.origin),
           to: String(r.other),
+          kinds: JSON.parse(String(r.kinds)) as string[],
           via: JSON.parse(
             String(r.via),
           ) as PlanDrift["unplanned"][number]["via"],
         }));
-      const page = paged(result);
-      return { ...page, unplanned, unplannedTotal };
+      return {
+        ...result,
+        unplanned,
+        unplannedTotal,
+        missing: missing.items,
+        missingTotal: missing.total,
+        unconfirmed: unconfirmed.items,
+        unconfirmedTotal: unconfirmed.total,
+      };
     } finally {
       db.exec(
-        "DROP TABLE IF EXISTS temp.drift_owner; DROP TABLE IF EXISTS temp.drift_record; DROP TABLE IF EXISTS temp.drift_pair;",
+        "DROP TABLE IF EXISTS temp.drift_owner; DROP TABLE IF EXISTS temp.drift_record; DROP TABLE IF EXISTS temp.drift_pair; DROP TABLE IF EXISTS temp.drift_seen; DROP TABLE IF EXISTS temp.drift_gap;",
       );
     }
   });

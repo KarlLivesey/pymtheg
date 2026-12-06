@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MIT
 // What a macro_rules! expansion can bind in the surrounding scope: the names
 // in an invocation's input and the names and shapes its transcribers emit.
-import type { Node } from "web-tree-sitter";
+import {
+  descendantsOfType,
+  field,
+  type SyntaxNode as Node,
+} from "./syntax-tree.js";
 import { compact } from "./parse-syntax.js";
 import {
   inner,
@@ -53,14 +57,14 @@ export function macroInput(
         node.type === "associated_type" ||
         node.type === "macro_definition")
     ) {
-      const itemName = node.childForFieldName("name");
+      const itemName = field(node, "name");
       if (itemName) itemNames.add(compact(itemName.text).normalize());
     }
-    if (node.childCount) {
+    if (node.children.length) {
       if (node.type !== "macro_invocation") nestedCalls(node.children);
       else if (
         !isScopeNeutralMacro(
-          compact(node.childForFieldName("macro")?.text ?? "")
+          compact(field(node, "macro")?.text ?? "")
             .split("::")
             .at(-1)!,
         )
@@ -200,7 +204,7 @@ export function inspectScope(
   for (const { call } of emitted) {
     const input = macroInput([call.group]);
     for (const name of input.names) names.add(name);
-    if (call.group.descendantsOfType("metavariable").length)
+    if (descendantsOfType(call.group, "metavariable").length)
       inputCanBind = true;
     // An attribute on a thread-local declaration can rewrite the static.
     if (call.name.endsWith("::thread_local") && input.hasAttributes)
@@ -269,9 +273,9 @@ export function inspectScope(
         tokens.some(
           (n) =>
             n.type === "*" ||
-            n.descendantsOfType("*").length > 0 ||
+            descendantsOfType(n, "*").length > 0 ||
             n.type === "metavariable" ||
-            n.descendantsOfType("metavariable").length > 0,
+            descendantsOfType(n, "metavariable").length > 0,
         )
       )
         opaque = true;
