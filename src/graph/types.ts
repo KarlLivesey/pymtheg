@@ -222,6 +222,16 @@ export interface ResolutionContext {
    */
   input?: ResolutionInput;
   /**
+   * Present with `input` to a module that declares `emitsResolutions`:
+   * hands over the decisions for links in `file` and the links added in
+   * `file`, staged until they are validated and written a page of files at
+   * a time. Decisions the module also returns join them.
+   */
+  emitDecisions?: (
+    file: string,
+    decisions: { resolutions: LinkResolution[]; links: AddedLink[] },
+  ) => void;
+  /**
    * Every captured file: this module's with their facts, other modules' as
    * path, module and status only. Resolve from facts or the program
    * constructed by analyze, never disk.
@@ -433,6 +443,11 @@ export interface LanguageModule {
    * `context.input` instead of being handed every record, symbol and link.
    */
   readsResolutionInput?: true;
+  /**
+   * With `readsResolutionInput`: hands its decisions over grouped by file
+   * through `context.emitDecisions` instead of returning them all at once.
+   */
+  emitsResolutions?: true;
   /**
    * Hands its analysis results over one file at a time through
    * `context.emit` instead of returning them all at once.
