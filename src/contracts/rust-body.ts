@@ -209,6 +209,9 @@ function expression(f: Frame, e: ContractExpr): string {
         throw new RustUnsupported("A suspending call inside an expression");
       return `${callee.name}(${callArgs(f, callee, e.args)})`;
     }
+    case "implementation":
+      // A shared trait object of the implementing value.
+      return `(std::sync::Arc::new(${value(f, e.value, { kind: "named", symbolId: e.typeId })}) as ${f.scope.type({ kind: "named", symbolId: e.interfaceId })})`;
     case "variant":
       return variant(f, e, undefined);
     case "record": {
@@ -327,7 +330,10 @@ function statements(
           throw new RustUnsupported(
             "The body awaits a suspending call but its own signature is synchronous",
           );
-        const call = `${callee.name}(${callArgs(f, callee, s.args)})${callee.async ? ".await" : ""}`;
+        const target = s.receiver
+          ? `${s.receiver.kind === "local" ? place(f, s.receiver) : `(${expression(f, s.receiver)})`}.${callee.name}`
+          : callee.name;
+        const call = `${target}(${callArgs(f, callee, s.args)})${callee.async ? ".await" : ""}`;
         const tagged = f.tracksTag && s.tagged;
         const name = s.binding
           ? declare(f, s.binding, { type: callee.result })

@@ -34,11 +34,22 @@ export interface GoScope {
   variant: (unionId: string, name: string) => string | undefined;
   variants: (unionId: string) => { name: string; type: string }[];
   field: (recordId: string, name: string) => string | undefined;
+  /** How a value of `type` becomes interface `iface`: a record's methods
+   * take a pointer, a union's variants the value itself. */
+  implementation: (
+    type: string,
+    iface: string,
+  ) => "pointer" | "value" | undefined;
   reserved: ReadonlySet<string>;
   imports: Set<string>;
   helpers: Set<GoHelper>;
 }
 export const goHelpers = {
+  pymthegRef: [
+    "func pymthegRef[T any](value T) *T {",
+    "    return &value",
+    "}",
+  ],
   pymthegBig: [
     "func pymthegBig(digits string) *big.Int {",
     "    value, _ := new(big.Int).SetString(digits, 10)",
@@ -186,6 +197,13 @@ function expression(f: Frame, e: ContractExpr): string {
       if (!callee || callee.result.kind === "result")
         throw new GoUnsupported("A call inside an expression must be a rule");
       return `${callee.name}(${callArgs(f, callee, e.args)})`;
+    }
+    case "implementation": {
+      const how = f.scope.implementation(e.typeId, e.interfaceId);
+      if (!how) throw new GoUnsupported("Unknown implementation");
+      if (how === "value") return expression(f, e.value);
+      f.scope.helpers.add("pymthegRef");
+      return `pymthegRef(${expression(f, e.value)})`;
     }
     case "variant":
       if (e.result)
@@ -339,7 +357,10 @@ function statements(
       case "call": {
         const callee = f.scope.callee(s.symbolId);
         if (!callee) throw new GoUnsupported("Unknown callee");
-        const call = `${callee.name}(${callArgs(f, callee, s.args)})`,
+        const target = s.receiver
+          ? `${expression(f, s.receiver)}.${callee.name}`
+          : callee.name;
+        const call = `${target}(${callArgs(f, callee, s.args)})`,
           r = callee.result,
           name = s.binding ?? "outcome";
         if (r.kind === "result") {
