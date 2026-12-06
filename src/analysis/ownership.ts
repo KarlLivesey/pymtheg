@@ -97,6 +97,8 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           for (const arm of s.arms)
             if (arm.tag === "Ok" && arm.binding)
               aliases.set(s.expr.name, arm.binding);
+        if (s.kind === "try" && s.expr.kind === "name")
+          aliases.set(s.expr.name, s.name);
         for (const b of blocks(s)) collectAliases(b);
       }
     };
@@ -531,8 +533,10 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             break;
           }
           case "for":
-          case "retry": {
-            if (s.count.kind === "literal" && s.count.value === 0n) break;
+          case "retry":
+          case "while": {
+            const count = s.kind === "while" ? s.bound : s.count;
+            if (count?.kind === "literal" && count.value === 0n) break;
             // Every iteration starts from the join of the loop entry and
             // the states earlier iterations leave behind. The domain is
             // finite (lifecycle state sets and transfer flags of the outer
@@ -629,8 +633,11 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
               }
               return { entry, after: iteration(entry) };
             };
+            // A while loop may stop after any iteration, so it takes the
+            // fixpoint below.
             const literal =
               !element &&
+              s.kind !== "while" &&
               s.count.kind === "literal" &&
               typeof s.count.value === "bigint"
                 ? s.count.value
@@ -668,6 +675,23 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
               delete consumed.iterating;
               if (!consumed.borrow) consumed.moved = "yes";
             }
+            break;
+          }
+          case "try": {
+            // Like match r { Ok(name) => continue, _ => propagate r }: the
+            // error path leaves the flow with everything else still owned.
+            const result = s.expr.kind === "name" ? s.expr.name : null,
+              failed = clone(state);
+            for (const [key, r] of [...failed])
+              if (r.guard && r.guard.result === result) failed.delete(key);
+            exit(failed, s.span, inCancel ? "Cancellation return" : "Return");
+            for (const [key, r] of [...state])
+              if (r.guard && r.guard.result === result) {
+                state.delete(key);
+                const copy = { ...r };
+                delete copy.guard;
+                state.set(s.name, copy);
+              }
             break;
           }
           case "return":

@@ -107,6 +107,28 @@ test("cost zero, exclusive branch, early return, bounded retry and nested scan",
   assert.equal(cost(r, "scan").maximum, "400");
   assert.equal(cost(r, "scan").expression, "N * N");
 });
+test("let mut locals accumulate, and a size reassigned in a loop is not reused", () => {
+  const r = check(
+    work +
+      "flow sum(xs: List<Nat>) -> Nat bound xs <= 3 { let mut total = 0; for x in xs { total = total + x; } return total; } flow grow(xs: List<Nat>) -> Unit bound xs <= 3 { let mut n = 0; for x in xs { n = n + 1; } for i in n { call tick(); } }",
+  );
+  assert.deepEqual(
+    r.report.diagnostics.filter((d) => d.severity === "error"),
+    [],
+  );
+  assert.equal(cost(r, "grow").classification, "unknown");
+  const loops = check(
+    work +
+      "op more() -> Bool cost calls exact 1; flow open() -> Unit { let mut go = true; while go { call more() as m; go = m; } } flow capped() -> Unit { let mut go = true; while go bound 4 { call more() as m; go = m; } }",
+  );
+  assert.equal(cost(loops, "open").classification, "unknown");
+  assert.equal(cost(loops, "capped").maximum, "4");
+  assert.ok(
+    codes(check("flow f() -> Nat { let n = 0; n = 1; return n; }")).includes(
+      "N001",
+    ),
+  );
+});
 test("unknown costs and recursive costs never become zero", () => {
   const r = check(
     work +
@@ -400,6 +422,32 @@ test("if and match expressions choose a value and stay exhaustive", () => {
     codes(
       check('rule r(b: Bool) -> Nat = if b { 1 } else { "two" };'),
     ).includes("T002"),
+  );
+});
+test("? and propagate pass an error on into a wider error union", () => {
+  const head =
+    resource +
+    "type Small = A | B(Nat); type Wide = A | B(Nat) | C; op get() -> Result<Nat, Small>; op open() -> Result<File, Wide> effects(state.File) creates result; ";
+  const ok = check(
+    head +
+      "flow f() -> Result<Nat, Wide> { call get() as r; let v = r?; return Ok(v + 1); } flow g() -> Result<Unit, Wide> effects(state.File) { call open() as o; let file = o?; call get() as r; match r { Ok(n) => { transition file -> Closed; return Ok(unit); } _ => { transition file -> Closed; propagate r; } } } on cancel { transition file -> Closed; }",
+  );
+  assert.deepEqual(codes(ok), []);
+  assert.ok(
+    codes(
+      check(
+        head +
+          "flow f() -> Result<Nat, Small> { call open() as o; let x = o?; return Ok(1); }",
+      ),
+    ).includes("T002"),
+  );
+  assert.ok(
+    codes(
+      check(
+        head +
+          "flow g() -> Result<Unit, Wide> effects(state.File) { call open() as o; let file = o?; call get() as r; let n = r?; transition file -> Closed; return Ok(unit); } on cancel { transition file -> Closed; }",
+      ),
+    ).includes("O004"),
   );
 });
 test("Result errors are closed unions and cannot override the success tag", () => {

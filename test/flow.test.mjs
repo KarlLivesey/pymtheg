@@ -64,6 +64,23 @@ test("tagged outcomes and nested calls share source semantics", () => {
       ),
     /linked to a protocol machine/,
   );
+  const early = model(
+    "type E = Failed; op choose() -> Result<Unit, E>; flow main() -> Result<Unit, E> { call choose() as r; let v = r?; assert false; return Ok(unit); }",
+  );
+  assert.ok(early.states.some((s) => s.status === "violated"));
+  assert.ok(early.states.some((s) => s.status === "returned"));
+});
+test("a mutable accumulator carries its value across iterations", () => {
+  const graph = model(
+    "flow main(N: Nat) -> Unit bound N <= 3 { let mut total = 0; for i in N { total = total + 1; } assert total < 3; }",
+  );
+  assert.ok(graph.states.some((s) => s.status === "violated"));
+  assert.ok(graph.states.some((s) => s.status === "returned"));
+  const capped = model(
+    "flow main(N: Nat) -> Unit bound N <= 3 { let mut n = 0; while n < N bound 2 { n = n + 1; } }",
+  );
+  assert.ok(capped.states.some((s) => s.error?.code === "assertion"));
+  assert.ok(capped.states.some((s) => s.status === "returned"));
 });
 test("bounded loops include zero iterations and short circuiting", () => {
   const graph = model(

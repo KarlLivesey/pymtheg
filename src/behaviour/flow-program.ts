@@ -29,6 +29,8 @@ interface Instruction {
     | "retry-enter"
     | "retry-test"
     | "parallel"
+    | "while-enter"
+    | "while-test"
     | "end";
   stmt: Stmt | null;
   next: number;
@@ -135,6 +137,16 @@ function program(flow: Callable): Program {
         code[test]!.yes = bodyEntry;
         code[test]!.loop = test;
         next = add({ op: "for-enter", stmt, next: test, loop: test });
+      } else if (stmt.kind === "while") {
+        // The body returns to the test. A bounded loop counts iterations;
+        // an unbounded one keeps no counter, so repeated states still close.
+        const test = add({ op: "while-test", stmt, next }),
+          bodyEntry = block(stmt.body, test);
+        code[test]!.yes = bodyEntry;
+        code[test]!.loop = test;
+        next = stmt.bound
+          ? add({ op: "while-enter", stmt, next: test, loop: test })
+          : test;
       } else if (stmt.kind === "retry") {
         const test = add({ op: "retry-test", stmt, next }),
           bodyEntry = block(stmt.body, test);

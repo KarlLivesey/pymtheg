@@ -14,12 +14,26 @@ import {
   type CheckContext,
   type Env,
 } from "./core-context.js";
-import { expression, invocation, matchArms } from "./core-expressions.js";
-import { callable, primitive, variants, type Type } from "./core-types.js";
+import {
+  expression,
+  invocation,
+  matchArms,
+  passOn,
+} from "./core-expressions.js";
+import {
+  callable,
+  errorType,
+  primitive,
+  variants,
+  type Type,
+} from "./core-types.js";
 function consumes(name: string, body: Stmt[]): boolean {
   for (const s of body) {
     if (
-      (s.kind === "match" || s.kind === "return" || s.kind === "propagate") &&
+      (s.kind === "match" ||
+        s.kind === "try" ||
+        s.kind === "return" ||
+        s.kind === "propagate") &&
       s.expr.kind === "name" &&
       s.expr.name === name
     )
@@ -60,6 +74,50 @@ export function statements(
       case "let": {
         const t = expression(ctx, s.expr, env, owner);
         bind(ctx, env, s.name, t, s.span);
+        if (s.mutable)
+          env.set(s.name, { type: t, span: s.span, mutable: true });
+        break;
+      }
+      case "assign": {
+        const local = env.get(s.name),
+          at = s.nameSpan ?? s.span;
+        const t = expression(ctx, s.expr, env, owner, local?.type);
+        if (!local) add(ctx, "N002", `Unknown local ${s.name}`, at);
+        else if (!local.mutable)
+          add(
+            ctx,
+            "N001",
+            `${s.name} is not mutable; declare it with let mut ${s.name} = ...;`,
+            at,
+            [local.span],
+          );
+        else {
+          expect(ctx, t, local.type, s.expr.span, [local.span]);
+          env.set(s.name, {
+            type: local.type,
+            span: local.span,
+            mutable: true,
+          });
+        }
+        break;
+      }
+      case "try": {
+        const t = expression(ctx, s.expr, env, owner),
+          expected = resolve(ctx, owner.result, owner);
+        if (t.kind !== "error" && t.kind !== "result")
+          add(ctx, "T002", "? needs a Result value", s.expr.span);
+        else if (expected.kind !== "result" && expected.kind !== "error")
+          add(
+            ctx,
+            "T002",
+            "? passes an error on, so the flow must return a Result",
+            s.span,
+            [owner.result.span],
+          );
+        else if (t.kind === "result")
+          passOn(ctx, t, expected, s.expr.span, [owner.result.span], true);
+        bind(ctx, env, s.name, t.kind === "result" ? t.ok : errorType, s.span);
+        if (s.expr.kind === "name") pending.delete(s.expr.name);
         break;
       }
       case "parallel": {
@@ -138,7 +196,12 @@ export function statements(
           s.expr.span,
           s.arms,
           env,
-          (arm, local) => {
+          (arm, local, covers) => {
+            // In an arm that cannot be Ok, the matched result is an error.
+            const name = s.expr.kind === "name" ? s.expr.name : null,
+              subject = name ? local.get(name) : undefined;
+            if (name && subject && !covers.includes("Ok"))
+              local.set(name, { ...subject, errorsOnly: true });
             all = statements(ctx, arm.body, local, owner, arm.bodySpan) && all;
           },
         );
@@ -147,6 +210,23 @@ export function statements(
             add(ctx, "C002", `Unhandled declared outcome ${v}`, s.span);
         if (s.expr.kind === "name") pending.delete(s.expr.name);
         terminated = all && outcomeHandled(vs.keys(), handled);
+        break;
+      }
+      case "while": {
+        expect(
+          ctx,
+          expression(ctx, s.test, env, owner),
+          primitive("Bool"),
+          s.test.span,
+        );
+        if (s.bound)
+          expect(
+            ctx,
+            expression(ctx, s.bound, env, owner),
+            primitive("Nat"),
+            s.bound.span,
+          );
+        statements(ctx, s.body, new Map(env), owner, s.bodySpan);
         break;
       }
       case "for":
@@ -204,7 +284,14 @@ export function statements(
       case "propagate": {
         const actual = expression(ctx, s.expr, env, owner),
           expected = resolve(ctx, owner.result, owner);
-        expect(ctx, actual, expected, s.expr.span, [owner.result.span]);
+        passOn(
+          ctx,
+          actual,
+          expected,
+          s.expr.span,
+          [owner.result.span],
+          s.expr.kind === "name" && env.get(s.expr.name)?.errorsOnly,
+        );
         if (s.expr.kind === "name") pending.delete(s.expr.name);
         terminated = true;
         break;
