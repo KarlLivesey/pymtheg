@@ -173,8 +173,11 @@ function statements(
     switch (s.kind) {
       case "let":
         out.push(
-          `${indent}const ${local(f, s.name)}: ${f.scope.type(s.type)} = ${expression(f, s.value)};`,
+          `${indent}${s.mutable ? "let" : "const"} ${local(f, s.name)}: ${f.scope.type(s.type)} = ${expression(f, s.value)};`,
         );
+        break;
+      case "assign":
+        out.push(`${indent}${local(f, s.name)} = ${expression(f, s.value)};`);
         break;
       case "call": {
         const callee = f.scope.callee(s.symbolId);
@@ -193,6 +196,45 @@ function statements(
           out.push(
             `${indent}lastTag = ${s.tagged && name ? name + ".tag" : "undefined"};`,
           );
+        break;
+      }
+      case "parallel": {
+        if (f.tracksTag)
+          throw new TypeScriptUnsupported(
+            "A parallel block inside a retry is not emitted yet",
+          );
+        // Arguments are evaluated before any result is bound.
+        const branches = s.calls.map((c) => {
+          const callee = f.scope.callee(c.symbolId);
+          if (!callee) throw new TypeScriptUnsupported("Unknown callee");
+          return {
+            callee,
+            binding: c.binding,
+            call: `${callee.name}(${c.args.map((a) => expression(f, a)).join(", ")})`,
+          };
+        });
+        if (branches.some((b) => b.callee.async)) {
+          f.awaits = true;
+          const names = branches.map((b) =>
+              b.binding ? local(f, b.binding) : "",
+            ),
+            all = `await Promise.all([${branches.map((b) => b.call).join(", ")}])`;
+          out.push(
+            names.some(Boolean)
+              ? `${indent}const [${names.join(", ")}] = ${all};`
+              : `${indent}${all};`,
+          );
+        } else {
+          out.push(
+            `${indent}// Parallel in the design: none of these calls suspends, so they run in turn.`,
+          );
+          for (const b of branches)
+            out.push(
+              b.binding
+                ? `${indent}const ${local(f, b.binding)} = ${b.call};`
+                : `${indent}${b.call};`,
+            );
+        }
         break;
       }
       case "if":
@@ -233,6 +275,21 @@ function statements(
           s.over === "list"
             ? `${indent}for (const ${name} of ${source}) {`
             : `${indent}for (let ${name} = 0n; ${name} < ${source}; ${name}++) {`,
+          ...nested(s.body),
+          `${indent}}`,
+        );
+        break;
+      }
+      case "while": {
+        const iterations = s.bound ? fresh(f, "iterations") : null;
+        out.push(
+          ...(iterations ? [`${indent}let ${iterations} = 0n;`] : []),
+          `${indent}while (${expression(f, s.test)}) {`,
+          ...(iterations && s.bound
+            ? [
+                `${indent}  if (${iterations}++ >= ${expression(f, s.bound)}) throw new Error("While loop exceeded its bound");`,
+              ]
+            : []),
           ...nested(s.body),
           `${indent}}`,
         );
@@ -281,7 +338,7 @@ const hasRetry = (body: ContractStatement[]): boolean =>
       s.kind === "retry" ||
       (s.kind === "if" && (hasRetry(s.yes) || hasRetry(s.no))) ||
       (s.kind === "match" && s.arms.some((a) => hasRetry(a.body))) ||
-      (s.kind === "for" && hasRetry(s.body)),
+      ((s.kind === "for" || s.kind === "while") && hasRetry(s.body)),
   );
 
 /** Function body lines for a lowered flow or rule; throws TypeScriptUnsupported. */

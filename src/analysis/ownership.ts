@@ -97,6 +97,8 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           for (const arm of s.arms)
             if (arm.tag === "Ok" && arm.binding)
               aliases.set(s.expr.name, arm.binding);
+        if (s.kind === "try" && s.expr.kind === "name")
+          aliases.set(s.expr.name, s.name);
         for (const b of blocks(s)) collectAliases(b);
       }
     };
@@ -475,6 +477,41 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
               );
             break;
           }
+          case "parallel": {
+            // Branches run at once: a resource two branches use must only
+            // be read-borrowed by both. Otherwise the branches act as in
+            // sequence, each call checked against the state before it.
+            const shared = new Map<
+              string,
+              { branches: number; exclusive: boolean }
+            >();
+            for (const b of s.body) {
+              if (b.kind !== "invoke") continue;
+              const mine = new Map<string, boolean>();
+              for (const a of b.args)
+                if (a.expr.kind === "name" && state.has(a.expr.name))
+                  mine.set(
+                    a.expr.name,
+                    (mine.get(a.expr.name) ?? false) || a.mode !== "borrow",
+                  );
+              for (const [name, exclusive] of mine) {
+                const u = shared.get(name) ?? { branches: 0, exclusive: false };
+                u.branches++;
+                u.exclusive ||= exclusive;
+                shared.set(name, u);
+              }
+            }
+            for (const [name, u] of shared)
+              if (u.branches > 1 && u.exclusive)
+                emit(
+                  "O005",
+                  `${name} is used by two parallel branches while mutably borrowed or transferred`,
+                  s.span,
+                  [state.get(name)!.origin],
+                );
+            current = walk(s.body, state, inCancel);
+            break;
+          }
           case "match": {
             let merged: State | null = null;
             for (const arm of s.arms) {
@@ -496,8 +533,10 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             break;
           }
           case "for":
-          case "retry": {
-            if (s.count.kind === "literal" && s.count.value === 0n) break;
+          case "retry":
+          case "while": {
+            const count = s.kind === "while" ? s.bound : s.count;
+            if (count?.kind === "literal" && count.value === 0n) break;
             // Every iteration starts from the join of the loop entry and
             // the states earlier iterations leave behind. The domain is
             // finite (lifecycle state sets and transfer flags of the outer
@@ -594,8 +633,11 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
               }
               return { entry, after: iteration(entry) };
             };
+            // A while loop may stop after any iteration, so it takes the
+            // fixpoint below.
             const literal =
               !element &&
+              s.kind !== "while" &&
               s.count.kind === "literal" &&
               typeof s.count.value === "bigint"
                 ? s.count.value
@@ -633,6 +675,23 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
               delete consumed.iterating;
               if (!consumed.borrow) consumed.moved = "yes";
             }
+            break;
+          }
+          case "try": {
+            // Like match r { Ok(name) => continue, _ => propagate r }: the
+            // error path leaves the flow with everything else still owned.
+            const result = s.expr.kind === "name" ? s.expr.name : null,
+              failed = clone(state);
+            for (const [key, r] of [...failed])
+              if (r.guard && r.guard.result === result) failed.delete(key);
+            exit(failed, s.span, inCancel ? "Cancellation return" : "Return");
+            for (const [key, r] of [...state])
+              if (r.guard && r.guard.result === result) {
+                state.delete(key);
+                const copy = { ...r };
+                delete copy.guard;
+                state.set(s.name, copy);
+              }
             break;
           }
           case "return":

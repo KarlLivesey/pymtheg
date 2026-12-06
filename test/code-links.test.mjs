@@ -1165,6 +1165,28 @@ test("plan versions: built comes from code links; finish needs every item built,
     await assert.rejects(planItemDetail({ ...options, item: "R99" }), {
       code: "item-not-found",
     });
+    // plan remove deletes a record nothing depends on, and refuses one that
+    // another record connects to or a finished version holds.
+    const removeRefused = async (item, reason) => {
+      const r = await pym(root, "plan", "remove", item, "--json");
+      assert.equal(r.code, 3);
+      assert.equal(JSON.parse(r.stdout).error.code, "record-in-use");
+      assert.match(JSON.parse(r.stdout).error.message, reason);
+      await planItemDetail({ ...options, item });
+    };
+    await removeRefused("R1", /used by plan:R3/);
+    await removeRefused("R3", /finished version v1/);
+    assert.equal(
+      (await pym(root, "plan", "add", "R5", "--title", "Typo")).code,
+      0,
+    );
+    assert.equal((await pym(root, "plan", "remove", "R5")).code, 0);
+    await assert.rejects(planItemDetail({ ...options, item: "R5" }), {
+      code: "item-not-found",
+    });
+    assert.deepEqual(states(await planVersionStatus(options)), [
+      ["R2", "planned"],
+    ]);
     // v1 keeps its own shape: a note changed in v2 reads as it was in v1.
     await changePlanVersion({
       ...options,
@@ -1450,6 +1472,18 @@ test("plan versions: built comes from code links; finish needs every item built,
           ).text,
         ).items.find((i) => i.id === "R2").title;
       assert.equal(await titleOf(), "Pulled title");
+      // A merge left Git's conflict markers in a record: reported, not loaded.
+      const merged = await readFile(r2, "utf8");
+      await writeFile(
+        r2,
+        `<<<<<<< HEAD\n${merged}=======\n${merged.replace("Pulled title", "Theirs")}>>>>>>> topic\n`,
+      );
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /merge conflicts in \.pymtheg\/design\/: plan\/records\/R2\.json/,
+      );
+      assert.equal(await titleOf(), "Pulled title");
+      await writeFile(r2, merged);
       // The database and the folder both changed: refused, nothing changed.
       const direct = await openArchitectureStore(clone, { writer });
       await writeStoreCodeLink(direct, "local-only", { record: "R2" });

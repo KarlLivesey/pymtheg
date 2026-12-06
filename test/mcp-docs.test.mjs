@@ -154,7 +154,10 @@ test("every documented MCP call executes as written, including explicit legacy r
       blocks.join("\n"),
     )(
       s.call,
-      (file, text) => writeFile(join(root, file), text),
+      async (file, text) => {
+        await mkdir(dirname(join(root, file)), { recursive: true });
+        await writeFile(join(root, file), text);
+      },
       (condition) => assert.ok(condition),
       refuse,
     );
