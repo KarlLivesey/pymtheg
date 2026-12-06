@@ -49,6 +49,7 @@ import {
 } from "./plan-status.js";
 import { recordsWithCodeAt, withPlanCode, type PlanCode } from "./plan-code.js";
 import { planRecordsReader, type PlanRecords } from "./plan-records-read.js";
+import type { DatabaseSync as Database } from "node:sqlite";
 import type { ArchitectureStore } from "./store.js";
 import type { CheckpointOptions } from "./store-content.js";
 import { versionShape, type PlanReading } from "./plan-version-shape.js";
@@ -553,6 +554,9 @@ export type ChangePlanVersionInput = CodeLinkOptions &
     studio?: StudioService;
     /** Who made the change, shown with the revision (default: Studio). */
     source?: string;
+    /** The version the caller showed as open: a change to the open version
+     * is refused, changing nothing, when another version is open now. */
+    expectedVersion?: string;
   } & Omit<StatusPage, "version">;
 
 const bare = (id: string) => id.replace(/^plan:/, "");
@@ -665,6 +669,18 @@ async function recordsLabel(
   return `Plan version ${name}: ${count} item${count === 1 ? "" : "s"}`;
 }
 
+/** Refuses a change made for `expected` when it is no longer the open
+ * version (another client finished it, say); read inside the change's write. */
+function requireExpectedOpen(db: Database, expected: string | undefined) {
+  if (expected === undefined) return;
+  const open = table.openVersion(db)?.id;
+  if (open !== expected)
+    throw new PlanVersionError(
+      "conflict",
+      `Version ${expected} is no longer the open version${open ? ` (${open} is)` : ""}; nothing was changed. Read the versions again and retry.`,
+    );
+}
+
 /** Applies one change and returns the status of the version changed (or
  * started). A change that edits records saves them and the version change
  * as one checkpoint transaction, so a refused or interrupted change saves
@@ -696,6 +712,8 @@ export async function changePlanVersion(
         next,
         await recordsLabel(input, root, items.length),
         (db, recorded, saved) => {
+          if (action.action === "plan")
+            requireExpectedOpen(db, input.expectedVersion);
           const target = { db, recorded };
           changed =
             action.action === "start"
@@ -727,6 +745,8 @@ export async function changePlanVersion(
         `No planning record ${unknown.join(", ")}. Give a title to create it.`,
         unknown,
       );
+    if (input.action !== "start")
+      requireExpectedOpen(store.db, input.expectedVersion);
     const entries = items.map((i) => ({ item: i.item, group: i.group }));
     let changed: PlanVersion;
     switch (input.action) {

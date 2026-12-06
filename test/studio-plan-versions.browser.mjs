@@ -116,6 +116,20 @@ try {
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
     "To build",
   );
+  // A change sent for v1 from a page that still showed it open is refused,
+  // and v2 (open now) keeps R2 to build.
+  const stale = await fetch(new URL("/api/plan-versions", app.url), {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${app.token}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ action: "drop", item: "R2", expectedVersion: "v1" }),
+  });
+  assert.equal(stale.status, 409, await stale.text());
+  await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
+    "To build",
+  );
   // R1, dropped from v1, is an existing record: add it to v2 from here.
   const add = panel.getByRole("form", { name: "Add records to this version" });
   // A searched page from the server: R2, already in v2, is not offered.

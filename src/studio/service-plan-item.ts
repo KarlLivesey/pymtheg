@@ -395,10 +395,15 @@ export async function savePlanItem(
       next,
       owned,
     );
+    // A first record is checked against an empty design, as later saves
+    // are against their head.
     const regression = head
       ? (planningIntegrityRegression(head, prepared.index) ??
         removedRecordsInUse(store, head, prepared.index))
-      : null;
+      : planningIntegrityRegression(
+          { ...prepared.index, entities: [], edges: [] },
+          prepared.index,
+        );
     if (regression) throw new ArchitectureConflict(regression);
     if (owned.aborted)
       throw new StudioError(409, "Architecture save cancelled");
