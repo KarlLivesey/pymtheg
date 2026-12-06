@@ -222,6 +222,29 @@ function evaluateFact(ir: ProjectIR, e: Expr, env: Facts, depth = 0): Fact {
               };
             }
             return unknown;
+          // Known only for a nonnegative dividend and a positive divisor,
+          // where truncation is floor division.
+          case "/":
+            if (amin !== null && amin >= 0n && bmin !== null && bmin > 0n)
+              return {
+                kind: "integer",
+                min: bmax !== null ? amin / bmax : 0n,
+                max: amax !== null ? amax / bmin : null,
+              };
+            return unknown;
+          case "%":
+            if (amin !== null && amin >= 0n && bmin !== null && bmin > 0n) {
+              const below = bmax !== null ? bmax - 1n : null;
+              return {
+                kind: "integer",
+                min: 0n,
+                max:
+                  amax !== null && (below === null || amax < below)
+                    ? amax
+                    : below,
+              };
+            }
+            return unknown;
           default:
             return unknown;
         }

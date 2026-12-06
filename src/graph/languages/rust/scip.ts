@@ -2,7 +2,7 @@
 /**
  * C-43: a minimal reader for SCIP index files (protobuf, scip.proto): the
  * documents, their occurrences (range, symbol, roles) and the symbol strings
- * of rust-analyzer. No dependency. Ported from evidence/c-19/scip.mjs.
+ * of rust-analyzer. No dependency.
  */
 
 export interface ScipOccurrence {

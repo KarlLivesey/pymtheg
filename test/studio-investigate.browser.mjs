@@ -98,9 +98,9 @@ try {
       exact: false,
     }),
   ).toHaveCount(0);
-  await mkdir(browserEvidence("evidence/recovery"), { recursive: true });
+  await mkdir(browserEvidence("recovery"), { recursive: true });
   await page.screenshot({
-    path: browserEvidence("evidence/recovery/work-improvement.png"),
+    path: browserEvidence("recovery/work-improvement.png"),
     fullPage: true,
   });
   requested = page.waitForResponse((r) => r.url().endsWith("/api/run"));
@@ -163,9 +163,9 @@ try {
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
     .analyze();
   if (audit.violations.length) throw Error(JSON.stringify(audit.violations));
-  await mkdir(browserEvidence("evidence/recovery"), { recursive: true });
+  await mkdir(browserEvidence("recovery"), { recursive: true });
   await page.screenshot({
-    path: browserEvidence("evidence/recovery/investigation.png"),
+    path: browserEvidence("recovery/investigation.png"),
     fullPage: true,
   });
   console.log(
