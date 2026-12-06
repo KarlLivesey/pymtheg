@@ -128,7 +128,8 @@ An explicit data scope is an assumption, not proof for values outside that scope
 Externally effectful operations require an explicit `atomic` assumption or a
 linked protocol for behavioural checking. Linked `protocol` operations obtain their responses from the declared provider
 machine. A `results` override cannot replace a linked protocol. The first slice
-supports parameterless non-resource protocol operations, sequential calls, one
+supports protocol operations with plain or borrowed parameters (outcomes may
+read them) and non-resource results, sequential calls, one
 shared machine instance and finite events. Request, effect, delivery and unknown
 knowledge remain separate. No eventual-completion/fairness claim is made.
 

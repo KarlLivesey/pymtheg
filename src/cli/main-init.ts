@@ -137,7 +137,8 @@ export async function initCommand(run: CliRun): Promise<void> {
             : `${trust.asked === "no-terminal" && initialized.trustRecorded ? "No terminal to ask whether you trust this repository, so recorded source only. " : ""}${(await import("../project/trust.js")).trustSummary(initialized.trust)} Kept for this checkout in your own Pymtheg configuration, never in the repository; pymtheg trust lists answers and --revoke removes one.`,
           "Commit .pymtheg/project.json, .pymtheg/settings.json and .pymtheg/.gitignore with your designs.",
           "Planning/history in .pymtheg/shared/ and caches in .pymtheg/rebuildable/ stay local and ignored; share planning by exported history.",
-          `Next: ${identity.cli} doctor`,
+          `Next: open your coding agent in this folder; ${identity.cli} install (once per machine) gives it Pymtheg's tools.`,
+          `      ${identity.cli} doctor`,
           `      ${identity.cli} studio ${shellRoot}`,
           `      ${process.cwd() === initialized.root ? mcp : `(cd ${shellRoot} && ${mcp})`}`,
           documentation.status === "none"
