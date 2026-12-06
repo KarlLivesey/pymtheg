@@ -25,7 +25,7 @@ export type StandardMacroFacts = { neutral: string[] };
 const FACTS_FORMAT = "1";
 const UNITS = ["core", "alloc", "std"] as const;
 
-type Definition = {
+export type Definition = {
   name: string;
   unit: (typeof UNITS)[number];
   /** The attributes above the definition and the definition itself. */
@@ -34,6 +34,8 @@ type Definition = {
   builtin: boolean;
   /** The first arm's matcher, without its delimiters. */
   matcher: string;
+  /** Every arm's matcher, without delimiters, in order. */
+  matchers: string[];
 };
 
 /** Per rustc, once per process: a toolchain does not change under a run. */
@@ -87,9 +89,10 @@ async function cachedFacts(
   return facts;
 }
 
-async function readFacts(
+/** The exported and builtin macro definitions of the toolchain's rust-src. */
+export async function readDefinitions(
   rustc: string,
-): Promise<StandardMacroFacts | undefined> {
+): Promise<Map<string, Definition[]> | undefined> {
   const sysroot = await run(rustc, ["--print", "sysroot"]);
   if (!sysroot) return undefined;
   const library = join(sysroot, "lib/rustlib/src/rust/library");
@@ -103,7 +106,14 @@ async function readFacts(
         if (d.builtin || /\bmacro_export\b/.test(d.attributes))
           definitions.set(d.name, [...(definitions.get(d.name) ?? []), d]);
     }
-  if (!definitions.size) return undefined;
+  return definitions.size ? definitions : undefined;
+}
+
+async function readFacts(
+  rustc: string,
+): Promise<StandardMacroFacts | undefined> {
+  const definitions = await readDefinitions(rustc);
+  if (!definitions) return undefined;
   const builtins = await probeBuiltins(
     rustc,
     [...definitions.values()].flat().filter((d) => d.builtin),
@@ -217,9 +227,10 @@ function macroDefinitions(
     const start = attributesStart(text, m.index);
     const attributes = text.slice(start, m.index);
     const definition = text.slice(m.index, end).replace(/^\s+/, "");
-    const matcherText = twoPart
-      ? text.slice(open + 1, close)
-      : /^\s*[([{]([\s\S]*?)[)\]}]\s*=>/.exec(text.slice(open + 1, close))?.[1];
+    const matchers = twoPart
+      ? [text.slice(open + 1, close)]
+      : armMatchers(text, open + 1, close);
+    const matcherText = matchers[0];
     out.push({
       name: m[1]!,
       unit,
@@ -227,7 +238,38 @@ function macroDefinitions(
       attributes,
       builtin: /#\[\s*rustc_builtin_macro\b/.test(attributes),
       matcher: matcherText ?? "",
+      matchers,
     });
+  }
+  return out;
+}
+
+/** The matchers of the `matcher => transcriber` arms in `text[from, to)`. */
+function armMatchers(text: string, from: number, to: number): string[] {
+  const out: string[] = [];
+  let i = from;
+  const skip = () => {
+    for (;;) {
+      while (i < to && /[\s;,]/.test(text[i]!)) i++;
+      if (text.startsWith("//", i)) i = text.indexOf("\n", i) + 1 || to;
+      else if (text.startsWith("/*", i)) i = text.indexOf("*/", i) + 2 || to;
+      else return;
+    }
+  };
+  while (i < to) {
+    skip();
+    if (!(text[i]! in CLOSE)) break;
+    const matcherEnd = groupEnd(text, i);
+    if (matcherEnd === undefined) break;
+    out.push(text.slice(i + 1, matcherEnd));
+    i = matcherEnd + 1;
+    skip();
+    if (!text.startsWith("=>", i)) break;
+    i += 2;
+    skip();
+    const bodyEnd = text[i]! in CLOSE ? groupEnd(text, i) : undefined;
+    if (bodyEnd === undefined) break;
+    i = bodyEnd + 1;
   }
   return out;
 }
@@ -272,7 +314,7 @@ function attributesStart(text: string, at: number): number {
 }
 
 /** Sample tokens per fragment specifier, so a matcher can be satisfied. */
-const SAMPLE: Record<string, string> = {
+export const SAMPLE: Record<string, string> = {
   expr: '"probe"',
   literal: '"probe"',
   tt: "probe",
@@ -375,7 +417,7 @@ async function run(file: string, args: string[]): Promise<string | undefined> {
   );
 }
 
-function runWithError(
+export function runWithError(
   file: string,
   args: string[],
   cwd: string,

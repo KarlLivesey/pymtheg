@@ -316,13 +316,13 @@ export const standardSafe = (
       !st.visiblePrefixes.has(head) &&
       (!!standardMacroName(st, bare) ||
         consumingBuiltins.has(last) ||
-        last === "format_args")
+        formatStandardMacros.has(last))
     );
   }
   return (
     (!!standardMacroName(st, bare) ||
       consumingBuiltins.has(bare) ||
-      bare === "format_args") &&
+      formatStandardMacros.has(bare)) &&
     standardAt(st, bare, site, loc, scope)
   );
 };
