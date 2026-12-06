@@ -8,6 +8,9 @@ import { spawnSync } from "node:child_process";
 const resource =
   "resource File { states Open, Closed; initial Open; terminal Closed; Open -> Closed; Closed -> Closed; } type E = Failed; op open() -> Result<File,E> effects(state.File) creates result; ";
 const protocol = readFileSync("examples/mvp/task-protocol.pym", "utf8");
+// A gate that accepts one submission: a second call can never be submitted.
+const gate =
+  "machine Gate { state s: Nat in 0..1 = 0; event submit when s == 0 { s = 1; } invariant ok = s <= 1; } type E = Lost; op send() -> Result<Unit,E> effects(remote.Gate) cost calls exact 1 protocol Gate { submit submit; outcome Ok(unit) when s == 1; outcome Lost when s == 0; }; ";
 const library = readFileSync("examples/mvp/library.pym", "utf8"),
   libraryScope = JSON.parse(
     readFileSync("examples/mvp/library.scope.json", "utf8"),
@@ -49,6 +52,18 @@ const cases = [
       .replaceAll("retryJob", "work"),
     true,
     "work",
+  ],
+  [
+    "protocol-blocked",
+    gate +
+      "flow main() -> Result<Unit,E> effects(remote.Gate) { call send() as r; match r { Ok(u) => { } Lost => { } } call send() as q; propagate q; }",
+    true,
+  ],
+  [
+    "protocol-once",
+    gate +
+      "flow main() -> Result<Unit,E> effects(remote.Gate) { call send() as q; propagate q; }",
+    false,
   ],
   [
     "protocol-arguments",
