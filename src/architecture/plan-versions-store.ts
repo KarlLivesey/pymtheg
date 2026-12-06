@@ -34,7 +34,7 @@ import * as table from "./plan-versions-table.js";
 import { progressContext } from "./plan-progress.js";
 import {
   codeItemStatuses,
-  codeKinds,
+  statusFromCode,
   type CodeItemStatus,
 } from "./plan-status.js";
 import { recordsWithCodeAt, withPlanCode, type PlanCode } from "./plan-code.js";
@@ -423,6 +423,7 @@ async function writeRecords(
   root: string,
   snapshot: PlanSnapshot,
   items: readonly PlannedItem[],
+  label: string,
 ) {
   const next = planRecords(snapshot.plan.items, items, snapshot.revision);
   if (JSON.stringify(next) === JSON.stringify(snapshot.plan.items))
@@ -436,7 +437,7 @@ async function writeRecords(
       snapshot.revision,
       nativePlanPath,
       JSON.stringify(plan, null, 2),
-      `Plan ${items.map((i) => bare(i.item)).join(", ")}`,
+      label,
       input.signal ?? new AbortController().signal,
     );
     return { plan, revision: saved.id };
@@ -452,6 +453,28 @@ async function writeRecords(
   } finally {
     if (!input.studio) await studio.close(service);
   }
+}
+
+/** The checkpoint name for records planned into a version: the version and
+ * how many items, never the items themselves (a checkpoint name has at
+ * most 160 characters). */
+async function recordsLabel(
+  input: ChangePlanVersionInput,
+  root: string,
+  count: number,
+) {
+  const version =
+    input.action === "start"
+      ? input.id
+      : await withStore(root, false, input.writer, (store) =>
+          store ? table.openVersion(store.db)?.id : undefined,
+        );
+  const name = !version
+    ? "(none open)"
+    : version.length > 60
+      ? version.slice(0, 59) + "…"
+      : version;
+  return `Plan version ${name}: ${count} item${count === 1 ? "" : "s"}`;
 }
 
 /** Applies one change: records first (a plan checkpoint, when any change),
@@ -473,6 +496,7 @@ export async function changePlanVersion(
       before.root,
       before.snapshot,
       items,
+      await recordsLabel(input, before.root, items.length),
     );
     if (written.revision !== before.snapshot.revision)
       checkpoint = written.revision;
@@ -617,7 +641,7 @@ export async function planItemDetail(
       title: record.title,
       kind: record.kind,
       owner: record.owner,
-      status: codeKinds.has(record.kind)
+      status: statusFromCode(record.kind)
         ? (new Map(
             codeItemStatuses(snapshot.records, code.linksOf, [record]),
           ).get(id) ?? record.status)
@@ -699,20 +723,93 @@ export async function planVersionConnections(
   });
 }
 
-/** One page of the records planned at a project path, or under a folder. */
-export async function plannedAtPath(
-  input: PlanPageInput & { path: string; version?: string },
-): Promise<{
-  version: string | null;
+/** One path's answer: a page of the records planned there (or under it
+ * unless `exact`), as rows with their version state, and counts by state
+ * over every match that is in the version. */
+function atPathAnswer(
+  store: ArchitectureStore,
+  plan: PlanReading,
+  code: PlanCode,
+  versionId: string | undefined,
+  path: string,
+  exact: boolean,
+  offset: number,
+  limit: number,
+) {
+  const page = plan.records.atPath(path, offset, limit, exact);
+  const rows = inVersionRows(store, plan, code, versionId, page.items);
+  const counts = emptyCounts();
+  if (rows.version) {
+    const versionName = rows.version;
+    const judge = progressContext(plan.records, code.linksOf, (id) =>
+      table.versionEntry(store.db, versionName, id),
+    );
+    for (const record of plan.records.eachAtPath(path, exact)) {
+      if (!table.versionEntry(store.db, versionName, record.id)) continue;
+      const state = judge.state(record.id);
+      counts.total++;
+      counts[state]++;
+    }
+  }
+  return { ...rows, total: page.total, counts };
+}
+
+export type AtPathAnswer = {
   total: number;
-  items: (PlanVersionItem & { inVersion: boolean })[];
-}> {
+  /** By version state, over every match in the version (not only the page). */
+  counts: ProgressCounts;
+  items: (PlanVersionItem & { inVersion: boolean; parts: number })[];
+};
+/** One page of the records planned at a project path, or under a folder
+ * (only at the path with `exact`), with counts by version state. */
+export async function plannedAtPath(
+  input: PlanPageInput & { path: string; version?: string; exact?: boolean },
+): Promise<{ version: string | null } & AtPathAnswer> {
   const { offset, limit } = pageOf(input);
+  return withPlan(input, false, (store, plan, code) =>
+    atPathAnswer(
+      store,
+      plan,
+      code,
+      input.version,
+      input.path,
+      !!input.exact,
+      offset,
+      limit,
+    ),
+  );
+}
+/** `plannedAtPath` for several paths in one read: each path's first
+ * `limit` rows, total and counts. */
+export async function plannedAtPaths(
+  input: PlanPageInput & {
+    paths: string[];
+    version?: string;
+    exact?: boolean;
+  },
+): Promise<{ version: string | null; byPath: Record<string, AtPathAnswer> }> {
+  const { limit } = pageOf(input);
   return withPlan(input, false, (store, plan, code) => {
-    const page = plan.records.atPath(input.path, offset, limit);
+    const byPath: Record<string, AtPathAnswer> = {};
+    let version: string | null = null;
+    for (const path of new Set(input.paths)) {
+      const { version: v, ...answer } = atPathAnswer(
+        store,
+        plan,
+        code,
+        input.version,
+        path,
+        !!input.exact,
+        0,
+        limit,
+      );
+      version = v;
+      byPath[path] = answer;
+    }
     return {
-      ...inVersionRows(store, plan, code, input.version, page.items),
-      total: page.total,
+      version:
+        version ?? table.chooseVersion(store.db, input.version)?.id ?? null,
+      byPath,
     };
   });
 }
@@ -743,6 +840,7 @@ function inVersionRows(
           code.linksOf(record.id),
         ),
         inVersion: !!entry,
+        parts: plan.records.partsCount(record.id),
       };
     }),
   };
@@ -758,41 +856,69 @@ export async function plannedParts(
   );
 }
 
+export type CodeAtAnswer = {
+  total: number;
+  /** Counts by state over every match, not only the page. */
+  counts: ProgressCounts;
+  items: PlanVersionItem[];
+};
+/** One path's answer for `planItemsWithCodeAt`. */
+function codeAtAnswer(
+  store: ArchitectureStore,
+  plan: PlanReading,
+  code: PlanCode,
+  version: PlanVersion | null,
+  path: string,
+  offset: number,
+  limit: number,
+): CodeAtAnswer {
+  const counts = emptyCounts();
+  if (!version) return { total: 0, counts, items: [] };
+  const judge = progressContext(plan.records, code.linksOf, (id) =>
+    table.versionEntry(store.db, version.id, id),
+  );
+  let total = 0;
+  const items: PlanVersionItem[] = [];
+  for (const record of recordsWithCodeAt(store.db, path)) {
+    const entry = table.versionEntry(store.db, version.id, bare(record));
+    if (!entry) continue;
+    const state = judge.state(entry.item);
+    counts.total++;
+    counts[state]++;
+    if (total >= offset && items.length < limit)
+      items.push(itemRow(plan.records, entry, state, code.linksOf(entry.item)));
+    total++;
+  }
+  return { total, counts, items };
+}
+
 /** One page of a version's items (the open one, else the latest) that have
  * code in a file or under a folder, as status shows them; a moved link
  * counts at the path it recorded until refreshed. */
 export async function planItemsWithCodeAt(
   input: PlanPageInput & { path: string; version?: string },
-): Promise<{
-  version: string | null;
-  total: number;
-  /** Counts by state over every match, not only the page. */
-  counts: ProgressCounts;
-  items: PlanVersionItem[];
-}> {
+): Promise<{ version: string | null } & CodeAtAnswer> {
   const { offset, limit } = pageOf(input);
   return withPlan(input, false, (store, plan, code) => {
     const version = table.chooseVersion(store.db, input.version);
-    const counts = emptyCounts();
-    if (!version) return { version: null, total: 0, counts, items: [] };
-    const judge = progressContext(plan.records, code.linksOf, (id) =>
-      table.versionEntry(store.db, version.id, id),
-    );
-    let total = 0;
-    const items: PlanVersionItem[] = [];
-    for (const record of recordsWithCodeAt(store.db, input.path)) {
-      const entry = table.versionEntry(store.db, version.id, bare(record));
-      if (!entry) continue;
-      const state = judge.state(entry.item);
-      counts.total++;
-      counts[state]++;
-      if (total >= offset && items.length < limit)
-        items.push(
-          itemRow(plan.records, entry, state, code.linksOf(entry.item)),
-        );
-      total++;
-    }
-    return { version: version.id, total, counts, items };
+    return {
+      version: version?.id ?? null,
+      ...codeAtAnswer(store, plan, code, version, input.path, offset, limit),
+    };
+  });
+}
+/** `planItemsWithCodeAt` for several paths in one read: each path's first
+ * `limit` rows, total and counts. */
+export async function planItemsWithCodeAtPaths(
+  input: PlanPageInput & { paths: string[]; version?: string },
+): Promise<{ version: string | null; byPath: Record<string, CodeAtAnswer> }> {
+  const { limit } = pageOf(input);
+  return withPlan(input, false, (store, plan, code) => {
+    const version = table.chooseVersion(store.db, input.version);
+    const byPath: Record<string, CodeAtAnswer> = {};
+    for (const path of new Set(input.paths))
+      byPath[path] = codeAtAnswer(store, plan, code, version, path, 0, limit);
+    return { version: version?.id ?? null, byPath };
   });
 }
 
@@ -804,7 +930,7 @@ export async function plannedPartsInVersion(
 ): Promise<{
   version: string | null;
   total: number;
-  items: (PlanVersionItem & { inVersion: boolean })[];
+  items: (PlanVersionItem & { inVersion: boolean; parts: number })[];
 }> {
   const { offset, limit } = pageOf(input);
   return withPlan(input, false, (store, plan, code) => {
@@ -824,7 +950,7 @@ export async function plannedUnplaced(
 ): Promise<{
   version: string | null;
   total: number;
-  items: (PlanVersionItem & { inVersion: boolean })[];
+  items: (PlanVersionItem & { inVersion: boolean; parts: number })[];
 }> {
   const { offset, limit } = pageOf(input);
   return withPlan(input, false, (store, plan, code) => {
