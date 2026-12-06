@@ -67,6 +67,69 @@ test("per-property verdicts, deterministic shortest witness, source replay", () 
     result.properties.find((p) => p.property === "bounded").verdict,
     "passed",
   );
+  // A K-client lock written once: parameters, indexed state, event and
+  // invariant binders. Breaking a lock another client holds is the hazard.
+  const lock = (extra) =>
+    fixture(`machine M(clients: Nat = 3) {
+  state holder: Nat in 0..3 = 0;
+  state working[clients]: Bool = false;
+  event acquire(c in clients) when holder == 0 { holder = c + 1; working[c] = true; }
+  event release(c in clients) when holder == c + 1 { holder = 0; working[c] = false; }
+  ${extra}
+  invariant oneWorker(a in clients, b in clients) = a == b || !(working[a] && working[b]);
+}`).model;
+  assert.equal(
+    explore(lock("")).properties[0].verdict,
+    "passed",
+    "one holder at a time",
+  );
+  const broken = lock(
+    "event breakLock(c in clients) when holder != 0 && holder != c + 1 { holder = c + 1; working[c] = true; }",
+  );
+  const witness = explore(broken).properties[0];
+  assert.equal(witness.verdict, "violated");
+  const replayed = replay(broken, witness.trace);
+  assert.equal(replayed.valid, true);
+  assert.deepEqual(
+    replayed.events.map((e) => e.operation),
+    ["acquire(0)", "breakLock(1)"],
+  );
+  assert.deepEqual(broken.assumptions.slice(1, 2), [
+    "Machine parameters fixed at clients = 3",
+  ]);
+  // Composition: the pool takes jobs from another machine's state, and the
+  // queue's own rule is checked with the pool's events interleaved.
+  const pool = (guard) =>
+    fixture(`machine Queue { state jobs: Int in -1..2 = 2; event refill when jobs == 0 { jobs = 2; } invariant nonNegative = jobs >= 0; }
+machine M(workers: Nat = 2) {
+  state busy[workers]: Bool = false;
+  event take(w in workers) when !busy[w]${guard} { busy[w] = true; Queue.jobs = Queue.jobs - 1; }
+  event finish(w in workers) when busy[w] { busy[w] = false; }
+  invariant idle = true;
+}`).model;
+  const guarded = pool(" && Queue.jobs > 0");
+  assert.ok(guarded.events.some((e) => e.source === "Queue.refill"));
+  assert.ok(explore(guarded).properties.every((p) => p.verdict === "passed"));
+  const unguarded = pool(""),
+    drained = explore(unguarded).properties.find(
+      (p) => p.property === "Queue.nonNegative",
+    );
+  assert.equal(drained.verdict, "violated");
+  assert.equal(replay(unguarded, drained.trace).valid, true);
+  // An index chosen by state is not expanded into case splits.
+  const dir = mkdtempSync(join(tmpdir(), "pym-explore-"));
+  try {
+    const file = join(dir, "main.pym");
+    writeFileSync(
+      file,
+      "machine M(n: Nat = 2) { state h: Nat in 0..1 = 0; state b[n]: Bool = false; event e when !b[h] { h = 1; } invariant ok = true; }",
+    );
+    const plan = lower(analyseFile(file).ir, "M");
+    assert.equal(plan.kind, "unsupported");
+    assert.match(plan.reasons[0], /index of b must be fixed by event/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 test("budget never passes unviolated properties and retains validated violations", () => {
   const { model } = fixture(branching);
