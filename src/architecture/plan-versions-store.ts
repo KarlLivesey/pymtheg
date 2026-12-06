@@ -889,11 +889,12 @@ function atPathAnswer(
   exact: boolean,
   offset: number,
   limit: number,
+  withCounts = true,
 ) {
   const page = plan.records.atPath(path, offset, limit, exact);
   const rows = inVersionRows(store, plan, code, versionId, page.items);
   const counts = emptyCounts();
-  if (rows.version) {
+  if (rows.version && withCounts) {
     const versionName = rows.version;
     const judge = progressContext(plan.records, code.linksOf, (id) =>
       table.versionEntry(store.db, versionName, id),
@@ -912,12 +913,27 @@ export type AtPathAnswer = {
   total: number;
   /** By version state, over every match in the version (not only the page). */
   counts: ProgressCounts;
-  items: (PlanVersionItem & { inVersion: boolean; parts: number })[];
+  items: PlannedRow[];
+};
+/** A record as a status row, with whether the version holds it, how many
+ * parts it has, where it is planned to live and what it is part of. */
+export type PlannedRow = PlanVersionItem & {
+  inVersion: boolean;
+  parts: number;
+  path?: string;
+  /** The record it is part of (`R1`). */
+  parent?: string;
 };
 /** One page of the records planned at a project path, or under a folder
- * (only at the path with `exact`), with counts by version state. */
+ * (only at the path with `exact`), with counts by version state (zero with
+ * `counts: false`, which reads only the page and its total). */
 export async function plannedAtPath(
-  input: PlanPageInput & { path: string; version?: string; exact?: boolean },
+  input: PlanPageInput & {
+    path: string;
+    version?: string;
+    exact?: boolean;
+    counts?: boolean;
+  },
 ): Promise<{ version: string | null } & AtPathAnswer> {
   const { offset, limit } = pageOf(input);
   return withPlan(input, false, (store, current, code) =>
@@ -930,6 +946,7 @@ export async function plannedAtPath(
       !!input.exact,
       offset,
       limit,
+      input.counts ?? true,
     ),
   );
 }
@@ -996,6 +1013,8 @@ function inVersionRows(
         ),
         inVersion: !!entry,
         parts: plan.records.partsCount(record.id),
+        ...(record.location?.path ? { path: record.location.path } : {}),
+        ...(record.parent ? { parent: bare(record.parent) } : {}),
       };
     }),
   };
