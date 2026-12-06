@@ -90,7 +90,7 @@ The full support matrix is in [docs/support.md](docs/support.md).
 
 ## Where it runs and where things live
 
-- Runs on your machine. Requires **Node 24 or newer**. No Java, no account and
+- Runs on your machine. Requires **Node 24.15+, 25.7+ or 26+**. No Java, no account and
   no cloud service.
 - After install it needs no network. The release acceptance gate installs the
   package, cuts the network, then runs `init`, `doctor`, design checks, `verify`,
