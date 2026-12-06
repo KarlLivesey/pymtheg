@@ -73,7 +73,7 @@ test("invocation failures explain the action on stderr without raw errors", () =
   }
 });
 
-test("graph help lists every action, and a graph action alone points to it", () => {
+test("graph help lists every action, a graph action alone points to it, and every command accepts help before validating its missing arguments", () => {
   const graph = run(["graph", "--help"]);
   assert.equal(graph.status, 0, graph.stderr);
   for (const action of [
@@ -96,9 +96,6 @@ test("graph help lists every action, and a graph action alone points to it", () 
     index.stderr + index.stdout,
     /Did you mean: pymtheg graph index\?/,
   );
-});
-
-test("every command accepts help before validating its missing arguments", () => {
   for (const command of [
     "init",
     "import-architecture",
