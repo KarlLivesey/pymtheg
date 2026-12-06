@@ -429,6 +429,10 @@ export class RustResolver {
   readonly riskCache = new Map<string, TraitRisk>();
 
   checkoutTraitMethodNames: Set<string> | undefined;
+  /** Checkout traits by `file|scope` of their declaration. */
+  traitsByScope: Map<string, GraphSymbol[]> | undefined;
+  /** An impl's one checkout trait, "std", or null (trait-risk). */
+  readonly implTraits = new Map<string, GraphSymbol | "std" | null>();
 
   /**
    * The traits a type implements outside the checkout's own traits: written
