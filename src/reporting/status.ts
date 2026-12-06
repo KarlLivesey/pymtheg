@@ -4,11 +4,13 @@ import type { Report, AnalysisResult } from "./report.js";
 const resultOwner = (x: AnalysisResult) =>
   x.propertyId.slice(x.propertyId.indexOf("#") + 1).split("/")[0];
 /**
- * The process exit status. With `entry` (simulate and verify), only the
- * results of that declaration count; design errors, stale sources and a
- * failed or cancelled run count whatever they belong to.
+ * The exit status of a run, for the CLI, MCP and Studio alike. For a run with
+ * an entry (simulate and verify), only that declaration's results count;
+ * design errors, stale sources and a failed or cancelled run count whatever
+ * they belong to.
  */
-export function exitStatus(r: Report, entry?: string): number {
+export function exitStatus(r: Report): number {
+  const entry = r.session.entry;
   const owner = entry?.slice(entry.indexOf("#") + 1);
   const results =
     owner === undefined
@@ -37,6 +39,20 @@ export function exitStatus(r: Report, entry?: string): number {
   return 0;
 }
 
+/**
+ * The machines (by declaration id) a check-only report covered without
+ * running their events or testing their invariants.
+ */
+export function uncheckedMachines(
+  report: Report,
+  machineIds: readonly string[],
+): string[] {
+  if (report.session.requested !== "check") return [];
+  const reported = new Set(report.results.map((r) => r.propertyId));
+  return machineIds.filter((id) =>
+    reported.has(`${id}/types-effects-outcomes`),
+  );
+}
 export function reportStatus(report: Report): string {
   const status = exitStatus(report);
   if (report.session.staleFiles.length) return "Earlier source snapshot";
@@ -77,6 +93,7 @@ export function propertyLabel(result: AnalysisResult): string {
       callContractsHold: "Call requirements",
       postconditionsHold: "Result conditions",
       executionSafe: "Supported execution only",
+      arithmeticDefined: "No division by zero",
       flowCanComplete: "Flow can complete",
     };
     return `${owner} · ${names[property] ?? property}`;
@@ -88,6 +105,7 @@ export function propertyLabel(result: AnalysisResult): string {
     feasibility: "Entry conditions",
     contracts: "Result conditions",
     "call-contract": "Call requirements",
+    arithmetic: "Division by zero",
     "scope-validation": "Scenario scope entries",
     cost: "Work count",
     behaviour: "Behaviour",

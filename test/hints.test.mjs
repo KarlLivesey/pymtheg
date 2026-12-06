@@ -90,7 +90,7 @@ test("behaviour notice asks for errors to be fixed first and stays out of JSON",
     "errors.pym",
     `machine Counter {
   state n: Nat in 0..3 = 3;
-  event dec when n > 0 { n = n - 1; }
+  event dec when n < 3 { n = n - 1; }
   invariant ok = n <= 3;
 }
 `,
@@ -120,13 +120,22 @@ test("Nat subtraction in machine state suggests a declaration that checks when p
   event bump when n < 2 { n = (n - 1) + 2; }
   invariant ok = n <= 3;
 }
+machine Pool(w: Nat = 2) {
+  state p[w]: Nat in 0..2 = 2;
+  state t: Nat in 0..1 = 0;
+  event dec(i in w) when p[i] > 0 { p[i] = p[i] - 1; }
+  event take when Counter.n > 0 && t == 0 { Counter.n = Counter.n - 1; t = 1; }
+  invariant ok(i in w) = p[i] <= 2;
+}
 `,
     (file) => {
       const checked = run("check", file, "--format", "json");
       const t002 = JSON.parse(checked.stdout).diagnostics.filter(
         (d) => d.code === "T002",
       );
-      assert.equal(t002.length, 2, checked.stdout);
+      // `n - 1` under the guard `n > 0` stays Nat, also for an element
+      // (`p[i]`) and another machine's state (`Counter.n`); only bump's is Int.
+      assert.equal(t002.length, 1, checked.stdout);
       for (const d of t002)
         assert.equal(
           d.message,
@@ -165,13 +174,21 @@ flow add(x: Nat) -> Nat {
 flow lower(x: Int) -> Nat {
   return x - 1;
 }
+flow guarded(x: Nat) -> Nat requires x > 0 {
+  if x >= 3 { return x - 3; }
+  return x - 1;
+}
+flow short(x: Nat) -> Nat {
+  if x > 0 { return x - 2; }
+  return 0;
+}
 `,
     (file) => {
       const checked = run("check", file, "--format", "json");
       const report = JSON.parse(checked.stdout);
       const t002 = report.diagnostics.filter((d) => d.code === "T002");
-      assert.equal(t002.length, 3, checked.stdout);
-      const [pred, widen, lower] = [...t002].sort(
+      assert.equal(t002.length, 4, checked.stdout);
+      const [pred, widen, lower, short] = [...t002].sort(
         (a, b) => a.span.start - b.span.start,
       );
       const advice =
@@ -186,6 +203,7 @@ flow lower(x: Int) -> Nat {
         `Expected Nat, got Int. The result of this subtraction is Int, and the target is Nat. ${advice}`,
       );
       assert.equal(widen.message, "Expected Nat, got Int");
+      assert.match(short.message, /Subtracting from a Nat gives an Int/);
       const explain = findingPresenter(report);
       assert.equal(
         explain(pred).title,

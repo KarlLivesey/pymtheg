@@ -48,7 +48,9 @@ export function machineDefinitionSource(value: unknown): string {
   const states = item.states.map((state) => {
     names(state.name, "State", stateNames);
     let range = "";
-    if (state.type !== "Bool") {
+    if (state.type === "Duration")
+      range = ` in ${duration(state.min, `State ${state.name} smallest value`)}..${duration(state.max, `State ${state.name} largest value`)}`;
+    else if (state.type !== "Bool") {
       const { min, max } = validateNumericRange(
         state.min,
         state.max,
@@ -62,6 +64,13 @@ export function machineDefinitionSource(value: unknown): string {
       : "";
     if (size) sized.add(state.name);
     return `  state ${state.name}${size}: ${state.type}${range} = ${expression(state.initial, "Starting value for " + state.name)};`;
+  });
+  const timers = (item.timers ?? []).map((timer) => {
+    names(timer.name, "State", stateNames);
+    const start = timer.initial.trim()
+      ? ` = ${duration(timer.initial, `Timer ${timer.name} starting value`)}`
+      : "";
+    return `  timer ${timer.name} upto ${duration(timer.upto, `Timer ${timer.name} limit`)}${start};`;
   });
   const eventNames = new Set<string>();
   const events = item.events.map((event) => {
@@ -77,23 +86,43 @@ export function machineDefinitionSource(value: unknown): string {
         throw Error(
           `Event ${event.name}: ${update.state} holds one value; remove the index.`,
         );
-      const key = update.state + (update.index?.trim() ?? "");
+      const key = JSON.stringify([update.state, update.index?.trim() ?? ""]);
       if (assigned.has(key))
         throw Error(`Event ${event.name}: assign ${update.state} only once.`);
       assigned.add(key);
       return `    ${update.state}${index} = ${expression(update.value, "New value for " + update.state)};`;
     });
-    return `  event ${event.name}${binders(event.forEach, `Event ${event.name}`)} when ${expression(event.guard, "When " + event.name + " may happen")} {\n${updates.join("\n")}\n  }`;
+    return `  ${event.fair ? "fair " : ""}event ${event.name}${binders(event.forEach, `Event ${event.name}`)} when ${expression(event.guard, "When " + event.name + " may happen")} {\n${updates.join("\n")}\n  }`;
   });
   const invariantNames = new Set<string>();
   const invariants = item.invariants.map((rule) => {
     names(rule.name, "Safety rule", invariantNames);
     return `  invariant ${rule.name}${binders(rule.forEach, `Safety rule ${rule.name}`)} = ${expression(rule.expression, "Safety rule " + rule.name)};`;
   });
-  const source = `machine ${item.name}${sizes.length ? `(${sizes.join(", ")})` : ""} {\n${[...states, ...events, ...invariants].join("\n")}\n}\n`;
+  const clock = item.clock
+    ? [
+        `  clock ${duration(item.clock.step, "Clock step")}${item.clock.guard?.trim() ? ` when ${expression(item.clock.guard, "When time may pass")}` : ""};`,
+      ]
+    : [];
+  const liveNames = new Set(invariantNames);
+  const eventually = (item.eventually ?? []).map((rule) => {
+    names(rule.name, "Eventually rule", liveNames);
+    const after = rule.after?.trim()
+      ? ` after ${expression(rule.after, `When ${rule.name} starts waiting`)}`
+      : "";
+    return `  eventually ${rule.name}${binders(rule.forEach, `Eventually rule ${rule.name}`)}${after} = ${expression(rule.expression, "Eventually rule " + rule.name)};`;
+  });
+  const source = `machine ${item.name}${sizes.length ? `(${sizes.join(", ")})` : ""} {\n${[...states, ...timers, ...clock, ...events, ...invariants, ...eventually].join("\n")}\n}\n`;
   if (Buffer.byteLength(source) > 256 * 1024)
     throw Error(
       "This event model exceeds the 256 KiB authoring limit. Split it into smaller models.",
     );
   return source;
+}
+/** A duration literal such as `30min`, as the language writes it. */
+function duration(value: string, label: string): string {
+  const v = value.trim();
+  if (!/^\d{1,9}(ms|s|min|h|d)$/.test(v))
+    throw Error(`${label}: enter a duration such as 30s, 5min or 2h.`);
+  return v;
 }

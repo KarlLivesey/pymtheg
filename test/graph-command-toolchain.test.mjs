@@ -175,7 +175,7 @@ test("off: no settings file, no graph setting, or go: false give the same answer
 });
 
 test(
-  "on: graph index reports the route; graph callers shows an upgraded link and its origin",
+  "on: graph index reports the route; graph callers shows an upgraded link and its origin; toggling the setting off and on again re-syncs each time",
   needsGo,
   async () => {
     const { dir, root } = await project("basic", true);
@@ -206,23 +206,10 @@ test(
       assert.equal(warm.sync.mode, "unchanged");
       assert.equal(warm.sync.complete, true);
       assert.deepEqual(warm.toolchain, callers.toolchain);
-    } finally {
-      await rm(dir, { recursive: true, force: true });
-    }
-  },
-);
-
-test(
-  "toggling the setting on -> off -> on re-syncs each time",
-  needsGo,
-  async () => {
-    const { dir, root } = await project("basic", true);
-    try {
+      // Toggling the setting on -> off -> on re-syncs each time.
       const decided = (answer) =>
         answer.data.links.some((link) => link.decidedBy === "toolchain");
-      const first = await run(root, "callers", ["(*File).Write"]);
-      assert.equal(first.toolchain.go.state, "used");
-      assert.ok(decided(first));
+      assert.ok(decided(warm));
       await settings(root, false);
       const off = await run(root, "callers", ["(*File).Write"]);
       assert.equal(off.sync.mode, "updated");

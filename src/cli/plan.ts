@@ -17,6 +17,7 @@ import {
   type PlanVersionStatus,
 } from "../architecture/plan-versions-store.js";
 import { runGraphInWorker } from "./graph-runner.js";
+import { initialiseForCliWrite } from "./main-trust.js";
 import type { PlanRecordInput } from "../architecture/plan-records.js";
 import {
   planConnectionKinds,
@@ -29,7 +30,8 @@ import {
 export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [--no-sync]
   status [VERSION]                       the open (or named) version: progress and items
   versions                               every version, newest first, with its item count
-  item RECORD                            one record's note, connections, code links and versions
+  item RECORD [VERSION]                  one record's note, connections, code links and versions;
+                                         VERSION reads the record as that version shaped it
   drift                                  code connections the plan lacks, and planned ones the code lacks
   start ID [--title TEXT] [--note TEXT]  open a version
   add RECORD... [--group NAME]           plan records into the open version
@@ -154,7 +156,7 @@ function statusText(s: PlanVersionStatus): string[] {
           .map((l) => `\n    -> ${l.identity} ${l.path} (${l.state})`)
           .join("") +
         (i.proposal?.status === "proposed"
-          ? `\n    proposed link: ${i.proposal.symbol.identity} ${i.proposal.symbol.path}${i.proposal.symbol.line === null ? "" : ":" + i.proposal.symbol.line} (accept: pymtheg link add ${i.item} ${i.proposal.symbol.graphId})`
+          ? `\n    proposed link: ${i.proposal.symbol.kind} ${i.proposal.symbol.identity} ${i.proposal.symbol.path}${i.proposal.symbol.line === null ? "" : ":" + i.proposal.symbol.line} (accept: pymtheg link add ${i.item} ${i.proposal.symbol.graphId})`
           : i.proposal
             ? `\n    no link proposed: ${i.proposal.reason}`
             : ""),
@@ -236,7 +238,13 @@ export async function planCommand(
       data = s;
       lines = statusText(s);
     } else if (sub === "item") {
-      const d = await planItemDetail({ ...common, item: one("RECORD") });
+      if (positional.length < 1 || positional.length > 2)
+        throw usage("plan item takes RECORD [VERSION]");
+      const d = await planItemDetail({
+        ...common,
+        item: positional[0]!,
+        ...(positional[1] ? { version: positional[1] } : {}),
+      });
       data = d;
       lines = [
         `${d.record} ${d.kind} "${d.title}"`,
@@ -344,7 +352,13 @@ export async function planCommand(
           next: { id: one("NEXT_ID"), ...text("--title"), ...text("--note") },
         };
       else throw usage(`Unknown plan subcommand "${sub}".\n${planUsage}`);
-      const s = await changePlanVersion({ ...common, ...change });
+      // D22: a first change to a project never set up gets its trust answer.
+      await initialiseForCliWrite(values.get("--root"), signal);
+      const s = await changePlanVersion({
+        ...common,
+        ...change,
+        source: "Saved by pymtheg plan",
+      });
       data = s;
       lines = [
         s.checkpoint

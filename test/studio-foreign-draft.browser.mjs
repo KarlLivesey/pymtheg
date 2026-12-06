@@ -63,7 +63,7 @@ try {
     "remote-recovered.md",
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/foreign-draft-probe.png"),
+    path: browserEvidence("product-audit/foreign-draft-probe.png"),
     fullPage: true,
   });
   await expect(

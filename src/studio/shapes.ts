@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { ProjectIR, Type } from "../semantic/core.js";
-import { nodeKey, passModes, type PassMode } from "../language/ast.js";
+import { memberType } from "../semantic/core-types.js";
+import { passModes, type PassMode } from "../language/ast.js";
 export type ValueShape =
   | { kind: "bool" | "int" | "nat" | "string" | "unit"; label: string }
   | { kind: "list"; label: string; item: ValueShape }
@@ -79,6 +80,8 @@ function visitShape(
     visitShape(ir, t, ancestors, depth + 1, budget);
   switch (type.kind) {
     case "primitive":
+      if (type.name === "Duration")
+        return { kind: "unsupported", label: "Duration is machine-only" };
       return {
         kind: (
           {
@@ -103,6 +106,8 @@ function visitShape(
         variants: [{ tag: "Ok", payload: nested(type.ok) }, ...errors.variants],
       };
     }
+    case "param":
+      return { kind: "unsupported", label: "Type parameter" };
     case "nominal": {
       const declaration = ir.symbols.get(type.id);
       if (!declaration) return { kind: "unsupported", label: "Unknown type" };
@@ -116,7 +121,7 @@ function visitShape(
         throw new ShapeTooLarge("guided shape limit");
       const next = new Set(ancestors).add(type.id);
       const field = (t: import("../language/ast.js").TypeRef) =>
-        visitShape(ir, ir.types.get(nodeKey(t.span)), next, depth + 1, budget);
+        visitShape(ir, memberType(ir, type, t), next, depth + 1, budget);
       return declaration.fields === null
         ? {
             kind: "tagged",

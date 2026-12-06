@@ -10,6 +10,7 @@ import {
   add,
   containsResource,
   resolve,
+  resolveAlias,
   type CheckContext,
 } from "./core-context.js";
 import {
@@ -18,6 +19,7 @@ import {
   checkMachineHasRules,
 } from "./core-declarations.js";
 import { checkEffects } from "./core-effects.js";
+import { checkInterfaces } from "./core-interfaces.js";
 import {
   callable,
   errorType,
@@ -30,6 +32,7 @@ export {
   callable,
   compatible,
   errorType,
+  memberType,
   primitive,
   resourceCollection,
   resourceResult,
@@ -37,6 +40,15 @@ export {
   variants,
 } from "./core-types.js";
 export type { Edge, ExprInfo, ProjectIR, Type } from "./core-types.js";
+const builtinTypeNames = [
+  "Int",
+  "Nat",
+  "Bool",
+  "String",
+  "Unit",
+  "List",
+  "Result",
+];
 export function typecheck(snapshot: Snapshot): ProjectIR {
   const ir: ProjectIR = {
     schemaVersion: "1",
@@ -61,9 +73,12 @@ export function typecheck(snapshot: Snapshot): ProjectIR {
     nameHintBudget: 2048,
     resourceTypes: new Set(),
     subtractions: new WeakMap(),
+    aliasesInProgress: new Set(),
+    floors: new Map(),
   };
   declareSymbols(ctx, snapshot);
   checkSignatures(ctx);
+  checkInterfaces(ctx);
   for (const d of ir.declarations) {
     if (callable(d)) checkCallable(ctx, d);
     else if (d.kind === "machine") checkMachine(ctx, d);
@@ -137,12 +152,55 @@ function checkSignatures(ctx: CheckContext): void {
       for (const p of d.params) resolve(ctx, p.type, d);
       resolve(ctx, d.result, d);
     } else if (d.kind === "type") {
+      if (d.alias) resolveAlias(ctx, d, d.alias);
       for (const f of d.fields ?? []) resolve(ctx, f.type, d);
       for (const v of d.variants) if (v.payload) resolve(ctx, v.payload, d);
     } else if (d.kind === "machine")
       for (const s of d.states) resolve(ctx, s.type, d);
   }
   for (const d of ir.declarations) {
+    if (d.kind === "type" && d.fields === null && d.variants.length === 1) {
+      // `type A = B;` with a declared type B reads as an alias but declares a
+      // one-variant union whose variant happens to be named B.
+      const only = d.variants[0]!;
+      const named = ctx.visible.get(d.span.file)?.get(only.name);
+      if (
+        !only.payload &&
+        named?.some(
+          (n) => n !== d && (n.kind === "type" || n.kind === "resource"),
+        )
+      )
+        add(
+          ctx,
+          "T001",
+          `type ${d.name} = ${only.name}; declares a one-variant union whose variant is named ${only.name}; it is not an alias of type ${only.name}. Use ${only.name} directly, or rename the variant`,
+          only.span,
+          named.map((n) => n.span),
+          "warning",
+        );
+    }
+    if (callable(d) && d.typeParams && d.kind !== "op")
+      add(
+        ctx,
+        "T001",
+        `Only abstract operations take type parameters; give ${d.name} concrete types`,
+        d.nameSpan ?? d.span,
+      );
+    if ("typeParams" in d && d.typeParams) {
+      const params = new Set<string>();
+      for (const p of d.typeParams) {
+        if (params.has(p) || builtinTypeNames.includes(p))
+          add(
+            ctx,
+            "N001",
+            params.has(p)
+              ? `Duplicate type parameter ${p}`
+              : `Type parameter ${p} shadows a built-in type`,
+            d.nameSpan ?? d.span,
+          );
+        params.add(p);
+      }
+    }
     if (d.kind === "type") {
       const seen = new Set<string>();
       for (const f of d.fields ?? d.variants) {
@@ -182,13 +240,9 @@ function checkSignatures(ctx: CheckContext): void {
         queue.push(user);
       }
   for (const d of ir.declarations) {
-    if (
-      ["Int", "Nat", "Bool", "String", "Unit", "List", "Result"].includes(
-        d.name,
-      )
-    )
+    if (builtinTypeNames.includes(d.name))
       add(ctx, "N001", "Declaration shadows a built-in type", d.span);
-    if (d.kind === "type" && resourceTypes.has(d.id))
+    if (d.kind === "type" && !d.alias && resourceTypes.has(d.id))
       add(
         ctx,
         "O007",

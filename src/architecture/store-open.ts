@@ -203,7 +203,10 @@ export function migrateSchema(db: Database, version: number | bigint) {
     db.exec(
       "CREATE TABLE IF NOT EXISTS blob_chunks (hash TEXT PRIMARY KEY,text TEXT NOT NULL);",
     );
-    db.exec("PRAGMA user_version=8; COMMIT");
+    // A store already at version 8 has nothing to write: setting the version
+    // again would make every open commit a changed header with a full sync.
+    if (Number(version) !== 8) db.exec("PRAGMA user_version=8");
+    db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;

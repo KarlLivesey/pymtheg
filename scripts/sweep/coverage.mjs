@@ -91,18 +91,17 @@ async function main() {
     "sampling-report": { type: "string" }, "rust-section": { type: "boolean" }, installed: { type: "string" },
     attempts: { type: "string" }, "item-changes": { type: "string" },
     items: { type: "string", default: "sweep/support-items.json" },
-    samples: { type: "string", default: "evidence/sw-3/samples.json.gz" },
+    samples: { type: "string", default: "scripts/sweep/fixtures/baseline-samples.json.gz" },
   } });
   if (!values.results) throw Error("Use --results FILE with an optional --base FILE, --scoreboard FILE or --plan FILE");
   const input = read(values.results);
   if (input.schema === refreshSchema) {
     if (values["rust-section"] || values.installed || values["sampling-report"]) throw Error("The fresh sweep renders all languages and modes together");
-    const baseline = checkResult(read(values.base ?? "evidence/sw-3/breakdown.json.gz"));
+    const baseline = checkResult(read(values.base ?? "scripts/sweep/fixtures/baseline-breakdown.json.gz"));
     const pins = read("sweep/repos.json");
     const catalog = read("sweep/support-reasons.json");
     const legacy = read(values.items);
-    const folder = /(?:^|\/)evidence\/([^/]+)\/[^/]+$/.exec(values.results.replaceAll("\\", "/"))?.[1];
-    const document = renderRefresh(input, baseline, pins, catalog, legacy, folder);
+    const document = renderRefresh(input, baseline, pins, catalog, legacy);
     if (values.plan) writeFileSync(values.plan, document);
     if (values.scoreboard) writeFileSync(values.scoreboard, `${scoreTable(input.modes, baseline)}\n`);
     if (values.attempts) writeFileSync(values.attempts, runTables(input.modes));

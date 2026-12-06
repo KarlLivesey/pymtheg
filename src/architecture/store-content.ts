@@ -34,6 +34,18 @@ export type PresentIndex = (
   expectedContentHash?: string,
 ) => ArchitectureIndex;
 
+export interface CheckpointOptions {
+  /** Leave an unchanged document set as it is (no new checkpoint). */
+  skipUnchanged?: boolean;
+  /** A write that belongs to the checkpoint, made in its transaction just
+   * before it commits; a throw saves neither. */
+  inTransaction?: (
+    db: Database,
+    recorded: RecordedHistory,
+    checkpoint: string,
+  ) => void;
+}
+
 export function saveCheckpoint(
   db: Database,
   recorded: RecordedHistory,
@@ -45,7 +57,7 @@ export function saveCheckpoint(
   documents: ArchitectureDocument[],
   prepared?: ArchitectureIndex,
   expectedRevision?: string | null,
-  options: { skipUnchanged?: boolean } = {},
+  options: CheckpointOptions = {},
 ) {
   if (!label.trim() || label.length > 160)
     throw Error("Choose a revision name of 1–160 characters");
@@ -151,6 +163,7 @@ export function saveCheckpoint(
     db.prepare(
       "INSERT INTO meta VALUES('active',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
     ).run(id);
+    options.inTransaction?.(db, recorded, id);
     captureIndex(recorded, index, id, created);
     db.exec("COMMIT");
     return present(id, snapshotId, index, documentSetHash(index.documents));

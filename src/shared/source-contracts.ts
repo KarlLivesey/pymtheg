@@ -1,5 +1,22 @@
 // SPDX-License-Identifier: MIT
 import { z } from "zod";
+import type { Decl } from "../language/ast.js";
+// Every declaration kind the parser produces: adding a kind to the AST without
+// listing it here fails to compile instead of failing catalogue validation.
+const everyDeclarationKind: Record<Decl["kind"], true> = {
+  type: true,
+  resource: true,
+  op: true,
+  flow: true,
+  rule: true,
+  machine: true,
+  interface: true,
+  impl: true,
+};
+const declarationKinds = Object.keys(everyDeclarationKind) as [
+  Decl["kind"],
+  ...Decl["kind"][],
+];
 export const sourceTargetsSchema = z
   .array(
     z
@@ -25,7 +42,7 @@ export const sourceContractSchema = z
     id: z.string().max(8192),
     symbolId: z.string().max(8192),
     name: z.string().max(4096),
-    kind: z.enum(["type", "resource", "op", "flow", "rule", "machine"]),
+    kind: z.enum(declarationKinds),
     file: z.string().max(4096),
     signature: z.string().max(16384),
     declaration: z.string().max(16 * 1024 * 1024),
