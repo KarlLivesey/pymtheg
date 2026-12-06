@@ -373,9 +373,16 @@ function asLibrary(st: RustResolver, lookup: () => Found): Found {
  */
 function sourceImportTraits(r: Found, risk: TraitRisk): boolean {
   const source = r.library?.source;
+  // The source settles what the path names in every namespace, so a binding
+  // whose only doubt is its namespace still answers (`pub use ropey::Rope`).
+  const settled =
+    r.complete ||
+    (r.reason ?? "")
+      .split(/;\s*/)
+      .every((reason) => reason === "namespace-binding-unverified");
   if (
     !source ||
-    !r.complete ||
+    !settled ||
     r.symbols.length ||
     r.failedFiles?.length ||
     !r.library!.parts.length

@@ -4666,6 +4666,18 @@ else changed (Rust module 85). It is recorded as a dependency input the
 next index run analyses again, while queries still treat the stored graph
 as current.
 
+### Work budgets use stated result sizes and zero for unnamed metrics
+
+An op's `ensures result.count <= E` (also `<`, `==`, the mirrored forms and
+`result.field.count`) bounds the size of the value a flow binds with
+`call op(...) as x`, with the op's parameters replaced by the call's
+arguments, so a later `for` over `x` or `x.field` has a bounded count. The
+postcondition is recorded as an assumption. An op that states at least one
+`cost` has stated its cost profile: every metric it does not name is 0 for
+it, also recorded as an assumption. An op with no `cost` line at all stays
+unknown in every metric. A `Result<List<T>, E>` cannot state its Ok size yet.
+
+
 ### Protocol operations with parameters
 A linked protocol operation may take plain and borrowed parameters. The
 submit event stays parameterless: arguments do not change the machine, so the
@@ -4687,4 +4699,15 @@ the one the author wrote. Indices must be fixed by binders and parameters; a
 state-dependent index is reported unsupported rather than expanded into case
 splits. Expansion is capped at 4,096 states, event instances and invariant
 terms, and a larger machine is reported unsupported with its size.
+
+### Machine composition
+A machine reads or assigns another machine's state as `M.s` (and `M.s[i]`
+for indexed state). Checking a machine composes it with every machine it
+reaches by such references: one merged machine whose events interleave, with
+the other machines' members renamed `M.s`, `M.e` and `M.rule`; an assignment
+to `M.s` happens in the same atomic step as the event. All composed rules are
+checked. This is shared-variable interleaving, the smallest form that covers
+a pool and its queue or a client and a server; there are no channels or
+synchronised event names. A machine that only serves as a part needs no rules
+of its own; the composed machine still needs one.
 
