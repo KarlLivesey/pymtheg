@@ -29,6 +29,9 @@ export interface SourceFilter {
   configured: Rule[];
   /** Each folder's own `.gitignore` rules, read on first use. */
   folders: Map<string, Rule[]>;
+  /** The rules that apply inside each folder (its ancestors' and its own,
+   * lowest precedence first), built once per folder. */
+  chains: Map<string, Rule[]>;
   tracked: Set<string>;
   trackedFolders: Set<string>;
 }
@@ -76,6 +79,7 @@ export function loadSourceFilter(
     exclude,
     configured: exclude.flatMap((line) => parseRule(line, prefix)),
     folders: new Map(),
+    chains: new Map(),
     tracked: new Set(),
     trackedFolders: new Set(),
   };
@@ -138,15 +142,29 @@ export function filterSettings(filter: SourceFilter) {
   return filter.exclude.length ? { exclude: filter.exclude } : {};
 }
 
-/** Git's rules for `path`, lowest precedence first. */
+/** Git's rules for `path`, lowest precedence first: those of the folder
+ * it is in. */
 function gitRules(filter: SourceFilter, path: string): Rule[] {
-  const rules = [...filter.base];
-  if (filter.gitRoot) {
-    const parts = path.split("/");
-    for (let i = 0; i < parts.length; i++)
-      rules.push(...folderRules(filter, parts.slice(0, i).join("/")));
+  if (!filter.gitRoot) return filter.base;
+  const at = path.lastIndexOf("/");
+  return folderChain(filter, at < 0 ? "" : path.slice(0, at));
+}
+
+/** The rules that apply inside `folder`: the base rules, then each folder's
+ * own from the root down to `folder`. */
+function folderChain(filter: SourceFilter, folder: string): Rule[] {
+  let chain = filter.chains.get(folder);
+  if (!chain) {
+    const at = folder.lastIndexOf("/");
+    const above =
+      folder === ""
+        ? filter.base
+        : folderChain(filter, at < 0 ? "" : folder.slice(0, at));
+    const own = folderRules(filter, folder);
+    chain = own.length ? [...above, ...own] : above;
+    filter.chains.set(folder, chain);
   }
-  return rules;
+  return chain;
 }
 
 /** Whether the last rule matching `full` ignores it (a negated rule re-includes). */
@@ -177,6 +195,8 @@ function matches(rule: Rule, full: string, folder: boolean): boolean {
 }
 
 function rulesFrom(file: string, base: string): Rule[] {
+  // Most folders have no ignore file: checked without raising an error.
+  if (!existsSync(file)) return [];
   let text: string;
   try {
     text = readFileSync(file, "utf8");
