@@ -141,6 +141,8 @@ export interface AnalyzerRun {
   key: string;
   /** An observation only. */
   elapsedMs: number;
+  /** Observations only: each step of a fresh run, in milliseconds. */
+  stages?: Record<string, number>;
 }
 
 /** rust-analyzer's SCIP index of this snapshot, from the cache or a fresh run. */
@@ -276,6 +278,18 @@ export async function runAnalyzer(
     signal?.throwIfAborted();
     await mkdir(run, { recursive: true, mode: 0o700 });
     const runReal = await realpath(run);
+    // Observations only: when each step of a fresh run began.
+    const marks: [string, number][] = [];
+    const mark = (step: string) => marks.push([step, performance.now()]);
+    const stagesOf = () => {
+      mark("end");
+      return Object.fromEntries(
+        marks
+          .slice(0, -1)
+          .map(([step, at], i) => [step, Math.round(marks[i + 1]![1] - at)]),
+      );
+    };
+    mark("copy");
     await copyProject(root, project, signal);
     if (
       manifest &&
@@ -387,6 +401,7 @@ export async function runAnalyzer(
     const capturedSources = manifest
       ? new Map(sources.map((file) => [file.path, file.text]))
       : undefined;
+    mark("cargoFacts");
     const cargoRun = await cargoRunFacts(install, env, options, {
       root,
       project,
@@ -422,6 +437,7 @@ export async function runAnalyzer(
       if (unchecked) return unchecked;
     }
     const limitMs = controls.limitMs;
+    mark("analyzer");
     const indexed = await analyzerIndex(install.analyzer, options, limitMs, {
       run,
       config,
@@ -438,6 +454,7 @@ export async function runAnalyzer(
     // cannot be read is reported and never kept.
     let documents: ScipDocument[];
     try {
+      mark("decode");
       documents = analyzerDocuments(scip, facts, manifest, inactive);
     } catch (error) {
       return {
@@ -478,6 +495,7 @@ export async function runAnalyzer(
       )
         partial.length = 0;
     }
+    mark("buildInputs");
     const resolvedFiles = await buildScriptInputs(
       target,
       packageDirs,
@@ -492,6 +510,7 @@ export async function runAnalyzer(
     const lockText = contexts.find(
       (file) => file.path === lockPath(manifest),
     )?.text;
+    mark("cacheState");
     if (
       (await crateCacheState(install.cargoHome, lockText, signal)) !==
       crateCache
@@ -524,6 +543,7 @@ export async function runAnalyzer(
         .find((r) => !r.startsWith("..") && !isAbsolute(r))
         ?.split(sep)
         .join("/");
+    mark("gaps");
     const scriptGaps: ScriptGap[] = [];
     for (const name of missing?.scripts ?? []) {
       const dirs = packageDirs.get(name);
@@ -543,6 +563,7 @@ export async function runAnalyzer(
     // queries need the kept index to treat it as current; the missing
     // answers come once a Rust input changes the key.
     if (!partial.length && !failures.files.size) {
+      mark("write");
       cacheIdentity = await writeAnalyzerCache(
         workDir,
         stem,
@@ -574,6 +595,7 @@ export async function runAnalyzer(
       ...(cacheIdentity ? { cacheIdentity } : {}),
       key: hashParts(key, fingerprint),
       elapsedMs,
+      stages: stagesOf(),
     };
   } finally {
     // Never masks the run's own outcome: a folder that cannot be removed is

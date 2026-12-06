@@ -321,6 +321,7 @@ async function route(
       analyzerVersion: install.analyzerVersion,
       rustc: install.rustcVersion,
       elapsedMs: run.elapsedMs,
+      ...(run.stages ? { stages: run.stages } : {}),
     });
     return undefined;
   }
@@ -490,16 +491,22 @@ async function rootlessRoute(
   const sourceFirst = request.rustRefresh?.mode === "source-first";
   let pending = false;
   // Observations only: each run's wall time, for the slowest in the note.
-  const times: { root: string; ms: number }[] = [];
+  const times: {
+    root: string;
+    ms: number;
+    stages?: Record<string, number>;
+  }[] = [];
   const started = performance.now();
   const runRoot = async (run: RootRun) => {
     const runStarted = performance.now();
     try {
       await runOne(run);
     } finally {
+      const stages = parts.find((part) => part.dir === run.dir)?.stages;
       times.push({
         root: run.dir === "" ? `group of ${run.covers.length}` : run.dir,
         ms: Math.round(performance.now() - runStarted),
+        ...(stages ? { stages } : {}),
       });
     }
   };

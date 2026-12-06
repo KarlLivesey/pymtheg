@@ -34,6 +34,8 @@ export interface RootPart {
   analyzerVersion: string;
   rustc: string;
   elapsedMs: number;
+  /** Observations only: each step of a fresh run. */
+  stages?: Record<string, number>;
 }
 
 const manifestDir = (path: string) => posix.dirname(path).replace(/^\.$/, "");
