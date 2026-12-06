@@ -37,7 +37,7 @@ const PACKAGE_KEY = "package";
 
 /**
  * The vendored, patched grammar (grammars/go: upstream v0.25.0 + PRs #202 and
- * #198, see its manifest.json and docs/changes/W2-S.md). Resolved from this
+ * #198, see its manifest.json). Resolved from this
  * file so it works from dist/ and from the installed package alike.
  */
 const GRAMMAR = fileURLToPath(
