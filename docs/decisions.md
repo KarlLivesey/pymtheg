@@ -4665,3 +4665,14 @@ A failed fetch is retried by the next `graph index` even when nothing
 else changed (Rust module 85). It is recorded as a dependency input the
 next index run analyses again, while queries still treat the stored graph
 as current.
+
+### Transparent type aliases
+
+`type Id = String;` and `type Bytes = List<Nat>;` declare aliases, as `type`
+does in TypeScript, Rust and Go: a use has exactly the target type, so `Id`
+and `String` are interchangeable and contracts expand the alias. The parser
+treats a right-hand side as an alias when it is a built-in type or has type
+arguments. A bare user name (`type A = B;`) stays a one-variant union so
+existing designs keep their meaning; a warning says so when `B` is also a
+declared type. A self-referring alias is a `T001` error.
+**Rules out:** nominal newtypes (a later construct if designs need them).

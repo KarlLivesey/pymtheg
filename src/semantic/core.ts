@@ -10,6 +10,7 @@ import {
   add,
   containsResource,
   resolve,
+  resolveAlias,
   type CheckContext,
 } from "./core-context.js";
 import { checkCallable, checkMachine } from "./core-declarations.js";
@@ -55,6 +56,7 @@ export function typecheck(snapshot: Snapshot): ProjectIR {
     nameHintBudget: 2048,
     resourceTypes: new Set(),
     subtractions: new WeakMap(),
+    aliasesInProgress: new Set(),
   };
   declareSymbols(ctx, snapshot);
   checkSignatures(ctx);
@@ -129,12 +131,33 @@ function checkSignatures(ctx: CheckContext): void {
       for (const p of d.params) resolve(ctx, p.type, d);
       resolve(ctx, d.result, d);
     } else if (d.kind === "type") {
+      if (d.alias) resolveAlias(ctx, d, d.alias);
       for (const f of d.fields ?? []) resolve(ctx, f.type, d);
       for (const v of d.variants) if (v.payload) resolve(ctx, v.payload, d);
     } else if (d.kind === "machine")
       for (const s of d.states) resolve(ctx, s.type, d);
   }
   for (const d of ir.declarations) {
+    if (d.kind === "type" && d.fields === null && d.variants.length === 1) {
+      // `type A = B;` with a declared type B reads as an alias but declares a
+      // one-variant union whose variant happens to be named B.
+      const only = d.variants[0]!;
+      const named = ctx.visible.get(d.span.file)?.get(only.name);
+      if (
+        !only.payload &&
+        named?.some(
+          (n) => n !== d && (n.kind === "type" || n.kind === "resource"),
+        )
+      )
+        add(
+          ctx,
+          "T001",
+          `type ${d.name} = ${only.name}; declares a one-variant union whose variant is named ${only.name}; it is not an alias of type ${only.name}. Use ${only.name} directly, or rename the variant`,
+          only.span,
+          named.map((n) => n.span),
+          "warning",
+        );
+    }
     if (d.kind === "type") {
       const seen = new Set<string>();
       for (const f of d.fields ?? d.variants) {
@@ -180,7 +203,7 @@ function checkSignatures(ctx: CheckContext): void {
       )
     )
       add(ctx, "N001", "Declaration shadows a built-in type", d.span);
-    if (d.kind === "type" && resourceTypes.has(d.id))
+    if (d.kind === "type" && !d.alias && resourceTypes.has(d.id))
       add(
         ctx,
         "O007",
