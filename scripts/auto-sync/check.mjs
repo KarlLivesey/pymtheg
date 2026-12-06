@@ -142,7 +142,7 @@ await step("delete", () =>
   rmSync(join(root, added.replace("probe", "probe_moved"))),
 );
 // A branch that changes twenty files, removes two and adds one.
-const base = git("rev-parse", "--abbrev-ref", "HEAD");
+const base = git("rev-parse", "HEAD");
 git("checkout", "-q", "-b", "auto-sync-check");
 for (const path of sources.slice(1, 21))
   appendFileSync(join(root, path), probe(3));
