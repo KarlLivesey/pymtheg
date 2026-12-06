@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { compare } from "./identity.js";
+import { linkFromBody, type LinkColumns } from "./store-link-body.js";
 import type {
   GraphLibrary,
   GraphLink,
@@ -33,7 +34,7 @@ export function selectLinkRows(
 ): GraphLink[] {
   return Array.from(
     prepare(
-      `SELECT l.body,l.target,f.status AS sourceStatus,tf.status AS targetStatus,
+      `SELECT l.body,l.id,l.file,l.module,l.origin,l.source,l.target,f.status AS sourceStatus,tf.status AS targetStatus,
       (SELECT json_group_array(json_object('id',id,'status',status)) FROM
         (SELECT c.symbol AS id,cf.status AS status FROM graph_candidates c
          JOIN graph_symbols cs ON cs.id=c.symbol JOIN graph_files cf${statusIndex} ON cf.path=cs.file
@@ -50,7 +51,10 @@ export function selectLinkRows(
       ${where ? `WHERE ${where}` : ""} ORDER BY ${order}${limit === undefined ? "" : ` LIMIT ${limit}`}`,
     ).iterate(...values),
     (row) => {
-      const link = JSON.parse(row.body as string) as GraphLink;
+      const link = linkFromBody(
+        row.body as string,
+        row as unknown as LinkColumns,
+      );
       const candidates = JSON.parse(
         row.candidates as string,
       ) as GraphLink["candidates"];
@@ -107,13 +111,14 @@ export function selectModuleInputLinks(
 ): GraphLink[] {
   return Array.from(
     prepare(
-      `SELECT l.body,f.status AS sourceStatus FROM graph_links l JOIN graph_files f${statusIndex} ON f.path=l.file
+      `SELECT l.body,l.id,l.file,l.module,l.origin,l.source,f.status AS sourceStatus FROM graph_links l JOIN graph_files f${statusIndex} ON f.path=l.file
         WHERE ${where} AND l.origin='parse' ORDER BY l.id`,
     ).iterate(...values),
     (row) => {
-      const { libraries: _previous, ...link } = JSON.parse(
+      const { libraries: _previous, ...link } = linkFromBody(
         row.body as string,
-      ) as GraphLink;
+        row as unknown as LinkColumns,
+      );
       void _previous;
       return {
         ...link,
