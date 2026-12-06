@@ -31,6 +31,7 @@ export {
   callable,
   compatible,
   errorType,
+  memberType,
   primitive,
   resourceCollection,
   resourceResult,
@@ -38,6 +39,15 @@ export {
   variants,
 } from "./core-types.js";
 export type { Edge, ExprInfo, ProjectIR, Type } from "./core-types.js";
+const builtinTypeNames = [
+  "Int",
+  "Nat",
+  "Bool",
+  "String",
+  "Unit",
+  "List",
+  "Result",
+];
 export function typecheck(snapshot: Snapshot): ProjectIR {
   const ir: ProjectIR = {
     schemaVersion: "1",
@@ -167,6 +177,21 @@ function checkSignatures(ctx: CheckContext): void {
           "warning",
         );
     }
+    if ("typeParams" in d && d.typeParams) {
+      const params = new Set<string>();
+      for (const p of d.typeParams) {
+        if (params.has(p) || builtinTypeNames.includes(p))
+          add(
+            ctx,
+            "N001",
+            params.has(p)
+              ? `Duplicate type parameter ${p}`
+              : `Type parameter ${p} shadows a built-in type`,
+            d.nameSpan ?? d.span,
+          );
+        params.add(p);
+      }
+    }
     if (d.kind === "type") {
       const seen = new Set<string>();
       for (const f of d.fields ?? d.variants) {
@@ -206,11 +231,7 @@ function checkSignatures(ctx: CheckContext): void {
         queue.push(user);
       }
   for (const d of ir.declarations) {
-    if (
-      ["Int", "Nat", "Bool", "String", "Unit", "List", "Result"].includes(
-        d.name,
-      )
-    )
+    if (builtinTypeNames.includes(d.name))
       add(ctx, "N001", "Declaration shadows a built-in type", d.span);
     if (d.kind === "type" && !d.alias && resourceTypes.has(d.id))
       add(

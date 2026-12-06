@@ -55,6 +55,12 @@ export function declaration(c: Cursor, file: string): Decl {
     };
   switch (start.text) {
     case "type": {
+      const params: string[] = [];
+      if (eat(c, "<"))
+        list(c, ">", () => {
+          params.push(id(c));
+        });
+      const generic = params.length ? { typeParams: params } : {};
       need(c, "=");
       const variants: Extract<Decl, { kind: "type" }>["variants"] = [];
       let fields: Extract<Decl, { kind: "type" }>["fields"] = null;
@@ -72,6 +78,8 @@ export function declaration(c: Cursor, file: string): Decl {
           need(c, ":");
           f.push({ name, type: typeRef(c), span: span(c, s) });
         });
+      } else if (is(c, "(")) {
+        typeRef(c); // reports that tuples are records
       } else if (aliasStart(c)) {
         const alias = typeRef(c);
         if (is(c, "|"))
@@ -83,6 +91,7 @@ export function declaration(c: Cursor, file: string): Decl {
         return {
           ...base,
           kind: "type",
+          ...generic,
           alias,
           fields: null,
           variants: [],
@@ -114,6 +123,7 @@ export function declaration(c: Cursor, file: string): Decl {
       return {
         ...base,
         kind: "type",
+        ...generic,
         fields,
         variants,
         span: span(c, start.span),
