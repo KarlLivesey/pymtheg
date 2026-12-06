@@ -192,6 +192,23 @@ test("every documented MCP call executes as written, including explicit legacy r
           preview: true,
         });
         assert.match(JSON.stringify(huge.result.content), /64 MiB/);
+        // One spelling per document path: another spelling of a file is
+        // refused, never stored as a second document over the same file.
+        for (const path of ["a//b.md", "./b.md", "a/./b.md", "a/", "/b.md"])
+          assert.match(
+            JSON.stringify(
+              (
+                await refuse("design_documents", {
+                  action: "put",
+                  path,
+                  text: "x",
+                  createOnly: true,
+                })
+              ).result.content,
+            ),
+            /relative document path, spelt one way/,
+            path,
+          );
       } finally {
         await rm(outside, { recursive: true, force: true });
       }

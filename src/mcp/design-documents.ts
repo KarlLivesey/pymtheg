@@ -8,9 +8,7 @@ import { importResolutionSchema } from "../architecture/schema.js";
 import * as architectureAccess from "../studio/service-architecture-access.js";
 import {
   architectureBundle,
-  bundleLabel,
-  bundleOutcome,
-  bundlePreview,
+  importArchitectureBundleSource,
   importArchitectureFolder,
   type ImportOptions,
 } from "../studio/import-source.js";
@@ -136,24 +134,20 @@ export function registerDesignDocumentTools(
         allowBrokenLinks: a.allowBrokenLinks,
       };
       const bundle = await architectureBundle(from, signal);
-      if (bundle && a.preview)
-        return output(bundlePreview(bundle, options).summary);
+      // Previewed against the current design (and committed from that
+      // preview) in one place in this connection's write order.
       if (bundle)
         return output(
-          await agentWorkspace
-            .orderedPlanningWrite(workspace, async () =>
-              bundleOutcome(
+          (
+            await agentWorkspace.orderedPlanningWrite(workspace, () =>
+              importArchitectureBundleSource(
+                workspace.access,
                 bundle,
                 options,
-                await studio.importArchitectureBundle(
-                  workspace.access,
-                  bundleLabel(bundle, options),
-                  bundle,
-                  signal,
-                ),
+                signal,
               ),
             )
-            .then((outcome) => outcome.summary),
+          ).summary,
         );
       const access = workspace.access.architecture;
       if (a.preview)

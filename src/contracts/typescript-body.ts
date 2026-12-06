@@ -129,6 +129,17 @@ function expression(f: Frame, e: ContractExpr): string {
       return `${expression(f, e.base)}.${e.name}`;
     case "count":
       return `BigInt(${expression(f, e.base)}.length)`;
+    case "map": {
+      const m = e.receiver ? expression(f, e.receiver) : "",
+        [k, v] = e.args.map((a) => expression(f, a));
+      return {
+        empty: "new Map()",
+        size: `BigInt(${m}.size)`,
+        get: `(${m}.has(${k}) ? { tag: "Some" as const, value: ${m}.get(${k})! } : { tag: "None" as const })`,
+        insert: `new Map(${m}).set(${k}, ${v})`,
+        remove: `new Map([...${m}].filter(([key]) => key !== ${k}))`,
+      }[e.op];
+    }
     case "length":
       return `BigInt([...${expression(f, e.base)}].length)`;
     case "index":
