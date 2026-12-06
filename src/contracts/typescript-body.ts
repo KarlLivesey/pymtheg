@@ -26,6 +26,9 @@ export const typeScriptHelpers = {
     "    for (const [k, v] of a) if (!b.has(k) || !pymthegEqual(v, b.get(k))) return false;",
     "    return true;",
     "  }",
+    // Nor has a Set; its elements are scalars.
+    "  if (a instanceof Set || b instanceof Set)",
+    "    return a instanceof Set && b instanceof Set && a.size === b.size && [...a].every((x) => b.has(x));",
     "  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;",
     "  const keys = Object.keys(x);",
     "  return keys.length === Object.keys(y).length && keys.every((k) => pymthegEqual(x[k], y[k]));",
