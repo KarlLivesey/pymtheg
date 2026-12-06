@@ -129,21 +129,45 @@ export function readTraces() {
   return { calls, spawns };
 }
 
+/** rustc options that take their value as the next argument. */
+const RUSTC_VALUE_OPTION = new Set(["--crate-name", "--crate-type", "--print", "--edition", "--target", "--cfg", "--check-cfg", "-C", "--codegen", "-Z", "-W", "--warn", "-A", "--allow", "-D", "--deny", "-F", "--forbid", "--force-warn", "--cap-lints", "-L", "-l", "--extern", "--sysroot", "--error-format", "--json", "--emit", "-o", "--out-dir", "--explain"]);
+
+/**
+ * A rustc call that only reads the compiler's metadata: its version
+ * (`-vV`, `-V`, `--version`) or `--print` queries, with no input but stdin
+ * (`-`) and nothing compiled or written (`--emit`, `-o`, `--out-dir`;
+ * `--crate-type` only beside `--print`).
+ */
+export function rustcMetadataQuery(args) {
+  if (args.length === 1 && ["-vV", "-V", "--version"].includes(args[0])) return true;
+  let prints = false;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    const name = a.startsWith("--") ? a.split("=")[0] : a;
+    if (["--emit", "-o", "--out-dir"].includes(name) || /^-o./.test(a)) return false;
+    if (name === "--print") prints = true;
+    if (RUSTC_VALUE_OPTION.has(a)) i++;
+    else if (a !== "-" && !a.startsWith("-")) return false;
+  }
+  return prints;
+}
+
 /**
  * The calls that make up Pymtheg's Cargo dependency fetch for an untrusted
  * Rust project: `cargo fetch` or `cargo generate-lockfile` run in a temp copy
- * outside every checkout, and the `rustc -vV` Cargo itself asks of the
- * user's rustc as their child, also outside every checkout. Any other cargo
- * or rustc call (one Pymtheg starts itself, another subcommand, or one run in
- * or from a checkout) stays a toolchain process.
+ * outside every checkout, and the rustc metadata queries Cargo itself makes
+ * of the user's rustc as their child, also outside every checkout. Any other
+ * cargo or rustc call (one Pymtheg starts itself, another subcommand, a rustc
+ * that compiles or writes, or one run in or from a checkout) stays a
+ * toolchain process.
  */
 export function dependencyFetchCalls(calls, checkouts) {
   const outside = (path) => typeof path === "string" && path.startsWith("/") && !checkouts.some((c) => path === c || path.startsWith(c + "/"));
   const isFetch = (c) => c.tool === "cargo" && ["fetch", "generate-lockfile"].includes(c.args?.[0]) && outside(c.cwd) && (c.via !== "shim" || outside(c.exec));
   const fetches = calls.filter(isFetch);
   const fetchPids = new Set(fetches.filter((c) => c.via === "shim").map((c) => c.pid));
-  const versionAsks = calls.filter(
-    (c) => c.via === "shim" && c.tool === "rustc" && c.args.join(" ") === "-vV" && fetchPids.has(c.ppid) && outside(c.cwd) && outside(c.exec),
+  const queries = calls.filter(
+    (c) => c.via === "shim" && c.tool === "rustc" && rustcMetadataQuery(c.args) && fetchPids.has(c.ppid) && outside(c.cwd) && outside(c.exec),
   );
-  return new Set([...fetches, ...versionAsks]);
+  return new Set([...fetches, ...queries]);
 }
