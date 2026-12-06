@@ -145,6 +145,13 @@ export function useArchitectureOverview({
       overviewSettled(request);
     }
   }
+  /** Reads the newest overview while the shown one stays on screen; null
+   * when a later load replaced this one. */
+  async function refreshLatest() {
+    const request = startLoad();
+    const data = await fetchOverview(request);
+    return request.signal.aborted ? null : showOverview(request, data);
+  }
   if (useChanged([refresh])) clearOverviewView();
   const loadLatest = useEffectEvent(() => {
     const request = startLoad();
@@ -200,8 +207,12 @@ export function useArchitectureOverview({
       setError(String(e));
     }
   }
-  async function openDocument(name: string, fragment = "") {
-    if (!index) return;
+  async function openDocument(
+    name: string,
+    fragment = "",
+    selectedIndex = index,
+  ) {
+    if (!selectedIndex) return;
     selection.current?.abort();
     const request = new AbortController();
     selection.current = request;
@@ -209,7 +220,7 @@ export function useArchitectureOverview({
       const doc = documentSchema.parse(
         await api(
           "architecture/document?revision=" +
-            index.id +
+            selectedIndex.id +
             "&path=" +
             encodeURIComponent(name),
           undefined,
@@ -282,6 +293,7 @@ export function useArchitectureOverview({
     impactCount,
     setImpactCount,
     load,
+    refreshLatest,
     inspect,
     openDocument,
     compareWith,
