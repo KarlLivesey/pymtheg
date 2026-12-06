@@ -128,6 +128,15 @@ mod elsewhere {
   fn lower(t: &str) -> String { t.to_lowercase() }
   pub const NAME: &str = "x";
   fn named() -> usize { self::NAME.len() + NAME.trim().len() }
+  fn made() -> usize {
+    let made = vec![1u8];
+    let text = format!("{}", 1);
+    made.len() + text.len() + format!("x").trim().len()
+  }
+  mod shadowed {
+    macro_rules! vec { () => { 0u8 } }
+    fn own() { let shadow = vec![]; shadow.len(); }
+  }
 }`,
   });
   const std = (unit, symbol) => [
@@ -189,6 +198,18 @@ mod elsewhere {
     lookup("calls", "t.to_lowercase"),
     std("alloc", "str::to_lowercase"),
   );
+  // A std macro's value has the type rustc gives every input of it; a
+  // workspace macro of the same name leaves it unknown.
+  assert.deepEqual(lookup("calls", "made.len"), std("alloc", "vec::Vec::len"));
+  assert.deepEqual(
+    lookup("calls", "text.len"),
+    std("alloc", "string::String::len"),
+  );
+  assert.deepEqual(
+    lookup("calls", 'format!("x").trim'),
+    std("core", "str::trim"),
+  );
+  assert.deepEqual(lookup("calls", "shadow.len"), [null]);
   assert.deepEqual(lookup("calls", "w.clone"), [null]);
   // A checkout trait's by-value method comes before String's `&self` one,
   // but only where the trait is in scope.
