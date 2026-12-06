@@ -167,9 +167,14 @@ export function graphView(
   store: SqliteGraphStore,
   failed: GraphResponse["failedFiles"],
 ): GraphView {
+  // Each file's parse status and first diagnostic, from the inventory: a
+  // view answers every link of a plan, and reading a file's whole record
+  // for its status, once per link, was most of a one-record edit.
+  const inventory = new Map(
+    graphStore.fileInventory(store).map((f) => [f.path, f] as const),
+  );
   const incomplete = new Set(
-    graphStore
-      .fileInventory(store)
+    [...inventory.values()]
       .filter((f) => f.status !== "clean")
       .map((f) => f.module),
   );
@@ -181,18 +186,22 @@ export function graphView(
     return sources.get(path);
   };
   const failedByPath = new Map(failed.map((f) => [f.path, f.reason]));
-  const statuses = new Map<string, { status: string; reason: string } | null>();
+  /** Each file's symbols, read once for the view. */
   const fileSymbols = new Map<string, GraphSymbol[]>();
+  const symbolsIn = (path: string) => {
+    let symbols = fileSymbols.get(path);
+    if (!symbols)
+      fileSymbols.set(
+        path,
+        (symbols = graphStore.findSymbols(store, { file: path })),
+      );
+    return symbols;
+  };
   const textFingerprint = (symbol: GraphSymbol) => {
     const text = source(symbol.file)?.text ?? "";
-    if (!fileSymbols.has(symbol.file))
-      fileSymbols.set(
-        symbol.file,
-        graphStore.findSymbols(store, { file: symbol.file }),
-      );
     return fingerprintText(
       text.slice(symbol.range.start, symbol.range.end),
-      attachedAttributes(text, symbol, fileSymbols.get(symbol.file)!),
+      attachedAttributes(text, symbol, symbolsIn(symbol.file)),
     );
   };
   const tokenFingerprint = (symbol: GraphSymbol): CodeFingerprint | null => {
@@ -231,7 +240,7 @@ export function graphView(
       basis === "tokens"
         ? (tokenFingerprint(symbol) ?? textFingerprint(symbol))
         : textFingerprint(symbol),
-    inFile: (path) => graphStore.findSymbols(store, { file: path }),
+    inFile: (path) => [...symbolsIn(path)],
     named: (identity) => graphStore.namedSymbols(store, identity, 10001),
     fileHash: (path) => source(path)?.hash,
     text: (symbol) =>
@@ -242,24 +251,14 @@ export function graphView(
     fileStatus: (path) => {
       if (failedByPath.has(path))
         return { status: "failed", reason: failedByPath.get(path)! };
-      // The file's status and first diagnostic, without decoding its record;
-      // one lookup per file for the whole view.
-      if (!statuses.has(path)) {
-        const file = graphStore.fileInventory(store, path)[0];
-        statuses.set(
-          path,
-          !file
-            ? null
-            : file.status === "clean"
-              ? { status: "clean", reason: "" }
-              : {
-                  status: file.status,
-                  reason:
-                    file.diagnostic?.message ?? `File parsed ${file.status}`,
-                },
-        );
-      }
-      return statuses.get(path)!;
+      const file = inventory.get(path);
+      if (!file) return null;
+      if (file.status !== "clean")
+        return {
+          status: file.status,
+          reason: file.diagnostic?.message ?? `File parsed ${file.status}`,
+        };
+      return { status: "clean", reason: "" };
     },
   };
 }

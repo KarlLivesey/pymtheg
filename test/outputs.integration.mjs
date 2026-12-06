@@ -133,6 +133,7 @@ for (const target of ["typescript", "rust", "go"])
       }
       if (target === "go") {
         assert.match(source, /if rErr == nil \{/);
+        assert.match(source, /case \*Failure_Missing:/);
         assert.match(source, /func GateToggle\(/);
       }
       await writeFile(generated, source);
