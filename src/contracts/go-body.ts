@@ -406,6 +406,10 @@ function statements(
           throw new GoUnsupported(
             "A parallel block inside a retry is not emitted yet",
           );
+        if (s.each) {
+          out.push(...fanOut(f, s, s.each, indent));
+          break;
+        }
         // Results are declared first, then each call runs in a goroutine.
         f.scope.imports.add("sync");
         const declared: string[] = [],
@@ -812,4 +816,100 @@ export function goMachine(
       ]),
     );
   return lines;
+}
+
+/**
+ * `parallel for` as an errgroup: the list is read once, every call runs in
+ * a goroutine under a cancellable context, the first error is kept and
+ * cancels the context, so calls that take a context are stopped and calls
+ * not yet begun are skipped.
+ */
+function fanOut(
+  f: Frame,
+  s: Extract<ContractStatement, { kind: "parallel" }>,
+  each: NonNullable<Extract<ContractStatement, { kind: "parallel" }>["each"]>,
+  indent: string,
+): string[] {
+  const c = s.calls[0]!,
+    callee = f.scope.callee(c.symbolId);
+  if (!callee) throw new GoUnsupported("Unknown callee");
+  const r = callee.result;
+  if (!(isUnit(r) || (r.kind === "result" && isUnit(r.ok))))
+    throw new GoUnsupported(
+      "A parallel for call returns Unit or Result<Unit, E>",
+    );
+  f.scope.imports.add("sync");
+  f.scope.imports.add("context");
+  const source = expression(f, each.source),
+    items = unique(f, "items"),
+    first = unique(f, "first"),
+    once = unique(f, "once"),
+    group = unique(f, "group"),
+    groupCtx = unique(f, "groupCtx"),
+    cancel = unique(f, "cancel"),
+    big = each.over === "count";
+  const element = declare(f, each.name, {
+    rep: big || isInteger(each.element) ? "big" : "value",
+    ...(each.element ? { type: each.element } : {}),
+  });
+  const elementType = big ? "*big.Int" : f.scope.type(each.element!);
+  // Inside each goroutine `ctx` is the group's context.
+  const outer = f.context;
+  f.context = true;
+  const call = `${callee.name}(${callArgs(f, callee, c.args)})`;
+  f.context = outer;
+  const out: string[] = [];
+  if (big) {
+    f.scope.imports.add("math/big");
+    const limit = unique(f, "limit"),
+      i = unique(f, "index");
+    out.push(
+      `${indent}${limit} := ${source}`,
+      `${indent}${items} := []*big.Int{}`,
+      `${indent}for ${i} := big.NewInt(0); ${i}.Cmp(${limit}) < 0; ${i} = new(big.Int).Add(${i}, big.NewInt(1)) {`,
+      `${indent}    ${items} = append(${items}, ${i})`,
+      `${indent}}`,
+    );
+  } else out.push(`${indent}${items} := ${source}`);
+  out.push(
+    ...(isUnit(r)
+      ? []
+      : [`${indent}var ${first} error`, `${indent}var ${once} sync.Once`]),
+    `${indent}var ${group} sync.WaitGroup`,
+    `${indent}${groupCtx}, ${cancel} := context.WithCancel(${outer ? "ctx" : "context.Background()"})`,
+    `${indent}for _, ${element} := range ${items} {`,
+    `${indent}    ${group}.Add(1)`,
+    `${indent}    go func(${element} ${elementType}) {`,
+    `${indent}        defer ${group}.Done()`,
+    `${indent}        if ${groupCtx}.Err() != nil {`,
+    `${indent}            return // the fan-out already failed: skip this call`,
+    `${indent}        }`,
+    `${indent}        ctx := ${groupCtx}`,
+    `${indent}        _ = ctx`,
+    ...(isUnit(r)
+      ? [`${indent}        ${call}`]
+      : [
+          `${indent}        if err := ${call}; err != nil {`,
+          `${indent}            ${once}.Do(func() { ${first} = err; ${cancel}() })`,
+          `${indent}        }`,
+        ]),
+    `${indent}    }(${element})`,
+    `${indent}}`,
+    `${indent}${group}.Wait()`,
+    `${indent}${cancel}()`,
+  );
+  if (c.binding && r.kind === "result")
+    f.locals.set(c.binding, {
+      go: first,
+      rep: "value",
+      split: { ok: null, err: first },
+      type: r,
+    });
+  else if (c.binding) {
+    // A Unit call's binding is unit once every call has finished.
+    const unit = declare(f, c.binding, { rep: "value", type: r });
+    out.push(`${indent}${unit} := struct{}{}`, `${indent}_ = ${unit}`);
+  }
+  if (!isUnit(r)) out.push(`${indent}_ = ${first}`);
+  return out;
 }

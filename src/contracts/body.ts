@@ -164,7 +164,18 @@ export type ContractStatement =
       body: ContractStatement[];
     }
   /** Calls that run at once; their bindings are used after all finish. */
-  | { kind: "parallel"; calls: Extract<ContractStatement, { kind: "call" }>[] }
+  | {
+      kind: "parallel";
+      calls: Extract<ContractStatement, { kind: "call" }>[];
+      /** `parallel for`: one call per element of `source`, read once;
+       * the call's binding is Ok or the first failing call's error. */
+      each?: {
+        name: string;
+        over: "count" | "list";
+        source: ContractExpr;
+        element?: ContractType;
+      };
+    }
   | { kind: "return"; value: ContractExpr }
   | { kind: "assert"; value: ContractExpr }
   /** Ownership bookkeeping (own, move, transition) kept as a comment. */
@@ -525,11 +536,23 @@ export function lowerBody(
   const block = (body: Stmt[]): ContractStatement[] => body.map(statement);
   const statement = (s: Stmt): ContractStatement => {
     switch (s.kind) {
-      case "parallel":
-        if (s.each)
-          throw new BodyUnsupported("A parallel for is not emitted yet");
+      case "parallel": {
+        let each: Extract<ContractStatement, { kind: "parallel" }>["each"];
+        if (s.each) {
+          const t = typeOf(s.each.count),
+            element = t?.kind === "list" ? t.element : t,
+            source = expr(s.each.count);
+          bind(s.each.name, element);
+          each = {
+            name: s.each.name,
+            over: t?.kind === "list" ? "list" : "count",
+            source,
+            ...(element ? { element: type(element) } : {}),
+          };
+        }
         return {
           kind: "parallel",
+          ...(each ? { each } : {}),
           calls: s.body.map((b) => {
             const call = statement(b);
             if (call.kind !== "call")
@@ -537,6 +560,7 @@ export function lowerBody(
             return call;
           }),
         };
+      }
       case "let": {
         const t = s.type ? ir.types.get(nodeKey(s.type.span)) : typeOf(s.expr);
         if (!t) throw new BodyUnsupported(`Untyped local ${s.name}`);
