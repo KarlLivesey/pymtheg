@@ -393,9 +393,12 @@ function statements(
           out.push(`${indent}for _, ${go} := range ${source} {`);
         } else {
           f.scope.imports.add("math/big");
-          const go = declare(f, s.name, { rep: "big" });
+          // The count is read once, before the loop.
+          const limit = unique(f, "limit"),
+            go = declare(f, s.name, { rep: "big" });
           out.push(
-            `${indent}for ${go} := big.NewInt(0); ${go}.Cmp(${source}) < 0; ${go} = new(big.Int).Add(${go}, big.NewInt(1)) {`,
+            `${indent}${limit} := ${source}`,
+            `${indent}for ${go} := big.NewInt(0); ${go}.Cmp(${limit}) < 0; ${go} = new(big.Int).Add(${go}, big.NewInt(1)) {`,
           );
         }
         out.push(
@@ -406,14 +409,21 @@ function statements(
         break;
       }
       case "while": {
-        const iterations = s.bound ? unique(f, "iterations") : null;
+        // The bound is read once, before the loop.
+        const iterations = s.bound ? unique(f, "iterations") : null,
+          bound = s.bound ? unique(f, "bound") : null;
         if (iterations) f.scope.imports.add("math/big");
         out.push(
-          ...(iterations ? [`${indent}${iterations} := big.NewInt(0)`] : []),
-          `${indent}for ${expression(f, s.test)} {`,
-          ...(iterations && s.bound
+          ...(iterations && bound && s.bound
             ? [
-                `${indent}    if ${iterations}.Cmp(${expression(f, s.bound)}) >= 0 {`,
+                `${indent}${bound} := ${expression(f, s.bound)}`,
+                `${indent}${iterations} := big.NewInt(0)`,
+              ]
+            : []),
+          `${indent}for ${expression(f, s.test)} {`,
+          ...(iterations && bound
+            ? [
+                `${indent}    if ${iterations}.Cmp(${bound}) >= 0 {`,
                 `${indent}        panic("while loop exceeded its bound")`,
                 `${indent}    }`,
                 `${indent}    ${iterations} = new(big.Int).Add(${iterations}, big.NewInt(1))`,
@@ -426,9 +436,11 @@ function statements(
       }
       case "retry": {
         f.scope.imports.add("math/big");
-        const attempt = unique(f, "attempt");
+        const attempt = unique(f, "attempt"),
+          attempts = unique(f, "attempts");
         out.push(
-          `${indent}for ${attempt} := big.NewInt(1); ${attempt}.Cmp(${expression(f, s.count)}) <= 0; ${attempt} = new(big.Int).Add(${attempt}, big.NewInt(1)) {`,
+          `${indent}${attempts} := ${expression(f, s.count)}`,
+          `${indent}for ${attempt} := big.NewInt(1); ${attempt}.Cmp(${attempts}) <= 0; ${attempt} = new(big.Int).Add(${attempt}, big.NewInt(1)) {`,
           ...(s.backoff ? [`${indent}    // Backoff: ${s.backoff}.`] : []),
           ...(s.within
             ? [`${indent}    // Start no attempt once ${s.within} have passed.`]
@@ -459,6 +471,13 @@ function statements(
           `${indent}panic(${JSON.stringify("Open decision: " + s.reason)})`,
         );
         break;
+      default: {
+        // A statement kind added later is withheld, never dropped.
+        const unhandled: never = s;
+        throw new GoUnsupported(
+          `Statement ${(unhandled as ContractStatement).kind} is not emitted in Go`,
+        );
+      }
     }
   return out;
 }
