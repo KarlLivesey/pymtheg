@@ -3,7 +3,8 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useChanged } from "./useChanged";
 import { api } from "./api";
 import {
-  revisionSchema,
+  listedRevisionSchema,
+  revisionPageSchema,
   impactSchema,
   type importSourceSchema,
   overviewSchema,
@@ -55,8 +56,28 @@ export function useArchitectureOverview({
   const [index, setIndex] = useState<ArchitectureIndex | null>(null),
     [overviewPending, setOverviewPending] = useState(true),
     [revisions, setRevisions] = useState<
-      import("zod").infer<typeof revisionSchema>[]
+      import("zod").infer<typeof listedRevisionSchema>[]
     >([]),
+    [revisionSummary, setRevisionSummary] = useState<
+      Pick<
+        import("zod").infer<typeof overviewSchema>,
+        | "revisionTotal"
+        | "revisionNextOffset"
+        | "branches"
+        | "displayedBranch"
+        | "childCount"
+      >
+    >({
+      revisionTotal: 0,
+      revisionNextOffset: null,
+      branches: {
+        counts: { unreviewed: 0, unknown: 0, reviewed: 0 },
+        unreviewed: [],
+        unknown: [],
+      },
+      displayedBranch: null,
+      childCount: 0,
+    }),
     [detail, setDetail] = useState<Detail | null>(null),
     [openedDocument, setDocument] = useState<OpenedDocument | null>(null),
     [baseline, setBaseline] = useState(""),
@@ -101,6 +122,13 @@ export function useArchitectureOverview({
     selection.current?.abort();
     setIndex(data.index);
     setRevisions(data.revisions);
+    setRevisionSummary({
+      revisionTotal: data.revisionTotal,
+      revisionNextOffset: data.revisionNextOffset,
+      branches: data.branches,
+      displayedBranch: data.displayedBranch,
+      childCount: data.childCount,
+    });
     setActiveRevision(data.activeRevision ?? data.index?.id ?? "");
     setSources(data.sources ?? []);
     return data;
@@ -219,10 +247,30 @@ export function useArchitectureOverview({
   function cancelSelection() {
     selection.current?.abort();
   }
+  /** Appends the next page of older revisions to the picker. */
+  async function loadOlderRevisions() {
+    const offset = revisionSummary.revisionNextOffset;
+    if (offset === null) return;
+    const page = revisionPageSchema.parse(
+      await api("architecture/revisions?offset=" + offset + "&limit=100"),
+    );
+    setRevisions((old) => [
+      ...old,
+      ...page.items.filter((r) => !old.some((o) => o.id === r.id)),
+    ]);
+    const next = offset + page.items.length;
+    setRevisionSummary((old) => ({
+      ...old,
+      revisionTotal: page.total,
+      revisionNextOffset: page.items.length && next < page.total ? next : null,
+    }));
+  }
   return {
     index,
     overviewPending,
     revisions,
+    revisionSummary,
+    loadOlderRevisions,
     activeRevision,
     sources,
     detail,

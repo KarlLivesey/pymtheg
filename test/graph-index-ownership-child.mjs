@@ -32,12 +32,12 @@ import { executeGraph } from "../dist/graph/commands.js";
 import {
   discoverLanguages,
   indexProject,
-  IndexSession,
+  indexSession,
   openSqliteGraphStore,
   storeHooks,
 } from "../dist/graph/index.js";
 import * as graphStore from "../dist/graph/store.js";
-import { waitForWriteLocks } from "../dist/graph/store-lock.js";
+import { waitForWriteLocks } from "../dist/storage/write-lock.js";
 
 const [root, how, gate] = process.argv.slice(2);
 // Loaded before any gate: loading the modules reads directories too.
@@ -123,7 +123,7 @@ if (process.env.PYM_TEST_EDIT_AT_FINISH) {
 let reply;
 try {
   if (how === "session") {
-    const session = new IndexSession({ registry: languages });
+    const session = indexSession({ registry: languages });
     const warm = await executeGraph({ command: "index", root }, { session });
     // What the session keeps after the first run, by module.
     const kept = [...(session["kept"]?.keys() ?? [])];

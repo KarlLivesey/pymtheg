@@ -13,8 +13,13 @@
  * stdout/stderr, so CLI and MCP wrappers only format. */
 import type { GraphSymbol } from "../graph/types.js";
 import { graphView, openGraph } from "./code-links-graph.js";
+import { plannedItems, type PlannedItem } from "./code-links-planned.js";
 import { resolveAll } from "./code-links-resolve.js";
-import { captureSymbol, chooseSymbol } from "./code-links-select.js";
+import {
+  captureSymbol,
+  chooseSymbol,
+  kindWarning,
+} from "./code-links-select.js";
 import {
   planningRecords,
   projectRoot,
@@ -106,6 +111,9 @@ export interface CreateCodeLinkResult {
   matches: SymbolSummary[];
   records: { id: string; title: string }[];
   graph: GraphSummary | null;
+  /** The record is a planned code item of a kind the symbol cannot carry
+   * (the link is still made). */
+  warning: string | null;
   message: string;
 }
 
@@ -116,7 +124,13 @@ export async function createCodeLink(
   return withStore(root, true, input.writer, async (store) => {
     const records = planningRecords(store);
     const chosen = selectRecord(records, input.record);
-    const empty = { link: null, matches: [], records: [], graph: null };
+    const empty = {
+      link: null,
+      matches: [],
+      records: [],
+      graph: null,
+      warning: null,
+    };
     if (!chosen.ok)
       return {
         schema: codeLinkSchema,
@@ -181,17 +195,21 @@ export async function createCodeLink(
     );
     const written = existing
       ? { id: existing.id, changed: false }
-      : writeStoreCodeLink(store!, key, value, true);
+      : await writeStoreCodeLink(store!, key, value, true);
     const link = readLinks(store).find((l) => l.id === written.id)!;
+    const warning = kindWarning(chosen.record.id, chosen.record.kind, symbol);
     return {
       schema: codeLinkSchema,
       ...empty,
       graph,
       status: written.changed ? "created" : "already-linked",
       link,
-      message: written.changed
-        ? `Linked ${chosen.record.id} to ${ref.language} ${ref.kind} ${ref.identity} in ${ref.path}.`
-        : `${chosen.record.id} is already linked to ${ref.identity} (link ${link.id}). Nothing changed.`,
+      warning,
+      message:
+        (written.changed
+          ? `Linked ${chosen.record.id} to ${ref.language} ${ref.kind} ${ref.identity} in ${ref.path}.`
+          : `${chosen.record.id} is already linked to ${ref.identity} (link ${link.id}). Nothing changed.`) +
+        (warning ? ` Warning: ${warning}` : ""),
     };
   });
 }
@@ -207,6 +225,9 @@ export interface UnlinkedResult {
   schema: typeof codeLinkSchema;
   /** Requirement records with no active code link. */
   requirements: { id: string; title: string }[];
+  /** Planned code items (module, type, function… records) with no active
+   * code link, each with symbols that could be it (never applied). */
+  planned: PlannedItem[];
   /** Present only with `symbols: true`. Public by a per-language rule (see `publicRule`). */
   symbols: SymbolSummary[] | null;
   symbolsTruncated: boolean;
@@ -244,6 +265,7 @@ export async function unlinkedWork(
         (r) => r.kind === "requirement" && !linked.has(r.id) && !r.conflictOf,
       )
       .map((r) => ({ id: r.id, title: r.name }));
+    const fromPlan = await plannedItems(root, records, linked, input, store);
     const publicRule =
       "Go: name starts with an upper-case letter (methods included); Rust: recorded visibility starts with `pub` (methods in `impl` blocks included); TypeScript/JavaScript: declaration text starts with `export`, plus methods of such an exported class in the same file whose text does not start with `private`, `protected` or `#`. Kinds: " +
       [...publicKinds].join(", ") +
@@ -252,10 +274,11 @@ export async function unlinkedWork(
       return {
         schema: codeLinkSchema,
         requirements,
+        planned: fromPlan.planned,
         symbols: null,
         symbolsTruncated: false,
         publicRule,
-        graph: null,
+        graph: fromPlan.graph,
       };
     const { resolved, graph } = await resolveAll(root, links, records, input);
     const linkedIds = new Set(
@@ -327,6 +350,7 @@ export async function unlinkedWork(
     return {
       schema: codeLinkSchema,
       requirements,
+      planned: fromPlan.planned,
       symbols,
       symbolsTruncated: truncated,
       publicRule,

@@ -197,10 +197,10 @@ export const guidance: Record<
       "Correct the conflicting guarantees or caller conditions, then check again. Operation guarantees describe assumptions, not verified implementation behaviour.",
   },
   B001: {
-    title: "This behaviour cannot be lowered as requested",
-    why: "The selected model is outside the supported finite behavioural subset.",
+    title: "This part can't be turned into a checkable model yet",
+    why: "Behaviour checks explore a small, finite model of the design. The message says what this part is missing or uses that the checker cannot explore.",
     nextStep:
-      "Read the stated capability reason and adjust the model or explicit scope. Unsupported behaviour is not a passed check.",
+      "Add or change what the message names (for example a safety rule, or a smallest and largest value for a number), then check again. A part that cannot be checked is not a passed check.",
   },
   B010: {
     title: "The provider protocol does not match the call",
