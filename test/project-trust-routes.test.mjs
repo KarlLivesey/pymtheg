@@ -10,6 +10,7 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
+  readFileSync,
   realpathSync,
   symlinkSync,
 } from "node:fs";
@@ -130,53 +131,170 @@ test("only this machine's trusted answer turns routes on; committed settings can
   assert.throws(() => graphConfig({ trust: "yes" }), /graph.trust must be/);
 });
 
-test("graph answers report the trust on this machine, and a spy go or rustc on PATH starts only when trusted", async () => {
+/** A program that records the name of the program that started it, then fails. */
+async function parentSpy(path, log) {
+  mkdirSync(dirname(path), { recursive: true });
+  await writeFile(
+    path,
+    `#!/bin/sh\nparent=$(ps -o comm= -p $PPID)\necho "\${parent##*/}" >> '${log}'\nexit 1\n`,
+  );
+  chmodSync(path, 0o755);
+}
+/**
+ * A cargo that records its call and asks its rustc for the version, through
+ * the wrapper when one is set, as Cargo does, then fails.
+ */
+async function fakeCargo(path, log) {
+  mkdirSync(dirname(path), { recursive: true });
+  await writeFile(
+    path,
+    `#!/bin/sh\necho cargo >> '${log}'\nif [ -n "$RUSTC_WRAPPER" ]; then "$RUSTC_WRAPPER" "\${RUSTC:-rustc}" -vV; else "\${RUSTC:-rustc}" -vV; fi > /dev/null 2>&1\nexit 101\n`,
+  );
+  chmodSync(path, 0o755);
+}
+const started = (log) =>
+  existsSync(log)
+    ? readFileSync(log, "utf8")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean)
+    : [];
+
+test("graph answers report the trust on this machine; untrusted, Pymtheg starts no rustc and Cargo runs only the user's own toolchain binaries", async (t) => {
   await scratch(async (root) => {
-    const marker = join(root, "go-started.txt");
-    const rustc = join(root, "rustc-started.txt");
-    await spy(join(root, "bin", "go"), marker);
-    await spy(join(root, "bin", "rustc"), rustc);
-    await withPath(join(root, "bin"), async () => {
-      for (const [name, answer] of [
-        ["none", null],
-        ["unanswered", undefined],
-        ["source", "source-only"],
-        ["trusted", "trusted"],
-      ]) {
-        const project = join(root, name);
+    const log = (name) => join(root, "logs", `${name}.txt`);
+    mkdirSync(join(root, "logs"));
+    await spy(join(root, "go-bin", "go"), log("go"));
+    // plain: the user's cargo and rustc on PATH.
+    await fakeCargo(join(root, "plain", "cargo"), log("cargo"));
+    await parentSpy(join(root, "plain", "rustc"), log("rustc"));
+    // proxy: cargo and rustc on PATH are rustup's proxy; the user's default
+    // toolchain is read from rustup's settings.
+    await writeFile(
+      join(root, "rustup-proxy"),
+      `#!/bin/sh\necho "\${0##*/}" >> '${log("proxy")}'\nexit 1\n`,
+    );
+    chmodSync(join(root, "rustup-proxy"), 0o755);
+    mkdirSync(join(root, "proxy"));
+    symlinkSync(join(root, "rustup-proxy"), join(root, "proxy", "rustup"));
+    for (const tool of ["cargo", "rustc"])
+      symlinkSync(join(root, "rustup-proxy"), join(root, "proxy", tool));
+    const toolchain = join(
+      root,
+      "rustup/toolchains/spy-x86_64-unknown-linux-gnu/bin",
+    );
+    await fakeCargo(join(toolchain, "cargo"), log("cargo"));
+    await parentSpy(join(toolchain, "rustc"), log("rustc"));
+    await writeFile(
+      join(root, "rustup/settings.toml"),
+      'default_toolchain = "spy"\n[overrides]\n"/" = "other"\n',
+    );
+    // A compiler wrapper in the user's environment, which runs the compiler
+    // it is given, as wrappers do.
+    mkdirSync(join(root, "wrap"));
+    await writeFile(
+      join(root, "wrap", "rustc-wrapper"),
+      `#!/bin/sh\necho wrapper >> '${log("wrapper")}'\nexec "$@"\n`,
+    );
+    chmodSync(join(root, "wrap", "rustc-wrapper"), 0o755);
+    const saved = {};
+    for (const [name, value] of Object.entries({
+      RUSTC_WRAPPER: join(root, "wrap", "rustc-wrapper"),
+      RUSTUP_HOME: join(root, "rustup"),
+      RUSTUP_TOOLCHAIN: undefined,
+    })) {
+      saved[name] = process.env[name];
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    t.after(() => {
+      for (const [name, value] of Object.entries(saved))
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+    });
+    for (const [name, answer] of [
+      ["none", null],
+      ["unanswered", undefined],
+      ["source", "source-only"],
+      ["trusted", "trusted"],
+    ])
+      for (const variant of ["plain", "local", "proxy"]) {
+        const project = join(root, `${name}-${variant}`);
         cpSync(GO_FIXTURE, project, { recursive: true });
-        // A Rust crate beside the Go module: its analysis asks rustc only
-        // when the toolchain is trusted.
+        // A Rust crate beside the Go module, with a registry dependency and
+        // no lock: the index asks Cargo to resolve one.
         await writeFile(
           join(project, "Cargo.toml"),
-          '[package]\nname = "spy"\nversion = "0.1.0"\nedition = "2021"\n',
+          '[package]\nname = "spy"\nversion = "0.1.0"\nedition = "2021"\n\n[dependencies]\nitoa = "1"\n',
         );
         mkdirSync(join(project, "src"), { recursive: true });
         await writeFile(
           join(project, "src/lib.rs"),
           "pub fn f() -> Vec<u8> { vec![1] }\n",
         );
+        const path = [join(root, "go-bin")];
+        if (variant === "proxy") path.unshift(join(root, "proxy"));
+        else path.unshift(join(root, "plain"));
+        if (variant === "local") {
+          // The repository's own rustc, first on PATH through a symlink
+          // outside the checkout.
+          await parentSpy(join(project, "tools", "rustc"), log("checkout"));
+          mkdirSync(join(root, `links-${name}`));
+          symlinkSync(
+            join(project, "tools", "rustc"),
+            join(root, `links-${name}`, "rustc"),
+          );
+          path.unshift(join(root, `links-${name}`));
+        }
         if (answer !== null)
           await initializeWorkspace(
             project,
             undefined,
             answer ? { trust: answer } : {},
           );
-        await rm(marker, { force: true });
-        await rm(rustc, { force: true });
-        const response = await index(project);
-        assert.equal(existsSync(marker), answer === "trusted", name);
-        assert.equal(existsSync(rustc), answer === "trusted", `${name} rustc`);
-        // A project never set up has no answer either, and says how to give one.
+        await rm(join(root, "logs"), { recursive: true, force: true });
+        mkdirSync(join(root, "logs"));
+        const response = await withPath(path.join(delimiter), () =>
+          index(project),
+        );
+        const at = `${name} ${variant}`;
+        // Whatever the answer: no rustc of the checkout, no wrapper.
+        assert.deepEqual(started(log("checkout")), [], `${at} checkout rustc`);
+        assert.deepEqual(started(log("wrapper")), [], `${at} wrapper`);
+        assert.equal(existsSync(log("go")), answer === "trusted", at);
         assert.equal(response.trust, answer ?? "unanswered");
-        if (answer !== "trusted") assert.equal(response.toolchain, undefined);
+        if (answer === "trusted") {
+          // rustc still runs (the toolchain's facts), as a proxy may; the
+          // only rustc of the local variant is the checkout's.
+          if (variant !== "local")
+            assert.ok(
+              [...started(log("rustc")), ...started(log("proxy"))].length,
+              `${at} rustc`,
+            );
+          continue;
+        }
+        assert.equal(response.toolchain, undefined);
+        // Untrusted, Pymtheg starts no rustc and no rustup proxy; Cargo, the
+        // toolchain's own, may ask the user's rustc for its version.
+        assert.deepEqual(started(log("proxy")), [], `${at} proxy`);
+        assert.deepEqual(
+          started(log("rustc")).filter((parent) => parent !== "cargo"),
+          [],
+          `${at} rustc`,
+        );
+        assert.ok(started(log("cargo")).length, `${at} cargo`);
+        // Cargo failed: a notice on the manifest, and the index went on.
+        assert.match(
+          JSON.stringify(response),
+          /cargo fetch failed for Cargo\.toml/,
+          at,
+        );
         if (!answer)
           assert.match(
             response.trustAnswer,
             /^No trust answer on this machine, so it is treated as source only: Pymtheg runs none of the repository's code/,
           );
       }
-    });
   });
 });
 

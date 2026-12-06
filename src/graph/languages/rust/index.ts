@@ -58,7 +58,10 @@ async function rustContexts(
     notice?: ((notice: ModuleNotice) => void) | undefined;
     fetch?: boolean | undefined;
     inputs?: DependencyInputs | undefined;
-    /** The project's toolchain is trusted: only then is its rustc run. */
+    /**
+     * The project's toolchain is trusted: only then is rustc asked for the
+     * standard macro facts, and Cargo may run credential providers.
+     */
     trusted?: boolean | undefined;
   },
 ) {
@@ -71,7 +74,7 @@ async function rustContexts(
     cargoHome(process.env),
     analysis
       ? {
-          cargo: await hostCargo(analysis.root),
+          cargo: await hostCargo(analysis.root, analysis.trusted),
           fetch: analysis.fetch !== false,
           signal: analysis.signal,
         }
