@@ -39,6 +39,19 @@ export function refineResolved(
         };
       case "list":
         return { ...expr, items: expr.items.map(visit) };
+      case "if":
+        return {
+          ...expr,
+          test: visit(expr.test),
+          yes: visit(expr.yes),
+          no: visit(expr.no),
+        };
+      case "match":
+        return {
+          ...expr,
+          expr: visit(expr.expr),
+          arms: expr.arms.map((a) => ({ ...a, value: visit(a.value) })),
+        };
       default:
         return expr;
     }
