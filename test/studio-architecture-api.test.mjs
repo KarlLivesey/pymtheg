@@ -388,6 +388,11 @@ test("a planning record shows its requirement links to code and their state afte
     assert.ok(
       change.rows.some((r) => r.kind === "added" && /n \+ 2/.test(r.text)),
     );
+    // Accepting the change after review is the CLI/MCP refresh.
+    await ok("architecture/code-links/refresh", { link: after.links[0].id });
+    const accepted = (await ok("architecture/code-links?record=plan:R1"))
+      .links[0];
+    assert.deepEqual([accepted.state, accepted.recordChanged], ["ok", false]);
     await ok("architecture/code-links/remove", { link: after.links[0].id });
     assert.deepEqual(
       (await ok("architecture/code-links?record=plan:R1")).links,
