@@ -115,9 +115,7 @@ try {
   await expect(editor).toContainText("urgent: Bool");
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
   await page.screenshot({
-    path: browserEvidence(
-      "evidence/product-audit/continuing-interface-edit.png",
-    ),
+    path: browserEvidence("product-audit/continuing-interface-edit.png"),
     fullPage: true,
   });
   console.log(

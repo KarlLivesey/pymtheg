@@ -18,7 +18,7 @@ import { stdTable } from "./stdlib.js";
 /**
  * The modules that may provide an import path's package, as the go command
  * finds them from the importing directory's own module (checked with Go
- * 1.27.4, `evidence/c-8/go-import-rules.sh`):
+ * 1.27.4):
  * - its main module(s) (the importer's module, or every `use`d module of a
  *   go.work listing it), each for the directory below it that is not inside
  *   another, nested module;

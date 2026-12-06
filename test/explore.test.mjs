@@ -138,6 +138,92 @@ test("per-property verdicts, deterministic shortest witness, source replay", () 
     [false, true],
   );
   assert.equal(never.verdict, "vacuous");
+  // Time: a clock, a capped backoff delay and two timers, counted in steps,
+  // beside enum state.
+  // The retry ends only if giving up is fair once the time is spent.
+  const retry = (fair) =>
+    fixture(`type Phase = Waiting | Done;
+machine M {
+  clock 1s;
+  state delay: Duration in 1s..4s = 1s;
+  state phase: Phase = Waiting;
+  timer waited upto 4s;
+  timer elapsed upto 10s;
+  event attempt when phase == Waiting && waited >= delay { delay = min(delay * 2, 4s); waited = 0s; }
+  ${fair}event giveUp when phase == Waiting && elapsed >= 10s { phase = Done; }
+  invariant capped = delay <= 4s;
+  eventually ends = phase == Done;
+}`).model;
+  const endless = retry("");
+  assert.deepEqual(
+    endless.machine.states.map((x) => [x.name, x.max]),
+    [
+      ["delay", 4n],
+      ["phase", null],
+      ["waited", 5n],
+      ["elapsed", 11n],
+    ],
+  );
+  assert.match(endless.assumptions[1], /one clock step of 1s/);
+  const timed = explore(endless);
+  assert.equal(timed.properties[0].verdict, "passed");
+  assert.equal(timed.liveness[0].verdict, "violated");
+  assert.notEqual(timed.liveness[0].loopsTo, undefined);
+  assert.equal(explore(retry("fair ")).liveness[0].verdict, "passed");
+  // A source event named tick stays its own event beside the clock's.
+  const ticking =
+    fixture(`machine Clocked { clock 1s; timer elapsed upto 1s; invariant timerOk = elapsed >= 0s; }
+machine M {
+  state bad: Bool = false;
+  event tick when !bad { bad = true; }
+  invariant safe = !bad && Clocked.elapsed >= 0s;
+}`).model;
+  const unsafe = explore(ticking).properties.find((p) => p.property === "safe");
+  assert.equal(unsafe.verdict, "violated");
+  assert.deepEqual(
+    replay(ticking, unsafe.trace).events.map((e) => e.operation),
+    ["tick"],
+  );
+  // Time that is not exact is refused, never rounded or guessed.
+  const timeDir = mkdtempSync(join(tmpdir(), "pym-explore-"));
+  try {
+    for (const [body, reason] of [
+      [
+        "clock 1min; timer t upto 30s;",
+        /30s is not a whole number of clock steps/,
+      ],
+      [
+        "clock 1s; timer t upto 5s; state b: Bool = false; event e when t < 9s { b = true; }",
+        /exact only up to its bound 5s/,
+      ],
+      [
+        "clock 1s; timer t upto 5s; state d: Duration in 0s..9s = 0s; event e when true { d = t; }",
+        /exact only up to/,
+      ],
+      ["timer t upto 5s;", /declare how time passes/],
+    ]) {
+      const file = join(timeDir, "main.pym");
+      writeFileSync(file, `machine M { ${body} invariant i = true; }`);
+      const { ir } = analyseFile(file);
+      const plan = lower(ir, "M");
+      // Refused by lowering, or by the checker before it.
+      assert.ok(
+        plan.kind !== "supported" &&
+          [...plan.reasons, ...ir.diagnostics.map((d) => d.message)].some((r) =>
+            reason.test(r),
+          ),
+        body,
+      );
+    }
+    writeFileSync(join(timeDir, "main.pym"), "op wait(d: Duration) -> Unit;");
+    assert.ok(
+      analyseFile(join(timeDir, "main.pym")).ir.diagnostics.some(
+        (d) => d.code === "T005" && /machine/.test(d.message),
+      ),
+    );
+  } finally {
+    rmSync(timeDir, { recursive: true, force: true });
+  }
   assert.ok(
     sample(stuck, { seed: "1", maxSteps: 3, maxSamples: 2 }).liveness.every(
       (l) => l.verdict === "incomplete",
@@ -162,6 +248,34 @@ machine M(workers: Nat = 2) {
     );
   assert.equal(drained.verdict, "violated");
   assert.equal(replay(unguarded, drained.trace).valid, true);
+  // Enum and record state: one record per client with an enum phase.
+  const slots = (guard) =>
+    fixture(`type Phase = Idle | Held;
+type Slot = { phase: Phase, uses: Nat };
+machine M(clients: Nat = 2) {
+  state slot[clients]: Slot in 0..1 = Slot { phase: Idle, uses: 0 };
+  state last: Phase = Idle;
+  event acquire(c in clients) when slot[c].phase == Idle${guard} { slot[c] = Slot { phase: Held, uses: 1 }; last = Held; }
+  fair event release(c in clients) when slot[c].phase == Held { slot[c] = Slot { phase: Idle, uses: slot[c].uses }; last = Idle; }
+  invariant mutex(a in clients, b in clients) = a == b || slot[a].phase != Held || slot[b].phase != Held;
+  eventually freed(c in clients) after slot[c].phase == Held = slot[c].phase == Idle;
+}`).model;
+  const exclusive = slots(" && all(o in clients, slot[o].phase == Idle)");
+  assert.equal(exclusive.bounds["slot[1].phase"], "Idle|Held");
+  const exclusiveRun = explore(exclusive);
+  assert.ok(exclusiveRun.properties.every((p) => p.verdict === "passed"));
+  assert.deepEqual(
+    exclusiveRun.liveness.map((l) => [l.property, l.verdict]),
+    [
+      ["freed(0)", "passed"],
+      ["freed(1)", "passed"],
+    ],
+  );
+  const shared = slots(""),
+    overlap = explore(shared).properties.find((p) => p.property === "mutex");
+  assert.equal(overlap.verdict, "violated");
+  assert.equal(replay(shared, overlap.trace).valid, true);
+  assert.equal(overlap.trace.at(-1).values["slot[1].phase"], "Held");
   // An index chosen by state is not expanded into case splits.
   const dir = mkdtempSync(join(tmpdir(), "pym-explore-"));
   try {

@@ -37,7 +37,7 @@ const PACKAGE_KEY = "package";
 
 /**
  * The vendored, patched grammar (grammars/go: upstream v0.25.0 + PRs #202 and
- * #198, see its manifest.json and docs/changes/W2-S.md). Resolved from this
+ * #198, see its manifest.json). Resolved from this
  * file so it works from dist/ and from the installed package alike.
  */
 const GRAMMAR = fileURLToPath(
@@ -422,6 +422,7 @@ async function analyze(
   // Over-cap candidate sets (left unresolved) and real builtin calls are only known
   // project-wide; record them on the links themselves.
   count("analyze.go.decisionFiles", scope?.size ?? files.length);
+  count(scope ? "analyze.go.scoped" : "analyze.go.fullPass");
   // C-50: project-wide synchronous work after the toolchain's await is
   // inside the module call, so a cancel can end it.
   const dependencySource = await dependencyParser(contextFiles);

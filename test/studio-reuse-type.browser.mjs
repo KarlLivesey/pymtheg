@@ -59,7 +59,7 @@ try {
   assert.doesNotMatch(source, /type Customer/);
   assert.equal(await readFile(join(root, "types.pym"), "utf8"), original);
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/reuse-existing-type.png"),
+    path: browserEvidence("product-audit/reuse-existing-type.png"),
     fullPage: true,
   });
   console.log(

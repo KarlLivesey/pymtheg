@@ -4,6 +4,7 @@ import {
   resolveArchitectureTarget,
 } from "../../src/architecture/planning";
 import { useState, useEffect, useEffectEvent, useRef } from "react";
+import { RecordPicker } from "./RecordPicker";
 import { LinkedTargetComparison } from "./LinkedTargetComparison";
 import { SourcePlanLinks } from "./SourcePlanLinks";
 import { ArchitectureConflictReview } from "./ArchitectureConflictReview";
@@ -11,14 +12,15 @@ import { PlanStructureFields } from "./PlanStructureFields";
 import {
   codeKinds,
   keptCodeStatuses,
+  statusFromCode,
 } from "../../src/architecture/plan-status";
+import { useCodeStatus } from "./ArchitectureViewBrowser";
 import { api, ApiError } from "./api";
 import {
   linkComparisonBase,
   planItemSchema,
   planKinds,
   planConnectionKinds,
-  indexSchema,
   type PlanItem,
   type ArchitectureEntity,
 } from "../../src/architecture/schema";
@@ -54,6 +56,16 @@ export function PlanEditor({
     initial ?? newPlanItem(crypto.randomUUID()),
   );
   const initialItem = useRef(JSON.stringify(item));
+  // A code item's (or built component's) status comes from its code links:
+  // show it read-only beside the design status this form records.
+  const shownStatus = useCodeStatus(entitiesRevision)({
+    id: "plan:" + item.id,
+    status: item.status,
+  });
+  const derivedStatus =
+    initial && statusFromCode(item.kind) && shownStatus !== item.status
+      ? shownStatus
+      : "";
   const hasEdited = useRef(false);
   const [conflict, setConflict] = useState(false);
   const [sourceBusy, setSourceBusy] = useState(false);
@@ -187,6 +199,13 @@ export function PlanEditor({
               ))}
           </select>
         </label>
+        {derivedStatus && (
+          <p className="muted" aria-label="Shown status">
+            Shown as <strong>{derivedStatus.replaceAll("-", " ")}</strong>, from
+            its code links. A {item.kind.replaceAll("-", " ")}&apos;s progress
+            is not set here; the status above is its design status.
+          </p>
+        )}
         <label>
           Short title
           <input
@@ -205,7 +224,12 @@ export function PlanEditor({
           />
         </label>
       </div>
-      <PlanStructureFields item={item} entities={entities} onChange={setItem} />
+      <PlanStructureFields
+        item={item}
+        entities={entities}
+        revision={revision}
+        onChange={setItem}
+      />
       <label>
         What and why
         <textarea
@@ -242,23 +266,15 @@ export function PlanEditor({
             </option>
           ))}
         </select>
-        <input
-          className="text-input"
-          aria-label="Planning record or document"
-          list="architecture-record-targets"
+        <RecordPicker
+          label="Planning record or document"
+          scope="targets"
+          revision={revision}
           value={target}
-          onChange={(e) => setTarget(e.target.value)}
+          onChange={setTarget}
+          onPick={(r) => setTarget(r.id)}
           placeholder="Find a planning record or document"
         />
-        <datalist id="architecture-record-targets">
-          {entities
-            .filter((e) => e.kind !== "owner" && !e.id.startsWith("source:"))
-            .map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name}
-              </option>
-            ))}
-        </datalist>
         <button
           className="button secondary"
           disabled={!target.trim()}
@@ -513,22 +529,9 @@ export function PlanEditor({
             target: targetRecord,
             item: planItemSchema.parse(item),
             label: (editing ? "Update: " : "Add: ") + item.title.slice(0, 140),
+            answer: "saved",
           })
-            .then((raw) => {
-              const saved = indexSchema.parse(raw),
-                entity = saved.entities.find(
-                  (e) =>
-                    (e.id === "plan:" + item.id ||
-                      e.conflictOf === "plan:" + item.id) &&
-                    e.document ===
-                      (targetRecord?.document ?? "architecture/plan.json"),
-                );
-              if (!entity)
-                throw Error(
-                  "Saved record is not present in the returned revision",
-                );
-              return onSaved(entity.id);
-            })
+            .then((raw) => onSaved((raw as { record: string }).record))
             .catch((e) => {
               setError(String(e));
               if (

@@ -18,7 +18,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0;",
+      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3;",
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir, "typescript", "empty");
@@ -31,7 +31,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     );
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
-    assert.equal(functions.length, 2);
+    assert.equal(functions.length, 3);
     // The empty policy applies to abstract operations; rules keep their design.
     const body = (name) =>
       functions.find((fn) => fn.name.text === name).body.getText(tree);
@@ -40,10 +40,69 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
       0,
     );
     assert.match(body("positive"), /return \(n > 0n\);/);
+    // Division and remainder truncate in both targets (bigint, big.Int).
+    assert.match(body("half"), /return \(\(n \/ 2n\) \+ \(n % 3n\)\);/);
+    const go = scaffold(ir, "go", "empty").source;
+    assert.ok(go.includes("new(big.Int).Quo(n, big.NewInt(2))"), go);
+    assert.ok(go.includes("new(big.Int).Rem(n, big.NewInt(3))"), go);
     assert.match(result.source, /amount: bigint/);
     assert.match(result.source, /readonly "id": string/);
     assert.match(result.source, /Effects: remote.Payment/);
     assert.match(result.source, /intentionally left empty/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+test("generic types, operations and interfaces keep their shape in every target", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pym-scaffold-"));
+  try {
+    const file = join(root, "source.pym");
+    await writeFile(
+      file,
+      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; " +
+        "interface Sink { op build(size: Nat) -> String; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; } op open(s: Sink) -> Unit;",
+    );
+    const { ir } = analyseFile(file);
+    for (const [target, expected] of [
+      [
+        "typescript",
+        [
+          "export interface Page<T>",
+          "fetch(cursor: bigint): Page<string>",
+          "first<T>(xs: ReadonlyArray<T>): Maybe<T>",
+          "export interface Sink",
+          "build(size: bigint): string;",
+          "DiskAsSink(self: Disk): Sink",
+        ],
+      ],
+      [
+        "go",
+        [
+          "type Page[T any] struct",
+          "Fetch(cursor *big.Int) Page[string]",
+          "First[T any](xs []T) Maybe[T]",
+          "type Sink interface",
+          "func (self *Disk) Build(size *big.Int) string",
+          "var _ Sink = (*Disk)(nil)",
+        ],
+      ],
+      [
+        "rust",
+        [
+          "pub struct Page<T>",
+          "-> Page<std::string::String>",
+          "first<T>(xs: std::vec::Vec<T>) -> Maybe<T>",
+          "pub trait Sink",
+          "impl Sink for Disk",
+          "s: std::sync::Arc<dyn Sink>",
+        ],
+      ],
+    ]) {
+      const result = scaffold(ir, target, "empty");
+      assert.deepEqual(result.omitted, []);
+      for (const text of expected)
+        assert.ok(result.source.includes(text), text);
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -98,6 +98,16 @@ export function expandMachine(m: Machine): Machine {
           terms.push(substitute(e.body, new Map(bound).set(e.binder.name, i)));
         return combine(e.op === "all" ? "&&" : "||", terms, e.span);
       }
+      case "field":
+        return { ...e, base: substitute(e.base, bound) };
+      case "record":
+        return {
+          ...e,
+          fields: e.fields.map((f) => ({
+            ...f,
+            value: substitute(f.value, bound),
+          })),
+        };
       case "unary":
         return { ...e, expr: substitute(e.expr, bound) };
       case "binary":
@@ -183,12 +193,17 @@ export function expandMachine(m: Machine): Machine {
   );
   const { params: _params, ...rest } = m;
   void _params;
+  const clock = m.clock && {
+    ...m.clock,
+    ...(m.clock.guard ? { guard: substitute(m.clock.guard, fixed) } : {}),
+  };
   return {
     ...rest,
     states,
     events,
     invariants,
     ...(liveness ? { liveness } : {}),
+    ...(clock ? { clock } : {}),
   };
 }
 /** A balanced `&&`/`||` tree, so evaluation depth grows with log(terms). */

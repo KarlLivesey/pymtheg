@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { finding } from "../shared/identity.js";
 import type { Expr, Arg, TypeRef, Param, PassMode } from "./ast.js";
+import { durationMs } from "./lexer.js";
 import {
   ParseError,
   eat,
@@ -27,8 +28,15 @@ const precedence: Record<string, number> = {
   "+": 5,
   "-": 5,
   "*": 6,
+  "/": 6,
+  "%": 6,
 };
 export function typeRef(c: Cursor): TypeRef {
+  if (is(c, "("))
+    throw new ParseError(
+      peek(c),
+      "Tuples are not built in. Declare a record with named fields, for example type Pair = { first: Nat, second: String }",
+    );
   const start = peek(c).span,
     name = qualified(c),
     args: TypeRef[] = [];
@@ -44,7 +52,7 @@ export function typeRef(c: Cursor): TypeRef {
   if (is(c, "?"))
     throw new ParseError(
       peek(c),
-      `Optional results use an explicit outcome type, for example type MaybeValue = None | Some(${name}); then return MaybeValue. The '?' shorthand is not supported.`,
+      `Optional results use an explicit outcome type: declare type Option<T> = Some(T) | None; then return Option<${name}>. The '?' shorthand is not supported.`,
     );
   return { name, args, span: span(c, start) };
 }
@@ -91,6 +99,13 @@ export function expr(c: Cursor, min = 0): Expr {
   let e: Expr;
   if (t.kind === "int")
     e = { kind: "literal", value: BigInt(t.text), span: t.span };
+  else if (t.kind === "duration")
+    e = {
+      kind: "literal",
+      value: durationMs(t.text),
+      duration: true,
+      span: t.span,
+    };
   else if (t.kind === "str") {
     let v: string;
     try {
@@ -203,7 +218,7 @@ export function params(c: Cursor): Param[] {
     if (is(c, "?"))
       throw new ParseError(
         peek(c),
-        "Optional inputs use an explicit outcome type, for example type MaybeValue = None | Some(Nat); then value: MaybeValue. The '?' shorthand is not supported.",
+        "Optional inputs use an explicit outcome type: declare type Option<T> = Some(T) | None; then value: Option<Nat>. The '?' shorthand is not supported.",
       );
     need(c, ":");
     a.push({ mode, name, type: typeRef(c), span: span(c, start) });
