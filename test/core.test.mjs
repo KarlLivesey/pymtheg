@@ -114,6 +114,12 @@ test("let mut locals accumulate, and a size reassigned in a loop is not reused",
     [],
   );
   assert.equal(cost(r, "grow").classification, "unknown");
+  const loops = check(
+    work +
+      "op more() -> Bool cost calls exact 1; flow open() -> Unit { let mut go = true; while go { call more() as m; go = m; } } flow capped() -> Unit { let mut go = true; while go bound 4 { call more() as m; go = m; } }",
+  );
+  assert.equal(cost(loops, "open").classification, "unknown");
+  assert.equal(cost(loops, "capped").maximum, "4");
   assert.ok(
     codes(check("flow f() -> Nat { let n = 0; n = 1; return n; }")).includes(
       "N001",

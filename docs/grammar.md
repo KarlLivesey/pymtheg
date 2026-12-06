@@ -28,6 +28,7 @@ statement = 'let' ['mut'] name '=' expr ['?'] ';' | name '=' expr ';' | 'call' n
           | 'if' expr block [ 'else' block ]
           | 'match' expr '{' { name ['(' name ')'] '=>' block } [ '_' '=>' block ] '}'
           | 'for' name 'in' expr block | 'retry' expr 'on' name block
+          | 'while' expr [ 'bound' expr ] block
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
           | 'own' name ':' name ';' | 'move' name ';'
           | 'transition' name '->' name ';' | 'unknown' string ';' ;
@@ -54,6 +55,9 @@ uses the list bound. Integer cardinality loops bind a Nat index; list loops bind
 parameters use `bound parameter <= integer`. `if` and `match` are also expressions that choose a value; every branch
 has one type and a match expression must handle every outcome. Neither may
 choose or unpack an owned resource (O007); use the statement forms.
+`while c bound N { … }` repeats while `c` holds. Its work is N iterations;
+without `bound` it is unresolved, never a pass. Behaviour reports a
+violation when the loop needs more than N iterations.
 `let mut x = e;` declares a local that `x = e;` may replace with a value of
 the same type; other locals and parameters stay immutable, and a second
 `let` of the same name is still N001.

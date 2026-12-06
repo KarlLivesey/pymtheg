@@ -266,11 +266,20 @@ export function stmt(c: Cursor): Stmt {
       s = { kind: "unknown", reason, reasonSpan, span: span(c, t.span) };
       break;
     }
-    case "while":
-      throw new ParseError(
-        t,
-        "Use a bounded for loop, for example for i in attempts { ... }, with an explicit bound. Unbounded while loops are not supported.",
-      );
+    case "while": {
+      const test = expr(c),
+        bound = eat(c, "bound") ? expr(c) : null,
+        body = block(c);
+      s = {
+        kind: "while",
+        test,
+        bound,
+        body: body.body,
+        bodySpan: body.span,
+        span: span(c, t.span),
+      };
+      break;
+    }
     case "await":
       throw new ParseError(
         t,

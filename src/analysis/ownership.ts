@@ -412,8 +412,10 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             break;
           }
           case "for":
-          case "retry": {
-            if (s.count.kind === "literal" && s.count.value === 0n) break;
+          case "retry":
+          case "while": {
+            const count = s.kind === "while" ? s.bound : s.count;
+            if (count?.kind === "literal" && count.value === 0n) break;
             const outer = new Set(state.keys());
             const touched = (body: Stmt[]): boolean =>
               body.some(

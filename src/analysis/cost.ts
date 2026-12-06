@@ -463,6 +463,26 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             }
             break;
           }
+          case "while": {
+            // Only a stated bound limits the iterations; without one the
+            // work stays unknown.
+            forgetReassigned(s, bindings);
+            const count: Cost = s.bound
+                ? resolvedSize(s.bound, bindings)
+                : { kind: "unknown", reason: "while loop without a bound" },
+              test = expression(s.test, bindings),
+              a = walk(s.body, new Map(bindings)),
+              work = add(
+                test,
+                multiply(count, add(test, join(a.next, a.returned) ?? zero)),
+              );
+            item = {
+              next: work,
+              returned: a.returned === null ? null : work,
+              upper: true,
+            };
+            break;
+          }
           case "unknown":
             item.next = { kind: "unknown", reason: s.reason };
             break;

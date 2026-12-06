@@ -170,6 +170,23 @@ export function statements(
         terminated = all && outcomeHandled(vs.keys(), handled);
         break;
       }
+      case "while": {
+        expect(
+          ctx,
+          expression(ctx, s.test, env, owner),
+          primitive("Bool"),
+          s.test.span,
+        );
+        if (s.bound)
+          expect(
+            ctx,
+            expression(ctx, s.bound, env, owner),
+            primitive("Nat"),
+            s.bound.span,
+          );
+        statements(ctx, s.body, new Map(env), owner, s.bodySpan);
+        break;
+      }
       case "for":
       case "retry": {
         const t = expression(ctx, s.count, env, owner);

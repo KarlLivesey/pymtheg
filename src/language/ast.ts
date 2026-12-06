@@ -92,6 +92,8 @@ export type Stmt = Located & {
         }[];
       }
     | { kind: "for"; name: string; count: Expr; body: Stmt[] }
+    /** Repeats while `test` holds; `bound` caps the iterations it may take. */
+    | { kind: "while"; test: Expr; bound: Expr | null; body: Stmt[] }
     | { kind: "retry"; count: Expr; outcome: string; body: Stmt[] }
     | { kind: "return" | "propagate" | "assert"; expr: Expr }
     | {
@@ -225,6 +227,8 @@ export function expressions(s: Stmt): Expr[] {
       return s.args.map((a) => a.expr);
     case "if":
       return [s.test];
+    case "while":
+      return s.bound ? [s.test, s.bound] : [s.test];
     case "for":
     case "retry":
       return [s.count];
@@ -252,6 +256,7 @@ export function blocks(s: Stmt): Stmt[][] {
       return s.arms.map((a) => a.body);
     case "for":
     case "retry":
+    case "while":
       return [s.body];
     default:
       return [];

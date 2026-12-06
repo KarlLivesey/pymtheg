@@ -56,6 +56,11 @@ test("a mutable accumulator carries its value across iterations", () => {
   );
   assert.ok(graph.states.some((s) => s.status === "violated"));
   assert.ok(graph.states.some((s) => s.status === "returned"));
+  const capped = model(
+    "flow main(N: Nat) -> Unit bound N <= 3 { let mut n = 0; while n < N bound 2 { n = n + 1; } }",
+  );
+  assert.ok(capped.states.some((s) => s.error?.code === "assertion"));
+  assert.ok(capped.states.some((s) => s.status === "returned"));
 });
 test("bounded loops include zero iterations and short circuiting", () => {
   const graph = model(
