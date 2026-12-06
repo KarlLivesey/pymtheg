@@ -91,6 +91,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
                 ? "updated"
                 : "unchanged",
       durationMs,
+      revision: input.store ? graphStore.indexRevision(input.store) : null,
       report,
       complete: trusted,
     },
@@ -248,7 +249,12 @@ export function commandResponse(input: ResponseInput): GraphResponse {
         .filter((f) => f.status === "failed" && !f.cacheable)
         .map((f) => f.path),
     };
-  else if (request.command !== "index" && store && !withholdRust) {
+  else if (
+    request.command !== "index" &&
+    request.command !== "sync" &&
+    store &&
+    !withholdRust
+  ) {
     const command = request.command;
     // C-48 review: every store read of a query is a checkpoint, so a cancel
     // during query evaluation is acted on at the next read.

@@ -112,6 +112,11 @@ export async function captureSources(
   registry: LanguageRegistry,
   claims: ReadonlyMap<string, LanguageModule>,
   report: IndexReport,
+  /**
+   * Auto-sync: the hash of a claimed file the run keeps unchanged without
+   * reading it, from a live inventory (its capture has no text).
+   */
+  unread?: (path: string, module: LanguageModule) => string | undefined,
 ): Promise<SourceCapture> {
   const captures = new Map<string, ContextFile>();
   const undecodable = new Map<string, string>();
@@ -150,7 +155,11 @@ export async function captureSources(
       needsContext(module, path),
     );
     if (!claim && !context) continue;
-    const capture = await read(path, !context && claim?.utf16Source === true);
+    const hash = !context && claim ? unread?.(path, claim) : undefined;
+    const capture =
+      hash !== undefined
+        ? { path, text: "", hash, status: "clean" as const, diagnostics: [] }
+        : await read(path, !context && claim?.utf16Source === true);
     captures.set(path, capture);
     if (context) contexts.push(capture);
   }
@@ -213,6 +222,11 @@ export interface WalkScope {
   filter: SourceFilter | undefined;
   excludeFiles: readonly string[] | undefined;
   paths: readonly string[];
+  /**
+   * Auto-sync: whether the live inventory the paths came from still stands,
+   * in place of walking the tree again.
+   */
+  current?: () => boolean;
 }
 
 /**
@@ -250,14 +264,16 @@ export function verifyCapture(
   for (const file of contexts) expected.set(file.path, file.hash);
   store.verifyIndexCapture?.(
     () =>
-      sameWalk(
-        root,
-        walked.excluded,
-        walked.filter,
-        walked.excludeFiles,
-        walked.paths,
-        relevant,
-      ) &&
+      (walked.current
+        ? walked.current()
+        : sameWalk(
+            root,
+            walked.excluded,
+            walked.filter,
+            walked.excludeFiles,
+            walked.paths,
+            relevant,
+          )) &&
       [...expected].every(([path, hash]) => {
         let now = "";
         try {

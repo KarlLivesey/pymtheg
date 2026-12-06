@@ -1,0 +1,95 @@
+diff --git a/grammar.js b/grammar.js
+index 3af8559..2cf09d5 100644
+--- a/grammar.js
++++ b/grammar.js
+@@ -444,18 +444,46 @@ module.exports = grammar({
+       '}',
+     ),
+ 
++    // Go spec, "Statements": StatementList = { Statement ";" }, and an empty
++    // statement is no token at all, so `{ ; run() }` and `a(); ; b()` are
++    // statement lists. Here `;` is the empty statement, so a run of them may
++    // come first or after any separator, and is its own separator.
+     statement_list: $ => choice(
+-      seq(
+-        $._statement,
+-        repeat(seq(terminator, $._statement)),
+-        optional(seq(
+-          terminator,
+-          optional(alias($.empty_labeled_statement, $.labeled_statement)),
+-        )),
+-      ),
++      seq(repeat1($.empty_statement), optional($._statements)),
++      $._statements,
+       alias($.empty_labeled_statement, $.labeled_statement),
+     ),
+ 
++    _statements: $ => seq(
++      $._non_empty_statement,
++      repeat(seq($._statement_separator, $._non_empty_statement)),
++      optional(seq(
++        $._statement_separator,
++        optional(alias($.empty_labeled_statement, $.labeled_statement)),
++      )),
++    ),
++
++    _statement_separator: $ => seq(terminator, repeat($.empty_statement)),
++
++    _non_empty_statement: $ => choice(
++      $._declaration,
++      $._simple_statement,
++      $.return_statement,
++      $.go_statement,
++      $.defer_statement,
++      $.if_statement,
++      $.for_statement,
++      $.expression_switch_statement,
++      $.type_switch_statement,
++      $.select_statement,
++      $.labeled_statement,
++      $.fallthrough_statement,
++      $.break_statement,
++      $.continue_statement,
++      $.goto_statement,
++      $.block,
++    ),
++
+     _statement: $ => choice(
+       $._declaration,
+       $._simple_statement,
+diff --git a/test/corpus/pymtheg_empty_statements.txt b/test/corpus/pymtheg_empty_statements.txt
+new file mode 100644
+index 0000000..3f6f644
+--- /dev/null
++++ b/test/corpus/pymtheg_empty_statements.txt
+@@ -0,0 +1,30 @@
++================================================================================
++Empty statements before and between statements on one line
++================================================================================
++
++package main
++
++func main() {
++	; run(); ; run()
++}
++
++--------------------------------------------------------------------------------
++
++(source_file
++  (package_clause
++    (package_identifier))
++  (function_declaration
++    (identifier)
++    (parameter_list)
++    (block
++      (statement_list
++        (empty_statement)
++        (expression_statement
++          (call_expression
++            (identifier)
++            (argument_list)))
++        (empty_statement)
++        (expression_statement
++          (call_expression
++            (identifier)
++            (argument_list)))))))

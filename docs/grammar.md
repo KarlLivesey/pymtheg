@@ -30,7 +30,7 @@ protocol = 'protocol' name '{' 'submit' name ';'
 block = '{' { statement } '}' ;
 statement = 'let' name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
           | 'if' expr block [ 'else' block ]
-          | 'match' expr '{' { name ['(' name ')'] '=>' block } '}'
+          | 'match' expr '{' { name ['(' name ')'] '=>' block } [ '_' '=>' block ] '}'
           | 'for' name 'in' expr block | 'retry' expr 'on' name
             [ 'backoff' expr [ '..' expr ] ] block
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
@@ -39,7 +39,10 @@ statement = 'let' name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
 args = [ ['take'|'borrow' ['mut']] expr { ',' ... } ] ;
 expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
      | name '(' args ')' | name '{' fieldsValues '}' | '[' [args] ']'
-     | '(' expr ')' | unary expr | expr binary expr | 'unknown' string ;
+     | '(' expr ')' | unary expr | expr binary expr | 'unknown' string
+     | 'if' expr '{' expr '}' 'else' ( '{' expr '}' | ifExpr )
+     | 'match' expr '{' arm { ',' arm } [','] '}' ;
+arm = ( name ['(' name ')'] | '_' ) '=>' expr ;
 interface = 'interface' name '{' { 'op' name params '->' typeRef metadata ';' } '}' ;
 impl = 'impl' name 'for' name '{' { 'op' name params '->' typeRef metadata ';' } '}' ;
 (* call recv.m(args): dispatch through recv's interface, or Type.m for a value of an implementing type *)
@@ -49,7 +52,7 @@ state = 'state' name [ '[' size ']' ] ':'
         ('Bool'|'Int'|'Nat'|'Duration'|enum|record)
         ['in' bound '..' bound] '=' expr ';' ;  bound = integer | duration ;
 clock = 'clock' duration [ 'when' expr ] ';' ;
-timer = 'timer' name 'upto' duration [ '=' expr ] ';' ;
+timer = 'timer' name [ '[' size ']' ] 'upto' duration [ '=' expr ] ';' ;
 duration = integer ('ms'|'s'|'min'|'h'|'d') ;   (* no space: 30min *)
 event = [ 'fair' ] 'event' name [ binders ] 'when' expr
         '{' { [ name '.' ] name [ '[' expr ']' ] '=' expr ';' } '}' ;
@@ -73,7 +76,12 @@ The `time` metric counts elapsed time in durations (`cost time upper 2s`,
 `retry N on Busy backoff 1s..30s { … }` waits 1s, doubling up to 30s,
 before each later attempt; the waits count in `time` (exactly for a literal
 N, at most N × cap otherwise).
-An op with any `cost` line costs 0 in the metrics it does not name. Result errors are a named union;
+An op with any `cost` line costs 0 in the metrics it does not name. `if` and `match` are also expressions that choose a value; every branch
+has one type and a match expression must handle every outcome. Neither may
+choose or unpack an owned resource (O007); use the statement forms.
+A last `_ =>` arm handles every outcome no other arm names; it binds
+nothing, so it cannot cover a variant carrying an owned resource.
+Result errors are a named union;
 Ok carries its success payload. Unit is `unit`. No implicit exceptions.
 `type Id = String;` and `type Bytes = List<Nat>;` are transparent aliases: every
 use has the target type, and contracts expand them. A bare user name
@@ -116,7 +124,8 @@ fair `clock tick` event, enabled while the clock's `when` guard holds, which
 advances every `timer` by one step; events take no time. A timer `upto B`
 stands for "more than B" after B, so it may only be compared with durations
 up to B or reset to one. `Duration` state (for example a backoff delay) takes
-`+`, `-`, `* Nat`, comparisons and `min`/`max`; Duration is machine-only.
+`+`, `-`, `* Nat`, comparisons and `min`/`max`. `Duration` is also an
+ordinary type for parameters, results and fields (literals such as `30s`).
 `eventually done after p = q;` says that whenever p holds, q holds then or
 later (without `after`, from the start); with binders it is one rule per
 index. `verify` decides it on the complete state graph, assuming progress

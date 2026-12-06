@@ -10,7 +10,11 @@ import {
   openArchitectureStore,
   storeSnapshotChanged,
 } from "../architecture/store.js";
-import { saveDesignText } from "../architecture/design-sync.js";
+import {
+  loadDesignText,
+  markDesignWrite,
+  saveDesignText,
+} from "../architecture/design-sync.js";
 import { initializeBeforeWrite } from "../project/workspace.js";
 import type { ProjectTrust } from "../shared/config.js";
 import { storagePath } from "../storage/local.js";
@@ -60,12 +64,15 @@ export async function write<T>(
     cancel = () => abort.abort();
   signal.addEventListener("abort", cancel, { once: true });
   if (signal.aborted) cancel();
-  // The committed design text follows each write before it is answered.
-  const done = operation(abort.signal).then(async (result) => {
-    if (access.architectureStore)
-      await saveDesignText(await access.architectureStore);
-    return result;
-  });
+  // The store first takes in a changed design folder (pull, branch
+  // switch); the folder then follows the write before it is answered.
+  const done = loadDesignText(access.root)
+    .then(() => operation(abort.signal))
+    .then(async (result) => {
+      if (access.architectureStore)
+        await saveDesignText(await access.architectureStore);
+      return result;
+    });
   access.architectureJob = { abort, done };
   try {
     return await done;
@@ -82,9 +89,15 @@ export async function open(access: ArchitectureAccess, create = false) {
     const firstWrite = access.host.firstWrite();
     if (!access.architectureStore && firstWrite.initialize)
       await initializeBeforeWrite(access.root, firstWrite.trust);
-    return (access.architectureStore ??= openArchitectureStore(access.root));
+    const store = await (access.architectureStore ??= openArchitectureStore(
+      access.root,
+    ));
+    await markDesignWrite(store);
+    return store;
   }
   if (access.architectureStore) return access.architectureStore;
+  // A checkout first opened here (a clone) loads its committed design.
+  if (!access.architectureReader) await loadDesignText(access.root);
   if (!existsSync(storagePath(access.root, "planning"))) return null;
   if (access.architectureReader) {
     const reader = await access.architectureReader;

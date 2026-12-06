@@ -13,6 +13,7 @@ const labels = {
   Int: "Whole number",
   String: "Text",
   Bool: "Yes or no",
+  Duration: "Length of time",
   Unit: "No returned value",
   record: "Record with fields",
   list: "List of values",
@@ -136,6 +137,7 @@ export function InterfaceTypeEditor({
           "Int",
           "String",
           "Bool",
+          "Duration",
           ...(allowUnit ? ["Unit"] : []),
           ...(depth < 4
             ? [

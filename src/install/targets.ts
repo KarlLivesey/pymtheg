@@ -7,6 +7,7 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { onPath } from "./on-path.js";
 
 export type Location = "global" | "local";
 
@@ -49,23 +50,13 @@ export interface InstallEnv {
 
 export function installEnv(project: string): InstallEnv {
   const home = process.env.HOME || homedir();
-  const dirs = (process.env.PATH ?? "").split(
-    process.platform === "win32" ? ";" : ":",
-  );
   return {
     home,
     project,
     platform: process.platform,
     appData: process.env.APPDATA,
     xdgConfig: process.env.XDG_CONFIG_HOME,
-    onPath: (program) =>
-      dirs.some(
-        (dir) =>
-          dir &&
-          (existsSync(join(dir, program)) ||
-            existsSync(join(dir, program + ".exe")) ||
-            existsSync(join(dir, program + ".cmd"))),
-      ),
+    onPath: (program) => onPath(program),
   };
 }
 
