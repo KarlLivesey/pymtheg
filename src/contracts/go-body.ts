@@ -110,6 +110,8 @@ interface Frame {
   stateFields?: ReadonlyMap<string, string>;
   tracksTag: boolean;
   temp: number;
+  /** Inside a Unit-valued function literal: `return` yields `struct{}{}`. */
+  unitValue?: boolean | undefined;
 }
 const isUnit = (t: ContractType | undefined) =>
   t?.kind === "primitive" && t.name === "Unit";
@@ -283,12 +285,14 @@ function conditional(
 ): string {
   if (f.machine)
     throw new GoUnsupported("A conditional expression inside a machine");
-  if (e.type.kind === "result" || isUnit(e.type))
+  if (e.type.kind === "result")
     throw new GoUnsupported(
-      "A Result or Unit chosen by a conditional expression is not emitted in Go",
+      "A Result chosen by a conditional expression is emitted in Go only when it is returned, bound with let or assigned",
     );
-  const outer = f.result;
+  const outer = f.result,
+    outerUnit = f.unitValue;
   f.result = e.type;
+  f.unitValue = isUnit(e.type);
   try {
     const lines =
       e.kind === "if"
@@ -314,6 +318,7 @@ function conditional(
     return `func() ${f.scope.type(e.type)} {\n${lines.join("\n")}\n}()`;
   } finally {
     f.result = outer;
+    f.unitValue = outerUnit;
   }
 }
 /** `[A, B]` naming a generic union's variant type with its arguments. */
@@ -399,6 +404,26 @@ function statements(
   for (const s of body)
     switch (s.kind) {
       case "let": {
+        if (s.type.kind === "result") {
+          // A Result local is split into its value and error variables.
+          const r = s.type,
+            ok = isUnit(r.ok) ? null : unique(f, s.name + "Value"),
+            err = unique(f, s.name + "Err");
+          const local: Local = {
+            go: err,
+            rep: "value",
+            split: { ok, err },
+            type: r,
+          };
+          out.push(
+            ...(ok ? [`${indent}var ${ok} ${f.scope.type(r.ok)}`] : []),
+            `${indent}var ${err} error`,
+          );
+          use(...(ok ? [ok, err] : [err]));
+          f.locals.set(s.name, local);
+          out.push(...resultAssignLines(f, local, s.value, s.name, indent));
+          break;
+        }
         const value = expression(f, s.value);
         const go = declare(f, s.name, {
           rep: isInteger(s.type) ? "big" : "value",
@@ -409,8 +434,13 @@ function statements(
         break;
       }
       case "assign": {
+        const local = lookup(f, s.name);
+        if (local.split) {
+          out.push(...resultAssignLines(f, local, s.value, s.name, indent));
+          break;
+        }
         const value = expression(f, s.value);
-        out.push(`${indent}${lookup(f, s.name).go} = ${value}`);
+        out.push(`${indent}${local.go} = ${value}`);
         break;
       }
       case "call": {
@@ -598,7 +628,17 @@ function statements(
         break;
       }
       case "return":
-        out.push(indent + returnStatement(f, s.value));
+        // A Result chosen by a conditional returns from each branch.
+        if (f.result.kind === "result" && isConditional(s.value))
+          out.push(
+            ...conditionalLines(
+              f,
+              s.value,
+              (v) => [{ kind: "return", value: v }],
+              indent,
+            ),
+          );
+        else out.push(indent + returnStatement(f, s.value));
         break;
       case "assert":
         out.push(
@@ -627,21 +667,94 @@ function statements(
 }
 function returnStatement(f: Frame, value: ContractExpr): string {
   const r = f.result;
-  if (isUnit(r)) return "return";
+  if (isUnit(r)) return f.unitValue ? "return struct{}{}" : "return";
   if (r.kind !== "result") return `return ${expression(f, value)}`;
-  const zero = isUnit(r.ok) ? "" : `*new(${f.scope.type(r.ok)}), `;
+  return `return ${resultParts(f, r, value).join(", ")}`;
+}
+/**
+ * A Result value as Go's (value, error) parts: the value part is absent when
+ * the Ok type is Unit. Taken from an Ok or error variant, or a split local.
+ */
+function resultParts(
+  f: Frame,
+  r: Extract<ContractType, { kind: "result" }>,
+  value: ContractExpr,
+): string[] {
+  const unitOk = isUnit(r.ok),
+    zero = unitOk ? [] : [`*new(${f.scope.type(r.ok)})`];
   if (value.kind === "local") {
     const local = lookup(f, value.name);
-    if (!local.split) throw new GoUnsupported("Returning a non-Result local");
-    return `return ${local.split.ok ? local.split.ok + ", " : zero}${local.split.err}`;
+    if (!local.split) throw new GoUnsupported("A non-Result local as a Result");
+    return [...(local.split.ok ? [local.split.ok] : zero), local.split.err];
   }
   if (value.kind !== "variant")
-    throw new GoUnsupported("A Result is returned as a variant or a result");
+    throw new GoUnsupported(
+      "A Result is taken from a variant, a result or a conditional",
+    );
   if (value.name === "Ok" && !value.unionId)
-    return isUnit(r.ok)
-      ? "return nil"
-      : `return ${value.payload ? expression(f, value.payload) : "struct{}{}"}, nil`;
-  return `return ${zero}${variantValue(f, value)}`;
+    return unitOk
+      ? ["nil"]
+      : [value.payload ? expression(f, value.payload) : "struct{}{}", "nil"];
+  return [...zero, variantValue(f, value)];
+}
+const isConditional = (
+  e: ContractExpr,
+): e is Extract<ContractExpr, { kind: "if" | "match" }> =>
+  e.kind === "if" || e.kind === "match";
+/**
+ * A conditional as statements: each arm's value goes to `body`, which gives
+ * the statements that use it (a return, or an assignment to a split Result).
+ */
+function conditionalLines(
+  f: Frame,
+  e: Extract<ContractExpr, { kind: "if" | "match" }>,
+  body: (value: ContractExpr) => ContractStatement[],
+  indent: string,
+): string[] {
+  if (e.kind === "if")
+    return [
+      `${indent}if ${expression(f, e.test)} {`,
+      ...statements(f, body(e.yes), indent + "    "),
+      `${indent}} else {`,
+      ...statements(f, body(e.no), indent + "    "),
+      `${indent}}`,
+    ];
+  return match(
+    f,
+    {
+      kind: "match",
+      value: e.value,
+      ...(e.result ? { result: e.result } : {}),
+      arms: e.arms.map(({ value, ...arm }) => ({ ...arm, body: body(value) })),
+    },
+    indent,
+  );
+}
+/** Assign a Result value to a split local: branch by branch for a conditional. */
+function resultAssignLines(
+  f: Frame,
+  local: Local,
+  value: ContractExpr,
+  name: string,
+  indent: string,
+): string[] {
+  const r = local.type;
+  if (!local.split || r?.kind !== "result")
+    throw new GoUnsupported("Assigning a Result to a non-Result local");
+  if (isConditional(value))
+    return conditionalLines(
+      f,
+      value,
+      (v) => [{ kind: "assign", name, value: v }],
+      indent,
+    );
+  const targets = [
+    ...(local.split.ok ? [local.split.ok] : []),
+    local.split.err,
+  ];
+  return [
+    `${indent}${targets.join(", ")} = ${resultParts(f, r, value).join(", ")}`,
+  ];
 }
 function match(
   f: Frame,
