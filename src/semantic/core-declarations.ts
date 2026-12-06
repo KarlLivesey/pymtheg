@@ -27,7 +27,13 @@ import {
 } from "./core-context.js";
 import { expression, machineState } from "./core-expressions.js";
 import { statements } from "./core-statements.js";
-import { primitive, resourceResult, typeKey, variants } from "./core-types.js";
+import {
+  machineValue,
+  primitive,
+  resourceResult,
+  typeKey,
+  variants,
+} from "./core-types.js";
 export function checkCallable(ctx: CheckContext, d: Callable): void {
   if (
     d.meta.creates &&
@@ -295,21 +301,29 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
     return inner;
   };
   for (const s of d.states) {
+    const type = resolve(ctx, s.type, d),
+      value = machineValue(ctx.ir, type);
     expect(
       ctx,
-      expression(ctx, s.init, new Map(), d),
-      resolve(ctx, s.type, d),
+      expression(ctx, s.init, new Map(), d, type),
+      type,
       s.init.span,
       [s.span],
     );
+    // Duration state counts time in clock steps (machine-time.ts).
+    const duration = typeKey(type) === "Duration";
+    if (!value && !duration && type.kind !== "error")
+      add(
+        ctx,
+        "B001",
+        "Machine state is Bool, Int, Nat, Duration, an enum type or a record of those. For a fixed number of values use indexed state, for example busy[workers]",
+        s.span,
+      );
     if (
-      !["Int", "Nat", "Bool", "Duration"].includes(
-        typeKey(resolve(ctx, s.type, d)),
-      )
-    )
-      add(ctx, "B001", "Machine state must be Bool/Int/Nat/Duration", s.span);
-    if (
-      typeKey(resolve(ctx, s.type, d)) !== "Bool" &&
+      (value?.kind === "number" ||
+        duration ||
+        (value?.kind === "record" &&
+          value.fields.some((f) => f.value.kind === "number"))) &&
       (s.min === null || s.max === null)
     )
       add(
@@ -379,6 +393,38 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
         add(ctx, "N001", `Duplicate assignment ${u.name}`, u.span);
       assigned.add(u.name);
       // `M.s = ...` assigns another machine's state in the same step.
+      const ownRecord =
+        u.name.indexOf(".") > 0
+          ? d.states.find(
+              (s) => s.name === u.name.slice(0, u.name.indexOf(".")),
+            )
+          : undefined;
+      if (ownRecord) {
+        // `r.a = ...`: one field of record state.
+        const field = u.name.slice(ownRecord.name.length + 1),
+          recordType = resolve(ctx, ownRecord.type, d),
+          shape = machineValue(ctx.ir, recordType),
+          found =
+            shape?.kind === "record" && !ownRecord.size
+              ? shape.fields.find((f) => f.name === field)
+              : undefined;
+        if (!found)
+          add(
+            ctx,
+            "T005",
+            `${ownRecord.name} has no field ${field} to assign`,
+            u.span,
+          );
+        else
+          expect(
+            ctx,
+            expression(ctx, u.expr, eventEnv, d, found.type),
+            found.type,
+            u.expr.span,
+            [ownRecord.span],
+          );
+        continue;
+      }
       const dot = u.name.indexOf(".");
       const other =
         dot > 0
