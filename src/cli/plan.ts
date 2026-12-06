@@ -29,7 +29,8 @@ import {
 export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [--no-sync]
   status [VERSION]                       the open (or named) version: progress and items
   versions                               every version, newest first, with its item count
-  item RECORD                            one record's note, connections, code links and versions
+  item RECORD [VERSION]                  one record's note, connections, code links and versions;
+                                         VERSION reads the record as that version shaped it
   drift                                  code connections the plan lacks, and planned ones the code lacks
   start ID [--title TEXT] [--note TEXT]  open a version
   add RECORD... [--group NAME]           plan records into the open version
@@ -236,7 +237,13 @@ export async function planCommand(
       data = s;
       lines = statusText(s);
     } else if (sub === "item") {
-      const d = await planItemDetail({ ...common, item: one("RECORD") });
+      if (positional.length < 1 || positional.length > 2)
+        throw usage("plan item takes RECORD [VERSION]");
+      const d = await planItemDetail({
+        ...common,
+        item: positional[0]!,
+        ...(positional[1] ? { version: positional[1] } : {}),
+      });
       data = d;
       lines = [
         `${d.record} ${d.kind} "${d.title}"`,

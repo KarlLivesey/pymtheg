@@ -221,7 +221,9 @@ export function registerPlanVersionTools(
             .min(1)
             .max(60)
             .optional()
-            .describe("status: which version; default the open one"),
+            .describe(
+              "status: which version, default the open one; item: read the record as that version shaped it (note, connections, location), default the current plan",
+            ),
           item: id.optional().describe("item, drop, carry, replan"),
           items: z
             .array(plannedItemSchema)
@@ -311,6 +313,7 @@ export function registerPlanVersionTools(
             ...options,
             ...page,
             item: need(a.item, "item") as string,
+            ...(a.version ? { version: a.version } : {}),
           });
           body = {
             graphUpdate: update,
