@@ -34,6 +34,7 @@ import {
 } from "./store.js";
 import { planRecords, type PlanRecordInput } from "./plan-records.js";
 import {
+  entriesDigest,
   entryDigest,
   planVersionsSchema,
   PlanVersionError,
@@ -215,6 +216,8 @@ export interface PlanVersionStatus {
     note: string;
     status: "open" | "finished";
     startedFrom: string;
+    /** Every entry as read (`entriesDigest`); a finish sends it back. */
+    entriesDigest: string;
     progress: ProgressCounts;
     /** Progress per group, in first-planned order (up to 100 groups). */
     groups: { group: string; progress: ProgressCounts }[];
@@ -482,6 +485,7 @@ function statusFrom(
         : { items: [], total: 0 };
     version = {
       ...chosen,
+      entriesDigest: entriesDigest(table.versionEntries(db, chosen.id)),
       progress,
       groups: [...groups]
         .slice(0, listedGroups)
@@ -554,7 +558,7 @@ export type PlanVersionChange =
       action: "plan";
       /** Records to plan; new ones (with a title) are created, and a note
        * or connections given here are written to the record. */
-      items: PlannedItem[];
+      items: (PlannedItem & ShownEntry)[];
     }
   | {
       action: "drop" | "carry" | "replan";
@@ -564,7 +568,13 @@ export type PlanVersionChange =
        * change is refused, changing nothing, when the entry changed since. */
       expectedEntry?: string;
     }
-  | { action: "finish"; next: { id: string; title?: string; note?: string } };
+  | {
+      action: "finish";
+      next: { id: string; title?: string; note?: string };
+      /** The version's entries as the caller showed them
+       * (`entriesDigest`): refused, changing nothing, when any changed. */
+      expectedEntries?: string;
+    };
 export type ChangePlanVersionInput = CodeLinkOptions &
   PlanVersionChange & {
     /** Studio passes its own service so the write goes through its writer. */
@@ -577,6 +587,14 @@ export type ChangePlanVersionInput = CodeLinkOptions &
   } & Omit<StatusPage, "version">;
 
 const bare = (id: string) => id.replace(/^plan:/, "");
+/** A planned item's entry as the caller showed it (`PlanVersionItem.entry`),
+ * or null when it was not in the version. */
+type ShownEntry = { expectedEntry?: string | null };
+const entryInput = (i: { item: string; group?: string } & ShownEntry) => ({
+  item: i.item,
+  group: i.group,
+  ...(i.expectedEntry !== undefined ? { expectedEntry: i.expectedEntry } : {}),
+});
 
 /** What a write of the plan's records uses from its caller. */
 export type RecordWriteInput = CodeLinkOptions & {
@@ -693,7 +711,7 @@ function requireExpectedOpen(db: Database, expected: string | undefined) {
   const open = table.openVersion(db)?.id;
   if (open !== expected)
     throw new PlanVersionError(
-      "conflict",
+      "version-changed",
       `Version ${expected} is no longer the open version${open ? ` (${open} is)` : ""}; nothing was changed. Read the versions again and retry.`,
     );
 }
@@ -729,7 +747,7 @@ export async function changePlanVersion(
         items.map((i) => i.item),
       );
       const linksOf = (item: string) => links.get(item) ?? [];
-      const entries = items.map((i) => ({ item: i.item, group: i.group }));
+      const entries = items.map(entryInput);
       const action = input;
       let changed: PlanVersion | undefined;
       const checkpoint = await saveRecords(
@@ -774,7 +792,7 @@ export async function changePlanVersion(
       );
     if (input.action !== "start")
       requireExpectedOpen(store.db, input.expectedVersion);
-    const entries = items.map((i) => ({ item: i.item, group: i.group }));
+    const entries = items.map(entryInput);
     let changed: PlanVersion;
     switch (input.action) {
       case "start":
@@ -827,6 +845,7 @@ export async function changePlanVersion(
             startedFrom: snapshot.revision,
           },
           (link) => link.state === "unverifiable" || failed.has(link.path),
+          input.expectedEntries,
         );
         break;
       }

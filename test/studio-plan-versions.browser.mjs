@@ -142,6 +142,20 @@ try {
     }),
   });
   assert.equal(staleEntry.status, 409, await staleEntry.text());
+  // And an add of a record shown as not in v2 that is in it now.
+  const staleAdd = await fetch(new URL("/api/plan-versions", app.url), {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${app.token}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      action: "plan",
+      items: [{ item: "R2", expectedEntry: null }],
+      expectedVersion: "v2",
+    }),
+  });
+  assert.equal(staleAdd.status, 409, await staleAdd.text());
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
     "To build",
   );
