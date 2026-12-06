@@ -382,6 +382,7 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     for (const [id, kind, title, path] of [
       ["M4", "module", "Persistence", "gopkg/persist.go"],
       ["M5", "component", "Go code", "gopkg"],
+      ["M6", "component", "Go code, spelt with a slash", "gopkg/"],
     ])
       assert.equal(
         (
@@ -416,6 +417,7 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       M3: "missing: No compatible symbol",
       M4: "proposed file persist.go",
       M5: "present: gopkg is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).",
+      M6: "present: gopkg is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).",
     });
     assert.equal(
       (await listCodeLinks({ ...options, record: "M1" })).links.length,
