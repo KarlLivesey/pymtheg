@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Studio's code graph reads over HTTP: the stored graph one level at a time.
-import { planItemDetail } from "../architecture/plan-versions-store.js";
+import {
+  planItemDetail,
+  requirePlanSnapshot,
+} from "../architecture/plan-versions-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import { planLevel, type PlanLevelRequest } from "./code-graph-plan.js";
@@ -159,11 +162,28 @@ async function drift(root: string) {
     else throw error;
   }
   // The panel lists the first few of each; the totals say how many there are.
-  return {
-    compared: found.compared,
+  const listed = {
     unplanned: found.unplanned.slice(0, DRIFT_LISTED),
     missing: found.missing.slice(0, DRIFT_LISTED),
     unconfirmed: found.unconfirmed.slice(0, DRIFT_LISTED),
+  };
+  // The listed records' titles, so a row names records the level does not show.
+  const named = new Set(
+    [...listed.unplanned, ...listed.missing, ...listed.unconfirmed].flatMap(
+      (row) => [row.from, row.to],
+    ),
+  );
+  const titles: Record<string, string> = {};
+  if (named.size) {
+    const { snapshot } = await requirePlanSnapshot({ root, noSync: true });
+    for (const record of snapshot.plan.items)
+      if (named.has("plan:" + record.id) && record.title)
+        titles["plan:" + record.id] = record.title;
+  }
+  return {
+    compared: found.compared,
+    ...listed,
+    titles,
     totals: {
       unplanned: found.unplanned.length,
       missing: found.missing.length,

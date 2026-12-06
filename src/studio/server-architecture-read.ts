@@ -6,7 +6,10 @@ import {
 import { StudioError } from "./service.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
 import * as studio from "./service.js";
-import { listCodeLinks } from "../architecture/code-links-list.js";
+import {
+  codeLinkDifference,
+  listCodeLinks,
+} from "../architecture/code-links-list.js";
 import {
   planCodeStatuses,
   PlanVersionError,
@@ -165,6 +168,25 @@ export async function architectureReadRoutes({
         return send({});
       throw error;
     }
+  }
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/code-link-difference"
+  ) {
+    // Read-only, from the last code index, like the record's linked code.
+    const cancel = abortOnClose(res);
+    const result = await codeLinkDifference({
+      root: service.root,
+      link: url.searchParams.get("link") ?? "",
+      noSync: true,
+      signal: cancel.signal,
+    });
+    return send({
+      available: result.available,
+      reason: result.reason,
+      rows: result.difference?.entries ?? [],
+      complete: result.difference?.complete ?? true,
+    });
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/code-links") {
     // Read-only, from the last code index: Studio never indexes on a click.

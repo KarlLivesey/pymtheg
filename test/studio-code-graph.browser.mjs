@@ -10,6 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { executeGraph } from "../dist/graph/commands.js";
 import { startStudio } from "../dist/studio/server.js";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+import { createCodeLink } from "../dist/architecture/code-links.js";
 const root = await mkdtemp(join(tmpdir(), "pym-code-graph-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -112,6 +114,41 @@ try {
       hasText: "Refund handler",
     }),
   ).toHaveCount(0);
+  // A component built through its parts (no code of its own) stays drawn,
+  // and opening it lists them.
+  const writer = {
+    origin: { machine: "m", actor: "a", author: "Graph Tester" },
+    now: () => new Date().toISOString(),
+  };
+  await changePlanVersion({
+    root,
+    writer,
+    action: "plan",
+    items: [
+      { item: "PRICING", title: "Pricing", kind: "component" },
+      {
+        item: "TOTAL",
+        title: "Compute the total",
+        kind: "function",
+        parent: "PRICING",
+      },
+    ],
+  });
+  await createCodeLink({
+    root,
+    writer,
+    record: "TOTAL",
+    selector: "ComputeTotal",
+  });
+  await page.reload();
+  for (let i = 0; i < 3 && (await page.getByRole("dialog").count()); i++)
+    await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Code graph", exact: true }).click();
+  await expect(
+    graph.locator(".code-graph-node.type-planned", { hasText: "Pricing" }),
+  ).toBeVisible();
+  await open("plan:PRICING");
+  await expect(crumbs).toContainText("inside planned Pricing");
   console.log(
     "The code graph opens folders, files and declarations with their source, focuses on what touches a declaration, and plans items from the graph where they will live and as parts of a planned item.",
   );
