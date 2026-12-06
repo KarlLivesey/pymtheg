@@ -7,8 +7,19 @@ export interface TypeRef extends Located {
   name: string;
   args: TypeRef[];
 }
+/** Passing mode. `borrow` reads the resource; `borrow mut` may also change
+ * its data (state effects) but never its lifecycle state or ownership. */
+export type PassMode = "value" | "take" | "borrow" | "borrow mut";
+export const passModes: readonly PassMode[] = [
+  "value",
+  "take",
+  "borrow",
+  "borrow mut",
+];
+export const isBorrow = (mode: PassMode): boolean =>
+  mode === "borrow" || mode === "borrow mut";
 export interface Arg {
-  mode: "value" | "take" | "borrow";
+  mode: PassMode;
   expr: Expr;
 }
 export type Expr = Located &
@@ -106,6 +117,11 @@ export interface BaseDecl extends Located {
 }
 export interface TypeDecl extends BaseDecl {
   kind: "type";
+  /** Set for `type Name = Target;`: a transparent alias. Its uses resolve to
+   * the target type, and it has no fields or variants of its own. */
+  alias?: TypeRef;
+  /** Type parameters of a generic declaration, `type Page<T> = ...`. */
+  typeParams?: string[];
   fields: { name: string; type: TypeRef; span: Span }[] | null;
   variants: { name: string; payload: TypeRef | null; span: Span }[];
 }
@@ -147,11 +163,15 @@ export interface Machine extends BaseDecl {
     minSpan?: Span;
     maxSpan?: Span;
     init: Expr;
+    /** Enum domain (variant names) of a lowered state; never in source. */
+    values?: string[];
     span: Span;
   }[];
   events: {
     name: string;
     params?: MachineIndex[];
+    /** `fair event`: weakly fair, so if it stays enabled it eventually happens. */
+    fair?: boolean;
     guard: Expr;
     updates: { name: string; index?: Expr; expr: Expr; span: Span }[];
     span: Span;
@@ -159,6 +179,15 @@ export interface Machine extends BaseDecl {
   invariants: {
     name: string;
     params?: MachineIndex[];
+    expr: Expr;
+    span: Span;
+  }[];
+  /** `eventually name [after p] = q;`: whenever p holds (or from the start
+   * without `after`), q holds then or in a later state. */
+  liveness?: {
+    name: string;
+    params?: MachineIndex[];
+    after?: Expr;
     expr: Expr;
     span: Span;
   }[];
@@ -225,7 +254,7 @@ export function blocks(s: Stmt): Stmt[][] {
       return [];
   }
 }
-/** Every guard, update, invariant and index expression of a machine. */
+/** Every guard, update, rule and index expression of a machine. */
 export function machineExpressions(m: Machine): Expr[] {
   return [
     ...m.events.flatMap((e) => [
@@ -233,5 +262,8 @@ export function machineExpressions(m: Machine): Expr[] {
       ...e.updates.flatMap((u) => (u.index ? [u.index, u.expr] : [u.expr])),
     ]),
     ...m.invariants.map((i) => i.expr),
+    ...(m.liveness ?? []).flatMap((l) =>
+      l.after ? [l.after, l.expr] : [l.expr],
+    ),
   ];
 }
