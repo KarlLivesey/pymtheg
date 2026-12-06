@@ -98,7 +98,7 @@ literal. Records are compared field by field. Lists are not machine state.
 
 A machine with `clock 5min;` counts time in whole clock steps (a duration
 that is not a whole number of steps is refused). Time passes by an implicit
-fair `tick` event, enabled while the clock's `when` guard holds, which
+fair `clock tick` event, enabled while the clock's `when` guard holds, which
 advances every `timer` by one step; events take no time. A timer `upto B`
 stands for "more than B" after B, so it may only be compared with durations
 up to B or reset to one. `Duration` state (for example a backoff delay) takes
