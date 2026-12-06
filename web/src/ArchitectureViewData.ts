@@ -10,9 +10,11 @@ import {
   overviewSchema,
   differenceSchema,
   entitySchema,
+  edgeSchema,
   documentSchema,
   type ArchitectureEntity,
   type ArchitectureIndex,
+  type OverviewSummary,
 } from "../../src/architecture/schema";
 
 export const object = (v: unknown): v is Record<string, unknown> =>
@@ -24,6 +26,10 @@ export interface Detail {
   data: unknown;
   dependents: string[];
   impact: import("zod").infer<typeof impactSchema>;
+  /** Relationships out of the record. */
+  edges: import("zod").infer<typeof edgeSchema>[];
+  /** Records whose parent is this one. */
+  parts: string[];
 }
 /** The stored planning record an edit replaces. */
 export type PlanTarget = {
@@ -54,6 +60,9 @@ export function useArchitectureOverview({
     import("zod").infer<typeof importSourceSchema>[]
   >([]);
   const [index, setIndex] = useState<ArchitectureIndex | null>(null),
+    // The overview's counts: `index` comes without its records and edges,
+    // which views page or look up by ID.
+    [summary, setSummary] = useState<OverviewSummary | null>(null),
     [overviewPending, setOverviewPending] = useState(true),
     [revisions, setRevisions] = useState<
       import("zod").infer<typeof listedRevisionSchema>[]
@@ -107,8 +116,8 @@ export function useArchitectureOverview({
   async function fetchOverview(request: AbortController, revision?: string) {
     return overviewSchema.parse(
       await api(
-        "architecture" +
-          (revision ? "?revision=" + encodeURIComponent(revision) : ""),
+        "architecture?summary=1" +
+          (revision ? "&revision=" + encodeURIComponent(revision) : ""),
         undefined,
         request.signal,
       ),
@@ -121,6 +130,7 @@ export function useArchitectureOverview({
     if (request.signal.aborted) return data;
     selection.current?.abort();
     setIndex(data.index);
+    setSummary(data.summary ?? null);
     setRevisions(data.revisions);
     setRevisionSummary({
       revisionTotal: data.revisionTotal,
@@ -200,6 +210,10 @@ export function useArchitectureOverview({
         data: raw.data,
         dependents: raw.dependents,
         impact: impactSchema.parse(raw.impact),
+        edges: edgeSchema.array().parse(raw.edges ?? []),
+        parts: Array.isArray(raw.parts)
+          ? raw.parts.filter((p): p is string => typeof p === "string")
+          : [],
       });
       setDocument(null);
     } catch (e) {
@@ -278,6 +292,7 @@ export function useArchitectureOverview({
   }
   return {
     index,
+    summary,
     overviewPending,
     revisions,
     revisionSummary,

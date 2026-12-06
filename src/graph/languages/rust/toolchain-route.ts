@@ -34,6 +34,7 @@ import {
   degraded,
   joinPass,
 } from "./toolchain-all-features.js";
+import { featureGated } from "./toolchain-feature-gates.js";
 import { inputsReport, verifyRustInputs } from "./toolchain-inputs.js";
 import {
   cargoHomeFor,
@@ -347,7 +348,7 @@ async function route(
       !(file.path in withheld),
   );
   const allFeatures =
-    !partial.length && !plan.manifest && unindexed.length
+    !partial.length && !plan.manifest && featureGated(unindexed, rust, contexts)
       ? await allFeaturesPass(
           request,
           {

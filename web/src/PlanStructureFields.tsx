@@ -21,12 +21,13 @@ const placedKinds = new Set([
 /** A record's place in the design: what it is part of, and where it will live. */
 export function PlanStructureFields({
   item,
-  entities,
+  byId,
   revision,
   onChange,
 }: {
   item: PlanItem;
-  entities: ArchitectureEntity[];
+  /** Records looked up by ID (the parent among them). */
+  byId: Map<string, ArchitectureEntity>;
   revision: string;
   onChange: (next: (old: PlanItem) => PlanItem) => void;
 }) {
@@ -40,9 +41,8 @@ export function PlanStructureFields({
       return next;
     };
   const self = "plan:" + item.id;
-  const parent = item.parent
-    ? entities.find((e) => e.id === item.parent && !e.conflictOf)
-    : undefined;
+  const found = item.parent ? byId.get(item.parent) : undefined;
+  const parent = found && !found.conflictOf ? found : undefined;
   const location = item.location ?? {};
   const setLocation = (key: keyof PlanLocation, value: string) => {
     const next: Record<string, string> = {};
@@ -134,22 +134,18 @@ export function PlanStructureFields({
 
 /** What a stored record is part of, its parts, and where it will live. */
 export function PlanStructureSummary({
-  id,
   item,
-  edges,
+  parts,
   byId,
   inspect,
 }: {
-  id: string;
   item: Record<string, unknown>;
-  edges: readonly { from: string; to: string; kind: string }[];
+  /** The records whose parent is this one. */
+  parts: readonly string[];
   byId: Map<string, ArchitectureEntity>;
   inspect: (id: string) => Promise<void>;
 }) {
   const parent = typeof item.parent === "string" ? item.parent : null;
-  const parts = edges
-    .filter((e) => e.kind === "part-of" && e.to === id)
-    .map((e) => e.from);
   const location =
     item.location && typeof item.location === "object"
       ? (item.location as PlanLocation)

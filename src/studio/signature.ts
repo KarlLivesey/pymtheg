@@ -36,6 +36,8 @@ function describeType(ir: ProjectIR, type: Type | undefined): InterfaceType {
       };
     case "param":
       throw Error("Generic type parameters are edited in the source.");
+    case "map":
+      throw Error("Map types are edited in the source.");
     case "nominal": {
       const declaration = ir.symbols.get(type.id);
       if (!declaration)
