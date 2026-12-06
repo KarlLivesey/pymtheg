@@ -60,10 +60,12 @@ export function RecordCodeLinks({
   const reload = useCallback(() => setVersion((v) => v + 1), []);
   const codeIndex = useCodeIndex(changes + version);
   // Accept a changed link after review (the CLI and MCP refresh).
-  const accept = (link: string) =>
+  const accept = (link: string, name: string) =>
     api("architecture/code-links/refresh", { link })
-      .then((value) => {
-        setNotice((value as { message: string }).message);
+      .then(() => {
+        setNotice(
+          `Accepted the change to ${name}: it is the reviewed code now.`,
+        );
         setVersion((v) => v + 1);
       })
       .catch((e: unknown) =>
@@ -73,10 +75,10 @@ export function RecordCodeLinks({
         }),
       );
   // Accept the link the record's planned location proposes (never automatic).
-  const linkProposed = (ref: string) =>
+  const linkProposed = (ref: string, name: string) =>
     api("architecture/code-links/add", { record, selector: ref })
-      .then((value) => {
-        setNotice((value as { message: string }).message);
+      .then(() => {
+        setNotice(`Linked ${name} to this record.`);
         setVersion((v) => v + 1);
       })
       .catch((e: unknown) =>
@@ -130,7 +132,9 @@ export function RecordCodeLinks({
               .{" "}
               <button
                 type="button"
-                onClick={() => void linkProposed(links.proposal!.ref!)}
+                onClick={() =>
+                  void linkProposed(links.proposal!.ref!, links.proposal!.name)
+                }
               >
                 Link {links.proposal.kind} {links.proposal.name}
               </button>
@@ -199,7 +203,7 @@ export function RecordCodeLinks({
                     <button
                       type="button"
                       className="text-link"
-                      onClick={() => void accept(link.id)}
+                      onClick={() => void accept(link.id, link.name)}
                     >
                       Accept change to {link.name}
                     </button>
