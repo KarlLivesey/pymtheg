@@ -15,6 +15,7 @@ import {
   callable,
   variants,
   blockedSymbols,
+  resourceCollection,
   resourceResult,
 } from "../semantic/core.js";
 import { obligationDischarged } from "../shared/judgements.js";
@@ -29,6 +30,13 @@ interface Owned {
   mutable?: boolean;
   origin: Span;
   guard?: { result: string; tag: string };
+  /** An owned `List<R>`: every element starts in R's initial state and is
+   * settled one by one in a `for` loop over it, which consumes the list. */
+  collection?: boolean;
+  /** Set on a collection while a `for` loop over it runs. */
+  iterating?: boolean;
+  /** For a loop element: the collection it came from. */
+  element?: string;
 }
 type State = Map<string, Owned>;
 const clone = (s: State): State =>
@@ -114,7 +122,10 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
     const initial: State = new Map();
     for (const p of d.params) {
       const t = ir.types.get(nodeKey(p.type.span));
-      const r = t?.kind === "nominal" ? ir.symbols.get(t.id) : undefined;
+      const collection = resourceCollection(ir, t);
+      const r =
+        collection ??
+        (t?.kind === "nominal" ? ir.symbols.get(t.id) : undefined);
       if (r?.kind === "resource") {
         used = true;
         if (p.mode === "value")
@@ -125,12 +136,17 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           moved: "no",
           borrow: isBorrow(p.mode),
           ...(p.mode === "borrow mut" ? { mutable: true } : {}),
+          ...(collection ? { collection: true } : {}),
           origin: p.span,
         });
       }
     }
     function use(name: string, s: State, span: Span): Owned | undefined {
       const r = s.get(name);
+      if (r?.iterating && !r.borrow)
+        emit("O003", `${name} used while a loop settles its elements`, span, [
+          r.origin,
+        ]);
       if (r && r.moved !== "no")
         emit(
           "O003",
@@ -159,7 +175,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           )
             emit(
               "O004",
-              `${kind} may leave ${name} unsettled in ${unfinished.join("|")}`,
+              `${kind} may leave ${r.collection ? "elements of " : ""}${name} unsettled in ${unfinished.join("|")}`,
               span,
               [r.origin],
             );
@@ -174,6 +190,9 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
         return;
       }
       const cancelled = clone(s);
+      // The handler takes over an interrupted loop's collection: its live
+      // element joins the elements a loop over the collection still settles.
+      for (const r of cancelled.values()) delete r.iterating;
       for (const [key, r] of cancelled)
         if (r.guard) {
           const alias = aliases.get(r.guard.result);
@@ -239,6 +258,15 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             if (!r) {
               if (!inCancel)
                 emit("O003", `No owned resource ${s.name}`, s.span);
+              break;
+            }
+            if (r.collection) {
+              emit(
+                "O007",
+                `Transition the elements of ${s.name} in a for loop over it`,
+                s.span,
+                [r.origin],
+              );
               break;
             }
             if (r.borrow)
@@ -426,8 +454,9 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           case "let": {
             const t = ir.info.get(nodeKey(s.expr.span))?.type;
             if (
-              t?.kind === "nominal" &&
-              ir.symbols.get(t.id)?.kind === "resource"
+              (t?.kind === "nominal" &&
+                ir.symbols.get(t.id)?.kind === "resource") ||
+              resourceCollection(ir, t)
             )
               emit(
                 "O007",
@@ -474,6 +503,43 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             // finite (lifecycle state sets and transfer flags of the outer
             // resources), so this fixpoint is reached; findings come from
             // the final walk, which covers every iteration's entry state.
+            // `for x in list` over an owned collection binds each element
+            // as x, starting in the element's initial state or, in a
+            // cancellation handler, any state an interrupted iteration left
+            // a live element in; the loop consumes the collection.
+            const listed =
+              s.kind === "for" && s.count.kind === "name"
+                ? s.count.name
+                : undefined;
+            const list = listed ? state.get(listed) : undefined;
+            let element: Owned | undefined;
+            if (listed && list?.collection) {
+              element = {
+                resource: list.resource,
+                states: new Set([list.resource.initial]),
+                moved: "no",
+                borrow: list.borrow,
+                ...(list.mutable ? { mutable: true } : {}),
+                origin: s.span,
+                element: listed,
+              };
+              for (const [key, r] of [...state])
+                if (r.element === listed) {
+                  if (r.moved !== "yes")
+                    for (const t of r.states) element.states.add(t);
+                  state.delete(key);
+                }
+              list.iterating = true;
+            }
+            const enter = (e: State): State => {
+              if (!element || s.kind !== "for") return e;
+              const withElement = clone(e);
+              withElement.set(s.name, {
+                ...element,
+                states: new Set(element.states),
+              });
+              return withElement;
+            };
             const outer = new Set(state.keys());
             const height =
               1 +
@@ -486,7 +552,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
               quiet++;
               const next = join(
                 entry,
-                outerOnly(walk(s.body, entry, inCancel), outer),
+                outerOnly(walk(s.body, enter(entry), inCancel), outer),
               );
               quiet--;
               if (!next || sameState(next, entry)) break;
@@ -496,7 +562,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
               }
               entry = next;
             }
-            const after = walk(s.body, entry, inCancel);
+            const after = walk(s.body, enter(entry), inCancel);
             if (after) {
               for (const [name, r] of after)
                 if (
@@ -524,6 +590,11 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             current = atLeastOnce
               ? outerOnly(after, outer)
               : join(entry, outerOnly(after, outer));
+            const consumed = listed && element ? current?.get(listed) : null;
+            if (consumed) {
+              delete consumed.iterating;
+              if (!consumed.borrow) consumed.moved = "yes";
+            }
             break;
           }
           case "return":

@@ -18,6 +18,7 @@ import {
   compatible,
   errorType,
   primitive,
+  resourceCollection,
   resourceResult,
   typeKey,
   variants,
@@ -63,20 +64,22 @@ export function invocation(
     );
     if (p) {
       expect(ctx, actual, resolve(ctx, p.type, d), a.expr.span, [p.span]);
-      if (a.mode === "borrow" && actual.kind === "nominal") {
-        const resource = ctx.ir.symbols.get(actual.id);
+      // The resource a borrowed argument lends: itself or a list's elements.
+      const lent = (t: Type) =>
+        t.kind === "nominal"
+          ? ctx.ir.symbols.get(t.id)
+          : (resourceCollection(ctx.ir, t) ?? undefined);
+      if (a.mode === "borrow") {
+        const resource = lent(actual);
         // A state effect on R is attributed to a parameter of R passed by
         // take or borrow mut; only without one does it mutate a read borrow.
         if (
           resource?.kind === "resource" &&
-          !d.params.some((q) => {
-            const qt = resolve(ctx, q.type, d);
-            return (
+          !d.params.some(
+            (q) =>
               (q.mode === "take" || q.mode === "borrow mut") &&
-              qt.kind === "nominal" &&
-              qt.id === actual.id
-            );
-          }) &&
+              lent(resolve(ctx, q.type, d)) === resource,
+          ) &&
           [...(ctx.ir.effects.get(d.id) ?? new Set(d.meta.effects))].some(
             (effect) =>
               effect === "state." + resource.name ||
@@ -369,7 +372,13 @@ export function expression(
       break;
     }
   }
-  if (containsResource(ctx, t) && !resourceResult(ctx.ir, t))
+  // A name may denote an owned collection parameter; any other expression
+  // building or holding resources (list literals, records) stays unsupported.
+  if (
+    containsResource(ctx, t) &&
+    !resourceResult(ctx.ir, t) &&
+    !(e.kind === "name" && resourceCollection(ctx.ir, t))
+  )
     add(
       ctx,
       "O007",
