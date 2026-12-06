@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 // The typed project IR shared by every analysis: types, edges and the
 // type-level helpers that read a typechecked project.
-import type { Decl, Callable, Resource } from "../language/ast.js";
+import type { Decl, Callable, Resource, TypeRef } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import type { Snapshot } from "../language/project.js";
 import type { Finding } from "../shared/identity.js";
 export type Type =
   | { kind: "primitive"; name: "Int" | "Nat" | "Bool" | "String" | "Unit" }
-  | { kind: "nominal"; id: string }
+  | { kind: "nominal"; id: string; args?: Type[] }
+  // A type parameter of a generic declaration, seen inside that declaration.
+  | { kind: "param"; name: string; owner: string }
   | { kind: "list"; element: Type }
   | { kind: "result"; ok: Type; error: Type }
   | { kind: "error" };
@@ -20,7 +22,11 @@ export const typeKey = (t: Type): string => {
     case "primitive":
       return t.name;
     case "nominal":
-      return t.id;
+      return t.args?.length
+        ? `${t.id}<${t.args.map(typeKey).join(",")}>`
+        : t.id;
+    case "param":
+      return `${t.owner}::${t.name}`;
     case "list":
       return `List<${typeKey(t.element)}>`;
     case "result":
@@ -96,6 +102,81 @@ export function implementsInterface(
   );
 }
 
+/** Replaces the type parameters of `owner` by `args` (missing ones stay). */
+export function substitute(
+  t: Type,
+  owner: string,
+  params: readonly string[],
+  args: readonly Type[],
+): Type {
+  switch (t.kind) {
+    case "param": {
+      const i = t.owner === owner ? params.indexOf(t.name) : -1;
+      return i >= 0 && args[i] ? args[i] : t;
+    }
+    case "nominal":
+      return t.args?.length
+        ? {
+            ...t,
+            args: t.args.map((a) => substitute(a, owner, params, args)),
+          }
+        : t;
+    case "list":
+      return {
+        kind: "list",
+        element: substitute(t.element, owner, params, args),
+      };
+    case "result":
+      return {
+        kind: "result",
+        ok: substitute(t.ok, owner, params, args),
+        error: substitute(t.error, owner, params, args),
+      };
+    default:
+      return t;
+  }
+}
+/** Records in `out` what `actual` says about the parameters of `owner`
+ * that occur in `declared`; the first binding of a parameter wins. */
+export function bindParams(
+  declared: Type,
+  actual: Type,
+  owner: string,
+  out: Map<string, Type>,
+): void {
+  if (declared.kind === "param" && declared.owner === owner) {
+    if (!out.has(declared.name) && actual.kind !== "error")
+      out.set(declared.name, actual);
+  } else if (declared.kind === "list" && actual.kind === "list")
+    bindParams(declared.element, actual.element, owner, out);
+  else if (declared.kind === "result" && actual.kind === "result") {
+    bindParams(declared.ok, actual.ok, owner, out);
+    bindParams(declared.error, actual.error, owner, out);
+  } else if (
+    declared.kind === "nominal" &&
+    actual.kind === "nominal" &&
+    declared.id === actual.id
+  )
+    (declared.args ?? []).forEach((a, i) => {
+      const b = actual.args?.[i];
+      if (b) bindParams(a, b, owner, out);
+    });
+}
+export const hasParam = (t: Type): boolean =>
+  t.kind === "param" ||
+  (t.kind === "nominal" && (t.args ?? []).some(hasParam)) ||
+  (t.kind === "list" && hasParam(t.element)) ||
+  (t.kind === "result" && (hasParam(t.ok) || hasParam(t.error)));
+/** The type of a field or variant payload `ref` declared by the type of
+ * `value`, with the value's type arguments in place of its parameters. */
+export function memberType(ir: ProjectIR, value: Type, ref: TypeRef): Type {
+  const declared = ir.types.get(nodeKey(ref.span)) ?? errorType;
+  if (value.kind !== "nominal" || !value.args?.length) return declared;
+  const d = ir.symbols.get(value.id);
+  return d && "typeParams" in d && d.typeParams
+    ? substitute(declared, d.id, d.typeParams, value.args)
+    : declared;
+}
 /** The element resource of an owned collection, `List<R>`, or null. */
 export function resourceCollection(
   ir: ProjectIR,
@@ -116,9 +197,7 @@ export function variants(ir: ProjectIR, t: Type): Map<string, Type | null> {
       return new Map(
         d.variants.map((v) => [
           v.name,
-          v.payload
-            ? (ir.types.get(nodeKey(v.payload.span)) ?? errorType)
-            : null,
+          v.payload ? memberType(ir, t, v.payload) : null,
         ]),
       );
   }

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Finite value domains for flow inputs and abstract operation results,
 // decoded from the user's scope or enumerated from declared types.
-import { nodeKey } from "../language/ast.js";
-import type { Type } from "../semantic/core.js";
+import { memberType, type Type } from "../semantic/core.js";
 import type { Value, Environment } from "./values.js";
 import { FlowUnsupported, type FlowProgram } from "./flow-program.js";
 function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
@@ -72,7 +71,7 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
             fields[f.name] = decode(
               plan,
               (raw as Record<string, unknown>)[f.name],
-              plan.ir.types.get(nodeKey(f.type.span))!,
+              memberType(plan.ir, type, f.type),
             );
           return { record: d.name, fields };
         }
@@ -93,7 +92,7 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
                     typeof raw === "object" && raw && "value" in raw
                       ? raw.value
                       : undefined,
-                    plan.ir.types.get(nodeKey(variant.payload.span))!,
+                    memberType(plan.ir, type, variant.payload),
                   )
                 : null,
             };
@@ -155,6 +154,8 @@ export function domain(
   switch (type.kind) {
     case "error":
       throw new FlowUnsupported("Unresolved type domain");
+    case "param":
+      throw new FlowUnsupported(`Unresolved type parameter in ${key}`);
     case "primitive":
       if (type.name === "Unit") return [null];
       if (type.name === "Bool") return [false, true];
@@ -204,7 +205,7 @@ export function domain(
             d.fields.map((f) =>
               domain(
                 plan,
-                plan.ir.types.get(nodeKey(f.type.span))!,
+                memberType(plan.ir, type, f.type),
                 key + "." + f.name,
                 undefined,
                 origin,
@@ -220,7 +221,7 @@ export function domain(
           v.payload
             ? domain(
                 plan,
-                plan.ir.types.get(nodeKey(v.payload.span))!,
+                memberType(plan.ir, type, v.payload),
                 key + "." + v.name,
                 undefined,
                 origin,
