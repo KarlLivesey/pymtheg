@@ -104,6 +104,10 @@ export interface AutoSync {
   pending: boolean;
   /** The sync running now. */
   syncing: Promise<void> | undefined;
+  /** Its writing part (capture and index), once it has started. */
+  writing: Promise<void> | undefined;
+  /** Explicit index runs holding auto-sync (`holdAutoSync`). */
+  holds: number;
   /** The settle timer, and when the oldest unsynced notice came. */
   timer: ReturnType<typeof setTimeout> | undefined;
   firstNotice: number | undefined;
@@ -136,6 +140,8 @@ export function startAutoSync(
     reason: undefined,
     pending: false,
     syncing: undefined,
+    writing: undefined,
+    holds: 0,
     timer: undefined,
     firstNotice: undefined,
     heartbeat: undefined,
@@ -269,9 +275,28 @@ function schedule(sync: AutoSync, settleMs: number): void {
   sync.timer.unref?.();
 }
 
+/**
+ * Holds auto-sync for an explicit index of the same store, so the two do
+ * not take the store from each other (C-62) with neither finishing: once
+ * no sync is writing it resolves, and no sync starts until the returned
+ * release. What changes meanwhile is synced after it.
+ */
+export async function holdAutoSync(sync: AutoSync): Promise<() => void> {
+  sync.holds++;
+  let held = true;
+  await sync.writing?.catch(() => undefined);
+  return () => {
+    if (!held) return;
+    held = false;
+    sync.holds--;
+    if (!sync.holds && sync.pending && !sync.timer && !sync.syncing)
+      schedule(sync, 0);
+  };
+}
+
 async function run(sync: AutoSync): Promise<void> {
   sync.timer = undefined;
-  if (sync.closed || sync.mode !== "watching") return;
+  if (sync.closed || sync.mode !== "watching" || sync.holds) return;
   if (sync.syncing) {
     // The running sync is followed by another for what it did not see.
     await sync.syncing.catch(() => undefined);
@@ -286,11 +311,22 @@ async function run(sync: AutoSync): Promise<void> {
       other = sync.options.busy?.()
     )
       await other.catch(() => undefined);
-    const snapshot = await sync.source.capture(new AbortController().signal);
-    sync.pending = false;
-    await sync.options.runSync(snapshot, sync.inventory.counter);
-    if (Atomics.load(sync.inventory.counter, 0) !== snapshot.notices)
-      sync.pending = true;
+    // Held meanwhile: the explicit index covers these changes; the release
+    // starts a sync for any after it.
+    if (sync.holds) return;
+    const writing = (async () => {
+      const snapshot = await sync.source.capture(new AbortController().signal);
+      sync.pending = false;
+      await sync.options.runSync(snapshot, sync.inventory.counter);
+      if (Atomics.load(sync.inventory.counter, 0) !== snapshot.notices)
+        sync.pending = true;
+    })();
+    sync.writing = writing;
+    try {
+      await writing;
+    } finally {
+      sync.writing = undefined;
+    }
   })();
   sync.syncing = task;
   publish(sync);
@@ -303,7 +339,7 @@ async function run(sync: AutoSync): Promise<void> {
   } finally {
     sync.syncing = undefined;
     publish(sync);
-    if (sync.pending && !sync.timer && sync.mode === "watching")
+    if (sync.pending && !sync.timer && !sync.holds && sync.mode === "watching")
       schedule(sync, sync.options.settleMs ?? 150);
   }
 }

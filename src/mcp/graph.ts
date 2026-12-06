@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 import type { AutoSyncStatus } from "../graph/auto-sync.js";
-import { graphSyncStatus, workerInventory } from "./graph-sync.js";
+import {
+  graphSyncStatus,
+  holdGraphSync,
+  workerInventory,
+} from "./graph-sync.js";
 import { operationError } from "./operation-errors.js";
 import {
   graphDeadline,
@@ -288,6 +292,11 @@ export function registerGraphTools(
           a.action === "index"
             ? undefined
             : await workerInventory(workspace.sync, ctx.mcpReq.signal);
+        // An explicit index holds auto-sync while it runs (holdGraphSync).
+        const release =
+          a.action === "index"
+            ? await holdGraphSync(workspace.sync)
+            : undefined;
         const job = graphJobs.start(
           workspace.graph,
           {
@@ -314,6 +323,7 @@ export function registerGraphTools(
           },
           inventory,
         );
+        if (release) void job.done.finally(release);
         if (a.wait && !job.exited)
           await waitForGraph(
             job,
