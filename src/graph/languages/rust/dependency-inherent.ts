@@ -11,6 +11,8 @@ export type InherentImpl = {
   methods: Record<string, string> | null;
   /** Names of methods not visible outside the crate. */
   hidden: string[];
+  /** Each public function's written return type (empty for none) and its parameters other than `self`. */
+  signatures: Record<string, { returns: string; arity: number }>;
   /** Written type arguments, each a distinct parameter of the impl. */
   parameters: number | null;
   /** The impl's parameters or a where clause carry bounds. */
@@ -61,6 +63,7 @@ export function inherentImpl(
       : null;
   let methods: Record<string, string> | null = {};
   const hidden: string[] = [];
+  const signatures: InherentImpl["signatures"] = {};
   for (const member of field(item, "body")?.namedChildren ?? []) {
     if (member.type === "macro_invocation") methods = null;
     if (member.type !== "function_item") continue;
@@ -72,6 +75,13 @@ export function inherentImpl(
     else if (methods) {
       const info = receiverInfo(member);
       methods[name] = info.kind === "none" ? "none" : info.borrow;
+      const parameters = field(member, "parameters")?.namedChildren ?? [];
+      signatures[name] = {
+        returns: compact(field(member, "return_type")?.text ?? ""),
+        arity: parameters.filter(
+          (p) => p.type === "parameter" && field(p, "pattern")?.type !== "self",
+        ).length,
+      };
     }
   }
   return {
@@ -79,6 +89,7 @@ export function inherentImpl(
     impl: {
       methods,
       hidden,
+      signatures,
       parameters,
       bounded,
       args: written,

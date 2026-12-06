@@ -9,7 +9,6 @@ import {
   readLocalTrust,
   toolInsideCheckout,
 } from "../project/local-trust.js";
-import { readWorkspace } from "../project/workspace.js";
 import {
   committedToolPaths,
   type GraphConfig,
@@ -109,7 +108,9 @@ export async function loadCommandSettings(
       rustManifest = config.graph?.rustManifest;
       if (rustManifest !== undefined) rustSettingsHash = hash;
     }
-    if (await readWorkspace(root).catch(() => null)) trust = effectiveTrust;
+    // D22: the trust that applies, reported whether or not the project was
+    // ever initialised (a project never set up has no answer either).
+    trust = effectiveTrust;
   } catch (error) {
     settingsError = error instanceof Error ? error.message : String(error);
   }

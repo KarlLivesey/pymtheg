@@ -61,7 +61,7 @@ async function graph(name) {
       diagnostics: [],
     },
   ];
-  for (const a of await rust.analyze({
+  const analyzed = await rust.analyze({
     projectId: "c10",
     // A root outside any checkout: the toolchain's standard macro facts.
     root: tmpdir(),
@@ -69,7 +69,8 @@ async function graph(name) {
     contextFiles,
     changedFiles: files.map((f) => f.path),
     changedContextFiles: [],
-  }))
+  });
+  for (const a of analyzed.files ?? analyzed)
     files.find((f) => f.path === a.path).result = a.result;
   const facts = files.map((f) => fileFacts("c10", f));
   const symbols = facts.flatMap((f) => f.symbols);

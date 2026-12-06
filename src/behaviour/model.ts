@@ -17,7 +17,8 @@ import {
   type FlowScope,
 } from "./flow.js";
 import { hash, type Span, json } from "../shared/identity.js";
-import { expandMachine } from "./machine-expand.js";
+import { checkedMachine } from "./machine-data.js";
+import { composeMachine } from "./machine-compose.js";
 export type State = Record<string, Scalar>;
 export interface GeneratedModel {
   flow?: {
@@ -64,15 +65,25 @@ export function initial(m: Machine): State {
     m.states.map((s) => [s.name, evaluate(s.init, {})]),
   );
 }
+/** The checked domain of a state: Bool, `A|B|C` for an enum, or `min..max`. */
+export function stateDomain(s: Machine["states"][number]): string {
+  return s.values
+    ? s.values.join("|")
+    : s.type.name === "Bool"
+      ? "Bool"
+      : `${s.min}..${s.max}`;
+}
 export function domainValid(m: Machine, s: State): boolean {
   return m.states.every((v) =>
-    v.type.name === "Bool"
-      ? typeof s[v.name] === "boolean"
-      : typeof s[v.name] === "bigint" &&
-        v.min !== null &&
-        v.max !== null &&
-        (s[v.name] as bigint) >= v.min &&
-        (s[v.name] as bigint) <= v.max,
+    v.values
+      ? typeof s[v.name] === "string" && v.values.includes(s[v.name] as string)
+      : v.type.name === "Bool"
+        ? typeof s[v.name] === "boolean"
+        : typeof s[v.name] === "bigint" &&
+          v.min !== null &&
+          v.max !== null &&
+          (s[v.name] as bigint) >= v.min &&
+          (s[v.name] as bigint) <= v.max,
   );
 }
 export function step(m: Machine, s: State, eventName: string | null): State {
@@ -154,9 +165,17 @@ function lowerMachine(
   source: Machine,
   scope: unknown,
 ): Preflight {
+  const composed = composeMachine(ir, source);
+  if (!composed.invariants.length && !composed.liveness?.length)
+    return {
+      kind: "unsupported",
+      reasons: [
+        `${source.name} and the machines it composes have no rule (invariant or eventually) to check`,
+      ],
+    };
   let d: Machine;
   try {
-    d = expandMachine(source);
+    d = checkedMachine(ir, source);
   } catch (error) {
     return {
       kind: "unsupported",
@@ -164,7 +183,8 @@ function lowerMachine(
     };
   }
   const reasons: string[] = [];
-  const stateNames = new Set(d.states.map((s) => s.name));
+  const stateNames = new Set(d.states.map((s) => s.name)),
+    enumValues = new Set(d.states.flatMap((s) => s.values ?? []));
   function supported(e: Expr): void {
     if (e.kind === "name" && !stateNames.has(e.name))
       reasons.push(`Unknown state ${e.name} at ${e.span.start}`);
@@ -175,9 +195,12 @@ function lowerMachine(
     if (
       e.kind === "literal" &&
       typeof e.value !== "bigint" &&
-      typeof e.value !== "boolean"
+      typeof e.value !== "boolean" &&
+      !(typeof e.value === "string" && enumValues.has(e.value))
     )
-      reasons.push("Behavioural literals support Bool and Int/Nat only");
+      reasons.push(
+        "Behavioural literals support Bool, Int/Nat and enum variants only",
+      );
     if (!["literal", "name", "unary", "binary"].includes(e.kind))
       reasons.push(`Unsupported expression ${e.kind} at ${e.span.start}`);
     if (
@@ -205,6 +228,10 @@ function lowerMachine(
     for (const u of e.updates) supported(u.expr);
   }
   for (const p of d.invariants) supported(p.expr);
+  for (const l of d.liveness ?? []) {
+    if (l.after) supported(l.after);
+    supported(l.expr);
+  }
   if (reasons.length)
     return { kind: "unsupported", reasons: [...new Set(reasons)] };
   try {
@@ -218,10 +245,7 @@ function lowerMachine(
   }
   const { variables, events, properties } = mappingFor(d);
   const bounds = Object.fromEntries(
-    d.states.map((s) => [
-      s.name,
-      s.type.name === "Bool" ? "Bool" : `${s.min}..${s.max}`,
-    ]),
+    d.states.map((s) => [s.name, stateDomain(s)]),
   );
   let scopeAssumptions: string[];
   try {
@@ -239,10 +263,18 @@ function lowerMachine(
       events,
       properties,
       assumptions: [
-        "Events are atomic simultaneous updates; deadlock stutters; safety only; one finite machine instance",
-        ...(source.params?.length
+        d.liveness?.length
+          ? "Events are atomic simultaneous updates; deadlock stutters; one finite machine instance"
+          : "Events are atomic simultaneous updates; deadlock stutters; safety only; one finite machine instance",
+        ...(d.liveness?.length ? [fairness(source, d)] : []),
+        ...(composed.params?.length
           ? [
-              `Machine parameters fixed at ${source.params.map((p) => `${p.name} = ${p.value}`).join(", ")}`,
+              `Machine parameters fixed at ${composed.params.map((p) => `${p.name} = ${p.value}`).join(", ")}`,
+            ]
+          : []),
+        ...(composed.states.length > source.states.length
+          ? [
+              `Composed with ${[...new Set(composed.states.flatMap((s) => (s.name.includes(".") ? [s.name.split(".")[0]!] : [])))].join(", ")}; their events interleave with ${source.name}'s`,
             ]
           : []),
         ...scopeAssumptions,
@@ -250,6 +282,19 @@ function lowerMachine(
       bounds,
     },
   };
+}
+/** The fairness that eventually rules rely on, stated with every result. */
+function fairness(source: Machine, d: Machine): string {
+  const fair = [
+    ...new Set(
+      d.events.filter((e) => e.fair).map((e) => e.name.replace(/\(.*$/, "")),
+    ),
+  ];
+  return `Eventually rules assume progress: while some event is enabled, one of them happens; a state with no enabled event stays as it is. ${
+    fair.length
+      ? `Weak fairness for ${fair.join(", ")}: one that stays enabled happens eventually`
+      : `No event of ${source.name} is fair`
+  }; any other event may be postponed for ever.`;
 }
 export interface TraceState {
   values: State;
@@ -313,7 +358,7 @@ export function replay(
         if (!sourceEvent) throw Error("Domain violation has no source event");
         for (const state of model.machine.states) {
           const value = t.values[state.name];
-          if (state.type.name === "Bool") continue;
+          if (state.type.name === "Bool" || state.values) continue;
           if (
             typeof value !== "bigint" ||
             state.min === null ||
@@ -419,7 +464,7 @@ export function sourceMappingValid(
   if (source?.kind !== "machine") return false;
   let expanded: Machine;
   try {
-    expanded = expandMachine(source);
+    expanded = checkedMachine(ir, source);
   } catch {
     return false;
   }
