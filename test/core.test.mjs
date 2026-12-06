@@ -307,6 +307,24 @@ test("incompatible result propagation and invalid lifecycle transitions have rea
   );
   assert.ok(r.report.diagnostics.find((d) => d.code === "T006").related.length);
 });
+test("a last wildcard arm handles every outcome no other arm names", () => {
+  const src = (arms) =>
+    `type E = A | B(Nat) | C; flow f(e: E) -> Nat { match e { ${arms} } }`;
+  assert.deepEqual(
+    codes(check(src("A => { return 1; } _ => { return 2; }"))),
+    [],
+  );
+  assert.ok(
+    codes(check(src("_ => { return 2; } A => { return 1; }"))).includes(
+      "C002",
+    ),
+  );
+  const discard = check(
+    resource +
+      "type E = A; op open() -> Result<File, E> effects(state.File) creates result; flow f() -> Unit effects(state.File) { call open() as r; match r { A => { return unit; } _ => { return unit; } } }",
+  );
+  assert.ok(codes(discard).includes("T006"));
+});
 test("Result errors are closed unions and cannot override the success tag", () => {
   assert.ok(codes(check("op bad() -> Result<Int, Int>;")).includes("T001"));
   assert.ok(

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One ordinary execution step of the top flow frame.
 import type { Expr } from "../language/ast.js";
-import { nodeKey } from "../language/ast.js";
+import { nodeKey, wildcard } from "../language/ast.js";
 import { callable, resourceResult } from "../semantic/core.js";
 import { expressionValue } from "./values.js";
 import {
@@ -189,7 +189,8 @@ export function ordinarySuccessors(
         !("tag" in outcome)
       )
         throw new FlowUnsupported("Match requires a tagged value");
-      const arm = instruction.arms?.[outcome.tag];
+      const arm =
+        instruction.arms?.[outcome.tag] ?? instruction.arms?.[wildcard];
       if (!arm)
         throw new FlowUnsupported("Unhandled runtime outcome " + outcome.tag);
       if (arm.binding) frame.env[arm.binding] = outcome.value;

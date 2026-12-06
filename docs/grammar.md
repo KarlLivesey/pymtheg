@@ -26,7 +26,7 @@ protocol = 'protocol' name '{' 'submit' name ';'
 block = '{' { statement } '}' ;
 statement = 'let' name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
           | 'if' expr block [ 'else' block ]
-          | 'match' expr '{' { name ['(' name ')'] '=>' block } '}'
+          | 'match' expr '{' { name ['(' name ')'] '=>' block } [ '_' '=>' block ] '}'
           | 'for' name 'in' expr block | 'retry' expr 'on' name block
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
           | 'own' name ':' name ';' | 'move' name ';'
@@ -44,7 +44,9 @@ invariant = 'invariant' name '=' expr ';' ;
 
 `for i in N` is a cardinality loop, not list iteration; `for i in list`
 uses the list bound. Integer cardinality loops bind a Nat index; list loops bind an element. Bounded collection types and symbolic Nat
-parameters use `bound parameter <= integer`. Result errors are a named union;
+parameters use `bound parameter <= integer`. A last `_ =>` arm handles every outcome no other arm names; it binds
+nothing, so it cannot cover a variant carrying an owned resource.
+Result errors are a named union;
 Ok carries its success payload. Unit is `unit`. No implicit exceptions.
 Effects are qualified service tokens such as `remote.Payments` or `state.file`.
 Resource parameters use `take f: File`; initial state is the resource's initial
