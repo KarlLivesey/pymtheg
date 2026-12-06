@@ -54,7 +54,6 @@ import {
   storedVersion,
 } from "./store-accounting.js";
 import {
-  indexLocation,
   indexRecord,
   presentIndex,
   readDocument,
@@ -398,13 +397,10 @@ export function readStoreIndex(
   store: ArchitectureStore,
   id?: string,
 ): ArchitectureIndex | null {
-  // A cached revision needs no read of its stored index (megabytes at scale).
-  const at = indexLocation(store.db, version(store), id);
-  if (!at) return null;
-  const cached = store.cache.get(at.chosen);
-  if (cached) return structuredClone(cached);
   const record = indexRecord(store.db, version(store), id);
   if (!record) return null;
+  const cached = store.cache.get(record.chosen);
+  if (cached) return structuredClone(cached);
   const raw = JSON.parse(record.json) as StoredIndexRecord;
   const index =
     raw.indexVersion === architectureIndexVersion
@@ -436,13 +432,10 @@ async function readInWorker(
 ): Promise<ArchitectureIndex | null> {
   if (store.closed || store.readAbort.signal.aborted)
     throw Error("Architecture reader is closed");
-  // A cached revision needs no read of its stored index (megabytes at scale).
-  const at = indexLocation(store.db, version(store), id);
-  if (!at) return null;
-  const cached = store.cache.get(at.chosen);
-  if (cached) return structuredClone(cached);
   const record = indexRecord(store.db, version(store), id);
   if (!record) return null;
+  const cached = store.cache.get(record.chosen);
+  if (cached) return structuredClone(cached);
   const raw = JSON.parse(record.json) as StoredIndexRecord;
   const index =
     raw.indexVersion === architectureIndexVersion
