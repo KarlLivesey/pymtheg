@@ -26,7 +26,9 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
     const legacyComparison = other?.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()?.value === "3";
     const legacyTypeScriptLosses = {};
     const graphSchema = db.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()?.value;
-    if (!["3", "4", "5"].includes(graphSchema)) throw Error("Coverage export supports graph schemas 3 to 5");
+    // Schema 6 keeps out of a link's body what its row holds; this scan reads
+    // those fields from the row, so it reads schema 6 as it does 5.
+    if (!["3", "4", "5", "6"].includes(graphSchema)) throw Error("Coverage export supports graph schemas 3 to 6");
     // Schemas 4 and 5 store library targets (5 has no candidate sets); schema
     // 3 (0.1.0) has none, so its library identities are reconstructed from link facts.
     const storedLibrary = graphSchema !== "3" ? db.prepare(`SELECT ecosystem,unit,symbol,version,evidence

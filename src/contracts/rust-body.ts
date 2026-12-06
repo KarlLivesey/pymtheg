@@ -7,7 +7,11 @@
  * BigInt and converts to the target type where the value is used. Machines
  * use plain i64 and bool state.
  */
-import { machineFields, machineIdentifier } from "./body.js";
+import {
+  machineFields,
+  machineIdentifier,
+  machineInt64Problem,
+} from "./body.js";
 import type {
   ContractBody,
   ContractExpr,
@@ -194,6 +198,9 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "count":
       return big(f, `${place(f, e.base)}.len()`);
+    case "length":
+      // chars() yields Unicode scalar values: the code-point length.
+      return big(f, `${place(f, e.base)}.chars().count()`);
     case "index":
       return f.machine
         ? `${expression(f, e.base)}[(${expression(f, e.index)}) as usize]`
@@ -230,10 +237,17 @@ function expression(f: Frame, e: ContractExpr): string {
         ? `-(${expression(f, e.expr)})`
         : `-(${big(f, expression(f, e.expr))})`;
     case "binary": {
+      // std::time::Duration is unsigned and panics on a negative difference;
+      // the design allows one, so the body is withheld rather than emitted.
+      if (e.duration && e.op === "-")
+        throw new RustUnsupported(
+          "a Duration difference can be negative, which std::time::Duration cannot hold",
+        );
       const left = expression(f, e.left),
         right = expression(f, e.right);
       if (e.numeric && !f.machine)
         return `(${big(f, left)} ${e.op} ${big(f, right)})`;
+      if (e.concat) return `format!("{}{}", ${left}, ${right})`;
       return `(${left} ${e.op} ${right})`;
     }
     case "quantifier": {
@@ -310,6 +324,38 @@ function statements(
         out.push(`${indent}let mut ${rust}: ${f.scope.type(s.type)} = ${v};`);
         break;
       }
+      case "assign": {
+        const local = lookup(f, s.name);
+        out.push(`${indent}${local.rust} = ${value(f, s.value, local.type)};`);
+        break;
+      }
+      case "while": {
+        // Past `bound` iterations the loop fails, as in the other targets;
+        // the bound is read once, before the loop.
+        const iterations = s.bound ? unique(f, "iterations") : null,
+          bound = s.bound ? unique(f, "bound") : null;
+        out.push(
+          ...(iterations && bound && s.bound
+            ? [
+                `${indent}let ${bound} = ${big(f, expression(f, s.bound))};`,
+                `${indent}let mut ${iterations} = ${BIG}::from(0u8);`,
+              ]
+            : []),
+          `${indent}while ${expression(f, s.test)} {`,
+          ...(iterations && bound
+            ? [
+                `${indent}    if ${iterations} >= ${bound} {`,
+                `${indent}        panic!("while loop exceeded its bound");`,
+                `${indent}    }`,
+                `${indent}    ${iterations} += 1u8;`,
+              ]
+            : []),
+          ...nested(s.body),
+          `${indent}}`,
+        );
+        if (iterations) f.scope.usage.bigint = true;
+        break;
+      }
       case "call": {
         const callee = f.scope.callee(s.symbolId);
         if (!callee) throw new RustUnsupported("Unknown callee");
@@ -338,6 +384,43 @@ function statements(
                 ? tagOf(f, name, callee.result)
                 : 'last_tag = "";'),
           );
+        break;
+      }
+      case "parallel": {
+        if (f.tracksTag)
+          throw new RustUnsupported(
+            "A parallel block inside a retry is not emitted yet",
+          );
+        // Scoped threads run the calls at once and may borrow locals.
+        const branches = s.calls.map((c) => {
+          const callee = f.scope.callee(c.symbolId);
+          if (!callee) throw new RustUnsupported("Unknown callee");
+          if (callee.async)
+            throw new RustUnsupported(
+              "Parallel calls to suspending operations need an async runtime's join, which the scaffold does not choose",
+            );
+          return {
+            callee,
+            binding: c.binding,
+            call: `${callee.name}(${callArgs(f, callee, c.args)})`,
+          };
+        });
+        const handles = branches.map(() => unique(f, "branch")),
+          results = branches.map((b) =>
+            b.binding
+              ? "mut " + declare(f, b.binding, { type: b.callee.result })
+              : "_",
+          ),
+          single = branches.length === 1 ? "," : "";
+        out.push(
+          `${indent}let (${results.join(", ")}${single}) = std::thread::scope(|scope| {`,
+          ...branches.map(
+            (b, i) =>
+              `${indent}    let ${handles[i]} = scope.spawn(|| ${b.call});`,
+          ),
+          `${indent}    (${handles.map((h) => `${h}.join().expect("parallel branch panicked")`).join(", ")}${single})`,
+          `${indent}});`,
+        );
         break;
       }
       case "if":
@@ -448,6 +531,13 @@ function statements(
           `${indent}unimplemented!(${rustString("Open decision: " + s.reason)});`,
         );
         break;
+      default: {
+        // A statement kind added later is withheld, never dropped.
+        const unhandled: never = s;
+        throw new RustUnsupported(
+          `Statement ${(unhandled as ContractStatement).kind} is not emitted in Rust`,
+        );
+      }
     }
   return out;
 }
@@ -457,7 +547,7 @@ const hasRetry = (body: ContractStatement[]): boolean =>
       s.kind === "retry" ||
       (s.kind === "if" && (hasRetry(s.yes) || hasRetry(s.no))) ||
       (s.kind === "match" && s.arms.some((a) => hasRetry(a.body))) ||
-      (s.kind === "for" && hasRetry(s.body)),
+      ((s.kind === "for" || s.kind === "while") && hasRetry(s.body)),
   );
 /** Lints a generated body may trip without being wrong. */
 export const rustBodyAllow =
@@ -522,6 +612,9 @@ export function rustMachine(
     element = (t: string) =>
       t === "Bool" ? "bool" : t === "Enum" ? "&'static str" : "i64";
   const stateFields = machineFields(m.states, snake, scope.reserved);
+  // Machine integers are i64; a wider range or literal is not narrowed.
+  const wide = machineInt64Problem(m);
+  if (wide) throw new RustUnsupported(wide);
   const frame = (): Frame => ({
     scope,
     locals: new Map(),

@@ -1,6 +1,47 @@
 // SPDX-License-Identifier: MIT
 import type { ArchitectureIndex } from "./schema.js";
 import { refusedStatus } from "./plan-status.js";
+import { readLinks } from "./code-links-store.js";
+import { openVersion, versionEntry } from "./plan-versions-table.js";
+import type { ArchitectureStore } from "./store.js";
+
+/** States in which an open version still counts on its record. */
+const liveEntry = new Set(["planned", "built"]);
+/**
+ * An edit may not delete a planning record that work still refers to: an
+ * active code link, or an entry the open version still counts. Otherwise the
+ * link would point at nothing and the version would count a record that no
+ * longer exists.
+ */
+export function removedRecordsInUse(
+  store: ArchitectureStore,
+  before: ArchitectureIndex,
+  after: ArchitectureIndex,
+): string | null {
+  const ids = (index: ArchitectureIndex) =>
+    new Set(
+      index.entities
+        .filter((e) => e.id.startsWith("plan:") && !e.conflictOf)
+        .map((e) => e.id),
+    );
+  const kept = ids(after);
+  const removed = [...ids(before)].filter((id) => !kept.has(id));
+  if (!removed.length) return null;
+  const linked = new Set(readLinks(store).map((link) => link.record));
+  const open = openVersion(store.db);
+  const used = removed.flatMap((id) => {
+    const entry = open && versionEntry(store.db, open.id, id.slice(5));
+    const reasons = [
+      ...(linked.has(id) ? ["a code link"] : []),
+      ...(entry && liveEntry.has(entry.state)
+        ? [`${entry.state} in open version ${open.id}`]
+        : []),
+    ];
+    return reasons.length ? [`${id.slice(5)} (${reasons.join(", ")})`] : [];
+  });
+  if (!used.length) return null;
+  return `This edit would delete planning records still in use: ${used.slice(0, 5).join("; ")}${used.length > 5 ? "; …" : ""}. Remove their code links and mark them dropped in the open version first. The saved plan was preserved.`;
+}
 /** Imported conflicts remain inspectable; native editing may not introduce new ones. */
 export function planningIntegrityRegression(
   before: ArchitectureIndex,
