@@ -64,15 +64,8 @@ export async function analyzerIndex(
   // The index and the diagnostics scan are two independent analyses of the
   // same copy: they run at once (Cargo's lock on the shared target folder
   // orders their builds), and a failed index stops the scan.
-  const stopScan = new AbortController();
-  const scanOptions = options(limitMs);
-  const scan = runProcess(analyzer, ["diagnostics", "."], {
-    ...scanOptions,
-    signal: scanOptions.signal
-      ? AbortSignal.any([scanOptions.signal, stopScan.signal])
-      : stopScan.signal,
-  });
-  const result = await runProcess(
+  // The index starts first; its run limit is the run's first.
+  const index = runProcess(
     analyzer,
     [
       "scip",
@@ -84,6 +77,15 @@ export async function analyzerIndex(
     ],
     options(limitMs),
   );
+  const stopScan = new AbortController();
+  const scanOptions = options(limitMs);
+  const scan = runProcess(analyzer, ["diagnostics", "."], {
+    ...scanOptions,
+    signal: scanOptions.signal
+      ? AbortSignal.any([scanOptions.signal, stopScan.signal])
+      : stopScan.signal,
+  });
+  const result = await index;
   if (result.kind !== "exited" || result.code !== 0) {
     stopScan.abort();
     await scan;
