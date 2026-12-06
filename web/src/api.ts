@@ -250,6 +250,12 @@ export async function events(
           (value.revision === null || typeof value.revision === "string")
         )
           onEvent({ kind: "planning", revision: value.revision });
+        else if (
+          record(value) &&
+          value.kind === "code" &&
+          typeof value.revision === "number"
+        )
+          onEvent({ kind: "code", revision: value.revision });
       }
     }
   } finally {

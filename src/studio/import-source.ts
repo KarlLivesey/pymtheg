@@ -3,7 +3,7 @@
 // Studio, into a project's architecture history: `pymtheg
 // import-architecture` and MCP `design_documents` both run it. A preview
 // reads the store (or none) and writes nothing.
-import { readFile, realpath, stat } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import type { z } from "zod";
 import {
   mergeArchitectureImport,
@@ -25,6 +25,8 @@ import {
 import { newlyBrokenAuthoredLinks } from "../architecture/work.js";
 import { projectDocumentation } from "../project/documents.js";
 import { hash } from "../shared/identity.js";
+import { readSourceBytes, SourceReadError } from "../shared/source-read.js";
+import { architectureLimits } from "../architecture/limits.js";
 import { externalSourceLabel, sharedSourceLabel } from "../storage/paths.js";
 
 export interface ImportOptions {
@@ -52,14 +54,36 @@ export interface ImportOutcome {
 }
 export type ArchitectureBundle = z.infer<typeof bundleSchema>;
 
-/** The architecture bundle a source file holds, or null for any other source. */
+/**
+ * The architecture bundle a source file holds, or null for any other source.
+ * The file is read as a regular file (its final link is not followed) and
+ * bounded by the archive limit before it is parsed; a larger one is refused.
+ */
 export async function architectureBundle(
   source: string,
+  signal: AbortSignal = new AbortController().signal,
 ): Promise<ArchitectureBundle | null> {
-  if (!source.endsWith(".json") || !(await stat(source)).isFile()) return null;
+  if (!source.endsWith(".json")) return null;
+  const real = await realpath(source);
+  if (!(await stat(real)).isFile()) return null;
+  let bytes: Buffer;
+  try {
+    bytes = await readSourceBytes(
+      real,
+      signal,
+      architectureLimits.archiveBytes,
+    );
+  } catch (error) {
+    if (error instanceof SourceReadError && error.kind === "too-large")
+      throw Error(
+        "This .json file exceeds the 64 MiB archive limit; nothing was imported.",
+        { cause: error },
+      );
+    throw error;
+  }
   let value: unknown;
   try {
-    value = JSON.parse(await readFile(source, "utf8"));
+    value = JSON.parse(bytes.toString("utf8"));
   } catch {
     return null;
   }
