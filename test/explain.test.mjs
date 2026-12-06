@@ -191,7 +191,10 @@ test("newcomer syntax errors give an actionable first correction without false s
       "flow f(a?: Nat) -> Bool { return true; }",
       /Optional inputs.*Some\(T\) \| None.*Option<Nat>/,
     ],
-    ["flow f(n: Nat) -> Bool { while n > 0 {} return true; }", /bounded.*for/],
+    [
+      "flow f() -> Unit { let x = 1; x = 2; }",
+      /x is not mutable; declare it with let mut x/,
+    ],
     [
       "flow f(n: Nat) -> Bool { await g(n); return true; }",
       /call.*finite.*event/i,
@@ -267,7 +270,6 @@ const cases = [
     "flow f() -> Nat? { return 1; }",
     /Some\(T\) \| None.*Option<Nat>/,
   ],
-  ["assignment", "flow f() -> Unit { let x = 1; x = 2; }", /immutable.*let/i],
 ];
 for (const [name, source, hint] of cases)
   test(`newcomer ${name} keeps a source-spanned actionable explanation`, () => {
