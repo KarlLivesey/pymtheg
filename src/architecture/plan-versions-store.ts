@@ -376,6 +376,24 @@ function statusFrom(
   };
 }
 
+/** A page of every version, newest first, with each one's item count (the
+ * rows `status` lists), and how many there are. Reads no code. */
+export async function planVersionsPage(
+  input: CodeLinkOptions,
+  offset: number,
+  limit: number,
+): Promise<Pick<PlanVersionStatus, "versions" | "versionsTotal">> {
+  const root = await projectRoot(input.root);
+  return withStore(root, false, input.writer, (store) =>
+    store
+      ? {
+          versions: table.versionsPage(store.db, offset, limit),
+          versionsTotal: table.versionCount(store.db),
+        }
+      : { versions: [], versionsTotal: 0 },
+  );
+}
+
 export type PlanVersionStatusInput = CodeLinkOptions & StatusPage;
 /** A version's items with their state now, and progress per version and group. */
 export async function planVersionStatus(
