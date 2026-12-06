@@ -39,14 +39,21 @@ export function macroLock(packages, ownerVersion = "0.0.0") {
 /**
  * Points CARGO_HOME at a registry holding `packages` ([name, version,
  * files]) for this test; `pin(lock)` adds their checksums to a lockfile.
+ * Cargo is kept offline meanwhile, however the test is run: a package
+ * missing from this registry is never downloaded into it.
  */
 export async function registrySource(t, packages) {
   const home = await mkdtemp(join(tmpdir(), "pymtheg-cargo-home-"));
-  const previous = process.env.CARGO_HOME;
+  const previous = {
+    CARGO_HOME: process.env.CARGO_HOME,
+    CARGO_NET_OFFLINE: process.env.CARGO_NET_OFFLINE,
+  };
   process.env.CARGO_HOME = home;
+  process.env.CARGO_NET_OFFLINE = "true";
   t.after(async () => {
-    if (previous === undefined) delete process.env.CARGO_HOME;
-    else process.env.CARGO_HOME = previous;
+    for (const [name, value] of Object.entries(previous))
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
     await rm(home, { recursive: true, force: true });
   });
   const checksums = new Map();

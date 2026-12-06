@@ -265,7 +265,7 @@ export async function unlinkedWork(
         (r) => r.kind === "requirement" && !linked.has(r.id) && !r.conflictOf,
       )
       .map((r) => ({ id: r.id, title: r.name }));
-    const fromPlan = await plannedItems(root, records, linked, input);
+    const fromPlan = await plannedItems(root, records, linked, input, store);
     const publicRule =
       "Go: name starts with an upper-case letter (methods included); Rust: recorded visibility starts with `pub` (methods in `impl` blocks included); TypeScript/JavaScript: declaration text starts with `export`, plus methods of such an exported class in the same file whose text does not start with `private`, `protected` or `#`. Kinds: " +
       [...publicKinds].join(", ") +

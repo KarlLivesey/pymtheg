@@ -91,6 +91,20 @@ fn run() { let a = A::new(); assert_eq!(1, a.f()); assert_eq!(2, a.b().f()); ass
     ],
   ],
   [
+    "a checkout type's method through a standard pointer to it",
+    lib(`use std::rc::Rc;
+use std::sync::Arc;
+pub struct W; impl W { pub fn find(&self) -> u8 { 1 } }
+pub struct V; impl V { pub fn find(&self) -> u8 { 2 } }
+fn run(a: Arc<W>, b: Box<W>, r: Rc<W>) { a.find(); b.find(); r.find(); }`),
+    undefined,
+    [
+      ["one", "a.find", "impl W::find"],
+      ["one", "b.find", "impl W::find"],
+      ["one", "r.find", "impl W::find"],
+    ],
+  ],
+  [
     "#[path] modules bind the named file, never a similarly named one",
     {
       "src/lib.rs":
