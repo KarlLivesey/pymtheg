@@ -109,7 +109,16 @@ process.on("SIGHUP", onSignal);
 process.on("SIGQUIT", onSignal);
 try {
   if (args.includes("--help")) {
-    process.stdout.write(args[0] === "graph" ? graphHelp() : help());
+    // A command with its own usage shows it; the rest share the overview.
+    process.stdout.write(
+      args[0] === "graph"
+        ? graphHelp()
+        : args[0] === "plan"
+          ? (await import("./plan.js")).planUsage
+          : args[0] === "link"
+            ? (await import("./link.js")).linkUsage
+            : help(),
+    );
   } else if (args[0] === "graph") {
     process.exitCode = await (
       await import("./graph.js")

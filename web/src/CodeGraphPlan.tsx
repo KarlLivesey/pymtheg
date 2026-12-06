@@ -97,14 +97,15 @@ export function PlannedNotes({
 }) {
   // Notes as the viewed version shaped them.
   const asOf = version ? "&version=" + encodeURIComponent(version.id) : "";
-  const key = items.length
-    ? revision + asOf + " " + items.slice(0, 3).join(" ")
-    : "";
+  const shown = items.slice(0, 3).join(" ");
+  const key = items.length ? revision + asOf + " " + shown : "";
   const [read, setRead] = useState<{
     key: string;
+    /** The items read, so a re-read of the same ones keeps them on screen. */
+    shown: string;
     details: (PlanItemDetail & { connectionsTotal?: number })[];
     error?: string;
-  }>({ key: "", details: [] });
+  }>({ key: "", shown: "", details: [] });
   useEffect(() => {
     if (!key) return;
     const abort = new AbortController();
@@ -123,6 +124,7 @@ export function PlannedNotes({
       .then((details) =>
         setRead({
           key,
+          shown,
           details: details as (PlanItemDetail & {
             connectionsTotal?: number;
           })[],
@@ -130,13 +132,16 @@ export function PlannedNotes({
       )
       .catch((e) => {
         if (!abort.signal.aborted)
-          setRead({ key, details: [], error: String(e) });
+          setRead({ key, shown, details: [], error: String(e) });
       });
     return () => abort.abort();
-  }, [key, asOf]);
-  const current = read.key === key ? read : null;
+  }, [key, asOf, shown]);
+  // A new revision reads the same items again: their notes stay on screen
+  // meanwhile instead of giving way to "Loading…".
+  const current =
+    read.key === key || (read.shown === shown && !read.error) ? read : null;
   return (
-    <section aria-label="Planned">
+    <section aria-label="Planned" aria-busy={!!key && read.key !== key}>
       <h4>Planned</h4>
       {!items.length && !pending && (
         <p className="muted">No planned item links to this code.</p>

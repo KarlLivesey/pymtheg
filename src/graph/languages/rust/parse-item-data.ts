@@ -316,6 +316,15 @@ export function itemData(
           ...modulePath(n),
         }
       : {}),
+    // A const or static's written type, which types the value at its uses.
+    ...(n.type === "const_item" || n.type === "static_item"
+      ? {
+          valueType: field(n, "type")?.text ?? "",
+          ...(n.namedChildren.some((c) => c.type === "mutable_specifier")
+            ? { staticMutable: true }
+            : {}),
+        }
+      : {}),
     ...(n.type === "type_item"
       ? {
           aliasType:

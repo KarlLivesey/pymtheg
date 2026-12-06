@@ -196,8 +196,15 @@ function expression(f: Frame, e: ContractExpr): string {
       if (field?.boxed) return `(*${place(f, e)}).clone()`;
       return `${place(f, e)}.clone()`;
     }
+    case "map":
+      throw new RustUnsupported(
+        "Map operations are not emitted in Rust bodies yet",
+      );
     case "count":
       return big(f, `${place(f, e.base)}.len()`);
+    case "length":
+      // chars() yields Unicode scalar values: the code-point length.
+      return big(f, `${place(f, e.base)}.chars().count()`);
     case "index":
       return f.machine
         ? `${expression(f, e.base)}[(${expression(f, e.index)}) as usize]`
@@ -209,6 +216,9 @@ function expression(f: Frame, e: ContractExpr): string {
         throw new RustUnsupported("A suspending call inside an expression");
       return `${callee.name}(${callArgs(f, callee, e.args)})`;
     }
+    case "implementation":
+      // A shared trait object of the implementing value.
+      return `(std::sync::Arc::new(${value(f, e.value, { kind: "named", symbolId: e.typeId })}) as ${f.scope.type({ kind: "named", symbolId: e.interfaceId })})`;
     case "variant":
       return variant(f, e, undefined);
     case "record": {
@@ -234,10 +244,17 @@ function expression(f: Frame, e: ContractExpr): string {
         ? `-(${expression(f, e.expr)})`
         : `-(${big(f, expression(f, e.expr))})`;
     case "binary": {
+      // std::time::Duration is unsigned and panics on a negative difference;
+      // the design allows one, so the body is withheld rather than emitted.
+      if (e.duration && e.op === "-")
+        throw new RustUnsupported(
+          "a Duration difference can be negative, which std::time::Duration cannot hold",
+        );
       const left = expression(f, e.left),
         right = expression(f, e.right);
       if (e.numeric && !f.machine)
         return `(${big(f, left)} ${e.op} ${big(f, right)})`;
+      if (e.concat) return `format!("{}{}", ${left}, ${right})`;
       return `(${left} ${e.op} ${right})`;
     }
     case "quantifier": {
@@ -314,6 +331,38 @@ function statements(
         out.push(`${indent}let mut ${rust}: ${f.scope.type(s.type)} = ${v};`);
         break;
       }
+      case "assign": {
+        const local = lookup(f, s.name);
+        out.push(`${indent}${local.rust} = ${value(f, s.value, local.type)};`);
+        break;
+      }
+      case "while": {
+        // Past `bound` iterations the loop fails, as in the other targets;
+        // the bound is read once, before the loop.
+        const iterations = s.bound ? unique(f, "iterations") : null,
+          bound = s.bound ? unique(f, "bound") : null;
+        out.push(
+          ...(iterations && bound && s.bound
+            ? [
+                `${indent}let ${bound} = ${big(f, expression(f, s.bound))};`,
+                `${indent}let mut ${iterations} = ${BIG}::from(0u8);`,
+              ]
+            : []),
+          `${indent}while ${expression(f, s.test)} {`,
+          ...(iterations && bound
+            ? [
+                `${indent}    if ${iterations} >= ${bound} {`,
+                `${indent}        panic!("while loop exceeded its bound");`,
+                `${indent}    }`,
+                `${indent}    ${iterations} += 1u8;`,
+              ]
+            : []),
+          ...nested(s.body),
+          `${indent}}`,
+        );
+        if (iterations) f.scope.usage.bigint = true;
+        break;
+      }
       case "call": {
         const callee = f.scope.callee(s.symbolId);
         if (!callee) throw new RustUnsupported("Unknown callee");
@@ -321,7 +370,10 @@ function statements(
           throw new RustUnsupported(
             "The body awaits a suspending call but its own signature is synchronous",
           );
-        const call = `${callee.name}(${callArgs(f, callee, s.args)})${callee.async ? ".await" : ""}`;
+        const target = s.receiver
+          ? `${s.receiver.kind === "local" ? place(f, s.receiver) : `(${expression(f, s.receiver)})`}.${callee.name}`
+          : callee.name;
+        const call = `${target}(${callArgs(f, callee, s.args)})${callee.async ? ".await" : ""}`;
         const tagged = f.tracksTag && s.tagged;
         const name = s.binding
           ? declare(f, s.binding, { type: callee.result })
@@ -342,6 +394,47 @@ function statements(
                 ? tagOf(f, name, callee.result)
                 : 'last_tag = "";'),
           );
+        break;
+      }
+      case "parallel": {
+        if (f.tracksTag)
+          throw new RustUnsupported(
+            "A parallel block inside a retry is not emitted yet",
+          );
+        if (s.each) {
+          out.push(...fanOut(f, s, s.each, indent));
+          break;
+        }
+        // Scoped threads run the calls at once and may borrow locals.
+        const branches = s.calls.map((c) => {
+          const callee = f.scope.callee(c.symbolId);
+          if (!callee) throw new RustUnsupported("Unknown callee");
+          if (callee.async)
+            throw new RustUnsupported(
+              "Parallel calls to suspending operations need an async runtime's join, which the scaffold does not choose",
+            );
+          return {
+            callee,
+            binding: c.binding,
+            call: `${callee.name}(${callArgs(f, callee, c.args)})`,
+          };
+        });
+        const handles = branches.map(() => unique(f, "branch")),
+          results = branches.map((b) =>
+            b.binding
+              ? "mut " + declare(f, b.binding, { type: b.callee.result })
+              : "_",
+          ),
+          single = branches.length === 1 ? "," : "";
+        out.push(
+          `${indent}let (${results.join(", ")}${single}) = std::thread::scope(|scope| {`,
+          ...branches.map(
+            (b, i) =>
+              `${indent}    let ${handles[i]} = scope.spawn(|| ${b.call});`,
+          ),
+          `${indent}    (${handles.map((h) => `${h}.join().expect("parallel branch panicked")`).join(", ")}${single})`,
+          `${indent}});`,
+        );
         break;
       }
       case "if":
@@ -452,6 +545,13 @@ function statements(
           `${indent}unimplemented!(${rustString("Open decision: " + s.reason)});`,
         );
         break;
+      default: {
+        // A statement kind added later is withheld, never dropped.
+        const unhandled: never = s;
+        throw new RustUnsupported(
+          `Statement ${(unhandled as ContractStatement).kind} is not emitted in Rust`,
+        );
+      }
     }
   return out;
 }
@@ -461,7 +561,7 @@ const hasRetry = (body: ContractStatement[]): boolean =>
       s.kind === "retry" ||
       (s.kind === "if" && (hasRetry(s.yes) || hasRetry(s.no))) ||
       (s.kind === "match" && s.arms.some((a) => hasRetry(a.body))) ||
-      (s.kind === "for" && hasRetry(s.body)),
+      ((s.kind === "for" || s.kind === "while") && hasRetry(s.body)),
   );
 /** Lints a generated body may trip without being wrong. */
 export const rustBodyAllow =
@@ -604,4 +704,63 @@ export function rustMachine(
       ]),
     );
   return lines;
+}
+/**
+ * `parallel for` on scoped threads: the list is read once, every call runs
+ * at once, and the first error is the result. Synchronous calls cannot be
+ * interrupted, so the others run to their end, which the design allows.
+ */
+function fanOut(
+  f: Frame,
+  s: Extract<ContractStatement, { kind: "parallel" }>,
+  each: NonNullable<Extract<ContractStatement, { kind: "parallel" }>["each"]>,
+  indent: string,
+): string[] {
+  const c = s.calls[0]!,
+    callee = f.scope.callee(c.symbolId);
+  if (!callee) throw new RustUnsupported("Unknown callee");
+  if (callee.async)
+    throw new RustUnsupported(
+      "Parallel calls to suspending operations need an async runtime's join, which the scaffold does not choose",
+    );
+  const items = unique(f, "items"),
+    handles = unique(f, "handles"),
+    first = unique(f, "first");
+  const source =
+    each.over === "list"
+      ? expression(f, each.source)
+      : (() => {
+          const limit = big(f, expression(f, each.source));
+          return `{ let limit = ${limit}; let mut items = Vec::new(); let mut index = ${BIG}::from(0u8); while index < limit { items.push(index.clone()); index += 1u8; } items }`;
+        })();
+  const element = declare(f, each.name, {
+    ...(each.element && each.over === "list"
+      ? { type: each.element }
+      : { type: { kind: "primitive", name: "Int" } }),
+  });
+  const call = `${callee.name}(${callArgs(f, callee, c.args)})`;
+  const result = isUnit(callee.result);
+  const out = [
+    `${indent}let ${items} = ${source};`,
+    `${indent}let ${result ? "_" : first} = std::thread::scope(|scope| {`,
+    `${indent}    let ${handles}: Vec<_> = ${items}.iter().map(|${element}| scope.spawn(move || { let mut ${element} = ${element}.clone(); ${call} })).collect();`,
+    ...(result
+      ? [
+          `${indent}    for handle in ${handles} { handle.join().expect("parallel call panicked"); }`,
+        ]
+      : [
+          `${indent}    let mut ${first} = Ok(());`,
+          `${indent}    for handle in ${handles} {`,
+          `${indent}        let outcome = handle.join().expect("parallel call panicked");`,
+          `${indent}        if ${first}.is_ok() { ${first} = outcome; }`,
+          `${indent}    }`,
+          `${indent}    ${first}`,
+        ]),
+    `${indent}});`,
+  ];
+  if (c.binding) {
+    const name = declare(f, c.binding, { type: callee.result });
+    out.push(`${indent}let mut ${name} = ${result ? "()" : first};`);
+  }
+  return out;
 }

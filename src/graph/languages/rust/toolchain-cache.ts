@@ -4,7 +4,13 @@
  * together with the exact SCIP bytes it describes, read with bounded memory.
  */
 import { createHash, randomUUID } from "node:crypto";
-import { constants, existsSync, readFileSync, statSync } from "node:fs";
+import {
+  constants,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+} from "node:fs";
 import { open, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { hashParts } from "../../../shared/identity.js";
@@ -50,7 +56,58 @@ export interface RunControls {
 export interface ResolvedInputs {
   folders: string[];
   files: string[];
+  /**
+   * Without a Cargo.lock: the registry packages cargo resolved from the
+   * crate cache (`name version`) and that cache. Cargo resolves offline to
+   * the newest cached version that fits, so these packages' archives and
+   * the other cached versions of their crates are an input; the rest of the
+   * cache is not.
+   */
+  registry?: { cargoHome: string; packages: string[] };
 }
+
+/**
+ * Each resolved package's archive and the cached versions of its crate, as
+ * the crate cache holds them now.
+ */
+export function registryState(registry: {
+  cargoHome: string;
+  packages: string[];
+}): string {
+  const archives: string[] = [];
+  const cache = join(registry.cargoHome, "registry", "cache");
+  for (const dir of readdirSafe(cache))
+    archives.push(...readdirSafe(join(cache, dir)));
+  const names = new Set(registry.packages.map((p) => p.split(" ")[0]!));
+  const versions = new Map<string, string[]>();
+  for (const archive of archives) {
+    if (!archive.endsWith(".crate")) continue;
+    for (const name of names)
+      if (
+        archive.startsWith(`${name}-`) &&
+        /^\d/.test(archive.slice(name.length + 1))
+      )
+        versions.set(name, [
+          ...(versions.get(name) ?? []),
+          archive.slice(name.length + 1, -".crate".length),
+        ]);
+  }
+  return [...names]
+    .sort()
+    .map(
+      (name) =>
+        `${name} ${[...new Set(versions.get(name) ?? [])].sort().join(",")}`,
+    )
+    .join("\n");
+}
+
+const readdirSafe = (dir: string): string[] => {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
+};
 
 /** The fingerprint of resolved inputs as they are now. */
 export function inputsFingerprint(inputs: ResolvedInputs): string {
@@ -77,6 +134,7 @@ export function inputsFingerprint(inputs: ResolvedInputs): string {
     ...[...inputs.files]
       .sort()
       .map((file) => `${file}\u0000${fileListing(file)}`),
+    ...(inputs.registry ? ["registry", registryState(inputs.registry)] : []),
   );
 }
 

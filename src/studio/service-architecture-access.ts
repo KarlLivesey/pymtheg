@@ -89,8 +89,9 @@ export async function open(access: ArchitectureAccess, create = false) {
     const firstWrite = access.host.firstWrite();
     if (!access.architectureStore && firstWrite.initialize)
       await initializeBeforeWrite(access.root, firstWrite.trust);
-    const store = await (access.architectureStore ??= openArchitectureStore(
-      access.root,
+    const store = await (access.architectureStore ??= forgetOnFailure(
+      openArchitectureStore(access.root),
+      () => (access.architectureStore = null),
     ));
     await markDesignWrite(store);
     return store;
@@ -107,9 +108,16 @@ export async function open(access: ArchitectureAccess, create = false) {
       access.architectureReader = null;
     }
   }
-  return (access.architectureReader ??= openArchitectureStore(access.root, {
-    readOnly: true,
-  }));
+  return (access.architectureReader ??= forgetOnFailure(
+    openArchitectureStore(access.root, { readOnly: true }),
+    () => (access.architectureReader = null),
+  ));
+}
+/** A failed open (invalid project files, say) is not kept: the next request
+ * opens again, so a repaired project needs no restart. */
+function forgetOnFailure<T>(opening: Promise<T>, forget: () => void) {
+  opening.catch(forget);
+  return opening;
 }
 
 /** Aborts and awaits the running write, then closes the reader and writer. */
@@ -118,14 +126,11 @@ export async function close(access: ArchitectureAccess): Promise<void> {
     access.architectureJob.abort.abort();
     await access.architectureJob.done.catch(() => {});
   }
-  if (access.architectureReader) {
-    const reader = await access.architectureReader;
-    await closeStoreReadWorkers(reader);
-    closeArchitectureStore(reader);
-  }
-  if (access.architectureStore) {
-    const writer = await access.architectureStore;
-    await closeStoreReadWorkers(writer);
-    closeArchitectureStore(writer);
+  for (const opening of [access.architectureReader, access.architectureStore]) {
+    // A store that failed to open has nothing to close.
+    const store = await opening?.catch(() => null);
+    if (!store) continue;
+    await closeStoreReadWorkers(store);
+    closeArchitectureStore(store);
   }
 }

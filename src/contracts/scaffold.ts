@@ -32,6 +32,8 @@ export interface Emission {
   symbols: { name: string; symbolId: string }[];
   notes: string[];
   dependencies: string[];
+  /** Contract material this target cannot express, beyond the document's. */
+  omitted?: ContractDocument["omitted"];
 }
 export interface Scaffold extends Omit<Emission, "symbols"> {
   symbols: (Emission["symbols"][number] & {
@@ -123,6 +125,8 @@ function emitTypeScript(
         return tsParameter(t.name);
       case "list":
         return `ReadonlyArray<${type(t.element)}>`;
+      case "map":
+        return `ReadonlyMap<${type(t.key)}, ${type(t.value)}>`;
       case "result":
         return `Result<${type(t.ok)}, ${type(t.error)}>`;
     }
@@ -145,11 +149,32 @@ function emitTypeScript(
       d.kind === "callable" ? [[d.symbolId, d] as const] : [],
     ),
   );
+  // Interface and implementation methods, called on their receiver.
+  const methodsById = new Map(
+    doc.declarations.flatMap((d) =>
+      d.kind === "interface" || d.kind === "implementation"
+        ? d.methods.map((m) => [m.symbolId, m] as const)
+        : [],
+    ),
+  );
+  const adapters = new Map(
+    doc.declarations.flatMap((d) =>
+      d.kind === "implementation"
+        ? [[`${d.target}\u0000${d.interface}`, names.get(d.symbolId)!] as const]
+        : [],
+    ),
+  );
   const scope: TypeScriptScope = {
     callee: (id) => {
-      const d = callables.get(id);
-      return d ? { name: names.get(id)!, async: !!d.maySuspend } : undefined;
+      const d = callables.get(id),
+        m = methodsById.get(id);
+      return d
+        ? { name: names.get(id)!, async: !!d.maySuspend }
+        : m
+          ? { name: m.name, async: !!m.maySuspend }
+          : undefined;
     },
+    adapter: (type, iface) => adapters.get(`${type}\u0000${iface}`),
     type,
     reserved: new Set([...tsReserved, ...names.values()]),
     helpers: new Set<TypeScriptHelper>(),
@@ -388,7 +413,7 @@ export function emitDocument(
     mode: doc.outputMode ?? "stubs",
     contractManifest: contractManifest(doc),
     assurance: "builtin_scaffold",
-    omitted: doc.omitted,
+    omitted: [...doc.omitted, ...(emitted.omitted ?? [])],
   };
 }
 export function scaffold(

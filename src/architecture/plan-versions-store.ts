@@ -11,7 +11,12 @@
  * JSON-safe data for CLI, MCP and Studio wrappers. */
 import { proposeLink, type LinkProposal } from "./code-links-planned.js";
 import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
-import { ArchitectureConflict, nativePlanPath } from "./import-merge.js";
+import {
+  ArchitectureConflict,
+  nativePlanPath,
+  retryableWhenStale,
+  StaleRevision,
+} from "./import-merge.js";
 import {
   lockError,
   planningExists,
@@ -523,11 +528,17 @@ export type ChangePlanVersionInput = CodeLinkOptions &
 
 const bare = (id: string) => id.replace(/^plan:/, "");
 
+/** What a write of the plan's records uses from its caller. */
+export type RecordWriteInput = CodeLinkOptions & {
+  studio?: StudioService;
+  source?: string;
+};
+
 /** Writes records changed by `items` as a plan checkpoint (only when they
  * change), returning the plan revision to use afterwards. */
 /** The plan a change starts from: the head plan, or an empty one when the
  * project has no records yet (its first change creates the plan). */
-async function planToChange(input: ChangePlanVersionInput) {
+export async function planToChange(input: RecordWriteInput) {
   const root = await projectRoot(input.root);
   const snapshot = await withStore(
     root,
@@ -561,8 +572,8 @@ async function linksNow(input: ChangePlanVersionInput, items: string[]) {
 
 /** Saves the plan with `items` as one checkpoint, with `inTransaction`
  * written in the same transaction: a refusal there saves neither. */
-async function saveRecords(
-  input: ChangePlanVersionInput,
+export async function saveRecords(
+  input: RecordWriteInput,
   root: string,
   snapshot: PlanSnapshot,
   items: PlanItem[],
@@ -588,9 +599,14 @@ async function saveRecords(
     const mapped = lockError(error);
     if (mapped !== error) throw mapped;
     if (error instanceof ArchitectureConflict)
-      throw new PlanVersionError(
-        "conflict",
-        "The plan changed while these records were prepared; nothing was saved. Read the version again and retry.",
+      throw retryableWhenStale(
+        new PlanVersionError(
+          "conflict",
+          error instanceof StaleRevision
+            ? "The plan changed while these records were prepared; nothing was saved. Read the version again and retry."
+            : error.message,
+        ),
+        error,
       );
     throw error;
   } finally {

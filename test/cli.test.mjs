@@ -90,6 +90,8 @@ test("graph help lists every action, a graph action alone points to it, and ever
     "uses",
   ])
     assert.match(graph.stdout, new RegExp(`^  ${action}\\b`, "m"));
+  // plan has its own usage too.
+  assert.match(run(["plan", "--help"]).stdout, /^ {2}versions\b/m);
   const index = run(["index"]);
   assert.equal(index.status, 3);
   assert.match(
@@ -239,6 +241,20 @@ test("CLI and MCP report the same located design errors and pending obligations;
     assert.equal(open.status, 2, open.stdout + open.stderr);
     const verified = run(["verify", file, "--entry", "Counter"]);
     assert.equal(verified.status, 0, verified.stdout + verified.stderr);
+    // An imported rule of the same name is not an entry: the one flow
+    // verifies. Two flows of that name stay ambiguous.
+    const library = join(root, "library.pym");
+    writeFileSync(library, 'rule main() -> Bool = unknown "decide later";\n');
+    writeFileSync(
+      file,
+      'import "./library.pym";\nflow main() -> Unit { return unit; }\n',
+    );
+    const sole = run(["verify", file, "--entry", "main"]);
+    assert.equal(sole.status, 0, sole.stdout + sole.stderr);
+    writeFileSync(library, "flow main() -> Unit { return unit; }\n");
+    const twice = run(["verify", file, "--entry", "main"]);
+    assert.equal(twice.status, 2, twice.stdout + twice.stderr);
+    assert.match(twice.stdout + twice.stderr, /Entry main is .*ambiguous/);
   } finally {
     await client?.close();
     rmSync(root, { recursive: true, force: true });

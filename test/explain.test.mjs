@@ -50,10 +50,9 @@ test("common type notation mistakes explain the supported replacement", async ()
     ["type Status = | Ready | Done;", /without a leading/],
     ['type Status = "ready" | "done";', /Ready \| Done/],
     [
-      "op read(n: Option<String>) -> Unit;",
-      /Option<T> = Some\(T\) \| None.*Option<String>/,
+      "type Key = { id: Nat }; op read(n: Map<Key, Nat>) -> Unit;",
+      /Map keys are String, Int, Nat or Bool/,
     ],
-    ["op read(n: Map<String, Nat>) -> Unit;", /Entry<K, V>.*List<Entry</],
   ])
     await fixture(source, (report) => {
       assert.ok(report.diagnostics.length);
@@ -185,13 +184,16 @@ test("newcomer syntax errors give an actionable first correction without false s
   for (const [source, hint] of [
     [
       "type T = { a?: Nat };",
-      /Optional fields.*Some\(T\) \| None.*Option<Nat>/,
+      /Optional fields use the built-in Option<T>.*Option<Nat>/,
     ],
     [
       "flow f(a?: Nat) -> Bool { return true; }",
-      /Optional inputs.*Some\(T\) \| None.*Option<Nat>/,
+      /Optional inputs use the built-in Option<T>.*Option<Nat>/,
     ],
-    ["flow f(n: Nat) -> Bool { while n > 0 {} return true; }", /bounded.*for/],
+    [
+      "flow f() -> Unit { let x = 1; x = 2; }",
+      /x is not mutable; declare it with let mut x/,
+    ],
     [
       "flow f(n: Nat) -> Bool { await g(n); return true; }",
       /call.*finite.*event/i,
@@ -265,9 +267,8 @@ const cases = [
   [
     "optional result",
     "flow f() -> Nat? { return 1; }",
-    /Some\(T\) \| None.*Option<Nat>/,
+    /built-in Option<Nat> \(Some\(value\) or None\)/,
   ],
-  ["assignment", "flow f() -> Unit { let x = 1; x = 2; }", /immutable.*let/i],
 ];
 for (const [name, source, hint] of cases)
   test(`newcomer ${name} keeps a source-spanned actionable explanation`, () => {

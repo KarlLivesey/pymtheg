@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { useEffect } from "react";
 import { proposeContractChange } from "../../src/architecture/planning";
 import {
   planItemSchema,
@@ -8,6 +9,7 @@ import {
 } from "../../src/architecture/schema";
 import { DocumentReader } from "./DocumentReader";
 import { RecordCodeLinks } from "./RecordCodeLinks";
+import { RemovePlanRecord } from "./RemovePlanRecord";
 import { useCodeStatus } from "./ArchitectureViewBrowser";
 import { PlanStructureSummary } from "./PlanStructureFields";
 import { settledStatuses } from "../../src/architecture/plan-progress";
@@ -29,6 +31,7 @@ export function ArchitectureViewDetail({
   detail,
   openedDocument,
   byId,
+  need,
   impactCount,
   setImpactCount,
   inspect,
@@ -39,12 +42,15 @@ export function ArchitectureViewDetail({
   editBlocked,
   startPlanning,
   editDocument,
+  onRecordRemoved,
 }: {
   index: ArchitectureIndex;
   view: string;
   detail: Detail | null;
   openedDocument: OpenedDocument | null;
   byId: Map<string, ArchitectureEntity>;
+  /** Looks up the records the detail names. */
+  need: (ids: Iterable<string | undefined>) => void;
   impactCount: number;
   setImpactCount: React.Dispatch<React.SetStateAction<number>>;
   inspect: (id: string) => Promise<void>;
@@ -56,6 +62,8 @@ export function ArchitectureViewDetail({
   planBlocked: boolean;
   /** Whether another edit or draft recovery prevents document editing. */
   editBlocked: boolean;
+  /** A planning record was deleted (in a new revision). */
+  onRecordRemoved: (id: string) => void;
   startPlanning: (
     initial: PlanItem | undefined,
     target: PlanTarget | undefined,
@@ -69,9 +77,19 @@ export function ArchitectureViewDetail({
 }) {
   const shown = useCodeStatus(index.id);
   const data = detail && object(detail.data) ? detail.data : {};
-  const calls = detail
-    ? index.edges.filter((e) => e.from === detail.entity.id)
-    : [];
+  const calls = detail?.edges ?? [];
+  useEffect(() => {
+    if (!detail) return;
+    const parent = object(detail.data) ? detail.data.parent : undefined;
+    need([
+      ...detail.edges.map((e) => e.to),
+      ...detail.parts,
+      ...(typeof parent === "string" ? [parent] : []),
+      ...(["direct", "transitive", "planning"] as const).flatMap((kind) =>
+        detail.impact[kind].slice(0, impactCount),
+      ),
+    ]);
+  }, [detail, impactCount, need]);
   return (
     <div className="architecture-detail">
       {detail ? (
@@ -154,9 +172,8 @@ export function ArchitectureViewDetail({
                 />
               )}
               <PlanStructureSummary
-                id={detail.entity.id}
                 item={data}
-                edges={index.edges}
+                parts={detail.parts}
                 byId={byId}
                 inspect={inspect}
               />
@@ -179,7 +196,15 @@ export function ArchitectureViewDetail({
                 }
               >
                 Edit planning record
-              </button>
+              </button>{" "}
+              {detail.entity.document === "architecture/plan.json" && (
+                <RemovePlanRecord
+                  key={detail.entity.id}
+                  id={planItemSchema.parse(detail.data).id}
+                  disabled={planBlocked}
+                  onRemoved={onRecordRemoved}
+                />
+              )}
             </>
           ) : detail.entity.id.startsWith("source:") ? (
             <>

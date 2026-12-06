@@ -25,6 +25,17 @@ export const typeScriptHelpers = {
     "  return keys.length === Object.keys(y).length && keys.every((k) => pymthegEqual(x[k], y[k]));",
     "}",
   ],
+  // Code-point order, as Rust and Go compare strings (JS `<` uses UTF-16 units).
+  pymthegCompareText: [
+    "function pymthegCompareText(a: string, b: string): number {",
+    "  const x = [...a], y = [...b];",
+    "  for (let i = 0; i < Math.min(x.length, y.length); i++) {",
+    "    const d = x[i]!.codePointAt(0)! - y[i]!.codePointAt(0)!;",
+    "    if (d !== 0) return d;",
+    "  }",
+    "  return x.length - y.length;",
+    "}",
+  ],
   pymthegOpen: [
     "function pymthegOpen(reason: string): never {",
     '  throw new Error("Open decision: " + reason);',
@@ -36,6 +47,8 @@ export type TypeScriptHelper = keyof typeof typeScriptHelpers;
 export interface TypeScriptScope {
   /** Output name and async-ness of a callable symbol. */
   callee: (symbolId: string) => { name: string; async: boolean } | undefined;
+  /** The adapter making a value of `type` its interface `iface`. */
+  adapter: (type: string, iface: string) => string | undefined;
   type: (t: ContractType) => string;
   /** Names a local must not take: reserved words and top-level names. */
   reserved: ReadonlySet<string>;
@@ -116,6 +129,19 @@ function expression(f: Frame, e: ContractExpr): string {
       return `${expression(f, e.base)}.${e.name}`;
     case "count":
       return `BigInt(${expression(f, e.base)}.length)`;
+    case "map": {
+      const m = e.receiver ? expression(f, e.receiver) : "",
+        [k, v] = e.args.map((a) => expression(f, a));
+      return {
+        empty: "new Map()",
+        size: `BigInt(${m}.size)`,
+        get: `(${m}.has(${k}) ? { tag: "Some" as const, value: ${m}.get(${k})! } : { tag: "None" as const })`,
+        insert: `new Map(${m}).set(${k}, ${v})`,
+        remove: `new Map([...${m}].filter(([key]) => key !== ${k}))`,
+      }[e.op];
+    }
+    case "length":
+      return `BigInt([...${expression(f, e.base)}].length)`;
     case "index":
       return `${expression(f, e.base)}[Number(${expression(f, e.index)})]`;
     case "call": {
@@ -125,6 +151,11 @@ function expression(f: Frame, e: ContractExpr): string {
       if (!callee.async) return call;
       f.awaits = true;
       return `(await ${call})`;
+    }
+    case "implementation": {
+      const adapter = f.scope.adapter(e.typeId, e.interfaceId);
+      if (!adapter) throw new TypeScriptUnsupported("Unknown implementation");
+      return `${adapter}(${expression(f, e.value)})`;
     }
     case "variant":
       return e.payload
@@ -142,6 +173,10 @@ function expression(f: Frame, e: ContractExpr): string {
       if (e.structural) {
         f.scope.helpers.add("pymthegEqual");
         return `${e.op === "!=" ? "!" : ""}pymthegEqual(${left}, ${right})`;
+      }
+      if (e.text) {
+        f.scope.helpers.add("pymthegCompareText");
+        return `(pymthegCompareText(${left}, ${right}) ${e.op} 0)`;
       }
       const op = e.op === "==" ? "===" : e.op === "!=" ? "!==" : e.op;
       return `(${left} ${op} ${right})`;
@@ -173,14 +208,20 @@ function statements(
     switch (s.kind) {
       case "let":
         out.push(
-          `${indent}const ${local(f, s.name)}: ${f.scope.type(s.type)} = ${expression(f, s.value)};`,
+          `${indent}${s.mutable ? "let" : "const"} ${local(f, s.name)}: ${f.scope.type(s.type)} = ${expression(f, s.value)};`,
         );
+        break;
+      case "assign":
+        out.push(`${indent}${local(f, s.name)} = ${expression(f, s.value)};`);
         break;
       case "call": {
         const callee = f.scope.callee(s.symbolId);
         if (!callee) throw new TypeScriptUnsupported("Unknown callee");
         if (callee.async) f.awaits = true;
-        const call = `${callee.async ? "await " : ""}${callee.name}(${s.args.map((a) => expression(f, a)).join(", ")})`;
+        const target = s.receiver
+          ? `${expression(f, s.receiver)}.${callee.name}`
+          : callee.name;
+        const call = `${callee.async ? "await " : ""}${target}(${s.args.map((a) => expression(f, a)).join(", ")})`;
         const name = s.binding
           ? local(f, s.binding)
           : f.tracksTag && s.tagged
@@ -193,6 +234,49 @@ function statements(
           out.push(
             `${indent}lastTag = ${s.tagged && name ? name + ".tag" : "undefined"};`,
           );
+        break;
+      }
+      case "parallel": {
+        if (f.tracksTag)
+          throw new TypeScriptUnsupported(
+            "A parallel block inside a retry is not emitted yet",
+          );
+        if (s.each) {
+          out.push(...fanOut(f, s, s.each, indent));
+          break;
+        }
+        // Arguments are evaluated before any result is bound.
+        const branches = s.calls.map((c) => {
+          const callee = f.scope.callee(c.symbolId);
+          if (!callee) throw new TypeScriptUnsupported("Unknown callee");
+          return {
+            callee,
+            binding: c.binding,
+            call: `${callee.name}(${c.args.map((a) => expression(f, a)).join(", ")})`,
+          };
+        });
+        if (branches.some((b) => b.callee.async)) {
+          f.awaits = true;
+          const names = branches.map((b) =>
+              b.binding ? local(f, b.binding) : "",
+            ),
+            all = `await Promise.all([${branches.map((b) => b.call).join(", ")}])`;
+          out.push(
+            names.some(Boolean)
+              ? `${indent}const [${names.join(", ")}] = ${all};`
+              : `${indent}${all};`,
+          );
+        } else {
+          out.push(
+            `${indent}// Parallel in the design: none of these calls suspends, so they run in turn.`,
+          );
+          for (const b of branches)
+            out.push(
+              b.binding
+                ? `${indent}const ${local(f, b.binding)} = ${b.call};`
+                : `${indent}${b.call};`,
+            );
+        }
         break;
       }
       case "if":
@@ -227,21 +311,47 @@ function statements(
         break;
       }
       case "for": {
+        // A loop's count or source is read once, before the loop.
         const name = local(f, s.name),
-          source = expression(f, s.source);
+          source = expression(f, s.source),
+          limit = s.over === "list" ? null : fresh(f, "limit");
         out.push(
-          s.over === "list"
-            ? `${indent}for (const ${name} of ${source}) {`
-            : `${indent}for (let ${name} = 0n; ${name} < ${source}; ${name}++) {`,
+          ...(limit ? [`${indent}const ${limit} = ${source};`] : []),
+          limit
+            ? `${indent}for (let ${name} = 0n; ${name} < ${limit}; ${name}++) {`
+            : `${indent}for (const ${name} of ${source}) {`,
+          ...nested(s.body),
+          `${indent}}`,
+        );
+        break;
+      }
+      case "while": {
+        const iterations = s.bound ? fresh(f, "iterations") : null,
+          bound = s.bound ? fresh(f, "bound") : null;
+        out.push(
+          ...(iterations && bound && s.bound
+            ? [
+                `${indent}const ${bound} = ${expression(f, s.bound)};`,
+                `${indent}let ${iterations} = 0n;`,
+              ]
+            : []),
+          `${indent}while (${expression(f, s.test)}) {`,
+          ...(iterations && bound
+            ? [
+                `${indent}  if (${iterations}++ >= ${bound}) throw new Error("While loop exceeded its bound");`,
+              ]
+            : []),
           ...nested(s.body),
           `${indent}}`,
         );
         break;
       }
       case "retry": {
-        const attempt = fresh(f, "attempt");
+        const attempt = fresh(f, "attempt"),
+          attempts = fresh(f, "attempts");
         out.push(
-          `${indent}for (let ${attempt} = 1n; ${attempt} <= ${expression(f, s.count)}; ${attempt}++) {`,
+          `${indent}const ${attempts} = ${expression(f, s.count)};`,
+          `${indent}for (let ${attempt} = 1n; ${attempt} <= ${attempts}; ${attempt}++) {`,
           ...(s.backoff ? [`${indent}  // Backoff: ${s.backoff}.`] : []),
           ...(s.within
             ? [`${indent}  // Start no attempt once ${s.within} have passed.`]
@@ -272,6 +382,13 @@ function statements(
           `${indent}throw new Error(${JSON.stringify("Open decision: " + s.reason)});`,
         );
         break;
+      default: {
+        // A statement kind added later is withheld, never dropped.
+        const unhandled: never = s;
+        throw new TypeScriptUnsupported(
+          `Statement ${(unhandled as ContractStatement).kind} is not emitted in TypeScript`,
+        );
+      }
     }
   return out;
 }
@@ -281,7 +398,7 @@ const hasRetry = (body: ContractStatement[]): boolean =>
       s.kind === "retry" ||
       (s.kind === "if" && (hasRetry(s.yes) || hasRetry(s.no))) ||
       (s.kind === "match" && s.arms.some((a) => hasRetry(a.body))) ||
-      (s.kind === "for" && hasRetry(s.body)),
+      ((s.kind === "for" || s.kind === "while") && hasRetry(s.body)),
   );
 
 /** Function body lines for a lowered flow or rule; throws TypeScriptUnsupported. */
@@ -408,4 +525,47 @@ export function typeScriptMachine(
       ]),
     );
   return lines;
+}
+/**
+ * `parallel for`: the list is read once and every call starts at once. The
+ * first failing outcome is the result. Scaffold signatures carry no abort
+ * signal, so calls still running are not stopped; the design allows that
+ * (it lets the remaining calls be stopped, not requires it).
+ */
+function fanOut(
+  f: Frame,
+  s: Extract<ContractStatement, { kind: "parallel" }>,
+  each: NonNullable<Extract<ContractStatement, { kind: "parallel" }>["each"]>,
+  indent: string,
+): string[] {
+  const c = s.calls[0]!,
+    callee = f.scope.callee(c.symbolId);
+  if (!callee) throw new TypeScriptUnsupported("Unknown callee");
+  const items = fresh(f, "items"),
+    source = expression(f, each.source),
+    element = local(f, each.name),
+    call = `${callee.name}(${c.args.map((a) => expression(f, a)).join(", ")})`;
+  if (callee.async) f.awaits = true;
+  const all = callee.async
+    ? `await Promise.all(${items}.map((${element}) => ${call}))`
+    : `${items}.map((${element}) => ${call})`;
+  const out = [
+    `${indent}const ${items} = ${each.over === "list" ? source : `Array.from({ length: Number(${source}) }, (_, index) => BigInt(index))`};`,
+    `${indent}// Every call starts at once; calls still running when one fails are not stopped (no abort signal in these signatures).`,
+  ];
+  // A Unit call's binding is unit once every call has finished.
+  if (!c.binding || !c.tagged)
+    return [
+      ...out,
+      `${indent}${all};`,
+      ...(c.binding
+        ? [`${indent}const ${local(f, c.binding)} = undefined;`]
+        : []),
+    ];
+  const outcomes = fresh(f, "outcomes");
+  return [
+    ...out,
+    `${indent}const ${outcomes} = ${all};`,
+    `${indent}const ${local(f, c.binding)} = ${outcomes}.find((o) => o.tag !== "Ok") ?? { tag: "Ok" as const, value: undefined };`,
+  ];
 }

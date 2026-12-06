@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { isAbsolute, relative, sep, win32 } from "node:path";
+/** What a shared label says for a source outside the project. */
+export const externalSourceLabel =
+  "External source (machine-local location omitted)";
 /** Only machine-generated provenance labels are normalized; authored document text is never rewritten. */
 export function sharedSourceLabel(root: string, source: string): string {
   if (!isAbsolute(source) && !win32.isAbsolute(source)) return source;
@@ -9,7 +12,7 @@ export function sharedSourceLabel(root: string, source: string): string {
     path === ".." ||
     path.startsWith(".." + sep)
   )
-    return "External source (machine-local location omitted)";
+    return externalSourceLabel;
   return path.split(sep).join("/") || ".";
 }
 /** New draft locations may be absolute on input, but shared storage never retains a local root. */
