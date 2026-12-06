@@ -75,6 +75,10 @@ export type Binding = {
   alias?: { path: string[]; text: string };
   /** An attribute macro on the item itself may rewrite or remove it. */
   rewritten?: true;
+  /** For a const or static: its written type, a static, `static mut`. */
+  valueType?: string;
+  static?: true;
+  mutable?: true;
 };
 export type ModuleFacts = {
   names: Map<string, Binding[]>;
@@ -590,7 +594,24 @@ export function fileFacts(
                   : [],
             });
         } else if (proc) module.open = true;
-        else bind(name, { kind: "value", public: pub });
+        else
+          bind(name, {
+            kind: "value",
+            public: pub,
+            ...(item.type !== "function_item" && field(item, "type")
+              ? {
+                  valueType: field(item, "type")!.text,
+                  ...(item.type === "static_item"
+                    ? { static: true as const }
+                    : {}),
+                  ...(item.namedChildren.some(
+                    (c) => c.type === "mutable_specifier",
+                  )
+                    ? { mutable: true as const }
+                    : {}),
+                }
+              : {}),
+          });
       } else if (item.type === "use_declaration") {
         const argument = field(item, "argument");
         if (argument)

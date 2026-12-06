@@ -43,6 +43,8 @@ type Denotation = {
   item?: { place: Place; name: string; params?: number };
   /** For a type alias to a path: where it is declared and its target. */
   alias?: { place: Place; path: string[]; text: string };
+  /** For a const or static: where it is declared and its written type. */
+  value?: { place: Place; type: string; static: boolean; mutable: boolean };
   /** For a trait: where it is declared and what it declares. */
   trait?: {
     place: Place;
@@ -86,7 +88,19 @@ function denote(
               : { atom: "type" },
       ];
     case "value":
-      return [{ atom: "value" }];
+      return [
+        binding.valueType
+          ? {
+              atom: "value",
+              value: {
+                place,
+                type: binding.valueType,
+                static: binding.static === true,
+                mutable: binding.mutable === true,
+              },
+            }
+          : { atom: "value" },
+      ];
     case "type-value":
       return [
         binding.params !== undefined
@@ -769,4 +783,39 @@ function noProcMacroDependency(reader: DependencyReader, key: string) {
     if (!crate || crate.procMacro) return false;
   }
   return true;
+}
+
+/**
+ * The written type of the one const or static a dependency path names, and
+ * where it is declared (its type's names resolve there).
+ */
+export function sourceValueType(
+  ref: SourceRef,
+  parts: readonly string[],
+): { type: string; static: boolean; mutable: boolean; place: Place } | undefined {
+  const values = (parts.length ? meanings(ref, parts) : undefined)?.filter(
+    (d) => d.atom === "value",
+  );
+  const value = values?.length === 1 ? values[0]!.value : undefined;
+  return value && { ...value };
+}
+
+/**
+ * The struct, enum or union without generic parameters that a plain written
+ * type path (`rcc::Rcc`) names from a dependency module, by its declaring
+ * crate, module and name.
+ */
+export function sourceTypeItem(
+  ref: SourceRef,
+  from: Place,
+  written: string,
+): { key: string; module: string; name: string } | undefined {
+  if (!/^(?:[_\p{ID_Start}][_\p{ID_Continue}]*::)*[_\p{ID_Start}][_\p{ID_Continue}]*$/u.test(written))
+    return undefined;
+  const found = resolvePath(ref.reader, from, written.split("::"), 1, true);
+  const types = found?.filter((d) => d.atom === "type");
+  const item = types?.length === 1 ? types[0]!.item : undefined;
+  return item && item.params === 0
+    ? { key: item.place.key, module: item.place.module, name: item.name }
+    : undefined;
 }

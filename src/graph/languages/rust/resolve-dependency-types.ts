@@ -94,7 +94,7 @@ export function dependencyMethodType(
  * or undefined. `nested` marks a std type's argument, where an unknown name
  * is `_`.
  */
-function callerType(
+export function callerType(
   written: string,
   own: string,
   self: string,

@@ -4,6 +4,7 @@ import {
   dependencyMethodType,
   dependencyPathType,
 } from "./resolve-dependency-types.js";
+import { dependencyValueType } from "./resolve-dependency-values.js";
 import type { GraphSymbol } from "../../types.js";
 import { lookupMode } from "./resolve-attributes.js";
 import { base, compact, data, str, unique } from "./resolve-common.js";
@@ -335,7 +336,9 @@ export function typing(
               }
             : s && (s.kind === "const" || s.kind === "static")
               ? itemValueOf(st, s)
-              : { gap: "non-local-value" };
+              : (!s && dependencyValueType(st, str(r.p), loc, str(r.s))) || {
+                  gap: "non-local-value",
+                };
         break;
       }
       case "m": {

@@ -535,7 +535,8 @@ test("a third-party trait in scope competes only for the methods its source decl
           // A macro call may add names here, but not a second `Open`.
           "pub mod open { other::make!(); pub trait Open { fn open(&self); } #[other::wrap] pub trait Wrapped { fn w(&self); } }\n" +
           // Its expansion binds no name but what its input holds.
-          "#[macro_export] macro_rules! note { ($($t:tt)*) => {{ let _ = format!($($t)*); }}; }\n",
+          "#[macro_export] macro_rules! note { ($($t:tt)*) => {{ let _ = format!($($t)*); }}; }\n" +
+          "pub mod regs { pub struct Rcc; impl Rcc { pub fn cr(&self) -> u8 { 0 } } }\npub const RCC: regs::Rcc = regs::Rcc;\npub static NAME: &str = \"x\";\n",
       },
     ],
   ]);
@@ -550,6 +551,9 @@ mod known {
 mod unread {
   use unknown::Thing;
   fn f(s: String) { s.capacity(); }
+}
+mod values {
+  fn f() -> usize { ext::RCC.cr(); ext::NAME.len() }
 }
 mod reexport { pub use ext::Thing; }
 mod via {
@@ -608,6 +612,9 @@ mod inherent {
     lookup("calls", "s.is_empty")[0]?.symbol,
     "string::String::is_empty",
   );
+  // A dependency's const or static types the value it names.
+  assert.equal(lookup("calls", "ext::RCC.cr")[0]?.symbol, "regs::Rcc::cr");
+  assert.equal(lookup("calls", "ext::NAME.len")[0]?.symbol, "str::len");
   // A re-exported dependency struct is no trait: its source says so.
   assert.equal(
     lookup("calls", "s.truncate")[0]?.symbol,
