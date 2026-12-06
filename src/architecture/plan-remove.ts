@@ -27,10 +27,19 @@ export async function removePlanRecord(
   const item = input.item.replace(/^plan:/, ""),
     id = "plan:" + item;
   const { root, snapshot } = await planToChange(input);
-  if (!snapshot.plan.items.some((i) => i.id === item))
+  const definitions = snapshot.plan.items.filter((i) => i.id === item).length;
+  if (!definitions)
     throw new PlanVersionError(
       "item-not-found",
       `No planning record ${item}.`,
+      [item],
+    );
+  // A duplicated ID names several authored definitions; removing by ID would
+  // drop them all, so the duplicate is resolved first.
+  if (definitions > 1)
+    throw new PlanVersionError(
+      "record-in-use",
+      `${item} has ${definitions} definitions; resolve the duplicate first (edit one to a new ID), then delete.`,
       [item],
     );
   // Connections and parts within the plan, then references from documents

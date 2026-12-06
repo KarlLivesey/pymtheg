@@ -230,6 +230,24 @@ test("invalid requests, missing content and busy stores return actionable errors
 test("plan saves refuse source choices the user did not review and concurrent plan edits", () =>
   withStudio(
     async ({ app, call, ok, root }) => {
+      // The first save is held to the planning rules too: two definitions
+      // of one ID are refused.
+      const duplicate = { ...newPlanItem("DUP"), owner: "team" };
+      const twice = await call("architecture/document", {
+        revision: "",
+        label: "Duplicate IDs",
+        path: "architecture/plan.json",
+        createOnly: true,
+        text: JSON.stringify({
+          schema: "pymtheg.plan/v1",
+          items: [
+            { ...duplicate, title: "One definition" },
+            { ...duplicate, title: "Another" },
+          ],
+        }),
+      });
+      assert.equal(twice.status, 409);
+      assert.match(twice.body.error, /The ID DUP is already used/);
       const viewed = await ok("architecture/source-contracts");
       const target = JSON.stringify(viewed).match(/source:[^"]+#decide/)[0];
       await writeFile(
