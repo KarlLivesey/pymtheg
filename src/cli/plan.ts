@@ -13,6 +13,7 @@ import {
   type PlanVersionStatus,
 } from "../architecture/plan-versions-store.js";
 import { runGraphInWorker } from "./graph-runner.js";
+import { initialiseForCliWrite } from "./main-trust.js";
 import type { PlanRecordInput } from "../architecture/plan-records.js";
 import {
   planConnectionKinds,
@@ -246,6 +247,8 @@ export async function planCommand(
           next: { id: one("NEXT_ID"), ...text("--title"), ...text("--note") },
         };
       else throw usage(`Unknown plan subcommand "${sub}".\n${planUsage}`);
+      // D22: a first change to a project never set up gets its trust answer.
+      await initialiseForCliWrite(values.get("--root"), signal);
       const s = await changePlanVersion({ ...common, ...change });
       data = s;
       lines = [
