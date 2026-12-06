@@ -7,7 +7,9 @@
  * (tab and tabs, normalize and normalized); an equal word weighs more than
  * one that only begins the same way. A rarer word weighs more: a name word
  * by how few names it matches, a doc word by how few doc comments it
- * matches, at half a name word's weight. A name the record's words fill
+ * matches, at half a name word's weight. A word in the rest of the
+ * declaration's identity (a method's owner type) counts half a name word.
+ * A name the record's words fill
  * entirely ranks above one they only touch. Each candidate
  * names the words that matched, so an agent can judge it. Candidates are
  * suggestions to review; linking stays an explicit `add`.
@@ -56,8 +58,10 @@ export interface LinkCandidatesInput extends CodeLinkOptions {
 }
 export interface LinkCandidate extends SymbolSummary {
   score: number;
-  /** The record's words found in the declaration's name and doc comment. */
+  /** The record's words found in the declaration's name, the rest of its
+   * identity (its owner) and its doc comment. */
   nameWords: string[];
+  ownerWords: string[];
   docWords: string[];
 }
 export interface RecordCandidates {
@@ -77,6 +81,7 @@ interface Ranked {
   id: string;
   score: number;
   nameWords: string[];
+  ownerWords: string[];
   docWords: string[];
 }
 
@@ -127,13 +132,20 @@ function found(
 /** Which record words a declaration's name and doc comment hold. */
 function matchedWords(
   match: (token: string) => Map<string, number>,
-  row: { name: string; doc: string },
+  row: { name: string; identity: string; doc: string },
 ) {
   const nameTokens = wordsOf(row.name);
   const name = found(match, nameTokens);
+  const own = new Set(nameTokens);
+  const owner = found(
+    match,
+    wordsOf(row.identity).filter((token) => !own.has(token)),
+  );
+  for (const word of name.words.keys()) owner.words.delete(word);
   const doc = found(match, row.doc ? new Set(wordsOf(row.doc)) : []);
   return {
     name: name.words,
+    owner: owner.words,
     doc: doc.words,
     filled: nameTokens.length ? name.matchedTokens / nameTokens.length : 0,
   };
@@ -192,6 +204,9 @@ export async function linkCandidates(
                     c.nameWords.length
                       ? `name has ${c.nameWords.join(", ")}`
                       : "",
+                    c.ownerWords.length
+                      ? `owner has ${c.ownerWords.join(", ")}`
+                      : "",
                     c.docWords.length
                       ? `doc comment has ${c.docWords.join(", ")}`
                       : "",
@@ -200,6 +215,7 @@ export async function linkCandidates(
                     .join("; "),
                   score: Math.round(c.score * 100) / 100,
                   nameWords: c.nameWords,
+                  ownerWords: c.ownerWords,
                   docWords: c.docWords,
                 },
               ]
@@ -229,6 +245,7 @@ export async function linkCandidates(
           const { name, doc } = matchedWords(match, row);
           for (const word of name.keys())
             inNames.set(word, (inNames.get(word) ?? 0) + 1);
+          // The owner words are weighed as name words; not counted here.
           for (const word of doc.keys())
             inDocs.set(word, (inDocs.get(word) ?? 0) + 1);
         }
@@ -246,23 +263,35 @@ export async function linkCandidates(
         const ranked: Ranked[][] = chosen.map(() => []);
         for (const row of graphStore.symbolWordRows(graph)) {
           const hit = matchedWords(match, row);
-          if (!hit.name.size && !hit.doc.size) continue;
+          if (!hit.name.size && !hit.owner.size && !hit.doc.size) continue;
           const touched = new Set<number>();
-          for (const word of [...hit.name.keys(), ...hit.doc.keys()])
+          for (const word of [
+            ...hit.name.keys(),
+            ...hit.owner.keys(),
+            ...hit.doc.keys(),
+          ])
             for (const index of usedBy.get(word) ?? []) touched.add(index);
           for (const index of touched) {
             const record = chosen[index]!;
             if (linkedTo.get(record.id)?.has(row.id)) continue;
             const words = wordsOfRecord[index]!;
             const nameWords = [...hit.name.keys()].filter((w) => words.has(w));
-            const docWords = [...hit.doc.keys()].filter(
-              (w) => words.has(w) && !hit.name.has(w),
+            const ownerWords = [...hit.owner.keys()].filter((w) =>
+              words.has(w),
             );
-            // A doc comment alone must share two words to count.
-            if (!nameWords.length && docWords.length < 2) continue;
+            const docWords = [...hit.doc.keys()].filter(
+              (w) => words.has(w) && !hit.name.has(w) && !hit.owner.has(w),
+            );
+            // Without a name word, two other words must match to count.
+            if (!nameWords.length && ownerWords.length + docWords.length < 2)
+              continue;
             const score =
               nameWords.reduce(
                 (sum, w) => sum + nameWeight(w) * hit.name.get(w)!,
+                0,
+              ) +
+              ownerWords.reduce(
+                (sum, w) => sum + (nameWeight(w) * hit.owner.get(w)!) / 2,
                 0,
               ) +
               docWords.reduce(
@@ -280,7 +309,7 @@ export async function linkCandidates(
               score <= kept[kept.length - 1]!.score
             )
               continue;
-            kept.push({ id: row.id, score, nameWords, docWords });
+            kept.push({ id: row.id, score, nameWords, ownerWords, docWords });
             kept.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
             if (kept.length > candidatesPerRecord) kept.pop();
           }

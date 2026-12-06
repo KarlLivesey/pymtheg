@@ -334,6 +334,7 @@ export function makeLinkView(
         ...symbol(c),
         score: c.score,
         nameWords: c.nameWords,
+        ownerWords: c.ownerWords,
         docWords: c.docWords,
       })),
       next: r.candidates.length
