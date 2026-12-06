@@ -120,8 +120,9 @@ export async function plannedItems(
 
 /** Symbols at a planned item's location: its `location.symbol` (else its
  * title) read as `graph symbol` reads a selector (a name, a qualified
- * identity, `Type::method`, Go `T.M`), only in `location.path` when given;
- * block-local symbols are left out. */
+ * identity, `Type::method`, Go `T.M`), only in `location.path` when given
+ * (that file, or the files under that folder); block-local symbols are left
+ * out. */
 export function locationCandidates(
   graph: SqliteGraphStore,
   item: { title: string; location?: PlanLocation | undefined },
@@ -135,8 +136,14 @@ export function locationCandidates(
   } catch {
     found = []; // not a selector (e.g. a malformed path:line)
   }
+  // A planned path is a file, or a folder whose files hold the symbol.
+  const folder = (where?.path ?? "").replace(/\/+$/, "") + "/";
   return found.filter(
-    (s) => !scoped(s) && (where?.path === undefined || s.file === where.path),
+    (s) =>
+      !scoped(s) &&
+      (where?.path === undefined ||
+        s.file === where.path ||
+        s.file.startsWith(folder)),
   );
 }
 
