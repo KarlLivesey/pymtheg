@@ -313,3 +313,37 @@ export function childCount(db: Database, version: number, id: string) {
       .get(id)?.n ?? 0,
   );
 }
+
+/** Every stored revision's id, label, created time and source, newest
+ * first (the order of `listRevisions`), one row at a time. */
+export function* revisionMetadata(
+  db: Database,
+  version: number,
+): Generator<{ id: string; label: string; created: string; source: string }> {
+  const sql =
+    version >= 4
+      ? "SELECT c.id,c.label,c.created,c.source FROM checkpoints c JOIN checkpoint_log l ON l.checkpoint=c.id ORDER BY l.ordinal DESC"
+      : version >= 3
+        ? "SELECT id,label,created,source FROM checkpoints ORDER BY rowid DESC"
+        : "SELECT id,label,created,source FROM revisions ORDER BY created DESC,id";
+  for (const row of db.prepare(sql).iterate())
+    yield {
+      id: String(row.id),
+      label: String(row.label),
+      created: String(row.created),
+      source: String(row.source),
+    };
+}
+
+/** How many stored revisions carry a label. */
+export function revisionLabelCount(
+  db: Database,
+  version: number,
+  label: string,
+): number {
+  const table = version >= 3 ? "checkpoints" : "revisions";
+  return Number(
+    db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE label = ?`).get(label)
+      ?.n ?? 0,
+  );
+}

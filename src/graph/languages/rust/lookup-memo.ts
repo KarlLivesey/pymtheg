@@ -118,6 +118,15 @@ export interface LookupMemo<T> {
   readonly limits: LookupMemoLimits;
   readonly keyVariantLimit: number;
   stored: number;
+  /**
+   * Keys in the order they were stored, each with the variant list stored
+   * for it. A slot is current while `entries` still holds that list, so an
+   * eviction finds the oldest key without walking the Map past the slots
+   * of keys it already dropped.
+   */
+  readonly order: [string, Entry<T>[]][];
+  /** First slot of `order` that may still be current. */
+  head: number;
 }
 
 export function createLookupMemo<T>(
@@ -128,6 +137,8 @@ export function createLookupMemo<T>(
     limits,
     keyVariantLimit: Math.min(limits.keyVariants, limits.variants),
     stored: 0,
+    order: [],
+    head: 0,
   };
 }
 
@@ -153,6 +164,7 @@ export function memoSet<T>(memo: LookupMemo<T>, key: string, entry: Entry<T>) {
     if (memo.entries.size === memo.limits.keys) evictOldestKey(memo, key);
     variants = [];
     memo.entries.set(key, variants);
+    memo.order.push([key, variants]);
   }
   variants.push(entry);
   memo.stored++;
@@ -162,15 +174,34 @@ export function memoSet<T>(memo: LookupMemo<T>, key: string, entry: Entry<T>) {
 export function memoClear<T>(memo: LookupMemo<T>) {
   memo.entries.clear();
   memo.stored = 0;
+  memo.order.length = 0;
+  memo.head = 0;
 }
 
 /** Drops the earliest stored key other than the one being written. */
 function evictOldestKey<T>(memo: LookupMemo<T>, keep: string): boolean {
-  for (const [key, variants] of memo.entries) {
-    if (key === keep) continue;
-    memo.entries.delete(key);
+  const { entries, order } = memo;
+  let kept: number | undefined;
+  for (let i = memo.head; i < order.length; i++) {
+    const slot = order[i]!;
+    const [key, variants] = slot;
+    if (entries.get(key) !== variants) continue;
+    if (key === keep) {
+      kept = i;
+      continue;
+    }
+    entries.delete(key);
     memo.stored -= variants.length;
+    // Every slot before this one is dropped or the kept key's, which stays
+    // the oldest: move it here so the next eviction starts past them.
+    if (kept !== undefined) order[i] = order[kept]!;
+    memo.head = kept === undefined ? i + 1 : i;
+    if (memo.head > 1_024 && memo.head * 2 > order.length) {
+      order.splice(0, memo.head);
+      memo.head = 0;
+    }
     return true;
   }
+  memo.head = kept ?? order.length;
   return false;
 }
