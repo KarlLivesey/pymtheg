@@ -148,6 +148,11 @@ conflicts in it. Storage is local; there is no synchronisation.
   64 MiB. Import adds what the project lacks and refuses, changing nothing,
   where both sides changed the same version or link. Older archive versions
   remain importable.
+- **Storage format v8.** A document over 64 KiB is stored as chunks of whole
+  lines, so editing one planning record stores tens of kilobytes, not the
+  whole plan (about 37 KB per edit at 10,000 records). Older stores migrate on
+  their first write. Pymtheg 0.1.0 refuses a v8 store ("Unsupported
+  architecture storage version") rather than writing to it.
 
 ## Document import
 

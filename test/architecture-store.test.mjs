@@ -20,6 +20,7 @@ import {
   saveStoreDraft,
   searchStore,
   storeRevisions,
+  storeStorageStats,
 } from "../dist/architecture/store.js";
 import { indexArchitecture } from "../dist/architecture/model.js";
 import { architectureIndexVersion } from "../dist/architecture/schema.js";
@@ -255,6 +256,25 @@ test("portable history round-trips versions and drafts; a corrupt archive change
         { path: "note.md", text: "Original" },
         { path: "new.md", text: "New decision" },
       ]);
+    // A long document: a one-line edit stores a small part of it, and both
+    // versions read, search and travel in the archive whole.
+    const lines = Array.from({ length: 6000 }, (_, i) => `- item ${i}: kept`);
+    const long = lines.join("\n");
+    lines[2000] = "- item 2000: changed";
+    const edited = lines.join("\n");
+    await saveStoreCheckpoint(a, "Long", "origin", [
+      { path: "long.md", text: long },
+    ]);
+    const before = storeStorageStats(a).uniqueBytes;
+    const v4 = await saveStoreCheckpoint(a, "Edit", "origin", [
+      { path: "long.md", text: edited },
+    ]);
+    assert.ok(storeStorageStats(a).uniqueBytes - before < long.length / 4);
+    assert.equal(readStoreDocument(a, v4.id, "long.md").text, edited);
+    assert.deepEqual(
+      searchStore(a, v4.id, "2000: CHANGED").map((d) => d.path),
+      ["long.md"],
+    );
     await saveStoreDraft(a, 0, {
       kind: "plan",
       baseRevision: v1.id,
@@ -268,8 +288,10 @@ test("portable history round-trips versions and drafts; a corrupt archive change
     assert.equal(storeRevisions(b).length, 0);
     await importStoreHistory(b, archive);
     assert.deepEqual(storeRevisions(b), storeRevisions(a));
-    assert.equal(readStoreIndex(b).id, v2.id);
+    assert.equal(readStoreIndex(b).id, v4.id);
     assert.equal(readStoreDocument(b, v1.id, "note.md").text, "Original");
+    assert.equal(readStoreDocument(b, v2.id, "new.md").text, "New decision");
+    assert.equal(readStoreDocument(b, v4.id, "long.md").text, edited);
     assert.equal(readStoreDraft(b).draft.item.title, "Unfinished");
     assert.deepEqual(exportStoreHistory(b), archive);
     const local = await saveStoreCheckpoint(b, "Local newer work", "local", [
