@@ -47,6 +47,7 @@ export type PlanVersionErrorCode =
   | "item-not-found"
   | "not-in-version"
   | "unfinished-items"
+  | "record-in-use"
   | "conflict";
 export class PlanVersionError extends Error {
   constructor(

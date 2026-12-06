@@ -614,6 +614,14 @@ export function ArchitectureView({
                 editBlocked={planBlocked || naming}
                 startPlanning={startPlanning}
                 editDocument={editDocument}
+                onRecordRemoved={(id) => {
+                  setDetail(null);
+                  setError("");
+                  setNotice(
+                    `Deleted planning record ${id} in a new revision; earlier revisions keep it.`,
+                  );
+                  void load().catch((e) => setError(String(e)));
+                }}
               />
             </ArchitectureViewBrowser>
           )}
