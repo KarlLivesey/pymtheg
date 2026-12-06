@@ -1175,6 +1175,25 @@ test("plan versions: built comes from code links; finish needs every item built,
         ["", 0],
       ],
     );
+    // A finish keeps what it records as built, so it reads only a current
+    // graph: with a file changed since the last index (read without a
+    // sync), it is refused and nothing changes.
+    const extra = join(root, "ts", "extra.ts");
+    await writeFile(extra, "export const extra = 1;\n");
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        noSync: true,
+        action: "finish",
+        next: { id: "v2" },
+      }),
+      { code: "graph-not-current" },
+    );
+    assert.equal(
+      (await planVersionStatus({ ...options, noSync: true })).version.id,
+      "v1",
+    );
+    await rm(extra);
     const v2 = await changePlanVersion({
       ...options,
       action: "finish",

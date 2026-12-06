@@ -754,6 +754,19 @@ export async function changePlanVersion(
         );
         break;
       case "finish":
+        // What a finish records as built is kept for good: it is read only
+        // from a graph that is complete and current for every file.
+        if (
+          code.summary &&
+          (!code.summary.complete || code.summary.staleFiles.length)
+        )
+          throw new PlanVersionError(
+            "graph-not-current",
+            code.summary.complete
+              ? `Files changed since the code was last indexed, so finish cannot tell what is built; nothing was changed. Index the code, then finish again.`
+              : "The code index is incomplete, so finish cannot tell what is built; nothing was changed. Index the code, then finish again.",
+            code.summary.staleFiles.slice(0, 20),
+          );
         changed = table.finishVersion(
           store,
           code.linksOf,

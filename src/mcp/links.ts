@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { setTimeout as pause } from "node:timers/promises";
-import type { AutoSyncStatus } from "../graph/auto-sync.js";
-import { graphSyncStatus } from "./graph-sync.js";
+import { autoSyncSettled, graphSyncStatus } from "./graph-sync.js";
 import { operationError } from "./operation-errors.js";
 import { agentLimits } from "./limits.js";
 import { z } from "zod";
@@ -184,20 +182,6 @@ function result(
   }
 }
 
-/** Waits while auto-sync has changes it has noticed and not yet synced, at
- * most `agentLimits.autoSyncWaitMs`. */
-async function autoSyncSettled(
-  workspace: AgentWorkspace,
-  status: AutoSyncStatus,
-  signal: AbortSignal,
-): Promise<void> {
-  const until = Date.now() + agentLimits.autoSyncWaitMs;
-  while (status.pending && Date.now() < until) {
-    await pause(100, undefined, { signal });
-    status = await graphSyncStatus(workspace.sync);
-  }
-}
-
 export function registerLinkTools(
   server: McpServer,
   workspace: AgentWorkspace,
@@ -334,7 +318,7 @@ export function registerLinkTools(
           input.noSync = true;
           // An edit auto-sync has noticed but not synced would be read as
           // it was before: the read waits for that sync.
-          await autoSyncSettled(workspace, auto, ctx.mcpReq.signal);
+          await autoSyncSettled(workspace.sync, auto, ctx.mcpReq.signal);
         }
         if (
           !input.noSync &&

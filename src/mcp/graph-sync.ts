@@ -7,6 +7,8 @@
  * syncs, so a sync never holds up the process's queries.
  */
 import { appendFileSync } from "node:fs";
+import { setTimeout as pause } from "node:timers/promises";
+import { agentLimits } from "./limits.js";
 import { freemem } from "node:os";
 import {
   autoSyncDisabled,
@@ -107,6 +109,24 @@ export async function holdGraphSync(
   if (sync?.kind !== "local") return () => Promise.resolve();
   const release = await holdAutoSync(sync.project.autoSync);
   return () => Promise.resolve(release());
+}
+
+/**
+ * Waits while auto-sync has changes it has noticed and not yet synced, at
+ * most `agentLimits.autoSyncWaitMs` (a backstop: a read after it reports
+ * the files still stale). Returns the status it ended with.
+ */
+export async function autoSyncSettled(
+  sync: GraphSync | undefined,
+  status: AutoSyncStatus,
+  signal: AbortSignal,
+): Promise<AutoSyncStatus> {
+  const until = Date.now() + agentLimits.autoSyncWaitMs;
+  while (status.pending && Date.now() < until) {
+    await pause(100, undefined, { signal });
+    status = await graphSyncStatus(sync);
+  }
+  return status;
 }
 
 /**
