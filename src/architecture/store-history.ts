@@ -22,6 +22,7 @@ import {
   syncAcknowledgements,
 } from "./store-reviews.js";
 import { listRevisions } from "./store-revisions.js";
+import { exportDesignData, mergeDesignData } from "./store-design.js";
 
 export function exportHistory(db: Database, version: number) {
   const snapshots = db
@@ -61,12 +62,13 @@ export function exportHistory(db: Database, version: number) {
     .prepare("SELECT value FROM meta WHERE key='active'")
     .get()?.value;
   return validateHistory({
-    schema: "pymtheg.architecture-history/v3",
+    schema: "pymtheg.architecture-history/v4",
     active,
     snapshots,
     revisions,
     blobs,
     draft: readDraft(db).draft,
+    design: exportDesignData(db),
   });
 }
 
@@ -297,6 +299,7 @@ export function commitValidatedHistory(
       }
     }
     syncAcknowledgements(db);
+    const design = mergeDesignData(db, archive.design);
     if (retainedBytes(db, version) > architectureLimits.retainedBytes)
       throw Error("Retained-content quota exceeded");
     if (!current)
@@ -311,6 +314,7 @@ export function commitValidatedHistory(
       active: current ?? archive.active,
       keptCurrent: !!current,
       recoveryDraftRetained: !!archive.draft,
+      design,
     };
   } catch (error) {
     db.exec("ROLLBACK");

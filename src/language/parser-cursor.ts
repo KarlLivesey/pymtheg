@@ -31,6 +31,8 @@ const semicolonBoundaries = new Set([
   "state",
   "event",
   "invariant",
+  "eventually",
+  "fair",
   "initial",
   "terminal",
   "}",

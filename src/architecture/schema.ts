@@ -550,6 +550,8 @@ export const workIssueSchema = z
       "moved-target",
       "diverged-target",
       "unknown-link-review",
+      "linked-code",
+      "plan-drift",
     ]),
     message: z.string(),
     origin: z.enum(["authored", "imported"]),

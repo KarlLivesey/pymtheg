@@ -377,8 +377,27 @@ export function expression(
     case "binary": {
       const bool = ["&&", "||"].includes(e.op),
         cmp = ["==", "!=", "<", "<=", ">", ">="].includes(e.op);
-      const a = expression(ctx, e.left, env, owner),
+      // In a machine, `phase == Held` names an enum variant by the other
+      // side's type.
+      const variantName = (x: Expr) =>
+        owner.kind === "machine" &&
+        ["==", "!="].includes(e.op) &&
+        x.kind === "name" &&
+        !env.has(x.name);
+      let a: Type, b: Type;
+      if (variantName(e.left)) {
         b = expression(ctx, e.right, env, owner);
+        a = expression(ctx, e.left, env, owner, b);
+      } else {
+        a = expression(ctx, e.left, env, owner);
+        b = expression(
+          ctx,
+          e.right,
+          env,
+          owner,
+          variantName(e.right) ? a : undefined,
+        );
+      }
       if (bool) {
         expect(ctx, a, primitive("Bool"), e.left.span);
         expect(ctx, b, primitive("Bool"), e.right.span);
@@ -389,20 +408,30 @@ export function expression(
         expect(ctx, a, primitive("Int"), e.left.span);
         expect(ctx, b, primitive("Int"), e.right.span);
       }
+      // `n - k` stays Nat where the enclosing conditions bound n by at least k.
+      const guardedNat =
+        e.op === "-" &&
+        typeKey(a) === "Nat" &&
+        e.left.kind === "name" &&
+        e.right.kind === "literal" &&
+        typeof e.right.value === "bigint" &&
+        (ctx.floors.get(e.left.name) ?? 0n) >= e.right.value;
       t =
         bool || cmp
           ? primitive("Bool")
           : primitive(
-              e.op === "-"
-                ? "Int"
-                : a.kind === "primitive" &&
-                    a.name === "Nat" &&
-                    b.kind === "primitive" &&
-                    b.name === "Nat"
-                  ? "Nat"
-                  : "Int",
+              guardedNat
+                ? "Nat"
+                : e.op === "-"
+                  ? "Int"
+                  : a.kind === "primitive" &&
+                      a.name === "Nat" &&
+                      b.kind === "primitive" &&
+                      b.name === "Nat"
+                    ? "Nat"
+                    : "Int",
             );
-      if (!bool && !cmp) {
+      if (!bool && !cmp && !guardedNat) {
         const origin =
           e.op === "-"
             ? typeKey(a) === "Nat"

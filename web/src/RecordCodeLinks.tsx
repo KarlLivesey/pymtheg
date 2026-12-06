@@ -18,12 +18,21 @@ const stateLabel: Record<string, string> = {
 };
 
 /** A planning record's requirement links to code (made with `pymtheg link` or MCP). */
-export function RecordCodeLinks({ record }: { record: string }) {
-  // Keyed by record, so a newly selected record shows "Reading" until its answer arrives.
+export function RecordCodeLinks({
+  record,
+  changes = 0,
+}: {
+  record: string;
+  /** Counts planning store changes made anywhere; each one reads again. */
+  changes?: number;
+}) {
   // Bumped after linking or removing, to read the record's links again.
   const [version, setVersion] = useState(0);
+  // Keyed by record and read, so the list shows "Reading" until the answer
+  // to the newest read arrives, never an older answer such as "No code".
+  const key = `${record}\n${version}\n${changes}`;
   const [loaded, setLoaded] = useState<{
-    record: string;
+    key: string;
     links?: Links;
     error?: string;
   } | null>(null);
@@ -32,21 +41,20 @@ export function RecordCodeLinks({ record }: { record: string }) {
     api("architecture/code-links?record=" + encodeURIComponent(record))
       .then(
         (value) =>
-          live &&
-          setLoaded({ record, links: recordCodeLinksSchema.parse(value) }),
+          live && setLoaded({ key, links: recordCodeLinksSchema.parse(value) }),
       )
       .catch(
         (e: unknown) =>
           live &&
           setLoaded({
-            record,
+            key,
             error: e instanceof Error ? e.message : String(e),
           }),
       );
     return () => {
       live = false;
     };
-  }, [record, version]);
+  }, [record, key]);
   const [notice, setNotice] = useState("");
   // Accept a changed link after review (the CLI and MCP refresh).
   const accept = (link: string) =>
@@ -57,7 +65,7 @@ export function RecordCodeLinks({ record }: { record: string }) {
       })
       .catch((e: unknown) =>
         setLoaded({
-          record,
+          key,
           error: e instanceof Error ? e.message : String(e),
         }),
       );
@@ -70,7 +78,7 @@ export function RecordCodeLinks({ record }: { record: string }) {
       })
       .catch((e: unknown) =>
         setLoaded({
-          record,
+          key,
           error: e instanceof Error ? e.message : String(e),
         }),
       );
@@ -79,11 +87,11 @@ export function RecordCodeLinks({ record }: { record: string }) {
       .then(() => setVersion((v) => v + 1))
       .catch((e: unknown) =>
         setLoaded({
-          record,
+          key,
           error: e instanceof Error ? e.message : String(e),
         }),
       );
-  const current = loaded?.record === record ? loaded : null,
+  const current = loaded?.key === key ? loaded : null,
     links = current?.links ?? null,
     error = current?.error ?? "";
   return (
@@ -171,7 +179,7 @@ export function RecordCodeLinks({ record }: { record: string }) {
         </>
       )}
       {notice && <p role="status">{notice}</p>}
-      {links && (
+      {loaded?.key.startsWith(record + "\n") && (
         <LinkCodeSearch
           record={record}
           onLinked={() => setVersion((v) => v + 1)}
