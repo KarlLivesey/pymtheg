@@ -82,6 +82,10 @@ export interface Frame {
       started: bigint[];
       failure: Value | null;
       running: boolean;
+      /** The element whose call is running (its index), while one is. */
+      current?: string;
+      /** Protocol calls submitted for elements and not yet answered. */
+      pending?: Record<string, { op: string; args: Environment }>;
     }
   >;
   /** The next flow call is an iteration started after a failure: it may be
