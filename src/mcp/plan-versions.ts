@@ -7,12 +7,7 @@
  * without syncing on this thread. When the update cannot finish in time, or
  * another job holds the graph, the answer says so and keeps
  * `graph.staleFiles`. */
-import {
-  planConnectionKinds,
-  planItemSchema,
-  planKindSchema,
-  planLocationSchema,
-} from "../architecture/schema.js";
+import { plannedItemSchema } from "../architecture/plan-item-input.js";
 import { z } from "zod";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { agentLimits } from "./limits.js";
@@ -213,82 +208,7 @@ export function registerPlanVersionTools(
             .describe("status: which version; default the open one"),
           item: id.optional().describe("item, drop, carry, replan"),
           items: z
-            .array(
-              z
-                .object({
-                  item: id,
-                  group: z.string().max(120).optional(),
-                  title: z
-                    .string()
-                    .max(240)
-                    .optional()
-                    .describe("required to create a new record"),
-                  note: z
-                    .string()
-                    .max(10000)
-                    .optional()
-                    .describe(
-                      "what the item is for; replaces the record's note",
-                    ),
-                  kind: planKindSchema
-                    .optional()
-                    .describe(
-                      "a new record's kind (default requirement), or a changed kind. Code kinds (module, type, interface, function, method, field, constant) name what the item will be in code; actor, external-system, data-store and event name things around it.",
-                    ),
-                  acceptance: z
-                    .string()
-                    .max(10000)
-                    .optional()
-                    .describe(
-                      "how we will know it is done; replaces the old text",
-                    ),
-                  owner: z.string().min(1).max(120).optional(),
-                  parent: id
-                    .nullable()
-                    .optional()
-                    .describe(
-                      "the record this one is part of (a module's types and functions, a component's modules); null removes it",
-                    ),
-                  location: planLocationSchema
-                    .nullable()
-                    .optional()
-                    .describe(
-                      "where it is meant to live in code: project-relative path (folder or file), intended symbol name, signature; replaces the old one, null removes it",
-                    ),
-                  status: planItemSchema.shape.status
-                    .optional()
-                    .describe(
-                      "the record's status; a decision or risk counts as done when accepted, implemented or reviewed; superseded counts as dropped",
-                    ),
-                  connections: z
-                    .array(
-                      z
-                        .object({
-                          kind: z.enum(planConnectionKinds),
-                          to: id,
-                        })
-                        .strict(),
-                    )
-                    .max(50)
-                    .optional()
-                    .describe("planned connections from this record, added"),
-                  disconnect: z
-                    .array(
-                      z
-                        .object({
-                          kind: z.enum(planConnectionKinds),
-                          to: id,
-                        })
-                        .strict(),
-                    )
-                    .max(50)
-                    .optional()
-                    .describe(
-                      "planned connections from this record, removed; each must exist",
-                    ),
-                })
-                .strict(),
-            )
+            .array(plannedItemSchema)
             .min(1)
             .max(200)
             .optional()
