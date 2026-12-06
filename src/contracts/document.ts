@@ -85,7 +85,8 @@ export interface NotApplicableContractOmission {
   applicability: "not-contract-material";
 }
 export type ContractOmission =
-  UnresolvedContractOmission | NotApplicableContractOmission;
+  | UnresolvedContractOmission
+  | NotApplicableContractOmission;
 /** True only for the explicit marker; anything else is treated as unresolved. */
 export const isNotContractMaterial = (
   omission: ContractOmission,
