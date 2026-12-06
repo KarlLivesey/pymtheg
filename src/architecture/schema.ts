@@ -228,9 +228,36 @@ export const listedRevisionSchema = revisionSchema.extend({
 export const revisionPageSchema = z
   .object({ items: z.array(listedRevisionSchema), total: z.number() })
   .strict();
+/** The overview's counts when it is read without its records (`summary=1`). */
+export const overviewSummarySchema = z
+  .object({
+    /** Records of each kind, owner groups left out. */
+    kinds: z.record(z.string(), z.number()),
+    /** Planning records (`plan:`) of each kind. */
+    planningKinds: z.record(z.string(), z.number()),
+    /** Documents that hold planning records. */
+    planningDocuments: z.array(z.string()),
+    designDocumentCount: z.number(),
+    conflictCount: z.number(),
+    /** Catalogue calls with unrecorded or partial argument bindings. */
+    partialBindings: z.number(),
+    headings: z
+      .object({
+        total: z.number(),
+        first: z.array(
+          z.object({ id: z.string(), name: z.string(), key: z.string() }),
+        ),
+      })
+      .strict(),
+    entityCount: z.number(),
+  })
+  .strict();
+export type OverviewSummary = z.infer<typeof overviewSummarySchema>;
 export const overviewSchema = z
   .object({
     index: indexSchema.nullable(),
+    /** With `summary=1`: the counts, and `index` without records or edges. */
+    summary: overviewSummarySchema.optional(),
     /** The newest revisions plus the current, displayed and parent ones. */
     revisions: z.array(listedRevisionSchema),
     revisionTotal: z.number(),

@@ -17,6 +17,11 @@ import {
 } from "../architecture/plan-versions-store.js";
 import type { RecordCodeLinks } from "../shared/record-code-links.js";
 import { recordPickerPage } from "./service-record-picker.js";
+import {
+  entitiesById,
+  overviewSummary,
+  resolveTarget,
+} from "./service-revision-index.js";
 // Architecture reads and source-contract queries. Runs before architectureWriteRoutes, which claims every other POST under /api/architecture/.
 export async function architectureReadRoutes({
   req,
@@ -85,11 +90,35 @@ export async function architectureReadRoutes({
   }
   if (req.method === "GET" && url.pathname === "/api/architecture/draft")
     return send(await studio.architectureDraft(service));
-  if (req.method === "GET" && url.pathname === "/api/architecture")
+  if (req.method === "GET" && url.pathname === "/api/architecture") {
+    const overview = await studio.architectureOverview(
+      service,
+      url.searchParams.get("revision") ?? undefined,
+    );
+    // `summary=1`: counts instead of every record and relationship (Studio
+    // pages records from records-page and looks them up by ID).
+    if (url.searchParams.get("summary") !== "1" || !overview.index)
+      return send(overview);
+    return send({
+      ...overview,
+      index: { ...overview.index, entities: [], edges: [] },
+      summary: overviewSummary(overview.index),
+    });
+  }
+  if (req.method === "GET" && url.pathname === "/api/architecture/entities")
     return send(
-      await studio.architectureOverview(
-        service,
-        url.searchParams.get("revision") ?? undefined,
+      await entitiesById(
+        service.architecture,
+        url.searchParams.get("revision") ?? "",
+        url.searchParams.getAll("id"),
+      ),
+    );
+  if (req.method === "GET" && url.pathname === "/api/architecture/resolve")
+    return send(
+      await resolveTarget(
+        service.architecture,
+        url.searchParams.get("revision") ?? "",
+        url.searchParams.get("target") ?? "",
       ),
     );
   if (
@@ -166,7 +195,10 @@ export async function architectureReadRoutes({
         url.searchParams.get("id") ?? "",
       ),
     );
-  if (req.method === "GET" && url.pathname === "/api/architecture/records") {
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/records-page"
+  ) {
     // One page of the record browser, with code items' shown status.
     const cancel = abortOnClose(res);
     const param = (name: string) => url.searchParams.get(name) ?? undefined;

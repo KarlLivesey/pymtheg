@@ -12,9 +12,9 @@ import type {
   ArchitectureEntity,
   ArchitectureIndex,
 } from "../architecture/schema.js";
-import { readStoreIndexAsync } from "../architecture/store.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
+import { revisionIndex } from "./service-revision-index.js";
 
 export interface RecordFilters {
   owner?: string | undefined;
@@ -113,9 +113,9 @@ export async function architectureRecordsPage(
   codeStatuses: Record<string, string>,
   filters: RecordFilters,
 ): Promise<RecordsPage | null> {
-  const store = await architectureAccess.open(architecture);
-  const index = store ? await readStoreIndexAsync(store, revision) : null;
-  if (!index) return null;
+  const read = await revisionIndex(architecture, revision);
+  if (!read) return null;
+  const index = read.index;
   const shown = (e: ArchitectureEntity) =>
     (e.id.startsWith("plan:") ? codeStatuses[e.id.slice(5)] : undefined) ??
     e.status;
