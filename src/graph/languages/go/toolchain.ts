@@ -305,9 +305,12 @@ export async function runHelper(
   workDir: string,
   signal?: AbortSignal,
   controls: RunControls = {},
+  /** Where the helper is built and kept (shared by every project in product use). */
+  toolsDir = workDir,
 ): Promise<HelperRun | Unavailable> {
   await mkdir(workDir, { recursive: true });
-  const binary = await helper(install, workDir, signal);
+  await mkdir(toolsDir, { recursive: true });
+  const binary = await helper(install, toolsDir, signal);
   if (typeof binary !== "string") return binary;
   // One run's private directory: the fresh build cache and the overlay of
   // the snapshot's Go files, removed afterwards whatever happens.

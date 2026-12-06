@@ -24,7 +24,10 @@ import {
 import type { QueryCommand } from "./command-queries.js";
 import type { ToolchainState } from "./command-toolchain.js";
 import type { DependencyAnswer, TrustState } from "../shared/config.js";
-import { toolchainWorkDirectory } from "../project/local-trust.js";
+import {
+  toolchainToolsDirectory,
+  toolchainWorkDirectory,
+} from "../project/local-trust.js";
 import {
   dependencyGaps,
   dependencyWarning,
@@ -355,6 +358,7 @@ export async function executeGraph(
       settings,
       // D22: outside the checkout (the user's cache folder), never in it.
       toolchainDirectory: toolchainOn ? toolchainWorkDirectory(root) : "",
+      toolsDirectory: toolchainOn ? toolchainToolsDirectory() : "",
       signal,
       // A toolchain runs outside this process, between checkpoints.
       toolchainCall: (call) => moduleCall(call),
@@ -426,6 +430,7 @@ export async function executeGraph(
         checkpointSettings: recordedSettings,
         sourceFilter,
         toolchainDirectory: route.toolchainDirectory,
+        toolsDirectory: route.toolsDirectory,
         moduleCall,
         rustSettingsCurrent,
         fingerprintOf,

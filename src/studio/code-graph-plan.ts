@@ -118,9 +118,12 @@ export async function planLevel(
     if (result.planned.length < PLANNED_LIMIT) result.planned.push(item);
   };
   type PlannedRow = PlanVersionItem & { inVersion: boolean; parts: number };
+  // Drawn as planned: a code item in the version with no code of its own,
+  // still planned, or built through its parts (a component or module stays
+  // drawn so its parts can be opened from it).
   const plannedCode = (item: PlannedRow) =>
     item.inVersion &&
-    item.state === "planned" &&
+    (item.state === "planned" || item.state === "built") &&
     !item.links.length &&
     CODE_KINDS.has(item.kind);
   /** Every planned item placed exactly at a path (paged). */
