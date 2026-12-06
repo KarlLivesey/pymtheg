@@ -231,7 +231,15 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     const rebuilt = await link("check");
     assert.equal(rebuilt.summary.passed, true);
     assert.deepEqual(rebuilt.items.map((i) => i.id).sort(), ids.slice().sort());
-    await link("remove", { link: ids[2] });
+    // A remove names the target the list showed; a changed link is kept.
+    const shown = (await link("list", { file: "a.ts" })).items[0];
+    const stale = await raw("requirement_links", {
+      action: "remove",
+      link: ids[2],
+      expectedTarget: "0".repeat(64),
+    });
+    assert.equal(stale.structuredContent.error.code, "link-changed");
+    await link("remove", { link: ids[2], expectedTarget: shown.target });
     const unlinked = await link("unlinked", { symbols: true });
     assert.ok(unlinked.items.some((i) => i.id === "plan:R3"));
     const syms = await call("link_result", {
