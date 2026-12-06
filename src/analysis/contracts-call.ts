@@ -17,6 +17,7 @@ import {
   pathFact,
   conditionalPath,
   expressionAssumptions,
+  argumentFacts,
   type Fact,
   type Facts,
 } from "./facts.js";
@@ -62,11 +63,11 @@ export function checkCall(
   const answer = typeFact(callee.result);
   if (!callee.meta.requires.length && !callee.meta.ensures.length)
     return answer;
-  const values: Facts = new Map(
-      callee.params.map((p, i) => [
-        p.name,
-        args[i] ? fact(ir, args[i].expr, env) : unknown,
-      ]),
+  const values: Facts = argumentFacts(
+      callee.params,
+      args.map((a) => a.expr),
+      env,
+      (arg) => fact(ir, arg, env),
     ),
     pending: string[] = [],
     diagnostics: ReturnType<typeof finding>[] = [],
