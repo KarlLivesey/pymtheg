@@ -61,7 +61,11 @@ import {
   searchPage,
 } from "./store-content.js";
 import { commitValidatedHistory, exportHistory } from "./store-history.js";
-import { planRowsFresh, refreshPlanRows } from "./plan-rows.js";
+import {
+  planRowIndexesCurrent,
+  planRowsFresh,
+  refreshPlanRows,
+} from "./plan-rows.js";
 import {
   migrateSchema,
   prepareJournal,
@@ -223,7 +227,7 @@ async function refreshStorePlanRowsLocked(
   store: ArchitectureStore,
   signal?: AbortSignal,
 ) {
-  if (planRowsFresh(store.db)) return;
+  if (planRowsFresh(store.db) && planRowIndexesCurrent(store.db)) return;
   await withWriteLock(store.db, () => refreshStorePlanRows(store), signal);
 }
 /** Brings the planning-record rows up to the active revision (plan-rows.ts). */
