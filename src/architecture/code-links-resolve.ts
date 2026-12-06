@@ -19,6 +19,12 @@ import type {
 } from "./code-links-types.js";
 import * as graphStore from "../graph/store.js";
 
+/** A linked symbol's summary with its doc comment, read beside the record's note. */
+function withDoc(summary: SymbolSummary, symbol: GraphSymbol): SymbolSummary {
+  const doc = (symbol.data as { doc?: unknown } | undefined)?.doc;
+  return typeof doc === "string" ? { ...summary, doc } : summary;
+}
+
 export function resolveOne(
   link: StoredCodeLink,
   view: GraphView,
@@ -119,7 +125,7 @@ export function resolveOne(
     return {
       ...base,
       state: differs.length ? "changed" : "ok",
-      current: view.summarize(atPath),
+      current: withDoc(view.summarize(atPath), atPath),
       differs,
       message: differs.length
         ? `Symbol ${ref.identity} changed (${differs.join(", ")}) since it was linked.`
@@ -193,7 +199,7 @@ export function resolveOne(
     return {
       ...base,
       state: "moved",
-      current: view.summarize(moved),
+      current: withDoc(view.summarize(moved), moved),
       differs: ["path"],
       suggestions,
       message: `Symbol ${ref.identity} is now in ${moved.file} with identical text (${recordedFileGone ? `${ref.path} no longer exists` : `no longer in ${ref.path}`}). Not verified until refreshed.`,

@@ -3,7 +3,7 @@ import { posix } from "node:path";
 import ts from "typescript";
 import { isDynamicImportCallee } from "./import-syntax.js";
 import { runtimeHashbang } from "./global-types.js";
-import { docAbove, docAtStart } from "../../doc-comment.js";
+import { docBlockAbove, docAtStart } from "../../doc-comment.js";
 import type {
   Diagnostic,
   Json,
@@ -346,10 +346,17 @@ function addNotes(
   for (const symbol of symbols) {
     const data = symbol.data as { [key: string]: Json } | undefined;
     if (data?.scoped) continue;
-    const doc =
-      symbol.range.start === 0 && symbol.range.end >= text.length
-        ? docAtStart(text, "//", /^(?:#!|\/\/ SPDX-License-Identifier:)/)
-        : docAbove(text, symbol.range.start, TS_DOC);
-    if (doc) symbol.data = { ...data, doc: restore(doc) };
+    if (symbol.range.start === 0 && symbol.range.end >= text.length) {
+      const doc = docAtStart(
+        text,
+        "//",
+        /^(?:#!|\/\/ SPDX-License-Identifier:)/,
+      );
+      if (doc) symbol.data = { ...data, doc: restore(doc) };
+      continue;
+    }
+    const found = docBlockAbove(text, symbol.range.start, TS_DOC);
+    if (found)
+      symbol.data = { ...data, doc: restore(found.doc), docLines: found.lines };
   }
 }
