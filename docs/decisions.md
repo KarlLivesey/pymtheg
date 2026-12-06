@@ -4774,3 +4774,16 @@ element an interrupted iteration left in another state. The list can be
 transferred whole with `take`. List literals of resources, nested containers,
 aliases and resource lists in results stay O007. Behaviour checks enumerate
 every length up to the list's `bound`, each element a fresh resource.
+
+### Design data is committed text under `.pymtheg/design/`
+The design a team shares is the text in `.pymtheg/design/`, committed with
+the code: the head documents, one file per planning record (with a plan
+order file Git merges as a union), one file per plan version (one entry per
+line), one per code link and one per recorded change. Edits to different
+records, versions or links touch different files, so Git merges them. The
+planning database is a local copy. Every design write (CLI, MCP, Studio)
+writes the changed files before it answers and records the digest it wrote;
+a folder that no longer has that digest was changed outside Pymtheg and is
+never overwritten. Checkpoint history stays local: Git keeps the history of
+the text. Rebuilding the database from the text (clone, pull, branch
+switch) and reporting merge conflicts in it follow.
