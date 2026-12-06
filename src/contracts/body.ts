@@ -29,6 +29,8 @@ export type ContractExpr =
   /** `recordId`: the record declaring the field, when it is a record. */
   | { kind: "field"; base: ContractExpr; name: string; recordId?: string }
   | { kind: "count"; base: ContractExpr }
+  /** A String's length in Unicode code points. */
+  | { kind: "length"; base: ContractExpr }
   | { kind: "index"; base: ContractExpr; index: ContractExpr }
   | { kind: "call"; symbolId: string; args: ContractExpr[] }
   /**
@@ -62,6 +64,10 @@ export type ContractExpr =
       structural?: true;
       /** Integer operands (Int or Nat). */
       numeric?: true;
+      /** String operands of an ordering, compared by code point. */
+      text?: true;
+      /** `+` joining two Strings. */
+      concat?: true;
       /** Duration operands: signed whole milliseconds, so `a - b` may be
        * negative. */
       duration?: true;
@@ -140,6 +146,8 @@ export type ContractStatement =
       within?: string;
       body: ContractStatement[];
     }
+  /** Calls that run at once; their bindings are used after all finish. */
+  | { kind: "parallel"; calls: Extract<ContractStatement, { kind: "call" }>[] }
   | { kind: "return"; value: ContractExpr }
   | { kind: "assert"; value: ContractExpr }
   /** Ownership bookkeeping (own, move, transition) kept as a comment. */
@@ -327,6 +335,8 @@ export function lowerBody(
       ...(t?.kind === "result" ? { result: true as const } : {}),
     };
   };
+  const isText = (t: Type | undefined) =>
+    t?.kind === "primitive" && t.name === "String";
   const numeric = (t: Type | undefined) =>
     t?.kind === "primitive" && (t.name === "Int" || t.name === "Nat");
   const record = (e: Extract<Expr, { kind: "field" }>) => {
@@ -358,7 +368,9 @@ export function lowerBody(
       case "field":
         return e.name === "count" && typeOf(e.base)?.kind === "list"
           ? { kind: "count", base: expr(e.base) }
-          : { kind: "field", base: expr(e.base), name: e.name, ...record(e) };
+          : e.name === "length" && isText(typeOf(e.base))
+            ? { kind: "length", base: expr(e.base) }
+            : { kind: "field", base: expr(e.base), name: e.name, ...record(e) };
       case "index":
         return { kind: "index", base: expr(e.base), index: expr(e.index) };
       case "call": {
@@ -431,6 +443,10 @@ export function lowerBody(
             ? { structural: true as const }
             : {}),
           ...(numeric(operand) ? { numeric: true as const } : {}),
+          ...(isText(operand) && ["<", "<=", ">", ">="].includes(e.op)
+            ? { text: true as const }
+            : {}),
+          ...(isText(operand) && e.op === "+" ? { concat: true as const } : {}),
           ...(operand?.kind === "primitive" && operand.name === "Duration"
             ? { duration: true as const }
             : {}),
@@ -457,7 +473,15 @@ export function lowerBody(
   const statement = (s: Stmt): ContractStatement => {
     switch (s.kind) {
       case "parallel":
-        throw new BodyUnsupported("Parallel blocks are not emitted yet");
+        return {
+          kind: "parallel",
+          calls: s.body.map((b) => {
+            const call = statement(b);
+            if (call.kind !== "call")
+              throw new BodyUnsupported("A parallel branch is one call");
+            return call;
+          }),
+        };
       case "let": {
         const t = typeOf(s.expr);
         if (!t) throw new BodyUnsupported(`Untyped local ${s.name}`);

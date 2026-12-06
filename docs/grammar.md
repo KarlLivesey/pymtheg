@@ -7,6 +7,8 @@ Expression precedence: ||, &&, == !=, < <= > >=, + -, * / %, unary ! -, postfix.
 its own `Option` uses that one.
 `/` and `%` are integer division and remainder (truncating, as in Rust and Go);
 a divisor not shown to be nonzero is a checked finding (C010, C011).
+Strings: `s.length` is a Nat counting Unicode code points, `a + b` joins
+two Strings, and `<` `<=` `>` `>=` order Strings by code point.
 
 ```ebnf
 project = { import | type | resource | op | rule | flow | machine | interface | impl } ;
