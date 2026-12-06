@@ -140,10 +140,7 @@ try {
     record: "TOTAL",
     selector: "ComputeTotal",
   });
-  await page.reload();
-  for (let i = 0; i < 3 && (await page.getByRole("dialog").count()); i++)
-    await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Code graph", exact: true }).click();
+  // Written outside Studio: the open graph follows without a reload.
   await expect(
     graph.locator(".code-graph-node.type-planned", { hasText: "Pricing" }),
   ).toBeVisible();

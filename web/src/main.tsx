@@ -490,7 +490,9 @@ function App() {
             ))}
           </details>
         )}
-        {codeGraphOpen && <CodeGraphView />}
+        {codeGraphOpen && (
+          <CodeGraphView planningChanges={planningChange.count} />
+        )}
         {(architectureVisited || architectureOpen) && (
           <div hidden={!architectureOpen || codeGraphOpen}>
             <ArchitectureView
