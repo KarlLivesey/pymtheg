@@ -304,13 +304,16 @@ test("F: callers count direct calls and calls resolved to several targets in ful
   });
 });
 
-test("near matches: a selector that selects nothing suggests, never selects; a Rust path selects its impl method", async () =>
+test("near matches: a selector that selects nothing suggests, never selects; a Rust path selects its impl method; Go T.M selects the method on T or *T", async () =>
   project(
     {
       "Cargo.toml":
         '[package]\nname = "n"\nversion = "0.1.0"\nedition = "2021"\n',
       "src/lib.rs":
         "pub struct B;\nimpl B { pub fn new() -> B { B } }\npub struct W<T> { v: T }\nimpl<T: Clone> W<T> { pub fn get(&self) -> T { self.v.clone() } }\n",
+      "go.mod": "module example.com/n\n\ngo 1.22\n",
+      "c/c.go":
+        "package c\n\ntype Cache struct{ n int }\n\nfunc (c *Cache) GetOrCompute() int { return c.n }\n\nfunc (c Cache) Size() int { return c.n }\n",
     },
     async (s, root) => {
       const ask = async (query) => {
@@ -331,6 +334,17 @@ test("near matches: a selector that selects nothing suggests, never selects; a R
         generic.items.map((i) => i.qualifiedName),
         ["impl<T:Clone> W<T>::get"],
       );
+      // Go: the natural method spelling selects the pointer- or value-receiver method.
+      for (const [query, identity] of [
+        ["Cache.GetOrCompute", "(*Cache).GetOrCompute"],
+        ["Cache.Size", "(Cache).Size"],
+      ])
+        assert.deepEqual(
+          (await ask(query)).items.map((i) => [i.type, i.qualifiedName]),
+          [["selected", identity]],
+          query,
+        );
+      assert.equal((await ask("Cache.Missing")).summary.status, "not-found");
       const near = await ask("A::new");
       assert.equal(near.summary.status, "not-found");
       assert.deepEqual(
