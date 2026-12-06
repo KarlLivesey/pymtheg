@@ -73,11 +73,14 @@ export function PlanProgress({
 /** The planned notes of up to three items, read one by one. */
 export function PlannedNotes({
   items,
+  pending = false,
   version,
   revision,
   edit,
 }: {
   items: string[];
+  /** More items may yet be found: no "nothing links here" until then. */
+  pending?: boolean;
   /** The version viewed and the versions' titles: an item outside it says
    * which version last held it. */
   version?: { id: string; titles: Record<string, string> } | undefined;
@@ -125,10 +128,12 @@ export function PlannedNotes({
   return (
     <section aria-label="Planned">
       <h4>Planned</h4>
-      {!items.length && (
+      {!items.length && !pending && (
         <p className="muted">No planned item links to this code.</p>
       )}
-      {items.length > 0 && !current && <p className="muted">Loading…</p>}
+      {((items.length > 0 && !current) || (!items.length && pending)) && (
+        <p className="muted">Loading…</p>
+      )}
       {current?.error && (
         <p className="message error-message">{current.error}</p>
       )}
