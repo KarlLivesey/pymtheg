@@ -202,8 +202,14 @@ export async function initializeWorkspace(
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (!["EACCES", "EPERM", "EROFS"].includes(code ?? "")) throw error;
-    const failed = (error as NodeJS.ErrnoException).path ?? resolve(input);
-    const path = basename(failed).endsWith(".tmp") ? dirname(failed) : failed;
+    const { path: failed = resolve(input), syscall } =
+      error as NodeJS.ErrnoException;
+    // A staged file or a new folder that could not be made: the folder
+    // holding it is the one that is not writable.
+    const path =
+      basename(failed).endsWith(".tmp") || syscall === "mkdir"
+        ? dirname(failed)
+        : failed;
     throw Error(
       `Cannot initialize project: ${path} is not writable. Choose a writable directory or grant your user write permission.`,
       { cause: error },
