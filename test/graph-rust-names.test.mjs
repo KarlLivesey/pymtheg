@@ -142,7 +142,7 @@ test("automatic Cargo targets and build dependencies are crate roots", async () 
     changedFiles: [],
     changedContextFiles: [],
   });
-  for (const f of results)
+  for (const f of results.files ?? results)
     if (f.path !== "loose.rs")
       assert.equal(
         f.result.symbols.find((s) => s.key === "file").data.unitKind,

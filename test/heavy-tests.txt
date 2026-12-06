@@ -129,7 +129,7 @@
 
 # test/graph-rust-finishing.test.mjs
 /^graph index handles SIGINT during a CPU-bound Rust analyze worker$/
-/^graph index handles SIGTERM during a CPU-bound Rust resolve worker$/
+/^graph index handles SIGTERM during a CPU-bound Rust analyze worker$/
 /^overlapping globs stay bounded during derive-helper and call lookup$/
 
 # test/graph-rust-grammar.test.mjs

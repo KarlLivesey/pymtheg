@@ -52,6 +52,7 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
     case "nominal": {
       const d = plan.ir.symbols.get(type.id);
       if (d?.kind === "resource") return { resource: "@new:" + d.id };
+      if (d?.kind === "interface") return someImplementation(d.name);
       if (d?.kind === "type") {
         if (
           d.fields !== null &&
@@ -104,6 +105,13 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
     `Value ${JSON.stringify(raw)} is outside its declared type`,
   );
 }
+/** A value of an interface type: flows reach it only through the interface's
+ * operations, whose contracts hold for every implementation, so one opaque
+ * value stands for all of them. */
+const someImplementation = (name: string): Value => ({
+  record: name,
+  fields: Object.create(null) as Record<string, Value>,
+});
 export function product(parts: Value[][]): Value[][] {
   let rows: Value[][] = [[]];
   for (const values of parts) {
@@ -127,17 +135,19 @@ export function domain(
     plan.usedScope.add(origin + ":" + key);
     if (!supplied.length) throw new FlowUnsupported(`Empty domain for ${key}`);
     const values = supplied.map((raw) => decode(plan, raw, type));
-    if (
-      bound !== undefined &&
-      values.some(
-        (v) =>
-          (typeof v === "bigint"
-            ? v
-            : Array.isArray(v)
-              ? BigInt(v.length)
-              : 0n) > bound,
-      )
-    )
+    const sized = (v: Value): bigint =>
+      typeof v === "bigint"
+        ? v
+        : Array.isArray(v)
+          ? BigInt(v.length)
+          : type.kind === "result" &&
+              v &&
+              typeof v === "object" &&
+              "tag" in v &&
+              v.tag === "Ok"
+            ? sized(v.value)
+            : 0n;
+    if (bound !== undefined && values.some((v) => sized(v) > bound))
       throw new FlowUnsupported(
         `Scope for ${key} exceeds its declared bound ${bound}`,
       );
@@ -174,12 +184,11 @@ export function domain(
     case "result":
       return [{ tag: "Ok", value: null }]
         .flatMap(() =>
-          domain(plan, type.ok, key + ".Ok", undefined, origin).map(
-            (value) => ({
-              tag: "Ok",
-              value,
-            }),
-          ),
+          // A bound on a Result value bounds its Ok payload.
+          domain(plan, type.ok, key + ".Ok", bound, origin).map((value) => ({
+            tag: "Ok",
+            value,
+          })),
         )
         .concat(
           domain(plan, type.error, key, undefined, origin) as {
@@ -190,6 +199,7 @@ export function domain(
     case "nominal": {
       const d = plan.ir.symbols.get(type.id);
       if (d?.kind === "resource") return [{ resource: "@new:" + d.id }];
+      if (d?.kind === "interface") return [someImplementation(d.name)];
       if (d?.kind === "type") {
         if (d.fields !== null)
           return product(

@@ -16,6 +16,7 @@ import {
   storeCodeLinkRows,
 } from "./store.js";
 import { CodeLinkError, type StoredCodeLink } from "./code-links-types.js";
+import { saveDesignText } from "./design-sync.js";
 
 /** SQLite busy/locked after the store's bounded writer wait → `locked`. */
 export function lockError(error: unknown): unknown {
@@ -75,7 +76,9 @@ export async function withStore<T>(
     throw lockError(error);
   }
   try {
-    return await use(store);
+    const result = await use(store);
+    if (write) await saveDesignText(store);
+    return result;
   } catch (error) {
     throw lockError(error);
   } finally {

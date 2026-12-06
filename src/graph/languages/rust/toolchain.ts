@@ -7,7 +7,7 @@
  * rust-analyzer runs the project's build scripts and proc macros, as building
  * it would.
  *
- * Policy (decisions D17, D21, D22; docs/changes/C-43.md):
+ * Policy (decisions D17, D21, D22):
  * - offline (CARGO_NET_OFFLINE), never a download;
  * - one configuration: the host target, default features, all targets,
  *   cfg(test) on, build scripts and proc macros on; the rustup toolchain

@@ -20,6 +20,11 @@ import { architectureReadRoutes } from "./server-architecture-read.js";
 import { architectureWriteRoutes } from "./server-architecture-write.js";
 import { projectRoutes } from "./server-project.js";
 import { codeGraphRoutes } from "./server-code-graph.js";
+import {
+  closeCodeIndex,
+  codeIndex,
+  codeIndexRoutes,
+} from "./server-code-index.js";
 import { closeCodeGraph, codeGraphJobs } from "./code-graph-jobs.js";
 import * as studio from "./service.js";
 import { stopPlanningWatch, watchPlanning } from "./planning-watch.js";
@@ -49,6 +54,7 @@ export async function startStudio(options: {
       fileURLToPath(new URL("../../dist-web/", import.meta.url));
   await studio.initializeRecovery(service);
   const codeGraph = codeGraphJobs(root);
+  const index = codeIndex(root);
   const routes = [
     designRoutes,
     implementationRoutes,
@@ -58,6 +64,7 @@ export async function startStudio(options: {
     projectRoutes(root),
     authoringRoutes,
     codeGraphRoutes(codeGraph),
+    codeIndexRoutes(index),
   ];
   const streams = new Set<ServerResponse>();
   // A planning store change by any process tells open screens the head
@@ -164,6 +171,7 @@ export async function startStudio(options: {
       stopPlanningWatch(planning);
       await studio.close(service);
       await closeCodeGraph(codeGraph);
+      await closeCodeIndex(index);
       for (const stream of streams) stream.end();
       server.closeAllConnections();
       await new Promise<void>((yes, no) =>

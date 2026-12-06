@@ -159,7 +159,7 @@ test("graph answers report the trust on this machine, and a spy go on PATH start
         if (!answer)
           assert.match(
             response.trustAnswer,
-            /^No trust answer on this machine, so Pymtheg starts no program on this repository's behalf/,
+            /^No trust answer on this machine, so it is treated as source only: Pymtheg runs none of the repository's code/,
           );
       }
     });
