@@ -4,7 +4,7 @@
 import type { Callable, CostAnnotation, Decl, Impl } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import { add, lookup, resolve, type CheckContext } from "./core-context.js";
-import { typeKey } from "./core-types.js";
+import { typeKey, type ProjectIR } from "./core-types.js";
 
 /** Records every implementation, then checks each one's members. */
 export function checkInterfaces(ctx: CheckContext): void {
@@ -50,6 +50,19 @@ function checkImpl(
   for (const required of iface.members) {
     const name = required.member!.name,
       m = provided.get(name);
+    if (required.kind === "flow") {
+      // A shared default runs its own body for every implementation, which
+      // is what calls through the interface analyse; it cannot be replaced.
+      if (m)
+        add(
+          ctx,
+          "T008",
+          `${iface.name}.${name} is shared by every implementation and cannot be replaced`,
+          m.span,
+          [required.span],
+        );
+      continue;
+    }
     if (!m)
       add(
         ctx,
@@ -152,3 +165,24 @@ export const interfaceMember = (
   d?.kind === "interface"
     ? d.members.find((m) => m.member!.name === name)
     : undefined;
+
+/** For an interface member, the same-named member of every implementation
+ * in the project; null when some implementation does not provide it. */
+export function implementationsOf(
+  ir: ProjectIR,
+  member: Callable,
+): Callable[] | null {
+  if (!member.member || member.kind !== "op") return [];
+  const found: Callable[] = [];
+  for (const implId of ir.implementations?.get(member.member.of)?.values() ??
+    []) {
+    const impl = ir.symbols.get(implId);
+    const m =
+      impl?.kind === "impl"
+        ? impl.members.find((x) => x.member!.name === member.member!.name)
+        : undefined;
+    if (!m) return null;
+    found.push(m);
+  }
+  return found;
+}
