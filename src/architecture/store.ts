@@ -13,8 +13,6 @@ import {
   branchPage,
   childCount,
   listRevisions,
-  revisionLabelCount,
-  revisionMetadata,
   revisionPage,
   revisionsById,
   type BranchState,
@@ -59,6 +57,7 @@ import {
   readDocument,
   saveCheckpoint,
   searchPage,
+  type CheckpointOptions,
 } from "./store-content.js";
 import { commitValidatedHistory, exportHistory } from "./store-history.js";
 import {
@@ -196,7 +195,7 @@ export async function saveStoreCheckpoint(
   documents: ArchitectureDocument[],
   prepared?: ArchitectureIndex,
   expectedRevision?: string | null,
-  options: { skipUnchanged?: boolean } = {},
+  options: CheckpointOptions = {},
   signal?: AbortSignal,
 ) {
   writable(store);
@@ -283,17 +282,6 @@ export function storeRevisionPage(
   query = "",
 ) {
   return revisionPage(store.db, version(store), offset, limit, query);
-}
-/** Stored revisions' metadata, newest first, one at a time. */
-export function storeRevisionMetadata(store: ArchitectureStore) {
-  return revisionMetadata(store.db, version(store));
-}
-/** How many stored revisions carry a label. */
-export function storeRevisionLabelCount(
-  store: ArchitectureStore,
-  label: string,
-) {
-  return revisionLabelCount(store.db, version(store), label);
 }
 export function storeRevisionsById(
   store: ArchitectureStore,

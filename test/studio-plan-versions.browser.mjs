@@ -101,9 +101,10 @@ try {
   );
   // R1, dropped from v1, is an existing record: add it to v2 from here.
   const add = panel.getByRole("form", { name: "Add records to this version" });
-  await add
-    .getByLabel("Add a record")
-    .selectOption({ label: "R1 Start (requirement)" });
+  // A searched page from the server: R2, already in v2, is not offered.
+  await add.getByLabel("Add a record").fill("R");
+  await expect(add.getByText("1 match", { exact: true })).toBeVisible();
+  await add.getByRole("button", { name: "R1 Start (requirement)" }).click();
   await add.getByLabel("Group").fill("core");
   await add.getByRole("button", { name: "Add to v2" }).click();
   await expect(
@@ -134,6 +135,15 @@ try {
   await createRequirement({ ...options, id: "R4", title: "Report" });
   await expect(page.getByRole("button", { name: /^Report/ })).toBeVisible();
   await expect(linked).toContainText("start (function)");
+  // Removing a link asks first; keeping it changes nothing.
+  await linked.getByRole("button", { name: "Remove link to start" }).click();
+  const confirm = linked.getByRole("group", { name: "Remove link to start?" });
+  await confirm.getByRole("button", { name: "Keep link" }).click();
+  await expect(linked).toContainText("start (function)");
+  await linked.getByRole("button", { name: "Remove link to start" }).click();
+  await confirm.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(linked).not.toContainText("start (function)");
+  await expect(linked).toContainText("total (function)");
   await page
     .getByRole("button", { name: "Plan versions", exact: true })
     .click();
@@ -144,7 +154,7 @@ try {
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
     "Carried to next (needs the totals API)",
   );
-  const shot = browserEvidence("evidence/plan-versions/studio-panel.png");
+  const shot = browserEvidence("plan-versions/studio-panel.png");
   await mkdir(join(shot, ".."), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });
   console.log("plan versions panel: ok");

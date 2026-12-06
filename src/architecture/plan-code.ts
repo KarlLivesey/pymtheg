@@ -83,6 +83,25 @@ function itemLink(
   };
 }
 
+/**
+ * Resolved code links kept between calls in a long-lived process (the MCP
+ * server, Studio), for one published graph: the key is the completion the
+ * graph published (any graph write removes it; an index publishes a new
+ * one) with the failed files the call was given, so a link is reused only
+ * for the graph it was resolved on, and nothing is kept while the graph
+ * has no published completion. Bounded; the oldest entries go first.
+ */
+const resolvedLinks: { graph: string | null; links: Map<string, ItemLink> } = {
+  graph: null,
+  links: new Map(),
+};
+const resolvedLimit = 50_000;
+function rememberLink(key: string, link: ItemLink) {
+  if (resolvedLinks.links.size >= resolvedLimit)
+    resolvedLinks.links.delete(resolvedLinks.links.keys().next().value!);
+  resolvedLinks.links.set(key, link);
+}
+
 /** Runs `use` with code links readable a record at a time. The graph is
  * synced once (unless `noSync`) and read in one snapshot for the whole call;
  * a project with no code links never touches the graph. */
@@ -138,12 +157,25 @@ export async function withPlanCode<T>(
           mayBeHiddenBy: [],
           message: "No code graph exists.",
         } satisfies ResolvedCodeLink);
+  // The graph this call reads, as published; null means nothing is reused.
+  let graphKey: string | null = null;
+  const linkOf = (view: GraphView | null, row: Record<string, unknown>) => {
+    const link = toLink(row);
+    const key =
+      graphKey === null
+        ? null
+        : `${String(row.id)}\u0000${String(row.body)}\u0000${present(link.record)}`;
+    const known = key === null ? undefined : resolvedLinks.links.get(key);
+    if (known) return known;
+    // Shared between calls, so never changed after it is made.
+    const resolved = Object.freeze(itemLink(resolve(view, link), graph, view));
+    if (key !== null) rememberLink(key, resolved);
+    return resolved;
+  };
   const code = (view: GraphView | null): PlanCode => ({
     linksOf: (item) => {
       const prefix = JSON.stringify(["plan:" + item]).slice(0, -1) + ",";
-      return range
-        .all(prefix, prefix + "￿")
-        .map((row) => itemLink(resolve(view, toLink(row)), graph, view));
+      return range.all(prefix, prefix + "￿").map((row) => linkOf(view, row));
     },
     records: function* () {
       let record = "";
@@ -153,13 +185,14 @@ export async function withPlanCode<T>(
           "SELECT id, key, body FROM code_links WHERE removed = 0 ORDER BY key",
         )
         .iterate()) {
-        const link = toLink(row);
-        if (link.record !== record && links.length) {
+        const resolved = linkOf(view, row);
+        const linkRecord = toLink(row).record;
+        if (linkRecord !== record && links.length) {
           yield { record, links };
           links = [];
         }
-        record = link.record;
-        links.push(itemLink(resolve(view, link), graph, view));
+        record = linkRecord;
+        links.push(resolved);
       }
       if (links.length) yield { record, links };
     },
@@ -170,9 +203,19 @@ export async function withPlanCode<T>(
   await beforeUse();
   if (!graph) return use(code(null));
   try {
-    return graphStore.readCommandSnapshot(graph, () =>
-      use(code(graphView(graph, summary.failedFiles))),
-    );
+    return graphStore.readCommandSnapshot(graph, () => {
+      // Read in the same snapshot as the links it keys.
+      const published = graphStore.publishedCompletion(graph);
+      graphKey =
+        published === null
+          ? null
+          : `${root}\u0000${published}\u0000${JSON.stringify(summary.failedFiles)}`;
+      if (graphKey !== resolvedLinks.graph) {
+        resolvedLinks.graph = graphKey;
+        resolvedLinks.links.clear();
+      }
+      return use(code(graphView(graph, summary.failedFiles)));
+    });
   } finally {
     graphStore.close(graph);
   }

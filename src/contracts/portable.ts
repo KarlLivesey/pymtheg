@@ -30,7 +30,13 @@ export function portableContractDocument(
   const type = (value: ContractType): ContractType => {
     switch (value.kind) {
       case "named":
-        return { ...value, symbolId: coordinate(value.symbolId) };
+        return {
+          ...value,
+          symbolId: coordinate(value.symbolId),
+          ...(value.args ? { args: value.args.map(type) } : {}),
+        };
+      case "parameter":
+        return value;
       case "list":
         return { ...value, element: type(value.element) };
       case "result":
@@ -46,7 +52,8 @@ export function portableContractDocument(
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         key,
-        key === "symbolId" && typeof item === "string"
+        ["symbolId", "unionId", "recordId"].includes(key) &&
+        typeof item === "string"
           ? coordinate(item)
           : rebased(item),
       ]),
@@ -93,6 +100,30 @@ export function portableContractDocument(
             states: d.states,
             initial: d.initial,
             terminal: d.terminal,
+          };
+        case "interface":
+        case "implementation":
+          return {
+            ...origin,
+            ...d,
+            ...(d.kind === "implementation"
+              ? {
+                  interface: coordinate(d.interface),
+                  target: coordinate(d.target),
+                }
+              : {}),
+            symbolId: origin.symbolId,
+            span: origin.span,
+            methods: d.methods.map((m) => ({
+              ...m,
+              symbolId: coordinate(m.symbolId),
+              span: { ...m.span, file: coordinate(m.span.file) },
+              parameters: m.parameters.map((p) => ({
+                ...p,
+                type: type(p.type),
+              })),
+              result: type(m.result),
+            })),
           };
       }
     }),

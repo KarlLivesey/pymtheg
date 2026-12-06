@@ -17,6 +17,7 @@ import {
   type PlanVersionStatus,
 } from "../architecture/plan-versions-store.js";
 import { runGraphInWorker } from "./graph-runner.js";
+import { initialiseForCliWrite } from "./main-trust.js";
 import type { PlanRecordInput } from "../architecture/plan-records.js";
 import {
   planConnectionKinds,
@@ -155,7 +156,7 @@ function statusText(s: PlanVersionStatus): string[] {
           .map((l) => `\n    -> ${l.identity} ${l.path} (${l.state})`)
           .join("") +
         (i.proposal?.status === "proposed"
-          ? `\n    proposed link: ${i.proposal.symbol.identity} ${i.proposal.symbol.path}${i.proposal.symbol.line === null ? "" : ":" + i.proposal.symbol.line} (accept: pymtheg link add ${i.item} ${i.proposal.symbol.graphId})`
+          ? `\n    proposed link: ${i.proposal.symbol.kind} ${i.proposal.symbol.identity} ${i.proposal.symbol.path}${i.proposal.symbol.line === null ? "" : ":" + i.proposal.symbol.line} (accept: pymtheg link add ${i.item} ${i.proposal.symbol.graphId})`
           : i.proposal
             ? `\n    no link proposed: ${i.proposal.reason}`
             : ""),
@@ -351,7 +352,13 @@ export async function planCommand(
           next: { id: one("NEXT_ID"), ...text("--title"), ...text("--note") },
         };
       else throw usage(`Unknown plan subcommand "${sub}".\n${planUsage}`);
-      const s = await changePlanVersion({ ...common, ...change });
+      // D22: a first change to a project never set up gets its trust answer.
+      await initialiseForCliWrite(values.get("--root"), signal);
+      const s = await changePlanVersion({
+        ...common,
+        ...change,
+        source: "Saved by pymtheg plan",
+      });
       data = s;
       lines = [
         s.checkpoint

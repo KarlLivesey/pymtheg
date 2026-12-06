@@ -12,7 +12,7 @@
 //
 //	golinks -go <abs go> -goos <os> -goarch <arch> -gopath <dir> -gomodcache <dir> -gocache <fresh dir> [-overlay <file>] <module-dir>
 //
-// Everything below follows evidence/w2-l/golinks.go (the W2-L prototype), cut
+// Everything below follows the W2-L prototype, cut
 // to what the product needs: source mode only, test files included, cgo off
 // (a package needing cgo fails instead of being mislinked), offline, no
 // sandbox and no experiment escapes. Every go command runs in an environment
@@ -21,7 +21,7 @@
 // -overlay, and every local directory is hashed before and after (exit 3 if
 // anything under it changed).
 //
-// Soundness rules (docs/changes/W2-L.md):
+// Soundness rules:
 //   - C and U records (calls, identifier uses) only for packages whose whole
 //     import closure has no parse, type or list error;
 //   - D and I records (implementer sets, implements pairs) only when NO loaded
@@ -572,8 +572,20 @@ func fingerprint(ovFile string) string {
 	cmd.Stderr = &stderr
 	data, _ := cmd.Output()
 	h := sha256.New()
+	// What go list says is kept, but not what varies between runs with the
+	// same inputs when modules are missing: its "go: downloading" progress
+	// lines (which and in what order depend on its concurrent lookups) and
+	// the position it reports for a missing import (whichever importing
+	// file it loaded first). Sorted, so the order of the rest is not an input.
+	var said []string
+	for _, line := range strings.Split(stderr.String(), "\n") {
+		if line != "" && !strings.HasPrefix(line, "go: downloading ") {
+			said = append(said, line)
+		}
+	}
+	sort.Strings(said)
 	h.Write([]byte("stderr\x00"))
-	h.Write(stderr.Bytes())
+	h.Write([]byte(strings.Join(said, "\n")))
 	mutable := func(dir string) bool {
 		return dir != "" && !strings.HasPrefix(dir, goroot+"/") && dir != goroot && !strings.HasPrefix(dir, modroot+"/")
 	}
@@ -600,7 +612,17 @@ func fingerprint(ovFile string) string {
 		if strings.HasSuffix(p.ImportPath, ".test") && p.ForTest == "" && p.Name == "main" {
 			continue
 		}
-		// go list's report of the package, re-encoded (stable field order).
+		// go list's report of the package, re-encoded (stable field order),
+		// with error positions left out and dependency errors sorted.
+		if p.Error != nil {
+			p.Error = &listErr{Err: p.Error.Err}
+		}
+		deps := make([]*listErr, 0, len(p.DepsErrors))
+		for _, e := range p.DepsErrors {
+			deps = append(deps, &listErr{Err: e.Err})
+		}
+		sort.Slice(deps, func(i, j int) bool { return deps[i].Err < deps[j].Err })
+		p.DepsErrors = deps
 		b, _ := json.Marshal(p)
 		h.Write(b)
 		if p.Standard || !mutable(p.Dir) {
@@ -1254,7 +1276,7 @@ func typeObj(info *types.Info, e ast.Expr) types.Object {
 	return nil
 }
 
-// ---- The closed environment (evidence/w2-l/golinks.go, setupEnv): nothing
+// ---- The closed environment: nothing
 // of the caller's environment reaches go; every value is set here.
 
 func setupEnv(gobin, goos, goarch, gopath, modcache, gocache string) {

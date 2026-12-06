@@ -67,7 +67,7 @@ try {
     "Block edits share Text undo and preserve comments and other declarations",
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/block-editor-normal.png"),
+    path: browserEvidence("product-audit/block-editor-normal.png"),
     fullPage: true,
   });
   const axe = await new AxeBuilder({ page })
@@ -102,7 +102,7 @@ try {
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), original);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/block-editor-narrow.png"),
+    path: browserEvidence("product-audit/block-editor-narrow.png"),
     fullPage: true,
   });
   assert.equal(

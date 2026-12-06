@@ -8,11 +8,13 @@ import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { identity } from "../shared/identity.js";
 import { packageVersion } from "../shared/package-version.js";
+import { cliCommand } from "../install/on-path.js";
 import {
   ConfigError,
   dropAllow,
   dropJson,
   dropToml,
+  editablePath,
   jsonEntry,
   putAllow,
   putJson,
@@ -119,10 +121,15 @@ export function configSnippet(
   return `# Add to ${file}\n\n${JSON.stringify(value, null, 2)}\n`;
 }
 
+/** A file at `location`, checked for editing (a project's stays inside it). */
+const checked = (file: string, location: Location, env: InstallEnv) =>
+  editablePath(file, location === "local" ? env.project : undefined);
+
 function configured(target: Target, location: Location, env: InstallEnv) {
-  const file = target.file(location, env);
+  let file = target.file(location, env);
   if (!file) return false;
   try {
+    file = checked(file, location, env);
     return target.format.kind === "toml"
       ? tomlEntry(file) !== undefined
       : jsonEntry(file, target.format.key) !== undefined;
@@ -137,7 +144,7 @@ async function installOne(
   env: InstallEnv,
   permissions: boolean,
 ): Promise<string> {
-  const file = target.file(location, env)!;
+  const file = checked(target.file(location, env)!, location, env);
   const launch = launchFor(target, env);
   const change =
     target.format.kind === "toml"
@@ -160,7 +167,7 @@ async function installOne(
     } ${shown(file, env)}`,
   ];
   if (target.permissions && permissions) {
-    const settings = target.permissions(location, env);
+    const settings = checked(target.permissions(location, env), location, env);
     const allow = await putAllow(settings);
     if (allow !== "unchanged")
       lines.push(
@@ -175,9 +182,10 @@ function configuredIn(target: Target, env: InstallEnv, only?: Location) {
   const found: Location[] = [];
   const unreadable: string[] = [];
   for (const location of only ? [only] : (["global", "local"] as const)) {
-    const file = target.file(location, env);
-    if (!file) continue;
+    const given = target.file(location, env);
+    if (!given) continue;
     try {
+      const file = checked(given, location, env);
       const entry =
         target.format.kind === "toml"
           ? tomlEntry(file)
@@ -196,10 +204,11 @@ async function uninstallOne(
   location: Location,
   env: InstallEnv,
 ): Promise<string> {
-  const file = target.file(location, env)!;
+  const file = checked(target.file(location, env)!, location, env);
   if (target.format.kind === "toml") await dropToml(file);
   else await dropJson(file, target.format.key);
-  if (target.permissions) await dropAllow(target.permissions(location, env));
+  if (target.permissions)
+    await dropAllow(checked(target.permissions(location, env), location, env));
   return `✓ ${target.name}: removed from ${shown(file, env)}`;
 }
 
@@ -339,7 +348,7 @@ export async function installCommand(
       if (!(error instanceof ConfigError)) throw error;
       failed = true;
       out(
-        `✗ ${target.name}: ${error.message}. Add it by hand: ${identity.cli} install --print-config ${target.id}`,
+        `✗ ${target.name}: ${error.message}. Add it by hand: ${cliCommand()} install --print-config ${target.id}`,
       );
     }
   }
@@ -351,7 +360,7 @@ export async function installCommand(
     );
   if (chosen.length && !options.refresh)
     out(
-      `Next: cd your-project && ${identity.cli} init, then start (or restart) your agent there.`,
+      `Next: cd your-project && ${cliCommand()} init, then start (or restart) your agent there.`,
     );
   if (options.init && !failed) {
     const init = spawnSync(process.execPath, [process.argv[1]!, "init", "."], {

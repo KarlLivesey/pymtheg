@@ -43,6 +43,11 @@ test("default adapter uses worker BFS, preserves shortest replay and independent
   assert.equal(holding.completion, "complete");
   assert.equal(holding.witnessOrDerivation.verdict, "passed");
   assert.equal(holding.measurements.distinctStates, 5);
+  const settles = property(records, "settles");
+  assert.equal(settles.propertyId.endsWith("/eventually/settles"), true);
+  assert.equal(settles.outcome, "no_counterexample");
+  assert.equal(settles.completion, "complete");
+  assert.match(settles.assumptions[1], /assume progress/);
 });
 test("state budget is named and unresolved, not a safety pass", async () => {
   const { ir } = analyseFile(file);
@@ -86,7 +91,7 @@ test("production coordinator cancellation, controlled timeout and worker errors 
     // 2^53 reachable states: this worker cannot naturally finish before cancellation.
     writeFileSync(
       huge,
-      `machine M { state n: Nat in 0..9007199254740991 = 0; event next when n < 9007199254740991 { n = n + 1; } invariant hold = true; }`,
+      `machine M { state n: Nat in 0..9007199254740991 = 0; event next when n < 9007199254740991 { n = n + 1; } invariant hold = true; eventually top = n == 9007199254740991; }`,
     );
     const { ir } = analyseFile(huge);
     for (const kind of ["cancelled", "timed_out", "engine_error"]) {

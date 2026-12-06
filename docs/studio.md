@@ -65,20 +65,7 @@ Undo works across Text and Blocks. Edits stay unsaved until Save, and the same
 draft recovery applies. Exact source remains accessible on each card. Rich data
 type/event-machine cards now edit existing field/payload types, state values,
 event conditions/updates and invariants. Structural additions/removals and finite
-state bounds still use Text. The [block-editor scope](https://github.com/KarlLivesey/pymtheg/blob/main/docs/block-editor-map.md) lists current limits.
-
-## Compare planned and existing systems
-
-Under **Architecture → Plan & code graphs**, choose Planned, Existing or Gaps.
-Select plan and code checkpoints independently to compare versions. Capture
-selected TypeScript/JavaScript files explicitly, inspect their retained source,
-and link each planned record to the declarations that implement it. More than
-one declaration can be linked; removing one keeps the others.
-
-“Body present” means code was found, not that it satisfies the plan. Unlinked
-work, stubs, changed code/design and unknown coverage remain distinct. No code
-is executed during observation. Additional native language readers are pending;
-see the [implementation-gap scope](https://github.com/KarlLivesey/pymtheg/blob/main/docs/implementation-gap-map.md).
+state bounds still use Text.
 
 ## See the code as a graph
 
@@ -122,7 +109,9 @@ domains. Nonempty machine scopes must list all domains exactly; they cannot
 silently narrow them. For flows, `inputs` names entry parameters and `results`
 names abstract operations (nested payload paths such as `read.Ok` are allowed).
 For example `{"results": {"size": ["7"], "read.Ok": ["4"]}}`; MCP `try_inputs`
-takes the same `scope.results`, with one value each for a deterministic example.
+takes the same `scope.results`. A complete `try_inputs` run needs one outcome
+per operation on its path, for example `{"read": [{"tag": "Ok", "value": "4"}]}`;
+several values answer that the step has several possible outcomes.
 Booleans/Unit/closed tags can be enumerated automatically. Lists, String and
 unbounded integers need explicit values. Big integers can be decimal strings.
 An explicit data scope is an assumption, not proof for values outside that scope.
@@ -324,13 +313,3 @@ Install it with `node node_modules/playwright/cli.js install chromium`, or provi
 an isolated installation directory. The full runner forwards its resolved path
 through `pc-tools headless`; no GUI correctness assertion uses elapsed time.
 
-### Find earlier plan and code versions
-
-In **Plan & code graphs**, use the separate search boxes for plan checkpoints
-and code captures. Search covers retained history, not just the currently
-displayed options. Filter plan checkpoints to design changes or link updates
-when the list is busy. The selection stays put while you search; changing the
-selected checkpoint is explicit. Duplicate names show date and identity.
-
-If history changes while paging, refresh that version list. The earlier graph
-and source remain available; no capture or review occurs merely from browsing.

@@ -27,7 +27,13 @@ import {
 } from "./core-context.js";
 import { expression, machineState } from "./core-expressions.js";
 import { statements } from "./core-statements.js";
-import { primitive, resourceResult, typeKey, variants } from "./core-types.js";
+import {
+  machineValue,
+  primitive,
+  resourceResult,
+  typeKey,
+  variants,
+} from "./core-types.js";
 export function checkCallable(ctx: CheckContext, d: Callable): void {
   if (
     d.meta.creates &&
@@ -116,8 +122,25 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
     }
   }
   const costEnv = new Map(env);
+  // `bound result <= N` sizes an abstract operation's list or Nat result;
+  // on a Result it sizes the Ok payload.
+  const resultBound = () => {
+    const t = resolve(ctx, d.result, d),
+      sized = t.kind === "result" ? t.ok : t;
+    return d.kind !== "op"
+      ? `bound result states an abstract operation's result size; ${d.name}'s result size comes from its body`
+      : sized.kind === "list" ||
+          (sized.kind === "primitive" && sized.name === "Nat")
+        ? null
+        : `bound result needs a List or Nat result, or a Result whose Ok payload is one; ${d.name} returns ${typeKey(t)}`;
+  };
   Object.keys(d.meta.bounds).forEach((n, i) => {
-    if (!env.has(n))
+    const span =
+      d.meta.clauses?.filter((c) => c.kind === "bound")[i]?.span ?? d.span;
+    if (n === "result" && !env.has(n)) {
+      const problem = resultBound();
+      if (problem) add(ctx, "N002", problem, span);
+    } else if (!env.has(n))
       add(
         ctx,
         "N002",
@@ -133,10 +156,11 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
         "Latency/peak memory require different algebras and are unsupported",
         c.span,
       );
+    // The `time` metric counts elapsed time in durations; others count work.
     expect(
       ctx,
       expression(ctx, c.expr, costEnv, d),
-      primitive("Nat"),
+      primitive(c.metric === "time" ? "Duration" : "Nat"),
       c.expr.span,
     );
     if (d.kind !== "op" && c.kind === "cost")
@@ -149,6 +173,7 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
     if (d.kind === "op" && c.kind === "overhead")
       add(ctx, "K001", "Abstract operations use cost summaries", c.span);
   }
+  checkTimeClauses(ctx, d, costEnv);
   for (const e of d.meta.requires)
     expect(ctx, expression(ctx, e, env, d), primitive("Bool"), e.span);
   const postEnv = new Map(env);
@@ -295,17 +320,29 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
     return inner;
   };
   for (const s of d.states) {
+    const type = resolve(ctx, s.type, d),
+      value = machineValue(ctx.ir, type);
     expect(
       ctx,
-      expression(ctx, s.init, new Map(), d),
-      resolve(ctx, s.type, d),
+      expression(ctx, s.init, new Map(), d, type),
+      type,
       s.init.span,
       [s.span],
     );
-    if (!["Int", "Nat", "Bool"].includes(typeKey(resolve(ctx, s.type, d))))
-      add(ctx, "B001", "Machine state must be Bool/Int/Nat", s.span);
+    // Duration state counts time in clock steps (machine-time.ts).
+    const duration = typeKey(type) === "Duration";
+    if (!value && !duration && type.kind !== "error")
+      add(
+        ctx,
+        "B001",
+        "Machine state is Bool, Int, Nat, Duration, an enum type or a record of those. For a fixed number of values use indexed state, for example busy[workers]",
+        s.span,
+      );
     if (
-      typeKey(resolve(ctx, s.type, d)) !== "Bool" &&
+      (value?.kind === "number" ||
+        duration ||
+        (value?.kind === "record" &&
+          value.fields.some((f) => f.value.kind === "number"))) &&
       (s.min === null || s.max === null)
     )
       add(
@@ -318,7 +355,8 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
       s.min !== null &&
       s.max !== null &&
       (s.min > s.max ||
-        (typeKey(resolve(ctx, s.type, d)) === "Nat" && s.min < 0n))
+        (["Nat", "Duration"].includes(typeKey(resolve(ctx, s.type, d))) &&
+          s.min < 0n))
     )
       add(ctx, "B001", "Invalid state domain", s.span);
     if (s.min !== null && s.max !== null && s.min <= s.max) {
@@ -338,6 +376,25 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
       }
     }
   }
+  if (d.clock) {
+    if (d.clock.step <= 0n)
+      add(ctx, "B001", "A clock step is longer than zero", d.clock.stepSpan);
+    if (d.clock.guard)
+      expect(
+        ctx,
+        expression(ctx, d.clock.guard, env, d),
+        primitive("Bool"),
+        d.clock.guard.span,
+      );
+  } else
+    for (const s of d.states)
+      if (s.type.name === "Duration")
+        add(
+          ctx,
+          "B001",
+          `${s.name} counts time; declare how time passes, for example clock 1min;`,
+          s.span,
+        );
   const seen = new Set<string>();
   for (const e of d.events) {
     if (seen.has(e.name)) add(ctx, "N001", `Duplicate event ${e.name}`, e.span);
@@ -355,6 +412,38 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
         add(ctx, "N001", `Duplicate assignment ${u.name}`, u.span);
       assigned.add(u.name);
       // `M.s = ...` assigns another machine's state in the same step.
+      const ownRecord =
+        u.name.indexOf(".") > 0
+          ? d.states.find(
+              (s) => s.name === u.name.slice(0, u.name.indexOf(".")),
+            )
+          : undefined;
+      if (ownRecord) {
+        // `r.a = ...`: one field of record state.
+        const field = u.name.slice(ownRecord.name.length + 1),
+          recordType = resolve(ctx, ownRecord.type, d),
+          shape = machineValue(ctx.ir, recordType),
+          found =
+            shape?.kind === "record" && !ownRecord.size
+              ? shape.fields.find((f) => f.name === field)
+              : undefined;
+        if (!found)
+          add(
+            ctx,
+            "T005",
+            `${ownRecord.name} has no field ${field} to assign`,
+            u.span,
+          );
+        else
+          expect(
+            ctx,
+            expression(ctx, u.expr, eventEnv, d, found.type),
+            found.type,
+            u.expr.span,
+            [ownRecord.span],
+          );
+        continue;
+      }
       const dot = u.name.indexOf(".");
       const other =
         dot > 0
@@ -441,8 +530,16 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
       i.span,
     );
   }
+  for (const l of d.liveness ?? []) {
+    if (seen.has(l.name))
+      add(ctx, "N001", `Duplicate machine member ${l.name}`, l.span);
+    seen.add(l.name);
+    const ruleEnv = scoped(l.params);
+    for (const e of l.after ? [l.after, l.expr] : [l.expr])
+      expect(ctx, expression(ctx, e, ruleEnv, d), primitive("Bool"), e.span);
+  }
 }
-/** A machine needs states, and safety rules unless another machine
+/** A machine needs states, and rules unless another machine
  * composes it (its rules may then live in the composing machine). */
 export function checkMachineHasRules(ctx: CheckContext, d: Machine): void {
   const composed = ctx.ir.edges.some(
@@ -452,11 +549,52 @@ export function checkMachineHasRules(ctx: CheckContext, d: Machine): void {
       e.kind === "assumption" &&
       ctx.ir.symbols.get(e.from)?.kind === "machine",
   );
-  if (!d.states.length || (!d.invariants.length && !composed))
+  if (
+    !d.states.length ||
+    (!d.invariants.length && !d.liveness?.length && !composed)
+  )
     add(
       ctx,
       "B001",
-      "An event model needs at least one state and at least one safety rule (invariant) to check",
+      "An event model needs at least one state and at least one rule (invariant or eventually) to check",
       d.span,
+    );
+}
+/** `timeout d` bounds an operation's time and makes Timeout one of its
+ * outcomes, so callers handle it; `deadline d` is a flow's time budget. */
+function checkTimeClauses(ctx: CheckContext, d: Callable, env: Env): void {
+  const { timeout, deadline } = d.meta;
+  for (const clause of [timeout, deadline])
+    if (clause)
+      expect(
+        ctx,
+        expression(ctx, clause.expr, env, d),
+        primitive("Duration"),
+        clause.expr.span,
+      );
+  if (timeout && d.kind !== "op")
+    add(
+      ctx,
+      "K001",
+      "A timeout belongs to an abstract operation; a flow states a deadline",
+      timeout.span,
+    );
+  if (
+    timeout &&
+    d.kind === "op" &&
+    !variants(ctx.ir, resolve(ctx, d.result, d)).has("Timeout")
+  )
+    add(
+      ctx,
+      "T005",
+      `${d.name} can time out, so its result needs a Timeout outcome, for example Result<T, E> where E has a Timeout variant`,
+      timeout.span,
+    );
+  if (deadline && d.kind !== "flow")
+    add(
+      ctx,
+      "K001",
+      "A deadline belongs to a flow; an abstract operation states a timeout or a time cost",
+      deadline.span,
     );
 }

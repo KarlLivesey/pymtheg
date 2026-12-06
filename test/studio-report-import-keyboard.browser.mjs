@@ -64,7 +64,7 @@ try {
     "Imported report. Its recorded evidence has not been rerun in this session.",
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/keyboard-report-import.png"),
+    path: browserEvidence("product-audit/keyboard-report-import.png"),
     fullPage: true,
   });
   console.log(

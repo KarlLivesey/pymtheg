@@ -201,22 +201,34 @@ export async function architectureWriteRoutes({
               Number(data.target.itemIndex) < 0)))
       )
         throw new StudioError(400, "Planning record source is invalid");
-      return send(
-        await studio.savePlanItem(
-          service,
-          data.revision,
-          data.item,
-          data.label,
-          cancel.signal,
-          data.target as
-            | {
-                document: string;
-                originalId: string;
-                itemIndex?: number | undefined;
-              }
-            | undefined,
-        ),
+      const target = data.target as
+        | { document: string; originalId: string; itemIndex?: number }
+        | undefined;
+      const saved = await studio.savePlanItem(
+        service,
+        data.revision,
+        data.item,
+        data.label,
+        cancel.signal,
+        target,
       );
+      // `answer: "saved"`: only the new revision and the saved record's ID,
+      // not the whole index (megabytes for a large plan); Studio reloads
+      // what it shows.
+      if (data.answer !== "saved") return send(saved);
+      const id = object(data.item) ? String(data.item.id) : "";
+      const document = target?.document ?? "architecture/plan.json";
+      const entity = saved.entities.find(
+        (e) =>
+          (e.id === "plan:" + id || e.conflictOf === "plan:" + id) &&
+          e.document === document,
+      );
+      if (!entity)
+        throw new StudioError(
+          500,
+          "Saved record is not present in the returned revision",
+        );
+      return send({ id: saved.id, record: entity.id });
     }
     if (url.pathname === "/api/architecture/document") {
       if (
