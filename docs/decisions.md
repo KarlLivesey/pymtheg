@@ -4796,6 +4796,19 @@ transferred whole with `take`. List literals of resources, nested containers,
 aliases and resource lists in results stay O007. Behaviour checks enumerate
 every length up to the list's `bound`, each element a fresh resource.
 
+### Design data is committed text under `.pymtheg/design/`
+The design a team shares is the text in `.pymtheg/design/`, committed with
+the code: the head documents, one file per planning record (with a plan
+order file Git merges as a union), one file per plan version (one entry per
+line), one per code link and one per recorded change. Edits to different
+records, versions or links touch different files, so Git merges them. The
+planning database is a local copy. Every design write (CLI, MCP, Studio)
+writes the changed files before it answers and records the digest it wrote;
+a folder that no longer has that digest was changed outside Pymtheg and is
+never overwritten. Checkpoint history stays local: Git keeps the history of
+the text. Rebuilding the database from the text (clone, pull, branch
+switch) and reporting merge conflicts in it follow.
+
 ### Enum and record machine state
 A machine state may be an enum (variants without data) or a flat record of
 Bool, Int, Nat and enum fields. Checking keeps an enum as its variant name,
@@ -4849,13 +4862,19 @@ Tuples are not added: a record says what each position means, the scaffolds
 already emit records, and `(A, B)` in a type now gives a located error that
 suggests the record.
 **Rules out:** positional tuple values and generic operations (later, if designs need them).
+### Interfaces and implementations
 
-### Integer division and remainder
-
-`a / b` and `a % b` truncate toward zero and the remainder takes the
-dividend's sign, as Rust, Go and TypeScript integer code do. Nat with Nat is
-Nat, otherwise Int. Every division is a checked obligation `b != 0` from the
-path facts: a divisor that is 0 is C010 (an error, or a warning when the
-path's reachability is not validated), one not shown nonzero is C011, and
-running a flow that divides by zero is an `arithmeticDefined` violation.
-Machines do not lower `/` or `%` yet and report the operator as unsupported.
+`interface I { op m(...) -> T ...; }` declares required operations with their
+full contracts. `impl I for T { ... }` provides them for a declared record or
+union type; each member is an op named `T.m`. An implementation must provide
+exactly the interface's operations (T008) with the same inputs, modes and
+result, effects within the interface's, and each stated interface cost as an
+upper bound (exact stays exact); requires, ensures, settles, bounds and
+protocols are the interface's alone (T009). A value of an implementing type is
+accepted where `I` is expected. `call recv.m(args)` on an `I`-typed local
+targets the interface member, so every analysis uses the interface contract,
+which holds for any implementation, including ones added later; on a value of
+an implementing type it calls `T.m`. Behaviour checks treat an `I` value as
+one opaque value, since flows reach it only through those contracts.
+Scaffolds omit interfaces, implementations and signatures that use them with
+an explicit unresolved omission until their emission is built.
