@@ -309,5 +309,10 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
     expect(ctx, expression(ctx, i.expr, env, d), primitive("Bool"), i.span);
   }
   if (!d.states.length || !d.invariants.length)
-    add(ctx, "B001", "Machine needs states and at least one invariant", d.span);
+    add(
+      ctx,
+      "B001",
+      "An event model needs at least one state and at least one safety rule (invariant) to check",
+      d.span,
+    );
 }

@@ -165,11 +165,19 @@ export function initialDeclaration(
     return {
       kind,
       name: "Events",
+      // A complete small example: what changes, the event that changes it,
+      // and a rule the checker can test. Every part is meant to be edited.
       states: [
         { name: "count", type: "Nat", min: "0", max: "3", initial: "0" },
       ],
-      events: [],
-      invariants: [],
+      events: [
+        {
+          name: "add",
+          guard: "count < 3",
+          updates: [{ state: "count", value: "count + 1" }],
+        },
+      ],
+      invariants: [{ name: "atMostThree", expression: "count <= 3" }],
     };
   if (kind === "resource")
     return {

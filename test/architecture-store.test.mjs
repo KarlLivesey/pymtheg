@@ -122,7 +122,10 @@ test("a recovery draft survives restart and refuses a competing session", () =>
       document: { path: "", text: "An unfinished decision" },
     };
     assert.equal((await saveStoreDraft(first, 0, draft)).version, 1);
-    await assert.rejects(() => saveStoreDraft(second, 0, draft), /another session/);
+    await assert.rejects(
+      () => saveStoreDraft(second, 0, draft),
+      /another session/,
+    );
     closeArchitectureStore(first);
     first = track(await openArchitectureStore(root));
     assert.equal(
