@@ -32,13 +32,47 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
     assert.equal(functions.length, 2);
-    assert.ok(
-      functions.every((fn) => fn.body && fn.body.statements.length === 0),
+    // The empty policy applies to abstract operations; rules keep their design.
+    const body = (name) =>
+      functions.find((fn) => fn.name.text === name).body.getText(tree);
+    assert.equal(
+      functions.find((fn) => fn.name.text === "pay").body.statements.length,
+      0,
     );
+    assert.match(body("positive"), /return \(n > 0n\);/);
     assert.match(result.source, /amount: bigint/);
     assert.match(result.source, /readonly "id": string/);
     assert.match(result.source, /Effects: remote.Payment/);
     assert.match(result.source, /intentionally left empty/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+test("generic types keep their parameters in every target", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pym-scaffold-"));
+  try {
+    const file = join(root, "source.pym");
+    await writeFile(
+      file,
+      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>;",
+    );
+    const { ir } = analyseFile(file);
+    for (const [target, expected] of [
+      [
+        "typescript",
+        ["export interface Page<T>", "fetch(cursor: bigint): Page<string>"],
+      ],
+      [
+        "go",
+        ["type Page[T any] struct", "Fetch(cursor *big.Int) Page[string]"],
+      ],
+      ["rust", ["pub struct Page<T>", "-> Page<std::string::String>"]],
+    ]) {
+      const result = scaffold(ir, target, "empty");
+      assert.deepEqual(result.omitted, []);
+      for (const text of expected)
+        assert.ok(result.source.includes(text), text);
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

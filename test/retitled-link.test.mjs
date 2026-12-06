@@ -30,10 +30,13 @@ test("retitled linked heading asks for review; explicit acknowledgement preserve
       signal,
     );
     const heading = baseline.entities.find((e) => e.kind === "heading");
+    const base = proposeContractChange("D1", heading, baseline.id);
     const proposal = {
-      ...proposeContractChange("D1", heading, baseline.id),
+      ...base,
       title: "Adopt WAL",
       status: "accepted",
+      // A second connection kind to the same target still gives one finding.
+      links: [...base.links, { kind: "depends-on", target: heading.id }],
     };
     const planned = await studio.savePlanItem(
       app,

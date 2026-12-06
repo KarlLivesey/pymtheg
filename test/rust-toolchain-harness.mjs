@@ -311,17 +311,10 @@ export function gateScip(answer = [GO], overrides = {}) {
         ? [[...at(lib, "Vec::new()", "new"), overrides.vecNew, false]]
         : []),
     ],
-    ...(overrides.wrapped
-      ? {
-          "src/w.rs": [
-            [
-              ...at(GATES["src/w.rs"], "t.go()", "go"),
-              overrides.wrapped,
-              false,
-            ],
-          ],
-        }
-      : {}),
+    // Every module of the crate is indexed, as rust-analyzer would.
+    "src/w.rs": overrides.wrapped
+      ? [[...at(GATES["src/w.rs"], "t.go()", "go"), overrides.wrapped, false]]
+      : [],
     "src/a.rs": [
       [...at(a, "pub struct Thing", "Thing"), sym("a/Thing#"), true],
       [...at(a, "pub fn go", "go"), GO, true],
