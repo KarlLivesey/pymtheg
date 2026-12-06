@@ -78,7 +78,7 @@ export function RecordCodeLinks({
       })
       .catch((e: unknown) =>
         setLoaded({
-          record,
+          key,
           error: e instanceof Error ? e.message : String(e),
         }),
       );
