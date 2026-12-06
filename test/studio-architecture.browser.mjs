@@ -23,6 +23,18 @@ try {
     page = await context.newPage();
   await page.goto(app.url);
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  // An empty workspace can start with a design document.
+  await page.getByRole("button", { name: "Add document", exact: true }).click();
+  await page.getByLabel("Document path").fill("design/storage.md");
+  await page
+    .getByLabel("Decision or document text")
+    .fill("# Storage\n\nWrites are acknowledged after fsync.\n");
+  await page
+    .getByRole("button", { name: "Save new architecture revision" })
+    .click();
+  await expect(
+    page.getByText("Saved a new architecture revision."),
+  ).toBeVisible();
   await page
     .getByRole("button", { name: "Add planning record", exact: true })
     .click();

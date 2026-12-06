@@ -65,6 +65,17 @@ test("outcome addition breaks consumer and valid propagation remains valid", () 
   assert.ok(
     codes(check(src.replace("propagate r;", "return Bogus;"))).includes("N002"),
   );
+  // A fan-out keeps no value per element.
+  assert.ok(
+    codes(
+      check(
+        src.replace(
+          "call pay() as r;",
+          "parallel for i in 2 { call pay() as r; }",
+        ),
+      ),
+    ).includes("C012"),
+  );
 });
 test("pure rule cannot hide an operation call", () =>
   assert.ok(
@@ -259,6 +270,7 @@ test("borrows cannot mutate, transfer or escape; own per iteration settles", () 
     "op touch(borrow f: File) -> Unit effects(state.File); flow bad(take f: File) -> Unit effects(state.File) { call touch(borrow f); transition f -> Closed; } on cancel { transition f -> Closed; }",
     // Parallel branches may share only read borrows.
     "flow bad(take f: File) -> Unit effects(state.File) { parallel { call seek(borrow mut f); call seek(borrow mut f); } transition f -> Closed; } on cancel { transition f -> Closed; }",
+    "flow bad(take f: File) -> Unit effects(state.File) { parallel for i in 2 { call seek(borrow mut f); } transition f -> Closed; } on cancel { transition f -> Closed; }",
   ])
     assert.ok(codes(check(seek + bad)).includes("O005"), bad);
   // Outer resources in loops: settled on every exit is established; a
@@ -458,8 +470,25 @@ test("Result errors are closed unions and cannot override the success tag", () =
     ),
   );
 });
-test("type aliases, generic types and tuples", () => {
+test("type aliases, generic types, tuples and string operations", () => {
   for (const [source, code, found] of [
+    [
+      'rule short(s: String) -> Bool = s.length <= 160; rule greet(n: String) -> String = "hi " + n; rule before(a: String, b: String) -> Bool = a < b;',
+      0,
+      [],
+    ],
+    ["rule mixed(s: String, n: Nat) -> Nat = s + n;", 1, ["T002", "T002"]],
+    // Option is built in; a file's own Option takes its place.
+    [
+      "flow first(o: Option<Nat>) -> Nat { match o { Some(n) => { return n; } None => { return 0; } } }",
+      0,
+      [],
+    ],
+    [
+      "type Option<T> = Just(T) | Nothing; flow first(o: Option<Nat>) -> Nat { match o { Just(n) => { return n; } Nothing => { return 0; } } }",
+      0,
+      [],
+    ],
     ["type Id = String; flow f(s: String) -> Id { return s; }", 0, []],
     [
       "type Bytes = List<Nat>; rule n(b: Bytes) -> Nat = b.count; flow f(b: List<Nat>) -> Nat { return n(b); }",

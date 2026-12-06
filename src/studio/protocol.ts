@@ -72,4 +72,6 @@ export type StudioEvent =
   | { kind: "saved"; file: StudioFile }
   | { kind: "recovery"; revision: number; owner: string | null }
   /** The planning store changed; `revision` is its head revision. */
-  | { kind: "planning"; revision: string | null };
+  | { kind: "planning"; revision: string | null }
+  /** The code index changed (auto-sync or any index); its store revision. */
+  | { kind: "code"; revision: number };
