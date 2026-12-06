@@ -132,12 +132,16 @@ test("a running MCP server keeps the graph equal to a cold index as files change
         });
         reply = next.structuredContent ?? JSON.parse(next.content[0].text);
       }
+      assert.ok(reply.summary, JSON.stringify(reply));
       return reply.summary.sync;
     };
     /** The revision once a newer one than `after` shows with nothing pending. */
     const synced = async (after) => {
       for (;;) {
         const sync = await status();
+        // Auto-sync starts alongside the server: until it watches, a reply
+        // carries no `autoSync` (or mode "off"), and the test asks again.
+        if (!sync.autoSync || sync.autoSync.mode === "off") continue;
         // A machine whose watches are used up cannot run this test.
         if (
           /system's (file )?watch limit|limit on open watches/.test(

@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cp, mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { DatabaseSync } from "node:sqlite";
 import { dirname, join, resolve } from "node:path";
 import { nodeCheck } from "../dist/project/doctor.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
@@ -297,7 +298,7 @@ test("doctor exits 3 when an engine probe fails", () => {
   assert.equal(report.ready, false);
   assert.equal(status, 3);
 });
-test("doctor exits 3 when the vendored Rust grammar is corrupt", async () => {
+test("doctor exits 3 when the vendored Rust grammar is corrupt or the project store is newer", async () => {
   // A copy of the built product, so the language module resolves its own
   // grammar relative to its compiled file exactly as an installed package does.
   const root = await mkdtemp(join(tmpdir(), "pym-r1a-doctor-"));
@@ -313,10 +314,19 @@ test("doctor exits 3 when the vendored Rust grammar is corrupt", async () => {
       join(root, "grammars/rust/tree-sitter-rust.wasm"),
       "not a wasm module",
     );
+    // A planning store from a newer Pymtheg is reported, never opened.
+    await mkdir(join(project, ".pymtheg/shared"), { recursive: true });
+    const newer = new DatabaseSync(
+      join(project, ".pymtheg/shared/architecture.sqlite"),
+    );
+    newer.exec("CREATE TABLE meta (key TEXT); PRAGMA user_version=99;");
+    newer.close();
     const { status, report } = doctor({ main, cwd: project });
     const checks = byName(report);
     assert.equal(checks["Rust code graph"].status, "failed");
     assert.equal(checks["Go code graph"].status, "ready");
+    assert.equal(checks["Project store"].status, "failed");
+    assert.match(checks["Project store"].detail, /newer Pymtheg/);
     assert.equal(report.ready, false);
     assert.equal(status, 3);
   } finally {

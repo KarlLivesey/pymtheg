@@ -29,8 +29,17 @@ export type ContractExpr =
   /** `recordId`: the record declaring the field, when it is a record. */
   | { kind: "field"; base: ContractExpr; name: string; recordId?: string }
   | { kind: "count"; base: ContractExpr }
+  /** A String's length in Unicode code points. */
+  | { kind: "length"; base: ContractExpr }
   | { kind: "index"; base: ContractExpr; index: ContractExpr }
   | { kind: "call"; symbolId: string; args: ContractExpr[] }
+  /** A value of implementing type `type` used as interface `interface`. */
+  | {
+      kind: "implementation";
+      value: ContractExpr;
+      typeId: string;
+      interfaceId: string;
+    }
   /**
    * `unionId`: the union declaring the variant (absent for `Ok`);
    * `result`: the value is a Result, so an error variant is its Err side.
@@ -62,6 +71,10 @@ export type ContractExpr =
       structural?: true;
       /** Integer operands (Int or Nat). */
       numeric?: true;
+      /** String operands of an ordering, compared by code point. */
+      text?: true;
+      /** `+` joining two Strings. */
+      concat?: true;
       /** Duration operands: signed whole milliseconds, so `a - b` may be
        * negative. */
       duration?: true;
@@ -87,6 +100,8 @@ export type ContractStatement =
   | {
       kind: "call";
       symbolId: string;
+      /** A method call: the interface or implementing value it is made on. */
+      receiver?: ContractExpr;
       args: ContractExpr[];
       binding: string | null;
       /** The result carries an outcome tag (a union or Result). */
@@ -287,26 +302,34 @@ export function lowerBody(
         : undefined;
     return field && base ? memberType(ir, base, field.type) : info(e)?.type;
   };
-  // A value of an implementing type passed where its interface is expected
-  // needs a conversion (an adapter, a trait object) not emitted yet.
-  // A value used where a type holding an interface is expected, other than
-  // a value of that same type, needs a conversion (an adapter, a trait
-  // object) that is not emitted yet: returns, arguments, fields, variant
-  // payloads and list items alike.
+  // Where a type holding an interface is expected (an argument, return,
+  // field, variant payload or list item), a value of an implementing type
+  // becomes the interface (an adapter, a trait object). Any other mismatch,
+  // such as List<Impl> for List<Interface>, has no faithful form yet.
   const declared = (r: { span: Expr["span"] } | null | undefined) =>
     r ? ir.types.get(nodeKey(r.span)) : undefined;
-  const convertible = (e: Expr, want: Type | undefined) => {
-    if (!want || !holdsInterface(ir, want)) return;
+  const adapted = (e: Expr, want: Type | undefined): ContractExpr => {
+    const value = expr(e);
+    if (!want || !holdsInterface(ir, want)) return value;
     const have = typeOf(e);
-    if (!have || typeKey(have) !== typeKey(want))
-      throw new BodyUnsupported(
-        "Using a value as an interface is not emitted in bodies yet",
-      );
-  };
-  const asInterface = (args: { expr: Expr }[], callee: Callable) =>
-    args.forEach((a, i) =>
-      convertible(a.expr, declared(callee.params[i]?.type)),
+    if (have && typeKey(have) === typeKey(want)) return value;
+    if (
+      have?.kind === "nominal" &&
+      want.kind === "nominal" &&
+      ir.implementations?.get(want.id)?.has(have.id)
+    )
+      return {
+        kind: "implementation",
+        value,
+        typeId: have.id,
+        interfaceId: want.id,
+      };
+    throw new BodyUnsupported(
+      "Using a value as an interface is not emitted in bodies yet",
     );
+  };
+  const callArgs = (args: { expr: Expr }[], callee: Callable) =>
+    args.map((a, i) => adapted(a.expr, declared(callee.params[i]?.type)));
   const payloadType = (t: Type | undefined, name: string) => {
     if (t?.kind === "result" && name === "Ok") return t.ok;
     const union = t?.kind === "result" ? t.error : t;
@@ -329,6 +352,8 @@ export function lowerBody(
       ...(t?.kind === "result" ? { result: true as const } : {}),
     };
   };
+  const isText = (t: Type | undefined) =>
+    t?.kind === "primitive" && t.name === "String";
   const numeric = (t: Type | undefined) =>
     t?.kind === "primitive" && (t.name === "Int" || t.name === "Nat");
   const record = (e: Extract<Expr, { kind: "field" }>) => {
@@ -360,27 +385,28 @@ export function lowerBody(
       case "field":
         return e.name === "count" && typeOf(e.base)?.kind === "list"
           ? { kind: "count", base: expr(e.base) }
-          : { kind: "field", base: expr(e.base), name: e.name, ...record(e) };
+          : e.name === "length" && isText(typeOf(e.base))
+            ? { kind: "length", base: expr(e.base) }
+            : { kind: "field", base: expr(e.base), name: e.name, ...record(e) };
       case "index":
         return { kind: "index", base: expr(e.base), index: expr(e.index) };
       case "call": {
         const target = info(e)?.target,
           callee = target ? ir.symbols.get(target) : undefined;
-        if (callee && callable(callee)) asInterface(e.args, callee);
         if (callee && callable(callee))
           return {
             kind: "call",
             symbolId: callee.id,
-            args: e.args.map((a) => expr(a.expr)),
+            args: callArgs(e.args, callee),
           };
         if (e.args.length > 1)
           throw new BodyUnsupported(`Unresolved call ${e.name}`);
-        if (e.args[0])
-          convertible(e.args[0].expr, payloadType(info(e)?.type, e.name));
         return {
           kind: "variant",
           name: e.name,
-          payload: e.args[0] ? expr(e.args[0].expr) : null,
+          payload: e.args[0]
+            ? adapted(e.args[0].expr, payloadType(info(e)?.type, e.name))
+            : null,
           ...owner(info(e)?.type, e.name),
         };
       }
@@ -389,25 +415,30 @@ export function lowerBody(
         if (t?.kind !== "nominal")
           throw new BodyUnsupported(`Unresolved record ${e.name}`);
         const decl = ir.symbols.get(t.id);
-        for (const f of e.fields)
-          convertible(
-            f.value,
-            decl?.kind === "type"
-              ? declared(decl.fields?.find((x) => x.name === f.name)?.type)
-              : undefined,
-          );
         return {
           kind: "record",
           symbolId: t.id,
           ...(t.args?.length ? { args: t.args.map(type) } : {}),
-          fields: e.fields.map((f) => ({ name: f.name, value: expr(f.value) })),
+          fields: e.fields.map((f) => ({
+            name: f.name,
+            value: adapted(
+              f.value,
+              decl?.kind === "type"
+                ? declared(decl.fields?.find((x) => x.name === f.name)?.type)
+                : undefined,
+            ),
+          })),
         };
       }
       case "list": {
         const t = info(e)?.type;
-        for (const item of e.items)
-          convertible(item, t?.kind === "list" ? t.element : undefined);
-        return { kind: "list", items: e.items.map(expr), ...listType(e) };
+        return {
+          kind: "list",
+          items: e.items.map((item) =>
+            adapted(item, t?.kind === "list" ? t.element : undefined),
+          ),
+          ...listType(e),
+        };
       }
       case "unary":
         return { kind: "unary", op: e.op as "!" | "-", expr: expr(e.expr) };
@@ -433,6 +464,10 @@ export function lowerBody(
             ? { structural: true as const }
             : {}),
           ...(numeric(operand) ? { numeric: true as const } : {}),
+          ...(isText(operand) && ["<", "<=", ">", ">="].includes(e.op)
+            ? { text: true as const }
+            : {}),
+          ...(isText(operand) && e.op === "+" ? { concat: true as const } : {}),
           ...(operand?.kind === "primitive" && operand.name === "Duration"
             ? { duration: true as const }
             : {}),
@@ -459,6 +494,8 @@ export function lowerBody(
   const statement = (s: Stmt): ContractStatement => {
     switch (s.kind) {
       case "parallel":
+        if (s.each)
+          throw new BodyUnsupported("A parallel for is not emitted yet");
         return {
           kind: "parallel",
           calls: s.body.map((b) => {
@@ -488,17 +525,40 @@ export function lowerBody(
           callee = target ? ir.symbols.get(target) : undefined;
         if (!callee || !callable(callee))
           throw new BodyUnsupported(`Unresolved call ${s.name}`);
-        if (callee.member)
-          throw new BodyUnsupported(
-            `Method call ${s.name} is not emitted in bodies yet`,
-          );
-        asInterface(s.args, callee);
+        // `recv.m(...)`: a method call on the receiver, through its interface
+        // or on a value of an implementing type.
+        const receiver = callee.member
+          ? s.name.slice(0, s.name.indexOf("."))
+          : null;
+        if (receiver !== null && !locals.has(receiver))
+          throw new BodyUnsupported(`Unresolved receiver ${receiver}`);
+        // On a value of an implementing type the call goes through the
+        // interface, so every target makes it the same way.
+        const viaImpl = receiver !== null && ir.symbols.get(callee.member!.of);
+        const iface =
+          viaImpl && viaImpl.kind === "impl"
+            ? ir.types.get(nodeKey(viaImpl.interfaceSpan))
+            : undefined;
+        const receiverType =
+          receiver !== null ? locals.get(receiver) : undefined;
+        const on: ContractExpr | undefined =
+          receiver === null
+            ? undefined
+            : iface?.kind === "nominal" && receiverType?.kind === "nominal"
+              ? {
+                  kind: "implementation",
+                  value: { kind: "local", name: receiver },
+                  typeId: receiverType.id,
+                  interfaceId: iface.id,
+                }
+              : { kind: "local", name: receiver };
         const t = info(s)?.type,
-          args = s.args.map((a) => expr(a.expr));
+          args = callArgs(s.args, callee);
         bind(s.binding, t);
         return {
           kind: "call",
           symbolId: callee.id,
+          ...(on ? { receiver: on } : {}),
           args,
           binding: s.binding,
           tagged: !!t && variants(ir, t).size > 0,
@@ -578,8 +638,7 @@ export function lowerBody(
         };
       case "return":
       case "propagate":
-        convertible(s.expr, declared(d.result));
-        return { kind: "return", value: expr(s.expr) };
+        return { kind: "return", value: adapted(s.expr, declared(d.result)) };
       case "assert":
         return { kind: "assert", value: expr(s.expr) };
       case "own":
