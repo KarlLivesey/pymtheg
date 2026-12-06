@@ -15,7 +15,7 @@ import {
   type ContractDocument,
   type ContractType,
 } from "./document.js";
-import { emitRust, emitGo } from "./targets.js";
+import { emitRust, emitGo, generics } from "./targets.js";
 import { portableContractDocument } from "./portable.js";
 
 export interface Emission {
@@ -103,7 +103,12 @@ function emitTypeScript(
           Unit: "void",
         }[t.name];
       case "named":
-        return names.get(t.symbolId)!;
+        return (
+          names.get(t.symbolId)! +
+          (t.args?.length ? `<${t.args.map(type).join(", ")}>` : "")
+        );
+      case "parameter":
+        return t.name;
       case "list":
         return `ReadonlyArray<${type(t.element)}>`;
       case "result":
@@ -131,7 +136,7 @@ function emitTypeScript(
     switch (d.kind) {
       case "record":
         lines.push(
-          `export interface ${name} {`,
+          `export interface ${name}${generics(d.typeParameters, "")} {`,
           ...d.fields.map(
             (f) => `  readonly ${JSON.stringify(f.name)}: ${type(f.type)};`,
           ),
@@ -140,7 +145,7 @@ function emitTypeScript(
         break;
       case "union":
         lines.push(
-          `export type ${name} = ${d.variants.map((v) => `{ readonly tag: ${JSON.stringify(v.name)}${v.payload ? `; readonly value: ${type(v.payload)}` : ""} }`).join(" | ")};`,
+          `export type ${name}${generics(d.typeParameters, "")} = ${d.variants.map((v) => `{ readonly tag: ${JSON.stringify(v.name)}${v.payload ? `; readonly value: ${type(v.payload)}` : ""} }`).join(" | ")};`,
         );
         break;
       case "resource":

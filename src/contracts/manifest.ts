@@ -125,8 +125,17 @@ function contractDelta(before: unknown, after: unknown): string[] {
     if (!object(value) || depth > 16) return null;
     if (value.kind === "primitive" && typeof value.name === "string")
       return value.name;
-    if (value.kind === "named" && typeof value.symbolId === "string")
-      return value.symbolId.split("#").at(-1)!;
+    if (value.kind === "named" && typeof value.symbolId === "string") {
+      const name = value.symbolId.split("#").at(-1)!;
+      const args = Array.isArray(value.args)
+        ? value.args.map((a) => typeName(a, depth + 1))
+        : [];
+      return args.length && args.every(Boolean)
+        ? `${name}<${args.join(", ")}>`
+        : name;
+    }
+    if (value.kind === "parameter" && typeof value.name === "string")
+      return value.name;
     if (value.kind === "list") {
       const element = typeName(value.element, depth + 1);
       if (element) return `List<${element}>`;

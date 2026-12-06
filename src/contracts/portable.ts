@@ -30,7 +30,13 @@ export function portableContractDocument(
   const type = (value: ContractType): ContractType => {
     switch (value.kind) {
       case "named":
-        return { ...value, symbolId: coordinate(value.symbolId) };
+        return {
+          ...value,
+          symbolId: coordinate(value.symbolId),
+          ...(value.args ? { args: value.args.map(type) } : {}),
+        };
+      case "parameter":
+        return value;
       case "list":
         return { ...value, element: type(value.element) };
       case "result":
