@@ -5,7 +5,7 @@ integers arbitrary precision. Whitespace insignificant. Semicolons required.
 Expression precedence: ||, &&, == !=, < <= > >=, + -, *, unary ! -, postfix.
 
 ```ebnf
-project = { import | type | resource | op | rule | flow | machine } ;
+project = { import | type | resource | op | rule | flow | machine | interface | impl } ;
 import = 'import' string ';' ;
 type = 'type' name [ '<' name { ',' name } '>' ] '=' ( '{' fields '}' | alias | variant { '|' variant } ) ';' ;
 alias = builtinTypeRef | name '<' typeRef { ',' typeRef } '>' ;
@@ -14,7 +14,7 @@ typeRef = name [ '<' typeRef { ',' typeRef } '>' ] ;
 resource = 'resource' name '{' 'states' names ';' 'initial' name ';'
            'terminal' names ';' { name '->' name ';' } '}' ;
 params = '(' [ [ 'take' | 'borrow' [ 'mut' ] ] name ':' typeRef { ',' ... } ] ')' ;
-op = 'op' name params '->' typeRef metadata ';' ;
+op = 'op' name [ '<' name { ',' name } '>' ] params '->' typeRef metadata ';' ;
 rule = 'rule' name params '->' typeRef metadata '=' expr ';' ;
 flow = 'flow' name params '->' typeRef metadata block [ 'on' 'cancel' block ] ;
 metadata = { 'effects' '(' [ names ] ')' | 'cost' metric ('exact'|'upper') expr
@@ -36,6 +36,9 @@ args = [ ['take'|'borrow' ['mut']] expr { ',' ... } ] ;
 expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
      | name '(' args ')' | name '{' fieldsValues '}' | '[' [args] ']'
      | '(' expr ')' | unary expr | expr binary expr | 'unknown' string ;
+interface = 'interface' name '{' { 'op' name params '->' typeRef metadata ';' } '}' ;
+impl = 'impl' name 'for' name '{' { 'op' name params '->' typeRef metadata ';' } '}' ;
+(* call recv.m(args): dispatch through recv's interface, or Type.m for a value of an implementing type *)
 machine = 'machine' name [ '(' name ':' 'Nat' '=' integer { ',' ... } ')' ]
           '{' { state | event | invariant } '}' ;
 state = 'state' name [ '[' size ']' ] ':' ('Bool'|'Int'|'Nat'|enum|record)
@@ -60,8 +63,10 @@ use has the target type, and contracts expand them. A bare user name
 also a declared type.
 `type Page<T> = { items: List<T>, next: Nat };` declares a generic record or
 union; every use names its arguments (`Page<Nat>`). A record value takes its
-arguments from the expected type or from its fields. Operations and flows are
-not generic yet. Tuples are not built in: use a record with named fields.
+arguments from the expected type or from its fields. An abstract operation may
+be generic, `op first<T>(xs: List<T>) -> Maybe<T>;`: each call infers its type
+arguments from its arguments, and a type argument cannot hold a resource.
+Flows and rules are not generic yet. Tuples are not built in: use a record with named fields.
 Effects are qualified service tokens such as `remote.Payments` or `state.file`.
 Resource parameters use `take f: File`; initial state is the resource's initial
 state. `settles f on (Ok, ParseError, Cancelled)` is a trusted abstract contract.

@@ -219,5 +219,9 @@ export async function runAgentStdio(
   } finally {
     signal.removeEventListener("abort", onAbort);
     await close();
+    // A transport that closes itself (an over-long message) only pauses
+    // stdin, and the open pipe keeps the process alive with the client's
+    // calls unanswered. Release it so the client reads end-of-file.
+    process.stdin.destroy();
   }
 }

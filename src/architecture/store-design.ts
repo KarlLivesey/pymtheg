@@ -66,7 +66,7 @@ export function exportDesignData(db: Database): DesignData {
           .map(toEntry)
       : [],
     codeLinks: codeLinkRows(db),
-    records: records as SharedRecord[],
+    records: records.map((r) => ({ ...r })) as SharedRecord[],
     changes: recorded.changes.filter((c) =>
       c.changes.every((d) => ids.has(d.record)),
     ),
