@@ -14,6 +14,7 @@ backend exists; `check` starts no other program.
 | Structured flow call/let/if/match/return/propagate/assert              | implemented                                                                                           | types, effects, costs, ownership                                                                                                | finite source graph; built-in search/sampler; replay                                           |
 | Cardinality and List iteration, bounded retry                          | implemented                                                                                           | work upper bounds; ownership by loop fixpoint                                                                                   | bounded loops/retry execute; initial attempt included                                          |
 | Single-owner resources/take/read and mutable borrow                    | implemented                                                                                           | states, moves, local exits, explicit cancellation                                                                               | creation, transfer, terminal exits, cancellation                                               |
+| Interfaces, impls and `call recv.m()` dispatch | implemented | conformance (T008/T009); calls use the interface contract | opaque interface value; scaffolds omit interfaces (unresolved) |
 | Fresh direct/Result resource return                                    | implemented via creates result                                                                        | per-outcome ownership through match                                                                                             | supported; owned List<R> parameters settled per element; shared mutation unsupported           |
 | Unknown expression/statement                                           | legal, dependencies retained                                                                          | affected results incomplete; independent claims usable                                                                          | affected entry incomplete                                                                      |
 | Scalar conjunctive entry constraints                                   | implemented                                                                                           | integer interval/Bool witness or contradiction                                                                                  | machine initial state explicit                                                                 |
@@ -137,7 +138,8 @@ outside `emit`) are rejected. Engine contract: [W1-B](https://github.com/KarlLiv
   and a fix; for machine state, the full replacement declaration with its range,
   for example `` `state n: Int in 0..3 = 3;` ``. The hint is part of the message,
   so it is also in JSON reports. It is lost when the subtraction passes through a
-  local. Typing is unchanged: `Nat - Nat` is `Int`. Source: [W2-F](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-F.md).
+  local. `Nat - Nat` is `Int`, except that `n - k` (a literal `k`) stays `Nat`
+  where an enclosing `requires`, `if` test or event guard gives `n >= k`. Source: [W2-F](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-F.md).
 
 ### Project storage
 
@@ -1754,6 +1756,14 @@ initialises it as `pymtheg init` would (R1-J). Not yet built: `.pym` declaration
 links, Studio display, carrying links in archive bundles,
 comment- or format-insensitive fingerprints, and safe concurrent first-time graph
 indexing. Source: [R1-D](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/R1-D.md).
+
+#### Design data in Git
+
+Every design write (CLI, MCP, Studio) also writes `.pymtheg/design/`: one file
+per planning record, plan version, code link and recorded change, plus the
+other head documents. Commit it to share the design; the database under
+`.pymtheg/shared/` is a local copy. Not yet: rebuilding the database from a
+cloned or pulled folder, and reporting merge conflicts in it.
 
 #### Plan versions
 

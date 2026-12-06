@@ -2,14 +2,16 @@
 // Shared state of one typecheck run and the name, type and diagnostic
 // helpers every checking phase uses.
 import { nearbyName } from "../shared/names.js";
-import type { Decl, TypeRef } from "../language/ast.js";
+import type { Decl, Expr, TypeDecl, TypeRef } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import type { Snapshot } from "../language/project.js";
 import { finding, type Finding, type Span } from "../shared/identity.js";
 import {
   compatible,
+  implementsInterface,
   errorType,
   primitive,
+  substitute,
   typeKey,
   type Edge,
   type ProjectIR,
@@ -28,6 +30,51 @@ export interface CheckContext {
   // mismatch can say why and suggest a bounded Int (S21). "nat" means the
   // subtraction started from a Nat; "int" means its left side was already Int.
   subtractions: WeakMap<Span, "nat" | "int">;
+  // Alias declarations being expanded, so a self-referring alias is reported
+  // instead of recursing forever.
+  aliasesInProgress: Set<string>;
+  // Lower bounds the enclosing conditions (requires, an if test, an event
+  // guard) give names in the code being checked, so `n - 1` under `n > 0`
+  // stays Nat. Names bind once per scope and machine updates read the state
+  // before the event, so a bound holds throughout its region.
+  floors: Map<string, bigint>;
+}
+/** Lower bounds a true condition gives its names: `n > 0`, `n >= 2`, `1 <= n`, joined by `&&`. */
+function conditionFloors(e: Expr, floors: Map<string, bigint>): void {
+  if (e.kind !== "binary") return;
+  if (e.op === "&&") {
+    conditionFloors(e.left, floors);
+    conditionFloors(e.right, floors);
+    return;
+  }
+  const constant = (x: Expr) =>
+    x.kind === "literal" && typeof x.value === "bigint" ? x.value : null;
+  const bound = (name: Expr, k: bigint | null, strict: boolean) => {
+    if (name.kind !== "name" || k === null) return;
+    const floor = strict ? k + 1n : k;
+    if (floor > (floors.get(name.name) ?? floor - 1n))
+      floors.set(name.name, floor);
+  };
+  if (e.op === ">" || e.op === ">=")
+    bound(e.left, constant(e.right), e.op === ">");
+  if (e.op === "<" || e.op === "<=")
+    bound(e.right, constant(e.left), e.op === "<");
+}
+/** Checks `work` with the floors the conditions add, then restores the outer ones. */
+export function withFloors<T>(
+  ctx: CheckContext,
+  conditions: Expr[],
+  work: () => T,
+): T {
+  const outer = ctx.floors;
+  const floors = new Map(outer);
+  for (const condition of conditions) conditionFloors(condition, floors);
+  ctx.floors = floors;
+  try {
+    return work();
+  } finally {
+    ctx.floors = outer;
+  }
 }
 export function add(
   ctx: CheckContext,
@@ -89,7 +136,17 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
   const old = ctx.ir.types.get(nodeKey(t.span));
   if (old) return old;
   let r: Type = errorType;
-  if (["Int", "Nat", "Bool", "String", "Unit"].includes(t.name)) {
+  // Any declaration with type parameters scopes them over its own types.
+  if ("typeParams" in owner && owner.typeParams?.includes(t.name)) {
+    r = { kind: "param", name: t.name, owner: owner.id };
+    if (t.args.length)
+      add(
+        ctx,
+        "T001",
+        `Type parameter ${t.name} takes no type arguments`,
+        t.span,
+      );
+  } else if (["Int", "Nat", "Bool", "String", "Unit"].includes(t.name)) {
     r = primitive(t.name as Extract<Type, { kind: "primitive" }>["name"]);
     if (t.args.length)
       add(ctx, "T001", `${t.name} takes no type arguments`, t.span);
@@ -137,17 +194,60 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
       return r;
     }
     const d = lookup(ctx, t.name, t.span, owner);
-    if (d && (d.kind === "type" || d.kind === "resource")) {
-      r = { kind: "nominal", id: d.id };
-      if (t.args.length) add(ctx, "T001", "User types are not generic", t.span);
-    } else if (d) add(ctx, "T001", `${t.name} is not a type`, t.span, [d.span]);
+    const params = (d && "typeParams" in d ? d.typeParams : undefined) ?? [];
+    const args = t.args.map((a) => resolve(ctx, a, owner));
+    if (
+      d &&
+      (d.kind === "type" || d.kind === "resource" || d.kind === "interface") &&
+      args.length !== params.length
+    )
+      add(
+        ctx,
+        "T001",
+        params.length
+          ? `${t.name} takes ${params.length} type arguments: ${t.name}<${params.join(", ")}>`
+          : `${t.name} takes no type arguments`,
+        t.span,
+        [d.span],
+      );
+    if (d?.kind === "type" && d.alias) {
+      r = resolveAlias(ctx, d, d.alias);
+      if (params.length) r = substitute(r, d.id, params, args);
+    } else if (
+      d &&
+      (d.kind === "type" || d.kind === "resource" || d.kind === "interface")
+    )
+      r = params.length
+        ? {
+            kind: "nominal",
+            id: d.id,
+            args: params.map((_, i) => args[i] ?? errorType),
+          }
+        : { kind: "nominal", id: d.id };
+    else if (d) add(ctx, "T001", `${t.name} is not a type`, t.span, [d.span]);
   }
   ctx.ir.types.set(nodeKey(t.span), r);
   return r;
 }
+/** The target of a transparent alias; every use of the alias has this type. */
+export function resolveAlias(
+  ctx: CheckContext,
+  d: TypeDecl,
+  alias: TypeRef,
+): Type {
+  if (ctx.aliasesInProgress.has(d.id)) {
+    add(ctx, "T001", `Type alias ${d.name} refers to itself`, alias.span);
+    return errorType;
+  }
+  ctx.aliasesInProgress.add(d.id);
+  const r = resolve(ctx, alias, d);
+  ctx.aliasesInProgress.delete(d.id);
+  return r;
+}
 export const containsResource = (ctx: CheckContext, t: Type): boolean =>
   t.kind === "nominal"
-    ? ctx.resourceTypes.has(t.id)
+    ? ctx.resourceTypes.has(t.id) ||
+      (t.args ?? []).some((a) => containsResource(ctx, a))
     : t.kind === "list"
       ? containsResource(ctx, t.element)
       : t.kind === "result"
@@ -161,7 +261,7 @@ export function expect(
   related: Span[] = [],
   natHint = "If the value can go below zero, change Nat to Int in its declaration. For machine state, keep a finite range, for example `state count: Int in 0..3 = 0;`.",
 ): void {
-  if (!compatible(a, b)) {
+  if (!compatible(a, b) && !implementsInterface(ctx.ir, a, b)) {
     const subtraction =
       typeKey(a) === "Int" && typeKey(b) === "Nat"
         ? ctx.subtractions.get(span)

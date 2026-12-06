@@ -52,6 +52,11 @@ import {
   planRowsFresh,
 } from "../dist/architecture/plan-rows.js";
 import { writeLocalTrust } from "../dist/project/local-trust.js";
+import {
+  parseDesignText,
+  readDesignText,
+} from "../dist/architecture/design-text.js";
+import { storeDesignContent } from "../dist/architecture/design-sync.js";
 import { executeGraph } from "../dist/graph/commands.js";
 
 const run = promisify(execFile);
@@ -1127,6 +1132,19 @@ test("plan versions: built comes from code links; finish needs every item built,
     });
     assert.equal(v2.version.id, "v2");
     assert.deepEqual(states(v2), [["R2", "planned"]]);
+    // A refused change saves nothing: the record it would create is absent.
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "start",
+        id: "v9",
+        items: [{ item: "R99", title: "Refused" }],
+      }),
+      { code: "version-open" },
+    );
+    await assert.rejects(planItemDetail({ ...options, item: "R99" }), {
+      code: "item-not-found",
+    });
     // v1 keeps its own shape: a note changed in v2 reads as it was in v1.
     await changePlanVersion({
       ...options,
@@ -1352,6 +1370,23 @@ test("plan versions: built comes from code links; finish needs every item built,
       [gone.missingCode.map((m) => m.item), gone.missingCodeTotal],
       [["R4", "R5"], 2],
     );
+    // Every write left the committed design text whole: a file per record,
+    // version, link and change, reading back exactly as the store holds it.
+    const text = await readDesignText(root);
+    for (const path of ["plan/records/R1.json", "versions/v1.jsonl"])
+      assert.ok(text.has(path), path);
+    const store = await openArchitectureStore(root, { readOnly: true });
+    try {
+      const held = storeDesignContent(store);
+      assert.ok(held.design.codeLinks.length && held.design.changes.length);
+      assert.equal(
+        [...text.keys()].filter((p) => p.startsWith("links/")).length,
+        held.design.codeLinks.length,
+      );
+      assert.deepEqual(parseDesignText(text), held);
+    } finally {
+      closeArchitectureStore(store);
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

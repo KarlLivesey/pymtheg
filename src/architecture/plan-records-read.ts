@@ -54,9 +54,12 @@ export interface PlanRecords {
   ): { total: number; items: PlanItem[] };
 }
 
+/** At a path or under it; the empty path (the project) holds every placed record. */
 const underPath = (location: string | undefined, path: string) =>
   !!location &&
-  (location === path || location.startsWith(path.replace(/\/+$/, "") + "/"));
+  (!path ||
+    location === path ||
+    location.startsWith(path.replace(/\/+$/, "") + "/"));
 
 const bare = (id: string) => id.replace(/^plan:/, "");
 
@@ -111,6 +114,7 @@ function fromRows(db: Database): PlanRecords {
   /** The location condition: the path itself, or also anything under it. */
   const at = (path: string, exact?: boolean): [string, string[]] => {
     if (exact) return ["location = ?", [path]];
+    if (!path) return ["location IS NOT NULL", []];
     const prefix = path.replace(/\/+$/, "") + "/";
     return [
       "(location = ? OR (location >= ? AND location < ?))",

@@ -74,6 +74,11 @@ function App() {
   const [codeGraphOpen, setCodeGraphOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
   const [architectureRefresh, setArchitectureRefresh] = useState(0);
+  // Each planning store change, with the head revision it reported.
+  const [planningChange, setPlanningChange] = useState({
+    count: 0,
+    revision: null as string | null,
+  });
   const [runs, setRuns] = useState<StudioRun[]>([]),
     [selectedRun, setSelectedRun] = useState(""),
     [frozen, setFrozen] = useState(false),
@@ -114,7 +119,6 @@ function App() {
     rangeDrafts,
     setRangeDrafts,
     implementationDrafts,
-    setImplementationDrafts,
   } = drafts;
   const [clientId] = useState(() => crypto.randomUUID());
   const lastLocalRequest = useRef("");
@@ -326,6 +330,8 @@ function App() {
     },
     runCheck,
     observeExternal: recovery.observeExternal,
+    observePlanning: (revision) =>
+      setPlanningChange((old) => ({ count: old.count + 1, revision })),
   });
   // Edits, not file switches or unfreezing, start an automatic check.
   const editNeedsCheck = useEffectEvent(
@@ -488,13 +494,8 @@ function App() {
         {(architectureVisited || architectureOpen) && (
           <div hidden={!architectureOpen || codeGraphOpen}>
             <ArchitectureView
-              implementationDrafts={implementationDrafts}
-              onImplementationDrafts={setImplementationDrafts}
-              recoverySaved={recovery.currentAcknowledged}
               refresh={architectureRefresh}
-              checkedRunId={
-                current?.status === "completed" ? current.id : undefined
-              }
+              planningChange={planningChange}
               onOpenSource={(file) => {
                 void openFile(file);
                 setArchitectureOpen(false);

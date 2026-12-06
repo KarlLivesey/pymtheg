@@ -4,19 +4,22 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
-export function check(source, extra = []) {
+import { analyseFile } from "../dist/analysis/index.js";
+import { exitStatus } from "../dist/reporting/report.js";
+import { json } from "../dist/shared/identity.js";
+/**
+ * What `pymtheg check FILE --format json` reports and exits with: the CLI's
+ * analysis worker runs analyseFile on the file, prints the report with
+ * json() and exits with exitStatus(report). Run in this process, without a
+ * CLI process per check.
+ */
+export function check(source) {
   const dir = mkdtempSync(join(tmpdir(), "pym-test-"));
   try {
     const file = join(dir, "main.pym");
     writeFileSync(file, source);
-    const p = spawnSync(
-      process.execPath,
-      ["dist/cli/main.js", "check", file, "--format", "json", ...extra],
-      { encoding: "utf8" },
-    );
-    assert.equal(p.signal, null, p.stderr);
-    return { code: p.status, report: JSON.parse(p.stdout) };
+    const { report } = analyseFile(file);
+    return { code: exitStatus(report), report: JSON.parse(json(report)) };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -163,6 +166,17 @@ test("file success/error exits and cleanup correction", () => {
       .outcome,
     "established",
   );
+  // `creates result` implies its resource's state effect; callers still declare it.
+  const created = check(
+    resource +
+      "type E = Failed; op open() -> Result<File, E> creates result; flow use() -> Unit { call open() as r; match r { Ok(f) => { transition f -> Closed; } Failed => { } } }",
+  );
+  assert.deepEqual(
+    created.report.diagnostics
+      .filter((d) => d.code === "E002")
+      .map((d) => d.path),
+    [["use", "open"]],
+  );
 });
 test("transfer is not cleanup; failing callee and use after move", () => {
   const src =
@@ -235,6 +249,8 @@ test("borrows cannot mutate, transfer or escape; own per iteration settles", () 
       "O003",
     ),
   );
+  // A literal count of one runs the body exactly once.
+  assert.equal(loop("for i in 1 { call close(take f); } return unit;").code, 0);
 });
 test("cancellation cleanup checked at intermediate resource states", () => {
   const r = check(
@@ -349,6 +365,48 @@ test("Result errors are closed unions and cannot override the success tag", () =
     ),
   );
 });
+test("type aliases, generic types and tuples", () => {
+  for (const [source, code, found] of [
+    ["type Id = String; flow f(s: String) -> Id { return s; }", 0, []],
+    [
+      "type Bytes = List<Nat>; rule n(b: Bytes) -> Nat = b.count; flow f(b: List<Nat>) -> Nat { return n(b); }",
+      0,
+      [],
+    ],
+    [
+      "type Loop = List<Loop>; flow f(x: Loop) -> Unit { return unit; }",
+      1,
+      ["T001"],
+    ],
+    ["type Choice = String | Int;", 1, ["P002"]],
+    ["type Key = { id: Nat }; type K = Key;", 0, ["T001"]],
+    [
+      "type Page<T> = { items: List<T>, next: Nat }; type Maybe<T> = Some(T) | Nothing; flow f(p: Page<Nat>) -> Maybe<Nat> { for n in p.items { return Some(n); } return Nothing; } flow g(n: Nat) -> Nat { let p = Page { items: [n], next: 0 }; return p.next; }",
+      0,
+      [],
+    ],
+    [
+      "type Page<T> = { items: List<T> }; flow f(p: Page<String>) -> List<Nat> { return p.items; }",
+      1,
+      ["T002"],
+    ],
+    [
+      "type Page<T> = { items: List<T> }; flow f(p: Page) -> Unit { return unit; }",
+      1,
+      ["T001"],
+    ],
+    [
+      "type Page<T> = { items: List<T> }; flow f() -> Unit { let p = Page { items: [] }; return unit; }",
+      1,
+      ["T001"],
+    ],
+    ["type Pair = (Nat, String);", 1, ["P002"]],
+  ]) {
+    const r = check(source);
+    assert.equal(r.code, code, source);
+    assert.deepEqual(codes(r), found, source);
+  }
+});
 test("nested resource containers cannot silently lose ownership obligations", () => {
   assert.ok(
     codes(
@@ -383,6 +441,31 @@ test("identifier spelling cannot access object prototypes in symbolic bounds", (
   );
   assert.equal(r.code, 0);
   assert.equal(cost(r, "f").maximum, "6");
+});
+test("interface calls use the interface contract for every implementation", () => {
+  const r = check(
+    "type E = Failed; interface Sink { op build(n: Nat) -> Result<Nat, E> effects(io.A, io.B) cost calls upper 2; } " +
+      "type Http = { url: String }; impl Sink for Http { op build(n: Nat) -> Result<Nat, E> effects(io.A) cost calls exact 1; } " +
+      "type Bad = { x: Nat }; impl Sink for Bad { op build(n: Int) -> Result<Nat, E> effects(io.C) cost calls exact 3; } " +
+      "type Partial = { y: Nat }; impl Sink for Partial { } " +
+      "flow run(sink: Sink) -> Result<Nat, E> effects(io.A, io.B) budget calls <= 2 { call sink.build(1) as r; propagate r; } " +
+      'flow concrete() -> Result<Nat, E> effects(io.A, io.B) { call run(Http { url: "u" }) as r; propagate r; }',
+  );
+  assert.deepEqual(
+    codes(r)
+      .filter((c) => c === "T008" || c === "T009")
+      .sort(),
+    ["T008", "T009"],
+  );
+  const result = (name, kind) =>
+    r.report.results.find(
+      (x) => x.analysisKind === kind && x.propertyId.includes("#" + name + "/"),
+    );
+  assert.equal(result("run", "types-effects-outcomes").outcome, "established");
+  assert.equal(
+    result("concrete", "types-effects-outcomes").outcome,
+    "established",
+  );
 });
 test("call contracts distinguish literal violation, discharge, and pending proof", () => {
   const src =
