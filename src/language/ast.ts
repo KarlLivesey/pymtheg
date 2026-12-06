@@ -139,6 +139,8 @@ export interface Resource extends BaseDecl {
 }
 export interface Callable extends BaseDecl {
   kind: "op" | "flow" | "rule";
+  /** Type parameters of a generic operation, `op first<T>(...)`. */
+  typeParams?: string[];
   params: Param[];
   paramsSpan?: Span;
   result: TypeRef;
