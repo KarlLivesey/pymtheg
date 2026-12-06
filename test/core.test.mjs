@@ -526,6 +526,8 @@ test("type aliases, generic types, tuples and string operations", () => {
       ["T001"],
     ],
     ["type Pair = (Nat, String);", 1, ["P002"]],
+    // Deep type nesting is a located parse error, not a crashed worker.
+    [`type Deep = ${"List<".repeat(2000)}Nat${">".repeat(2000)};`, 1, ["P002"]],
     [
       "type Maybe<T> = Some(T) | Nothing; op first<T>(xs: List<T>) -> Maybe<T>; flow f(ns: List<Nat>) -> Nat { call first(ns) as m; match m { Some(n) => { return n; } Nothing => { return 0; } } }",
       0,
@@ -589,6 +591,12 @@ test("type aliases, generic types, tuples and string operations", () => {
       [],
     ],
     ["flow f(s: Set<List<Nat>>) -> Unit { return unit; }", 1, ["T001"]],
+    // Type parameters inside a Map are inferred and substituted.
+    [
+      "op first<T>(m: Map<String, T>) -> T; op singleton<T>(value: T) -> Map<String, T>; flow f(m: Map<String, Nat>) -> Map<String, Nat> { call first(m) as n; call singleton(n) as one; return one; }",
+      0,
+      [],
+    ],
   ]) {
     const r = check(source);
     assert.equal(r.code, code, source);

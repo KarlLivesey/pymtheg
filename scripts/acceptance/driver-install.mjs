@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { APP, GLOBAL_PREFIX, GO_PROJECT, GO_TOOLCHAIN_CACHE, HOME, OUT, PROJECT, TGZ, TRUST_FILE, scenario } from "./driver-env.mjs";
+import { APP, GLOBAL_PREFIX, GO_PROJECT, GO_TOOLCHAIN_CACHE, HOME, OUT, PROJECT, TGZ, TOOLCHAIN_TOOLS, TRUST_FILE, scenario } from "./driver-env.mjs";
 import { all, exit } from "./driver-expect.mjs";
 import { excerpt, step } from "./driver-record.mjs";
 
@@ -39,7 +39,8 @@ export async function networkOff() {
  *    (~/.npm/_cacache, _logs, _npx, _update-notifier-last-checked): npm and
  *    npx write there on every invocation, not Pymtheg;
  *  - the checkout trust answers and their SQLite lock (D22), and the
- *    toolchain cache for the trusted Go fixture;
+ *    toolchain cache for the trusted Go fixture and the machine-wide tools
+ *    folder its helper is built into;
  *  - /tmp/node-compile-cache: Node's module compile cache, which the npm CLI
  *    enables for itself (Pymtheg's source never calls enableCompileCache);
  *  (Nothing for Go: the product runs go in a closed environment without HOME,
@@ -50,7 +51,7 @@ export async function networkOff() {
 export async function writesOutside() {
   const npmOwn = ["_cacache/", "_logs/", "_npx/", "_update-notifier-last-checked"].map((p) => `${HOME}/.npm/${p}`);
   const allowed = [`${PROJECT}/`, `${HOME}/legacy/`, `${GO_PROJECT}/`, `${HOME}/restic/`, `${APP}/`, ...npmOwn, "/tmp/node-compile-cache/", "/acc/"];
-  if (scenario === "c-node-go-rust") allowed.push(GO_TOOLCHAIN_CACHE + "/");
+  if (scenario === "c-node-go-rust") allowed.push(GO_TOOLCHAIN_CACHE + "/", TOOLCHAIN_TOOLS + "/");
   const trustFiles = new Set([TRUST_FILE, join(HOME, ".config", "pymtheg", "trust.lock.sqlite")]);
   const allowedLocation = (path) =>
     trustFiles.has(path) ? path : allowed.find((prefix) => path.startsWith(prefix));

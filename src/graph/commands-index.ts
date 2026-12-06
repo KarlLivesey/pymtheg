@@ -30,6 +30,7 @@ import {
   type SessionRun,
 } from "./session.js";
 import type { SourceFilter } from "./source-filter.js";
+import type { StampCache } from "./file-stamps.js";
 import type { SqliteGraphStore } from "./store.js";
 import type { LanguageModule, ToolchainRequest } from "./types.js";
 import { stage, stageSync } from "./work.js";
@@ -52,6 +53,8 @@ export interface CommandIndexInput {
   configuration: unknown;
   checkpointSettings: unknown;
   sourceFilter: SourceFilter;
+  /** The command's stamp cache: the second check reuses this run's reads. */
+  stamps: StampCache;
   toolchainDirectory: string;
   toolsDirectory: string;
   moduleCall: ModuleCall;
@@ -87,7 +90,13 @@ export async function runCommandIndex(
   input: CommandIndexInput,
 ): Promise<CommandIndexResult> {
   const { request, options, signal, root, registry, settings } = input;
-  const { toolchains, rustManifest, rustInputs, rustSettingsHash } = settings;
+  const {
+    toolchains,
+    rustManifest,
+    rustAllFeatures,
+    rustInputs,
+    rustSettingsHash,
+  } = settings;
   const toolchainOn = Object.keys(toolchains).length > 0;
   const currentStore = input.store;
   let { inventory, metadata, invalidatedRustKey } = input;
@@ -218,6 +227,7 @@ export async function runCommandIndex(
             toolchainDirectory: input.toolchainDirectory,
             toolsDirectory: input.toolsDirectory,
             ...(rustManifest === undefined ? {} : { rustManifest }),
+            ...(rustAllFeatures ? { rustAllFeatures } : {}),
             ...(rustInputs && toolchains.rust !== undefined
               ? { rustInputs }
               : {}),
@@ -248,6 +258,7 @@ export async function runCommandIndex(
         undefined,
         input.sourceFilter,
         options.inventory,
+        input.stamps,
       ),
     );
     metadata = await stage("command.metadata", () =>

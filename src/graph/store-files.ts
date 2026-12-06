@@ -208,6 +208,13 @@ export function symbolsOfFiles(
     }),
   );
 }
+/** Whether any indexed file lies under `folder` (a project-relative path). */
+export function hasFilesUnder(db: DatabaseSync, folder: string): boolean {
+  // Paths under "a/b" sort between "a/b/" and "a/b0" ("0" follows "/").
+  return !!db
+    .prepare("SELECT 1 FROM graph_files WHERE path >= ? AND path < ? LIMIT 1")
+    .get(folder + "/", folder + "0");
+}
 /** Command preflight reads metadata without returning source text or parse facts. */
 export function fileInventory(db: DatabaseSync, path?: string) {
   return db

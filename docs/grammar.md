@@ -103,6 +103,7 @@ all at once; the list is read once, before any call. g returns Unit or
 `Result<Unit, E>`, and r is Ok or the error of one failing call, after which
 the remaining calls may be skipped or stopped (running their own cancellation
 cleanup). `time` is one call's, other metrics are per element.
+A protocol call in a `parallel for` is pending per element, as in a block.
 `within 15min` starts no attempt once 15min have passed: the retry then takes
 at most 15min plus one attempt, and checking explores stopping at any attempt.
 An op with any `cost` line costs 0 in the metrics it does not name. `if` and `match` are also expressions that choose a value; every branch

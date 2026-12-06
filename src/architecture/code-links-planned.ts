@@ -9,7 +9,11 @@
  * record title in its `path` file), otherwise symbols named like the title.
  * `location.signature` is not compared. */
 import type { PlanningRecords } from "./plan-entities.js";
-import type { ArchitectureEntity, PlanLocation } from "./schema.js";
+import {
+  canonicalPlanPath,
+  type ArchitectureEntity,
+  type PlanLocation,
+} from "./schema.js";
 import type { ArchitectureStore } from "./store.js";
 import { planRecord, planRowsFresh } from "./plan-rows.js";
 import { projectRoot, withStore } from "./code-links-store.js";
@@ -141,15 +145,33 @@ export function locationCandidates(
 export type LinkProposal =
   | { status: "proposed"; symbol: SymbolSummary; reason: string }
   | { status: "ambiguous"; candidates: SymbolSummary[]; reason: string }
-  | { status: "missing" | "unverifiable"; reason: string };
+  | { status: "missing" | "unverifiable"; reason: string }
+  /** The planned location is a folder in the code: there is no symbol to
+   * link; it is built through its parts. */
+  | { status: "present"; reason: string };
 
 /** The link a record's planned location proposes: proposed only when exactly
  * one symbol is there; null when the record has no symbol or path planned. */
 export function proposeLink(
   graph: SqliteGraphStore,
   view: GraphView,
-  item: { title: string; kind?: string; location?: PlanLocation | undefined },
+  planned: {
+    title: string;
+    kind?: string;
+    location?: PlanLocation | undefined;
+  },
 ): LinkProposal | null {
+  // Records stored before paths were canonicalised at input read the same way.
+  const item =
+    planned.location?.path === undefined
+      ? planned
+      : {
+          ...planned,
+          location: {
+            ...planned.location,
+            path: canonicalPlanPath(planned.location.path),
+          },
+        };
   const where = item.location;
   if (!where || (where.symbol === undefined && where.path === undefined))
     return null;
@@ -164,7 +186,28 @@ export function proposeLink(
     };
   // Only symbols whose kind can carry the record's (the `link add` kind rule).
   const located = locationCandidates(graph, item, 21);
-  const found = located.filter((s) => kindFits(item.kind, s.kind));
+  let found = located.filter((s) => kindFits(item.kind, s.kind));
+  // A file planned with no symbol and nothing in it named like the record:
+  // the file's own symbol (the one spanning it, e.g. a Go file or a
+  // TypeScript module), when its kind can carry the record.
+  let whole = false;
+  if (!found.length && file && where.symbol === undefined) {
+    const length = (
+      graphStore.fileSnapshot(graph, where.path!)?.text ?? ""
+    ).trimEnd().length;
+    const own = graphStore
+      .findSymbols(graph, { file: where.path! })
+      .filter(
+        (s) =>
+          s.range.start === 0 &&
+          s.range.end >= length &&
+          kindFits(item.kind, s.kind),
+      );
+    if (own.length === 1) {
+      found = own;
+      whole = true;
+    }
+  }
   if (!found.length && located.length)
     return {
       status: "missing",
@@ -179,7 +222,9 @@ export function proposeLink(
     return {
       status: "proposed",
       symbol: view.summarize(found[0]!),
-      reason: `The only symbol at the planned location (${at}).`,
+      reason: whole
+        ? `The file at the planned location (${where.path}).`
+        : `The only symbol at the planned location (${at}).`,
     };
   if (found.length)
     return {
@@ -192,12 +237,23 @@ export function proposeLink(
       status: "unverifiable",
       reason: `${where.path} parsed only partially (${file.reason}); the planned location (${at}) cannot be checked.`,
     };
+  if (
+    where.path !== undefined &&
+    file === null &&
+    graphStore.hasFilesUnder(graph, where.path)
+  )
+    return {
+      status: "present",
+      reason: `${where.path} is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).`,
+    };
   return {
     status: "missing",
     reason:
       where.path !== undefined && file === null
         ? `${where.path} is not in the code yet (planned: ${at}).`
-        : `No symbol at the planned location (${at}) yet.`,
+        : where.path !== undefined && where.symbol === undefined
+          ? `${where.path} has no symbol named ${item.title} that can carry a planned ${item.kind ?? "record"}.`
+          : `No symbol at the planned location (${at}) yet.`,
   };
 }
 

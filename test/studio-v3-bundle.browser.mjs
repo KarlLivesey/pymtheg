@@ -76,7 +76,7 @@ try {
   );
   const downloading = page.waitForEvent("download");
   await page
-    .getByRole("button", { name: "Export this revision", exact: true })
+    .getByRole("button", { name: "Export documents and records", exact: true })
     .click();
   const download = await downloading;
   const output = join(root, "download.json");

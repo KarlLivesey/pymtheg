@@ -592,6 +592,7 @@ export function ArchitectureView({
           ) : (
             <ArchitectureViewBrowser
               index={index}
+              kindCounts={summary?.kinds ?? {}}
               view={view}
               query={query}
               setQuery={setQuery}

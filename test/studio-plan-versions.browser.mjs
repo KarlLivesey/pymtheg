@@ -9,10 +9,13 @@ import { until } from "./until.mjs";
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
+import { storagePath } from "../dist/storage/local.js";
+import { daemonSocketPath } from "../dist/mcp/graph-daemon-client.js";
 import {
   createCodeLink,
   createRequirement,
@@ -69,6 +72,11 @@ try {
   const items = panel.getByRole("table", { name: "Planned items" });
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
     "start in app.ts (ok)",
+  );
+  // Linked before it was planned: to build until that code changes, and
+  // the row says why.
+  await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
+    "Its linked code is unchanged since it was planned",
   );
   // At 1080p the first item is on the first screen, under the tabs, not
   // pushed below it by the planning overview and revision picker.
@@ -225,6 +233,12 @@ try {
       "export function start(n: number) { return n + 1; }\nexport function total() { return start(2); }\n",
     );
     await expect(linked).toContainText("code changed");
+    // Closing Studio leaves nothing writing: the daemon it was the last
+    // client of (no linger here) has released its lease and its socket.
+    await app.close();
+    app = undefined;
+    assert.equal(existsSync(storagePath(root, "graphSync")), false);
+    assert.equal(existsSync(daemonSocketPath(root)), false);
   }
   console.log("plan versions panel: ok");
 } finally {

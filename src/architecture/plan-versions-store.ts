@@ -28,7 +28,6 @@ import type { StudioService } from "../studio/service.js";
 import { planSchema, type PlanItem } from "./schema.js";
 import {
   readStoreDocument,
-  readStoreIndex,
   storeActiveRevisionId,
   storeHasDocument,
 } from "./store.js";
@@ -70,16 +69,18 @@ export interface PlanSnapshot {
 }
 export type { PlanReading };
 
-/** The head plan from an open store; null when there is none. Code links
- * are read separately, a record at a time (`plan-code.ts`). */
+/** The head plan from an open store; null when there is none. Only the
+ * plan document is read (its stored hash checked); the head's other
+ * documents are not indexed. Code links are read separately, a record at a
+ * time (`plan-code.ts`). */
 function readPlanDocument(
   store: ArchitectureStore | null,
 ): PlanSnapshot | null {
-  const index = store ? readStoreIndex(store) : null;
-  if (!store || !index?.documents.some((d) => d.path === nativePlanPath))
+  const revision = store ? storeActiveRevisionId(store) : null;
+  if (!store || !revision || !storeHasDocument(store, nativePlanPath, revision))
     return null;
   const parsed = planSchema.safeParse(
-    JSON.parse(readStoreDocument(store, index.id, nativePlanPath).text),
+    JSON.parse(readStoreDocument(store, revision, nativePlanPath).text),
   );
   if (!parsed.success)
     throw new PlanVersionError(
@@ -92,7 +93,7 @@ function readPlanDocument(
     versions?: unknown;
   };
   delete plan.versions;
-  return { revision: index.id, plan };
+  return { revision, plan };
 }
 
 /** Runs `use` with the planning store open and the head plan read; refuses
@@ -194,6 +195,10 @@ export interface PlanVersionItem {
   /** No code link yet and a planned location: the link it proposes (only
    * when exactly one symbol is there), or why none is. Never applied. */
   proposal?: LinkProposal;
+  /** Still to build although code is linked: it was linked when the item
+   * entered the version, and that code has not changed since. Built is new
+   * work, so it counts once the code changes (or a new link is added). */
+  unchangedSincePlanned?: true;
 }
 export interface PlanVersionStatus {
   schema: typeof planVersionsSchema;
@@ -281,10 +286,17 @@ function pageArgument(
  * finished version keeps the links that built it; those are shown. */
 function itemRow(
   records: PlanRecords,
-  entry: { item: string; group: string; reason?: string; links?: string[] },
+  entry: {
+    item: string;
+    group: string;
+    reason?: string;
+    links?: string[];
+    baseline?: Record<string, string>;
+  },
   state: EntryProgressState,
   current: readonly ItemLink[],
 ): PlanVersionItem {
+  const baseline = entry.baseline;
   const shown = entry.links
     ? current.filter((l) => entry.links!.includes(l.id))
     : current;
@@ -297,6 +309,12 @@ function itemRow(
     group: entry.group,
     state,
     ...(entry.reason ? { reason: entry.reason } : {}),
+    ...(state === "planned" &&
+    baseline &&
+    current.length &&
+    current.every((l) => baseline[l.id] === l.fingerprint)
+      ? { unchangedSincePlanned: true as const }
+      : {}),
     links: shown.map(({ id, state, identity, path }) => ({
       id,
       state,
@@ -349,6 +367,19 @@ function missingCode(
   return { items, total };
 }
 
+/** `entries` in runs of `size`, one run at a time. */
+function* chunks<T>(entries: Iterable<T>, size: number): Generator<T[]> {
+  let run: T[] = [];
+  for (const entry of entries) {
+    run.push(entry);
+    if (run.length === size) {
+      yield run;
+      run = [];
+    }
+  }
+  if (run.length) yield run;
+}
+
 /** One pass over the chosen version's entries: progress, groups, the items
  * still to build and one page of rows. Memory is one page plus the groups. */
 function statusFrom(
@@ -373,63 +404,78 @@ function statusFrom(
     );
   let version: PlanVersionStatus["version"] = null;
   if (chosen) {
-    // The entry being read and its links, which the judge asks for again.
-    let current: { entry: PlanVersionEntry; links: ItemLink[] } | undefined;
+    // Entries are read a chunk at a time, with their records, satisfiers,
+    // parts and code links read together; the judge (one for the whole
+    // version, so its memo and order are as before) asks the chunk first.
+    let near = {
+      records: shape.records,
+      links: new Map<string, ItemLink[]>(),
+      entries: new Map<string, PlanVersionEntry>(),
+    };
+    const linksOf = (id: string) => near.links.get(id) ?? code.linksOf(id);
     const judge = progressContext(
-      shape.records,
-      (id) => (id === current?.entry.item ? current.links : code.linksOf(id)),
-      (id) =>
-        id === current?.entry.item
-          ? current.entry
-          : table.versionEntry(db, chosen.id, id),
+      {
+        record: (id) => near.records.record(id),
+        satisfiersOf: (id) => near.records.satisfiersOf(id),
+        partsOf: (id) => near.records.partsOf(id),
+      },
+      linksOf,
+      (id) => near.entries.get(id) ?? table.versionEntry(db, chosen.id, id),
     );
     const progress = emptyCounts();
     const groups = new Map<string, ProgressCounts>();
     const toBuild: string[] = [];
     const items: PlanVersionItem[] = [];
     let matching = 0;
-    for (const entry of table.versionEntries(db, chosen.id)) {
-      current = { entry, links: code.linksOf(entry.item) };
-      const state = judge.state(entry.item);
-      const counts = groups.get(entry.group) ?? emptyCounts();
-      for (const c of [progress, counts]) {
-        c.total++;
-        c[state]++;
+    for (const chunk of chunks(table.versionEntries(db, chosen.id), 256)) {
+      const ids = chunk.map((entry) => entry.item);
+      near = {
+        records: shape.records.near(ids),
+        links: code.linksNear(ids),
+        entries: new Map(chunk.map((entry) => [entry.item, entry])),
+      };
+      for (const entry of chunk) {
+        const links = near.links.get(entry.item)!;
+        const state = judge.state(entry.item);
+        const counts = groups.get(entry.group) ?? emptyCounts();
+        for (const c of [progress, counts]) {
+          c.total++;
+          c[state]++;
+        }
+        groups.set(entry.group, counts);
+        const left = state === "planned" || state === "unverified";
+        if (left && toBuild.length < listedToBuild) toBuild.push(entry.item);
+        if (page.toBuildOnly && !left) continue;
+        const index = matching++;
+        if (index < offset || index >= offset + limit) continue;
+        const row = itemRow(near.records, entry, state, links);
+        // Built through other records: name them and their code.
+        if (state === "built" && !links.length) {
+          const through = [
+            ...near.records.satisfiersOf(entry.item),
+            ...near.records.partsOf(entry.item),
+          ]
+            .filter((id) => judge.state(id) === "built")
+            .slice(0, 5);
+          if (through.length)
+            row.builtThrough = through.map((id) => ({
+              item: id,
+              title: near.records.record(id)?.title ?? "",
+              links: linksOf(id)
+                .slice(0, 3)
+                .map(({ identity, path }) => ({ identity, path })),
+            }));
+        }
+        const record = links.length
+          ? undefined
+          : near.records.record(entry.item);
+        const proposal =
+          record && code.graph && code.view
+            ? proposeLink(code.graph, code.view, record)
+            : null;
+        if (proposal) row.proposal = proposal;
+        items.push(row);
       }
-      groups.set(entry.group, counts);
-      const left = state === "planned" || state === "unverified";
-      if (left && toBuild.length < listedToBuild) toBuild.push(entry.item);
-      if (page.toBuildOnly && !left) continue;
-      const index = matching++;
-      if (index < offset || index >= offset + limit) continue;
-      const row = itemRow(shape.records, entry, state, current.links);
-      // Built through other records: name them and their code.
-      if (state === "built" && !current.links.length) {
-        const through = [
-          ...shape.records.satisfiersOf(entry.item),
-          ...shape.records.partsOf(entry.item),
-        ]
-          .filter((id) => judge.state(id) === "built")
-          .slice(0, 5);
-        if (through.length)
-          row.builtThrough = through.map((id) => ({
-            item: id,
-            title: shape.records.record(id)?.title ?? "",
-            links: code
-              .linksOf(id)
-              .slice(0, 3)
-              .map(({ identity, path }) => ({ identity, path })),
-          }));
-      }
-      const record = current.links.length
-        ? undefined
-        : shape.records.record(entry.item);
-      const proposal =
-        record && code.graph && code.view
-          ? proposeLink(code.graph, code.view, record)
-          : null;
-      if (proposal) row.proposal = proposal;
-      items.push(row);
     }
     const missing =
       chosen.status === "open"

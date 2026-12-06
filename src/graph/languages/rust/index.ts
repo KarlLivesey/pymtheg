@@ -244,6 +244,9 @@ const rust: LanguageModule = {
               ...(route.configurations
                 ? { configurations: Object.fromEntries(route.configurations) }
                 : {}),
+              ...(route.featureGates
+                ? { featureGates: Object.fromEntries(route.featureGates) }
+                : {}),
             },
           }
         : {}),

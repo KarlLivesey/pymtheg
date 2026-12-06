@@ -3,6 +3,7 @@
  * the open version's actions, and drift between planned and code connections. */
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { CodeIndexNotice, useCodeIndex } from "./ReindexCode";
 import { RecordPicker, type PickedRecord } from "./RecordPicker";
 
 interface Counts {
@@ -20,6 +21,8 @@ interface Item {
   group: string;
   state: string;
   reason?: string;
+  /** Linked already when planned, and that code has not changed since. */
+  unchangedSincePlanned?: true;
   links: { id: string; state: string; identity: string; path: string }[];
   builtThrough?: {
     item: string;
@@ -59,6 +62,11 @@ interface Drift {
   titles?: Record<string, string>;
 }
 
+/** A question is answered (built) by the decision that satisfies it. */
+const questionLabel: Record<string, string> = {
+  built: "Answered",
+  planned: "Open",
+};
 const stateLabel: Record<string, string> = {
   planned: "To build",
   built: "Built",
@@ -169,18 +177,17 @@ export function PlanVersionsPanel({
       );
   };
   const stale = status?.graph?.staleFiles ?? [];
+  const codeIndex = useCodeIndex(changes + reads);
   return (
     <section className="plan-versions" aria-labelledby="plan-versions-heading">
       <h2 id="plan-versions-heading">Plan versions</h2>
       {error ? <p role="alert">{error}</p> : null}
       {!status && !error ? <p role="status">Reading plan versions…</p> : null}
-      {stale.length ? (
-        <p role="status">
-          {stale.length} file{stale.length === 1 ? "" : "s"} changed since the
-          last code index, so built states may be out of date. Re-index the code
-          (for example <code>pymtheg graph index</code>) to update them.
-        </p>
-      ) : null}
+      <CodeIndexNotice
+        index={codeIndex}
+        staleFiles={stale.length}
+        onIndexed={() => setReads((n) => n + 1)}
+      />
       {status?.versions.length ? (
         <nav aria-label="Versions" className="tabs">
           {status.versions.map((ver) => (
@@ -260,8 +267,18 @@ export function PlanVersionsPanel({
                     {i.group ? ` [${i.group}]` : ""}
                   </td>
                   <td>
-                    {stateLabel[i.state] ?? i.state}
+                    {(i.kind === "question"
+                      ? questionLabel[i.state]
+                      : undefined) ??
+                      stateLabel[i.state] ??
+                      i.state}
                     {i.reason ? ` (${i.reason})` : ""}
+                    {i.unchangedSincePlanned && (
+                      <div className="muted">
+                        Its linked code is unchanged since it was planned; it
+                        counts as built once that code changes.
+                      </div>
+                    )}
                   </td>
                   <td>
                     {i.links.length
@@ -273,7 +290,10 @@ export function PlanVersionsPanel({
                       : i.builtThrough?.length
                         ? i.builtThrough.map((t) => (
                             <div key={t.item}>
-                              Built through {t.item} {t.title}
+                              {i.kind === "question"
+                                ? "Answered by"
+                                : "Built through"}{" "}
+                              {t.item} {t.title}
                               {t.links.map((l) => (
                                 <span key={l.identity + l.path}>
                                   {": "}
@@ -282,7 +302,9 @@ export function PlanVersionsPanel({
                               ))}
                             </div>
                           ))
-                        : "No linked code"}
+                        : i.kind === "question"
+                          ? "No answer yet"
+                          : "No linked code"}
                   </td>
                   {open ? (
                     <td>
@@ -472,7 +494,11 @@ export function PlanVersionsPanel({
           {!drift.unplanned.length &&
           !drift.missing.length &&
           !drift.unconfirmed.length ? (
-            <p>No drift: the code and the plan connect the same items.</p>
+            <p>
+              {drift.compared
+                ? "No drift: the code and the plan connect the same items."
+                : "Nothing to compare yet: drift needs planned connections between built items."}
+            </p>
           ) : (
             <ul aria-label="Drift">
               {drift.unplanned.map((d) => (

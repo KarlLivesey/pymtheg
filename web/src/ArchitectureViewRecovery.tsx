@@ -49,16 +49,21 @@ export function ArchitectureViewRecovery({
         architecture.
       </p>
       <p>
-        Started from{" "}
-        {revisions.find((r) => r.id === draft.restored?.baseRevision)?.label ??
-          "an earlier retained version"}{" "}
-        ·{" "}
-        {revisions.find((r) => r.id === draft.restored?.baseRevision)?.source ??
-          "origin not recorded"}
-        .{" "}
+        {/* What the draft is first, then the revision it started from with
+            that revision's own origin (where it was saved). */}
         {draft.restored.kind === "document"
-          ? `Document: ${draft.restored.document.path}.`
-          : `${status(draft.restored.item.kind)}: ${draft.restored.item.title.trim() || "Untitled " + status(draft.restored.item.kind)}.`}
+          ? `Unsaved document ${draft.restored.document.path}`
+          : `Unsaved ${status(draft.restored.item.kind)} “${draft.restored.item.title.trim() || "Untitled " + status(draft.restored.item.kind)}”`}
+        , started from{" "}
+        {(() => {
+          const base = revisions.find(
+            (r) => r.id === draft.restored?.baseRevision,
+          );
+          return base
+            ? `the revision “${base.label}”${base.source ? ` (${base.source})` : ""}`
+            : "an earlier revision";
+        })()}
+        .
       </p>
       {draft.restored.baseRevision !== activeRevision && (
         <p>

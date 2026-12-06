@@ -31,12 +31,17 @@ export type ContractExpr =
   /** `recordId`: the record declaring the field, when it is a record. */
   | { kind: "field"; base: ContractExpr; name: string; recordId?: string }
   | { kind: "count"; base: ContractExpr }
-  /** A built-in Map operation: `Map()`, get, insert, remove or size. */
+  /**
+   * A built-in Map operation: `Map()`, get, insert, remove or size. `map`
+   * is its map type; `get` builds the built-in Option union `option`.
+   */
   | {
       kind: "map";
       op: "empty" | "get" | "insert" | "remove" | "size";
       receiver?: ContractExpr;
       args: ContractExpr[];
+      map?: Extract<ContractType, { kind: "map" }>;
+      option?: { unionId: string; unionArgs?: ContractType[] };
     }
   /** A String's length in Unicode code points. */
   | { kind: "length"; base: ContractExpr }
@@ -199,10 +204,11 @@ export type ContractStatement =
       kind: "retry";
       count: ContractExpr;
       outcome: string;
-      /** The wait schedule between attempts, as source text, for a note. */
-      backoff?: string;
-      /** The time limit after which no attempt starts, for a note. */
-      within?: string;
+      /** The wait before each later attempt: `base`, doubling, at most
+       * `cap`; `text` describes it for a note. */
+      backoff?: { base: ContractExpr; cap?: ContractExpr; text: string };
+      /** No attempt starts once `limit` has passed since the first. */
+      within?: { limit: ContractExpr; text: string };
       body: ContractStatement[];
     }
   /** Calls that run at once; their bindings are used after all finish. */
@@ -472,6 +478,22 @@ export function lowerBody(
       ...(payload ? { payload: type(payload) } : {}),
     };
   };
+  /** A map operation's map type and, for `get`, the Option it builds. */
+  const mapFacts = (t: Type | undefined, option: Type | undefined) => {
+    if (t?.kind !== "map") return {};
+    const union = option ? owner(option, "Some") : undefined;
+    return {
+      map: { kind: "map" as const, key: type(t.key), value: type(t.value) },
+      ...(union?.unionId
+        ? {
+            option: {
+              unionId: union.unionId,
+              ...(union.unionArgs ? { unionArgs: union.unionArgs } : {}),
+            },
+          }
+        : {}),
+    };
+  };
   const isText = (t: Type | undefined) =>
     t?.kind === "primitive" && t.name === "String";
   const numeric = (t: Type | undefined) =>
@@ -504,9 +526,16 @@ export function lowerBody(
             };
       case "field":
         if (e.name === "size") {
-          const kind = typeOf(e.base)?.kind;
+          const base = typeOf(e.base),
+            kind = base?.kind;
           if (kind === "map" || kind === "set")
-            return { kind, op: "size", receiver: expr(e.base), args: [] };
+            return {
+              kind,
+              op: "size",
+              receiver: expr(e.base),
+              args: [],
+              ...mapFacts(base, undefined),
+            };
         }
         return e.name === "count" && typeOf(e.base)?.kind === "list"
           ? { kind: "count", base: expr(e.base) }
@@ -520,13 +549,21 @@ export function lowerBody(
           callee = target ? ir.symbols.get(target) : undefined;
         const builtin = builtinCall(target);
         if (builtin) {
-          const dot = e.name.indexOf(".");
+          const dot = e.name.indexOf("."),
+            receiver = dot > 0 ? e.name.slice(0, dot) : null,
+            result = info(e)?.type;
           return {
             ...builtin,
-            ...(dot > 0
-              ? { receiver: { kind: "local", name: e.name.slice(0, dot) } }
+            ...(receiver
+              ? { receiver: { kind: "local", name: receiver } }
               : {}),
             args: e.args.map((a) => expr(a.expr)),
+            ...(builtin.kind === "map"
+              ? mapFacts(
+                  receiver ? locals.get(receiver) : result,
+                  builtin.op === "get" ? result : undefined,
+                )
+              : {}),
           };
         }
         if (callee && callable(callee))
@@ -796,10 +833,21 @@ export function lowerBody(
           kind: "retry",
           count: expr(s.count),
           outcome: s.outcome,
-          ...(s.within ? { within: contractExpression(s.within.expr) } : {}),
+          ...(s.within
+            ? {
+                within: {
+                  limit: expr(s.within.expr),
+                  text: contractExpression(s.within.expr),
+                },
+              }
+            : {}),
           ...(s.backoff
             ? {
-                backoff: `wait ${contractExpression(s.backoff.base)}${s.backoff.cap ? `, doubling up to ${contractExpression(s.backoff.cap)}` : ", doubling"}, before each later attempt`,
+                backoff: {
+                  base: expr(s.backoff.base),
+                  ...(s.backoff.cap ? { cap: expr(s.backoff.cap) } : {}),
+                  text: `wait ${contractExpression(s.backoff.base)}${s.backoff.cap ? `, doubling up to ${contractExpression(s.backoff.cap)}` : ", doubling"}, before each later attempt`,
+                },
               }
             : {}),
           body: block(s.body),

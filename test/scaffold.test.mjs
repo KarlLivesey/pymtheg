@@ -111,6 +111,9 @@ test("generic types, operations and interfaces keep their shape in every target"
     await writeFile(
       file,
       "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; op find(id: Nat) -> Option<String>; op index(m: Map<String, Nat>) -> Nat; op unique(s: Set<Nat>) -> Nat; " +
+        "flow tally(m: Map<String, Nat>, k: String) -> Nat { match m.get(k) { Some(n) => { return n; } None => { let more = m.insert(k, 1); return more.size; } } } " +
+        "flow sameMap(a: Map<String, Nat>, b: Map<String, Nat>) -> Bool { return a == b; } " +
+        "flow sameSet(a: Set<Nat>, b: Set<Nat>) -> Bool { return a == b; } " +
         "flow loops() -> Nat { let mut limit = 1; let mut n = 0; while n < 2 bound limit { n = n + 1; limit = 3; } return n; } " +
         "rule pick(m: Maybe<Nat>) -> Nat = match m { Some(n) => if n > 10 { n } else { 10 }, Nothing => 0 }; " +
         "type Refusal = Shut; flow admit(n: Nat) -> Result<Nat, Refusal> { return if n > 10 { Ok(n) } else { Shut }; } " +
@@ -128,7 +131,9 @@ test("generic types, operations and interfaces keep their shape in every target"
         "type Fail = Lost; op putOne(id: String) -> Result<Unit, Fail> effects(remote.S); op tagOne(id: String) -> Result<Unit, Fail>; " +
         "flow putAll(ids: List<String>) -> Result<Unit, Fail> effects(remote.S) bound ids <= 4 { parallel for i in ids { call putOne(i) as r; } propagate r; } " +
         "flow tagAll(ids: List<String>) -> Result<Unit, Fail> bound ids <= 4 { parallel for i in ids { call tagOne(i) as r; } propagate r; } " +
-        "op ping(id: String) -> Unit; flow pingAll(ids: List<String>) -> Unit bound ids <= 4 { parallel for i in ids { call ping(i) as done; } assert done == unit; }",
+        "op ping(id: String) -> Unit; flow pingAll(ids: List<String>) -> Unit bound ids <= 4 { parallel for i in ids { call ping(i) as done; } assert done == unit; } " +
+        // Each thread shares the other locals by reference (DB-52).
+        "op pair(a: String, b: String) -> Unit; flow pairAll(ids: List<String>, prefix: String) -> Unit bound ids <= 4 { parallel for i in ids { call pair(prefix, i); } }",
     );
     const { ir } = analyseFile(file);
     for (const [target, expected] of [
@@ -151,6 +156,9 @@ test("generic types, operations and interfaces keep their shape in every target"
           "find(id: bigint): Option<string>",
           "index(m: ReadonlyMap<string, bigint>): bigint",
           "unique(s: ReadonlySet<bigint>): bigint",
+          // Two Maps are equal by their entries, not their (empty) own keys.
+          "if (a instanceof Map || b instanceof Map) {",
+          "if (a instanceof Set || b instanceof Set)",
           "export type Option<T>",
         ],
       ],
@@ -177,6 +185,9 @@ test("generic types, operations and interfaces keep their shape in every target"
           "if err := PutOne(ctx, i); err != nil {",
           "Find(id *big.Int) Option[string]",
           "Index(m map[string]*big.Int) *big.Int",
+          // Map lookups build the built-in Option; updates copy the map.
+          "if found, ok := m[k]; ok { return Option_Some[*big.Int]{Value: found} }",
+          "pymthegMapInsert(m, k, big.NewInt(1))",
           "Unique(s map[string]struct{}) *big.Int",
         ],
       ],
@@ -195,8 +206,11 @@ test("generic types, operations and interfaces keep their shape in every target"
           "std::thread::scope(|scope| {",
           "need an async runtime's join",
           'let outcome = handle.join().expect("parallel call panicked");',
+          "let prefix = &prefix; scope.spawn(move ||",
           "-> Option<std::string::String>",
           "m: std::collections::BTreeMap<std::string::String, num_bigint::BigUint>",
+          "std::option::Option::Some(found) => Option::Some(found.clone())",
+          "let mut next = m.clone(); next.insert(k.clone(),",
           "s: std::collections::BTreeSet<num_bigint::BigUint>",
         ],
       ],
@@ -247,7 +261,8 @@ test("a missing body decision preserves a declared signature and its open obliga
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      'flow missing() -> Unit { unknown "how does this work?"; } rule independent(n: Nat) -> Bool = n > 0;',
+      // Built-in names in comments and strings add no built-in types.
+      '// Option and Map are only words here.\nflow missing() -> Unit { unknown "how does this work? Option?"; } rule independent(n: Nat) -> Bool = n > 0;',
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir);
@@ -255,6 +270,7 @@ test("a missing body decision preserves a declared signature and its open obliga
     assert.match(result.source, /function missing/);
     assert.match(result.source, /Open decision:.*how does this work/);
     assert.match(result.source, /function independent/);
+    assert.ok(!/type Option/.test(result.source), result.source);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -297,12 +313,27 @@ for (const target of ["typescript", "rust", "go"]) {
   });
 }
 
-test("generated TypeScript fails immediately instead of returning a fabricated value or silently completing Unit", async () => {
+test("generated TypeScript fails immediately instead of returning a fabricated value or silently completing Unit", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "pym-stub-runtime-"));
   try {
     const file = join(root, "source.pym");
-    await writeFile(file, "op enabled() -> Bool; op finish() -> Unit;");
-    const source = scaffold(analyseFile(file).ir).source;
+    // `busy` always answers Busy, so a retry runs its whole wait schedule.
+    await writeFile(
+      file,
+      `op enabled() -> Bool; op finish() -> Unit;
+type E = Busy;
+flow busy() -> Result<Unit, E> effects(remote.S) { return Busy; }
+flow spaced() -> Result<Unit, E> effects(remote.S) {
+  retry 4 on Busy backoff 1s..2s { call busy() as r; match r { Ok(v) => { return Ok(unit); } Busy => { } } }
+  return Busy;
+}
+flow limited() -> Result<Unit, E> effects(remote.S) {
+  retry 10 on Busy backoff 1s..4s within 6s { call busy() as r; match r { Ok(v) => { return Ok(unit); } Busy => { } } }
+  return Busy;
+}`,
+    );
+    const { ir } = analyseFile(file);
+    const source = scaffold(ir).source;
     const js = ts.transpileModule(source, {
       compilerOptions: {
         target: ts.ScriptTarget.ES2022,
@@ -314,6 +345,34 @@ test("generated TypeScript fails immediately instead of returning a fabricated v
     );
     assert.throws(() => generated.enabled(), /Not implemented/);
     assert.throws(() => generated.finish(), /Not implemented/);
+    // Retries wait their backoff (1s, 2s, 2s) and `within` stops further
+    // attempts, on a controlled clock: nothing here really sleeps.
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+    const elapsed = async (run, ms) => {
+      let done = false;
+      run().then(() => (done = true));
+      const settled = [];
+      for (let at = 0; at <= ms; at++) {
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        settled.push(done);
+        if (at < ms) t.mock.timers.tick(1);
+      }
+      return settled.indexOf(true);
+    };
+    assert.equal(await elapsed(generated.spaced, 6000), 5000);
+    // Waits 1s, 2s and 4s: at 7s no attempt starts, since 6s have passed.
+    assert.equal(await elapsed(generated.limited, 9000), 7000);
+    t.mock.timers.reset();
+    // Go and Rust run the same schedule.
+    const go = scaffold(ir, "go").source,
+      rust = scaffold(ir, "rust").source;
+    assert.ok(go.includes("case <-time.After(wait):"), go);
+    assert.ok(
+      go.includes("if time.Since(started) >= 6000 * time.Millisecond {"),
+      go,
+    );
+    assert.ok(rust.includes("pymtheg_sleep(wait).await;"), rust);
+    assert.ok(rust.includes("async fn pymtheg_sleep("), rust);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

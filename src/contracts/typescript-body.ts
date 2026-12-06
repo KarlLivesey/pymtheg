@@ -20,6 +20,15 @@ export const typeScriptHelpers = {
     "function pymthegEqual(a: unknown, b: unknown): boolean {",
     "  if (a === b) return true;",
     '  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;',
+    // A Map has no own keys; compare its entries (keys are scalars).
+    "  if (a instanceof Map || b instanceof Map) {",
+    "    if (!(a instanceof Map && b instanceof Map) || a.size !== b.size) return false;",
+    "    for (const [k, v] of a) if (!b.has(k) || !pymthegEqual(v, b.get(k))) return false;",
+    "    return true;",
+    "  }",
+    // Nor has a Set; its elements are scalars.
+    "  if (a instanceof Set || b instanceof Set)",
+    "    return a instanceof Set && b instanceof Set && a.size === b.size && [...a].every((x) => b.has(x));",
     "  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;",
     "  const keys = Object.keys(x);",
     "  return keys.length === Object.keys(y).length && keys.every((k) => pymthegEqual(x[k], y[k]));",
@@ -392,13 +401,37 @@ function statements(
       }
       case "retry": {
         const attempt = fresh(f, "attempt"),
-          attempts = fresh(f, "attempts");
+          attempts = fresh(f, "attempts"),
+          started = s.within ? fresh(f, "started") : "",
+          wait = s.backoff ? fresh(f, "wait") : "";
+        // Durations are milliseconds; the wait is an awaited timer.
+        if (s.backoff) f.awaits = true;
+        const between = [
+          ...(s.backoff
+            ? [
+                `${indent}    // Backoff: ${s.backoff.text}.`,
+                `${indent}    await new Promise<void>((resolve) => setTimeout(resolve, ${wait}));`,
+                s.backoff.cap
+                  ? `${indent}    ${wait} = Math.min(${wait} * 2, ${expression(f, s.backoff.cap)});`
+                  : `${indent}    ${wait} *= 2;`,
+              ]
+            : []),
+          ...(s.within
+            ? [
+                `${indent}    // Start no attempt once ${s.within.text} have passed.`,
+                `${indent}    if (Date.now() - ${started} >= ${expression(f, s.within.limit)}) break;`,
+              ]
+            : []),
+        ];
         out.push(
           `${indent}const ${attempts} = ${expression(f, s.count)};`,
+          ...(s.within ? [`${indent}const ${started} = Date.now();`] : []),
+          ...(s.backoff
+            ? [`${indent}let ${wait} = ${expression(f, s.backoff.base)};`]
+            : []),
           `${indent}for (let ${attempt} = 1n; ${attempt} <= ${attempts}; ${attempt}++) {`,
-          ...(s.backoff ? [`${indent}  // Backoff: ${s.backoff}.`] : []),
-          ...(s.within
-            ? [`${indent}  // Start no attempt once ${s.within} have passed.`]
+          ...(between.length
+            ? [`${indent}  if (${attempt} > 1n) {`, ...between, `${indent}  }`]
             : []),
           ...nested(s.body),
           `${indent}  if (lastTag !== ${JSON.stringify(s.outcome)}) break;`,

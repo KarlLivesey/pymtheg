@@ -45,6 +45,29 @@ export interface GoScope {
   helpers: Set<GoHelper>;
 }
 export const goHelpers = {
+  // Maps are shared references in Go; a design's insert and remove make new
+  // maps, so these copy first.
+  pymthegMapInsert: [
+    "func pymthegMapInsert[K comparable, V any](m map[K]V, k K, v V) map[K]V {",
+    "    out := make(map[K]V, len(m)+1)",
+    "    for key, value := range m {",
+    "        out[key] = value",
+    "    }",
+    "    out[k] = v",
+    "    return out",
+    "}",
+  ],
+  pymthegMapRemove: [
+    "func pymthegMapRemove[K comparable, V any](m map[K]V, k K) map[K]V {",
+    "    out := make(map[K]V, len(m))",
+    "    for key, value := range m {",
+    "        if key != k {",
+    "            out[key] = value",
+    "        }",
+    "    }",
+    "    return out",
+    "}",
+  ],
   pymthegRef: [
     "func pymthegRef[T any](value T) *T {",
     "    return &value",
@@ -190,9 +213,10 @@ function expression(f: Frame, e: ContractExpr): string {
       return `${expression(f, e.base)}.${name}`;
     }
     case "map":
+      return mapOperation(f, e);
     case "set":
       throw new GoUnsupported(
-        `${e.kind === "map" ? "Map" : "Set"} operations are not emitted in Go bodies yet`,
+        "Set operations are not emitted in Go bodies yet",
       );
     case "count":
       f.scope.imports.add("math/big");
@@ -323,6 +347,46 @@ function conditional(
   } finally {
     f.result = outer;
     f.unitValue = outerUnit;
+  }
+}
+/** A built-in Map operation. Integer keys are their decimal strings, as the
+ * scaffold's map type states, since a *big.Int key compares by pointer. */
+function mapOperation(
+  f: Frame,
+  e: Extract<ContractExpr, { kind: "map" }>,
+): string {
+  const map = e.map;
+  if (!map) throw new GoUnsupported("Untyped map");
+  const integerKey = isInteger(map.key),
+    m = e.receiver ? expression(f, e.receiver) : "",
+    [k, v] = e.args.map((a) => expression(f, a)),
+    key = k && integerKey ? `${k}.String()` : k;
+  switch (e.op) {
+    case "empty":
+      return `${f.scope.type(map)}{}`;
+    case "size":
+      f.scope.imports.add("math/big");
+      return `big.NewInt(int64(len(${m})))`;
+    case "insert":
+      f.scope.helpers.add("pymthegMapInsert");
+      return `pymthegMapInsert(${m}, ${key}, ${v})`;
+    case "remove":
+      f.scope.helpers.add("pymthegMapRemove");
+      return `pymthegMapRemove(${m}, ${key})`;
+    case "get": {
+      const option = e.option;
+      const some = option && f.scope.variant(option.unionId, "Some"),
+        none = option && f.scope.variant(option.unionId, "None");
+      if (!option || !some || !none)
+        throw new GoUnsupported("Map lookup needs the built-in Option");
+      const args = instance(f, option.unionArgs),
+        result = f.scope.type({
+          kind: "named",
+          symbolId: option.unionId,
+          ...(option.unionArgs ? { args: option.unionArgs } : {}),
+        });
+      return `func() ${result} { if found, ok := ${m}[${key}]; ok { return ${some}${args}{Value: found} }; return ${none}${args}{} }()`;
+    }
   }
 }
 /** `[A, B]` naming a generic union's variant type with its arguments. */
@@ -615,13 +679,47 @@ function statements(
       case "retry": {
         f.scope.imports.add("math/big");
         const attempt = unique(f, "attempt"),
-          attempts = unique(f, "attempts");
+          attempts = unique(f, "attempts"),
+          started = s.within ? unique(f, "started") : "",
+          wait = s.backoff ? unique(f, "wait") : "";
+        if (s.backoff || s.within) f.scope.imports.add("time");
+        const between = [
+          ...(s.backoff
+            ? [
+                `${indent}        // Backoff: ${s.backoff.text}.`,
+                ...backoffWait(f, wait, `${indent}        `),
+                `${indent}        ${wait} *= 2`,
+                ...(s.backoff.cap
+                  ? [
+                      `${indent}        if ${wait} > ${expression(f, s.backoff.cap)} {`,
+                      `${indent}            ${wait} = ${expression(f, s.backoff.cap)}`,
+                      `${indent}        }`,
+                    ]
+                  : []),
+              ]
+            : []),
+          ...(s.within
+            ? [
+                `${indent}        // Start no attempt once ${s.within.text} have passed.`,
+                `${indent}        if time.Since(${started}) >= ${expression(f, s.within.limit)} {`,
+                `${indent}            break`,
+                `${indent}        }`,
+              ]
+            : []),
+        ];
         out.push(
           `${indent}${attempts} := ${expression(f, s.count)}`,
+          ...(s.within ? [`${indent}${started} := time.Now()`] : []),
+          ...(s.backoff
+            ? [`${indent}${wait} := ${expression(f, s.backoff.base)}`]
+            : []),
           `${indent}for ${attempt} := big.NewInt(1); ${attempt}.Cmp(${attempts}) <= 0; ${attempt} = new(big.Int).Add(${attempt}, big.NewInt(1)) {`,
-          ...(s.backoff ? [`${indent}    // Backoff: ${s.backoff}.`] : []),
-          ...(s.within
-            ? [`${indent}    // Start no attempt once ${s.within} have passed.`]
+          ...(between.length
+            ? [
+                `${indent}    if ${attempt}.Cmp(big.NewInt(1)) > 0 {`,
+                ...between,
+                `${indent}    }`,
+              ]
             : []),
           ...nested(s.body),
           `${indent}    if lastTag != ${JSON.stringify(s.outcome)} {`,
@@ -668,6 +766,22 @@ function statements(
       }
     }
   return out;
+}
+/** Waits `wait` before a later attempt. With a context and an error result
+ * a cancelled context ends the wait and returns its error; otherwise the
+ * wait sleeps. */
+function backoffWait(f: Frame, wait: string, indent: string): string[] {
+  const r = f.result;
+  if (!f.context || r.kind !== "result")
+    return [`${indent}time.Sleep(${wait})`];
+  const zero = isUnit(r.ok) ? "" : `*new(${f.scope.type(r.ok)}), `;
+  return [
+    `${indent}select {`,
+    `${indent}case <-ctx.Done():`,
+    `${indent}    return ${zero}ctx.Err()`,
+    `${indent}case <-time.After(${wait}):`,
+    `${indent}}`,
+  ];
 }
 function returnStatement(f: Frame, value: ContractExpr): string {
   const r = f.result;
