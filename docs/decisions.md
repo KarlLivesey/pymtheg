@@ -3863,9 +3863,9 @@ on Vector; 553 MiB on cli/cli counting direct changes). Only a connection
 that chose the write-ahead log at its first write takes the turnstile; with
 a rollback journal every write commits alone and takes no turn, as before.
 A connection that kept the rollback journal because another connection
-blocked its switch tries the switch again, without waiting, at each later
-write transaction, and batches once it succeeds; the index report counts
-the writes begun without the log.
+blocked its switch takes no turn for its life; if the store is later moved
+to the write-ahead log while it is open, its writes are correct but wait
+without the one-batch bound.
 Waiters are not served first in, first out, and nothing gives the run
 fairness against a continuous stream of writers. **Rules out:**
 savepoints per write (several times slower inserts), batches bounded by
