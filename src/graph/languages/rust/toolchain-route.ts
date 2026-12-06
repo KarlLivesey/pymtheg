@@ -388,6 +388,7 @@ async function route(
     ...(prepared.inputs ? { inputs: inputsReport(prepared.inputs) } : {}),
     // An observation only; nothing depends on it.
     analyzerMs: Math.round(run.elapsedMs),
+    ...(run.stages ? { stages: run.stages as unknown as Json } : {}),
     documents: joined.documents,
     partial,
     ...(run.scriptGaps.length
