@@ -4718,6 +4718,17 @@ state-dependent index is reported unsupported rather than expanded into case
 splits. Expansion is capped at 4,096 states, event instances and invariant
 terms, and a larger machine is reported unsupported with its size.
 
+
+### History archives carry design data
+A history archive (v4) carries plan versions with their entries, code links
+and the recorded changes of both, as stored rows, beside the checkpoints.
+Import adds what the project lacks. Where both sides hold the same version,
+link or record identity differently, recorded change IDs decide: the side
+holding changes to it that the other lacks is newer and wins; when both sides
+changed it, or neither history explains the difference, the whole import is
+refused and nothing changes. Nothing is dropped or overwritten silently.
+v1–v3 archives import as before, with no design data.
+
 ### Machine composition
 A machine reads or assigns another machine's state as `M.s` (and `M.s[i]`
 for indexed state). Checking a machine composes it with every machine it
@@ -4750,6 +4761,22 @@ flags are finite, so it always stops. Findings come from the final walk, so
 a transfer, illegal transition or wrong state in a later iteration is a
 counterexample. A literal positive count leaves the loop only from an
 iteration's end state; any other count may also skip the body.
+
+### Scaffolds keep flow bodies and machines
+
+The contract document now carries each flow and rule body, plus each
+self-contained machine, in lowered form (`src/contracts/body.ts`). Every
+name in it is already classified from the typed IR as a local, variant,
+callable or machine state, so emitters make no semantic choices. TypeScript
+stubs emit these bodies as real control flow: `switch` on the outcome tag,
+loops, `retry` as a bounded loop that repeats while the last call's outcome
+is the named tag, and `await` for suspending calls. Ownership steps become
+comments, and `on cancel` cleanup becomes a commented block. Abstract ops
+stay stubs, and the `fail-fast`/`empty` policy applies only to them. A
+machine becomes a state record plus initial, enabled, step and invariant
+functions. Composed machines and bodies a target cannot express are left
+out with a reason comment. Bodies are implementation, not contract, so they
+do not count as contract drift. Rust and Go bodies follow.
 
 ### Owned collections: `take`/`borrow` `List<R>` parameters
 
