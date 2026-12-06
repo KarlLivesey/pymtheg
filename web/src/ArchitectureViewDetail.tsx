@@ -63,7 +63,7 @@ export function ArchitectureViewDetail({
     createOnly: boolean,
   ) => void;
 }) {
-  const shown = useCodeStatus(index);
+  const shown = useCodeStatus(index.id);
   const data = detail && object(detail.data) ? detail.data : {};
   const calls = detail
     ? index.edges.filter((e) => e.from === detail.entity.id)
