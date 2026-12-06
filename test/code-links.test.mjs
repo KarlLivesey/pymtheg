@@ -459,19 +459,38 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       ).code,
       0,
     );
+    // A planned type whose location holds only a method: nothing compatible.
+    assert.equal(
+      (
+        await pym(
+          root,
+          "plan",
+          "add",
+          "M3",
+          "--kind",
+          "type",
+          "--title",
+          "Loader",
+          "--symbol",
+          "(*Repo).Load",
+        )
+      ).code,
+      0,
+    );
     const proposals = Object.fromEntries(
       (await planVersionStatus(options)).version.items
         .filter((i) => i.item.startsWith("M"))
         .map((i) => [
           i.item,
           i.proposal.status === "proposed"
-            ? `proposed ${i.proposal.symbol.identity}`
-            : i.proposal.status,
+            ? `proposed ${i.proposal.symbol.kind} ${i.proposal.symbol.identity}`
+            : `${i.proposal.status}: ${i.proposal.reason.split(" at ")[0]}`,
         ]),
     );
     assert.deepEqual(proposals, {
-      M1: "proposed (*Repo).Load",
-      M2: "missing",
+      M1: "proposed method (*Repo).Load",
+      M2: "missing: No symbol",
+      M3: "missing: No compatible symbol",
     });
     assert.equal(
       (await listCodeLinks({ ...options, record: "M1" })).links.length,
