@@ -191,7 +191,7 @@ function expression(f: Frame, e: ContractExpr): string {
         if (!name) throw new GoUnsupported(`Unknown field ${x.name}`);
         return `${name}: ${expression(f, x.value)}`;
       });
-      return `${f.scope.type({ kind: "named", symbolId: e.symbolId })}{${fields.join(", ")}}`;
+      return `${f.scope.type({ kind: "named", symbolId: e.symbolId, ...(e.args ? { args: e.args } : {}) })}{${fields.join(", ")}}`;
     }
     case "list":
       if (!e.type) throw new GoUnsupported("Untyped list");
@@ -224,13 +224,16 @@ function expression(f: Frame, e: ContractExpr): string {
       throw new GoUnsupported("An open decision inside an expression");
   }
 }
+/** `[A, B]` naming a generic union's variant type with its arguments. */
+const instance = (f: Frame, args: ContractType[] | undefined) =>
+  args?.length ? `[${args.map((a) => f.scope.type(a)).join(", ")}]` : "";
 function variantValue(
   f: Frame,
   e: Extract<ContractExpr, { kind: "variant" }>,
 ): string {
   const name = e.unionId && f.scope.variant(e.unionId, e.name);
   if (!name) throw new GoUnsupported(`Unresolved variant ${e.name}`);
-  return `${name}{${e.payload ? `Value: ${expression(f, e.payload)}` : ""}}`;
+  return `${name}${instance(f, e.unionArgs)}{${e.payload ? `Value: ${expression(f, e.payload)}` : ""}}`;
 }
 function callArgs(f: Frame, callee: GoCallee, args: ContractExpr[]): string {
   const out = args.map((a, i) => {
@@ -260,11 +263,15 @@ function tagOf(f: Frame, value: string, t: ContractType, err?: string) {
       : t.kind === "named"
         ? t.symbolId
         : undefined;
+  const union = t.kind === "result" ? t.error : t;
+  const args = instance(f, union.kind === "named" ? union.args : undefined);
   const subject = t.kind === "result" ? err! : value;
   const cases = unionId
     ? f.scope
         .variants(unionId)
-        .map((v) => `case ${v.type}: lastTag = ${JSON.stringify(v.name)}`)
+        .map(
+          (v) => `case ${v.type}${args}: lastTag = ${JSON.stringify(v.name)}`,
+        )
     : [];
   return [
     `lastTag = ""`,
@@ -469,7 +476,7 @@ function match(
       const variant = a.unionId && f.scope.variant(a.unionId, a.tag);
       if (!variant) throw new GoUnsupported(`Unresolved arm ${a.tag}`);
       return [
-        `${inner}case ${variant}:`,
+        `${inner}case ${variant}${instance(f, a.unionArgs)}:`,
         ...bodyOf(a, `${typed}.Value`, inner + "    "),
       ];
     }),

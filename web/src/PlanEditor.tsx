@@ -11,7 +11,9 @@ import { PlanStructureFields } from "./PlanStructureFields";
 import {
   codeKinds,
   keptCodeStatuses,
+  statusFromCode,
 } from "../../src/architecture/plan-status";
+import { useCodeStatus } from "./ArchitectureViewBrowser";
 import { api, ApiError } from "./api";
 import {
   linkComparisonBase,
@@ -54,6 +56,16 @@ export function PlanEditor({
     initial ?? newPlanItem(crypto.randomUUID()),
   );
   const initialItem = useRef(JSON.stringify(item));
+  // A code item's (or built component's) status comes from its code links:
+  // show it read-only beside the design status this form records.
+  const shownStatus = useCodeStatus(entitiesRevision)({
+    id: "plan:" + item.id,
+    status: item.status,
+  });
+  const derivedStatus =
+    initial && statusFromCode(item.kind) && shownStatus !== item.status
+      ? shownStatus
+      : "";
   const hasEdited = useRef(false);
   const [conflict, setConflict] = useState(false);
   const [sourceBusy, setSourceBusy] = useState(false);
@@ -187,6 +199,13 @@ export function PlanEditor({
               ))}
           </select>
         </label>
+        {derivedStatus && (
+          <p className="muted" aria-label="Shown status">
+            Shown as <strong>{derivedStatus.replaceAll("-", " ")}</strong>, from
+            its code links. A {item.kind.replaceAll("-", " ")}&apos;s progress
+            is not set here; the status above is its design status.
+          </p>
+        )}
         <label>
           Short title
           <input
