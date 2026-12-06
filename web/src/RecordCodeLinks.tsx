@@ -28,8 +28,8 @@ export function RecordCodeLinks({
 }) {
   // Bumped after linking or removing, to read the record's links again.
   const [version, setVersion] = useState(0);
-  // Keyed by record and read, so the list shows "Reading" until the answer
-  // to the newest read arrives, never an older answer such as "No code".
+  // Keyed by record and read. While a newer read runs, the record's last
+  // links stay shown (marked as updating), but never an older "No code".
   const key = `${record}\n${version}\n${changes}`;
   const [loaded, setLoaded] = useState<{
     key: string;
@@ -97,7 +97,10 @@ export function RecordCodeLinks({
         }),
       );
   const current = loaded?.key === key ? loaded : null,
-    links = current?.links ?? null,
+    previous = loaded?.key.startsWith(record + "\n") ? loaded : null,
+    reading = !current,
+    shownLinks = (current ?? previous)?.links ?? null,
+    links = reading && !shownLinks?.links.length ? null : shownLinks,
     error = current?.error ?? "";
   return (
     <section aria-labelledby="record-code-links">
@@ -199,6 +202,7 @@ export function RecordCodeLinks({
               </li>
             ))}
           </ul>
+          {reading && <p role="status">Updating linked code…</p>}
           <p className="muted">
             {links.staleFiles
               ? `${links.staleFiles} source files changed since the last code index; run pymtheg link check to update these states.`
@@ -207,7 +211,7 @@ export function RecordCodeLinks({
         </>
       )}
       {notice && <p role="status">{notice}</p>}
-      {loaded?.key.startsWith(record + "\n") && (
+      {previous && (
         <LinkCodeSearch
           record={record}
           onLinked={() => setVersion((v) => v + 1)}
