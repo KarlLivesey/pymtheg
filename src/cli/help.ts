@@ -2,7 +2,7 @@
 import { identity } from "../shared/identity.js";
 const commands = [
   [
-    "graph index|status|search TEXT|symbol SELECTOR|callers SELECTOR|callees SELECTOR|path FROM TO|impact SELECTOR|file PATH|uses UNIT [SYMBOL] [--root DIRECTORY] [--json] [--no-sync] [--case-sensitive] [--include-possible] [--verbose] [--depth 5] [--limit 1000]",
+    "graph index|status|search TEXT|symbol SELECTOR|callers SELECTOR|callees SELECTOR|path FROM TO|impact SELECTOR|file PATH|uses UNIT [SYMBOL] [--root DIRECTORY] [--json] [--no-sync] [--verify] [--case-sensitive] [--include-possible] [--verbose] [--depth 5] [--limit 1000]",
     "Index and query Go, Rust and TypeScript/JavaScript code; queries sync by content, with explicit candidates, failed files and stale warnings.",
   ],
   [
@@ -115,6 +115,7 @@ export function graphHelp() {
       .join("\n") +
     `\n\nA SELECTOR is a name, a qualified name (Rust Type::method works), path:line[:column] or a symbol: ref.\n` +
     `Options: --root DIRECTORY, --json, --verbose (offsets, refs, stored details), --no-sync (answer from the index as it is),\n` +
+    `--verify (read and hash every file; otherwise a file whose size, times and inode have not moved since it was hashed is not read again),\n` +
     `--case-sensitive (search), --include-possible (impact follows possible calls), --depth N (default 5), --limit N (default 1000).\n`
   );
 }
