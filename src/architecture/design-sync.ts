@@ -34,9 +34,9 @@ import {
   closeArchitectureStore,
   openArchitectureStore,
   readStoreDocument,
-  readStoreIndex,
   saveStoreCheckpoint,
   storeActiveRevisionId,
+  storeDocumentPaths,
   type ArchitectureStore,
 } from "./store.js";
 
@@ -46,10 +46,12 @@ const written = "design-text",
 
 /** The store's head documents and design data. */
 export function storeDesignContent(store: ArchitectureStore): DesignContent {
-  const index = readStoreIndex(store);
+  const head = storeActiveRevisionId(store);
   return {
-    documents: index
-      ? index.documents.map((d) => readStoreDocument(store, index.id, d.path))
+    documents: head
+      ? storeDocumentPaths(store, head).map((path) =>
+          readStoreDocument(store, head, path),
+        )
       : [],
     design: exportDesignData(store.db),
   };

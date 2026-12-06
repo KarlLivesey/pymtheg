@@ -24,6 +24,9 @@ import type { SqliteGraphStore } from "../graph/store.js";
 export interface PlanCode {
   /** One item's active code links, resolved now (`R1`, not `plan:R1`). */
   linksOf: (item: string) => ItemLink[];
+  /** Each of `items`' links as linksOf gives them, read in one query (one
+   * chunk of a version's entries). */
+  linksNear: (items: readonly string[]) => Map<string, ItemLink[]>;
   /** Every active code link, grouped by record in key order. */
   records: () => Generator<{ record: string; links: ItemLink[] }>;
   /** The graph snapshot the links were resolved against; null without one. */
@@ -132,6 +135,7 @@ export async function withPlanCode<T>(
     await beforeUse();
     return use({
       linksOf: () => [],
+      linksNear: (items) => new Map(items.map((item) => [item, []])),
       records: function* () {},
       graph: null,
       view: null,
@@ -143,6 +147,12 @@ export async function withPlanCode<T>(
   const range = db.prepare(
     "SELECT id, key, body FROM code_links WHERE removed = 0 AND key >= ? AND key < ? ORDER BY rowid",
   );
+  // The same ranges for several records (a JSON array of key prefixes).
+  const ranges = db.prepare(
+    "SELECT r.key AS n, c.id, c.key, c.body FROM json_each(?) r JOIN code_links c ON c.key >= r.value AND c.key < r.value || char(65535) WHERE c.removed = 0 ORDER BY r.key, c.rowid",
+  );
+  const keyPrefix = (item: string) =>
+    JSON.stringify(["plan:" + item]).slice(0, -1) + ",";
   const resolve = (view: GraphView | null, link: StoredCodeLink) =>
     view
       ? resolveOne(link, view, summary.failedFiles, present(link.record))
@@ -175,8 +185,16 @@ export async function withPlanCode<T>(
   };
   const code = (view: GraphView | null): PlanCode => ({
     linksOf: (item) => {
-      const prefix = JSON.stringify(["plan:" + item]).slice(0, -1) + ",";
-      return range.all(prefix, prefix + "￿").map((row) => linkOf(view, row));
+      const prefix = keyPrefix(item);
+      return range
+        .all(prefix, prefix + "\uffff")
+        .map((row) => linkOf(view, row));
+    },
+    linksNear: (items) => {
+      const found = new Map(items.map((item) => [item, [] as ItemLink[]]));
+      for (const row of ranges.iterate(JSON.stringify(items.map(keyPrefix))))
+        found.get(items[Number(row.n)]!)!.push(linkOf(view, row));
+      return found;
     },
     records: function* () {
       let record = "";
