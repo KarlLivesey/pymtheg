@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { chromium, firefox, webkit } from "@playwright/test";
-import { existsSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 
 // Browser journeys are scripts for scripts/gui-check.mjs, which bounds each
 // one and stops what it leaves behind. Picked up by `node --test` (whose
@@ -34,12 +35,73 @@ export function browserExecutable(
   return path;
 }
 
+const guarded = new Set();
+/** This process's children that lead their own process group (Linux /proc). */
+function childGroupLeaders() {
+  const task = `/proc/${process.pid}/task`;
+  if (!existsSync(task)) return [];
+  const children = readdirSync(task).flatMap((tid) => {
+    try {
+      return readFileSync(`${task}/${tid}/children`, "utf8")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean)
+        .map(Number);
+    } catch {
+      return [];
+    }
+  });
+  return children.filter((pid) => {
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      // Fields after "(comm) ": state, ppid, pgrp.
+      return (
+        Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[2]) === pid
+      );
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
+ * Playwright starts a browser as the leader of its own process group and
+ * kills that group only from its exit and signal handlers. A browser that
+ * cannot react when its test process dies (stopped, hung or crashing) then
+ * outlives a SIGKILLed test process under pid 1, with its helpers. Playwright
+ * does not expose a launched browser's pid, so the new group-leading child is
+ * taken from /proc. One watchdog per browser, outside the test's process
+ * group, waits for the test process to go and then kills the browser's group;
+ * once the browser has exited by itself it just ends.
+ */
+export function guardBrowser(browser) {
+  for (const pid of childGroupLeaders()) {
+    if (guarded.has(pid)) continue;
+    guarded.add(pid);
+    spawn(
+      "sh",
+      [
+        "-c",
+        'while kill -0 "$1" 2>/dev/null; do kill -0 "$2" 2>/dev/null || exit 0; sleep 1; done; kill -KILL -- "-$2" 2>/dev/null; exit 0',
+        "browser-watchdog",
+        String(process.pid),
+        String(pid),
+      ],
+      { detached: true, stdio: "ignore" },
+    ).unref();
+  }
+  return browser;
+}
+
+/** A browser type whose launched browsers cannot outlive the test process. */
 export function browserType(
   engine = process.env.PYM_TEST_ENGINE ?? "chromium",
 ) {
   const type = { chromium, firefox, webkit }[engine];
   if (!type) throw Error("Choose chromium, firefox or webkit.");
-  return type;
+  return {
+    launch: async (options) => guardBrowser(await type.launch(options)),
+  };
 }
 
 /** Test-profile settings only. Keep Firefox inside the shared process/thread budget. */

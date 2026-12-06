@@ -87,9 +87,17 @@ export async function connectDaemon(
   return undefined;
 }
 
-export function closeDaemonClient(client: DaemonClient): void {
+/** Leaves the daemon; settles once the daemon has closed the connection,
+ * which it does after it has stopped when this was its last client and it
+ * does not linger (graph-daemon.ts). */
+export function closeDaemonClient(client: DaemonClient): Promise<void> {
   client.closed = true;
-  client.socket.destroy();
+  const socket = client.socket;
+  if (socket.closed) return Promise.resolve();
+  return new Promise((resolve) => {
+    socket.once("close", () => resolve());
+    socket.end();
+  });
 }
 
 /** The tree as the daemon's live inventory holds it. */

@@ -12,9 +12,12 @@ interface Hit {
 /** Find a declaration in the code graph and link it to a planning record. */
 export function LinkCodeSearch({
   record,
+  indexed = true,
   onLinked,
 }: {
   record: string;
+  /** Whether the code has been indexed; with no index nothing can match. */
+  indexed?: boolean;
   onLinked: () => void;
 }) {
   const [query, setQuery] = useState(""),
@@ -99,7 +102,9 @@ export function LinkCodeSearch({
       )}
       {query.trim() && found?.text === query.trim() && !hits.length && (
         <p className="muted">
-          No declaration matches. The code graph answers from its last index.
+          {indexed
+            ? "No declaration matches. The code graph answers from its last index."
+            : "Nothing to search yet: the code has not been indexed. Re-index the code above, then search again."}
         </p>
       )}
       {message && <p role="status">{message}</p>}

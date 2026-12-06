@@ -230,6 +230,9 @@ export async function analyzeModule(
             ...(module.id === "rust" && options.rustManifest !== undefined
               ? { rustManifest: options.rustManifest }
               : {}),
+            ...(module.id === "rust" && options.rustAllFeatures
+              ? { rustAllFeatures: true }
+              : {}),
             ...(module.id === "rust" && options.rustInputs !== undefined
               ? { rustInputs: options.rustInputs }
               : {}),

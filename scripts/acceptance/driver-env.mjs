@@ -26,6 +26,8 @@ export const GLOBAL_PREFIX = join(HOME, ".npm-global");
 export const APP = join(HOME, "app");
 export const GO_PROJECT = join(HOME, "goproject");
 export const GO_TOOLCHAIN_CACHE = join(HOME, ".cache", "pymtheg", "toolchain", createHash("sha256").update(GO_PROJECT).digest("hex").slice(0, 24));
+/** The Go route builds its helper once per machine, here, for every checkout. */
+export const TOOLCHAIN_TOOLS = join(HOME, ".cache", "pymtheg", "toolchain", "tools");
 export const TRUST_FILE = join(HOME, ".config", "pymtheg", "trust.json");
 export const NODE_VERSION = process.version;
 /** Source files in the sample project: web 3 (TypeScript), service 4 (Go), engine 2 (Rust). */

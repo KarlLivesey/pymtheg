@@ -796,11 +796,19 @@ function fanOut(
       : { type: { kind: "primitive", name: "Int" } }),
   });
   const call = `${callee.name}(${callArgs(f, callee, c.args)})`;
+  // Each thread's closure moves its element; the other locals the call
+  // reads are shared by reference (each call clones or borrows its own),
+  // so the per-element closure moves nothing out of them.
+  const shared = [...new Set(argumentLocals(c.args))]
+    .filter((name) => name !== each.name)
+    .map((name) => lookup(f, name).rust)
+    .map((rust) => `let ${rust} = &${rust}; `)
+    .join("");
   const result = isUnit(callee.result);
   const out = [
     `${indent}let ${items} = ${source};`,
     `${indent}let ${result ? "_" : first} = std::thread::scope(|scope| {`,
-    `${indent}    let ${handles}: Vec<_> = ${items}.iter().map(|${element}| scope.spawn(move || { let mut ${element} = ${element}.clone(); ${call} })).collect();`,
+    `${indent}    let ${handles}: Vec<_> = ${items}.iter().map(|${element}| { ${shared}scope.spawn(move || { let mut ${element} = ${element}.clone(); ${call} }) }).collect();`,
     ...(result
       ? [
           `${indent}    for handle in ${handles} { handle.join().expect("parallel call panicked"); }`,
@@ -820,4 +828,16 @@ function fanOut(
     out.push(`${indent}let mut ${name} = ${result ? "()" : first};`);
   }
   return out;
+}
+/** The design locals an argument expression reads. */
+function argumentLocals(value: unknown): string[] {
+  if (Array.isArray(value)) return value.flatMap(argumentLocals);
+  if (!value || typeof value !== "object") return [];
+  const node = value as { kind?: unknown; name?: unknown };
+  return [
+    ...(node.kind === "local" && typeof node.name === "string"
+      ? [node.name]
+      : []),
+    ...Object.values(value).flatMap(argumentLocals),
+  ];
 }

@@ -20,6 +20,12 @@ export const typeScriptHelpers = {
     "function pymthegEqual(a: unknown, b: unknown): boolean {",
     "  if (a === b) return true;",
     '  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;',
+    // A Map has no own keys; compare its entries (keys are scalars).
+    "  if (a instanceof Map || b instanceof Map) {",
+    "    if (!(a instanceof Map && b instanceof Map) || a.size !== b.size) return false;",
+    "    for (const [k, v] of a) if (!b.has(k) || !pymthegEqual(v, b.get(k))) return false;",
+    "    return true;",
+    "  }",
     "  const x = a as Record<string, unknown>, y = b as Record<string, unknown>;",
     "  const keys = Object.keys(x);",
     "  return keys.length === Object.keys(y).length && keys.every((k) => pymthegEqual(x[k], y[k]));",
