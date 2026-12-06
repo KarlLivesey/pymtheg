@@ -488,8 +488,9 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     for (const [id, kind, title, path] of [
       ["M4", "module", "Persistence", "gopkg/persist.go"],
       ["M5", "component", "Go code", "gopkg"],
+      ["M6", "component", "Go code, spelt with a slash", "gopkg/"],
       // A function placed at its folder is found in the folder's files.
-      ["M6", "function", "begin", "ts"],
+      ["M7", "function", "begin", "ts"],
     ])
       assert.equal(
         (
@@ -524,7 +525,8 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       M3: "missing: No compatible symbol",
       M4: "proposed file persist.go",
       M5: "present: gopkg is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).",
-      M6: "proposed function begin",
+      M6: "present: gopkg is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).",
+      M7: "proposed function begin",
     });
     assert.equal(
       (await listCodeLinks({ ...options, record: "M1" })).links.length,
@@ -1221,12 +1223,18 @@ test("plan versions: built comes from code links; finish needs every item built,
       action: "plan",
       items: [{ item: "R2", note: "Later, in v2." }],
     });
+    const r2 = await planItemDetail({ ...options, item: "R2" });
     assert.deepEqual(
       [
         (await planItemDetail({ ...options, item: "R2", version: "v1" })).note,
-        (await planItemDetail({ ...options, item: "R2" })).note,
+        r2.note,
       ],
       ["", "Later, in v2."],
+    );
+    // Each save that changed R2 is in its history, newest first.
+    assert.deepEqual(
+      [r2.changes[0].change, r2.changes.at(-1).change],
+      ["changed", "added"],
     );
     // A built item planned again is built only once its linked code changes.
     await changePlanVersion({

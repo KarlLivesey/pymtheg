@@ -2,33 +2,33 @@
 assert	args
 assert_eq	args
 assert_ne	args
-cfg	consume
-column	consume
+cfg	consume	result=bool
+column	consume	result=u32
 compile_error	consume
-concat	consume
+concat	consume	result=&str
 dbg	args
 debug_assert	args
 debug_assert_eq	args
 debug_assert_ne	args
-env	consume
+env	consume	result=&str
 eprint	args
 eprintln	args
-file	consume
-format	args
-format_args	args
+file	consume	result=&str
+format	args	result=alloc::string::String
+format_args	args	result=core::fmt::Arguments
 include_bytes	consume
-include_str	consume
-line	consume
-matches	first
-module_path	consume
-option_env	consume
+include_str	consume	result=&str
+line	consume	result=u32
+matches	first	result=bool
+module_path	consume	result=&str
+option_env	consume	result=core::option::Option
 panic	args
 print	args
 println	args
-stringify	consume
+stringify	consume	result=&str
 todo	args
 unimplemented	args
 unreachable	args
-vec	args	semi
+vec	args	semi	result=alloc::vec::Vec
 write	args
 writeln	args

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { constants } from "node:fs";
-import { open, readdir } from "node:fs/promises";
+import { constants, type BigIntStats } from "node:fs";
+import { lstat, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { compare } from "./identity.js";
@@ -13,6 +13,12 @@ import {
 } from "./registry.js";
 import type { CommandMetadata } from "./command-checkpoint.js";
 import { walkEntry, type SourceFilter } from "./source-filter.js";
+import {
+  knownStamp,
+  settled,
+  stampOf,
+  type StampCache,
+} from "./file-stamps.js";
 
 export interface CapturedPath {
   path: string;
@@ -40,16 +46,29 @@ export const needsContext = (registry: LanguageRegistry, path: string) =>
   registry.modules.some((m) =>
     m.contextFiles?.some((pattern) => matchesPattern(path, pattern)),
   );
-/** Hash original bytes, never rely on mtimes. Stream files and refuse symlinks/FIFOs. */
+/** Hash original bytes (a stamp from `stamps` may stand for bytes hashed
+ * before; see file-stamps.ts). Stream files and refuse symlinks/FIFOs. */
 export async function captureInventory(
   root: string,
   registry: LanguageRegistry,
   signal: AbortSignal,
   listing?: InventoryListing,
   filter?: SourceFilter,
+  stamps?: StampCache,
 ): Promise<CapturedPath[]> {
   const output: CapturedPath[] = [];
-  await captureTree(root, registry, signal, output, "", false, listing, filter);
+  await captureTree(
+    root,
+    registry,
+    signal,
+    output,
+    "",
+    false,
+    listing,
+    filter,
+    undefined,
+    stamps,
+  );
   return output.sort((a, b) => compare(a.path, b.path));
 }
 
@@ -69,6 +88,7 @@ export async function captureTree(
   filter?: SourceFilter,
   // One reusable read buffer for the walk.
   buffer: Buffer = Buffer.allocUnsafe(64 * 1024),
+  stamps?: StampCache,
 ): Promise<void> {
   signal.throwIfAborted();
   count("inventory.directories");
@@ -100,6 +120,7 @@ export async function captureTree(
         listing,
         filter,
         buffer,
+        stamps,
       );
       continue;
     }
@@ -111,6 +132,7 @@ export async function captureTree(
       path,
       listing,
       buffer,
+      stamps,
     );
     if (captured) output.push(captured);
   }
@@ -124,6 +146,7 @@ export async function captureFile(
   path: string,
   listing?: InventoryListing,
   buffer: Buffer = Buffer.allocUnsafe(64 * 1024),
+  stamps?: StampCache,
 ): Promise<CapturedPath | undefined> {
   // The file is opened without following symlinks, checked, and read to EOF.
   const prefix = Buffer.allocUnsafe(2);
@@ -144,16 +167,37 @@ export async function captureFile(
     listing?.unclaimed.push(path);
     return undefined;
   }
+  // A stamp that has not moved since its bytes were hashed stands for them.
+  const known = stamps && knownStamp(stamps, path);
+  if (known && known.module === module && known.context === context) {
+    let now: BigIntStats | undefined;
+    try {
+      now = await lstat(join(root, path), { bigint: true });
+    } catch {
+      // Unreadable now: read below, which reports why.
+    }
+    if (
+      now?.isFile() &&
+      stampOf(now) === known.stamp &&
+      settled(now, known.hashedAt)
+    ) {
+      count("inventory.stampReused");
+      return { path, hash: known.hash, module, context, reason: known.reason };
+    }
+  }
   let hash = "";
   try {
+    const hashedAt = Date.now();
     const file = await open(
       join(root, path),
       constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
     );
     try {
       count("inventory.stats");
-      if (!(await stage("inventory.stat", () => file.stat())).isFile())
-        throw Error("Expected a regular source file");
+      const before = await stage("inventory.stat", () =>
+        file.stat({ bigint: true }),
+      );
+      if (!before.isFile()) throw Error("Expected a regular source file");
       const digest = createHash("sha256");
       let decoder = utf16 ? undefined : graphSourceDecoder(prefix, false);
       let prefixLength = 0;
@@ -193,6 +237,19 @@ export async function captureFile(
         }
       hash = digest.digest("hex");
       if (!valid) reason = sourceEncodingError(utf16);
+      // Recorded only when the bytes read are the bytes of this stamp.
+      if (stamps) {
+        const after = await file.stat({ bigint: true });
+        if (stampOf(after) === stampOf(before))
+          stamps.taken.set(path, {
+            module,
+            context,
+            hash,
+            reason,
+            stamp: stampOf(before),
+            hashedAt,
+          });
+      }
     } finally {
       await file.close();
     }

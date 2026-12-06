@@ -152,6 +152,12 @@ async function expand(
   return { body, echo };
 }
 
+/** The inputs a matcher accepts, as written between the delimiters. */
+export const sampleCalls = (matcher: string): string[] =>
+  samples(matcher).map((s) =>
+    s.pieces.map((p) => p.text).join(s.semi ? "; " : ", "),
+  );
+
 /**
  * Inputs a matcher accepts, as argument pieces. The first expression is
  * tried as a call (each further expression is a call), as the literal

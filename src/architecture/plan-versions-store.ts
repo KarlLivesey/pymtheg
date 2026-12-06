@@ -52,6 +52,7 @@ import { planRecordsReader, type PlanRecords } from "./plan-records-read.js";
 import type { ArchitectureStore } from "./store.js";
 import type { CheckpointOptions } from "./store-content.js";
 import { versionShape, type PlanReading } from "./plan-version-shape.js";
+import { recordHistory } from "./plan-rows.js";
 import * as graphStore from "../graph/store.js";
 
 export {
@@ -194,6 +195,10 @@ export interface PlanVersionItem {
   /** No code link yet and a planned location: the link it proposes (only
    * when exactly one symbol is there), or why none is. Never applied. */
   proposal?: LinkProposal;
+  /** Still to build although code is linked: it was linked when the item
+   * entered the version, and that code has not changed since. Built is new
+   * work, so it counts once the code changes (or a new link is added). */
+  unchangedSincePlanned?: true;
 }
 export interface PlanVersionStatus {
   schema: typeof planVersionsSchema;
@@ -281,10 +286,17 @@ function pageArgument(
  * finished version keeps the links that built it; those are shown. */
 function itemRow(
   records: PlanRecords,
-  entry: { item: string; group: string; reason?: string; links?: string[] },
+  entry: {
+    item: string;
+    group: string;
+    reason?: string;
+    links?: string[];
+    baseline?: Record<string, string>;
+  },
   state: EntryProgressState,
   current: readonly ItemLink[],
 ): PlanVersionItem {
+  const baseline = entry.baseline;
   const shown = entry.links
     ? current.filter((l) => entry.links!.includes(l.id))
     : current;
@@ -297,6 +309,12 @@ function itemRow(
     group: entry.group,
     state,
     ...(entry.reason ? { reason: entry.reason } : {}),
+    ...(state === "planned" &&
+    baseline &&
+    current.length &&
+    current.every((l) => baseline[l.id] === l.fingerprint)
+      ? { unchangedSincePlanned: true as const }
+      : {}),
     links: shown.map(({ id, state, identity, path }) => ({
       id,
       state,
@@ -816,6 +834,15 @@ export interface PlanItemDetail {
     reason?: string;
   }[];
   versionsTotal: number;
+  /** The record's latest changes (up to 20), newest first, each with the
+   * checkpoint that saved it, and how many there are. */
+  changes: {
+    checkpoint: string;
+    label: string;
+    created: string;
+    change: string;
+  }[];
+  changesTotal: number;
   graph: GraphSummary | null;
 }
 export interface PlanItemDetailInput extends CodeLinkOptions {
@@ -839,6 +866,20 @@ export async function planCodeStatuses(
       codeItemStatuses(snapshot.records, code.linksOf, snapshot.records.all()),
     ),
   }));
+}
+
+/** A record's latest changes, for its detail. */
+function recordChangesPage(store: ArchitectureStore, id: string) {
+  const page = recordHistory(store.db, id, 0, 20);
+  return {
+    changes: page.items.map(({ checkpoint, label, created, change }) => ({
+      checkpoint,
+      label,
+      created,
+      change,
+    })),
+    changesTotal: page.total,
+  };
 }
 
 /** One planned item: its note, planned and code connections, and version history. */
@@ -945,6 +986,7 @@ export async function planItemDetail(
         ...(entry.reason ? { reason: entry.reason } : {}),
       })),
       versionsTotal: history.total,
+      ...recordChangesPage(store, id),
       graph: code.summary,
     };
   });

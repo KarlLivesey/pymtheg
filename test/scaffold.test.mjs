@@ -18,7 +18,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s; rule under(a: Duration, b: Duration) -> Bool = a - b < 1s; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t;",
+      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s; rule under(a: Duration, b: Duration) -> Bool = a - b < 1s; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t; rule known(s: Set<Nat>, n: Nat) -> Bool = s.has(n) && s.remove(n).size < s.insert(n).size; rule listed(p: Nat, ps: List<Nat>) -> Bool = p in ps && all(q in ps, q > 0);",
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir, "typescript", "empty");
@@ -31,8 +31,8 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     );
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
-    // Main's six, plus label and the code-point comparison helper.
-    assert.equal(functions.length, 8);
+    // Main's six, plus label, known, listed and the code-point comparison helper.
+    assert.equal(functions.length, 10);
     // The empty policy applies to abstract operations; rules keep their design.
     const body = (name) =>
       functions.find((fn) => fn.name.text === name).body.getText(tree);
@@ -73,6 +73,25 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
       ),
       rust,
     );
+    // Set operations build new sets in TypeScript; other bodies are withheld.
+    assert.ok(
+      body("known").includes(
+        "(s.has(n) && (BigInt(new Set([...s].filter((item) => item !== n)).size) < BigInt(new Set(s).add(n).size)))",
+      ),
+      body("known"),
+    );
+    assert.ok(
+      go.includes("Set operations are not emitted in Go bodies yet"),
+      go,
+    );
+    // Membership and quantifiers range over the list's elements.
+    assert.ok(
+      body("listed").includes(
+        "ps.some((item1) => item1 === p) && ps.every((q) => (q > 0n))",
+      ),
+      body("listed"),
+    );
+    assert.ok(go.includes("List membership is not emitted in Go bodies yet"));
     assert.match(result.source, /amount: bigint/);
     assert.match(result.source, /readonly "id": string/);
     assert.match(result.source, /Effects: remote.Payment/);
@@ -87,9 +106,13 @@ test("generic types, operations and interfaces keep their shape in every target"
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; op find(id: Nat) -> Option<String>; op index(m: Map<String, Nat>) -> Nat; " +
+      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; op find(id: Nat) -> Option<String>; op index(m: Map<String, Nat>) -> Nat; op unique(s: Set<Nat>) -> Nat; " +
+        "flow tally(m: Map<String, Nat>, k: String) -> Nat { match m.get(k) { Some(n) => { return n; } None => { let more = m.insert(k, 1); return more.size; } } } " +
         "flow sameMap(a: Map<String, Nat>, b: Map<String, Nat>) -> Bool { return a == b; } " +
+        "flow sameSet(a: Set<Nat>, b: Set<Nat>) -> Bool { return a == b; } " +
         "flow loops() -> Nat { let mut limit = 1; let mut n = 0; while n < 2 bound limit { n = n + 1; limit = 3; } return n; } " +
+        "rule pick(m: Maybe<Nat>) -> Nat = match m { Some(n) => if n > 10 { n } else { 10 }, Nothing => 0 }; " +
+        "type Refusal = Shut; flow admit(n: Nat) -> Result<Nat, Refusal> { return if n > 10 { Ok(n) } else { Shut }; } " +
         "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
         "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; } " +
         // Using a concrete value as its interface needs a conversion.
@@ -128,8 +151,10 @@ test("generic types, operations and interfaces keep their shape in every target"
           // The built-in Option is emitted where the design uses it.
           "find(id: bigint): Option<string>",
           "index(m: ReadonlyMap<string, bigint>): bigint",
+          "unique(s: ReadonlySet<bigint>): bigint",
           // Two Maps are equal by their entries, not their (empty) own keys.
           "if (a instanceof Map || b instanceof Map) {",
+          "if (a instanceof Set || b instanceof Set)",
           "export type Option<T>",
         ],
       ],
@@ -156,6 +181,10 @@ test("generic types, operations and interfaces keep their shape in every target"
           "if err := PutOne(ctx, i); err != nil {",
           "Find(id *big.Int) Option[string]",
           "Index(m map[string]*big.Int) *big.Int",
+          // Map lookups build the built-in Option; updates copy the map.
+          "if found, ok := m[k]; ok { return Option_Some[*big.Int]{Value: found} }",
+          "pymthegMapInsert(m, k, big.NewInt(1))",
+          "Unique(s map[string]struct{}) *big.Int",
         ],
       ],
       [
@@ -176,6 +205,9 @@ test("generic types, operations and interfaces keep their shape in every target"
           "let prefix = &prefix; scope.spawn(move ||",
           "-> Option<std::string::String>",
           "m: std::collections::BTreeMap<std::string::String, num_bigint::BigUint>",
+          "std::option::Option::Some(found) => Option::Some(found.clone())",
+          "let mut next = m.clone(); next.insert(k.clone(),",
+          "s: std::collections::BTreeSet<num_bigint::BigUint>",
         ],
       ],
     ]) {
@@ -193,6 +225,22 @@ test("generic types, operations and interfaces keep their shape in every target"
           rust: /if iterations\d* >= bound\d* \{/,
         }[target],
       );
+      // `match` and `if` used as values keep the design's arms.
+      assert.match(
+        result.source,
+        {
+          typescript:
+            /case "Some": \{ const n = matched\d*\.value; return \(\(n > 10n\) \? n : 10n\); \}/,
+          go: /func\(\) \*big\.Int \{/,
+          rust: /\(match m\.clone\(\) \{ Maybe::Some\(mut n\) => \{ /,
+        }[target],
+      );
+      // A Result chosen by a conditional: Go returns (value, error) per branch.
+      if (target === "go")
+        assert.match(
+          result.source,
+          /return n, nil\n\s*\} else \{\n\s*return \*new\(\*big\.Int\), Refusal_Shut\{\}/,
+        );
     }
     // A Go interface cannot hold a generic operation, so contracts are incomplete.
     assert.deepEqual(
@@ -261,12 +309,27 @@ for (const target of ["typescript", "rust", "go"]) {
   });
 }
 
-test("generated TypeScript fails immediately instead of returning a fabricated value or silently completing Unit", async () => {
+test("generated TypeScript fails immediately instead of returning a fabricated value or silently completing Unit", async (t) => {
   const root = await mkdtemp(join(tmpdir(), "pym-stub-runtime-"));
   try {
     const file = join(root, "source.pym");
-    await writeFile(file, "op enabled() -> Bool; op finish() -> Unit;");
-    const source = scaffold(analyseFile(file).ir).source;
+    // `busy` always answers Busy, so a retry runs its whole wait schedule.
+    await writeFile(
+      file,
+      `op enabled() -> Bool; op finish() -> Unit;
+type E = Busy;
+flow busy() -> Result<Unit, E> effects(remote.S) { return Busy; }
+flow spaced() -> Result<Unit, E> effects(remote.S) {
+  retry 4 on Busy backoff 1s..2s { call busy() as r; match r { Ok(v) => { return Ok(unit); } Busy => { } } }
+  return Busy;
+}
+flow limited() -> Result<Unit, E> effects(remote.S) {
+  retry 10 on Busy backoff 1s..4s within 6s { call busy() as r; match r { Ok(v) => { return Ok(unit); } Busy => { } } }
+  return Busy;
+}`,
+    );
+    const { ir } = analyseFile(file);
+    const source = scaffold(ir).source;
     const js = ts.transpileModule(source, {
       compilerOptions: {
         target: ts.ScriptTarget.ES2022,
@@ -278,6 +341,34 @@ test("generated TypeScript fails immediately instead of returning a fabricated v
     );
     assert.throws(() => generated.enabled(), /Not implemented/);
     assert.throws(() => generated.finish(), /Not implemented/);
+    // Retries wait their backoff (1s, 2s, 2s) and `within` stops further
+    // attempts, on a controlled clock: nothing here really sleeps.
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 0 });
+    const elapsed = async (run, ms) => {
+      let done = false;
+      run().then(() => (done = true));
+      const settled = [];
+      for (let at = 0; at <= ms; at++) {
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        settled.push(done);
+        if (at < ms) t.mock.timers.tick(1);
+      }
+      return settled.indexOf(true);
+    };
+    assert.equal(await elapsed(generated.spaced, 6000), 5000);
+    // Waits 1s, 2s and 4s: at 7s no attempt starts, since 6s have passed.
+    assert.equal(await elapsed(generated.limited, 9000), 7000);
+    t.mock.timers.reset();
+    // Go and Rust run the same schedule.
+    const go = scaffold(ir, "go").source,
+      rust = scaffold(ir, "rust").source;
+    assert.ok(go.includes("case <-time.After(wait):"), go);
+    assert.ok(
+      go.includes("if time.Since(started) >= 6000 * time.Millisecond {"),
+      go,
+    );
+    assert.ok(rust.includes("pymtheg_sleep(wait).await;"), rust);
+    assert.ok(rust.includes("async fn pymtheg_sleep("), rust);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

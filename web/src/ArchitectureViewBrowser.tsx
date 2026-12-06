@@ -147,6 +147,7 @@ export function ArchitectureViewBrowser({
   },
   planningDocuments,
   planningChanges,
+  kindCounts,
   workspaceFileLimit,
   setWorkspaceFileLimit,
   inspect,
@@ -172,6 +173,8 @@ export function ArchitectureViewBrowser({
   planningDocuments: Set<string>;
   /** Bumped when the planning store changes. */
   planningChanges: number;
+  /** How many records of each kind the shown revision holds. */
+  kindCounts: Record<string, number>;
   workspaceFileLimit: number;
   setWorkspaceFileLimit: React.Dispatch<React.SetStateAction<number>>;
   inspect: (id: string) => Promise<void>;
@@ -265,13 +268,14 @@ export function ArchitectureViewBrowser({
               <option value="type">Types</option>
               <option value="document">Documents</option>
               <option value="heading">Document sections</option>
-              {["route", "command", "review", "profile", "release"].map(
-                (kind) => (
+              {/* Imported catalogue kinds, offered only when the design has some. */}
+              {["route", "command", "review", "profile", "release"]
+                .filter((kind) => kindCounts[kind])
+                .map((kind) => (
                   <option key={kind} value={kind}>
                     {kind}
                   </option>
-                ),
-              )}
+                ))}
               {planKinds
                 .filter((k) => k !== "function" && k !== "type")
                 .map((k) => (
