@@ -93,7 +93,7 @@ async function studioSteps(pym) {
 /** The steps every install shape must pass. */
 export async function coreSteps(P, { afterInit = [] } = {}) {
   await step({ id: "help", cmd: P(["--help"]), expect: all(exit(0), includes("graph index"), includes("link requirement"), includes("init [DIRECTORY]")) });
-  await step({ id: "version", cmd: P(["--version"]), expect: all(exit(0), (r) => (/^\d+\.\d+\.\d+\n?$/.test(r.stdout) ? null : `version output ${JSON.stringify(r.stdout)}`)) });
+  await step({ id: "version", cmd: P(["--version"]), expect: all(exit(0), (r) => (/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?\n?$/.test(r.stdout) ? null : `version output ${JSON.stringify(r.stdout)}`)) });
   // init: identity created; nothing outside .pymtheg/ created or changed.
   const rootBefore = snapshotTree(PROJECT);
   await step({

@@ -387,6 +387,22 @@ export async function mcpSteps(pym) {
     // `available:false` is reported only without a store; each requirement made one revision.
     expect: ok((j) => same([j.available, j.totalRevisions], [undefined, 2], "architecture summary (available; two revisions: plan:R2 by CLI, plan:R1 by MCP)")),
   });
+  // Plan versions: plan:R1 (made over MCP, linked above) planned into v1.
+  await call(
+    "mcp-plan_versions",
+    'plan_versions {action:"start", id:"v1", items:[{item:"R1"}]}, then plan_versions {}',
+    ["plan_versions"],
+    guarded(async () => {
+      const started = await tool("plan_versions", { action: "start", id: "v1", title: "Acceptance", items: [{ item: "R1" }] });
+      const status = await tool("plan_versions", {});
+      return { started, status };
+    }),
+    {
+      expect: ok(({ started, status }) =>
+        same([started.version?.id, status.version?.id, status.version?.progress?.total, (status.version?.items ?? []).map((i) => i.item)], ["v1", "v1", 1, ["R1"]], "plan version v1 with R1"),
+      ),
+    },
+  );
   // Every listed tool must have been exercised above; a new tool fails here
   // until the harness calls it.
   await step({
