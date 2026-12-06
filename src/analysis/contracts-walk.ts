@@ -43,6 +43,32 @@ export function checkExpression(
     if (feasible(right)) checkExpression(scope, e.right, right);
     return;
   }
+  if (e.kind === "if") {
+    // Each branch is checked only where it can run, under its own condition.
+    checkExpression(scope, e.test, env);
+    const test = truth(ir, e.test, env);
+    for (const [branch, taken] of [
+      [e.yes, true],
+      [e.no, false],
+    ] as const) {
+      if (test === !taken) continue;
+      const path = new Map(env);
+      if (test === null) path.set(conditionalPath, unknown);
+      refineResolved(ir, path, e.test, taken);
+      if (feasible(path)) checkExpression(scope, branch, path);
+    }
+    return;
+  }
+  if (e.kind === "match") {
+    checkExpression(scope, e.expr, env);
+    for (const arm of e.arms) {
+      const path = new Map(env);
+      path.set(conditionalPath, unknown);
+      if (arm.binding) path.set(arm.binding, unknown);
+      checkExpression(scope, arm.value, path);
+    }
+    return;
+  }
   if (e.kind === "call") checkCall(scope, e.span, e.args, env);
   if (e.kind === "binary" && (e.op === "/" || e.op === "%"))
     checkDivision(scope, e, env);

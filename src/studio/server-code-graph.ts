@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Studio's code graph reads over HTTP: the stored graph one level at a time.
+import type { AutoSyncStatus } from "../graph/auto-sync.js";
 import {
   planItemDetail,
   recordsLinkedAt,
@@ -85,7 +86,12 @@ function request(url: URL): CodeGraphRequest | null {
   }
 }
 
-export function codeGraphRoutes(jobs: CodeGraphJobs) {
+export function codeGraphRoutes(
+  jobs: CodeGraphJobs,
+  /** Auto-sync as it stands, for the status answer. */
+  autoSync: () => Promise<AutoSyncStatus> = () =>
+    Promise.resolve({ mode: "off", pending: false }),
+) {
   return async ({
     req,
     res,
@@ -148,7 +154,12 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
     const read = request(url);
     if (!read) return false;
     try {
-      return send(await readCodeGraph(jobs, read));
+      const answer = await readCodeGraph(jobs, read);
+      return send(
+        read.op === "status" && answer && typeof answer === "object"
+          ? { ...answer, autoSync: await autoSync() }
+          : answer,
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new StudioError(
