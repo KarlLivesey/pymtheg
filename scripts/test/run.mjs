@@ -5,7 +5,9 @@
 // test depends on machine speed or load (AGENTS.md). Other arguments are
 // passed to node's test runner (for example --test-reporter=dot).
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const CONCURRENCY = 24;
 
@@ -18,6 +20,9 @@ const patterns = full
       .map((line) => line.trim())
       .filter((line) => line && !line.startsWith("#"));
 
+// Facts every test file derives alike (test/isolated-config.mjs), kept
+// once for this run and removed when it ends.
+const runCache = mkdtempSync(join(tmpdir(), "pym-test-run-"));
 const { status, signal } = spawnSync(
   process.execPath,
   [
@@ -29,6 +34,7 @@ const { status, signal } = spawnSync(
     ...args.filter((arg) => arg !== "--full"),
     "test/*.test.mjs",
   ],
-  { stdio: "inherit" },
+  { stdio: "inherit", env: { ...process.env, PYM_TEST_RUN_CACHE: runCache } },
 );
+rmSync(runCache, { recursive: true, force: true });
 process.exitCode = status ?? (signal ? 1 : 0);
