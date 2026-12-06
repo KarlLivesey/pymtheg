@@ -87,7 +87,8 @@ function request(url: URL): CodeGraphRequest | null {
 export function codeGraphRoutes(
   jobs: CodeGraphJobs,
   /** Auto-sync as it stands, for the status answer. */
-  autoSync: () => AutoSyncStatus = () => ({ mode: "off", pending: false }),
+  autoSync: () => Promise<AutoSyncStatus> = () =>
+    Promise.resolve({ mode: "off", pending: false }),
 ) {
   return async ({
     req,
@@ -143,7 +144,7 @@ export function codeGraphRoutes(
       const answer = await readCodeGraph(jobs, read);
       return send(
         read.op === "status" && answer && typeof answer === "object"
-          ? { ...answer, autoSync: autoSync() }
+          ? { ...answer, autoSync: await autoSync() }
           : answer,
       );
     } catch (error) {

@@ -132,6 +132,10 @@ try {
     await initCommand(run);
   } else if (args[0] === "import-architecture") {
     await importArchitectureCommand(run);
+  } else if (args[0] === "graph-daemon" && args.length === 2) {
+    // Internal: the shared auto-sync daemon an MCP server or Studio starts.
+    const { runGraphDaemon } = await import("../mcp/graph-daemon.js");
+    await runGraphDaemon(resolve(args[1]!));
   } else if (args[0] === "mcp") {
     // Auto-sync is on unless turned off here or by PYMTHEG_AUTO_SYNC=0.
     const noAutoSync = args.includes("--no-auto-sync");

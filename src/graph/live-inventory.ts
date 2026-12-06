@@ -262,9 +262,15 @@ export async function inventoryOf(
   sourceFilter: SourceFilter,
   source: InventorySource | undefined,
 ): Promise<CapturedPath[]> {
-  if (!source)
+  let snapshot: InventorySnapshot | undefined;
+  try {
+    snapshot = await source?.capture(signal);
+  } catch {
+    // The source is gone (a daemon stopped): the tree is walked instead.
+    signal.throwIfAborted();
+  }
+  if (!snapshot)
     return captureInventory(root, registry, signal, listing, sourceFilter);
-  const snapshot = await source.capture(signal);
   if (listing) {
     listing.discovered += snapshot.files.length + snapshot.unclaimed.length;
     for (const path of snapshot.unclaimed) listing.unclaimed.push(path);

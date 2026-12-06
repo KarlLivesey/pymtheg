@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { autoSyncStatus } from "../graph/auto-sync.js";
-import { startProjectSync, stopProjectSync } from "../mcp/graph-sync.js";
+import {
+  graphSyncStatus,
+  startGraphSync,
+  stopGraphSync,
+} from "../mcp/graph-sync.js";
 import { findWorkspace } from "../project/workspace.js";
 import {
   emptyOutputRegistry,
@@ -54,7 +57,7 @@ export async function startStudio(options: {
   const codeGraph = codeGraphJobs(root);
   // Auto-sync: a failure to start it leaves the graph as the last index left it.
   const sync = options.autoSync
-    ? await startProjectSync(root).catch(() => undefined)
+    ? await startGraphSync(root).catch(() => undefined)
     : undefined;
   const routes = [
     designRoutes,
@@ -64,7 +67,7 @@ export async function startStudio(options: {
     architectureWriteRoutes,
     projectRoutes(root),
     authoringRoutes,
-    codeGraphRoutes(codeGraph, () => autoSyncStatus(sync?.autoSync)),
+    codeGraphRoutes(codeGraph, () => graphSyncStatus(sync)),
   ];
   const streams = new Set<ServerResponse>();
   let origin = "";
@@ -158,7 +161,7 @@ export async function startStudio(options: {
     service,
     close: async () => {
       await studio.close(service);
-      if (sync) await stopProjectSync(sync);
+      if (sync) await stopGraphSync(sync);
       await closeCodeGraph(codeGraph);
       for (const stream of streams) stream.end();
       server.closeAllConnections();

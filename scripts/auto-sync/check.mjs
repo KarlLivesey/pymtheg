@@ -57,7 +57,8 @@ const client = new Client({ name: "auto-sync-check", version: "1" });
 const transport = new StdioClientTransport({
   command: process.execPath,
   args: [join(dist, "cli/main.js"), "mcp", root],
-  env: { ...process.env, PYMTHEG_AUTO_SYNC_TRACE: join(work, "syncs.jsonl") },
+  env: { ...process.env, PYMTHEG_AUTO_SYNC_TRACE: join(work, "syncs.jsonl"),
+    PYMTHEG_GRAPH_DAEMON_LINGER_MS: "0" },
   stderr: "inherit",
 });
 await client.connect(transport);

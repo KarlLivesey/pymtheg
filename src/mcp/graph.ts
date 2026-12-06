@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: MIT
-import {
-  autoSyncStatus,
-  watchedSource,
-  type AutoSyncStatus,
-} from "../graph/auto-sync.js";
+import type { AutoSyncStatus } from "../graph/auto-sync.js";
+import { graphSyncStatus, workerInventory } from "./graph-sync.js";
 import { operationError } from "./operation-errors.js";
 import {
   graphDeadline,
@@ -272,10 +269,10 @@ export function registerGraphTools(
         // Auto-sync: while the tree is watched a query reads the index as it
         // stands and never syncs (the lease holder does); the tree comes
         // from the live inventory, never from a walk.
-        const source = watchedSource(workspace.sync?.autoSync);
-        const snapshot = source
-          ? await source.capture(ctx.mcpReq.signal)
-          : undefined;
+        const inventory =
+          a.action === "index"
+            ? undefined
+            : await workerInventory(workspace.sync, ctx.mcpReq.signal);
         const job = graphJobs.start(
           workspace.graph,
           {
@@ -292,7 +289,7 @@ export function registerGraphTools(
                   : [],
             limit: a.limit,
             depth: a.depth,
-            noSync: a.noSync || (!!snapshot && a.action !== "index"),
+            noSync: a.noSync || !!inventory,
             caseSensitive: a.caseSensitive,
             includePossible: a.includePossible,
             ...(a.download && {
@@ -300,10 +297,7 @@ export function registerGraphTools(
               rememberDependencies: a.remember,
             }),
           },
-          snapshot && {
-            snapshot,
-            counter: workspace.sync!.autoSync.inventory.counter,
-          },
+          inventory,
         );
         if (a.wait && !job.exited)
           await waitForGraph(
@@ -316,7 +310,7 @@ export function registerGraphTools(
         return resultPage(
           job,
           { section: a.section, offset: 0, limit: a.limit },
-          autoSyncStatus(workspace.sync?.autoSync),
+          await graphSyncStatus(workspace.sync),
         );
       } catch (error) {
         return failure(error, graphJobs.activeId(workspace.graph) ?? undefined);
@@ -362,7 +356,7 @@ export function registerGraphTools(
           );
           job = graphJobs.get(workspace.graph, a.jobId);
         }
-        return resultPage(job, a, autoSyncStatus(workspace.sync?.autoSync));
+        return resultPage(job, a, await graphSyncStatus(workspace.sync));
       } catch (error) {
         return failure(error, a.jobId);
       }

@@ -110,7 +110,12 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       new StdioClientTransport({
         command: process.execPath,
         args: [resolve("dist/cli/main.js"), "mcp", root],
-        env: { ...process.env, PYMTHEG_AUTO_SYNC: "1" },
+        // The shared daemon leaves with its last client.
+        env: {
+          ...process.env,
+          PYMTHEG_AUTO_SYNC: "1",
+          PYMTHEG_GRAPH_DAEMON_LINGER_MS: "0",
+        },
         stderr: "pipe",
       }),
     );

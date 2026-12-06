@@ -17,6 +17,13 @@ import { readFile, readdir, statfs } from "node:fs/promises";
 import { join } from "node:path";
 import { walkEntry, type SourceFilter } from "./source-filter.js";
 
+/**
+ * The most folders one project's watch takes (one inotify watch each). A
+ * larger tree is synced on demand, so one project cannot use up the
+ * system's watches.
+ */
+export const maxWatchedFolders = 100_000;
+
 export interface ProjectWatch {
   readonly root: string;
   /** The rules a notice's path is judged by (they change with the settings). */
@@ -96,6 +103,7 @@ async function refusal(error: unknown): Promise<string> {
       .catch(() => "");
     return `the system's file watch limit was reached${limit}`;
   }
+  if (code === "EWATCHCAP") return (error as Error).message;
   if (code === "EMFILE")
     return "the system's limit on open watches was reached (fs.inotify.max_user_instances)";
   return `the project could not be watched: ${error instanceof Error ? error.message : String(error)}`;
@@ -115,6 +123,11 @@ async function watchTree(
   ignored: boolean,
 ): Promise<void> {
   if (state.closed || state.watchers.has(folder)) return;
+  if (state.watchers.size >= maxWatchedFolders)
+    throw Object.assign(
+      Error(`the project has more than ${maxWatchedFolders} folders to watch`),
+      { code: "EWATCHCAP" },
+    );
   const watcher = watch(join(state.root, folder), (_event, name) => {
     if (state.closed) return;
     if (name === null) {

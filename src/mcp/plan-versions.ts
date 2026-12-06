@@ -7,7 +7,7 @@
  * without syncing on this thread. When the update cannot finish in time, or
  * another job holds the graph, the answer says so and keeps
  * `graph.staleFiles`. */
-import { autoSyncStatus, watchedSource } from "../graph/auto-sync.js";
+import { graphSyncStatus } from "./graph-sync.js";
 import {
   planConnectionKinds,
   planItemSchema,
@@ -63,12 +63,9 @@ interface GraphUpdate {
 /** Syncs stale files with the existing graph job (an incremental re-index of
  * changed files), waiting at most the inline bound. Never refuses the call. */
 async function updateGraph(workspace: AgentWorkspace): Promise<GraphUpdate> {
-  if (watchedSource(workspace.sync?.autoSync))
-    return {
-      state: autoSyncStatus(workspace.sync?.autoSync).pending
-        ? "pending"
-        : "current",
-    };
+  const auto = await graphSyncStatus(workspace.sync);
+  if (auto.mode === "watching" || auto.mode === "reading")
+    return { state: auto.pending ? "pending" : "current" };
   const running = graphJobs.activeId(workspace.graph);
   if (running) return { state: "busy", jobId: running };
   if (linkJobs.activeId(workspace.links)) return { state: "busy" };

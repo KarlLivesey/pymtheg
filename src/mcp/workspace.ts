@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 import {
-  startProjectSync,
-  stopProjectSync,
-  type ProjectSync,
+  startGraphSync as startSync,
+  stopGraphSync,
+  type GraphSync,
 } from "./graph-sync.js";
 import { LinkJobs } from "./links-jobs.js";
 import { GraphJobs } from "./graph-jobs.js";
@@ -67,7 +67,7 @@ export interface AgentWorkspace {
   readonly links: LinkJobs;
   readonly graph: GraphJobs;
   /** Auto-sync and the worker its syncs run in (startGraphSync). */
-  sync: ProjectSync | undefined;
+  sync: GraphSync | undefined;
   readonly runs: Map<string, AgentRun>;
   readonly emissions: EmissionStore;
   readonly inventories: ProjectInventories;
@@ -602,7 +602,10 @@ export async function waitForIdle(workspace: AgentWorkspace) {
  */
 export async function startGraphSync(workspace: AgentWorkspace): Promise<void> {
   if (workspace.sync) return;
-  workspace.sync = await startProjectSync(workspace.root);
+  const sync = await startSync(workspace.root);
+  // Closed meanwhile: nothing keeps it.
+  if (sync && workspace.shutdown.signal.aborted) await stopGraphSync(sync);
+  else workspace.sync = sync;
 }
 
 export async function close(workspace: AgentWorkspace) {
@@ -611,7 +614,7 @@ export async function close(workspace: AgentWorkspace) {
     await Promise.all([
       linkJobs.close(workspace.links),
       graphJobs.close(workspace.graph),
-      ...(workspace.sync ? [stopProjectSync(workspace.sync)] : []),
+      ...(workspace.sync ? [stopGraphSync(workspace.sync)] : []),
     ]);
     await closeOutputRegistry(workspace.outputs);
     await workspace.active?.catch(() => {});

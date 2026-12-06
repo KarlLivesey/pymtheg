@@ -1,17 +1,35 @@
 // SPDX-License-Identifier: MIT
 /**
- * Auto-sync for a long-lived process (the MCP server, Studio): the service
- * (graph/auto-sync.ts) with a graph worker of its own for its syncs, so a
- * sync never holds up the process's queries.
+ * Auto-sync for a long-lived process (the MCP server, Studio). The shared
+ * daemon (graph-daemon.ts) runs it for every process on the project; a
+ * process that cannot use one runs it itself (`startProjectSync`): the
+ * service (graph/auto-sync.ts) with a graph worker of its own for its
+ * syncs, so a sync never holds up the process's queries.
  */
 import { appendFileSync } from "node:fs";
 import { freemem } from "node:os";
 import {
   autoSyncDisabled,
+  autoSyncStatus,
   startAutoSync,
   stopAutoSync,
+  watchedSource,
   type AutoSync,
+  type AutoSyncStatus,
 } from "../graph/auto-sync.js";
+import {
+  registerSource,
+  unregisterSource,
+  type InventorySource,
+} from "../graph/live-inventory.js";
+import {
+  closeDaemonClient,
+  connectDaemon,
+  daemonSource,
+  daemonStatus,
+  type DaemonClient,
+} from "./graph-daemon-client.js";
+import type { WorkerInventory } from "./graph-worker.js";
 import { projectSourceFilter } from "../graph/commands-settings.js";
 import { discoverLanguages } from "../graph/registry.js";
 import { findProjectRoot, storagePath } from "../storage/local.js";
@@ -22,7 +40,84 @@ export interface ProjectSync {
   readonly jobs: graphJobs.GraphJobs;
 }
 
+/** A process's auto-sync: through the shared daemon, or its own. */
+export type GraphSync =
+  | {
+      kind: "daemon";
+      root: string;
+      client: DaemonClient;
+      source: InventorySource;
+    }
+  | { kind: "local"; root: string; project: ProjectSync };
+
 /** Starts auto-sync at a project root; none elsewhere or when opted out. */
+export async function startGraphSync(
+  root: string,
+): Promise<GraphSync | undefined> {
+  if (autoSyncDisabled() || findProjectRoot(root) !== root) return undefined;
+  if (process.env.PYMTHEG_GRAPH_DAEMON !== "0") {
+    const client = await connectDaemon(root);
+    if (client) {
+      const source = daemonSource(client);
+      registerSource(root, source);
+      return { kind: "daemon", root, client, source };
+    }
+  }
+  const project = await startProjectSync(root);
+  return project && { kind: "local", root, project };
+}
+
+export async function stopGraphSync(sync: GraphSync): Promise<void> {
+  if (sync.kind === "local") return stopProjectSync(sync.project);
+  unregisterSource(sync.root, sync.source);
+  closeDaemonClient(sync.client);
+}
+
+export async function graphSyncStatus(
+  sync: GraphSync | undefined,
+): Promise<AutoSyncStatus> {
+  if (!sync) return { mode: "off", pending: false };
+  if (sync.kind === "local") return autoSyncStatus(sync.project.autoSync);
+  try {
+    return await daemonStatus(sync.client);
+  } catch {
+    return {
+      mode: "on-demand",
+      pending: false,
+      reason: "the shared graph daemon is not reachable",
+    };
+  }
+}
+
+/**
+ * The tree for a graph worker's request, while it is watched: the worker
+ * reads it in place of walking. Undefined when it is not watched.
+ */
+export async function workerInventory(
+  sync: GraphSync | undefined,
+  signal: AbortSignal,
+): Promise<WorkerInventory | undefined> {
+  if (!sync) return undefined;
+  if (sync.kind === "local") {
+    const source = watchedSource(sync.project.autoSync);
+    if (!source) return undefined;
+    return {
+      snapshot: await source.capture(signal),
+      counter: sync.project.autoSync.inventory.counter,
+    };
+  }
+  try {
+    const snapshot = await sync.source.capture(signal);
+    // The daemon's notices reach this process only with its next snapshot.
+    const counter = new Int32Array(new SharedArrayBuffer(4));
+    Atomics.store(counter, 0, snapshot.notices);
+    return { snapshot, counter };
+  } catch {
+    return undefined;
+  }
+}
+
+/** Runs auto-sync in this process (the daemon's, or a fallback). */
 export async function startProjectSync(
   root: string,
 ): Promise<ProjectSync | undefined> {
