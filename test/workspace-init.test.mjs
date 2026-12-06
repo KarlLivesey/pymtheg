@@ -27,6 +27,14 @@ test("initialization preserves existing configuration and concurrent initializer
       '{"version":1,"scenarios":{},"sources":{"include":["design/**/*.pym"]}}';
     await mkdir(join(root, ".pymtheg"), { recursive: true });
     await writeFile(join(root, ".pymtheg/settings.json"), config);
+    // What a run killed before it published .gitignore left: removed.
+    await writeFile(
+      join(
+        root,
+        ".pymtheg/..gitignore.0f8fad5b-d9cb-469f-a165-70867728950e.tmp",
+      ),
+      "# Local",
+    );
     const results = await Promise.all(
       Array.from({ length: 8 }, () => initializeWorkspace(root)),
     );

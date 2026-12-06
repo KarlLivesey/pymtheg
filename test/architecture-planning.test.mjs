@@ -514,6 +514,14 @@ test("an invalid draft keeps the saved recovery copy; a closed session refuses c
         item: {},
       }),
     );
+    // The limit bounds the stored draft, so text at the limit is refused.
+    await assert.rejects(
+      studioService.saveArchitectureDraft(app, saved.version, {
+        ...saved.draft,
+        document: { path: "notes.md", text: "x".repeat(16 * 1024 * 1024) },
+      }),
+      /Architecture draft exceeds 16 MiB/,
+    );
     assert.deepEqual(await studioService.architectureDraft(app), saved);
     await studioService.close(app);
     await assert.rejects(

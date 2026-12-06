@@ -123,6 +123,47 @@ test("a live inventory fed change notices captures what a full walk does", async
       release();
       stopAutoSync(holder);
     }
+    // An ignore-rule change replaces the watcher; nothing watches while the
+    // new filter loads (held here). A sync that captured in that gap is
+    // followed, once the new watcher is ready, by one that reads the tree.
+    let gate,
+      runs = 0,
+      synced;
+    const rewatched = startAutoSync(root, {
+      ...options,
+      settleMs: 0,
+      maxWaitMs: 0,
+      loadFilter: async () => {
+        const held = gate;
+        gate = undefined;
+        await held?.promise;
+        return projectSourceFilter(root);
+      },
+      runSync: async (snapshot) => {
+        runs++;
+        synced = snapshot;
+      },
+    });
+    try {
+      await until(
+        () =>
+          rewatched.mode !== "off" &&
+          (rewatched.mode !== "watching" || (runs === 1 && !rewatched.syncing)),
+      );
+      if (rewatched.mode === "watching") {
+        gate = Promise.withResolvers();
+        const filterHeld = gate;
+        write(root, ".gitignore", "out/\n");
+        await until(() => runs === 2 && !rewatched.syncing);
+        assert.equal(autoSyncStatus(rewatched).pending, true, "rewatch gap");
+        write(root, "src/gap.ts", "export const gap = 1;\n");
+        filterHeld.resolve();
+        await until(() => runs >= 3 && !autoSyncStatus(rewatched).pending);
+        assert.ok(synced.files.some((file) => file.path === "src/gap.ts"));
+      }
+    } finally {
+      stopAutoSync(rewatched);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
