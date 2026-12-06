@@ -449,6 +449,19 @@ test("first probes alone prove dot calls; trait and cfg choices never close", as
   );
   // C-10: the autoref step is definite when no trait candidate can precede it.
   later.one("a.f", "impl A::f");
+  // A checkout trait's method competes only where the trait is in scope.
+  const scoped = await graph(
+    lib(
+      `struct A;impl A{fn f(&self){}}mod t{pub trait Tr{fn f(self);}}impl t::Tr for A{fn f(self){}}fn r(a:A){a.f();}mod u{use super::t::Tr;fn r(b:super::A){b.f();}}`,
+    ),
+  );
+  scoped.one("a.f", "impl A::f");
+  assert.ok(
+    !scoped
+      .targets("b.f")
+      .flat()
+      .some((s) => s.identity === "impl A::f"),
+  );
   const trait = await graph(
     lib(`struct A;trait Tr{fn f(&self){}}impl Tr for A{}fn r(a:&A){a.f();}`),
   );
