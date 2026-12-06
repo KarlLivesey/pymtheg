@@ -7,8 +7,7 @@
 //   node scripts/spdx-tags.mjs          tag every file in scope
 //   node scripts/spdx-tags.mjs --check  list untagged files; exit 1 if any
 //
-// The scope and exclusions are documented in docs/changes/LIC-2.md and
-// enforced independently by test/licence-tags.test.mjs.
+// test/licence-tags.test.mjs enforces the scope and exclusions independently.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

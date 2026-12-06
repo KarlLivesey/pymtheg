@@ -102,7 +102,7 @@ let current:
     }
   | undefined;
 
-/** The locked dependency sources the phases may read (docs/decisions.md). */
+/** The locked dependency sources the phases may read. */
 async function sourcesFor(contexts: ReturnType<typeof cargoInputs>) {
   await prepareDependencyParser();
   const factsFolder = dependencyFactsFolder(VERSION);
@@ -277,7 +277,9 @@ const rust: LanguageModule = {
         };
       }
       count(`analyze.rust.fullPass.${output.reason}`);
-      return output.files;
+      return output.resolution
+        ? { files: output.files, resolution: output.resolution }
+        : output.files;
     }
     const output = signal
       ? await runRustPhase(
@@ -298,7 +300,9 @@ const rust: LanguageModule = {
         decided: output.toolchain.counts,
         disagreements: output.toolchain.disagreements,
       });
-    return output.files;
+    return output.resolution
+      ? { files: output.files, resolution: output.resolution }
+      : output.files;
   },
   async resolve({
     projectId,

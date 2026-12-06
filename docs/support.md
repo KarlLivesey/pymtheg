@@ -14,6 +14,7 @@ backend exists; `check` starts no other program.
 | Structured flow call/let/if/match/return/propagate/assert              | implemented                                                                                           | types, effects, costs, ownership                                                                                                | finite source graph; built-in search/sampler; replay                                           |
 | Cardinality and List iteration, bounded retry                          | implemented                                                                                           | work upper bounds; ownership by loop fixpoint                                                                                   | bounded loops/retry execute; initial attempt included                                          |
 | Single-owner resources/take/read and mutable borrow                    | implemented                                                                                           | states, moves, local exits, explicit cancellation                                                                               | creation, transfer, terminal exits, cancellation                                               |
+| Interfaces, impls and `call recv.m()` dispatch | implemented | conformance (T008/T009); calls use the interface contract | opaque interface value; TS/Go/Rust scaffolds; bodies calling through an interface stay stubs |
 | Fresh direct/Result resource return                                    | implemented via creates result                                                                        | per-outcome ownership through match                                                                                             | supported; owned List<R> parameters settled per element; shared mutation unsupported           |
 | Unknown expression/statement                                           | legal, dependencies retained                                                                          | affected results incomplete; independent claims usable                                                                          | affected entry incomplete                                                                      |
 | Scalar conjunctive entry constraints                                   | implemented                                                                                           | integer interval/Bool witness or contradiction                                                                                  | machine initial state explicit                                                                 |
@@ -85,7 +86,7 @@ handshakes and fire deadlines and grace periods explicitly. Their named 60-secon
 outer safety budgets only turn missing evidence into an unresolved failure; they
 establish no timing property. They observe descendants through Linux `/proc` and
 use a test-only preload and Unix socket to observe the supervisor's completion.
-Source: [W2-T](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-T.md). Backend integration timeout is an explicit unresolved/skip,
+Backend integration timeout is an explicit unresolved/skip,
 not a successful assertion of the source property.
 
 Flow lowering materialises at most 5,000 source states by default (explicit
@@ -97,7 +98,7 @@ not a general compiler equivalence proof. No temporal liveness claim is made.
 
 ## Rebuild state: engines, storage and code graph (merged through W2-C2)
 
-This section folds the merged per-chunk notes under [changes/](https://github.com/KarlLivesey/pymtheg/tree/main/docs/changes) for
+This section describes
 mega-plan Stages 1–4 and 6–7 as they stand on `main`. Open pull requests are not
 described. Where this section and an older section below disagree, this one is
 current.
@@ -112,7 +113,7 @@ current.
 
 These are the only behavioural engines; the CLI, Studio and MCP all use them and
 no external program, runtime or download is needed. TLC, Quint and every Java
-dependency were removed in [R1-A](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/R1-A.md) (decision D2). `--state-budget N`
+dependency were removed (decision D2). `--state-budget N`
 (positive safe integer, default 1,000,000 distinct states) bounds `verify`.
 Exhausting it, a timeout, cancellation or a domain boundary leaves every
 unviolated property inconclusive and incomplete with the limit named
@@ -121,8 +122,7 @@ budget or domain boundary. A worker or engine error is a failure (`B104`,
 completion `failed`, exit 3), never a verdict. Options that belong to another
 command (`--state-budget` outside `verify`; `--seed`, `--max-steps`,
 `--max-samples` outside `simulate`, unless supplied by a scenario; `--target`
-outside `emit`) are rejected. Engine contract: [W1-B](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W1-B.md), wiring:
-[W2-A](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-A.md), removal of the external engines: [R1-A](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/R1-A.md).
+outside `emit`) are rejected.
 
 ### `check` notices
 
@@ -138,7 +138,7 @@ outside `emit`) are rejected. Engine contract: [W1-B](https://github.com/KarlLiv
   for example `` `state n: Int in 0..3 = 3;` ``. The hint is part of the message,
   so it is also in JSON reports. It is lost when the subtraction passes through a
   local. `Nat - Nat` is `Int`, except that `n - k` (a literal `k`) stays `Nat`
-  where an enclosing `requires`, `if` test or event guard gives `n >= k`. Source: [W2-F](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-F.md).
+  where an enclosing `requires`, `if` test or event guard gives `n >= k`.
 
 ### Project storage
 
@@ -207,7 +207,6 @@ the old top-level `.pymtheg-*.json` files) are unused dead data: never read,
 migrated or deleted, and their presence refuses no command. `init` and `doctor`
 print one notice naming them (see [project initialization](project-init.md#local-state-and-sharing)).
 Symbolic-link storage directories, databases and SQLite sidecars are refused.
-Source: [W2-E](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-E.md).
 
 **Stable global IDs and recorded history (first slice of 3.3).** Each checkpoint
 registers its documents, projected entities (including requirements and
@@ -226,8 +225,7 @@ carry the receipts of code links and plan versions (v4); the rest of the ledger
 is not carried. Not done yet: UUIDs
 are not shown by CLI, MCP or Studio; no command sets the author; no move or
 rename identity resolution, synchronization or merge; some imported-data path
-fields still accept absolute paths; old records are not backfilled. Source:
-[W2-E2](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-E2.md).
+fields still accept absolute paths; old records are not backfilled.
 
 ### Document import
 
@@ -236,7 +234,7 @@ The folder reader accepts a single file, a `doc/` folder and reStructuredText
 (section recognition, not an RST renderer). `pymtheg import-architecture
 FILE|FOLDER --into PROJECT` uses it. Include/exclude path patterns and the
 structured summary of skipped files exist in the reader and summary renderer but
-are **not yet exposed** by the CLI, MCP or Studio. Source: [W1-D](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W1-D.md).
+are **not yet exposed** by the CLI, MCP or Studio.
 
 ### Code graph
 
@@ -278,14 +276,14 @@ off). A capital letter keeps the answer in `.pymtheg/settings.json`
 (`graph.dependencies`, shown by `doctor`); a no is asked again only when a
 new package is missing. Without a terminal and with nothing kept, the temp
 copy is used where there is one (Rust; Go for a trusted checkout) and
-TypeScript downloads nothing. Interface: [W1-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W1-C.md), [W2-I](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-I.md).
+TypeScript downloads nothing.
 
 Link outcomes:
 
 | Outcome                                      | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `resolved`                                   | The complete target set: one target in the checkout, or several targets that are all real (build-constraint or cfg variants of one declaration, union members, overloads), which may include library targets. Graph schema 5; older stores re-index |
-| `library`                                    | One definite target outside the project: a library unit (level 1) or a symbol in it (level 2), recorded with how the source proves it (see the design section in `runtime-map.md`). Rust records library paths with proven bindings. TypeScript and JavaScript record library targets at existing sites. Go records imports, package-qualified names and builtins (C-14), and members of standard-library types with their declaring owner (C-17). |
+| `library`                                    | One definite target outside the project: a library unit (level 1) or a symbol in it (level 2), recorded with how the source proves it. Rust records library paths with proven bindings. TypeScript and JavaScript record library targets at existing sites. Go records imports, package-qualified names and builtins (C-14), and members of standard-library types with their declaring owner (C-17). |
 | `unresolved`                                 | No target: the target set cannot be known; the written name is kept. Go's `data.open` lists why its possible targets may omit the true one or hold more than one right answer. The reason, when recorded, is in `data` (`reason` in Go and TypeScript, `uncertainty` in Rust; Go's `uncertainty` `library-member-unproven` marks a member of a library-typed value). Rust may also list unverified would-be targets in `data.targets` (at most 16, else a count)                                                                                                                             |
 | failed (`unresolved`, reason `invalid-code`) | The link depends on a file that could not be read. `data.cause` names the failed file(s). It has no target, no candidates and no would-be targets                                                                                                                                                                                                                                                                                                  |
 
@@ -328,8 +326,6 @@ no decoded file between reads and indexing holds no whole-graph copy from one
 module to the next, so memory follows the largest single phase rather than the
 number of copies. That phase still holds whole-project inputs and results:
 `test/graph-memory-scaling.test.mjs` counts them at 50 and 500 files (M0).
-Source: [W2-M](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-M.md),
-[C-2](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/C-2.md).
 
 **Internal errors are not invalid code.** An exception inside the TypeScript
 module while reading one file, and the TypeScript compiler's stack limits, fail
@@ -339,7 +335,7 @@ and is retried on the next index. An exception while building a project or
 program is reported as an analysis error for the module. Links into a file that
 failed internally are unresolved with no reason. In Go and Rust a thrown parser
 exception is a parser error in the index report, not a syntax failure, and cannot
-become an `invalid-code` cause. Source: [W2-U](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-U.md).
+become an `invalid-code` cause.
 
 #### Go
 
@@ -352,7 +348,6 @@ The extractor walks flat `+` chains iteratively when each step adds a raw or
 interpreted string literal on the right, including generated protobuf
 descriptors. Genuinely nested operands still use the
 500-level extraction limit. Go module 36 refreshes earlier parse records.
-[C-70](changes/C-70.md)
 
 - **Definite:** imports of packages in the importing file's module, a `go.work`
   module or a required module's local `replace` whose directory has a go.mod
@@ -487,8 +482,7 @@ maintainer step (`node grammars/build.mjs go`) that install and tests never run.
 Still failing a valid file: an empty statement followed by another statement on
 the same line (`{; G() }`), and a non-BMP character in an identifier that
 straddles one of the parser runtime's 5,119-unit input chunk boundaries (the same
-character in a comment or string there is read). Sources: [W2-B](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-B.md),
-[W2-B2](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-B2.md), [W2-S](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-S.md), `grammars/README.md`.
+character in a comment or string there is read).
 
 #### Rust
 
@@ -501,7 +495,7 @@ makes that whole manifest unknown). Private items are ordinary symbols.
 
 - **Determinism:** the Rust graph is a function of the snapshot. Graph ids
   (and so the order stores list rows in) include the project's random id;
-  no Rust answer depends on that order ([C-24](changes/C-24.md)).
+  no Rust answer depends on that order.
 - **cfg-chosen module files:** a `mod` declared only with
   `cfg_attr(…, path = …)` alternatives, with no plain module file in the
   checkout, is exactly those alternatives (a build enabling none of them does
@@ -509,8 +503,7 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   in Rust: each alternative is the module only where its own predicate holds
   and no earlier one's does; an unconditional `#[path]` after them is the
   fallback; and the plain file is the module only where none applies. A
-  conditional path naming the plain file keeps both placements
-  ([C-57](changes/C-57.md)), and a route no build takes (judged with the
+  conditional path naming the plain file keeps both placements, and a route no build takes (judged with the
   declaration's own `#[cfg]`) is no placement. An item a lookup finds in an
   alternative, or in a file under one, counts only where that file's
   placement (its own and its ancestors' routes) can hold. A site is
@@ -526,7 +519,7 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   candidate set or stays unresolved, never that alternative as one definite
   target. A glob imports only what its own module can see, so a
   private `use` in a globbed child is never resolved through the parent's
-  glob ([C-24](changes/C-24.md)). The lookup skips a glob whose effective
+  glob. The lookup skips a glob whose effective
   condition cannot hold together with the lookup's conditions. In edition
   2018 and later, the first segment of a `use` path that names a proven
   dependency or standard crate comes from the extern prelude without
@@ -576,8 +569,7 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   links with no other reason; a link stopped by something visible (a macro, a
   competing candidate, a receiver the parser cannot type, a written shape)
   keeps only that reason. A cfg-gated candidate, a receiver from a macro
-  invocation, and macro links keep the wider rule. Source:
-  [C-15](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/C-15.md).
+  invocation, and macro links keep the wider rule.
 - **Dot calls** (`recv.m()`) are definite only for a unique inherent method of a
   proven receiver type, at the first probe step (owned `T` with `self`, `&T`
   with `&self`, `&mut T` with `&mut self`) or, for an owned `T`, at the autoref
@@ -588,8 +580,7 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   methods are known; no unknown macro, failed file, non-standard derive or
   attribute macro can add one. An inherent impl whose self type cannot be
   placed is a possible candidate only for types of its own crate (E0116);
-  an unplaced trait impl stays possible in every crate in reach
-  ([C-24](changes/C-24.md)). Every other dot call is unresolved with
+  an unplaced trait impl stays possible in every crate in reach. Every other dot call is unresolved with
   would-be targets and a reason (`later-probe-step`, `trait-dispatch`,
   `receiver-type-unverified`, …); no dot call has a closed candidate set.
   Trait methods (even of a checkout trait implemented for the type), `Box`,
@@ -642,7 +633,7 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   At a verified Rust 2024 Cargo library or binary root, matching guarded
   crate-inner `feature(register_tool)` and `register_tool` attributes can
   prove item presence for that registration alone. Malformed or competing
-  registrations keep the ordinary opacity rule. [C-96](changes/C-96.md)
+  registrations keep the ordinary opacity rule.
 - **Macros:** a macro invoked as a statement of a block, or as the block's
   tail, withholds links in that block, including nested blocks and closures
   inside it (`opaque-item-may-shadow-name`), unless it is proved unable to
@@ -703,7 +694,7 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   read from its locked source (see above) is bounded the same way as a
   checkout macro. Other dependency macros (proc macros, or without source)
   have no bounded set of names, so names beside them stay unresolved; the
-  `rust-external-macro-name` assumption is no longer applied. See [C-12](changes/C-12.md).
+  `rust-external-macro-name` assumption is no longer applied.
 - **Macro identity for scope retries.** Derives and procedural attributes
   use their attribute macro sub-namespace, and tool attributes use a
   type-namespace prefix. The lookup follows named imports and verified
@@ -718,12 +709,12 @@ makes that whole manifest unknown). Private items are ordinary symbols.
   version requirement verifies both when the root manifest has no
   `[patch]`/`[replace]` entry for the implementing crate and no captured
   `.cargo/config` anywhere in the checkout sets `paths`, `[source]` or
-  `[patch]` ([C-24](changes/C-24.md)).
+  `[patch]`.
   Checkout implementations need an output proof. A glob which could only
   compete with an established outer macro or path head does not prevent
   the proof, since rustc rejects that ambiguity. An uncaptured macro-use
   import and a glob without an established competing binding can still
-  withhold the name. [C-18](changes/C-18.md)
+  withhold the name.
 - **Clean expansion (both rules below).** A workspace `macro_rules!` arm is
   clean when the code it emits has no attribute anywhere (so no `#[cfg]` can
   remove a call) and no item other than a readable `use` (no `fn`, `mod`,
@@ -860,8 +851,7 @@ link). It also reads a turbofish on a function named like a primitive
 arguments, bounded nightly associated type defaults, a `()` type in a
 where predicate and a trailing comma in closure parameters are also
 supported. The shapes in `test/fixtures/rust-grammar/remaining/` still
-fail the whole file. Sources:
-[W2-C](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-C.md), [W2-P](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-P.md), [W2-V](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-V.md), [C-21](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/C-21.md), [C-112](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/C-112.md).
+fail the whole file.
 
 #### TypeScript and JavaScript
 
@@ -979,8 +969,7 @@ positions. Project configuration files continue to use UTF-8.
   changed through a method and arrays changed in another file can keep
   the checker's reduced answer when the walk accepts the step.
   A walk stops after 100,000 computed expressions or 200 nested steps
-  (unresolved)
-  ([C-41](changes/C-41.md), [C-66](changes/C-66.md)).
+  (unresolved).
 - **Type-literal members:** members of a written type literal are
   symbols, including nested union, intersection, array, tuple and
   type-argument positions, a named parameter's written type, and inside a
@@ -988,8 +977,7 @@ positions. Project configuration files continue to use UTF-8.
   parameters; overloads are one symbol, listed after a file's other
   symbols. A call links to one when every step of its receiver is a
   proven kind (above); a written union gives candidates. Local type aliases have no
-  member symbols. Index signatures and mapped types have no member to link
-  ([C-41](changes/C-41.md)).
+  member symbols. Index signatures and mapped types have no member to link.
   Factory fallthrough and bare returns can contribute `undefined`, including
   after `await`. Static object destructuring follows named properties,
   renames, nested patterns, and defaults that can run. Passing a produced
@@ -1030,18 +1018,17 @@ positions. Project configuration files continue to use UTF-8.
   config at the checkout root.
   An unmodelled scope,
   discovery filter or workspace selection keeps Deno's route.
-  [C-69](changes/C-69.md) A member of an untyped imported value or a
+  A member of an untyped imported value or a
   directly rewritten module member names the package only.
   An unbound Deno self-import can select exact captured TypeScript
   source through a string export in the nearest package manifest.
   Conditional, blocked and uncaptured targets remain unverified.
   A matching Deno package export or an unverified applicable Deno
   package link leaves the npm self-reference open.
-  [C-82](changes/C-82.md)
   In manual Deno mode an installed workspace link can also prove a
   captured package provider. The directory walk must verify its nearest
   entry, and the captured manifest must name the package and select an
-  exact TypeScript source export. [C-99](changes/C-99.md)
+  exact TypeScript source export.
   npm aliases name their registry package. An exact pin in the importing
   manifest or its captured pnpm or Bun catalog can supply its version.
   Test-runner and other ambient globals come only from declarations the
@@ -1073,8 +1060,6 @@ positions. Project configuration files continue to use UTF-8.
   package-relative declaration file, for example
   `configuration.d.ts:ReturnType<typeof register>.onDidChange`. Use that
   full name in `graph uses` to distinguish members in different files.
-  [Library links](changes/C-11.md) · [Members and test globals](changes/C-16.md) ·
-  [Installed declarations](changes/C-20.md) · [Installed ownership](changes/C-23.md)
 - **Candidates:** several checkout or library targets for one callee (union
   receivers, merged declarations, duplicate JavaScript functions). Missing
   selected Node types can leave both DOM and Node targets possible for a shared
@@ -1083,8 +1068,7 @@ positions. Project configuration files continue to use UTF-8.
   When the library candidates are the declarations, in several library
   units, of one global compiler symbol (for example `console.log` or `URL`,
   declared by the DOM library and by `@types/node`), the set is marked
-  `mergedGlobal`: it names the symbol in every unit that declares it
-  ([C-42](changes/C-42.md)). These are not marked:
+  `mergedGlobal`: it names the symbol in every unit that declares it. These are not marked:
   - a set of different symbols, such as the arms of a union receiver;
   - a set that includes a test package (two test frameworks' `describe`,
     two assertion libraries' `expect`);
@@ -1119,7 +1103,6 @@ positions. Project configuration files continue to use UTF-8.
   `data.unbuiltEntry`. An assumption-backed member link records the entry
   that supplied its receiver type when the declaring file is also imported
   directly.
-  [C-25](changes/C-25.md)
 - **Unresolved:** outside members whose receiver or declaration is unverified
   (`external`, `external-package`); computed `require`, `import()` or
   `import.defer()` specifiers;
@@ -1139,7 +1122,7 @@ positions. Project configuration files continue to use UTF-8.
   `extends` base that was not captured, or a base the compiler drops
   because it is unreadable, has syntax errors or a root that is not an object
   (`incomplete-config`; a package preset such as `@tsconfig/node20` leaves
-  most cross-file links unresolved; [C-60](changes/C-60.md)), compiler
+  most cross-file links unresolved), compiler
   stack limits on some lookups, or `require`/`module`/`exports` uses that cannot
   be decided statically. A warm-up query or a failed-file dependence walk
   query past 400,000 type instantiations discards that checker. The
@@ -1184,8 +1167,7 @@ positions. Project configuration files continue to use UTF-8.
   own budget). Invalid extracted UTF-16 ranges use the same per-file
   containment and report the file as unavailable. If an analyse-only module
   returns the analysis placeholder as a file result, the index reports a
-  named transient failure for that file and an analysis error for the module
-  ([C-52](changes/C-52.md)).
+  named transient failure for that file and an analysis error for the module.
 - **Files whose analysis would not return (C-26):** a file where the
   compiler's flow analysis would follow a cycle of flow nodes without a
   limit fails, with the line and column, before any query reaches it. The
@@ -1211,8 +1193,7 @@ positions. Project configuration files continue to use UTF-8.
 - Known limits: JavaScript early errors the compiler does not report without
   `checkJs` (`let let = 1`, top-level `return`) leave a file clean; AMD
   `define(…)` modules are not modelled; module augmentation turns imports of the
-  augmented module into candidate sets. Sources: [W2-D](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-D.md),
-  [W2-U](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-U.md).
+  augmented module into candidate sets.
 
 #### Graph commands and the toolchain routes
 
@@ -1242,7 +1223,6 @@ can include scoped decline reasons. Go and Rust report no path. The note
 `no previous index` means no run finished completely before this one.
 TypeScript adds `no previous index` to its path (`full`, or `reused` for an index that is not a verified no-edit one) when its baseline contains neither an `index-completed` record nor recorded completed incremental analysis. A verified no-edit index reports `reused`. A successful run that claimed the store records history at indexer finish.
 A regular run that reuses analysis without a claim leaves history unwritten.
-[C-38A](changes/C-38A.md)
 
 **Concurrent index runs (C-62).** When two index runs overlap, the one
 another run has overtaken writes nothing and never disturbs the newer run's
@@ -1273,13 +1253,11 @@ run answers taken over, stale or incomplete. An index that writes and whose base
 index session (the MCP server's worker), an overtaken run keeps nothing,
 and the session drops what it had kept (C-55's kept inputs included). No
 lease or timeout is involved.
-[C-62](changes/C-62.md)
 
 An explicit source-only index can reuse a verified completion checkpoint
 after one content inventory. It reports zero indexed files and the current
 stored counts. A change to content, settings or dependencies, a missing
 checkpoint, or a retryable failure enters the regular index path.
-[C-33](changes/C-33.md)
 
 Source-only Go can reuse the stored link decisions outside an edit's affected
 files. An edit with the same declaration and import facts re-decides just the
@@ -1289,7 +1267,7 @@ method sets, build configuration, package membership or unreadable files use
 a full Go pass. Reuse requires a recorded completed Go index in the store.
 An unfinished run or a direct graph write requires recovery. The opt-in
 toolchain route uses a full pass. The same file tree produces the same
-graph after a fresh or incremental index. [C-27](changes/C-27.md)
+graph after a fresh or incremental index.
 
 A Go lookup's answer depends only on the snapshot and the lookup. It does
 not depend on what was looked up before, on the order links are decided, or
@@ -1302,13 +1280,11 @@ same applies to standard-library iterators whose type arguments depend on
 parameters, such as `maps.Values`. A call result, field or container
 element typed as a type parameter can also retain checkout candidates,
 including behind a pointer. Concrete library iterator elements stay external.
-[C-67](changes/C-67.md)
 
 An index session can reuse Go's interface decisions when their inputs
 match. The notes and resolution builds keep separate decisions, including
 separate entries for the resolver that ignores lossy packages. A rerun
 with retained decisions resolves links as a fresh index would.
-[C-56](changes/C-56.md)
 
 Rust can reuse the stored link decisions outside the edited files. A comment,
 whitespace or body edit that leaves every fact another file reads unchanged
@@ -1322,7 +1298,7 @@ lockfile or configuration change; an added, removed or unreadable file; and
 an unfinished previous run. No answer the resolver caches depends on its
 caller, and the scoped path is used only when the edited file's decisions
 meet no cut. The same file tree therefore produces the same graph after a
-fresh or incremental index. [C-36](changes/C-36.md)
+fresh or incremental index.
 
 TypeScript can reuse every other file's stored result after a one-file edit
 that other files cannot see. The edited file is then extracted again in
@@ -1357,7 +1333,7 @@ analysis. The same file tree
 produces the same graph after a fresh or incremental index. The index
 report names the path taken and why a scoped analysis was declined. Seeded edits scoped
 49–65% on the original C-38 branch. The zustand replay scoped 2 of 30
-real single-file commits on that branch. [C-38](changes/C-38.md)
+real single-file commits on that branch.
 
 **CLI cancellation (C-50).** `pymtheg graph` and the graph work of
 `pymtheg link` that may sync run in a worker thread. SIGINT, SIGTERM,
@@ -1417,7 +1393,7 @@ not sync runs in place: a signal during it is handled when it returns,
 and the command exits 130; a signal after the command's last in-place
 query may still see its answer. A graph run that exhausts the worker's heap ends
 with exit code 3 and `Graph error: Worker terminated due to reaching memory
-limit`, leaving the store as a killed run does. [C-50](changes/C-50.md)
+limit`, leaving the store as a killed run does.
 
 **Toolchain processes (C-54).** Every child process the graph starts runs
 in its own process group, recorded in memory the server owns. Cancelling a
@@ -1429,7 +1405,7 @@ death the process runs no code for leaves children running: SIGKILL, a
 crash of the runtime, or a signal that ends Node with no handler (such as
 SIGUSR2). Closing the MCP server's stdin during a Go toolchain run leaves
 one Go build directory behind. On Windows the recorded
-process is killed, not its children. [C-54](changes/C-54.md)
+process is killed, not its children.
 
 **Go toolchain route (opt-in, decisions D17 and D22).** On a checkout trusted
 on this machine (below; [code guide](code-guide.md#the-go-toolchain-route)),
@@ -1556,7 +1532,7 @@ span, and its C-10 owner must contain the definition and reference. The link
 keeps that declaration span and uses the existing graph owner. Calls through
 local values, generated declarations without a captured anchor, and
 unverified namespaces stay outside this rule.
-Every decided link carries a label ([C-43](changes/C-43.md)):
+Every decided link carries a label:
 `selection: "seen"` with a `selectionReason` (`cfg-link`, `opaque-shadow`,
 `selected-binding`, `selected-receiver`, `trace-incomplete`,
 `dependency-on-trace`) when the route saw a build-condition selection on the
@@ -1607,7 +1583,6 @@ name the bodies of the blanket `Into` and `ToString` implementations and
 These offers pass the same expansion, candidate and source-only target checks.
 A complete standard-library SCIP descriptor can name an inherent `[T]`
 method as `slice::[T]::method` in its declaring `core` or `alloc` unit.
-[C-86](changes/C-86.md)
 Every answer with an active Rust route reports
 `toolchain.rust.state`: `used` (upgraded, confirmed, kept-where-different,
 withheld by gate, library answers), `partial` with the causes (offline
@@ -1653,7 +1628,7 @@ along the invocation's ancestor chain and in `CARGO_HOME`. Config includes
 and configurations whose direct files cannot be verified leave the selected
 route unavailable. Changing a used configuration first syncs source-only
 without launching the toolchain. A checkout with a root manifest uses the
-root route. [C-75](changes/C-75.md)
+root route.
 
 **Declared compiler inputs (C-109, decision D25).** A checkout whose Git
 links (submodules) are recorded but not populated can give the Rust route
@@ -1687,7 +1662,6 @@ digest, the native and `pkg-config` digests and the fingerprint, with no
 machine paths. Without a declaration the route and its key are unchanged.
 Limits: Git filters (LFS, `export-subst`) cannot be supplied; a nested Git
 link must stay unpopulated; each index hashes every declared byte.
-[C-109](changes/C-109.md)
 
 **Trust at init (decision D22, C-44).** `init` asks once whether the
 repository is trusted and records the answer for this checkout on this
@@ -1715,8 +1689,7 @@ project report `trust` (`trusted`, `source-only` or `unanswered`, then with
 repository out; each user answers the trust question once per checkout. A
 tool path that resolves inside the checkout is never run, even from the
 user's own file (warning `tool-path-inside-checkout`). The question and how each path answers it are described in
-[project initialization](project-init.md#trusting-the-repository). Sources:
-[W3-L](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W3-L.md), [W3-L2](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W3-L2.md).
+[project initialization](project-init.md#trusting-the-repository).
 
 #### Not built yet
 
@@ -1754,7 +1727,15 @@ first planning write (CLI or MCP) in a project that was never initialised
 initialises it as `pymtheg init` would (R1-J). Not yet built: `.pym` declaration
 links, Studio display, carrying links in archive bundles,
 comment- or format-insensitive fingerprints, and safe concurrent first-time graph
-indexing. Source: [R1-D](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/R1-D.md).
+indexing.
+
+#### Design data in Git
+
+Every design write (CLI, MCP, Studio) also writes `.pymtheg/design/`: one file
+per planning record, plan version, code link and recorded change, plus the
+other head documents. Commit it to share the design; the database under
+`.pymtheg/shared/` is a local copy. Not yet: rebuilding the database from a
+cloned or pulled folder, and reporting merge conflicts in it.
 
 #### Plan versions
 

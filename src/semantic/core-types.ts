@@ -6,7 +6,10 @@ import { nodeKey } from "../language/ast.js";
 import type { Snapshot } from "../language/project.js";
 import type { Finding } from "../shared/identity.js";
 export type Type =
-  | { kind: "primitive"; name: "Int" | "Nat" | "Bool" | "String" | "Unit" }
+  | {
+      kind: "primitive";
+      name: "Int" | "Nat" | "Bool" | "String" | "Unit" | "Duration";
+    }
   | { kind: "nominal"; id: string; args?: Type[] }
   // A type parameter of a generic declaration, seen inside that declaration.
   | { kind: "param"; name: string; owner: string }
@@ -72,6 +75,8 @@ export interface ProjectIR {
   holes: Set<string>;
   effects: Map<string, Set<string>>;
   measurements: Record<string, number>;
+  /** Interface id -> implementing type id -> impl id. */
+  implementations?: Map<string, Map<string, string>>;
 }
 export const callable = (d: Decl): d is Callable =>
   ["rule", "op", "flow"].includes(d.kind);
@@ -87,6 +92,19 @@ export function resourceResult(
     ? { resource: d, wrapped: t.kind === "result" }
     : null;
 }
+/** True when `actual` is a type with an `impl` of the interface `expected`. */
+export function implementsInterface(
+  ir: ProjectIR,
+  actual: Type,
+  expected: Type,
+): boolean {
+  return (
+    actual.kind === "nominal" &&
+    expected.kind === "nominal" &&
+    ir.implementations?.get(expected.id)?.has(actual.id) === true
+  );
+}
+
 /** Replaces the type parameters of `owner` by `args` (missing ones stay). */
 export function substitute(
   t: Type,
