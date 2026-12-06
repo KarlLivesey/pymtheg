@@ -78,7 +78,11 @@ export async function graphSyncStatus(
   sync: GraphSync | undefined,
 ): Promise<AutoSyncStatus> {
   if (!sync) return { mode: "off", pending: false };
-  if (sync.kind === "local") return autoSyncStatus(sync.project.autoSync);
+  if (sync.kind === "local") {
+    // As the daemon answers: file events already waiting are noticed first.
+    await new Promise(setImmediate);
+    return autoSyncStatus(sync.project.autoSync);
+  }
   try {
     return await daemonStatus(sync.client);
   } catch {

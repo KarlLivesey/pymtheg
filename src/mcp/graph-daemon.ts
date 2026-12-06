@@ -144,8 +144,13 @@ export async function runGraphDaemon(root: string): Promise<void> {
       return { error: "Malformed request" };
     }
     try {
-      if (request.op === "status")
+      if (request.op === "status") {
+        // File events already waiting in this turn of the event loop are
+        // noticed first: an edit made before the request was sent shows as
+        // pending.
+        await new Promise(setImmediate);
         return { id: request.id, status: autoSyncStatus(sync!.autoSync) };
+      }
       if (request.op === "hold") {
         const release = await holdAutoSync(sync!.autoSync);
         // The client left while it waited: nothing holds.

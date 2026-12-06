@@ -199,6 +199,40 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     revision = await synced(revision);
     if (revision === null) return;
     await equalToCold("edit");
+    // A link check straight after an edit reads the edit: it waits for
+    // auto-sync to sync what it has noticed.
+    const link = async (args) => {
+      let reply = await client.callTool({
+        name: "requirement_links",
+        arguments: args,
+      });
+      assert.equal(reply.isError, undefined, JSON.stringify(reply));
+      reply = reply.structuredContent;
+      if (reply.state === "running")
+        reply = (
+          await client.callTool({
+            name: "link_result",
+            arguments: { jobId: reply.jobId, wait: true },
+          })
+        ).structuredContent;
+      return reply;
+    };
+    await link({
+      action: "requirement",
+      id: "R1",
+      title: "B",
+      trust: "source-only",
+    });
+    await link({ action: "add", record: "R1", selector: "b" });
+    write(
+      root,
+      "src/b.ts",
+      "export function b() {\n  return 4;\n}\nexport const c = 3;\n",
+    );
+    const checked = await link({ action: "check" });
+    assert.equal(checked.summary.counts.changed, 1, JSON.stringify(checked));
+    revision = await synced(revision);
+    if (revision === null) return;
     write(
       root,
       "src/new.ts",
