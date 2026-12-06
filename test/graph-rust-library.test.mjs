@@ -114,6 +114,9 @@ mod competing {
   trait Capacity { fn capacity(self) -> usize; }
   impl Capacity for String { fn capacity(self) -> usize { 0 } }
   fn check(s: String) { s.capacity(); }
+}
+mod elsewhere {
+  fn check(s: String) { s.capacity(); }
 }`,
   });
   const std = (unit, symbol) => [
@@ -160,8 +163,12 @@ mod competing {
   // An inherent method comes first; a deref target may have its own.
   assert.deepEqual(lookup("calls", "s.clone"), ["own::impl S::clone"]);
   assert.deepEqual(lookup("calls", "w.clone"), [null]);
-  // A checkout trait's by-value method comes before String's `&self` one.
-  assert.deepEqual(lookup("calls", "s.capacity"), [null]);
+  // A checkout trait's by-value method comes before String's `&self` one,
+  // but only where the trait is in scope.
+  assert.deepEqual(lookup("calls", "s.capacity"), [
+    null,
+    ...std("alloc", "string::String::capacity"),
+  ]);
 });
 
 test("pattern, for and closure bindings take their type from the bound value", async () => {
