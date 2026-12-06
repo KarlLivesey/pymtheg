@@ -24,6 +24,7 @@ import {
   type ResultSink,
   type RunInputs,
 } from "./analysis-run.js";
+// Types only: the worker module runs only in a worker thread.
 import type {
   GroupEvent,
   WorkerInput,
@@ -61,6 +62,9 @@ const MIN_GROUPS = 4;
 const MIN_FILES = 500;
 /** Room above the largest measured heap for each worker. */
 const HEADROOM = 1.25;
+/** The places in the workers' shared counter (`WorkerInput.counter`). */
+export const NEXT_GROUP = 0;
+export const ALLOWED_WORKERS = 1;
 /** Room for every event of one group within its order key. */
 const EVENTS_PER_GROUP = 2 ** 21;
 
@@ -115,8 +119,10 @@ export async function runAnalysisInWorkers(
     !!sink &&
     event.deliver[1].status !== "failed" &&
     !model.ties.has(event.deliver[0]);
-  const counter = new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT);
-  const workerInput: WorkerInput = {
+  const counter = new SharedArrayBuffer(2 * Int32Array.BYTES_PER_ELEMENT);
+  const shared = new Int32Array(counter);
+  Atomics.store(shared, ALLOWED_WORKERS, workers);
+  const workerInput: Omit<WorkerInput, "id"> = {
     // A stored result is not an input of a full analysis.
     files: inputs.files.map((file) => ({ ...file, result: undefined! })),
     contexts: [...contexts],
@@ -152,7 +158,8 @@ export async function runAnalysisInWorkers(
       : Math.max(1, Math.min(workers, Math.floor(budget / need)));
   };
 
-  let live = 0;
+  /** Workers not yet exited. */
+  const running = new Set<Worker>();
   let settle: { resolve: () => void; reject: (error: Error) => void };
   const finished = new Promise<void>((resolve, reject) => {
     settle = { resolve, reject };
@@ -180,6 +187,25 @@ export async function runAnalysisInWorkers(
   };
   /** Workers that have not yet built their model: their cost is not yet seen. */
   let starting = 0;
+  /** The worker asked to stop and not yet exited, if any. */
+  let stopping: Worker | undefined;
+  /**
+   * Past the budget (a later group needing more than the earlier ones
+   * measured), the most recently started worker still running takes no
+   * further group, one at a time, each once the one before has exited and
+   * freed its heap; the first worker always runs on. No worker is added
+   * after that.
+   */
+  const shrink = () => {
+    if (stopping || process.memoryUsage().rss - rssBefore <= budget) return;
+    const allowed = Atomics.load(shared, ALLOWED_WORKERS);
+    for (let id = Math.min(allowed, threads.length) - 1; id > 0; id--)
+      if (running.has(threads[id]!)) {
+        stopping = threads[id];
+        Atomics.store(shared, ALLOWED_WORKERS, id);
+        return;
+      }
+  };
   /**
    * Adds workers while the measured costs fit the budget and groups remain;
    * never while a worker is still starting, so each addition rests on
@@ -189,11 +215,11 @@ export async function runAnalysisInWorkers(
     if (starting) return;
     // One target from the running workers' costs, before any is added.
     const target = wanted();
-    const taken = new Int32Array(counter);
     while (
       !failed &&
       threads.length < target &&
-      Atomics.load(taken, 0) < groups.length
+      threads.length < Atomics.load(shared, ALLOWED_WORKERS) &&
+      Atomics.load(shared, NEXT_GROUP) < groups.length
     )
       spawn();
   };
@@ -201,12 +227,15 @@ export async function runAnalysisInWorkers(
     const thread = new Worker(
       new URL("./analysis-worker.js", import.meta.url),
       {
-        workerData: workerInput,
+        workerData: {
+          ...workerInput,
+          id: threads.length,
+        } satisfies WorkerInput,
         resourceLimits: { maxOldGenerationSizeMb: ANALYSIS_HEAP_MB },
       },
     );
     threads.push(thread);
-    live++;
+    running.add(thread);
     starting++;
     thread.on("message", (message: WorkerMessage) => {
       try {
@@ -234,7 +263,9 @@ export async function runAnalysisInWorkers(
             asked: message.asked,
           });
           applyInOrder();
-          // A group's measured peak decides whether another worker fits.
+          // A group's measured peak decides whether another worker fits,
+          // or whether one must stop.
+          shrink();
           grow();
         }
       } catch (error) {
@@ -243,10 +274,11 @@ export async function runAnalysisInWorkers(
     });
     thread.on("error", (error: Error) => fail(error));
     thread.on("exit", (code) => {
-      live--;
+      running.delete(thread);
+      if (stopping === thread) stopping = undefined;
       if (code !== 0)
         fail(Error(`A TypeScript analysis worker exited with code ${code}`));
-      else if (live === 0) settle.resolve();
+      else if (running.size === 0) settle.resolve();
     });
   };
   signal?.addEventListener("abort", stop, { once: true });

@@ -9,6 +9,7 @@ import { createDependencyInputs } from "../../dependency-inputs.js";
 import type { ContextFile, GraphFile, ParseResult } from "../../types.js";
 import { groupName } from "./analysis-common.js";
 import { analyzeGroup, type GroupRun } from "./analysis-group.js";
+import { ALLOWED_WORKERS, NEXT_GROUP } from "./analysis-parallel.js";
 import { libraryReader } from "./library.js";
 import { projectModel, type ProjectGroup } from "./project.js";
 import { releaseLibraryFiles } from "./project-paths.js";
@@ -19,8 +20,14 @@ export interface WorkerInput {
   readonly contexts: ContextFile[];
   /** The project root of the installed declarations, if the run reads them. */
   readonly root: string | undefined;
-  /** Shared: the next group index to take. */
+  /**
+   * Shared: the next group index to take (`NEXT_GROUP`), and how many
+   * workers may take groups (`ALLOWED_WORKERS`): a worker whose `id` is
+   * not below it takes no further group.
+   */
   readonly counter: SharedArrayBuffer;
+  /** This worker's place among the workers started, from 0. */
+  readonly id: number;
 }
 
 /** One event of a group, in the order the serial loop would see it. */
@@ -94,7 +101,9 @@ parentPort!.postMessage({
 } satisfies WorkerMessage);
 const counter = new Int32Array(input.counter);
 for (;;) {
-  const index = Atomics.add(counter, 0, 1);
+  // Asked to stop (memory near the budget): the group stays for another.
+  if (input.id >= Atomics.load(counter, ALLOWED_WORKERS)) break;
+  const index = Atomics.add(counter, NEXT_GROUP, 1);
   if (index >= model.groups.length) break;
   const group = model.groups[index]!;
   events = [];
