@@ -417,6 +417,12 @@ export function mergeArchitectureImport(
     },
   };
 }
+/** A document changed since the revision an edit of it began from. The
+ * caller's text was made from the older document, so repeating the request
+ * as it is would write over the other change: not retryable. A caller that
+ * makes its text again from the current document (`saveRecords`) may treat
+ * it as a stale revision. */
+export class DocumentChanged extends ArchitectureConflict {}
 /** Attempts before a save that keeps losing the race to other writers
  * reports its conflict: a backstop against a hang, not a limit on ordinary
  * concurrency. */

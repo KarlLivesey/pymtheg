@@ -13,6 +13,7 @@ import { proposeLink, type LinkProposal } from "./code-links-planned.js";
 import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
 import {
   ArchitectureConflict,
+  DocumentChanged,
   nativePlanPath,
   retryableWhenStale,
   staleAttempts,
@@ -678,16 +679,23 @@ export async function saveRecords(
   } catch (error) {
     const mapped = lockError(error);
     if (mapped !== error) throw mapped;
-    if (error instanceof ArchitectureConflict)
+    if (error instanceof ArchitectureConflict) {
+      // The plan text was made from `snapshot`: a plan document changed
+      // since is a lost race for it, made again from a fresh read.
+      const cause =
+        error instanceof DocumentChanged
+          ? new StaleRevision(error.message)
+          : error;
       throw retryableWhenStale(
         new PlanVersionError(
           "conflict",
-          error instanceof StaleRevision
+          cause instanceof StaleRevision
             ? "The plan changed while these records were prepared; nothing was saved. Read the version again and retry."
             : error.message,
         ),
-        error,
+        cause,
       );
+    }
     throw error;
   } finally {
     if (!input.studio) await studio.close(service);
