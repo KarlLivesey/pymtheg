@@ -252,7 +252,7 @@ test("read-only browsing of an outdated database changes no bytes or permissions
       [
         "--input-type=module",
         "-e",
-        `import {DatabaseSync} from 'node:sqlite';const db=new DatabaseSync(process.argv[1]);db.exec('PRAGMA cache_size=10');db.exec('BEGIN IMMEDIATE');db.exec("UPDATE checkpoints SET label='lost'");const put=db.prepare('INSERT INTO blobs(hash,text) VALUES(?,?)');for(let i=0;i<200;i++)put.run('spill'+i,'x'.repeat(4000));console.log('READY');setInterval(()=>{},1000);`,
+        `import {DatabaseSync} from 'node:sqlite';const db=new DatabaseSync(process.argv[1]);db.exec('PRAGMA cache_size=10');db.exec('BEGIN IMMEDIATE');db.exec("UPDATE checkpoints SET label='lost'");const put=db.prepare('INSERT INTO blobs VALUES(?,?)');for(let i=0;i<200;i++)put.run('spill'+i,'x'.repeat(4000));console.log('READY');setInterval(()=>{},1000);`,
         database(root),
       ],
       { stdio: ["ignore", "pipe", "inherit"] },
