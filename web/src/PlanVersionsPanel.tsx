@@ -31,6 +31,9 @@ interface Status {
     status: "open" | "finished";
     progress: Counts;
     groups: { group: string; progress: Counts }[];
+    /** Open version: records in the current plan whose linked code is gone. */
+    missingCode: Omit<Item, "group" | "state" | "reason">[];
+    missingCodeTotal: number;
     items: Item[];
   } | null;
   graph: { staleFiles: string[]; complete: boolean } | null;
@@ -197,6 +200,26 @@ export function PlanVersionsPanel({
                 ))}
               </tbody>
             </table>
+          ) : null}
+          {v.missingCodeTotal ? (
+            <section aria-label="Planned code no longer there">
+              <h4>Planned code no longer there ({v.missingCodeTotal})</h4>
+              <ul>
+                {v.missingCode.map((m) => (
+                  <li key={m.item}>
+                    {m.item} {m.title}:{" "}
+                    {m.links.map((l) => (
+                      <span key={l.id}>
+                        <code>{l.identity}</code> in {l.path}{" "}
+                      </span>
+                    ))}
+                  </li>
+                ))}
+                {v.missingCodeTotal > v.missingCode.length ? (
+                  <li>… {v.missingCodeTotal - v.missingCode.length} more</li>
+                ) : null}
+              </ul>
+            </section>
           ) : null}
           <table className="data-table" aria-label="Planned items">
             <thead>
