@@ -218,14 +218,12 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
   else {
     if (
       !ctx.visible.get(t.span.file)?.has(t.name) &&
-      (t.name === "Option" || t.name === "Map")
+      t.name === "Map"
     ) {
       add(
         ctx,
         "T001",
-        t.name === "Option"
-          ? "Option is not built in. Declare it once as a generic union, type Option<T> = Some(T) | None; then use Option<String>"
-          : "Map is not built in. For bounded key/value data, declare type Entry<K, V> = { key: K, value: V }; and use List<Entry<String, Nat>>; dictionary operations need explicit contracts",
+        "Map is not built in. For bounded key/value data, declare type Entry<K, V> = { key: K, value: V }; and use List<Entry<String, Nat>>; dictionary operations need explicit contracts",
         t.span,
       );
       ctx.ir.types.set(nodeKey(t.span), r);
