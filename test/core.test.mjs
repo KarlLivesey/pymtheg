@@ -302,6 +302,13 @@ test("conjunctive integer/Bool feasibility exposes contradiction and witnesses",
       .witnessOrDerivation.entryWitness.x,
     "4",
   );
+  // Fields of a record parameter are constrained the same way.
+  assert.equal(
+    check(
+      "type C = { n: Nat, on: Bool }; flow g(c: C) -> Unit requires c.n > 3 requires c.on { return unit; }",
+    ).code,
+    0,
+  );
 });
 test("repeated work remains a candidate until a stability contract exists", () => {
   const src =
@@ -356,6 +363,35 @@ test("incompatible result propagation and invalid lifecycle transitions have rea
     "type E = Failed; op f() -> Result<Unit, E>; flow g() -> Unit { call f() as r; match r { Wrong => { return unit; } } }",
   );
   assert.ok(r.report.diagnostics.find((d) => d.code === "T006").related.length);
+});
+test("a last wildcard arm handles every outcome no other arm names", () => {
+  const src = (arms) =>
+    `type E = A | B(Nat) | C; flow f(e: E) -> Nat { match e { ${arms} } }`;
+  assert.deepEqual(
+    codes(check(src("A => { return 1; } _ => { return 2; }"))),
+    [],
+  );
+  assert.ok(
+    codes(check(src("_ => { return 2; } A => { return 1; }"))).includes("C002"),
+  );
+  const discard = check(
+    resource +
+      "type E = A; op open() -> Result<File, E> effects(state.File) creates result; flow f() -> Unit effects(state.File) { call open() as r; match r { A => { return unit; } _ => { return unit; } } }",
+  );
+  assert.ok(codes(discard).includes("T006"));
+});
+test("if and match expressions choose a value and stay exhaustive", () => {
+  const src =
+    "type E = Missing | Locked | Broken(Nat); rule code(e: E, quiet: Bool) -> Nat ensures result <= 12 = match e { Missing => 10, Locked => if quiet { 0 } else { 11 }, _ => 12 };";
+  const ok = check(src);
+  assert.deepEqual(codes(ok), []);
+  assert.equal(ok.code, 0);
+  assert.ok(codes(check(src.replace(", _ => 12", ""))).includes("C002"));
+  assert.ok(
+    codes(
+      check('rule r(b: Bool) -> Nat = if b { 1 } else { "two" };'),
+    ).includes("T002"),
+  );
 });
 test("Result errors are closed unions and cannot override the success tag", () => {
   assert.ok(codes(check("op bad() -> Result<Int, Int>;")).includes("T001"));
@@ -464,6 +500,8 @@ test("interface calls use the interface contract for every implementation", () =
       "type Http = { url: String }; impl Sink for Http { op build(n: Nat) -> Result<Nat, E> effects(io.A) cost calls exact 1; } " +
       "type Bad = { x: Nat }; impl Sink for Bad { op build(n: Int) -> Result<Nat, E> effects(io.C) cost calls exact 3; } " +
       "type Partial = { y: Nat }; impl Sink for Partial { } " +
+      // Generic members conform with their own type parameter names.
+      "interface Id { op apply<T>(v: T) -> T; } impl Id for Http { op apply<U>(v: U) -> U; } " +
       "flow run(sink: Sink) -> Result<Nat, E> effects(io.A, io.B) budget calls <= 2 { call sink.build(1) as r; propagate r; } " +
       'flow concrete() -> Result<Nat, E> effects(io.A, io.B) { call run(Http { url: "u" }) as r; propagate r; }',
   );

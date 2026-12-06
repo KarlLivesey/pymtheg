@@ -112,9 +112,9 @@ try {
   await page.getByRole("button", { name: "Scenario", exact: true }).click();
   await expect(page.getByLabel("Seed", { exact: true })).toHaveValue("73");
   await page.getByRole("button", { name: "Close", exact: true }).click();
-  await mkdir(browserEvidence("evidence/studio"), { recursive: true });
+  await mkdir(browserEvidence("studio"), { recursive: true });
   await page.screenshot({
-    path: browserEvidence("evidence/studio/trace.png"),
+    path: browserEvidence("studio/trace.png"),
     fullPage: true,
   });
   const guide = page.getByRole("button", { name: /Guide/ });
@@ -130,7 +130,7 @@ try {
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("quote");
   await page.getByRole("button", { name: "Findings", exact: true }).click();
   await page.screenshot({
-    path: browserEvidence("evidence/studio/workspace.png"),
+    path: browserEvidence("studio/workspace.png"),
     fullPage: true,
   });
   await page.setViewportSize({ width: 980, height: 850 });

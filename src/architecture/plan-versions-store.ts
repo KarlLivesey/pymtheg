@@ -16,7 +16,12 @@ import {
   headMoved,
   nativePlanPath,
 } from "./import-merge.js";
-import { lockError, projectRoot, withStore } from "./code-links-store.js";
+import {
+  lockError,
+  planningExists,
+  projectRoot,
+  withStore,
+} from "./code-links-store.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
 import { planSchema, type PlanItem } from "./schema.js";
@@ -107,10 +112,7 @@ export async function withPlan<T>(
   return withStore(root, write, input.writer, withHeadPlan, orEmpty);
   async function withHeadPlan(store: ArchitectureStore | null) {
     if (!store || (!orEmpty && !storeHasDocument(store, nativePlanPath)))
-      throw new PlanVersionError(
-        "no-plan",
-        "This project has no planning records yet. Start a version with items that have titles (they are created), or create a record first.",
-      );
+      throw new PlanVersionError("no-plan", noPlan(!!store));
     let items: readonly PlanItem[] | undefined;
     const plan: PlanReading = {
       revision: storeActiveRevisionId(store) ?? "",
@@ -136,6 +138,18 @@ export async function withPlan<T>(
   }
 }
 
+/** Why there is no plan. With no planning database (and so no committed
+ * `.pymtheg/design/`, which would have been loaded), says where one comes from. */
+function noPlan(hasDatabase: boolean) {
+  return (
+    "This project has no planning records yet. " +
+    (hasDatabase
+      ? ""
+      : "This checkout has no committed design data (.pymtheg/design/) and no local planning database; if the design was made in another checkout, commit its .pymtheg/design/ there and pull. ") +
+    "Start a version with items that have titles (they are created), or create a record first."
+  );
+}
+
 /** The head plan (records and revision), without reading code; refuses
  * when there is none. */
 export async function requirePlanSnapshot(input: CodeLinkOptions) {
@@ -144,10 +158,7 @@ export async function requirePlanSnapshot(input: CodeLinkOptions) {
     readPlanDocument(store),
   );
   if (!snapshot)
-    throw new PlanVersionError(
-      "no-plan",
-      "This project has no planning records yet. Start a version with items that have titles (they are created), or create a record first.",
-    );
+    throw new PlanVersionError("no-plan", noPlan(await planningExists(root)));
   return { root, snapshot };
 }
 
@@ -360,8 +371,15 @@ function statusFrom(
     );
   let version: PlanVersionStatus["version"] = null;
   if (chosen) {
-    const judge = progressContext(shape.records, code.linksOf, (id) =>
-      table.versionEntry(db, chosen.id, id),
+    // The entry being read and its links, which the judge asks for again.
+    let current: { entry: PlanVersionEntry; links: ItemLink[] } | undefined;
+    const judge = progressContext(
+      shape.records,
+      (id) => (id === current?.entry.item ? current.links : code.linksOf(id)),
+      (id) =>
+        id === current?.entry.item
+          ? current.entry
+          : table.versionEntry(db, chosen.id, id),
     );
     const progress = emptyCounts();
     const groups = new Map<string, ProgressCounts>();
@@ -369,7 +387,7 @@ function statusFrom(
     const items: PlanVersionItem[] = [];
     let matching = 0;
     for (const entry of table.versionEntries(db, chosen.id)) {
-      const current = code.linksOf(entry.item);
+      current = { entry, links: code.linksOf(entry.item) };
       const state = judge.state(entry.item);
       const counts = groups.get(entry.group) ?? emptyCounts();
       for (const c of [progress, counts]) {
@@ -382,9 +400,9 @@ function statusFrom(
       if (page.toBuildOnly && !left) continue;
       const index = matching++;
       if (index < offset || index >= offset + limit) continue;
-      const row = itemRow(shape.records, entry, state, current);
+      const row = itemRow(shape.records, entry, state, current.links);
       // Built through other records: name them and their code.
-      if (state === "built" && !current.length) {
+      if (state === "built" && !current.links.length) {
         const through = [
           ...shape.records.satisfiersOf(entry.item),
           ...shape.records.partsOf(entry.item),
@@ -401,7 +419,7 @@ function statusFrom(
               .map(({ identity, path }) => ({ identity, path })),
           }));
       }
-      const record = current.length
+      const record = current.links.length
         ? undefined
         : shape.records.record(entry.item);
       const proposal =

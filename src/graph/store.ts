@@ -46,10 +46,15 @@ import type {
 } from "./types.js";
 
 export { storedSize } from "./store-files.js";
-export { GraphIndexStale, GraphIndexTakenOver } from "./store-errors.js";
+export {
+  GraphIndexStale,
+  GraphIndexTakenOver,
+  GraphIndexUnborn,
+} from "./store-errors.js";
 export {
   close,
   commandDataVersion,
+  indexRevision,
   openSqliteGraphStore,
   writeBatch,
   type SqliteGraphStore,
@@ -69,6 +74,7 @@ export {
   indexedBefore,
   invalidateGraphCommandState,
   lastRustToolchainState,
+  publishedCompletion,
   readCommandSnapshot,
   unfinishedIndexRun,
   verifiedCommandState,
@@ -320,7 +326,7 @@ function selectLinks(
   // The capability check and the read describe one database state.
   return snapshot(store, () =>
     linkRows.selectLinkRows(
-      store.db,
+      writer(store),
       store.fileStatusIndex,
       libraryTable(store),
       where,
@@ -532,7 +538,7 @@ export function moduleInputLinks(
 ): GraphLink[] {
   store.readCheckpoint?.();
   return linkRows.selectModuleInputLinks(
-    store.db,
+    writer(store),
     store.fileStatusIndex,
     "l.module=?",
     [module],
@@ -545,7 +551,7 @@ export function moduleInputLinksAt(
 ): GraphLink[] {
   store.readCheckpoint?.();
   return linkRows.selectModuleInputLinks(
-    store.db,
+    writer(store),
     store.fileStatusIndex,
     linkRows.linksAt,
     [JSON.stringify([...paths]), module],

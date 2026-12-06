@@ -39,7 +39,8 @@ arbitrary languages. Legacy CLI emitters without policy metadata remain
 `plugin_defined` only when no `--body` was requested. Neither mode contains
 business logic or establishes implementation correctness.
 
- Rust uses `num_bigint::BigInt/BigUint` for
+ `Duration` is a whole number of milliseconds: TypeScript `number`, Rust
+`std::time::Duration`, Go `time.Duration`. Rust uses `num_bigint::BigInt/BigUint` for
 mathematical integers and declares that dependency without installing it. Go uses
 `math/big.Int`; Nat nonnegativity and ownership rules remain obligations. Go
 represents closed tagged unions with an interface and empty marker methods.

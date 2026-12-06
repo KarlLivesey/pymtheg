@@ -251,6 +251,8 @@ test("clean init writes only its metadata, is idempotent, and leaves legacy data
           .sort(),
         [
           ".pymtheg/.gitignore",
+          ".pymtheg/design/.gitattributes",
+          ".pymtheg/design/.gitignore",
           ".pymtheg/project.json",
           ".pymtheg/settings.json",
         ],
@@ -441,14 +443,15 @@ test("printed next commands quote shell metacharacters literally", () =>
     await mkdir(root);
     const output = ok(cli(scratch, "init", root)).stdout;
     const lines = output.split("\n").map((line) => line.trim());
-    const studio = lines.find((line) => line.startsWith("pymtheg studio "));
-    const mcp = lines.find((line) => line.endsWith("&& pymtheg mcp)"));
+    // `npx pymtheg` when Pymtheg is not installed on PATH.
+    const studio = lines.find((line) => /^(npx )?pymtheg studio /.test(line));
+    const mcp = lines.find((line) => /&& (npx )?pymtheg mcp\)$/.test(line));
     assert.ok(studio);
     assert.ok(mcp);
     // Check the shell's argument and working directory without launching either server.
     for (const command of [
-      studio.replace("pymtheg studio", "printf '%s'"),
-      mcp.replace("pymtheg mcp", "printf '%s' \"$PWD\""),
+      studio.replace(/(npx )?pymtheg studio/, "printf '%s'"),
+      mcp.replace(/(npx )?pymtheg mcp/, "printf '%s' \"$PWD\""),
     ]) {
       const parsed = spawnSync("sh", ["-c", command], {
         cwd: scratch,
@@ -457,5 +460,5 @@ test("printed next commands quote shell metacharacters literally", () =>
       assert.equal(parsed.status, 0, parsed.stderr);
       assert.equal(parsed.stdout, root);
     }
-    assert.match(ok(cli(root, "init", ".")).stdout, /^\s+pymtheg mcp$/m);
+    assert.match(ok(cli(root, "init", ".")).stdout, /^\s+(npx )?pymtheg mcp$/m);
   }));

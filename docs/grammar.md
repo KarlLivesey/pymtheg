@@ -2,7 +2,9 @@
 
 Identifiers are ASCII, comments `//` through newline, strings JSON quoted,
 integers arbitrary precision. Whitespace insignificant. Semicolons required.
-Expression precedence: ||, &&, == !=, < <= > >=, + -, *, unary ! -, postfix.
+Expression precedence: ||, &&, == !=, < <= > >=, + -, * / %, unary ! -, postfix.
+`/` and `%` are integer division and remainder (truncating, as in Rust and Go);
+a divisor not shown to be nonzero is a checked finding (C010, C011).
 
 ```ebnf
 project = { import | type | resource | op | rule | flow | machine | interface | impl } ;
@@ -21,21 +23,26 @@ metadata = { 'effects' '(' [ names ] ')' | 'cost' metric ('exact'|'upper') expr
            | 'overhead' metric ('exact'|'upper') expr | 'budget' metric '<=' expr
            | 'bound' name '<=' integer | 'requires' expr
            | 'ensures' expr | 'settles' name 'on' '(' names ')' | 'stable'
-           | 'creates' 'result' | 'atomic' | protocol } ;
+           | 'creates' 'result' | 'atomic' | 'timeout' expr | 'deadline' expr
+           | protocol } ;
 protocol = 'protocol' name '{' 'submit' name ';'
            { 'outcome' expr 'when' expr ';' } '}' ;
 block = '{' { statement } '}' ;
 statement = 'let' name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
           | 'if' expr block [ 'else' block ]
-          | 'match' expr '{' { name ['(' name ')'] '=>' block } '}'
-          | 'for' name 'in' expr block | 'retry' expr 'on' name block
+          | 'match' expr '{' { name ['(' name ')'] '=>' block } [ '_' '=>' block ] '}'
+          | 'for' name 'in' expr block | 'retry' expr 'on' name
+            [ 'backoff' expr [ '..' expr ] ] [ 'within' expr ] block
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
           | 'own' name ':' name ';' | 'move' name ';'
           | 'transition' name '->' name ';' | 'unknown' string ';' ;
 args = [ ['take'|'borrow' ['mut']] expr { ',' ... } ] ;
 expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
      | name '(' args ')' | name '{' fieldsValues '}' | '[' [args] ']'
-     | '(' expr ')' | unary expr | expr binary expr | 'unknown' string ;
+     | '(' expr ')' | unary expr | expr binary expr | 'unknown' string
+     | 'if' expr '{' expr '}' 'else' ( '{' expr '}' | ifExpr )
+     | 'match' expr '{' arm { ',' arm } [','] '}' ;
+arm = ( name ['(' name ')'] | '_' ) '=>' expr ;
 interface = 'interface' name '{' { 'op' name params '->' typeRef metadata ';' } '}' ;
 impl = 'impl' name 'for' name '{' { 'op' name params '->' typeRef metadata ';' } '}' ;
 (* call recv.m(args): dispatch through recv's interface, or Type.m for a value of an implementing type *)
@@ -45,7 +52,7 @@ state = 'state' name [ '[' size ']' ] ':'
         ('Bool'|'Int'|'Nat'|'Duration'|enum|record)
         ['in' bound '..' bound] '=' expr ';' ;  bound = integer | duration ;
 clock = 'clock' duration [ 'when' expr ] ';' ;
-timer = 'timer' name 'upto' duration [ '=' expr ] ';' ;
+timer = 'timer' name [ '[' size ']' ] 'upto' duration [ '=' expr ] ';' ;
 duration = integer ('ms'|'s'|'min'|'h'|'d') ;   (* no space: 30min *)
 event = [ 'fair' ] 'event' name [ binders ] 'when' expr
         '{' { [ name '.' ] name [ '[' expr ']' ] '=' expr ';' } '}' ;
@@ -59,7 +66,24 @@ machineExpr = ... | name '[' expr ']' | ('all'|'any') '(' name 'in' size ',' exp
 uses the list bound. Integer cardinality loops bind a Nat index; list loops bind an element. Bounded collection types and symbolic Nat
 parameters use `bound parameter <= integer`. A callee's `ensures result.count <= E`
 (or `result.field.count`) bounds loops over the value bound by `call … as x`.
-An op with any `cost` line costs 0 in the metrics it does not name. Result errors are a named union;
+An abstract op's `bound result <= N` sizes its List or Nat result; on a
+`Result` it sizes the Ok payload, so `match x { Ok(items) => … }` bounds loops
+over `items`.
+The `time` metric counts elapsed time in durations (`cost time upper 2s`,
+`budget time <= 30s`); flows run their calls in sequence, so times add.
+`timeout 5s` on an op is `cost time upper 5s` and its result must have a
+`Timeout` outcome; `deadline 30s` on a flow is `budget time <= 30s`.
+`retry N on Busy backoff 1s..30s { … }` waits 1s, doubling up to 30s,
+before each later attempt; the waits count in `time` (exactly for a literal
+N, at most N × cap otherwise).
+`within 15min` starts no attempt once 15min have passed: the retry then takes
+at most 15min plus one attempt, and checking explores stopping at any attempt.
+An op with any `cost` line costs 0 in the metrics it does not name. `if` and `match` are also expressions that choose a value; every branch
+has one type and a match expression must handle every outcome. Neither may
+choose or unpack an owned resource (O007); use the statement forms.
+A last `_ =>` arm handles every outcome no other arm names; it binds
+nothing, so it cannot cover a variant carrying an owned resource.
+Result errors are a named union;
 Ok carries its success payload. Unit is `unit`. No implicit exceptions.
 `type Id = String;` and `type Bytes = List<Nat>;` are transparent aliases: every
 use has the target type, and contracts expand them. A bare user name
@@ -98,11 +122,12 @@ literal. Records are compared field by field. Lists are not machine state.
 
 A machine with `clock 5min;` counts time in whole clock steps (a duration
 that is not a whole number of steps is refused). Time passes by an implicit
-fair `tick` event, enabled while the clock's `when` guard holds, which
+fair `clock tick` event, enabled while the clock's `when` guard holds, which
 advances every `timer` by one step; events take no time. A timer `upto B`
 stands for "more than B" after B, so it may only be compared with durations
 up to B or reset to one. `Duration` state (for example a backoff delay) takes
-`+`, `-`, `* Nat`, comparisons and `min`/`max`; Duration is machine-only.
+`+`, `-`, `* Nat`, comparisons and `min`/`max`. `Duration` is also an
+ordinary type for parameters, results and fields (literals such as `30s`).
 `eventually done after p = q;` says that whenever p holds, q holds then or
 later (without `after`, from the start); with binders it is one rule per
 index. `verify` decides it on the complete state graph, assuming progress

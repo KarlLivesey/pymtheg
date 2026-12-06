@@ -1,0 +1,299 @@
+// SPDX-License-Identifier: MIT
+/**
+ * Auto-sync: the project's inventory (command-snapshot.ts) kept current from
+ * change notices instead of a walk of the tree on every query. A notice names
+ * a file or folder, relative to the root, that may have changed (a watcher's
+ * event). The next capture reads only the noticed paths again, with the
+ * walk's own rules, so the inventory it returns equals the one a full walk
+ * would capture of the same tree. A notice that can change the rules
+ * themselves (an ignore file, the project's settings) makes the next capture
+ * walk the whole tree.
+ */
+import { lstat } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  captureFile,
+  captureInventory,
+  captureTree,
+  type CapturedPath,
+  type InventoryListing,
+} from "./command-snapshot.js";
+import { compare } from "./identity.js";
+import type { LanguageRegistry } from "./registry.js";
+import { walkEntry, type SourceFilter } from "./source-filter.js";
+
+export interface LiveInventory {
+  readonly root: string;
+  readonly registry: LanguageRegistry;
+  /** The project's source filter, loaded again when its inputs change. */
+  readonly loadFilter: () => Promise<SourceFilter>;
+  filter: SourceFilter | undefined;
+  /** Every claimed, context or refused file, by path. */
+  readonly files: Map<string, CapturedPath>;
+  /** Walked files no module claims (followed context files can be these). */
+  readonly unclaimed: Set<string>;
+  readonly symlinks: Set<string>;
+  /** Paths noticed since the last capture. */
+  readonly pending: Set<string>;
+  /** The next capture walks the whole tree. */
+  rewalk: boolean;
+  /**
+   * Counts the notices taken so far, in memory a worker can share: a run
+   * compares it with its snapshot's count to check its capture.
+   */
+  readonly counter: Int32Array;
+  /** The capture in progress, so captures never overlap. */
+  busy: Promise<unknown> | undefined;
+}
+
+/** A capture of the tree, as `captureInventory` and its listing give it. */
+export interface InventorySnapshot {
+  files: CapturedPath[];
+  unclaimed: string[];
+  ignoredSymlinks: string[];
+  /** `notices` when the capture was taken. */
+  notices: number;
+}
+
+/** Paths whose change can change which files the walk takes. */
+export const changesWalkRules = (path: string): boolean =>
+  path.split("/").at(-1) === ".gitignore" ||
+  path === ".git" ||
+  path === ".git/info/exclude" ||
+  path === ".pymtheg/settings.json" ||
+  path === ".pymtheg";
+
+export function liveInventory(
+  root: string,
+  registry: LanguageRegistry,
+  loadFilter: () => Promise<SourceFilter>,
+): LiveInventory {
+  return {
+    root,
+    registry,
+    loadFilter,
+    filter: undefined,
+    files: new Map(),
+    unclaimed: new Set(),
+    symlinks: new Set(),
+    pending: new Set(),
+    rewalk: true,
+    counter: new Int32Array(new SharedArrayBuffer(4)),
+    busy: undefined,
+  };
+}
+
+/** Records that `path` (relative to the root) may have changed. */
+export function noticeChange(inventory: LiveInventory, path: string): void {
+  Atomics.add(inventory.counter, 0, 1);
+  if (changesWalkRules(path)) inventory.rewalk = true;
+  else inventory.pending.add(path);
+}
+
+/** The tree as it stands: noticed paths read again, the rest as last captured. */
+export async function captureLive(
+  inventory: LiveInventory,
+  signal: AbortSignal,
+): Promise<InventorySnapshot> {
+  while (inventory.busy) await inventory.busy.catch(() => undefined);
+  const run = refresh(inventory, signal);
+  inventory.busy = run;
+  try {
+    return await run;
+  } finally {
+    inventory.busy = undefined;
+  }
+}
+
+async function refresh(
+  inventory: LiveInventory,
+  signal: AbortSignal,
+): Promise<InventorySnapshot> {
+  const notices = Atomics.load(inventory.counter, 0);
+  if (inventory.rewalk) {
+    inventory.rewalk = false;
+    inventory.pending.clear();
+    inventory.filter = await inventory.loadFilter();
+    const listing: InventoryListing = {
+      discovered: 0,
+      unclaimed: [],
+      ignoredSymlinks: [],
+    };
+    const files = await captureInventory(
+      inventory.root,
+      inventory.registry,
+      signal,
+      listing,
+      inventory.filter,
+    );
+    inventory.files.clear();
+    for (const file of files) inventory.files.set(file.path, file);
+    replace(inventory.unclaimed, listing.unclaimed);
+    replace(inventory.symlinks, listing.ignoredSymlinks);
+  } else {
+    const paths = [...inventory.pending].sort(compare);
+    inventory.pending.clear();
+    for (const path of paths) await recapture(inventory, path, signal);
+  }
+  return {
+    files: [...inventory.files.values()].sort((a, b) =>
+      compare(a.path, b.path),
+    ),
+    unclaimed: [...inventory.unclaimed].sort(compare),
+    ignoredSymlinks: [...inventory.symlinks].sort(compare),
+    notices,
+  };
+}
+
+function replace(set: Set<string>, values: readonly string[]): void {
+  set.clear();
+  for (const value of values) set.add(value);
+}
+
+/** Drops what the inventory holds at or below `path`. */
+function drop(inventory: LiveInventory, path: string): void {
+  const below = `${path}/`;
+  const gone = (item: string) => item === path || item.startsWith(below);
+  for (const key of [...inventory.files.keys()])
+    if (gone(key)) inventory.files.delete(key);
+  for (const key of [...inventory.unclaimed])
+    if (gone(key)) inventory.unclaimed.delete(key);
+  for (const key of [...inventory.symlinks])
+    if (gone(key)) inventory.symlinks.delete(key);
+}
+
+/** Reads `path` again as the walk reaches it: through its folders' rules. */
+async function recapture(
+  inventory: LiveInventory,
+  path: string,
+  signal: AbortSignal,
+): Promise<void> {
+  const { root, registry, filter } = inventory;
+  drop(inventory, path);
+  const parts = path.split("/");
+  let ignored = false;
+  for (let i = 0; i < parts.length - 1; i++) {
+    const folder = parts.slice(0, i + 1).join("/");
+    let stats;
+    try {
+      stats = await lstat(join(root, folder));
+    } catch {
+      return;
+    }
+    // The walk never enters a linked folder.
+    if (!stats.isDirectory()) return;
+    const decision = walkEntry(filter, folder, parts[i]!, true, ignored);
+    if (decision.skip) return;
+    ignored = decision.ignored;
+  }
+  let stats;
+  try {
+    stats = await lstat(join(root, path));
+  } catch {
+    return;
+  }
+  if (stats.isSymbolicLink()) {
+    inventory.symlinks.add(path);
+    return;
+  }
+  const decision = walkEntry(
+    filter,
+    path,
+    parts.at(-1)!,
+    stats.isDirectory(),
+    ignored,
+  );
+  if (decision.skip) return;
+  const listing: InventoryListing = {
+    discovered: 0,
+    unclaimed: [],
+    ignoredSymlinks: [],
+  };
+  if (stats.isDirectory()) {
+    const files: CapturedPath[] = [];
+    await captureTree(
+      root,
+      registry,
+      signal,
+      files,
+      path,
+      decision.ignored,
+      listing,
+      filter,
+    );
+    for (const file of files) inventory.files.set(file.path, file);
+  } else if (stats.isFile()) {
+    const file = await captureFile(root, registry, signal, path, listing);
+    if (file) inventory.files.set(file.path, file);
+  }
+  for (const item of listing.unclaimed) inventory.unclaimed.add(item);
+  for (const item of listing.ignoredSymlinks) inventory.symlinks.add(item);
+}
+
+/**
+ * Where a command takes the tree from instead of walking it: a capture,
+ * and the notice count it is checked against.
+ */
+export interface InventorySource {
+  capture(signal: AbortSignal): Promise<InventorySnapshot>;
+  notices(): number;
+}
+
+export const liveSource = (inventory: LiveInventory): InventorySource => ({
+  capture: (signal) => captureLive(inventory, signal),
+  notices: () => Atomics.load(inventory.counter, 0),
+});
+
+/** A snapshot taken elsewhere (a worker's), checked against shared notices. */
+export const fixedSource = (
+  snapshot: InventorySnapshot,
+  counter: Int32Array,
+): InventorySource => ({
+  capture: () => Promise.resolve(snapshot),
+  notices: () => Atomics.load(counter, 0),
+});
+
+/** The tree's inventory: the source's when there is one, else a walk's. */
+export async function inventoryOf(
+  root: string,
+  registry: LanguageRegistry,
+  signal: AbortSignal,
+  listing: InventoryListing | undefined,
+  sourceFilter: SourceFilter,
+  source: InventorySource | undefined,
+): Promise<CapturedPath[]> {
+  let snapshot: InventorySnapshot | undefined;
+  try {
+    snapshot = await source?.capture(signal);
+  } catch {
+    // The source is gone (a daemon stopped): the tree is walked instead.
+    signal.throwIfAborted();
+  }
+  if (!snapshot)
+    return captureInventory(root, registry, signal, listing, sourceFilter);
+  if (listing) {
+    listing.discovered += snapshot.files.length + snapshot.unclaimed.length;
+    for (const path of snapshot.unclaimed) listing.unclaimed.push(path);
+    for (const path of snapshot.ignoredSymlinks)
+      listing.ignoredSymlinks.push(path);
+  }
+  return snapshot.files;
+}
+
+/**
+ * The live inventories this process keeps, by project root: a command run
+ * in this process without its own source reads the tree from one (a
+ * planning or link read, say, while the MCP server or Studio watches).
+ */
+const registered = new Map<string, InventorySource>();
+
+export function registerSource(root: string, source: InventorySource): void {
+  registered.set(root, source);
+}
+
+export function unregisterSource(root: string, source: InventorySource): void {
+  if (registered.get(root) === source) registered.delete(root);
+}
+
+export const registeredSource = (root: string): InventorySource | undefined =>
+  registered.get(root);

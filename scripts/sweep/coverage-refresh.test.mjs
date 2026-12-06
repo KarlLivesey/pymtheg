@@ -76,8 +76,8 @@ test("ceiling bounds retain unread or unrepresented observations", () => {
 });
 
 test("C-43: an opted-in Rust sweep adds its row beside source only; partial and unavailable pins use the source-only graph", () => {
-  const archive = JSON.parse(gunzipSync(readFileSync(new URL("../../evidence/sw-4/coverage-plan-input.json.gz", import.meta.url))));
-  const base = JSON.parse(gunzipSync(readFileSync(new URL("../../evidence/sw-3/breakdown.json.gz", import.meta.url))));
+  const archive = JSON.parse(gunzipSync(readFileSync(new URL("fixtures/sweep-input.json.gz", import.meta.url))));
+  const base = JSON.parse(gunzipSync(readFileSync(new URL("fixtures/baseline-breakdown.json.gz", import.meta.url))));
   const pins = JSON.parse(readFileSync(new URL("../../sweep/repos.json", import.meta.url), "utf8"));
   const before = scoreTable(archive.modes, base);
   assert.equal(before.includes("| Rust | Opt-in offline toolchain |"), false, "sweeps without the mode keep their table");

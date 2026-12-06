@@ -11,6 +11,7 @@ import {
   type RecordedHistory,
 } from "../storage/recorded-history.js";
 import { documentSetHash } from "./history.js";
+import { blobCost, blobText, chunkedStorage, putBlob } from "./store-blobs.js";
 import { headMovedConflict } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
 import {
@@ -120,13 +121,14 @@ export function saveCheckpoint(
             .filter((d) => !existingBlob.get(hashes.get(d.path)!))
             .map((d) => [hashes.get(d.path)!, d.text]),
     );
+    let novelBytes = 0;
+    for (const text of novel.values())
+      novelBytes += blobCost(db, version, text);
     const created = recordedNow(recorded),
       id = hash("checkpoint:" + randomUUID());
     const additional =
-      [...novel.values()].reduce(
-        (n, text) => n + Buffer.byteLength(text),
-        existing ? 0 : Buffer.byteLength(projectionMarker),
-      ) +
+      novelBytes +
+      (existing ? 0 : Buffer.byteLength(projectionMarker)) +
       checkpointStorageBytes(label, source, created, id, snapshotId) +
       Buffer.byteLength(id + String(active ?? ""));
     if (
@@ -137,8 +139,7 @@ export function saveCheckpoint(
         "Architecture retained-content limit reached (512 MiB). Existing revisions remain readable and exportable; nothing was deleted.",
       );
     if (!existing) {
-      const blob = db.prepare("INSERT INTO blobs VALUES(?,?)");
-      for (const [key, text] of novel) blob.run(key, text);
+      for (const [key, text] of novel) putBlob(db, version, key, text);
       db.prepare("INSERT INTO revisions VALUES(?,?,?,?,?)").run(
         snapshotId,
         label,
@@ -229,10 +230,11 @@ export function readDocument(
     .prepare(
       version === 1
         ? "SELECT path,text,hash FROM documents WHERE revision=? AND path=?"
-        : "SELECT path,blobs.text AS text,blobs.hash AS hash FROM documents JOIN blobs ON blobs.hash=documents.hash WHERE revision=? AND path=?",
+        : "SELECT path,hash FROM documents WHERE revision=? AND path=?",
     )
     .get(snapshot, path);
   if (!row) throw Error("Document is not in this architecture revision");
+  if (version !== 1) row.text = blobText(db, version, String(row.hash));
   if (typeof row.text !== "string" || hash(row.text) !== row.hash)
     throw Error("Stored architecture document is corrupt");
   return documentSchema.parse({ path: row.path, text: row.text });
@@ -264,20 +266,35 @@ export function searchPage(
     version === 1
       ? "documents"
       : "documents JOIN blobs ON blobs.hash=documents.hash";
+  const chunked = chunkedStorage(version);
+  // A chunked text matches when one of its chunks does; chunks hold whole
+  // lines, so only a query spanning a line end could straddle two.
   const where =
-    "WHERE revision=? AND path NOT GLOB '.pymtheg*' AND (instr(pym_lower(path),pym_lower(?))>0 OR instr(pym_lower(text),pym_lower(?))>0)";
-  const args = [snapshotId(db, version, revision)!, query, query];
+    "WHERE revision=? AND path NOT GLOB '.pymtheg*' AND (instr(pym_lower(path),pym_lower(?))>0 OR instr(pym_lower(text),pym_lower(?))>0" +
+    (chunked
+      ? " OR (parts IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(parts) p JOIN blob_chunks c ON c.hash=p.value WHERE instr(pym_lower(c.text),pym_lower(?))>0))"
+      : "") +
+    ")";
+  const args = [
+    snapshotId(db, version, revision)!,
+    query,
+    query,
+    ...(chunked ? [query] : []),
+  ];
   const total = Number(
     db.prepare(`SELECT count(*) AS total FROM ${source} ${where}`).get(...args)!
       .total,
   );
   const matches = db
     .prepare(
-      `SELECT path,text FROM ${source} ${where} ORDER BY path LIMIT ? OFFSET ?`,
+      `SELECT path,${source === "documents" ? "text" : "blobs.hash AS hash,text"} FROM ${source} ${where} ORDER BY path LIMIT ? OFFSET ?`,
     )
     .all(...args, limit, offset)
     .map((row) => {
-      const text = String(row.text),
+      const text =
+          chunked && String(row.text) === ""
+            ? (blobText(db, version, String(row.hash)) ?? "")
+            : String(row.text),
         at = Math.max(0, text.toLowerCase().indexOf(query.toLowerCase()));
       return {
         path: String(row.path),

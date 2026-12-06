@@ -22,7 +22,15 @@ interface Status {
   counts?: { files: number; symbols: number; links: number };
 }
 
-export function CodeGraphView() {
+export function CodeGraphView({
+  planningChanges = 0,
+  onOpenRecord,
+}: {
+  /** Counts planning store changes by any process, so the plan is read again. */
+  planningChanges?: number;
+  /** Opens a planning record (`R1`) in the architecture view. */
+  onOpenRecord?: ((item: string) => void) | undefined;
+} = {}) {
   const [status, setStatus] = useState<Status | null>(null);
   const [level, setLevel] = useState<Level>({ type: "folder", dir: "" });
   const levelKey = JSON.stringify(level);
@@ -64,21 +72,28 @@ export function CodeGraphView() {
   // answer is kept for the legend while the next level's is read.
   const [planRead, setPlanRead] = useState<{
     key: string;
+    /** The level and version it answers: kept on screen while re-read. */
+    shape: string;
     plan: PlanStatus;
   } | null>(null);
   const plan = planRead?.plan ?? null;
   const [showPlan, setShowPlan] = useState(true);
   const [planOnly, setPlanOnly] = useState(false);
-  // Read the plan again after planning from the graph.
+  // Read the plan again after planning from the graph (or any change to
+  // the planning store, by Studio, the CLI or an agent).
   const [planTick, setPlanTick] = useState(0);
   // The version shown: the open one (or the latest) unless one is chosen.
   const [planVersion, setPlanVersion] = useState("");
   const [query, setQuery] = useState("");
-  const [found, setFound] = useState<{ text: string; hits: SearchHit[] }>({
-    text: "",
-    hits: [],
-  });
-  const hits = found.text === query.trim() ? found.hits : [];
+  // The answer for one search text: its hits, or why the search failed.
+  const [found, setFound] = useState<{
+    text: string;
+    hits: SearchHit[];
+    error?: string;
+  }>({ text: "", hits: [] });
+  const searchText = query.trim(),
+    answered = found.text === searchText,
+    hits = answered ? found.hits : [];
   const [error, setError] = useState("");
   // The declaration a call path starts from, chosen in the panel.
   const [pathStart, setPathStart] = useState<{
@@ -87,7 +102,8 @@ export function CodeGraphView() {
     file: string;
   } | null>(null);
   const planAsk = useMemo(() => planRequest(level, data), [level, data]);
-  const planKey = JSON.stringify([planAsk, planVersion, planTick]);
+  const planShape = JSON.stringify([planAsk, planVersion]);
+  const planKey = JSON.stringify([planShape, planTick, planningChanges]);
   const [planFailed, setPlanFailed] = useState("");
   useEffect(() => {
     // The plan over the nodes on screen (none when the project has no plan).
@@ -98,7 +114,9 @@ export function CodeGraphView() {
       { level: planAsk, ...(planVersion ? { version: planVersion } : {}) },
       abort.signal,
     )
-      .then((p) => setPlanRead({ key: planKey, plan: p as PlanStatus }))
+      .then((p) =>
+        setPlanRead({ key: planKey, shape: planShape, plan: p as PlanStatus }),
+      )
       .catch((e) => {
         // The graph stands without its plan; the error says why.
         if (!abort.signal.aborted) {
@@ -107,7 +125,7 @@ export function CodeGraphView() {
         }
       });
     return () => abort.abort();
-  }, [planAsk, planKey, planVersion]);
+  }, [planAsk, planKey, planShape, planVersion]);
 
   useEffect(() => {
     void api("code-graph/status")
@@ -192,7 +210,14 @@ export function CodeGraphView() {
         abort.signal,
       )
         .then((h) => setFound({ text, hits: h as SearchHit[] }))
-        .catch(() => {});
+        .catch((e: unknown) => {
+          if (!abort.signal.aborted)
+            setFound({
+              text,
+              hits: [],
+              error: e instanceof Error ? e.message : String(e),
+            });
+        });
     }, 200);
     return () => {
       clearTimeout(timer);
@@ -201,10 +226,10 @@ export function CodeGraphView() {
   }, [query]);
   const overlay = useMemo(
     () =>
-      data && showPlan && planRead?.key === planKey && plan?.version
+      data && showPlan && planRead?.shape === planShape && plan?.version
         ? planOverlay(plan, data)
         : null,
-    [data, showPlan, planRead, planKey, plan],
+    [data, showPlan, planRead, planShape, plan],
   );
   const drawn = useMemo(
     () => (data ? draw(data, kinds, overlay) : null),
@@ -294,6 +319,19 @@ export function CodeGraphView() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+          {searchText && !answered && (
+            <p role="status" className="muted">
+              Searching…
+            </p>
+          )}
+          {answered && found.error && (
+            <p role="alert">Search failed: {found.error}</p>
+          )}
+          {searchText && answered && !found.error && !hits.length && (
+            <p role="status" className="muted">
+              Nothing matches “{searchText}”.
+            </p>
+          )}
           {hits.length > 0 && (
             <ul className="code-graph-hits" aria-label="Search results">
               {hits.map((hit, i) => (
@@ -474,6 +512,7 @@ export function CodeGraphView() {
               setPlanTick((n) => n + 1);
               if (select) setSelected(select);
             },
+            onOpenRecord,
           }}
           pathStart={pathStart}
           onPathStart={setPathStart}

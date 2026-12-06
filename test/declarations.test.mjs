@@ -12,6 +12,7 @@ import { analyseFile } from "../dist/analysis/index.js";
 import { parse } from "../dist/language/parser.js";
 import { createDeclaration } from "../dist/studio/declaration-authoring.js";
 import { declarationTypeInventory } from "../dist/studio/declaration-type-inventory.js";
+import { queryDeclarationTypes } from "../dist/studio/declaration-type-runner.js";
 import { startStudio } from "../dist/studio/server.js";
 import * as studio from "../dist/studio/service.js";
 
@@ -94,6 +95,31 @@ test("type discovery marks damaged and duplicate sources apart from candidates",
   assert.deepEqual(status("Broken"), ["syntax-incomplete"]);
   assert.deepEqual(status("A"), ["duplicate", "duplicate"]);
   assert.deepEqual(status("Good"), ["candidate"]);
+});
+
+test("the type query worker is cancelled through its coordinator and cannot publish malformed output", async () => {
+  const worker = (body) =>
+    new URL(
+      "data:text/javascript," +
+        encodeURIComponent(
+          `import {parentPort} from "node:worker_threads";${body}`,
+        ),
+    );
+  // A worker that can never finish: only cancellation ends the query.
+  const controller = new AbortController();
+  await assert.rejects(
+    queryDeclarationTypes(".", [], [], controller.signal, {
+      workerURL: worker('parentPort.postMessage({kind:"ready"});while(true){}'),
+      onReady: () => controller.abort(),
+    }),
+    /cancelled/,
+  );
+  await assert.rejects(
+    queryDeclarationTypes(".", [], [], new AbortController().signal, {
+      workerURL: worker("parentPort.postMessage({result:{items:[]}});"),
+    }),
+    /invalid|expected/i,
+  );
 });
 
 test("Studio pages unimported types and refuses a preview after the type's source changed", async () => {

@@ -135,6 +135,15 @@ try {
   await createRequirement({ ...options, id: "R4", title: "Report" });
   await expect(page.getByRole("button", { name: /^Report/ })).toBeVisible();
   await expect(linked).toContainText("start (function)");
+  // Removing a link asks first; keeping it changes nothing.
+  await linked.getByRole("button", { name: "Remove link to start" }).click();
+  const confirm = linked.getByRole("group", { name: "Remove link to start?" });
+  await confirm.getByRole("button", { name: "Keep link" }).click();
+  await expect(linked).toContainText("start (function)");
+  await linked.getByRole("button", { name: "Remove link to start" }).click();
+  await confirm.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(linked).not.toContainText("start (function)");
+  await expect(linked).toContainText("total (function)");
   await page
     .getByRole("button", { name: "Plan versions", exact: true })
     .click();
@@ -145,7 +154,7 @@ try {
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
     "Carried to next (needs the totals API)",
   );
-  const shot = browserEvidence("evidence/plan-versions/studio-panel.png");
+  const shot = browserEvidence("plan-versions/studio-panel.png");
   await mkdir(join(shot, ".."), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });
   console.log("plan versions panel: ok");

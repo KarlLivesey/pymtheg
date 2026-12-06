@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Expression and call typing.
 import type { Arg, Decl, Expr, Machine } from "../language/ast.js";
-import { nodeKey } from "../language/ast.js";
+import { nodeKey, wildcard } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 import {
   add,
+  bind,
   containsResource,
   expect,
+  floorKey,
   hint,
   lookup,
   resolve,
@@ -216,6 +218,91 @@ export function variantOrigins(ctx: CheckContext, t: Type | undefined): Span[] {
   }
   return [];
 }
+/**
+ * Check the arms of a match statement or expression against the subject's
+ * outcomes: duplicates, unknown tags, payload bindings and the last wildcard
+ * arm. `each` checks one arm's body in its own scope. Returns the subject's
+ * outcomes and those the arms handle.
+ */
+export function matchArms<A extends ArmShape>(
+  ctx: CheckContext,
+  t: Type,
+  subject: Span,
+  arms: readonly A[],
+  env: Env,
+  each: (arm: A, local: Env) => void,
+): { variants: Map<string, Type | null>; handled: Set<string> } {
+  const vs = variants(ctx.ir, t),
+    seen = new Set<string>();
+  if (!vs.size && t.kind !== "error")
+    add(ctx, "C002", "Match requires a tagged outcome", subject);
+  for (const [index, arm] of arms.entries()) {
+    if (seen.has(arm.tag))
+      add(ctx, "C002", `Duplicate handler ${arm.tag}`, arm.span);
+    seen.add(arm.tag);
+    if (arm.tag === wildcard) {
+      if (index !== arms.length - 1)
+        add(ctx, "C002", "The wildcard arm must be last", arm.span);
+      const rest = [...vs].filter(([v]) => !seen.has(v));
+      if (t.kind !== "error" && !rest.length)
+        add(
+          ctx,
+          "C002",
+          "Wildcard arm matches no remaining outcome",
+          arm.span,
+          [],
+          "warning",
+        );
+      for (const [v, payload] of rest)
+        if (resourceResult(ctx.ir, payload ?? undefined))
+          add(
+            ctx,
+            "T006",
+            `Wildcard arm cannot discard the owned resource in ${v}; give ${v} its own arm`,
+            arm.span,
+          );
+      for (const [v] of rest) seen.add(v);
+    } else if (t.kind !== "error" && !vs.has(arm.tag))
+      add(
+        ctx,
+        "T006",
+        `Unknown variant ${arm.tag}`,
+        arm.span,
+        variantOrigins(ctx, t),
+      );
+    const local = new Map(env),
+      payload = vs.get(arm.tag);
+    if (arm.binding) {
+      if (t.kind !== "error" && !payload)
+        add(ctx, "T006", `Variant ${arm.tag} has no payload`, arm.span);
+      bind(ctx, local, arm.binding, payload ?? errorType, arm.span);
+    } else if (payload)
+      add(
+        ctx,
+        "T006",
+        `Variant ${arm.tag} requires a payload binding`,
+        arm.span,
+      );
+    each(arm, local);
+  }
+  return { variants: vs, handled: seen };
+}
+interface ArmShape {
+  tag: string;
+  binding: string | null;
+  span: Span;
+}
+/** The type both branch values fit, or an error type after reporting T002. */
+function branchType(ctx: CheckContext, types: Type[], span: Span): Type {
+  let joined: Type = errorType;
+  for (const t of types)
+    if (joined.kind === "error" || compatible(joined, t)) joined = t;
+    else if (!compatible(t, joined)) {
+      add(ctx, "T002", "Branches have incompatible types", span);
+      return errorType;
+    }
+  return joined;
+}
 export function expression(
   ctx: CheckContext,
   e: Expr,
@@ -230,13 +317,6 @@ export function expression(
     case "literal":
       if (e.duration) {
         t = primitive("Duration");
-        if (owner.kind !== "machine")
-          add(
-            ctx,
-            "T005",
-            "Duration literals are available in machines; elsewhere use a Nat count with its unit in the name",
-            e.span,
-          );
         break;
       }
       t =
@@ -474,6 +554,48 @@ export function expression(
       t = primitive(e.op === "!" ? "Bool" : "Int");
       break;
     }
+    case "if": {
+      expect(
+        ctx,
+        expression(ctx, e.test, env, owner),
+        primitive("Bool"),
+        e.test.span,
+      );
+      t = branchType(
+        ctx,
+        [
+          expression(ctx, e.yes, env, owner, expected),
+          expression(ctx, e.no, env, owner, expected),
+        ],
+        e.span,
+      );
+      break;
+    }
+    case "match": {
+      const values: Type[] = [],
+        { variants: vs, handled } = matchArms(
+          ctx,
+          expression(ctx, e.expr, env, owner),
+          e.expr.span,
+          e.arms,
+          env,
+          (arm, local) =>
+            values.push(expression(ctx, arm.value, local, owner, expected)),
+        );
+      for (const [v, payload] of vs) {
+        if (!handled.has(v))
+          add(ctx, "C002", `Unhandled declared outcome ${v}`, e.span);
+        if (resourceResult(ctx.ir, payload ?? undefined))
+          add(
+            ctx,
+            "O007",
+            `A match expression cannot take the owned resource in ${v}; use a match statement`,
+            e.expr.span,
+          );
+      }
+      t = branchType(ctx, values, e.span);
+      break;
+    }
     case "binary": {
       const bool = ["&&", "||"].includes(e.op),
         cmp = ["==", "!=", "<", "<=", ">", ">="].includes(e.op);
@@ -513,13 +635,14 @@ export function expression(
         expect(ctx, b, primitive("Int"), e.right.span);
       }
       // `n - k` stays Nat where the enclosing conditions bound n by at least k.
+      const guarded = floorKey(e.left);
       const guardedNat =
         e.op === "-" &&
         typeKey(a) === "Nat" &&
-        e.left.kind === "name" &&
+        guarded !== undefined &&
         e.right.kind === "literal" &&
         typeof e.right.value === "bigint" &&
-        (ctx.floors.get(e.left.name) ?? 0n) >= e.right.value;
+        (ctx.floors.get(guarded) ?? 0n) >= e.right.value;
       t =
         bool || cmp
           ? primitive("Bool")
@@ -548,9 +671,19 @@ export function expression(
       break;
     }
   }
+  if (
+    (e.kind === "if" || e.kind === "match") &&
+    (resourceResult(ctx.ir, t) || containsResource(ctx, t))
+  )
+    add(
+      ctx,
+      "O007",
+      "A conditional expression cannot choose an owned resource; use an if or match statement",
+      e.span,
+    );
   // A name may denote an owned collection parameter; any other expression
   // building or holding resources (list literals, records) stays unsupported.
-  if (
+  else if (
     containsResource(ctx, t) &&
     !resourceResult(ctx.ir, t) &&
     !(e.kind === "name" && resourceCollection(ctx.ir, t))

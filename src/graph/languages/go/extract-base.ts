@@ -91,6 +91,11 @@ export interface GoExtractor {
    * full, so it fails like a file with a syntax error (index.ts).
    */
   truncated: Diagnostic | undefined;
+  /**
+   * Declarations only (a dependency's source, dependency-table.ts): bodies
+   * and package-value initializers are not walked, so no links or locals.
+   */
+  declarationsOnly?: true;
 }
 
 export function createGoExtractor(path: string, text: string): GoExtractor {
