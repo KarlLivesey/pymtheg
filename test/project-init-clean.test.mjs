@@ -251,6 +251,8 @@ test("clean init writes only its metadata, is idempotent, and leaves legacy data
           .sort(),
         [
           ".pymtheg/.gitignore",
+          ".pymtheg/design/.gitattributes",
+          ".pymtheg/design/.gitignore",
           ".pymtheg/project.json",
           ".pymtheg/settings.json",
         ],
