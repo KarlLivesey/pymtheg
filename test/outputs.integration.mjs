@@ -114,7 +114,7 @@ for (const target of ["typescript", "rust", "go"])
       const file = join(root, "design.pym");
       await writeFile(
         file,
-        `type Input = { enabled: Bool, name: String${target === "go" ? ", count: Nat" : ""} }; type Failure = Missing | Rejected(Input); op use(input: Input) -> Unit; op record(input: Input) -> Input; op result(input: Input) -> Result<Input, Failure>; op flag() -> Bool; flow check(input: Input) -> Result<Input, Failure> { call result(input) as r; match r { Ok(v) => { if v.enabled { return Ok(v); } return Missing; } Missing => { return Missing; } Rejected(x) => { return Rejected(x); } } } machine Gate(n: Nat = 2) { state open[n]: Bool = false; event toggle(i in n) when true { open[i] = !open[i]; } invariant fine = true; }`,
+        `type Input = { enabled: Bool, name: String${target === "go" ? ", count: Nat" : ""} }; type Failure = Missing | Rejected(Input); op use(input: Input) -> Unit; op record(input: Input) -> Input; op result(input: Input) -> Result<Input, Failure>; op flag() -> Bool; flow check(input: Input) -> Result<Input, Failure> { call result(input) as r; match r { Ok(v) => { if v.enabled { return Ok(v); } return Missing; } Missing => { return Missing; } Rejected(x) => { return Rejected(x); } } } machine Gate(n: Nat = 2) { state open[n]: Bool = false; state Open: Bool = false; event toggle(i in n) when true { open[i] = !open[i]; } invariant fine = true; }`,
       );
       const { ir, report } = analyseFile(file);
       assert.equal(

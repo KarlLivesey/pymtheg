@@ -89,6 +89,8 @@ interface Frame {
   result: ContractType;
   /** Machine functions: integers are native ints and state is `state`. */
   machine?: string;
+  /** Machine state name to its unique exported Go field name. */
+  stateFields?: ReadonlyMap<string, string>;
   tracksTag: boolean;
   temp: number;
 }
@@ -107,6 +109,11 @@ function declare(f: Frame, name: string, local: Omit<Local, "go">): string {
   const go = unique(f, name);
   f.locals.set(name, { ...local, go });
   return go;
+}
+function stateField(f: Frame, name: string): string {
+  const field = f.stateFields?.get(name);
+  if (!field) throw new GoUnsupported(`Unknown machine state ${name}`);
+  return field;
 }
 function lookup(f: Frame, name: string): Local {
   const local = f.locals.get(name);
@@ -155,7 +162,7 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "state":
       if (!f.machine) throw new GoUnsupported("State outside a machine");
-      return `${f.machine}.${upper(e.name)}`;
+      return `${f.machine}.${stateField(f, e.name)}`;
     case "field": {
       const name = e.recordId && f.scope.field(e.recordId, e.name);
       if (!name) throw new GoUnsupported(`Field ${e.name} of a non-record`);
@@ -184,7 +191,7 @@ function expression(f: Frame, e: ContractExpr): string {
         if (!name) throw new GoUnsupported(`Unknown field ${x.name}`);
         return `${name}: ${expression(f, x.value)}`;
       });
-      return `${f.scope.type({ kind: "named", symbolId: e.symbolId })}{${fields.join(", ")}}`;
+      return `${f.scope.type({ kind: "named", symbolId: e.symbolId, ...(e.args ? { args: e.args } : {}) })}{${fields.join(", ")}}`;
     }
     case "list":
       if (!e.type) throw new GoUnsupported("Untyped list");
@@ -217,13 +224,16 @@ function expression(f: Frame, e: ContractExpr): string {
       throw new GoUnsupported("An open decision inside an expression");
   }
 }
+/** `[A, B]` naming a generic union's variant type with its arguments. */
+const instance = (f: Frame, args: ContractType[] | undefined) =>
+  args?.length ? `[${args.map((a) => f.scope.type(a)).join(", ")}]` : "";
 function variantValue(
   f: Frame,
   e: Extract<ContractExpr, { kind: "variant" }>,
 ): string {
   const name = e.unionId && f.scope.variant(e.unionId, e.name);
   if (!name) throw new GoUnsupported(`Unresolved variant ${e.name}`);
-  return `${name}{${e.payload ? `Value: ${expression(f, e.payload)}` : ""}}`;
+  return `${name}${instance(f, e.unionArgs)}{${e.payload ? `Value: ${expression(f, e.payload)}` : ""}}`;
 }
 function callArgs(f: Frame, callee: GoCallee, args: ContractExpr[]): string {
   const out = args.map((a, i) => {
@@ -253,11 +263,15 @@ function tagOf(f: Frame, value: string, t: ContractType, err?: string) {
       : t.kind === "named"
         ? t.symbolId
         : undefined;
+  const union = t.kind === "result" ? t.error : t;
+  const args = instance(f, union.kind === "named" ? union.args : undefined);
   const subject = t.kind === "result" ? err! : value;
   const cases = unionId
     ? f.scope
         .variants(unionId)
-        .map((v) => `case ${v.type}: lastTag = ${JSON.stringify(v.name)}`)
+        .map(
+          (v) => `case ${v.type}${args}: lastTag = ${JSON.stringify(v.name)}`,
+        )
     : [];
   return [
     `lastTag = ""`,
@@ -462,7 +476,7 @@ function match(
       const variant = a.unionId && f.scope.variant(a.unionId, a.tag);
       if (!variant) throw new GoUnsupported(`Unresolved arm ${a.tag}`);
       return [
-        `${inner}case ${variant}:`,
+        `${inner}case ${variant}${instance(f, a.unionArgs)}:`,
         ...bodyOf(a, `${typed}.Value`, inner + "    "),
       ];
     }),
@@ -540,6 +554,17 @@ export function goMachine(
   const stateType = allocate(upper(m.name) + "State"),
     base = upper(m.name),
     element = (t: string) => (t === "Bool" ? "bool" : "int");
+  // Exported field names differ only by case from their states, so `x` and
+  // `X` need distinct fields, as record fields do.
+  const taken = new Set<string>(),
+    stateFields = new Map<string, string>();
+  for (const s of m.states) {
+    let field = upper(s.name);
+    for (let n = 2; taken.has(field); n++) field = upper(s.name) + n;
+    taken.add(field);
+    stateFields.set(s.name, field);
+  }
+  const field = (name: string) => stateFields.get(name)!;
   const frame = (): Frame => ({
     scope,
     locals: new Map(),
@@ -547,6 +572,7 @@ export function goMachine(
     context: false,
     result: { kind: "primitive", name: "Unit" },
     machine: "state",
+    stateFields,
     tracksTag: false,
     temp: 0,
   });
@@ -570,7 +596,7 @@ export function goMachine(
     `// Machine ${m.name}: one state struct and plain functions. A step requires its event to be enabled.`,
     `type ${stateType} struct {`,
     ...m.states.map(
-      (s) => `    ${upper(s.name)} ${s.size ? "[]" : ""}${element(s.type)}`,
+      (s) => `    ${field(s.name)} ${s.size ? "[]" : ""}${element(s.type)}`,
     ),
     "}",
     `func ${allocate(base + "Initial")}() ${stateType} {`,
@@ -578,7 +604,7 @@ export function goMachine(
       .map((s) => {
         const value = expression(init, s.init);
         if (s.size) scope.helpers.add("pymthegFill");
-        return `${upper(s.name)}: ${s.size ? `pymthegFill(${s.size}, ${value})` : value}`;
+        return `${field(s.name)}: ${s.size ? `pymthegFill(${s.size}, ${value})` : value}`;
       })
       .join(", ")}}`,
     "}",
@@ -603,11 +629,11 @@ export function goMachine(
           `    ${next} := ${state}`,
           ...arrays.map(
             (a) =>
-              `    ${next}.${upper(a)} = append(${next}.${upper(a)}[:0:0], ${state}.${upper(a)}...)`,
+              `    ${next}.${field(a)} = append(${next}.${field(a)}[:0:0], ${state}.${field(a)}...)`,
           ),
           ...e.updates.map(
             (u) =>
-              `    ${next}.${upper(u.name)}${u.index ? `[${expression(f, u.index)}]` : ""} = ${expression(f, u.value)}`,
+              `    ${next}.${stateField(f, u.name)}${u.index ? `[${expression(f, u.index)}]` : ""} = ${expression(f, u.value)}`,
           ),
           `    return ${next}`,
         ];
