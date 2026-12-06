@@ -69,7 +69,13 @@ export function unlockedRoots(contexts: readonly Context[]): string[] {
 }
 
 /** A dependency problem the index result reports (a failed fetch). */
-export type CargoNotice = { code: string; message: string; files: string[] };
+export type CargoNotice = {
+  code: string;
+  message: string;
+  files: string[];
+  /** Answers may be incomplete because of it (ModuleNotice). */
+  incomplete?: boolean;
+};
 
 /**
  * The contexts with a derived Cargo.lock beside every workspace root that
