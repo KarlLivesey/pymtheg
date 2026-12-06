@@ -68,6 +68,23 @@ flow main(n: Nat) -> Result<Unit, Err> deadline ${deadline} {
     timed("11", "1min", "1s..2s", " within 20s").witnessOrDerivation.expression,
     "22s",
   );
+  // A timeout bounds an operation's stated time instead of adding to it; a
+  // stated time above the timeout is reported.
+  const bounded = (cost) => {
+    const report = check(`type Err = Timeout;
+op fetch() -> Result<Unit, Err> ${cost} timeout 2s;
+flow main() -> Result<Unit, Err> deadline 2s { call fetch() as r; propagate r; }`);
+    const time = (name) =>
+      report.results.find((r) => r.propertyId.endsWith(`#${name}/cost/time`));
+    return { main: time("main"), fetch: time("fetch") };
+  };
+  const quick = bounded("cost time exact 1s");
+  assert.equal(quick.main.outcome, "established");
+  assert.equal(quick.main.witnessOrDerivation.expression, "1s");
+  const slow = bounded("cost time exact 3s");
+  assert.equal(slow.main.outcome, "established");
+  assert.equal(slow.main.witnessOrDerivation.expression, "2s");
+  assert.ok(slow.fetch.diagnostics.some((d) => d.code === "K007"));
   assert.ok(
     check("op f() -> Unit timeout 1s;").diagnostics.some(
       (d) => d.code === "T005" && /Timeout outcome/.test(d.message),
