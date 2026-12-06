@@ -525,6 +525,30 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             "A yes/no condition. Writing it declares a requirement; run a behavioural check to test it.",
           );
         }
+        for (const [index, rule] of (d.liveness ?? []).entries()) {
+          const item = child(
+            b,
+            `${id}/eventually/${index}`,
+            "eventually",
+            rule.name,
+            rule.span,
+            "Something that must eventually happen, assuming only the events marked fair.",
+          );
+          if (!item) break;
+          if (rule.after)
+            childField(
+              item,
+              "Whenever this holds",
+              rule.after.span,
+              "A yes/no condition that starts the wait.",
+            );
+          childField(
+            item,
+            "Eventually holds",
+            rule.expr.span,
+            "A yes/no condition that must hold then or later. Run verify to test it.",
+          );
+        }
       }
     }
     blocks.push(b);

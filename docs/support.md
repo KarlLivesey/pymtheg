@@ -138,7 +138,8 @@ outside `emit`) are rejected. Engine contract: [W1-B](https://github.com/KarlLiv
   and a fix; for machine state, the full replacement declaration with its range,
   for example `` `state n: Int in 0..3 = 3;` ``. The hint is part of the message,
   so it is also in JSON reports. It is lost when the subtraction passes through a
-  local. Typing is unchanged: `Nat - Nat` is `Int`. Source: [W2-F](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-F.md).
+  local. `Nat - Nat` is `Int`, except that `n - k` (a literal `k`) stays `Nat`
+  where an enclosing `requires`, `if` test or event guard gives `n >= k`. Source: [W2-F](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-F.md).
 
 ### Project storage
 
@@ -221,8 +222,9 @@ UUID, author, machine and actor token, recorded time and a database-wide sequenc
 Order is `(sequence, machine, actor, change UUID)`, never timestamp or author
 name; across independent stores it is a deterministic presentation order, not
 causality. The writer identity is `.pymtheg/local/writer.json` (local OS user name
-as the default author; edit `author` there to change it). Not done yet: the
-ledger is not carried in history archives or preserved by archive import; UUIDs
+as the default author; edit `author` there to change it). History archives
+carry the receipts of code links and plan versions (v4); the rest of the ledger
+is not carried. Not done yet: UUIDs
 are not shown by CLI, MCP or Studio; no command sets the author; no move or
 rename identity resolution, synchronization or merge; some imported-data path
 fields still accept absolute paths; old records are not backfilled. Source:
@@ -1839,8 +1841,10 @@ replicated commands, review findings, profiles and release status. It retains
 unsupported fields in source documents. Native planning gaps and changed linked
 contracts can be inspected in Needs attention; unrelated revision changes do not
 by themselves invalidate evidence. Portable history archives include named
-revisions, deduplicated text and an unfinished draft, within a 64 MiB transfer
-limit. Neither imports nor status labels establish semantic correctness.
+revisions, deduplicated text, an unfinished draft, plan versions, code links
+and their recorded history (v4), within a 64 MiB transfer limit. Import adds
+what the project lacks; where both sides changed the same version or link it is
+refused and nothing changes. Neither imports nor status labels establish semantic correctness.
 
 Architecture refresh supports explicit per-document conflict review (keep current,
 use incoming where safe, keep both), hash-bound choices and source relocation by

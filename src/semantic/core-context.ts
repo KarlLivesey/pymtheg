@@ -2,7 +2,7 @@
 // Shared state of one typecheck run and the name, type and diagnostic
 // helpers every checking phase uses.
 import { nearbyName } from "../shared/names.js";
-import type { Decl, TypeRef } from "../language/ast.js";
+import type { Decl, Expr, TypeRef } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import type { Snapshot } from "../language/project.js";
 import { finding, type Finding, type Span } from "../shared/identity.js";
@@ -29,6 +29,48 @@ export interface CheckContext {
   // mismatch can say why and suggest a bounded Int (S21). "nat" means the
   // subtraction started from a Nat; "int" means its left side was already Int.
   subtractions: WeakMap<Span, "nat" | "int">;
+  // Lower bounds the enclosing conditions (requires, an if test, an event
+  // guard) give names in the code being checked, so `n - 1` under `n > 0`
+  // stays Nat. Names bind once per scope and machine updates read the state
+  // before the event, so a bound holds throughout its region.
+  floors: Map<string, bigint>;
+}
+/** Lower bounds a true condition gives its names: `n > 0`, `n >= 2`, `1 <= n`, joined by `&&`. */
+function conditionFloors(e: Expr, floors: Map<string, bigint>): void {
+  if (e.kind !== "binary") return;
+  if (e.op === "&&") {
+    conditionFloors(e.left, floors);
+    conditionFloors(e.right, floors);
+    return;
+  }
+  const constant = (x: Expr) =>
+    x.kind === "literal" && typeof x.value === "bigint" ? x.value : null;
+  const bound = (name: Expr, k: bigint | null, strict: boolean) => {
+    if (name.kind !== "name" || k === null) return;
+    const floor = strict ? k + 1n : k;
+    if (floor > (floors.get(name.name) ?? floor - 1n))
+      floors.set(name.name, floor);
+  };
+  if (e.op === ">" || e.op === ">=")
+    bound(e.left, constant(e.right), e.op === ">");
+  if (e.op === "<" || e.op === "<=")
+    bound(e.right, constant(e.left), e.op === "<");
+}
+/** Checks `work` with the floors the conditions add, then restores the outer ones. */
+export function withFloors<T>(
+  ctx: CheckContext,
+  conditions: Expr[],
+  work: () => T,
+): T {
+  const outer = ctx.floors;
+  const floors = new Map(outer);
+  for (const condition of conditions) conditionFloors(condition, floors);
+  ctx.floors = floors;
+  try {
+    return work();
+  } finally {
+    ctx.floors = outer;
+  }
 }
 export function add(
   ctx: CheckContext,
