@@ -22,18 +22,9 @@ import {
   selfExportPath,
   type SelfExports,
 } from "./deno-packages.js";
+import { denoConfigNames, importMapNames } from "./module-claims.js";
 
-const denoConfigNames = ["deno.json", "deno.jsonc"] as const;
-const denoConfigVariants = ["deno.*.json", "deno.*.jsonc"] as const;
-export const denoConfigPatterns = [...denoConfigNames, ...denoConfigVariants];
 const variantName = /^deno\..+\.jsonc?$/;
-export const importMapNames = [
-  "import_map.json",
-  "import-map.json",
-  "importMap.json",
-  "import_map.jsonc",
-  "import-map.jsonc",
-] as const;
 
 export function denoImportSyntax(literal: ts.StringLiteralLike): boolean {
   const parent = literal.parent;

@@ -2,48 +2,28 @@
 // What the TypeScript module's analysis files share: its version, counters,
 // options, compiler-failure wording and small program readings.
 import ts from "typescript";
-import { moduleVersion } from "../module-version.js";
+import { COMPILER_FAILURE } from "./module-claims.js";
 import type { LanguageModule } from "../../types.js";
 import { judgeStatistics } from "./judge.js";
 import type { ProjectGroup } from "./project.js";
 import { taintExhausted } from "./taint.js";
+
+export {
+  COMPILER_FAILURE,
+  injectedExtractionFaults,
+  MODULE_VERSION,
+  statistics,
+} from "./module-claims.js";
 
 /** What the module's `analyze` is given. */
 export type AnalyzeContext = Parameters<
   NonNullable<LanguageModule["analyze"]>
 >[0];
 
-// The leading number is a readable label; bumping it is no longer required:
-// the module version carries a hash of its source (../module-version.ts).
-export const MODULE_VERSION = `${moduleVersion("typescript", "100")}+typescript-${ts.version}`;
-
-/** Observation counters for tests (programs built, files extracted). Not a correctness input. */
-export const statistics = {
-  programs: 0,
-  extracted: 0,
-  reused: 0,
-  /** Neutral programs built for the differential analysis (untrusted.ts). */
-  neutralPrograms: 0,
-  neutralExtracted: 0,
-  /** Re-indexes that extracted only the edited file (C-38). */
-  scoped: 0,
-  /** Programs built to compare an edited file's checker surface (C-38). */
-  surfacePrograms: 0,
-  /** Why a scoped analysis was not used, by reason (C-38). */
-  declined: {} as Record<string, number>,
-};
-
 /** Program rebuilds per file after checker stack overflows before giving up. */
 export const MAX_LIMIT_RETRIES = 25;
 /** Program rebuilds per project before the remaining files are not analysed. */
 export const MAX_PROGRAM_REBUILDS = 200;
-/**
- * The start of the reason recorded for a file the TypeScript compiler threw
- * on (an assertion such as "Debug Failure. False expression."), followed by
- * the compiler's message.
- */
-export const COMPILER_FAILURE =
-  "The TypeScript compiler failed while analysing this file";
 export const compilerFailure = (error: unknown) =>
   `${COMPILER_FAILURE}: ${error instanceof Error ? error.message : String(error)}`;
 /** The compiler's own assertion failures (`Debug.fail`, `Debug.assert`). */
@@ -116,9 +96,3 @@ export const moduleKindOf = (source: ts.SourceFile | undefined) => {
   return !!flags?.externalModuleIndicator || !!flags?.commonJsModuleIndicator;
 };
 
-/**
- * Test hook: extraction of these paths throws, as an internal defect would,
- * so tests can pin how an internal exception is reported. Empty in normal
- * use; nothing in the module adds to it.
- */
-export const injectedExtractionFaults = new Set<string>();
