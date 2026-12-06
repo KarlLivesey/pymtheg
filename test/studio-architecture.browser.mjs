@@ -55,9 +55,9 @@ try {
   await expect(page.locator(".architecture-detail")).toContainText(
     "No supporting evidence recorded.",
   );
-  await mkdir(browserEvidence("evidence/product-audit"), { recursive: true });
+  await mkdir(browserEvidence("product-audit"), { recursive: true });
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/planning-overview.png"),
+    path: browserEvidence("product-audit/planning-overview.png"),
     fullPage: true,
   });
   await page

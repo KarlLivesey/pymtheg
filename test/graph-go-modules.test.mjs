@@ -78,7 +78,7 @@ test("go.work makes used modules main modules and its replaces apply", async () 
     "go.work":
       "go 1.22\nuse (\n\t./a\n\t./b\n)\nreplace example.com/w => ./w\n",
     // A replace applies only to a required module (Go: "replaced but not
-    // required"; evidence/c-8/go-import-rules.sh).
+    // required").
     "a/go.mod": "module example.com/a\nrequire example.com/w v0.0.0\n",
     "a/a.go":
       'package a\nimport (\n\t"example.com/b"\n\t"example.com/w"\n)\nfunc A() { b.B(); w.W() }\n',

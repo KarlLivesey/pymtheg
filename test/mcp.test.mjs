@@ -44,144 +44,292 @@ const call = async (c, name, args = {}) => {
   assert.equal(result.isError, undefined, JSON.stringify(result));
   return result.structuredContent ?? JSON.parse(result.content[0].text);
 };
-test("MCP summaries count source-replayed call and return failures as counterexamples", async () =>
-  fixture(async (client, root) => {
-    await writeFile(
-      join(root, "main.pym"),
-      "op r(q: Int) -> Unit requires q > 0; flow first() -> Unit { call r(0); return unit; } flow second(x: Int) -> Int requires x > 0 ensures result > 0 { return -1; }",
-    );
-    const run = await call(client, "check_design", { file: "main.pym" });
-    const properties = await call(client, "read_run", {
-      runId: run.runId,
-      section: "properties",
-    });
-    const replayed = properties.items.filter(
-      (p) =>
-        p.witnessValidation === "source_replayed" &&
-        p.outcome === "counterexample",
-    );
-    assert.equal(replayed.length, 2);
-    assert.equal(run.results.counterexamples, 2);
-    assert.equal(run.results.structuralFindings, 0);
-  }));
-test("agents can browse checked source targets before an architecture store exists", async () =>
-  fixture(async (client, root) => {
-    const page = await call(client, "read_architecture", {
-      section: "source_contracts",
-      query: "save",
-    });
-    assert.equal(page.total, 1);
-    assert.equal(page.items[0].id, "source:main.pym#save");
-    assert.equal(page.items[0].file, "main.pym");
-    const detail = await call(client, "read_architecture", {
-      section: "source_contract",
-      id: "source:main.pym#save",
-      sourceSnapshotId: page.snapshotId,
-    });
-    assert.equal(detail.current.symbolId, "main.pym#save");
-    assert.match(detail.current.source, /op save\(value: Nat\)/);
-    await writeFile(join(root, "main.pym"), "op replacement() -> Unit;");
-    const old = await call(client, "read_architecture", {
-      section: "source_contracts",
-      query: "save",
-      sourceSnapshotId: page.snapshotId,
-    });
-    assert.equal(old.total, 1);
-    const current = await call(client, "read_architecture", {
-      section: "source_contracts",
-      query: "replacement",
-    });
-    assert.equal(current.total, 1);
-    const { access } = await import("node:fs/promises");
-    await assert.rejects(access(join(root, ".pymtheg/shared")));
-  }));
-test("real MCP discovery and check-fix-recheck preserve disk and evidence", async () =>
+test("one MCP session: source targets before an architecture store; discovery and check-fix-recheck preserve disk and evidence; every installed language target and no executable plugin path; old results stay source-scoped; verify needs no integration; summaries count replayed failures; a replay-confirmed bad input clears after a buffer-only fix; malformed UTF-8 and escaped paths are refused", async () =>
   fixture(async (client, root, original) => {
-    const tools = await client.listTools();
-    assert.ok(tools.tools.some((t) => t.name === "check_design"));
-    const resources = await client.listResources();
-    assert.ok(
-      resources.resources.some((r) => r.uri === "pymtheg://language/guide"),
-    );
-    const guide = await client.readResource({
-      uri: "pymtheg://language/guide",
-    });
-    assert.match(guide.contents[0].text, /Result/);
-    const project = await call(client, "project_info");
-    assert.equal(project.files[0].path, "main.pym");
-    const bad = await call(client, "check_design", { file: "main.pym" });
-    assert.equal(bad.findings.errors, 1);
-    assert.equal(bad.results.counterexamples, 0);
-    assert.ok(bad.results.structuralFindings > 0);
-    const details = await call(client, "read_run", {
-      runId: bad.runId,
-      section: "findings",
-    });
-    assert.equal(details.items[0].code, "T002");
-    assert.ok(details.items[0].related.length);
-    assert.match(details.items[0].why, /caller/i);
-    assert.equal(details.items[0].location.line, 1);
-    assert.ok(details.items[0].relatedLocations[0].excerpt.includes("op save"));
-    const properties = await call(client, "read_run", {
-      runId: bad.runId,
-      section: "properties",
-    });
-    const invalid = properties.items.find((p) =>
-      p.diagnostics.some((d) => d.code === "T002"),
-    );
-    assert.ok(invalid.propertyId.startsWith("main.pym#"));
-    assert.equal(invalid.diagnostics[0].span.file, "main.pym");
-    assert.equal(invalid.diagnostics[0].related[0].file, "main.pym");
-    const selected = await call(client, "read_run", {
-      runId: bad.runId,
-      section: "properties",
-      propertyId: invalid.propertyId,
-    });
-    assert.equal(selected.total, 1);
-    assert.equal(selected.items[0].propertyId, invalid.propertyId);
-    const partial = await call(client, "emit_scaffold", {
-      runId: bad.runId,
-      mode: "contracts",
-    });
-    assert.equal(partial.baseline.complete, false);
-    assert.match(partial.baseline.meaning, /Partial contract baseline/);
-    assert.ok(
-      partial.symbols.every(
-        (symbol) =>
-          symbol.symbolId.startsWith("main.pym#") &&
-          symbol.span.file === "main.pym",
-      ),
-    );
-    const good = await call(client, "check_design", {
-      file: "main.pym",
-      buffers: { "main.pym": original.replace("save(true)", "save(1)") },
-    });
-    assert.equal(good.findings.errors, 0);
-    assert.notEqual(good.snapshotId, bad.snapshotId);
-    assert.equal(await readFile(join(root, "main.pym"), "utf8"), original);
-    assert.equal(
-      (await call(client, "read_run", { runId: bad.runId })).findings.errors,
-      1,
-    );
-  }));
-test("MCP refuses escaped paths and invalid tool arguments", async () =>
-  fixture(async (client, root) => {
-    await symlink("/tmp", join(root, "escape"));
-    for (const file of ["../outside.pym", "escape/outside.pym"]) {
-      const r = await client.callTool({
-        name: "check_design",
-        arguments: { file },
+    // agents can browse checked source targets before an architecture store exists.
+    {
+      const page = await call(client, "read_architecture", {
+        section: "source_contracts",
+        query: "save",
       });
-      assert.equal(r.isError, true);
+      assert.equal(page.total, 1);
+      assert.equal(page.items[0].id, "source:main.pym#save");
+      assert.equal(page.items[0].file, "main.pym");
+      const detail = await call(client, "read_architecture", {
+        section: "source_contract",
+        id: "source:main.pym#save",
+        sourceSnapshotId: page.snapshotId,
+      });
+      assert.equal(detail.current.symbolId, "main.pym#save");
+      assert.match(detail.current.source, /op save\(value: Nat\)/);
+      await writeFile(join(root, "main.pym"), "op replacement() -> Unit;");
+      const old = await call(client, "read_architecture", {
+        section: "source_contracts",
+        query: "save",
+        sourceSnapshotId: page.snapshotId,
+      });
+      assert.equal(old.total, 1);
+      const current = await call(client, "read_architecture", {
+        section: "source_contracts",
+        query: "replacement",
+      });
+      assert.equal(current.total, 1);
+      const { access } = await import("node:fs/promises");
+      await assert.rejects(access(join(root, ".pymtheg/shared")));
     }
-    const invalid = await client.callTool({
-      name: "check_design",
-      arguments: { file: 12 },
-    });
-    assert.equal(invalid.isError, true);
-    assert.match(invalid.content[0].text, /invalid|validation|string/i);
+    // real MCP discovery and check-fix-recheck preserve disk and evidence.
+    await writeFile(join(root, "main.pym"), original);
+    {
+      const tools = await client.listTools();
+      assert.ok(tools.tools.some((t) => t.name === "check_design"));
+      const resources = await client.listResources();
+      assert.ok(
+        resources.resources.some((r) => r.uri === "pymtheg://language/guide"),
+      );
+      const guide = await client.readResource({
+        uri: "pymtheg://language/guide",
+      });
+      assert.match(guide.contents[0].text, /Result/);
+      const project = await call(client, "project_info");
+      assert.equal(project.files[0].path, "main.pym");
+      const bad = await call(client, "check_design", { file: "main.pym" });
+      assert.equal(bad.findings.errors, 1);
+      assert.equal(bad.results.counterexamples, 0);
+      assert.ok(bad.results.structuralFindings > 0);
+      const details = await call(client, "read_run", {
+        runId: bad.runId,
+        section: "findings",
+      });
+      assert.equal(details.items[0].code, "T002");
+      assert.ok(details.items[0].related.length);
+      assert.match(details.items[0].why, /caller/i);
+      assert.equal(details.items[0].location.line, 1);
+      assert.ok(
+        details.items[0].relatedLocations[0].excerpt.includes("op save"),
+      );
+      const properties = await call(client, "read_run", {
+        runId: bad.runId,
+        section: "properties",
+      });
+      const invalid = properties.items.find((p) =>
+        p.diagnostics.some((d) => d.code === "T002"),
+      );
+      assert.ok(invalid.propertyId.startsWith("main.pym#"));
+      assert.equal(invalid.diagnostics[0].span.file, "main.pym");
+      assert.equal(invalid.diagnostics[0].related[0].file, "main.pym");
+      const selected = await call(client, "read_run", {
+        runId: bad.runId,
+        section: "properties",
+        propertyId: invalid.propertyId,
+      });
+      assert.equal(selected.total, 1);
+      assert.equal(selected.items[0].propertyId, invalid.propertyId);
+      const partial = await call(client, "emit_scaffold", {
+        runId: bad.runId,
+        mode: "contracts",
+      });
+      assert.equal(partial.baseline.complete, false);
+      assert.match(partial.baseline.meaning, /Partial contract baseline/);
+      assert.ok(
+        partial.symbols.every(
+          (symbol) =>
+            symbol.symbolId.startsWith("main.pym#") &&
+            symbol.span.file === "main.pym",
+        ),
+      );
+      const good = await call(client, "check_design", {
+        file: "main.pym",
+        buffers: { "main.pym": original.replace("save(true)", "save(1)") },
+      });
+      assert.equal(good.findings.errors, 0);
+      assert.notEqual(good.snapshotId, bad.snapshotId);
+      assert.equal(await readFile(join(root, "main.pym"), "utf8"), original);
+      assert.equal(
+        (await call(client, "read_run", { runId: bad.runId })).findings.errors,
+        1,
+      );
+    }
+    // MCP emits all installed language targets without allowing executable plugin paths.
+    {
+      const checked = await call(client, "check_design", {
+        file: "main.pym",
+        buffers: { "main.pym": original.replace("save(true)", "save(1)") },
+      });
+      for (const target of ["typescript", "rust", "go"]) {
+        const output = await call(client, "emit_scaffold", {
+          runId: checked.runId,
+          target,
+        });
+        assert.equal(output.format, target);
+        assert.equal(output.implementation, "fail-fast");
+        assert.ok(output.source.length);
+      }
+      const refused = await client.callTool({
+        name: "emit_scaffold",
+        arguments: {
+          runId: checked.runId,
+          target: "go",
+          plugin: "/tmp/unsafe.mjs",
+        },
+      });
+      assert.equal(refused.isError, true);
+    }
+    // old MCP results remain source-scoped after a file edit.
+    {
+      const source = original;
+      const run = await call(client, "check_design", { file: "main.pym" });
+      await writeFile(join(root, "main.pym"), source + "\n// external edit");
+      const reread = await call(client, "read_run", { runId: run.runId });
+      assert.equal(reread.snapshotId, run.snapshotId);
+      assert.deepEqual(reread.session.staleFiles, ["main.pym"]);
+    }
+    // MCP verify needs no installed integration and still reports an unsupported design slice.
+    {
+      // Another declaration's open result does not decide verify's status.
+      const source =
+        'flow main() -> Unit { assert true; } rule later(n: Nat) -> Bool = unknown "decide later";';
+      const verified = await call(client, "explore_behaviour", {
+        file: "main.pym",
+        buffers: { "main.pym": source },
+        entry: "main",
+        method: "verify",
+      });
+      assert.equal(verified.exitStatus, 0);
+      const retained = await call(client, "read_run", {
+        runId: verified.runId,
+        section: "properties",
+      });
+      const behaviour = retained.items.filter(
+        (p) => p.analysisKind === "behaviour",
+      );
+      assert.ok(behaviour.length > 0);
+      assert.ok(
+        behaviour.every(
+          (p) =>
+            p.completion === "complete" &&
+            p.outcome === "no_counterexample" &&
+            p.method === "finite_model_check",
+        ),
+        JSON.stringify(retained.items),
+      );
+      const unsupported = await call(client, "explore_behaviour", {
+        file: "main.pym",
+        buffers: {
+          "main.pym":
+            "op send() -> Unit effects(remote.Queue); flow main() -> Unit effects(remote.Queue) { call send(); assert true; }",
+        },
+        entry: "main",
+        method: "simulate",
+      });
+      assert.equal(unsupported.exitStatus, 2);
+      assert.ok(unsupported.results.unresolved > 0);
+    }
+    // MCP summaries count source-replayed call and return failures as counterexamples.
+    {
+      await writeFile(
+        join(root, "main.pym"),
+        "op r(q: Int) -> Unit requires q > 0; flow first() -> Unit { call r(0); return unit; } flow second(x: Int) -> Int requires x > 0 ensures result > 0 { return -1; }",
+      );
+      const run = await call(client, "check_design", { file: "main.pym" });
+      const properties = await call(client, "read_run", {
+        runId: run.runId,
+        section: "properties",
+      });
+      const replayed = properties.items.filter(
+        (p) =>
+          p.witnessValidation === "source_replayed" &&
+          p.outcome === "counterexample",
+      );
+      assert.equal(replayed.length, 2);
+      assert.equal(run.results.counterexamples, 2);
+      assert.equal(run.results.structuralFindings, 0);
+    }
+    // agent findings include a replay-confirmed bad input and clear it after a guarded buffer-only fix.
+    {
+      const source =
+        "op charge(amount: Nat) -> Unit requires amount > 0; flow checkout(total: Nat) -> Unit { call charge(total); return unit; }";
+      await writeFile(join(root, "main.pym"), source);
+      const pending = await call(client, "check_design", { file: "main.pym" });
+      const findings = await call(client, "read_run", {
+        runId: pending.runId,
+        section: "findings",
+      });
+      const review = findings.items.find((d) => d.code === "C004");
+      assert.ok(review);
+      assert.match(review.message, /source inputs.*total.*0.*replayed/);
+      const properties = await call(client, "read_run", {
+        runId: pending.runId,
+        section: "properties",
+      });
+      const property = properties.items.find(
+        (p) => p.witnessValidation === "source_replayed",
+      );
+      const example = property.witnessOrDerivation.examples[0];
+      assert.equal(example.entry, "main.pym#checkout");
+      const replay = await call(client, "try_inputs", {
+        runId: pending.runId,
+        entry: example.entry,
+        inputs: example.inputs,
+      });
+      assert.equal(replay.result.completion, "violated");
+      const fixed = await call(client, "check_design", {
+        file: "main.pym",
+        buffers: {
+          "main.pym": source.replace(
+            "call charge(total);",
+            "if total == 0 { return unit; } call charge(total);",
+          ),
+        },
+      });
+      const clean = await call(client, "read_run", {
+        runId: fixed.runId,
+        section: "findings",
+      });
+      assert.equal(
+        clean.items.some((d) => d.code === "C004"),
+        false,
+      );
+      const retained = await call(client, "read_run", {
+        runId: pending.runId,
+        section: "findings",
+      });
+      assert.ok(retained.items.some((d) => d.code === "C004"));
+      assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
+    }
+    // MCP source reads refuse malformed UTF-8 without returning replacement text.
+    {
+      const bytes = Buffer.concat([
+        Buffer.from("// "),
+        Buffer.from([0xc3, 0x28]),
+        Buffer.from("\n"),
+      ]);
+      await writeFile(join(root, "main.pym"), bytes);
+      const response = await client.callTool({
+        name: "read_source",
+        arguments: { file: "main.pym" },
+      });
+      assert.equal(response.isError, true, JSON.stringify(response));
+      assert.match(JSON.stringify(response.content), /not valid UTF-8/);
+      assert.deepEqual(await readFile(join(root, "main.pym")), bytes);
+    }
+    // MCP refuses escaped paths and invalid tool arguments.
+    {
+      await symlink("/tmp", join(root, "escape"));
+      for (const file of ["../outside.pym", "escape/outside.pym"]) {
+        const r = await client.callTool({
+          name: "check_design",
+          arguments: { file },
+        });
+        assert.equal(r.isError, true);
+      }
+      const invalid = await client.callTool({
+        name: "check_design",
+        arguments: { file: 12 },
+      });
+      assert.equal(invalid.isError, true);
+      assert.match(invalid.content[0].text, /invalid|validation|string/i);
+    }
   }));
-
 test("modern MCP discovery supports scaffolds and preserves incomplete independent results", async () =>
   fixture(async (client) => {
     const source =
@@ -233,14 +381,6 @@ test("modern MCP discovery supports scaffolds and preserves incomplete independe
     assert.match(generated.source, /function unfinished/);
     assert.match(generated.source, /Open decision/);
   }, true));
-test("old MCP results remain source-scoped after a file edit", async () =>
-  fixture(async (client, root, source) => {
-    const run = await call(client, "check_design", { file: "main.pym" });
-    await writeFile(join(root, "main.pym"), source + "\n// external edit");
-    const reread = await call(client, "read_run", { runId: run.runId });
-    assert.equal(reread.snapshotId, run.snapshotId);
-    assert.deepEqual(reread.session.staleFiles, ["main.pym"]);
-  }));
 test("MCP cancellation reaches the production CPU-worker coordinator", async () => {
   const { InMemoryTransport } = await import("@modelcontextprotocol/server");
   const { createAgentServer } = await import("../dist/mcp/server.js");
@@ -302,140 +442,3 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
     await rm(root, { recursive: true, force: true });
   }
 });
-test("MCP verify needs no installed integration and still reports an unsupported design slice", async () =>
-  fixture(async (client) => {
-    // Another declaration's open result does not decide verify's status.
-    const source =
-      'flow main() -> Unit { assert true; } rule later(n: Nat) -> Bool = unknown "decide later";';
-    const verified = await call(client, "explore_behaviour", {
-      file: "main.pym",
-      buffers: { "main.pym": source },
-      entry: "main",
-      method: "verify",
-    });
-    assert.equal(verified.exitStatus, 0);
-    const retained = await call(client, "read_run", {
-      runId: verified.runId,
-      section: "properties",
-    });
-    const behaviour = retained.items.filter(
-      (p) => p.analysisKind === "behaviour",
-    );
-    assert.ok(behaviour.length > 0);
-    assert.ok(
-      behaviour.every(
-        (p) =>
-          p.completion === "complete" &&
-          p.outcome === "no_counterexample" &&
-          p.method === "finite_model_check",
-      ),
-      JSON.stringify(retained.items),
-    );
-    const unsupported = await call(client, "explore_behaviour", {
-      file: "main.pym",
-      buffers: {
-        "main.pym":
-          "op send() -> Unit effects(remote.Queue); flow main() -> Unit effects(remote.Queue) { call send(); assert true; }",
-      },
-      entry: "main",
-      method: "simulate",
-    });
-    assert.equal(unsupported.exitStatus, 2);
-    assert.ok(unsupported.results.unresolved > 0);
-  }));
-
-test("MCP emits all installed language targets without allowing executable plugin paths", () =>
-  fixture(async (client, root, original) => {
-    const checked = await call(client, "check_design", {
-      file: "main.pym",
-      buffers: { "main.pym": original.replace("save(true)", "save(1)") },
-    });
-    for (const target of ["typescript", "rust", "go"]) {
-      const output = await call(client, "emit_scaffold", {
-        runId: checked.runId,
-        target,
-      });
-      assert.equal(output.format, target);
-      assert.equal(output.implementation, "fail-fast");
-      assert.ok(output.source.length);
-    }
-    const refused = await client.callTool({
-      name: "emit_scaffold",
-      arguments: {
-        runId: checked.runId,
-        target: "go",
-        plugin: "/tmp/unsafe.mjs",
-      },
-    });
-    assert.equal(refused.isError, true);
-  }));
-
-test("MCP source reads refuse malformed UTF-8 without returning replacement text", async () =>
-  fixture(async (client, root) => {
-    const bytes = Buffer.concat([
-      Buffer.from("// "),
-      Buffer.from([0xc3, 0x28]),
-      Buffer.from("\n"),
-    ]);
-    await writeFile(join(root, "main.pym"), bytes);
-    const response = await client.callTool({
-      name: "read_source",
-      arguments: { file: "main.pym" },
-    });
-    assert.equal(response.isError, true, JSON.stringify(response));
-    assert.match(JSON.stringify(response.content), /not valid UTF-8/);
-    assert.deepEqual(await readFile(join(root, "main.pym")), bytes);
-  }));
-
-test("agent findings include a replay-confirmed bad input and clear it after a guarded buffer-only fix", async () =>
-  fixture(async (client, root) => {
-    const source =
-      "op charge(amount: Nat) -> Unit requires amount > 0; flow checkout(total: Nat) -> Unit { call charge(total); return unit; }";
-    await writeFile(join(root, "main.pym"), source);
-    const pending = await call(client, "check_design", { file: "main.pym" });
-    const findings = await call(client, "read_run", {
-      runId: pending.runId,
-      section: "findings",
-    });
-    const review = findings.items.find((d) => d.code === "C004");
-    assert.ok(review);
-    assert.match(review.message, /source inputs.*total.*0.*replayed/);
-    const properties = await call(client, "read_run", {
-      runId: pending.runId,
-      section: "properties",
-    });
-    const property = properties.items.find(
-      (p) => p.witnessValidation === "source_replayed",
-    );
-    const example = property.witnessOrDerivation.examples[0];
-    assert.equal(example.entry, "main.pym#checkout");
-    const replay = await call(client, "try_inputs", {
-      runId: pending.runId,
-      entry: example.entry,
-      inputs: example.inputs,
-    });
-    assert.equal(replay.result.completion, "violated");
-    const fixed = await call(client, "check_design", {
-      file: "main.pym",
-      buffers: {
-        "main.pym": source.replace(
-          "call charge(total);",
-          "if total == 0 { return unit; } call charge(total);",
-        ),
-      },
-    });
-    const clean = await call(client, "read_run", {
-      runId: fixed.runId,
-      section: "findings",
-    });
-    assert.equal(
-      clean.items.some((d) => d.code === "C004"),
-      false,
-    );
-    const retained = await call(client, "read_run", {
-      runId: pending.runId,
-      section: "findings",
-    });
-    assert.ok(retained.items.some((d) => d.code === "C004"));
-    assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
-  }));
