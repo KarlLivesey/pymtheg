@@ -461,6 +461,7 @@ export async function editArchitectureDocument(
   label: string,
   signal: AbortSignal,
   createOnly?: boolean,
+  source?: string,
 ) {
   return edits.editArchitectureDocument(
     service.architecture,
@@ -470,6 +471,7 @@ export async function editArchitectureDocument(
     label,
     signal,
     createOnly,
+    source,
   );
 }
 
