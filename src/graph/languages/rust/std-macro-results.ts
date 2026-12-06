@@ -111,9 +111,7 @@ async function resultType(
  */
 export function typeHead(text: string): string | undefined {
   const t = text.replace(/'\w+\s*/g, "").trim();
-  const m = /^(&(?:mut )?)?((?:[A-Za-z_]\w*::)*[A-Za-z_]\w*)(?:<.*>)?$/.exec(
-    t,
-  );
+  const m = /^(&(?:mut )?)?((?:[A-Za-z_]\w*::)*[A-Za-z_]\w*)(?:<.*>)?$/.exec(t);
   return m ? `${m[1] ?? ""}${m[2]}` : undefined;
 }
 
