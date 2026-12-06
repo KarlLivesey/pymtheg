@@ -159,13 +159,16 @@ test("guarded calls stay established and definite violations retain their existi
     );
   }
   // A record field's precondition is carried by the caller's own precondition or guard.
-  for (const [pre, body, established] of [
+  // A generic record's field is read with the value's type arguments.
+  for (const [pre, body, established, generic] of [
     ["requires o.amount >= 1", "call charge(o);", true],
     ["", "if o.amount > 0 { call charge(o); }", true],
     ["requires o.amount >= 0", "call charge(o);", false],
+    ["requires o.amount >= 1", "call charge(o);", true, true],
   ]) {
+    const order = generic ? "Order<Nat>" : "Order";
     const report = reportOf(
-      `type Order = { amount: Nat }; op charge(o: Order) -> Unit requires o.amount >= 1; flow checkout(o: Order) -> Unit ${pre} { ${body} return unit; }`,
+      `type Order${generic ? "<T> = { amount: T }" : " = { amount: Nat }"}; op charge(o: ${order}) -> Unit requires o.amount >= 1; flow checkout(o: ${order}) -> Unit ${pre} { ${body} return unit; }`,
     );
     assert.equal(
       report.results.find((r) => r.analysisKind === "call-contract").outcome ===

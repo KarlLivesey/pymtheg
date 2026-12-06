@@ -6,6 +6,7 @@
 import { browserExecutable, browserType } from "./browser-launch.mjs";
 import { browserEvidence } from "./browser-evidence.mjs";
 import { expect as baseExpect } from "@playwright/test";
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -44,13 +45,16 @@ try {
     items: [{ item: "R1", group: "core" }, { item: "R2" }],
   });
   // R2 is planned again after its link, so it is to build until its code changes.
-  app = await startStudio({ path: root });
+  // Auto-sync keeps the code index current (its daemon leaves with Studio).
+  process.env.PYMTHEG_AUTO_SYNC = "1";
+  process.env.PYMTHEG_GRAPH_DAEMON_LINGER_MS = "0";
+  app = await startStudio({ path: root, autoSync: true });
   browser = await browserType().launch({
     headless: true,
     executablePath: browserExecutable(),
   });
   const page = await (
-    await browser.newContext({ viewport: { width: 1400, height: 1000 } })
+    await browser.newContext({ viewport: { width: 1920, height: 1080 } })
   ).newPage();
   await page.goto(app.url);
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
@@ -64,6 +68,15 @@ try {
   const items = panel.getByRole("table", { name: "Planned items" });
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
     "start in app.ts (ok)",
+  );
+  // At 1080p the first item is on the first screen, under the tabs, not
+  // pushed below it by the planning overview and revision picker.
+  const first = await items
+    .getByRole("row", { name: /R1 Start/ })
+    .boundingBox();
+  assert.ok(
+    first && first.y + first.height <= 1080,
+    `The first planned item ends at ${first ? first.y + first.height : "?"} px`,
   );
   // Drift: total calls start, and the plan has no R2–R1 connection.
   await expect(panel.getByRole("list", { name: "Drift" })).toContainText(
@@ -144,6 +157,25 @@ try {
   await confirm.getByRole("button", { name: "Remove", exact: true }).click();
   await expect(linked).not.toContainText("start (function)");
   await expect(linked).toContainText("total (function)");
+  // Deleting a record asks first, and is refused while code links to it.
+  const detail = page.getByRole("main");
+  await detail.getByRole("button", { name: "Delete planning record" }).click();
+  await detail
+    .getByRole("group", { name: "Delete R2?" })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(detail.getByText(/^R2 has \d+ code links?\./)).toBeVisible();
+  await page.getByRole("button", { name: /^Report/ }).click();
+  await detail.getByRole("button", { name: "Delete planning record" }).click();
+  await detail
+    .getByRole("group", { name: "Delete R4?" })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(page.getByText("Deleted planning record R4")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Report/ })).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Plan versions", exact: true })
+    .click();
   await page
     .getByRole("button", { name: "Plan versions", exact: true })
     .click();
@@ -157,6 +189,43 @@ try {
   const shot = browserEvidence("plan-versions/studio-panel.png");
   await mkdir(join(shot, ".."), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });
+  // Auto-sync: an edit on disk reaches the open record's links with no click,
+  // and no re-index button is offered while the index keeps itself current.
+  // A machine whose watches are used up cannot show it (it syncs on demand).
+  let auto;
+  for (;;) {
+    auto = (
+      await (
+        await fetch(new URL("/api/code-index", app.url), {
+          headers: { authorization: `Bearer ${app.token}` },
+        })
+      ).json()
+    ).autoSync;
+    if (auto.mode !== "off") break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  if (/watch limit|limit on open watches/.test(auto.reason ?? ""))
+    console.log(`auto-sync skipped: ${auto.reason}`);
+  else {
+    await page
+      .getByRole("button", { name: "Design records", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: /^Total/ })
+      .first()
+      .click();
+    await expect(linked).toContainText("total (function)");
+    await expect(linked).toContainText("kept current as files change");
+    await expect(
+      linked.getByRole("button", { name: "Re-index code" }),
+    ).toHaveCount(0);
+    await expect(linked).not.toContainText("code changed");
+    await writeFile(
+      join(root, "app.ts"),
+      "export function start(n: number) { return n + 1; }\nexport function total() { return start(2); }\n",
+    );
+    await expect(linked).toContainText("code changed");
+  }
   console.log("plan versions panel: ok");
 } finally {
   await browser?.close();

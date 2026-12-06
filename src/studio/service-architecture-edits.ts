@@ -11,7 +11,10 @@ import {
   nativePlanPath,
 } from "../architecture/import-merge.js";
 import { headingRegistryPath } from "../architecture/headings.js";
-import { planningIntegrityRegression } from "../architecture/planning-integrity.js";
+import {
+  planningIntegrityRegression,
+  removedRecordsInUse,
+} from "../architecture/planning-integrity.js";
 import { prepareAndIndexInWorker } from "../architecture/runner.js";
 import { planSchema } from "../architecture/schema.js";
 import { StudioError } from "./errors.js";
@@ -151,7 +154,17 @@ export async function editArchitectureDocument(
       prepared.documents,
       prepared.index,
       head?.id ?? null,
-      inTransaction ? { inTransaction } : {},
+      {
+        // Records the edit deletes are checked after the caller's own writes
+        // in the same transaction (a removal that drops its version entry),
+        // so only what is still in use then is refused.
+        inTransaction: (db, recorded, saved) => {
+          inTransaction?.(db, recorded, saved);
+          const inUse =
+            head && removedRecordsInUse(store, head, prepared.index);
+          if (inUse) throw new ArchitectureConflict(inUse);
+        },
+      },
       owned,
     );
   });

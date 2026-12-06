@@ -241,6 +241,18 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
               s.span,
             );
         }
+        if (s.kind === "try") {
+          const t = ctx.ir.info.get(nodeKey(s.expr.span))?.type,
+            rr = resourceResult(ctx.ir, t);
+          if (rr && !cancelEnv.has(s.name))
+            bind(
+              ctx,
+              cancelEnv,
+              s.name,
+              { kind: "nominal", id: rr.resource.id },
+              s.span,
+            );
+        }
         if (s.kind === "match") {
           const t = ctx.ir.info.get(nodeKey(s.expr.span))?.type;
           if (t) {

@@ -28,6 +28,9 @@ interface Instruction {
     | "for-next"
     | "retry-enter"
     | "retry-test"
+    | "parallel"
+    | "while-enter"
+    | "while-test"
     | "end";
   stmt: Stmt | null;
   next: number;
@@ -35,6 +38,8 @@ interface Instruction {
   no?: number;
   arms?: Record<string, { target: number; binding: string | null }>;
   loop?: number;
+  /** A parallel block's branch entries, one per branch call. */
+  branches?: number[];
 }
 interface Program {
   flow: Callable;
@@ -52,6 +57,25 @@ export interface Frame {
   loops: Record<string, { index: bigint; values: Value[] | bigint }>;
   cancelling: boolean;
   pending?: { op: string; binding: string | null; args: Environment };
+  /** Per parallel block (by instruction), the branches not yet run. */
+  parallel?: Record<string, number[]>;
+  /** Per parallel for (by instruction): the list read at entry, elements
+   * not yet run, the first failing outcome, and the element running. */
+  fanout?: Record<
+    string,
+    {
+      items: Value[];
+      remaining: number[];
+      failure: Value | null;
+      running: boolean;
+    }
+  >;
+  /** The next flow call is an iteration started after a failure: it may be
+   * stopped at any point, running its own cancellation cleanup. */
+  stopChild?: boolean;
+  /** This frame belongs to such an iteration; `stopping` once stopped. */
+  stoppable?: boolean;
+  stopping?: boolean;
 }
 export interface RuntimeResource {
   type: string;
@@ -130,6 +154,16 @@ function program(flow: Callable): Program {
         code[test]!.yes = bodyEntry;
         code[test]!.loop = test;
         next = add({ op: "for-enter", stmt, next: test, loop: test });
+      } else if (stmt.kind === "while") {
+        // The body returns to the test. A bounded loop counts iterations;
+        // an unbounded one keeps no counter, so repeated states still close.
+        const test = add({ op: "while-test", stmt, next }),
+          bodyEntry = block(stmt.body, test);
+        code[test]!.yes = bodyEntry;
+        code[test]!.loop = test;
+        next = stmt.bound
+          ? add({ op: "while-enter", stmt, next: test, loop: test })
+          : test;
       } else if (stmt.kind === "retry") {
         const test = add({ op: "retry-test", stmt, next }),
           bodyEntry = block(stmt.body, test);
@@ -142,6 +176,14 @@ function program(flow: Callable): Program {
           no: next,
           loop: test,
         });
+      } else if (stmt.kind === "parallel") {
+        // One instruction both starts and joins the block; each branch call
+        // returns to it.
+        const join = add({ op: "parallel", stmt, next });
+        code[join]!.branches = stmt.body.map((b) =>
+          add({ op: "statement", stmt: b, next: join }),
+        );
+        next = join;
       } else next = add({ op: "statement", stmt, next });
     }
     return next;

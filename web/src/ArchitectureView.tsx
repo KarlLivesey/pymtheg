@@ -241,7 +241,6 @@ export function ArchitectureView({
     }
   }
   async function saveDocument() {
-    if (!index) return;
     setBusy(true);
     setError("");
     try {
@@ -497,37 +496,6 @@ export function ArchitectureView({
         />
       ) : (
         <>
-          <ArchitectureViewOverview
-            index={index}
-            designDocumentCount={designDocumentCount}
-            kind={kind}
-            view={view}
-            clearFilters={clearFilters}
-            setKind={setKind}
-            setView={setView}
-            inspect={inspect}
-          />
-          <ArchitectureViewRevisions
-            index={index}
-            revisions={revisions}
-            activeRevision={activeRevision}
-            selectedRevision={selectedRevision}
-            revisionSummary={revisionSummary}
-            loadOlderRevisions={loadOlderRevisions}
-            otherBranches={otherBranches}
-            unknownHistory={unknownHistory}
-            displayedBranch={displayedBranch}
-            reviewer={reviewer}
-            setReviewer={setReviewer}
-            reviewReason={reviewReason}
-            setReviewReason={setReviewReason}
-            branchAudit={branchAudit}
-            setBranchAudit={setBranchAudit}
-            load={load}
-            setError={setError}
-            setDetail={setDetail}
-            setDocument={setDocument}
-          />
           <nav className="tabs" aria-label="Architecture views">
             {[
               ["records", "Design records"],
@@ -547,6 +515,44 @@ export function ArchitectureView({
               </button>
             ))}
           </nav>
+          {/* The planning overview belongs to the record and document views,
+              the stored-revision picker to the views that read a stored
+              revision; Plan versions has its own and starts under the tabs. */}
+          {(view === "records" || view === "documents") && (
+            <ArchitectureViewOverview
+              index={index}
+              designDocumentCount={designDocumentCount}
+              kind={kind}
+              view={view}
+              clearFilters={clearFilters}
+              setKind={setKind}
+              setView={setView}
+              inspect={inspect}
+            />
+          )}
+          {view !== "versions" && (
+            <ArchitectureViewRevisions
+              index={index}
+              revisions={revisions}
+              activeRevision={activeRevision}
+              selectedRevision={selectedRevision}
+              revisionSummary={revisionSummary}
+              loadOlderRevisions={loadOlderRevisions}
+              otherBranches={otherBranches}
+              unknownHistory={unknownHistory}
+              displayedBranch={displayedBranch}
+              reviewer={reviewer}
+              setReviewer={setReviewer}
+              reviewReason={reviewReason}
+              setReviewReason={setReviewReason}
+              branchAudit={branchAudit}
+              setBranchAudit={setBranchAudit}
+              load={load}
+              setError={setError}
+              setDetail={setDetail}
+              setDocument={setDocument}
+            />
+          )}
           {view === "versions" ? (
             <PlanVersionsPanel
               changes={planningChange.count}
@@ -614,6 +620,14 @@ export function ArchitectureView({
                 editBlocked={planBlocked || naming}
                 startPlanning={startPlanning}
                 editDocument={editDocument}
+                onRecordRemoved={(id) => {
+                  setDetail(null);
+                  setError("");
+                  setNotice(
+                    `Deleted planning record ${id} in a new revision; earlier revisions keep it.`,
+                  );
+                  void load().catch((e) => setError(String(e)));
+                }}
               />
             </ArchitectureViewBrowser>
           )}

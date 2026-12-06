@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studioService from "../dist/studio/service.js";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 
 const signal = new AbortController().signal;
 const planPath = "architecture/plan.json";
@@ -32,7 +33,7 @@ async function inRoot(run) {
       const app = studioService.createStudioService(root);
       open.push(app);
       return app;
-    });
+    }, root);
   } finally {
     for (const app of open) await studioService.close(app);
     await rm(root, { recursive: true, force: true });
@@ -42,7 +43,7 @@ const planText = async (app, revision) =>
   (await studioService.architectureDocument(app, revision, planPath)).text;
 
 test("edits that would overwrite, duplicate or silently break records are refused", () =>
-  inRoot(async (studio) => {
+  inRoot(async (studio, root) => {
     const app = studio();
     let state = await studioService.savePlanItem(
       app,
@@ -215,6 +216,27 @@ test("edits that would overwrite, duplicate or silently break records are refuse
       target("R1"),
     );
     assert.ok(renamed.edges.some((e) => e.to === "plan:R1" && !e.unresolved));
+    // A record the open version still counts cannot be deleted by a raw edit.
+    await changePlanVersion({
+      root,
+      action: "start",
+      id: "v1",
+      items: [{ item: "R2" }],
+    });
+    const head = (await studioService.architectureOverview(app)).index.id;
+    const current = JSON.parse(await planText(app, head));
+    current.items = current.items.filter((i) => i.id !== "R2");
+    await assert.rejects(
+      studioService.editArchitectureDocument(
+        app,
+        head,
+        planPath,
+        JSON.stringify(current),
+        "Delete",
+        signal,
+      ),
+      /still in use: R2 \(planned in open version v1\)/,
+    );
   }));
 
 test("stale and recovered edits merge unrelated changes and refuse same-record conflicts", () =>

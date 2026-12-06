@@ -88,6 +88,26 @@ function methodNames(
     byInterface.get(iface)?.get(m.name) ??
     outputNames([m.name], reserved, transform, reservedSuffix)[0]!;
 }
+/** Each interface or implementation method by its symbol, with the interface
+ * whose method names it uses; calls through either reach it on a receiver. */
+function methodsBySymbol(doc: ContractDocument) {
+  return new Map(
+    doc.declarations.flatMap((d) =>
+      d.kind === "interface" || d.kind === "implementation"
+        ? d.methods.map(
+            (m) =>
+              [
+                m.symbolId,
+                {
+                  method: m,
+                  iface: d.kind === "interface" ? d.symbolId : d.interface,
+                },
+              ] as const,
+          )
+        : [],
+    ),
+  );
+}
 function localNames(
   names: string[],
   reserved: ReadonlySet<string>,
@@ -330,8 +350,24 @@ export function emitRust(
   const declared = new Map(doc.declarations.map((d) => [d.symbolId, d]));
   const boxed = (owner: string, t: ContractType | null | undefined) =>
     t?.kind === "named" && layout.needsIndirection(owner, t.symbolId);
+  const methodSymbols = methodsBySymbol(doc);
   const scope: RustScope = {
     callee: (id) => {
+      const found = methodSymbols.get(id);
+      if (found)
+        return {
+          name: methodName(found.iface, found.method),
+          async: !!found.method.maySuspend,
+          params: found.method.parameters.map((p) => {
+            const native = nativeNat(p, rustNat);
+            return {
+              mode: p.mode,
+              type: p.type,
+              ...(native ? { native } : {}),
+            };
+          }),
+          result: found.method.result,
+        };
       const d = declared.get(id);
       return d?.kind === "callable"
         ? {
@@ -615,6 +651,7 @@ export function emitGo(
   body: ScaffoldBodyMode,
 ): Emission {
   const layout = recursiveLayout(doc, "go");
+  const omitted: NonNullable<Emission["omitted"]> = [];
   const names = nameMap(doc, goReserved, (name, d) =>
       upper(implementationName(name, d)),
     ),
@@ -689,10 +726,17 @@ export function emitGo(
     parameters: ContractMethod["parameters"];
     result: ContractType;
     maySuspend?: boolean;
+    typeParameters?: string[];
   }) => {
+    // Type and value parameters share one Go namespace: a value parameter
+    // never takes a type parameter's name.
     const ps = localNames(
       d.parameters.map((p) => p.name),
-      d.maySuspend ? new Set([...goReserved, "ctx"]) : goReserved,
+      new Set([
+        ...goReserved,
+        ...(d.maySuspend ? ["ctx"] : []),
+        ...(d.typeParameters ?? []).map(goParameter),
+      ]),
     );
     const params = [
         ...(d.maySuspend ? ["ctx context.Context"] : []),
@@ -794,8 +838,20 @@ export function emitGo(
       d.kind === "callable" ? [[d.symbolId, d] as const] : [],
     ),
   );
+  const methodSymbols = methodsBySymbol(doc);
   const scope: GoScope = {
     callee: (id) => {
+      const found = methodSymbols.get(id);
+      if (found)
+        return {
+          name: methodName(found.iface, found.method),
+          context: !!found.method.maySuspend,
+          params: found.method.parameters.map((p) => ({
+            mode: p.mode,
+            rep: (nativeNat(p, goNat) as GoRep | undefined) ?? "value",
+          })),
+          result: found.method.result,
+        };
       const d = callables.get(id);
       return d
         ? {
@@ -813,6 +869,22 @@ export function emitGo(
     variant: (unionId, name) =>
       variantNames.get(unionId)?.find((v) => v.name === name)?.type,
     variants: (unionId) => variantNames.get(unionId) ?? [],
+    implementation: (type, iface) => {
+      const impl = doc.declarations.some(
+        (x) =>
+          x.kind === "implementation" &&
+          x.target === type &&
+          x.interface === iface,
+      );
+      const target = doc.declarations.find((x) => x.symbolId === type);
+      return !impl
+        ? undefined
+        : target?.kind === "union"
+          ? target.typeParameters?.length
+            ? undefined
+            : "value"
+          : "pointer";
+    },
     field: (recordId, name) => {
       const d = doc.declarations.find((x) => x.symbolId === recordId);
       const i =
@@ -949,7 +1021,14 @@ export function emitGo(
       case "callable": {
         const { ps, params, returns, errorNote } = shape(d);
         if (contractsOnly) {
-          // Go interface methods cannot take type parameters.
+          // Go interface methods cannot take type parameters, so the
+          // interface cannot check a generic operation: it is omitted, and
+          // the contracts are incomplete rather than silently assured.
+          if (d.typeParameters?.length)
+            omitted.push({
+              name: d.name,
+              reason: `Go interface methods cannot take type parameters; implement func ${name}${generics(d.typeParameters, " any", "[]", goParameter)}(${params})${returns} separately.`,
+            });
           methods.push(
             ...[...d.notes, ...errorNote].map(
               (n) => "    // " + cleanComment(n),
@@ -1038,6 +1117,7 @@ export function emitGo(
   return {
     source: lines.join("\n"),
     symbols,
+    ...(omitted.length ? { omitted } : {}),
     dependencies: imports.has("math/big")
       ? ["Go standard library math/big"]
       : [],

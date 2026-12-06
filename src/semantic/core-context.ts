@@ -17,7 +17,14 @@ import {
   type ProjectIR,
   type Type,
 } from "./core-types.js";
-export type Env = Map<string, { type: Type; span: Span }>;
+/**
+ * A local's type; `errorsOnly` marks a Result known not to be Ok here and
+ * `mutable` a `let mut` local that assignment may replace.
+ */
+export type Env = Map<
+  string,
+  { type: Type; span: Span; errorsOnly?: boolean; mutable?: boolean }
+>;
 export interface CheckContext {
   ir: ProjectIR;
   sourcesByFile: Map<string, Snapshot["sources"][number]>;
@@ -207,16 +214,11 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
   } else if (["List", "Result"].includes(t.name))
     add(ctx, "T001", `Invalid type argument count for ${t.name}`, t.span);
   else {
-    if (
-      !ctx.visible.get(t.span.file)?.has(t.name) &&
-      (t.name === "Option" || t.name === "Map")
-    ) {
+    if (!ctx.visible.get(t.span.file)?.has(t.name) && t.name === "Map") {
       add(
         ctx,
         "T001",
-        t.name === "Option"
-          ? "Option is not built in. Declare it once as a generic union, type Option<T> = Some(T) | None; then use Option<String>"
-          : "Map is not built in. For bounded key/value data, declare type Entry<K, V> = { key: K, value: V }; and use List<Entry<String, Nat>>; dictionary operations need explicit contracts",
+        "Map is not built in. For bounded key/value data, declare type Entry<K, V> = { key: K, value: V }; and use List<Entry<String, Nat>>; dictionary operations need explicit contracts",
         t.span,
       );
       ctx.ir.types.set(nodeKey(t.span), r);
@@ -317,6 +319,12 @@ export function bind(
   span: Span,
 ): void {
   if (env.has(name))
-    add(ctx, "N001", `Duplicate local ${name}`, span, [env.get(name)!.span]);
+    add(
+      ctx,
+      "N001",
+      `Duplicate local ${name}; to change its value, declare it with let mut and assign ${name} = ...;`,
+      span,
+      [env.get(name)!.span],
+    );
   env.set(name, { type, span });
 }

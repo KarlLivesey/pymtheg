@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 import type { Expr, Callable, Stmt } from "../language/ast.js";
-import { costClauses, nodeKey, exprChildren } from "../language/ast.js";
+import {
+  assignedNames,
+  blocks,
+  costClauses,
+  nodeKey,
+  exprChildren,
+} from "../language/ast.js";
 import { formatDuration } from "../language/lexer.js";
 import { callable, blockedSymbols, type ProjectIR } from "../semantic/core.js";
 import { implementationsOf } from "../semantic/core-interfaces.js";
@@ -127,6 +133,17 @@ export function evaluate(
 }
 const containsUnknown = (c: Cost): boolean =>
   c.kind === "unknown" || ("terms" in c && c.terms.some(containsUnknown));
+/** Sizes a branch or loop body reassigns are no longer known after it. */
+function forgetReassigned(s: Stmt, bindings: Map<string, Cost>): void {
+  for (const b of blocks(s))
+    for (const name of assignedNames(b))
+      for (const key of [name, ...bindings.keys()])
+        if (key === name || key.startsWith(name + "."))
+          bindings.set(key, {
+            kind: "unknown",
+            reason: `${name} is reassigned in a branch or loop`,
+          });
+}
 /** `a.b.c` for a chain of field reads on a name, else null. */
 function pathOf(e: Expr): string | null {
   if (e.kind === "name") return e.name;
@@ -359,13 +376,14 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
       bindings: Map<string, Cost>,
     ): Map<string, Cost> {
       const sizes = new Map<string, Cost>();
-      const counted = (e: Expr) => {
+      // `root.count` or `root.f.count`: the sized path relative to root.
+      const counter = (root: string) => (e: Expr) => {
         if (e.kind !== "field" || e.name !== "count") return null;
         const path = pathOf(e.base);
-        return path === "result"
+        return path === root
           ? ""
-          : path?.startsWith("result.")
-            ? path.slice(6)
+          : path?.startsWith(root + ".")
+            ? path.slice(root.length)
             : null;
       };
       const values = new Map<string, Cost>(
@@ -376,8 +394,17 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             : { kind: "unknown", reason: "missing argument" },
         ]),
       );
-      for (const e of callee.meta.ensures) {
-        if (e.kind !== "binary") continue;
+      // Size clauses of a condition: comparisons, also inside `&&`.
+      const sizeClauses = (
+        e: Expr,
+        counted: (x: Expr) => string | null,
+      ): void => {
+        if (e.kind === "binary" && e.op === "&&") {
+          sizeClauses(e.left, counted);
+          sizeClauses(e.right, counted);
+          return;
+        }
+        if (e.kind !== "binary") return;
         const left = counted(e.left),
           right = counted(e.right);
         const [path, limit] =
@@ -386,13 +413,23 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             : [">=", ">", "=="].includes(e.op) && right !== null
               ? [right, e.left]
               : [null, null];
-        if (path === null || !limit || sizes.has(path)) continue;
+        if (path === null || !limit || sizes.has(path)) return;
         const bound = size(limit);
-        if (containsUnknown(bound)) continue;
+        if (containsUnknown(bound)) return;
         assumptions.add(
           `Result size of ${callee.id} assumes its declared postcondition`,
         );
         sizes.set(path, substitute(bound, values));
+      };
+      for (const e of callee.meta.ensures) {
+        sizeClauses(e, counter("result"));
+        // `match result { Ok(items) => items.count <= E, _ => true }`: the
+        // Ok arm sizes the Ok payload, which a match on the bound value
+        // hands to its Ok binding.
+        if (e.kind === "match" && pathOf(e.expr) === "result")
+          for (const arm of e.arms)
+            if (arm.tag === "Ok" && arm.binding)
+              sizeClauses(arm.value, counter(arm.binding));
       }
       // `bound result <= N`: the result's size, or its Ok payload's.
       const stated = callee.meta.bounds.result;
@@ -438,13 +475,49 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
                 bindings.set(s.binding + path, bound);
             break;
           }
+          case "parallel": {
+            // Branches run at once: elapsed time is the longest branch, and
+            // work in every other metric adds up.
+            if (s.each) {
+              // One call per element, all at once: time is one call's,
+              // other work is per element.
+              const count = resolvedSize(s.each.count, bindings),
+                one = walk(s.body, new Map(bindings)).next ?? zero;
+              item = {
+                next: metric === "time" ? one : multiply(count, one),
+                returned: null,
+                upper: true,
+              };
+              break;
+            }
+            const branches = s.body.map((b) => walk([b], bindings));
+            const costs = branches.map((b) => b.next ?? zero);
+            item = {
+              next: metric === "time" ? maximum(...costs) : add(...costs),
+              returned: null,
+              upper: branches.some((b) => b.upper),
+            };
+            break;
+          }
           case "let":
-            bindings.set(s.name, resolvedSize(s.expr, bindings));
+          case "assign": {
+            // A new value drops any sizes known for the old one's fields.
+            const size = resolvedSize(s.expr, bindings);
+            for (const key of [...bindings.keys()])
+              if (key.startsWith(s.name + ".")) bindings.delete(key);
+            bindings.set(s.name, size);
             item.next = expression(s.expr, bindings);
             break;
+          }
           case "assert":
             item.next = expression(s.expr, bindings);
             break;
+          case "try": {
+            // The error leaves here; the Ok payload continues.
+            const work = expression(s.expr, bindings);
+            item = { next: work, returned: work, upper: true };
+            break;
+          }
           case "return":
           case "propagate":
             item = {
@@ -509,6 +582,8 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           case "for":
           case "retry": {
             const count = resolvedSize(s.count, bindings);
+            // Every iteration may see any value the body assigns.
+            forgetReassigned(s, bindings);
             if (evaluate(count, d.meta.bounds) === 0n) {
               item.next = zero;
               break;
@@ -541,6 +616,26 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             }
             break;
           }
+          case "while": {
+            // Only a stated bound limits the iterations; without one the
+            // work stays unknown.
+            forgetReassigned(s, bindings);
+            const count: Cost = s.bound
+                ? resolvedSize(s.bound, bindings)
+                : { kind: "unknown", reason: "while loop without a bound" },
+              test = expression(s.test, bindings),
+              a = walk(s.body, new Map(bindings)),
+              work = add(
+                test,
+                multiply(count, add(test, join(a.next, a.returned) ?? zero)),
+              );
+            item = {
+              next: work,
+              returned: a.returned === null ? null : work,
+              upper: true,
+            };
+            break;
+          }
           case "unknown":
             item.next = { kind: "unknown", reason: s.reason };
             break;
@@ -549,6 +644,7 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           case "transition":
             break;
         }
+        forgetReassigned(s, bindings);
         if (item.returned !== null)
           returned = join(returned, add(next, item.returned));
         next = item.next === null ? null : add(next, item.next);
@@ -594,17 +690,30 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
         }
       } else if (!annotations.length && declaresCosts)
         assumptions.add(`${d.id}: ${metric} exact 0 (not declared)`);
-      if (!iface || annotations.length)
-        cost = annotations.length
-          ? add(...annotations.map((c) => size(c.expr)))
+      // A timeout bounds the stated time; it is not more time.
+      const timeout = metric === "time" ? timeoutOf(d) : null,
+        stated = annotations.filter((c) => c.expr !== d.meta.timeout?.expr);
+      if (!iface || annotations.length) {
+        cost = stated.length
+          ? add(...stated.map((c) => size(c.expr)))
           : declaresCosts
             ? zero
             : { kind: "unknown", reason: `no ${metric} summary for ${d.name}` };
-      for (const a of annotations)
+        if (timeout) {
+          const bound = bounded(cost, timeout, stated.length > 0);
+          cost = bound.cost;
+          upper ||= bound.upper;
+        }
+      }
+      for (const a of stated)
         assumptions.add(
           `${d.id}: ${metric} ${a.quality} ${metric === "time" ? show(size(a.expr), formatDuration) : show(size(a.expr))}`,
         );
-      upper ||= annotations.some((a) => a.quality === "upper");
+      if (timeout)
+        assumptions.add(
+          `${d.id}: time is at most its timeout ${show(timeout, formatDuration)}`,
+        );
+      upper ||= stated.some((a) => a.quality === "upper");
     } else {
       const p = d.body
         ? walk(d.body)
@@ -691,6 +800,10 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
               ),
             );
         }
+        if (metric === "time" && d.kind === "op") {
+          const over = statedOverTimeout(d);
+          if (over) diagnostics.push(over);
+        }
         const unvalidatedBudget =
           s.upper && diagnostics.some((d) => d.code === "K002");
         results.push(
@@ -757,16 +870,27 @@ function backoffWaits(
   if (base.kind !== "constant" || (cap && cap.kind !== "constant"))
     return { kind: "unknown", reason: "backoff durations are not fixed" };
   if (count.kind === "constant") {
+    const waits = count.value > 1n ? count.value - 1n : 0n,
+      limit = 1n << 62n,
+      tooLarge: Cost = {
+        kind: "unknown",
+        reason: "backoff exceeds the exact range",
+      };
+    if (base.value === 0n || waits === 0n) return constant(0n);
+    // Doubling phase: the wait doubles from at least 1, so this runs fewer
+    // than 64 times before it reaches the cap or the total passes the limit.
     let total = 0n,
-      wait = base.value;
-    for (let i = 1n; i < count.value; i++) {
-      const capped = cap && wait > cap.value ? cap.value : wait;
-      total += capped;
-      if (total > 1n << 62n)
-        return { kind: "unknown", reason: "backoff exceeds the exact range" };
-      wait = capped * 2n;
+      wait = base.value,
+      done = 0n;
+    while (done < waits && !(cap && wait >= cap.value)) {
+      total += wait;
+      done++;
+      if (total > limit) return tooLarge;
+      wait *= 2n;
     }
-    return constant(total);
+    // Capped phase: every remaining wait is the cap.
+    if (cap) total += cap.value * (waits - done);
+    return total > limit ? tooLarge : constant(total);
   }
   return cap
     ? multiply(count, cap)
@@ -786,4 +910,41 @@ function withinLimit(attempts: Cost, within: Cost, attempt: Cost): Cost {
   return attempts.kind === "constant" && attempts.value <= limit.value
     ? attempts
     : limit;
+}
+/** An operation's `timeout d` as a time cost, or null. */
+function timeoutOf(d: Callable): Cost | null {
+  return d.meta.timeout ? size(d.meta.timeout.expr) : null;
+}
+/** The stated time of an operation bounded by its timeout: the smaller when
+ * both are fixed, else the fixed one (a call never outlasts its timeout). */
+function bounded(
+  cost: Cost,
+  timeout: Cost,
+  statedAny: boolean,
+): { cost: Cost; upper: boolean } {
+  if (!statedAny) return { cost: timeout, upper: true };
+  if (cost.kind === "constant" && timeout.kind === "constant")
+    return cost.value <= timeout.value
+      ? { cost, upper: false }
+      : { cost: timeout, upper: false };
+  return timeout.kind === "constant"
+    ? { cost: timeout, upper: true }
+    : { cost, upper: true };
+}
+/** A warning when an operation states more fixed time than its timeout. */
+function statedOverTimeout(d: Callable): Finding | null {
+  const timeout = timeoutOf(d);
+  const stated = d.meta.costs.filter((c) => c.metric === "time");
+  if (!timeout || timeout.kind !== "constant" || !stated.length) return null;
+  const total = add(...stated.map((c) => size(c.expr)));
+  if (total.kind !== "constant" || total.value <= timeout.value) return null;
+  const exact = stated.every((c) => c.quality === "exact");
+  return finding(
+    "K007",
+    `${d.name} states ${show(total, formatDuration)} of time but times out after ${show(timeout, formatDuration)}; ${exact ? "every call times out" : "the timeout bounds it"}`,
+    d.meta.timeout!.span,
+    "warning",
+    [],
+    [d.name],
+  );
 }

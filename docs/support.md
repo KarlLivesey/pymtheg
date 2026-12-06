@@ -21,7 +21,7 @@ program.
 | Structured flow call/let/if/match/return/propagate/assert              | implemented                                  | types, effects, costs, ownership                                                                                                | finite source graph; built-in search/sampler; replay                                           |
 | Cardinality and List iteration, bounded retry                          | implemented                                  | work upper bounds; ownership by loop fixpoint                                                                                   | bounded loops/retry execute; initial attempt included                                          |
 | Single-owner resources/take/read and mutable borrow                    | implemented                                  | states, moves, local exits, explicit cancellation                                                                               | creation, transfer, terminal exits, cancellation                                               |
-| Interfaces, impls and `call recv.m()` dispatch                         | implemented                                  | conformance (T008/T009); calls use the interface contract                                                                       | opaque interface value; TS/Go/Rust scaffolds; bodies calling through an interface stay stubs |
+| Interfaces, impls and `call recv.m()` dispatch                         | implemented                                  | conformance (T008/T009); calls use the interface contract                                                                       | opaque interface value; TS/Go/Rust scaffolds emit dispatch and conversions; nested ones stay stubs |
 | Fresh direct/Result resource return                                    | implemented via creates result               | per-outcome ownership through match                                                                                             | supported; owned List<R> parameters settled per element; shared mutation unsupported           |
 | Unknown expression/statement                                           | legal, dependencies retained                 | affected results incomplete; independent claims usable                                                                          | affected entry incomplete                                                                      |
 | Scalar conjunctive entry constraints                                   | implemented                                  | integer interval/Bool witness or contradiction                                                                                  | machine initial state explicit                                                                 |
@@ -124,8 +124,9 @@ Every design write also writes `.pymtheg/design/`, one file per record, plan
 version, code link and change: commit it to share the design. The next
 command after a clone, pull or branch switch loads a changed folder into the
 database; when both the folder and the database changed since they last
-matched, it is refused and nothing changes. Not yet: reporting Git merge
-conflict markers in the folder as conflicts.
+matched, it is refused and nothing changes. A file still holding Git's
+conflict markers is reported by name and nothing is loaded until it is
+resolved.
 
 - **Graph writes.** The graph uses SQLite's write-ahead log, so readers are not
   blocked by an index, only with a SQLite that has the log-reset fix (3.51.3,

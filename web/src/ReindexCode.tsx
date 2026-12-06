@@ -7,11 +7,26 @@ interface IndexRun {
   progress?: { phase: string; done: number; total: number } | null;
   counts?: { files?: number; symbols?: number };
   error?: string;
+  autoSync?: { mode: string; pending: boolean; reason?: string };
 }
 
-/** Re-index the project's code from Studio, showing the run's progress. */
+/**
+ * Re-index the project's code from Studio, showing the run's progress. While
+ * auto-sync keeps the index current the button is not offered; when it is off
+ * or cannot watch the tree, it is, with the reason.
+ */
 export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
   const [run, setRun] = useState<IndexRun | null>(null);
+  const [autoSync, setAutoSync] = useState<IndexRun["autoSync"]>();
+  useEffect(() => {
+    let live = true;
+    api("code-index")
+      .then((value) => live && setAutoSync((value as IndexRun).autoSync))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
   const running = run?.state === "running";
   useEffect(() => {
     if (!running) return;
@@ -26,8 +41,24 @@ export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
     }, 500);
     return () => clearInterval(timer);
   }, [running, onIndexed]);
+  if (
+    !running &&
+    (autoSync?.mode === "watching" || autoSync?.mode === "reading")
+  )
+    return (
+      <div className="reindex-code">
+        <span role="status">
+          {autoSync.pending
+            ? "Code index: updating for recent changes."
+            : "Code index: kept current as files change."}
+        </span>
+      </div>
+    );
   return (
     <div className="reindex-code">
+      {autoSync?.mode === "on-demand" && (
+        <span>Auto-sync cannot watch this project: {autoSync.reason}. </span>
+      )}
       <button
         type="button"
         className="button secondary"
