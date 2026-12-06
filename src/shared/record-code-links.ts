@@ -23,6 +23,8 @@ export const recordCodeLinksSchema = z.object({
       reason: z.string(),
       ref: z.string().nullable(),
       name: z.string().nullable(),
+      /** The proposed symbol's kind (shown before it is accepted). */
+      kind: z.string().nullable(),
       path: z.string().nullable(),
       line: z.number().nullable(),
     })
