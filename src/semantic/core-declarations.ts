@@ -122,8 +122,25 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
     }
   }
   const costEnv = new Map(env);
+  // `bound result <= N` sizes an abstract operation's list or Nat result;
+  // on a Result it sizes the Ok payload.
+  const resultBound = () => {
+    const t = resolve(ctx, d.result, d),
+      sized = t.kind === "result" ? t.ok : t;
+    return d.kind !== "op"
+      ? `bound result states an abstract operation's result size; ${d.name}'s result size comes from its body`
+      : sized.kind === "list" ||
+          (sized.kind === "primitive" && sized.name === "Nat")
+        ? null
+        : `bound result needs a List or Nat result, or a Result whose Ok payload is one; ${d.name} returns ${typeKey(t)}`;
+  };
   Object.keys(d.meta.bounds).forEach((n, i) => {
-    if (!env.has(n))
+    const span =
+      d.meta.clauses?.filter((c) => c.kind === "bound")[i]?.span ?? d.span;
+    if (n === "result" && !env.has(n)) {
+      const problem = resultBound();
+      if (problem) add(ctx, "N002", problem, span);
+    } else if (!env.has(n))
       add(
         ctx,
         "N002",
