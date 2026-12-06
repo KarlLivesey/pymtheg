@@ -6,7 +6,7 @@
  * determines it. Only for a project that opted in (`graph.toolchain.go`):
  * running the toolchain is as trusted as building the project.
  *
- * Policy (decisions D16, D17; docs/changes/W2-L.md): offline (GOPROXY=off,
+ * Policy (decisions D16, D17): offline (GOPROXY=off,
  * GOSUMDB=off, never a download), GOTOOLCHAIN=local, -mod=readonly (or
  * vendor), cgo off, one build configuration (the go installation's host
  * GOOS/GOARCH, GOAMD64=v1, no extra tags), a closed environment built from

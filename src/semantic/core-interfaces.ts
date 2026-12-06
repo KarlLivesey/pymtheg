@@ -2,6 +2,7 @@
 // Interfaces and implementations: which types implement which interface, and
 // whether each implementation's operations conform to the interface contract.
 import type { Callable, CostAnnotation, Decl, Impl } from "../language/ast.js";
+import { nodeKey } from "../language/ast.js";
 import { add, lookup, resolve, type CheckContext } from "./core-context.js";
 import { typeKey } from "./core-types.js";
 
@@ -27,6 +28,11 @@ export function checkInterfaces(ctx: CheckContext): void {
         [target.span],
       );
     if (iface?.kind !== "interface" || target?.kind !== "type") continue;
+    ctx.ir.types.set(nodeKey(d.interfaceSpan), {
+      kind: "nominal",
+      id: iface.id,
+    });
+    ctx.ir.types.set(nodeKey(d.targetSpan), { kind: "nominal", id: target.id });
     const byType = implementations.get(iface.id) ?? new Map<string, string>();
     byType.set(target.id, d.id);
     implementations.set(iface.id, byType);

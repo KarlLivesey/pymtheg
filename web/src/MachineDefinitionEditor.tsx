@@ -2,6 +2,10 @@
 import { useLayoutEffect, useRef } from "react";
 import type { MachineDefinition } from "../../src/studio/machine-data";
 import { MachineForEach, MachineSizes } from "./MachineCopies";
+import {
+  MachineEventuallySection,
+  MachineTimeSection,
+} from "./MachineTimeSections";
 
 function nextName(names: string[], base: string) {
   if (!names.includes(base)) return base;
@@ -102,6 +106,7 @@ export function MachineDefinitionEditor({
                   <option value="Bool">Yes or no</option>
                   <option value="Nat">Whole number, zero or more</option>
                   <option value="Int">Whole number, including negatives</option>
+                  <option value="Duration">Length of time, such as 30s</option>
                 </select>
               </label>
               {state.type !== "Bool" && (
@@ -110,7 +115,7 @@ export function MachineDefinitionEditor({
                     State {index + 1} minimum
                     <input
                       maxLength={30}
-                      inputMode="numeric"
+                      inputMode={state.type === "Duration" ? "text" : "numeric"}
                       value={state.min}
                       onChange={(e) =>
                         onChange({
@@ -126,7 +131,7 @@ export function MachineDefinitionEditor({
                     State {index + 1} maximum
                     <input
                       maxLength={30}
-                      inputMode="numeric"
+                      inputMode={state.type === "Duration" ? "text" : "numeric"}
                       value={state.max}
                       onChange={(e) =>
                         onChange({
@@ -238,6 +243,12 @@ export function MachineDefinitionEditor({
       >
         Add state
       </button>
+      <MachineTimeSection
+        value={value}
+        onChange={onChange}
+        change={change}
+        sizeNames={sizeNames}
+      />
       <h3>2. What can happen?</h3>
       <p>
         Give each event a condition and the values it changes. For example,
@@ -294,6 +305,23 @@ export function MachineDefinitionEditor({
                 }
               />
             </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={!!event.fair}
+                onChange={(e) =>
+                  onChange({
+                    ...value,
+                    events: value.events.map((v, i) =>
+                      i === index
+                        ? { ...v, fair: e.target.checked || undefined }
+                        : v,
+                    ),
+                  })
+                }
+              />{" "}
+              Event {index + 1} happens once it stays possible
+            </label>
             {event.updates.map((update, updateIndex) => (
               <div className="machine-update" key={updateIndex}>
                 <label>
@@ -322,12 +350,14 @@ export function MachineDefinitionEditor({
                   >
                     <option value="">Choose state</option>
                     {update.state &&
-                      !value.states.some((s) => s.name === update.state) && (
+                      ![...value.states, ...(value.timers ?? [])].some(
+                        (s) => s.name === update.state,
+                      ) && (
                         <option value={update.state}>
                           {update.state} (no longer declared)
                         </option>
                       )}
-                    {value.states
+                    {[...value.states, ...(value.timers ?? [])]
                       .filter((s) => s.name)
                       .map((s, i) => (
                         <option key={i} value={s.name}>
@@ -587,6 +617,12 @@ export function MachineDefinitionEditor({
       >
         Add safety rule
       </button>
+      <MachineEventuallySection
+        value={value}
+        onChange={onChange}
+        change={change}
+        sizeNames={sizeNames}
+      />
     </div>
   );
 }
