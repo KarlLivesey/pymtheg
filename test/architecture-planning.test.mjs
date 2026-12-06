@@ -52,6 +52,7 @@ test("edits that would overwrite, duplicate or silently break records are refuse
       "First",
       signal,
     );
+    const first = state.id;
     state = await studioService.savePlanItem(
       app,
       state.id,
@@ -236,6 +237,23 @@ test("edits that would overwrite, duplicate or silently break records are refuse
         signal,
       ),
       /still in use: R2 \(planned in open version v1\)/,
+    );
+    // Restoring an earlier checkpoint saves it again as a new checkpoint,
+    // unless that would delete a record still in use.
+    await assert.rejects(
+      studioService.restoreArchitectureRevision(app, first, signal),
+      /still in use: R2/,
+    );
+    const restored = await studioService.restoreArchitectureRevision(
+      app,
+      state.id.slice(0, 12),
+      signal,
+    );
+    assert.notEqual(restored.id, state.id);
+    assert.equal(
+      (await studioService.architectureRecord(app, restored.id, "plan:R1")).data
+        .title,
+      "Referenced",
     );
   }));
 

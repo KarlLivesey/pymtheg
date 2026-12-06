@@ -33,7 +33,11 @@ export interface DaemonHello {
 }
 export type DaemonRequest =
   | { id: number; op: "status" }
-  | { id: number; op: "snapshot"; since?: number };
+  | { id: number; op: "snapshot"; since?: number }
+  // An explicit index holds the daemon's syncs while it runs (holdAutoSync);
+  // closing the connection releases its holds too.
+  | { id: number; op: "hold" }
+  | { id: number; op: "release" };
 
 export interface DaemonClient {
   readonly root: string;
@@ -48,14 +52,16 @@ export interface DaemonClient {
 type Distribute<T> = T extends unknown ? Omit<T, "id"> : never;
 
 /**
- * Connects to the project's daemon, starting it if none answers; undefined
- * when no daemon running this code can be reached.
+ * Connects to the project's daemon, starting it if none answers (unless
+ * `start` is false); undefined when no daemon running this code can be
+ * reached.
  */
 export async function connectDaemon(
   root: string,
+  { start = true }: { start?: boolean } = {},
 ): Promise<DaemonClient | undefined> {
   const path = daemonSocketPath(root);
-  let started = false;
+  let started = !start;
   // The daemon binds its socket once its watch and lease are set up: a new
   // one is waited for by trying again, a bounded number of times.
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -66,6 +72,7 @@ export async function connectDaemon(
       connected.destroy();
       return undefined;
     }
+    if (!start) return undefined;
     if (!started) {
       started = true;
       try {
@@ -113,6 +120,32 @@ export const daemonSource = (client: DaemonClient): InventorySource => ({
   },
   notices: () => client.snapshot?.notices ?? 0,
 });
+
+/** Holds the daemon's syncs (see DaemonRequest); resolves once none is
+ * writing, with the release. */
+export async function holdDaemonSync(
+  client: DaemonClient,
+): Promise<() => Promise<void>> {
+  await ask(client, { op: "hold" });
+  return async () => {
+    if (!client.closed) await ask(client, { op: "release" }).catch(() => {});
+  };
+}
+
+/** Holds the project's running daemon's syncs, if a daemon of this code
+ * answers (none is started); the release closes the connection. */
+export async function holdRunningDaemon(
+  root: string,
+): Promise<() => Promise<void>> {
+  const client = await connectDaemon(root, { start: false });
+  if (!client) return () => Promise.resolve();
+  try {
+    await holdDaemonSync(client);
+  } catch {
+    // The daemon went away: nothing to hold.
+  }
+  return () => closeDaemonClient(client);
+}
 
 export async function daemonStatus(
   client: DaemonClient,

@@ -435,6 +435,14 @@ connections with resolved links: `unplanned`, `missing` and `unconfirmed`.
 MCP `plan_versions`, CLI `pymtheg plan` (`finish` exits 1 while items remain),
 and Studio's Architecture → Plan versions.
 
+Restore (CLI `plan checkpoints` and `plan restore CHECKPOINT`, MCP
+`plan_versions` `checkpoints`/`restore`, Studio's "Restore this version")
+makes an earlier checkpoint's records and documents current again as a new
+checkpoint, so history is kept and a restore can be restored away. It is
+refused while a record it would delete has a code link or is planned in the
+open version. Plan versions and code links are not part of a checkpoint and
+are left as they are.
+
 ## Architecture and Studio
 
 - **Planning records** keep their own acceptance criteria and evidence notes.

@@ -21,6 +21,10 @@ import { planDrift } from "../architecture/plan-drift.js";
 import { leftOpenAtFinish, leftOpenText } from "../architecture/plan-finish.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
+  checkpointPage,
+  restoreCheckpoint,
+} from "../architecture/plan-restore.js";
+import {
   changePlanVersion,
   planItemDetail,
   planVersionStatus,
@@ -39,6 +43,8 @@ const actions = [
   "replan",
   "finish",
   "remove",
+  "checkpoints",
+  "restore",
 ] as const;
 const id = z.string().min(1).max(120);
 /** Actions that change plan versions. */
@@ -50,6 +56,7 @@ const changing = new Set([
   "replan",
   "finish",
   "remove",
+  "restore",
 ]);
 /** Actions whose answer depends on built-ness, so they sync the graph first. */
 const syncing = new Set(["status", "item", "drift", "finish"]);
@@ -232,7 +239,7 @@ export function registerPlanVersionTools(
     "plan_versions",
     {
       description:
-        "Plan versions: a named set of planned records (requirements, components, …) on top of what is built. status (default) shows the open version (or version), progress per group, toBuild and missingCode (records in the current plan, built in any version, whose linked code is gone). item shows one record's note, planned connections, code links and version history. drift compares planned connections between records with the code: unplanned (code connects records the plan does not), missing (planned, both built, no code link) and unconfirmed (an unresolved call or failed file could be the link). start opens a version (id, title, note, and optionally items); plan adds items to the open version, each {item, group?, title?, note?, kind?, status?, acceptance?, owner?, parent?, location?, connections?: [{kind, to}], disconnect?: [{kind, to}]}: a new record needs a title and is created; title, kind, note, status, acceptance, owner, parent and location replace the record's own; disconnect removes planned connections; parent is the record it is part of (a tree), location is where it is meant to live in code ({path?, symbol?, signature?}), and connections (depends-on, satisfies, tests, implements, supersedes, supports, calls, uses-type, imports, extends) are planned links to other records, compared with the code by drift; drop, carry or replan mark one item (reason optional); finish closes the open version (refused while toBuild is not empty) and opens next. remove deletes one record (item) that nothing depends on; it is refused, naming what depends on it, while other records connect to it or are its parts, a document refers to it, it has code links, or a finished version holds it (earlier revisions keep it). Built is read, never claimed: a decision, risk, actor or external-system record is done when its status is accepted, implemented or reviewed (set status on the item), and a superseded record counts as dropped; a record is built by its code links (requirement_links add), by a built record that satisfies it, or when all its parts (records whose parent is it) are built. Versions and items have no count limit: status pages items (offset, limit; toBuildOnly), lists the newest versions with versionsTotal and gives toBuild (first 100) with toBuildTotal; item pages its version history; drift pages each list with totals. status rows are compact (linkIds:true adds code link IDs). status, item, drift and finish first sync changed files into the graph (waiting up to 5s); graphUpdate says whether that finished, and graph.staleFiles lists files still out of date.",
+        "Plan versions: a named set of planned records (requirements, components, …) on top of what is built. status (default) shows the open version (or version), progress per group, toBuild and missingCode (records in the current plan, built in any version, whose linked code is gone). item shows one record's note, planned connections, code links and version history. drift compares planned connections between records with the code: unplanned (code connects records the plan does not), missing (planned, both built, no code link) and unconfirmed (an unresolved call or failed file could be the link). start opens a version (id, title, note, and optionally items); plan adds items to the open version, each {item, group?, title?, note?, kind?, status?, acceptance?, owner?, parent?, location?, connections?: [{kind, to}], disconnect?: [{kind, to}]}: a new record needs a title and is created; title, kind, note, status, acceptance, owner, parent and location replace the record's own; disconnect removes planned connections; parent is the record it is part of (a tree), location is where it is meant to live in code ({path?, symbol?, signature?}), and connections (depends-on, satisfies, tests, implements, supersedes, supports, calls, uses-type, imports, extends) are planned links to other records, compared with the code by drift; drop, carry or replan mark one item (reason optional); finish closes the open version (refused while toBuild is not empty) and opens next. remove deletes one record (item) that nothing depends on; it is refused, naming what depends on it, while other records connect to it or are its parts, a document refers to it, it has code links, or a finished version holds it (earlier revisions keep it). checkpoints lists saved checkpoints of the plan and documents, newest first (offset, limit), with the current one; restore (checkpoint: an ID or a prefix of 8+ characters) makes an earlier checkpoint current again by saving it as a new checkpoint, so history is kept; it is refused while a record it would delete has a code link or is planned in the open version, and plan versions and code links are left as they are. Built is read, never claimed: a decision, risk, actor or external-system record is done when its status is accepted, implemented or reviewed (set status on the item), and a superseded record counts as dropped; a record is built by its code links (requirement_links add), by a built record that satisfies it, or when all its parts (records whose parent is it) are built. Versions and items have no count limit: status pages items (offset, limit; toBuildOnly), lists the newest versions with versionsTotal and gives toBuild (first 100) with toBuildTotal; item pages its version history; drift pages each list with totals. status rows are compact (linkIds:true adds code link IDs). status, item, drift and finish first sync changed files into the graph (waiting up to 5s); graphUpdate says whether that finished, and graph.staleFiles lists files still out of date.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -258,6 +265,12 @@ export function registerPlanVersionTools(
             .describe("plan, or start to plan the new version's items"),
           reason: z.string().max(4000).optional(),
           id: z.string().min(1).max(60).optional().describe("start"),
+          checkpoint: z
+            .string()
+            .min(8)
+            .max(128)
+            .optional()
+            .describe("restore: a checkpoint ID or a prefix of 8+ characters"),
           title: z.string().max(240).optional(),
           note: z.string().max(10000).optional(),
           next: z
@@ -355,6 +368,16 @@ export function registerPlanVersionTools(
             graphUpdate: update,
             ...detail,
             graph: graphNote(detail.graph),
+          };
+        } else if (a.action === "checkpoints") {
+          body = await checkpointPage(options, a.offset, a.limit);
+        } else if (a.action === "restore") {
+          body = {
+            ...(await restoreCheckpoint({
+              ...options,
+              checkpoint: need(a.checkpoint, "checkpoint") as string,
+              source: "Restored over MCP (plan_versions)",
+            })),
           };
         } else if (a.action === "remove") {
           body = await removePlanRecord({

@@ -124,17 +124,26 @@ let reply;
 try {
   if (how === "session") {
     const session = indexSession({ registry: languages });
-    const warm = await executeGraph({ command: "index", root }, { session });
+    const warm = await executeGraph(
+      { command: "index", root },
+      { session, retryTakeOver: false },
+    );
     // What the session keeps after the first run, by module.
     const kept = [...(session["kept"]?.keys() ?? [])];
     process.send({ warm: warm.sync.complete, kept });
     await new Promise((go) => process.once("message", go));
     walked = false;
     armed = true;
-    const answer = await executeGraph({ command: "index", root }, { session });
+    const answer = await executeGraph(
+      { command: "index", root },
+      { session, retryTakeOver: false },
+    );
     reply = { complete: answer.sync.complete };
   } else if (how === "command") {
-    const answer = await executeGraph({ command: "index", root });
+    const answer = await executeGraph(
+      { command: "index", root },
+      { retryTakeOver: false },
+    );
     reply = { complete: answer.sync.complete };
   } else {
     const store = openSqliteGraphStore(
