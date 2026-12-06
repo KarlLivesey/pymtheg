@@ -345,19 +345,16 @@ test(
   "the project is never written, and no run directory is left behind",
   needsGo,
   async () => {
-    const scratch = await mkdtemp(join(tmpdir(), "pymtheg-go-toolchain-"));
-    try {
-      const before = treeHash(FIXTURES);
-      await index("basic", on, scratch);
-      await index("typeerror", on, scratch);
-      assert.equal(treeHash(FIXTURES), before);
-      const left = readdirSync(join(scratch, "toolchain", "go")).filter(
-        (name) => name.startsWith("run-"),
-      );
-      assert.deepEqual(left, []);
-    } finally {
-      await rm(scratch, { recursive: true, force: true });
-    }
+    // The file's shared toolchain directory: its helper is already built,
+    // and no run of any test in it may be left behind.
+    const before = treeHash(FIXTURES);
+    await index("basic", on);
+    await index("typeerror", on);
+    assert.equal(treeHash(FIXTURES), before);
+    const left = readdirSync(join(sharedToolchain, "go")).filter((name) =>
+      name.startsWith("run-"),
+    );
+    assert.deepEqual(left, []);
   },
 );
 
