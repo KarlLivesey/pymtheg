@@ -23,6 +23,7 @@ import {
   designText,
   designTextHash,
   parseDesignText,
+  planFileProblems,
   readDesignText,
   writeDesignText,
   type DesignContent,
@@ -130,6 +131,8 @@ export function saveDesignText(
 async function save(store: ArchitectureStore, force: boolean) {
   const content = storeDesignContent(store);
   const current = await readDesignText(store.projectRoot);
+  // A record file the folder holds but does not list is never written over.
+  if (current) refuseInconsistentPlan(current);
   if (!current && empty(content)) {
     await setMeta(store, { [dirty]: null });
     return "unchanged" as const;
@@ -196,6 +199,16 @@ function olderOwnState(store: ArchitectureStore, text: DesignText) {
   }
 }
 
+/** Refuses, changing nothing, a folder whose plan order and record files
+ * disagree: loading it would drop a record, and writing over it delete one. */
+function refuseInconsistentPlan(text: DesignText) {
+  const problems = planFileProblems(text);
+  if (problems.length)
+    throw new ArchitectureConflict(
+      `The plan in .pymtheg/design/ is inconsistent: ${problems.slice(0, 20).join("; ")}${problems.length > 20 ? `; and ${problems.length - 20} more` : ""}. Nothing was changed; fix the folder and run the command again.`,
+    );
+}
+
 /** Files holding Git's conflict markers: a line starting `<<<<<<< ` and a
  * line starting `>>>>>>> ` (`=======` alone is also a Markdown underline). */
 function conflictedFiles(text: DesignText) {
@@ -239,6 +252,7 @@ async function loadUnderLock(
     throw new ArchitectureConflict(
       `Git merge conflicts in .pymtheg/design/: ${conflicted.slice(0, 20).join(", ")}${conflicted.length > 20 ? ` and ${conflicted.length - 20} more` : ""}. Resolve them (keep one side, or both under different IDs), commit, and run the command again. Nothing was changed.`,
     );
+  refuseInconsistentPlan(text);
   if (await storeHolds(root, digest)) return "current";
   const store = await openArchitectureStore(root, writer ? { writer } : {});
   try {
