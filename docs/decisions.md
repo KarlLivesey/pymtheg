@@ -4736,3 +4736,18 @@ flags are finite, so it always stops. Findings come from the final walk, so
 a transfer, illegal transition or wrong state in a later iteration is a
 counterexample. A literal positive count leaves the loop only from an
 iteration's end state; any other count may also skip the body.
+
+### Eventually rules and fair events
+A machine states liveness as `eventually name [binders] [after p] = q;`:
+always, p leads to q (without `after`, q from the initial state). Fairness is
+explicit: `verify` assumes only progress (while some event is enabled, one
+happens; a state with none stays as it is) plus weak fairness for events
+written `fair event`. Fairness is opt-in because a fair failure or timeout
+event would force the failure to happen and make a rule pass for the wrong
+reason. The rule is decided on the complete reachable graph: within the
+states where q is false and that a p-state reaches, a stopping state, or a
+strongly connected component that is fair to every fair event, is a
+counterexample, replayed against the source as a run or a loop. A trigger that
+no reachable state satisfies is reported as never exercised, not passed; an
+incomplete search and `simulate` leave the rule unresolved. Strong fairness is
+not offered yet.

@@ -433,8 +433,16 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
       i.span,
     );
   }
+  for (const l of d.liveness ?? []) {
+    if (seen.has(l.name))
+      add(ctx, "N001", `Duplicate machine member ${l.name}`, l.span);
+    seen.add(l.name);
+    const ruleEnv = scoped(l.params);
+    for (const e of l.after ? [l.after, l.expr] : [l.expr])
+      expect(ctx, expression(ctx, e, ruleEnv, d), primitive("Bool"), e.span);
+  }
 }
-/** A machine needs states, and safety rules unless another machine
+/** A machine needs states, and rules unless another machine
  * composes it (its rules may then live in the composing machine). */
 export function checkMachineHasRules(ctx: CheckContext, d: Machine): void {
   const composed = ctx.ir.edges.some(
@@ -444,11 +452,14 @@ export function checkMachineHasRules(ctx: CheckContext, d: Machine): void {
       e.kind === "assumption" &&
       ctx.ir.symbols.get(e.from)?.kind === "machine",
   );
-  if (!d.states.length || (!d.invariants.length && !composed))
+  if (
+    !d.states.length ||
+    (!d.invariants.length && !d.liveness?.length && !composed)
+  )
     add(
       ctx,
       "B001",
-      "An event model needs at least one state and at least one safety rule (invariant) to check",
+      "An event model needs at least one state and at least one rule (invariant or eventually) to check",
       d.span,
     );
 }
