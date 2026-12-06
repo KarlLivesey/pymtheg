@@ -147,8 +147,9 @@ export async function scaffoldCommand(run: CliRun): Promise<void> {
       throw Error(
         "Generate an implementation check from a design without errors, separately from manifest saving/comparison.",
       );
-    const { emitImplementationCheck } =
-      await import("../contracts/implementation-check.js");
+    const { emitImplementationCheck } = await import(
+      "../contracts/implementation-check.js"
+    );
     const check = emitImplementationCheck(generated, {
       target,
       ...(target !== "go" || scaffoldOptions.has("--contracts-module")
@@ -190,8 +191,9 @@ export async function scaffoldCommand(run: CliRun): Promise<void> {
       await atomicWrite(manifest, json(generated.contractManifest), signal);
     }
     if (scaffoldOptions.has("--check")) {
-      const { compareContractManifests } =
-        await import("../contracts/manifest.js");
+      const { compareContractManifests } = await import(
+        "../contracts/manifest.js"
+      );
       const file = resolve(scaffoldOptions.get("--check")!);
       const text = await readFile(file, "utf8");
       if (Buffer.byteLength(text) > 16 * 1024 * 1024)
