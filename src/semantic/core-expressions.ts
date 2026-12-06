@@ -192,6 +192,52 @@ export function expression(
         add(ctx, "T005", `Field ${e.name} on non-record ${typeKey(b)}`, e.span);
       break;
     }
+    case "index": {
+      // Indexed machine state only: `busy[w]` with a Nat index.
+      const b = expression(ctx, e.base, env, owner);
+      expect(
+        ctx,
+        expression(ctx, e.index, env, owner),
+        primitive("Nat"),
+        e.index.span,
+      );
+      if (owner.kind !== "machine" || e.base.kind !== "name")
+        add(
+          ctx,
+          "T005",
+          "Indexing applies to indexed machine state, for example busy[w]",
+          e.span,
+        );
+      else if (b.kind === "list") t = b.element;
+      else if (b.kind !== "error")
+        add(ctx, "T005", `${e.base.name} is not indexed state`, e.span);
+      break;
+    }
+    case "quantifier": {
+      // Machine-only; the binder size is checked with the machine.
+      const inner: Env = new Map(env);
+      inner.set(e.binder.name, {
+        type: primitive("Nat"),
+        span: e.binder.span,
+      });
+      if (env.has(e.binder.name))
+        add(ctx, "N001", `Duplicate local ${e.binder.name}`, e.binder.span);
+      expect(
+        ctx,
+        expression(ctx, e.body, inner, owner),
+        primitive("Bool"),
+        e.body.span,
+      );
+      if (owner.kind !== "machine")
+        add(
+          ctx,
+          "T005",
+          `${e.op}(...) applies to machine guards and invariants`,
+          e.span,
+        );
+      t = primitive("Bool");
+      break;
+    }
     case "call": {
       const vs = expected
         ? variants(ctx.ir, expected)
