@@ -9,7 +9,8 @@ a divisor not shown to be nonzero is a checked finding (C010, C011).
 ```ebnf
 project = { import | type | resource | op | rule | flow | machine } ;
 import = 'import' string ';' ;
-type = 'type' name '=' ( '{' fields '}' | variant { '|' variant } ) ';' ;
+type = 'type' name [ '<' name { ',' name } '>' ] '=' ( '{' fields '}' | alias | variant { '|' variant } ) ';' ;
+alias = builtinTypeRef | name '<' typeRef { ',' typeRef } '>' ;
 variant = name [ '(' typeRef ')' ] ;
 typeRef = name [ '<' typeRef { ',' typeRef } '>' ] ;
 resource = 'resource' name '{' 'states' names ';' 'initial' name ';'
@@ -55,6 +56,14 @@ parameters use `bound parameter <= integer`. A callee's `ensures result.count <=
 (or `result.field.count`) bounds loops over the value bound by `call … as x`.
 An op with any `cost` line costs 0 in the metrics it does not name. Result errors are a named union;
 Ok carries its success payload. Unit is `unit`. No implicit exceptions.
+`type Id = String;` and `type Bytes = List<Nat>;` are transparent aliases: every
+use has the target type, and contracts expand them. A bare user name
+(`type A = B;`) is still a one-variant union; a warning says so when `B` is
+also a declared type.
+`type Page<T> = { items: List<T>, next: Nat };` declares a generic record or
+union; every use names its arguments (`Page<Nat>`). A record value takes its
+arguments from the expected type or from its fields. Operations and flows are
+not generic yet. Tuples are not built in: use a record with named fields.
 Effects are qualified service tokens such as `remote.Payments` or `state.file`.
 Resource parameters use `take f: File`; initial state is the resource's initial
 state. `settles f on (Ok, ParseError, Cancelled)` is a trusted abstract contract.
