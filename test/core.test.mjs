@@ -458,8 +458,14 @@ test("Result errors are closed unions and cannot override the success tag", () =
     ),
   );
 });
-test("type aliases, generic types and tuples", () => {
+test("type aliases, generic types, tuples and string operations", () => {
   for (const [source, code, found] of [
+    [
+      'rule short(s: String) -> Bool = s.length <= 160; rule greet(n: String) -> String = "hi " + n; rule before(a: String, b: String) -> Bool = a < b;',
+      0,
+      [],
+    ],
+    ["rule mixed(s: String, n: Nat) -> Nat = s + n;", 1, ["T002", "T002"]],
     ["type Id = String; flow f(s: String) -> Id { return s; }", 0, []],
     [
       "type Bytes = List<Nat>; rule n(b: Bytes) -> Nat = b.count; flow f(b: List<Nat>) -> Nat { return n(b); }",

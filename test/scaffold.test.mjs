@@ -18,7 +18,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s; rule under(a: Duration, b: Duration) -> Bool = a - b < 1s;",
+      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s; rule under(a: Duration, b: Duration) -> Bool = a - b < 1s; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t;",
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir, "typescript", "empty");
@@ -31,7 +31,8 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     );
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
-    assert.equal(functions.length, 6);
+    // Main's six, plus label and the code-point comparison helper.
+    assert.equal(functions.length, 8);
     // The empty policy applies to abstract operations; rules keep their design.
     const body = (name) =>
       functions.find((fn) => fn.name.text === name).body.getText(tree);
@@ -40,8 +41,11 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
       0,
     );
     assert.match(body("positive"), /return \(n > 0n\);/);
-    // Division and remainder truncate in both targets (bigint, big.Int).
+    // Division and remainder truncate in both targets (bigint, big.Int);
+    // string length and order are by code point.
     assert.match(body("half"), /return \(\(n \/ 2n\) \+ \(n % 3n\)\);/);
+    assert.match(body("label"), /BigInt\(\[\.\.\.\(s \+ t\)\]\.length\)/);
+    assert.match(body("label"), /pymthegCompareText\(s, t\) < 0/);
     const go = scaffold(ir, "go", "empty").source;
     assert.ok(go.includes("new(big.Int).Quo(n, big.NewInt(2))"), go);
     assert.ok(go.includes("new(big.Int).Rem(n, big.NewInt(3))"), go);
@@ -51,6 +55,12 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     assert.ok(go.includes('"time"') && go.includes("d time.Duration"), go);
     assert.ok(go.includes("5000 * time.Millisecond"), go);
     const rust = scaffold(ir, "rust", "empty").source;
+    // String length and order by code point in every target.
+    assert.match(body("label"), /BigInt\(\[\.\.\.\(s \+ t\)\]\.length\)/);
+    assert.match(body("label"), /pymthegCompareText\(s, t\) < 0/);
+    assert.ok(go.includes("utf8.RuneCountInString("), go);
+    assert.ok(rust.includes(".chars().count()"), rust);
+    assert.ok(rust.includes('format!("{}{}", s.clone(), t.clone())'), rust);
     assert.ok(rust.includes("d: std::time::Duration"), rust);
     assert.ok(rust.includes("std::time::Duration::from_millis(5000)"), rust);
     // A Duration difference may be negative: TypeScript and Go subtract
@@ -81,7 +91,11 @@ test("generic types, operations and interfaces keep their shape in every target"
         "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
         "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; } " +
         // Using a concrete value as its interface needs a conversion.
-        "flow asSink(d: Disk) -> Sink { return d; }",
+        "flow asSink(d: Disk) -> Sink { return d; } " +
+        // Parallel blocks: in turn when nothing suspends, joined otherwise.
+        "op label(id: String) -> String; op far(id: String) -> String effects(remote.S); " +
+        "flow both(id: String) -> String { parallel { call label(id) as a; call label(id) as b; } return a; } " +
+        "flow remote(id: String) -> String effects(remote.S) { parallel { call far(id) as a; call far(id) as b; } return a; }",
     );
     const { ir } = analyseFile(file);
     for (const [target, expected] of [
@@ -95,6 +109,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "build(size: bigint): string;",
           "DiskAsSink(self: Disk): Sink",
           "Using a value as an interface is not emitted in bodies yet",
+          "none of these calls suspends, so they run in turn",
+          "const [a, b] = await Promise.all([far(id), far(id)]);",
         ],
       ],
       [
@@ -113,6 +129,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "func (self Mode_Slow) Build() bool",
           "var _ Sink = (Mode)(nil)",
           "Using a value as an interface is not emitted in bodies yet",
+          "var group sync.WaitGroup",
+          "a = Far(ctx, id)",
         ],
       ],
       [
@@ -126,6 +144,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "fn build2(&self) -> bool",
           "Using a value as an interface is not emitted in bodies yet",
           "s: std::sync::Arc<dyn Sink>",
+          "std::thread::scope(|scope| {",
+          "need an async runtime's join",
         ],
       ],
     ]) {

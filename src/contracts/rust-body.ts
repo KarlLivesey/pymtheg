@@ -198,6 +198,9 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "count":
       return big(f, `${place(f, e.base)}.len()`);
+    case "length":
+      // chars() yields Unicode scalar values: the code-point length.
+      return big(f, `${place(f, e.base)}.chars().count()`);
     case "index":
       return f.machine
         ? `${expression(f, e.base)}[(${expression(f, e.index)}) as usize]`
@@ -244,6 +247,7 @@ function expression(f: Frame, e: ContractExpr): string {
         right = expression(f, e.right);
       if (e.numeric && !f.machine)
         return `(${big(f, left)} ${e.op} ${big(f, right)})`;
+      if (e.concat) return `format!("{}{}", ${left}, ${right})`;
       return `(${left} ${e.op} ${right})`;
     }
     case "quantifier": {
@@ -348,6 +352,43 @@ function statements(
                 ? tagOf(f, name, callee.result)
                 : 'last_tag = "";'),
           );
+        break;
+      }
+      case "parallel": {
+        if (f.tracksTag)
+          throw new RustUnsupported(
+            "A parallel block inside a retry is not emitted yet",
+          );
+        // Scoped threads run the calls at once and may borrow locals.
+        const branches = s.calls.map((c) => {
+          const callee = f.scope.callee(c.symbolId);
+          if (!callee) throw new RustUnsupported("Unknown callee");
+          if (callee.async)
+            throw new RustUnsupported(
+              "Parallel calls to suspending operations need an async runtime's join, which the scaffold does not choose",
+            );
+          return {
+            callee,
+            binding: c.binding,
+            call: `${callee.name}(${callArgs(f, callee, c.args)})`,
+          };
+        });
+        const handles = branches.map(() => unique(f, "branch")),
+          results = branches.map((b) =>
+            b.binding
+              ? "mut " + declare(f, b.binding, { type: b.callee.result })
+              : "_",
+          ),
+          single = branches.length === 1 ? "," : "";
+        out.push(
+          `${indent}let (${results.join(", ")}${single}) = std::thread::scope(|scope| {`,
+          ...branches.map(
+            (b, i) =>
+              `${indent}    let ${handles[i]} = scope.spawn(|| ${b.call});`,
+          ),
+          `${indent}    (${handles.map((h) => `${h}.join().expect("parallel branch panicked")`).join(", ")}${single})`,
+          `${indent}});`,
+        );
         break;
       }
       case "if":
