@@ -2,7 +2,11 @@
 import type { LibraryTarget } from "../../types.js";
 import type { Crate, MacroRegistry } from "./cargo.js";
 import type { DependencyReader } from "./dependency-source.js";
-import { sourceMeanings, type SourceRef } from "./library-registry.js";
+import {
+  sourceAssociatedFunction,
+  sourceMeanings,
+  type SourceRef,
+} from "./library-registry.js";
 import {
   standardExportNamespace,
   standardValuePathKind,
@@ -262,8 +266,18 @@ export function valuePathKind(
   // Stable imports can name ordinary exports and enum variants. They cannot
   // import an inherent or trait method as a free value.
   if (path.parts.length === 1 || path.namedImport) return "export";
-  if (path.unit.ecosystem === "cargo")
-    return sourceModulePrefix(path) ? "export" : undefined;
+  if (path.unit.ecosystem === "cargo") {
+    if (sourceModulePrefix(path)) return "export";
+    // A type's associated function, read from the crate's inherent impls.
+    return path.source &&
+      !!sourceAssociatedFunction(
+        path.source,
+        path.parts.slice(0, -1),
+        path.parts.at(-1)!,
+      )
+      ? "owner"
+      : undefined;
+  }
   return standardValuePathKind(path.unit.unit, path.parts, floor);
 }
 

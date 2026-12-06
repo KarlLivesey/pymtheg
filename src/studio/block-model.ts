@@ -215,9 +215,11 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             a.expr.span,
             a.mode === "borrow"
               ? "Borrow this resource for the call; ownership stays with this component."
-              : a.mode === "take"
-                ? "Transfer ownership to the callee. Its cleanup obligations still need checking."
-                : undefined,
+              : a.mode === "borrow mut"
+                ? "Mutably borrow this resource for the call; its lifecycle state and ownership stay with this component."
+                : a.mode === "take"
+                  ? "Transfer ownership to the callee. Its cleanup obligations still need checking."
+                  : undefined,
           );
           const input = b.fields.at(-1)!;
           const reason =
@@ -380,6 +382,8 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
         type: "Data shape",
         resource: "Resource lifecycle",
         machine: "Finite event model",
+        interface: "Required operations",
+        impl: "Implementation",
       }[d.kind];
       if (d.kind === "resource")
         b.lifecycle = {
@@ -526,6 +530,30 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             "Must always hold",
             invariant.expr.span,
             "A yes/no condition. Writing it declares a requirement; run a behavioural check to test it.",
+          );
+        }
+        for (const [index, rule] of (d.liveness ?? []).entries()) {
+          const item = child(
+            b,
+            `${id}/eventually/${index}`,
+            "eventually",
+            rule.name,
+            rule.span,
+            "Something that must eventually happen, assuming only the events marked fair.",
+          );
+          if (!item) break;
+          if (rule.after)
+            childField(
+              item,
+              "Whenever this holds",
+              rule.after.span,
+              "A yes/no condition that starts the wait.",
+            );
+          childField(
+            item,
+            "Eventually holds",
+            rule.expr.span,
+            "A yes/no condition that must hold then or later. Run verify to test it.",
           );
         }
       }

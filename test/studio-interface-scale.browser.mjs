@@ -77,7 +77,7 @@ try {
   ).toHaveValue("id");
   assert.equal(requested.length, 1, "Only the opened type is loaded");
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/large-type-editor.png"),
+    path: browserEvidence("product-audit/large-type-editor.png"),
     fullPage: true,
   });
   await dialog

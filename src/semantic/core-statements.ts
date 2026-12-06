@@ -10,6 +10,7 @@ import {
   expect,
   lookup,
   resolve,
+  withFloors,
   type CheckContext,
   type Env,
 } from "./core-context.js";
@@ -116,7 +117,9 @@ export function statements(
           primitive("Bool"),
           s.test.span,
         );
-        const a = statements(ctx, s.yes, new Map(env), owner, s.yesSpan),
+        const a = withFloors(ctx, [s.test], () =>
+            statements(ctx, s.yes, new Map(env), owner, s.yesSpan),
+          ),
           b = statements(ctx, s.no, new Map(env), owner, s.noSpan);
         terminated = a && b;
         break;
@@ -168,6 +171,14 @@ export function statements(
           );
           if (!tags.has(s.outcome))
             add(ctx, "C002", `Unknown retry outcome ${s.outcome}`, s.span);
+          for (const e of [s.backoff?.base, s.backoff?.cap])
+            if (e)
+              expect(
+                ctx,
+                expression(ctx, e, env, owner),
+                primitive("Duration"),
+                e.span,
+              );
         }
         statements(ctx, s.body, local, owner, s.bodySpan);
         break;

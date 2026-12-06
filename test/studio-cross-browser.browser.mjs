@@ -115,9 +115,7 @@ try {
   );
   assert.ok(layout.mainTop >= layout.headerBottom - 1, JSON.stringify(layout));
   await page.screenshot({
-    path: browserEvidence(
-      "evidence/product-audit/cross-browser-" + name + ".png",
-    ),
+    path: browserEvidence("product-audit/cross-browser-" + name + ".png"),
     fullPage: true,
   });
   assert.deepEqual(errors, []);

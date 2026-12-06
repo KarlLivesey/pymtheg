@@ -40,7 +40,7 @@ import {
 } from "./rust-toolchain-harness.mjs";
 import * as graphStore from "../dist/graph/store.js";
 
-test("cache: unchanged inputs reuse the index; an edit to a Rust file, a manifest or another project file runs rust-analyzer again", async () => {
+test("cache: unchanged inputs reuse the index; an edit to a Rust file, a manifest or another project file runs rust-analyzer again; an edit that makes the route partial leaves no earlier outcome and the rows equal a cold index", async () => {
   await scratch(async (root) => {
     const project = join(root, "project");
     writeProject(project, GATES);
@@ -75,8 +75,29 @@ test("cache: unchanged inputs reuse the index; an edit to a Rust file, a manifes
       join(project, "Cargo.toml"),
       GATES["Cargo.toml"] + "\n[features]\nextra = []\n",
     );
-    await index(project, root, env);
+    const used = await index(project, root, { ...env, store: "warm.sqlite" });
     assert.equal(runs(tools), 4);
+    assert.equal(used.state.state, "used");
+    assert.ok(
+      used.links.some((l) => l.data?.toolchain?.selection === "seen"),
+      "the used index records a label",
+    );
+    // cargo metadata now fails offline (partial), and a Rust file changes.
+    fakeToolchain(join(root, "tools"), { scip, metadata: null });
+    writeFileSync(
+      join(project, "src/a.rs"),
+      GATES["src/a.rs"] + "\npub fn added() {}\n",
+    );
+    const warm = await index(project, root, { ...env, store: "warm.sqlite" });
+    const cold = await index(project, root, { ...env, store: "cold.sqlite" });
+    assert.equal(warm.state.state, "partial");
+    assert.equal(cold.state.state, "partial");
+    assert.equal(
+      warm.links.some((l) => l.data?.toolchainOutcome || l.data?.toolchain),
+      false,
+      "no record or outcome survives",
+    );
+    sameRows(warm, cold);
   });
 });
 
@@ -166,51 +187,7 @@ test("the run limit: a hang past the limit (a controlled clock) makes the route 
   });
 });
 
-test("an edit that makes the route partial leaves no earlier outcome; the rows equal a cold index", async () => {
-  await scratch(async (root) => {
-    const project = join(root, "project");
-    writeProject(project, GATES);
-    const scip = join(root, "answer.scip");
-    writeFileSync(scip, gateScip());
-    const tools = fakeToolchain(join(root, "tools"), {
-      scip,
-      metadata: metadata(),
-    });
-    const first = await index(project, root, {
-      environment: environment(tools),
-      store: "warm.sqlite",
-    });
-    assert.equal(first.state.state, "used");
-    assert.ok(
-      first.links.some((l) => l.data?.toolchain?.selection === "seen"),
-      "the used index records a label",
-    );
-    // cargo metadata now fails offline (partial), and a Rust file changes.
-    fakeToolchain(join(root, "tools"), { scip, metadata: null });
-    writeFileSync(
-      join(project, "src/a.rs"),
-      GATES["src/a.rs"] + "\npub fn added() {}\n",
-    );
-    const warm = await index(project, root, {
-      environment: environment(tools),
-      store: "warm.sqlite",
-    });
-    const cold = await index(project, root, {
-      environment: environment(tools),
-      store: "cold.sqlite",
-    });
-    assert.equal(warm.state.state, "partial");
-    assert.equal(cold.state.state, "partial");
-    assert.equal(
-      warm.links.some((l) => l.data?.toolchainOutcome || l.data?.toolchain),
-      false,
-      "no record or outcome survives",
-    );
-    sameRows(warm, cold);
-  });
-});
-
-test("source first: an uncached route leaves source-only answers pending, index runs it, and a cached index answers at once", async () => {
+test("source first: an uncached route leaves source-only answers pending, index runs it, and a cached index answers at once; removing all Rust source deactivates its route and never serves old toolchain facts (C-43)", async () => {
   await scratch(async (root) => {
     await withTrustedTools(root, {}, undefined, async (project, tools) => {
       const first = await executeGraph({
@@ -234,16 +211,6 @@ test("source first: an uncached route leaves source-only answers pending, index 
       });
       assert.equal(cached.toolchain.rust.state, "used");
       assert.equal(cached.toolchain.rust.cached, true);
-      assert.equal(runs(tools), 1);
-    });
-  });
-});
-
-test("C-43 source-first: removing all Rust source deactivates its route and never serves old toolchain facts", async () => {
-  await scratch(async (root) => {
-    await withTrustedTools(root, {}, undefined, async (project, tools) => {
-      const first = await executeGraph({ command: "index", root: project });
-      assert.equal(first.toolchain.rust.state, "used");
       assert.equal(runs(tools), 1);
       const before = readFileSync(tools.processCalls, "utf8");
       await rm(join(project, "src"), { recursive: true });
@@ -383,7 +350,7 @@ function gitlinkFixture(root, childFiles = {}, childLinks = {}) {
 }
 const ids = (dump) => dump.links.map((l) => l.id).sort();
 
-test("C-109: verified Git-link contents reach only the compiler copy, under their own key; warm reuses it and no declaration keys as before", async () => {
+test("C-109: verified Git-link contents reach only the compiler copy, under their own key; warm reuses it and no declaration keys as before; contents that do not match the recorded commit are refused and source-only rows stand", async () => {
   await scratch(async (root) => {
     const fx = gitlinkFixture(root);
     const scip = join(root, "answer.scip");
@@ -441,18 +408,6 @@ test("C-109: verified Git-link contents reach only the compiler copy, under thei
     assert.equal(again.state.key, plain.state.key);
     assert.equal(again.state.cached, true);
     assert.equal(runs(tools), 2);
-  });
-});
-
-test("C-109: Git-link contents that do not match the recorded commit are refused; source-only rows stand", async () => {
-  await scratch(async (root) => {
-    const fx = gitlinkFixture(root);
-    const scip = join(root, "answer.scip");
-    writeFileSync(scip, gateScip());
-    const tools = fakeToolchain(join(root, "tools"), {
-      scip,
-      metadata: metadata(),
-    });
     const off = await index(fx.project, root, { toolchains: null });
     const lib = join(fx.files, "src", "lib.rs");
     writeFileSync(lib, readFileSync(lib, "utf8").replace("child", "chilD"));

@@ -24,7 +24,7 @@ import {
 import { trustFile, writeLocalTrust } from "../dist/project/local-trust.js";
 import { askTrust, TrustCancelled } from "../dist/project/trust.js";
 import * as agentWorkspace from "../dist/mcp/workspace.js";
-import * as studioService from "../dist/studio/service.js";
+import * as architectureAccess from "../dist/studio/service-architecture-access.js";
 
 const cli = resolve("dist/cli/main.js");
 const settings = async (root) =>
@@ -362,7 +362,7 @@ test("Studio setup records the dialog's answer on this machine, or none", async 
     });
 });
 
-test("over MCP, the trust parameter answers an initialised checkout, and a failed first write creates no .pymtheg", async () => {
+test("over MCP, the trust parameter answers a checkout (initialising one never set up), and a failed first write creates no .pymtheg", async () => {
   await scratch(async (root) => {
     await initializeWorkspace(root);
     const workspace = await agentWorkspace.openAgentWorkspace(root);
@@ -374,23 +374,25 @@ test("over MCP, the trust parameter answers an initialised checkout, and a faile
     );
   });
   await scratch(async (root) => {
+    // Trust on any call initialises a project never set up, and records it.
     const workspace = await agentWorkspace.openAgentWorkspace(root);
-    await assert.rejects(
-      agentWorkspace.answerTrust(workspace, "trusted"),
-      /not initialised/,
-    );
-    const observe = (files) => () =>
-      studioService.observeImplementation(
-        workspace.access,
-        { files, label: "A", expectedRevision: null },
+    await agentWorkspace.answerTrust(workspace, "trusted");
+    assert.equal(await checkoutTrust(root), "trusted");
+  });
+  await scratch(async (root) => {
+    const workspace = await agentWorkspace.openAgentWorkspace(root);
+    // A store write that fails before opening the store, then one that opens it.
+    const write = (fails) => () =>
+      architectureAccess.write(
+        workspace.access.architecture,
         new AbortController().signal,
+        async () => {
+          if (fails) throw Error("missing input");
+          return architectureAccess.open(workspace.access.architecture, true);
+        },
       );
     await assert.rejects(
-      agentWorkspace.writeWithTrust(
-        workspace,
-        "trusted",
-        observe(["missing.ts"]),
-      ),
+      agentWorkspace.writeWithTrust(workspace, "trusted", write(true)),
     );
     await assert.rejects(
       agentWorkspace.writeWithTrust(workspace, undefined, async () =>
@@ -399,12 +401,7 @@ test("over MCP, the trust parameter answers an initialised checkout, and a faile
       /Do you trust this repository\?/,
     );
     assert.equal(existsSync(join(root, ".pymtheg")), false);
-    await writeFile(join(root, "a.ts"), "export const a = 1;\n");
-    await agentWorkspace.writeWithTrust(
-      workspace,
-      "trusted",
-      observe(["a.ts"]),
-    );
+    await agentWorkspace.writeWithTrust(workspace, "trusted", write(false));
     assert.equal(await checkoutTrust(root), "trusted");
   });
 });

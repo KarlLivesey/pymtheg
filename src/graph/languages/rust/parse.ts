@@ -47,8 +47,7 @@ function parser(): Promise<Helper> {
 }
 /**
  * The vendored, patched grammar (grammars/rust: upstream v0.24.2 + PRs #319,
- * #271, #317, #312, #283, #281 and our patches 0007-0014; see its manifest.json,
- * docs/changes/W2-V.md and docs/changes/C-21.md).
+ * #271, #317, #312, #283, #281 and our patches 0007-0014; see its manifest.json).
  * Resolved from this file so it works from dist/ and from the installed package.
  */
 const GRAMMAR = fileURLToPath(
@@ -178,11 +177,15 @@ function mapTree(root: Node, result: ParseResult): void {
   addNotes(result.symbols, text);
 }
 /** Rust doc comments: `///` lines, outer doc blocks and `#[doc = "…"]` above an item, past its attributes. */
+// Rust Reference, "Comments": a line comment that starts with exactly three
+// slashes (or `//!`) is documentation; any other line comment (`//`, `////`)
+// is whitespace, so it sits between a doc comment and its item like an
+// attribute does.
 const RUST_DOC = {
   line: ["///"],
   block: "/**",
   docLine: /^#\[doc\s*=\s*"(.*)"\]$/,
-  skip: /^#\[/,
+  skip: /^#\[|^\/\/(?:\/\/|[^/!]|$)/,
 };
 /** Each item's doc comment as `data.doc`, and the file's inner `//!` doc on the file. */
 function addNotes(symbols: SymbolDraft[], text: string): void {
