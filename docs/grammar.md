@@ -5,6 +5,8 @@ integers arbitrary precision. Whitespace insignificant. Semicolons required.
 Expression precedence: ||, &&, == !=, < <= > >=, + -, * / %, unary ! -, postfix.
 `/` and `%` are integer division and remainder (truncating, as in Rust and Go);
 a divisor not shown to be nonzero is a checked finding (C010, C011).
+Strings: `s.length` is a Nat counting Unicode code points, `a + b` joins
+two Strings, and `<` `<=` `>` `>=` order Strings by code point.
 
 ```ebnf
 project = { import | type | resource | op | rule | flow | machine | interface | impl } ;
@@ -70,7 +72,8 @@ parameters use `bound parameter <= integer`. A callee's `ensures result.count <=
 (or `result.field.count`) bounds loops over the value bound by `call … as x`.
 An abstract op's `bound result <= N` sizes its List or Nat result; on a
 `Result` it sizes the Ok payload, so `match x { Ok(items) => … }` bounds loops
-over `items`.
+over `items`. To size the Ok payload from the inputs, state it in a match:
+`ensures match result { Ok(items) => items.count <= n, _ => true }`.
 The `time` metric counts elapsed time in durations (`cost time upper 2s`,
 `budget time <= 30s`); flows run their calls in sequence, so times add.
 `timeout 5s` on an op is `cost time upper 5s` and its result must have a
