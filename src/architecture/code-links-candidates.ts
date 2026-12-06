@@ -4,9 +4,11 @@
  * A record's title and note are split into words and matched against each
  * declaration's name (camelCase and snake_case split into words) and its
  * documentation comment. Two words match when one begins with the other
- * (tab and tabs, normalize and normalized). A rarer word weighs more: its
- * weight is the inverse of how many declarations it matches. A word found
- * in a name weighs twice one found only in a doc comment. Each candidate
+ * (tab and tabs, normalize and normalized); an equal word weighs more than
+ * one that only begins the same way. A rarer word weighs more: a name word
+ * by how few names it matches, a doc word by how few doc comments it
+ * matches, at half a name word's weight. A name the record's words fill
+ * entirely ranks above one they only touch. Each candidate
  * names the words that matched, so an agent can judge it. Candidates are
  * suggestions to review; linking stays an explicit `add`.
  *
@@ -78,8 +80,11 @@ interface Ranked {
   docWords: string[];
 }
 
-/** The record words a declaration word matches: equal, or one begins with
- * the other. */
+/** A word that only begins like the record's word counts this much. */
+const prefixFactor = 0.7;
+
+/** The record words a declaration word matches (equal, or one begins with
+ * the other), each with its factor: 1 when equal. */
 function matcher(words: Iterable<string>) {
   const exact = new Set(words);
   const longer = new Map<string, string[]>();
@@ -90,35 +95,48 @@ function matcher(words: Iterable<string>) {
       longer.set(prefix, [...(longer.get(prefix) ?? []), word]);
     }
   }
-  return (token: string): string[] => {
-    const found = new Set(longer.get(token) ?? []);
+  return (token: string): Map<string, number> => {
+    const found = new Map<string, number>();
+    for (const word of longer.get(token) ?? []) found.set(word, prefixFactor);
     const letters = [...token];
     for (let n = shortest; n <= letters.length; n++) {
       const prefix = letters.slice(0, n).join("");
-      if (exact.has(prefix)) found.add(prefix);
+      if (exact.has(prefix))
+        found.set(prefix, n === letters.length ? 1 : prefixFactor);
     }
-    return [...found];
+    return found;
   };
+}
+
+/** The best factor of each record word found among `tokens`. */
+function found(
+  match: (token: string) => Map<string, number>,
+  tokens: Iterable<string>,
+) {
+  const words = new Map<string, number>();
+  let matchedTokens = 0;
+  for (const token of tokens) {
+    const hits = match(token);
+    if (hits.size) matchedTokens++;
+    for (const [word, factor] of hits)
+      words.set(word, Math.max(words.get(word) ?? 0, factor));
+  }
+  return { words, matchedTokens };
 }
 
 /** Which record words a declaration's name and doc comment hold. */
 function matchedWords(
-  match: (token: string) => string[],
+  match: (token: string) => Map<string, number>,
   row: { name: string; doc: string },
 ) {
-  const name = new Set<string>();
-  const doc = new Set<string>();
   const nameTokens = wordsOf(row.name);
-  let namedTokens = 0;
-  for (const token of nameTokens) {
-    const found = match(token);
-    if (found.length) namedTokens++;
-    for (const word of found) name.add(word);
-  }
-  if (row.doc)
-    for (const token of new Set(wordsOf(row.doc)))
-      for (const word of match(token)) if (!name.has(word)) doc.add(word);
-  return { name, doc, nameTokens: nameTokens.length, namedTokens };
+  const name = found(match, nameTokens);
+  const doc = found(match, row.doc ? new Set(wordsOf(row.doc)) : []);
+  return {
+    name: name.words,
+    doc: doc.words,
+    filled: nameTokens.length ? name.matchedTokens / nameTokens.length : 0,
+  };
 }
 
 export async function linkCandidates(
@@ -201,16 +219,23 @@ export async function linkCandidates(
       return graphStore.readCommandSnapshot(graph, () => {
         const match = matcher(usedBy.keys());
         // Pass 1: how many declarations each word matches.
-        const matches = new Map<string, number>();
-        let declarations = 0;
+        const inNames = new Map<string, number>();
+        const inDocs = new Map<string, number>();
+        let names = 0;
+        let docs = 0;
         for (const row of graphStore.symbolWordRows(graph)) {
-          declarations++;
+          names++;
+          if (row.doc) docs++;
           const { name, doc } = matchedWords(match, row);
-          for (const word of [...name, ...doc])
-            matches.set(word, (matches.get(word) ?? 0) + 1);
+          for (const word of name.keys())
+            inNames.set(word, (inNames.get(word) ?? 0) + 1);
+          for (const word of doc.keys())
+            inDocs.set(word, (inDocs.get(word) ?? 0) + 1);
         }
-        const weight = (word: string) =>
-          Math.log((declarations + 1) / ((matches.get(word) ?? 0) + 1));
+        const nameWeight = (word: string) =>
+          Math.log((names + 1) / ((inNames.get(word) ?? 0) + 1));
+        const docWeight = (word: string) =>
+          Math.log((docs + 1) / ((inDocs.get(word) ?? 0) + 1)) / 2;
         // Pass 2: each record's best few declarations.
         const linkedTo = new Map<string, Set<string>>();
         for (const l of links)
@@ -220,26 +245,32 @@ export async function linkCandidates(
           );
         const ranked: Ranked[][] = chosen.map(() => []);
         for (const row of graphStore.symbolWordRows(graph)) {
-          const found = matchedWords(match, row);
-          if (!found.name.size && !found.doc.size) continue;
+          const hit = matchedWords(match, row);
+          if (!hit.name.size && !hit.doc.size) continue;
           const touched = new Set<number>();
-          for (const word of [...found.name, ...found.doc])
+          for (const word of [...hit.name.keys(), ...hit.doc.keys()])
             for (const index of usedBy.get(word) ?? []) touched.add(index);
           for (const index of touched) {
             const record = chosen[index]!;
             if (linkedTo.get(record.id)?.has(row.id)) continue;
             const words = wordsOfRecord[index]!;
-            const nameWords = [...found.name].filter((w) => words.has(w));
-            const docWords = [...found.doc].filter((w) => words.has(w));
+            const nameWords = [...hit.name.keys()].filter((w) => words.has(w));
+            const docWords = [...hit.doc.keys()].filter(
+              (w) => words.has(w) && !hit.name.has(w),
+            );
             // A doc comment alone must share two words to count.
             if (!nameWords.length && docWords.length < 2) continue;
             const score =
-              nameWords.reduce((sum, w) => sum + weight(w), 0) +
-              docWords.reduce((sum, w) => sum + weight(w) / 2, 0) +
+              nameWords.reduce(
+                (sum, w) => sum + nameWeight(w) * hit.name.get(w)!,
+                0,
+              ) +
+              docWords.reduce(
+                (sum, w) => sum + docWeight(w) * hit.doc.get(w)!,
+                0,
+              ) +
               // Of two names with the same words, the one they fill.
-              (found.nameTokens
-                ? (0.5 * found.namedTokens) / found.nameTokens
-                : 0) +
+              hit.filled +
               (namesCode(record.kind) && kindFits(record.kind, row.kind)
                 ? 0.5
                 : 0);
