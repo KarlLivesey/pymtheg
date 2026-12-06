@@ -14,13 +14,13 @@ if (!projectId)
   throw Error("usage: measure.mjs <dist> <root> <graph.sqlite> <project id>");
 const load = (path) => import(pathToFileURL(resolve(dist, path)).href);
 const graphStore = await load("graph/store.js");
-const { discoverLanguages, indexProject, LanguageRegistry, openSqliteGraphStore } =
+const { discoverLanguages, indexProject, languageRegistry, openSqliteGraphStore } =
   await load("graph/index.js");
 const { statistics } = await load(
   "graph/languages/typescript/analysis-common.js",
 );
 const all = await discoverLanguages();
-const languages = new LanguageRegistry(
+const languages = languageRegistry(
   all.modules.filter((module) => module.id === "typescript"),
 );
 const store = openSqliteGraphStore(graph, projectId);
