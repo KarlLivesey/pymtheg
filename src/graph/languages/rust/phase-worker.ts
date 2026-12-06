@@ -3,6 +3,8 @@ import "../../../shared/quiet-warnings.js";
 import { parentPort, workerData } from "node:worker_threads";
 import { rustPhases } from "./index.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
+import { DECISION_PAGE, decisionGroups } from "./decision-groups.js";
+import type { AddedLink, LinkResolution } from "../../types.js";
 import type {
   PartMessage,
   PhaseMessage,
@@ -39,7 +41,34 @@ try {
   // A result whose files go back a page at a time: the receiving thread
   // never decodes them all at once.
   const files = (result as { files?: unknown[] }).files;
-  if (request.pagedFiles && Array.isArray(files)) {
+  const decided = (
+    result as {
+      result?: { resolutions?: LinkResolution[]; links?: AddedLink[] };
+    }
+  ).result;
+  if (
+    request.pagedDecisions &&
+    Array.isArray(decided?.resolutions) &&
+    Array.isArray(decided.links)
+  ) {
+    // The decisions go back grouped by file, a page of files at a time.
+    const links =
+      (request.context as { links?: { id: string; file: string }[] }).links ??
+      [];
+    const groups = decisionGroups(links, decided.resolutions, decided.links);
+    for (let start = 0; start < groups.length; start += DECISION_PAGE)
+      send({
+        kind: "decisions",
+        groups: groups.slice(start, start + DECISION_PAGE),
+      });
+    send({
+      kind: "done",
+      result: {
+        ...result,
+        result: { ...decided, resolutions: [], links: [] },
+      } as unknown as typeof result,
+    });
+  } else if (request.pagedFiles && Array.isArray(files)) {
     for (let start = 0; start < files.length; start += FILE_PAGE)
       send({ kind: "files", files: files.slice(start, start + FILE_PAGE) });
     send({ kind: "done", result: { ...result, files: [] } as typeof result });
