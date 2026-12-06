@@ -90,7 +90,7 @@ const preparedByConnection = new WeakMap<
 >();
 export function prepared(db: DatabaseSync, sql: string): StatementSync {
   let statements = preparedByConnection.get(db);
-  if (!statements) preparedByConnection.set(db, (statements = new Map()));
+  if (!statements) preparedByConnection.set(db, (statements = new Map<string, StatementSync>()));
   let statement = statements.get(sql);
   if (!statement) statements.set(sql, (statement = db.prepare(sql)));
   return statement;
