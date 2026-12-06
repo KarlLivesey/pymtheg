@@ -44,6 +44,26 @@ test("tagged outcomes and nested calls share source semantics", () => {
   );
   assert.ok(exit.states.some((s) => s.status === "violated"));
   assert.ok(exit.states.some((s) => s.status === "returned"));
+  // Parallel calls run in every order, and their results join afterwards.
+  const together = model(
+    "type E = Failed; op a() -> Result<Unit, E>; op b() -> Result<Unit, E>; flow main() -> Unit { parallel { call a() as x; call b() as y; } match x { Ok(v) => { } Failed => { assert false; } } match y { Ok(v) => { } Failed => { } } }",
+  );
+  const choices = together.edges.filter(
+    (e) => e.operation === "parallel branch",
+  );
+  assert.ok(
+    new Set(choices.map((e) => e.from)).size < choices.length,
+    "a state offers both branches",
+  );
+  assert.ok(together.edges.some((e) => e.operation === "parallel join"));
+  assert.ok(together.states.some((s) => s.status === "violated"));
+  assert.throws(
+    () =>
+      model(
+        "machine G { state open: Bool = true; event go when open { open = false; } invariant ok = true; } op ask() -> Unit protocol G { submit go; outcome unit when true; }; op other() -> Unit; flow main() -> Unit { parallel { call ask(); call other(); } return unit; }",
+      ),
+    /linked to a protocol machine/,
+  );
 });
 test("bounded loops include zero iterations and short circuiting", () => {
   const graph = model(

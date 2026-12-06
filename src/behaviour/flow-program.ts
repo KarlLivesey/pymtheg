@@ -28,6 +28,7 @@ interface Instruction {
     | "for-next"
     | "retry-enter"
     | "retry-test"
+    | "parallel"
     | "end";
   stmt: Stmt | null;
   next: number;
@@ -35,6 +36,8 @@ interface Instruction {
   no?: number;
   arms?: Record<string, { target: number; binding: string | null }>;
   loop?: number;
+  /** A parallel block's branch entries, one per branch call. */
+  branches?: number[];
 }
 interface Program {
   flow: Callable;
@@ -52,6 +55,8 @@ export interface Frame {
   loops: Record<string, { index: bigint; values: Value[] | bigint }>;
   cancelling: boolean;
   pending?: { op: string; binding: string | null; args: Environment };
+  /** Per parallel block (by instruction), the branches not yet run. */
+  parallel?: Record<string, number[]>;
 }
 export interface RuntimeResource {
   type: string;
@@ -142,6 +147,14 @@ function program(flow: Callable): Program {
           no: next,
           loop: test,
         });
+      } else if (stmt.kind === "parallel") {
+        // One instruction both starts and joins the block; each branch call
+        // returns to it.
+        const join = add({ op: "parallel", stmt, next });
+        code[join]!.branches = stmt.body.map((b) =>
+          add({ op: "statement", stmt: b, next: join }),
+        );
+        next = join;
       } else next = add({ op: "statement", stmt, next });
     }
     return next;

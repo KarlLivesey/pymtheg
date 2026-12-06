@@ -24,6 +24,7 @@ const semicolonBoundaries = new Set([
   "match",
   "for",
   "retry",
+  "parallel",
   "assert",
   "own",
   "move",

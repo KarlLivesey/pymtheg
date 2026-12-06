@@ -106,6 +106,27 @@ export function ordinarySuccessors(
     frame.pc = instruction.next;
     return [edge(next, "for")];
   }
+  if (instruction.op === "parallel" && stmt.kind === "parallel") {
+    // Branches share no mutable state (ownership allows only read borrows
+    // in common, and protocol calls are refused below), so running whole
+    // branches in every order covers every interleaving.
+    const key = String(f.pc),
+      remaining =
+        frame.parallel?.[key] ?? instruction.branches!.map((_, i) => i);
+    if (!remaining.length) {
+      delete frame.parallel![key];
+      if (!Object.keys(frame.parallel!).length) delete frame.parallel;
+      frame.pc = instruction.next;
+      return [edge(next, "parallel join")];
+    }
+    return remaining.map((i) => {
+      const branch = clone(next),
+        current = branch.frames.at(-1)!;
+      (current.parallel ??= {})[key] = remaining.filter((j) => j !== i);
+      current.pc = instruction.branches![i]!;
+      return edge(branch, "parallel branch");
+    });
+  }
   if (instruction.op === "retry-enter" && stmt.kind === "retry") {
     const count = value(stmt.count);
     if (typeof count !== "bigint")
@@ -264,6 +285,10 @@ export function ordinarySuccessors(
           return [edge(next, d.name)];
         }
       if (d.meta.protocol) {
+        if (next.frames.some((x) => x.parallel))
+          throw new FlowUnsupported(
+            `A parallel branch calls ${d.name}, which is linked to a protocol machine; interleaving parallel branches with a protocol machine is not explored yet`,
+          );
         const machineId = plan.operationProtocols.get(d.id)!,
           machine = plan.protocols.get(machineId)!.machine;
         const event = machine.events.find(

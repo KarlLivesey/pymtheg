@@ -164,6 +164,13 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             section(id + "/body", "For each repetition", s.bodySpan, s.body),
           );
         break;
+      case "parallel":
+        b.title = "Run together";
+        if (s.bodySpan)
+          b.sections.push(
+            section(id + "/body", "Calls that run at once", s.bodySpan, s.body),
+          );
+        break;
       case "retry":
         b.title = `Retry on ${s.outcome}`;
         f("Maximum attempts", s.count.span);

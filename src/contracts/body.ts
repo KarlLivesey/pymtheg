@@ -407,6 +407,8 @@ export function lowerBody(
   const block = (body: Stmt[]): ContractStatement[] => body.map(statement);
   const statement = (s: Stmt): ContractStatement => {
     switch (s.kind) {
+      case "parallel":
+        throw new BodyUnsupported("Parallel blocks are not emitted yet");
       case "let": {
         const t = typeOf(s.expr);
         if (!t) throw new BodyUnsupported(`Untyped local ${s.name}`);
