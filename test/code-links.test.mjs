@@ -50,6 +50,7 @@ import {
   planRowsFresh,
 } from "../dist/architecture/plan-rows.js";
 import { writeLocalTrust } from "../dist/project/local-trust.js";
+import { executeGraph } from "../dist/graph/commands.js";
 
 const run = promisify(execFile);
 const cli = join(import.meta.dirname, "..", "dist", "cli", "main.js");
@@ -134,8 +135,8 @@ const project = () =>
       await writeFile(join(root, "rs", "src", "lib.rs"), rustSource);
       await writeFile(join(root, "ts", "app.ts"), tsSource);
     });
-    const index = await pym(root, "graph", "index", "--root", ".", "--json");
-    assert.equal(index.code, 0, index.stdout + index.stderr);
+    const index = await executeGraph({ command: "index", root });
+    assert.equal(index.sync.complete, true);
     return root;
   });
 const byIdentity = (list, identity) =>
