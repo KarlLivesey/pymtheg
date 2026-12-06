@@ -102,7 +102,8 @@ test("generic types, operations and interfaces keep their shape in every target"
         // A fan-out: the first error is the result.
         "type Fail = Lost; op putOne(id: String) -> Result<Unit, Fail> effects(remote.S); op tagOne(id: String) -> Result<Unit, Fail>; " +
         "flow putAll(ids: List<String>) -> Result<Unit, Fail> effects(remote.S) bound ids <= 4 { parallel for i in ids { call putOne(i) as r; } propagate r; } " +
-        "flow tagAll(ids: List<String>) -> Result<Unit, Fail> bound ids <= 4 { parallel for i in ids { call tagOne(i) as r; } propagate r; }",
+        "flow tagAll(ids: List<String>) -> Result<Unit, Fail> bound ids <= 4 { parallel for i in ids { call tagOne(i) as r; } propagate r; } " +
+        "op ping(id: String) -> Unit; flow pingAll(ids: List<String>) -> Unit bound ids <= 4 { parallel for i in ids { call ping(i) as done; } assert done == unit; }",
     );
     const { ir } = analyseFile(file);
     for (const [target, expected] of [

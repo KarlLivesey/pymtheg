@@ -901,6 +901,11 @@ function fanOut(
       split: { ok: null, err: first },
       type: r,
     });
+  else if (c.binding) {
+    // A Unit call's binding is unit once every call has finished.
+    const unit = declare(f, c.binding, { rep: "value", type: r });
+    out.push(`${indent}${unit} := struct{}{}`, `${indent}_ = ${unit}`);
+  }
   if (!isUnit(r)) out.push(`${indent}_ = ${first}`);
   return out;
 }

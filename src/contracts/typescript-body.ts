@@ -542,7 +542,15 @@ function fanOut(
     `${indent}const ${items} = ${each.over === "list" ? source : `Array.from({ length: Number(${source}) }, (_, index) => BigInt(index))`};`,
     `${indent}// Every call starts at once; calls still running when one fails are not stopped (no abort signal in these signatures).`,
   ];
-  if (!c.binding) return [...out, `${indent}${all};`];
+  // A Unit call's binding is unit once every call has finished.
+  if (!c.binding || !c.tagged)
+    return [
+      ...out,
+      `${indent}${all};`,
+      ...(c.binding
+        ? [`${indent}const ${local(f, c.binding)} = undefined;`]
+        : []),
+    ];
   const outcomes = fresh(f, "outcomes");
   return [
     ...out,

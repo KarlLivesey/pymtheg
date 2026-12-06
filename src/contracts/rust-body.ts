@@ -754,9 +754,9 @@ function fanOut(
         ]),
     `${indent}});`,
   ];
-  if (c.binding && !result) {
+  if (c.binding) {
     const name = declare(f, c.binding, { type: callee.result });
-    out.push(`${indent}let mut ${name} = ${first};`);
+    out.push(`${indent}let mut ${name} = ${result ? "()" : first};`);
   }
   return out;
 }
