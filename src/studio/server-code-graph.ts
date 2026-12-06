@@ -4,10 +4,10 @@ import type { AutoSyncStatus } from "../graph/auto-sync.js";
 import {
   planItemDetail,
   recordsLinkedAt,
-  requirePlanSnapshot,
 } from "../architecture/plan-versions-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import { planDrift } from "../architecture/plan-drift.js";
+import { driftTitles } from "./drift-titles.js";
 import { planLevel, type PlanLevelRequest } from "./code-graph-plan.js";
 import { StudioError } from "./service.js";
 import { abortOnClose, body, type StudioRoute } from "./server-http.js";
@@ -210,23 +210,15 @@ async function drift(root: string) {
     missing: found.missing.slice(0, DRIFT_LISTED),
     unconfirmed: found.unconfirmed.slice(0, DRIFT_LISTED),
   };
-  // The listed records' titles, so a row names records the level does not show.
-  const named = new Set(
-    [...listed.unplanned, ...listed.missing, ...listed.unconfirmed].flatMap(
-      (row) => [row.from, row.to],
-    ),
-  );
-  const titles: Record<string, string> = {};
-  if (named.size) {
-    const { snapshot } = await requirePlanSnapshot({ root, noSync: true });
-    for (const record of snapshot.plan.items)
-      if (named.has("plan:" + record.id) && record.title)
-        titles["plan:" + record.id] = record.title;
-  }
   return {
     compared: found.compared,
     ...listed,
-    titles,
+    // The listed records' titles, so a row names records the level does not show.
+    titles: await driftTitles(root, [
+      ...listed.unplanned,
+      ...listed.missing,
+      ...listed.unconfirmed,
+    ]),
     totals: {
       unplanned: found.unplanned.length,
       missing: found.missing.length,
