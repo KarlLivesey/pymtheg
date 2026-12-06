@@ -114,7 +114,7 @@ for (const target of ["typescript", "rust", "go"])
       const file = join(root, "design.pym");
       await writeFile(
         file,
-        `type Input = { enabled: Bool, name: String${target === "go" ? ", count: Nat" : ""} }; type Failure = Missing | Rejected(Input); type Mode = Idle | Busy; op use(input: Input) -> Unit; op record(input: Input) -> Input; op result(input: Input) -> Result<Input, Failure>; op flag() -> Bool; flow check(input: Input) -> Result<Input, Failure> { call result(input) as r; match r { Ok(v) => { if v.enabled { return Ok(v); } return Missing; } Missing => { return Missing; } Rejected(x) => { return Rejected(x); } } } machine Gate(n: Nat = 2) { state open[n]: Bool = false; state Open: Bool = false; state mode: Mode = Idle; event toggle(i in n) when mode == Idle { open[i] = !open[i]; mode = Busy; } invariant fine = true; }`,
+        `type Input = { enabled: Bool, name: String${target === "go" ? ", count: Nat" : ""} }; type Failure = Missing | Rejected(Input); type Mode = Idle | Busy; type Slot = { ready: Bool, busy: Bool }; op use(input: Input) -> Unit; op record(input: Input) -> Input; op result(input: Input) -> Result<Input, Failure>; op flag() -> Bool; flow check(input: Input) -> Result<Input, Failure> { call result(input) as r; match r { Ok(v) => { if v.enabled { return Ok(v); } return Missing; } Missing => { return Missing; } Rejected(x) => { return Rejected(x); } } } machine Gate(n: Nat = 2) { state open[n]: Bool = false; state Open: Bool = false; state mode: Mode = Idle; state slots[n]: Slot = Slot { ready: false, busy: false }; event toggle(i in n) when mode == Idle { open[i] = !open[i]; mode = Busy; } event reset when true { slots[0] = Slot { ready: true, busy: false }; slots[1] = Slot { ready: false, busy: true }; } invariant fine = true; }`,
       );
       const { ir, report } = analyseFile(file);
       assert.equal(
@@ -126,6 +126,9 @@ for (const target of ["typescript", "rust", "go"])
         "contracts" + { typescript: ".ts", rust: ".rs", go: ".go" }[target],
       );
       const source = scaffold(ir, target).source;
+      // Every machine is emitted, including one event writing two elements
+      // of indexed record state.
+      assert.doesNotMatch(source, /not emitted/);
       if (target === "typescript") {
         // Flow bodies and machines follow the design and must type-check.
         assert.match(source, /switch \(r\.tag\)/);
