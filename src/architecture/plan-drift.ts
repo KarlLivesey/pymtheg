@@ -218,6 +218,14 @@ export async function planDrift(
       const markUncertain = db.prepare(
         "UPDATE drift_record SET uncertain = ? WHERE record = ? AND uncertain IS NULL",
       );
+      // Both passes walk the same symbols' members: walked once.
+      const ownedOnce = new Map<string, GraphSymbol[]>();
+      const owned = (symbol: GraphSymbol) => {
+        let list = ownedOnce.get(symbol.id);
+        if (!list)
+          ownedOnce.set(symbol.id, (list = ownedSymbols(graph, symbol)));
+        return list;
+      };
       const symbolsOf = (links: { graphId: string | null }[]) =>
         links
           .flatMap((l) =>
@@ -234,7 +242,7 @@ export async function planDrift(
           if (view.fileStatus(symbol.file)?.status !== "clean")
             markUncertain.run(`${symbol.file} did not parse cleanly`, record);
           own.run(symbol.id, record, rankOf(record, true));
-          for (const s of ownedSymbols(graph, symbol))
+          for (const s of owned(symbol))
             if (s.id !== symbol.id)
               own.run(s.id, record, rankOf(record, false));
         }
@@ -254,7 +262,7 @@ export async function planDrift(
       const addOpen = db.prepare("INSERT INTO drift_open VALUES (?, ?)");
       for (const { record, links } of code.records())
         for (const symbol of symbolsOf(links))
-          for (const source of ownedSymbols(graph, symbol)) {
+          for (const source of owned(symbol)) {
             if (!ownersOf(source.id).includes(record)) continue;
             for (const link of graphStore.outgoing(graph, source.id)) {
               if (link.resolution === "unresolved")

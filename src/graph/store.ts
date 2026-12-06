@@ -69,6 +69,7 @@ export {
   indexedBefore,
   invalidateGraphCommandState,
   lastRustToolchainState,
+  publishedCompletion,
   readCommandSnapshot,
   unfinishedIndexRun,
   verifiedCommandState,
