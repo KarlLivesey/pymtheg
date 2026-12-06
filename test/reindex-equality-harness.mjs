@@ -2,6 +2,7 @@
 // C-22's harness, shared by the per-language re-index equality tests: after
 // every edit an incremental re-index must leave the store identical, row for
 // row, to a cold index of the edited tree.
+import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import assert from "node:assert/strict";
 import {
   chmodSync,
@@ -29,6 +30,22 @@ export const registry = await discoverLanguages();
  * the incremental store) over `files`, comparing with a cold index after the
  * re-index after every step. Returns the step names compared.
  */
+/**
+ * The incremental index just run took a language's scoped path, not its
+ * full pass: an edit that cannot change other files must not cost a full
+ * pass (a fingerprint that counts too much makes every edit one).
+ */
+export function assertScoped(name) {
+  const paths = Object.keys(graphWork.counts).filter((key) =>
+    /^analyze\.\w+\.(scoped|fullPass)/.test(key),
+  );
+  assert.ok(
+    paths.some((key) => /\.scoped/.test(key)) &&
+      !paths.some((key) => /\.fullPass/.test(key)),
+    `${name} took ${JSON.stringify(paths)}, not the scoped path`,
+  );
+}
+
 export async function equalAfterEveryStep(files, steps) {
   const base = mkdtempSync(join(tmpdir(), "c22-equality-"));
   const root = join(base, "tree");
@@ -40,8 +57,10 @@ export async function equalAfterEveryStep(files, steps) {
   const incremental = openSqliteGraphStore(join(base, "incremental.sqlite"));
   const compared = [];
   try {
-    const compare = async (name) => {
+    const compare = async (name, route) => {
+      resetGraphWork();
       await indexProject(root, registry, graphStore.graphStorage(incremental));
+      if (route === "scoped") assertScoped(name);
       const cold = join(base, `cold-${compared.length}.sqlite`);
       const store = openSqliteGraphStore(cold, incremental.projectId);
       try {
@@ -76,7 +95,7 @@ export async function equalAfterEveryStep(files, steps) {
       ...steps,
     ]) {
       step.edit(tree);
-      await compare(step.name);
+      await compare(step.name, step.route);
       step.check?.(incremental);
     }
   } finally {

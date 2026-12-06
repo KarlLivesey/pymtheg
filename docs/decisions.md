@@ -4718,6 +4718,17 @@ state-dependent index is reported unsupported rather than expanded into case
 splits. Expansion is capped at 4,096 states, event instances and invariant
 terms, and a larger machine is reported unsupported with its size.
 
+
+### History archives carry design data
+A history archive (v4) carries plan versions with their entries, code links
+and the recorded changes of both, as stored rows, beside the checkpoints.
+Import adds what the project lacks. Where both sides hold the same version,
+link or record identity differently, recorded change IDs decide: the side
+holding changes to it that the other lacks is newer and wins; when both sides
+changed it, or neither history explains the difference, the whole import is
+refused and nothing changes. Nothing is dropped or overwritten silently.
+v1–v3 archives import as before, with no design data.
+
 ### Machine composition
 A machine reads or assigns another machine's state as `M.s` (and `M.s[i]`
 for indexed state). Checking a machine composes it with every machine it
@@ -4751,6 +4762,27 @@ a transfer, illegal transition or wrong state in a later iteration is a
 counterexample. A literal positive count leaves the loop only from an
 iteration's end state; any other count may also skip the body.
 
+### Scaffolds keep flow bodies and machines
+
+The contract document now carries each flow and rule body, plus each
+self-contained machine, in lowered form (`src/contracts/body.ts`). Every
+name in it is already classified from the typed IR as a local, variant,
+callable or machine state, so emitters make no semantic choices. TypeScript
+stubs emit these bodies as real control flow: `switch` on the outcome tag,
+loops, `retry` as a bounded loop that repeats while the last call's outcome
+is the named tag, and `await` for suspending calls. Ownership steps become
+comments, and `on cancel` cleanup becomes a commented block. Abstract ops
+stay stubs, and the `fail-fast`/`empty` policy applies only to them. A
+machine becomes a state record plus initial, enabled, step and invariant
+functions. Composed machines and bodies a target cannot express are left
+out with a reason comment. Bodies are implementation, not contract, so they
+do not count as contract drift. Go follows the same rules in its own
+shapes. A Result call splits into `value, err`, and a match on it becomes
+`if err == nil` plus a type switch on the error variants, whose default
+panics. Integers are `*big.Int`: a bounded parameter is converted to big
+when read and back when passed on. Machines use plain `int` state. Rust
+bodies follow.
+
 ### Owned collections: `take`/`borrow` `List<R>` parameters
 
 A parameter of type `List<R>`, where `R` is a resource, may be passed by
@@ -4763,3 +4795,73 @@ element an interrupted iteration left in another state. The list can be
 transferred whole with `take`. List literals of resources, nested containers,
 aliases and resource lists in results stay O007. Behaviour checks enumerate
 every length up to the list's `bound`, each element a fresh resource.
+
+### Enum and record machine state
+A machine state may be an enum (variants without data) or a flat record of
+Bool, Int, Nat and enum fields. Checking keeps an enum as its variant name,
+with the variants as its domain, and splits a record into one variable per
+field (`r.a`); numeric fields take the state's single `in` range, so the state
+space stays explicit. Whole-record assignment takes a record literal; record
+equality and nested records are not supported. Lists stay out of machine
+state: indexed state is the bounded form. A protocol machine with enum or
+record state is reported unsupported for flows, because flow values hold
+variants as tagged values.
+
+### Eventually rules and fair events
+A machine states liveness as `eventually name [binders] [after p] = q;`:
+always, p leads to q (without `after`, q from the initial state). Fairness is
+explicit: `verify` assumes only progress (while some event is enabled, one
+happens; a state with none stays as it is) plus weak fairness for events
+written `fair event`. Fairness is opt-in because a fair failure or timeout
+event would force the failure to happen and make a rule pass for the wrong
+reason. The rule is decided on the complete reachable graph: within the
+states where q is false and that a p-state reaches, a stopping state, or a
+strongly connected component that is fair to every fair event, is a
+counterexample, replayed against the source as a run or a loop. A trigger that
+no reachable state satisfies is reported as never exercised, not passed; an
+incomplete search and `simulate` leave the rule unresolved. Strong fairness is
+not offered yet.
+
+### Transparent type aliases
+
+`type Id = String;` and `type Bytes = List<Nat>;` declare aliases, as `type`
+does in TypeScript, Rust and Go: a use has exactly the target type, so `Id`
+and `String` are interchangeable and contracts expand the alias. The parser
+treats a right-hand side as an alias when it is a built-in type or has type
+arguments. A bare user name (`type A = B;`) stays a one-variant union so
+existing designs keep their meaning; a warning says so when `B` is also a
+declared type. A self-referring alias is a `T001` error.
+**Rules out:** nominal newtypes (a later construct if designs need them).
+
+### Generic types; records instead of tuples
+
+A record or union may take type parameters, `type Page<T> = { items:
+List<T>, next: Nat };`, as in TypeScript, Rust and Go. Every use gives all
+arguments (`Page<Nat>`); field and payload types are the declared ones with
+the arguments substituted, in one shared helper that checking, behaviour and
+Studio all use. A record value takes its arguments from the expected type or
+from its field values in source order, and an argument that cannot be
+inferred is a `T001` error. Scaffolds emit `Page<T>`, `Page[T any]` and
+`Page<T>`; Studio interface editing reports generic types as source-only.
+Operations and flows are not generic yet.
+
+Tuples are not added: a record says what each position means, the scaffolds
+already emit records, and `(A, B)` in a type now gives a located error that
+suggests the record.
+**Rules out:** positional tuple values and generic operations (later, if designs need them).
+### Interfaces and implementations
+
+`interface I { op m(...) -> T ...; }` declares required operations with their
+full contracts. `impl I for T { ... }` provides them for a declared record or
+union type; each member is an op named `T.m`. An implementation must provide
+exactly the interface's operations (T008) with the same inputs, modes and
+result, effects within the interface's, and each stated interface cost as an
+upper bound (exact stays exact); requires, ensures, settles, bounds and
+protocols are the interface's alone (T009). A value of an implementing type is
+accepted where `I` is expected. `call recv.m(args)` on an `I`-typed local
+targets the interface member, so every analysis uses the interface contract,
+which holds for any implementation, including ones added later; on a value of
+an implementing type it calls `T.m`. Behaviour checks treat an `I` value as
+one opaque value, since flows reach it only through those contracts.
+Scaffolds omit interfaces, implementations and signatures that use them with
+an explicit unresolved omission until their emission is built.

@@ -156,8 +156,9 @@ exactly as recorded, with no spaces (`impl<T:Clone>`, not `impl<T: Clone>`).
 A Rust path as written in source also works: `Type::method` (or
 `module::Type::method`) selects the type's inherent method and its trait
 implementations of that name, whatever their generic arguments; several are
-listed as ambiguous. A selector that selects nothing lists *near matches*
-instead (never selected for you):
+listed as ambiguous. A Go method also selects by its natural spelling
+`Type.Method` (the method on `Type` or `*Type`). A selector that selects
+nothing lists *near matches* instead (never selected for you):
 
 ```js
 // verified-mcp
@@ -305,9 +306,12 @@ expect(after.initialised === true && after.workspace.name.length > 0);
 const added = await links_("add", { record: "R1", selector: "(*Store).Put", note: "Put stores the amount" });
 expect(added.summary.status === "created" && added.items[0].symbol.identity === "(*Store).Put");
 const linkId = added.items[0].id;
-const notFound = await links_("add", { record: "R1", selector: "Store.Put" });
-expect(notFound.summary.status === "selector-not-found" && notFound.summary.message.includes("(*Store).Put"));
-// => message: "No symbol matches “Store.Put”. Near matches (not selected): “(*Store).Put” at store.go:7. Nothing was linked."
+const natural = await links_("add", { record: "R1", selector: "Store.Put" });
+expect(natural.summary.status === "already-linked");
+// => Go's natural spelling `Store.Put` selects `(*Store).Put` (the method on Store or *Store); R1 already links it, so nothing changes.
+const notFound = await links_("add", { record: "R1", selector: "Store.Remove" });
+expect(notFound.summary.status === "selector-not-found");
+// => message: "No symbol matches “Store.Remove”. … Nothing was linked."
 const clean = await links_("check");
 expect(clean.summary.passed === true && clean.items[0].state === "ok");
 ```
