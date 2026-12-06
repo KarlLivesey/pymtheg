@@ -5,6 +5,8 @@ export const layout = {
   settings: ".pymtheg/settings.json",
   planning: ".pymtheg/shared/architecture.sqlite",
   drafts: ".pymtheg/shared/drafts.sqlite",
+  /** Held while design data is written or loaded (`design-lock.ts`). */
+  designLock: ".pymtheg/shared/design.lock",
   graph: ".pymtheg/rebuildable/graph.sqlite",
   /** Which process keeps the graph current (graph/sync-lease.ts). */
   graphSync: ".pymtheg/rebuildable/graph-sync.lease",

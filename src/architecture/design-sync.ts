@@ -29,7 +29,13 @@ import {
   type DesignText,
 } from "./design-text.js";
 import { ArchitectureConflict } from "./import-merge.js";
-import { exportDesignData, replaceDesignData } from "./store-design.js";
+import { designFolderFiles } from "../storage/layout.js";
+import { withDesignLock } from "./design-lock.js";
+import {
+  exportDesignData,
+  heldBefore,
+  replaceDesignData,
+} from "./store-design.js";
 import {
   closeArchitectureStore,
   openArchitectureStore,
@@ -42,7 +48,8 @@ import {
 
 const written = "design-text",
   dirty = "design-text-dirty",
-  loading = "design-text-loading";
+  loading = "design-text-loading",
+  writing = "design-text-writing";
 
 /** The store's head documents and design data. */
 export function storeDesignContent(store: ArchitectureStore): DesignContent {
@@ -99,25 +106,28 @@ export async function markDesignWrite(store: ArchitectureStore) {
   if (meta(store, dirty) === undefined) await setMeta(store, { [dirty]: "1" });
 }
 
-/** Digest of the design folder with no design in it, as init makes it. */
-const blankDesignText = () =>
-  designTextHash(
-    designText({
-      documents: [],
-      design: {
-        planVersions: [],
-        planVersionEntries: [],
-        codeLinks: [],
-        records: [],
-        changes: [],
-      },
-    }),
+/** A folder with no design in it: only files init makes (or some of them,
+ * when init stopped part way). */
+const blank = (text: DesignText) =>
+  [...text].every(
+    ([path, content]) =>
+      designFolderFiles[path as keyof typeof designFolderFiles] === content,
   );
 
 /** Writes the store's design to the text form after a write. Returns
  * "written", "unchanged", or "changed-outside" when the folder was changed
  * since this store last wrote it and so is not overwritten. */
-export async function saveDesignText(store: ArchitectureStore) {
+export function saveDesignText(
+  store: ArchitectureStore,
+  /** Write over a folder that is an older state of this store's design. */
+  force = false,
+) {
+  // The store is read under the lock, so a writer that saves late writes
+  // what the store holds then, never an older state over a newer one.
+  return withDesignLock(store.projectRoot, () => save(store, force));
+}
+
+async function save(store: ArchitectureStore, force: boolean) {
   const content = storeDesignContent(store);
   const current = await readDesignText(store.projectRoot);
   if (!current && empty(content)) {
@@ -133,12 +143,20 @@ export async function saveDesignText(store: ArchitectureStore) {
       return "unchanged" as const;
     }
     // Text this store never wrote, or changed since it did, is kept; the
-    // folder as init leaves it holds no design yet.
-    if (held !== meta(store, written) && held !== blankDesignText())
+    // folder as init leaves it holds no design yet, and a folder write that
+    // stopped part way is this store's own.
+    if (
+      !force &&
+      held !== meta(store, written) &&
+      !blank(current) &&
+      meta(store, writing) === undefined
+    )
       return "changed-outside" as const;
   }
+  // Marked first: a stop part way through is finished from the store.
+  await setMeta(store, { [writing]: digest });
   await writeDesignText(store.projectRoot, next, current);
-  await setMeta(store, { [written]: digest, [dirty]: null });
+  await setMeta(store, { [written]: digest, [dirty]: null, [writing]: null });
   return "written" as const;
 }
 
@@ -158,13 +176,21 @@ async function storeHolds(root: string, digest: string) {
     const db = openDatabase(storagePath(root, "planning"), { readOnly: true });
     try {
       const rows = db
-        .prepare("SELECT key,value FROM meta WHERE key IN (?,?,?)")
-        .all(written, dirty, loading);
+        .prepare("SELECT key,value FROM meta WHERE key IN (?,?,?,?)")
+        .all(written, dirty, loading, writing);
       const marks = new Map(rows.map((r) => [String(r.key), String(r.value)]));
       return marks.get(written) === digest && marks.size === 1;
     } finally {
       db.close();
     }
+  } catch {
+    return false;
+  }
+}
+
+function olderOwnState(store: ArchitectureStore, text: DesignText) {
+  try {
+    return heldBefore(store.db, parseDesignText(text));
   } catch {
     return false;
   }
@@ -188,11 +214,26 @@ export async function loadDesignText(
   root: string,
   writer?: HistoryWriter,
 ): Promise<"none" | "current" | "rebuilt" | "written"> {
-  const text = await readDesignText(root);
-  // No folder, or the folder as init leaves it: nothing to load (a store
-  // with design data fills the folder at its next write).
-  const digest = text && designTextHash(text);
-  if (!text || !digest || digest === blankDesignText()) return "none";
+  // The quick check needs no lock: the store says it holds this folder and
+  // no write or load is under way. Otherwise look again under the lock.
+  const quick = await readDesignText(root);
+  if (!quick || blank(quick)) return "none";
+  if (await storeHolds(root, designTextHash(quick))) return "current";
+  return withDesignLock(root, async () => {
+    const text = await readDesignText(root);
+    // No folder, or the folder as init leaves it: nothing to load (a store
+    // with design data fills the folder at its next write).
+    if (!text || blank(text)) return "none";
+    return loadUnderLock(root, text, writer);
+  });
+}
+
+async function loadUnderLock(
+  root: string,
+  text: DesignText,
+  writer: HistoryWriter | undefined,
+) {
+  const digest = designTextHash(text);
   const conflicted = conflictedFiles(text);
   if (conflicted.length)
     throw new ArchitectureConflict(
@@ -212,6 +253,11 @@ async function reconcile(
   text: DesignText,
   digest: string,
 ) {
+  // A folder write this store started and did not finish: finish it.
+  if (meta(store, writing) !== undefined) {
+    await saveDesignText(store);
+    return "written" as const;
+  }
   const last = meta(store, written);
   if (meta(store, loading) !== digest) {
     const held = storeDesignContent(store),
@@ -230,9 +276,16 @@ async function reconcile(
       await saveDesignText(store);
       return "written" as const;
     }
+    // Both look changed, but the folder holds nothing this store has not
+    // held: an older state of its own design (left by an earlier version's
+    // concurrent writers). The store's current design is written.
+    if (storeChanged && olderOwnState(store, text)) {
+      await saveDesignText(store, true);
+      return "written" as const;
+    }
     if (storeChanged)
       throw new ArchitectureConflict(
-        "The design in .pymtheg/design/ and this checkout's planning database were both changed since they last matched. Nothing was changed. Keep one: commit or stash the folder's changes and run the command again to write the database's design, or move .pymtheg/shared/architecture.sqlite aside to load the folder.",
+        "The design in .pymtheg/design/ was changed outside Pymtheg (a pull, checkout or edit) while this checkout's planning database holds design writes the folder lacks. Nothing was changed. Keep one: restore the folder's last committed state (git stash or git checkout -- .pymtheg/design) to write the database's design into it, or move .pymtheg/shared/architecture.sqlite aside to load the folder.",
       );
   }
   // The folder is newer: load it. Marked first, so a stop part way through
