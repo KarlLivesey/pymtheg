@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Whether a planned item is done, for every kind of planning record.
  *
+ * - A record whose status is `superseded` counts as dropped.
  * - A decision, risk, actor or external system is settled by its status:
  *   `accepted`, `implemented` or `reviewed` (a risk mitigated or accepted).
  *   Code does not settle it.
@@ -80,6 +81,9 @@ export function progressContext(
       return entry.state;
     if (entry?.state === "built") return "built";
     const record = records.record(item);
+    // A superseded record has been replaced: it is no longer to be built,
+    // so it counts as dropped (another record carries the work).
+    if (record?.status === "superseded") return "dropped";
     if (record && statusSettled.has(record.kind))
       return settled.has(record.status) ? "built" : "planned";
     const code = codeProgress(entry?.baseline, linksOf(item));
