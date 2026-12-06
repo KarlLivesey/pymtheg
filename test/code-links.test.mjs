@@ -44,6 +44,7 @@ import { startVersion as startVersionRows } from "../dist/architecture/plan-vers
 import {
   closeArchitectureStore,
   openArchitectureStore,
+  storeCodeLinkRows,
   writeStoreCodeLink,
 } from "../dist/architecture/store.js";
 import {
@@ -288,6 +289,21 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       listed.links.map((r) => r.state),
       ["ok", "ok", "ok"],
     );
+    assert.equal((await checkCodeLinks(options)).passed, true);
+    // A link whose planning record no longer exists (a damaged or older
+    // store) fails the check, which names the record.
+    const damaged = await openArchitectureStore(root, { writer });
+    const real = JSON.parse(storeCodeLinkRows(damaged)[0].body);
+    await writeStoreCodeLink(damaged, "orphan", {
+      ...real,
+      record: "plan:GHOST",
+    });
+    const orphanCheck = await checkCodeLinks(options);
+    assert.equal(orphanCheck.passed, false);
+    assert.equal(orphanCheck.orphaned.length, 1);
+    assert.match(orphanCheck.message, /plan:GHOST/);
+    await writeStoreCodeLink(damaged, "orphan", null);
+    closeArchitectureStore(damaged);
     assert.equal((await checkCodeLinks(options)).passed, true);
 
     // Body edit → changed.

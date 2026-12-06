@@ -11,6 +11,7 @@ import {
   openArchitectureStore,
   readStoreDocument,
   readStoreIndex,
+  writeStoreCodeLink,
 } from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studioService from "../dist/studio/service.js";
@@ -139,6 +140,14 @@ test("CLI refresh keeps native plans and needs consent to break their links", ()
       "## R01 Stable requirement\nKeep work.",
     );
     await writeFile(join(source, "api.md"), "v1");
+    // An imported planning record that a code link will use.
+    const requirements = (items) =>
+      writeFile(
+        join(source, "requirements.json"),
+        JSON.stringify({ schema: "pymtheg.plan/v1", items }, null, 2),
+      );
+    const r9 = { ...newPlanItem("R9"), title: "Linked import", owner: "team" };
+    await requirements([r9]);
     assert.equal(cli(source, "--into", workspace, "--name", "First").status, 0);
     const app = studio(workspace),
       index = await head(app);
@@ -161,6 +170,10 @@ test("CLI refresh keeps native plans and needs consent to break their links", ()
       signal,
     );
     await studioService.close(app);
+    const linked = await openArchitectureStore(workspace);
+    await writeStoreCodeLink(linked, "r9-link", { record: "plan:R9" });
+    closeArchitectureStore(linked);
+    await requirements([]);
     await rm(join(source, "old.md"));
     await writeFile(join(source, "api.md"), "v2");
     const preview = cli(source, "--into", workspace, "--preview");
@@ -169,6 +182,21 @@ test("CLI refresh keeps native plans and needs consent to break their links", ()
       preview.json().newlyBrokenAuthoredLinks[0].name,
       "Keep this link",
     );
+    // The preview warns, and the save refuses, while R9 still has a link.
+    assert.ok(
+      preview.json().warnings.some((w) => /R9 \(a code link\)/.test(w)),
+    );
+    const inUse = cli(
+      source,
+      "--into",
+      workspace,
+      "--name",
+      "Drops a linked record",
+      "--allow-broken-links",
+    );
+    assert.notEqual(inUse.status, 0);
+    assert.match(inUse.stdout + inUse.stderr, /R9 \(a code link\)/);
+    await requirements([r9]);
     const refused = cli(source, "--into", workspace, "--name", "Unreviewed");
     assert.deepEqual([refused.status, refused.json().committed], [2, false]);
     const committed = cli(
@@ -187,5 +215,6 @@ test("CLI refresh keeps native plans and needs consent to break their links", ()
     const after = studio(workspace),
       state = await head(after);
     assert.ok(state.entities.some((e) => e.id === "plan:D1"));
+    assert.ok(state.entities.some((e) => e.id === "plan:R9"));
     assert.equal(await textOf(after, state.id, "api.md"), "v2");
   }));
