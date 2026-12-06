@@ -25,6 +25,7 @@ import {
 import { newlyBrokenAuthoredLinks } from "../architecture/work.js";
 import { projectDocumentation } from "../project/documents.js";
 import { hash } from "../shared/identity.js";
+import { externalSourceLabel, sharedSourceLabel } from "../storage/paths.js";
 
 export interface ImportOptions {
   /** The revision's name; without one, an import that changes nothing
@@ -133,9 +134,12 @@ export function bundleOutcome(
  * before is refreshed as the same source; one overlapping a retained source
  * must name it (`sourceId`) or be added as a new one (`newSource`). Merge
  * conflicts and newly broken planning links stop the import with a preview.
- * `store` is null for a preview of a project with no history yet.
+ * `store` is null for a preview of a project with no history yet. The
+ * design text is committed to Git, so the folder is recorded relative to
+ * the project, or as external with no path, never by its machine path.
  */
 export async function importArchitectureFolder(
+  projectRoot: string,
   store: ArchitectureStore | null,
   folder: string,
   options: ImportOptions,
@@ -143,7 +147,14 @@ export async function importArchitectureFolder(
 ): Promise<ImportOutcome> {
   if (!store && !options.preview)
     throw Error("An import that saves needs the project's store.");
-  const sourceRoot = await realpath(folder);
+  const sourceRoot = await realpath(folder),
+    project = await realpath(projectRoot),
+    shared = (path: string) => sharedSourceLabel(project, path),
+    sharedRoot = shared(sourceRoot),
+    // Inventories from imports before this rule record the machine path.
+    sameFolder = (recorded: unknown) =>
+      recorded === sourceRoot ||
+      (sharedRoot !== externalSourceLabel && recorded === sharedRoot);
   const head = store ? readStoreIndex(store) : null,
     current =
       store && head
@@ -171,7 +182,7 @@ export async function importArchitectureFolder(
                 "schema" in value &&
                 value.schema === "pymtheg.import/v1" &&
                 "source" in value &&
-                value.source === sourceRoot
+                sameFolder(value.source)
               );
             } catch {
               return false;
@@ -208,13 +219,13 @@ export async function importArchitectureFolder(
     );
   const source = {
     id: existing?.id ?? "folder:" + hash(loaded.root),
-    label: options.sourceName ?? existing?.label ?? loaded.root,
+    label: shared(options.sourceName ?? existing?.label ?? loaded.root),
     kind: "folder" as const,
     ...(existing?.selection ? { selection: existing.selection } : {}),
   };
   const documents = withImportInventory(
     loaded.documents,
-    loaded.root,
+    shared(loaded.root),
     loaded.excluded,
     source.id,
     loaded.excludedOmitted,

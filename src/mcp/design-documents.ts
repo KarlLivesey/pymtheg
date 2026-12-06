@@ -155,6 +155,7 @@ export function registerDesignDocumentTools(
         return output(
           (
             await importArchitectureFolder(
+              workspace.root,
               await architectureAccess.open(access),
               from,
               options,
@@ -165,6 +166,7 @@ export function registerDesignDocumentTools(
       const outcome = await agentWorkspace.orderedPlanningWrite(workspace, () =>
         architectureAccess.write(access, signal, async (owned) =>
           importArchitectureFolder(
+            workspace.root,
             await architectureAccess.open(access, true),
             from,
             options,
