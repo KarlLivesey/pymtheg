@@ -4,6 +4,7 @@
  * emitters. Every name is already classified (local, variant, callable,
  * machine state), so emitters write target syntax without semantic choices.
  */
+import { contractExpression } from "./expression.js";
 import type { Callable, Expr, Machine, Stmt } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import {
@@ -111,6 +112,8 @@ export type ContractStatement =
       kind: "retry";
       count: ContractExpr;
       outcome: string;
+      /** The wait schedule between attempts, as source text, for a note. */
+      backoff?: string;
       body: ContractStatement[];
     }
   | { kind: "return"; value: ContractExpr }
@@ -356,6 +359,11 @@ export function lowerBody(
           kind: "retry",
           count: expr(s.count),
           outcome: s.outcome,
+          ...(s.backoff
+            ? {
+                backoff: `wait ${contractExpression(s.backoff.base)}${s.backoff.cap ? `, doubling up to ${contractExpression(s.backoff.cap)}` : ", doubling"}, before each later attempt`,
+              }
+            : {}),
           body: block(s.body),
         };
       case "return":

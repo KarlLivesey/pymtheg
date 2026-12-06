@@ -38,6 +38,28 @@ test("a pointwise symbolic budget can be proved without a numeric population bou
   );
   assert.equal(main(report).outcome, "established");
   assert.equal(main(report).completion, "complete");
+  // Time in durations: a timeout, a deadline and the backoff waits between
+  // attempts (1s, 2s, 2s for four attempts) add up.
+  const timed = (count, deadline) =>
+    check(`type Err = Busy | Timeout;
+op fetch() -> Result<Unit, Err> timeout 2s;
+flow main(n: Nat) -> Result<Unit, Err> deadline ${deadline} {
+  retry ${count} on Busy backoff 1s..2s {
+    call fetch() as r;
+    match r { Ok(v) => { return Ok(unit); } Busy => { } Timeout => { return Timeout; } }
+  }
+  return Busy;
+}`).results.find((r) => r.propertyId.endsWith("#main/cost/time"));
+  const within = timed("4", "13s");
+  assert.equal(within.outcome, "established");
+  assert.equal(within.witnessOrDerivation.expression, "13s");
+  assert.ok(timed("4", "12s").diagnostics.some((d) => d.code === "K002"));
+  assert.equal(timed("n", "1min").witnessOrDerivation.expression, "4s * n");
+  assert.ok(
+    check("op f() -> Unit timeout 1s;").diagnostics.some(
+      (d) => d.code === "T005" && /Timeout outcome/.test(d.message),
+    ),
+  );
 });
 
 test("an upper-bound budget excess is unresolved until its source path is validated", () => {
