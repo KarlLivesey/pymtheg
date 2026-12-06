@@ -571,7 +571,7 @@ async function linksNow(input: ChangePlanVersionInput, items: string[]) {
 
 /** Attempts before a change that keeps losing the race to other writers is
  * refused: a backstop against a hang, not a limit on ordinary concurrency. */
-const planRebaseAttempts = 16;
+export const planRebaseAttempts = 16;
 /** The record field each change input writes. */
 const writes: Partial<Record<keyof PlanRecordInput, keyof PlanItem>> = {
   title: "title",

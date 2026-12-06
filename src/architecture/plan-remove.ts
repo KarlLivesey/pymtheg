@@ -9,6 +9,7 @@
 import { withStore } from "./code-links-store.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import {
+  planRebaseAttempts,
   planToChange,
   saveRecords,
   type RecordWriteInput,
@@ -21,7 +22,21 @@ import { activeCodeLinkCount } from "./store-records.js";
 export type RemovePlanRecordInput = CodeLinkOptions &
   RecordWriteInput & { item: string };
 
+/** A removal read from a plan another write then moved (another writer, or
+ * Studio taking in a changed design folder first) is read and checked again
+ * on the newer plan; anything it refuses there is refused. */
 export async function removePlanRecord(
+  input: RemovePlanRecordInput,
+): Promise<{ removed: string; checkpoint: string }> {
+  for (let attempt = 1; ; attempt++)
+    try {
+      return await removeOnce(input);
+    } catch (error) {
+      const moved = (error as { headMoved?: boolean }).headMoved === true;
+      if (!moved || attempt >= planRebaseAttempts) throw error;
+    }
+}
+async function removeOnce(
   input: RemovePlanRecordInput,
 ): Promise<{ removed: string; checkpoint: string }> {
   const item = input.item.replace(/^plan:/, ""),
