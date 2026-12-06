@@ -191,7 +191,7 @@ function emitTypeScript(
         if (contractsOnly) {
           methods.push(
             ...d.notes.map((n) => "  // " + cleanComment(n)),
-            `  ${name}(${ps.join(", ")}): ${resultType};`,
+            `  ${name}${generics(d.typeParameters, "")}(${ps.join(", ")}): ${resultType};`,
           );
           break;
         }
@@ -214,7 +214,7 @@ function emitTypeScript(
           ...(skipped
             ? ["// Design body not emitted: " + cleanComment(skipped)]
             : []),
-          `export ${d.maySuspend ? "async " : ""}function ${name}(${ps.join(", ")}): ${resultType} {`,
+          `export ${d.maySuspend ? "async " : ""}function ${name}${generics(d.typeParameters, "")}(${ps.join(", ")}): ${resultType} {`,
           ...(designed ??
             (body === "fail-fast"
               ? ['  throw new Error("Not implemented");']

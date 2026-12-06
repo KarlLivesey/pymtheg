@@ -8,6 +8,7 @@ import type { Snapshot } from "../language/project.js";
 import { finding, type Finding, type Span } from "../shared/identity.js";
 import {
   compatible,
+  implementsInterface,
   errorType,
   primitive,
   substitute,
@@ -208,7 +209,7 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
     const args = t.args.map((a) => resolve(ctx, a, owner));
     if (
       d &&
-      (d.kind === "type" || d.kind === "resource") &&
+      (d.kind === "type" || d.kind === "resource" || d.kind === "interface") &&
       args.length !== params.length
     )
       add(
@@ -223,7 +224,10 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
     if (d?.kind === "type" && d.alias) {
       r = resolveAlias(ctx, d, d.alias);
       if (params.length) r = substitute(r, d.id, params, args);
-    } else if (d && (d.kind === "type" || d.kind === "resource"))
+    } else if (
+      d &&
+      (d.kind === "type" || d.kind === "resource" || d.kind === "interface")
+    )
       r = params.length
         ? {
             kind: "nominal",
@@ -268,7 +272,7 @@ export function expect(
   related: Span[] = [],
   natHint = "If the value can go below zero, change Nat to Int in its declaration. For machine state, keep a finite range, for example `state count: Int in 0..3 = 0;`.",
 ): void {
-  if (!compatible(a, b)) {
+  if (!compatible(a, b) && !implementsInterface(ctx.ir, a, b)) {
     const subtraction =
       typeKey(a) === "Int" && typeKey(b) === "Nat"
         ? ctx.subtractions.get(span)
