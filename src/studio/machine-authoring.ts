@@ -65,6 +65,13 @@ export function machineDefinitionSource(value: unknown): string {
     if (size) sized.add(state.name);
     return `  state ${state.name}${size}: ${state.type}${range} = ${expression(state.initial, "Starting value for " + state.name)};`;
   });
+  const timers = (item.timers ?? []).map((timer) => {
+    names(timer.name, "State", stateNames);
+    const start = timer.initial.trim()
+      ? ` = ${duration(timer.initial, `Timer ${timer.name} starting value`)}`
+      : "";
+    return `  timer ${timer.name} upto ${duration(timer.upto, `Timer ${timer.name} limit`)}${start};`;
+  });
   const eventNames = new Set<string>();
   const events = item.events.map((event) => {
     names(event.name, "Event", eventNames);
@@ -91,13 +98,6 @@ export function machineDefinitionSource(value: unknown): string {
   const invariants = item.invariants.map((rule) => {
     names(rule.name, "Safety rule", invariantNames);
     return `  invariant ${rule.name}${binders(rule.forEach, `Safety rule ${rule.name}`)} = ${expression(rule.expression, "Safety rule " + rule.name)};`;
-  });
-  const timers = (item.timers ?? []).map((timer) => {
-    names(timer.name, "State", stateNames);
-    const start = timer.initial.trim()
-      ? ` = ${duration(timer.initial, `Timer ${timer.name} starting value`)}`
-      : "";
-    return `  timer ${timer.name} upto ${duration(timer.upto, `Timer ${timer.name} limit`)}${start};`;
   });
   const clock = item.clock
     ? [

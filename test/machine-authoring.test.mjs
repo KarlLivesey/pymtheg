@@ -113,6 +113,58 @@ test("created event model preserves source and exposes the actual failing second
     pooledPlan.model.events.map((e) => e.source),
     ["start(0)", "start(1)"],
   );
+  // Time and liveness: a clock, a timer, a fair event and an eventually rule.
+  const lease = machineDefinitionSource({
+    kind: "machine",
+    name: "Lease",
+    states: [
+      { name: "held", type: "Bool", min: "", max: "", initial: "false" },
+      {
+        name: "hold",
+        type: "Duration",
+        min: "1min",
+        max: "5min",
+        initial: "2min",
+      },
+    ],
+    timers: [{ name: "age", upto: "5min", initial: "" }],
+    clock: { step: "1min", guard: "" },
+    events: [
+      {
+        name: "acquire",
+        guard: "!held",
+        updates: [
+          { state: "held", value: "true" },
+          { state: "age", value: "0s" },
+        ],
+      },
+      {
+        name: "expire",
+        fair: true,
+        guard: "held && age >= hold",
+        updates: [{ state: "held", value: "false" }],
+      },
+    ],
+    invariants: [],
+    eventually: [{ name: "freed", after: "held", expression: "!held" }],
+  });
+  assert.match(lease, /state hold: Duration in 1min\.\.5min = 2min;/);
+  assert.match(lease, /timer age upto 5min;\n {2}clock 1min;/);
+  assert.match(lease, /fair event expire when/);
+  assert.match(lease, /eventually freed after held = !held;/);
+  const leased = model(lease);
+  assert.deepEqual(leased.report.diagnostics, []);
+  const leasePlan = lower(leased.ir, "Lease");
+  assert.equal(leasePlan.kind, "supported");
+  assert.ok(leasePlan.model.events.some((e) => e.source === "tick"));
+  assert.throws(
+    () =>
+      machineDefinitionSource({
+        ...definition(),
+        clock: { step: "5 minutes" },
+      }),
+    /Clock step: enter a duration/,
+  );
 });
 
 test("blank machine expressions stay explicit unknowns and cannot lower as complete", () => {
