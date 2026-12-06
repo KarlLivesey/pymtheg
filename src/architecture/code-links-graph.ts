@@ -126,6 +126,8 @@ export interface GraphView {
   named(identity: string): GraphSymbol[];
   fileStatus(path: string): { status: string; reason: string } | null;
   fileHash(path: string): string | undefined;
+  /** The symbol's source text in the indexed snapshot ("" when unavailable). */
+  text(symbol: GraphSymbol): string;
 }
 
 export function graphView(
@@ -198,6 +200,11 @@ export function graphView(
     inFile: (path) => graphStore.findSymbols(store, { file: path }),
     named: (identity) => graphStore.namedSymbols(store, identity, 10001),
     fileHash: (path) => source(path)?.hash,
+    text: (symbol) =>
+      (source(symbol.file)?.text ?? "").slice(
+        symbol.range.start,
+        symbol.range.end,
+      ),
     fileStatus: (path) => {
       if (failedByPath.has(path))
         return { status: "failed", reason: failedByPath.get(path)! };
