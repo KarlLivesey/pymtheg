@@ -3,6 +3,15 @@ import { recursiveLayout } from "./layout.js";
 import type { ScaffoldBodyMode } from "../shared/outputs.js";
 import type { ContractDocument, ContractType } from "./document.js";
 import {
+  goBody,
+  goHelpers,
+  goMachine,
+  GoUnsupported,
+  type GoHelper,
+  type GoRep,
+  type GoScope,
+} from "./go-body.js";
+import {
   nameMap,
   outputNames,
   cleanComment,
@@ -52,6 +61,8 @@ function hasIntegers(t: ContractType): boolean {
     case "primitive":
       return t.name === "Int" || t.name === "Nat";
     case "named":
+      return (t.args ?? []).some(hasIntegers);
+    case "parameter":
       return false;
     case "list":
       return hasIntegers(t.element);
@@ -97,6 +108,16 @@ function types(
           : [],
   );
 }
+/** `<T, U>` (or `[T any, U any]` for Go) after a generic declaration's name. */
+export function generics(
+  params: readonly string[] | undefined,
+  bound: string,
+  brackets = "<>",
+): string {
+  return params?.length
+    ? brackets[0] + params.map((p) => p + bound).join(", ") + brackets[1]
+    : "";
+}
 const isUnit = (t: ContractType) => t.kind === "primitive" && t.name === "Unit";
 export function emitRust(
   doc: ContractDocument,
@@ -121,10 +142,18 @@ export function emitRust(
           String: "std::string::String",
           Unit: "()",
         }[t.name];
-      case "named":
+      case "named": {
+        const named =
+          names.get(t.symbolId)! +
+          (t.args?.length
+            ? `<${t.args.map((a) => type(a, owner)).join(", ")}>`
+            : "");
         return layout.needsIndirection(owner, t.symbolId)
-          ? `std::boxed::Box<${names.get(t.symbolId)!}>`
-          : names.get(t.symbolId)!;
+          ? `std::boxed::Box<${named}>`
+          : named;
+      }
+      case "parameter":
+        return t.name;
       case "list":
         return `std::vec::Vec<${type(t.element)}>`;
       case "result":
@@ -167,7 +196,7 @@ export function emitRust(
         );
         lines.push(
           "#[derive(Debug, Clone, PartialEq)]",
-          `pub struct ${name} {`,
+          `pub struct ${name}${generics(d.typeParameters, "")} {`,
           ...d.fields.map(
             (f, i) => `    pub ${fields[i]}: ${type(f.type, d.symbolId)},`,
           ),
@@ -182,7 +211,7 @@ export function emitRust(
         );
         lines.push(
           "#[derive(Debug, Clone, PartialEq)]",
-          `pub enum ${name} {`,
+          `pub enum ${name}${generics(d.typeParameters, "")} {`,
           ...d.variants.map(
             (v, i) =>
               `    ${variants[i]}${v.payload ? `(${type(v.payload, d.symbolId)})` : ""},`,
@@ -316,8 +345,13 @@ export function emitGo(
       case "named":
         return (
           (layout.needsIndirection(owner, t.symbolId) ? "*" : "") +
-          names.get(t.symbolId)!
+          names.get(t.symbolId)! +
+          (t.args?.length
+            ? `[${t.args.map((a) => type(a, owner)).join(", ")}]`
+            : "")
         );
+      case "parameter":
+        return t.name;
       case "list":
         return `[]${type(t.element)}`;
       case "result":
@@ -340,9 +374,6 @@ export function emitGo(
       : []),
     "package contracts",
     "",
-    ...(suspends ? ['import "context"'] : []),
-    ...(integers ? ['import "math/big"'] : []),
-    ...(suspends || integers ? [""] : []),
     ...(nestedResult
       ? [
           "type Result[S any, E any] interface { isResult(S, E) }",
@@ -356,6 +387,82 @@ export function emitGo(
   ];
   const errorMethod = (receiver: string, text: string) =>
     `func (${receiver}) Error() string { return ${JSON.stringify(text)} }`;
+  // Variant, state and field names, allocated in declaration order so that
+  // bodies can refer to declarations that come later in the file.
+  const variantNames = new Map<string, { name: string; type: string }[]>(),
+    stateNames = new Map<string, { type: string; values: string[] }>(),
+    fieldNames = new Map<string, string[]>();
+  for (const d of doc.declarations) {
+    const name = names.get(d.symbolId)!;
+    if (d.kind === "union")
+      variantNames.set(
+        d.symbolId,
+        d.variants.map((v) => ({
+          name: v.name,
+          type: alloc(name + "_" + upper(v.name)),
+        })),
+      );
+    if (d.kind === "resource") {
+      const state = alloc(name + "State");
+      stateNames.set(d.symbolId, {
+        type: state,
+        values: d.states.map((s) => alloc(state + "_" + upper(s))),
+      });
+    }
+    if (d.kind === "record")
+      fieldNames.set(
+        d.symbolId,
+        localNames(
+          d.fields.map((f) => f.name),
+          goReserved,
+          upper,
+        ),
+      );
+  }
+  const imports = new Set<string>([
+    ...(suspends ? ["context"] : []),
+    ...(integers ? ["math/big"] : []),
+  ]);
+  const callables = new Map(
+    doc.declarations.flatMap((d) =>
+      d.kind === "callable" ? [[d.symbolId, d] as const] : [],
+    ),
+  );
+  const scope: GoScope = {
+    callee: (id) => {
+      const d = callables.get(id);
+      return d
+        ? {
+            name: names.get(id)!,
+            context: !!d.maySuspend,
+            params: d.parameters.map((p) => ({
+              mode: p.mode,
+              rep: (nativeNat(p, goNat) as GoRep | undefined) ?? "value",
+            })),
+            result: d.result,
+          }
+        : undefined;
+    },
+    type: (t) => type(t),
+    variant: (unionId, name) =>
+      variantNames.get(unionId)?.find((v) => v.name === name)?.type,
+    variants: (unionId) => variantNames.get(unionId) ?? [],
+    field: (recordId, name) => {
+      const d = doc.declarations.find((x) => x.symbolId === recordId);
+      const i =
+        d?.kind === "record" ? d.fields.findIndex((f) => f.name === name) : -1;
+      return i < 0 ? undefined : fieldNames.get(recordId)?.[i];
+    },
+    reserved: new Set([
+      ...goReserved,
+      ...names.values(),
+      "context",
+      "big",
+      "reflect",
+    ]),
+    imports,
+    helpers: new Set<GoHelper>(),
+  };
   for (const d of doc.declarations) {
     const name = names.get(d.symbolId)!;
     symbols.push({ name, symbolId: d.symbolId });
@@ -363,13 +470,9 @@ export function emitGo(
       lines.push(...d.notes.map((n) => "// " + cleanComment(n)));
     switch (d.kind) {
       case "record": {
-        const fields = localNames(
-          d.fields.map((f) => f.name),
-          goReserved,
-          upper,
-        );
+        const fields = fieldNames.get(d.symbolId)!;
         lines.push(
-          `type ${name} struct {`,
+          `type ${name}${generics(d.typeParameters, " any", "[]")} struct {`,
           ...d.fields.map(
             (f, i) =>
               `    ${fields[i]} ${type(f.type, d.symbolId)} // source field: ${cleanComment(f.name)}`,
@@ -381,28 +484,31 @@ export function emitGo(
       }
       case "union": {
         const marker = "is" + name,
+          params = generics(d.typeParameters, " any", "[]"),
+          applied = generics(d.typeParameters, "", "[]"),
           error = errors.has(d.symbolId);
         lines.push(
-          `type ${name} interface { ${error ? "error; " : ""}${marker}() }`,
+          `type ${name}${params} interface { ${error ? "error; " : ""}${marker}() }`,
         );
-        for (const v of d.variants) {
-          const variant = alloc(name + "_" + upper(v.name));
+        for (const [i, v] of d.variants.entries()) {
+          const variant = variantNames.get(d.symbolId)![i]!.type;
           lines.push(
-            `type ${variant} struct { ${v.payload ? "Value " + type(v.payload) : ""} }`,
-            `func (${variant}) ${marker}() {}`,
-            ...(error ? [errorMethod(variant, `${d.name}.${v.name}`)] : []),
+            `type ${variant}${params} struct { ${v.payload ? "Value " + type(v.payload) : ""} }`,
+            `func (${variant}${applied}) ${marker}() {}`,
+            ...(error
+              ? [errorMethod(variant + applied, `${d.name}.${v.name}`)]
+              : []),
           );
         }
         break;
       }
       case "resource": {
-        const state = alloc(name + "State");
+        const { type: state, values } = stateNames.get(d.symbolId)!;
         lines.push(
           `type ${state} string`,
           "const (",
           ...d.states.map(
-            (s) =>
-              `    ${alloc(state + "_" + upper(s))} ${state} = ${JSON.stringify(s)}`,
+            (s, i) => `    ${values[i]} ${state} = ${JSON.stringify(s)}`,
           ),
           ")",
           `type ${name} struct { State ${state} }`,
@@ -445,12 +551,36 @@ export function emitGo(
           );
           break;
         }
+        let designed: string[] | undefined;
+        let skipped = d.bodyUnsupported;
+        if (d.body)
+          try {
+            designed = goBody(
+              scope,
+              d.body,
+              d.parameters.map((p, i) => ({
+                name: p.name,
+                go: ps[i]!,
+                rep: (nativeNat(p, goNat) as GoRep | undefined) ?? "value",
+                pointer: p.mode === "borrow" || p.mode === "borrow mut",
+              })),
+              !!d.maySuspend,
+              d.result,
+            );
+          } catch (error) {
+            if (!(error instanceof GoUnsupported)) throw error;
+            skipped = error.message;
+          }
         lines.push(
           ...errorNote.map((n) => "// " + n),
+          ...(skipped
+            ? ["// Design body not emitted: " + cleanComment(skipped)]
+            : []),
           `func ${name}(${params})${returns} {`,
-          body === "fail-fast"
-            ? '    panic("Not implemented")'
-            : "    // Implementation intentionally left empty.",
+          ...(designed ??
+            (body === "fail-fast"
+              ? ['    panic("Not implemented")']
+              : ["    // Implementation intentionally left empty."])),
           "}",
         );
         break;
@@ -468,10 +598,40 @@ export function emitGo(
       "// var _ PymthegContracts = (*YourImplementation)(nil)",
       "",
     );
+  else {
+    for (const m of doc.machines ?? []) {
+      let emitted: string[] | undefined,
+        reason = m.unsupported;
+      if (!reason)
+        try {
+          emitted = goMachine(scope, m, alloc);
+        } catch (error) {
+          if (!(error instanceof GoUnsupported)) throw error;
+          reason = error.message;
+        }
+      lines.push(
+        ...(emitted ?? [
+          `// Machine ${m.name} not emitted: ${cleanComment(reason ?? "")}`,
+        ]),
+        "",
+      );
+    }
+    for (const helper of [...scope.helpers].sort())
+      lines.push(...goHelpers[helper], "");
+  }
+  const at = lines.indexOf("package contracts") + 2;
+  lines.splice(
+    at,
+    0,
+    ...[...imports].sort().map((i) => `import ${JSON.stringify(i)}`),
+    ...(imports.size ? [""] : []),
+  );
   return {
     source: lines.join("\n"),
     symbols,
-    dependencies: integers ? ["Go standard library math/big"] : [],
+    dependencies: imports.has("math/big")
+      ? ["Go standard library math/big"]
+      : [],
     notes: [
       "Go has no affine ownership or immutable slices; take/borrow and nonnegativity remain documented obligations.",
       "Tagged unions use sealed interfaces and empty marker methods; no business implementation is generated.",
@@ -484,8 +644,8 @@ export function emitGo(
       contractsOnly
         ? "Implement PymthegContracts separately; regenerating this file does not rewrite implementation bodies."
         : body === "fail-fast"
-          ? "Every callable fails with Not implemented; no business logic is generated."
-          : "Empty functions with result values fail return checking until implemented.",
+          ? "Flow and rule bodies follow the design; abstract operations fail with Not implemented. Machines are a state struct with initial, enabled, step and invariant functions."
+          : "Flow and rule bodies follow the design; abstract operation bodies are empty and fail return checking until implemented.",
     ],
   };
 }

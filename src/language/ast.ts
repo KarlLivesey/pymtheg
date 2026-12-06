@@ -117,6 +117,11 @@ export interface BaseDecl extends Located {
 }
 export interface TypeDecl extends BaseDecl {
   kind: "type";
+  /** Set for `type Name = Target;`: a transparent alias. Its uses resolve to
+   * the target type, and it has no fields or variants of its own. */
+  alias?: TypeRef;
+  /** Type parameters of a generic declaration, `type Page<T> = ...`. */
+  typeParams?: string[];
   fields: { name: string; type: TypeRef; span: Span }[] | null;
   variants: { name: string; payload: TypeRef | null; span: Span }[];
 }
@@ -138,6 +143,24 @@ export interface Callable extends BaseDecl {
   expr: Expr | null;
   cancel: Stmt[] | null;
   cancelSpan?: Span;
+  /** A member op of an interface or impl: the container's id and the
+   * member's own name (the callable's name is `Owner.member`). */
+  member?: { of: string; name: string };
+}
+/** `interface Sink { op build(...) -> T ...; }`: required operations and
+ * their contracts, which every implementation must conform to. */
+export interface Interface extends BaseDecl {
+  kind: "interface";
+  members: Callable[];
+}
+/** `impl Sink for HttpSink { op build(...) -> T ...; }` */
+export interface Impl extends BaseDecl {
+  kind: "impl";
+  interface: string;
+  interfaceSpan: Span;
+  target: string;
+  targetSpan: Span;
+  members: Callable[];
 }
 /** An index binder `w in workers`: w ranges over 0..size-1. */
 export interface MachineIndex extends Located {
@@ -158,6 +181,8 @@ export interface Machine extends BaseDecl {
     minSpan?: Span;
     maxSpan?: Span;
     init: Expr;
+    /** Enum domain (variant names) of a lowered state; never in source. */
+    values?: string[];
     span: Span;
   }[];
   events: {
@@ -185,7 +210,7 @@ export interface Machine extends BaseDecl {
     span: Span;
   }[];
 }
-export type Decl = TypeDecl | Resource | Callable | Machine;
+export type Decl = TypeDecl | Resource | Callable | Machine | Interface | Impl;
 export interface Parsed {
   declarations: Decl[];
   imports: { path: string; span: Span }[];
