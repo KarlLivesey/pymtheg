@@ -13,6 +13,11 @@ import type {
   workIssueSchema,
 } from "./schema.js";
 import type { z } from "zod";
+import {
+  entitiesInIndexOrder,
+  planningRecordsFor,
+  type PlanningRecords,
+} from "./plan-entities.js";
 export interface EvidenceSnapshot {
   id: string;
   entities: (Pick<ArchitectureEntity, "id" | "contentHash"> & {
@@ -75,11 +80,20 @@ export function openArchitectureWork(
   index: ArchitectureIndex,
   history: ReadonlyMap<string, EvidenceSnapshot>,
   documents: readonly ArchitectureDocument[] = [],
+  /** The revision's planning records (default: the index's own). */
+  records: PlanningRecords = planningRecordsFor(null, index),
 ) {
-  const authored = authoredDocuments(index, documents);
+  const authored = authoredDocuments(index, documents, records);
   const forkTargets = forkReviewTargets(index, documents);
-  const issues: z.infer<typeof workIssueSchema>[] = [],
-    current = new Map(index.entities.map((e) => [e.id, e]));
+  const issues: z.infer<typeof workIssueSchema>[] = [];
+  // Other entities from the index; planning records from `records`.
+  const others = new Map(
+    index.entities.filter((e) => !e.planning).map((e) => [e.id, e]),
+  );
+  const current = {
+    get: (id: string) =>
+      id.startsWith("plan:") ? records.get(id) : others.get(id),
+  };
   const outgoing = new Map<string, typeof index.edges>(),
     previousEntities = new Map(
       [...history].map(([id, prior]) => [
@@ -103,7 +117,7 @@ export function openArchitectureWork(
       .map((e) => e.to),
   );
   const answered = (id: string) => answeredBy.has(id);
-  for (const entity of index.entities) {
+  for (const entity of entitiesInIndexOrder(index, records)) {
     const plan = entity.planning;
     if (!plan) continue;
     const add = (
@@ -318,6 +332,7 @@ export function openArchitectureWork(
 export function authoredDocuments(
   index: ArchitectureIndex,
   documents: readonly ArchitectureDocument[],
+  records: PlanningRecords = planningRecordsFor(null, index),
 ) {
   if (documents.some((d) => d.path === sourceRegistryPath))
     return new Set([
@@ -325,9 +340,7 @@ export function authoredDocuments(
       nativePlanPath,
     ]);
   // Legacy workspaces without provenance: don't demote their plans to imported gaps.
-  return new Set(
-    index.entities.filter((e) => e.planning).map((e) => e.document),
-  );
+  return new Set(records.documents());
 }
 export function newlyBrokenAuthoredLinks(
   before: ArchitectureIndex | null | undefined,

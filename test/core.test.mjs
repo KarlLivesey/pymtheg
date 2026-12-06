@@ -542,6 +542,8 @@ test("interface calls use the interface contract for every implementation", () =
       "type Http = { url: String }; impl Sink for Http { op build(n: Nat) -> Result<Nat, E> effects(io.A) cost calls exact 1; } " +
       "type Bad = { x: Nat }; impl Sink for Bad { op build(n: Int) -> Result<Nat, E> effects(io.C) cost calls exact 3; } " +
       "type Partial = { y: Nat }; impl Sink for Partial { } " +
+      // Generic members conform with their own type parameter names.
+      "interface Id { op apply<T>(v: T) -> T; } impl Id for Http { op apply<U>(v: U) -> U; } " +
       "flow run(sink: Sink) -> Result<Nat, E> effects(io.A, io.B) budget calls <= 2 { call sink.build(1) as r; propagate r; } " +
       'flow concrete() -> Result<Nat, E> effects(io.A, io.B) { call run(Http { url: "u" }) as r; propagate r; }',
   );

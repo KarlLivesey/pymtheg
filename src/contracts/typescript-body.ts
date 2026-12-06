@@ -105,6 +105,8 @@ function expression(f: Frame, e: ContractExpr): string {
       return e.value === null ? "undefined" : JSON.stringify(e.value);
     case "integer":
       return e.value + "n";
+    case "duration":
+      return e.ms;
     case "local":
       return local(f, e.name);
     case "state":

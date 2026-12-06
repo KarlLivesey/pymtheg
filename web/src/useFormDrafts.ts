@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Unfinished form drafts kept apart from source and saved with recovery: new
 // design, interface, data shape, declaration, operation contract, range
-// edits and implementation links.
+// edits.
 import { useState } from "react";
 import {
   declarationDraftSchema,
   type DeclarationDraft,
 } from "../../src/studio/declaration-data";
-import type { ImplementationDraft } from "../../src/studio/implementation-draft";
 import type { InterfaceDraft } from "../../src/studio/interface-data";
 import {
   operationDraftSchema,
@@ -28,10 +27,7 @@ export function useFormDrafts() {
       null,
     ),
     [operationDraft, setOperationDraft] = useState<OperationDraft | null>(null),
-    [rangeDrafts, setRangeDrafts] = useState<RangeDraft[]>([]),
-    [implementationDrafts, setImplementationDrafts] = useState<
-      ImplementationDraft[]
-    >([]);
+    [rangeDrafts, setRangeDrafts] = useState<RangeDraft[]>([]);
   // Restore the drafts saved with a recovered workspace.
   function restore(context: RecoveredContext) {
     setInterfaceDraft(context.interfaceDraft ?? null);
@@ -46,7 +42,6 @@ export function useFormDrafts() {
         ? operationDraftSchema.parse(context.operationDraft)
         : null,
     );
-    setImplementationDrafts(context.implementationDrafts ?? []);
     setRangeDrafts(context.rangeDrafts ?? []);
     setNewDesign(context.newDesign ?? null);
   }
@@ -55,7 +50,6 @@ export function useFormDrafts() {
     typeDraft ||
     declarationDraft ||
     operationDraft ||
-    implementationDrafts.length ||
     rangeDrafts.length ||
     newDesign
   );
@@ -72,8 +66,6 @@ export function useFormDrafts() {
     setOperationDraft,
     rangeDrafts,
     setRangeDrafts,
-    implementationDrafts,
-    setImplementationDrafts,
     restore,
     unfinished,
   };

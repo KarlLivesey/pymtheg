@@ -52,7 +52,7 @@ state = 'state' name [ '[' size ']' ] ':'
         ('Bool'|'Int'|'Nat'|'Duration'|enum|record)
         ['in' bound '..' bound] '=' expr ';' ;  bound = integer | duration ;
 clock = 'clock' duration [ 'when' expr ] ';' ;
-timer = 'timer' name 'upto' duration [ '=' expr ] ';' ;
+timer = 'timer' name [ '[' size ']' ] 'upto' duration [ '=' expr ] ';' ;
 duration = integer ('ms'|'s'|'min'|'h'|'d') ;   (* no space: 30min *)
 event = [ 'fair' ] 'event' name [ binders ] 'when' expr
         '{' { [ name '.' ] name [ '[' expr ']' ] '=' expr ';' } '}' ;
@@ -131,7 +131,8 @@ fair `clock tick` event, enabled while the clock's `when` guard holds, which
 advances every `timer` by one step; events take no time. A timer `upto B`
 stands for "more than B" after B, so it may only be compared with durations
 up to B or reset to one. `Duration` state (for example a backoff delay) takes
-`+`, `-`, `* Nat`, comparisons and `min`/`max`; Duration is machine-only.
+`+`, `-`, `* Nat`, comparisons and `min`/`max`. `Duration` is also an
+ordinary type for parameters, results and fields (literals such as `30s`).
 `eventually done after p = q;` says that whenever p holds, q holds then or
 later (without `after`, from the start); with binders it is one rule per
 index. `verify` decides it on the complete state graph, assuming progress

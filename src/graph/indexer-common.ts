@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Small result and storage helpers shared by the index phases.
 import { matchesPattern } from "./registry.js";
-import type { GraphStorage, LanguageModule, ParseResult } from "./types.js";
+import type {
+  GraphFile,
+  GraphStorage,
+  LanguageModule,
+  ParseResult,
+} from "./types.js";
 
 export const message = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -43,7 +48,15 @@ export async function read<T>(action: () => T | Promise<T>): Promise<T> {
     throw new StorageRead("Storage read failed", { cause: error });
   }
 }
-export async function summaries(store: GraphStorage) {
+export async function summaries(store: GraphStorage): Promise<
+  {
+    path: string;
+    module: string;
+    status: GraphFile["result"]["status"];
+    hash?: string;
+    version?: string;
+  }[]
+> {
   return (
     (await store.fileSummaries?.()) ??
     (await store.files()).map((file) => ({

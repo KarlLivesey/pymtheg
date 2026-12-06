@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // `pymtheg import-architecture`: preview or retain a folder of design
 // documents in a project's architecture history.
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { resolve } from "node:path";
 import {
   mergeArchitectureImport,
@@ -68,6 +68,55 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
     named = args.indexOf("--name");
   if (into < 0 || !args[into + 1])
     throw Error("Choose the destination project with --into");
+  // A design exported from Studio ("Export this revision") is restored as
+  // the design it holds, as Studio's own import does, not kept as one file.
+  const bundle = await architectureBundle(args[1]);
+  if (bundle) {
+    const label =
+      named >= 0
+        ? (args[named + 1] ?? "Imported architecture bundle")
+        : (bundle.revision?.label ?? "Imported architecture bundle");
+    if (previewOnly) {
+      writeImport({
+        committed: false,
+        source: { kind: "bundle", label },
+        changes: {
+          added: bundle.documents.map((d) => d.path),
+          changed: [],
+          removed: [],
+        },
+      });
+      return;
+    }
+    const studio = await import("../studio/service.js");
+    const service = studio.createStudioService(resolve(args[into + 1]!));
+    try {
+      const index = await studio.importArchitectureBundle(
+        service,
+        label,
+        bundle,
+        signal,
+      );
+      writeImport({
+        committed: true,
+        revision: index.id,
+        source: { kind: "bundle", label },
+        documents: index.documents.length,
+        entities: index.entities.length,
+        edges: index.edges.length,
+        sourceStatus: "imported_unverified",
+        changes: {
+          added: bundle.documents.map((d) => d.path),
+          changed: [],
+          removed: [],
+        },
+        warnings: index.warnings,
+      });
+    } finally {
+      await studio.close(service);
+    }
+    return;
+  }
   const {
     readArchitectureFolder,
     openArchitectureStore,
@@ -235,4 +284,25 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
   } finally {
     closeArchitectureStore(store);
   }
+}
+
+/** The architecture bundle a source file holds, or null for any other source. */
+async function architectureBundle(source: string) {
+  if (!source.endsWith(".json") || !(await stat(source)).isFile()) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(await readFile(source, "utf8"));
+  } catch {
+    return null;
+  }
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("schema" in value) ||
+    typeof value.schema !== "string" ||
+    !value.schema.startsWith("pymtheg.architecture-bundle/")
+  )
+    return null;
+  const { bundleSchema } = await import("../architecture/schema.js");
+  return bundleSchema.parse(value);
 }
