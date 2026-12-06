@@ -6,6 +6,8 @@ export const recordCodeLinksSchema = z.object({
   links: z.array(
     z.object({
       id: z.string(),
+      /** The stored target's digest, sent back with a removal. */
+      target: z.string(),
       state: z.string(),
       recordChanged: z.boolean(),
       name: z.string(),

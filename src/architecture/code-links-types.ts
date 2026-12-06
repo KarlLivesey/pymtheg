@@ -151,7 +151,8 @@ export type CodeLinkErrorCode =
   | "selector-not-found"
   | "locked"
   | "graph-changed"
-  | "record-conflict";
+  | "record-conflict"
+  | "link-changed";
 export class CodeLinkError extends Error {
   constructor(
     readonly code: CodeLinkErrorCode,

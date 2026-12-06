@@ -124,6 +124,17 @@ export interface CodeLinkIdInput extends CodeLinkOptions {
   link: string;
 }
 
+/** What a link targets as stored (symbol and fingerprint), so a caller can
+ * say which target it showed; a refresh or retarget changes it. */
+export const linkTargetDigest = (link: StoredCodeLink): string =>
+  sha(JSON.stringify({ symbol: link.symbol, fingerprint: link.fingerprint }));
+
+export interface RemoveCodeLinkInput extends CodeLinkIdInput {
+  /** `linkTargetDigest` as the caller showed the link: the removal is
+   * refused, removing nothing, when the link has changed since. */
+  expectedTarget?: string;
+}
+
 export interface RemoveCodeLinkResult {
   schema: typeof codeLinkSchema;
   status: "removed";
@@ -131,11 +142,20 @@ export interface RemoveCodeLinkResult {
 }
 
 export async function removeCodeLink(
-  input: CodeLinkIdInput,
+  input: RemoveCodeLinkInput,
 ): Promise<RemoveCodeLinkResult> {
   const root = await projectRoot(input.root);
+  // Read and removed under the design lock the write holds.
   return withStore(root, true, input.writer, async (store) => {
     const link = findLink(readLinks(store), input.link);
+    if (
+      input.expectedTarget !== undefined &&
+      linkTargetDigest(link) !== input.expectedTarget
+    )
+      throw new CodeLinkError(
+        "link-changed",
+        "The link changed since you opened it; nothing was removed.",
+      );
     const row = storeCodeLinkRows(store!).find((r) => r.id === link.id)!;
     await writeStoreCodeLink(store!, row.key, null);
     return {

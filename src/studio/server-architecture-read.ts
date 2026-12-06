@@ -10,6 +10,7 @@ import {
   codeLinkDifference,
   listCodeLinks,
 } from "../architecture/code-links-list.js";
+import { linkTargetDigest } from "../architecture/code-links-edit.js";
 import { recordLinkProposal } from "../architecture/code-links-planned.js";
 import {
   planCodeStatuses,
@@ -312,6 +313,7 @@ export async function architectureReadRoutes({
       },
       links: listed.links.map((r) => ({
         id: r.link.id,
+        target: linkTargetDigest(r.link),
         state: r.state,
         recordChanged: r.recordChanged ?? false,
         name: r.current?.name ?? r.link.symbol.name,

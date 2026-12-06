@@ -64,6 +64,7 @@ export {
   createRequirement,
   refreshCodeLink,
   removeCodeLink,
+  linkTargetDigest,
   type CodeLinkIdInput,
   type CreateRequirementInput,
   type CreateRequirementResult,
