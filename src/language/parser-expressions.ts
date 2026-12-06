@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { finding } from "../shared/identity.js";
-import type { Expr, Arg, TypeRef, Param } from "./ast.js";
+import type { Expr, Arg, TypeRef, Param, PassMode } from "./ast.js";
 import {
   ParseError,
   eat,
@@ -53,16 +53,23 @@ export function typeRef(c: Cursor): TypeRef {
     );
   return { name, args, span: span(c, start) };
 }
+/** `take`, `borrow`, `borrow mut` or value passing. `mut` is a modifier only
+ * when a name follows it, so a binding called `mut` still parses. */
+function passMode(c: Cursor): PassMode {
+  if (eat(c, "take")) return "take";
+  if (!eat(c, "borrow")) return "value";
+  const next = c.tokens[c.p + 1];
+  if (is(c, "mut") && next?.kind === "id") {
+    eat(c, "mut");
+    return "borrow mut";
+  }
+  return "borrow";
+}
 export function args(c: Cursor): Arg[] {
   need(c, "(");
   const a: Arg[] = [];
   list(c, ")", () => {
-    const mode = eat(c, "take")
-      ? "take"
-      : eat(c, "borrow")
-        ? "borrow"
-        : "value";
-    a.push({ mode, expr: expr(c) });
+    a.push({ mode: passMode(c), expr: expr(c) });
   });
   return a;
 }
@@ -122,6 +129,29 @@ export function expr(c: Cursor, min = 0): Expr {
       items.push(expr(c));
     });
     e = { kind: "list", items, span: span(c, t.span) };
+  } else if (
+    (t.text === "all" || t.text === "any") &&
+    is(c, "(") &&
+    c.tokens[c.p + 1]?.kind === "id" &&
+    c.tokens[c.p + 2]?.text === "in"
+  ) {
+    // Bounded machine quantifier: all(o in clients, expr).
+    take(c);
+    const binderStart = peek(c).span,
+      name = id(c);
+    need(c, "in");
+    const size = expr(c);
+    const binder = { name, size, span: span(c, binderStart) };
+    need(c, ",");
+    const body = expr(c);
+    need(c, ")");
+    e = {
+      kind: "quantifier",
+      op: t.text,
+      binder,
+      body,
+      span: span(c, t.span),
+    };
   } else if (t.kind === "id") {
     let name = t.text;
     while (eat(c, ".")) name += "." + id(c);
@@ -152,6 +182,12 @@ export function expr(c: Cursor, min = 0): Expr {
       e = { kind: "field", base: e, name: id(c), span: span(c, t.span) };
       continue;
     }
+    if (eat(c, "[")) {
+      const index = expr(c);
+      need(c, "]");
+      e = { kind: "index", base: e, index, span: span(c, t.span) };
+      continue;
+    }
     const op = peek(c).text,
       prec = precedence[op];
     if (prec === undefined || prec < min) break;
@@ -167,7 +203,7 @@ export function params(c: Cursor): Param[] {
   const a: Param[] = [];
   list(c, ")", () => {
     const start = peek(c).span,
-      mode = eat(c, "take") ? "take" : eat(c, "borrow") ? "borrow" : "value",
+      mode = passMode(c),
       name = id(c);
     if (is(c, "?"))
       throw new ParseError(

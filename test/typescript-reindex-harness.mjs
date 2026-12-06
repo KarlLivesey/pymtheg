@@ -105,6 +105,9 @@ export const tsconfig = (include = ["src"]) =>
       allowJs: true,
       checkJs: true,
       noEmit: true,
+      // The fixtures use no browser names: leaving out the DOM library
+      // saves parsing it again for every index.
+      lib: ["ES2022"],
     },
     include,
   });
