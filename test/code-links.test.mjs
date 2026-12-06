@@ -491,7 +491,18 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     ])
       assert.equal(
         (
-          await pym(root, "plan", "add", id, "--kind", kind, "--title", title, "--path", path)
+          await pym(
+            root,
+            "plan",
+            "add",
+            id,
+            "--kind",
+            kind,
+            "--title",
+            title,
+            "--path",
+            path,
+          )
         ).code,
         0,
       );

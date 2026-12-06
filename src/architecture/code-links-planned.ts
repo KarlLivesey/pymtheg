@@ -173,8 +173,9 @@ export function proposeLink(
   // TypeScript module), when its kind can carry the record.
   let whole = false;
   if (!found.length && file && where.symbol === undefined) {
-    const length = (graphStore.fileSnapshot(graph, where.path!)?.text ?? "")
-      .trimEnd().length;
+    const length = (
+      graphStore.fileSnapshot(graph, where.path!)?.text ?? ""
+    ).trimEnd().length;
     const own = graphStore
       .findSymbols(graph, { file: where.path! })
       .filter(
