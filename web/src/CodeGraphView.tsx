@@ -24,9 +24,12 @@ interface Status {
 
 export function CodeGraphView({
   planningChanges = 0,
+  onOpenRecord,
 }: {
   /** Counts planning store changes by any process, so the plan is read again. */
   planningChanges?: number;
+  /** Opens a planning record (`R1`) in the architecture view. */
+  onOpenRecord?: ((item: string) => void) | undefined;
 } = {}) {
   const [status, setStatus] = useState<Status | null>(null);
   const [level, setLevel] = useState<Level>({ type: "folder", dir: "" });
@@ -485,6 +488,7 @@ export function CodeGraphView({
               setPlanTick((n) => n + 1);
               if (select) setSelected(select);
             },
+            onOpenRecord,
           }}
           pathStart={pathStart}
           onPathStart={setPathStart}

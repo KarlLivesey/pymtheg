@@ -34,7 +34,7 @@ MIT) plus:
 
 Not taken: PR #190, which changes the tree of 1,785 files that already parse
 (W2-P). Built with tree-sitter CLI 0.27.2, wasi-sdk 34.0 and binaryen
-version_132. Three builds from these inputs gave the same bytes: W2-P's scratch build, this chunk's `--write` build and the verify run in `evidence/w2-s/build-verify.txt`.
+version_132. Three builds from these inputs gave the same bytes.
 
 ## rust
 
@@ -120,8 +120,8 @@ upstream's in the build. v0.24.2 itself already reads `&raw` on a variable named
 and 29 registry files that use `safe` as a parameter, field or macro name
 break) and PR #297 (it breaks `macro_rules` used as an identifier; W2-P).
 Built with the same tools as Go. W2-V's three builds of patches 0001–0008 gave
-the same bytes (`evidence/w2-v/build-verify.txt`). With 0009–0014 the
-`--write` build and the verify run gave the same bytes, sha256 `421c975a…`
-(`evidence/c-21/build-verify.txt`); the corpus scans used that file.
+the same bytes. With 0009–0014 the
+`--write` build and the verify run gave the same bytes, sha256 `421c975a…`;
+the corpus scans used that file.
 With 0015 (C-112) three builds gave sha256 `2cd71c12…`, and the base
-manifest still gave `421c975a…` (`evidence/c-112/production-receipts.json`).
+manifest still gave `421c975a…`.

@@ -7,6 +7,14 @@ import type {
   ContractType,
 } from "./document.js";
 import {
+  rustBody,
+  rustBodyAllow,
+  rustMachine,
+  RustUnsupported,
+  snake,
+  type RustScope,
+} from "./rust-body.js";
+import {
   goBody,
   goHelpers,
   goMachine,
@@ -61,11 +69,6 @@ function localNames(
 ) {
   return outputNames(names, reserved, transform, reservedSuffix);
 }
-const snake = (name: string) =>
-  name
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
-    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
-    .toLowerCase();
 function hasIntegers(t: ContractType): boolean {
   switch (t.kind) {
     case "primitive":
@@ -130,11 +133,21 @@ export function generics(
   params: readonly string[] | undefined,
   bound: string,
   brackets = "<>",
+  rename: (name: string) => string = (name) => name,
 ): string {
   return params?.length
-    ? brackets[0] + params.map((p) => p + bound).join(", ") + brackets[1]
+    ? brackets[0] +
+        params.map((p) => rename(p) + bound).join(", ") +
+        brackets[1]
     : "";
 }
+/** A type parameter named like a reserved word of the target gets a suffix. */
+export const typeParameter =
+  (reserved: ReadonlySet<string>) =>
+  (name: string): string =>
+    reserved.has(name) ? name + "T" : name;
+const rustParameter = typeParameter(rustReserved),
+  goParameter = typeParameter(goReserved);
 const isUnit = (t: ContractType) => t.kind === "primitive" && t.name === "Unit";
 export function emitRust(
   doc: ContractDocument,
@@ -178,7 +191,7 @@ export function emitRust(
           : named;
       }
       case "parameter":
-        return t.name;
+        return rustParameter(t.name);
       case "list":
         return `std::vec::Vec<${type(t.element)}>`;
       case "result":
@@ -249,6 +262,90 @@ export function emitRust(
       : stub;
   const contractsOnly = doc.outputMode === "contracts",
     methods: string[] = [];
+  // Variant and field names for bodies, the same names the declarations use.
+  const variantNames = new Map<string, string[]>(),
+    fieldNames = new Map<string, string[]>();
+  for (const d of doc.declarations) {
+    if (d.kind === "union")
+      variantNames.set(
+        d.symbolId,
+        localNames(
+          d.variants.map((v) => v.name),
+          rustReserved,
+        ),
+      );
+    if (d.kind === "record")
+      fieldNames.set(
+        d.symbolId,
+        localNames(
+          d.fields.map((f) => f.name),
+          rustReserved,
+          snake,
+          "_value",
+        ),
+      );
+  }
+  const declared = new Map(doc.declarations.map((d) => [d.symbolId, d]));
+  const boxed = (owner: string, t: ContractType | null | undefined) =>
+    t?.kind === "named" && layout.needsIndirection(owner, t.symbolId);
+  const scope: RustScope = {
+    callee: (id) => {
+      const d = declared.get(id);
+      return d?.kind === "callable"
+        ? {
+            name: names.get(id)!,
+            async: !!d.maySuspend,
+            params: d.parameters.map((p) => {
+              const native = nativeNat(p, rustNat);
+              return {
+                mode: p.mode,
+                type: p.type,
+                ...(native ? { native } : {}),
+              };
+            }),
+            result: d.result,
+          }
+        : undefined;
+    },
+    type: (t) => type(t),
+    variant: (unionId, name) => {
+      const d = declared.get(unionId);
+      if (d?.kind !== "union") return undefined;
+      const i = d.variants.findIndex((v) => v.name === name);
+      if (i < 0) return undefined;
+      const payload = d.variants[i]!.payload;
+      return {
+        path: `${names.get(unionId)!}::${variantNames.get(unionId)![i]!}`,
+        payload,
+        boxed: !!boxed(unionId, payload),
+      };
+    },
+    variants: (unionId) => {
+      const d = declared.get(unionId);
+      return d?.kind === "union"
+        ? d.variants.map((v, i) => ({
+            name: v.name,
+            path: `${names.get(unionId)!}::${variantNames.get(unionId)![i]!}`,
+          }))
+        : [];
+    },
+    record: (id) =>
+      declared.get(id)?.kind === "record" ? names.get(id) : undefined,
+    field: (recordId, name) => {
+      const d = declared.get(recordId);
+      if (d?.kind !== "record") return undefined;
+      const i = d.fields.findIndex((f) => f.name === name);
+      return i < 0
+        ? undefined
+        : {
+            name: fieldNames.get(recordId)![i]!,
+            type: d.fields[i]!.type,
+            boxed: !!boxed(recordId, d.fields[i]!.type),
+          };
+    },
+    reserved: new Set([...rustReserved, ...names.values()]),
+    usage: { bigint: false },
+  };
   const lines = [
     contractsOnly
       ? "// Generated contracts. Implement PymthegContracts separately; regenerate this file safely."
@@ -275,15 +372,10 @@ export function emitRust(
       lines.push(...d.notes.map((n) => "// " + cleanComment(n)));
     switch (d.kind) {
       case "record": {
-        const fields = localNames(
-          d.fields.map((f) => f.name),
-          rustReserved,
-          snake,
-          "_value",
-        );
+        const fields = fieldNames.get(d.symbolId)!;
         lines.push(
           derive(d.symbolId),
-          `pub struct ${name}${generics(d.typeParameters, "")} {`,
+          `pub struct ${name}${generics(d.typeParameters, "", "<>", rustParameter)} {`,
           ...d.fields.map(
             (f, i) => `    pub ${fields[i]}: ${type(f.type, d.symbolId)},`,
           ),
@@ -292,13 +384,10 @@ export function emitRust(
         break;
       }
       case "union": {
-        const variants = localNames(
-          d.variants.map((v) => v.name),
-          rustReserved,
-        );
+        const variants = variantNames.get(d.symbolId)!;
         lines.push(
           derive(d.symbolId),
-          `pub enum ${name}${generics(d.typeParameters, "")} {`,
+          `pub enum ${name}${generics(d.typeParameters, "", "<>", rustParameter)} {`,
           ...d.variants.map(
             (v, i) =>
               `    ${variants[i]}${v.payload ? `(${type(v.payload, d.symbolId)})` : ""},`,
@@ -366,16 +455,50 @@ export function emitRust(
         if (contractsOnly) {
           methods.push(
             ...d.notes.map((n) => "    // " + cleanComment(n)),
-            `    ${prefix} ${name}${generics(d.typeParameters, "")}(${["&self", ...params].join(", ")}) -> ${type(d.result)};`,
+            `    ${prefix} ${name}${generics(d.typeParameters, "", "<>", rustParameter)}(${["&self", ...params].join(", ")}) -> ${type(d.result)};`,
           );
           break;
         }
+        let designed: string[] | undefined;
+        let skipped = d.bodyUnsupported;
+        if (d.body)
+          try {
+            designed = rustBody(
+              scope,
+              d.body,
+              d.parameters.map((p, i) => ({
+                name: p.name,
+                rust: ps[i]!,
+                type: p.type,
+                mode: p.mode,
+              })),
+              !!d.maySuspend,
+              d.result,
+            );
+          } catch (error) {
+            if (!(error instanceof RustUnsupported)) throw error;
+            skipped = error.message;
+          }
         lines.push(
-          "#[allow(unused_variables)]",
-          `pub ${prefix} ${name}${generics(d.typeParameters, "")}(${params.join(", ")}) -> ${type(d.result)} {`,
-          body === "fail-fast"
-            ? '    todo!("Not implemented");'
-            : "    // Implementation intentionally left empty.",
+          ...(skipped
+            ? ["// Design body not emitted: " + cleanComment(skipped)]
+            : []),
+          designed ? rustBodyAllow : "#[allow(unused_variables)]",
+          // A designed body clones and compares its values.
+          `pub ${prefix} ${name}${generics(d.typeParameters, designed ? ": Clone + PartialEq" : "", "<>", rustParameter)}(${(designed
+            ? // A designed body may mutably borrow an owned parameter.
+              params.map((p, i) =>
+                d.parameters[i]!.mode === "value" ||
+                d.parameters[i]!.mode === "take"
+                  ? "mut " + p
+                  : p,
+              )
+            : params
+          ).join(", ")}) -> ${type(d.result)} {`,
+          ...(designed ??
+            (body === "fail-fast"
+              ? ['    todo!("Not implemented");']
+              : ["    // Implementation intentionally left empty."])),
           "}",
         );
         break;
@@ -393,10 +516,35 @@ export function emitRust(
       "}",
       "",
     );
+  else
+    for (const m of doc.machines ?? []) {
+      let emitted: string[] | undefined,
+        reason = m.unsupported;
+      if (!reason)
+        try {
+          emitted = rustMachine(scope, m, alloc);
+        } catch (error) {
+          if (!(error instanceof RustUnsupported)) throw error;
+          reason = error.message;
+        }
+      lines.push(
+        ...(emitted ?? [
+          `// Machine ${m.name} not emitted: ${cleanComment(reason ?? "")}`,
+        ]),
+        "",
+      );
+    }
+  const bigints = integers || scope.usage.bigint;
+  if (bigints && !integers)
+    lines.splice(
+      lines.indexOf(""),
+      0,
+      '// Add num-bigint = "0.4" to Cargo.toml for arbitrary-precision integers.',
+    );
   return {
     source: lines.join("\n"),
     symbols,
-    dependencies: integers ? ["num-bigint 0.4"] : [],
+    dependencies: bigints ? ["num-bigint 0.4"] : [],
     notes: [
       "Rust owns value/take parameters, borrows borrow parameters and mutably borrows borrow mut parameters; domain lifecycle rules still need implementation.",
       "Unbounded integers are never silently narrowed; a Nat parameter with a stated bound uses u64.",
@@ -409,8 +557,8 @@ export function emitRust(
       contractsOnly
         ? "Implement PymthegContracts separately; regenerating this file does not rewrite implementation bodies."
         : body === "fail-fast"
-          ? "Every callable fails with Not implemented; no business logic is generated."
-          : "Empty non-unit functions fail return checking until implemented.",
+          ? "Flow and rule bodies follow the design; abstract operations fail with Not implemented. Machines are a state struct with initial, enabled, step and invariant functions."
+          : "Flow and rule bodies follow the design; abstract operation bodies are empty and fail return checking until implemented.",
     ],
   };
 }
@@ -479,7 +627,7 @@ export function emitGo(
             : "")
         );
       case "parameter":
-        return t.name;
+        return goParameter(t.name);
       case "list":
         return `[]${type(t.element)}`;
       case "result":
@@ -640,7 +788,7 @@ export function emitGo(
       case "record": {
         const fields = fieldNames.get(d.symbolId)!;
         lines.push(
-          `type ${name}${generics(d.typeParameters, " any", "[]")} struct {`,
+          `type ${name}${generics(d.typeParameters, " any", "[]", goParameter)} struct {`,
           ...d.fields.map(
             (f, i) =>
               `    ${fields[i]} ${type(f.type, d.symbolId)} // source field: ${cleanComment(f.name)}`,
@@ -652,8 +800,8 @@ export function emitGo(
       }
       case "union": {
         const marker = "is" + name,
-          params = generics(d.typeParameters, " any", "[]"),
-          applied = generics(d.typeParameters, "", "[]"),
+          params = generics(d.typeParameters, " any", "[]", goParameter),
+          applied = generics(d.typeParameters, "", "[]", goParameter),
           error = errors.has(d.symbolId);
         lines.push(
           `type ${name}${params} interface { ${error ? "error; " : ""}${marker}() }`,
@@ -734,7 +882,7 @@ export function emitGo(
               (n) => "    // " + cleanComment(n),
             ),
             d.typeParameters?.length
-              ? `    // ${name} is generic; Go interface methods cannot take type parameters, so implement func ${name}${generics(d.typeParameters, " any", "[]")}(${params})${returns} separately.`
+              ? `    // ${name} is generic; Go interface methods cannot take type parameters, so implement func ${name}${generics(d.typeParameters, " any", "[]", goParameter)}(${params})${returns} separately.`
               : `    ${name}(${params})${returns}`,
           );
           break;
@@ -764,7 +912,7 @@ export function emitGo(
           ...(skipped
             ? ["// Design body not emitted: " + cleanComment(skipped)]
             : []),
-          `func ${name}${generics(d.typeParameters, " any", "[]")}(${params})${returns} {`,
+          `func ${name}${generics(d.typeParameters, " any", "[]", goParameter)}(${params})${returns} {`,
           ...(designed ??
             (body === "fail-fast"
               ? ['    panic("Not implemented")']
