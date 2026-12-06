@@ -50,6 +50,9 @@ export function expressionValue(
     case "field": {
       const base = expressionValue(ir, e.base, env, depth + 1);
       if (Array.isArray(base) && e.name === "count") return BigInt(base.length);
+      // A String's length in Unicode code points.
+      if (typeof base === "string" && e.name === "length")
+        return BigInt([...base].length);
       if (
         base &&
         typeof base === "object" &&

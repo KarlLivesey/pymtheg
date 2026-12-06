@@ -18,7 +18,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0;",
+      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t;",
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir, "typescript", "empty");
@@ -31,7 +31,8 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     );
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
-    assert.equal(functions.length, 2);
+    // pay, positive, label and the code-point comparison helper.
+    assert.equal(functions.length, 4);
     // The empty policy applies to abstract operations; rules keep their design.
     const body = (name) =>
       functions.find((fn) => fn.name.text === name).body.getText(tree);
@@ -40,6 +41,11 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
       0,
     );
     assert.match(body("positive"), /return \(n > 0n\);/);
+    // String length and order are by code point in both targets.
+    assert.match(body("label"), /BigInt\(\[\.\.\.\(s \+ t\)\]\.length\)/);
+    assert.match(body("label"), /pymthegCompareText\(s, t\) < 0/);
+    const go = scaffold(ir, "go", "empty").source;
+    assert.ok(go.includes("utf8.RuneCountInString("), go);
     assert.match(result.source, /amount: bigint/);
     assert.match(result.source, /readonly "id": string/);
     assert.match(result.source, /Effects: remote.Payment/);
