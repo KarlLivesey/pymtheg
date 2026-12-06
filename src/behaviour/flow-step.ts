@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One ordinary execution step of the top flow frame.
 import type { Expr } from "../language/ast.js";
-import { nodeKey } from "../language/ast.js";
+import { nodeKey, wildcard } from "../language/ast.js";
 import { callable, resourceResult } from "../semantic/core.js";
 import { expressionValue } from "./values.js";
 import {
@@ -10,7 +10,7 @@ import {
   type FlowProgram,
   type FlowState,
 } from "./flow-program.js";
-import { domain } from "./flow-domain.js";
+import { domain, someImplementation } from "./flow-domain.js";
 import {
   applyProtocolEvent,
   clone,
@@ -120,8 +120,16 @@ export function ordinarySuccessors(
       frame.lastTag === stmt.outcome &&
       loop.index < (loop.values as bigint)
     ) {
+      // With `within`, time may run out before any later attempt, so the
+      // retry may also stop here (time is not part of the flow state).
+      const stopped = stmt.within ? clone(next) : null;
+      if (stopped) stopped.frames.at(-1)!.pc = instruction.next;
       loop.index++;
       frame.pc = instruction.yes!;
+      return [
+        edge(next, "retry"),
+        ...(stopped ? [edge(stopped, "retry time limit")] : []),
+      ];
     } else frame.pc = instruction.next;
     return [edge(next, "retry")];
   }
@@ -193,7 +201,8 @@ export function ordinarySuccessors(
         !("tag" in outcome)
       )
         throw new FlowUnsupported("Match requires a tagged value");
-      const arm = instruction.arms?.[outcome.tag];
+      const arm =
+        instruction.arms?.[outcome.tag] ?? instruction.arms?.[wildcard];
       if (!arm)
         throw new FlowUnsupported("Unhandled runtime outcome " + outcome.tag);
       if (arm.binding) frame.env[arm.binding] = outcome.value;
@@ -224,6 +233,11 @@ export function ordinarySuccessors(
         return [edge(next, d.name)];
       const args = stmt.args.map((a) => value(a.expr)),
         env = Object.fromEntries(d.params.map((p, i) => [p.name, args[i]!]));
+      // A shared interface default sees its receiver as `self`.
+      const container = d.member ? plan.ir.symbols.get(d.member.of) : null;
+      if (container?.kind === "interface")
+        env.self = (frame.env[stmt.name.slice(0, stmt.name.indexOf("."))] ??
+          someImplementation(container.name)) as (typeof env)[string];
       for (const [name, bound] of Object.entries(d.meta.bounds))
         if (name !== "result") {
           const v = env[name],

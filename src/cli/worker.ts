@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // First: the same narrow warning filter as the CLI entry (a worker has its own process).
 import "./quiet-warnings.js";
-import { parentPort, workerData } from "node:worker_threads";
+import { parentPort } from "node:worker_threads";
+import { workerJob } from "../shared/worker-job.js";
 import { analyseFile } from "../analysis/index.js";
 import { sourceCatalogue } from "../architecture/source-contracts.js";
 try {
@@ -14,7 +15,7 @@ try {
     sourcePolicy,
     additionalEntries,
     sourceContracts,
-  } = workerData as {
+  } = await workerJob<{
     file: string;
     buffers?: Record<string, string>;
     root?: string;
@@ -23,7 +24,7 @@ try {
     sourcePolicy?: import("../shared/source-policy.js").SourcePolicy;
     additionalEntries?: string[];
     sourceContracts?: boolean;
-  };
+  }>();
   const options = {
     ...(additionalEntries ? { additionalEntries } : {}),
     ...(projectWide ? { projectWide } : {}),

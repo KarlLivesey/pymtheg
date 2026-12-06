@@ -7,6 +7,11 @@
  * BigInt and converts to the target type where the value is used. Machines
  * use plain i64 and bool state.
  */
+import {
+  machineFields,
+  machineIdentifier,
+  machineInt64Problem,
+} from "./body.js";
 import type {
   ContractBody,
   ContractExpr,
@@ -170,10 +175,14 @@ function expression(f: Frame, e: ContractExpr): string {
       return e.value === null
         ? "()"
         : typeof e.value === "string"
-          ? `${rustString(e.value)}.to_string()`
+          ? f.machine
+            ? rustString(e.value)
+            : `${rustString(e.value)}.to_string()`
           : String(e.value);
     case "integer":
       return integer(f, e.value);
+    case "duration":
+      return `std::time::Duration::from_millis(${e.ms})`;
     case "local":
       return `${lookup(f, e.name).rust}.clone()`;
     case "state": {
@@ -410,6 +419,10 @@ function statements(
           `${indent}let ${limit} = ${big(f, expression(f, s.count))};`,
           `${indent}let mut ${attempt} = ${BIG}::from(1u8);`,
           `${indent}while ${attempt} <= ${limit} {`,
+          ...(s.backoff ? [`${indent}    // Backoff: ${s.backoff}.`] : []),
+          ...(s.within
+            ? [`${indent}    // Start no attempt once ${s.within} have passed.`]
+            : []),
           ...nested(s.body),
           `${indent}    if last_tag != ${rustString(s.outcome)} {`,
           `${indent}        break;`,
@@ -509,17 +522,13 @@ export function rustMachine(
   const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
   const stateType = allocate(upper(m.name) + "State"),
     base = snake(m.name),
-    element = (t: string) => (t === "Bool" ? "bool" : "i64");
-  const taken = new Set<string>(),
-    stateFields = new Map<string, string>();
-  for (const s of m.states) {
-    let field = snake(s.name);
-    if (scope.reserved.has(field)) field += "_value";
-    const start = field;
-    for (let n = 2; taken.has(field); n++) field = start + n;
-    taken.add(field);
-    stateFields.set(s.name, field);
-  }
+    member = (name: string) => snake(machineIdentifier(name)),
+    element = (t: string) =>
+      t === "Bool" ? "bool" : t === "Enum" ? "&'static str" : "i64";
+  const stateFields = machineFields(m.states, snake, scope.reserved);
+  // Machine integers are i64; a wider range or literal is not narrowed.
+  const wide = machineInt64Problem(m);
+  if (wide) throw new RustUnsupported(wide);
   const frame = (): Frame => ({
     scope,
     locals: new Map(),
@@ -566,12 +575,12 @@ export function rustMachine(
     "}",
   ];
   for (const e of m.events) {
-    const enabled = allocate(`${base}_${snake(e.name)}_enabled`);
+    const enabled = allocate(`${base}_${member(e.name)}_enabled`);
     lines.push(
       ...fn(enabled, e.params, "bool", (f) => [
         `    ${expression(f, e.guard)}`,
       ]),
-      ...fn(allocate(`${base}_${snake(e.name)}`), e.params, stateType, (f) => {
+      ...fn(allocate(`${base}_${member(e.name)}`), e.params, stateType, (f) => {
         const state = f.machine!,
           args = [state, ...e.params.map((p) => lookup(f, p.name).rust)],
           next = unique(f, "next");
@@ -590,7 +599,7 @@ export function rustMachine(
   }
   for (const i of m.invariants)
     lines.push(
-      ...fn(allocate(`${base}_${snake(i.name)}`), i.params, "bool", (f) => [
+      ...fn(allocate(`${base}_${member(i.name)}`), i.params, "bool", (f) => [
         `    ${expression(f, i.value)}`,
       ]),
     );

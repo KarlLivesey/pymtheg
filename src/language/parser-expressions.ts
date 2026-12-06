@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { finding } from "../shared/identity.js";
-import type { Expr, Arg, TypeRef, Param, PassMode } from "./ast.js";
+import {
+  wildcard,
+  type Expr,
+  type ExprArm,
+  type Arg,
+  type TypeRef,
+  type Param,
+  type PassMode,
+} from "./ast.js";
 import { durationMs } from "./lexer.js";
 import {
   ParseError,
@@ -139,6 +147,25 @@ export function expr(c: Cursor, min = 0): Expr {
       items.push(expr(c));
     });
     e = { kind: "list", items, span: span(c, t.span) };
+  } else if (t.text === "if") e = conditional(c, t.span);
+  else if (t.text === "match") {
+    const subject = expr(c),
+      arms: ExprArm[] = [];
+    need(c, "{");
+    while (!is(c, "}") && peek(c).kind !== "eof") {
+      const start = peek(c).span,
+        tag = eat(c, wildcard) ? wildcard : id(c);
+      let binding: string | null = null;
+      if (tag !== wildcard && eat(c, "(")) {
+        binding = id(c);
+        need(c, ")");
+      }
+      need(c, "=>");
+      arms.push({ tag, binding, value: expr(c), span: span(c, start) });
+      if (!eat(c, ",")) break;
+    }
+    need(c, "}");
+    e = { kind: "match", expr: subject, arms, span: span(c, t.span) };
   } else if (
     (t.text === "all" || t.text === "any") &&
     is(c, "(") &&
@@ -207,6 +234,27 @@ export function expr(c: Cursor, min = 0): Expr {
   }
   c.depth--;
   return e;
+}
+/** `if test { a } else { b }`, after the `if`; `else if` chains. */
+function conditional(c: Cursor, start: Expr["span"]): Expr {
+  const test = expr(c);
+  if (is(c, "then"))
+    throw new ParseError(
+      peek(c),
+      "Write a conditional value as if condition { value } else { value }",
+    );
+  need(c, "{");
+  const yes = expr(c);
+  need(c, "}");
+  need(c, "else");
+  let no: Expr;
+  if (is(c, "if")) no = conditional(c, take(c).span);
+  else {
+    need(c, "{");
+    no = expr(c);
+    need(c, "}");
+  }
+  return { kind: "if", test, yes, no, span: span(c, start) };
 }
 export function params(c: Cursor): Param[] {
   need(c, "(");

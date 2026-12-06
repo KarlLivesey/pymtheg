@@ -6,6 +6,12 @@
  * parameter is native and converted at the boundary), Unit is struct{}.
  * Machines use plain int state.
  */
+import {
+  fitsInt64,
+  machineFields,
+  machineIdentifier,
+  machineInt64Problem,
+} from "./body.js";
 import type {
   ContractBody,
   ContractExpr,
@@ -136,14 +142,8 @@ function native(code: string, rep: GoRep): string {
         ? `${code}.Uint64()`
         : code;
 }
-const fitsInt64 = (value: string) =>
-  BigInt(value) < 2n ** 63n && BigInt(value) >= -(2n ** 63n);
 function integer(f: Frame, value: string): string {
-  if (f.machine) {
-    if (!fitsInt64(value))
-      throw new GoUnsupported(`machine literal ${value} exceeds int64`);
-    return value;
-  }
+  if (f.machine) return value;
   f.scope.imports.add("math/big");
   if (fitsInt64(value)) return `big.NewInt(${value})`;
   f.scope.helpers.add("pymthegBig");
@@ -156,6 +156,9 @@ function expression(f: Frame, e: ContractExpr): string {
       return e.value === null ? "struct{}{}" : JSON.stringify(e.value);
     case "integer":
       return integer(f, e.value);
+    case "duration":
+      f.scope.imports.add("time");
+      return `${e.ms} * time.Millisecond`;
     case "local": {
       const local = lookup(f, e.name);
       if (local.split)
@@ -403,6 +406,9 @@ function statements(
         out.push(
           `${indent}for ${attempt} := big.NewInt(1); ${attempt}.Cmp(${expression(f, s.count)}) <= 0; ${attempt} = new(big.Int).Add(${attempt}, big.NewInt(1)) {`,
           ...(s.backoff ? [`${indent}    // Backoff: ${s.backoff}.`] : []),
+          ...(s.within
+            ? [`${indent}    // Start no attempt once ${s.within} have passed.`]
+            : []),
           ...nested(s.body),
           `${indent}    if lastTag != ${JSON.stringify(s.outcome)} {`,
           `${indent}        break`,
@@ -582,22 +588,16 @@ export function goMachine(
 ): string[] {
   const stateType = allocate(upper(m.name) + "State"),
     base = upper(m.name),
-    element = (t: string) => (t === "Bool" ? "bool" : "int");
+    member = (name: string) => upper(machineIdentifier(name)),
+    element = (t: string) =>
+      t === "Bool" ? "bool" : t === "Enum" ? "string" : "int";
   // Exported field names differ only by case from their states, so `x` and
   // `X` need distinct fields, as record fields do.
-  const taken = new Set<string>(),
-    stateFields = new Map<string, string>();
-  for (const s of m.states) {
-    let field = upper(s.name);
-    for (let n = 2; taken.has(field); n++) field = upper(s.name) + n;
-    taken.add(field);
-    stateFields.set(s.name, field);
-  }
+  const stateFields = machineFields(m.states, upper);
   const field = (name: string) => stateFields.get(name)!;
-  // Machine integers are Go ints; a wider declared range is not narrowed.
-  for (const s of m.states)
-    if ([s.min, s.max].some((v) => v !== undefined && !fitsInt64(v)))
-      throw new GoUnsupported(`machine state ${s.name} range exceeds int64`);
+  // Machine integers are Go ints; a wider range or literal is not narrowed.
+  const wide = machineInt64Problem(m);
+  if (wide) throw new GoUnsupported(wide);
   const frame = (): Frame => ({
     scope,
     locals: new Map(),
@@ -643,12 +643,12 @@ export function goMachine(
     "}",
   ];
   for (const e of m.events) {
-    const enabled = allocate(base + upper(e.name) + "Enabled");
+    const enabled = allocate(base + member(e.name) + "Enabled");
     lines.push(
       ...fn(enabled, e.params, "bool", (f) => [
         `    return ${expression(f, e.guard)}`,
       ]),
-      ...fn(allocate(base + upper(e.name)), e.params, stateType, (f) => {
+      ...fn(allocate(base + member(e.name)), e.params, stateType, (f) => {
         const state = f.machine!,
           args = [state, ...e.params.map((p) => lookup(f, p.name).go)],
           next = unique(f, "next");
@@ -675,7 +675,7 @@ export function goMachine(
   }
   for (const i of m.invariants)
     lines.push(
-      ...fn(allocate(base + upper(i.name)), i.params, "bool", (f) => [
+      ...fn(allocate(base + member(i.name)), i.params, "bool", (f) => [
         `    return ${expression(f, i.value)}`,
       ]),
     );

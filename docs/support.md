@@ -121,9 +121,11 @@ Everything Pymtheg stores for a project is under `.pymtheg/`
 `.pymtheg/shared/` holds requirements, links, decisions, history and drafts;
 `.pymtheg/rebuildable/` holds the code graph and run caches and can be deleted.
 Every design write also writes `.pymtheg/design/`, one file per record, plan
-version, code link and change: commit it to share the design. Not yet:
-rebuilding the database from a pulled `.pymtheg/design/`, or reporting merge
-conflicts in it. Storage is local; there is no synchronisation.
+version, code link and change: commit it to share the design. The next
+command after a clone, pull or branch switch loads a changed folder into the
+database; when both the folder and the database changed since they last
+matched, it is refused and nothing changes. Not yet: reporting Git merge
+conflict markers in the folder as conflicts.
 
 - **Graph writes.** The graph uses SQLite's write-ahead log, so readers are not
   blocked by an index, only with a SQLite that has the log-reset fix (3.51.3,
@@ -148,13 +150,19 @@ conflicts in it. Storage is local; there is no synchronisation.
   64 MiB. Import adds what the project lacks and refuses, changing nothing,
   where both sides changed the same version or link. Older archive versions
   remain importable.
+- **Storage format v8.** A document over 64 KiB is stored as chunks of whole
+  lines, so editing one planning record stores tens of kilobytes, not the
+  whole plan (about 37 KB per edit at 10,000 records). Older stores migrate on
+  their first write. Pymtheg 0.1.0 refuses a v8 store ("Unsupported
+  architecture storage version") rather than writing to it.
 
 ## Document import
 
 `init --import-docs` and `pymtheg import-architecture FILE|FOLDER --into
 PROJECT` read Markdown, text, reStructuredText headings (as linkable sections)
 and supported architecture JSON. `--preview --format text` shows a readable
-summary. Unknown fields stay in the original documents. Imports do not turn
+summary. A design exported from Studio (Export this revision) imports as the
+design it holds. Unknown fields stay in the original documents. Imports do not turn
 prose into a checked model and do not establish correctness. Refreshes offer
 per-document conflict review (keep current, use incoming, keep both); there is
 no automatic semantic merge. Dotfile documents are skipped in folder imports.
@@ -177,6 +185,14 @@ ignores, `.git/info/exclude` and the global excludes file; Git is not run),
 minus `graph.exclude` patterns in `.pymtheg/settings.json`, and always skips
 `.git`, `node_modules` and `.pymtheg`. Every answer lists each language
 module's version (`modules`); a changed version makes the next query re-index.
+
+**Auto-sync.** While an MCP server or Studio runs, the index is kept current:
+one process per project watches the tree and re-indexes the files that change.
+A query reads the index as it stands and reports its `revision` and whether a
+sync is `pending`. Where the tree cannot be watched (network or FUSE
+filesystems, the system's watch limits), queries sync on demand and say why.
+`--no-auto-sync` or `PYMTHEG_AUTO_SYNC=0` turns it off. A change to Git's
+global excludes file is seen when the server restarts.
 
 **Dependencies.** `graph index` names declared packages that are not
 downloaded (`dependencies`), from Cargo.lock/Cargo.toml, go.mod and
@@ -236,8 +252,6 @@ Source-only unless the Go toolchain route is on.
   results.
 - **Not extracted:** locals and parameters as symbols; keys of keyed composite
   literals; generic type arguments; cgo; imports into `vendor/`.
-- **Grammar limits:** an empty statement followed by another on the same line
-  (`{; G() }`) fails the file.
 
 ### Rust
 
@@ -403,9 +417,10 @@ bundles, and safe concurrent first-time graph indexing.
 
 ## Plan versions
 
-Records can be design kinds (requirement, decision, risk, component,
+Records can be design kinds (requirement, decision, risk, question, component,
 milestone, test, evidence) or code kinds (module, type, interface, function,
-method, field, constant). One plan version is open at a time; each item is
+method, field, constant). A question shows `answered` once an accepted decision
+satisfies it (`plan item` names it), and `open` until then. One plan version is open at a time; each item is
 `planned`, `dropped` or `carried`. An item is built when its status says so
 (decisions, risks), when all its parts are built, or when a linked symbol is
 present and new or changed since the item entered the version; a link the
@@ -416,7 +431,7 @@ connections with resolved links: `unplanned`, `missing` and `unconfirmed`.
 MCP `plan_versions`, CLI `pymtheg plan` (`finish` exits 1 while items remain),
 and Studio's Architecture → Plan versions.
 
-## Architecture, Studio and observation
+## Architecture and Studio
 
 - **Planning records** keep their own acceptance criteria and evidence notes.
   Search covers records, retained sections and source contracts. Plans can
@@ -440,16 +455,9 @@ and Studio's Architecture → Plan versions.
 - **Output.** `stubs` (default, fail-fast) and `contracts` modes for
   TypeScript, Go and Rust; plugins must confirm contracts mode. Output
   correctness belongs to the chosen emitter.
-- **Observing existing TypeScript/JavaScript.** `observe FILE... --root
-  PROJECT --label VERSION --out GRAPH.json` captures files with the TypeScript
-  parser without running them; `--retain` stores a version. Limits: 2 MiB per
-  file and 32 MiB per capture (oversized files are named and skipped, exit 2),
-  plus AST, heap and storage bounds. A capture too large for its heap is
-  retried in parse partitions; relationships between partitions stay unknown
-  and the result is partial. Dynamic dispatch, uncaptured mutations and
-  loaders stay unresolved. A present body is not a verified implementation,
-  and an unchanged fingerprint or an accepted review does not prove behaviour.
-  Readers for Rust and Go observations are not built.
+- **Existing code** is read through the code graph and linked to records
+  with requirement links. The older captured code versions (`observe`) are
+  retired; stores and history archives that hold them still open and import.
 
 ## Not built yet
 

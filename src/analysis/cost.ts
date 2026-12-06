@@ -3,6 +3,7 @@ import type { Expr, Callable, Stmt } from "../language/ast.js";
 import { costClauses, nodeKey, exprChildren } from "../language/ast.js";
 import { formatDuration } from "../language/lexer.js";
 import { callable, blockedSymbols, type ProjectIR } from "../semantic/core.js";
+import { implementationsOf } from "../semantic/core-interfaces.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/identity.js";
 import { compareBudget, budgetLimits } from "./budget.js";
@@ -283,6 +284,25 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           (e.op === "||" && e.left.kind === "literal" && e.left.value === true))
       )
         return expression(e.left, bindings);
+      if (e.kind === "if" || e.kind === "match") {
+        const test = expression(e.kind === "if" ? e.test : e.expr, bindings);
+        if (
+          e.kind === "if" &&
+          e.test.kind === "literal" &&
+          typeof e.test.value === "boolean"
+        )
+          return add(test, expression(e.test.value ? e.yes : e.no, bindings));
+        upper = true;
+        const branches =
+          e.kind === "if" ? [e.yes, e.no] : e.arms.map((a) => a.value);
+        return add(
+          test,
+          branches.reduce<Cost | null>(
+            (n, b) => join(n, expression(b, bindings)),
+            null,
+          ) ?? zero,
+        );
+      }
       if (e.kind === "binary" && ["&&", "||"].includes(e.op)) {
         upper = true;
         return add(expression(e.left, bindings), expression(e.right, bindings));
@@ -503,12 +523,16 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
               };
             } else {
               const all = join(a.next, a.returned) ?? zero,
-                work = add(
+                attempts = add(
                   multiply(count, all),
                   s.kind === "retry" && s.backoff && metric === "time"
                     ? backoffWaits(count, s.backoff)
                     : zero,
-                );
+                ),
+                work =
+                  s.kind === "retry" && s.within && metric === "time"
+                    ? withinLimit(attempts, size(s.within.expr), all)
+                    : attempts;
               item = {
                 next: work,
                 returned: a.returned === null ? null : work,
@@ -537,18 +561,45 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
         c.metric === metric &&
         c.kind === (d.kind === "op" ? "cost" : "overhead"),
     );
-    let cost: Cost;
+    let cost: Cost = zero;
     if (d.kind === "op") {
       // An op that states any cost has stated its cost profile: a metric it
       // leaves out is zero for it. An op that states no cost stays unknown.
       const declaresCosts = costClauses(d.meta).some((c) => c.kind === "cost");
-      if (!annotations.length && declaresCosts)
+      const iface =
+        d.member && ir.symbols.get(d.member.of)?.kind === "interface";
+      if (iface && !annotations.length) {
+        // An interface that states no cost for this metric costs what its
+        // costliest implementation in the project declares; with no
+        // implementation, or one without the operation, it is unknown.
+        const impls = implementationsOf(ir, d);
+        if (!impls?.length) {
+          cost = {
+            kind: "unknown",
+            reason: impls
+              ? `no implementation of ${d.name} states ${metric}`
+              : `an implementation does not provide ${d.name}`,
+          };
+        } else {
+          const each = impls.map((m) => infer(m, metric));
+          cost = maximum(...each.map((s) => s.cost));
+          upper ||= impls.length > 1 || each.some((s) => s.upper);
+          for (const s of each) {
+            for (const a of s.assumptions) assumptions.add(a);
+            path.push(...s.path);
+          }
+          assumptions.add(
+            `${d.id}: ${metric} is the maximum over its ${impls.length} implementation(s) in this project`,
+          );
+        }
+      } else if (!annotations.length && declaresCosts)
         assumptions.add(`${d.id}: ${metric} exact 0 (not declared)`);
-      cost = annotations.length
-        ? add(...annotations.map((c) => size(c.expr)))
-        : declaresCosts
-          ? zero
-          : { kind: "unknown", reason: `no ${metric} summary for ${d.name}` };
+      if (!iface || annotations.length)
+        cost = annotations.length
+          ? add(...annotations.map((c) => size(c.expr)))
+          : declaresCosts
+            ? zero
+            : { kind: "unknown", reason: `no ${metric} summary for ${d.name}` };
       for (const a of annotations)
         assumptions.add(
           `${d.id}: ${metric} ${a.quality} ${metric === "time" ? show(size(a.expr), formatDuration) : show(size(a.expr))}`,
@@ -723,4 +774,16 @@ function backoffWaits(
         kind: "unknown",
         reason: "uncapped backoff with a count that is not fixed",
       };
+}
+/**
+ * Time of a retry with `within x`: no attempt starts after x has passed, so
+ * it takes at most x plus one attempt. That bound replaces the count-based
+ * one when it is fixed and smaller, or when the count-based one is not fixed.
+ */
+function withinLimit(attempts: Cost, within: Cost, attempt: Cost): Cost {
+  const limit = add(within, attempt);
+  if (limit.kind !== "constant") return attempts;
+  return attempts.kind === "constant" && attempts.value <= limit.value
+    ? attempts
+    : limit;
 }
