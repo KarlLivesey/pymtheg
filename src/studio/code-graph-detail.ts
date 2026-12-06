@@ -303,24 +303,28 @@ export function searchNodes(
       (a, b) => a.name.length - b.name.length || a.name.localeCompare(b.name),
     );
   // Then declarations whose note mentions the text (the first found):
-  // through the notes index when the store has one and the text is long
-  // enough for its trigrams, else by a pass that skips most bodies first.
+  // through the notes index when the store has one and the text has a
+  // trigram (any characters: the phrase is quoted), else by a pass that
+  // skips most bodies first. Both keep the same rule: the note contains the
+  // text, ignoring ASCII case.
   store.readCheckpoint?.();
-  const like = "%" + text.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
-  const indexed = hasNotes(db) && text.length >= 3 && !/[\\%_]/.test(text);
+  const indexed = hasNotes(db) && [...text].length >= 3;
   const noted = db
     .prepare(
       indexed
         ? `SELECT s.id AS id,s.name AS name,s.kind AS kind,s.file AS file
-           FROM graph_notes n JOIN graph_symbols s ON s.id=n.id
-           WHERE n.doc LIKE :like LIMIT :limit`
+           FROM graph_notes JOIN graph_symbols s ON s.id=graph_notes.id
+           WHERE graph_notes MATCH :phrase
+             AND instr(lower(graph_notes.doc),lower(:text))>0 LIMIT :limit`
         : `SELECT id,name,kind,file FROM graph_symbols
            WHERE body LIKE :like ESCAPE '\\'
              AND instr(lower(json_extract(body,'$.data.doc')),lower(:text))>0 LIMIT :limit`,
     )
     .all({
-      like,
-      ...(indexed ? {} : { text }),
+      text,
+      ...(indexed
+        ? { phrase: '"' + text.replaceAll('"', '""') + '"' }
+        : { like: "%" + text.replace(/[\\%_]/g, (c) => "\\" + c) + "%" }),
       limit: SEARCH_LIMIT / 2,
     })
     .filter((row) => !found.has(row.id as string))
