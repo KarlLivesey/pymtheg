@@ -51,8 +51,23 @@ export function expressionValue(
     }
     case "unknown":
       throw Error(`Unknown value: ${e.reason}`);
+    case "quantifier": {
+      const over = expressionValue(ir, e.binder.size, env, depth + 1),
+        items =
+          typeof over === "bigint"
+            ? Array.from({ length: Number(over) }, (_, i) => BigInt(i))
+            : over;
+      if (!Array.isArray(items)) throw Error("Quantifier needs a list or Nat");
+      const holds = (item: Value) =>
+        expressionValue(
+          ir,
+          e.body,
+          { ...env, [e.binder.name]: item },
+          depth + 1,
+        ) === true;
+      return e.op === "all" ? items.every(holds) : items.some(holds);
+    }
     case "index":
-    case "quantifier":
       // Machine expansion resolves these; checking rejects them elsewhere.
       throw Error("Indexed machine state is not a flow value");
     case "field": {
@@ -94,6 +109,10 @@ export function expressionValue(
       if (e.op === "&&" && a === false) return false;
       if (e.op === "||" && a === true) return true;
       const b = expressionValue(ir, e.right, env, depth + 1);
+      if (e.op === "in") {
+        if (!Array.isArray(b)) throw Error("in needs a list");
+        return b.some((item) => json(item) === json(a));
+      }
       if (["==", "!="].includes(e.op) && (!scalar(a) || !scalar(b)))
         return (valueKey(a) === valueKey(b)) === (e.op === "==");
       if (!scalar(a) || !scalar(b)) throw Error("Invalid binary values");
