@@ -51,6 +51,11 @@ const cases = [
     "work",
   ],
   [
+    "protocol-arguments",
+    "machine Store { state used: Nat in 0..1 = 0; event put when used == 0 { used = 1; } invariant once = used <= 1; } type E = Full; op put(size: Nat) -> Result<Nat,E> effects(remote.Store) cost calls exact 1 protocol Store { submit put; outcome Ok(size) when used == 1; outcome Full when used == 0; }; flow main() -> Unit effects(remote.Store) { call put(2) as r; match r { Ok(n) => { assert n == 2; } Full => { } } }",
+    false,
+  ],
+  [
     "branch",
     "op approval() -> Bool; flow main() -> Unit { call approval() as allowed; assert allowed; }",
     true,

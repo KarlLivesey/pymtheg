@@ -43,6 +43,10 @@ export function expressionValue(
     }
     case "unknown":
       throw Error(`Unknown value: ${e.reason}`);
+    case "index":
+    case "quantifier":
+      // Machine expansion resolves these; checking rejects them elsewhere.
+      throw Error("Indexed machine state is not a flow value");
     case "field": {
       const base = expressionValue(ir, e.base, env, depth + 1);
       if (Array.isArray(base) && e.name === "count") return BigInt(base.length);
