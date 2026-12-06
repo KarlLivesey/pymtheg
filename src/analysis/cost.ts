@@ -503,12 +503,16 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
               };
             } else {
               const all = join(a.next, a.returned) ?? zero,
-                work = add(
+                attempts = add(
                   multiply(count, all),
                   s.kind === "retry" && s.backoff && metric === "time"
                     ? backoffWaits(count, s.backoff)
                     : zero,
-                );
+                ),
+                work =
+                  s.kind === "retry" && s.within && metric === "time"
+                    ? withinLimit(attempts, size(s.within.expr), all)
+                    : attempts;
               item = {
                 next: work,
                 returned: a.returned === null ? null : work,
@@ -723,4 +727,16 @@ function backoffWaits(
         kind: "unknown",
         reason: "uncapped backoff with a count that is not fixed",
       };
+}
+/**
+ * Time of a retry with `within x`: no attempt starts after x has passed, so
+ * it takes at most x plus one attempt. That bound replaces the count-based
+ * one when it is fixed and smaller, or when the count-based one is not fixed.
+ */
+function withinLimit(attempts: Cost, within: Cost, attempt: Cost): Cost {
+  const limit = add(within, attempt);
+  if (limit.kind !== "constant") return attempts;
+  return attempts.kind === "constant" && attempts.value <= limit.value
+    ? attempts
+    : limit;
 }

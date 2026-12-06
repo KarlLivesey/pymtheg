@@ -156,7 +156,7 @@ export function statements(
           );
           if (!tags.has(s.outcome))
             add(ctx, "C002", `Unknown retry outcome ${s.outcome}`, s.span);
-          for (const e of [s.backoff?.base, s.backoff?.cap])
+          for (const e of [s.backoff?.base, s.backoff?.cap, s.within?.expr])
             if (e)
               expect(
                 ctx,
