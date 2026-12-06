@@ -110,7 +110,7 @@ function lastSegment(name: string, kind: string): string {
  * `plannedKind` (a code kind, or `general` for any) to `other`'s code. */
 export function couldReach(
   link: OpenLink,
-  plannedKind: string | "general",
+  plannedKind: string,
   other: RecordCode,
 ): boolean {
   if (plannedKind !== "general" && !shows[link.kind]?.includes(plannedKind))

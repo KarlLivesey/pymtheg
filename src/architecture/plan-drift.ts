@@ -329,7 +329,9 @@ export async function planDrift(
           found = recordCode(
             ownedBy
               .all(record)
-              .flatMap((r) => graphStore.getSymbol(graph, String(r.symbol)) ?? []),
+              .flatMap(
+                (r) => graphStore.getSymbol(graph, String(r.symbol)) ?? [],
+              ),
           );
           if (codes.size >= 16) codes.delete(codes.keys().next().value!);
           codes.set(record, found);
