@@ -50,6 +50,7 @@ import {
 } from "./toolchain-prepare.js";
 import {
   inputsFingerprint,
+  registryState,
   readAnalyzerCache,
   writeAnalyzerCache,
   type ResolvedInputs,
@@ -429,7 +430,17 @@ export async function runAnalyzer(
       cfgFlags,
       resolvedFolders,
       packageDirs,
+      registryPackages,
     } = cargoRun;
+    // Without a lock, what cargo resolved from the cache is an input
+    // (ResolvedInputs.registry), captured as it was when cargo resolved.
+    const lockless =
+      contexts.find((file) => file.path === lockPath(manifest))?.text ===
+      undefined;
+    const registry = lockless
+      ? { cargoHome: install.cargoHome, packages: registryPackages }
+      : undefined;
+    const registryAtResolve = registry ? registryState(registry) : undefined;
     if (manifest && capturedSources) {
       const unchecked = await checkSelectedBinary(install.cargo, options, {
         partial,
@@ -509,13 +520,19 @@ export async function runAnalyzer(
       run,
       runReal,
     );
-    const inputs: ResolvedInputs = {
-      folders: [...resolvedFolders].sort(),
-      files: [...resolvedFiles].sort(),
-    };
     const lockText = contexts.find(
       (file) => file.path === lockPath(manifest),
     )?.text;
+    const inputs: ResolvedInputs = {
+      folders: [...resolvedFolders].sort(),
+      files: [...resolvedFiles].sort(),
+      ...(registry ? { registry } : {}),
+    };
+    if (registry && registryState(registry) !== registryAtResolve)
+      return {
+        unavailable:
+          "the Cargo cache changed for a resolved package during the Rust toolchain run",
+      };
     mark("cacheState");
     if (
       (await crateCacheState(install.cargoHome, lockText, signal)) !==
