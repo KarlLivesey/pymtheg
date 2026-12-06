@@ -4849,19 +4849,3 @@ Tuples are not added: a record says what each position means, the scaffolds
 already emit records, and `(A, B)` in a type now gives a located error that
 suggests the record.
 **Rules out:** positional tuple values and generic operations (later, if designs need them).
-
-### Generic abstract operations
-
-An abstract operation may take type parameters, `op first<T>(xs: List<T>) ->
-Maybe<T>;`, as functions do in TypeScript, Rust and Go. Each call infers its
-type arguments from its arguments in order; a parameter that appears only in
-the result is a `T001`, because a call has no explicit type arguments. The
-call records its instantiated result type, so outcome matching and the
-behaviour engine see `Maybe<Nat>`, not `Maybe<T>`. A type argument that holds
-a resource is a `T001`: ownership is tracked only for resources a signature
-names, so a resource cannot hide behind `T`. Cost contracts are unchanged.
-Scaffolds emit `first<T>`, `First[T any]` and `first<T>`; a Go contracts
-interface cannot have generic methods, so it carries a comment naming the
-function to write instead.
-**Rules out:** generic flows and rules (their bodies would need checking for
-every instantiation), and explicit type arguments at calls.
