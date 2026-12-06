@@ -49,6 +49,27 @@ test("example execution preserves large integers and refuses to choose external 
     "type E = Bad; op read() -> Result<Unit,E> effects(remote.Store) atomic; flow main() -> Result<Unit,E> effects(remote.Store) { call read() as result; return result; }",
     (ir) => {
       assert.equal(tryFlow(ir, "main", {}).completion, "unsupported");
+      // One chosen result per operation makes the example deterministic.
+      const chosen = { results: { read: [{ tag: "Ok", value: null }] } };
+      assert.equal(
+        tryFlow(ir, "main", {}, undefined, chosen).completion,
+        "complete",
+      );
+    },
+  );
+  await withSource(
+    "op size() -> Nat; flow main() -> Nat { call size() as n; return n; }",
+    async (ir) => {
+      assert.match(tryFlow(ir, "main", {}).message, /finite domain for size/);
+      const trial = await tryFlowInWorker(
+        ir,
+        "main",
+        {},
+        new AbortController().signal,
+        { results: { size: ["7"] } },
+      );
+      assert.equal(trial.completion, "complete");
+      assert.equal(trial.output, "7");
     },
   );
 });

@@ -151,14 +151,15 @@ export async function architectureReadRoutes({
     req.method === "GET" &&
     url.pathname === "/api/architecture/code-status"
   ) {
-    // Code items' shown status, from the last code index (never indexes).
+    // Code items' shown status, from the last code index (never indexes,
+    // never walks the project).
     const cancel = abortOnClose(res);
     try {
       return send(
         (
           await planCodeStatuses({
             root: service.root,
-            noSync: true,
+            storedGraph: true,
             signal: cancel.signal,
           })
         ).statuses,
@@ -201,6 +202,7 @@ export async function architectureReadRoutes({
       links: listed.links.map((r) => ({
         id: r.link.id,
         state: r.state,
+        recordChanged: r.recordChanged ?? false,
         name: r.current?.name ?? r.link.symbol.name,
         kind: r.current?.kind ?? r.link.symbol.kind,
         path: r.current?.path ?? r.link.symbol.path,
