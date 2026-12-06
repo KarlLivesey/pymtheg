@@ -7,7 +7,11 @@
  * BigInt and converts to the target type where the value is used. Machines
  * use plain i64 and bool state.
  */
-import { machineFields, machineIdentifier } from "./body.js";
+import {
+  machineFields,
+  machineIdentifier,
+  machineInt64Problem,
+} from "./body.js";
 import type {
   ContractBody,
   ContractExpr,
@@ -230,6 +234,12 @@ function expression(f: Frame, e: ContractExpr): string {
         ? `-(${expression(f, e.expr)})`
         : `-(${big(f, expression(f, e.expr))})`;
     case "binary": {
+      // std::time::Duration is unsigned and panics on a negative difference;
+      // the design allows one, so the body is withheld rather than emitted.
+      if (e.duration && e.op === "-")
+        throw new RustUnsupported(
+          "a Duration difference can be negative, which std::time::Duration cannot hold",
+        );
       const left = expression(f, e.left),
         right = expression(f, e.right);
       if (e.numeric && !f.machine)
@@ -338,6 +348,43 @@ function statements(
                 ? tagOf(f, name, callee.result)
                 : 'last_tag = "";'),
           );
+        break;
+      }
+      case "parallel": {
+        if (f.tracksTag)
+          throw new RustUnsupported(
+            "A parallel block inside a retry is not emitted yet",
+          );
+        // Scoped threads run the calls at once and may borrow locals.
+        const branches = s.calls.map((c) => {
+          const callee = f.scope.callee(c.symbolId);
+          if (!callee) throw new RustUnsupported("Unknown callee");
+          if (callee.async)
+            throw new RustUnsupported(
+              "Parallel calls to suspending operations need an async runtime's join, which the scaffold does not choose",
+            );
+          return {
+            callee,
+            binding: c.binding,
+            call: `${callee.name}(${callArgs(f, callee, c.args)})`,
+          };
+        });
+        const handles = branches.map(() => unique(f, "branch")),
+          results = branches.map((b) =>
+            b.binding
+              ? "mut " + declare(f, b.binding, { type: b.callee.result })
+              : "_",
+          ),
+          single = branches.length === 1 ? "," : "";
+        out.push(
+          `${indent}let (${results.join(", ")}${single}) = std::thread::scope(|scope| {`,
+          ...branches.map(
+            (b, i) =>
+              `${indent}    let ${handles[i]} = scope.spawn(|| ${b.call});`,
+          ),
+          `${indent}    (${handles.map((h) => `${h}.join().expect("parallel branch panicked")`).join(", ")}${single})`,
+          `${indent}});`,
+        );
         break;
       }
       case "if":
@@ -522,6 +569,9 @@ export function rustMachine(
     element = (t: string) =>
       t === "Bool" ? "bool" : t === "Enum" ? "&'static str" : "i64";
   const stateFields = machineFields(m.states, snake, scope.reserved);
+  // Machine integers are i64; a wider range or literal is not narrowed.
+  const wide = machineInt64Problem(m);
+  if (wide) throw new RustUnsupported(wide);
   const frame = (): Frame => ({
     scope,
     locals: new Map(),

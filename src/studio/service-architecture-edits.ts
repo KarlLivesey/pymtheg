@@ -12,7 +12,10 @@ import {
   nativePlanPath,
 } from "../architecture/import-merge.js";
 import { headingRegistryPath } from "../architecture/headings.js";
-import { planningIntegrityRegression } from "../architecture/planning-integrity.js";
+import {
+  planningIntegrityRegression,
+  removedRecordsInUse,
+} from "../architecture/planning-integrity.js";
 import { prepareAndIndexInWorker } from "../architecture/runner.js";
 import { planSchema } from "../architecture/schema.js";
 import { StudioError } from "./errors.js";
@@ -142,7 +145,8 @@ export async function editArchitectureDocument(
       owned,
     );
     const regression = head
-      ? planningIntegrityRegression(head, prepared.index)
+      ? (planningIntegrityRegression(head, prepared.index) ??
+        removedRecordsInUse(store, head, prepared.index))
       : null;
     if (regression) throw new ArchitectureConflict(regression);
     if (owned.aborted)

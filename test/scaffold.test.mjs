@@ -18,7 +18,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s;",
+      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s; rule under(a: Duration, b: Duration) -> Bool = a - b < 1s;",
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir, "typescript", "empty");
@@ -31,7 +31,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     );
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
-    assert.equal(functions.length, 5);
+    assert.equal(functions.length, 6);
     // The empty policy applies to abstract operations; rules keep their design.
     const body = (name) =>
       functions.find((fn) => fn.name.text === name).body.getText(tree);
@@ -53,6 +53,16 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const rust = scaffold(ir, "rust", "empty").source;
     assert.ok(rust.includes("d: std::time::Duration"), rust);
     assert.ok(rust.includes("std::time::Duration::from_millis(5000)"), rust);
+    // A Duration difference may be negative: TypeScript and Go subtract
+    // signed values; Rust's unsigned Duration would panic, so it is withheld.
+    assert.match(body("under"), /return \(\(a - b\) < 1000\);/);
+    assert.ok(go.includes("((a - b) < 1000 * time.Millisecond)"), go);
+    assert.ok(
+      rust.includes(
+        "Design body not emitted: a Duration difference can be negative",
+      ),
+      rust,
+    );
     assert.match(result.source, /amount: bigint/);
     assert.match(result.source, /readonly "id": string/);
     assert.match(result.source, /Effects: remote.Payment/);
@@ -67,9 +77,15 @@ test("generic types, operations and interfaces keep their shape in every target"
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; " +
+      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; " +
         "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
-        "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; }",
+        "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; } " +
+        // Using a concrete value as its interface needs a conversion.
+        "flow asSink(d: Disk) -> Sink { return d; } " +
+        // Parallel blocks: in turn when nothing suspends, joined otherwise.
+        "op label(id: String) -> String; op far(id: String) -> String effects(remote.S); " +
+        "flow both(id: String) -> String { parallel { call label(id) as a; call label(id) as b; } return a; } " +
+        "flow remote(id: String) -> String effects(remote.S) { parallel { call far(id) as a; call far(id) as b; } return a; }",
     );
     const { ir } = analyseFile(file);
     for (const [target, expected] of [
@@ -82,6 +98,9 @@ test("generic types, operations and interfaces keep their shape in every target"
           "export interface Sink",
           "build(size: bigint): string;",
           "DiskAsSink(self: Disk): Sink",
+          "Using a value as an interface is not emitted in bodies yet",
+          "none of these calls suspends, so they run in turn",
+          "const [a, b] = await Promise.all([far(id), far(id)]);",
         ],
       ],
       [
@@ -90,6 +109,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "type Page[T any] struct",
           "Fetch(cursor *big.Int) Page[string]",
           "First[T any](xs []T) Maybe[T]",
+          // Type and value parameters share one Go namespace.
+          "Keep[T any](TValue T) T",
           "type Sink interface",
           "func (self *Disk) Build2(size *big.Int) string",
           "func (self *Disk) Build() bool",
@@ -97,6 +118,9 @@ test("generic types, operations and interfaces keep their shape in every target"
           "type Mode interface { Sink; isMode() }",
           "func (self Mode_Slow) Build() bool",
           "var _ Sink = (Mode)(nil)",
+          "Using a value as an interface is not emitted in bodies yet",
+          "var group sync.WaitGroup",
+          "a = Far(ctx, id)",
         ],
       ],
       [
@@ -108,7 +132,10 @@ test("generic types, operations and interfaces keep their shape in every target"
           "pub trait Sink",
           "impl Sink for Disk",
           "fn build2(&self) -> bool",
+          "Using a value as an interface is not emitted in bodies yet",
           "s: std::sync::Arc<dyn Sink>",
+          "std::thread::scope(|scope| {",
+          "need an async runtime's join",
         ],
       ],
     ]) {
@@ -117,6 +144,11 @@ test("generic types, operations and interfaces keep their shape in every target"
       for (const text of expected)
         assert.ok(result.source.includes(text), text);
     }
+    // A Go interface cannot hold a generic operation, so contracts are incomplete.
+    assert.deepEqual(
+      scaffold(ir, "go", "empty", "contracts").omitted.map((o) => o.name),
+      ["first", "keep"],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

@@ -219,7 +219,10 @@ export function makeLinkView(
     libraryPassed: result.passed ?? null,
     allowMoved: result.allowMoved ?? false,
     failingCount: result.failing?.length ?? 0,
-    orphanedCount: result.orphaned?.length ?? 0,
+    orphanedCount:
+      result.orphaned?.length ??
+      result.links?.filter((l) => !l.recordPresent).length ??
+      0,
     verificationComplete,
     graph: graph
       ? {

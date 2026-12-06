@@ -54,6 +54,16 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
       d.span,
     );
   const env: Env = new Map();
+  // A shared interface default reaches its receiver as `self`.
+  const container = d.member ? ctx.ir.symbols.get(d.member.of) : undefined;
+  if (container?.kind === "interface" && d.kind === "flow")
+    bind(
+      ctx,
+      env,
+      "self",
+      { kind: "nominal", id: container.id },
+      container.nameSpan ?? container.span,
+    );
   for (const p of d.params)
     bind(ctx, env, p.name, resolve(ctx, p.type, d), p.span);
   if (d.meta.protocol) {
@@ -227,6 +237,18 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
               ctx,
               cancelEnv,
               s.binding,
+              { kind: "nominal", id: rr.resource.id },
+              s.span,
+            );
+        }
+        if (s.kind === "try") {
+          const t = ctx.ir.info.get(nodeKey(s.expr.span))?.type,
+            rr = resourceResult(ctx.ir, t);
+          if (rr && !cancelEnv.has(s.name))
+            bind(
+              ctx,
+              cancelEnv,
+              s.name,
               { kind: "nominal", id: rr.resource.id },
               s.span,
             );

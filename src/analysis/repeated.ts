@@ -41,7 +41,8 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
           ) {
             if (s.count.value === 1n) walk(s.body, loopVars, loop);
           } else walk(s.body, new Set([...loopVars, s.name]), true);
-        } else if (s.kind === "retry") walk(s.body, loopVars, true);
+        } else if (s.kind === "retry" || s.kind === "while")
+          walk(s.body, loopVars, true);
         else for (const b of blocks(s)) walk(b, loopVars, loop);
       }
     }

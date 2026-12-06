@@ -124,8 +124,9 @@ Every design write also writes `.pymtheg/design/`, one file per record, plan
 version, code link and change: commit it to share the design. The next
 command after a clone, pull or branch switch loads a changed folder into the
 database; when both the folder and the database changed since they last
-matched, it is refused and nothing changes. Not yet: reporting Git merge
-conflict markers in the folder as conflicts.
+matched, it is refused and nothing changes. A file still holding Git's
+conflict markers is reported by name and nothing is loaded until it is
+resolved.
 
 - **Graph writes.** The graph uses SQLite's write-ahead log, so readers are not
   blocked by an index, only with a SQLite that has the log-reset fix (3.51.3,
@@ -417,9 +418,10 @@ bundles, and safe concurrent first-time graph indexing.
 
 ## Plan versions
 
-Records can be design kinds (requirement, decision, risk, component,
+Records can be design kinds (requirement, decision, risk, question, component,
 milestone, test, evidence) or code kinds (module, type, interface, function,
-method, field, constant). One plan version is open at a time; each item is
+method, field, constant). A question shows `answered` once an accepted decision
+satisfies it (`plan item` names it), and `open` until then. One plan version is open at a time; each item is
 `planned`, `dropped` or `carried`. An item is built when its status says so
 (decisions, risks), when all its parts are built, or when a linked symbol is
 present and new or changed since the item entered the version; a link the
