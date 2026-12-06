@@ -122,10 +122,6 @@ try {
     process.exitCode = await (
       await import("./plan.js")
     ).planCommand(args.slice(1), cancel.signal);
-  } else if (args[0] === "observe") {
-    process.exitCode = await (
-      await import("../implementation/cli.js")
-    ).observeCommand(args.slice(1), cancel.signal);
   } else if (args[0] === "trust") {
     await trustCommand(run);
   } else if (args[0] === "install" || args[0] === "uninstall") {

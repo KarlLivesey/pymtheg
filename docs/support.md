@@ -2021,16 +2021,14 @@ remain heuristic evidence, not proof of an optimization.
 
 Contract exports preserve exact/upper cost quality, stability, atomicity, fresh creation and resource transitions. Expression comparison ignores syntax-only whitespace/comments/parentheses while retaining values and grouping. Recovered files contribute to standalone output roots. Trial responses preserve interpreter assumptions on successful and unresolved outcomes. None of these changes increases the set of proved claims. The focused GUI tests for assumption display and input-edit cancellation now pass; broader GUI validation remains pending.
 
-## Existing-code observation (first slice)
+## Existing code
 
-`observe FILE.ts... --root PROJECT --label VERSION --out GRAPH.json` captures
-selected TypeScript/JavaScript files with the real TypeScript parser and symbol
-resolver. It does not execute their code. Sources, hashes, declaration spans,
-body categories and resolved/unresolved edges form a portable content snapshot.
-Syntax errors and unresolved relationships stay explicit; unsupported languages
-are not treated as empty graphs. Git commit/dirty metadata is recorded when
-available. `--retain` stores a named immutable observation in architecture history;
-the graph views and explicit bindings described below use these observations.
+The observed-code store (`observe`, captured code versions and their plan
+bindings) is retired. Existing code is read through the code graph
+(`pymtheg graph`, MCP `code_graph`) and linked to records with requirement
+links (`pymtheg link`, MCP `requirement_links`). Stores and history archives
+that hold captured versions still open and import; the captured documents are
+kept as stored and no longer read.
 
 ## Visual blocks (initial working editor)
 
@@ -2068,22 +2066,6 @@ incomplete design evidence. Reordering carries leading notes with the next step;
 removal preserves notes. Changes are drafts until saved. Text and Blocks share
 undo and recovery. This is a supported subset, not yet the completed visual
 builder required by the enlarged release scope.
-
-## Plan / existing-code comparison (working first slice)
-
-Named TS/JS observations and explicit plan-to-code bindings persist with architecture
-history. Studio and MCP page the planned graph, observed graph and structural gaps;
-CLI `observe --retain` saves a version. Old code snapshots remain inspectable after a
-new capture. A present body is not a verified implementation. An unlinked record,
-empty/fail-fast body, changed code/plan, missing covered declaration or unknown
-coverage remains distinct. Native observation readers for Rust/Go/Apex and contract
-conformance evidence are not delivered by this feature.
-
-Bindings are many-to-many, with up to 20 code declarations per planned record and
-100,000 bindings per workspace. Adding or removing a pair preserves other pairs
-and earlier checkpoints. New bindings compare design intent separately from
-administrative status/review metadata. Legacy bindings retain their previous
-comparison semantics until explicitly renewed.
 
 ## Post-thirteenth authoring and recovery boundary
 

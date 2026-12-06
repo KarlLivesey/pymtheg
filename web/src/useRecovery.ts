@@ -86,7 +86,6 @@ export function useRecovery(
     !!workspace.context?.typeDraft ||
     !!workspace.context?.declarationDraft ||
     !!workspace.context?.operationDraft ||
-    !!workspace.context?.implementationDrafts?.length ||
     !!workspace.context?.rangeDrafts?.length ||
     !!workspace.context?.interfaceDraft ||
     !!workspace.context?.newDesign;
