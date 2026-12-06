@@ -113,6 +113,8 @@ export type Stmt = Located & {
   noSpan?: Span;
 } & (
     | { kind: "let"; name: string; expr: Expr }
+    /** `let name = result?;` binds the Ok payload or passes the error on. */
+    | { kind: "try"; name: string; expr: Expr }
     | { kind: "invoke"; name: string; args: Arg[]; binding: string | null }
     | { kind: "if"; test: Expr; yes: Stmt[]; no: Stmt[] }
     | {
@@ -133,6 +135,8 @@ export type Stmt = Located & {
         outcome: string;
         /** `backoff 1s..30s`: wait base, doubling up to cap, between attempts. */
         backoff?: { base: Expr; cap?: Expr; span: Span };
+        /** `within 15min`: no attempt starts once this much time has passed. */
+        within?: { expr: Expr; span: Span };
         body: Stmt[];
       }
     | { kind: "return" | "propagate" | "assert"; expr: Expr }
@@ -299,6 +303,7 @@ export function exprChildren(e: Expr): Expr[] {
 export function expressions(s: Stmt): Expr[] {
   switch (s.kind) {
     case "let":
+    case "try":
     case "return":
     case "propagate":
     case "assert":
@@ -315,6 +320,7 @@ export function expressions(s: Stmt): Expr[] {
         s.count,
         ...(s.backoff ? [s.backoff.base] : []),
         ...(s.backoff?.cap ? [s.backoff.cap] : []),
+        ...(s.within ? [s.within.expr] : []),
       ];
     default:
       return [];

@@ -194,7 +194,7 @@ export function storeContentStorage(
   store: ArchitectureStore,
   documents: readonly ArchitectureDocument[],
 ) {
-  return contentStorage(store.db, documents);
+  return contentStorage(store.db, version(store), documents);
 }
 export async function saveStoreCheckpoint(
   store: ArchitectureStore,

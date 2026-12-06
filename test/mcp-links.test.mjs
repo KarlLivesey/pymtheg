@@ -95,6 +95,12 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     // The revision says where it was made.
     const summary = await call("read_architecture", { section: "summary" });
     assert.equal(summary.revisions[0].source, "Saved over MCP (plan_versions)");
+    // remove deletes a record nothing depends on, as the CLI does.
+    const removed = await call("plan_versions", {
+      action: "remove",
+      item: "N0",
+    });
+    assert.equal(removed.removed, "N0", JSON.stringify(removed));
     const ids = [];
     for (const [i, path, selector] of [
       [1, "a.go", "SaveGo"],

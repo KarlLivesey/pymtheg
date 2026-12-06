@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import type { AutoSyncStatus } from "../graph/auto-sync.js";
+import { graphSyncStatus, workerInventory } from "./graph-sync.js";
 import { operationError } from "./operation-errors.js";
 import {
   graphDeadline,
@@ -83,6 +85,8 @@ function resultPage(
     offset: number;
     ref?: string | undefined;
   },
+  /** Auto-sync as it stands when the page is served (`sync.autoSync`). */
+  autoSync?: AutoSyncStatus,
 ): CallToolResult {
   if (!job.exited) return output(state(job));
   if (job.state === "error") return failure(job.error, job.id);
@@ -134,7 +138,13 @@ function resultPage(
     try {
       return output({
         ...state(job),
-        summary: view.summary,
+        summary:
+          autoSync && autoSync.mode !== "off"
+            ? {
+                ...view.summary,
+                sync: { ...(view.summary.sync as object), autoSync },
+              }
+            : view.summary,
         ...(view.tables.failed_files!.length
           ? {
               failedFiles: {
@@ -256,28 +266,54 @@ export function registerGraphTools(
           throw Error(
             "A requirement-link job is running; await link_result before starting graph work.",
           );
-        const job = graphJobs.start(workspace.graph, {
-          command: a.action,
-          args:
-            a.action === "explore"
-              ? a.query!.split(/[\s,]+/).filter(Boolean)
-              : needs
-                ? [
-                    a.query!,
-                    ...(a.to !== undefined ? [a.to] : []),
-                    ...(a.symbol !== undefined ? [a.symbol] : []),
-                  ]
-                : [],
-          limit: a.limit,
-          depth: a.depth,
-          noSync: a.noSync,
-          caseSensitive: a.caseSensitive,
-          includePossible: a.includePossible,
-          ...(a.download && {
-            dependencyAnswers: a.download,
-            rememberDependencies: a.remember,
-          }),
-        });
+        // The Rust toolchain route indexes the whole tree in the background
+        // after a sync left it pending: an index started now would only
+        // take the store over from it.
+        if (a.action === "index" && workspace.graph.upgrade.child)
+          throw Object.assign(
+            Error(
+              "The Rust toolchain route is indexing this project in the background.",
+            ),
+            {
+              code: "busy",
+              retryable: true,
+              action:
+                "Retry code_graph index when it finishes (code_graph status shows the Rust route pending until then); queries meanwhile answer from the last complete index.",
+            },
+          );
+        // Auto-sync: while the tree is watched a query reads the index as it
+        // stands and never syncs (the lease holder does); the tree comes
+        // from the live inventory, never from a walk.
+        const inventory =
+          a.action === "index"
+            ? undefined
+            : await workerInventory(workspace.sync, ctx.mcpReq.signal);
+        const job = graphJobs.start(
+          workspace.graph,
+          {
+            command: a.action,
+            args:
+              a.action === "explore"
+                ? a.query!.split(/[\s,]+/).filter(Boolean)
+                : needs
+                  ? [
+                      a.query!,
+                      ...(a.to !== undefined ? [a.to] : []),
+                      ...(a.symbol !== undefined ? [a.symbol] : []),
+                    ]
+                  : [],
+            limit: a.limit,
+            depth: a.depth,
+            noSync: a.noSync || !!inventory,
+            caseSensitive: a.caseSensitive,
+            includePossible: a.includePossible,
+            ...(a.download && {
+              dependencyAnswers: a.download,
+              rememberDependencies: a.remember,
+            }),
+          },
+          inventory,
+        );
         if (a.wait && !job.exited)
           await waitForGraph(
             job,
@@ -286,11 +322,11 @@ export function registerGraphTools(
             progressFor(ctx),
             (options.deadline ?? graphDeadline)(agentLimits.graphInlineWaitMs),
           );
-        return resultPage(job, {
-          section: a.section,
-          offset: 0,
-          limit: a.limit,
-        });
+        return resultPage(
+          job,
+          { section: a.section, offset: 0, limit: a.limit },
+          await graphSyncStatus(workspace.sync),
+        );
       } catch (error) {
         return failure(error, graphJobs.activeId(workspace.graph) ?? undefined);
       }
@@ -335,7 +371,7 @@ export function registerGraphTools(
           );
           job = graphJobs.get(workspace.graph, a.jobId);
         }
-        return resultPage(job, a);
+        return resultPage(job, a, await graphSyncStatus(workspace.sync));
       } catch (error) {
         return failure(error, a.jobId);
       }

@@ -97,6 +97,10 @@ export function symbolsAt(
     .all(file, ...(point ? [start, start, start] : [end, start, start, end]))
     .map((row) => JSON.parse(row.body as string) as GraphSymbol);
 }
+/** Symbols named `name` or whose identity is `name`: declarations whose
+ * identity is exactly `name` (a top-level declaration of that name, or the
+ * qualified identity asked for) before members and fields that only share
+ * the name, block-local symbols last; then by file. */
 export function namedSymbols(
   db: DatabaseSync,
   name: string,
@@ -106,9 +110,9 @@ export function namedSymbols(
   return db
     .prepare(
       `SELECT body FROM graph_symbols WHERE name=? OR json_extract(body,'$.identity')=?
-         ORDER BY COALESCE(json_extract(body,'$.data.scoped'),0),file,id LIMIT ?`,
+         ORDER BY COALESCE(json_extract(body,'$.data.scoped'),0),json_extract(body,'$.identity')<>?,file,id LIMIT ?`,
     )
-    .all(name, name, limit)
+    .all(name, name, name, limit)
     .map((row) => JSON.parse(row.body as string) as GraphSymbol);
 }
 /** Symbols named `name` whose identity contains `fragment`. */

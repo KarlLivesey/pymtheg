@@ -319,7 +319,7 @@ test("near matches: a selector that selects nothing suggests, never selects; a R
         "pub struct B;\nimpl B { pub fn new() -> B { B } }\npub struct W<T> { v: T }\nimpl<T: Clone> W<T> { pub fn get(&self) -> T { self.v.clone() } }\n",
       "go.mod": "module example.com/n\n\ngo 1.22\n",
       "c/c.go":
-        "package c\n\ntype Cache struct{ n int }\n\nfunc (c *Cache) GetOrCompute() int { return c.n }\n\nfunc (c Cache) Size() int { return c.n }\n",
+        "package c\n\ntype Cache struct{ n int }\n\nfunc (c *Cache) GetOrCompute() int { return c.n }\n\nfunc (c Cache) Size() int { return c.n }\n\nfunc Size() int { return 0 }\n",
     },
     async (s, root) => {
       const ask = async (query) => {
@@ -351,6 +351,17 @@ test("near matches: a selector that selects nothing suggests, never selects; a R
           query,
         );
       assert.equal((await ask("Cache.Missing")).summary.status, "not-found");
+      // A bare name shared by a top-level declaration and a member is
+      // ambiguous, with the top-level declaration listed first.
+      const shared = await ask("Size");
+      assert.equal(shared.summary.status, "ambiguous");
+      assert.deepEqual(
+        shared.items.map((i) => [i.kind, i.qualifiedName]),
+        [
+          ["function", "Size"],
+          ["method", "(Cache).Size"],
+        ],
+      );
       const near = await ask("A::new");
       assert.equal(near.summary.status, "not-found");
       assert.deepEqual(
