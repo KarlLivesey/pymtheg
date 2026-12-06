@@ -304,7 +304,9 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
 });
 test("MCP verify needs no installed integration and still reports an unsupported design slice", async () =>
   fixture(async (client) => {
-    const source = "flow main() -> Unit { assert true; }";
+    // Another declaration's open result does not decide verify's status.
+    const source =
+      'flow main() -> Unit { assert true; } rule later(n: Nat) -> Bool = unknown "decide later";';
     const verified = await call(client, "explore_behaviour", {
       file: "main.pym",
       buffers: { "main.pym": source },

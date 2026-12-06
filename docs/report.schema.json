@@ -59,6 +59,9 @@
         "requested": {
           "type": "string"
         },
+        "entry": {
+          "type": "string"
+        },
         "staleFiles": {
           "type": "array",
           "items": {
