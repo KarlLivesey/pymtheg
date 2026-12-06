@@ -31,7 +31,14 @@ function ensureTables(db: Database) {
       "CREATE INDEX IF NOT EXISTS plan_records_kind ON plan_records (kind, id);" +
       "CREATE TABLE IF NOT EXISTS plan_record_links (document TEXT NOT NULL, position INTEGER NOT NULL, ordinal INTEGER NOT NULL, source TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, PRIMARY KEY (document, position, ordinal));" +
       "CREATE INDEX IF NOT EXISTS plan_record_links_source ON plan_record_links (source);" +
-      "CREATE INDEX IF NOT EXISTS plan_record_links_target ON plan_record_links (target);",
+      "CREATE INDEX IF NOT EXISTS plan_record_links_target ON plan_record_links (target);" +
+      // Lookups scoped to one plan document (plan-records-read.ts) lead with
+      // the document and the looked-up column, so a lookup reads its own
+      // rows instead of walking the document in position order.
+      "CREATE INDEX IF NOT EXISTS plan_records_doc_id ON plan_records (document, id, position);" +
+      "CREATE INDEX IF NOT EXISTS plan_records_doc_parent ON plan_records (document, parent, position);" +
+      "CREATE INDEX IF NOT EXISTS plan_records_doc_location ON plan_records (document, location, position);" +
+      "CREATE INDEX IF NOT EXISTS plan_record_links_doc_target ON plan_record_links (document, target, kind, position, ordinal);",
   );
 }
 
@@ -43,6 +50,16 @@ function activeSnapshot(db: Database): string | null {
     )
     .get();
   return typeof row?.snapshot === "string" ? row.snapshot : null;
+}
+
+/** Every row index this version expects exists (a store made by an earlier
+ * version gets the missing ones on its next writable open). */
+export function planRowIndexesCurrent(db: Database): boolean {
+  return !!db
+    .prepare(
+      "SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = 'plan_record_links_doc_target'",
+    )
+    .get();
 }
 
 /** The rows reflect the active revision's plan documents. */
@@ -63,7 +80,19 @@ export function refreshPlanRows(
 ): void {
   // Tables made just now are empty whatever `meta` says.
   const existed = hasRows(db);
-  ensureTables(db);
+  // Missing tables or indexes are made in their own committed transaction:
+  // under `takeWriteLock` an unused transaction is rolled back, which would
+  // undo them when the rows turn out to be current.
+  if (!existed || !planRowIndexesCurrent(db)) {
+    beginImmediate(db);
+    try {
+      ensureTables(db);
+      db.exec("COMMIT");
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
   if (existed && planRowsFresh(db)) return;
   const snapshot = activeSnapshot(db) ?? "";
   beginImmediate(db);
