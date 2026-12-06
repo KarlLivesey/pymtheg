@@ -123,18 +123,15 @@ export function PlanVersionsPanel({
     };
   }, [selected, reads, changes]);
 
-  const change = async (data: Record<string, unknown>) => {
+  // Once saved, `done` clears only the fields of the form that asked, so
+  // what was typed elsewhere meanwhile (the version may refresh before the
+  // save returns) stays.
+  const change = async (data: Record<string, unknown>, done = () => {}) => {
     setBusy(true);
     setError("");
     try {
       await api("plan-versions", data);
-      setSelected("");
-      setNextId("");
-      setNextTitle("");
-      setMarking(null);
-      setReason("");
-      setAdding("");
-      setAddGroup("");
+      done();
       setReads((n) => n + 1);
       onChanged();
     } catch (e) {
@@ -269,13 +266,19 @@ export function PlanVersionsPanel({
                           aria-label={`${marking.action === "drop" ? "Drop" : "Carry"} ${i.item}`}
                           onSubmit={(e) => {
                             e.preventDefault();
-                            void change({
-                              action: marking.action,
-                              item: i.item,
-                              ...(reason.trim()
-                                ? { reason: reason.trim() }
-                                : {}),
-                            });
+                            void change(
+                              {
+                                action: marking.action,
+                                item: i.item,
+                                ...(reason.trim()
+                                  ? { reason: reason.trim() }
+                                  : {}),
+                              },
+                              () => {
+                                setMarking(null);
+                                setReason("");
+                              },
+                            );
                           }}
                         >
                           <label>
@@ -333,15 +336,21 @@ export function PlanVersionsPanel({
               aria-label="Add records to this version"
               onSubmit={(e) => {
                 e.preventDefault();
-                void change({
-                  action: "plan",
-                  items: [
-                    {
-                      item: bare(adding),
-                      ...(addGroup.trim() ? { group: addGroup.trim() } : {}),
-                    },
-                  ],
-                });
+                void change(
+                  {
+                    action: "plan",
+                    items: [
+                      {
+                        item: bare(adding),
+                        ...(addGroup.trim() ? { group: addGroup.trim() } : {}),
+                      },
+                    ],
+                  },
+                  () => {
+                    setAdding("");
+                    setAddGroup("");
+                  },
+                );
               }}
             >
               <label>
@@ -388,6 +397,11 @@ export function PlanVersionsPanel({
             };
             void change(
               open ? { action: "finish", next } : { action: "start", ...next },
+              () => {
+                setSelected("");
+                setNextId("");
+                setNextTitle("");
+              },
             );
           }}
         >
