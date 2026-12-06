@@ -1503,6 +1503,11 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       C1: "planned",
       F1: "planned",
     });
+    const q1 = async () => {
+      const d = await planItemDetail({ ...options, item: "Q1" });
+      return [d.status, d.answeredBy];
+    };
+    assert.deepEqual(await q1(), ["open", []]);
     await changePlanVersion({
       ...options,
       action: "plan",
@@ -1523,6 +1528,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       C1: "built",
       F1: "built",
     });
+    // An accepted decision that satisfies a question answers it.
+    assert.deepEqual(await q1(), ["answered", ["plan:D1"]]);
     // R1 has no code of its own: status names what built it, F1 and its code.
     const r1 = (await planVersionStatus(options)).version.items.find(
       (i) => i.item === "R1",

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { settledStatuses } from "./plan-progress.js";
 import { codeKinds } from "./plan-status.js";
 import {
   sourceRegistry,
@@ -92,13 +93,12 @@ export function openArchitectureWork(
     group.push(edge);
     outgoing.set(edge.from, group);
   }
-  const settled = new Set(["accepted", "implemented", "reviewed"]);
   const answeredBy = new Set(
     index.edges
       .filter(
         (e) =>
           e.kind === "satisfies" &&
-          settled.has(current.get(e.from)?.status ?? ""),
+          settledStatuses.has(current.get(e.from)?.status ?? ""),
       )
       .map((e) => e.to),
   );
