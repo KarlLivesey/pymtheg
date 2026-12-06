@@ -41,7 +41,7 @@ import {
   type SparePool,
 } from "../shared/spare-workers.js";
 import { analyseInWorker } from "../cli/coordinator.js";
-import { runBackend } from "../backends/adapter.js";
+import { runBackend, sessionEntry } from "../backends/adapter.js";
 import { staleSourcesAsync } from "../language/project.js";
 import { type Report, exitStatus } from "../reporting/report.js";
 import type { ProjectIR } from "../semantic/core.js";
@@ -427,7 +427,8 @@ async function execute(
     report.diagnostics.push(...results.flatMap((r) => r.diagnostics));
   }
   report.session.requested = kind;
-  if (kind !== "check" && request.entry) report.session.entry = request.entry;
+  if (kind !== "check" && request.entry)
+    report.session.entry = ir ? sessionEntry(ir, request.entry) : request.entry;
   if (signal.aborted) report.session.state = "Cancelled";
   if (ir && !signal.aborted) {
     try {
