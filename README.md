@@ -204,6 +204,8 @@ checks completed without errors; **1** design errors or a counterexample;
 **2** incomplete, unsupported, timed out or stale; **3** invocation, file,
 integration or internal failure; **130** cancelled. When several apply,
 cancellation wins, then a failure (3), then errors (1), then incomplete (2).
+For `verify` and `simulate`, counterexamples and incomplete results count only
+for `--entry`; design errors anywhere still give 1.
 `verify` stops at `--state-budget` distinct states (default 1,000,000);
 properties it has not violated by then are inconclusive (exit 2), never passed.
 `--format json` gives versioned output; every behaviour result carries
