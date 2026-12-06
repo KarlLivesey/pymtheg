@@ -45,8 +45,12 @@ export function analysisWorkers(groups: number, files: number): number {
   if (groups < MIN_GROUPS || files < MIN_FILES) return 1;
   // Room for at least two workers of the smallest size seen.
   if (freemem() / 2 < 2 * MIN_WORKER_BYTES) return 1;
-  return Math.max(1, Math.min(cpus().length, groups));
+  // Each worker builds the whole model before its first group: past one
+  // worker per FILES_PER_WORKER files, that costs more than it saves.
+  const byWork = Math.max(2, Math.floor(files / FILES_PER_WORKER));
+  return Math.max(1, Math.min(cpus().length, groups, byWork));
 }
+const FILES_PER_WORKER = 250;
 /** The smallest heap a worker was measured to need (a small project's model and program). */
 const MIN_WORKER_BYTES = 512 * MIB;
 const MIN_GROUPS = 4;
