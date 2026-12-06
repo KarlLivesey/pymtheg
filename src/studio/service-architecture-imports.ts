@@ -153,11 +153,7 @@ export async function previewArchitectureImport(
                 : importResolutionSchema.array().parse(raw.resolutions),
           },
         ),
-        prepared = await prepareDesign(
-          current,
-          merged.documents,
-          owned,
-        ),
+        prepared = await prepareDesign(current, merged.documents, owned),
         index = prepared.index;
       if (owned.aborted) throw new StudioError(409, "Import preview cancelled");
       const preview = importPreviewSchema.parse({

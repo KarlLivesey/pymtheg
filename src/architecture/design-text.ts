@@ -70,7 +70,11 @@ export function fileNameProblem(id: string, what: string, suffix = "") {
 /** Why a native plan record of this index cannot name its design file
  * (`plan/records/<ID>.json`), or null. */
 export function planRecordNameProblem(
-  entities: readonly { id: string; conflictOf?: string; document: string }[],
+  entities: readonly {
+    id: string;
+    conflictOf?: string | undefined;
+    document: string;
+  }[],
 ): string | null {
   for (const entity of entities) {
     const id = entity.conflictOf ?? entity.id;

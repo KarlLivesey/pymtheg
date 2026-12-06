@@ -279,11 +279,7 @@ export async function importArchitectureFolder(
     "refresh",
     { collectConflicts: true, resolutions: options.resolutions ?? [] },
   );
-  const prepared = await prepareDesign(
-    current,
-    merged.documents,
-    signal,
-  );
+  const prepared = await prepareDesign(current, merged.documents, signal);
   const brokenLinks = newlyBrokenAuthoredLinks(
     head,
     prepared.index,
