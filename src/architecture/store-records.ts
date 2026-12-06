@@ -13,6 +13,7 @@ import {
   draftTooLarge,
   draftWithinLimit,
 } from "./draft.js";
+import { ArchitectureConflict } from "./import-merge.js";
 
 export function activeRevisionId(db: Database): string | null {
   const active = db
@@ -63,7 +64,7 @@ export function saveDraft(
   try {
     const current = readDraft(db);
     if (current.version !== expectedVersion)
-      throw Error(
+      throw new ArchitectureConflict(
         "An architecture draft was changed in another session. Your local text is preserved; reload to review the other draft before replacing it.",
       );
     db.prepare(

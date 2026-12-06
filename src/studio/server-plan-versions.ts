@@ -49,6 +49,8 @@ const changeSchema = z.discriminatedUnion("action", [
       item: z.string().min(1).max(120),
       reason: text(4000),
       expectedVersion,
+      // The entry as the page showed it: a changed entry is kept.
+      expectedEntry: z.string().min(1).max(64).optional(),
     })
     .strict(),
   z
@@ -62,8 +64,9 @@ const changeSchema = z.discriminatedUnion("action", [
     .strict(),
 ]);
 
-/** Plan-version refusals keep their code; a refusal is a conflict or bad input, never a crash. */
-function studioError(error: unknown): unknown {
+/** Plan-version refusals keep their code; a refusal is a conflict or bad
+ * input, never a crash. Every route that changes plan versions maps them. */
+export function planVersionStudioError(error: unknown): unknown {
   if (!(error instanceof PlanVersionError)) return error;
   const conflict = [
     "conflict",
@@ -167,7 +170,7 @@ export function planVersionRoutes(
         );
       }
     } catch (error) {
-      throw studioError(error);
+      throw planVersionStudioError(error);
     }
     return false;
   };

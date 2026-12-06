@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Built-in Map values: entries sorted by key, so equal maps are one state. */
-import { json } from "../shared/identity.js";
+import { valueKey } from "./value-identity.js";
 import { mapBuiltin } from "../semantic/core-maps.js";
 import type { Value } from "./values.js";
 
@@ -32,16 +32,16 @@ const keyOrder = (a: Value, b: Value): number =>
       : a > b
         ? 1
         : 0
-    : json(a) < json(b)
+    : valueKey(a) < valueKey(b)
       ? -1
-      : json(a) > json(b)
+      : valueKey(a) > valueKey(b)
         ? 1
         : 0;
 
 /** A map from entries; a later entry for the same key replaces an earlier one. */
 export function mapOf(entries: [Value, Value][]): MapValue {
   const byKey = new Map<string, [Value, Value]>();
-  for (const [k, v] of entries) byKey.set(json(k), [k, v]);
+  for (const [k, v] of entries) byKey.set(valueKey(k), [k, v]);
   return { map: [...byKey.values()].sort((a, b) => keyOrder(a[0], b[0])) };
 }
 
@@ -54,11 +54,11 @@ export function mapCall(
   if (target === mapBuiltin.empty) return { map: [] };
   if (!Object.values(mapBuiltin).includes(target as never)) return undefined;
   if (!receiver || !isMap(receiver)) throw Error("Map operation needs a map");
-  const key = json(args[0] ?? null),
-    rest = receiver.map.filter(([k]) => json(k) !== key);
+  const key = valueKey(args[0] ?? null),
+    rest = receiver.map.filter(([k]) => valueKey(k) !== key);
   switch (target) {
     case mapBuiltin.get: {
-      const found = receiver.map.find(([k]) => json(k) === key);
+      const found = receiver.map.find(([k]) => valueKey(k) === key);
       return found
         ? { tag: "Some", value: found[1] }
         : { tag: "None", value: null };

@@ -127,6 +127,21 @@ try {
     body: JSON.stringify({ action: "drop", item: "R2", expectedVersion: "v1" }),
   });
   assert.equal(stale.status, 409, await stale.text());
+  // So is one for the open version whose entry changed since it was shown.
+  const staleEntry = await fetch(new URL("/api/plan-versions", app.url), {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${app.token}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({
+      action: "drop",
+      item: "R2",
+      expectedVersion: "v2",
+      expectedEntry: "0".repeat(16),
+    }),
+  });
+  assert.equal(staleEntry.status, 409, await staleEntry.text());
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
     "To build",
   );

@@ -191,17 +191,25 @@ async function createFileOnce(path: string, text: string): Promise<boolean> {
     });
   }
 }
+/** Creates `path` if absent; refuses anything but a real directory there. */
+async function ownDirectory(path: string, what: string, mode?: number) {
+  await mkdir(path, { mode }).catch((error) => {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  });
+  const info = await lstat(path);
+  if (!info.isDirectory() || info.isSymbolicLink())
+    throw Error(`${what} must be a directory, not a symbolic link`);
+}
 async function protectLocalStorage(root: string): Promise<string[]> {
   const filesCreated: string[] = [];
   const storage = storageDirectory(root, "marker", true);
-  await mkdir(storage, { mode: 0o700 }).catch((error) => {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-  });
-  const storageStat = await lstat(storage);
-  if (!storageStat.isDirectory() || storageStat.isSymbolicLink())
-    throw Error(
-      "Local architecture storage must be a directory, not a symbolic link",
-    );
+  await ownDirectory(storage, "Local architecture storage", 0o700);
+  // The committed design folder (written on every design change) starts
+  // with its merge and ignore rules, so init and a first write agree. Both
+  // folders are checked before any file is written, so a linked folder
+  // leaves nothing behind, in the project or outside it.
+  const design = resolve(storage, "design");
+  await ownDirectory(design, "The design folder .pymtheg/design");
   if (
     await createOnce(
       resolve(storage, ".gitignore"),
@@ -209,12 +217,6 @@ async function protectLocalStorage(root: string): Promise<string[]> {
     )
   )
     filesCreated.push(".pymtheg/.gitignore");
-  // The committed design folder (written on every design change) starts
-  // with its merge and ignore rules, so init and a first write agree.
-  const design = resolve(storage, "design");
-  await mkdir(design).catch((error) => {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-  });
   for (const [name, text] of Object.entries(designFolderFiles))
     if (await createOnce(resolve(design, name), text))
       filesCreated.push(`.pymtheg/design/${name}`);

@@ -69,7 +69,12 @@ test("D and H: refusals name the accepted arguments; project_info says files are
   project({ "d.pym": machine }, async (s) => {
     const { tools } = await s.client.listTools();
     const links_ = tools.find((t) => t.name === "requirement_links");
-    assert.match(links_.description, /refresh link, to;/);
+    assert.match(links_.description, /refresh link, to, expectedTarget;/);
+    // plan_versions remove deletes a record: clients must ask first.
+    assert.equal(
+      tools.find((t) => t.name === "plan_versions").annotations.destructiveHint,
+      true,
+    );
     assert.match(links_.description, /unlinked symbols, symbolLimit;/);
     const refresh = await errorText(s, "requirement_links", {
       action: "refresh",
@@ -78,7 +83,7 @@ test("D and H: refusals name the accepted arguments; project_info says files are
     });
     assert.equal(
       refresh,
-      "note is not accepted by refresh. refresh accepts link, to, plus wait, section, limit and noSync.",
+      "note is not accepted by refresh. refresh accepts link, to, expectedTarget, plus wait, section, limit and noSync.",
     );
     const unlinked = await errorText(s, "requirement_links", {
       action: "unlinked",

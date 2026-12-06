@@ -26,6 +26,7 @@ import {
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
 import { planSchema, type PlanItem } from "./schema.js";
+import { fileNameProblem } from "./design-text.js";
 import {
   readStoreDocument,
   storeActiveRevisionId,
@@ -33,6 +34,7 @@ import {
 } from "./store.js";
 import { planRecords, type PlanRecordInput } from "./plan-records.js";
 import {
+  entryDigest,
   planVersionsSchema,
   PlanVersionError,
   type EntryProgressState,
@@ -183,6 +185,9 @@ export interface PlanVersionItem {
   group: string;
   state: EntryProgressState;
   reason?: string;
+  /** The stored entry as shown (`entryDigest`); absent when the record is
+   * not in the version. A drop, carry or replan sends it as expectedEntry. */
+  entry?: string;
   /** Active code links now (state from the code-link resolver). */
   links: { id: string; state: string; identity: string; path: string }[];
   /** Built with no code link of its own: the built records that satisfy it
@@ -282,7 +287,13 @@ function pageArgument(
  * finished version keeps the links that built it; those are shown. */
 function itemRow(
   records: PlanRecords,
-  entry: { item: string; group: string; reason?: string; links?: string[] },
+  entry: {
+    item: string;
+    group: string;
+    reason?: string;
+    links?: string[];
+    state?: PlanVersionEntry["state"];
+  },
   state: EntryProgressState,
   current: readonly ItemLink[],
 ): PlanVersionItem {
@@ -298,6 +309,9 @@ function itemRow(
     group: entry.group,
     state,
     ...(entry.reason ? { reason: entry.reason } : {}),
+    ...(entry.state
+      ? { entry: entryDigest({ ...entry, state: entry.state }) }
+      : {}),
     links: shown.map(({ id, state, identity, path }) => ({
       id,
       state,
@@ -546,6 +560,9 @@ export type PlanVersionChange =
       action: "drop" | "carry" | "replan";
       item: string;
       reason?: string;
+      /** The entry as the caller showed it (`PlanVersionItem.entry`): the
+       * change is refused, changing nothing, when the entry changed since. */
+      expectedEntry?: string;
     }
   | { action: "finish"; next: { id: string; title?: string; note?: string } };
 export type ChangePlanVersionInput = CodeLinkOptions &
@@ -688,6 +705,16 @@ function requireExpectedOpen(db: Database, expected: string | undefined) {
 export async function changePlanVersion(
   input: ChangePlanVersionInput,
 ): Promise<PlanVersionStatus & { checkpoint: string | null }> {
+  // A new version names a design folder: refused before any transaction.
+  const newId =
+    input.action === "start"
+      ? input.id
+      : input.action === "finish"
+        ? input.next.id
+        : undefined;
+  const nameProblem =
+    newId !== undefined && fileNameProblem(newId, "The version name");
+  if (nameProblem) throw new PlanVersionError("invalid-input", nameProblem);
   const items =
     input.action === "start" || input.action === "plan"
       ? (input.items ?? []).map((i) => ({ ...i, item: bare(i.item) }))
@@ -771,6 +798,7 @@ export async function changePlanVersion(
             input.action
           ],
           input.reason,
+          input.expectedEntry,
         );
         break;
       case "finish": {

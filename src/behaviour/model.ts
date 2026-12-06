@@ -221,8 +221,16 @@ function lowerMachine(
       );
     eventNames.add(e.name);
   }
-  const stateNames = new Set(d.states.map((s) => s.name)),
-    enumValues = new Set(d.states.flatMap((s) => s.values ?? []));
+  // Likewise a repeated state name would merge two states into one.
+  const stateNames = new Set<string>();
+  for (const s of d.states) {
+    if (stateNames.has(s.name))
+      reasons.push(
+        `State ${s.name} is declared twice in the composed model at ${s.span.start}`,
+      );
+    stateNames.add(s.name);
+  }
+  const enumValues = new Set(d.states.flatMap((s) => s.values ?? []));
   function supported(e: Expr): void {
     if (e.kind === "name" && !stateNames.has(e.name))
       reasons.push(`Unknown state ${e.name} at ${e.span.start}`);
