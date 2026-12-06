@@ -454,9 +454,6 @@ test("Node expected but left out of the program: its installed declarations say 
     await other.write(path, text);
   await other.request("index");
   other.read((store) =>
-    assert.equal(
-      linkAt(store, "Math.max").data.reason,
-      "missing-global-types",
-    ),
+    assert.equal(linkAt(store, "Math.max").data.reason, "missing-global-types"),
   );
 });
