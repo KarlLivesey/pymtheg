@@ -1525,7 +1525,10 @@ test("plan versions: built comes from code links; finish needs every item built,
       await writeStoreCodeLink(direct, "local-only", { record: "R2" });
       closeArchitectureStore(direct);
       await edit("Pulled again");
-      await assert.rejects(() => codeLinkHistory(cloned), /both changed/);
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /changed outside Pymtheg/,
+      );
       assert.equal(await titleOf(), "Pulled title");
     } finally {
       await rm(clone, { recursive: true, force: true });
