@@ -32,10 +32,14 @@ import { hash, hashParts } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import { compareRecordedChanges } from "../storage/recorded-history.js";
 import type { DesignData } from "./history.js";
+import {
+  designFolder,
+  designFolderFiles,
+  designStagingName,
+} from "../storage/layout.js";
 import { nativePlanPath } from "./import-merge.js";
 import type { ArchitectureDocument } from "./schema.js";
 
-export const designFolder = ".pymtheg/design";
 /** Relative path in the design folder → file text. */
 export type DesignText = Map<string, string>;
 export interface DesignContent {
@@ -59,7 +63,8 @@ const parseJson = (value: string | null) =>
 
 export function designText({ documents, design }: DesignContent): DesignText {
   const files: DesignText = new Map();
-  files.set(".gitattributes", "plan/order merge=union\n");
+  for (const [path, text] of Object.entries(designFolderFiles))
+    files.set(path, text);
   for (const document of documents) {
     const plan =
       document.path === nativePlanPath ? splitPlan(document.text) : null;
@@ -306,7 +311,8 @@ export async function readDesignText(root: string): Promise<DesignText | null> {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) await walk(path);
       else if (entry.isFile()) {
-        if (!entry.name.endsWith(".tmp"))
+        // Only the writer's own staging files are skipped, never a document.
+        if (!designStagingName.test(entry.name))
           files.set(
             relative(top, path).split(sep).join("/"),
             await readFile(path, "utf8"),

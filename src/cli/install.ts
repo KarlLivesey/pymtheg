@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 import { createInterface } from "node:readline/promises";
 import { identity } from "../shared/identity.js";
 import { packageVersion } from "../shared/package-version.js";
+import { cliCommand } from "../install/on-path.js";
 import {
   ConfigError,
   dropAllow,
@@ -347,7 +348,7 @@ export async function installCommand(
       if (!(error instanceof ConfigError)) throw error;
       failed = true;
       out(
-        `✗ ${target.name}: ${error.message}. Add it by hand: ${identity.cli} install --print-config ${target.id}`,
+        `✗ ${target.name}: ${error.message}. Add it by hand: ${cliCommand()} install --print-config ${target.id}`,
       );
     }
   }
@@ -359,7 +360,7 @@ export async function installCommand(
     );
   if (chosen.length && !options.refresh)
     out(
-      `Next: cd your-project && ${identity.cli} init, then start (or restart) your agent there.`,
+      `Next: cd your-project && ${cliCommand()} init, then start (or restart) your agent there.`,
     );
   if (options.init && !failed) {
     const init = spawnSync(process.execPath, [process.argv[1]!, "init", "."], {

@@ -65,6 +65,8 @@ export function CodeGraphPanel({
     revision: string;
     items: PlanVersionItem[];
     onChanged: (select?: string) => void;
+    /** Opens a planning record (`R1`) in the architecture view, where offered. */
+    onOpenRecord?: ((item: string) => void) | undefined;
   };
 }) {
   const key =
@@ -259,6 +261,7 @@ export function CodeGraphPanel({
         </p>
         <PlannedNotes
           items={[selected.item]}
+          onOpen={planning.onOpenRecord}
           revision={planning.revision}
           edit={{ items: planning.items, onSaved: () => planning.onChanged() }}
         />
@@ -343,6 +346,7 @@ export function CodeGraphPanel({
         {(plan?.version || plannedHere.length > 0) && (
           <PlannedNotes
             items={plannedHere}
+            onOpen={planning.onOpenRecord}
             total={plannedTotal}
             pending={linkedPending}
             version={

@@ -73,6 +73,7 @@ export function PlanProgress({
 /** The planned notes of up to three items, read one by one. */
 export function PlannedNotes({
   items,
+  onOpen,
   total = items.length,
   pending = false,
   version,
@@ -80,6 +81,8 @@ export function PlannedNotes({
   edit,
 }: {
   items: string[];
+  /** Opens an item's planning record, where offered. */
+  onOpen?: ((item: string) => void) | undefined;
   /** How many there are, when `items` is a first page. */
   total?: number;
   /** More items may yet be found: no "nothing links here" until then. */
@@ -147,6 +150,11 @@ export function PlannedNotes({
       {current?.details.map((d) => (
         <article key={d.item} className="code-graph-planned">
           <strong>{d.title || d.item}</strong>{" "}
+          {onOpen && (
+            <button className="text-link" onClick={() => onOpen(d.item)}>
+              Open record {d.item}
+            </button>
+          )}{" "}
           <span className="muted">
             {d.kind} · {d.status}
             {outside(d, version)}

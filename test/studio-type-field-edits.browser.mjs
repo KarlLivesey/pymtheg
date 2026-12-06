@@ -65,29 +65,7 @@ try {
             },
           },
         ]
-      : process.env.PYM_PENDING_BASELINE === "1"
-        ? [
-            {
-              name: "retained-before-editor",
-              setup(build) {
-                build.onLoad(
-                  { filter: /web\/src\/InterfaceTypeEditor\.tsx$/ },
-                  async () => ({
-                    contents: await readFile(
-                      new URL(
-                        "../evidence/project-fit/2026-11-09/follow-up/field-editor-before.tsx",
-                        import.meta.url,
-                      ),
-                      "utf8",
-                    ),
-                    loader: "tsx",
-                    resolveDir: join(process.cwd(), "web/src"),
-                  }),
-                );
-              },
-            },
-          ]
-        : [],
+      : [],
   });
   await page.route("**/__pending-fixture", (route) =>
     route.fulfill({
