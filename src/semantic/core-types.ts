@@ -162,6 +162,15 @@ export function memberType(ir: ProjectIR, value: Type, ref: TypeRef): Type {
     ? substitute(declared, d.id, d.params, value.args)
     : declared;
 }
+/** The element resource of an owned collection, `List<R>`, or null. */
+export function resourceCollection(
+  ir: ProjectIR,
+  t: Type | undefined,
+): Resource | null {
+  if (t?.kind !== "list" || t.element.kind !== "nominal") return null;
+  const d = ir.symbols.get(t.element.id);
+  return d?.kind === "resource" ? d : null;
+}
 export function variants(ir: ProjectIR, t: Type): Map<string, Type | null> {
   if (t.kind === "result") {
     const v = variants(ir, t.error);

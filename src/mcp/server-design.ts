@@ -89,17 +89,19 @@ export function registerDesignTools(
       if (!a.recipe) throw Error("Choose a recipe from design_recipe list");
       const recipe = recipes.find((r) => r.id === a.recipe)!;
       const ir = a.contextRunId
-        ? (
+        ? await agentWorkspace.typedModel(
+            workspace,
             await agentWorkspace.get(
               workspace,
               a.contextRunId,
               ctx.mcpReq.signal,
-            )
-          ).ir
+            ),
+            ctx.mcpReq.signal,
+          )
         : null;
       if (a.contextRunId && !ir)
         throw Error(
-          "The typed model for this run is no longer retained (only the three newest are kept). Check the design again and use the new runId.",
+          "The typed model for this run cannot be derived again because its source changed. Check the design again and use the new runId.",
         );
       const normalizedInputs = await Promise.all(
         (a.options?.inputs ?? defaultRecipeOptions.inputs).map(
@@ -199,11 +201,18 @@ export function registerDesignTools(
           result: { completion: "incomplete", reason: "design-errors" },
           next: "Read findings with read_run, fix the design, then try again.",
         });
-      if (!run.ir)
-        throw Error("Check the source again to retain its typed model");
+      const ir = await agentWorkspace.typedModel(
+        workspace,
+        run,
+        ctx.mcpReq.signal,
+      );
+      if (!ir)
+        throw Error(
+          "The typed model for this run cannot be derived again because its source changed. Check the design again and use the new runId.",
+        );
       const trial = await tryFlowInWorker(
-        run.ir,
-        run.ir.declarations.find(
+        ir,
+        ir.declarations.find(
           (d) =>
             d.kind === "flow" && agentSource(workspace.root, d.id) === a.entry,
         )?.id ?? a.entry,
