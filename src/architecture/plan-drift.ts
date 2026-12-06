@@ -5,8 +5,10 @@
  * depends-on `plan:B`, …). A code connection between two records is a graph
  * link with a known target set from one record's code to the other's, where a
  * record's code is its linked symbols with their members and nested symbols
- * (`plan-ownership.ts`). Pairs are compared without direction, because planning
- * kinds such as `satisfies` or `tests` can point either way.
+ * (`plan-ownership.ts`). A pair keeps the direction of its code links: a
+ * code kind between two code items (calls, uses-type, imports, extends,
+ * implements) is met only by code running the planned way, while part-of
+ * and planning kinds such as `satisfies` or `tests` are met either way.
  *
  * - `unplanned`: the code connects two records the plan does not.
  * - `missing`: the plan connects two records that both have code, and no
@@ -193,7 +195,9 @@ export async function planDrift(
         "CREATE INDEX temp.drift_open_record ON drift_open (record);" +
         "CREATE TEMP TABLE drift_gap (list TEXT NOT NULL, body TEXT NOT NULL);" +
         "CREATE TEMP TABLE drift_seen (a TEXT NOT NULL, b TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (a, b, kind));" +
-        "CREATE TEMP TABLE drift_pair (a TEXT NOT NULL, b TEXT NOT NULL, origin TEXT NOT NULL, other TEXT NOT NULL, via TEXT NOT NULL, kinds TEXT NOT NULL, planned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (a, b));" +
+        // kinds: every kind shown; ab/ba: whether code runs a→b or b→a,
+        // and the kinds it shows that way.
+        "CREATE TEMP TABLE drift_pair (a TEXT NOT NULL, b TEXT NOT NULL, origin TEXT NOT NULL, other TEXT NOT NULL, via TEXT NOT NULL, kinds TEXT NOT NULL, ab TEXT, ba TEXT, planned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (a, b));" +
         "CREATE TEMP TABLE drift_parent (record TEXT PRIMARY KEY, parent TEXT NOT NULL);" +
         "CREATE INDEX temp.drift_parent_parent ON drift_parent (parent);",
     );
@@ -256,13 +260,13 @@ export async function planDrift(
       }
       // Pass 2: the graph links leaving each record's own code.
       const pairOf = db.prepare(
-        "SELECT via, kinds FROM drift_pair WHERE a = ? AND b = ?",
+        "SELECT via, kinds, ab, ba FROM drift_pair WHERE a = ? AND b = ?",
       );
       const addPair = db.prepare(
-        "INSERT INTO drift_pair (a, b, origin, other, via, kinds) VALUES (?, ?, ?, ?, ?, ?)",
+        "INSERT INTO drift_pair (a, b, origin, other, via, kinds, ab, ba) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       );
       const setPair = db.prepare(
-        "UPDATE drift_pair SET via = ?, kinds = ? WHERE a = ? AND b = ?",
+        "UPDATE drift_pair SET via = ?, kinds = ?, ab = ?, ba = ? WHERE a = ? AND b = ?",
       );
       // Unresolved links are kept per record; each planned connection asks
       // whether one of them could be it.
@@ -287,6 +291,19 @@ export async function planDrift(
                     kind: link.kind,
                   };
                   const supported = connectionKinds(link.kind, targetSymbol);
+                  const forward = record === a;
+                  // This link's way: present, with its kinds added.
+                  const way = (stored: unknown) =>
+                    JSON.stringify(
+                      [
+                        ...new Set([
+                          ...(typeof stored === "string"
+                            ? (JSON.parse(stored) as string[])
+                            : []),
+                          ...supported,
+                        ]),
+                      ].sort(),
+                    );
                   const row = pairOf.get(a, b);
                   if (!row)
                     addPair.run(
@@ -296,6 +313,8 @@ export async function planDrift(
                       other,
                       JSON.stringify([step]),
                       JSON.stringify(supported),
+                      forward ? way(null) : null,
+                      forward ? null : way(null),
                     );
                   else {
                     const via = JSON.parse(String(row.via)) as unknown[];
@@ -305,6 +324,8 @@ export async function planDrift(
                       JSON.stringify(
                         [...new Set([...kinds, ...supported])].sort(),
                       ),
+                      forward ? way(row.ab) : (row.ab as string | null),
+                      forward ? (row.ba as string | null) : way(row.ba),
                       a,
                       b,
                     );
@@ -319,7 +340,7 @@ export async function planDrift(
       const sameCode =
         "SELECT ? AS r UNION SELECT y.record FROM drift_owner x JOIN drift_owner y ON y.symbol = x.symbol WHERE x.record = ? AND x.rank % 2 = 1 AND y.rank % 2 = 1";
       const pairsBetween = db.prepare(
-        `WITH f(r) AS (${sameCode}), t(r) AS (${sameCode}) SELECT p.a, p.b, p.kinds FROM drift_pair p JOIN f JOIN t ON (p.a = f.r AND p.b = t.r) OR (p.a = t.r AND p.b = f.r) ORDER BY p.rowid`,
+        `WITH f(r) AS (${sameCode}), t(r) AS (${sameCode}) SELECT p.a, p.b, p.kinds, CASE WHEN p.a = f.r AND p.b = t.r THEN p.ab ELSE p.ba END AS along FROM drift_pair p JOIN f JOIN t ON (p.a = f.r AND p.b = t.r) OR (p.a = t.r AND p.b = f.r) ORDER BY p.rowid`,
       );
       const markPlanned = db.prepare(
         "UPDATE drift_pair SET planned = 1 WHERE a = ? AND b = ?",
@@ -380,30 +401,43 @@ export async function planDrift(
         const fromCode = coded.get(from),
           toCode = to === from ? undefined : coded.get(to);
         if (!fromCode || !toCode) continue;
-        const [a, b] = from < to ? [from, to] : [to, from];
-        if (!firstSeen.run(a, b, kind).changes) continue;
-        result.compared++;
-        // The code pairs between the two records, or records linked to the
-        // same code as either of them (the same code, whoever owns it).
-        const rows = pairsBetween.all(from, from, to, to);
-        for (const r of rows) markPlanned.run(String(r.a), String(r.b));
-        const row = rows.length ? rows[0] : undefined;
-        const codeKinds = [
-          ...new Set(
-            rows.flatMap((r) => JSON.parse(String(r.kinds)) as string[]),
-          ),
-        ].sort();
         // A code kind between two code items needs a connection of that
-        // kind; to or from a planning record (a requirement, a component)
-        // it is a planning relation, met like a general kind (depends-on,
-        // supports, …) by any code connection.
+        // kind running from `from` to `to`; to or from a planning record (a
+        // requirement, a component) it is a planning relation, met like a
+        // general kind (depends-on, supports, …) by any code connection
+        // either way.
         const planned =
           byCodeKind.has(kind) &&
           codeRecordKinds.has(kindOf(from)) &&
           codeRecordKinds.has(kindOf(to))
             ? kind
             : "general";
-        if (row && (planned === "general" || codeKinds.includes(kind)))
+        // Each connection once: a directional one per direction.
+        const [a, b] =
+          planned !== "general" || from < to ? [from, to] : [to, from];
+        if (!firstSeen.run(a, b, kind).changes) continue;
+        result.compared++;
+        // The code pairs between the two records, or records linked to the
+        // same code as either of them (the same code, whoever owns it).
+        const rows = pairsBetween.all(from, from, to, to);
+        // The code a directional connection plans is the code running its way.
+        const along = rows.filter(
+          (r) => planned === "general" || typeof r.along === "string",
+        );
+        for (const r of along) markPlanned.run(String(r.a), String(r.b));
+        const row = rows.length ? rows[0] : undefined;
+        const codeKinds = [
+          ...new Set(
+            rows.flatMap((r) => JSON.parse(String(r.kinds)) as string[]),
+          ),
+        ].sort();
+        if (
+          planned === "general"
+            ? row
+            : along.some((r) =>
+                (JSON.parse(String(r.along)) as string[]).includes(kind),
+              )
+        )
           continue;
         // Records linked to the same code are connected in any planned way.
         if (shareCode.get(from, to)) continue;

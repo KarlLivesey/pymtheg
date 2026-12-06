@@ -68,7 +68,8 @@ test("generic types, operations and interfaces keep their shape in every target"
     await writeFile(
       file,
       "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; " +
-        "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit;",
+        "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
+        "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; }",
     );
     const { ir } = analyseFile(file);
     for (const [target, expected] of [
@@ -93,6 +94,9 @@ test("generic types, operations and interfaces keep their shape in every target"
           "func (self *Disk) Build2(size *big.Int) string",
           "func (self *Disk) Build() bool",
           "var _ Sink = (*Disk)(nil)",
+          "type Mode interface { Sink; isMode() }",
+          "func (self Mode_Slow) Build() bool",
+          "var _ Sink = (Mode)(nil)",
         ],
       ],
       [

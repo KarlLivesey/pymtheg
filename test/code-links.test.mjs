@@ -1727,7 +1727,11 @@ test("drift compares planned connections by kind, and a record's parent with the
           item: "S",
           title: "Save",
           kind: "function",
-          connections: [{ kind: "satisfies", to: "Q" }],
+          // Planned the reverse of the code (Load calls Save).
+          connections: [
+            { kind: "satisfies", to: "Q" },
+            { kind: "calls", to: "L" },
+          ],
         },
         // A requirement linked to the same code as the function that
         // satisfies it; and an item with no place yet.
@@ -1744,14 +1748,18 @@ test("drift compares planned connections by kind, and a record's parent with the
       await createCodeLink({ ...options, record, selector });
     const drift = await planDrift(options);
     // Load's receiver is Repo (part-of met) and Load calls Save (calls met);
-    // nothing in the code uses Save as a type. S and Q share Save, so S
+    // nothing in the code uses Save as a type, and Save does not call Load
+    // (a call is met only the planned way). S and Q share Save, so S
     // satisfies Q holds, and Save's connections are S's, not Q's.
     assert.deepEqual(
       drift.missing.map((d) => [d.from, d.to, d.kind, d.codeKinds]),
-      [["plan:L", "plan:S", "uses-type", ["calls"]]],
+      [
+        ["plan:L", "plan:S", "uses-type", ["calls"]],
+        ["plan:S", "plan:L", "calls", ["calls"]],
+      ],
     );
     assert.deepEqual(drift.unplanned, []);
-    assert.equal(drift.compared, 4);
+    assert.equal(drift.compared, 5);
     assert.deepEqual(
       (await plannedUnplaced(options)).items.map((i) => [
         i.item,

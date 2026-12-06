@@ -41,6 +41,15 @@ export function contractExpression(expr: Expr): string {
       return `(${contractExpression(expr.left)} ${expr.op} ${contractExpression(expr.right)})`;
     case "unknown":
       return `unknown ${JSON.stringify(expr.reason)}`;
+    case "if":
+      return `(if ${contractExpression(expr.test)} { ${contractExpression(expr.yes)} } else { ${contractExpression(expr.no)} })`;
+    case "match":
+      return `(match ${contractExpression(expr.expr)} { ${expr.arms
+        .map(
+          (arm) =>
+            `${arm.tag}${arm.binding ? `(${arm.binding})` : ""} => ${contractExpression(arm.value)}`,
+        )
+        .join(", ")} })`;
     default:
       return assertNever(expr);
   }

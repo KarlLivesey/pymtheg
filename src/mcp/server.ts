@@ -151,13 +151,26 @@ export async function runAgentStdio(
   root: string | undefined,
   signal: AbortSignal,
   outputs: OutputRegistry = emptyOutputRegistry(),
+  options: { autoSync?: boolean } = {},
 ) {
+  // Auto-sync keeps the graph current while the server runs. It starts
+  // once the project is open, alongside the server; until it is ready, or
+  // if it cannot start, queries sync on demand, as without it.
+  const startSync = () => {
+    if (options.autoSync)
+      void agentWorkspace
+        .startGraphSync(workspace)
+        .catch((error: unknown) =>
+          process.stderr.write(`Auto-sync did not start: ${String(error)}\n`),
+        );
+  };
   // Without a directory the project is opened once the client has said
   // which folder it is in; every handler waits for that (`ready`).
   const workspace =
     root === undefined
       ? ({} as AgentWorkspace)
       : await agentWorkspace.openAgentWorkspace(root, outputs);
+  if (root !== undefined) startSync();
   let opening: Promise<void> | undefined =
     root === undefined ? undefined : Promise.resolve();
   const open = (where: Promise<string>) =>
@@ -166,6 +179,7 @@ export async function runAgentStdio(
         workspace,
         await agentWorkspace.openAgentWorkspace(path, outputs),
       );
+      startSync();
     }));
   let resolveClosed: () => void = () => {};
   const closed = new Promise<void>((resolve) => {

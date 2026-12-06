@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { graphSyncStatus } from "./graph-sync.js";
 import { operationError } from "./operation-errors.js";
 import { agentLimits } from "./limits.js";
 import { z } from "zod";
@@ -25,6 +26,15 @@ const actions = [
   "history",
   "difference",
 ] as const;
+/** Actions that only read links (auto-sync: they never sync the graph). */
+const readActions = new Set<string>([
+  "list",
+  "check",
+  "requirements_for",
+  "unlinked",
+  "history",
+  "difference",
+]);
 const text = z.string().min(1).max(4096);
 const page = {
   section: z.enum(linkSections).default("items"),
@@ -295,12 +305,30 @@ export function registerLinkTools(
             `trust is not accepted by ${a.action}: only requirement and add, the first planning writes, take it. To answer the trust question on an initialised project, pass trust to code_graph.`,
           );
         ctx.mcpReq.signal.throwIfAborted();
-        if (workspace.graph && graphJobs.activeId(workspace.graph))
+        // Auto-sync keeps the index current: a read takes it as it stands,
+        // and so need not wait for a graph job either.
+        const auto = workspace.sync
+          ? await graphSyncStatus(workspace.sync)
+          : undefined;
+        if (
+          readActions.has(a.action) &&
+          (auto?.mode === "watching" || auto?.mode === "reading")
+        )
+          input.noSync = true;
+        if (
+          !input.noSync &&
+          workspace.graph &&
+          graphJobs.activeId(workspace.graph)
+        )
           throw Object.assign(
             Error(
               "A graph job is running; await graph_result before a link operation.",
             ),
-            { code: "busy" },
+            {
+              code: "busy",
+              retryable: true,
+              action: `Wait for graph job ${graphJobs.activeId(workspace.graph)} with graph_result (wait:true), then retry.`,
+            },
           );
         // D22: the question when a never-initialised project has no answer;
         // otherwise the job initialises it only once its write proceeds.
