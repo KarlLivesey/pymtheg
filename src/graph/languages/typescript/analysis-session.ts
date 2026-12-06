@@ -3,7 +3,12 @@
 // compiler overflows and exceptions, and the checker wrapper that attributes
 // a compiler exception to the file last asked about.
 import ts from "typescript";
-import { boundedPhase, checkerCall, setCallBound } from "./checker-bound.js";
+import {
+  boundedPhase,
+  checkerCall,
+  inBoundedPhase,
+  setCallBound,
+} from "./checker-bound.js";
 import { nonReturningFlow } from "./flow.js";
 import {
   setGraphBudgets,
@@ -34,6 +39,17 @@ const MAX_COMPILER_FAILURES = 100;
  * parsed files, so each is checked once, not once per program.
  */
 const returningFlow = new WeakSet<ts.SourceFile>();
+/**
+ * Checker questions the extraction asks again and again about one node,
+ * answered once per checker. The compiler does not keep these answers: a
+ * property access re-checks its receiver, walking the flow graph back
+ * through its function each time. On a minified bundle's huge functions
+ * that was most of the analysis (swc's 11 MB typescript.js: 392,158
+ * symbol and 140,711 type questions, 42% and 51% of them repeats, 1,305 s
+ * of 1,552 s). Outside a bounded phase the checker's state no longer
+ * changes the answer for a node, so it is the same answer.
+ */
+const REMEMBERED = new Set(["getSymbolAtLocation", "getTypeAtLocation"]);
 /** The node the module last passed to a checker method (see `attributed`). */
 let lastAsked: ts.Node | undefined;
 /**
@@ -47,6 +63,8 @@ function attributed(
   checker: ts.TypeChecker,
   fault?: TypeScriptModuleOptions["checkerFault"],
 ): ts.TypeChecker {
+  /** This checker's answers for one node, by method (see REMEMBERED). */
+  const answers = new Map<string, WeakMap<ts.Node, unknown>>();
   const wrapped: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(checker))
     wrapped[key] =
@@ -59,9 +77,26 @@ function attributed(
                 : undefined;
             if (node) lastAsked = node;
             fault?.(key, node);
-            return checkerCall(checker, () =>
-              (value as (...inner: unknown[]) => unknown).apply(checker, args),
-            );
+            const call = () =>
+              checkerCall(checker, () =>
+                (value as (...inner: unknown[]) => unknown).apply(
+                  checker,
+                  args,
+                ),
+              );
+            if (
+              !node ||
+              args.length !== 1 ||
+              !REMEMBERED.has(key) ||
+              inBoundedPhase()
+            )
+              return call();
+            let known = answers.get(key);
+            if (!known) answers.set(key, (known = new WeakMap()));
+            if (known.has(node)) return known.get(node);
+            const answer = call();
+            known.set(node, answer);
+            return answer;
           }
         : value;
   return wrapped as unknown as ts.TypeChecker;

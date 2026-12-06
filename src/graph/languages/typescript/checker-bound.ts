@@ -143,6 +143,9 @@ export function boundedPhase<T>(
   }
 }
 
+/** Whether a bounded phase is running (its calls are bounded and may stop). */
+export const inBoundedPhase = () => phase !== undefined;
+
 /** Runs one call on the compiler's own `checker`, bounded inside a phase. */
 export function checkerCall<T>(checker: ts.TypeChecker, call: () => T): T {
   if (!phase) return call();
