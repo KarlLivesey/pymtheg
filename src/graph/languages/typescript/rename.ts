@@ -319,29 +319,43 @@ export function renameShadowed(
         ...empty,
         error: `"${occurrence.name}" at offset ${occurrence.start} is written with an escape sequence; it cannot be renamed in place, and the compiler would misread it as CommonJS`,
       };
-  let output = text;
   const renamed = new Set<Name>();
   const uncertain: number[] = [];
   const reasons: Record<string, string> = {};
   const assumed = occurrences
     .filter((o) => o.classification === "real" && o.assumed)
     .map((o) => o.start);
+  // Each replacement has its name's length, so all of them apply at their
+  // original offsets; the text is copied once, not once per occurrence.
+  const replacements = new Map<number, string>();
   for (const occurrence of renaming) {
-    const replacement =
+    replacements.set(
+      occurrence.start,
       occurrence.classification === "local"
         ? names.local[occurrence.name]
-        : names.uncertain[occurrence.name];
-    output =
-      output.slice(0, occurrence.start) +
-      replacement +
-      output.slice(occurrence.end);
+        : names.uncertain[occurrence.name],
+    );
     renamed.add(occurrence.name);
     if (occurrence.classification === "uncertain") {
       uncertain.push(occurrence.start);
       if (occurrence.reason) reasons[occurrence.start] = occurrence.reason;
     }
   }
-  return { text: output, renamed: [...renamed], uncertain, reasons, assumed };
+  const parts: string[] = [];
+  let from = 0;
+  for (const start of [...replacements.keys()].sort((a, b) => a - b)) {
+    const replacement = replacements.get(start)!;
+    parts.push(text.slice(from, start), replacement);
+    from = start + replacement.length;
+  }
+  parts.push(text.slice(from));
+  return {
+    text: parts.join(""),
+    renamed: [...renamed],
+    uncertain,
+    reasons,
+    assumed,
+  };
 }
 
 /** Restorers made by `nameRestorer` (for tests: what is stored per file). */
