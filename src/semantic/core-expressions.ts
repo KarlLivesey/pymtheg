@@ -30,7 +30,7 @@ import {
   variants,
   type Type,
 } from "./core-types.js";
-import { interfaceMember } from "./core-interfaces.js";
+import { holdsInterface, interfaceMember } from "./core-interfaces.js";
 /** `recv.m(...)` with a local receiver: an interface-typed receiver dispatches
  * to the interface's member m, whose contract holds for every
  * implementation; a receiver of an implementing type calls `Type.m`
@@ -630,6 +630,15 @@ export function expression(
       } else if (["==", "!="].includes(e.op)) {
         if (!compatible(a, b) && !compatible(b, a))
           add(ctx, "T002", "Incompatible equality operands", e.span);
+        // An interface value is any implementation: there is no equality
+        // that every target and the behaviour checks share.
+        else if (holdsInterface(ctx.ir, a) || holdsInterface(ctx.ir, b))
+          add(
+            ctx,
+            "T002",
+            "Values that are or hold an interface cannot be compared",
+            e.span,
+          );
       } else {
         expect(ctx, a, primitive("Int"), e.left.span);
         expect(ctx, b, primitive("Int"), e.right.span);

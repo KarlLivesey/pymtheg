@@ -4,7 +4,12 @@
 import type { Callable, CostAnnotation, Decl, Impl } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import { add, lookup, resolve, type CheckContext } from "./core-context.js";
-import { substitute, typeKey, type Type } from "./core-types.js";
+import {
+  substitute,
+  typeKey,
+  type ProjectIR,
+  type Type,
+} from "./core-types.js";
 
 /** Records every implementation, then checks each one's members. */
 export function checkInterfaces(ctx: CheckContext): void {
@@ -165,3 +170,37 @@ export const interfaceMember = (
   d?.kind === "interface"
     ? d.members.find((m) => m.member!.name === name)
     : undefined;
+
+/** True when `t` is an interface or holds one in a field, variant, list
+ * element or result. */
+export function holdsInterface(
+  ir: ProjectIR,
+  t: Type,
+  seen = new Set<string>(),
+): boolean {
+  switch (t.kind) {
+    case "list":
+      return holdsInterface(ir, t.element, seen);
+    case "result":
+      return (
+        holdsInterface(ir, t.ok, seen) || holdsInterface(ir, t.error, seen)
+      );
+    case "nominal": {
+      if (seen.has(t.id)) return false;
+      seen.add(t.id);
+      const d = ir.symbols.get(t.id);
+      if (d?.kind === "interface") return true;
+      if ((t.args ?? []).some((a) => holdsInterface(ir, a, seen))) return true;
+      if (d?.kind !== "type") return false;
+      const held = d.fields
+        ? d.fields.map((f) => f.type)
+        : d.variants.flatMap((v) => (v.payload ? [v.payload] : []));
+      return held.some((r) => {
+        const resolved = ir.types.get(nodeKey(r.span));
+        return !!resolved && holdsInterface(ir, resolved, seen);
+      });
+    }
+    default:
+      return false;
+  }
+}
