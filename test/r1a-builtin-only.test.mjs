@@ -186,16 +186,16 @@ test("MCP and Studio results carry the same exhaustive field", async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
-test("doctor's Node check accepts 24 or newer and refuses older versions", () => {
-  for (const version of ["v24.0.0", "v24.21.0", "v25.2.1", "v26.0.0"]) {
+test("doctor's Node check accepts the engines range and refuses older versions", () => {
+  for (const version of ["v24.15.0", "v24.21.0", "v25.7.0", "v26.0.0"]) {
     const check = nodeCheck(version);
     assert.equal(check.status, "ready", version);
-    assert.match(check.detail, /24 or newer/);
+    assert.match(check.detail, /24\.15\+, 25\.7\+ or 26\+/);
   }
-  for (const version of ["v23.11.0", "v22.0.0"]) {
+  for (const version of ["v24.0.0", "v24.14.0", "v25.6.0", "v23.11.0"]) {
     const check = nodeCheck(version);
     assert.equal(check.status, "incompatible", version);
-    assert.match(check.detail, /not supported: Pymtheg needs Node 24 or newer/);
+    assert.match(check.detail, /not supported: Pymtheg needs Node 24\.15\+, 25\.7\+ or 26\+/);
   }
 });
 const doctor = (options) => {

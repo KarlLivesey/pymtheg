@@ -132,9 +132,9 @@ const scenarios = {
   },
 };
 
-// e. Node version edges. engines is ">=24": all three are supported, so
-// install, doctor and the core commands are required.
-for (const edge of ["e-node-24.0.0", "e-node-25", "e-node-26"])
+// e. Node version edges. engines is "^24.15.0 || >=25.7.0": all three are
+// supported, so install, doctor and the core commands are required.
+for (const edge of ["e-node-24.15.0", "e-node-25", "e-node-26"])
   scenarios[edge] = {
     install: npxInstall,
     run: async () => {
