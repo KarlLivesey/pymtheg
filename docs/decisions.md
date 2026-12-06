@@ -4665,3 +4665,12 @@ A failed fetch is retried by the next `graph index` even when nothing
 else changed (Rust module 85). It is recorded as a dependency input the
 next index run analyses again, while queries still treat the stored graph
 as current.
+
+### Protocol operations with parameters
+A linked protocol operation may take plain and borrowed parameters. The
+submit event stays parameterless: arguments do not change the machine, so the
+machine still over-approximates every request. Outcome guards and values read
+the machine state plus the call's arguments, so a handler can return what it
+was given. Bounds and preconditions are checked at the call as for any
+operation. `take` parameters (which need settlement on each response) and
+resource-valued results stay unsupported with a located behaviour finding.
