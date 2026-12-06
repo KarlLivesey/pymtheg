@@ -280,9 +280,7 @@ async function route(
       !(file.path in withheld),
   );
   const allFeatures =
-    !partial.length &&
-    !plan.manifest &&
-    featureGated(unindexed, rust, contexts)
+    !partial.length && !plan.manifest && featureGated(unindexed, rust, contexts)
       ? await allFeaturesPass(
           request,
           {

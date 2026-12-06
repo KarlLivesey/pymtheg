@@ -37,6 +37,14 @@ function gatedModuleFolders(rust: readonly GraphFile[]): Set<string> {
   return out;
 }
 
+/** Where Cargo looks for a target of each kind by default. */
+const TARGET_FOLDERS = {
+  bin: "src/bin",
+  example: "examples",
+  test: "tests",
+  bench: "benches",
+};
+
 /** Target roots a manifest gates behind `required-features`. */
 function requiredFeatureRoots(
   manifests: readonly { path: string; text?: string | undefined }[],
@@ -51,7 +59,7 @@ function requiredFeatureRoots(
       if (!kind || !/^\s*required-features\s*=/m.test(block)) continue;
       const path = /^\s*path\s*=\s*"([^"]+)"/m.exec(block)?.[1];
       const name = /^\s*name\s*=\s*"([^"]+)"/m.exec(block)?.[1];
-      const folder = { bin: "src/bin", example: "examples", test: "tests", bench: "benches" }[kind];
+      const folder = TARGET_FOLDERS[kind as keyof typeof TARGET_FOLDERS];
       if (path) out.add(posix.normalize(posix.join(dir, path)));
       else if (name) {
         out.add(posix.join(dir, folder, `${name}.rs`));
