@@ -105,6 +105,26 @@ export function toolchainWorkDirectory(root: string): string {
   chmodSync(work, 0o700);
   return work;
 }
+/**
+ * Tools the toolchain routes build from Pymtheg's own source (the Go
+ * helper), shared by every checkout: built once per machine, not once per
+ * project. Only Pymtheg's own source runs from here.
+ */
+export function toolchainToolsDirectory(): string {
+  if (process.env.PYMTHEG_TEST && !process.env.PYMTHEG_CACHE_HOME)
+    throw Error(
+      "PYMTHEG_TEST is set but PYMTHEG_CACHE_HOME is not: refusing to use the real cache from a test run",
+    );
+  const cache = userCacheDirectory();
+  mkdirSync(cache, { recursive: true, mode: 0o700 });
+  if (!process.env.PYMTHEG_CACHE_HOME || basename(cache) === "pymtheg")
+    chmodSync(cache, 0o700);
+  const tools = join(cache, "toolchain", "tools");
+  mkdirSync(tools, { recursive: true, mode: 0o700 });
+  chmodSync(join(cache, "toolchain"), 0o700);
+  chmodSync(tools, 0o700);
+  return tools;
+}
 /** Whether the cache folder resolves inside the checkout (then no toolchain runs). */
 export async function cacheInsideCheckout(root: string): Promise<boolean> {
   return insideCheckout(userCacheDirectory(), root);

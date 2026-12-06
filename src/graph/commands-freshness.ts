@@ -70,6 +70,8 @@ export interface RouteInputs {
   settings: CommandSettings;
   /** D22: outside the checkout (the user's cache folder), never in it. */
   toolchainDirectory: string;
+  /** Tools built from Pymtheg's own source, shared by every project. */
+  toolsDirectory: string;
   signal: AbortSignal;
   /** A toolchain runs outside this process, between checkpoints. */
   toolchainCall: <T>(call: () => Promise<T>) => Promise<T>;
@@ -191,6 +193,7 @@ export async function routesCurrent(
               inventory,
               route.toolchainDirectory,
               signal,
+              route.toolsDirectory,
             )
           : rustToolchainKey(
               root,
