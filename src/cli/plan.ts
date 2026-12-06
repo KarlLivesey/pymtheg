@@ -167,6 +167,8 @@ export async function planCommand(
 ): Promise<number> {
   const json = args.includes("--json");
   const sub = args[0] ?? "";
+  /** What a refusal to name an unknown record adds, for this command. */
+  let unknownRecordHint = "";
   useGraphRunner((request, own) =>
     runGraphInWorker(request, { signal: own ?? signal }),
   );
@@ -298,6 +300,9 @@ export async function planCommand(
         } else {
           if (!positional.length)
             throw usage("plan add takes RECORD... or --file FILE");
+          if (record.connections || typeof record.parent === "string")
+            unknownRecordHint =
+              " To create records that connect to each other in one step: plan add --file FILE.";
           if (Object.keys(record).length && positional.length !== 1)
             throw usage(
               "Record options change one record: plan add RECORD, or plan add --file FILE for several",
@@ -335,12 +340,14 @@ export async function planCommand(
     );
     return 0;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
     const code =
       error instanceof PlanVersionError ||
       typeof (error as { code?: unknown })?.code === "string"
         ? String((error as { code: string }).code)
         : "error";
+    const message =
+      (error instanceof Error ? error.message : String(error)) +
+      (code === "item-not-found" ? unknownRecordHint : "");
     const exitCode = signal.aborted ? 130 : code === "unfinished-items" ? 1 : 3;
     if (json)
       process.stdout.write(
