@@ -29,6 +29,11 @@ const precedence: Record<string, number> = {
   "*": 6,
 };
 export function typeRef(c: Cursor): TypeRef {
+  if (is(c, "("))
+    throw new ParseError(
+      peek(c),
+      "Tuples are not built in. Declare a record with named fields, for example type Pair = { first: Nat, second: String }",
+    );
   const start = peek(c).span,
     name = qualified(c),
     args: TypeRef[] = [];
