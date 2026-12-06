@@ -124,7 +124,9 @@ if (a[0] === "rustc" && a.includes("--print")) { console.log(["debug_assertions"
 if (a[0] === "metadata") {
   fs.writeFileSync(path.join(__dirname, "cargo-args.json"), JSON.stringify(a));
   if (!b.metadata) { console.error("error: failed to get \`dep\` as a dependency (offline)"); process.exit(101); }
-  console.log(JSON.stringify(b.metadata).replaceAll("@ROOT@", process.cwd()));
+  // A run in a folder holding a marker file gets that folder's metadata.
+  const own = (b.when ?? []).find((w) => fs.existsSync(w.file));
+  console.log(JSON.stringify((own ?? b).metadata).replaceAll("@ROOT@", process.cwd()));
   process.exit(0);
 }
 process.exit(2);`,
@@ -149,7 +151,8 @@ if (a[0] === "scip") {
   }
   // The all-features pass gets its own index when the test gives one.
   const all = JSON.parse(fs.readFileSync(a[a.indexOf("--config-path") + 1], "utf8")).cargo?.features === "all";
-  fs.copyFileSync(all && b.scipAll ? b.scipAll : b.scip, a[a.indexOf("--output") + 1]);
+  const own = (b.when ?? []).find((w) => fs.existsSync(w.file));
+  fs.copyFileSync(own ? own.scip : all && b.scipAll ? b.scipAll : b.scip, a[a.indexOf("--output") + 1]);
   process.exit(0);
 }
 process.exit(2);`,

@@ -25,6 +25,11 @@ export interface CargoFacts {
    */
   ambiguousCrates?: string[];
   selected?: SelectedTarget;
+  /**
+   * The folder (relative, "" for the project root) of every package the
+   * run's Cargo graph holds inside the project: rust-analyzer indexes these.
+   */
+  packageFolders?: string[];
 }
 
 export interface MetadataTarget {
@@ -237,7 +242,12 @@ export function cargoFacts(metadata: Metadata, project: string): CargoFacts {
   const procMacroPackages = new Set<string>();
   const procMacroTargets = new Set<string>();
   const libraryRoots = new Set<string>();
+  const packageFolders = new Set<string>();
   for (const pkg of metadata.packages) {
+    const dir = pkg.manifest_path && posix.dirname(pkg.manifest_path);
+    if (dir === project) packageFolders.add("");
+    else if (dir?.startsWith(project + "/"))
+      packageFolders.add(dir.slice(project.length + 1));
     for (const target of pkg.targets) {
       if (target.kind.includes("proc-macro")) {
         procMacroPackages.add(pkg.name);
@@ -261,6 +271,7 @@ export function cargoFacts(metadata: Metadata, project: string): CargoFacts {
     procMacroPackages: sorted(procMacroPackages),
     procMacroTargets: sorted(procMacroTargets),
     libraryRoots: sorted(libraryRoots),
+    packageFolders: sorted(packageFolders),
     ambiguousCrates: [...keys]
       .filter(([, n]) => n > 1)
       .map(([key]) => key)

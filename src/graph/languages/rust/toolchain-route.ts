@@ -19,6 +19,7 @@ import type { JoinOutcome } from "./toolchain-join.js";
 import {
   combinedKey,
   joinRoots,
+  nestedRoots,
   rootManifests,
   rootRequest,
   rootRuns,
@@ -71,6 +72,10 @@ export interface RouteAnswers {
   configuration: string;
   /** Files answered by the all-features pass, with its configuration. */
   configurations?: ReadonlyMap<string, string>;
+  /** Rust files no pass indexed (a root run only; for nested workspaces). */
+  unindexed?: readonly string[];
+  /** Package folders the root run's Cargo graph holds (CargoFacts). */
+  packageFolders?: readonly string[];
 }
 
 /** Test hooks for the run (controlled clock and limit). */
@@ -124,7 +129,22 @@ export async function rustRoute(
       files.length
     )
       return await rootlessRoute(request, projectId, files, contextFiles);
-    return await route(request, projectId, files, contextFiles, known);
+    const answers = await route(
+      request,
+      projectId,
+      files,
+      contextFiles,
+      known,
+    );
+    return answers && request.rustManifest === undefined
+      ? await withNestedWorkspaces(
+          request,
+          projectId,
+          files,
+          contextFiles,
+          answers,
+        )
+      : answers;
   } catch (error) {
     if (request.signal?.aborted) throw error;
     const reason = `the toolchain route failed: ${error instanceof Error ? error.message : String(error)}`;
@@ -401,13 +421,21 @@ async function route(
   // A partial index answers no link: a missing build script output or
   // dependency can make rust-analyzer name another item of the same name.
   if (partial.length) return undefined;
-  return routeAnswers(
-    joined,
-    () => lockedIn(contextFiles, "Cargo.lock"),
-    install.analyzerVersion,
-    configuration,
-    configurations,
-  );
+  return {
+    ...routeAnswers(
+      joined,
+      () => lockedIn(contextFiles, "Cargo.lock"),
+      install.analyzerVersion,
+      configuration,
+      configurations,
+    ),
+    unindexed: unindexed
+      .filter((file) => !configurations.has(file.path))
+      .map((file) => file.path),
+    ...(run.facts.packageFolders
+      ? { packageFolders: run.facts.packageFolders }
+      : {}),
+  };
 }
 
 const probeOf = (install: RustProbe): RustProbe => ({
@@ -510,11 +538,193 @@ async function rootlessRoute(
     });
     return undefined;
   }
+  const sourceFirst = request.rustRefresh?.mode === "source-first";
+  const started = performance.now();
+  const { parts, failed, probes, pending, times } = await runRoots(
+    request,
+    projectId,
+    files,
+    contextFiles,
+    rootRuns(plainContexts, roots),
+  );
+  // Joined in root order, whatever order the runs finished in.
+  const order = (part: { covers: string[] }) => roots.indexOf(part.covers[0]!);
+  parts.sort((a, b) => order(a) - order(b));
+  if (sourceFirst && pending) {
+    request.note({
+      status: "stale",
+      pending: true,
+      reason:
+        "Rust toolchain answers are pending: the route runs after this index",
+    });
+    return undefined;
+  }
+  const keyOf = (f: { reason: string; key?: string }) =>
+    f.key ?? `unavailable:${f.reason}`;
+  if (!parts.length) {
+    const key = combinedKey(
+      roots.map((dir) => [
+        dir,
+        keyOf(failed.find((f) => f.dir === dir) ?? { reason: "" }),
+      ]),
+    );
+    if (check) stale(request, "no root's index is cached");
+    else
+      request.note({
+        status: "unavailable",
+        reason: `no root manifest's index could be used: ${failed[0]?.dir || "."}: ${failed[0]?.reason ?? ""}${failed.length > 1 ? ` (and ${failed.length - 1} more)` : ""}`,
+        key,
+        roots: failed
+          .slice(0, 20)
+          .map((f) => ({ root: f.dir, reason: f.reason })) as unknown as Json,
+      });
+    return undefined;
+  }
+  const rust = files.filter(
+    (file) => file.module === "rust" && file.path.endsWith(".rs"),
+  );
+  const { answers, note } = joinRoots(projectId, roots, parts, failed, rust);
+  if (check && (note as { key: string }).key !== check.key) {
+    stale(request, "Rust toolchain inputs changed");
+    return undefined;
+  }
+  request.note({
+    ...(note as Record<string, Json>),
+    probe: {
+      ...(parts[0]!.probe as Record<string, Json>),
+      roots: probes as unknown as Json,
+    },
+    routeMs: Math.round(performance.now() - started),
+    slowest: times.sort((a, b) => b.ms - a.ms).slice(0, 5) as unknown as Json,
+  });
+  return routeAnswers(
+    answers,
+    (path) => {
+      const dir = roots
+        .filter((root) => path.startsWith(root + "/"))
+        .sort((a, b) => b.length - a.length)[0];
+      return lockedIn(contextFiles, posix.join(dir ?? "", "Cargo.lock"));
+    },
+    parts[0]!.analyzerVersion,
+    (note as { configuration: string }).configuration,
+  );
+}
+
+/**
+ * A checkout with a root Cargo.toml whose run left Rust files unindexed in
+ * folders of their own: a nested workspace (examples with their own
+ * `[workspace]`) or a package outside the root's Cargo graph. Each such
+ * folder runs as a root of its own, as a user who opened it would, and only
+ * the files the root run left unindexed take its answers, each recording
+ * that root in its configuration. A run that gives nothing leaves those
+ * files source-only; the root's answers stand either way.
+ */
+async function withNestedWorkspaces(
+  request: ToolchainRequest,
+  projectId: string,
+  files: readonly GraphFile[],
+  contextFiles: readonly ContextFile[],
+  answers: RouteAnswers,
+): Promise<RouteAnswers> {
+  const { unindexed = [], packageFolders } = answers;
+  if (!unindexed.length || !packageFolders) return answers;
+  const plainContexts = contextFiles.map((file) => ({
+    path: file.path,
+    text: file.status === "clean" ? file.text : undefined,
+  }));
+  const roots = nestedRoots(unindexed, packageFolders, plainContexts);
+  if (!roots.length) return answers;
+  const { parts, failed } = await runRoots(
+    request,
+    projectId,
+    files,
+    contextFiles,
+    roots.map((dir) => ({ dir, covers: [dir] })),
+  );
+  const note = {
+    status: "nested",
+    roots: roots.length,
+    failed: failed
+      .slice(0, 20)
+      .map((f) => ({ root: f.dir, reason: f.reason })) as unknown as Json,
+  };
+  if (!parts.length) {
+    request.note({ ...note, answeredFiles: 0 });
+    return answers;
+  }
+  const rust = files.filter(
+    (file) => file.module === "rust" && file.path.endsWith(".rs"),
+  );
+  const { answers: joined } = joinRoots(
+    projectId,
+    roots,
+    parts,
+    failed,
+    rust,
+    new Set(unindexed),
+  );
+  const rootOf = (path: string) =>
+    roots
+      .filter((dir) => path.startsWith(dir + "/"))
+      .sort((a, b) => b.length - a.length)[0] ?? "";
+  const nested = routeAnswers(
+    joined,
+    (path) => lockedIn(contextFiles, posix.join(rootOf(path), "Cargo.lock")),
+    parts[0]!.analyzerVersion,
+    "",
+  );
+  const configurations = new Map(answers.configurations ?? []);
+  const configurationOf = (path: string) => {
+    const dir = rootOf(path);
+    const part = parts.find((p) => p.dir === dir);
+    return `${part?.configuration ?? answers.configuration}, workspace ${dir}`;
+  };
+  const merged = {
+    ...answers,
+    answers: new Map(answers.answers),
+    localAnswers: new Map(answers.localAnswers),
+    libraryAnswers: new Map(answers.libraryAnswers),
+    traces: new Map(answers.traces),
+    functionTraces: new Map(answers.functionTraces),
+  };
+  const answered = new Set<string>();
+  for (const [path, group] of nested.answers) {
+    merged.answers.set(path, group);
+    answered.add(path);
+  }
+  for (const [path, group] of nested.libraryAnswers) {
+    merged.libraryAnswers.set(path, group);
+    answered.add(path);
+  }
+  for (const [path, set] of nested.localAnswers)
+    merged.localAnswers.set(path, set);
+  for (const [path, group] of nested.traces) merged.traces.set(path, group);
+  for (const [id, trace] of nested.functionTraces)
+    if (!merged.functionTraces.has(id)) merged.functionTraces.set(id, trace);
+  for (const path of answered) configurations.set(path, configurationOf(path));
+  request.note({ ...note, answeredFiles: answered.size });
+  return { ...merged, configurations };
+}
+
+/**
+ * Runs the route once per root (toolchain-roots.ts), ROOT_WORKERS at a time;
+ * each run's part, or why it gave none. A query's check and a source-first
+ * index load cached indexes only.
+ */
+async function runRoots(
+  request: ToolchainRequest,
+  projectId: string,
+  files: readonly GraphFile[],
+  contextFiles: readonly ContextFile[],
+  runs: readonly RootRun[],
+) {
   const parts: (RootPart & { dir: string; covers: string[] })[] = [];
   const failed: { dir: string; reason: string; key?: string }[] = [];
   const probes: Record<string, RustProbe> = {};
   // Source first: every run loads its cache only; a miss leaves the route
   // pending for a later index (as one root's route does).
+  const check =
+    request.rustRefresh?.mode === "check" ? request.rustRefresh : undefined;
   const sourceFirst = request.rustRefresh?.mode === "source-first";
   let pending = false;
   // Observations only: each run's wall time, for the slowest in the note.
@@ -523,7 +733,6 @@ async function rootlessRoute(
     ms: number;
     stages?: Record<string, number>;
   }[] = [];
-  const started = performance.now();
   const runRoot = async (run: RootRun) => {
     const runStarted = performance.now();
     try {
@@ -600,74 +809,14 @@ async function rootlessRoute(
     }
   };
   // ROOT_WORKERS runs at a time.
-  const queue = rootRuns(plainContexts, roots);
+  const queue = [...runs];
   await Promise.all(
     Array.from({ length: Math.min(ROOT_WORKERS, queue.length) }, async () => {
       for (let run = queue.shift(); run !== undefined; run = queue.shift())
         await runRoot(run);
     }),
   );
-  // Joined in root order, whatever order the runs finished in.
-  const order = (part: { covers: string[] }) => roots.indexOf(part.covers[0]!);
-  parts.sort((a, b) => order(a) - order(b));
-  if (sourceFirst && pending) {
-    request.note({
-      status: "stale",
-      pending: true,
-      reason:
-        "Rust toolchain answers are pending: the route runs after this index",
-    });
-    return undefined;
-  }
-  const keyOf = (f: { reason: string; key?: string }) =>
-    f.key ?? `unavailable:${f.reason}`;
-  if (!parts.length) {
-    const key = combinedKey(
-      roots.map((dir) => [
-        dir,
-        keyOf(failed.find((f) => f.dir === dir) ?? { reason: "" }),
-      ]),
-    );
-    if (check) stale(request, "no root's index is cached");
-    else
-      request.note({
-        status: "unavailable",
-        reason: `no root manifest's index could be used: ${failed[0]?.dir || "."}: ${failed[0]?.reason ?? ""}${failed.length > 1 ? ` (and ${failed.length - 1} more)` : ""}`,
-        key,
-        roots: failed
-          .slice(0, 20)
-          .map((f) => ({ root: f.dir, reason: f.reason })) as unknown as Json,
-      });
-    return undefined;
-  }
-  const rust = files.filter(
-    (file) => file.module === "rust" && file.path.endsWith(".rs"),
-  );
-  const { answers, note } = joinRoots(projectId, roots, parts, failed, rust);
-  if (check && (note as { key: string }).key !== check.key) {
-    stale(request, "Rust toolchain inputs changed");
-    return undefined;
-  }
-  request.note({
-    ...(note as Record<string, Json>),
-    probe: {
-      ...(parts[0]!.probe as Record<string, Json>),
-      roots: probes as unknown as Json,
-    },
-    routeMs: Math.round(performance.now() - started),
-    slowest: times.sort((a, b) => b.ms - a.ms).slice(0, 5) as unknown as Json,
-  });
-  return routeAnswers(
-    answers,
-    (path) => {
-      const dir = roots
-        .filter((root) => path.startsWith(root + "/"))
-        .sort((a, b) => b.length - a.length)[0];
-      return lockedIn(contextFiles, posix.join(dir ?? "", "Cargo.lock"));
-    },
-    parts[0]!.analyzerVersion,
-    (note as { configuration: string }).configuration,
-  );
+  return { parts, failed, probes, pending, times };
 }
 
 /**

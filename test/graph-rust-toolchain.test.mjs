@@ -16,6 +16,7 @@ import {
   GATES,
   GO,
   at,
+  encodeScip,
   decidedLink,
   environment,
   fakeToolchain,
@@ -613,6 +614,73 @@ test("a module behind a non-default feature is answered by an all-features pass,
     assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
     assert.equal(dump.state.allFeatures, undefined);
     assert.equal(runs(tools), 1);
+  });
+});
+
+test("a nested workspace the root's run does not index runs as a root of its own; its files' answers record that workspace", async () => {
+  await scratch(async (root) => {
+    const project = join(root, "project");
+    const main = "fn helper() {}\n\nfn main() {\n    helper();\n}\n";
+    writeProject(project, {
+      ...GATES,
+      "examples/Cargo.toml": '[workspace]\nmembers = ["demo"]\nresolver = "2"\n',
+      "examples/demo/Cargo.toml":
+        '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2021"\n',
+      "examples/demo/src/main.rs": main,
+    });
+    const scip = join(root, "answer.scip");
+    writeFileSync(scip, gateScip());
+    const nested = join(root, "nested.scip");
+    const helper = "rust-analyzer cargo demo 0.1.0 helper().";
+    writeFileSync(
+      nested,
+      encodeScip({
+        "demo/src/main.rs": [
+          [...at(main, "fn helper", "helper"), helper, true],
+          [...at(main, "helper();", "helper"), helper, false],
+        ],
+      }),
+    );
+    const tools = fakeToolchain(join(root, "tools"), {
+      scip,
+      metadata: metadata(),
+      // The run in examples/ (it holds demo/Cargo.toml) is that workspace's own.
+      when: [
+        {
+          file: "demo/Cargo.toml",
+          scip: nested,
+          metadata: {
+            packages: [
+              {
+                id: "demo 0.1.0",
+                name: "demo",
+                version: "0.1.0",
+                manifest_path: "@ROOT@/demo/Cargo.toml",
+                targets: [
+                  { kind: ["bin"], name: "demo", src_path: "@ROOT@/demo/src/main.rs" },
+                ],
+              },
+            ],
+            workspace_members: ["demo 0.1.0"],
+            resolve: { nodes: [{ id: "demo 0.1.0", deps: [] }] },
+          },
+        },
+      ],
+    });
+    const dump = await index(project, root, {
+      environment: environment(tools),
+    });
+    assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+    // The root's run and the examples workspace's own.
+    assert.equal(runs(tools), 2);
+    const [call] = dump.links.filter(
+      (l) => l.file === "examples/demo/src/main.rs" && l.targetName === "helper",
+    );
+    assert.match(call.data.toolchain.configuration, /, workspace examples$/);
+    const [inLib] = dump.links.filter(
+      (l) => l.file === "src/lib.rs" && l.targetName === "a::helper",
+    );
+    assert.doesNotMatch(inLib.data.toolchain.configuration, /workspace/);
   });
 });
 

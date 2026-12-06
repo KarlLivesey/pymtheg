@@ -169,6 +169,11 @@ export function joinRoots(
   parts: readonly (RootPart & { dir: string; covers: string[] })[],
   failed: readonly { dir: string; reason: string; key?: string }[],
   rust: readonly GraphFile[],
+  /**
+   * Nested workspaces: only these files take answers; every other file
+   * still supplies definitions (a root workspace crate an example uses).
+   */
+  answerOnly?: ReadonlySet<string>,
 ): RootlessOutcome {
   const withheld: Record<string, string> = {};
   const usable = new Set(
@@ -188,8 +193,9 @@ export function joinRoots(
   // A group's run indexes the whole copy: only its members' files answer.
   for (const file of rust) {
     const dir = rootOf(roots, file.path);
-    if (dir === undefined) withheld[file.path] = "in no root manifest";
-    else if (!usable.has(dir))
+    if (dir === undefined) {
+      if (!answerOnly) withheld[file.path] = "in no root manifest";
+    } else if (!usable.has(dir))
       withheld[file.path] = `root ${dir}: ${why.get(dir) ?? "no index"}`;
   }
   // Each document once, under its checkout path; documents outside the
@@ -228,6 +234,15 @@ export function joinRoots(
       })),
     { ...facts, standardImpls: parts[0]!.standardImpls },
   );
+  if (answerOnly)
+    for (const map of [
+      answers.answers,
+      answers.libraryAnswers,
+      answers.localAnswers,
+      answers.traces,
+    ])
+      for (const path of [...map.keys()])
+        if (!answerOnly.has(path)) map.delete(path);
   const keys: [string, string][] = roots.map((dir) => {
     const part = parts.find((p) => p.covers.includes(dir));
     const failure = failed.find((f) => f.dir === dir);
@@ -304,4 +319,38 @@ export function uninstalledTarget(
     return undefined;
   }
   return undefined;
+}
+
+/**
+ * The roots for files a root manifest's run left unindexed, as a user who
+ * opened their folder would get them: each file's nearest Cargo.toml below
+ * the checkout root, lifted to the outermost `[workspace]` manifest that
+ * contains it (one run for a workspace of examples). Packages the root run's
+ * own Cargo graph holds are left out: a file there is skipped for another
+ * reason (a target or cfg), and running their workspace again answers nothing
+ * new. Folders relative to the checkout, sorted.
+ */
+export function nestedRoots(
+  unindexed: readonly string[],
+  packageFolders: readonly string[],
+  contexts: readonly { path: string; text?: string | undefined }[],
+): string[] {
+  const manifest = (dir: string) =>
+    contexts.find((file) => file.path === `${dir}/Cargo.toml`)?.text;
+  const covered = new Set(packageFolders);
+  const roots = new Set<string>();
+  for (const path of unindexed) {
+    let owner: string | undefined;
+    for (let dir = posix.dirname(path); dir !== "."; dir = posix.dirname(dir))
+      if (/^\s*\[(package|workspace)\]/m.test(manifest(dir) ?? "")) {
+        owner = dir;
+        break;
+      }
+    if (owner === undefined || covered.has(owner)) continue;
+    let root = owner;
+    for (let dir = owner; dir !== "."; dir = posix.dirname(dir))
+      if (/^\s*\[workspace\]/m.test(manifest(dir) ?? "")) root = dir;
+    roots.add(root);
+  }
+  return [...roots].sort();
 }
