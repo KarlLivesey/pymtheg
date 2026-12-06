@@ -88,9 +88,12 @@ function paged(result: PlanDrift): PlanDrift {
 }
 
 /** How the code meets each planned connection kind:
- * - calls, uses-type, imports, extends, implements: a code link of that kind;
+ * - calls, uses-type, imports, extends, implements: between two code items,
+ *   a code link of that kind; to or from a planning record (a requirement,
+ *   a component), any code connection;
  * - part-of (a record's parent): containment (a member of the parent's code)
- *   or the parent's code using the part's, so any code connection;
+ *   or use either way, so any code connection with the whole or with
+ *   another part of it;
  * - any other kind (depends-on, satisfies, tests, supersedes, supports):
  *   any code connection. */
 const byCodeKind = new Set([
@@ -190,7 +193,9 @@ export async function planDrift(
         "CREATE INDEX temp.drift_open_record ON drift_open (record);" +
         "CREATE TEMP TABLE drift_gap (list TEXT NOT NULL, body TEXT NOT NULL);" +
         "CREATE TEMP TABLE drift_seen (a TEXT NOT NULL, b TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (a, b, kind));" +
-        "CREATE TEMP TABLE drift_pair (a TEXT NOT NULL, b TEXT NOT NULL, origin TEXT NOT NULL, other TEXT NOT NULL, via TEXT NOT NULL, kinds TEXT NOT NULL, planned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (a, b));",
+        "CREATE TEMP TABLE drift_pair (a TEXT NOT NULL, b TEXT NOT NULL, origin TEXT NOT NULL, other TEXT NOT NULL, via TEXT NOT NULL, kinds TEXT NOT NULL, planned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (a, b));" +
+        "CREATE TEMP TABLE drift_parent (record TEXT PRIMARY KEY, parent TEXT NOT NULL);" +
+        "CREATE INDEX temp.drift_parent_parent ON drift_parent (parent);",
     );
     try {
       const own = db.prepare(
@@ -342,8 +347,7 @@ export async function planDrift(
       };
       /** The first unresolved link in `source`'s code that could be a
        * planned `kind` connection to `target`'s code, as a reason. */
-      const blocking = (source: string, target: string, kind: string) => {
-        const planned = byCodeKind.has(kind) ? kind : "general";
+      const blocking = (source: string, target: string, planned: string) => {
         for (const row of openOf.iterate(source)) {
           const link = JSON.parse(String(row.body)) as OpenLink;
           if (couldReach(link, planned, codeOf(target)))
@@ -351,6 +355,17 @@ export async function planDrift(
         }
         return undefined;
       };
+      // Each part's whole, so a part can be met through its siblings.
+      const addParent = db.prepare(
+        "INSERT INTO drift_parent VALUES (?, ?) ON CONFLICT DO NOTHING",
+      );
+      for (const { from, to, kind } of snapshot.records.planned())
+        if (kind === "part-of") addParent.run(from, to);
+      const throughSibling = db.prepare(
+        "SELECT 1 FROM drift_parent s JOIN drift_pair p ON (p.a = ? AND p.b = s.record) OR (p.b = ? AND p.a = s.record) WHERE s.parent = ? AND s.record <> ? LIMIT 1",
+      );
+      const kindOf = (record: string) =>
+        snapshot.records.record(record)?.kind ?? "";
       // Every planned connection, a record's parent as "part-of", streamed
       // from the plan's rows (or its document when they are behind).
       for (const { from, to, kind } of snapshot.records.planned()) {
@@ -370,16 +385,28 @@ export async function planDrift(
             rows.flatMap((r) => JSON.parse(String(r.kinds)) as string[]),
           ),
         ].sort();
-        // A general kind (depends-on, supports, …) is met by any code
-        // connection; a code kind only by a connection of that kind.
-        if (row && (!byCodeKind.has(kind) || codeKinds.includes(kind)))
+        // A code kind between two code items needs a connection of that
+        // kind; to or from a planning record (a requirement, a component)
+        // it is a planning relation, met like a general kind (depends-on,
+        // supports, …) by any code connection.
+        const planned =
+          byCodeKind.has(kind) &&
+          codeRecordKinds.has(kindOf(from)) &&
+          codeRecordKinds.has(kindOf(to))
+            ? kind
+            : "general";
+        if (row && (planned === "general" || codeKinds.includes(kind)))
           continue;
         // Records linked to the same code are connected in any planned way.
         if (shareCode.get(from, to)) continue;
+        // A part used by, or using, another part of the same whole is part
+        // of it in the code.
+        if (kind === "part-of" && throughSibling.get(from, from, to, from))
+          continue;
         const reason =
           ((fromCode.uncertain ?? toCode.uncertain) as string | null) ??
-          blocking(from, to, kind) ??
-          blocking(to, from, kind);
+          blocking(from, to, planned) ??
+          blocking(to, from, planned);
         const shown = row ? { codeKinds } : {};
         addGap.run(
           reason ? "unconfirmed" : "missing",
@@ -436,7 +463,7 @@ export async function planDrift(
       };
     } finally {
       db.exec(
-        "DROP TABLE IF EXISTS temp.drift_owner; DROP TABLE IF EXISTS temp.drift_record; DROP TABLE IF EXISTS temp.drift_open; DROP TABLE IF EXISTS temp.drift_pair; DROP TABLE IF EXISTS temp.drift_seen; DROP TABLE IF EXISTS temp.drift_gap;",
+        "DROP TABLE IF EXISTS temp.drift_owner; DROP TABLE IF EXISTS temp.drift_record; DROP TABLE IF EXISTS temp.drift_open; DROP TABLE IF EXISTS temp.drift_pair; DROP TABLE IF EXISTS temp.drift_parent; DROP TABLE IF EXISTS temp.drift_seen; DROP TABLE IF EXISTS temp.drift_gap;",
       );
     }
   });
