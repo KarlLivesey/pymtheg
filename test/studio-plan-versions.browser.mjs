@@ -188,7 +188,7 @@ try {
       .getByRole("button", { name: /^Total/ })
       .first()
       .click();
-    await expect(linked).toContainText("start (function)");
+    await expect(linked).toContainText("total (function)");
     await expect(linked).toContainText("kept current as files change");
     await expect(
       linked.getByRole("button", { name: "Re-index code" }),
@@ -196,7 +196,7 @@ try {
     await expect(linked).not.toContainText("code changed");
     await writeFile(
       join(root, "app.ts"),
-      "export function start(n: number) { return n + 2; }\nexport function total() { return start(1); }\n",
+      "export function start(n: number) { return n + 1; }\nexport function total() { return start(2); }\n",
     );
     await expect(linked).toContainText("code changed");
   }
