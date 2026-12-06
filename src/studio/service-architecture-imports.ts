@@ -16,10 +16,8 @@ import {
 import { removedRecordsInUse } from "../architecture/planning-integrity.js";
 import type { validateHistory } from "../architecture/history.js";
 import { newlyBrokenAuthoredLinks } from "../architecture/work.js";
-import {
-  historyInWorker,
-  prepareAndIndexInWorker,
-} from "../architecture/runner.js";
+import { historyInWorker } from "../architecture/runner.js";
+import { prepareDesign } from "./prepare-design.js";
 import {
   importSourceSchema,
   importPreviewSchema,
@@ -155,11 +153,7 @@ export async function previewArchitectureImport(
                 : importResolutionSchema.array().parse(raw.resolutions),
           },
         ),
-        prepared = await prepareAndIndexInWorker(
-          current,
-          merged.documents,
-          owned,
-        ),
+        prepared = await prepareDesign(current, merged.documents, owned),
         index = prepared.index;
       if (owned.aborted) throw new StudioError(409, "Import preview cancelled");
       const preview = importPreviewSchema.parse({
@@ -250,7 +244,7 @@ async function commitArchitectureImport(
       : [];
   source = { ...source, label: sharedSourceLabel(imports.root, source.label) };
   const merged = mergeArchitectureImport(current, documents, source, mode),
-    prepared = await prepareAndIndexInWorker(current, merged.documents, owned),
+    prepared = await prepareDesign(current, merged.documents, owned),
     index = prepared.index;
   if (owned.aborted) throw new StudioError(409, "Import cancelled");
   const inUse = importRemovesRecordsInUse(store, head, index);

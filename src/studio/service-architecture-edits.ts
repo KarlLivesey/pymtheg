@@ -15,7 +15,7 @@ import {
   planningIntegrityRegression,
   removedRecordsInUse,
 } from "../architecture/planning-integrity.js";
-import { prepareAndIndexInWorker } from "../architecture/runner.js";
+import { prepareDesign } from "./prepare-design.js";
 import { documentPathProblem, planSchema } from "../architecture/schema.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
@@ -138,7 +138,7 @@ export async function editArchitectureDocument(
       imported || now?.hash === hash(text)
         ? documents
         : withNativeDocuments(documents, [path]);
-    const prepared = await prepareAndIndexInWorker(
+    const prepared = await prepareDesign(
       headDocuments.map((d) => readStoreDocument(store, head!.id, d.path)),
       nextDocuments,
       owned,

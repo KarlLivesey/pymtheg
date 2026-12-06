@@ -83,6 +83,17 @@ function Write-Receipt($versions) {
   Move-Item -Force -LiteralPath "$Receipt.new" $Receipt
 }
 
+# True when the .cmd shim is absent or the one this installer writes: a single
+# line calling current\bin\pymtheg.cmd in this install folder. Anything else
+# there is never replaced or removed.
+function Test-OurShim {
+  if (-not (Test-Path -LiteralPath $Shim)) { return $true }
+  if (-not (Test-Path -LiteralPath $Shim -PathType Leaf) -or (Test-Link $Shim)) { return $false }
+  $lines = @(Get-Content -LiteralPath $Shim)
+  if ($lines.Count -ne 1 -or -not ($lines[0] -match '^@"(.+)\\current\\bin\\pymtheg\.cmd" %\*$')) { return $false }
+  try { return [System.IO.Path]::GetFullPath($Matches[1]).TrimEnd('\') -eq $InstallDir } catch { return $false }
+}
+
 # Removes a version folder the installer made; a junction put in its place goes, not its target.
 function Remove-Version($v) {
   $d = Join-Path $Versions $v
@@ -93,7 +104,8 @@ function Remove-Version($v) {
 if ($Uninstall) {
   $recorded = $null
   if (Test-Path -LiteralPath $InstallDir) { $recorded = Get-Owned }
-  if (Test-Path -LiteralPath $Shim) { Remove-Item -Force -LiteralPath $Shim }
+  if (-not (Test-OurShim)) { Write-Host "Left ${Shim}: it is not this installer's shim for $InstallDir." }
+  elseif (Test-Path -LiteralPath $Shim) { Remove-Item -Force -LiteralPath $Shim }
   if ($null -ne $recorded) {
     if (Test-Link $Current) { (Get-Item -LiteralPath $Current -Force).Delete() }
     foreach ($v in $recorded) { Remove-Version $v }
@@ -132,6 +144,8 @@ if (-not $version) {
 if (-not $version) { throw 'Could not find the latest release; set PYMTHEG_VERSION (for example v0.2.0).' }
 if (-not $version.StartsWith('v')) { $version = "v$version" }
 if (-not (Test-Version $version)) { throw "'$version' is not a release tag." }
+
+if (-not (Test-OurShim)) { throw "$Shim exists and is not this installer's shim for $InstallDir; nothing changed. Remove it, or set PYMTHEG_BIN_DIR to another folder." }
 
 $asset = "pymtheg-$target.zip"
 Write-Host "Installing Pymtheg $version ($target)..."
