@@ -40,8 +40,42 @@ function holderOf(expression: ts.Node): ts.Node | undefined {
  */
 const anchors = new WeakMap<ts.Node, ts.Node | null>();
 
+/**
+ * The kinds `computeAnchor` decides; every other node has no anchor. Most of
+ * a file's nodes are other kinds, asked about once each: they skip the memo.
+ */
+const anchorKinds = new Set<ts.SyntaxKind>([
+  ts.SyntaxKind.SourceFile,
+  ts.SyntaxKind.Parameter,
+  ts.SyntaxKind.PropertyAccessExpression,
+  ts.SyntaxKind.FunctionDeclaration,
+  ts.SyntaxKind.ClassDeclaration,
+  ts.SyntaxKind.EnumDeclaration,
+  ts.SyntaxKind.InterfaceDeclaration,
+  ts.SyntaxKind.TypeAliasDeclaration,
+  ts.SyntaxKind.ModuleDeclaration,
+  ts.SyntaxKind.VariableDeclaration,
+  ts.SyntaxKind.BindingElement,
+  ts.SyntaxKind.ExportAssignment,
+  ts.SyntaxKind.BinaryExpression,
+  ts.SyntaxKind.FunctionExpression,
+  ts.SyntaxKind.ArrowFunction,
+  ts.SyntaxKind.ClassExpression,
+  ts.SyntaxKind.ObjectLiteralExpression,
+  ts.SyntaxKind.EnumMember,
+  ts.SyntaxKind.MethodSignature,
+  ts.SyntaxKind.PropertySignature,
+  ts.SyntaxKind.GetAccessor,
+  ts.SyntaxKind.SetAccessor,
+  ts.SyntaxKind.MethodDeclaration,
+  ts.SyntaxKind.PropertyDeclaration,
+  ts.SyntaxKind.Constructor,
+  ts.SyntaxKind.PropertyAssignment,
+]);
+
 /** Canonical symbol node for a declaration, or undefined when it is not a graph symbol. */
 export function anchorOf(node: ts.Node): ts.Node | undefined {
+  if (!anchorKinds.has(node.kind)) return undefined;
   const known = anchors.get(node);
   if (known !== undefined) return known ?? undefined;
   const anchor = computeAnchor(node);
