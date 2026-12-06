@@ -21,7 +21,11 @@ import type {
   PlanVersionEntry,
 } from "./plan-versions.js";
 
-const settled = new Set(["accepted", "implemented", "reviewed"]);
+export const settledStatuses: ReadonlySet<string> = new Set([
+  "accepted",
+  "implemented",
+  "reviewed",
+]);
 // Records that code never builds: what they describe is outside the project
 // or is a choice, so their status settles them.
 const statusSettled = new Set(["decision", "risk", "actor", "external-system"]);
@@ -55,7 +59,7 @@ export interface ProgressContext {
  * one version. Records not in the version are judged by the same rules
  * with no baseline. */
 export function progressContext(
-  records: PlanRecords,
+  records: Pick<PlanRecords, "record" | "satisfiersOf" | "partsOf">,
   linksOf: (item: string) => readonly ItemLink[],
   entryOf: (item: string) => PlanVersionEntry | undefined,
 ): ProgressContext {
@@ -85,7 +89,7 @@ export function progressContext(
     // so it counts as dropped (another record carries the work).
     if (record?.status === "superseded") return "dropped";
     if (record && statusSettled.has(record.kind))
-      return settled.has(record.status) ? "built" : "planned";
+      return settledStatuses.has(record.status) ? "built" : "planned";
     const code = codeProgress(entry?.baseline, linksOf(item));
     if (code !== "planned") return code;
     // An item that entered the version with code already (a baseline) is

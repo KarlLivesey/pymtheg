@@ -431,6 +431,35 @@ export function setEntryState(
   });
 }
 
+/** Removes a record's entries, inside the caller's transaction: its entry
+ * in the open version goes with it; a finished version's entry is that
+ * version's history, so a record in one is refused. */
+export function removeItemIn(target: VersionTarget, item: string) {
+  writeIn(target, (w) => {
+    const rows = w.db
+      .prepare(
+        "SELECT v.id AS id, v.status AS status FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE e.item = ? ORDER BY v.ordinal",
+      )
+      .all(item)
+      .map((r) => ({ id: String(r.id), status: String(r.status) }));
+    const finished = rows.filter((r) => r.status === "finished");
+    if (finished.length)
+      throw new PlanVersionError(
+        "record-in-use",
+        `${item} is in finished version ${finished.map((r) => r.id).join(", ")}, whose history keeps it. Mark it superseded instead.`,
+        [item],
+      );
+    for (const { id } of rows) {
+      w.db
+        .prepare(
+          "DELETE FROM plan_version_entries WHERE version = ? AND item = ?",
+        )
+        .run(id, item);
+      touch(w, id, { removed: item });
+    }
+  });
+}
+
 /** Items named in a refusal; the message gives the total. */
 const shownItems = 100;
 

@@ -7,7 +7,7 @@ import {
 import { api } from "./api";
 import { LinkedCodeDifference } from "./LinkedCodeDifference";
 import { LinkCodeSearch } from "./LinkCodeSearch";
-import { ReindexCode } from "./ReindexCode";
+import { ReindexCode, useCodeIndex } from "./ReindexCode";
 
 const stateLabel: Record<string, string> = {
   ok: "unchanged",
@@ -58,6 +58,7 @@ export function RecordCodeLinks({
   }, [record, key]);
   const [notice, setNotice] = useState("");
   const reload = useCallback(() => setVersion((v) => v + 1), []);
+  const codeIndex = useCodeIndex(changes + version);
   // Accept a changed link after review (the CLI and MCP refresh).
   const accept = (link: string) =>
     api("architecture/code-links/refresh", { link })
@@ -136,7 +137,12 @@ export function RecordCodeLinks({
             </p>
           ) : (
             links.proposal && (
-              <p className="muted">No link proposed: {links.proposal.reason}</p>
+              <p className="muted">
+                {links.proposal.status === "present"
+                  ? "Planned location present: "
+                  : "No link proposed: "}
+                {links.proposal.reason}
+              </p>
             )
           )}
         </>
@@ -206,18 +212,26 @@ export function RecordCodeLinks({
             ))}
           </ul>
           {reading && <p role="status">Updating linked code…</p>}
-          <p className="muted">
-            {links.staleFiles
-              ? `${links.staleFiles} source files changed since the last code index; re-index to update these states.`
-              : "States are from the last code index."}
-          </p>
+          {codeIndex?.indexExists !== false && (
+            <p className="muted">
+              {links.staleFiles
+                ? `${links.staleFiles} source files changed since the last code index; re-index to update these states.`
+                : "States are from the last code index."}
+            </p>
+          )}
         </>
       )}
       {notice && <p role="status">{notice}</p>}
+      {codeIndex && !codeIndex.indexExists && (
+        <p role="status">
+          The code has not been indexed yet. Re-index it to check and link code.
+        </p>
+      )}
       <ReindexCode onIndexed={reload} />
       {previous && (
         <LinkCodeSearch
           record={record}
+          indexed={codeIndex?.indexExists ?? true}
           onLinked={() => setVersion((v) => v + 1)}
         />
       )}

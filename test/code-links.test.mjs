@@ -483,6 +483,29 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       ).code,
       0,
     );
+    // A module planned at a file is proposed the file itself; a component
+    // planned at a folder is reported present (a folder has no symbol).
+    for (const [id, kind, title, path] of [
+      ["M4", "module", "Persistence", "gopkg/persist.go"],
+      ["M5", "component", "Go code", "gopkg"],
+    ])
+      assert.equal(
+        (
+          await pym(
+            root,
+            "plan",
+            "add",
+            id,
+            "--kind",
+            kind,
+            "--title",
+            title,
+            "--path",
+            path,
+          )
+        ).code,
+        0,
+      );
     const proposals = Object.fromEntries(
       (await planVersionStatus(options)).version.items
         .filter((i) => i.item.startsWith("M"))
@@ -497,6 +520,8 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       M1: "proposed method (*Repo).Load",
       M2: "missing: No symbol",
       M3: "missing: No compatible symbol",
+      M4: "proposed file persist.go",
+      M5: "present: gopkg is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).",
     });
     assert.equal(
       (await listCodeLinks({ ...options, record: "M1" })).links.length,
@@ -1165,6 +1190,28 @@ test("plan versions: built comes from code links; finish needs every item built,
     await assert.rejects(planItemDetail({ ...options, item: "R99" }), {
       code: "item-not-found",
     });
+    // plan remove deletes a record nothing depends on, and refuses one that
+    // another record connects to or a finished version holds.
+    const removeRefused = async (item, reason) => {
+      const r = await pym(root, "plan", "remove", item, "--json");
+      assert.equal(r.code, 3);
+      assert.equal(JSON.parse(r.stdout).error.code, "record-in-use");
+      assert.match(JSON.parse(r.stdout).error.message, reason);
+      await planItemDetail({ ...options, item });
+    };
+    await removeRefused("R1", /used by plan:R3/);
+    await removeRefused("R3", /finished version v1/);
+    assert.equal(
+      (await pym(root, "plan", "add", "R5", "--title", "Typo")).code,
+      0,
+    );
+    assert.equal((await pym(root, "plan", "remove", "R5")).code, 0);
+    await assert.rejects(planItemDetail({ ...options, item: "R5" }), {
+      code: "item-not-found",
+    });
+    assert.deepEqual(states(await planVersionStatus(options)), [
+      ["R2", "planned"],
+    ]);
     // v1 keeps its own shape: a note changed in v2 reads as it was in v1.
     await changePlanVersion({
       ...options,
@@ -1222,7 +1269,13 @@ test("plan versions: built comes from code links; finish needs every item built,
       (await pym(root, "plan", "status")).stdout,
       /^Version v2 \(open\): 2 of 2 built/,
     );
-    assert.equal((await pym(root, "plan", "finish", "v3")).code, 0);
+    const finished = await pym(root, "plan", "finish", "v3");
+    assert.equal(finished.code, 0);
+    // The finish names what it left open: the drift above and R1's link.
+    assert.match(
+      finished.stdout,
+      /^Left open: 1 code connection not in the plan, 1 planned connection not in the code, 1 code link changed since review\./m,
+    );
     // R1's link still reads "changed" from v2; planned again, it is not
     // built until its code changes again.
     assert.equal((await pym(root, "plan", "add", "R3", "R1")).code, 0);
@@ -1450,6 +1503,18 @@ test("plan versions: built comes from code links; finish needs every item built,
           ).text,
         ).items.find((i) => i.id === "R2").title;
       assert.equal(await titleOf(), "Pulled title");
+      // A merge left Git's conflict markers in a record: reported, not loaded.
+      const merged = await readFile(r2, "utf8");
+      await writeFile(
+        r2,
+        `<<<<<<< HEAD\n${merged}=======\n${merged.replace("Pulled title", "Theirs")}>>>>>>> topic\n`,
+      );
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /merge conflicts in \.pymtheg\/design\/: plan\/records\/R2\.json/,
+      );
+      assert.equal(await titleOf(), "Pulled title");
+      await writeFile(r2, merged);
       // The database and the folder both changed: refused, nothing changed.
       const direct = await openArchitectureStore(clone, { writer });
       await writeStoreCodeLink(direct, "local-only", { record: "R2" });
@@ -1557,6 +1622,11 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       C1: "planned",
       F1: "planned",
     });
+    const q1 = async () => {
+      const d = await planItemDetail({ ...options, item: "Q1" });
+      return [d.status, d.answeredBy];
+    };
+    assert.deepEqual(await q1(), ["open", []]);
     await changePlanVersion({
       ...options,
       action: "plan",
@@ -1577,6 +1647,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       C1: "built",
       F1: "built",
     });
+    // An accepted decision that satisfies a question answers it.
+    assert.deepEqual(await q1(), ["answered", ["plan:D1"]]);
     // R1 has no code of its own: status names what built it, F1 and its code.
     const r1 = (await planVersionStatus(options)).version.items.find(
       (i) => i.item === "R1",

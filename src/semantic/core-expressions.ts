@@ -30,7 +30,8 @@ import {
   variants,
   type Type,
 } from "./core-types.js";
-import { interfaceMember } from "./core-interfaces.js";
+import { holdsInterface, interfaceMember } from "./core-interfaces.js";
+import { mapCall } from "./core-maps.js";
 /** `recv.m(...)` with a local receiver: an interface-typed receiver dispatches
  * to the interface's member m, whose contract holds for every
  * implementation; a receiver of an implementing type calls `Type.m`
@@ -230,7 +231,7 @@ export function matchArms<A extends ArmShape>(
   subject: Span,
   arms: readonly A[],
   env: Env,
-  each: (arm: A, local: Env) => void,
+  each: (arm: A, local: Env, covers: string[]) => void,
 ): { variants: Map<string, Type | null>; handled: Set<string> } {
   const vs = variants(ctx.ir, t),
     seen = new Set<string>();
@@ -240,6 +241,7 @@ export function matchArms<A extends ArmShape>(
     if (seen.has(arm.tag))
       add(ctx, "C002", `Duplicate handler ${arm.tag}`, arm.span);
     seen.add(arm.tag);
+    let covers = [arm.tag];
     if (arm.tag === wildcard) {
       if (index !== arms.length - 1)
         add(ctx, "C002", "The wildcard arm must be last", arm.span);
@@ -261,7 +263,8 @@ export function matchArms<A extends ArmShape>(
             `Wildcard arm cannot discard the owned resource in ${v}; give ${v} its own arm`,
             arm.span,
           );
-      for (const [v] of rest) seen.add(v);
+      covers = rest.map(([v]) => v);
+      for (const v of covers) seen.add(v);
     } else if (t.kind !== "error" && !vs.has(arm.tag))
       add(
         ctx,
@@ -283,7 +286,7 @@ export function matchArms<A extends ArmShape>(
         `Variant ${arm.tag} requires a payload binding`,
         arm.span,
       );
-    each(arm, local);
+    each(arm, local, covers);
   }
   return { variants: vs, handled: seen };
 }
@@ -291,6 +294,50 @@ interface ArmShape {
   tag: string;
   binding: string | null;
   span: Span;
+}
+/**
+ * Check that `actual` may leave a flow whose result is `expected`: the same
+ * success type (unless the value is known to be an error) and every error
+ * outcome present in the flow's error union with a compatible payload.
+ */
+export function passOn(
+  ctx: CheckContext,
+  actual: Type,
+  expected: Type,
+  span: Span,
+  related: Span[],
+  errorsOnly = false,
+): void {
+  if (actual.kind !== "result" || expected.kind !== "result") {
+    expect(ctx, actual, expected, span, related);
+    return;
+  }
+  if (!errorsOnly) expect(ctx, actual.ok, expected.ok, span, related);
+  const into = variants(ctx.ir, expected.error);
+  for (const [tag, payload] of variants(ctx.ir, actual.error)) {
+    if (!into.has(tag))
+      add(
+        ctx,
+        "T002",
+        `Error ${tag} is not an outcome of the flow's result`,
+        span,
+        [...related, ...variantOrigins(ctx, expected.error)],
+      );
+    else {
+      const target = into.get(tag) ?? null;
+      if (
+        (payload === null) !== (target === null) ||
+        (payload && target && !compatible(payload, target))
+      )
+        add(
+          ctx,
+          "T002",
+          `Error ${tag} carries a different payload in the flow's result`,
+          span,
+          [...related, ...variantOrigins(ctx, expected.error)],
+        );
+    }
+  }
 }
 /** The type both branch values fit, or an error type after reporting T002. */
 function branchType(ctx: CheckContext, types: Type[], span: Span): Type {
@@ -373,6 +420,10 @@ export function expression(
       }
       const b = expression(ctx, e.base, env, owner);
       if (b.kind === "list" && e.name === "count") t = primitive("Nat");
+      else if (b.kind === "map" && e.name === "size") t = primitive("Nat");
+      // A String's length in Unicode code points.
+      else if (typeKey(b) === "String" && e.name === "length")
+        t = primitive("Nat");
       else if (b.kind === "nominal") {
         const d = ctx.ir.symbols.get(b.id);
         const f =
@@ -390,7 +441,14 @@ export function expression(
             e.span,
             d ? [d.span] : [],
           );
-      } else if (b.kind !== "error")
+      } else if (b.kind === "result" && e.name === "count")
+        add(
+          ctx,
+          "T005",
+          "A Result has no count; size its Ok payload with a match, for example ensures match result { Ok(items) => items.count <= 10, _ => true }",
+          e.span,
+        );
+      else if (b.kind !== "error")
         add(ctx, "T005", `Field ${e.name} on non-record ${typeKey(b)}`, e.span);
       break;
     }
@@ -446,6 +504,14 @@ export function expression(
     case "call": {
       if (owner.kind === "machine" && (e.name === "min" || e.name === "max")) {
         t = machineExtreme(ctx, e, env, owner);
+        break;
+      }
+      const viaMap = mapCall(ctx, e, env, owner, expected, (x, scope, want) =>
+        expression(ctx, x, scope, owner, want),
+      );
+      if (viaMap) {
+        t = viaMap;
+        target = ctx.ir.info.get(nodeKey(e.span))?.target ?? null;
         break;
       }
       const vs = expected
@@ -620,6 +686,15 @@ export function expression(
           variantName(e.right) ? a : undefined,
         );
       }
+      // Strings join with `+` and order by code point.
+      const text =
+        typeKey(a) === "String" &&
+        typeKey(b) === "String" &&
+        ["+", "<", "<=", ">", ">="].includes(e.op);
+      if (text) {
+        t = primitive(e.op === "+" ? "String" : "Bool");
+        break;
+      }
       if (typeKey(a) === "Duration" || typeKey(b) === "Duration") {
         t = durationOperation(ctx, e, a, b);
         break;
@@ -630,6 +705,15 @@ export function expression(
       } else if (["==", "!="].includes(e.op)) {
         if (!compatible(a, b) && !compatible(b, a))
           add(ctx, "T002", "Incompatible equality operands", e.span);
+        // An interface value is any implementation: there is no equality
+        // that every target and the behaviour checks share.
+        else if (holdsInterface(ctx.ir, a) || holdsInterface(ctx.ir, b))
+          add(
+            ctx,
+            "T002",
+            "Values that are or hold an interface cannot be compared",
+            e.span,
+          );
       } else {
         expect(ctx, a, primitive("Int"), e.left.span);
         expect(ctx, b, primitive("Int"), e.right.span);
