@@ -137,8 +137,10 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
           await planItemDetail({
             root: jobs.root,
             item: parameter(url, "item"),
-            noSync: true,
-            stored: true,
+            ...(parameter(url, "version")
+              ? { version: parameter(url, "version") }
+              : {}),
+            storedGraph: true,
             limit: 20,
           }),
         ),
@@ -159,7 +161,8 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
 
 /**
  * The plan version the graph overlays: its items, their state now and the
- * code they link to. It never indexes (`noSync`); a project without
+ * code they link to. It never indexes or walks the project (it reads the
+ * graph as last indexed); a project without
  * planning records has no version.
  */
 /** Where plan and code disagree about connections; none without a plan. */
@@ -171,8 +174,7 @@ async function plannedFor(root: string, path: string, symbol?: string) {
       root,
       path,
       ...(symbol === undefined ? {} : { symbol }),
-      noSync: true,
-      stored: true,
+      storedGraph: true,
       limit: LINKED_LISTED,
     });
   } catch (error) {
@@ -185,7 +187,7 @@ async function plannedFor(root: string, path: string, symbol?: string) {
 async function drift(root: string) {
   let found;
   try {
-    found = await planDrift({ root, noSync: true, stored: true });
+    found = await planDrift({ root, storedGraph: true });
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
       found = { compared: 0, unplanned: [], missing: [], unconfirmed: [] };
@@ -205,11 +207,7 @@ async function drift(root: string) {
   );
   const titles: Record<string, string> = {};
   if (named.size) {
-    const { snapshot } = await requirePlanSnapshot({
-      root,
-      noSync: true,
-      stored: true,
-    });
+    const { snapshot } = await requirePlanSnapshot({ root, noSync: true });
     for (const record of snapshot.plan.items)
       if (named.has("plan:" + record.id) && record.title)
         titles["plan:" + record.id] = record.title;

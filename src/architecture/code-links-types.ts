@@ -92,6 +92,8 @@ export interface SymbolSummary {
   line: number | null;
   /** Why a suggestion is offered (suggestions only; never applied). */
   reason?: string;
+  /** A linked symbol's doc comment, as its language module records it. */
+  doc?: string;
 }
 
 export interface ResolvedCodeLink {
@@ -129,9 +131,10 @@ export interface CodeLinkOptions {
   root?: string;
   /** Skip syncing the graph with current files (answers may be stale). */
   noSync?: boolean;
-  /** Read the graph as last indexed, without a pass over the project's
-   * files (implies `noSync`): no stale files are reported. */
-  stored?: boolean;
+  /** Read the graph as last indexed without checking files at all (no
+   * sync and no stale-file list), for link states shown "as of the last
+   * index". Implies `noSync`. */
+  storedGraph?: boolean;
   signal?: AbortSignal;
   /** Tests inject a writer/clock; production uses `.pymtheg/local/writer.json`. */
   writer?: HistoryWriter;

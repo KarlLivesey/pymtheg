@@ -105,7 +105,9 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       files: files.filter((f) => f.module === m.id).length,
     })),
     counts: metadata.counts,
-    failedFiles: byPath(failed),
+    failedFiles: [...failed.values()].sort((a, b) =>
+      a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
+    ),
     staleFiles: stale,
     warnings: [],
     truncated: false,
@@ -352,18 +354,6 @@ function reusedReport(
     // took its stored results whole.
     ...(reportedPaths.length && { analysisPaths: reportedPaths }),
   };
-}
-
-const byPath = (failed: Map<string, GraphResponse["failedFiles"][number]>) =>
-  [...failed.values()].sort((a, b) =>
-    a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
-  );
-
-/** The failures the last index recorded, without reading the project's files. */
-export function storedFailures(
-  store: SqliteGraphStore,
-): GraphResponse["failedFiles"] {
-  return byPath(failedFiles(readMetadata(store), [], null));
 }
 
 /** Each failed source, context capture and inventory read, by path. */
