@@ -90,3 +90,51 @@ export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
     </div>
   );
 }
+
+/** Whether the project's code has been indexed, as Studio reads it. */
+export interface CodeIndexState {
+  indexExists: boolean;
+}
+
+/** Reads whether the code is indexed, again on each count of `changes` (a
+ * planning change or a new code index). Null until the first answer. */
+export function useCodeIndex(changes: number): CodeIndexState | null {
+  const [state, setState] = useState<CodeIndexState | null>(null);
+  useEffect(() => {
+    let live = true;
+    api("code-graph/status")
+      .then((value) => {
+        const v = value as Partial<CodeIndexState> | null;
+        if (live) setState({ indexExists: !!v?.indexExists });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [changes]);
+  return state;
+}
+
+/** Why built states may be behind the code, with a re-index in Studio: no
+ * index yet, or files changed since the last one. */
+export function CodeIndexNotice({
+  index,
+  staleFiles,
+  onIndexed,
+}: {
+  index: CodeIndexState | null;
+  staleFiles: number;
+  onIndexed: () => void;
+}) {
+  if (!index || (index.indexExists && !staleFiles)) return null;
+  return (
+    <div className="code-index-notice">
+      <p role="status">
+        {index.indexExists
+          ? `${staleFiles} file${staleFiles === 1 ? "" : "s"} changed since the last code index, so built states may be out of date.`
+          : "The code has not been indexed yet, so nothing can show as built and code links cannot be checked."}
+      </p>
+      <ReindexCode onIndexed={onIndexed} />
+    </div>
+  );
+}

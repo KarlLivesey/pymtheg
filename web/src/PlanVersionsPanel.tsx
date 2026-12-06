@@ -3,6 +3,7 @@
  * the open version's actions, and drift between planned and code connections. */
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import { CodeIndexNotice, useCodeIndex } from "./ReindexCode";
 import { RecordPicker, type PickedRecord } from "./RecordPicker";
 
 interface Counts {
@@ -169,18 +170,17 @@ export function PlanVersionsPanel({
       );
   };
   const stale = status?.graph?.staleFiles ?? [];
+  const codeIndex = useCodeIndex(changes + reads);
   return (
     <section className="plan-versions" aria-labelledby="plan-versions-heading">
       <h2 id="plan-versions-heading">Plan versions</h2>
       {error ? <p role="alert">{error}</p> : null}
       {!status && !error ? <p role="status">Reading plan versions…</p> : null}
-      {stale.length ? (
-        <p role="status">
-          {stale.length} file{stale.length === 1 ? "" : "s"} changed since the
-          last code index, so built states may be out of date. Re-index the code
-          (for example <code>pymtheg graph index</code>) to update them.
-        </p>
-      ) : null}
+      <CodeIndexNotice
+        index={codeIndex}
+        staleFiles={stale.length}
+        onIndexed={() => setReads((n) => n + 1)}
+      />
       {status?.versions.length ? (
         <nav aria-label="Versions" className="tabs">
           {status.versions.map((ver) => (
