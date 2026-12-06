@@ -169,6 +169,13 @@ test("a mutable accumulator carries its value across iterations", () => {
     ).states.some((s) => s.status === "violated");
   assert.equal(violated("all(x in xs, x > 0) && !(0 in xs)"), false);
   assert.equal(violated("any(x in xs, x == 2)"), true);
+  // A record update keeps the fields it does not set.
+  const src = (check) =>
+    `type T = { a: Nat, b: Nat }; flow main(n: Nat) -> Unit bound n <= 2 { let t = T { a: n, b: 5 }; let u = T { a: 1, ..t }; assert ${check}; }`;
+  const updated = (check) =>
+    model(src(check)).states.some((s) => s.status === "violated");
+  assert.equal(updated("u.a == 1 && u.b == 5"), false);
+  assert.equal(updated("u.b == 4"), true);
 });
 test("bounded loops include zero iterations and short circuiting", () => {
   const graph = model(
