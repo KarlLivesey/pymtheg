@@ -143,7 +143,7 @@ export async function createCodeLink(
         records: chosen.matches.map((r) => ({ id: r.id, title: r.name })),
         message: chosen.matches.length
           ? `“${input.record}” names several planning records; use a record ID. Nothing was linked.`
-          : `No planning record “${input.record}”. Create it with “link requirement”. Nothing was linked.`,
+          : `No planning record “${input.record}”. Create it with “plan add ${input.record} --title TITLE --kind KIND” (or “link requirement” for a requirement). Nothing was linked.`,
       };
     const choice = await chooseSymbol(root, input.selector, input);
     const graph = choice.graph;
