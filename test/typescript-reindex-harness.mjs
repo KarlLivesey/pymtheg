@@ -80,7 +80,10 @@ export async function equalAfterEdits(
       );
       return report;
     };
-    await compare("first index");
+    // The first index is itself a cold index of the unedited tree: comparing it
+    // with another would only test determinism, which the conformance kit
+    // checks for every language. Every index after it is compared.
+    await indexProject(root, registry, graphStore.graphStorage(incremental));
     for (const step of steps) {
       for (const [path, text] of Object.entries(step.edit)) write(path, text);
       const report = await compare(step.name, step.scoped, step.reused);

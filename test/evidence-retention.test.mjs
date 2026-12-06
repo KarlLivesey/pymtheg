@@ -30,10 +30,12 @@ test("evidence reviewed at earlier revisions is stale only where its target chan
     const revisions = [];
     for (let i = 0; i < baselineCount; i++)
       revisions.push(
-        (await saveStoreCheckpoint(store, "Baseline " + i, "test", [
-          api,
-          { path: "note.md", text: "Version " + i },
-        ])).id,
+        (
+          await saveStoreCheckpoint(store, "Baseline " + i, "test", [
+            api,
+            { path: "note.md", text: "Version " + i },
+          ])
+        ).id,
       );
     const items = revisions.map((id, i) => ({
       ...newPlanItem("R" + i),
@@ -46,16 +48,21 @@ test("evidence reviewed at earlier revisions is stale only where its target chan
     }));
     const changed = structuredClone(types);
     changed.T1.fields = { changed: "Bool" };
-    const current = await saveStoreCheckpoint(store, "Reviewed targets", "test", [
-      {
-        path: "api.json",
-        text: JSON.stringify({ functions: [], types: changed }),
-      },
-      {
-        path: "plan.json",
-        text: JSON.stringify({ schema: "pymtheg.plan/v1", items }),
-      },
-    ]);
+    const current = await saveStoreCheckpoint(
+      store,
+      "Reviewed targets",
+      "test",
+      [
+        {
+          path: "api.json",
+          text: JSON.stringify({ functions: [], types: changed }),
+        },
+        {
+          path: "plan.json",
+          text: JSON.stringify({ schema: "pymtheg.plan/v1", items }),
+        },
+      ],
+    );
     closeArchitectureStore(store);
     store = null;
     app = studio.createStudioService(root);

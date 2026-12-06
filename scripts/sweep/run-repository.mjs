@@ -296,12 +296,13 @@ export async function runRepository(repo, release, scratch, limitSeconds, instal
  */
 export function rustToolchainRecord(state, redact) {
   if (!state) throw Error("Rust toolchain run did not report its state");
-  const { version, configuration, partial, upgradedLinks, upgradedSeen, upgradedNoneSeen, confirmedLinks, disagreements, withheld, libraryAnswers } = state;
+  const { version, configuration, partial, upgradedLinks, upgradedSeen, upgradedNoneSeen, confirmedLinks, disagreements, withheld, libraryAnswers, degraded, allFeatures } = state;
   // D17 clarified: the upgrades by selection label, so the public record
   // gives Level 2 counting only none-seen links beside the route’s figure.
   return { state: state.state, ...(state.reason && { reason: redact(state.reason) }),
     version, configuration, ...(partial && { partialCount: partial.length }),
     upgradedLinks, upgradedSeen, upgradedNoneSeen, confirmedLinks, disagreements, withheld, libraryAnswers,
+    ...(degraded && { degraded }), ...(allFeatures && { allFeatures: { ...allFeatures, ...(allFeatures.reason && { reason: redact(allFeatures.reason) }) } }),
     // C-109: commits, trees and digests only; the report has no machine paths.
     ...(state.inputs && { cached: state.cached === true, inputs: state.inputs }) };
 }
