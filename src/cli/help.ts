@@ -59,6 +59,10 @@ const commands = [
     "Remove only Pymtheg's MCP entries from your coding agents, globally and in this folder, after asking once (-y: without asking). Project data (.pymtheg/) is never touched.",
   ],
   [
+    "upgrade",
+    "For an install made by install.sh or install.ps1: install the latest release, then refresh the agents it is already added to (install --refresh --yes). An npm install is upgraded with npm.",
+  ],
+  [
     "mcp [PROJECT_DIRECTORY] [--plugin TARGET=PATH]",
     `Let coding agents check designs and read architecture. Without a directory it serves the project the agent is opened in (the client's roots, else the working folder).`,
   ],

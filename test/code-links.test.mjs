@@ -440,6 +440,43 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       ],
     );
     assert.match(unlinked.planned[0].suggestions[0].graphId, /^symbol:/);
+    // Plan status proposes the link at a planned location only when exactly
+    // one symbol is there; it is never made by itself.
+    assert.equal(
+      (
+        await pym(
+          root,
+          "plan",
+          "add",
+          "M2",
+          "--kind",
+          "method",
+          "--title",
+          "Later",
+          "--symbol",
+          "Repo.Unwritten",
+        )
+      ).code,
+      0,
+    );
+    const proposals = Object.fromEntries(
+      (await planVersionStatus(options)).version.items
+        .filter((i) => i.item.startsWith("M"))
+        .map((i) => [
+          i.item,
+          i.proposal.status === "proposed"
+            ? `proposed ${i.proposal.symbol.identity}`
+            : i.proposal.status,
+        ]),
+    );
+    assert.deepEqual(proposals, {
+      M1: "proposed (*Repo).Load",
+      M2: "missing",
+    });
+    assert.equal(
+      (await listCodeLinks({ ...options, record: "M1" })).links.length,
+      0,
+    );
     const publicNames = unlinked.symbols.map((s) => s.identity);
     assert.ok(publicNames.includes("Repo"), publicNames.join());
     assert.ok(publicNames.includes("begin"));
@@ -1090,6 +1127,32 @@ test("plan versions: built comes from code links; finish needs every item built,
     });
     assert.equal(v2.version.id, "v2");
     assert.deepEqual(states(v2), [["R2", "planned"]]);
+    // A refused change saves nothing: the record it would create is absent.
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "start",
+        id: "v9",
+        items: [{ item: "R99", title: "Refused" }],
+      }),
+      { code: "version-open" },
+    );
+    await assert.rejects(planItemDetail({ ...options, item: "R99" }), {
+      code: "item-not-found",
+    });
+    // v1 keeps its own shape: a note changed in v2 reads as it was in v1.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R2", note: "Later, in v2." }],
+    });
+    assert.deepEqual(
+      [
+        (await planItemDetail({ ...options, item: "R2", version: "v1" })).note,
+        (await planItemDetail({ ...options, item: "R2" })).note,
+      ],
+      ["", "Later, in v2."],
+    );
     // A built item planned again is built only once its linked code changes.
     await changePlanVersion({
       ...options,
@@ -1205,6 +1268,48 @@ test("plan versions: built comes from code links; finish needs every item built,
     assert.deepEqual(
       (await planDrift(options)).missing.map((d) => [d.from, d.to]),
       [["plan:R3", "plan:R1"]],
+    );
+    // An unresolved link leaves a planned connection unconfirmed only when
+    // it could be that connection: `sink.flush()` cannot reach `start`,
+    // `host.start(1)` can, and the reason names it.
+    await writeFile(
+      join(root, "ts", "report.ts"),
+      "declare const sink: any;\nexport function report() { sink.flush(); }\nexport function relay(host: any) { host.start(1); }\n",
+    );
+    for (const [id, selector] of [
+      ["R8", "report"],
+      ["R9", "relay"],
+    ]) {
+      await createRequirement({ ...options, id, title: id });
+      await createCodeLink({ ...options, record: id, selector });
+    }
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: ["R8", "R9"].map((item) => ({
+        item,
+        connections: [{ kind: "calls", to: "R1" }],
+      })),
+    });
+    const gaps = await planDrift(options);
+    assert.deepEqual(
+      [
+        gaps.missing.map((d) => [d.from, d.to, d.kind]),
+        gaps.unconfirmed.map((d) => [d.from, d.to, d.reason]),
+      ],
+      [
+        [
+          ["plan:R3", "plan:R1", "depends-on"],
+          ["plan:R8", "plan:R1", "calls"],
+        ],
+        [
+          [
+            "plan:R9",
+            "plan:R1",
+            "an unresolved calls to host.start in ts/report.ts",
+          ],
+        ],
+      ],
     );
     // CLI, as MCP: a decision settled by its status; records that connect
     // to each other created in one step; every version listed.

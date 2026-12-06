@@ -400,6 +400,7 @@ async function analyze(
   // Over-cap candidate sets (left unresolved) and real builtin calls are only known
   // project-wide; record them on the links themselves.
   count("analyze.go.decisionFiles", scope?.size ?? files.length);
+  count(scope ? "analyze.go.scoped" : "analyze.go.fullPass");
   // C-50: project-wide synchronous work after the toolchain's await is
   // inside the module call, so a cancel can end it.
   const notes = await stage("analyze.go.notes", () =>
