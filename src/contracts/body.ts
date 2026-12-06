@@ -31,12 +31,17 @@ export type ContractExpr =
   /** `recordId`: the record declaring the field, when it is a record. */
   | { kind: "field"; base: ContractExpr; name: string; recordId?: string }
   | { kind: "count"; base: ContractExpr }
-  /** A built-in Map operation: `Map()`, get, insert, remove or size. */
+  /**
+   * A built-in Map operation: `Map()`, get, insert, remove or size. `map`
+   * is its map type; `get` builds the built-in Option union `option`.
+   */
   | {
       kind: "map";
       op: "empty" | "get" | "insert" | "remove" | "size";
       receiver?: ContractExpr;
       args: ContractExpr[];
+      map?: Extract<ContractType, { kind: "map" }>;
+      option?: { unionId: string; unionArgs?: ContractType[] };
     }
   /** A String's length in Unicode code points. */
   | { kind: "length"; base: ContractExpr }
@@ -445,6 +450,22 @@ export function lowerBody(
       ...(payload ? { payload: type(payload) } : {}),
     };
   };
+  /** A map operation's map type and, for `get`, the Option it builds. */
+  const mapFacts = (t: Type | undefined, option: Type | undefined) => {
+    if (t?.kind !== "map") return {};
+    const union = option ? owner(option, "Some") : undefined;
+    return {
+      map: { kind: "map" as const, key: type(t.key), value: type(t.value) },
+      ...(union?.unionId
+        ? {
+            option: {
+              unionId: union.unionId,
+              ...(union.unionArgs ? { unionArgs: union.unionArgs } : {}),
+            },
+          }
+        : {}),
+    };
+  };
   const isText = (t: Type | undefined) =>
     t?.kind === "primitive" && t.name === "String";
   const numeric = (t: Type | undefined) =>
@@ -477,7 +498,13 @@ export function lowerBody(
             };
       case "field":
         if (e.name === "size" && typeOf(e.base)?.kind === "map")
-          return { kind: "map", op: "size", receiver: expr(e.base), args: [] };
+          return {
+            kind: "map",
+            op: "size",
+            receiver: expr(e.base),
+            args: [],
+            ...mapFacts(typeOf(e.base), undefined),
+          };
         return e.name === "count" && typeOf(e.base)?.kind === "list"
           ? { kind: "count", base: expr(e.base) }
           : e.name === "length" && isText(typeOf(e.base))
@@ -492,14 +519,20 @@ export function lowerBody(
           Object.keys(mapBuiltin) as (keyof typeof mapBuiltin)[]
         ).find((k) => mapBuiltin[k] === target);
         if (op) {
-          const dot = e.name.indexOf(".");
+          const dot = e.name.indexOf("."),
+            receiver = dot > 0 ? e.name.slice(0, dot) : null,
+            result = info(e)?.type;
           return {
             kind: "map",
             op,
-            ...(dot > 0
-              ? { receiver: { kind: "local", name: e.name.slice(0, dot) } }
+            ...(receiver
+              ? { receiver: { kind: "local", name: receiver } }
               : {}),
             args: e.args.map((a) => expr(a.expr)),
+            ...mapFacts(
+              receiver ? locals.get(receiver) : result,
+              op === "get" ? result : undefined,
+            ),
           };
         }
         if (callee && callable(callee))

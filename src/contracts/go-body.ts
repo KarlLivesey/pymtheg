@@ -46,6 +46,29 @@ export interface GoScope {
   helpers: Set<GoHelper>;
 }
 export const goHelpers = {
+  // Maps are shared references in Go; a design's insert and remove make new
+  // maps, so these copy first.
+  pymthegMapInsert: [
+    "func pymthegMapInsert[K comparable, V any](m map[K]V, k K, v V) map[K]V {",
+    "    out := make(map[K]V, len(m)+1)",
+    "    for key, value := range m {",
+    "        out[key] = value",
+    "    }",
+    "    out[k] = v",
+    "    return out",
+    "}",
+  ],
+  pymthegMapRemove: [
+    "func pymthegMapRemove[K comparable, V any](m map[K]V, k K) map[K]V {",
+    "    out := make(map[K]V, len(m))",
+    "    for key, value := range m {",
+    "        if key != k {",
+    "            out[key] = value",
+    "        }",
+    "    }",
+    "    return out",
+    "}",
+  ],
   pymthegRef: [
     "func pymthegRef[T any](value T) *T {",
     "    return &value",
@@ -199,8 +222,7 @@ function expression(f: Frame, e: ContractExpr): string {
       return `${expression(f, e.base)}.${name}`;
     }
     case "map":
-      throw new GoUnsupported(
-        "Map operations are not emitted in Go bodies yet",
+      return mapOperation(f, e);
       );
     case "count":
       f.scope.imports.add("math/big");
@@ -323,6 +345,46 @@ function conditional(
   } finally {
     f.result = outer;
     f.unitValue = outerUnit;
+  }
+}
+/** A built-in Map operation. Integer keys are their decimal strings, as the
+ * scaffold's map type states, since a *big.Int key compares by pointer. */
+function mapOperation(
+  f: Frame,
+  e: Extract<ContractExpr, { kind: "map" }>,
+): string {
+  const map = e.map;
+  if (!map) throw new GoUnsupported("Untyped map");
+  const integerKey = isInteger(map.key),
+    m = e.receiver ? expression(f, e.receiver) : "",
+    [k, v] = e.args.map((a) => expression(f, a)),
+    key = k && integerKey ? `${k}.String()` : k;
+  switch (e.op) {
+    case "empty":
+      return `${f.scope.type(map)}{}`;
+    case "size":
+      f.scope.imports.add("math/big");
+      return `big.NewInt(int64(len(${m})))`;
+    case "insert":
+      f.scope.helpers.add("pymthegMapInsert");
+      return `pymthegMapInsert(${m}, ${key}, ${v})`;
+    case "remove":
+      f.scope.helpers.add("pymthegMapRemove");
+      return `pymthegMapRemove(${m}, ${key})`;
+    case "get": {
+      const option = e.option;
+      const some = option && f.scope.variant(option.unionId, "Some"),
+        none = option && f.scope.variant(option.unionId, "None");
+      if (!option || !some || !none)
+        throw new GoUnsupported("Map lookup needs the built-in Option");
+      const args = instance(f, option.unionArgs),
+        result = f.scope.type({
+          kind: "named",
+          symbolId: option.unionId,
+          ...(option.unionArgs ? { args: option.unionArgs } : {}),
+        });
+      return `func() ${result} { if found, ok := ${m}[${key}]; ok { return ${some}${args}{Value: found} }; return ${none}${args}{} }()`;
+    }
   }
 }
 /** `[A, B]` naming a generic union's variant type with its arguments. */

@@ -113,6 +113,7 @@ test("generic types, operations and interfaces keep their shape in every target"
       file,
       "type Maybe<T> = Some(T) | Nothing; type Pair<error, errorT, crate, crateT, string, stringT> = { a: error, b: errorT, c: crate, d: crateT, e: string, f: stringT }; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; op find(id: Nat) -> Option<String>; op index(m: Map<String, Nat>) -> Nat; " +
         "flow sameMap(a: Map<String, Nat>, b: Map<String, Nat>) -> Bool { return a == b; } " +
+        "flow tally(m: Map<String, Nat>, k: String) -> Nat { match m.get(k) { Some(n) => { return n; } None => { let more = m.insert(k, 1); return more.size; } } } " +
         "flow loops() -> Nat { let mut limit = 1; let mut n = 0; while n < 2 bound limit { n = n + 1; limit = 3; } return n; } " +
         "rule pick(m: Maybe<Nat>) -> Nat = match m { Some(n) => if n > 10 { n } else { 10 }, Nothing => 0 }; " +
         "type Refusal = Shut; flow admit(n: Nat) -> Result<Nat, Refusal> { return if n > 10 { Ok(n) } else { Shut }; } " +
@@ -185,6 +186,9 @@ test("generic types, operations and interfaces keep their shape in every target"
           "if err := PutOne(ctx, i); err != nil {",
           "Find(id *big.Int) Option[string]",
           "Index(m map[string]*big.Int) *big.Int",
+          // Map lookups build the built-in Option; updates copy the map.
+          "if found, ok := m[k]; ok { return Option_Some[*big.Int]{Value: found} }",
+          "pymthegMapInsert(m, k, big.NewInt(1))",
         ],
       ],
       [
@@ -206,6 +210,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "let prefix = &prefix; scope.spawn(move ||",
           "-> Option<std::string::String>",
           "m: std::collections::BTreeMap<std::string::String, num_bigint::BigUint>",
+          "std::option::Option::Some(found) => Option::Some(found.clone())",
+          "let mut next = m.clone(); next.insert(k.clone(),",
         ],
       ],
     ]) {
