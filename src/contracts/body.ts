@@ -381,6 +381,10 @@ export function lowerBody(
 
 /** Lower a self-contained machine; throws BodyUnsupported for composition. */
 export function lowerMachine(m: Machine): ContractMachine {
+  if (m.clock)
+    throw new BodyUnsupported(
+      `Machine ${m.name} has a clock; timed machines are not emitted yet`,
+    );
   const params = new Map((m.params ?? []).map((p) => [p.name, p.value]));
   const states = new Set(m.states.map((s) => s.name));
   const size = (e: Expr): string => {
