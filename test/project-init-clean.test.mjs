@@ -397,6 +397,36 @@ test("read-only and invalid metadata errors identify the path and corrective act
     assert.equal(result.status, 3);
     assert.ok(result.stderr.includes(invalid));
     assert.match(result.stderr, /Repair invalid metadata/);
+    // Planning commands refuse the same metadata, and a marker naming
+    // another project, instead of carrying on without them.
+    const merged = join(root, "merged");
+    await mkdir(merged);
+    ok(cli(merged, "init", ".", "--source-only"));
+    ok(cli(merged, "link", "requirement", "R1", "--title", "One"));
+    const settingsFile = join(merged, ".pymtheg/settings.json"),
+      settings = await readFile(settingsFile, "utf8");
+    await writeFile(
+      settingsFile,
+      `<<<<<<< ours\n${settings}=======\n${settings}>>>>>>> theirs\n`,
+    );
+    for (const args of [
+      ["plan", "status"],
+      ["link", "requirement", "R2", "--title", "Two"],
+    ]) {
+      const refused = cli(merged, ...args);
+      assert.notEqual(refused.status, 0, args.join(" "));
+      assert.match(refused.stderr, /Invalid project settings[^]*Repair/);
+    }
+    await writeFile(settingsFile, settings);
+    const markerFile = join(merged, ".pymtheg/project.json"),
+      marker = JSON.parse(await readFile(markerFile, "utf8"));
+    await writeFile(
+      markerFile,
+      JSON.stringify({ ...marker, id: "00000000-0000-4000-8000-000000000000" }),
+    );
+    const foreign = cli(merged, "plan", "status");
+    assert.notEqual(foreign.status, 0);
+    assert.match(foreign.stderr, /belongs to project/);
   }));
 
 test("help and no-argument first run direct users to init", () =>

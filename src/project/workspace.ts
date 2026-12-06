@@ -309,6 +309,18 @@ async function initialize(
   };
 }
 /**
+ * The project files every planning surface relies on, checked as `init`
+ * checks them: settings that do not parse (for example with merge-conflict
+ * markers) and an invalid project marker are refused with the file named,
+ * never silently ignored. Returns the project identity, if initialised.
+ */
+export async function checkProjectFiles(
+  root: string,
+): Promise<WorkspaceIdentity | null> {
+  await validateInitConfig(root);
+  return readWorkspace(root);
+}
+/**
  * Initialise `root` exactly as `pymtheg init` with no options would, unless it
  * already has a project marker. Used before the first planning write that an
  * agent or link command makes, so that write never leaves a half-made

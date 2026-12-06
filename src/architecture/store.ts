@@ -26,6 +26,7 @@ import {
   type HistoryWriter,
 } from "../storage/recorded-history.js";
 import { localHistoryWriter } from "../storage/writer.js";
+import { checkProjectFiles } from "../project/workspace.js";
 import { openDatabase } from "../storage/local.js";
 import { rmSync } from "node:fs";
 import { chmod } from "node:fs/promises";
@@ -67,8 +68,10 @@ import {
   refreshPlanRows,
 } from "./plan-rows.js";
 import {
+  checkStoreProject,
   migrateSchema,
   prepareJournal,
+  recordStoreProject,
   prepareStorageFile,
   snapshotChanged,
   storedVersionOnOpen,
@@ -130,6 +133,7 @@ export async function openArchitectureStore(
   root: string,
   options: { readOnly?: boolean; writer?: HistoryWriter } = {},
 ) {
+  const project = (await checkProjectFiles(root))?.id;
   const { file, databaseFile, snapshotDirectory, snapshotSource } =
     await prepareStorageFile(root, options.readOnly);
   const db = openDatabase(databaseFile, {
@@ -137,7 +141,8 @@ export async function openArchitectureStore(
   });
   try {
     const version = storedVersionOnOpen(db);
-    if (options.readOnly)
+    if (options.readOnly) {
+      if (project) checkStoreProject(db, project);
       return createStore(
         db,
         true,
@@ -145,8 +150,11 @@ export async function openArchitectureStore(
         snapshotSource,
         Number(version),
       );
+    }
     prepareJournal(db);
     await withWriteLock(db, () => migrateSchema(db, version));
+    if (project && checkStoreProject(db, project))
+      await withWriteLock(db, () => recordStoreProject(db, project));
     await chmod(file, 0o600);
     const store = createStore(db);
     store.projectRoot = root;
