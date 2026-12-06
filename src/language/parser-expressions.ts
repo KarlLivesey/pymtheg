@@ -9,6 +9,7 @@ import {
   type Param,
   type PassMode,
 } from "./ast.js";
+import { durationMs } from "./lexer.js";
 import {
   ParseError,
   eat,
@@ -104,6 +105,13 @@ export function expr(c: Cursor, min = 0): Expr {
   let e: Expr;
   if (t.kind === "int")
     e = { kind: "literal", value: BigInt(t.text), span: t.span };
+  else if (t.kind === "duration")
+    e = {
+      kind: "literal",
+      value: durationMs(t.text),
+      duration: true,
+      span: t.span,
+    };
   else if (t.kind === "str") {
     let v: string;
     try {

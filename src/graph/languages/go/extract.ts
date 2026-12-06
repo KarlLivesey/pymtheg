@@ -470,7 +470,7 @@ function walkSelector(ex: GoExtractor, node: Node): void {
   if (!operand) return walkChildren(ex, node);
   const desc = describe(ex.scopes, node);
   const root = rootKind(desc);
-  // Field/method values on values of unknown type are not linked (see docs/changes/W2-B.md).
+  // Field/method values on values of unknown type are not linked.
   if (!["local", "unknown", "localtype", "opaque"].includes(root))
     addLink(ex, "references", compact(node), range(node), {
       expr: desc as unknown as Json,
