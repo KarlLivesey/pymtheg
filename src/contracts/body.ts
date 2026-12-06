@@ -5,6 +5,7 @@
  * machine state), so emitters write target syntax without semantic choices.
  */
 import { contractExpression } from "./expression.js";
+import { formatDuration } from "../language/lexer.js";
 import type { Callable, Expr, Machine, Stmt } from "../language/ast.js";
 import { nodeKey, wildcard } from "../language/ast.js";
 import {
@@ -252,6 +253,20 @@ function integers(e: ContractExpr): string[] {
     default:
       return [];
   }
+}
+/**
+ * Why a duration literal cannot be written exactly in a target whose duration
+ * representation (`holder`) holds at most `limit` milliseconds. Such a body
+ * is withheld, never emitted with an overflowing or rounded value.
+ */
+export function durationRangeProblem(
+  ms: string,
+  limit: bigint,
+  holder: string,
+): string | undefined {
+  return BigInt(ms) > limit
+    ? `the duration ${formatDuration(BigInt(ms))} is beyond ${holder}, which holds at most ${limit}ms exactly`
+    : undefined;
 }
 /**
  * Why a machine cannot use native signed 64-bit integer state (Go `int`,

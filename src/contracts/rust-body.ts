@@ -8,6 +8,7 @@
  * use plain i64 and bool state.
  */
 import {
+  durationRangeProblem,
   machineFields,
   machineIdentifier,
   machineInt64Problem,
@@ -181,8 +182,16 @@ function expression(f: Frame, e: ContractExpr): string {
           : String(e.value);
     case "integer":
       return integer(f, e.value);
-    case "duration":
+    case "duration": {
+      // Duration::from_millis takes a u64.
+      const problem = durationRangeProblem(
+        e.ms,
+        2n ** 64n - 1n,
+        "Duration::from_millis",
+      );
+      if (problem) throw new RustUnsupported(problem);
       return `std::time::Duration::from_millis(${e.ms})`;
+    }
     case "local":
       return `${lookup(f, e.name).rust}.clone()`;
     case "state": {
