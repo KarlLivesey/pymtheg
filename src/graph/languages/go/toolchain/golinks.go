@@ -572,8 +572,20 @@ func fingerprint(ovFile string) string {
 	cmd.Stderr = &stderr
 	data, _ := cmd.Output()
 	h := sha256.New()
+	// What go list says is kept, but not what varies between runs with the
+	// same inputs when modules are missing: its "go: downloading" progress
+	// lines (which and in what order depend on its concurrent lookups) and
+	// the position it reports for a missing import (whichever importing
+	// file it loaded first). Sorted, so the order of the rest is not an input.
+	var said []string
+	for _, line := range strings.Split(stderr.String(), "\n") {
+		if line != "" && !strings.HasPrefix(line, "go: downloading ") {
+			said = append(said, line)
+		}
+	}
+	sort.Strings(said)
 	h.Write([]byte("stderr\x00"))
-	h.Write(stderr.Bytes())
+	h.Write([]byte(strings.Join(said, "\n")))
 	mutable := func(dir string) bool {
 		return dir != "" && !strings.HasPrefix(dir, goroot+"/") && dir != goroot && !strings.HasPrefix(dir, modroot+"/")
 	}
@@ -600,7 +612,17 @@ func fingerprint(ovFile string) string {
 		if strings.HasSuffix(p.ImportPath, ".test") && p.ForTest == "" && p.Name == "main" {
 			continue
 		}
-		// go list's report of the package, re-encoded (stable field order).
+		// go list's report of the package, re-encoded (stable field order),
+		// with error positions left out and dependency errors sorted.
+		if p.Error != nil {
+			p.Error = &listErr{Err: p.Error.Err}
+		}
+		deps := make([]*listErr, 0, len(p.DepsErrors))
+		for _, e := range p.DepsErrors {
+			deps = append(deps, &listErr{Err: e.Err})
+		}
+		sort.Slice(deps, func(i, j int) bool { return deps[i].Err < deps[j].Err })
+		p.DepsErrors = deps
 		b, _ := json.Marshal(p)
 		h.Write(b)
 		if p.Standard || !mutable(p.Dir) {

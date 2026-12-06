@@ -6,7 +6,7 @@
  */
 import { contractExpression } from "./expression.js";
 import type { Callable, Expr, Machine, Stmt } from "../language/ast.js";
-import { nodeKey } from "../language/ast.js";
+import { nodeKey, wildcard } from "../language/ast.js";
 import {
   callable,
   memberType,
@@ -116,6 +116,8 @@ export type ContractStatement =
       outcome: string;
       /** The wait schedule between attempts, as source text, for a note. */
       backoff?: string;
+      /** The time limit after which no attempt starts, for a note. */
+      within?: string;
       body: ContractStatement[];
     }
   | { kind: "return"; value: ContractExpr }
@@ -160,6 +162,59 @@ export class BodyUnsupported extends Error {}
 /** A machine member name (composed names contain `.`) as an identifier part. */
 export const machineIdentifier = (name: string) =>
   name.replace(/[^A-Za-z0-9_]/g, "_");
+export const fitsInt64 = (value: string) =>
+  BigInt(value) < 2n ** 63n && BigInt(value) >= -(2n ** 63n);
+/** Integer literals in an expression, in source order. */
+function integers(e: ContractExpr): string[] {
+  switch (e.kind) {
+    case "integer":
+      return [e.value];
+    case "field":
+    case "count":
+      return integers(e.base);
+    case "index":
+      return [...integers(e.base), ...integers(e.index)];
+    case "call":
+      return e.args.flatMap(integers);
+    case "variant":
+      return e.payload ? integers(e.payload) : [];
+    case "record":
+      return e.fields.flatMap((f) => integers(f.value));
+    case "list":
+      return e.items.flatMap(integers);
+    case "unary":
+      return integers(e.expr);
+    case "binary":
+      return [...integers(e.left), ...integers(e.right)];
+    case "quantifier":
+      return [...integers(e.size), ...integers(e.body)];
+    default:
+      return [];
+  }
+}
+/**
+ * Why a machine cannot use native signed 64-bit integer state (Go `int`,
+ * Rust `i64`): a declared state range or an integer literal outside it.
+ * Undefined when it fits; such a machine is withheld, never narrowed.
+ */
+export function machineInt64Problem(m: ContractMachine): string | undefined {
+  for (const s of m.states)
+    if ([s.min, s.max].some((v) => v !== undefined && !fitsInt64(v)))
+      return `machine state ${s.name} range exceeds int64`;
+  const literal = [
+    ...m.states.map((s) => s.init),
+    ...m.events.flatMap((e) => [
+      e.guard,
+      ...e.updates.flatMap((u) => [...(u.index ? [u.index] : []), u.value]),
+    ]),
+    ...m.invariants.map((i) => i.value),
+  ]
+    .flatMap(integers)
+    .find((v) => !fitsInt64(v));
+  return literal === undefined
+    ? undefined
+    : `machine literal ${literal} exceeds int64`;
+}
 /**
  * One unique target field name per machine state, from `transform` of its
  * identifier form; later collisions get a counter, as record fields do.
@@ -342,6 +397,11 @@ export function lowerBody(
         };
       case "unknown":
         return { kind: "unknown", reason: e.reason };
+      case "if":
+      case "match":
+        throw new BodyUnsupported(
+          "Conditional expressions are not emitted yet",
+        );
     }
   };
   const block = (body: Stmt[]): ContractStatement[] => body.map(statement);
@@ -384,12 +444,22 @@ export function lowerBody(
         };
       case "match": {
         const t = typeOf(s.expr),
-          payloads = t ? variants(ir, t) : new Map<string, Type | null>();
+          payloads = t ? variants(ir, t) : new Map<string, Type | null>(),
+          named = new Set(s.arms.map((a) => a.tag));
+        // A wildcard arm becomes one arm per outcome it covers, so emitters
+        // only ever see named outcomes.
+        const arms = s.arms.flatMap((a) =>
+          a.tag === wildcard
+            ? [...payloads.keys()]
+                .filter((tag) => !named.has(tag))
+                .map((tag) => ({ ...a, tag }))
+            : [a],
+        );
         return {
           kind: "match",
           value: expr(s.expr),
           ...(t?.kind === "result" ? { result: true as const } : {}),
-          arms: s.arms.map((a) => {
+          arms: arms.map((a) => {
             const payload = payloads.get(a.tag),
               { unionId, unionArgs } = owner(t, a.tag);
             bind(a.binding, payload);
@@ -422,6 +492,7 @@ export function lowerBody(
           kind: "retry",
           count: expr(s.count),
           outcome: s.outcome,
+          ...(s.within ? { within: contractExpression(s.within.expr) } : {}),
           ...(s.backoff
             ? {
                 backoff: `wait ${contractExpression(s.backoff.base)}${s.backoff.cap ? `, doubling up to ${contractExpression(s.backoff.cap)}` : ", doubling"}, before each later attempt`,
@@ -442,6 +513,8 @@ export function lowerBody(
         return { kind: "note", text: `transition ${s.name} -> ${s.state}` };
       case "unknown":
         return { kind: "unknown", reason: s.reason };
+      case "try":
+        throw new BodyUnsupported("? propagation is not emitted yet");
     }
   };
   if (d.kind === "op") return undefined;

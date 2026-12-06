@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { errorMessage } from "../shared/error-message.js";
 import { documentSetHash } from "./manifest.js";
 export { documentSetHash } from "./manifest.js";
 import { compareText } from "../shared/order.js";
@@ -12,11 +11,6 @@ import { z } from "zod";
 import { documentSchema, revisionSchema } from "./schema.js";
 import { architectureDraftSchema } from "./draft.js";
 import { hash } from "../shared/identity.js";
-import {
-  decodeObservation,
-  observationPath,
-} from "../implementation/storage.js";
-import { isObservationPart } from "./limits.js";
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const documents = z
   .array(z.object({ path: documentSchema.shape.path, hash: digest }).strict())
@@ -209,7 +203,6 @@ export function validateHistory(raw: unknown): ArchitectureHistory {
     content.set(blob.hash, blob.text);
   }
   const snapshots = new Set<string>();
-  const observations = new Set<string>();
   for (const snapshot of archive.snapshots) {
     if (snapshots.has(snapshot.id)) throw Error("Duplicate history snapshot");
     snapshots.add(snapshot.id);
@@ -228,26 +221,6 @@ export function validateHistory(raw: unknown): ArchitectureHistory {
     }
     if (documentSetHash(snapshot.documents) !== snapshot.contentHash)
       throw Error("History snapshot does not match its document hashes");
-    if (snapshot.documents.some((d) => d.path === observationPath)) {
-      const code = snapshot.documents.filter(
-        (d) => d.path === observationPath || isObservationPart(d.path),
-      );
-      const key = documentSetHash(code);
-      if (!observations.has(key)) {
-        try {
-          decodeObservation(
-            code.map((d) => ({ path: d.path, text: content.get(d.hash)! })),
-          );
-        } catch (error) {
-          throw Error(
-            "History contains an invalid code version. Nothing was imported. " +
-              errorMessage(error),
-            { cause: error },
-          );
-        }
-        observations.add(key);
-      }
-    }
   }
   const revisions = new Set<string>();
   for (const revision of archive.revisions) {

@@ -17,7 +17,8 @@ import {
   type ProjectIR,
   type Type,
 } from "./core-types.js";
-export type Env = Map<string, { type: Type; span: Span }>;
+/** A local's type; `errorsOnly` marks a Result known not to be Ok here. */
+export type Env = Map<string, { type: Type; span: Span; errorsOnly?: boolean }>;
 export interface CheckContext {
   ir: ProjectIR;
   sourcesByFile: Map<string, Snapshot["sources"][number]>;

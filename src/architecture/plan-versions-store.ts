@@ -37,7 +37,7 @@ import {
   type PlanVersionEntry,
 } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
-import { progressContext } from "./plan-progress.js";
+import { progressContext, settledStatuses } from "./plan-progress.js";
 import {
   codeItemStatuses,
   statusFromCode,
@@ -744,6 +744,9 @@ export interface PlanItemDetail {
   acceptance: string;
   /** Where the item is meant to live in code, when the plan says. */
   location?: PlanItem["location"];
+  /** A question's answer: the settled records (an accepted decision) that
+   * satisfy it. Empty while it is open; absent for other kinds. */
+  answeredBy?: string[];
   /** Planned connections: this record's links, and records linking to it.
    * part-of is the record's parent (out) and its parts (in). */
   connections: { direction: "out" | "in"; kind: string; target: string }[];
@@ -838,6 +841,21 @@ export async function planItemDetail(
       note: record.detail,
       acceptance: record.acceptance,
       ...(record.location ? { location: record.location } : {}),
+      ...(record.kind === "question"
+        ? {
+            answeredBy: snapshot.records
+              .connectionsInto(id)
+              .filter(
+                (c) =>
+                  c.kind === "satisfies" &&
+                  settledStatuses.has(
+                    snapshot.records.record(c.from.replace(/^plan:/, ""))
+                      ?.status ?? "",
+                  ),
+              )
+              .map((c) => c.from),
+          }
+        : {}),
       connections: [
         ...partOf(record).map((target) => ({
           direction: "out" as const,
