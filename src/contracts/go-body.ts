@@ -372,6 +372,66 @@ function statements(
         }
         break;
       }
+      case "parallel": {
+        if (f.tracksTag)
+          throw new GoUnsupported(
+            "A parallel block inside a retry is not emitted yet",
+          );
+        // Results are declared first, then each call runs in a goroutine.
+        f.scope.imports.add("sync");
+        const declared: string[] = [],
+          calls: string[] = [],
+          names: string[] = [];
+        for (const c of s.calls) {
+          const callee = f.scope.callee(c.symbolId);
+          if (!callee) throw new GoUnsupported("Unknown callee");
+          const call = `${callee.name}(${callArgs(f, callee, c.args)})`,
+            r = callee.result,
+            name = c.binding ?? "outcome";
+          if (r.kind === "result") {
+            const ok = isUnit(r.ok) ? null : unique(f, name + "Value"),
+              err = unique(f, name + "Err");
+            if (c.binding)
+              f.locals.set(c.binding, {
+                go: err,
+                rep: "value",
+                split: { ok, err },
+                type: r,
+              });
+            if (ok) declared.push(`var ${ok} ${f.scope.type(r.ok)}`);
+            declared.push(`var ${err} error`);
+            calls.push(`${ok ? ok + ", " : ""}${err} = ${call}`);
+            names.push(...(ok ? [ok, err] : [err]));
+          } else if (isUnit(r)) calls.push(call);
+          else {
+            const go = c.binding
+              ? declare(f, c.binding, {
+                  rep: isInteger(r) ? "big" : "value",
+                  type: r,
+                })
+              : unique(f, "outcome");
+            declared.push(`var ${go} ${f.scope.type(r)}`);
+            calls.push(`${go} = ${call}`);
+            names.push(go);
+          }
+        }
+        const group = unique(f, "group");
+        out.push(
+          ...declared.map((d) => indent + d),
+          `${indent}var ${group} sync.WaitGroup`,
+          `${indent}${group}.Add(${calls.length})`,
+        );
+        for (const call of calls)
+          out.push(
+            `${indent}go func() {`,
+            `${indent}    defer ${group}.Done()`,
+            `${indent}    ${call}`,
+            `${indent}}()`,
+          );
+        out.push(`${indent}${group}.Wait()`);
+        if (names.length) use(...names);
+        break;
+      }
       case "if":
         out.push(
           `${indent}if ${expression(f, s.test)} {`,
