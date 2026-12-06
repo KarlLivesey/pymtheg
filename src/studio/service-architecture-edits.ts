@@ -57,6 +57,8 @@ export async function editArchitectureDocument(
   label: string,
   signal: AbortSignal,
   createOnly = false,
+  /** Who made the change, shown with the revision. */
+  source = "Edited in Studio",
 ) {
   return architectureAccess.write(architecture, signal, async (owned) => {
     const store = await architectureAccess.open(architecture, true),
@@ -135,7 +137,7 @@ export async function editArchitectureDocument(
     return saveStoreCheckpoint(
       store,
       label,
-      "Edited in Studio",
+      source,
       prepared.documents,
       prepared.index,
       head.id,

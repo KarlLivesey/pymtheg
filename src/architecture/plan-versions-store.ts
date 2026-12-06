@@ -512,6 +512,8 @@ export type ChangePlanVersionInput = CodeLinkOptions &
   PlanVersionChange & {
     /** Studio passes its own service so the write goes through its writer. */
     studio?: StudioService;
+    /** Who made the change, shown with the revision (default: Studio). */
+    source?: string;
   } & Omit<StatusPage, "version">;
 
 const bare = (id: string) => id.replace(/^plan:/, "");
@@ -539,6 +541,8 @@ async function writeRecords(
       JSON.stringify(plan, null, 2),
       label,
       input.signal ?? new AbortController().signal,
+      false,
+      input.source,
     );
     return { plan, revision: saved.id };
   } catch (error) {
