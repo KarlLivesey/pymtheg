@@ -4776,7 +4776,12 @@ stay stubs, and the `fail-fast`/`empty` policy applies only to them. A
 machine becomes a state record plus initial, enabled, step and invariant
 functions. Composed machines and bodies a target cannot express are left
 out with a reason comment. Bodies are implementation, not contract, so they
-do not count as contract drift. Rust and Go bodies follow.
+do not count as contract drift. Go follows the same rules in its own
+shapes. A Result call splits into `value, err`, and a match on it becomes
+`if err == nil` plus a type switch on the error variants, whose default
+panics. Integers are `*big.Int`: a bounded parameter is converted to big
+when read and back when passed on. Machines use plain `int` state. Rust
+bodies follow.
 
 ### Owned collections: `take`/`borrow` `List<R>` parameters
 
