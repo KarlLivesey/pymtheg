@@ -5,6 +5,7 @@
 // from visible page state, never from sleeps.
 import { browserExecutable, browserType } from "./browser-launch.mjs";
 import { browserEvidence } from "./browser-evidence.mjs";
+import { until } from "./until.mjs";
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -80,7 +81,7 @@ try {
   );
   // Drift: total calls start, and the plan has no R2–R1 connection.
   await expect(panel.getByRole("list", { name: "Drift" })).toContainText(
-    "Not in the plan: plan:R2 – plan:R1",
+    "Not in the plan: Total – Start (calls: total → start)",
   );
   // Carry and drop ask for a reason, stored as the CLI and MCP store it.
   const mark = async (row, action, reason) => {
@@ -193,7 +194,7 @@ try {
   // and no re-index button is offered while the index keeps itself current.
   // A machine whose watches are used up cannot show it (it syncs on demand).
   let auto;
-  for (;;) {
+  await until(async () => {
     auto = (
       await (
         await fetch(new URL("/api/code-index", app.url), {
@@ -201,9 +202,8 @@ try {
         })
       ).json()
     ).autoSync;
-    if (auto.mode !== "off") break;
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
+    return auto.mode !== "off";
+  });
   if (/watch limit|limit on open watches/.test(auto.reason ?? ""))
     console.log(`auto-sync skipped: ${auto.reason}`);
   else {
