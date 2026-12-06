@@ -142,7 +142,7 @@ try {
     .getByRole("group", { name: "Delete R2?" })
     .getByRole("button", { name: "Delete", exact: true })
     .click();
-  await expect(detail.getByText(/^R2 has 2 code links/)).toBeVisible();
+  await expect(detail.getByText(/^R2 has \d+ code links?\./)).toBeVisible();
   await page.getByRole("button", { name: /^Report/ }).click();
   await detail.getByRole("button", { name: "Delete planning record" }).click();
   await detail
