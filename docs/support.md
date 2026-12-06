@@ -138,7 +138,8 @@ outside `emit`) are rejected.
   for example `` `state n: Int in 0..3 = 3;` ``. The hint is part of the message,
   so it is also in JSON reports. It is lost when the subtraction passes through a
   local. `Nat - Nat` is `Int`, except that `n - k` (a literal `k`) stays `Nat`
-  where an enclosing `requires`, `if` test or event guard gives `n >= k`.
+  where an enclosing `requires`, `if` test or event guard gives `n >= k`; `n`
+  may be a name, a field path (`Jobs.queued`) or an element (`pending[w]`).
 
 ### Project storage
 

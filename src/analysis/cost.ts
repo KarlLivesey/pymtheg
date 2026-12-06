@@ -387,6 +387,14 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
         );
         sizes.set(path, substitute(bound, values));
       }
+      // `bound result <= N`: the result's size, or its Ok payload's.
+      const stated = callee.meta.bounds.result;
+      if (stated !== undefined && !sizes.has("")) {
+        assumptions.add(
+          `Result size of ${callee.id} assumes its declared bound`,
+        );
+        sizes.set("", constant(stated));
+      }
       return sizes;
     }
     function walk(
@@ -462,8 +470,20 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             break;
           }
           case "match": {
+            // The size known for a Result value is its Ok payload's size,
+            // so the Ok arm's binding takes it (and its field paths).
+            const subject = pathOf(s.expr),
+              result =
+                ir.info.get(nodeKey(s.expr.span))?.type?.kind === "result";
             const test = expression(s.expr, bindings),
-              parts = s.arms.map((a) => walk(a.body, new Map(bindings)));
+              parts = s.arms.map((a) => {
+                const inner = new Map(bindings);
+                if (result && subject !== null && a.tag === "Ok" && a.binding)
+                  for (const [k, v] of bindings)
+                    if (k === subject || k.startsWith(subject + "."))
+                      inner.set(a.binding + k.slice(subject.length), v);
+                return walk(a.body, inner);
+              });
             const n = parts.reduce<Cost | null>(
                 (n, p) => join(n, p.next),
                 null,

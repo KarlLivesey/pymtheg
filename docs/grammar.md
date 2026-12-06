@@ -62,6 +62,9 @@ machineExpr = ... | name '[' expr ']' | ('all'|'any') '(' name 'in' size ',' exp
 uses the list bound. Integer cardinality loops bind a Nat index; list loops bind an element. Bounded collection types and symbolic Nat
 parameters use `bound parameter <= integer`. A callee's `ensures result.count <= E`
 (or `result.field.count`) bounds loops over the value bound by `call … as x`.
+An abstract op's `bound result <= N` sizes its List or Nat result; on a
+`Result` it sizes the Ok payload, so `match x { Ok(items) => … }` bounds loops
+over `items`.
 An op with any `cost` line costs 0 in the metrics it does not name. `if` and `match` are also expressions that choose a value; every branch
 has one type and a match expression must handle every outcome. Neither may
 choose or unpack an owned resource (O007); use the statement forms.
@@ -106,7 +109,7 @@ literal. Records are compared field by field. Lists are not machine state.
 
 A machine with `clock 5min;` counts time in whole clock steps (a duration
 that is not a whole number of steps is refused). Time passes by an implicit
-fair `tick` event, enabled while the clock's `when` guard holds, which
+fair `clock tick` event, enabled while the clock's `when` guard holds, which
 advances every `timer` by one step; events take no time. A timer `upto B`
 stands for "more than B" after B, so it may only be compared with durations
 up to B or reset to one. `Duration` state (for example a backoff delay) takes
