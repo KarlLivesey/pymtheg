@@ -27,6 +27,13 @@ export type Expr = Located &
     | { kind: "literal"; value: bigint | boolean | string | null }
     | { kind: "name"; name: string }
     | { kind: "field"; base: Expr; name: string }
+    | { kind: "index"; base: Expr; index: Expr }
+    | {
+        kind: "quantifier";
+        op: "all" | "any";
+        binder: MachineIndex;
+        body: Expr;
+      }
     | { kind: "call"; name: string; args: Arg[] }
     | { kind: "record"; name: string; fields: { name: string; value: Expr }[] }
     | { kind: "list"; items: Expr[] }
@@ -132,10 +139,19 @@ export interface Callable extends BaseDecl {
   cancel: Stmt[] | null;
   cancelSpan?: Span;
 }
+/** An index binder `w in workers`: w ranges over 0..size-1. */
+export interface MachineIndex extends Located {
+  name: string;
+  size: Expr;
+}
 export interface Machine extends BaseDecl {
   kind: "machine";
+  /** Scope parameters `machine Pool(workers: Nat = 3)`: fixed per check. */
+  params?: { name: string; value: bigint; span: Span }[];
   states: {
     name: string;
+    /** `state busy[workers]: Bool`: one element per index 0..size-1. */
+    size?: Expr;
     type: TypeRef;
     min: bigint | null;
     max: bigint | null;
@@ -146,11 +162,17 @@ export interface Machine extends BaseDecl {
   }[];
   events: {
     name: string;
+    params?: MachineIndex[];
     guard: Expr;
-    updates: { name: string; expr: Expr; span: Span }[];
+    updates: { name: string; index?: Expr; expr: Expr; span: Span }[];
     span: Span;
   }[];
-  invariants: { name: string; expr: Expr; span: Span }[];
+  invariants: {
+    name: string;
+    params?: MachineIndex[];
+    expr: Expr;
+    span: Span;
+  }[];
 }
 export type Decl = TypeDecl | Resource | Callable | Machine;
 export interface Parsed {
@@ -166,6 +188,10 @@ export function exprChildren(e: Expr): Expr[] {
       return [];
     case "field":
       return [e.base];
+    case "index":
+      return [e.base, e.index];
+    case "quantifier":
+      return [e.body];
     case "call":
       return e.args.map((a) => a.expr);
     case "record":
@@ -209,4 +235,14 @@ export function blocks(s: Stmt): Stmt[][] {
     default:
       return [];
   }
+}
+/** Every guard, update, invariant and index expression of a machine. */
+export function machineExpressions(m: Machine): Expr[] {
+  return [
+    ...m.events.flatMap((e) => [
+      e.guard,
+      ...e.updates.flatMap((u) => (u.index ? [u.index, u.expr] : [u.expr])),
+    ]),
+    ...m.invariants.map((i) => i.expr),
+  ];
 }

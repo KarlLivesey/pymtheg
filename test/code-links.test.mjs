@@ -1219,6 +1219,52 @@ test("plan versions: built comes from code links; finish needs every item built,
       (await planDrift(options)).missing.map((d) => [d.from, d.to]),
       [["plan:R3", "plan:R1"]],
     );
+    // CLI, as MCP: a decision settled by its status; records that connect
+    // to each other created in one step; every version listed.
+    const decision = await pym(
+      root,
+      "plan",
+      "add",
+      "D9",
+      "--title",
+      "Keep counts",
+      "--kind",
+      "decision",
+      "--status",
+      "accepted",
+      "--json",
+    );
+    assert.equal(decision.code, 0, decision.stdout + decision.stderr);
+    assert.equal(
+      JSON.parse(decision.stdout).version.items.find((i) => i.item === "D9")
+        .state,
+      "built",
+    );
+    const records = join(root, "records.json");
+    await writeFile(
+      records,
+      JSON.stringify([
+        {
+          item: "F1",
+          title: "Front",
+          connections: [{ kind: "calls", to: "F2" }],
+        },
+        { item: "F2", title: "Back" },
+      ]),
+    );
+    const both = await pym(root, "plan", "add", "--file", records);
+    assert.equal(both.code, 0, both.stdout + both.stderr);
+    const versions = JSON.parse(
+      (await pym(root, "plan", "versions", "--json")).stdout,
+    );
+    assert.deepEqual(
+      versions.versions.map((v) => [v.id, v.status]),
+      [
+        ["v3", "open"],
+        ["v2", "finished"],
+        ["v1", "finished"],
+      ],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -1279,7 +1325,13 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       action: "start",
       id: "v1",
       items: [
-        { item: "D1", title: "Count from one", kind: "decision" },
+        { item: "Q1", title: "Where does the count start?", kind: "question" },
+        {
+          item: "D1",
+          title: "Count from one",
+          kind: "decision",
+          connections: [{ kind: "satisfies", to: "Q1" }],
+        },
         { item: "K1", title: "Overflow", kind: "risk" },
         { item: "A1", title: "Counter user", kind: "actor" },
         // Replaced by D1: not to be built, so it does not hold finish back.
@@ -1301,6 +1353,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       ],
     });
     assert.deepEqual(await states(), {
+      Q1: "planned",
       D1: "planned",
       K1: "planned",
       A1: "planned",
@@ -1320,6 +1373,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     });
     await createCodeLink({ ...options, record: "F1", selector: "start" });
     assert.deepEqual(await states(), {
+      Q1: "built",
       D1: "built",
       K1: "built",
       A1: "built",
