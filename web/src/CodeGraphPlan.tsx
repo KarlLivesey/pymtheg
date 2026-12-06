@@ -228,6 +228,8 @@ interface Drift {
   unplanned: {
     from: string;
     to: string;
+    /** The planned connection kinds the code shows (none: general links). */
+    kinds: string[];
     via: { path: string; kind: string }[];
   }[];
   missing: { from: string; to: string; kind: string; codeKinds?: string[] }[];
@@ -240,10 +242,25 @@ interface Drift {
 export function PlanDrift({
   plan,
   onSelect,
+  onChanged,
 }: {
   plan: PlanStatus;
   onSelect: (id: string) => void;
+  /** After a drift row is taken into or out of the plan. */
+  onChanged: () => void;
 }) {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState("");
+  // Bring the plan in line with the code: adopt a connection the code has,
+  // or retire one it does not (an edit of the record the row starts from).
+  const change = (body: Record<string, unknown>) => {
+    setBusy(true);
+    setFailed("");
+    api("code-graph/plan-edit", body)
+      .then(onChanged)
+      .catch((e: unknown) => setFailed(String(e)))
+      .finally(() => setBusy(false));
+  };
   const revision = plan.revision ?? "";
   const [read, setRead] = useState<{ revision: string; drift: Drift } | null>(
     null,
@@ -266,9 +283,12 @@ export function PlanDrift({
       n.list.map((i) => [i.record, i.title || i.item] as const),
     ),
   ]);
+  const name = (record: string) =>
+    titles.get(record) ?? record.replace(/^plan:/, "");
+  const bare = (record: string) => record.replace(/^plan:/, "");
   const item = (record: string) => (
     <button className="text-link" onClick={() => onSelect(record)}>
-      {titles.get(record) ?? record.replace(/^plan:/, "")}
+      {name(record)}
     </button>
   );
   const quiet =
@@ -278,6 +298,11 @@ export function PlanDrift({
   return (
     <section aria-label="Plan and code drift">
       <h4>Drift</h4>
+      {failed && (
+        <p className="message error-message" role="alert">
+          {failed}
+        </p>
+      )}
       {quiet && (
         <p className="muted">
           {drift.compared
@@ -294,7 +319,23 @@ export function PlanDrift({
                 {item(d.from)} → {item(d.to)}{" "}
                 <span className="muted">
                   {d.via.map((v) => `${v.kind} in ${v.path}`).join("; ")}
-                </span>
+                </span>{" "}
+                {(d.kinds.length ? d.kinds : ["depends-on"]).map((kind) => (
+                  <button
+                    key={kind}
+                    className="button secondary"
+                    disabled={busy}
+                    aria-label={`Plan ${name(d.from)} ${kind} ${name(d.to)}`}
+                    onClick={() =>
+                      change({
+                        item: bare(d.from),
+                        connect: { kind, to: bare(d.to) },
+                      })
+                    }
+                  >
+                    Add to the plan ({kind})
+                  </button>
+                ))}
               </li>
             ))}
             {(drift.totals?.unplanned ?? 0) > drift.unplanned.length && (
@@ -311,7 +352,20 @@ export function PlanDrift({
               <li key={i}>
                 {item(d.from)} {d.kind} {item(d.to)}
                 {d.codeKinds &&
-                  ` (the code shows: ${d.codeKinds.join(", ") || "other links"})`}
+                  ` (the code shows: ${d.codeKinds.join(", ") || "other links"})`}{" "}
+                <button
+                  className="button secondary"
+                  disabled={busy}
+                  aria-label={`Take ${name(d.from)} ${d.kind} ${name(d.to)} out of the plan`}
+                  onClick={() =>
+                    change({
+                      item: bare(d.from),
+                      disconnect: { kind: d.kind, to: bare(d.to) },
+                    })
+                  }
+                >
+                  Remove from the plan
+                </button>
               </li>
             ))}
             {(drift.totals?.missing ?? 0) > drift.missing.length && (
