@@ -59,6 +59,9 @@ machineExpr = ... | name '[' expr ']' | ('all'|'any') '(' name 'in' size ',' exp
 uses the list bound. Integer cardinality loops bind a Nat index; list loops bind an element. Bounded collection types and symbolic Nat
 parameters use `bound parameter <= integer`. A callee's `ensures result.count <= E`
 (or `result.field.count`) bounds loops over the value bound by `call … as x`.
+An abstract op's `bound result <= N` sizes its List or Nat result; on a
+`Result` it sizes the Ok payload, so `match x { Ok(items) => … }` bounds loops
+over `items`.
 An op with any `cost` line costs 0 in the metrics it does not name. Result errors are a named union;
 Ok carries its success payload. Unit is `unit`. No implicit exceptions.
 `type Id = String;` and `type Bytes = List<Nat>;` are transparent aliases: every

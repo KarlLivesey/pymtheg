@@ -14,7 +14,7 @@ import ts from "typescript";
  * property of the binder's graph, so whether they can cycle is decided
  * before any checker query, from the source alone. Every step that might
  * continue is taken (worst case), so a file is reported whenever the
- * compiler could loop. See docs/changes/C-26.md.
+ * compiler could loop.
  */
 
 type FlowNode = {
