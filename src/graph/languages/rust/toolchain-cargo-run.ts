@@ -114,7 +114,6 @@ export async function cargoRunFacts(
     manifest: string | undefined;
     capturedSources: ReadonlyMap<string, string> | undefined;
     noDefaultFeatures: boolean | undefined;
-    allFeatures?: boolean | undefined;
     macroInputsCaptured: boolean;
     macroManifests: ReadonlyMap<string, string | undefined>;
   },
@@ -128,7 +127,6 @@ export async function cargoRunFacts(
     manifest,
     capturedSources,
     noDefaultFeatures,
-    allFeatures,
     macroInputsCaptured,
     macroManifests,
   } = run;
@@ -188,7 +186,6 @@ export async function cargoRunFacts(
           "-e",
           "normal,build,dev",
           ...(noDefaultFeatures ? ["--no-default-features"] : []),
-          ...(allFeatures ? ["--all-features"] : []),
           "--prefix",
           "none",
           "--format",
@@ -210,7 +207,6 @@ export async function cargoRunFacts(
         macroInputsCaptured &&
         !manifest &&
         !noDefaultFeatures &&
-        !allFeatures &&
         !targets.length &&
         tree.kind === "exited" &&
         tree.code === 0 &&
@@ -239,7 +235,6 @@ export async function cargoRunFacts(
             buildFor,
             ...(member ? ["-p", member] : []),
             ...(noDefaultFeatures ? ["--no-default-features"] : []),
-            ...(allFeatures ? ["--all-features"] : []),
           ],
           {
             ...options(),

@@ -181,20 +181,15 @@ export async function runAnalyzer(
         ...ANALYZER_CONFIG,
         cargo: { ...ANALYZER_CONFIG.cargo, noDefaultFeatures: true },
       }
-    : controls.allFeatures
+    : manifest
       ? {
           ...ANALYZER_CONFIG,
-          cargo: { ...ANALYZER_CONFIG.cargo, features: "all" },
+          cargo: { ...ANALYZER_CONFIG.cargo, target: install.host },
         }
-      : manifest
-        ? {
-            ...ANALYZER_CONFIG,
-            cargo: { ...ANALYZER_CONFIG.cargo, target: install.host },
-          }
-        : ANALYZER_CONFIG;
+      : ANALYZER_CONFIG;
   const stem = join(
     workDir,
-    `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}${controls.allFeatures ? "-allfeatures" : ""}`,
+    `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}`,
   );
   const entry = await readAnalyzerCache(stem, true, signal, controls);
   if (!entry) noteKey?.(key);
@@ -392,7 +387,6 @@ export async function runAnalyzer(
       manifest,
       capturedSources,
       noDefaultFeatures: controls.noDefaultFeatures,
-      allFeatures: controls.allFeatures,
       macroInputsCaptured,
       macroManifests,
     });
