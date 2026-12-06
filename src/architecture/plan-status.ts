@@ -6,7 +6,11 @@
  * or superseded); whether it is built is read from its code links with the
  * same rules as plan versions (`plan-progress.ts`), outside any version.
  * Older plans that stored `in-progress`, `implemented` or `reviewed` on a
- * code item still read: that value is shown as the derived state instead. */
+ * code item still read: that value is shown as the derived state instead.
+ *
+ * A component is built through its parts (records whose parent it is). Its
+ * own status keeps what was recorded until the parts are built, and then
+ * shows built, so it never contradicts plan versions. */
 import { progressContext } from "./plan-progress.js";
 import type { ItemLink } from "./plan-versions.js";
 import type { PlanRecords } from "./plan-records-read.js";
@@ -21,6 +25,10 @@ export const codeKinds: ReadonlySet<string> = new Set<PlanKind>([
   "field",
   "constant",
 ]);
+/** Kinds whose shown status can come from code: code items always, and
+ * components once their parts are built. */
+export const statusFromCode = (kind: string) =>
+  codeKinds.has(kind) || kind === "component";
 /** Statuses a code item keeps itself; the rest are progress claims. */
 export const keptCodeStatuses: ReadonlySet<string> = new Set([
   "proposed",
@@ -33,7 +41,7 @@ export type CodeItemStatus = "built" | "planned" | "unverified" | "superseded";
 
 /** Each code item's shown status among `items`, from its links and the
  * plan's satisfies and parent connections (read through `records`), one at
- * a time. Records of other kinds are skipped. */
+ * a time, and each built component's. Other records are skipped. */
 export function* codeItemStatuses(
   records: PlanRecords,
   linksOf: (item: string) => readonly ItemLink[],
@@ -51,7 +59,12 @@ export function* codeItemStatuses(
             ? state
             : "planned",
       ];
-    }
+    } else if (
+      r.kind === "component" &&
+      r.status !== "superseded" &&
+      progress.state(r.id) === "built"
+    )
+      yield [r.id, "built"];
 }
 
 /** Why a status cannot be written on a record, or null. */

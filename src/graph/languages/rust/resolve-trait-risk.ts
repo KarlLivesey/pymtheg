@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Whether a trait method may compete with an inherent one. */
 import type { GraphLink, GraphSymbol } from "../../types.js";
+import { preludeTraitKeys } from "./library-std.js";
 import { lookupMode } from "./resolve-attributes.js";
 import {
   compact,
@@ -226,14 +227,32 @@ export function mayBeCandidate(
     trait = implTrait(st, impl);
     st.implTraits.set(key, trait);
   }
+  // A std trait's impl declares only that trait's items (E0407), which
+  // the probe already weighs wherever the trait is in scope.
+  if (trait === "std") return false;
   return !trait || risk.checkoutTraits.has(trait);
 }
 
-/** The one checkout trait an impl implements wherever it is placed, or null. */
-function implTrait(st: RustResolver, impl: GraphSymbol): GraphSymbol | null {
+/**
+ * The one checkout trait an impl implements wherever it is placed, "std"
+ * for a std trait, or null when it is neither or not settled.
+ */
+function implTrait(
+  st: RustResolver,
+  impl: GraphSymbol,
+): GraphSymbol | "std" | null {
   const path = compact(str(data(impl).trait)).replace(/<[\s\S]*$/, "");
   const scope = str(data(impl).scope);
   const places = ownerPlace(st, impl.file, scope);
+  if (
+    places.length &&
+    places.every(
+      (place) =>
+        !find(st, path, place, scope, "type").symbols.length &&
+        stdTrait(st, path, place, scope),
+    )
+  )
+    return "std";
   let trait: GraphSymbol | null = null;
   for (const place of places) {
     const f = find(st, path, place, scope, "type");
@@ -250,6 +269,32 @@ function implTrait(st: RustResolver, impl: GraphSymbol): GraphSymbol | null {
     trait = t;
   }
   return trait;
+}
+
+/** A trait path naming a std trait: written as a std path, or a prelude trait. */
+function stdTrait(
+  st: RustResolver,
+  path: string,
+  place: Place,
+  scope: string,
+): boolean {
+  const f = asLibrary(st, () => find(st, path, place, scope, "type"));
+  if (
+    f.complete &&
+    !f.symbols.length &&
+    !f.failedFiles?.length &&
+    f.library?.unit.ecosystem === "rust-std"
+  )
+    return true;
+  const edition = place.crate.edition;
+  return (
+    !path.includes("::") &&
+    !!edition &&
+    [...preludeTraitKeys(edition)].some(
+      (key) => key.split("::").pop() === path,
+    ) &&
+    preludeType(st, path, place, scope)
+  );
 }
 
 /** The checkout traits declared directly in one lexical scope of a file. */

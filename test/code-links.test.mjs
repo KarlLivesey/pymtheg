@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
   checkCodeLinks,
+  codeLinkDifference,
   codeLinkHistory,
   createCodeLink,
   createRequirement,
@@ -30,6 +31,8 @@ import {
   planItemsWithCodeAt,
   plannedAtPath,
   plannedParts,
+  plannedAtPaths,
+  planItemsWithCodeAtPaths,
   plannedPartsInVersion,
   plannedUnplaced,
   planVersionConnections,
@@ -259,6 +262,18 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     let check = await checkCodeLinks(options);
     assert.equal(check.passed, false);
     assert.deepEqual(check.failing, [go.link.id]);
+    // What changed since the link was made: the reviewed text against now.
+    const change = await codeLinkDifference({ ...options, link: go.link.id });
+    assert.equal(change.available, true);
+    assert.deepEqual(
+      change.difference.entries
+        .filter((row) => row.kind !== "context")
+        .map((row) => [row.kind, row.text.trim()]),
+      [
+        ["removed", "return x + 1"],
+        ["added", "return x + 2"],
+      ],
+    );
     // Explicit acceptance after review keeps the same link ID.
     const refreshed = await refreshCodeLink({ ...options, link: go.link.id });
     assert.equal(refreshed.status, "refreshed");
@@ -1233,11 +1248,20 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         { item: "D1", title: "Count from one", kind: "decision" },
         { item: "K1", title: "Overflow", kind: "risk" },
         { item: "A1", title: "Counter user", kind: "actor" },
+        // Replaced by D1: not to be built, so it does not hold finish back.
+        {
+          item: "D0",
+          title: "Count from zero",
+          kind: "decision",
+          status: "superseded",
+        },
         { item: "R1", title: "Starts the count" },
+        { item: "C1", title: "Counter", kind: "component" },
         {
           item: "F1",
           title: "start()",
           kind: "function",
+          parent: "C1",
           connections: [{ kind: "satisfies", to: "R1" }],
         },
       ],
@@ -1246,7 +1270,9 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       D1: "planned",
       K1: "planned",
       A1: "planned",
+      D0: "dropped",
       R1: "planned",
+      C1: "planned",
       F1: "planned",
     });
     await changePlanVersion({
@@ -1263,9 +1289,17 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       D1: "built",
       K1: "built",
       A1: "built",
+      D0: "dropped",
       R1: "built",
+      C1: "built",
       F1: "built",
     });
+    // A component built through its parts shows built, not its recorded
+    // "proposed".
+    assert.equal(
+      (await planItemDetail({ ...options, item: "C1" })).status,
+      "built",
+    );
     const next = await changePlanVersion({
       ...options,
       action: "finish",
@@ -1317,6 +1351,31 @@ test("planning records are rows that follow the active revision, filled for an o
       partsInVersion: (
         await plannedPartsInVersion({ ...options, item: "M1" })
       ).items.map((i) => [i.item, i.state, i.inVersion]),
+      atFolderBuilt: (await plannedAtPath({ ...options, path: "src/pricing" }))
+        .counts.built,
+      exact: [
+        (await plannedAtPath({ ...options, path: "src/pricing", exact: true }))
+          .total,
+        (
+          await plannedAtPath({
+            ...options,
+            path: "src/pricing/total.ts",
+            exact: true,
+          })
+        ).total,
+      ],
+      batchedPaths: Object.entries(
+        (await plannedAtPaths({ ...options, paths: ["src/pricing", "src"] }))
+          .byPath,
+      ).map(([path, answer]) => [path, answer.total, answer.counts.built]),
+      batchedCode: Object.entries(
+        (await planItemsWithCodeAtPaths({ ...options, paths: ["ts", "rs"] }))
+          .byPath,
+      ).map(([path, answer]) => [path, answer.total]),
+      unplacedParts: (await plannedUnplaced(options)).items.map((i) => [
+        i.item,
+        i.parts,
+      ]),
     });
     const read = async (use) => {
       const store = await openArchitectureStore(root, { readOnly: true });
@@ -1367,6 +1426,17 @@ test("planning records are rows that follow the active revision, filled for an o
       ],
       codeAt: [["F1", "built"]],
       partsInVersion: [["F1", "built", true]],
+      atFolderBuilt: 1,
+      exact: [0, 1],
+      batchedPaths: [
+        ["src/pricing", 1, 1],
+        ["src", 1, 1],
+      ],
+      batchedCode: [
+        ["ts", 1],
+        ["rs", 0],
+      ],
+      unplacedParts: [["M1", 1]],
     });
     // A later checkpoint moves the rows with it.
     await changePlanVersion({

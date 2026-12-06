@@ -198,7 +198,29 @@ test("implements is definite exactly when every signature is identical by type i
     "type S[P any] struct{}",
     "func (S[P]) M(P) {}",
   );
+  // A type declared once per build (GOOS files): the same identity in each;
+  // an alias among the alternatives may name anything.
+  for (const [dir, other] of [
+    ["v", "type R struct{}"],
+    ["w", "type R = int"],
+  ]) {
+    files[`${dir}/i.go`] = lines(
+      `package ${dir}`,
+      `type I interface{ M${dir}(R) }`,
+      `func Use(x I) { x.M${dir}() }`,
+      "type T struct{}",
+      `func (T) M${dir}(R) {}`,
+    );
+    files[`${dir}/r_linux.go`] = lines(`package ${dir}`, "type R struct{}");
+    files[`${dir}/r_windows.go`] = lines(`package ${dir}`, other);
+  }
   const { links } = await project(files);
+  const variant = (dir) =>
+    links.find(
+      (link) => link.kind === "implements" && link.file === `${dir}/i.go`,
+    )?.data.identity;
+  assert.equal(variant("v"), "identical");
+  assert.equal(variant("w"), UNKNOWN);
   for (const [index, [label, , , expected, options = {}]] of CASES.entries()) {
     const typeFile = options.other ? `d${index}/t.go` : `c${index}/t.go`;
     const link = links.find(
