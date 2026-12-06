@@ -200,9 +200,7 @@ function closedFor(
   module: ModuleFacts,
   name: string,
 ): boolean {
-  return (
-    !module.itemWords?.has(name) && macrosBounded(reader, key, module)
-  );
+  return !module.itemWords?.has(name) && macrosBounded(reader, key, module);
 }
 
 /** The module is open only by bounded local macros and inert attributes. */
