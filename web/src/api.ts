@@ -244,6 +244,18 @@ export async function events(
           typeof value.file.hash === "string"
         )
           onEvent(value as unknown as StudioEvent);
+        else if (
+          record(value) &&
+          value.kind === "planning" &&
+          (value.revision === null || typeof value.revision === "string")
+        )
+          onEvent({ kind: "planning", revision: value.revision });
+        else if (
+          record(value) &&
+          value.kind === "code" &&
+          typeof value.revision === "number"
+        )
+          onEvent({ kind: "code", revision: value.revision });
       }
     }
   } finally {

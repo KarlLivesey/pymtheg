@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // `pymtheg init`: set up a project, its trust answer and documentation.
 import { readFile } from "node:fs/promises";
-import { identity, json } from "../shared/identity.js";
+import { json } from "../shared/identity.js";
 import type { CliRun } from "./main-run.js";
 export async function initCommand(run: CliRun): Promise<void> {
   const { args, wantsJson, signal } = run;
@@ -121,7 +121,9 @@ export async function initCommand(run: CliRun): Promise<void> {
   const { printLegacyNotice } = await import("../storage/legacy.js");
   printLegacyNotice(initialized.root);
   const shellRoot = "'" + initialized.root.replace(/'/g, "'\\''") + "'";
-  const mcp = `${identity.cli} mcp`;
+  const { cliCommand } = await import("../install/on-path.js");
+  const cli = cliCommand();
+  const mcp = `${cli} mcp`;
   process.stdout.write(
     wantsJson
       ? json(response)
@@ -135,10 +137,11 @@ export async function initCommand(run: CliRun): Promise<void> {
           initialized.trust === "unanswered"
             ? (await import("../project/trust.js")).trustAnswerHow
             : `${trust.asked === "no-terminal" && initialized.trustRecorded ? "No terminal to ask whether you trust this repository, so recorded source only. " : ""}${(await import("../project/trust.js")).trustSummary(initialized.trust)} Kept for this checkout in your own Pymtheg configuration, never in the repository; pymtheg trust lists answers and --revoke removes one.`,
-          "Commit .pymtheg/project.json, .pymtheg/settings.json and .pymtheg/.gitignore with your designs.",
-          "Planning/history in .pymtheg/shared/ and caches in .pymtheg/rebuildable/ stay local and ignored; share planning by exported history.",
-          `Next: ${identity.cli} doctor`,
-          `      ${identity.cli} studio ${shellRoot}`,
+          "Commit .pymtheg/project.json, .pymtheg/settings.json, .pymtheg/.gitignore and .pymtheg/design/ (plans, versions, code links and their history, written on every design change).",
+          "The planning database in .pymtheg/shared/ and caches in .pymtheg/rebuildable/ stay local and ignored.",
+          `Next: open your coding agent in this folder; ${cli} install (once per machine) gives it Pymtheg's tools.`,
+          `      ${cli} doctor`,
+          `      ${cli} studio ${shellRoot}`,
           `      ${process.cwd() === initialized.root ? mcp : `(cd ${shellRoot} && ${mcp})`}`,
           documentation.status === "none"
             ? "No existing documentation found. Start with a requirement or component in Studio."
@@ -150,15 +153,20 @@ export async function initCommand(run: CliRun): Promise<void> {
                   : documentation.status === "unchanged"
                     ? "The tracked documentation source remains empty; no new changes."
                     : "No upstream design documents remain. Review the removals below."
-                : `${documentation.total} existing ${documentation.total === 1 ? "document" : "documents"} ${documentation.status === "unchanged" ? `already ${documentation.total === 1 ? "matches" : "match"} the retained architecture` : documentation.committed ? "retained in the architecture" : "found; preview only"}.`,
+                : `${documentation.total} existing ${documentation.total === 1 ? "document" : "documents"} ${documentation.status === "unchanged" ? `already ${documentation.total === 1 ? "matches" : "match"} the retained architecture` : documentation.committed ? "retained in the architecture" : "found; nothing imported yet"}.`,
           ...("changes" in documentation && documentation.changes
             ? [
-                `Documentation changes: ${documentation.changes.added.length} added, ${documentation.changes.changed.length} changed, ${documentation.changes.removed.length} removed.`,
+                // Before an import nothing has changed yet: say what the
+                // import would do, never that documents were added.
+                `${documentation.committed ? "Documentation changes" : "Importing would make these documentation changes"}: ${documentation.changes.added.length} added, ${documentation.changes.changed.length} changed, ${documentation.changes.removed.length} removed.`,
                 ...(["added", "changed", "removed"] as const).flatMap(
                   (kind) => [
                     ...documentation.changes[kind]
                       .slice(0, 20)
-                      .map((path) => `  ${kind}: ${path}`),
+                      .map(
+                        (path) =>
+                          `  ${documentation.committed ? kind : `would be ${kind}`}: ${path}`,
+                      ),
                     ...(documentation.changes[kind].length > 20
                       ? [
                           `  ${documentation.changes[kind].length - 20} more ${kind}; use --format json for every path.`,
@@ -182,7 +190,7 @@ export async function initCommand(run: CliRun): Promise<void> {
             ? documentation.warnings.map((warning) => "Notice: " + warning)
             : []),
           documentation.status === "preview"
-            ? `Bring these documents in: ${identity.cli} init ${JSON.stringify(initialized.root)} --import-docs`
+            ? `Bring these documents in: ${cli} init ${JSON.stringify(initialized.root)} --import-docs`
             : documentation.status === "needs_review"
               ? "Nothing imported: review conflicts and newly broken links with init --format json. Resolve conflicts with --resolutions FILE; accept broken links only with --allow-broken-links. The same review is available in Studio Project setup."
               : "",

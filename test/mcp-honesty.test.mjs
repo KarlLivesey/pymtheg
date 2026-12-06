@@ -150,7 +150,12 @@ test("E: the first MCP planning write initialises the project exactly as pymtheg
         assert.equal(after.initialised, true);
         assert.equal(after.initialisation, undefined);
         assert.equal(after.workspace.name, root.split("/").at(-1));
-        for (const file of [".gitignore", "settings.json"])
+        for (const file of [
+          ".gitignore",
+          "settings.json",
+          "design/.gitattributes",
+          "design/.gitignore",
+        ])
           assert.equal(
             await readFile(join(root, ".pymtheg", file), "utf8"),
             await readFile(join(reference, ".pymtheg", file), "utf8"),
@@ -159,6 +164,7 @@ test("E: the first MCP planning write initialises the project exactly as pymtheg
         const top = (await readdir(join(root, ".pymtheg"))).sort();
         assert.deepEqual(top, [
           ".gitignore",
+          "design",
           "local",
           "project.json",
           "rebuildable",
@@ -304,13 +310,16 @@ test("F: callers count direct calls and calls resolved to several targets in ful
   });
 });
 
-test("near matches: a selector that selects nothing suggests, never selects; a Rust path selects its impl method", async () =>
+test("near matches: a selector that selects nothing suggests, never selects; a Rust path selects its impl method; Go T.M selects the method on T or *T", async () =>
   project(
     {
       "Cargo.toml":
         '[package]\nname = "n"\nversion = "0.1.0"\nedition = "2021"\n',
       "src/lib.rs":
         "pub struct B;\nimpl B { pub fn new() -> B { B } }\npub struct W<T> { v: T }\nimpl<T: Clone> W<T> { pub fn get(&self) -> T { self.v.clone() } }\n",
+      "go.mod": "module example.com/n\n\ngo 1.22\n",
+      "c/c.go":
+        "package c\n\ntype Cache struct{ n int }\n\nfunc (c *Cache) GetOrCompute() int { return c.n }\n\nfunc (c Cache) Size() int { return c.n }\n\nfunc Size() int { return 0 }\n",
     },
     async (s, root) => {
       const ask = async (query) => {
@@ -330,6 +339,28 @@ test("near matches: a selector that selects nothing suggests, never selects; a R
       assert.deepEqual(
         generic.items.map((i) => i.qualifiedName),
         ["impl<T:Clone> W<T>::get"],
+      );
+      // Go: the natural method spelling selects the pointer- or value-receiver method.
+      for (const [query, identity] of [
+        ["Cache.GetOrCompute", "(*Cache).GetOrCompute"],
+        ["Cache.Size", "(Cache).Size"],
+      ])
+        assert.deepEqual(
+          (await ask(query)).items.map((i) => [i.type, i.qualifiedName]),
+          [["selected", identity]],
+          query,
+        );
+      assert.equal((await ask("Cache.Missing")).summary.status, "not-found");
+      // A bare name shared by a top-level declaration and a member is
+      // ambiguous, with the top-level declaration listed first.
+      const shared = await ask("Size");
+      assert.equal(shared.summary.status, "ambiguous");
+      assert.deepEqual(
+        shared.items.map((i) => [i.kind, i.qualifiedName]),
+        [
+          ["function", "Size"],
+          ["method", "(Cache).Size"],
+        ],
       );
       const near = await ask("A::new");
       assert.equal(near.summary.status, "not-found");
@@ -351,7 +382,7 @@ test("near matches: a selector that selects nothing suggests, never selects; a R
   ));
 
 test("G: messages say what is true", async () =>
-  project({ "d.pym": machine }, async (s) => {
+  project({ "d.pym": machine }, async (s, root) => {
     const run = await s.call("check_design", { file: "d.pym" });
     assert.equal(run.exitStatus, 0);
     const trial = await s.call("try_inputs", {
@@ -378,45 +409,29 @@ test("G: messages say what is true", async () =>
       scaffold.baseline.meaning,
       "Partial contract baseline: 1 declaration is omitted from it (Counter: Behavioural machines are specifications, not callable implementation contracts.). Keep this limitation when comparing later versions.",
     );
-    for (let i = 0; i < 3; i++) await s.call("check_design", { file: "d.pym" });
+    const evict = async () => {
+      for (let i = 0; i < 3; i++)
+        await s.call("check_design", { file: "d.pym" });
+    };
+    await evict();
+    assert.deepEqual(
+      (await s.call("emit_scaffold", { runId: run.runId, target: "go" }))
+        .baseline,
+      scaffold.baseline,
+    );
+    await writeFile(join(root, "d.pym"), `${machine}\n// changed\n`);
+    await evict();
     assert.equal(
       await errorText(s, "emit_implementation_check", {
         runId: run.runId,
         target: "go",
         implementationType: "Impl",
       }),
-      "The typed model for this run is no longer retained (only the three newest are kept). Check the design again and use the new runId.",
+      "The typed model for this run cannot be derived again because its source changed. Check the design again and use the new runId.",
     );
     await links(s, "requirement", {
       id: "R1",
       title: "Count",
       trust: "source-only",
     });
-    const versions = await s.call("read_implementation", {
-      section: "versions",
-    });
-    const plan = await s.call("read_implementation", {
-      section: "graph",
-      mode: "planned",
-      limit: 1,
-    });
-    assert.equal(
-      await errorText(s, "unlink_implementation", {
-        revision: versions.activeRevision,
-        planId: "plan:R1",
-        nodeId: "a.ts#function:f",
-      }),
-      "No implementation link joins plan:R1 to a.ts#function:f in the current revision; nothing was removed. List current links with read_implementation.",
-    );
-    assert.equal(
-      await errorText(s, "link_implementation", {
-        revision: versions.activeRevision,
-        planId: plan.items[0].id,
-        planHash: plan.items[0].planHash,
-        nodeId: "a.ts#function:f",
-        observationId: "0".repeat(64),
-        reviewed: true,
-      }),
-      "No code observation is retained in this project yet. Capture code with observe_implementation, then choose a declaration from read_implementation before linking.",
-    );
   }));

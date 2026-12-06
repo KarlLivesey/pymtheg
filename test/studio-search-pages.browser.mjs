@@ -52,7 +52,7 @@ try {
     "Searchneedle 124",
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/search-last-page.png"),
+    path: browserEvidence("product-audit/search-last-page.png"),
     fullPage: true,
   });
   console.log(

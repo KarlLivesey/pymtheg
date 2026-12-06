@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: MIT
 import { finding } from "../shared/identity.js";
-import type { Expr, Arg, TypeRef, Param } from "./ast.js";
+import {
+  wildcard,
+  type Expr,
+  type ExprArm,
+  type Arg,
+  type TypeRef,
+  type Param,
+  type PassMode,
+} from "./ast.js";
+import { durationMs } from "./lexer.js";
 import {
   ParseError,
   eat,
@@ -27,8 +36,15 @@ const precedence: Record<string, number> = {
   "+": 5,
   "-": 5,
   "*": 6,
+  "/": 6,
+  "%": 6,
 };
 export function typeRef(c: Cursor): TypeRef {
+  if (is(c, "("))
+    throw new ParseError(
+      peek(c),
+      "Tuples are not built in. Declare a record with named fields, for example type Pair = { first: Nat, second: String }",
+    );
   const start = peek(c).span,
     name = qualified(c),
     args: TypeRef[] = [];
@@ -44,20 +60,27 @@ export function typeRef(c: Cursor): TypeRef {
   if (is(c, "?"))
     throw new ParseError(
       peek(c),
-      `Optional results use an explicit outcome type, for example type MaybeValue = None | Some(${name}); then return MaybeValue. The '?' shorthand is not supported.`,
+      `Optional results use the built-in Option<${name}> (Some(value) or None). The '?' shorthand is not supported.`,
     );
   return { name, args, span: span(c, start) };
+}
+/** `take`, `borrow`, `borrow mut` or value passing. `mut` is a modifier only
+ * when a name follows it, so a binding called `mut` still parses. */
+function passMode(c: Cursor): PassMode {
+  if (eat(c, "take")) return "take";
+  if (!eat(c, "borrow")) return "value";
+  const next = c.tokens[c.p + 1];
+  if (is(c, "mut") && next?.kind === "id") {
+    eat(c, "mut");
+    return "borrow mut";
+  }
+  return "borrow";
 }
 export function args(c: Cursor): Arg[] {
   need(c, "(");
   const a: Arg[] = [];
   list(c, ")", () => {
-    const mode = eat(c, "take")
-      ? "take"
-      : eat(c, "borrow")
-        ? "borrow"
-        : "value";
-    a.push({ mode, expr: expr(c) });
+    a.push({ mode: passMode(c), expr: expr(c) });
   });
   return a;
 }
@@ -84,6 +107,13 @@ export function expr(c: Cursor, min = 0): Expr {
   let e: Expr;
   if (t.kind === "int")
     e = { kind: "literal", value: BigInt(t.text), span: t.span };
+  else if (t.kind === "duration")
+    e = {
+      kind: "literal",
+      value: durationMs(t.text),
+      duration: true,
+      span: t.span,
+    };
   else if (t.kind === "str") {
     let v: string;
     try {
@@ -117,6 +147,48 @@ export function expr(c: Cursor, min = 0): Expr {
       items.push(expr(c));
     });
     e = { kind: "list", items, span: span(c, t.span) };
+  } else if (t.text === "if") e = conditional(c, t.span);
+  else if (t.text === "match") {
+    const subject = expr(c),
+      arms: ExprArm[] = [];
+    need(c, "{");
+    while (!is(c, "}") && peek(c).kind !== "eof") {
+      const start = peek(c).span,
+        tag = eat(c, wildcard) ? wildcard : id(c);
+      let binding: string | null = null;
+      if (tag !== wildcard && eat(c, "(")) {
+        binding = id(c);
+        need(c, ")");
+      }
+      need(c, "=>");
+      arms.push({ tag, binding, value: expr(c), span: span(c, start) });
+      if (!eat(c, ",")) break;
+    }
+    need(c, "}");
+    e = { kind: "match", expr: subject, arms, span: span(c, t.span) };
+  } else if (
+    (t.text === "all" || t.text === "any") &&
+    is(c, "(") &&
+    c.tokens[c.p + 1]?.kind === "id" &&
+    c.tokens[c.p + 2]?.text === "in"
+  ) {
+    // Bounded machine quantifier: all(o in clients, expr).
+    take(c);
+    const binderStart = peek(c).span,
+      name = id(c);
+    need(c, "in");
+    const size = expr(c);
+    const binder = { name, size, span: span(c, binderStart) };
+    need(c, ",");
+    const body = expr(c);
+    need(c, ")");
+    e = {
+      kind: "quantifier",
+      op: t.text,
+      binder,
+      body,
+      span: span(c, t.span),
+    };
   } else if (t.kind === "id") {
     let name = t.text;
     while (eat(c, ".")) name += "." + id(c);
@@ -147,6 +219,12 @@ export function expr(c: Cursor, min = 0): Expr {
       e = { kind: "field", base: e, name: id(c), span: span(c, t.span) };
       continue;
     }
+    if (eat(c, "[")) {
+      const index = expr(c);
+      need(c, "]");
+      e = { kind: "index", base: e, index, span: span(c, t.span) };
+      continue;
+    }
     const op = peek(c).text,
       prec = precedence[op];
     if (prec === undefined || prec < min) break;
@@ -157,17 +235,38 @@ export function expr(c: Cursor, min = 0): Expr {
   c.depth--;
   return e;
 }
+/** `if test { a } else { b }`, after the `if`; `else if` chains. */
+function conditional(c: Cursor, start: Expr["span"]): Expr {
+  const test = expr(c);
+  if (is(c, "then"))
+    throw new ParseError(
+      peek(c),
+      "Write a conditional value as if condition { value } else { value }",
+    );
+  need(c, "{");
+  const yes = expr(c);
+  need(c, "}");
+  need(c, "else");
+  let no: Expr;
+  if (is(c, "if")) no = conditional(c, take(c).span);
+  else {
+    need(c, "{");
+    no = expr(c);
+    need(c, "}");
+  }
+  return { kind: "if", test, yes, no, span: span(c, start) };
+}
 export function params(c: Cursor): Param[] {
   need(c, "(");
   const a: Param[] = [];
   list(c, ")", () => {
     const start = peek(c).span,
-      mode = eat(c, "take") ? "take" : eat(c, "borrow") ? "borrow" : "value",
+      mode = passMode(c),
       name = id(c);
     if (is(c, "?"))
       throw new ParseError(
         peek(c),
-        "Optional inputs use an explicit outcome type, for example type MaybeValue = None | Some(Nat); then value: MaybeValue. The '?' shorthand is not supported.",
+        "Optional inputs use the built-in Option<T>, for example value: Option<Nat>. The '?' shorthand is not supported.",
       );
     need(c, ":");
     a.push({ mode, name, type: typeRef(c), span: span(c, start) });

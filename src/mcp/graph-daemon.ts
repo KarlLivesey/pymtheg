@@ -1,0 +1,205 @@
+// SPDX-License-Identifier: MIT
+/**
+ * Auto-sync's shared engine: one detached process per project root that
+ * watches the tree, keeps the live inventory and syncs the index in a warm
+ * worker (graph-sync.ts), for every MCP server and Studio on that project.
+ * Agents start and stop their MCP servers often; the daemon's index session
+ * (a TypeScript program, Rust setup) outlives them, so a sync after a
+ * restart is as warm as the one before it.
+ *
+ * - The first client that finds no daemon starts one detached (its own
+ *   process group, no stdio), so closing one client never stops the others'.
+ * - Clients talk to it over a local socket named after the project root
+ *   (`daemonSocketPath`), one JSON line per message. The daemon's first line
+ *   names its code version; a client running other code does not use it.
+ * - Binding the socket elects the daemon: a second one finds it taken and
+ *   exits. A socket file no process listens on is removed and bound again.
+ * - It counts connected clients and exits `lingerMs` after the last leaves
+ *   (or after starting, if none connects), releasing its lease.
+ * - A client leaves by ending its side of the socket and waits for the
+ *   daemon to close it: at once while the daemon stays, or, when it was the
+ *   last and the daemon does not linger, once the daemon has stopped writing
+ *   to the project. Closing a client then leaves nothing writing there.
+ */
+import { unlinkSync } from "node:fs";
+import { createConnection, createServer, type Socket } from "node:net";
+import { autoSyncStatus, watchedSource } from "../graph/auto-sync.js";
+import { installedCodeVersion } from "./graph-jobs.js";
+import { startProjectSync, stopProjectSync } from "./graph-sync.js";
+import {
+  daemonSocketPath,
+  type DaemonHello,
+  type DaemonRequest,
+} from "./graph-daemon-client.js";
+
+const firstClientMs = 30_000;
+
+/** How long the daemon outlives its last client (back-to-back sessions). */
+export const daemonLingerMs = () =>
+  Number(process.env.PYMTHEG_GRAPH_DAEMON_LINGER_MS ?? 300_000);
+
+/** Runs the daemon for `root` until it has had no client for `lingerMs`. */
+export async function runGraphDaemon(root: string): Promise<void> {
+  const path = daemonSocketPath(root);
+  const lingerMs = daemonLingerMs();
+  const sync = await startProjectSync(root);
+  if (!sync) return;
+  const clients = new Set<Socket>();
+  /** Clients that left and wait for the daemon to stop. */
+  const leaving = new Set<Socket>();
+  let linger: ReturnType<typeof setTimeout> | undefined;
+  let stopping = false;
+  let done!: () => void;
+  const finished = new Promise<void>((resolve) => (done = resolve));
+  // Stops writing first; only then are the clients' sockets closed, so a
+  // closed socket tells a client the daemon has finished with the project.
+  const shutdown = () => {
+    if (stopping) return;
+    stopping = true;
+    if (linger) clearTimeout(linger);
+    server.close();
+    void stopProjectSync(sync).finally(() => {
+      if (process.platform !== "win32")
+        try {
+          unlinkSync(path);
+        } catch {
+          // Another daemon's socket now, or already gone.
+        }
+      for (const client of [...clients, ...leaving]) client.destroy();
+      done();
+    });
+  };
+  // The client that started it is still connecting: it waits at least
+  // `firstClientMs` for one.
+  let connected = false;
+  const idle = () => {
+    if (stopping) return;
+    if (linger) clearTimeout(linger);
+    linger = clients.size
+      ? undefined
+      : setTimeout(
+          shutdown,
+          connected ? lingerMs : Math.max(lingerMs, firstClientMs),
+        );
+  };
+  const hello: DaemonHello = {
+    pymthegGraphDaemon: 1,
+    code: installedCodeVersion(),
+    pid: process.pid,
+  };
+  const server = createServer({ allowHalfOpen: true }, (socket) => {
+    clients.add(socket);
+    connected = true;
+    // A new client keeps the daemon: those leaving need not wait for it.
+    for (const left of leaving) left.end();
+    leaving.clear();
+    idle();
+    socket.setEncoding("utf8");
+    socket.write(JSON.stringify(hello) + "\n");
+    let buffered = "";
+    socket.on("data", (chunk: string) => {
+      buffered += chunk;
+      for (
+        let end = buffered.indexOf("\n");
+        end >= 0;
+        end = buffered.indexOf("\n")
+      ) {
+        const line = buffered.slice(0, end);
+        buffered = buffered.slice(end + 1);
+        void answer(line).then((reply) => {
+          if (!socket.destroyed) socket.write(JSON.stringify(reply) + "\n");
+        });
+      }
+    });
+    socket.on("end", () => {
+      clients.delete(socket);
+      if (clients.size || lingerMs > 0) socket.end();
+      else leaving.add(socket);
+      idle();
+    });
+    socket.on("close", () => {
+      clients.delete(socket);
+      leaving.delete(socket);
+      idle();
+    });
+    socket.on("error", () => socket.destroy());
+  });
+  async function answer(line: string): Promise<unknown> {
+    let request: DaemonRequest;
+    try {
+      request = JSON.parse(line) as DaemonRequest;
+    } catch {
+      return { error: "Malformed request" };
+    }
+    try {
+      if (request.op === "status")
+        return { id: request.id, status: autoSyncStatus(sync!.autoSync) };
+      if (request.op === "snapshot") {
+        if (!watchedSource(sync!.autoSync))
+          return { id: request.id, error: "The project is not watched" };
+        const notices = sync!.autoSync.source.notices();
+        if (request.since === notices && !sync!.autoSync.inventory.rewalk)
+          return { id: request.id, notices, unchanged: true };
+        const snapshot = await sync!.autoSync.source.capture(
+          new AbortController().signal,
+        );
+        return { id: request.id, notices: snapshot.notices, snapshot };
+      }
+      return { id: (request as { id?: number }).id, error: "Unknown request" };
+    } catch (error) {
+      return {
+        id: request.id,
+        error: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+  if (!(await bind(server, path))) {
+    // Another daemon serves this project.
+    await stopProjectSync(sync);
+    return;
+  }
+  idle();
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
+  await finished;
+}
+
+/** Listens on `path`; false when a live daemon already does. */
+async function bind(
+  server: ReturnType<typeof createServer>,
+  path: string,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const error = await new Promise<NodeJS.ErrnoException | undefined>(
+      (resolve) => {
+        server.once("error", resolve);
+        server.listen(path, () => {
+          server.removeListener("error", resolve);
+          resolve(undefined);
+        });
+      },
+    );
+    if (!error) return true;
+    if (error.code !== "EADDRINUSE" || process.platform === "win32")
+      return false;
+    if (await answering(path)) return false;
+    try {
+      unlinkSync(path);
+    } catch {
+      // Removed by another candidate: try to bind again.
+    }
+  }
+  return false;
+}
+
+/** Whether a process listens on `path`. */
+function answering(path: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = createConnection(path);
+    socket.once("connect", () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once("error", () => resolve(false));
+  });
+}

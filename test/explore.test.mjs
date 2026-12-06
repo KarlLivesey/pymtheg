@@ -8,6 +8,7 @@ import { analyseFile } from "../dist/analysis/index.js";
 import { lower, replay } from "../dist/behaviour/model.js";
 import { canonicalState, explore, sample } from "../dist/behaviour/explore.js";
 import { runExplore } from "../dist/behaviour/explore-runner.js";
+import { replayLiveness } from "../dist/behaviour/explore-liveness.js";
 function fixture(source) {
   const dir = mkdtempSync(join(tmpdir(), "pym-explore-"));
   try {
@@ -67,6 +68,241 @@ test("per-property verdicts, deterministic shortest witness, source replay", () 
     result.properties.find((p) => p.property === "bounded").verdict,
     "passed",
   );
+  // A K-client lock written once: parameters, indexed state, event and
+  // invariant binders. Breaking a lock another client holds is the hazard.
+  const lock = (extra, fair = "") =>
+    fixture(`machine M(clients: Nat = 3) {
+  state holder: Nat in 0..3 = 0;
+  state working[clients]: Bool = false;
+  event acquire(c in clients) when holder == 0 { holder = c + 1; working[c] = true; }
+  ${fair}event release(c in clients) when holder == c + 1 { holder = 0; working[c] = false; }
+  ${extra}
+  invariant oneWorker(a in clients, b in clients) = a == b || !(working[a] && working[b]);
+}`).model;
+  assert.equal(
+    explore(lock("")).properties[0].verdict,
+    "passed",
+    "one holder at a time",
+  );
+  const broken = lock(
+    "event breakLock(c in clients) when holder != 0 && holder != c + 1 { holder = c + 1; working[c] = true; }",
+  );
+  const witness = explore(broken).properties[0];
+  assert.equal(witness.verdict, "violated");
+  const replayed = replay(broken, witness.trace);
+  assert.equal(replayed.valid, true);
+  assert.deepEqual(
+    replayed.events.map((e) => e.operation),
+    ["acquire(0)", "breakLock(1)"],
+  );
+  assert.deepEqual(broken.assumptions.slice(1, 2), [
+    "Machine parameters fixed at clients = 3",
+  ]);
+  // Eventually rules, one per client: waiting clients can poll for ever
+  // while the holder keeps the lock, unless release is fair.
+  const poll = `event poll(c in clients) when holder != 0 && holder != c + 1 {}
+  eventually released(c in clients) after working[c] = !working[c];`;
+  const starving = lock(poll),
+    starved = explore(starving).liveness;
+  assert.deepEqual(
+    starved.map((l) => [l.property, l.verdict]),
+    ["released(0)", "released(1)", "released(2)"].map((n) => [n, "violated"]),
+  );
+  const loop = starved[0];
+  assert.equal(
+    replayLiveness(starving, loop.property, loop.trace, loop.loopsTo).valid,
+    true,
+  );
+  assert.equal(
+    replayLiveness(starving, loop.property, loop.trace).valid,
+    false,
+    "a loop is not a stop",
+  );
+  assert.match(starving.assumptions[1], /No event of M is fair/);
+  const fairLock = lock(poll, "fair ");
+  assert.ok(explore(fairLock).liveness.every((l) => l.verdict === "passed"));
+  assert.match(fairLock.assumptions[1], /Weak fairness for release:/);
+  // A run that stops short of the goal, a trigger never reached, sampling.
+  const stuck = fixture(`machine M {
+  state held: Bool = false;
+  state seen: Bool = false;
+  event acquire when !held { held = true; }
+  eventually released after held = !held;
+  eventually noticed after seen = !seen;
+}`).model;
+  const [stops, never] = explore(stuck).liveness;
+  assert.equal(stops.verdict, "violated");
+  assert.equal(stops.loopsTo, undefined);
+  assert.deepEqual(
+    stops.trace.map((t) => t.values.held),
+    [false, true],
+  );
+  assert.equal(never.verdict, "vacuous");
+  // Time: a clock, a capped backoff delay and two timers, counted in steps,
+  // beside enum state.
+  // The retry ends only if giving up is fair once the time is spent.
+  const retry = (fair) =>
+    fixture(`type Phase = Waiting | Done;
+machine M {
+  clock 1s;
+  state delay: Duration in 1s..4s = 1s;
+  state phase: Phase = Waiting;
+  timer waited upto 4s;
+  timer elapsed upto 10s;
+  event attempt when phase == Waiting && waited >= delay { delay = min(delay * 2, 4s); waited = 0s; }
+  ${fair}event giveUp when phase == Waiting && elapsed >= 10s { phase = Done; }
+  invariant capped = delay <= 4s;
+  eventually ends = phase == Done;
+}`).model;
+  const endless = retry("");
+  assert.deepEqual(
+    endless.machine.states.map((x) => [x.name, x.max]),
+    [
+      ["delay", 4n],
+      ["phase", null],
+      ["waited", 5n],
+      ["elapsed", 11n],
+    ],
+  );
+  assert.match(endless.assumptions[1], /one clock step of 1s/);
+  const timed = explore(endless);
+  assert.equal(timed.properties[0].verdict, "passed");
+  assert.equal(timed.liveness[0].verdict, "violated");
+  assert.notEqual(timed.liveness[0].loopsTo, undefined);
+  assert.equal(explore(retry("fair ")).liveness[0].verdict, "passed");
+  // One timer per client: a lease another client may break once stale.
+  const leases = fixture(`machine M(clients: Nat = 2) {
+  clock 1min;
+  state holder: Nat in 0..2 = 0;
+  timer age[clients] upto 2min;
+  event take(c in clients) when holder == 0 { holder = c + 1; age[c] = 0s; }
+  event takeStale(c in clients, o in clients) when holder == o + 1 && age[o] >= 2min { holder = c + 1; age[c] = 0s; }
+  event renew(c in clients) when holder == c + 1 { age[c] = 0s; }
+  invariant fresh(c in clients) = holder != c + 1 || age[c] <= 2min;
+}`).model;
+  assert.deepEqual(
+    leases.machine.states.map((x) => [x.name, x.max]),
+    [
+      ["holder", 2n],
+      ["age[0]", 3n],
+      ["age[1]", 3n],
+    ],
+  );
+  assert.equal(explore(leases).properties[0].verdict, "violated");
+  // A source event named tick stays its own event beside the clock's.
+  const ticking =
+    fixture(`machine Clocked { clock 1s; timer elapsed upto 1s; invariant timerOk = elapsed >= 0s; }
+machine M {
+  state bad: Bool = false;
+  event tick when !bad { bad = true; }
+  invariant safe = !bad && Clocked.elapsed >= 0s;
+}`).model;
+  const unsafe = explore(ticking).properties.find((p) => p.property === "safe");
+  assert.equal(unsafe.verdict, "violated");
+  assert.deepEqual(
+    replay(ticking, unsafe.trace).events.map((e) => e.operation),
+    ["tick"],
+  );
+  // Time that is not exact is refused, never rounded or guessed.
+  const timeDir = mkdtempSync(join(tmpdir(), "pym-explore-"));
+  try {
+    for (const [body, reason] of [
+      [
+        "clock 1min; timer t upto 30s;",
+        /30s is not a whole number of clock steps/,
+      ],
+      [
+        "clock 1s; timer t upto 5s; state b: Bool = false; event e when t < 9s { b = true; }",
+        /exact only up to its bound 5s/,
+      ],
+      [
+        "clock 1s; timer t upto 5s; state d: Duration in 0s..9s = 0s; event e when true { d = t; }",
+        /exact only up to/,
+      ],
+      ["timer t upto 5s;", /declare how time passes/],
+    ]) {
+      const file = join(timeDir, "main.pym");
+      writeFileSync(file, `machine M { ${body} invariant i = true; }`);
+      const { ir } = analyseFile(file);
+      const plan = lower(ir, "M");
+      // Refused by lowering, or by the checker before it.
+      assert.ok(
+        plan.kind !== "supported" &&
+          [...plan.reasons, ...ir.diagnostics.map((d) => d.message)].some((r) =>
+            reason.test(r),
+          ),
+        body,
+      );
+    }
+  } finally {
+    rmSync(timeDir, { recursive: true, force: true });
+  }
+  assert.ok(
+    sample(stuck, { seed: "1", maxSteps: 3, maxSamples: 2 }).liveness.every(
+      (l) => l.verdict === "incomplete",
+    ),
+  );
+  // Composition: the pool takes jobs from another machine's state, and the
+  // queue's own rule is checked with the pool's events interleaved.
+  const pool = (guard) =>
+    fixture(`machine Queue { state jobs: Int in -1..2 = 2; event refill when jobs == 0 { jobs = 2; } invariant nonNegative = jobs >= 0; }
+machine M(workers: Nat = 2) {
+  state busy[workers]: Bool = false;
+  event take(w in workers) when !busy[w]${guard} { busy[w] = true; Queue.jobs = Queue.jobs - 1; }
+  event finish(w in workers) when busy[w] { busy[w] = false; }
+  invariant idle = true;
+}`).model;
+  const guarded = pool(" && Queue.jobs > 0");
+  assert.ok(guarded.events.some((e) => e.source === "Queue.refill"));
+  assert.ok(explore(guarded).properties.every((p) => p.verdict === "passed"));
+  const unguarded = pool(""),
+    drained = explore(unguarded).properties.find(
+      (p) => p.property === "Queue.nonNegative",
+    );
+  assert.equal(drained.verdict, "violated");
+  assert.equal(replay(unguarded, drained.trace).valid, true);
+  // Enum and record state: one record per client with an enum phase.
+  const slots = (guard) =>
+    fixture(`type Phase = Idle | Held;
+type Slot = { phase: Phase, uses: Nat };
+machine M(clients: Nat = 2) {
+  state slot[clients]: Slot in 0..1 = Slot { phase: Idle, uses: 0 };
+  state last: Phase = Idle;
+  event acquire(c in clients) when slot[c].phase == Idle${guard} { slot[c] = Slot { phase: Held, uses: 1 }; last = Held; }
+  fair event release(c in clients) when slot[c].phase == Held { slot[c] = Slot { phase: Idle, uses: slot[c].uses }; last = Idle; }
+  invariant mutex(a in clients, b in clients) = a == b || slot[a].phase != Held || slot[b].phase != Held;
+  eventually freed(c in clients) after slot[c].phase == Held = slot[c].phase == Idle;
+}`).model;
+  const exclusive = slots(" && all(o in clients, slot[o].phase == Idle)");
+  assert.equal(exclusive.bounds["slot[1].phase"], "Idle|Held");
+  const exclusiveRun = explore(exclusive);
+  assert.ok(exclusiveRun.properties.every((p) => p.verdict === "passed"));
+  assert.deepEqual(
+    exclusiveRun.liveness.map((l) => [l.property, l.verdict]),
+    [
+      ["freed(0)", "passed"],
+      ["freed(1)", "passed"],
+    ],
+  );
+  const shared = slots(""),
+    overlap = explore(shared).properties.find((p) => p.property === "mutex");
+  assert.equal(overlap.verdict, "violated");
+  assert.equal(replay(shared, overlap.trace).valid, true);
+  assert.equal(overlap.trace.at(-1).values["slot[1].phase"], "Held");
+  // An index chosen by state is not expanded into case splits.
+  const dir = mkdtempSync(join(tmpdir(), "pym-explore-"));
+  try {
+    const file = join(dir, "main.pym");
+    writeFileSync(
+      file,
+      "machine M(n: Nat = 2) { state h: Nat in 0..1 = 0; state b[n]: Bool = false; event e when !b[h] { h = 1; } invariant ok = true; }",
+    );
+    const plan = lower(analyseFile(file).ir, "M");
+    assert.equal(plan.kind, "unsupported");
+    assert.match(plan.reasons[0], /index of b must be fixed by event/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 test("budget never passes unviolated properties and retains validated violations", () => {
   const { model } = fixture(branching);

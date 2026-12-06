@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: MIT
+import {
+  createCodeLink,
+  refreshCodeLink,
+  removeCodeLink,
+} from "../architecture/code-links.js";
 import { StudioError } from "./service.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
 import * as studio from "./service.js";
@@ -12,6 +17,39 @@ export async function architectureWriteRoutes({
 }: StudioRoute): Promise<boolean> {
   if (req.method === "POST" && url.pathname.startsWith("/api/architecture/")) {
     const data = await body(req, 70 * 1024 * 1024);
+    // Requirement links: the record's code, linked from the last code index.
+    if (url.pathname === "/api/architecture/code-links/add") {
+      if (
+        !object(data) ||
+        typeof data.record !== "string" ||
+        typeof data.selector !== "string"
+      )
+        throw new StudioError(400, "Choose a record and the code to link.");
+      const result = await createCodeLink({
+        root: service.root,
+        record: data.record,
+        selector: data.selector,
+        noSync: true,
+      });
+      return send({ status: result.status, message: result.message });
+    }
+    if (url.pathname === "/api/architecture/code-links/remove") {
+      if (!object(data) || typeof data.link !== "string")
+        throw new StudioError(400, "Choose the link to remove.");
+      await removeCodeLink({ root: service.root, link: data.link });
+      return send({ status: "removed" });
+    }
+    if (url.pathname === "/api/architecture/code-links/refresh") {
+      // Accept the current code (and record) of a link after review.
+      if (!object(data) || typeof data.link !== "string")
+        throw new StudioError(400, "Choose the link to accept.");
+      const result = await refreshCodeLink({
+        root: service.root,
+        link: data.link,
+        noSync: true,
+      });
+      return send({ status: result.status, message: result.message });
+    }
     if (url.pathname === "/api/architecture/draft") {
       if (!object(data) || !Number.isSafeInteger(data.version))
         throw new StudioError(400, "Draft revision is required");
@@ -163,22 +201,34 @@ export async function architectureWriteRoutes({
               Number(data.target.itemIndex) < 0)))
       )
         throw new StudioError(400, "Planning record source is invalid");
-      return send(
-        await studio.savePlanItem(
-          service,
-          data.revision,
-          data.item,
-          data.label,
-          cancel.signal,
-          data.target as
-            | {
-                document: string;
-                originalId: string;
-                itemIndex?: number | undefined;
-              }
-            | undefined,
-        ),
+      const target = data.target as
+        | { document: string; originalId: string; itemIndex?: number }
+        | undefined;
+      const saved = await studio.savePlanItem(
+        service,
+        data.revision,
+        data.item,
+        data.label,
+        cancel.signal,
+        target,
       );
+      // `answer: "saved"`: only the new revision and the saved record's ID,
+      // not the whole index (megabytes for a large plan); Studio reloads
+      // what it shows.
+      if (data.answer !== "saved") return send(saved);
+      const id = object(data.item) ? String(data.item.id) : "";
+      const document = target?.document ?? "architecture/plan.json";
+      const entity = saved.entities.find(
+        (e) =>
+          (e.id === "plan:" + id || e.conflictOf === "plan:" + id) &&
+          e.document === document,
+      );
+      if (!entity)
+        throw new StudioError(
+          500,
+          "Saved record is not present in the returned revision",
+        );
+      return send({ id: saved.id, record: entity.id });
     }
     if (url.pathname === "/api/architecture/document") {
       if (

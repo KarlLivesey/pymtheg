@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import {
   nodeKey,
+  isBorrow,
   exprChildren,
   expressions,
   blocks,
@@ -14,6 +15,7 @@ import {
   callable,
   variants,
   blockedSymbols,
+  resourceCollection,
   resourceResult,
 } from "../semantic/core.js";
 import { obligationDischarged } from "../shared/judgements.js";
@@ -24,12 +26,39 @@ interface Owned {
   states: Set<string>;
   moved: "no" | "yes" | "maybe";
   borrow: boolean;
+  /** A `borrow mut` parameter: its data may change, its lifecycle may not. */
+  mutable?: boolean;
   origin: Span;
   guard?: { result: string; tag: string };
+  /** An owned `List<R>`: every element starts in R's initial state and is
+   * settled one by one in a `for` loop over it, which consumes the list. */
+  collection?: boolean;
+  /** Set on a collection while a `for` loop over it runs. */
+  iterating?: boolean;
+  /** For a loop element: the collection it came from. */
+  element?: string;
 }
 type State = Map<string, Owned>;
 const clone = (s: State): State =>
   new Map([...s].map(([k, v]) => [k, { ...v, states: new Set(v.states) }]));
+function outerOnly(s: State | null, outer: Set<string>): State | null {
+  if (s) for (const name of s.keys()) if (!outer.has(name)) s.delete(name);
+  return s;
+}
+function sameState(a: State, b: State): boolean {
+  if (a.size !== b.size) return false;
+  for (const [name, x] of a) {
+    const y = b.get(name);
+    if (
+      !y ||
+      x.moved !== y.moved ||
+      x.states.size !== y.states.size ||
+      [...x.states].some((t) => !y.states.has(t))
+    )
+      return false;
+  }
+  return true;
+}
 function join(a: State | null, b: State | null): State | null {
   if (!a) return b ? clone(b) : null;
   if (!b) return clone(a);
@@ -59,7 +88,8 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
     const ds: Finding[] = [],
       obligations = new Set<string>(),
       assumptions = new Set<string>();
-    let used = false;
+    let used = false,
+      quiet = 0;
     const aliases = new Map<string, string>();
     const collectAliases = (body: Stmt[]): void => {
       for (const s of body) {
@@ -67,6 +97,8 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           for (const arm of s.arms)
             if (arm.tag === "Ok" && arm.binding)
               aliases.set(s.expr.name, arm.binding);
+        if (s.kind === "try" && s.expr.kind === "name")
+          aliases.set(s.expr.name, s.name);
         for (const b of blocks(s)) collectAliases(b);
       }
     };
@@ -78,6 +110,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
       related: Span[] = [],
       severity: Finding["severity"] = "error",
     ): void => {
+      if (quiet) return;
       if (
         !ds.some(
           (x) =>
@@ -91,7 +124,10 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
     const initial: State = new Map();
     for (const p of d.params) {
       const t = ir.types.get(nodeKey(p.type.span));
-      const r = t?.kind === "nominal" ? ir.symbols.get(t.id) : undefined;
+      const collection = resourceCollection(ir, t);
+      const r =
+        collection ??
+        (t?.kind === "nominal" ? ir.symbols.get(t.id) : undefined);
       if (r?.kind === "resource") {
         used = true;
         if (p.mode === "value")
@@ -100,13 +136,19 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           resource: r,
           states: new Set([r.initial]),
           moved: "no",
-          borrow: p.mode === "borrow",
+          borrow: isBorrow(p.mode),
+          ...(p.mode === "borrow mut" ? { mutable: true } : {}),
+          ...(collection ? { collection: true } : {}),
           origin: p.span,
         });
       }
     }
     function use(name: string, s: State, span: Span): Owned | undefined {
       const r = s.get(name);
+      if (r?.iterating && !r.borrow)
+        emit("O003", `${name} used while a loop settles its elements`, span, [
+          r.origin,
+        ]);
       if (r && r.moved !== "no")
         emit(
           "O003",
@@ -135,7 +177,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           )
             emit(
               "O004",
-              `${kind} may leave ${name} unsettled in ${unfinished.join("|")}`,
+              `${kind} may leave ${r.collection ? "elements of " : ""}${name} unsettled in ${unfinished.join("|")}`,
               span,
               [r.origin],
             );
@@ -150,6 +192,9 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
         return;
       }
       const cancelled = clone(s);
+      // The handler takes over an interrupted loop's collection: its live
+      // element joins the elements a loop over the collection still settles.
+      for (const r of cancelled.values()) delete r.iterating;
       for (const [key, r] of cancelled)
         if (r.guard) {
           const alias = aliases.get(r.guard.result);
@@ -217,6 +262,15 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
                 emit("O003", `No owned resource ${s.name}`, s.span);
               break;
             }
+            if (r.collection) {
+              emit(
+                "O007",
+                `Transition the elements of ${s.name} in a for loop over it`,
+                s.span,
+                [r.origin],
+              );
+              break;
+            }
             if (r.borrow)
               emit(
                 "O005",
@@ -258,11 +312,44 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           case "invoke": {
             const id = ir.info.get(nodeKey(s.span))?.target,
               target = id ? ir.symbols.get(id) : undefined;
+            // A resource passed by take or borrow mut is exclusive to that
+            // argument; the same name in a second argument would alias it.
+            const passed = new Map<
+              string,
+              { count: number; exclusive: boolean }
+            >();
+            for (const a of s.args)
+              if (a.expr.kind === "name") {
+                const p = passed.get(a.expr.name) ?? {
+                  count: 0,
+                  exclusive: false,
+                };
+                p.count++;
+                p.exclusive ||= a.mode !== "borrow";
+                passed.set(a.expr.name, p);
+              }
             for (let i = 0; i < s.args.length; i++) {
               const a = s.args[i]!;
               if (a.expr.kind !== "name") continue;
               const r = use(a.expr.name, state, a.expr.span);
               if (!r) continue;
+              const aliasing = passed.get(a.expr.name)!;
+              if (aliasing.exclusive && aliasing.count > 1) {
+                aliasing.count = 0; // report each aliased resource once
+                emit(
+                  "O005",
+                  `${a.expr.name} is passed twice while mutably borrowed or transferred`,
+                  a.expr.span,
+                  [r.origin],
+                );
+              }
+              if (a.mode === "borrow mut" && r.borrow && !r.mutable)
+                emit(
+                  "O005",
+                  `Cannot mutably borrow read-only borrowed ${a.expr.name}`,
+                  a.expr.span,
+                  [r.origin],
+                );
               if (a.mode === "value")
                 emit(
                   "O007",
@@ -369,8 +456,9 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           case "let": {
             const t = ir.info.get(nodeKey(s.expr.span))?.type;
             if (
-              t?.kind === "nominal" &&
-              ir.symbols.get(t.id)?.kind === "resource"
+              (t?.kind === "nominal" &&
+                ir.symbols.get(t.id)?.kind === "resource") ||
+              resourceCollection(ir, t)
             )
               emit(
                 "O007",
@@ -387,6 +475,75 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
                 walk(s.yes, state, inCancel),
                 walk(s.no, state, inCancel),
               );
+            break;
+          }
+          case "parallel": {
+            if (s.each) {
+              // Every iteration runs at once: each owns only its element,
+              // and an outer resource is shared, so only read-borrowed.
+              for (const b of s.body)
+                if (b.kind === "invoke")
+                  for (const a of b.args)
+                    if (
+                      a.expr.kind === "name" &&
+                      a.expr.name !== s.each.name &&
+                      state.has(a.expr.name) &&
+                      a.mode !== "borrow"
+                    )
+                      emit(
+                        "O005",
+                        `${a.expr.name} is used by every iteration of a parallel for while mutably borrowed or transferred`,
+                        a.expr.span,
+                        [state.get(a.expr.name)!.origin],
+                      );
+              // Otherwise ownership is a loop's: elements in turn.
+              current = walk(
+                [
+                  {
+                    kind: "for",
+                    name: s.each.name,
+                    count: s.each.count,
+                    body: s.body,
+                    span: s.span,
+                  },
+                ],
+                state,
+                inCancel,
+              );
+              break;
+            }
+            // Branches run at once: a resource two branches use must only
+            // be read-borrowed by both. Otherwise the branches act as in
+            // sequence, each call checked against the state before it.
+            const shared = new Map<
+              string,
+              { branches: number; exclusive: boolean }
+            >();
+            for (const b of s.body) {
+              if (b.kind !== "invoke") continue;
+              const mine = new Map<string, boolean>();
+              for (const a of b.args)
+                if (a.expr.kind === "name" && state.has(a.expr.name))
+                  mine.set(
+                    a.expr.name,
+                    (mine.get(a.expr.name) ?? false) || a.mode !== "borrow",
+                  );
+              for (const [name, exclusive] of mine) {
+                const u = shared.get(name) ?? { branches: 0, exclusive: false };
+                u.branches++;
+                u.exclusive ||= exclusive;
+                shared.set(name, u);
+              }
+            }
+            for (const [name, u] of shared)
+              if (u.branches > 1 && u.exclusive)
+                emit(
+                  "O005",
+                  `${name} is used by two parallel branches while mutably borrowed or transferred`,
+                  s.span,
+                  [state.get(name)!.origin],
+                );
+            current = walk(s.body, state, inCancel);
             break;
           }
           case "match": {
@@ -410,57 +567,165 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             break;
           }
           case "for":
-          case "retry": {
-            if (s.count.kind === "literal" && s.count.value === 0n) break;
+          case "retry":
+          case "while": {
+            const count = s.kind === "while" ? s.bound : s.count;
+            if (count?.kind === "literal" && count.value === 0n) break;
+            // Every iteration starts from the join of the loop entry and
+            // the states earlier iterations leave behind. The domain is
+            // finite (lifecycle state sets and transfer flags of the outer
+            // resources), so this fixpoint is reached; findings come from
+            // the final walk, which covers every iteration's entry state.
+            // `for x in list` over an owned collection binds each element
+            // as x, starting in the element's initial state or, in a
+            // cancellation handler, any state an interrupted iteration left
+            // a live element in; the loop consumes the collection.
+            const listed =
+              s.kind === "for" && s.count.kind === "name"
+                ? s.count.name
+                : undefined;
+            const list = listed ? state.get(listed) : undefined;
+            let element: Owned | undefined;
+            if (listed && list?.collection) {
+              element = {
+                resource: list.resource,
+                states: new Set([list.resource.initial]),
+                moved: "no",
+                borrow: list.borrow,
+                ...(list.mutable ? { mutable: true } : {}),
+                origin: s.span,
+                element: listed,
+              };
+              for (const [key, r] of [...state])
+                if (r.element === listed) {
+                  if (r.moved !== "yes")
+                    for (const t of r.states) element.states.add(t);
+                  state.delete(key);
+                }
+              list.iterating = true;
+            }
+            const enter = (e: State): State => {
+              if (!element || s.kind !== "for") return e;
+              const withElement = clone(e);
+              withElement.set(s.name, {
+                ...element,
+                states: new Set(element.states),
+              });
+              return withElement;
+            };
             const outer = new Set(state.keys());
-            const touched = (body: Stmt[]): boolean =>
-              body.some(
-                (x) =>
-                  ((x.kind === "transition" || x.kind === "move") &&
-                    outer.has(x.name)) ||
-                  (x.kind === "invoke" &&
-                    x.args.some(
-                      (a) =>
-                        a.mode === "take" &&
-                        a.expr.kind === "name" &&
-                        outer.has(a.expr.name),
-                    )) ||
-                  blocks(x).some(touched),
+            const height =
+              1 +
+              [...state.values()].reduce(
+                (n, r) => n + r.resource.states.length + 1,
+                0,
               );
-            if (touched(s.body)) {
-              obligations.add(
-                "Outer resource mutation/transfer in loops requires an invariant (unsupported v0)",
-              );
-              emit(
-                "O008",
-                "Outer owned resources cannot be mutated/transferred in repeated blocks without a supported invariant",
-                s.span,
-                [],
-                "warning",
-              );
-            }
-            const after = walk(s.body, state, inCancel);
-            if (after) {
-              for (const [name, r] of after)
-                if (
-                  !outer.has(name) &&
-                  !r.borrow &&
-                  !obligationDischarged(
-                    r.states,
-                    r.resource.terminal,
-                    r.moved === "yes",
+            // One iteration from `from`: findings are reported, a body-local
+            // resource left unsettled at its end is O004, and only the outer
+            // resources flow on.
+            const iteration = (from: State): State | null => {
+              const after = walk(s.body, enter(from), inCancel);
+              if (after)
+                for (const [name, r] of after)
+                  if (
+                    !outer.has(name) &&
+                    !r.borrow &&
+                    !obligationDischarged(
+                      r.states,
+                      r.resource.terminal,
+                      r.moved === "yes",
+                    )
                   )
-                )
-                  emit(
-                    "O004",
-                    `Iteration may leave ${name} unsettled`,
-                    s.span,
-                    [r.origin],
-                  );
-              for (const name of after.keys())
-                if (!outer.has(name)) after.delete(name);
+                    emit(
+                      "O004",
+                      `Iteration may leave ${name} unsettled`,
+                      s.span,
+                      [r.origin],
+                    );
+              return outerOnly(after, outer);
+            };
+            // Every later iteration starts from the join of `from` and the
+            // states earlier iterations leave behind. The domain is finite
+            // (lifecycle state sets and transfer flags of the outer
+            // resources), so this fixpoint is reached; findings come from
+            // the final walk, which covers every iteration's entry state.
+            const fixpoint = (from: State) => {
+              let entry = from;
+              for (let round = 0; ; round++) {
+                quiet++;
+                const next = join(
+                  entry,
+                  outerOnly(walk(s.body, enter(entry), inCancel), outer),
+                );
+                quiet--;
+                if (!next || sameState(next, entry)) break;
+                if (round > height) {
+                  obligations.add("Loop ownership states did not stabilise");
+                  break;
+                }
+                entry = next;
+              }
+              return { entry, after: iteration(entry) };
+            };
+            // A while loop may stop after any iteration, so it takes the
+            // fixpoint below.
+            const literal =
+              !element &&
+              s.kind !== "while" &&
+              s.count.kind === "literal" &&
+              typeof s.count.value === "bigint"
+                ? s.count.value
+                : null;
+            if (literal !== null) {
+              // A literal count runs exactly that many iterations (retry: at
+              // most that many, leaving after any of them). Each one starts
+              // from the previous one's end; once a state repeats, the rest
+              // are identical, and a run longer than the domain's height
+              // falls back to the fixpoint for its remaining iterations.
+              let from: State | null = state,
+                left = literal,
+                leaves: State | null = null;
+              for (let k = 0; from && left > 0n; k++, left--) {
+                if (k > height) {
+                  const rest = fixpoint(from);
+                  from = rest.after;
+                  leaves = join(leaves, rest.after);
+                  break;
+                }
+                const out = iteration(from);
+                leaves = join(leaves, out);
+                const repeated = !out || sameState(out, from);
+                from = out;
+                if (repeated) break;
+              }
+              current = s.kind === "retry" ? leaves : from;
+            } else {
+              // Any other count may also skip the body.
+              const loop = fixpoint(state);
+              current = join(loop.entry, loop.after);
             }
-            current = join(state, after);
+            const consumed = listed && element ? current?.get(listed) : null;
+            if (consumed) {
+              delete consumed.iterating;
+              if (!consumed.borrow) consumed.moved = "yes";
+            }
+            break;
+          }
+          case "try": {
+            // Like match r { Ok(name) => continue, _ => propagate r }: the
+            // error path leaves the flow with everything else still owned.
+            const result = s.expr.kind === "name" ? s.expr.name : null,
+              failed = clone(state);
+            for (const [key, r] of [...failed])
+              if (r.guard && r.guard.result === result) failed.delete(key);
+            exit(failed, s.span, inCancel ? "Cancellation return" : "Return");
+            for (const [key, r] of [...state])
+              if (r.guard && r.guard.result === result) {
+                state.delete(key);
+                const copy = { ...r };
+                delete copy.guard;
+                state.set(s.name, copy);
+              }
             break;
           }
           case "return":
@@ -543,7 +808,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           outstandingObligations: [...obligations],
           witnessOrDerivation: {
             subset:
-              "single owner; lexical read borrows; branch state unions; every explicit exit; loop-local resources",
+              "single owner; lexical read and mutable borrows; branch state unions; every explicit exit; loop fixpoint over lifecycle states",
             candidate: "conservative paths; no satisfiability proof",
           },
         }),

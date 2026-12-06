@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: MIT
+/**
+ * A long-lived process's side of the shared auto-sync daemon
+ * (graph-daemon.ts): it connects, starting the daemon when none answers,
+ * and reads the tree and the sync state from it. A daemon running other
+ * code, or one that cannot be reached, is not used: the caller then runs
+ * auto-sync itself (graph-sync.ts).
+ */
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createConnection, type Socket } from "node:net";
+import { fileURLToPath } from "node:url";
+import type { AutoSyncStatus } from "../graph/auto-sync.js";
+import type {
+  InventorySnapshot,
+  InventorySource,
+} from "../graph/live-inventory.js";
+import { installedCodeVersion } from "./graph-jobs.js";
+
+/** The daemon's socket for a project root: short enough for any root. */
+export function daemonSocketPath(root: string): string {
+  const name = `pymtheg-graph-${createHash("sha256").update(root).digest("hex").slice(0, 20)}`;
+  if (process.platform === "win32") return `\\\\.\\pipe\\${name}`;
+  return join(process.env.XDG_RUNTIME_DIR || tmpdir(), `${name}.sock`);
+}
+
+export interface DaemonHello {
+  pymthegGraphDaemon: 1;
+  code: string;
+  pid: number;
+}
+export type DaemonRequest =
+  | { id: number; op: "status" }
+  | { id: number; op: "snapshot"; since?: number };
+
+export interface DaemonClient {
+  readonly root: string;
+  readonly socket: Socket;
+  readonly waiting: Map<number, (reply: Record<string, unknown>) => void>;
+  next: number;
+  /** The last snapshot read, kept until the daemon notices a change. */
+  snapshot: InventorySnapshot | undefined;
+  closed: boolean;
+}
+
+type Distribute<T> = T extends unknown ? Omit<T, "id"> : never;
+
+/**
+ * Connects to the project's daemon, starting it if none answers; undefined
+ * when no daemon running this code can be reached.
+ */
+export async function connectDaemon(
+  root: string,
+): Promise<DaemonClient | undefined> {
+  const path = daemonSocketPath(root);
+  let started = false;
+  // The daemon binds its socket once its watch and lease are set up: a new
+  // one is waited for by trying again, a bounded number of times.
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const connected = await open(path);
+    if (connected) {
+      const client = await greet(root, connected);
+      if (client) return client;
+      connected.destroy();
+      return undefined;
+    }
+    if (!started) {
+      started = true;
+      try {
+        spawn(
+          process.execPath,
+          [
+            fileURLToPath(new URL("../cli/main.js", import.meta.url)),
+            "graph-daemon",
+            root,
+          ],
+          { detached: true, stdio: "ignore", env: process.env },
+        ).unref();
+      } catch {
+        return undefined;
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  return undefined;
+}
+
+/** Leaves the daemon; settles once the daemon has closed the connection,
+ * which it does after it has stopped when this was its last client and it
+ * does not linger (graph-daemon.ts). */
+export function closeDaemonClient(client: DaemonClient): Promise<void> {
+  client.closed = true;
+  const socket = client.socket;
+  if (socket.closed) return Promise.resolve();
+  return new Promise((resolve) => {
+    socket.once("close", () => resolve());
+    socket.end();
+  });
+}
+
+/** The tree as the daemon's live inventory holds it. */
+export const daemonSource = (client: DaemonClient): InventorySource => ({
+  capture: async () => {
+    const reply = await ask(client, {
+      op: "snapshot",
+      ...(client.snapshot ? { since: client.snapshot.notices } : {}),
+    });
+    if (!reply.unchanged) client.snapshot = reply.snapshot as InventorySnapshot;
+    if (!client.snapshot) throw Error("The graph daemon sent no inventory");
+    return client.snapshot;
+  },
+  notices: () => client.snapshot?.notices ?? 0,
+});
+
+export async function daemonStatus(
+  client: DaemonClient,
+): Promise<AutoSyncStatus> {
+  return (await ask(client, { op: "status" })).status as AutoSyncStatus;
+}
+
+function open(path: string): Promise<Socket | undefined> {
+  return new Promise((resolve) => {
+    const socket = createConnection(path);
+    socket.once("connect", () => resolve(socket));
+    socket.once("error", () => resolve(undefined));
+  });
+}
+
+/** Reads the daemon's first line; a client only for a daemon of this code. */
+function greet(
+  root: string,
+  socket: Socket,
+): Promise<DaemonClient | undefined> {
+  socket.setEncoding("utf8");
+  return new Promise((resolve) => {
+    let buffered = "";
+    let client: DaemonClient | undefined;
+    socket.on("data", (chunk: string) => {
+      buffered += chunk;
+      for (
+        let end = buffered.indexOf("\n");
+        end >= 0;
+        end = buffered.indexOf("\n")
+      ) {
+        const line = buffered.slice(0, end);
+        buffered = buffered.slice(end + 1);
+        if (!client) {
+          let hello: DaemonHello | undefined;
+          try {
+            hello = JSON.parse(line) as DaemonHello;
+          } catch {
+            // Not a daemon of ours.
+          }
+          if (
+            hello?.pymthegGraphDaemon !== 1 ||
+            hello.code !== installedCodeVersion()
+          ) {
+            resolve(undefined);
+            return;
+          }
+          client = {
+            root,
+            socket,
+            waiting: new Map(),
+            next: 0,
+            snapshot: undefined,
+            closed: false,
+          };
+          resolve(client);
+          continue;
+        }
+        let reply: Record<string, unknown>;
+        try {
+          reply = JSON.parse(line) as Record<string, unknown>;
+        } catch {
+          continue;
+        }
+        const id = reply.id as number;
+        client.waiting.get(id)?.(reply);
+        client.waiting.delete(id);
+      }
+    });
+    const end = () => {
+      if (!client) resolve(undefined);
+      else {
+        client.closed = true;
+        for (const settle of client.waiting.values())
+          settle({ error: "The graph daemon closed the connection" });
+        client.waiting.clear();
+      }
+    };
+    socket.on("close", end);
+    socket.on("error", end);
+  });
+}
+
+async function ask(
+  client: DaemonClient,
+  request: Distribute<DaemonRequest>,
+): Promise<Record<string, unknown>> {
+  if (client.closed) throw Error("The graph daemon is not connected");
+  const id = client.next++;
+  const reply = await new Promise<Record<string, unknown>>((resolve) => {
+    client.waiting.set(id, resolve);
+    client.socket.write(JSON.stringify({ ...request, id }) + "\n");
+  });
+  if (typeof reply.error === "string") throw Error(reply.error);
+  return reply;
+}

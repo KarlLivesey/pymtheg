@@ -6,7 +6,7 @@
  * determines it. Only for a project that opted in (`graph.toolchain.go`):
  * running the toolchain is as trusted as building the project.
  *
- * Policy (decisions D16, D17; docs/changes/W2-L.md): offline (GOPROXY=off,
+ * Policy (decisions D16, D17): offline (GOPROXY=off,
  * GOSUMDB=off, never a download), GOTOOLCHAIN=local, -mod=readonly (or
  * vendor), cgo off, one build configuration (the go installation's host
  * GOOS/GOARCH, GOAMD64=v1, no extra tags), a closed environment built from
@@ -305,9 +305,12 @@ export async function runHelper(
   workDir: string,
   signal?: AbortSignal,
   controls: RunControls = {},
+  /** Where the helper is built and kept (shared by every project in product use). */
+  toolsDir = workDir,
 ): Promise<HelperRun | Unavailable> {
   await mkdir(workDir, { recursive: true });
-  const binary = await helper(install, workDir, signal);
+  await mkdir(toolsDir, { recursive: true });
+  const binary = await helper(install, toolsDir, signal);
   if (typeof binary !== "string") return binary;
   // One run's private directory: the fresh build cache and the overlay of
   // the snapshot's Go files, removed afterwards whatever happens.

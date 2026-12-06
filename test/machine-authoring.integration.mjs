@@ -7,36 +7,37 @@ import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { machineDefinitionSource } from "../dist/studio/machine-authoring.js";
 
-for (const engine of ["simulate", "verify"])
-  for (const bad of [true, false])
-    test(`created event model: built-in ${engine} ${bad ? "counterexample" : "corrected safety"}`, (t) => {
-      const root = mkdtempSync(join(tmpdir(), "pym-machine-backend-"));
-      try {
-        const file = join(root, "design.pym");
-        writeFileSync(
-          file,
-          machineDefinitionSource({
-            kind: "machine",
-            name: "Attempts",
-            states: [
-              {
-                name: "count",
-                type: "Nat",
-                min: "0",
-                max: "3",
-                initial: "0",
-              },
-            ],
-            events: [
-              {
-                name: "advance",
-                guard: bad ? "count < 3" : "count < 1",
-                updates: [{ state: "count", value: "count + 1" }],
-              },
-            ],
-            invariants: [{ name: "onlyOnce", expression: "count <= 1" }],
-          }),
-        );
+for (const bad of [true, false])
+  test(`created event model: built-in simulate and verify ${bad ? "counterexample" : "corrected safety"}`, (t) => {
+    const root = mkdtempSync(join(tmpdir(), "pym-machine-backend-"));
+    try {
+      const file = join(root, "design.pym");
+      writeFileSync(
+        file,
+        machineDefinitionSource({
+          kind: "machine",
+          name: "Attempts",
+          states: [
+            {
+              name: "count",
+              type: "Nat",
+              min: "0",
+              max: "3",
+              initial: "0",
+            },
+          ],
+          events: [
+            {
+              name: "advance",
+              guard: bad ? "count < 3" : "count < 1",
+              updates: [{ state: "count", value: "count + 1" }],
+            },
+          ],
+          invariants: [{ name: "onlyOnce", expression: "count <= 1" }],
+        }),
+      );
+      const exhausted = [];
+      for (const engine of ["simulate", "verify"]) {
         const command = spawnSync(
           process.execPath,
           [
@@ -58,15 +59,13 @@ for (const engine of ["simulate", "verify"])
         assert.ifError(command.error);
         const report = JSON.parse(command.stdout);
         if (report.results.some((r) => r.completion === "timed_out")) {
-          t.skip(
-            "Explicit checker resource budget exhausted; safety remains unresolved",
-          );
-          return;
+          exhausted.push(engine);
+          continue;
         }
         assert.equal(
           command.status,
           bad ? 1 : 0,
-          command.stderr + command.stdout,
+          `${engine}: ${command.stderr}${command.stdout}`,
         );
         const results = report.results.filter(
           (r) =>
@@ -97,7 +96,12 @@ for (const engine of ["simulate", "verify"])
             ),
           );
         }
-      } finally {
-        rmSync(root, { recursive: true, force: true });
       }
-    });
+      if (exhausted.length)
+        t.skip(
+          `Explicit checker resource budget exhausted (${exhausted.join(", ")}); safety remains unresolved`,
+        );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });

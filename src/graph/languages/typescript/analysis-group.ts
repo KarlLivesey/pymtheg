@@ -19,6 +19,7 @@ import {
 } from "./project.js";
 import type { Renamed } from "./rename.js";
 import { optionsKey } from "./project-parses.js";
+import { taintFinished } from "./taint.js";
 import { neutralizeAssumed } from "./untrusted.js";
 import {
   COMPILER_FAILURE,
@@ -54,10 +55,13 @@ export interface GroupRun {
   readonly captured: ReadonlySet<string>;
   readonly byPath: ReadonlyMap<string, GraphFile>;
   readonly libraries: ReturnType<typeof libraryReader>;
-  /** Delivers one file's result (held back for a tied file). */
-  readonly deliver: (path: string, result: ParseResult) => void;
+  /**
+   * Delivers one file's result (held back for a tied file). `order` places
+   * it among the analysis's events when groups run in parallel.
+   */
+  readonly deliver: (path: string, result: ParseResult, order?: number) => void;
   /** Fails a file the compiler threw on after others read it. */
-  readonly retract: (path: string, message: string) => void;
+  readonly retract: (path: string, message: string, order?: number) => void;
   /** Projects analysed so far: the captured files their programs loaded. */
   readonly loadedBy: Map<ProjectGroup, Set<string>>;
   /** The failed files each project's program asked for (C-38). */
@@ -245,7 +249,12 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
       normal.drops ||
       normal.rebuilds ||
       [...unseen].some((asked) => !quiet(asked)) ||
-      (unseen.size > 0 && !scope.sameSyntax()) ||
+      // The failed-file walk charges every node of the program (C-52):
+      // after an edit of the syntax, whether it stays within its budget
+      // is known only from this program's own walk, which must have run.
+      (unseen.size > 0 &&
+        !scope.sameSyntax() &&
+        !taintFinished(normal.checker)) ||
       exhaustedSessions.has(normal) ||
       assumedTexts.size ||
       workspaceAssumed

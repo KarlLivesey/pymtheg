@@ -8,11 +8,12 @@ import {
   searchPageSchema,
   type ArchitectureIndex,
 } from "../../src/architecture/schema";
+import { useRecordsPage } from "./useRecordsPage";
 import { status, type Detail } from "./ArchitectureViewData";
 
 /** A record's status as shown: a code item's comes from its code links
  * (built, planned, unverified, superseded), read once per revision. */
-export function useCodeStatus(index: ArchitectureIndex) {
+export function useCodeStatus(revision: string) {
   const [statuses, setStatuses] = useState<Record<string, string>>({});
   useEffect(() => {
     let live = true;
@@ -24,9 +25,9 @@ export function useCodeStatus(index: ArchitectureIndex) {
     return () => {
       live = false;
     };
-  }, [index.id]);
+  }, [revision]);
   return useMemo(
-    () => (e: ArchitectureIndex["entities"][number]) =>
+    () => (e: { id: string; status: string }) =>
       (e.id.startsWith("plan:") ? statuses[e.id.slice(5)] : undefined) ??
       e.status,
     [statuses],
@@ -145,6 +146,7 @@ export function ArchitectureViewBrowser({
     searchDocuments,
   },
   planningDocuments,
+  planningChanges,
   workspaceFileLimit,
   setWorkspaceFileLimit,
   inspect,
@@ -168,6 +170,8 @@ export function ArchitectureViewBrowser({
   setVisibleCount: React.Dispatch<React.SetStateAction<number>>;
   search: ReturnType<typeof useDocumentSearch>;
   planningDocuments: Set<string>;
+  /** Bumped when the planning store changes. */
+  planningChanges: number;
   workspaceFileLimit: number;
   setWorkspaceFileLimit: React.Dispatch<React.SetStateAction<number>>;
   inspect: (id: string) => Promise<void>;
@@ -175,29 +179,19 @@ export function ArchitectureViewBrowser({
   /** The detail of the selected record or document. */
   children: React.ReactNode;
 }) {
-  const owners = useMemo(() => {
-    const result = new Map<string, number>();
-    for (const e of index.entities)
-      if (e.kind !== "owner")
-        result.set(e.owner, (result.get(e.owner) ?? 0) + 1);
-    return [...result].sort(([a], [b]) => a.localeCompare(b));
-  }, [index]);
-  const shown = useCodeStatus(index);
-  const entities = useMemo(
-    () =>
-      index.entities.filter(
-        (e) =>
-          e.kind !== "owner" &&
-          (!owner || e.owner === owner) &&
-          (kind ? e.kind === kind : e.kind !== "document") &&
-          (!stateFilter || shown(e) === stateFilter) &&
-          (!conflictsOnly || !!e.conflictOf) &&
-          `${e.name} ${e.key} ${e.summary} ${shown(e)} ${e.searchText ?? ""}`
-            .toLowerCase()
-            .includes(query.toLowerCase()),
-      ),
-    [index, owner, kind, query, stateFilter, conflictsOnly, shown],
+  // Rows, owners and statuses page from Studio; the overview has no records.
+  const { page: records } = useRecordsPage(
+    index.id,
+    view === "records",
+    { owner, kind, state: stateFilter, conflicts: conflictsOnly, query },
+    visibleCount,
+    planningChanges,
   );
+  const owners = useMemo(
+    () => [...(records?.owners ?? [])].sort(([a], [b]) => a.localeCompare(b)),
+    [records?.owners],
+  );
+  const entities = records?.items ?? [];
   const workspaceFiles = index.documents.filter(
     (d) => d.path.startsWith(".pymtheg") || planningDocuments.has(d.path),
   );
@@ -215,7 +209,7 @@ export function ArchitectureViewBrowser({
     : docs.map((d) => ({ ...d, snippet: "" }));
   const matchCount =
     view === "records"
-      ? entities.length
+      ? (records?.total ?? null)
       : query.trim()
         ? documentTotal
         : visibleDocuments.length;
@@ -294,17 +288,11 @@ export function ArchitectureViewBrowser({
               onChange={(e) => setStateFilter(e.target.value)}
             >
               <option value="">All statuses</option>
-              {[
-                ...new Set(
-                  index.entities.filter((e) => e.kind !== "owner").map(shown),
-                ),
-              ]
-                .sort()
-                .map((value) => (
-                  <option key={value} value={value}>
-                    {status(value)}
-                  </option>
-                ))}
+              {[...(records?.statuses ?? [])].sort().map((value) => (
+                <option key={value} value={value}>
+                  {status(value)}
+                </option>
+              ))}
             </select>
           )}
           {(owner || kind || stateFilter || query || conflictsOnly) && (
@@ -338,7 +326,7 @@ export function ArchitectureViewBrowser({
                 <span title={e.summary}>{e.summary}</span>
                 {e.conflictOf && <strong>⚠ Conflicting identity</strong>}
                 <small>
-                  {e.kind} · {status(shown(e))} · {e.owner}
+                  {e.kind} · {status(e.status)} · {e.owner}
                 </small>
               </button>
             ))
@@ -357,8 +345,9 @@ export function ArchitectureViewBrowser({
             ))}
         {(view === "documents" && query.trim()
           ? documentNext !== null
-          : (view === "records" ? entities.length : visibleDocuments.length) >
-            visibleCount) && (
+          : (view === "records"
+              ? (records?.total ?? 0)
+              : visibleDocuments.length) > visibleCount) && (
           <button
             className="button secondary"
             disabled={searchPending}

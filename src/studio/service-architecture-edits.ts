@@ -11,9 +11,12 @@ import {
   nativePlanPath,
 } from "../architecture/import-merge.js";
 import { headingRegistryPath } from "../architecture/headings.js";
-import { planningIntegrityRegression } from "../architecture/planning-integrity.js";
+import {
+  planningIntegrityRegression,
+  removedRecordsInUse,
+} from "../architecture/planning-integrity.js";
 import { prepareAndIndexInWorker } from "../architecture/runner.js";
-import { planSchema } from "../architecture/schema.js";
+import { documentPathProblem, planSchema } from "../architecture/schema.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
@@ -22,8 +25,10 @@ import {
   readStoreIndexAsync,
   reviewStoreBranch,
   saveStoreCheckpoint,
+  storeActiveRevisionId,
   withdrawStoreBranchReview,
 } from "../architecture/store.js";
+import type { CheckpointOptions } from "../architecture/store-content.js";
 
 export async function reviewArchitectureBranch(
   architecture: ArchitectureAccess,
@@ -57,28 +62,38 @@ export async function editArchitectureDocument(
   label: string,
   signal: AbortSignal,
   createOnly = false,
+  /** A write that belongs to this save, made in its transaction. */
+  inTransaction?: CheckpointOptions["inTransaction"],
+  /** Who made the change, shown with the revision. */
+  source = "Edited in Studio",
 ) {
+  const problem = documentPathProblem(path);
+  if (problem) throw new StudioError(400, problem);
   return architectureAccess.write(architecture, signal, async (owned) => {
-    const store = await architectureAccess.open(architecture, true),
-      index = store ? await readStoreIndexAsync(store, revision) : undefined;
-    if (!store || !index)
+    const store = await architectureAccess.open(architecture, true);
+    // A store with no revision yet takes its first document from none ("").
+    const first = !!store && !revision && !storeActiveRevisionId(store);
+    const index =
+      store && !first ? await readStoreIndexAsync(store, revision) : undefined;
+    if (!store || (!index && !first))
       throw new StudioError(404, "Architecture revision not found");
-    const head = (await readStoreIndexAsync(store))!;
-    if (createOnly && head.documents.some((d) => d.path === path))
+    const head = first ? null : (await readStoreIndexAsync(store))!;
+    const headDocuments = head?.documents ?? [];
+    if (createOnly && headDocuments.some((d) => d.path === path))
       throw new ArchitectureConflict(
         "A document already exists at this path. Choose a new path; the existing document was preserved.",
       );
-    const before = index.documents.find((d) => d.path === path);
-    const now = head.documents.find((d) => d.path === path);
+    const before = index?.documents.find((d) => d.path === path);
+    const now = headDocuments.find((d) => d.path === path);
     if (before?.hash !== now?.hash && now?.hash !== hash(text))
       throw new ArchitectureConflict(
         now
           ? "This document changed since your edit began. Your draft is preserved. Review the current document before applying your changes."
           : "This draft's document is absent from the current architecture. Your text is preserved. Restore it as a new document, or review the deletion before applying it.",
       );
-    const documents = head.documents
+    const documents = headDocuments
       .filter((d) => d.path !== path)
-      .map((d) => readStoreDocument(store, head.id, d.path));
+      .map((d) => readStoreDocument(store, head!.id, d.path));
     if (
       path === sourceRegistryPath ||
       path === headingRegistryPath ||
@@ -94,7 +109,7 @@ export async function editArchitectureDocument(
         storedPlan =
           (
             JSON.parse(
-              readStoreDocument(store, head.id, path).text.replace(
+              readStoreDocument(store, head!.id, path).text.replace(
                 /^\uFEFF/,
                 "",
               ),
@@ -124,22 +139,34 @@ export async function editArchitectureDocument(
         ? documents
         : withNativeDocuments(documents, [path]);
     const prepared = await prepareAndIndexInWorker(
-      head.documents.map((d) => readStoreDocument(store, head.id, d.path)),
+      headDocuments.map((d) => readStoreDocument(store, head!.id, d.path)),
       nextDocuments,
       owned,
     );
-    const regression = planningIntegrityRegression(head, prepared.index);
+    const regression = head
+      ? planningIntegrityRegression(head, prepared.index)
+      : null;
     if (regression) throw new ArchitectureConflict(regression);
     if (owned.aborted)
       throw new StudioError(409, "Architecture save cancelled");
     return saveStoreCheckpoint(
       store,
       label,
-      "Edited in Studio",
+      source,
       prepared.documents,
       prepared.index,
-      head.id,
-      {},
+      head?.id ?? null,
+      {
+        // Records the edit deletes are checked after the caller's own writes
+        // in the same transaction (a removal that drops its version entry),
+        // so only what is still in use then is refused.
+        inTransaction: (db, recorded, saved) => {
+          inTransaction?.(db, recorded, saved);
+          const inUse =
+            head && removedRecordsInUse(store, head, prepared.index);
+          if (inUse) throw new ArchitectureConflict(inUse);
+        },
+      },
       owned,
     );
   });

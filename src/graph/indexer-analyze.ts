@@ -71,8 +71,8 @@ export interface AnalysisRun {
   cacheableFailures: ReadonlySet<string>;
   /** Filled with each module's validated resolution scope. */
   resolutionScopes: Map<string, ReadonlySet<string>>;
-  /** Filled with a scoped analysis's own resolution of its scope. */
-  scopedResolutions: Map<string, ResolutionResult>;
+  /** Filled with an analysis's own resolution of its scope or project. */
+  handedResolutions: Map<string, ResolutionResult>;
   writeParsed: (file: GraphFile) => Promise<void>;
   batched: <T>(action: () => Promise<T>) => Promise<T>;
 }
@@ -230,10 +230,16 @@ export async function analyzeModule(
             ...(module.id === "rust" && options.rustManifest !== undefined
               ? { rustManifest: options.rustManifest }
               : {}),
+            ...(module.id === "rust" && options.rustAllFeatures
+              ? { rustAllFeatures: true }
+              : {}),
             ...(module.id === "rust" && options.rustInputs !== undefined
               ? { rustInputs: options.rustInputs }
               : {}),
             workDir: options.toolchainDirectory ?? toolchainWorkDirectory(root),
+            ...(options.toolsDirectory
+              ? { toolsDir: options.toolsDirectory }
+              : {}),
             environment: options.environment ?? process.env,
             ...(options.signal ? { signal: options.signal } : {}),
             note: (note) =>
@@ -307,7 +313,7 @@ export async function analyzeModule(
         emitting = false;
       }),
     );
-    const returned = "resolutionFiles" in output ? output.files : output;
+    const returned = "files" in output ? output.files : output;
     // Returned results follow the emitted ones.
     if (emits) for (const file of returned) staged(file);
     results = emits ? emittedResults(staging) : returnedResults(returned);
@@ -323,7 +329,7 @@ export async function analyzeModule(
         results.paths().some((path) => !scope!.has(path))
       )
         throw Error("Invalid scoped project analysis");
-    }
+    } else if ("resolution" in output) resolution = output.resolution;
     const seen = new Set<string>();
     const detail = `The ${module.id} module returned no result for this file (a defect in pymtheg, not a problem in this file; it is retried on the next index)`;
     let placeholders = 0;
@@ -393,7 +399,7 @@ export async function analyzeModule(
   else if (checkedInputs.restamped)
     run.dependencies.set(module.id, checkedInputs.current);
   if (scope) run.resolutionScopes.set(module.id, scope);
-  if (scope && resolution) run.scopedResolutions.set(module.id, resolution);
+  if (resolution) run.handedResolutions.set(module.id, resolution);
   const pendingPaths = new Set(heldPaths);
   await stage(`analyze.${module.id}.write`, () =>
     run.batched(async () => {

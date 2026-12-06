@@ -10,6 +10,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { executeGraph } from "../dist/graph/commands.js";
 import { startStudio } from "../dist/studio/server.js";
+import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
+import { createCodeLink } from "../dist/architecture/code-links.js";
 const root = await mkdtemp(join(tmpdir(), "pym-code-graph-ui-")),
   expect = baseExpect.configure({ timeout: 0 });
 let app, browser;
@@ -39,6 +41,15 @@ try {
     await node(id).focus();
     await page.keyboard.press("Enter");
   };
+  // Search: matches are listed; no match says so.
+  const search = page.getByRole("textbox", { name: "Search the code graph" });
+  await search.fill("ComputeTotal");
+  await expect(
+    page.getByRole("list", { name: "Search results" }),
+  ).toContainText("ComputeTotal");
+  await search.fill("NoSuchDeclarationAnywhere");
+  await expect(page.getByText("Nothing matches")).toBeVisible();
+  await search.fill("");
   // Levels: the project, a folder, a file; the path above goes back out.
   await open("service");
   await expect(node("main.go")).toBeVisible();
@@ -66,7 +77,7 @@ try {
     graph.locator(".code-graph-node.type-symbol", { hasText: "main" }),
   ).toBeVisible();
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/code-graph-focus.png"),
+    path: browserEvidence("product-audit/code-graph-focus.png"),
     fullPage: true,
   });
   // Plan from the graph: a planned item appears as its own node.
@@ -84,7 +95,7 @@ try {
   ).toBeVisible();
   await expect(panel).toContainText("Refund once, in full.");
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/code-graph-planned.png"),
+    path: browserEvidence("product-audit/code-graph-planned.png"),
     fullPage: true,
   });
   // Planned where you are: an item planned in a folder lives there.
@@ -112,6 +123,99 @@ try {
       hasText: "Refund handler",
     }),
   ).toHaveCount(0);
+  // A component built through its parts (no code of its own) stays drawn,
+  // and opening it lists them.
+  const writer = {
+    origin: { machine: "m", actor: "a", author: "Graph Tester" },
+    now: () => new Date().toISOString(),
+  };
+  await changePlanVersion({
+    root,
+    writer,
+    action: "plan",
+    items: [
+      { item: "PRICING", title: "Pricing", kind: "component" },
+      {
+        item: "TOTAL",
+        title: "Compute the total",
+        kind: "function",
+        parent: "PRICING",
+      },
+    ],
+  });
+  await createCodeLink({
+    root,
+    writer,
+    record: "TOTAL",
+    selector: "ComputeTotal",
+  });
+  // Written outside Studio: the open graph follows without a reload.
+  await expect(
+    graph.locator(".code-graph-node.type-planned", { hasText: "Pricing" }),
+  ).toBeVisible();
+  await open("plan:PRICING");
+  await expect(crumbs).toContainText("inside planned Pricing");
+  // Once its version finishes, built code keeps its planned item and note
+  // beside it under the next version.
+  await changePlanVersion({
+    root,
+    writer,
+    action: "plan",
+    items: [{ item: "TOTAL", note: "Sum the lines, then the tax." }],
+  });
+  for (const item of ["R1", "R2", "R3"])
+    await changePlanVersion({ root, writer, action: "drop", item });
+  await changePlanVersion({
+    root,
+    writer,
+    action: "finish",
+    next: { id: "v2", title: "Second cut" },
+  });
+  await page.reload();
+  for (let i = 0; i < 3 && (await page.getByRole("dialog").count()); i++)
+    await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Code graph", exact: true }).click();
+  for (const id of ["service", "pricing", "total.go"]) await open(id);
+  await total.focus();
+  await page.keyboard.press(" ");
+  const planned = panel.getByRole("region", { name: "Planned" });
+  await expect(planned).toContainText("Compute the total");
+  await expect(planned).toContainText("Sum the lines, then the tax.");
+  // The next version is still empty, so the plan shown is the latest one
+  // with items; choosing the open one says where the item was built.
+  const legend = graph.locator(".code-graph-legend");
+  await expect(legend).toContainText("Plan v1");
+  await legend.getByLabel("As of").selectOption("v2");
+  await expect(planned).toContainText("built in");
+  await page.screenshot({
+    path: browserEvidence("product-audit/code-graph-finished.png"),
+    fullPage: true,
+  });
+  // And on the folder that holds it.
+  await crumbs.getByRole("button", { name: "Project" }).click();
+  await node("service").focus();
+  await page.keyboard.press(" ");
+  await expect(planned).toContainText("Compute the total");
+  // The planned item opens as its record in the architecture view.
+  await planned.getByRole("button", { name: "Open record TOTAL" }).click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Compute the total" }),
+  ).toBeVisible();
+  // Editing the built function shows its status from code, read-only,
+  // beside the design status the form records.
+  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await page
+    .getByRole("button", { name: /^Compute the total/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Edit planning record" }).click();
+  const editForm = page.getByRole("region", { name: "Planning record" });
+  await expect(editForm.getByLabel("Shown status")).toContainText(
+    "Shown as built",
+  );
+  await expect(editForm.getByLabel("Status", { exact: true })).toHaveValue(
+    "proposed",
+  );
   console.log(
     "The code graph opens folders, files and declarations with their source, focuses on what touches a declaration, and plans items from the graph where they will live and as parts of a planned item.",
   );

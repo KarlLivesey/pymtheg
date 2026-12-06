@@ -30,18 +30,42 @@ export function portableContractDocument(
   const type = (value: ContractType): ContractType => {
     switch (value.kind) {
       case "named":
-        return { ...value, symbolId: coordinate(value.symbolId) };
+        return {
+          ...value,
+          symbolId: coordinate(value.symbolId),
+          ...(value.args ? { args: value.args.map(type) } : {}),
+        };
+      case "parameter":
+        return value;
       case "list":
         return { ...value, element: type(value.element) };
+      case "map":
+        return { ...value, key: type(value.key), value: type(value.value) };
       case "result":
         return { ...value, ok: type(value.ok), error: type(value.error) };
       case "primitive":
         return value;
     }
   };
+  /** Bodies hold symbol ids at any depth; only those are rebased. */
+  const rebased = <T>(value: T): T => {
+    if (Array.isArray(value)) return value.map(rebased) as T;
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        ["symbolId", "unionId", "recordId", "typeId", "interfaceId"].includes(
+          key,
+        ) && typeof item === "string"
+          ? coordinate(item)
+          : rebased(item),
+      ]),
+    ) as T;
+  };
   return {
     ...doc,
     sourceRoot: ".",
+    ...(doc.machines ? { machines: rebased(doc.machines) } : {}),
     declarations: doc.declarations.map((d) => {
       const origin = {
         ...d,
@@ -70,6 +94,7 @@ export function portableContractDocument(
             kind: d.kind,
             parameters: d.parameters.map((p) => ({ ...p, type: type(p.type) })),
             result: type(d.result),
+            ...(d.body ? { body: rebased(d.body) } : {}),
           };
         case "resource":
           return {
@@ -78,6 +103,30 @@ export function portableContractDocument(
             states: d.states,
             initial: d.initial,
             terminal: d.terminal,
+          };
+        case "interface":
+        case "implementation":
+          return {
+            ...origin,
+            ...d,
+            ...(d.kind === "implementation"
+              ? {
+                  interface: coordinate(d.interface),
+                  target: coordinate(d.target),
+                }
+              : {}),
+            symbolId: origin.symbolId,
+            span: origin.span,
+            methods: d.methods.map((m) => ({
+              ...m,
+              symbolId: coordinate(m.symbolId),
+              span: { ...m.span, file: coordinate(m.span.file) },
+              parameters: m.parameters.map((p) => ({
+                ...p,
+                type: type(p.type),
+              })),
+              result: type(m.result),
+            })),
           };
       }
     }),

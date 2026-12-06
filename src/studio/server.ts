@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: MIT
+import {
+  graphSyncStatus,
+  startGraphSync,
+  stopGraphSync,
+} from "../mcp/graph-sync.js";
 import { findWorkspace } from "../project/workspace.js";
 import {
   emptyOutputRegistry,
@@ -20,13 +25,22 @@ import { architectureReadRoutes } from "./server-architecture-read.js";
 import { architectureWriteRoutes } from "./server-architecture-write.js";
 import { projectRoutes } from "./server-project.js";
 import { codeGraphRoutes } from "./server-code-graph.js";
+import {
+  closeCodeIndex,
+  codeIndex,
+  codeIndexRoutes,
+} from "./server-code-index.js";
 import { closeCodeGraph, codeGraphJobs } from "./code-graph-jobs.js";
 import * as studio from "./service.js";
+import { stopPlanningWatch, watchPlanning } from "./planning-watch.js";
+import { stopCodeWatch, watchCode } from "./code-watch.js";
 export async function startStudio(options: {
   path: string;
   port?: number;
   assets?: string;
   outputRegistry?: OutputRegistry;
+  /** Keep the code graph current as files change (the CLI's default). */
+  autoSync?: boolean;
 }): Promise<{
   url: string;
   token: string;
@@ -48,17 +62,40 @@ export async function startStudio(options: {
       fileURLToPath(new URL("../../dist-web/", import.meta.url));
   await studio.initializeRecovery(service);
   const codeGraph = codeGraphJobs(root);
+  // Auto-sync: a failure to start it leaves the graph as the last index left it.
+  const sync = options.autoSync
+    ? await startGraphSync(root).catch(() => undefined)
+    : undefined;
+  const index = codeIndex(root);
   const routes = [
     designRoutes,
     implementationRoutes,
-    planVersionRoutes,
+    planVersionRoutes(() => graphSyncStatus(sync)),
     architectureReadRoutes,
     architectureWriteRoutes,
     projectRoutes(root),
     authoringRoutes,
-    codeGraphRoutes(codeGraph),
+    codeGraphRoutes(codeGraph, () => graphSyncStatus(sync)),
+    codeIndexRoutes(index, () => graphSyncStatus(sync)),
   ];
   const streams = new Set<ServerResponse>();
+  // A planning store change by any process tells open screens the head
+  // revision, so they refresh records, versions and code links.
+  const planning = watchPlanning(root, () => {
+    void studio
+      .architectureHead(service)
+      .catch(() => null)
+      .then((revision) => {
+        const line = JSON.stringify({ kind: "planning", revision }) + "\n";
+        for (const stream of streams) if (!stream.destroyed) stream.write(line);
+      });
+  });
+  // A new code index revision (auto-sync, or any index) tells open screens
+  // to read code-link states and graph views again.
+  const code = watchCode(root, (revision) => {
+    const line = JSON.stringify({ kind: "code", revision }) + "\n";
+    for (const stream of streams) if (!stream.destroyed) stream.write(line);
+  });
   let origin = "";
   const server = createServer((req, res) => {
     void (async () => {
@@ -112,13 +149,22 @@ export async function startStudio(options: {
       }
       if (req.method !== "GET")
         throw new StudioError(405, "Method not allowed");
-      const name =
-        url.pathname === "/"
-          ? "index.html"
-          : decodeURIComponent(url.pathname).slice(1);
-      const path = await realpath(resolve(assets, name));
-      if (relative(assets, path).startsWith(".."))
-        throw new StudioError(403, "Asset outside public directory");
+      // A missing, unreadable or malformed asset name is a plain 404: the
+      // filesystem's own error would name the install path.
+      let path: string, content: Buffer;
+      try {
+        const name =
+          url.pathname === "/"
+            ? "index.html"
+            : decodeURIComponent(url.pathname).slice(1);
+        path = await realpath(resolve(assets, name));
+        if (relative(assets, path).startsWith(".."))
+          throw new StudioError(403, "Asset outside public directory");
+        content = await readFile(path);
+      } catch (error) {
+        if (error instanceof StudioError) throw error;
+        throw new StudioError(404, "Not found");
+      }
       res.setHeader(
         "Content-Type",
         (
@@ -130,7 +176,7 @@ export async function startStudio(options: {
           } as Record<string, string>
         )[extname(path)] ?? "application/octet-stream",
       );
-      res.end(await readFile(path));
+      res.end(content);
     })().catch((error) => sendError(res, error));
   });
   await new Promise<void>((yes, no) => {
@@ -149,8 +195,12 @@ export async function startStudio(options: {
     token,
     service,
     close: async () => {
+      stopPlanningWatch(planning);
+      stopCodeWatch(code);
       await studio.close(service);
+      if (sync) await stopGraphSync(sync);
       await closeCodeGraph(codeGraph);
+      await closeCodeIndex(index);
       for (const stream of streams) stream.end();
       server.closeAllConnections();
       await new Promise<void>((yes, no) =>

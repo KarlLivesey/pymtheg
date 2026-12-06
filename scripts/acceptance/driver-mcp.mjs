@@ -2,7 +2,7 @@
 // The MCP server steps and the stdio client they drive it with.
 
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BROKEN_CODE, BROKEN_MESSAGE, PROJECT, UNLINKED_PUBLIC, baseEnv } from "./driver-env.mjs";
 import { exit, same } from "./driver-expect.mjs";
@@ -381,67 +381,77 @@ export async function mcpSteps(pym) {
     same([handle.state, typeof handle.jobId, done.state, done.jobId === handle.jobId, done.summary?.passed, (done.items ?? []).map(row).sort()], ["running", "string", "complete", true, true, allLinks()], "handle → result"),
   );
 
-  // Architecture and the older TypeScript implementation tools, end to end:
-  // the requirement R1 created by `pymtheg link requirement` is the plan record.
+  // Architecture: the requirement R1 created by `pymtheg link requirement` is
+  // the plan record.
   await call("mcp-read_architecture", 'read_architecture {section:"summary"}', ["read_architecture"], guarded(() => tool("read_architecture", { section: "summary" })), {
     // `available:false` is reported only without a store; each requirement made one revision.
     expect: ok((j) => same([j.available, j.totalRevisions], [undefined, 2], "architecture summary (available; two revisions: plan:R2 by CLI, plan:R1 by MCP)")),
   });
+  // Plan versions: plan:R1 (made over MCP, linked above) planned into v1.
   await call(
-    "mcp-observe_implementation",
-    'read_implementation {section:"versions"}, then observe_implementation {files:["web/src/main.ts"]}',
-    ["read_implementation", "observe_implementation"],
+    "mcp-plan_versions",
+    'plan_versions {action:"start", id:"v1", items:[{item:"R1"}]}, then plan_versions {}',
+    ["plan_versions"],
     guarded(async () => {
-      const versions = await tool("read_implementation", { section: "versions" });
-      const observed = await tool("observe_implementation", { files: ["web/src/main.ts"], label: "Acceptance observation", expectedRevision: versions.activeRevision });
-      ctx.observed = observed;
-      return { versions, observed };
-    }),
-    { expect: ok(({ versions, observed }) => (!Array.isArray(versions.items) ? "versions.items is not a list" : typeof observed.revision?.id === "string" ? null : `observed: ${excerpt(JSON.stringify(observed), 160)}`)) },
-  );
-  await call(
-    "mcp-link_implementation",
-    "read_implementation graph (planned R1, observed renderBasket), then link_implementation {reviewed:true}",
-    ["read_implementation", "link_implementation"],
-    guarded(async () => {
-      const gaps = await tool("read_implementation", { section: "graph", mode: "gaps", limit: 20 });
-      const plan = { items: (gaps.items ?? []).filter((i) => i.id === "plan:R1") };
-      const code = await tool("read_implementation", { section: "graph", mode: "existing", limit: 20 });
-      const decl = (code.items ?? []).find((i) => i.name === "renderBasket");
-      ctx.link = { planId: plan.items?.[0]?.id, nodeId: decl?.id };
-      const receipt = await tool("link_implementation", { revision: ctx.observed.revision.id, planId: plan.items[0].id, planHash: plan.items[0].planHash, nodeId: decl.id, observationId: code.observationId, note: "acceptance", reviewed: true });
-      const linked = await tool("read_implementation", { section: "graph" });
-      ctx.linkedRevision = linked.activeRevision;
-      return { plan, decl, receipt, linked };
+      const started = await tool("plan_versions", { action: "start", id: "v1", title: "Acceptance", items: [{ item: "R1" }] });
+      const status = await tool("plan_versions", {});
+      return { started, status };
     }),
     {
-      expect: ok(({ plan, decl, receipt, linked }) => {
-        if (!decl) return "observed declarations lack renderBasket";
-        if (plan.items?.[0]?.id !== "plan:R1") return `planned record ${JSON.stringify(plan.items?.[0]?.id)}, expected "plan:R1"`;
-        const item = (linked.items ?? []).find((i) => i.id === "plan:R1");
-        return receipt.reviewed !== true ? "receipt not reviewed" : same(item?.linkCount, 1, "links on plan:R1");
-      }),
+      expect: ok(({ started, status }) =>
+        same([started.version?.id, status.version?.id, status.version?.progress?.total, (status.version?.items ?? []).map((i) => i.item)], ["v1", "v1", 1, ["R1"]], "plan version v1 with R1"),
+      ),
     },
   );
+  // History archive over MCP: export everything, import it back (nothing new),
+  // then remove the archive so the repository holds only design text.
   await call(
-    "mcp-compare_implementation",
-    "compare_implementation {plan:R1, renderBasket}",
-    ["compare_implementation"],
-    guarded(() => tool("compare_implementation", { planId: ctx.link.planId, nodeId: ctx.link.nodeId, planRevision: ctx.linkedRevision, codeRevision: ctx.linkedRevision })),
-    { expect: ok((j) => same([j.source?.equal, j.note], [true, "acceptance"], "comparison")) },
-  );
-  await call(
-    "mcp-unlink_implementation",
-    "unlink_implementation {plan:R1, renderBasket}, then read_implementation graph",
-    ["unlink_implementation", "read_implementation"],
+    "mcp-design_history",
+    'design_history {action:"export", file}, then {action:"import", file}',
+    ["design_history"],
     guarded(async () => {
-      const receipt = await tool("unlink_implementation", { revision: ctx.linkedRevision, planId: ctx.link.planId, nodeId: ctx.link.nodeId });
-      const after = await tool("read_implementation", { section: "graph" });
-      return { receipt, after };
+      const file = "acceptance-history.json";
+      try {
+        const exported = await tool("design_history", { action: "export", file });
+        const imported = await tool("design_history", { action: "import", file });
+        return { exported, imported };
+      } finally {
+        rmSync(join(PROJECT, file), { force: true });
+      }
     }),
-    { expect: ok(({ receipt, after }) => (typeof receipt.revision?.id !== "string" ? "no revision receipt" : same((after.items ?? []).find((i) => i.id === "plan:R1")?.linkCount ?? 0, 0, "links on plan:R1 after unlink"))) },
+    {
+      expect: ok(({ exported, imported }) =>
+        same(
+          [exported.planVersions, exported.codeLinks >= 6, exported.checkpoints >= 1, imported.keptCurrent, imported.design?.planVersions, imported.design?.codeLinks],
+          [1, true, true, true, 0, 0],
+          "history export and re-import",
+        ),
+      ),
+    },
   );
-
+  // Design documents over MCP: add one, read it back, replace it at that revision.
+  await call(
+    "mcp-design_documents",
+    'design_documents {action:"put", path, text}, read_architecture {section:"document"}, then put again with {revision}',
+    ["design_documents", "read_architecture"],
+    guarded(async () => {
+      const path = "acceptance-overview.md";
+      const put = await tool("design_documents", { action: "put", path, text: "# Overview\n\nOne service.\n" });
+      const read = await tool("read_architecture", { section: "document", path });
+      const edited = await tool("design_documents", { action: "put", path, text: "# Overview\n\nTwo services.\n", revision: put.revision });
+      const after = await tool("read_architecture", { section: "document", path });
+      return { put, read, edited, after };
+    }),
+    {
+      expect: ok(({ put, read, edited, after }) =>
+        same(
+          [read.revision === put.revision, read.text?.includes("One service"), typeof edited.revision, after.text?.includes("Two services")],
+          [true, true, "string", true],
+          "document put, read and replaced",
+        ),
+      ),
+    },
+  );
   // Every listed tool must have been exercised above; a new tool fails here
   // until the harness calls it.
   await step({

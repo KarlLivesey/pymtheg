@@ -255,6 +255,8 @@ try {
   });
   assert.equal(eventForm.template.schema, "pymtheg.declaration-template/v1");
   eventForm.template.edit.name = "PackagedEvents";
+  // The form starts from an example with a safety rule; this model has none.
+  eventForm.template.edit.invariants = [];
   eventForm.template.edit.events.push({
     name: "advance",
     guard: "",
@@ -368,51 +370,8 @@ try {
   const partialOutput = JSON.parse(partial.stdout);
   assert.equal(partialOutput.omitted[0].name, "broken.pym");
   assert.equal(partialOutput.contractManifest.omitted[0].name, "broken.pym");
-  await writeFile(
-    join(project, "observed.ts"),
-    "export function observed(): boolean { return true; }",
-  );
-  const observed = JSON.parse(
-    command(
-      process.execPath,
-      [entry, "observe", "observed.ts", "--root", project, "--format", "json"],
-      installation,
-    ),
-  );
-  assert.equal(observed.coverage.declarations, "complete");
-  assert.equal(
-    observed.nodes.find((node) => node.name === "observed").body,
-    "present",
-  );
-  const retained = JSON.parse(
-    command(
-      process.execPath,
-      [
-        entry,
-        "observe",
-        "observed.ts",
-        "--root",
-        project,
-        "--retain",
-        "--label",
-        "Packaged code",
-        "--format",
-        "json",
-      ],
-      installation,
-    ),
-  );
-  assert.equal(retained.snapshotId, observed.snapshotId);
-  const versions = await call("read_implementation", {});
-  assert.ok(versions.observations.some((v) => v.label === "Packaged code"));
-  const codeGraph = await call("read_implementation", {
-    section: "graph",
-    mode: "existing",
-    query: "observed",
-  });
-  assert.equal(codeGraph.items[0].name, "observed");
   console.log(
-    "Private installed tarball: CLI check, shipped JavaScript plugin, built-in engines (no external checker), architecture reads, workflow resource, recipe/input trial, all three built-ins, implementation-check generation, registered JavaScript target, real source counterexample, preserved contract/trial assumptions, portable incomplete output and real code observation passed.",
+    "Private installed tarball: CLI check, shipped JavaScript plugin, built-in engines (no external checker), architecture reads, workflow resource, recipe/input trial, all three built-ins, implementation-check generation, registered JavaScript target, real source counterexample, preserved contract/trial assumptions, and portable incomplete output passed.",
   );
 } finally {
   await client?.close();

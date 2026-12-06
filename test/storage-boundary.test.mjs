@@ -71,8 +71,11 @@ test("initialization and all project stores use only .pymtheg", () =>
     const graph = openProjectGraph(root, initialized.workspace.id);
     graphStore.close(graph);
     assert.deepEqual(await readdir(root), [".pymtheg"]);
-    for (const item of Object.keys(layout))
-      await readFile(storagePath(root, item));
+    for (const [item, path] of Object.entries(layout)) {
+      assert.match(path, /^\.pymtheg\//, item);
+      // The sync lease exists only while a process keeps the graph current.
+      if (item !== "graphSync") await readFile(storagePath(root, item));
+    }
   }));
 
 test("deleting rebuildable state preserves history, decisions, links, settings and unsaved drafts; the graph regenerates identically", () =>
@@ -284,7 +287,7 @@ test("storage compaction keeps original bytes, checkpoint IDs, rebuilt records a
       assert.equal(readStoreDocument(store, first.id, d.path).text, d.text);
     assert.equal(readStoreDraft(store).draft.document.text, "unsaved text");
     db = new DatabaseSync(path, { readOnly: true });
-    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 7);
+    assert.equal(db.prepare("PRAGMA user_version").get().user_version, 8);
     const marker = JSON.parse(
       db.prepare("SELECT index_json FROM revisions").get().index_json,
     );

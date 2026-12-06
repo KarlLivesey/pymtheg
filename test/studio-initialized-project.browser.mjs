@@ -37,7 +37,7 @@ try {
     page.getByRole("button", { name: "Add planning record", exact: true }),
   ).toBeVisible();
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/init-empty-workspace.png"),
+    path: browserEvidence("product-audit/init-empty-workspace.png"),
     fullPage: true,
   });
   await app.close();
@@ -65,7 +65,7 @@ try {
     "Acknowledge writes after durable storage.",
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/init-imported-documents.png"),
+    path: browserEvidence("product-audit/init-imported-documents.png"),
     fullPage: true,
   });
   console.log(

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
-import {
-  newPlanItem,
-  resolveArchitectureTarget,
-} from "../../src/architecture/planning";
+import { newPlanItem } from "../../src/architecture/planning";
 import { useState, useEffect, useEffectEvent, useRef } from "react";
+import { RecordPicker } from "./RecordPicker";
+import type { EntityLookup } from "./useEntityLookup";
 import { LinkedTargetComparison } from "./LinkedTargetComparison";
 import { SourcePlanLinks } from "./SourcePlanLinks";
 import { ArchitectureConflictReview } from "./ArchitectureConflictReview";
@@ -11,23 +10,23 @@ import { PlanStructureFields } from "./PlanStructureFields";
 import {
   codeKinds,
   keptCodeStatuses,
+  statusFromCode,
 } from "../../src/architecture/plan-status";
+import { useCodeStatus } from "./ArchitectureViewBrowser";
 import { api, ApiError } from "./api";
 import {
   linkComparisonBase,
   planItemSchema,
   planKinds,
   planConnectionKinds,
-  indexSchema,
   type PlanItem,
-  type ArchitectureEntity,
 } from "../../src/architecture/schema";
 
 export function PlanEditor({
   revision,
   entitiesRevision,
   revisions,
-  entities,
+  lookup,
   initial,
   targetRecord,
   onSaved,
@@ -39,7 +38,8 @@ export function PlanEditor({
   revision: string;
   entitiesRevision: string;
   revisions: { id: string; label: string; created: string }[];
-  entities: ArchitectureEntity[];
+  /** Records looked up by ID: the overview carries no records. */
+  lookup: EntityLookup;
   initial?: PlanItem | undefined;
   targetRecord?:
     | { document: string; originalId: string; itemIndex?: number | undefined }
@@ -54,6 +54,16 @@ export function PlanEditor({
     initial ?? newPlanItem(crypto.randomUUID()),
   );
   const initialItem = useRef(JSON.stringify(item));
+  // A code item's (or built component's) status comes from its code links:
+  // show it read-only beside the design status this form records.
+  const shownStatus = useCodeStatus(entitiesRevision)({
+    id: "plan:" + item.id,
+    status: item.status,
+  });
+  const derivedStatus =
+    initial && statusFromCode(item.kind) && shownStatus !== item.status
+      ? shownStatus
+      : "";
   const hasEdited = useRef(false);
   const [conflict, setConflict] = useState(false);
   const [sourceBusy, setSourceBusy] = useState(false);
@@ -91,11 +101,28 @@ export function PlanEditor({
     reportDraft(item);
   }, [item, revision, targetRecord]);
   const editing = !!targetRecord;
+  const { byId, need } = lookup;
+  useEffect(() => {
+    need([
+      ...(editing ? [] : ["plan:" + item.id]),
+      item.parent,
+      ...item.links.map((link) => link.target),
+    ]);
+  }, [editing, item.id, item.parent, item.links, need]);
   const idConflict =
     !editing &&
-    entities.some(
+    [...byId.values()].some(
       (e) => e.id === "plan:" + item.id || e.conflictOf === "plan:" + item.id,
     );
+  /** A typed target resolved by Studio as an exact ID, or the one record
+   * with that key or name. */
+  const resolveTarget = async (text: string) =>
+    (await api(
+      "architecture/resolve?revision=" +
+        encodeURIComponent(entitiesRevision) +
+        "&target=" +
+        encodeURIComponent(text),
+    )) as { ok: true; id: string } | { ok: false; message: string };
   const change = (field: keyof PlanItem, value: unknown) =>
     setItem((old) => ({ ...old, [field]: value }));
   return (
@@ -187,6 +214,13 @@ export function PlanEditor({
               ))}
           </select>
         </label>
+        {derivedStatus && (
+          <p className="muted" aria-label="Shown status">
+            Shown as <strong>{derivedStatus.replaceAll("-", " ")}</strong>, from
+            its code links. A {item.kind.replaceAll("-", " ")}&apos;s progress
+            is not set here; the status above is its design status.
+          </p>
+        )}
         <label>
           Short title
           <input
@@ -205,7 +239,12 @@ export function PlanEditor({
           />
         </label>
       </div>
-      <PlanStructureFields item={item} entities={entities} onChange={setItem} />
+      <PlanStructureFields
+        item={item}
+        byId={byId}
+        revision={revision}
+        onChange={setItem}
+      />
       <label>
         What and why
         <textarea
@@ -242,50 +281,45 @@ export function PlanEditor({
             </option>
           ))}
         </select>
-        <input
-          className="text-input"
-          aria-label="Planning record or document"
-          list="architecture-record-targets"
+        <RecordPicker
+          label="Planning record or document"
+          scope="targets"
+          revision={revision}
           value={target}
-          onChange={(e) => setTarget(e.target.value)}
+          onChange={setTarget}
+          onPick={(r) => setTarget(r.id)}
           placeholder="Find a planning record or document"
         />
-        <datalist id="architecture-record-targets">
-          {entities
-            .filter((e) => e.kind !== "owner" && !e.id.startsWith("source:"))
-            .map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name}
-              </option>
-            ))}
-        </datalist>
         <button
           className="button secondary"
           disabled={!target.trim()}
-          onClick={() => {
-            if (target.trim().startsWith("source:")) {
-              setError(
-                "Use Connect to a checked component below to select current source.",
-              );
-              return;
-            }
-            const resolved = resolveArchitectureTarget(entities, target);
-            if (!resolved.ok) {
-              setError(resolved.message);
-              return;
-            }
-            if (
-              !item.links.some(
-                (link) => link.kind === relation && link.target === resolved.id,
+          onClick={() =>
+            void (async () => {
+              if (target.trim().startsWith("source:")) {
+                setError(
+                  "Use Connect to a checked component below to select current source.",
+                );
+                return;
+              }
+              const resolved = await resolveTarget(target);
+              if (!resolved.ok) {
+                setError(resolved.message);
+                return;
+              }
+              if (
+                !item.links.some(
+                  (link) =>
+                    link.kind === relation && link.target === resolved.id,
+                )
               )
-            )
-              change("links", [
-                ...item.links,
-                { kind: relation, target: resolved.id },
-              ]);
-            setTarget("");
-            setError("");
-          }}
+                change("links", [
+                  ...item.links,
+                  { kind: relation, target: resolved.id },
+                ]);
+              setTarget("");
+              setError("");
+            })()
+          }
         >
           Add link
         </button>
@@ -316,7 +350,7 @@ export function PlanEditor({
             <p>
               {link.kind} ·{" "}
               {(() => {
-                const target = entities.find((e) => e.id === link.target);
+                const target = byId.get(link.target);
                 if (link.target.startsWith("source:")) {
                   const separator = link.target.lastIndexOf("#");
                   return `${link.target.slice(separator + 1)} · ${link.target.slice(7, separator)}`;
@@ -360,27 +394,28 @@ export function PlanEditor({
                 <button
                   className="button secondary"
                   disabled={!replacementTargets[i]?.trim()}
-                  onClick={() => {
-                    const resolved = resolveArchitectureTarget(
-                      entities,
-                      replacementTargets[i]!,
-                    );
-                    if (!resolved.ok) {
-                      setError(resolved.message);
-                      return;
-                    }
-                    setPreviousTargets((old) => ({
-                      ...old,
-                      [i]: old[i] ?? link.target,
-                    }));
-                    change(
-                      "links",
-                      item.links.map((entry, j) =>
-                        j === i ? { ...entry, target: resolved.id } : entry,
-                      ),
-                    );
-                    setError("");
-                  }}
+                  onClick={() =>
+                    void (async () => {
+                      const resolved = await resolveTarget(
+                        replacementTargets[i]!,
+                      );
+                      if (!resolved.ok) {
+                        setError(resolved.message);
+                        return;
+                      }
+                      setPreviousTargets((old) => ({
+                        ...old,
+                        [i]: old[i] ?? link.target,
+                      }));
+                      change(
+                        "links",
+                        item.links.map((entry, j) =>
+                          j === i ? { ...entry, target: resolved.id } : entry,
+                        ),
+                      );
+                      setError("");
+                    })()
+                  }
                 >
                   Replace link {i + 1}
                 </button>
@@ -513,22 +548,9 @@ export function PlanEditor({
             target: targetRecord,
             item: planItemSchema.parse(item),
             label: (editing ? "Update: " : "Add: ") + item.title.slice(0, 140),
+            answer: "saved",
           })
-            .then((raw) => {
-              const saved = indexSchema.parse(raw),
-                entity = saved.entities.find(
-                  (e) =>
-                    (e.id === "plan:" + item.id ||
-                      e.conflictOf === "plan:" + item.id) &&
-                    e.document ===
-                      (targetRecord?.document ?? "architecture/plan.json"),
-                );
-              if (!entity)
-                throw Error(
-                  "Saved record is not present in the returned revision",
-                );
-              return onSaved(entity.id);
-            })
+            .then((raw) => onSaved((raw as { record: string }).record))
             .catch((e) => {
               setError(String(e));
               if (

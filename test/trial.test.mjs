@@ -39,16 +39,60 @@ test("chosen inputs return actual decisions and reject invalid arguments", () =>
     );
   }));
 test("example execution preserves large integers and refuses to choose external outcomes", async () => {
-  await withSource("flow main(value: Int) -> Int { return value; }", (ir) => {
-    assert.equal(
-      tryFlow(ir, "main", { value: "9007199254740993" }).output,
-      "9007199254740993",
-    );
-  });
+  await withSource(
+    'flow main(value: Int) -> Int { return value; } flow size(s: String) -> Nat { return (s + "e").length; } flow before(a: String, b: String) -> Bool { return a < b; } flow first(o: Option<Nat>) -> Nat { match o { Some(n) => { return n; } None => { return 0; } } } flow echo(m: Map<Nat, String>) -> Map<Nat, String> bound m <= 2 { return m; } flow same(a: Map<String, Nat>, b: Map<String, Nat>) -> Bool { return a == b; }',
+    (ir) => {
+      assert.equal(
+        tryFlow(ir, "main", { value: "9007199254740993" }).output,
+        "9007199254740993",
+      );
+      // Strings count and order by code point, not UTF-16 unit.
+      assert.equal(tryFlow(ir, "size", { s: "\u{1F600}" }).output, "2");
+      assert.equal(
+        tryFlow(ir, "before", { a: "\uFFFF", b: "\u{1F600}" }).output,
+        true,
+      );
+      // The built-in Option takes tagged inputs like any union.
+      assert.equal(
+        tryFlow(ir, "first", { o: { tag: "Some", value: "3" } }).output,
+        "3",
+      );
+      assert.equal(tryFlow(ir, "first", { o: "None" }).output, "0");
+      // A Map output is in the [key, value] form inputs accept.
+      const echoed = tryFlow(ir, "echo", { m: [["1", "one"]] }).output;
+      assert.deepEqual(echoed, [["1", "one"]]);
+      assert.deepEqual(tryFlow(ir, "echo", { m: echoed }).output, echoed);
+      assert.equal(
+        tryFlow(ir, "same", { a: [["left", "1"]], b: [["right", "2"]] }).output,
+        false,
+      );
+    },
+  );
   await withSource(
     "type E = Bad; op read() -> Result<Unit,E> effects(remote.Store) atomic; flow main() -> Result<Unit,E> effects(remote.Store) { call read() as result; return result; }",
     (ir) => {
       assert.equal(tryFlow(ir, "main", {}).completion, "unsupported");
+      // One chosen result per operation makes the example deterministic.
+      const chosen = { results: { read: [{ tag: "Ok", value: null }] } };
+      assert.equal(
+        tryFlow(ir, "main", {}, undefined, chosen).completion,
+        "complete",
+      );
+    },
+  );
+  await withSource(
+    "op size() -> Nat; flow main() -> Nat { call size() as n; return n; }",
+    async (ir) => {
+      assert.match(tryFlow(ir, "main", {}).message, /finite domain for size/);
+      const trial = await tryFlowInWorker(
+        ir,
+        "main",
+        {},
+        new AbortController().signal,
+        { results: { size: ["7"] } },
+      );
+      assert.equal(trial.completion, "complete");
+      assert.equal(trial.output, "7");
     },
   );
 });

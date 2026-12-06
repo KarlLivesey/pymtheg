@@ -7,22 +7,53 @@ export interface TypeRef extends Located {
   name: string;
   args: TypeRef[];
 }
+/** Passing mode. `borrow` reads the resource; `borrow mut` may also change
+ * its data (state effects) but never its lifecycle state or ownership. */
+export type PassMode = "value" | "take" | "borrow" | "borrow mut";
+export const passModes: readonly PassMode[] = [
+  "value",
+  "take",
+  "borrow",
+  "borrow mut",
+];
+export const isBorrow = (mode: PassMode): boolean =>
+  mode === "borrow" || mode === "borrow mut";
 export interface Arg {
-  mode: "value" | "take" | "borrow";
+  mode: PassMode;
   expr: Expr;
 }
 export type Expr = Located &
   (
-    | { kind: "literal"; value: bigint | boolean | string | null }
+    | {
+        kind: "literal";
+        value: bigint | boolean | string | null;
+        /** A duration literal such as `30min`; `value` is in milliseconds. */
+        duration?: true;
+      }
     | { kind: "name"; name: string }
     | { kind: "field"; base: Expr; name: string }
+    | { kind: "index"; base: Expr; index: Expr }
+    | {
+        kind: "quantifier";
+        op: "all" | "any";
+        binder: MachineIndex;
+        body: Expr;
+      }
     | { kind: "call"; name: string; args: Arg[] }
     | { kind: "record"; name: string; fields: { name: string; value: Expr }[] }
     | { kind: "list"; items: Expr[] }
     | { kind: "unary"; op: string; expr: Expr }
     | { kind: "binary"; op: string; left: Expr; right: Expr }
     | { kind: "unknown"; reason: string }
+    | { kind: "if"; test: Expr; yes: Expr; no: Expr }
+    | { kind: "match"; expr: Expr; arms: ExprArm[] }
   );
+/** One `tag(binding) => value` arm of a match expression. */
+export interface ExprArm extends Located {
+  tag: string;
+  binding: string | null;
+  value: Expr;
+}
 export interface Param extends Located {
   name: string;
   type: TypeRef;
@@ -46,6 +77,10 @@ export interface Meta {
   stable: boolean;
   creates: boolean;
   atomic?: boolean;
+  /** `timeout 5s` on an op: it takes at most 5s, failing with Timeout. */
+  timeout?: { expr: Expr; span: Span };
+  /** `deadline 30s` on a flow: its time budget. */
+  deadline?: { expr: Expr; span: Span };
   protocol?: {
     machine: string;
     submit: string;
@@ -53,12 +88,42 @@ export interface Meta {
     span: Span;
   };
 }
+/** A callable's cost clauses, with `timeout d` read as `cost time upper d`
+ * and `deadline d` as `budget time <= d`. */
+export function costClauses(m: Meta): CostAnnotation[] {
+  const time = (
+    kind: "cost" | "budget",
+    clause: { expr: Expr; span: Span },
+  ): CostAnnotation => ({
+    kind,
+    metric: "time",
+    quality: "upper",
+    expr: clause.expr,
+    span: clause.span,
+  });
+  return [
+    ...m.costs,
+    ...(m.timeout ? [time("cost", m.timeout)] : []),
+    ...(m.deadline ? [time("budget", m.deadline)] : []),
+  ];
+}
 export type Stmt = Located & {
   bodySpan?: Span;
   yesSpan?: Span;
   noSpan?: Span;
 } & (
-    | { kind: "let"; name: string; expr: Expr }
+    | {
+        kind: "let";
+        name: string;
+        expr: Expr;
+        mutable?: boolean;
+        /** `let x: T = e;` states the local's type. */
+        type?: TypeRef;
+      }
+    /** `name = expr;` replaces the value of a `let mut` local. */
+    | { kind: "assign"; name: string; expr: Expr; nameSpan?: Span }
+    /** `let name = result?;` binds the Ok payload or passes the error on. */
+    | { kind: "try"; name: string; expr: Expr }
     | { kind: "invoke"; name: string; args: Arg[]; binding: string | null }
     | { kind: "if"; test: Expr; yes: Stmt[]; no: Stmt[] }
     | {
@@ -73,8 +138,28 @@ export type Stmt = Located & {
         }[];
       }
     | { kind: "for"; name: string; count: Expr; body: Stmt[] }
-    | { kind: "retry"; count: Expr; outcome: string; body: Stmt[] }
+    /** Repeats while `test` holds; `bound` caps the iterations it may take. */
+    | { kind: "while"; test: Expr; bound: Expr | null; body: Stmt[] }
+    | {
+        kind: "retry";
+        count: Expr;
+        outcome: string;
+        /** `backoff 1s..30s`: wait base, doubling up to cap, between attempts. */
+        backoff?: { base: Expr; cap?: Expr; span: Span };
+        /** `within 15min`: no attempt starts once this much time has passed. */
+        within?: { expr: Expr; span: Span };
+        body: Stmt[];
+      }
     | { kind: "return" | "propagate" | "assert"; expr: Expr }
+    /** `parallel { call a() as x; call b() as y; }`: each statement is a
+     * branch; the branches run at once and the block ends when all have. */
+    | {
+        kind: "parallel";
+        body: Stmt[];
+        /** `parallel for x in xs { call g(x) as r; }`: one call per element
+         * (or index), all at once; r is Ok, or the error of a failing call. */
+        each?: { name: string; count: Expr; nameSpan?: Span };
+      }
     | {
         kind: "own";
         name: string;
@@ -99,6 +184,11 @@ export interface BaseDecl extends Located {
 }
 export interface TypeDecl extends BaseDecl {
   kind: "type";
+  /** Set for `type Name = Target;`: a transparent alias. Its uses resolve to
+   * the target type, and it has no fields or variants of its own. */
+  alias?: TypeRef;
+  /** Type parameters of a generic declaration, `type Page<T> = ...`. */
+  typeParams?: string[];
   fields: { name: string; type: TypeRef; span: Span }[] | null;
   variants: { name: string; payload: TypeRef | null; span: Span }[];
 }
@@ -111,6 +201,8 @@ export interface Resource extends BaseDecl {
 }
 export interface Callable extends BaseDecl {
   kind: "op" | "flow" | "rule";
+  /** Type parameters of a generic operation, `op first<T>(...)`. */
+  typeParams?: string[];
   params: Param[];
   paramsSpan?: Span;
   result: TypeRef;
@@ -120,32 +212,85 @@ export interface Callable extends BaseDecl {
   expr: Expr | null;
   cancel: Stmt[] | null;
   cancelSpan?: Span;
+  /** A member op of an interface or impl: the container's id and the
+   * member's own name (the callable's name is `Owner.member`). */
+  member?: { of: string; name: string };
+}
+/** `interface Sink { op build(...) -> T ...; }`: required operations and
+ * their contracts, which every implementation must conform to. */
+export interface Interface extends BaseDecl {
+  kind: "interface";
+  members: Callable[];
+}
+/** `impl Sink for HttpSink { op build(...) -> T ...; }` */
+export interface Impl extends BaseDecl {
+  kind: "impl";
+  interface: string;
+  interfaceSpan: Span;
+  target: string;
+  targetSpan: Span;
+  members: Callable[];
+}
+/** An index binder `w in workers`: w ranges over 0..size-1. */
+export interface MachineIndex extends Located {
+  name: string;
+  size: Expr;
 }
 export interface Machine extends BaseDecl {
   kind: "machine";
+  /** Scope parameters `machine Pool(workers: Nat = 3)`: fixed per check. */
+  params?: { name: string; value: bigint; span: Span }[];
   states: {
     name: string;
+    /** `state busy[workers]: Bool`: one element per index 0..size-1. */
+    size?: Expr;
     type: TypeRef;
     min: bigint | null;
     max: bigint | null;
     minSpan?: Span;
     maxSpan?: Span;
     init: Expr;
+    /** `timer t upto 30min`: a Duration that grows as time passes. */
+    timer?: true;
+    /** Enum domain (variant names) of a lowered state; never in source. */
+    values?: string[];
     span: Span;
   }[];
+  /** `clock 5min [when guard];`: time passes in steps of `step` ms, by an
+   * implicit fair `tick` event enabled while `guard` holds. */
+  clock?: { step: bigint; stepSpan: Span; guard?: Expr; span: Span };
   events: {
     name: string;
+    params?: MachineIndex[];
+    /** `fair event`: weakly fair, so if it stays enabled it eventually happens. */
+    fair?: boolean;
     guard: Expr;
-    updates: { name: string; expr: Expr; span: Span }[];
+    updates: { name: string; index?: Expr; expr: Expr; span: Span }[];
     span: Span;
   }[];
-  invariants: { name: string; expr: Expr; span: Span }[];
+  invariants: {
+    name: string;
+    params?: MachineIndex[];
+    expr: Expr;
+    span: Span;
+  }[];
+  /** `eventually name [after p] = q;`: whenever p holds (or from the start
+   * without `after`), q holds then or in a later state. */
+  liveness?: {
+    name: string;
+    params?: MachineIndex[];
+    after?: Expr;
+    expr: Expr;
+    span: Span;
+  }[];
 }
-export type Decl = TypeDecl | Resource | Callable | Machine;
+export type Decl = TypeDecl | Resource | Callable | Machine | Interface | Impl;
 export interface Parsed {
   declarations: Decl[];
   imports: { path: string; span: Span }[];
 }
+/** The match arm tag that covers every outcome no other arm names. */
+export const wildcard = "_";
 export const nodeKey = (s: Span): string => `${s.file}:${s.start}:${s.end}`;
 export function exprChildren(e: Expr): Expr[] {
   switch (e.kind) {
@@ -155,6 +300,10 @@ export function exprChildren(e: Expr): Expr[] {
       return [];
     case "field":
       return [e.base];
+    case "index":
+      return [e.base, e.index];
+    case "quantifier":
+      return [e.body];
     case "call":
       return e.args.map((a) => a.expr);
     case "record":
@@ -165,11 +314,17 @@ export function exprChildren(e: Expr): Expr[] {
       return [e.expr];
     case "binary":
       return [e.left, e.right];
+    case "if":
+      return [e.test, e.yes, e.no];
+    case "match":
+      return [e.expr, ...e.arms.map((a) => a.value)];
   }
 }
 export function expressions(s: Stmt): Expr[] {
   switch (s.kind) {
     case "let":
+    case "assign":
+    case "try":
     case "return":
     case "propagate":
     case "assert":
@@ -179,12 +334,34 @@ export function expressions(s: Stmt): Expr[] {
       return s.args.map((a) => a.expr);
     case "if":
       return [s.test];
+    case "while":
+      return s.bound ? [s.test, s.bound] : [s.test];
     case "for":
-    case "retry":
       return [s.count];
+    case "parallel":
+      return s.each ? [s.each.count] : [];
+    case "retry":
+      return [
+        s.count,
+        ...(s.backoff ? [s.backoff.base] : []),
+        ...(s.backoff?.cap ? [s.backoff.cap] : []),
+        ...(s.within ? [s.within.expr] : []),
+      ];
     default:
       return [];
   }
+}
+/** Locals that `body` assigns anywhere inside it, nested blocks included. */
+export function assignedNames(body: Stmt[]): Set<string> {
+  const names = new Set<string>();
+  const visit = (statements: Stmt[]): void => {
+    for (const s of statements) {
+      if (s.kind === "assign") names.add(s.name);
+      for (const b of blocks(s)) visit(b);
+    }
+  };
+  visit(body);
+  return names;
 }
 export function blocks(s: Stmt): Stmt[][] {
   switch (s.kind) {
@@ -194,8 +371,65 @@ export function blocks(s: Stmt): Stmt[][] {
       return s.arms.map((a) => a.body);
     case "for":
     case "retry":
+    case "parallel":
+    case "while":
       return [s.body];
     default:
       return [];
   }
+}
+/** Every guard, update, rule and index expression of a machine. */
+export function machineExpressions(m: Machine): Expr[] {
+  return [
+    ...m.events.flatMap((e) => [
+      e.guard,
+      ...e.updates.flatMap((u) => (u.index ? [u.index, u.expr] : [u.expr])),
+    ]),
+    ...m.invariants.map((i) => i.expr),
+    ...(m.clock?.guard ? [m.clock.guard] : []),
+    ...(m.liveness ?? []).flatMap((l) =>
+      l.after ? [l.after, l.expr] : [l.expr],
+    ),
+  ];
+}
+/** The name of every type a declaration writes: its signatures, fields,
+ * variants, states and `let` annotations, with their type arguments. */
+export function typeNames(d: Decl): Set<string> {
+  const names = new Set<string>();
+  const ref = (t: TypeRef | null | undefined): void => {
+    if (!t) return;
+    names.add(t.name);
+    t.args.forEach(ref);
+  };
+  const body = (statements: Stmt[] | null): void => {
+    for (const s of statements ?? []) {
+      if (s.kind === "let") ref(s.type);
+      blocks(s).forEach(body);
+    }
+  };
+  const callable = (c: Callable): void => {
+    c.params.forEach((p) => ref(p.type));
+    ref(c.result);
+    body(c.body);
+    body(c.cancel);
+  };
+  switch (d.kind) {
+    case "type":
+      ref(d.alias);
+      d.fields?.forEach((f) => ref(f.type));
+      d.variants.forEach((v) => ref(v.payload));
+      break;
+    case "interface":
+    case "impl":
+      d.members.forEach(callable);
+      break;
+    case "machine":
+      d.states.forEach((s) => ref(s.type));
+      break;
+    case "resource":
+      break;
+    default:
+      callable(d);
+  }
+  return names;
 }

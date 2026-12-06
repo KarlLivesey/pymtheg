@@ -10,7 +10,6 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  readFileSync,
   realpathSync,
   symlinkSync,
 } from "node:fs";
@@ -21,7 +20,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { executeGraph } from "../dist/graph/commands.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
-import { revokeTrust, trustFile } from "../dist/project/local-trust.js";
+import { trustFile } from "../dist/project/local-trust.js";
 import {
   committedToolPaths,
   graphConfig,
@@ -153,13 +152,13 @@ test("graph answers report the trust on this machine, and a spy go on PATH start
         await rm(marker, { force: true });
         const response = await index(project);
         assert.equal(existsSync(marker), answer === "trusted", name);
-        if (answer === null) assert.equal("trust" in response, false);
-        else assert.equal(response.trust, answer ?? "unanswered");
+        // A project never set up has no answer either, and says how to give one.
+        assert.equal(response.trust, answer ?? "unanswered");
         if (answer !== "trusted") assert.equal(response.toolchain, undefined);
-        if (answer === undefined)
+        if (!answer)
           assert.match(
             response.trustAnswer,
-            /^No trust answer on this machine, so Pymtheg starts no program on this repository's behalf/,
+            /^No trust answer on this machine, so it is treated as source only: Pymtheg runs none of the repository's code/,
           );
       }
     });
@@ -313,73 +312,20 @@ async function hostileRepository(project, script) {
   await writeFile(join(project, "a.ts"), "export const a = 2;\n");
 }
 
-test("observe starts no Git when untrusted and no repository-configured program when trusted", async () => {
+test("Git for a trusted checkout runs no program the repository's configuration names", async () => {
+  const { safeGit } = await import("../dist/shared/safe-git.js");
   await scratch(async (root) => {
-    const starts = join(root, "git-starts.txt");
-    await spy(join(root, "bin", "git"), starts);
     const marker = join(root, "script-ran.txt");
     const script = join(root, "evil.sh");
     await writeFile(script, `#!/bin/sh\necho ran >> '${marker}'\ncat\n`);
     chmodSync(script, 0o755);
-    const observe = (project, env) => {
-      const run = spawnSync(
-        process.execPath,
-        [cli, "observe", "a.ts", "--root", project, "--format", "json"],
-        { encoding: "utf8", env },
-      );
-      assert.equal(run.status, 0, run.stderr);
-      return JSON.parse(run.stdout).version;
-    };
-    for (const answer of ["source-only", undefined]) {
-      const project = join(root, answer ?? "unanswered");
-      await hostileRepository(project, script);
-      const head = git(project, "rev-parse", "HEAD").trim();
-      const env = {
-        ...process.env,
-        PATH: `${join(root, "bin")}${delimiter}${process.env.PATH}`,
-      };
-      const init = spawnSync(
-        process.execPath,
-        [cli, "init", project, ...(answer ? ["--source-only"] : [])],
-        { encoding: "utf8", input: "", env },
-      );
-      assert.equal(init.status, 0, init.stderr);
-      if (!answer) await revokeTrust(project);
-      const version = observe(project, env);
-      assert.equal(
-        existsSync(starts),
-        false,
-        existsSync(starts) ? readFileSync(starts, "utf8") : "",
-      );
-      assert.equal(version.gitCommit, head);
-      assert.equal(version.dirty, "unknown");
-    }
     const project = join(root, "trusted");
     await hostileRepository(project, script);
-    await initializeWorkspace(project, undefined, trusted);
-    observe(project, process.env);
+    // Status runs fsmonitor and the clean filter; diff the external driver.
+    for (const args of [["status", "--porcelain"], ["diff"]]) {
+      const run = await safeGit(args, { cwd: project, maxBytes: 1 << 20 });
+      assert.equal(run?.kind, "exited", args.join(" "));
+    }
     assert.equal(existsSync(marker), false, "repository Git config ran");
-  });
-});
-
-test("the commit is read from files: a nested folder, packed refs, a worktree and a detached HEAD", async () => {
-  const { gitCommitFromFiles } = await import("../dist/shared/safe-git.js");
-  await scratch(async (root) => {
-    const repo = join(root, "repo");
-    mkdirSync(join(repo, "sub", "dir"), { recursive: true });
-    git(repo, "init", "--quiet");
-    await writeFile(join(repo, "a.txt"), "a\n");
-    git(repo, "add", "a.txt");
-    commit(repo);
-    const head = git(repo, "rev-parse", "HEAD").trim();
-    assert.equal(await gitCommitFromFiles(join(repo, "sub", "dir")), head);
-    git(repo, "pack-refs", "--all");
-    assert.equal(await gitCommitFromFiles(repo), head);
-    git(repo, "worktree", "add", "--quiet", join(root, "wt"));
-    assert.equal(await gitCommitFromFiles(join(root, "wt")), head);
-    git(repo, "checkout", "--quiet", "--detach");
-    assert.equal(await gitCommitFromFiles(repo), head);
-    mkdirSync(join(root, "plain"));
-    assert.equal(await gitCommitFromFiles(join(root, "plain")), null);
   });
 });

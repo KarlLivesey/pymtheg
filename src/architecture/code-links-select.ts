@@ -95,6 +95,8 @@ export interface CapturedSymbol {
   fingerprint: CodeFingerprint;
   ref: CodeSymbolRef;
   twins: StoredCodeLink["twins"];
+  /** The symbol's source text in the indexed snapshot. */
+  text: string;
   /** `clean` unless the symbol's file failed or only partly parsed. */
   fileState: string;
   reason: string;
@@ -120,6 +122,7 @@ export function captureSymbol(
       const state = view.fileStatus(symbol.file);
       return {
         fingerprint: view.fingerprint(current),
+        text: view.text(current),
         ref: symbolReference(view, current),
         twins: recordTwins(view, current),
         fileState: state?.status ?? "missing",
@@ -152,6 +155,13 @@ const fitting: Record<string, readonly string[]> = {
   constant: ["const", "constant", "static", "var", "variable", "enum-member"],
 };
 
+/** Can a symbol of this graph kind carry a record of this plan kind? Always
+ * for kinds that do not name code (requirement, decision, …). */
+export function kindFits(planKind: string | undefined, symbolKind: string) {
+  const kinds = planKind === undefined ? undefined : fitting[planKind];
+  return !kinds || kinds.includes(symbolKind);
+}
+
 /** A warning (never a refusal) when a planned code item is linked to a
  * symbol of a kind that cannot carry it, e.g. a planned function to a struct. */
 export function kindWarning(
@@ -159,7 +169,6 @@ export function kindWarning(
   planKind: string | undefined,
   symbol: Pick<GraphSymbol, "kind" | "identity">,
 ): string | null {
-  const kinds = planKind === undefined ? undefined : fitting[planKind];
-  if (!kinds || kinds.includes(symbol.kind)) return null;
+  if (kindFits(planKind, symbol.kind)) return null;
   return `${recordId} is a planned ${planKind} but ${symbol.identity} is a ${symbol.kind}; check that this is the intended symbol.`;
 }

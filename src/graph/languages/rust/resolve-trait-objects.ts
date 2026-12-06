@@ -42,28 +42,142 @@ import {
   blanketMethods,
   referenceMethodNames,
   standardKeyMember,
+  standardKeyNames,
   standardTraitMember,
   standardTraitMethods,
 } from "./std-trait-methods.js";
 import { compilerFloor } from "./core-methods.js";
-import { preludeTraitKeys, standardHome } from "./library-std.js";
-import { mayBeNoStd } from "./resolve-std-probe.js";
-import { stableBy, type StdTraitItem } from "./std-table.js";
+import { preludePath, preludeTraitKeys, standardHome } from "./library-std.js";
+import { inherentReached, mayBeNoStd } from "./resolve-std-probe.js";
+import {
+  rustStdTable,
+  stableBy,
+  stdPathItems,
+  type StdTraitItem,
+} from "./std-table.js";
 
-/** Standard pointers that dereference to their target (std, alloc). */
-export const POINTERS = new Map([
-  ["Box", ["std::boxed::Box", "alloc::boxed::Box"]],
-  ["Rc", ["std::rc::Rc", "alloc::rc::Rc"]],
-  ["Arc", ["std::sync::Arc", "alloc::sync::Arc"]],
-]);
-/** Auto and marker traits without methods. */
-const MARKERS = new Set([
-  "Send",
-  "Sync",
-  "Unpin",
-  "UnwindSafe",
-  "RefUnwindSafe",
-]);
+/**
+ * A standard pointer: a stable std type whose `Deref` impl, written for every
+ * instance, has its first parameter as `Target` (std table); `mutable` when a
+ * `DerefMut` impl for every instance exists too. `paths` are the stable
+ * public paths naming it.
+ */
+export type StdPointer = { key: string; paths: string[]; mutable: boolean };
+
+let pointers: Map<string, StdPointer[]> | undefined;
+/** The standard pointers by their last name. */
+export function stdPointers(): ReadonlyMap<string, StdPointer[]> {
+  if (pointers) return pointers;
+  pointers = new Map();
+  const table = rustStdTable();
+  const paths = new Map<string, string[]>();
+  for (const [at, items] of table.paths) {
+    const [unit, path] = at.split("|") as [string, string];
+    for (const item of items)
+      if (typeof item.since === "number")
+        paths.set(item.key, [
+          ...(paths.get(item.key) ?? []),
+          `${unit}::${path}`,
+        ]);
+  }
+  for (const [owner, impls] of table.impls) {
+    const every = (trait: string) =>
+      !table.uncertain.has(`I|${owner}|${trait}`) &&
+      impls.some(
+        (i) =>
+          i.trait === trait && !!i.universal && typeof i.since === "number",
+      );
+    const deref = impls.find(
+      (i) =>
+        i.trait === "core::ops::deref::Deref" &&
+        i.universal?.length &&
+        typeof i.since === "number",
+    );
+    const named = paths.get(owner);
+    if (
+      !deref ||
+      !named?.length ||
+      deref.bindings !== `Target=${deref.universal![0]}` ||
+      !every("core::ops::deref::Deref")
+    )
+      continue;
+    const name = owner.split("::").pop()!;
+    pointers.set(name, [
+      ...(pointers.get(name) ?? []),
+      {
+        key: owner,
+        paths: named,
+        mutable: every("core::ops::deref::DerefMut"),
+      },
+    ]);
+  }
+  return pointers;
+}
+
+/** The standard pointer a written path names where it is written, if one. */
+export function standardPointerNamed(
+  st: RustResolver,
+  path: string,
+  receiver: ObjectReceiver,
+): StdPointer | undefined {
+  const name = path.replace(/^::/, "").split("::").pop()!;
+  const found = (stdPointers().get(name) ?? []).filter((pointer) =>
+    standardPointer(st, path, pointer.paths, receiver),
+  );
+  return found.length === 1 ? found[0] : undefined;
+}
+
+/**
+ * The std trait a bound names where it is written: a prelude trait written
+ * bare and not rebound, or a path the library lookup reads as one std trait.
+ */
+function stdBoundKey(
+  st: RustResolver,
+  path: string,
+  loc: Place,
+  scope: string,
+): string | undefined {
+  const edition = loc.crate.edition;
+  if (!path.includes("::") && edition) {
+    const prelude = [...preludeTraitKeys(edition)].filter(
+      (key) => key.split("::").pop() === path,
+    );
+    if (prelude.length === 1 && preludeType(st, path, loc, scope))
+      return prelude[0];
+  }
+  const previous = st.libraryLookup;
+  st.libraryLookup = true;
+  let f: Found;
+  try {
+    f = find(st, path, loc, scope, "type");
+  } finally {
+    st.libraryLookup = previous;
+  }
+  const lib = f.library;
+  if (
+    !f.complete ||
+    f.symbols.length ||
+    f.failedFiles?.length ||
+    lib?.unit.ecosystem !== "rust-std" ||
+    !lib.parts.length
+  )
+    return undefined;
+  const traits = stdPathItems(lib.unit.unit, lib.parts.join("::")).filter(
+    (p) => p.kind === "r",
+  );
+  return traits.length === 1 ? traits[0]!.key : undefined;
+}
+
+/** A bound naming a std trait without methods, itself or its supertraits. */
+function methodlessBound(
+  st: RustResolver,
+  path: string,
+  loc: Place,
+  scope: string,
+): boolean {
+  const key = stdBoundKey(st, path.replace(/<.*$/, ""), loc, scope);
+  return key !== undefined && standardKeyNames(key)?.size === 0;
+}
 
 export type ObjectReceiver = {
   /** The written type, its outer reference split off. */
@@ -84,9 +198,7 @@ export function objectShape(
   const wrapped = /^((?:[\w]+::)*(\w+))<(.*)>$/.exec(text);
   if (wrapped) {
     const [, path, last, inner] = wrapped;
-    const known = POINTERS.get(last!);
-    if (!known || !standardPointer(st, path!, known, receiver))
-      return undefined;
+    if (!standardPointerNamed(st, path!, receiver)) return undefined;
     pointer = last!;
     text = inner!.replace(/^\((.*)\)$/, "$1");
   }
@@ -130,8 +242,15 @@ export function standardPointer(
 ): boolean {
   const { loc, scope } = receiver;
   if (path.includes("::")) return known.includes(path.replace(/^::/, ""));
-  if (path === "Box") return preludeType(st, path, loc, scope);
-  // `Rc`/`Arc`: imported by exactly one `use` of the standard path in scope.
+  // A prelude type written bare (`Box`): the prelude's, unless rebound.
+  // (`preludePath` gives the prelude item's home within `std`.)
+  const prelude = preludePath(path, loc.crate.edition, "type");
+  if (prelude)
+    return (
+      known.includes(["std", ...prelude].join("::")) &&
+      preludeType(st, path, loc, scope)
+    );
+  // Otherwise imported by exactly one `use` of the standard path in scope.
   // No checkout type of that name; the import below decides.
   const f = find(st, path, loc, scope, "type");
   if (f.symbols.length || f.failedFiles?.length) return false;
@@ -181,8 +300,8 @@ export function objectMethod(
       t.kind !== "trait" ||
       itemPresence(st, t).length
     ) {
-      // A marker trait has no methods; any other unread bound could.
-      if (!MARKERS.has(path.split("::").pop()!)) unknownBound = true;
+      // A std trait without methods adds none; any other unread bound could.
+      if (!methodlessBound(st, path, place, at)) unknownBound = true;
       return;
     }
     if (traits.has(t)) return;
@@ -424,14 +543,13 @@ function libraryObjectTarget(
 export function libraryBoundsTarget(
   st: RustResolver,
   bounds: readonly { path: string; scope: string }[],
-  receiver: Pick<ObjectReceiver, "borrow" | "loc">,
+  receiver: BoundReceiver,
   pointer: string,
   name: string,
 ): LibraryTarget | undefined {
   let target: LibraryTarget | undefined;
   for (const bound of bounds) {
     const path = bound.path.replace(/<.*$/, "");
-    const marker = MARKERS.has(path.split("::").pop()!);
     if (find(st, path, receiver.loc, bound.scope, "type").symbols.length)
       return undefined;
     const previous = st.libraryLookup;
@@ -474,7 +592,7 @@ export function libraryBoundsTarget(
         if (!target) return undefined;
         continue;
       }
-      if (marker) continue;
+      if (methodlessBound(st, path, receiver.loc, bound.scope)) continue;
       return undefined;
     }
     // A std trait: its items (and its supertraits') from the std table.
@@ -492,7 +610,7 @@ export function libraryBoundsTarget(
     if (!member.declares) continue;
     // Two bounds with a method of the name is ambiguous (E0034).
     if (target) return undefined;
-    if (pointer || member.form !== receiver.borrow) return undefined;
+    if (pointer || !reached(st, name, member.form, receiver)) return undefined;
     target = {
       ...lib.unit,
       symbol: [...lib.parts, name].join("::"),
@@ -503,18 +621,46 @@ export function libraryBoundsTarget(
 }
 
 /** A std trait method at the first probe step, available where it is called. */
+/**
+ * How a bound's method is reached: at the first step when it takes `self` as
+ * the receiver is held; with `site` (a type parameter's call), also at the
+ * autoref step when no trait method in scope comes first, the probe std
+ * receivers of unknown type use (`inherentReached`).
+ */
+type BoundReceiver = Pick<ObjectReceiver, "borrow" | "loc"> & {
+  site?: { file: string; scope: string };
+};
+
+const reached = (
+  st: RustResolver,
+  name: string,
+  form: string,
+  receiver: BoundReceiver,
+) =>
+  form === receiver.borrow ||
+  (!!receiver.site &&
+    inherentReached(
+      st,
+      name,
+      form,
+      receiver.borrow,
+      undefined,
+      receiver.loc,
+      receiver.site,
+    ));
+
 function stdTarget(
   st: RustResolver,
   item: StdTraitItem,
   name: string,
-  receiver: Pick<ObjectReceiver, "borrow" | "loc">,
+  receiver: BoundReceiver,
   pointer: string,
 ): LibraryTarget | undefined {
   const unit = item.trait.slice(0, item.trait.indexOf("::"));
   const { edition, rustVersionMinor } = receiver.loc.crate;
   if (
     pointer ||
-    item.receiver !== receiver.borrow ||
+    !reached(st, name, item.receiver, receiver) ||
     !edition ||
     !stableBy(item.since, compilerFloor(edition, rustVersionMinor)) ||
     (unit !== "core" && mayBeNoStd(st, receiver.loc))

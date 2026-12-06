@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: MIT
+// Auto-sync: a live inventory fed change notices captures the tree exactly
+// as a full walk does, and a running MCP server keeps the graph equal to a
+// cold index as files change, with each answer naming its revision. Every
+// wait is on an answer, never on a time.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { test } from "node:test";
+import { Client } from "@modelcontextprotocol/client";
+import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import {
+  discoverLanguages,
+  indexProject,
+  openSqliteGraphStore,
+} from "../dist/graph/index.js";
+import * as graphStore from "../dist/graph/store.js";
+import { captureInventory } from "../dist/graph/command-snapshot.js";
+import { projectSourceFilter } from "../dist/graph/commands-settings.js";
+import {
+  captureLive,
+  liveInventory,
+  noticeChange,
+} from "../dist/graph/live-inventory.js";
+import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
+
+const signal = new AbortController().signal;
+const write = (root, path, text) => {
+  mkdirSync(join(root, path, ".."), { recursive: true });
+  writeFileSync(join(root, path), text);
+};
+
+test("a live inventory fed change notices captures what a full walk does", async () => {
+  const root = mkdtempSync(join(tmpdir(), "pym-live-"));
+  try {
+    execFileSync("git", ["init", "-q", root]);
+    write(root, "a.ts", "export const a = 1;\n");
+    write(root, "lib/b.ts", "export const b = 2;\n");
+    write(root, "lib/deep/c.ts", "export const c = 3;\n");
+    write(root, "notes.txt", "not source\n");
+    write(root, ".gitignore", "out/\n");
+    write(root, "out/d.ts", "export const d = 4;\n");
+    const registry = await discoverLanguages();
+    const live = liveInventory(root, registry, () => projectSourceFilter(root));
+    const same = async (step) => {
+      const listing = { discovered: 0, unclaimed: [], ignoredSymlinks: [] };
+      const walked = await captureInventory(
+        root,
+        registry,
+        signal,
+        listing,
+        await projectSourceFilter(root),
+      );
+      const captured = await captureLive(live, signal);
+      assert.deepEqual(captured.files, walked, step);
+      assert.deepEqual(captured.unclaimed, [...listing.unclaimed].sort(), step);
+      assert.deepEqual(
+        captured.ignoredSymlinks,
+        [...listing.ignoredSymlinks].sort(),
+        step,
+      );
+    };
+    await same("first capture");
+    write(root, "a.ts", "export const a = 10;\n");
+    noticeChange(live, "a.ts");
+    write(root, "lib/deep/e.ts", "export const e = 5;\n");
+    noticeChange(live, "lib/deep/e.ts");
+    await same("edit and add");
+    renameSync(join(root, "lib"), join(root, "src"));
+    noticeChange(live, "lib");
+    noticeChange(live, "src");
+    await same("folder renamed");
+    rmSync(join(root, "a.ts"));
+    noticeChange(live, "a.ts");
+    symlinkSync("src", join(root, "link"));
+    noticeChange(live, "link");
+    await same("delete and link");
+    write(root, ".gitignore", "");
+    noticeChange(live, ".gitignore");
+    await same("ignore rules changed");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("a running MCP server keeps the graph equal to a cold index as files change", async (t) => {
+  const base = mkdtempSync(join(tmpdir(), "pym-auto-sync-"));
+  const root = join(base, "project");
+  let client;
+  try {
+    execFileSync("git", ["init", "-q", root]);
+    write(root, "package.json", '{"name":"p","type":"module"}\n');
+    write(
+      root,
+      "src/a.ts",
+      'import { b } from "./b.js";\nexport const a = () => b();\n',
+    );
+    write(root, "src/b.ts", "export function b() {\n  return 1;\n}\n");
+    client = new Client({ name: "auto-sync", version: "1" });
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [resolve("dist/cli/main.js"), "mcp", root],
+        // The shared daemon leaves with its last client.
+        env: {
+          ...process.env,
+          PYMTHEG_AUTO_SYNC: "1",
+          PYMTHEG_GRAPH_DAEMON_LINGER_MS: "0",
+        },
+        stderr: "pipe",
+      }),
+    );
+    const status = async () => {
+      let reply = await client.callTool({
+        name: "code_graph",
+        arguments: { action: "status", wait: true },
+      });
+      reply = reply.structuredContent ?? JSON.parse(reply.content[0].text);
+      while (reply.state === "running") {
+        const next = await client.callTool({
+          name: "graph_result",
+          arguments: { jobId: reply.jobId, wait: true },
+        });
+        reply = next.structuredContent ?? JSON.parse(next.content[0].text);
+      }
+      assert.ok(reply.summary, JSON.stringify(reply));
+      return reply.summary.sync;
+    };
+    /** The revision once a newer one than `after` shows with nothing pending. */
+    const synced = async (after) => {
+      for (;;) {
+        const sync = await status();
+        // Auto-sync starts alongside the server: until it watches, a reply
+        // carries no `autoSync` (or mode "off"), and the test asks again.
+        if (!sync.autoSync || sync.autoSync.mode === "off") continue;
+        // A machine whose watches are used up cannot run this test.
+        if (
+          /system's (file )?watch limit|limit on open watches/.test(
+            sync.autoSync.reason ?? "",
+          )
+        ) {
+          t.skip(sync.autoSync.reason);
+          return null;
+        }
+        assert.equal(
+          sync.autoSync.mode,
+          "watching",
+          JSON.stringify(sync.autoSync),
+        );
+        if (!sync.autoSync.pending && (sync.revision ?? 0) > after)
+          return sync.revision;
+      }
+    };
+    const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
+    const equalToCold = async (step) => {
+      const reader = openSqliteGraphStore(graph, undefined, { readOnly: true });
+      const projectId = reader.projectId;
+      graphStore.close(reader);
+      const coldPath = join(base, "cold.sqlite");
+      rmSync(coldPath, { force: true });
+      const cold = openSqliteGraphStore(coldPath, projectId);
+      try {
+        await indexProject(
+          root,
+          await discoverLanguages(),
+          graphStore.graphStorage(cold),
+          { excludeDirectories: [".pymtheg"] },
+        );
+      } finally {
+        graphStore.close(cold);
+      }
+      assert.deepEqual(
+        compareRows(storeRows(graph), storeRows(coldPath)),
+        [],
+        step,
+      );
+    };
+    let revision = await synced(0);
+    if (revision === null) return;
+    await equalToCold("first sync");
+    write(
+      root,
+      "src/b.ts",
+      "export function b() {\n  return 2;\n}\nexport const c = 3;\n",
+    );
+    revision = await synced(revision);
+    if (revision === null) return;
+    await equalToCold("edit");
+    write(
+      root,
+      "src/new.ts",
+      'import { c } from "./b.js";\nexport const d = c;\n',
+    );
+    rmSync(join(root, "src/a.ts"));
+    if ((await synced(revision)) === null) return;
+    await equalToCold("add and delete");
+  } finally {
+    await client?.close();
+    rmSync(base, { recursive: true, force: true });
+  }
+});

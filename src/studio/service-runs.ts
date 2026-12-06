@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { analyseInWorker } from "../cli/coordinator.js";
-import { runBackend } from "../backends/adapter.js";
+import { runBackend, sessionEntry } from "../backends/adapter.js";
 import { staleSourcesAsync } from "../language/project.js";
 import type { ProjectIR } from "../semantic/core.js";
 import {
@@ -180,6 +180,8 @@ async function execute(
         report.diagnostics.push(...results.flatMap((r) => r.diagnostics));
       }
       report.session.requested = run.request.kind;
+      if (run.request.kind !== "check" && run.request.entry)
+        report.session.entry = sessionEntry(ir, run.request.entry);
       report.session.staleFiles = await staleSourcesAsync(
         ir.snapshot.sources.filter(
           (source) => !Object.hasOwn(buffers, source.file),

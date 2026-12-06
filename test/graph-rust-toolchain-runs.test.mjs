@@ -7,9 +7,12 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
+  closeSync,
+  constants,
   createReadStream,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readdirSync,
   writeFileSync,
@@ -40,7 +43,7 @@ import {
 } from "./rust-toolchain-harness.mjs";
 import * as graphStore from "../dist/graph/store.js";
 
-test("cache: unchanged inputs reuse the index; an edit to a Rust file, a manifest or another project file runs rust-analyzer again", async () => {
+test("cache: unchanged inputs reuse the index; an edit to a Rust file, a manifest or another project file runs rust-analyzer again; an edit that makes the route partial leaves no earlier outcome and the rows equal a cold index", async () => {
   await scratch(async (root) => {
     const project = join(root, "project");
     writeProject(project, GATES);
@@ -75,47 +78,85 @@ test("cache: unchanged inputs reuse the index; an edit to a Rust file, a manifes
       join(project, "Cargo.toml"),
       GATES["Cargo.toml"] + "\n[features]\nextra = []\n",
     );
-    await index(project, root, env);
+    const used = await index(project, root, { ...env, store: "warm.sqlite" });
     assert.equal(runs(tools), 4);
+    assert.equal(used.state.state, "used");
+    assert.ok(
+      used.links.some((l) => l.data?.toolchain?.selection === "seen"),
+      "the used index records a label",
+    );
+    // cargo metadata now fails offline (partial), and a Rust file changes.
+    fakeToolchain(join(root, "tools"), { scip, metadata: null });
+    writeFileSync(
+      join(project, "src/a.rs"),
+      GATES["src/a.rs"] + "\npub fn added() {}\n",
+    );
+    const warm = await index(project, root, { ...env, store: "warm.sqlite" });
+    const cold = await index(project, root, { ...env, store: "cold.sqlite" });
+    assert.equal(warm.state.state, "partial");
+    assert.equal(cold.state.state, "partial");
+    assert.equal(
+      warm.links.some((l) => l.data?.toolchainOutcome || l.data?.toolchain),
+      false,
+      "no record or outcome survives",
+    );
+    sameRows(warm, cold);
   });
 });
 
-test("cancellation: aborting the index ends a rust-analyzer that never finishes and leaves nothing running", async () => {
+test("cancellation: aborting the index ends a rust-analyzer that never finishes and leaves nothing running, also before it has opened its pipe", async () => {
   await scratch(async (root) => {
     const project = join(root, "project");
     writeProject(project, GATES);
     const scip = join(root, "answer.scip");
     writeFileSync(scip, gateScip());
-    // Exit handshake: the hanging fake holds the write end of this FIFO
-    // open; when it dies, by any signal, the reader below sees its end.
+    // Exit handshake: the hanging fake opens the write end of this FIFO and
+    // keeps it; once it dies, by any signal, a reader sees end of file.
     const alive = join(root, "alive.fifo");
     execFileSync("mkfifo", [alive]);
-    const gone = new Promise((resolve, reject) => {
-      const stream = createReadStream(alive);
-      stream.on("data", () => {});
-      stream.on("end", resolve);
-      stream.on("error", reject);
-    });
     const tools = fakeToolchain(join(root, "tools"), {
       scip,
       metadata: metadata(),
       hang: true,
       alive,
     });
-    const controller = new AbortController();
-    const indexing = index(project, root, {
-      environment: environment(tools),
-      signal: controller.signal,
-    });
-    // Readiness handshake: the fake writes its pid once it is running.
-    await ready(tools.ready, indexing);
-    controller.abort();
-    const dump = await indexing;
-    assert.deepEqual(
-      dump.report.analysisErrors.map((e) => e.message),
-      ["Indexing was cancelled"],
-    );
-    // The kill is asynchronous: the FIFO's end is the process's exit.
+    const cancel = async (whenRunning) => {
+      const controller = new AbortController();
+      const indexing = index(project, root, {
+        environment: environment(tools),
+        signal: controller.signal,
+      });
+      await whenRunning(indexing);
+      controller.abort();
+      const dump = await indexing;
+      assert.deepEqual(
+        dump.report.analysisErrors.map((e) => e.message),
+        ["Indexing was cancelled"],
+      );
+    };
+    // Cancelled while the fake waits to open its pipe (no reader yet): the
+    // index still ends, and the fake has exited.
+    await cancel((indexing) => ready(tools.started, indexing));
+    const pid = Number(readFileSync(tools.started, "utf8"));
+    assert.throws(() => process.kill(pid, 0), { code: "ESRCH" });
+    // Cancelled once the fake runs. Held read-write first, so the fake's
+    // open never waits; the reader opens only after the readiness handshake,
+    // then the hold is dropped, so end of file means the fake exited.
+    const hold = openSync(alive, constants.O_RDWR);
+    let gone;
+    try {
+      await cancel(async (indexing) => {
+        await ready(tools.ready, indexing);
+        const reader = createReadStream(null, { fd: openSync(alive, "r") });
+        gone = new Promise((resolve, reject) => {
+          reader.on("data", () => {});
+          reader.on("end", resolve);
+          reader.on("error", reject);
+        });
+      });
+    } finally {
+      closeSync(hold);
+    }
     await gone;
     assert.deepEqual(
       readdirSync(join(root, "toolchain", "rust")).filter((n) =>
@@ -166,51 +207,7 @@ test("the run limit: a hang past the limit (a controlled clock) makes the route 
   });
 });
 
-test("an edit that makes the route partial leaves no earlier outcome; the rows equal a cold index", async () => {
-  await scratch(async (root) => {
-    const project = join(root, "project");
-    writeProject(project, GATES);
-    const scip = join(root, "answer.scip");
-    writeFileSync(scip, gateScip());
-    const tools = fakeToolchain(join(root, "tools"), {
-      scip,
-      metadata: metadata(),
-    });
-    const first = await index(project, root, {
-      environment: environment(tools),
-      store: "warm.sqlite",
-    });
-    assert.equal(first.state.state, "used");
-    assert.ok(
-      first.links.some((l) => l.data?.toolchain?.selection === "seen"),
-      "the used index records a label",
-    );
-    // cargo metadata now fails offline (partial), and a Rust file changes.
-    fakeToolchain(join(root, "tools"), { scip, metadata: null });
-    writeFileSync(
-      join(project, "src/a.rs"),
-      GATES["src/a.rs"] + "\npub fn added() {}\n",
-    );
-    const warm = await index(project, root, {
-      environment: environment(tools),
-      store: "warm.sqlite",
-    });
-    const cold = await index(project, root, {
-      environment: environment(tools),
-      store: "cold.sqlite",
-    });
-    assert.equal(warm.state.state, "partial");
-    assert.equal(cold.state.state, "partial");
-    assert.equal(
-      warm.links.some((l) => l.data?.toolchainOutcome || l.data?.toolchain),
-      false,
-      "no record or outcome survives",
-    );
-    sameRows(warm, cold);
-  });
-});
-
-test("source first: an uncached route leaves source-only answers pending, index runs it, and a cached index answers at once", async () => {
+test("source first: an uncached route leaves source-only answers pending, index runs it, and a cached index answers at once; removing all Rust source deactivates its route and never serves old toolchain facts (C-43)", async () => {
   await scratch(async (root) => {
     await withTrustedTools(root, {}, undefined, async (project, tools) => {
       const first = await executeGraph({
@@ -234,16 +231,6 @@ test("source first: an uncached route leaves source-only answers pending, index 
       });
       assert.equal(cached.toolchain.rust.state, "used");
       assert.equal(cached.toolchain.rust.cached, true);
-      assert.equal(runs(tools), 1);
-    });
-  });
-});
-
-test("C-43 source-first: removing all Rust source deactivates its route and never serves old toolchain facts", async () => {
-  await scratch(async (root) => {
-    await withTrustedTools(root, {}, undefined, async (project, tools) => {
-      const first = await executeGraph({ command: "index", root: project });
-      assert.equal(first.toolchain.rust.state, "used");
       assert.equal(runs(tools), 1);
       const before = readFileSync(tools.processCalls, "utf8");
       await rm(join(project, "src"), { recursive: true });
@@ -383,7 +370,7 @@ function gitlinkFixture(root, childFiles = {}, childLinks = {}) {
 }
 const ids = (dump) => dump.links.map((l) => l.id).sort();
 
-test("C-109: verified Git-link contents reach only the compiler copy, under their own key; warm reuses it and no declaration keys as before", async () => {
+test("C-109: verified Git-link contents reach only the compiler copy, under their own key; warm reuses it and no declaration keys as before; contents that do not match the recorded commit are refused and source-only rows stand", async () => {
   await scratch(async (root) => {
     const fx = gitlinkFixture(root);
     const scip = join(root, "answer.scip");
@@ -441,18 +428,6 @@ test("C-109: verified Git-link contents reach only the compiler copy, under thei
     assert.equal(again.state.key, plain.state.key);
     assert.equal(again.state.cached, true);
     assert.equal(runs(tools), 2);
-  });
-});
-
-test("C-109: Git-link contents that do not match the recorded commit are refused; source-only rows stand", async () => {
-  await scratch(async (root) => {
-    const fx = gitlinkFixture(root);
-    const scip = join(root, "answer.scip");
-    writeFileSync(scip, gateScip());
-    const tools = fakeToolchain(join(root, "tools"), {
-      scip,
-      metadata: metadata(),
-    });
     const off = await index(fx.project, root, { toolchains: null });
     const lib = join(fx.files, "src", "lib.rs");
     writeFileSync(lib, readFileSync(lib, "utf8").replace("child", "chilD"));

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { browserExecutable } from "./browser-launch.mjs";
+import { browserExecutable, browserType } from "./browser-launch.mjs";
 import {
   chromium,
   firefox,
@@ -29,7 +29,7 @@ try {
       ? { assets: process.env.PYM_LAYOUT_BASELINE }
       : {}),
   });
-  browser = await engines[engine].launch({
+  browser = await browserType(engine).launch({
     headless: true,
     executablePath:
       process.env.PYM_BROWSER_EXECUTABLE ?? browserExecutable(engine),
@@ -226,7 +226,7 @@ try {
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/header-" + engine + ".png"),
+    path: browserEvidence("product-audit/header-" + engine + ".png"),
     fullPage: true,
   });
   console.log(

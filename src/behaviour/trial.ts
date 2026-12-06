@@ -1,10 +1,24 @@
 // SPDX-License-Identifier: MIT
 import type { Span } from "../shared/identity.js";
 import type { ProjectIR } from "../semantic/core.js";
-import { compileFlow, initialFlowStates, flowSuccessors } from "./flow.js";
+import {
+  blockedStep,
+  compileFlow,
+  initialFlowStates,
+  flowSuccessors,
+} from "./flow.js";
 import { json } from "../shared/identity.js";
+import { inputForm } from "./map-values.js";
 import { type TrialResult } from "./trial-schema.js";
 export * from "./trial-schema.js";
+/**
+ * Finite values for what the example cannot choose itself: abstract
+ * operation results, keyed like a verify scope (`op.Variant` or `op`). One
+ * value each keeps the example deterministic.
+ */
+export interface TrialScope {
+  results?: Record<string, unknown[]> | undefined;
+}
 export function tryFlow(
   ir: ProjectIR,
   entry: string,
@@ -18,6 +32,7 @@ export function tryFlow(
       condition?: Span;
     }) => void;
   },
+  scope?: TrialScope,
 ): TrialResult {
   let plan: ReturnType<typeof compileFlow> | undefined;
   const result = (
@@ -79,6 +94,7 @@ export function tryFlow(
         inputs: Object.fromEntries(
           Object.entries(inputs).map(([name, value]) => [name, [value]]),
         ),
+        ...(scope?.results ? { results: scope.results } : {}),
       },
       { allowHoles: true },
     );
@@ -97,7 +113,7 @@ export function tryFlow(
         return result(
           "complete",
           steps,
-          JSON.parse(json(current.result)) as unknown,
+          JSON.parse(json(inputForm(current.result))) as unknown,
           "Returned value for these inputs.",
         );
       if (current.status === "violated") {
@@ -123,6 +139,15 @@ export function tryFlow(
       const next = flowSuccessors(plan, current).filter(
         (edge) => edge.operation !== "cancel",
       );
+      const blocked = next.length ? undefined : blockedStep(plan, current);
+      if (blocked) {
+        const violation = { code: "progress", ...blocked };
+        inspection?.onViolation?.(violation);
+        return {
+          ...result("violated", steps, null, blocked.message),
+          violation,
+        };
+      }
       if (next.length !== 1)
         return result(
           "unsupported",

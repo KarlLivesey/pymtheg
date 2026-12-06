@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { PlanVersionsPanel } from "./PlanVersionsPanel";
-import type { ImplementationDraft } from "../../src/studio/implementation-draft";
 import type { PlanItem } from "../../src/architecture/schema";
-import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEntityLookup } from "./useEntityLookup";
 import { useChanged } from "./useChanged";
 import { useArchitectureDraft } from "./useArchitectureDraft";
 import { api, ApiError } from "./api";
-import { ImplementationGraph } from "./ImplementationGraph";
 import { PlanEditor } from "./PlanEditor";
 import {
   useArchitectureOverview,
@@ -46,22 +45,17 @@ import { ArchitectureViewDetail } from "./ArchitectureViewDetail";
  */
 export function ArchitectureView({
   refresh = 0,
+  planningChange = { count: 0, revision: null },
   onOpenSource,
-  checkedRunId,
-  implementationDrafts = [],
-  onImplementationDrafts,
-  recoverySaved = false,
+  openRecord,
 }: {
   refresh?: number;
+  /** Each planning store change seen by Studio, with its head revision. */
+  planningChange?: { count: number; revision: string | null };
   onOpenSource?: ((file: string) => void) | undefined;
-  checkedRunId?: string | undefined;
-  implementationDrafts?: ImplementationDraft[];
-  onImplementationDrafts?:
-    | ((drafts: ImplementationDraft[]) => void)
-    | undefined;
-  recoverySaved?: boolean;
+  /** A record another screen asked to open (`plan:R1`), counted per ask. */
+  openRecord?: { id: string; count: number } | undefined;
 } = {}) {
-  const [implementationOpen, setImplementationOpen] = useState(false);
   const draft = useArchitectureDraft();
   const [naming, setNaming] = useState(false),
     [versionName, setVersionName] = useState("");
@@ -89,6 +83,7 @@ export function ArchitectureView({
     );
   const {
     index,
+    summary,
     overviewPending,
     revisions,
     revisionSummary,
@@ -104,6 +99,7 @@ export function ArchitectureView({
     impactCount,
     setImpactCount,
     load,
+    refreshLatest,
     inspect,
     openDocument,
     compareWith,
@@ -141,9 +137,7 @@ export function ArchitectureView({
   }, [editing, path, text, label, draft.ready, draftBase, createOnly]);
   const indexId = index?.id;
   const work = useArchitectureWork(indexId, view);
-  const conflictCount = new Set(
-    index?.entities.filter((e) => e.conflictOf).map((e) => e.conflictOf) ?? [],
-  ).size;
+  const conflictCount = summary?.conflictCount ?? 0;
   const selectedRevision = revisions.find((r) => r.id === index?.id);
   // Branches come from the store; the picker lists a page of revisions.
   const otherBranches = revisionSummary.branches.unreviewed;
@@ -158,12 +152,8 @@ export function ArchitectureView({
     displayedBranchId,
     setError,
   );
-  const planningDocuments = new Set(
-    (index?.entities ?? []).filter((e) => e.planning).map((e) => e.document),
-  );
-  const designDocumentCount = (index?.entities ?? []).filter(
-    (e) => e.kind === "document" && !planningDocuments.has(e.document),
-  ).length;
+  const planningDocuments = new Set(summary?.planningDocuments ?? []);
+  const designDocumentCount = summary?.designDocumentCount ?? 0;
   function clearFilters() {
     cancelSelection();
     setOwner("");
@@ -175,10 +165,9 @@ export function ArchitectureView({
   }
   const [workspaceFileLimit, setWorkspaceFileLimit] = useState(100);
   const search = useDocumentSearch({ index, view, query, setError });
-  const byId = useMemo(
-    () => new Map(index?.entities.map((e) => [e.id, e]) ?? []),
-    [index],
-  );
+  // Records are paged and looked up by ID: the overview carries counts.
+  const lookup = useEntityLookup(index?.id);
+  const byId = lookup.byId;
   // Opens the document editor on the given text and base revision.
   function openDocumentEditor(
     path: string,
@@ -247,7 +236,6 @@ export function ArchitectureView({
     }
   }
   async function saveDocument() {
-    if (!index) return;
     setBusy(true);
     setError("");
     try {
@@ -276,6 +264,59 @@ export function ArchitectureView({
       : planning || editing || naming
         ? "Finish or close the current edit before adding another planning record."
         : "";
+  // The planning store moved past the shown head revision (a CLI, MCP or
+  // other Studio write): reload it, keeping the open record or document,
+  // once no edit, save or load is running.
+  const behind =
+    !!planningChange.revision &&
+    planningChange.revision !== activeRevision &&
+    (!index || index.id === activeRevision);
+  const editOpen = planning || editing || naming || importing;
+  const reloadFromStore = useEffectEvent(() => {
+    const record = detail?.entity.id,
+      document = openedDocument;
+    void refreshLatest()
+      .then(async (loaded) => {
+        if (!loaded) return;
+        if (
+          record &&
+          loaded.index &&
+          (
+            await api(
+              "architecture/entities?revision=" +
+                encodeURIComponent(loaded.index.id) +
+                "&id=" +
+                encodeURIComponent(record),
+            ).then((raw) => (raw as { entities: { id: string }[] }).entities)
+          ).some((e) => e.id === record)
+        )
+          return inspect(record, loaded.index);
+        if (document && loaded.index)
+          return openDocument(document.path, document.fragment, loaded.index);
+        setDetail(null);
+        setDocument(null);
+      })
+      .catch((e: unknown) => {
+        if (!(e instanceof Error && e.name === "AbortError"))
+          setError(String(e));
+      });
+  });
+  useEffect(() => {
+    if (behind && !editOpen && !busy && !overviewPending) reloadFromStore();
+  }, [behind, editOpen, busy, overviewPending, planningChange.count]);
+  // A record another screen asked for: shown once the records are loaded
+  // and no edit is open.
+  const openedAsk = useRef(0);
+  const showAsked = useEffectEvent(() => {
+    if (!openRecord || openRecord.count === openedAsk.current || !index) return;
+    openedAsk.current = openRecord.count;
+    clearFilters();
+    setView("records");
+    void inspect(openRecord.id, index);
+  });
+  useEffect(() => {
+    if (!editOpen) showAsked();
+  }, [openRecord?.count, index, editOpen]);
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
   return (
     <section className="architecture-workspace" aria-busy={overviewPending}>
@@ -287,8 +328,6 @@ export function ArchitectureView({
         editing={editing}
         naming={naming}
         busy={busy}
-        implementationOpen={implementationOpen}
-        setImplementationOpen={setImplementationOpen}
         planningActionHelp={planningActionHelp}
         startPlanning={startPlanning}
         editDocument={editDocument}
@@ -313,6 +352,13 @@ export function ArchitectureView({
       )}
       {(planning || editing) && (
         <p>Closing the editor keeps your unfinished draft for recovery.</p>
+      )}
+      {behind && editOpen && (
+        <p role="status" className="message notice-message">
+          Planning records changed elsewhere (CLI, MCP or another Studio). This
+          view refreshes when you close the editor; saving checks your edit
+          against the newest records.
+        </p>
       )}
       {error && (
         <p className="message error-message" role="alert">
@@ -381,7 +427,7 @@ export function ArchitectureView({
           revision={draftBase}
           entitiesRevision={index?.id ?? draftBase}
           revisions={revisions}
-          entities={index?.entities ?? []}
+          lookup={lookup}
           initial={planInitial}
           targetRecord={planTarget}
           onBaseChanged={setDraftBase}
@@ -448,28 +494,40 @@ export function ArchitectureView({
           }}
         />
       )}
-      {implementationOpen && (
-        <ImplementationGraph
-          runId={checkedRunId}
-          drafts={implementationDrafts}
-          onDrafts={onImplementationDrafts}
-          recoverySaved={recoverySaved}
-          onChanged={() => {
-            void load().catch((e) => setError(String(e)));
-          }}
+      {!index ? (
+        <ArchitectureViewEmpty
+          overviewPending={overviewPending}
+          error={error}
+          restored={!!draft.restored}
         />
-      )}
-      {!implementationOpen &&
-        (!index ? (
-          <ArchitectureViewEmpty
-            overviewPending={overviewPending}
-            error={error}
-            restored={!!draft.restored}
-          />
-        ) : (
-          <>
+      ) : (
+        <>
+          <nav className="tabs" aria-label="Architecture views">
+            {[
+              ["records", "Design records"],
+              ["documents", "Documents and decisions"],
+              ["changes", "Revision changes"],
+              ["work", "Needs attention"],
+              ["versions", "Plan versions"],
+            ].map(([id, title]) => (
+              <button
+                key={id}
+                aria-pressed={view === id}
+                onClick={() => {
+                  setView(id!);
+                }}
+              >
+                {title}
+              </button>
+            ))}
+          </nav>
+          {/* The planning overview belongs to the record and document views,
+              the stored-revision picker to the views that read a stored
+              revision; Plan versions has its own and starts under the tabs. */}
+          {(view === "records" || view === "documents") && (
             <ArchitectureViewOverview
               index={index}
+              summary={summary}
               designDocumentCount={designDocumentCount}
               kind={kind}
               view={view}
@@ -478,6 +536,8 @@ export function ArchitectureView({
               setView={setView}
               inspect={inspect}
             />
+          )}
+          {view !== "versions" && (
             <ArchitectureViewRevisions
               index={index}
               revisions={revisions}
@@ -499,95 +559,91 @@ export function ArchitectureView({
               setDetail={setDetail}
               setDocument={setDocument}
             />
-            <nav className="tabs" aria-label="Architecture views">
-              {[
-                ["records", "Design records"],
-                ["documents", "Documents and decisions"],
-                ["changes", "Revision changes"],
-                ["work", "Needs attention"],
-                ["versions", "Plan versions"],
-              ].map(([id, title]) => (
-                <button
-                  key={id}
-                  aria-pressed={view === id}
-                  onClick={() => {
-                    setView(id!);
-                  }}
-                >
-                  {title}
-                </button>
-              ))}
-            </nav>
-            {view === "versions" ? (
-              <PlanVersionsPanel
-                onChanged={() => {
+          )}
+          {view === "versions" ? (
+            <PlanVersionsPanel
+              changes={planningChange.count}
+              onChanged={() => {
+                void load().catch((e) => setError(String(e)));
+              }}
+            />
+          ) : view === "work" ? (
+            <ArchitectureViewWork
+              work={work}
+              indexId={index.id}
+              byId={byId}
+              need={lookup.need}
+              visibleCount={visibleCount}
+              setVisibleCount={setVisibleCount}
+              setView={setView}
+              inspect={inspect}
+              openDocument={openDocument}
+            />
+          ) : view === "changes" ? (
+            <ArchitectureViewChanges
+              index={index}
+              revisions={revisions}
+              baseline={baseline}
+              difference={difference}
+              byId={byId}
+              need={lookup.need}
+              compareWith={compareWith}
+            />
+          ) : (
+            <ArchitectureViewBrowser
+              index={index}
+              view={view}
+              query={query}
+              setQuery={setQuery}
+              owner={owner}
+              setOwner={setOwner}
+              kind={kind}
+              setKind={setKind}
+              stateFilter={stateFilter}
+              setStateFilter={setStateFilter}
+              conflictsOnly={conflictsOnly}
+              clearFilters={clearFilters}
+              setDetail={setDetail}
+              visibleCount={visibleCount}
+              setVisibleCount={setVisibleCount}
+              search={search}
+              planningDocuments={planningDocuments}
+              planningChanges={planningChange.count}
+              workspaceFileLimit={workspaceFileLimit}
+              setWorkspaceFileLimit={setWorkspaceFileLimit}
+              inspect={inspect}
+              openDocument={openDocument}
+            >
+              <ArchitectureViewDetail
+                index={index}
+                view={view}
+                detail={detail}
+                openedDocument={openedDocument}
+                byId={byId}
+                need={lookup.need}
+                impactCount={impactCount}
+                setImpactCount={setImpactCount}
+                inspect={inspect}
+                openDocument={openDocument}
+                onOpenSource={onOpenSource}
+                planningChanges={planningChange.count}
+                planBlocked={planBlocked}
+                editBlocked={planBlocked || naming}
+                startPlanning={startPlanning}
+                editDocument={editDocument}
+                onRecordRemoved={(id) => {
+                  setDetail(null);
+                  setError("");
+                  setNotice(
+                    `Deleted planning record ${id} in a new revision; earlier revisions keep it.`,
+                  );
                   void load().catch((e) => setError(String(e)));
                 }}
               />
-            ) : view === "work" ? (
-              <ArchitectureViewWork
-                work={work}
-                indexId={index.id}
-                byId={byId}
-                visibleCount={visibleCount}
-                setVisibleCount={setVisibleCount}
-                setView={setView}
-                inspect={inspect}
-                openDocument={openDocument}
-              />
-            ) : view === "changes" ? (
-              <ArchitectureViewChanges
-                index={index}
-                revisions={revisions}
-                baseline={baseline}
-                difference={difference}
-                byId={byId}
-                compareWith={compareWith}
-              />
-            ) : (
-              <ArchitectureViewBrowser
-                index={index}
-                view={view}
-                query={query}
-                setQuery={setQuery}
-                owner={owner}
-                setOwner={setOwner}
-                kind={kind}
-                setKind={setKind}
-                stateFilter={stateFilter}
-                setStateFilter={setStateFilter}
-                conflictsOnly={conflictsOnly}
-                clearFilters={clearFilters}
-                setDetail={setDetail}
-                visibleCount={visibleCount}
-                setVisibleCount={setVisibleCount}
-                search={search}
-                planningDocuments={planningDocuments}
-                workspaceFileLimit={workspaceFileLimit}
-                setWorkspaceFileLimit={setWorkspaceFileLimit}
-                inspect={inspect}
-                openDocument={openDocument}
-              >
-                <ArchitectureViewDetail
-                  index={index}
-                  view={view}
-                  detail={detail}
-                  openedDocument={openedDocument}
-                  byId={byId}
-                  impactCount={impactCount}
-                  setImpactCount={setImpactCount}
-                  inspect={inspect}
-                  openDocument={openDocument}
-                  onOpenSource={onOpenSource}
-                  planBlocked={planBlocked}
-                  editBlocked={planBlocked || naming}
-                  startPlanning={startPlanning}
-                  editDocument={editDocument}
-                />
-              </ArchitectureViewBrowser>
-            )}
-          </>
-        ))}
+            </ArchitectureViewBrowser>
+          )}
+        </>
+      )}
     </section>
   );
 }

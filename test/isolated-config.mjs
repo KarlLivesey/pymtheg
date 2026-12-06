@@ -30,6 +30,9 @@ if (!process.env.PYM_CARGO_HOME)
 process.env.CARGO_NET_OFFLINE = "true";
 if (!process.env.PYMTHEG_CONFIG_HOME)
   process.env.PYMTHEG_CONFIG_HOME = mkdtempSync(join(tmpdir(), "pym-config-"));
+// No test server watches its project or starts a graph daemon unless the
+// test asks for auto-sync: a daemon outlives the test that started it.
+process.env.PYMTHEG_AUTO_SYNC ??= "0";
 
 // MCP test servers start with the SDK's default environment, which lists
 // the variables a child inherits; the isolated folder must be one of them.
@@ -39,6 +42,7 @@ for (const name of [
   "PYMTHEG_CONFIG_HOME",
   "PYMTHEG_CACHE_HOME",
   "PYMTHEG_TEST",
+  "PYMTHEG_AUTO_SYNC",
 ])
   if (!DEFAULT_INHERITED_ENV_VARS.includes(name))
     DEFAULT_INHERITED_ENV_VARS.push(name);

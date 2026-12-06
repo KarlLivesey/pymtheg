@@ -15,6 +15,7 @@ import { graphConfig, graphToolchains } from "../dist/shared/config.js";
 import {
   GATES,
   GO,
+  at,
   decidedLink,
   environment,
   fakeToolchain,
@@ -150,40 +151,44 @@ test("gates: no answer inside code rust-analyzer reports inactive for its config
   assert.equal(gated.data.toolchain, undefined);
 });
 
-for (const [name, answer, overrides, why] of [
-  [
-    "a symbol of the wrong kind (a module for a call)",
-    [sym("a/")],
-    {},
-    "filter:kind-incompatible",
-  ],
-  [
-    "a symbol defined more than once in the index",
-    [GO],
-    { collision: true },
-    "filter:collision",
-  ],
-  [
-    "a trait-method declaration (dispatch)",
-    [sym("a/Speak#go().")],
-    {},
-    "none:trait-declaration",
-  ],
-  ["a local binding", ["local 4"], {}, "none:local"],
-  [
-    "two symbols at the site",
-    [GO, sym("a/helper().")],
-    {},
-    "none:several-symbols-at-site",
-  ],
-]) {
-  test(`gates: ${name} takes no answer`, async () => {
+test("gates: a symbol of the wrong kind, defined more than once, a trait-method declaration, a local binding or two symbols at the site takes no answer", async () => {
+  for (const [name, answer, overrides, why] of [
+    [
+      "a symbol of the wrong kind (a module for a call)",
+      [sym("a/")],
+      {},
+      "filter:kind-incompatible",
+    ],
+    [
+      "a symbol defined more than once in the index",
+      [GO],
+      { collision: true },
+      "filter:collision",
+    ],
+    [
+      "a trait-method declaration (dispatch)",
+      [sym("a/Speak#go().")],
+      {},
+      "none:trait-declaration",
+    ],
+    ["a local binding", ["local 4"], {}, "none:local"],
+    [
+      "two symbols at the site",
+      [GO, sym("a/helper().")],
+      {},
+      "none:several-symbols-at-site",
+    ],
+  ]) {
     const { caller, join: counts } = await gateCase(answer, overrides);
-    assert.equal(caller.resolution, "unresolved", caller.resolution);
-    assert.equal(caller.data.toolchain, undefined);
-    assert.ok(counts[why] >= 1, `${why}: ${JSON.stringify(counts)}`);
-  });
-}
+    assert.equal(
+      caller.resolution,
+      "unresolved",
+      `${name}: ${caller.resolution}`,
+    );
+    assert.equal(caller.data.toolchain, undefined, name);
+    assert.ok(counts[why] >= 1, `${name}, ${why}: ${JSON.stringify(counts)}`);
+  }
+});
 
 test("gates: a source-only target the toolchain disagrees with is kept and counted, whether a library or a checkout target", async () => {
   // `Vec::new()`: source-only names std's `Vec::new`, the answer a checkout
@@ -259,12 +264,12 @@ async function libraryCase(root, answer) {
   const [caller, gated] = goLinks(dump).sort(
     (x, y) => x.range.start - y.range.start,
   );
-  return { dump, caller, gated };
+  return { dump, caller, gated, cold };
 }
 
-test("D24: an unresolved link answered with a standard-library item becomes a library target keyed by the unit and declaring path, with the written path", async () => {
+test("D24: an unresolved link answered with a standard-library item becomes a library target keyed by the unit and declaring path, with the written path; an answer in another dependency is decided for this configuration and labelled dependency-on-trace (D17); with no setting the index stores no toolchain data", async () => {
   await scratch(async (root) => {
-    const { dump, caller, gated } = await libraryCase(
+    const { dump, caller, gated, cold } = await libraryCase(
       root,
       "rust-analyzer cargo core 1.98.1 mem/swap().",
     );
@@ -317,21 +322,33 @@ test("D24: an unresolved link answered with a standard-library item becomes a li
     // checkout item) is decided for this configuration, labelled.
     assert.equal(gated.resolution, "resolved");
     assert.equal(gated.data.toolchain.selectionReason, "cfg-link");
+    // Off: no setting stores no toolchain data, the rows of an index before
+    // C-43.
+    assert.equal(cold.report.toolchains, undefined);
+    assert.equal(
+      cold.links.some(
+        (l) => l.data && ("toolchain" in l.data || "tc" in l.data),
+      ),
+      false,
+    );
+    const [unanswered] = goLinks(cold);
+    assert.equal(unanswered.resolution, "unresolved");
   });
-});
-
-test("D24, D17 clarified: an answer in a dependency other than std, core and alloc is decided for this configuration and labelled dependency-on-trace", async () => {
   await scratch(async (root) => {
-    const { caller } = await libraryCase(
+    const { caller: dependency } = await libraryCase(
       root,
       "rust-analyzer cargo dep 1.2.3 inner/impl#[Thing]go().",
     );
-    assert.equal(caller.resolution, "library", JSON.stringify(caller.data));
-    assert.equal(caller.libraries[0].ecosystem, "cargo");
-    assert.equal(caller.libraries[0].unit, "dep");
-    assert.equal(caller.data.toolchainLibrary.selection, "seen");
     assert.equal(
-      caller.data.toolchainLibrary.selectionReason,
+      dependency.resolution,
+      "library",
+      JSON.stringify(dependency.data),
+    );
+    assert.equal(dependency.libraries[0].ecosystem, "cargo");
+    assert.equal(dependency.libraries[0].unit, "dep");
+    assert.equal(dependency.data.toolchainLibrary.selection, "seen");
+    assert.equal(
+      dependency.data.toolchainLibrary.selectionReason,
       "dependency-on-trace",
     );
   });
@@ -527,24 +544,100 @@ test("build scripts: an unfinished one withholds only the answers in or through 
   }
 });
 
-// ---------------------------------------------------------------- off is unchanged
-
-test("off: no setting stores no toolchain data and the same rows as an index before C-43 would", async () => {
+test("a module behind a non-default feature: off by default its links name the feature and setting; opted in, an all-features pass answers it and each answer records its configuration", async () => {
   await scratch(async (root) => {
     const project = join(root, "project");
-    writeProject(project, GATES);
-    const off = await index(project, root, { toolchains: null });
-    assert.equal(off.report.toolchains, undefined);
-    assert.equal(
-      off.links.some(
-        (l) => l.data && ("toolchain" in l.data || "tc" in l.data),
-      ),
-      false,
+    const extra = "use crate::a;\n\npub fn extra() {\n    a::helper();\n}\n";
+    writeProject(project, {
+      ...GATES,
+      "src/lib.rs": `${GATES["src/lib.rs"]}#[cfg(feature = "x")]\npub mod x;\n`,
+      "src/x.rs": extra,
+    });
+    const scip = join(root, "answer.scip");
+    const scipAll = join(root, "all.scip");
+    writeFileSync(scip, gateScip());
+    writeFileSync(
+      scipAll,
+      gateScip(undefined, {
+        docs: {
+          "src/x.rs": [
+            [...at(extra, "a::helper()", "helper"), sym("a/helper()."), false],
+          ],
+        },
+      }),
     );
-    const [caller] = goLinks(off);
-    assert.equal(caller.resolution, "unresolved");
+    const tools = fakeToolchain(join(root, "tools"), {
+      scip,
+      scipAll,
+      metadata: metadata(),
+    });
+    // Off by default: the default pass alone, and the link says why.
+    const off = await index(project, root, {
+      environment: environment(tools),
+      toolchainDirectory: "off",
+    });
+    assert.deepEqual(off.state.featureGated, {
+      files: 1,
+      setting: "graph.rustAllFeatures",
+    });
+    assert.equal(off.state.allFeatures, undefined);
+    assert.equal(runs(tools), 1);
+    const [gated] = off.links.filter(
+      (l) => l.file === "src/x.rs" && l.targetName === "a::helper",
+    );
+    assert.equal(gated.data.toolchainOutcome, "none:feature-off");
+    assert.equal(
+      gated.data.featureGate,
+      'feature="x"; set graph.rustAllFeatures to answer it',
+    );
+    const dump = await index(project, root, {
+      environment: environment(tools),
+      rustAllFeatures: true,
+    });
+    assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+    assert.deepEqual(dump.state.allFeatures, { files: 1, state: "used" });
+    // Both passes are kept: unchanged inputs run rust-analyzer no more.
+    assert.equal(runs(tools), 3);
+    const again = await index(project, root, {
+      environment: environment(tools),
+      rustAllFeatures: true,
+    });
+    assert.equal(again.state.cached, true);
+    assert.equal(runs(tools), 3);
+    const [inX] = dump.links.filter(
+      (l) => l.file === "src/x.rs" && l.targetName === "a::helper",
+    );
+    assert.match(inX.data.toolchain.configuration, /, all features,/);
+    const [inLib] = dump.links.filter(
+      (l) => l.file === "src/lib.rs" && l.targetName === "a::helper",
+    );
+    assert.match(inLib.data.toolchain.configuration, /, default features,/);
+  });
+  // A skipped file no feature gates (test data no target compiles) does
+  // not cost a second run: the pass would not index it either.
+  await scratch(async (root) => {
+    const project = join(root, "project");
+    writeProject(project, {
+      ...GATES,
+      "tests/ui/case.rs": "use gates::a;\n\nfn main() {\n    a::helper();\n}\n",
+    });
+    const scip = join(root, "answer.scip");
+    writeFileSync(scip, gateScip());
+    const tools = fakeToolchain(join(root, "tools"), {
+      scip,
+      scipAll: scip,
+      metadata: metadata(),
+    });
+    const dump = await index(project, root, {
+      environment: environment(tools),
+    });
+    assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+    assert.equal(dump.state.allFeatures, undefined);
+    assert.equal(runs(tools), 1);
   });
 });
+
+// ---------------------------------------------------------------- off is unchanged
 
 test("graph answers report the Rust route's state beside Go's", async () => {
   await scratch(async (root) => {

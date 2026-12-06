@@ -26,6 +26,8 @@ export function useWorkspaceSession({
   restoreContext,
   runCheck,
   observeExternal,
+  observePlanning,
+  observeCode,
 }: {
   source: SourceFiles;
   workspaceViewChosen: React.RefObject<boolean>;
@@ -41,6 +43,10 @@ export function useWorkspaceSession({
   restoreContext: (context: RecoveredContext) => void;
   runCheck: RunCheck;
   observeExternal: (event: { revision: number; owner: string | null }) => void;
+  // The planning store changed (in Studio, the CLI or MCP).
+  observePlanning: (revision: string | null) => void;
+  // The code index changed (auto-sync, or an index anywhere).
+  observeCode: (revision: number) => void;
 }) {
   const {
     bufferBases,
@@ -58,6 +64,12 @@ export function useWorkspaceSession({
   const observeRecovery = useEffectEvent(
     (event: { revision: number; owner: string | null }) =>
       observeExternal(event),
+  );
+  const planningChanged = useEffectEvent((revision: string | null) =>
+    observePlanning(revision),
+  );
+  const codeChanged = useEffectEvent((revision: number) =>
+    observeCode(revision),
   );
   const openArchitecture = useEffectEvent(() => showArchitecture());
   const restore = useEffectEvent((context: RecoveredContext) =>
@@ -147,6 +159,8 @@ export function useWorkspaceSession({
       setConnected(true);
       if (event.kind === "recovery") observeRecovery(event);
       else if (event.kind === "run") setRuns((old) => mergeRun(old, event.run));
+      else if (event.kind === "planning") planningChanged(event.revision);
+      else if (event.kind === "code") codeChanged(event.revision);
       else {
         const pending = pendingSaves.current.get(event.file.path);
         if (pending?.text === event.file.text)

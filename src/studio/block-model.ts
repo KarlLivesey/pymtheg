@@ -5,7 +5,7 @@ import { describeShape } from "./shape-description.js";
 import { valueShape, guidedShapeLimits } from "./shapes.js";
 import type { ProjectIR, Type } from "../semantic/core.js";
 import { callable, variants, compatible } from "../semantic/core.js";
-import { nodeKey, type Stmt } from "../language/ast.js";
+import { nodeKey, wildcard, type Stmt } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 import type {
   BlockDocument,
@@ -91,6 +91,7 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
         consumed.delete(statement.binding);
       } else if (
         statement.kind === "match" ||
+        statement.kind === "try" ||
         statement.kind === "return" ||
         statement.kind === "propagate"
       ) {
@@ -164,6 +165,14 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             section(id + "/body", "For each repetition", s.bodySpan, s.body),
           );
         break;
+      case "parallel":
+        b.title = s.each ? `Run for each · ${s.each.name}` : "Run together";
+        if (s.each) f("Elements", s.each.count.span);
+        if (s.bodySpan)
+          b.sections.push(
+            section(id + "/body", "Calls that run at once", s.bodySpan, s.body),
+          );
+        break;
       case "retry":
         b.title = `Retry on ${s.outcome}`;
         f("Maximum attempts", s.count.span);
@@ -192,7 +201,9 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             b.sections.push(
               section(
                 id + `/arm${i}`,
-                a.tag + (a.binding ? ` · ${a.binding}` : ""),
+                a.tag === wildcard
+                  ? "Any other outcome"
+                  : a.tag + (a.binding ? ` · ${a.binding}` : ""),
                 a.bodySpan,
                 a.body,
               ),
@@ -212,9 +223,11 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             a.expr.span,
             a.mode === "borrow"
               ? "Borrow this resource for the call; ownership stays with this component."
-              : a.mode === "take"
-                ? "Transfer ownership to the callee. Its cleanup obligations still need checking."
-                : undefined,
+              : a.mode === "borrow mut"
+                ? "Mutably borrow this resource for the call; its lifecycle state and ownership stay with this component."
+                : a.mode === "take"
+                  ? "Transfer ownership to the callee. Its cleanup obligations still need checking."
+                  : undefined,
           );
           const input = b.fields.at(-1)!;
           const reason =
@@ -257,6 +270,21 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
       case "let":
         b.title = `Keep a value · ${s.name}`;
         f("Value", s.expr.span);
+        break;
+      case "while":
+        b.title = "Repeat while this holds";
+        f("Condition", s.test.span);
+        if (s.bound) f("At most", s.bound.span);
+        if (s.bodySpan)
+          b.sections.push(section(id + "/body", "Repeat", s.bodySpan, s.body));
+        break;
+      case "assign":
+        b.title = `Change a value · ${s.name}`;
+        f("New value", s.expr.span);
+        break;
+      case "try":
+        b.title = `Keep the success value or pass on the error · ${s.name}`;
+        f("Outcome", s.expr.span);
         break;
       case "return":
         b.title = "Return a result";
@@ -373,6 +401,8 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
         type: "Data shape",
         resource: "Resource lifecycle",
         machine: "Finite event model",
+        interface: "Required operations",
+        impl: "Implementation",
       }[d.kind];
       if (d.kind === "resource")
         b.lifecycle = {
@@ -519,6 +549,30 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             "Must always hold",
             invariant.expr.span,
             "A yes/no condition. Writing it declares a requirement; run a behavioural check to test it.",
+          );
+        }
+        for (const [index, rule] of (d.liveness ?? []).entries()) {
+          const item = child(
+            b,
+            `${id}/eventually/${index}`,
+            "eventually",
+            rule.name,
+            rule.span,
+            "Something that must eventually happen, assuming only the events marked fair.",
+          );
+          if (!item) break;
+          if (rule.after)
+            childField(
+              item,
+              "Whenever this holds",
+              rule.after.span,
+              "A yes/no condition that starts the wait.",
+            );
+          childField(
+            item,
+            "Eventually holds",
+            rule.expr.span,
+            "A yes/no condition that must hold then or later. Run verify to test it.",
           );
         }
       }

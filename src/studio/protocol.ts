@@ -70,4 +70,8 @@ export interface ProjectView {
 export type StudioEvent =
   | { kind: "run"; run: StudioRun }
   | { kind: "saved"; file: StudioFile }
-  | { kind: "recovery"; revision: number; owner: string | null };
+  | { kind: "recovery"; revision: number; owner: string | null }
+  /** The planning store changed; `revision` is its head revision. */
+  | { kind: "planning"; revision: string | null }
+  /** The code index changed (auto-sync or any index); its store revision. */
+  | { kind: "code"; revision: number };

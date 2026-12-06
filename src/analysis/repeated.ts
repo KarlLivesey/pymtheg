@@ -41,7 +41,8 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
           ) {
             if (s.count.value === 1n) walk(s.body, loopVars, loop);
           } else walk(s.body, new Set([...loopVars, s.name]), true);
-        } else if (s.kind === "retry") walk(s.body, loopVars, true);
+        } else if (s.kind === "retry" || s.kind === "while")
+          walk(s.body, loopVars, true);
         else for (const b of blocks(s)) walk(b, loopVars, loop);
       }
     }
@@ -83,6 +84,12 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
             ir.info.get(nodeKey(e.span))?.type,
             e.fields.map((f) => [f.name, canonical(f.value)]),
           ];
+        case "match":
+          return [
+            e.kind,
+            canonical(e.expr),
+            e.arms.map((a) => [a.tag, a.binding, canonical(a.value)]),
+          ];
         default:
           return [e.kind, ...exprChildren(e).map(canonical)];
       }
@@ -110,17 +117,19 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
             (a) => a.mode === "value" && inputsStable(a.expr, e.loopVars),
           ),
         ),
+        // Each call of a `creates result` operation makes a fresh resource.
         mutationAbsent =
           mutationCache.get(target.id) ??
-          target.meta.effects.every((effect) => {
-            effectVisits++;
-            const targets = effectTargets.get(effect);
-            return (
-              !targets ||
-              targets.size === 0 ||
-              (targets.size === 1 && targets.has(target.id))
-            );
-          });
+          (!target.meta.creates &&
+            target.meta.effects.every((effect) => {
+              effectVisits++;
+              const targets = effectTargets.get(effect);
+              return (
+                !targets ||
+                targets.size === 0 ||
+                (targets.size === 1 && targets.has(target.id))
+              );
+            }));
       mutationCache.set(target.id, mutationAbsent);
       const hoist = safeToSuggestHoist(
           target.meta.stable,

@@ -30,7 +30,7 @@ async function project(run) {
     await rm(root, { recursive: true, force: true });
   }
 }
-test("stdio mixed init-free graph: every action, certainty classes, failures, paging and auto-sync", async () =>
+test("stdio mixed init-free graph: every action, certainty classes, failures, paging and auto-sync; oversized names are clipped, exact details page, and wire responses stay bounded", async () =>
   project(async (s, root) => {
     const index = await s.graph("index");
     assert.equal(index.answer.state, "complete");
@@ -119,6 +119,16 @@ test("stdio mixed init-free graph: every action, certainty classes, failures, pa
     assert.match(explore, /^10 {2}func TopGo\(\) \{ MidGo\(\) \}$/m);
     // A call through an interface value: the interface method.
     assert.match(explore, /go\/code\.go:11 → Runner\.Run .*\[definite\]/);
+    // A declaration's doc comment: on its symbol row, and its source from it.
+    const tail = await s.graph("explore", "TailGo");
+    assert.equal(
+      (await tail.page("symbols")).items.find((r) => r.name === "TailGo").doc,
+      "TailGo is documented.\nIt ends the fixture.",
+    );
+    assert.match(
+      tail.answer.explore.text,
+      /^14 {2}\/\/ TailGo is documented\.$/m,
+    );
     const file = await s.graph("file", "go/code.go", { limit: 1 });
     assert.equal(file.answer.summary.truncated, true);
     await writeFile(
@@ -139,6 +149,30 @@ test("stdio mixed init-free graph: every action, certainty classes, failures, pa
     for (const entry of s.log)
       if (["code_graph", "graph_result"].includes(entry.name))
         assert.ok(entry.bytes <= 65536);
+    // Oversized names are explicitly clipped, exact details page, and wire
+    // responses stay bounded.
+    {
+      const names = Array.from(
+        { length: 120 },
+        (_, i) => `Long${i}_${"x".repeat(3000)}`,
+      );
+      await writeFile(
+        join(root, "ts/long.ts"),
+        names.map((name) => `export function ${name}() {}`).join("\n"),
+      );
+      const q = await s.graph("search", "Long", { limit: 100 });
+      assert.equal(q.answer.summary.truncated, true);
+      const page = await q.page("symbols", { limit: 100 });
+      assert.ok(page.nextOffset);
+      assert.ok(page.items.length < 100);
+      assert.match(page.items[0].name, /see detail/);
+      const detail = await q.page("detail", {
+        ref: page.items[0].ref,
+        limit: 100,
+      });
+      assert.equal(detail.nextOffset, 100);
+      for (const entry of s.log) assert.ok(entry.bytes <= 65536);
+    }
   }));
 
 test("bounded CLI and MCP file listings keep top-level declarations ahead of nested functions", async () =>
@@ -237,30 +271,6 @@ test("graph MCP confines uninitialized subdirectories rather than indexing their
     await rm(root, { recursive: true, force: true });
   }
 });
-
-test("oversized names are explicitly clipped, exact details page, and wire responses stay bounded", async () =>
-  project(async (s, root) => {
-    const names = Array.from(
-      { length: 120 },
-      (_, i) => `Long${i}_${"x".repeat(3000)}`,
-    );
-    await writeFile(
-      join(root, "ts/long.ts"),
-      names.map((name) => `export function ${name}() {}`).join("\n"),
-    );
-    const q = await s.graph("search", "Long", { limit: 100 });
-    assert.equal(q.answer.summary.truncated, true);
-    const page = await q.page("symbols", { limit: 100 });
-    assert.ok(page.nextOffset);
-    assert.ok(page.items.length < 100);
-    assert.match(page.items[0].name, /see detail/);
-    const detail = await q.page("detail", {
-      ref: page.items[0].ref,
-      limit: 100,
-    });
-    assert.equal(detail.nextOffset, 100);
-    for (const entry of s.log) assert.ok(entry.bytes <= 65536);
-  }));
 
 /** Production GraphJobs and tools over an in-memory transport; the worker uses the toy registry. */
 async function session(run) {

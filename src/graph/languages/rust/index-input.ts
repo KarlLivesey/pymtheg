@@ -35,6 +35,10 @@ export type RustAnalysisInput = {
     configuration: string;
     /** Design B: each enclosing function's trace (see toolchain-join.ts). */
     functionTraces?: Record<string, { entries: Json[]; at: number[] }>;
+    /** Files the all-features pass answered, with its configuration. */
+    configurations?: Record<string, string>;
+    /** With that pass off: files a non-default feature compiles, with the gate. */
+    featureGates?: Record<string, string>;
   };
   /** C-36: annotate only these files; every file still supplies facts. */
   scope?: readonly string[];

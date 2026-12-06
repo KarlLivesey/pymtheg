@@ -44,15 +44,40 @@ export interface DownloadFailure {
 export function dependencyQuestion(gaps: readonly DependencyGap[]): string {
   const first = gaps[0]!;
   const missing = [...new Set(gaps.flatMap((gap) => gap.missing))].sort();
-  const where = (gap: DependencyGap) =>
-    gap.directory === "." ? "the project" : `${gap.directory}/`;
+  // Install roots sharing a command (or a missing tool) read as one choice.
+  const groups = new Map<string, DependencyGap[]>();
+  for (const gap of gaps) {
+    const key = gap.notInstalled
+      ? `missing ${gap.notInstalled}`
+      : `${gap.command}\u0000${gap.writes}`;
+    groups.set(key, [...(groups.get(key) ?? []), gap]);
+  }
+  const lines = [...groups.values()].map((same) => {
+    const [gap] = same as [DependencyGap];
+    // The project itself first, then the folders in path order.
+    const ordered = [...same].sort(
+      (a, b) => Number(b.directory === ".") - Number(a.directory === "."),
+    );
+    const folders = packageList(
+      ordered.map((g) =>
+        g.directory === "." ? "the project" : `${g.directory}/`,
+      ),
+    );
+    return gap.notInstalled
+      ? `not possible here, ${gap.notInstalled} is not installed (for ${folders})`
+      : `run \`${gap.command}\` in ${folders} (writes ${gap.writes})`;
+  });
+  const yes =
+    lines.length === 1
+      ? [
+          lines[0]!.startsWith("not possible")
+            ? `  [y] yes: ${lines[0]}`
+            : `  [y] yes, ${lines[0]}`,
+        ]
+      : ["  [y] yes:", ...lines.map((line) => `        ${line}`)];
   return [
     `These ${first.language} packages aren't downloaded: ${packageList(missing)}. Do you want me to download them?`,
-    ...gaps.map((gap) =>
-      gap.notInstalled
-        ? `  [y] yes: not possible here, ${gap.notInstalled} is not installed (for ${where(gap)})`
-        : `  [y] yes, run \`${gap.command}\` in ${where(gap)} (writes ${gap.writes})`,
-    ),
+    ...yes,
     first.tempCopy
       ? `  [t] temp copy, into ${first.tempCopy} only (your project isn't changed)`
       : "  [t] temp copy: not available for this language",
@@ -61,7 +86,9 @@ export function dependencyQuestion(gaps: readonly DependencyGap[]): string {
   ].join("\n");
 }
 
-/** Asks once; input that ends without an answer is undefined. */
+/** Asks once; input that ends without an answer is undefined. Enter takes
+ * what an index without a terminal does: the temp copy where there is one,
+ * else no (both leave the project unchanged). */
 export async function askDependencies(
   gaps: readonly DependencyGap[],
   input: Readable,
@@ -69,7 +96,8 @@ export async function askDependencies(
   signal?: AbortSignal,
 ): Promise<{ answer: DependencyAnswer; always: boolean } | undefined> {
   const temp = !!gaps[0]?.tempCopy;
-  const ask = `Download? [y/${temp ? "t/" : ""}n] `;
+  const enter: DependencyAnswer = temp ? "temp" : "no";
+  const ask = `Download? [y/${temp ? "t/" : ""}n, Enter: ${temp ? "t" : "n"}] `;
   // Lines are read as they come, so typed-ahead or piped answers count.
   const prompt = createInterface({ input, terminal: false });
   const close = () => prompt.close();
@@ -78,6 +106,7 @@ export async function askDependencies(
     output.write(`${dependencyQuestion(gaps)}\n${ask}`);
     for await (const line of prompt) {
       const key = line.trim();
+      if (!key) return { answer: enter, always: false };
       const answer = (
         { y: "yes", t: "temp", n: "no" } as Record<string, DependencyAnswer>
       )[key.toLowerCase()];
@@ -261,11 +290,13 @@ export async function settleDependencies(
           : "Not kept: this project has no .pymtheg/settings.json (run pymtheg init).\n",
       );
     let answer = given ?? remembered[language];
+    let asked = false;
     if (answer === undefined && options.ask && trusted) {
       if (missing.every((name) => said[language]?.includes(name)))
         answer = "no";
       else {
         const given = await options.ask(own);
+        asked = true;
         answer = given?.answer;
         if (given?.always)
           write(
@@ -295,6 +326,7 @@ export async function settleDependencies(
     if (!trusted && answer === "yes") answer = fallback;
     if (!trusted && answer === "temp" && language !== "rust") answer = "no";
     answers[language] = answer;
+    const failedMissing: string[] = [];
     for (const gap of own) {
       if (answer !== "no" && !(answer === "temp" && language === "rust"))
         write(
@@ -305,8 +337,20 @@ export async function settleDependencies(
       const failed = await carryOut(root, gap, answer, write, signal);
       if (failed) {
         failures.push({ language, directory: gap.directory, error: failed });
+        failedMissing.push(...gap.missing);
         write(`Download failed (${failed}); indexing with what's there.\n`);
       }
+    }
+    // What the user chose to download and could not be is asked about
+    // again, as after a no, only once another package is missing.
+    if (asked && failedMissing.length) {
+      said[language] = [
+        ...new Set([...(said[language] ?? []), ...failedMissing]),
+      ].sort();
+      await writeDeclined(root, said);
+      write(
+        `Not asked again about these ${language} packages until another one is missing.\n`,
+      );
     }
   }
   return { answers, failures };

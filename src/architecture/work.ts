@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { settledStatuses } from "./plan-progress.js";
 import { codeKinds } from "./plan-status.js";
 import {
   sourceRegistry,
@@ -13,6 +14,11 @@ import type {
   workIssueSchema,
 } from "./schema.js";
 import type { z } from "zod";
+import {
+  entitiesInIndexOrder,
+  planningRecordsFor,
+  type PlanningRecords,
+} from "./plan-entities.js";
 export interface EvidenceSnapshot {
   id: string;
   entities: (Pick<ArchitectureEntity, "id" | "contentHash"> & {
@@ -75,11 +81,20 @@ export function openArchitectureWork(
   index: ArchitectureIndex,
   history: ReadonlyMap<string, EvidenceSnapshot>,
   documents: readonly ArchitectureDocument[] = [],
+  /** The revision's planning records (default: the index's own). */
+  records: PlanningRecords = planningRecordsFor(null, index),
 ) {
-  const authored = authoredDocuments(index, documents);
+  const authored = authoredDocuments(index, documents, records);
   const forkTargets = forkReviewTargets(index, documents);
-  const issues: z.infer<typeof workIssueSchema>[] = [],
-    current = new Map(index.entities.map((e) => [e.id, e]));
+  const issues: z.infer<typeof workIssueSchema>[] = [];
+  // Other entities from the index; planning records from `records`.
+  const others = new Map(
+    index.entities.filter((e) => !e.planning).map((e) => [e.id, e]),
+  );
+  const current = {
+    get: (id: string) =>
+      id.startsWith("plan:") ? records.get(id) : others.get(id),
+  };
   const outgoing = new Map<string, typeof index.edges>(),
     previousEntities = new Map(
       [...history].map(([id, prior]) => [
@@ -92,7 +107,17 @@ export function openArchitectureWork(
     group.push(edge);
     outgoing.set(edge.from, group);
   }
-  for (const entity of index.entities) {
+  const answeredBy = new Set(
+    index.edges
+      .filter(
+        (e) =>
+          e.kind === "satisfies" &&
+          settledStatuses.has(current.get(e.from)?.status ?? ""),
+      )
+      .map((e) => e.to),
+  );
+  const answered = (id: string) => answeredBy.has(id);
+  for (const entity of entitiesInIndexOrder(index, records)) {
     const plan = entity.planning;
     if (!plan) continue;
     const add = (
@@ -124,6 +149,17 @@ export function openArchitectureWork(
       ["proposed", "in-progress"].includes(entity.status)
     )
       add("open-decision", "This decision or risk is still open.");
+    // A question is answered by a settled record that satisfies it (a
+    // decision, once accepted), as plan progress reads it.
+    if (
+      entity.kind === "question" &&
+      entity.status !== "superseded" &&
+      !answered(entity.id)
+    )
+      add(
+        "open-question",
+        "This question is still open: no accepted decision satisfies it.",
+      );
     const links = outgoing.get(entity.id) ?? [];
     // A baseline records when a never-reviewed link was added; only an explicit review is a review.
     const referenceFor = (to: string) => {
@@ -178,9 +214,15 @@ export function openArchitectureWork(
             linkReview,
           );
       }
-    // A record is never stale with respect to itself.
+    // A record is never stale with respect to itself. A target linked by
+    // several connection kinds is compared once, not once per kind.
+    const compared = new Set<string>();
     const documentLinks = links.filter(
-      (link) => !link.to.startsWith("source:") && link.to !== entity.id,
+      (link) =>
+        !link.to.startsWith("source:") &&
+        link.to !== entity.id &&
+        !compared.has(link.to) &&
+        !!compared.add(link.to),
     );
     const unknownReported = new Set<string>();
     for (const link of documentLinks) {
@@ -225,7 +267,7 @@ export function openArchitectureWork(
       if (before?.name && after && before.name !== after.name)
         addLink(
           "retitled-target",
-          `Linked target was renamed from “${before.name.slice(0, 240)}” to “${after.name.slice(0, 240)}” ${since(linkReview)}. Review whether this decision still points to the intended design.`,
+          `Linked target was renamed from “${before.name.slice(0, 240)}” to “${after.name.slice(0, 240)}” ${since(linkReview)}. Review whether this record still points to the intended design.`,
           link.to,
           linkReview,
         );
@@ -290,6 +332,7 @@ export function openArchitectureWork(
 export function authoredDocuments(
   index: ArchitectureIndex,
   documents: readonly ArchitectureDocument[],
+  records: PlanningRecords = planningRecordsFor(null, index),
 ) {
   if (documents.some((d) => d.path === sourceRegistryPath))
     return new Set([
@@ -297,9 +340,7 @@ export function authoredDocuments(
       nativePlanPath,
     ]);
   // Legacy workspaces without provenance: don't demote their plans to imported gaps.
-  return new Set(
-    index.entities.filter((e) => e.planning).map((e) => e.document),
-  );
+  return new Set(records.documents());
 }
 export function newlyBrokenAuthoredLinks(
   before: ArchitectureIndex | null | undefined,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { ProjectIR, Type } from "../semantic/core.js";
-import { nodeKey } from "../language/ast.js";
+import { memberType } from "../semantic/core-types.js";
+import { passModes, type PassMode } from "../language/ast.js";
 export type ValueShape =
   | { kind: "bool" | "int" | "nat" | "string" | "unit"; label: string }
   | { kind: "list"; label: string; item: ValueShape }
@@ -21,7 +22,7 @@ export interface CallableShape {
     shape: ValueShape;
     typeKey?: string;
     bound?: string;
-    mode?: "value" | "take" | "borrow";
+    mode?: PassMode;
   }[];
   result: ValueShape;
   abstract: boolean;
@@ -79,6 +80,11 @@ function visitShape(
     visitShape(ir, t, ancestors, depth + 1, budget);
   switch (type.kind) {
     case "primitive":
+      if (type.name === "Duration")
+        return {
+          kind: "unsupported",
+          label: "Duration: write it in the source, for example 30s",
+        };
       return {
         kind: (
           {
@@ -93,6 +99,11 @@ function visitShape(
       };
     case "list":
       return { kind: "list", label: "List", item: nested(type.element) };
+    case "map":
+      return {
+        kind: "unsupported",
+        label: "Map: write its entries in the source",
+      };
     case "result": {
       const errors = nested(type.error);
       if (errors.kind !== "tagged")
@@ -103,6 +114,8 @@ function visitShape(
         variants: [{ tag: "Ok", payload: nested(type.ok) }, ...errors.variants],
       };
     }
+    case "param":
+      return { kind: "unsupported", label: "Type parameter" };
     case "nominal": {
       const declaration = ir.symbols.get(type.id);
       if (!declaration) return { kind: "unsupported", label: "Unknown type" };
@@ -116,7 +129,7 @@ function visitShape(
         throw new ShapeTooLarge("guided shape limit");
       const next = new Set(ancestors).add(type.id);
       const field = (t: import("../language/ast.js").TypeRef) =>
-        visitShape(ir, ir.types.get(nodeKey(t.span)), next, depth + 1, budget);
+        visitShape(ir, memberType(ir, type, t), next, depth + 1, budget);
       return declaration.fields === null
         ? {
             kind: "tagged",
@@ -194,7 +207,7 @@ export function isCallableShape(v: unknown): v is CallableShape {
         isValueShape(p.shape) &&
         (p.mode === undefined ||
           (typeof p.mode === "string" &&
-            ["value", "take", "borrow"].includes(p.mode))) &&
+            (passModes as readonly string[]).includes(p.mode))) &&
         (p.bound === undefined ||
           (typeof p.bound === "string" && /^\d+$/.test(p.bound))),
     ) &&

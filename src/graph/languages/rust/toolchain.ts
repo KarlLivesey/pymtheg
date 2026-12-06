@@ -7,7 +7,7 @@
  * rust-analyzer runs the project's build scripts and proc macros, as building
  * it would.
  *
- * Policy (decisions D17, D21, D22; docs/changes/C-43.md):
+ * Policy (decisions D17, D21, D22):
  * - offline (CARGO_NET_OFFLINE), never a download;
  * - one configuration: the host target, default features, all targets,
  *   cfg(test) on, build scripts and proc macros on; the rustup toolchain
@@ -50,6 +50,7 @@ import {
 } from "./toolchain-prepare.js";
 import {
   inputsFingerprint,
+  registryState,
   readAnalyzerCache,
   writeAnalyzerCache,
   type ResolvedInputs,
@@ -141,6 +142,8 @@ export interface AnalyzerRun {
   key: string;
   /** An observation only. */
   elapsedMs: number;
+  /** Observations only: each step of a fresh run, in milliseconds. */
+  stages?: Record<string, number>;
 }
 
 /** rust-analyzer's SCIP index of this snapshot, from the cache or a fresh run. */
@@ -158,7 +161,7 @@ export async function runAnalyzer(
   noteKey?: (key: string) => void,
   /** With a previous key, this call can only load matching verified bytes. */
   expectedKey?: string,
-  /** Source first: a miss starts no run and answers `pending`. */
+  /** Source first, or a query's sync: a miss starts no run and answers `pending`. */
   cacheOnly = false,
 ): Promise<AnalyzerRun | Unavailable | { pending: true }> {
   await mkdir(workDir, { recursive: true });
@@ -181,15 +184,20 @@ export async function runAnalyzer(
         ...ANALYZER_CONFIG,
         cargo: { ...ANALYZER_CONFIG.cargo, noDefaultFeatures: true },
       }
-    : manifest
+    : controls.allFeatures
       ? {
           ...ANALYZER_CONFIG,
-          cargo: { ...ANALYZER_CONFIG.cargo, target: install.host },
+          cargo: { ...ANALYZER_CONFIG.cargo, features: "all" },
         }
-      : ANALYZER_CONFIG;
+      : manifest
+        ? {
+            ...ANALYZER_CONFIG,
+            cargo: { ...ANALYZER_CONFIG.cargo, target: install.host },
+          }
+        : ANALYZER_CONFIG;
   const stem = join(
     workDir,
-    `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}`,
+    `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}${controls.allFeatures ? "-allfeatures" : ""}`,
   );
   const entry = await readAnalyzerCache(stem, true, signal, controls);
   if (!entry) noteKey?.(key);
@@ -276,6 +284,18 @@ export async function runAnalyzer(
     signal?.throwIfAborted();
     await mkdir(run, { recursive: true, mode: 0o700 });
     const runReal = await realpath(run);
+    // Observations only: when each step of a fresh run began.
+    const marks: [string, number][] = [];
+    const mark = (step: string) => marks.push([step, performance.now()]);
+    const stagesOf = () => {
+      mark("end");
+      return Object.fromEntries(
+        marks
+          .slice(0, -1)
+          .map(([step, at], i) => [step, Math.round(marks[i + 1]![1] - at)]),
+      );
+    };
+    mark("copy");
     await copyProject(root, project, signal);
     if (
       manifest &&
@@ -375,9 +395,19 @@ export async function runAnalyzer(
         unavailable:
           "a selected Rust manifest requires the host target and default features",
       };
+    // A build target whose standard library is not installed cannot build:
+    // say so at once rather than run rust-analyzer to a partial index.
+    if (
+      buildFor !== install.host &&
+      !existsSync(join(install.sysroot, "lib", "rustlib", buildFor, "lib"))
+    )
+      return {
+        unavailable: `the build target ${buildFor} is not installed for this toolchain (rustup target add ${buildFor})`,
+      };
     const capturedSources = manifest
       ? new Map(sources.map((file) => [file.path, file.text]))
       : undefined;
+    mark("cargoFacts");
     const cargoRun = await cargoRunFacts(install, env, options, {
       root,
       project,
@@ -387,6 +417,7 @@ export async function runAnalyzer(
       manifest,
       capturedSources,
       noDefaultFeatures: controls.noDefaultFeatures,
+      allFeatures: controls.allFeatures,
       macroInputsCaptured,
       macroManifests,
     });
@@ -399,7 +430,17 @@ export async function runAnalyzer(
       cfgFlags,
       resolvedFolders,
       packageDirs,
+      registryPackages,
     } = cargoRun;
+    // Without a lock, what cargo resolved from the cache is an input
+    // (ResolvedInputs.registry), captured as it was when cargo resolved.
+    const lockless =
+      contexts.find((file) => file.path === lockPath(manifest))?.text ===
+      undefined;
+    const registry = lockless
+      ? { cargoHome: install.cargoHome, packages: registryPackages }
+      : undefined;
+    const registryAtResolve = registry ? registryState(registry) : undefined;
     if (manifest && capturedSources) {
       const unchecked = await checkSelectedBinary(install.cargo, options, {
         partial,
@@ -413,6 +454,7 @@ export async function runAnalyzer(
       if (unchecked) return unchecked;
     }
     const limitMs = controls.limitMs;
+    mark("analyzer");
     const indexed = await analyzerIndex(install.analyzer, options, limitMs, {
       run,
       config,
@@ -429,6 +471,7 @@ export async function runAnalyzer(
     // cannot be read is reported and never kept.
     let documents: ScipDocument[];
     try {
+      mark("decode");
       documents = analyzerDocuments(scip, facts, manifest, inactive);
     } catch (error) {
       return {
@@ -469,6 +512,7 @@ export async function runAnalyzer(
       )
         partial.length = 0;
     }
+    mark("buildInputs");
     const resolvedFiles = await buildScriptInputs(
       target,
       packageDirs,
@@ -476,13 +520,20 @@ export async function runAnalyzer(
       run,
       runReal,
     );
-    const inputs: ResolvedInputs = {
-      folders: [...resolvedFolders].sort(),
-      files: [...resolvedFiles].sort(),
-    };
     const lockText = contexts.find(
       (file) => file.path === lockPath(manifest),
     )?.text;
+    const inputs: ResolvedInputs = {
+      folders: [...resolvedFolders].sort(),
+      files: [...resolvedFiles].sort(),
+      ...(registry ? { registry } : {}),
+    };
+    if (registry && registryState(registry) !== registryAtResolve)
+      return {
+        unavailable:
+          "the Cargo cache changed for a resolved package during the Rust toolchain run",
+      };
+    mark("cacheState");
     if (
       (await crateCacheState(install.cargoHome, lockText, signal)) !==
       crateCache
@@ -515,6 +566,7 @@ export async function runAnalyzer(
         .find((r) => !r.startsWith("..") && !isAbsolute(r))
         ?.split(sep)
         .join("/");
+    mark("gaps");
     const scriptGaps: ScriptGap[] = [];
     for (const name of missing?.scripts ?? []) {
       const dirs = packageDirs.get(name);
@@ -534,6 +586,7 @@ export async function runAnalyzer(
     // queries need the kept index to treat it as current; the missing
     // answers come once a Rust input changes the key.
     if (!partial.length && !failures.files.size) {
+      mark("write");
       cacheIdentity = await writeAnalyzerCache(
         workDir,
         stem,
@@ -565,6 +618,7 @@ export async function runAnalyzer(
       ...(cacheIdentity ? { cacheIdentity } : {}),
       key: hashParts(key, fingerprint),
       elapsedMs,
+      stages: stagesOf(),
     };
   } finally {
     // Never masks the run's own outcome: a folder that cannot be removed is

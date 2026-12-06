@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { browserExecutable } from "./browser-launch.mjs";
-import {
-  chromium,
-  firefox,
-  webkit,
-  expect as baseExpect,
-} from "@playwright/test";
+import { browserExecutable, browserType } from "./browser-launch.mjs";
+import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
@@ -30,7 +25,7 @@ try {
     "op use(n: Nat) -> Unit requires n > 0 effects(remote.Net);\nflow caller(n: Nat) -> Unit effects(remote.Net) {\n  call use(n);\n  return unit;\n}\n",
   );
   app = await startStudio({ path: root });
-  browser = await { chromium, firefox, webkit }[engine].launch({
+  browser = await browserType(engine).launch({
     headless: true,
     executablePath: browserExecutable(engine),
   });
@@ -162,7 +157,7 @@ try {
     false,
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/state-range-narrow.png"),
+    path: browserEvidence("product-audit/state-range-narrow.png"),
     fullPage: true,
   });
   await min.fill("1");

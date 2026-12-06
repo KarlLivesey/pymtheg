@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { browserLaunchOptions } from "./browser-launch.mjs";
+import { browserLaunchOptions, browserType } from "./browser-launch.mjs";
 import {
   chromium,
   firefox,
@@ -29,7 +29,7 @@ try {
     "op lookup(id: Nat) -> Unit; flow main() -> Unit { call lookup(true); }",
   );
   app = await startStudio({ path: file });
-  browser = await engines[name].launch({
+  browser = await browserType(name).launch({
     ...browserLaunchOptions(name),
     ...(process.env.PYM_BROWSER_EXECUTABLE
       ? { executablePath: process.env.PYM_BROWSER_EXECUTABLE }
@@ -115,9 +115,7 @@ try {
   );
   assert.ok(layout.mainTop >= layout.headerBottom - 1, JSON.stringify(layout));
   await page.screenshot({
-    path: browserEvidence(
-      "evidence/product-audit/cross-browser-" + name + ".png",
-    ),
+    path: browserEvidence("product-audit/cross-browser-" + name + ".png"),
     fullPage: true,
   });
   assert.deepEqual(errors, []);

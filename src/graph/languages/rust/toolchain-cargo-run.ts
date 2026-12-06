@@ -99,6 +99,8 @@ export interface CargoRunFacts {
   resolvedFolders: Set<string>;
   /** Every package's folders, by package name. */
   packageDirs: Map<string, string[]>;
+  /** The registry packages cargo resolved, as `name version`. */
+  registryPackages: string[];
 }
 
 export async function cargoRunFacts(
@@ -114,6 +116,7 @@ export async function cargoRunFacts(
     manifest: string | undefined;
     capturedSources: ReadonlyMap<string, string> | undefined;
     noDefaultFeatures: boolean | undefined;
+    allFeatures?: boolean | undefined;
     macroInputsCaptured: boolean;
     macroManifests: ReadonlyMap<string, string | undefined>;
   },
@@ -127,6 +130,7 @@ export async function cargoRunFacts(
     manifest,
     capturedSources,
     noDefaultFeatures,
+    allFeatures,
     macroInputsCaptured,
     macroManifests,
   } = run;
@@ -154,6 +158,7 @@ export async function cargoRunFacts(
   let units: ExpectedUnits | undefined;
   let macroMetadata: Metadata | undefined;
   let cfgFlags: string[] = [];
+  const registryPackages = new Set<string>();
   const resolvedFolders = new Set<string>();
   const packageDirs = new Map<string, string[]>();
   if (meta.kind === "exited" && meta.code === 0)
@@ -186,6 +191,7 @@ export async function cargoRunFacts(
           "-e",
           "normal,build,dev",
           ...(noDefaultFeatures ? ["--no-default-features"] : []),
+          ...(allFeatures ? ["--all-features"] : []),
           "--prefix",
           "none",
           "--format",
@@ -207,6 +213,7 @@ export async function cargoRunFacts(
         macroInputsCaptured &&
         !manifest &&
         !noDefaultFeatures &&
+        !allFeatures &&
         !targets.length &&
         tree.kind === "exited" &&
         tree.code === 0 &&
@@ -235,6 +242,7 @@ export async function cargoRunFacts(
             buildFor,
             ...(member ? ["-p", member] : []),
             ...(noDefaultFeatures ? ["--no-default-features"] : []),
+            ...(allFeatures ? ["--all-features"] : []),
           ],
           {
             ...options(),
@@ -278,6 +286,9 @@ export async function cargoRunFacts(
         resolvedFolders.add(dir);
       }
       for (const pkg of metadata.packages)
+        if (/^(registry|sparse)\+/.test(pkg.source ?? "") && pkg.version)
+          registryPackages.add(`${pkg.name} ${pkg.version}`);
+      for (const pkg of metadata.packages)
         if (pkg.manifest_path)
           packageDirs.set(pkg.name, [
             ...(packageDirs.get(pkg.name) ?? []),
@@ -298,6 +309,7 @@ export async function cargoRunFacts(
     cfgFlags,
     resolvedFolders,
     packageDirs,
+    registryPackages: [...registryPackages].sort(),
   };
 }
 

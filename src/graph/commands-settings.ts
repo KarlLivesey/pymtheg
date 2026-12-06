@@ -9,7 +9,6 @@ import {
   readLocalTrust,
   toolInsideCheckout,
 } from "../project/local-trust.js";
-import { readWorkspace } from "../project/workspace.js";
 import {
   committedToolPaths,
   type GraphConfig,
@@ -31,6 +30,8 @@ import {
 export interface CommandSettings {
   toolchains: Record<string, boolean | string>;
   rustManifest: string | undefined;
+  /** `graph.rustAllFeatures`: the opt-in all-features pass. */
+  rustAllFeatures: boolean;
   /** C-109: this machine's declared Rust compiler inputs. */
   rustInputs: RustInputs | undefined;
   /** The digest of the settings file that named the Rust manifest. */
@@ -60,6 +61,7 @@ export async function loadCommandSettings(
 ): Promise<CommandSettings> {
   let toolchains: Record<string, boolean | string> = {};
   let rustManifest: string | undefined;
+  let rustAllFeatures = false;
   let rustInputs: RustInputs | undefined;
   let rustSettingsHash: string | null = null;
   let settingsError: string | null = null;
@@ -77,6 +79,7 @@ export async function loadCommandSettings(
     effectiveTrust = trustState(config, local);
     toolchains = graphToolchains(config, local);
     rustInputs = localRustInputs(config, local);
+    rustAllFeatures = config.graph?.rustAllFeatures === true;
     ignoredPaths = committedToolPaths(config);
     // Trust permits routes; only captured source activates them. Filter
     // before tool checks and checkpoint settings so absent languages do
@@ -109,13 +112,16 @@ export async function loadCommandSettings(
       rustManifest = config.graph?.rustManifest;
       if (rustManifest !== undefined) rustSettingsHash = hash;
     }
-    if (await readWorkspace(root).catch(() => null)) trust = effectiveTrust;
+    // D22: the trust that applies, reported whether or not the project was
+    // ever initialised (a project never set up has no answer either).
+    trust = effectiveTrust;
   } catch (error) {
     settingsError = error instanceof Error ? error.message : String(error);
   }
   return {
     toolchains,
     rustManifest,
+    rustAllFeatures,
     rustInputs,
     rustSettingsHash,
     settingsError,
@@ -159,7 +165,7 @@ export async function projectSourceFilter(root: string): Promise<SourceFilter> {
 
 /** The settings a completion is recorded under (part of its fingerprint). */
 export function checkpointSettings(settings: CommandSettings) {
-  const { toolchains, rustManifest, rustInputs } = settings;
+  const { toolchains, rustManifest, rustAllFeatures, rustInputs } = settings;
   const toolchainOn = Object.keys(toolchains).length > 0;
   return {
     excludes: alwaysExcluded,
@@ -168,6 +174,9 @@ export function checkpointSettings(settings: CommandSettings) {
     trust: settings.effectiveTrust,
     toolchains: toolchainOn ? toolchains : "disabled",
     ...(rustManifest === undefined ? {} : { rustManifest }),
+    ...(rustAllFeatures && toolchains.rust !== undefined
+      ? { rustAllFeatures }
+      : {}),
     // C-109: only the declaration's digest; its proof is in the route key.
     ...(rustInputs && toolchains.rust !== undefined
       ? { rustInputs: contentHash(Buffer.from(JSON.stringify(rustInputs))) }

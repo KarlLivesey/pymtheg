@@ -19,6 +19,9 @@ import {
   initialFlowStates,
 } from "./flow-state.js";
 import { ordinarySuccessors } from "./flow-step.js";
+import type { Span } from "../shared/identity.js";
+import { nodeKey } from "../language/ast.js";
+import { callable } from "../semantic/core.js";
 import { NO_PROPERTY, propertyKinds } from "./flow-machine.js";
 export {
   FlowUnsupported,
@@ -92,19 +95,66 @@ export function flowSuccessors(
       ))
   )
     return normal;
-  const cancelled = clone(state),
-    current = cancelled.frames.at(-1)!;
-  current.cancelling = true;
-  delete current.pending;
-  current.pc = program.cancel ?? 0;
+  // Cancellation abandons a parallel block: unstarted branches never run.
+  // An iteration started after a parallel for failed may also be stopped
+  // on its own: it cleans up and the flow that started it carries on.
+  const interrupt = (stopping: boolean): FlowEdge => {
+    const cancelled = clone(state),
+      current = cancelled.frames.at(-1)!;
+    current.cancelling = true;
+    if (stopping) current.stopping = true;
+    delete current.pending;
+    delete current.parallel;
+    delete current.fanout;
+    current.pc = program.cancel ?? 0;
+    return {
+      state: cancelled,
+      operation: stopping ? "parallel stop" : "cancel",
+      span: stmt?.span ?? program.flow.span,
+    };
+  };
   return [
     ...normal,
-    {
-      state: cancelled,
-      operation: "cancel",
-      span: stmt?.span ?? program.flow.span,
-    },
+    interrupt(false),
+    ...(frame.stoppable ? [interrupt(true)] : []),
   ];
+}
+/**
+ * Why a running flow state can take no step of its own, or undefined when it
+ * can: a protocol call whose submit event is disabled, or a submitted call no
+ * outcome of which holds.
+ */
+export function blockedStep(
+  plan: FlowProgram,
+  state: FlowState,
+): { message: string; span: Span } | undefined {
+  if (state.status !== "running") return undefined;
+  try {
+    if (ordinarySuccessors(plan, state).length) return undefined;
+  } catch {
+    return undefined;
+  }
+  const frame = state.frames.at(-1)!,
+    program = plan.programs.get(frame.flow)!,
+    stmt = program.code[frame.pc]?.stmt;
+  const span = stmt?.span ?? program.flow.span;
+  const pending = frame.pending && plan.ir.symbols.get(frame.pending.op);
+  if (pending)
+    return {
+      message: `The flow cannot complete: no outcome of ${pending.name} can ever hold, so the call is never answered`,
+      span,
+    };
+  const target =
+    stmt?.kind === "invoke"
+      ? plan.ir.info.get(nodeKey(stmt.span))?.target
+      : undefined;
+  const called = target ? plan.ir.symbols.get(target) : undefined;
+  if (called && callable(called) && called.meta.protocol)
+    return {
+      message: `The flow cannot complete: ${called.name} can never be submitted, because protocol event ${called.meta.protocol.submit} stays disabled`,
+      span,
+    };
+  return { message: "The flow cannot complete: no step can follow", span };
 }
 export function flowGraph(plan: FlowProgram): FlowGraph {
   const states: FlowState[] = [],
@@ -137,6 +187,29 @@ export function flowGraph(plan: FlowProgram): FlowGraph {
         throw new FlowUnsupported("Flow transition budget exceeded");
     }
   }
+  // A running state from which no path reaches a return or a violation,
+  // other than by cancelling it, cannot complete; the points where its own
+  // step is impossible are reported.
+  const finishing = new Set<number>(),
+    predecessors = new Map<number, number[]>();
+  for (const e of edges)
+    if (e.operation !== "cancel")
+      predecessors.set(e.to, [...(predecessors.get(e.to) ?? []), e.from]);
+  const queue = states.flatMap((s, i) =>
+    s.status === "returned" || s.status === "violated" ? [i] : [],
+  );
+  for (const i of queue) finishing.add(i);
+  for (let k = 0; k < queue.length; k++)
+    for (const p of predecessors.get(queue[k]!) ?? [])
+      if (!finishing.has(p)) {
+        finishing.add(p);
+        queue.push(p);
+      }
+  const blocked = states.flatMap((s, i) => {
+    if (finishing.has(i)) return [];
+    const why = blockedStep(plan, s);
+    return why ? [{ state: i, ...why }] : [];
+  });
   const scopeIssues: string[] = [];
   for (const origin of ["inputs", "results"] as const)
     for (const key of Object.keys(plan.scope[origin] ?? {}))
@@ -147,7 +220,11 @@ export function flowGraph(plan: FlowProgram): FlowGraph {
   if (scopeIssues.length && !states.some((state) => !!state.error))
     throw new FlowUnsupported(scopeIssues.join("; "));
   const assumptions = [...plan.assumptions];
-  if (!propertyKinds(plan, states).length && !assumptions.includes(NO_PROPERTY))
+  if (
+    !propertyKinds(plan, states).length &&
+    !blocked.length &&
+    !assumptions.includes(NO_PROPERTY)
+  )
     assumptions.push(NO_PROPERTY);
   return {
     states,
@@ -155,6 +232,7 @@ export function flowGraph(plan: FlowProgram): FlowGraph {
     edges,
     assumptions,
     ...(scopeIssues.length ? { scopeIssues } : {}),
+    ...(blocked.length ? { blocked } : {}),
     entryId: plan.entry.id,
   };
 }

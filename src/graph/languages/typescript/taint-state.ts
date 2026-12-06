@@ -4,7 +4,7 @@ import { CheckerInstantiationLimit } from "./checker-bound.js";
 
 /**
  * Taint: a failure with a failed-file cause is a value that passes through
- * every lookup that depends on it (docs/changes/W2-D.md, "Failed files").
+ * every lookup that depends on it.
  * Computed once per checker, after binding, over the declarations of the
  * program's valid captured files, with the compiler's own symbol and alias
  * resolution:
@@ -84,6 +84,9 @@ export const exhaustedFor = new WeakSet<ts.TypeChecker>();
 /** Whether this checker's taint walk stopped at the budget (its taint is unknown). */
 export const taintExhausted = (checker: ts.TypeChecker) =>
   exhaustedFor.has(checker);
+/** Whether this checker's walk ran and finished within its budget. */
+export const taintFinished = (checker: ts.TypeChecker) =>
+  memo.has(checker) && !exhaustedFor.has(checker);
 /** Taints of walks that stopped at the budget (see `taintUnknown`). */
 export const unknownTaints = new WeakSet<Taint>();
 /**

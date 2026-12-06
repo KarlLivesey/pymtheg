@@ -16,8 +16,6 @@ export function ArchitectureViewHeader({
   editing,
   naming,
   busy,
-  implementationOpen,
-  setImplementationOpen,
   planningActionHelp,
   startPlanning,
   editDocument,
@@ -33,8 +31,6 @@ export function ArchitectureViewHeader({
   editing: boolean;
   naming: boolean;
   busy: boolean;
-  implementationOpen: boolean;
-  setImplementationOpen: React.Dispatch<React.SetStateAction<boolean>>;
   planningActionHelp: string;
   startPlanning: (
     initial: PlanItem | undefined,
@@ -99,14 +95,6 @@ export function ArchitectureViewHeader({
       </div>
       <div className="architecture-actions">
         <button
-          className="button secondary"
-          aria-pressed={implementationOpen}
-          disabled={planning || editing || naming}
-          onClick={() => setImplementationOpen((v) => !v)}
-        >
-          {implementationOpen ? "Back to architecture" : "Plan & code graphs"}
-        </button>
-        <button
           className="button primary"
           disabled={
             !draft.ready || !!draft.restored || planning || editing || naming
@@ -126,32 +114,28 @@ export function ArchitectureViewHeader({
         >
           Import documents
         </button>
+        <button
+          className="button secondary"
+          disabled={
+            !draft.ready || !!draft.restored || planning || editing || naming
+          }
+          onClick={() => {
+            let number = 1,
+              candidate = "notes/decision.md";
+            while (index?.documents.some((d) => d.path === candidate))
+              candidate = `notes/decision-${++number}.md`;
+            editDocument(
+              candidate,
+              "# New decision\n\nStatus: proposed\n\nReason and consequences:\n",
+              "Record architecture decision",
+              true,
+            );
+          }}
+        >
+          Add document
+        </button>
         {index && (
           <>
-            <button
-              className="button secondary"
-              disabled={
-                !draft.ready ||
-                !!draft.restored ||
-                planning ||
-                editing ||
-                naming
-              }
-              onClick={() => {
-                let number = 1,
-                  candidate = "notes/decision.md";
-                while (index.documents.some((d) => d.path === candidate))
-                  candidate = `notes/decision-${++number}.md`;
-                editDocument(
-                  candidate,
-                  "# New decision\n\nStatus: proposed\n\nReason and consequences:\n",
-                  "Record architecture decision",
-                  true,
-                );
-              }}
-            >
-              Add document
-            </button>
             <button
               className="button secondary"
               disabled={

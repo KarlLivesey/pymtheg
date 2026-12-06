@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { errorMessage } from "../shared/error-message.js";
 import { documentSetHash } from "./manifest.js";
 export { documentSetHash } from "./manifest.js";
 import { compareText } from "../shared/order.js";
@@ -12,11 +11,6 @@ import { z } from "zod";
 import { documentSchema, revisionSchema } from "./schema.js";
 import { architectureDraftSchema } from "./draft.js";
 import { hash } from "../shared/identity.js";
-import {
-  decodeObservation,
-  observationPath,
-} from "../implementation/storage.js";
-import { isObservationPart } from "./limits.js";
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const documents = z
   .array(z.object({ path: documentSchema.shape.path, hash: digest }).strict())
@@ -54,11 +48,90 @@ const historyV2Schema = z
   })
   .strict();
 /** Snapshot IDs retain old lineage; contentHash binds canonical document content. */
-export const historySchema = historyV2Schema.extend({
+const historyV3Schema = historyV2Schema.extend({
   schema: z.literal("pymtheg.architecture-history/v3"),
   snapshots: z
     .array(z.object({ id: digest, contentHash: digest, documents }).strict())
     .min(1),
+});
+const text = z.string().max(limits.documentBytes);
+const recordKinds = z.enum(["code-link", "plan-version"]);
+/** Design data kept beside checkpoints: plan versions with their entries,
+ * code links, and the recorded changes of both. Rows are carried as stored. */
+export const designDataSchema = z
+  .object({
+    planVersions: z.array(
+      z
+        .object({
+          id: text,
+          title: text,
+          note: text,
+          status: z.enum(["open", "finished"]),
+          startedFrom: text,
+        })
+        .strict(),
+    ),
+    planVersionEntries: z.array(
+      z
+        .object({
+          version: text,
+          item: text,
+          position: z.number().int(),
+          group: text,
+          state: z.enum(["planned", "dropped", "carried", "built"]),
+          reason: text.nullable(),
+          baseline: text.nullable(),
+          links: text.nullable(),
+        })
+        .strict(),
+    ),
+    codeLinks: z.array(
+      z
+        .object({ id: text, key: text, body: text, removed: z.boolean() })
+        .strict(),
+    ),
+    records: z.array(
+      z
+        .object({
+          id: text,
+          kind: recordKinds,
+          key: text,
+          hash: digest.nullable(),
+          previous: text.optional(),
+        })
+        .strict(),
+    ),
+    changes: z.array(
+      z
+        .object({
+          id: text,
+          sequence: z.number().int().positive(),
+          origin: z
+            .object({ machine: text, actor: text, author: text })
+            .strict(),
+          time: text,
+          checkpoint: digest.nullable(),
+          changes: z
+            .array(
+              z
+                .object({
+                  record: text,
+                  before: digest.nullable(),
+                  after: digest.nullable(),
+                })
+                .strict(),
+            )
+            .min(1),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export type DesignData = z.infer<typeof designDataSchema>;
+/** v4 adds the design data; older archives carry none. */
+export const historySchema = historyV3Schema.extend({
+  schema: z.literal("pymtheg.architecture-history/v4"),
+  design: designDataSchema,
 });
 export type ArchitectureHistory = z.infer<typeof historySchema>;
 /** Normalize old archives before validating content. Checkpoints and content identity are distinct. */
@@ -100,13 +173,20 @@ export function validateHistory(raw: unknown): ArchitectureHistory {
   const archive = legacy
     ? historySchema.parse({
         ...legacy,
-        schema: "pymtheg.architecture-history/v3",
+        schema: "pymtheg.architecture-history/v4",
         snapshots: legacy.snapshots.map((snapshot) => ({
           ...snapshot,
           contentHash: documentSetHash(snapshot.documents),
         })),
+        design: noDesignData(),
       })
-    : historySchema.parse(raw);
+    : source?.schema === "pymtheg.architecture-history/v3"
+      ? historySchema.parse({
+          ...historyV3Schema.parse(raw),
+          schema: "pymtheg.architecture-history/v4",
+          design: noDesignData(),
+        })
+      : historySchema.parse(raw);
   if (Buffer.byteLength(JSON.stringify(raw)) > limits.archiveBytes)
     throw Error(
       "Portable history exceeds the 64 MiB archive limit. Existing history was not changed.",
@@ -123,7 +203,6 @@ export function validateHistory(raw: unknown): ArchitectureHistory {
     content.set(blob.hash, blob.text);
   }
   const snapshots = new Set<string>();
-  const observations = new Set<string>();
   for (const snapshot of archive.snapshots) {
     if (snapshots.has(snapshot.id)) throw Error("Duplicate history snapshot");
     snapshots.add(snapshot.id);
@@ -142,26 +221,6 @@ export function validateHistory(raw: unknown): ArchitectureHistory {
     }
     if (documentSetHash(snapshot.documents) !== snapshot.contentHash)
       throw Error("History snapshot does not match its document hashes");
-    if (snapshot.documents.some((d) => d.path === observationPath)) {
-      const code = snapshot.documents.filter(
-        (d) => d.path === observationPath || isObservationPart(d.path),
-      );
-      const key = documentSetHash(code);
-      if (!observations.has(key)) {
-        try {
-          decodeObservation(
-            code.map((d) => ({ path: d.path, text: content.get(d.hash)! })),
-          );
-        } catch (error) {
-          throw Error(
-            "History contains an invalid code version. Nothing was imported. " +
-              errorMessage(error),
-            { cause: error },
-          );
-        }
-        observations.add(key);
-      }
-    }
   }
   const revisions = new Set<string>();
   for (const revision of archive.revisions) {
@@ -190,7 +249,74 @@ export function validateHistory(raw: unknown): ArchitectureHistory {
     throw Error("History active revision is missing");
   if (archive.draft?.baseRevision && !revisions.has(archive.draft.baseRevision))
     throw Error("History draft refers to a missing revision");
+  validateDesignData(archive.design);
   return archive;
+}
+
+function isJsonObjectOrArray(value: string) {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return typeof parsed === "object" && parsed !== null;
+  } catch {
+    return false;
+  }
+}
+
+const noDesignData = (): DesignData => ({
+  planVersions: [],
+  planVersionEntries: [],
+  codeLinks: [],
+  records: [],
+  changes: [],
+});
+
+/** Identities are unique, entries belong to a carried version, at most one
+ * version is open and one link active per key, and every recorded change
+ * names a carried record. */
+function validateDesignData(design: DesignData) {
+  const unique = (ids: string[], what: string) => {
+    if (new Set(ids).size !== ids.length)
+      throw Error(`History design data has a duplicate ${what}`);
+  };
+  unique(
+    design.planVersions.map((v) => v.id),
+    "plan version",
+  );
+  unique(
+    design.planVersionEntries.map((e) => JSON.stringify([e.version, e.item])),
+    "plan version entry",
+  );
+  unique(
+    design.codeLinks.map((l) => l.id),
+    "code link",
+  );
+  unique(
+    design.codeLinks.filter((l) => !l.removed).map((l) => l.key),
+    "active code link key",
+  );
+  unique(
+    design.records.map((r) => r.id),
+    "record identity",
+  );
+  unique(
+    design.changes.map((c) => c.id),
+    "recorded change",
+  );
+  const versions = new Set(design.planVersions.map((v) => v.id));
+  if (design.planVersionEntries.some((e) => !versions.has(e.version)))
+    throw Error("History plan version entry refers to a missing version");
+  if (design.planVersions.filter((v) => v.status === "open").length > 1)
+    throw Error("History design data has more than one open plan version");
+  const json = [
+    ...design.codeLinks.map((l) => l.body),
+    ...design.planVersionEntries.flatMap((e) => [e.baseline, e.links]),
+  ];
+  for (const value of json)
+    if (value !== null && !isJsonObjectOrArray(value))
+      throw Error("History design data has an invalid stored row");
+  const records = new Set(design.records.map((r) => r.id));
+  if (design.changes.some((c) => c.changes.some((d) => !records.has(d.record))))
+    throw Error("History recorded change refers to a missing record");
 }
 
 /** Validate the combined lineage as well as individual portable archives. */

@@ -11,6 +11,7 @@ import {
   unique,
   withoutLifetimes,
 } from "./resolve-common.js";
+import { derefTarget, stdDerefTarget } from "./resolve-field-deref.js";
 import { find } from "./resolve-find.js";
 import { ownerPlace } from "./resolve-layout.js";
 import { itemPresence } from "./resolve-lazy.js";
@@ -84,6 +85,36 @@ export function shapeGap(
   )
     return "associated-type";
   return undefined;
+}
+
+/**
+ * A module-level const or static used as a value: its written type. A
+ * static is a place that is mutable only when written `static mut`; a const
+ * is a fresh temporary at each use. Associated consts (types that may name
+ * `Self` or a parameter) are not typed this way.
+ */
+export function itemValueOf(st: RustResolver, s: GraphSymbol): Typing {
+  const written = str(data(s).valueType);
+  const place = declarationPlace(st, s);
+  if (!written || st.memberOwners.has(s.id) || itemPresence(st, s).length)
+    return { gap: "non-local-value" };
+  if (!place) return { gap: "declaration-placement" };
+  const ref = splitReference(st, written);
+  if (!ref) return { gap: "reference-to-reference" };
+  const typed: Typed = {
+    text: ref.text,
+    loc: place,
+    scope: str(data(s).scope),
+    generics: "",
+    borrow: ref.borrow,
+    mutable:
+      ref.borrow === "mutable" ||
+      (ref.borrow === "owned" &&
+        (s.kind === "const" || data(s).staticMutable === true)),
+    syntax: "",
+  };
+  const gap = shapeGap(st, ref.text, "");
+  return gap ? shapeTyping(gap, typed) : typed;
 }
 
 export function declarationPlace(
@@ -252,6 +283,7 @@ export function fieldOf(
   t: Typed,
   name: string,
   loc: Place,
+  depth = 0,
 ): Typing {
   if (t.future) return { gap: "future-receiver" };
   const ex = expandType(
@@ -264,6 +296,11 @@ export function fieldOf(
   );
   if (ex.unknown || ex.externalShape) return { gap: "field-owner" };
   const found = find(st, ex.text, ex.loc, ex.scope, "type");
+  // A std owner: its `Deref` target when it has no such accessible field.
+  if (!found.symbols.length && depth < 4) {
+    const target = stdDerefTarget(st, t, name);
+    if (!isGap(st, target)) return fieldOf(st, target, name, loc, depth + 1);
+  }
   const s = found.symbols[0];
   if (
     !found.complete ||
@@ -275,10 +312,16 @@ export function fieldOf(
   )
     return { gap: "field-owner" };
   const entry = (data(s).fields as string[][]).find((f) => f[0] === name);
-  if (!entry) return { gap: "field-unknown" };
   const place = declarationPlace(st, s);
   if (!place) return { gap: "declaration-placement" };
-  if (!visible(st, entry[2]!, place, loc)) return { gap: "field-private" };
+  // No field of the name the site can access: rustc goes on to the type's
+  // `Deref` target.
+  if (!entry || !visible(st, entry[2]!, place, loc)) {
+    const target = depth < 4 ? derefTarget(st, t, s) : undefined;
+    if (target && !isGap(st, target))
+      return fieldOf(st, target, name, loc, depth + 1);
+    return { gap: entry ? "field-private" : "field-unknown" };
+  }
   const ref = splitReference(st, entry[1]!);
   if (!ref) return { gap: "reference-to-reference" };
   const generics = ((data(s).typeGenerics ?? []) as string[]).join(",");
@@ -293,7 +336,35 @@ export function fieldOf(
     syntax: "",
   };
   const gap = shapeGap(st, ref.text, generics);
-  if (gap) return shapeTyping(gap === "generic" ? "generic-field" : gap, typed);
+  if (gap === "generic") {
+    // A field typed by one of the struct's own parameters has the owner's
+    // written argument for it, read where the owner is written.
+    const params = ((data(s).typeGenerics ?? []) as string[]).filter(
+      (g) => !g.startsWith("'"),
+    );
+    const owner = withoutLifetimes(ex.text);
+    const args = owner.includes("<")
+      ? splitArguments(st, owner.slice(owner.indexOf("<")))
+      : null;
+    const index = params.indexOf(compact(ref.text));
+    const arg = index >= 0 && args?.length === params.length ? args[index] : "";
+    if (!arg) return { gap: "generic-field" };
+    const argument: Typed = {
+      ...typed,
+      text: arg.trim(),
+      loc: ex.loc,
+      scope: ex.scope,
+      generics: t.generics,
+    };
+    const inner = shapeGap(st, argument.text, argument.generics);
+    if (inner)
+      return shapeTyping(
+        inner === "generic" ? "generic-field" : inner,
+        argument,
+      );
+    return argument;
+  }
+  if (gap) return shapeTyping(gap, typed);
   return typed;
 }
 

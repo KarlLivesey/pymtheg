@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import {
+  assignedNames,
   nodeKey,
   expressions,
   exprChildren,
@@ -23,6 +24,7 @@ import {
 import { result } from "../reporting/report.js";
 import { finding } from "../shared/identity.js";
 import { checkCall, hasCall, type ContractScope } from "./contracts-call.js";
+import { checkDivision } from "./contracts-division.js";
 
 /** Check calls inside an expression, following short-circuit evaluation. */
 export function checkExpression(
@@ -42,7 +44,35 @@ export function checkExpression(
     if (feasible(right)) checkExpression(scope, e.right, right);
     return;
   }
+  if (e.kind === "if") {
+    // Each branch is checked only where it can run, under its own condition.
+    checkExpression(scope, e.test, env);
+    const test = truth(ir, e.test, env);
+    for (const [branch, taken] of [
+      [e.yes, true],
+      [e.no, false],
+    ] as const) {
+      if (test === !taken) continue;
+      const path = new Map(env);
+      if (test === null) path.set(conditionalPath, unknown);
+      refineResolved(ir, path, e.test, taken);
+      if (feasible(path)) checkExpression(scope, branch, path);
+    }
+    return;
+  }
+  if (e.kind === "match") {
+    checkExpression(scope, e.expr, env);
+    for (const arm of e.arms) {
+      const path = new Map(env);
+      path.set(conditionalPath, unknown);
+      if (arm.binding) path.set(arm.binding, unknown);
+      checkExpression(scope, arm.value, path);
+    }
+    return;
+  }
   if (e.kind === "call") checkCall(scope, e.span, e.args, env);
+  if (e.kind === "binary" && (e.op === "/" || e.op === "%"))
+    checkDivision(scope, e, env);
   for (const child of exprChildren(e)) checkExpression(scope, child, env);
 }
 /** Check the postconditions at one return or fall-through exit. */
@@ -147,6 +177,17 @@ export function walk(
       }
       env.set(conditionalPath, unknown);
     }
+    if (s.kind === "try") {
+      // The error leaves the flow here; the Ok payload is an unknown value.
+      env.set(conditionalPath, unknown);
+      if (!cancel) checkReturn(scope, env, s.expr);
+      env.set(s.name, { ...unknown, bindingId: nodeKey(s.span) });
+    }
+    if (s.kind === "assign")
+      env.set(s.name, {
+        ...rememberPredicate(fact(ir, s.expr, env), s.expr, env),
+        bindingId: nodeKey(s.span),
+      });
     if (s.kind === "let")
       env.set(s.name, {
         ...rememberPredicate(fact(ir, s.expr, env), s.expr, env),
@@ -180,8 +221,22 @@ export function walk(
       const surviving = all.filter((facts): facts is Facts => facts !== null);
       if (all.length && !surviving.length) return null;
       if (surviving.length) env = joinFacts(surviving);
+    } else if (s.kind === "while") {
+      // Any iteration sees unknown values for what the body assigns; the
+      // loop continues only where its test is false.
+      env.set(conditionalPath, unknown);
+      for (const name of assignedNames(s.body)) env.set(name, unknown);
+      const valid = truth(ir, s.test, env),
+        body = new Map(env);
+      refineResolved(ir, body, s.test, true);
+      if (valid !== false && feasible(body)) walk(scope, s.body, body, cancel);
+      if (valid === true) return null;
+      refineResolved(ir, env, s.test, false);
+      if (!feasible(env)) return null;
     } else if (s.kind === "for" || s.kind === "retry") {
       env.set(conditionalPath, unknown);
+      // A local the body assigns may hold any value on any iteration.
+      for (const name of assignedNames(s.body)) env.set(name, unknown);
       const child = new Map(env);
       if (s.kind === "for") {
         const type = ir.info.get(nodeKey(s.count.span))?.type;

@@ -16,7 +16,6 @@ import type { IndexReport } from "./indexer.js";
 import { sessionRegistry, type IndexSession } from "./session.js";
 import { stage, stageSync } from "./work.js";
 import {
-  captureInventory,
   type CapturedPath,
   type InventoryListing,
   type StaleFile,
@@ -24,7 +23,10 @@ import {
 import type { QueryCommand } from "./command-queries.js";
 import type { ToolchainState } from "./command-toolchain.js";
 import type { DependencyAnswer, TrustState } from "../shared/config.js";
-import { toolchainWorkDirectory } from "../project/local-trust.js";
+import {
+  toolchainToolsDirectory,
+  toolchainWorkDirectory,
+} from "../project/local-trust.js";
 import {
   dependencyGaps,
   dependencyWarning,
@@ -47,10 +49,19 @@ import {
   rustSettingsMatch,
 } from "./commands-settings.js";
 import { filterSettings } from "./source-filter.js";
+import {
+  inventoryOf,
+  registeredSource,
+  type InventorySource,
+} from "./live-inventory.js";
 import { moduleCaller } from "./commands-tracking.js";
 import * as graphStore from "./store.js";
 
-export type GraphCommand = "index" | "status" | QueryCommand;
+/**
+ * `sync` (auto-sync's own run) indexes what changed, as a query's sync
+ * does, and answers nothing else.
+ */
+export type GraphCommand = "index" | "status" | "sync" | QueryCommand;
 export interface GraphProgress {
   phase: string;
   done: number;
@@ -96,6 +107,8 @@ export interface GraphResponse {
   sync: {
     mode: "index" | "updated" | "unchanged" | "disabled" | "status";
     durationMs: number | null;
+    /** The store's revision the answer reads (auto-sync); null without a store. */
+    revision: number | null;
     report: IndexReport | null;
     complete: boolean;
   };
@@ -166,6 +179,11 @@ export interface GraphExecutionOptions {
   /** Tests/embedders may supply a registry; the CLI always discovers production modules. */
   registry?: LanguageRegistry;
   /**
+   * Auto-sync: the project's inventory kept current by a watcher's notices
+   * (live-inventory.ts), read in place of walking the tree.
+   */
+  inventory?: InventorySource;
+  /**
    * C-45: a process that indexes more than once passes the same session: its
    * modules are loaded once, and each module may keep proved state between
    * runs (see IndexSession).
@@ -192,6 +210,7 @@ export interface GraphExecutionOptions {
 const arity: Record<GraphCommand, number> = {
   index: 0,
   status: 0,
+  sync: 0,
   search: 1,
   symbol: 1,
   callers: 1,
@@ -244,6 +263,16 @@ export async function executeGraph(
   const registry = options.session
     ? await stage("command.modules", () => sessionRegistry(options.session!))
     : (options.registry ?? (await stage("command.modules", discoverLanguages)));
+  // Auto-sync: a live inventory this process keeps for the project (with
+  // the production modules it was captured for).
+  if (
+    !options.inventory &&
+    !options.registry &&
+    !options.session?.injectedRegistry
+  ) {
+    const source = registeredSource(root);
+    if (source) options = { ...options, inventory: source };
+  }
   // An explicit index first verifies on a read-only connection, which
   // writes nothing to the file (C-33). It opens the writable store only if
   // it has to index.
@@ -263,8 +292,11 @@ export async function executeGraph(
         }),
       );
     } catch (error) {
-      // The writable store reports it, or prepares the file, when indexing.
-      if (!verifyFirst) throw error;
+      // A store another process is creating reads as no index yet
+      // (auto-sync); the writable store reports any other problem, or
+      // prepares the file, when indexing.
+      if (error instanceof graphStore.GraphIndexUnborn) exists = false;
+      else if (!verifyFirst) throw error;
     }
   try {
     const listing: InventoryListing = {
@@ -274,7 +306,7 @@ export async function executeGraph(
     };
     const sourceFilter = await projectSourceFilter(root);
     let inventory = await stage("command.inventory", () =>
-      captureInventory(
+      inventoryOf(
         root,
         registry,
         signal,
@@ -282,6 +314,7 @@ export async function executeGraph(
           ? listing
           : undefined,
         sourceFilter,
+        options.inventory,
       ),
     );
     // The files the inventory walked are the ones dependency detection
@@ -301,7 +334,14 @@ export async function executeGraph(
       // A download in the project may have written captured files.
       if (Object.values(answers ?? {}).includes("yes"))
         inventory = await stage("command.inventory", () =>
-          captureInventory(root, registry, signal, undefined, sourceFilter),
+          inventoryOf(
+            root,
+            registry,
+            signal,
+            undefined,
+            sourceFilter,
+            options.inventory,
+          ),
         );
     }
     const previousState = stageSync("command.checkpointRead", () =>
@@ -355,6 +395,7 @@ export async function executeGraph(
       settings,
       // D22: outside the checkout (the user's cache folder), never in it.
       toolchainDirectory: toolchainOn ? toolchainWorkDirectory(root) : "",
+      toolsDirectory: toolchainOn ? toolchainToolsDirectory() : "",
       signal,
       // A toolchain runs outside this process, between checkpoints.
       toolchainCall: (call) => moduleCall(call),
@@ -426,6 +467,7 @@ export async function executeGraph(
         checkpointSettings: recordedSettings,
         sourceFilter,
         toolchainDirectory: route.toolchainDirectory,
+        toolsDirectory: route.toolsDirectory,
         moduleCall,
         rustSettingsCurrent,
         fingerprintOf,

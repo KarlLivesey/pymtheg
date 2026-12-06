@@ -531,7 +531,7 @@ test("a third-party trait in scope competes only for the methods its source decl
           '[package]\nname="ext"\nversion="1.0.0"\nedition="2021"\n',
         "src/lib.rs":
           "pub trait Helper { fn help(&self) -> u8; }\npub trait Sub: Helper { fn extra(&self); }\npub struct Thing;\npub trait Encode { fn encode(self) -> u8; fn peek(&self) -> u8; }\n" +
-          "pub trait Paths { fn path(self) -> u8; }\npub struct Temp<F = u8>(F);\nimpl<F> Temp<F> { pub fn path(&self) -> u8 { 0 } pub fn take(self) -> u8 { 0 } }\nimpl Temp<u8> { pub fn new() -> Temp<u8> { Temp(0) } }\npub struct Bounded<R>(R);\nimpl<R: Helper> Bounded<R> { pub fn path(&self) -> u8 { 0 } }\npub type Result<T, E = Thing> = core::result::Result<T, E>;\n" +
+          'pub trait Paths { fn path(self) -> u8; }\n#[cfg(doctest)]\ndoc_comment::doctest!("../README.md");\npub struct Temp<F = u8>(F);\nimpl<F> Temp<F> { pub fn path(&self) -> u8 { 0 } pub fn take(self) -> u8 { 0 } }\nimpl Temp<u8> { pub fn new() -> Temp<u8> { Temp(0) } }\npub struct Buf;\nimpl Buf { pub fn new() -> Buf { Buf } pub fn open() -> Option<Self> { None } pub fn size(&self) -> usize { 0 } pub fn with(self, n: u8) -> Self { self } pub fn name(&self) -> Option<&str> { None } }\npub struct Bounded<R>(R);\nimpl<R: Helper> Bounded<R> { pub fn path(&self) -> u8 { 0 } }\npub type Result<T, E = Thing> = core::result::Result<T, E>;\n' +
           // A macro call may add names here, but not a second `Open`.
           "pub mod open { other::make!(); pub trait Open { fn open(&self); } #[other::wrap] pub trait Wrapped { fn w(&self); } }\n" +
           // Its expansion binds no name but what its input holds.
@@ -550,6 +550,11 @@ mod known {
 mod unread {
   use unknown::Thing;
   fn f(s: String) { s.capacity(); }
+}
+mod reexport { pub use ext::Thing; }
+mod via {
+  use crate::reexport::Thing;
+  fn f(mut s: String) -> Option<Thing> { s.truncate(1); None }
 }
 mod opened {
   use ext::open::Open;
@@ -570,6 +575,11 @@ mod objects {
 mod inherent {
   fn f(t: ext::Temp, b: ext::Bounded<u8>) { t.path(); t.take(); b.path(); make().path(); }
   fn make() -> ext::Temp { ext::Temp::new() }
+  fn built() { ext::Buf::new(); ext::Buf::new().size(); ext::Buf::open().unwrap().size(); ext::Buf::new().with(1).size(); ext::Buf::new().name().is_some(); }
+  mod imported {
+    use ext::Buf;
+    fn f() { Buf::new(); }
+  }
   fn r(x: ext::Result<u8>) { x.is_ok(); }
   fn g<P: ext::Helper, Q: Clone>(c: ext::Bounded<P>, e: ext::Bounded<Q>) { c.path(); e.path(); }
   mod competing {
@@ -598,6 +608,11 @@ mod inherent {
     lookup("calls", "s.is_empty")[0]?.symbol,
     "string::String::is_empty",
   );
+  // A re-exported dependency struct is no trait: its source says so.
+  assert.equal(
+    lookup("calls", "s.truncate")[0]?.symbol,
+    "string::String::truncate",
+  );
   // An attribute macro on the trait itself may rewrite it.
   assert.deepEqual(lookup("calls", "s.as_str"), [null]);
   // A local after a dependency's statement macro that cannot bind it.
@@ -617,6 +632,26 @@ mod inherent {
   assert.equal(lookup("calls", "t.path")[0]?.symbol, "Temp::path");
   assert.equal(lookup("calls", "t.take")[0]?.symbol, "Temp::take");
   assert.equal(lookup("calls", "make().path")[0]?.symbol, "Temp::path");
+  // A dependency type's associated function by path, from its inherent impl;
+  // one written for a single instance (`impl Temp<u8>`) is withheld.
+  assert.equal(lookup("calls", "ext::Buf::new")[0]?.symbol, "Buf::new");
+  assert.equal(lookup("calls", "Buf::new")[0]?.symbol, "Buf::new");
+  assert.deepEqual(lookup("calls", "ext::Temp::new"), [null]);
+  // Its result has the type its signature writes, in the caller's terms.
+  assert.equal(lookup("calls", "ext::Buf::new().size")[0]?.symbol, "Buf::size");
+  assert.equal(
+    lookup("calls", "ext::Buf::open().unwrap().size")[0]?.symbol,
+    "Buf::size",
+  );
+  // A dependency method's result has its signature's type too.
+  assert.equal(
+    lookup("calls", "ext::Buf::new().with(1).size")[0]?.symbol,
+    "Buf::size",
+  );
+  assert.equal(
+    lookup("calls", "ext::Buf::new().name().is_some")[0]?.symbol,
+    "option::Option::is_some",
+  );
   // A dependency's alias of a std type has the std type's methods.
   assert.equal(lookup("calls", "x.is_ok")[0]?.symbol, "result::Result::is_ok");
   // A bounded impl's predicates proved by the caller's own bounds.
@@ -810,4 +845,54 @@ test("a package pinned by two lockfiles reads its dependencies through the impor
     },
   );
   assert.equal(lookup("imports", "ext::Thing")[0]?.unit, "ext");
+});
+
+test("a dependency module its own impl macros open still names what it declares, unless a proc macro is reachable", async (t) => {
+  // An impl-generating local macro, a feature-gated attribute, and a type
+  // whose name also appears inside the macro's impl body.
+  const crate = (name) => ({
+    "Cargo.toml": `[package]\nname="${name}"\nversion="1.0.0"\nedition="2021"\n`,
+    "src/lib.rs":
+      "pub trait Helper { type Out; }\npub struct Out;\nimpl Out { pub fn make(&self) -> u8 { 0 } }\n" +
+      "macro_rules! helper { ($t:ident) => { impl Helper for $t { type Out = u8; } }; }\nhelper!(u8);\n" +
+      "macro_rules! made { ($t:ident) => { pub struct $t; }; }\nmade!(Made);\n" +
+      '#[cfg_attr(feature = "tag", tagged_impl::tag)]\npub fn tagged() {}\n',
+  });
+  const { pin } = await registrySource(t, [
+    ["plain", "1.0.0", crate("plain")],
+    ["tagged", "1.0.0", crate("tagged")],
+    [
+      "tagged-impl",
+      "1.0.0",
+      {
+        "Cargo.toml":
+          '[package]\nname="tagged-impl"\nversion="1.0.0"\nedition="2021"\n[lib]\nproc-macro=true\n',
+        "src/lib.rs": "",
+      },
+    ],
+  ]);
+  const lookup = await graph(
+    {
+      "src/lib.rs": `mod a { use plain::{Made, Out}; fn f(o: &Out) -> u8 { o.make() } }
+mod b { use tagged::Out; fn f(o: &Out) -> u8 { o.make() } }`,
+    },
+    {
+      "Cargo.toml": manifest("2021", '[dependencies]\nplain="1"\ntagged="1"\n'),
+      "Cargo.lock": pin(
+        macroLock([
+          ["plain", "1.0.0"],
+          ["tagged", "1.0.0", ["tagged-impl", "1.0.0"]],
+        ]),
+      ),
+    },
+  );
+  const symbols = (kind, name) =>
+    lookup(kind, name).map((target) => target?.symbol ?? null);
+  // `Out` inside the macro's impl body binds no module name.
+  assert.deepEqual(symbols("imports", "plain::Out"), ["Out"]);
+  assert.deepEqual(symbols("calls", "o.make"), ["Out::make", null]);
+  // A name the macro emits at item level stays unsettled.
+  assert.deepEqual(symbols("imports", "plain::Made"), [null]);
+  // With a proc-macro crate reachable, an attribute there may be a macro.
+  assert.deepEqual(symbols("imports", "tagged::Out"), [null]);
 });

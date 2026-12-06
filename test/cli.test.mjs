@@ -73,7 +73,7 @@ test("invocation failures explain the action on stderr without raw errors", () =
   }
 });
 
-test("graph help lists every action, and a graph action alone points to it", () => {
+test("graph help lists every action, a graph action alone points to it, and every command accepts help before validating its missing arguments", () => {
   const graph = run(["graph", "--help"]);
   assert.equal(graph.status, 0, graph.stderr);
   for (const action of [
@@ -90,15 +90,14 @@ test("graph help lists every action, and a graph action alone points to it", () 
     "uses",
   ])
     assert.match(graph.stdout, new RegExp(`^  ${action}\\b`, "m"));
+  // plan has its own usage too.
+  assert.match(run(["plan", "--help"]).stdout, /^ {2}versions\b/m);
   const index = run(["index"]);
   assert.equal(index.status, 3);
   assert.match(
     index.stderr + index.stdout,
     /Did you mean: pymtheg graph index\?/,
   );
-});
-
-test("every command accepts help before validating its missing arguments", () => {
   for (const command of [
     "init",
     "import-architecture",
@@ -116,7 +115,7 @@ test("every command accepts help before validating its missing arguments", () =>
       /--resolutions/,
       /mcp \[PROJECT_DIRECTORY\] \[--plugin TARGET=PATH\]/,
       /^Then: .*; pymtheg mcp$/m,
-      /Run pymtheg mcp from the project directory/,
+      /serves the project the agent is opened in/,
     ])
       assert.match(result.stdout, expected);
   }
@@ -179,7 +178,7 @@ test("an out-of-range starting value is a located design error that blocks explo
   assert.notEqual(exitStatus(unknown.report), 0);
 });
 
-test("CLI and MCP report the same located design errors and pending obligations", async () => {
+test("CLI and MCP report the same located design errors and pending obligations; verify's exit status answers for its entry", async () => {
   const root = mkdtempSync(join(tmpdir(), "pym-init-domain-"));
   const file = join(root, "main.pym");
   let client;
@@ -233,6 +232,29 @@ test("CLI and MCP report the same located design errors and pending obligations"
         item.outstandingObligations?.some((text) => /main.pym:3:3/.test(text)),
       ),
     );
+    // Another declaration's open result does not decide verify's entry.
+    writeFileSync(
+      file,
+      counter("1") + 'rule later(n: Nat) -> Bool = unknown "decide later";\n',
+    );
+    const open = run(["check", file]);
+    assert.equal(open.status, 2, open.stdout + open.stderr);
+    const verified = run(["verify", file, "--entry", "Counter"]);
+    assert.equal(verified.status, 0, verified.stdout + verified.stderr);
+    // An imported rule of the same name is not an entry: the one flow
+    // verifies. Two flows of that name stay ambiguous.
+    const library = join(root, "library.pym");
+    writeFileSync(library, 'rule main() -> Bool = unknown "decide later";\n');
+    writeFileSync(
+      file,
+      'import "./library.pym";\nflow main() -> Unit { return unit; }\n',
+    );
+    const sole = run(["verify", file, "--entry", "main"]);
+    assert.equal(sole.status, 0, sole.stdout + sole.stderr);
+    writeFileSync(library, "flow main() -> Unit { return unit; }\n");
+    const twice = run(["verify", file, "--entry", "main"]);
+    assert.equal(twice.status, 2, twice.stdout + twice.stderr);
+    assert.match(twice.stdout + twice.stderr, /Entry main is .*ambiguous/);
   } finally {
     await client?.close();
     rmSync(root, { recursive: true, force: true });

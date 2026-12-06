@@ -158,6 +158,25 @@ test("guarded calls stay established and definite violations retain their existi
       type,
     );
   }
+  // A record field's precondition is carried by the caller's own precondition or guard.
+  // A generic record's field is read with the value's type arguments.
+  for (const [pre, body, established, generic] of [
+    ["requires o.amount >= 1", "call charge(o);", true],
+    ["", "if o.amount > 0 { call charge(o); }", true],
+    ["requires o.amount >= 0", "call charge(o);", false],
+    ["requires o.amount >= 1", "call charge(o);", true, true],
+  ]) {
+    const order = generic ? "Order<Nat>" : "Order";
+    const report = reportOf(
+      `type Order${generic ? "<T> = { amount: T }" : " = { amount: Nat }"}; op charge(o: ${order}) -> Unit requires o.amount >= 1; flow checkout(o: ${order}) -> Unit ${pre} { ${body} return unit; }`,
+    );
+    assert.equal(
+      report.results.find((r) => r.analysisKind === "call-contract").outcome ===
+        "established",
+      established,
+      pre || body,
+    );
+  }
   const violated = reportOf(
     "op charge(amount: Nat) -> Unit requires amount > 0; flow checkout() -> Unit { call charge(0); return unit; }",
   );
@@ -169,6 +188,36 @@ test("guarded calls stay established and definite violations retain their existi
   assert.equal(
     violated.diagnostics.some((d) => d.code === "C006"),
     false,
+  );
+  // Division: a literal or guarded divisor is established, an unconstrained
+  // one is C011, a zero divisor C010, and running it violates arithmetic.
+  const division =
+    "rule half(n: Nat) -> Nat = n / 2 + n % 2; rule ratio(a: Nat, b: Nat) -> Nat = a / b; flow split(a: Nat, b: Nat) -> Nat { if b > 0 { return a / b; } return a % b; }";
+  const divided = check(division);
+  assert.deepEqual(
+    divided.report.results
+      .filter((r) => r.analysisKind === "arithmetic")
+      .map((r) => [
+        r.propertyId.split("/").at(-1),
+        r.outcome,
+        r.diagnostics.map((d) => d.code).join(),
+      ]),
+    [
+      [String(division.indexOf("n / 2")), "established", ""],
+      [String(division.indexOf("n % 2")), "established", ""],
+      [String(division.indexOf("a / b")), "inconclusive", "C011"],
+      [String(division.indexOf("a / b; }")), "established", ""],
+      [String(division.indexOf("a % b")), "counterexample", "C010"],
+    ],
+  );
+  const zero = trialSchema.parse(
+    tryFlow(divided.ir, "split", { a: "7", b: "0" }),
+  );
+  assert.equal(zero.completion, "violated");
+  assert.equal(zero.violation.code, "arithmetic");
+  assert.equal(
+    trialSchema.parse(tryFlow(divided.ir, "split", { a: "7", b: "2" })).output,
+    "3",
   );
 });
 test("correlated source arguments are replayed while unsupported execution remains unresolved", () => {

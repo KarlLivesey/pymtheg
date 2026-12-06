@@ -6,7 +6,9 @@ import {
   type Type,
   type ProjectIR,
 } from "../semantic/core.js";
-import { nodeKey } from "../language/ast.js";
+import { nodeKey, type Machine } from "../language/ast.js";
+import { checkedMachine } from "../behaviour/machine-data.js";
+import { stateDomain } from "../behaviour/model.js";
 import type { SymbolView } from "./protocol.js";
 import { valueShape, guidedShapeLimits } from "./shapes.js";
 
@@ -112,10 +114,7 @@ export async function describeRunSymbols(
       ...(d.kind === "machine"
         ? {
             machineDomains: Object.fromEntries(
-              d.states.map((s) => [
-                s.name,
-                s.type.name === "Bool" ? "Bool" : `${s.min}..${s.max}`,
-              ]),
+              expandedStates(ir, d).map((s) => [s.name, stateDomain(s)]),
             ),
           }
         : {}),
@@ -130,4 +129,12 @@ export async function describeRunSymbols(
     });
   }
   return output;
+}
+/** Scope domains name the checked state: composed and expanded. */
+function expandedStates(ir: ProjectIR, d: Machine): Machine["states"] {
+  try {
+    return checkedMachine(ir, d).states;
+  } catch {
+    return d.states;
+  }
 }

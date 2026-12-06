@@ -24,6 +24,9 @@ import type { SqliteGraphStore } from "../graph/store.js";
 export interface PlanCode {
   /** One item's active code links, resolved now (`R1`, not `plan:R1`). */
   linksOf: (item: string) => ItemLink[];
+  /** Each of `items`' links as linksOf gives them, read in one query (one
+   * chunk of a version's entries). */
+  linksNear: (items: readonly string[]) => Map<string, ItemLink[]>;
   /** Every active code link, grouped by record in key order. */
   records: () => Generator<{ record: string; links: ItemLink[] }>;
   /** The graph snapshot the links were resolved against; null without one. */
@@ -83,6 +86,25 @@ function itemLink(
   };
 }
 
+/**
+ * Resolved code links kept between calls in a long-lived process (the MCP
+ * server, Studio), for one published graph: the key is the completion the
+ * graph published (any graph write removes it; an index publishes a new
+ * one) with the failed files the call was given, so a link is reused only
+ * for the graph it was resolved on, and nothing is kept while the graph
+ * has no published completion. Bounded; the oldest entries go first.
+ */
+const resolvedLinks: { graph: string | null; links: Map<string, ItemLink> } = {
+  graph: null,
+  links: new Map(),
+};
+const resolvedLimit = 50_000;
+function rememberLink(key: string, link: ItemLink) {
+  if (resolvedLinks.links.size >= resolvedLimit)
+    resolvedLinks.links.delete(resolvedLinks.links.keys().next().value!);
+  resolvedLinks.links.set(key, link);
+}
+
 /** Runs `use` with code links readable a record at a time. The graph is
  * synced once (unless `noSync`) and read in one snapshot for the whole call;
  * a project with no code links never touches the graph. */
@@ -96,12 +118,24 @@ export async function withPlanCode<T>(
   beforeUse: () => Promise<void> = () => Promise.resolve(),
 ): Promise<T> {
   const any =
-    hasTable(db) &&
-    !!db.prepare("SELECT 1 FROM code_links WHERE removed = 0 LIMIT 1").get();
+    (hasTable(db) &&
+      !!db
+        .prepare("SELECT 1 FROM code_links WHERE removed = 0 LIMIT 1")
+        .get()) ||
+    // A planned location proposes links read from the graph (code-links-planned.ts).
+    (!!db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name='plan_records'")
+      .get() &&
+      !!db
+        .prepare(
+          "SELECT 1 FROM plan_records WHERE json_extract(body, '$.location') IS NOT NULL LIMIT 1",
+        )
+        .get());
   if (!any) {
     await beforeUse();
     return use({
       linksOf: () => [],
+      linksNear: (items) => new Map(items.map((item) => [item, []])),
       records: function* () {},
       graph: null,
       view: null,
@@ -113,26 +147,54 @@ export async function withPlanCode<T>(
   const range = db.prepare(
     "SELECT id, key, body FROM code_links WHERE removed = 0 AND key >= ? AND key < ? ORDER BY rowid",
   );
+  // The same ranges for several records (a JSON array of key prefixes).
+  const ranges = db.prepare(
+    "SELECT r.key AS n, c.id, c.key, c.body FROM json_each(?) r JOIN code_links c ON c.key >= r.value AND c.key < r.value || char(65535) WHERE c.removed = 0 ORDER BY r.key, c.rowid",
+  );
+  const keyPrefix = (item: string) =>
+    JSON.stringify(["plan:" + item]).slice(0, -1) + ",";
   const resolve = (view: GraphView | null, link: StoredCodeLink) =>
     view
       ? resolveOne(link, view, summary.failedFiles, present(link.record))
       : ({
           link,
-          state: "missing",
+          // Not indexed yet: the link cannot be checked; the code may be there.
+          state: "unverifiable",
           recordPresent: present(link.record),
           current: null,
           differs: [],
           suggestions: [],
           unverifiableFile: null,
           mayBeHiddenBy: [],
-          message: "No code graph exists.",
+          message: "The code has not been indexed yet.",
         } satisfies ResolvedCodeLink);
+  // The graph this call reads, as published; null means nothing is reused.
+  let graphKey: string | null = null;
+  const linkOf = (view: GraphView | null, row: Record<string, unknown>) => {
+    const link = toLink(row);
+    const key =
+      graphKey === null
+        ? null
+        : `${String(row.id)}\u0000${String(row.body)}\u0000${present(link.record)}`;
+    const known = key === null ? undefined : resolvedLinks.links.get(key);
+    if (known) return known;
+    // Shared between calls, so never changed after it is made.
+    const resolved = Object.freeze(itemLink(resolve(view, link), graph, view));
+    if (key !== null) rememberLink(key, resolved);
+    return resolved;
+  };
   const code = (view: GraphView | null): PlanCode => ({
     linksOf: (item) => {
-      const prefix = JSON.stringify(["plan:" + item]).slice(0, -1) + ",";
+      const prefix = keyPrefix(item);
       return range
-        .all(prefix, prefix + "￿")
-        .map((row) => itemLink(resolve(view, toLink(row)), graph, view));
+        .all(prefix, prefix + "\uffff")
+        .map((row) => linkOf(view, row));
+    },
+    linksNear: (items) => {
+      const found = new Map(items.map((item) => [item, [] as ItemLink[]]));
+      for (const row of ranges.iterate(JSON.stringify(items.map(keyPrefix))))
+        found.get(items[Number(row.n)]!)!.push(linkOf(view, row));
+      return found;
     },
     records: function* () {
       let record = "";
@@ -142,13 +204,14 @@ export async function withPlanCode<T>(
           "SELECT id, key, body FROM code_links WHERE removed = 0 ORDER BY key",
         )
         .iterate()) {
-        const link = toLink(row);
-        if (link.record !== record && links.length) {
+        const resolved = linkOf(view, row);
+        const linkRecord = toLink(row).record;
+        if (linkRecord !== record && links.length) {
           yield { record, links };
           links = [];
         }
-        record = link.record;
-        links.push(itemLink(resolve(view, link), graph, view));
+        record = linkRecord;
+        links.push(resolved);
       }
       if (links.length) yield { record, links };
     },
@@ -159,9 +222,19 @@ export async function withPlanCode<T>(
   await beforeUse();
   if (!graph) return use(code(null));
   try {
-    return graphStore.readCommandSnapshot(graph, () =>
-      use(code(graphView(graph, summary.failedFiles))),
-    );
+    return graphStore.readCommandSnapshot(graph, () => {
+      // Read in the same snapshot as the links it keys.
+      const published = graphStore.publishedCompletion(graph);
+      graphKey =
+        published === null
+          ? null
+          : `${root}\u0000${published}\u0000${JSON.stringify(summary.failedFiles)}`;
+      if (graphKey !== resolvedLinks.graph) {
+        resolvedLinks.graph = graphKey;
+        resolvedLinks.links.clear();
+      }
+      return use(code(graphView(graph, summary.failedFiles)));
+    });
   } finally {
     graphStore.close(graph);
   }

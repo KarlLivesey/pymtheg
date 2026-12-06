@@ -2,21 +2,21 @@
 /** Locating, opening and migrating the planning database file. */
 import { beginImmediate } from "../storage/write-lock.js";
 import { createHash } from "node:crypto";
-import { rmSync } from "node:fs";
+import { createReadStream, rmSync } from "node:fs";
 import {
   chmod,
+  copyFile,
   lstat,
   mkdir,
   mkdtemp,
-  readFile,
+  open,
   realpath,
   stat,
-  writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
-import { storageDirectory } from "../storage/local.js";
+import { openDatabase, storageDirectory } from "../storage/local.js";
 import { initializeRecordedHistory } from "../storage/recorded-history.js";
 import { legacyAcknowledgement } from "./store-reviews.js";
 
@@ -57,8 +57,17 @@ export async function prepareStorageFile(
   // Closed WAL-format backups need sidecars even for ordinary read-only opens.
   // Freeze those bytes in our own temporary workspace, never mutate the backup.
   if (readOnly) {
-    const header = await readFile(file);
-    if (header[18] === 2) {
+    // Byte 18 of the header names the journal format; only it is read, so
+    // opening never holds the database file in memory.
+    const header = Buffer.alloc(100);
+    const handle = await open(file, "r");
+    try {
+      await handle.read(header, 0, 100, 0);
+    } finally {
+      await handle.close();
+    }
+    if (header[18] !== 2) await recoverHotJournal(file);
+    else {
       try {
         if ((await stat(file + "-wal")).size > 0)
           throw Error(
@@ -72,7 +81,8 @@ export async function prepareStorageFile(
       );
       const copy = join(snapshotDirectory, "snapshot.sqlite");
       try {
-        await writeFile(copy, header, { mode: 0o600 });
+        await copyFile(file, copy);
+        await chmod(copy, 0o600);
       } catch (error) {
         rmSync(snapshotDirectory, { recursive: true, force: true });
         throw error;
@@ -80,11 +90,42 @@ export async function prepareStorageFile(
       databaseFile = "file:" + copy + "?immutable=1";
       snapshotSource = {
         path: file,
-        hash: createHash("sha256").update(header).digest("hex"),
+        hash: await fileHash(file),
       };
     }
   }
   return { file, databaseFile, snapshotDirectory, snapshotSource };
+}
+
+/**
+ * A writer killed inside a transaction leaves a hot rollback journal, which
+ * only a writable connection can roll back; a read-only open then fails with
+ * "attempt to write a readonly database" until a writer comes along. When a
+ * journal is present, one writable connection reads the schema: SQLite rolls
+ * the journal back only if it is hot (no live writer holds its lock), so a
+ * running writer's transaction is waited out, never undone. A file this
+ * process cannot write is left as it is.
+ */
+async function recoverHotJournal(file: string) {
+  try {
+    if ((await stat(file + "-journal")).size === 0) return;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  let db: Database;
+  try {
+    db = openDatabase(file);
+  } catch {
+    return;
+  }
+  try {
+    db.prepare("SELECT count(*) FROM sqlite_master").get();
+  } catch {
+    // Not writable here: the read-only open reports the store's state.
+  } finally {
+    db.close();
+  }
 }
 
 /** True when the backup a read-only snapshot was copied from has changed. */
@@ -95,13 +136,12 @@ export async function snapshotChanged(source: SnapshotSource | undefined) {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
-  return (
-    createHash("sha256")
-      .update(await readFile(source.path))
-      .digest("hex") !== source.hash
-  );
+  return (await fileHash(source.path)) !== source.hash;
 }
 
+/** The planning store layout this version writes. A store with a higher
+ * version comes from a newer Pymtheg and is never read or written. */
+export const storageVersion = 8;
 /** Registers the store's SQL functions and returns the supported storage version. */
 export function storedVersionOnOpen(db: Database) {
   db.function("pym_lower", { deterministic: true }, (value) =>
@@ -109,16 +149,16 @@ export function storedVersionOnOpen(db: Database) {
   );
   const version = db.prepare("PRAGMA user_version").get()?.user_version;
   if (
-    version !== 0 &&
-    version !== 1 &&
-    version !== 2 &&
-    version !== 3 &&
-    version !== 4 &&
-    version !== 5 &&
-    version !== 6 &&
-    version !== 7
+    typeof version !== "number" ||
+    !Number.isInteger(version) ||
+    version < 0 ||
+    version > storageVersion
   )
-    throw Error("Unsupported architecture storage version");
+    throw Error(
+      typeof version === "number" && version > storageVersion
+        ? `Unsupported architecture storage version ${version}: this planning store was written by a newer Pymtheg, and this one reads versions up to ${storageVersion}. Upgrade Pymtheg to use it; nothing was changed.`
+        : "Unsupported architecture storage version",
+    );
   return version;
 }
 
@@ -126,7 +166,7 @@ export function storedVersionOnOpen(db: Database) {
 export function prepareJournal(db: Database) {
   db.exec("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;");
 }
-/** Creates the tables and upgrades older layouts to storage version 7, in one transaction. */
+/** Creates the tables and upgrades older layouts to storage version 8, in one transaction. */
 export function migrateSchema(db: Database, version: number | bigint) {
   beginImmediate(db);
   try {
@@ -190,9 +230,62 @@ export function migrateSchema(db: Database, version: number | bigint) {
     db.exec(
       "CREATE TABLE IF NOT EXISTS code_links (id TEXT PRIMARY KEY,key TEXT NOT NULL,body TEXT NOT NULL,removed INTEGER NOT NULL DEFAULT 0);",
     );
-    db.exec("PRAGMA user_version=7; COMMIT");
+    // Version 8: long document texts are stored as chunks (store-blobs.ts).
+    const blobColumns = db.prepare("PRAGMA table_info(blobs)").all();
+    if (!blobColumns.some((column) => column.name === "parts"))
+      db.exec("ALTER TABLE blobs ADD COLUMN parts TEXT");
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS blob_chunks (hash TEXT PRIMARY KEY,text TEXT NOT NULL);",
+    );
+    // A store already at version 8 has nothing to write: setting the version
+    // again would make every open commit a changed header with a full sync.
+    if (Number(version) !== storageVersion)
+      db.exec(`PRAGMA user_version=${storageVersion}`);
+    db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
   }
+}
+
+/** SHA-256 of a file, read a chunk at a time. */
+async function fileHash(path: string): Promise<string> {
+  const digest = createHash("sha256");
+  for await (const chunk of createReadStream(path))
+    digest.update(chunk as Buffer);
+  return digest.digest("hex");
+}
+
+/**
+ * A planning store remembers the project identity it was first written under
+ * (`.pymtheg/project.json`). A marker naming another project (a different id
+ * after a merge, a copy or a re-init) is refused, so one project's designs
+ * are never read or written as another's. True when the store has no
+ * identity yet; its first writable open records it (`recordStoreProject`).
+ */
+export function checkStoreProject(db: Database, project: string): boolean {
+  const hasMeta = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta'")
+    .get();
+  const stored = hasMeta
+    ? db.prepare("SELECT value FROM meta WHERE key='project'").get()?.value
+    : undefined;
+  if (stored === undefined) return true;
+  if (stored !== project)
+    throw Error(
+      `The planning store belongs to project ${String(stored)}, but .pymtheg/project.json names project ${project}. Restore the project marker (for example from Git) so the identities match; nothing was changed.`,
+    );
+  return false;
+}
+/** Records the project identity in a store that has none, then checks it. */
+export function recordStoreProject(db: Database, project: string) {
+  beginImmediate(db);
+  try {
+    db.prepare("INSERT OR IGNORE INTO meta VALUES('project',?)").run(project);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  checkStoreProject(db, project);
 }

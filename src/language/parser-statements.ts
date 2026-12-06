@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { Span } from "../shared/identity.js";
-import type { Meta, Stmt } from "./ast.js";
+import { wildcard, type Meta, type Stmt } from "./ast.js";
 import {
   ParseError,
   eat,
@@ -15,7 +15,7 @@ import {
   take,
   type Cursor,
 } from "./parser-cursor.js";
-import { args, expr } from "./parser-expressions.js";
+import { args, expr, typeRef } from "./parser-expressions.js";
 export function meta(c: Cursor): Meta {
   const m: Meta = {
     clauses: [],
@@ -88,6 +88,10 @@ export function meta(c: Cursor): Meta {
     } else if (eat(c, "creates")) {
       need(c, "result");
       m.creates = true;
+    } else if (k === "timeout" || k === "deadline") {
+      take(c);
+      if (m[k]) throw new ParseError(peek(c), `Only one ${k} is allowed`);
+      m[k] = { expr: expr(c), span: span(c, start) };
     } else if (eat(c, "atomic")) m.atomic = true;
     else if (eat(c, "stable")) m.stable = true;
     else break;
@@ -110,11 +114,26 @@ export function stmt(c: Cursor): Stmt {
   let s: Stmt;
   switch (t.text) {
     case "let": {
-      const name = id(c);
+      const mutable = is(c, "mut") && c.tokens[c.p + 1]?.kind === "id";
+      if (mutable) take(c);
+      const name = id(c),
+        declared = eat(c, ":") ? typeRef(c) : undefined;
       need(c, "=");
-      const e = expr(c);
+      const e = expr(c),
+        propagates = eat(c, "?");
       need(c, ";");
-      s = { kind: "let", name, expr: e, span: span(c, t.span) };
+      if (propagates && (mutable || declared))
+        throw new ParseError(t, "A ? binding takes no mut or type");
+      s = propagates
+        ? { kind: "try", name, expr: e, span: span(c, t.span) }
+        : {
+            kind: "let",
+            name,
+            expr: e,
+            ...(mutable ? { mutable } : {}),
+            ...(declared ? { type: declared } : {}),
+            span: span(c, t.span),
+          };
       break;
     }
     case "call": {
@@ -146,9 +165,9 @@ export function stmt(c: Cursor): Stmt {
       const arms: Extract<Stmt, { kind: "match" }>["arms"] = [];
       while (!is(c, "}") && peek(c).kind !== "eof") {
         const start = peek(c).span,
-          tag = id(c);
+          tag = eat(c, wildcard) ? wildcard : id(c);
         let binding: string | null = null;
-        if (eat(c, "(")) {
+        if (tag !== wildcard && eat(c, "(")) {
           binding = id(c);
           need(c, ")");
         }
@@ -164,6 +183,24 @@ export function stmt(c: Cursor): Stmt {
       }
       need(c, "}");
       s = { kind: "match", expr: e, arms, span: span(c, t.span) };
+      break;
+    }
+    case "parallel": {
+      let each: Extract<Stmt, { kind: "parallel" }>["each"];
+      if (eat(c, "for")) {
+        const nameSpan = peek(c).span,
+          name = id(c);
+        need(c, "in");
+        each = { name, count: expr(c), nameSpan };
+      }
+      const body = block(c);
+      s = {
+        kind: "parallel",
+        ...(each ? { each } : {}),
+        body: body.body,
+        bodySpan: body.span,
+        span: span(c, t.span),
+      };
       break;
     }
     case "for": {
@@ -185,11 +222,29 @@ export function stmt(c: Cursor): Stmt {
       const count = expr(c);
       need(c, "on");
       const outcome = id(c),
-        body = block(c);
+        backoffStart = peek(c).span;
+      let backoff: Extract<Stmt, { kind: "retry" }>["backoff"];
+      if (eat(c, "backoff")) {
+        // `..` binds looser than any operator, so the base ends before it.
+        const base = expr(c),
+          cap = eat(c, "..") ? expr(c) : undefined;
+        backoff = {
+          base,
+          ...(cap ? { cap } : {}),
+          span: span(c, backoffStart),
+        };
+      }
+      const withinStart = peek(c).span;
+      const within = eat(c, "within")
+        ? { expr: expr(c), span: span(c, withinStart) }
+        : undefined;
+      const body = block(c);
       s = {
         kind: "retry",
         count,
         outcome,
+        ...(backoff ? { backoff } : {}),
+        ...(within ? { within } : {}),
         body: body.body,
         bodySpan: body.span,
         span: span(c, t.span),
@@ -253,11 +308,20 @@ export function stmt(c: Cursor): Stmt {
       s = { kind: "unknown", reason, reasonSpan, span: span(c, t.span) };
       break;
     }
-    case "while":
-      throw new ParseError(
-        t,
-        "Use a bounded for loop, for example for i in attempts { ... }, with an explicit bound. Unbounded while loops are not supported.",
-      );
+    case "while": {
+      const test = expr(c),
+        bound = eat(c, "bound") ? expr(c) : null,
+        body = block(c);
+      s = {
+        kind: "while",
+        test,
+        bound,
+        body: body.body,
+        bodySpan: body.span,
+        span: span(c, t.span),
+      };
+      break;
+    }
     case "await":
       throw new ParseError(
         t,
@@ -269,12 +333,19 @@ export function stmt(c: Cursor): Stmt {
           t,
           `Use call ${t.text}(input); for a component call, or call ${t.text}(input) as result; when it returns a value. For a pure rule, use its value in let or return.`,
         );
-      if (t.kind === "id" && is(c, "="))
-        throw new ParseError(
-          t,
-          `Local values are immutable. Use let nextValue = ...; to name the next value, or an explicit state-machine event for a state change; '${t.text} = ...' is not a statement.`,
-        );
-      throw new ParseError(t, `Expected statement, found '${t.text}'`);
+      if (t.kind !== "id" || !eat(c, "="))
+        throw new ParseError(t, `Expected statement, found '${t.text}'`);
+      {
+        const e = expr(c);
+        need(c, ";");
+        s = {
+          kind: "assign",
+          name: t.text,
+          nameSpan: t.span,
+          expr: e,
+          span: span(c, t.span),
+        };
+      }
   }
   return s;
 }

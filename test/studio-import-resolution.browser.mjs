@@ -118,6 +118,10 @@ try {
   await page
     .getByRole("button", { name: "Save reviewed import", exact: true })
     .click();
+  // Saved and shown: the reviewed import closes once its commit is read back.
+  await expect(
+    page.getByRole("button", { name: "Save reviewed import", exact: true }),
+  ).toHaveCount(0);
   const refreshed = (await studio.architectureOverview(app.service)).index;
   assert.equal(
     (await studio.architectureDocument(app.service, refreshed.id, "design.md"))
@@ -130,9 +134,7 @@ try {
     "Upstream revision 3",
   );
   await page.screenshot({
-    path: browserEvidence(
-      "evidence/product-audit/import-conflict-tracking.png",
-    ),
+    path: browserEvidence("product-audit/import-conflict-tracking.png"),
     fullPage: true,
   });
   console.log(

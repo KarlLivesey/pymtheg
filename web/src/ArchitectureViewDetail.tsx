@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { useEffect } from "react";
 import { proposeContractChange } from "../../src/architecture/planning";
 import {
   planItemSchema,
@@ -8,8 +9,10 @@ import {
 } from "../../src/architecture/schema";
 import { DocumentReader } from "./DocumentReader";
 import { RecordCodeLinks } from "./RecordCodeLinks";
+import { RemovePlanRecord } from "./RemovePlanRecord";
 import { useCodeStatus } from "./ArchitectureViewBrowser";
 import { PlanStructureSummary } from "./PlanStructureFields";
+import { settledStatuses } from "../../src/architecture/plan-progress";
 import {
   object,
   status,
@@ -28,30 +31,39 @@ export function ArchitectureViewDetail({
   detail,
   openedDocument,
   byId,
+  need,
   impactCount,
   setImpactCount,
   inspect,
   openDocument,
   onOpenSource,
+  planningChanges,
   planBlocked,
   editBlocked,
   startPlanning,
   editDocument,
+  onRecordRemoved,
 }: {
   index: ArchitectureIndex;
   view: string;
   detail: Detail | null;
   openedDocument: OpenedDocument | null;
   byId: Map<string, ArchitectureEntity>;
+  /** Looks up the records the detail names. */
+  need: (ids: Iterable<string | undefined>) => void;
   impactCount: number;
   setImpactCount: React.Dispatch<React.SetStateAction<number>>;
   inspect: (id: string) => Promise<void>;
   openDocument: (path: string, fragment?: string) => Promise<void>;
   onOpenSource: ((file: string) => void) | undefined;
+  /** Counts planning store changes, so linked code is read again. */
+  planningChanges: number;
   /** Whether another edit or draft recovery prevents planning. */
   planBlocked: boolean;
   /** Whether another edit or draft recovery prevents document editing. */
   editBlocked: boolean;
+  /** A planning record was deleted (in a new revision). */
+  onRecordRemoved: (id: string) => void;
   startPlanning: (
     initial: PlanItem | undefined,
     target: PlanTarget | undefined,
@@ -63,17 +75,31 @@ export function ArchitectureViewDetail({
     createOnly: boolean,
   ) => void;
 }) {
-  const shown = useCodeStatus(index);
+  const shown = useCodeStatus(index.id);
   const data = detail && object(detail.data) ? detail.data : {};
-  const calls = detail
-    ? index.edges.filter((e) => e.from === detail.entity.id)
-    : [];
+  const calls = detail?.edges ?? [];
+  useEffect(() => {
+    if (!detail) return;
+    const parent = object(detail.data) ? detail.data.parent : undefined;
+    need([
+      ...detail.edges.map((e) => e.to),
+      ...detail.parts,
+      ...(typeof parent === "string" ? [parent] : []),
+      ...(["direct", "transitive", "planning"] as const).flatMap((kind) =>
+        detail.impact[kind].slice(0, impactCount),
+      ),
+    ]);
+  }, [detail, impactCount, need]);
   return (
     <div className="architecture-detail">
       {detail ? (
         <>
           <span className="eyebrow">
-            STORED DESIGN · STATUS IS A RECORDED CLAIM
+            {shown(detail.entity) === detail.entity.status
+              ? "STORED DESIGN · STATUS IS A RECORDED CLAIM"
+              : detail.entity.kind === "question"
+                ? "STORED DESIGN · STATUS FROM ITS ANSWER"
+                : "STORED DESIGN · STATUS FROM LINKED CODE"}
           </span>
           <h2>{detail.entity.key}</h2>
           {detail.entity.conflictOf && (
@@ -137,14 +163,24 @@ export function ArchitectureViewDetail({
                     Concerns revision <code>{data.evidenceRevision}</code>
                   </p>
                 )}
+              {detail.entity.kind === "question" && (
+                <QuestionAnswer
+                  id={detail.entity.id}
+                  edges={index.edges}
+                  byId={byId}
+                  inspect={inspect}
+                />
+              )}
               <PlanStructureSummary
-                id={detail.entity.id}
                 item={data}
-                edges={index.edges}
+                parts={detail.parts}
                 byId={byId}
                 inspect={inspect}
               />
-              <RecordCodeLinks record={detail.entity.id} />
+              <RecordCodeLinks
+                record={detail.entity.id}
+                changes={planningChanges}
+              />
               <button
                 className="button secondary"
                 disabled={planBlocked}
@@ -160,7 +196,15 @@ export function ArchitectureViewDetail({
                 }
               >
                 Edit planning record
-              </button>
+              </button>{" "}
+              {detail.entity.document === "architecture/plan.json" && (
+                <RemovePlanRecord
+                  key={detail.entity.id}
+                  id={planItemSchema.parse(detail.data).id}
+                  disabled={planBlocked}
+                  onRemoved={onRecordRemoved}
+                />
+              )}
             </>
           ) : detail.entity.id.startsWith("source:") ? (
             <>
@@ -394,5 +438,41 @@ export function ArchitectureViewDetail({
         </div>
       )}
     </div>
+  );
+}
+
+/** A question's answer: the settled records (an accepted decision) that
+ * satisfy it, as plan progress reads it; open until there is one. */
+function QuestionAnswer({
+  id,
+  edges,
+  byId,
+  inspect,
+}: {
+  id: string;
+  edges: ArchitectureIndex["edges"];
+  byId: Map<string, ArchitectureIndex["entities"][number]>;
+  inspect: (id: string) => void | Promise<void>;
+}) {
+  const answers = edges.filter(
+    (e) =>
+      e.to === id &&
+      e.kind === "satisfies" &&
+      settledStatuses.has(byId.get(e.from)?.status ?? ""),
+  );
+  if (!answers.length)
+    return <p>Open: no accepted decision satisfies this question yet.</p>;
+  return (
+    <p>
+      Answered by:{" "}
+      {answers.map((e, i) => (
+        <span key={e.from}>
+          {i > 0 && ", "}
+          <button className="text-link" onClick={() => void inspect(e.from)}>
+            {byId.get(e.from)?.name ?? e.from}
+          </button>
+        </span>
+      ))}
+    </p>
   );
 }
