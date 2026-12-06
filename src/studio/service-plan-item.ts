@@ -34,7 +34,9 @@ import {
   documentSchema,
   planItemSchema,
   planSchema,
+  type PlanItem,
 } from "../architecture/schema.js";
+import { nextRecordId } from "../architecture/planning.js";
 import { StudioError } from "./errors.js";
 import type { StudioFile } from "./protocol.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
@@ -47,6 +49,12 @@ import {
   readStoreIndexAsync,
   saveStoreCheckpoint,
 } from "../architecture/store.js";
+
+function withoutId(raw: unknown) {
+  const rest = { ...(raw as Record<string, unknown>) };
+  delete rest.id;
+  return rest;
+}
 
 export async function savePlanItem(
   architecture: ArchitectureAccess,
@@ -62,7 +70,13 @@ export async function savePlanItem(
     itemIndex?: number | undefined;
   },
 ) {
-  const item = planItemSchema.parse(raw);
+  // A new record sent with an empty ID gets the first free readable one
+  // (R1, R2, …), chosen inside the write so two saves cannot both take it.
+  const fresh =
+    !target && !!raw && typeof raw === "object" && "id" in raw && raw.id === "";
+  const item: PlanItem = fresh
+    ? { id: "", ...planItemSchema.omit({ id: true }).parse(withoutId(raw)) }
+    : planItemSchema.parse(raw);
   // One spelling per document, refused before the transaction starts.
   const pathProblem = target && documentPathProblem(target.document);
   if (pathProblem) throw new StudioError(400, pathProblem);
@@ -74,6 +88,13 @@ export async function savePlanItem(
   async function saveOnce(owned: AbortSignal) {
     const store = (await architectureAccess.open(architecture, true))!,
       head = await readStoreIndexAsync(store);
+    // Chosen again on each attempt: a rebased save sees the newer head.
+    if (fresh)
+      item.id = nextRecordId((id) =>
+        (head?.entities ?? []).some(
+          (e) => e.id === "plan:" + id || e.conflictOf === "plan:" + id,
+        ),
+      );
     // Read once when the edit began from the head (the usual case).
     const base = !revision
       ? null
@@ -437,7 +458,7 @@ export async function savePlanItem(
         owned.throwIfAborted();
       }
     }
-    return saveStoreCheckpoint(
+    const saved = await saveStoreCheckpoint(
       store,
       label,
       "Edited planning record",
@@ -447,5 +468,7 @@ export async function savePlanItem(
       {},
       owned,
     );
+    // The saved record's ID, assigned here when the record came without one.
+    return Object.assign(saved, { record: item.id });
   }
 }
