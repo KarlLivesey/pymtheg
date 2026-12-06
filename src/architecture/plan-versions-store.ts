@@ -34,7 +34,7 @@ import * as table from "./plan-versions-table.js";
 import { progressContext } from "./plan-progress.js";
 import {
   codeItemStatuses,
-  codeKinds,
+  statusFromCode,
   type CodeItemStatus,
 } from "./plan-status.js";
 import { recordsWithCodeAt, withPlanCode, type PlanCode } from "./plan-code.js";
@@ -617,7 +617,7 @@ export async function planItemDetail(
       title: record.title,
       kind: record.kind,
       owner: record.owner,
-      status: codeKinds.has(record.kind)
+      status: statusFromCode(record.kind)
         ? (new Map(
             codeItemStatuses(snapshot.records, code.linksOf, [record]),
           ).get(id) ?? record.status)
