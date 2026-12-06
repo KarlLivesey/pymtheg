@@ -110,6 +110,52 @@ export function CodeGraphPanel({
     })();
     return () => abort.abort();
   }, [key]);
+  // Records linked to this code in any version: a version that finished
+  // keeps its planned items and notes beside the code it built.
+  const codePath =
+    selected?.type === "file"
+      ? selected.path
+      : selected?.type === "symbol"
+        ? detail?.file
+        : undefined;
+  const linkedKey = codePath
+    ? planning.revision +
+      " path=" +
+      encodeURIComponent(codePath) +
+      (selected?.type === "symbol"
+        ? "&id=" + encodeURIComponent(selected.id)
+        : "")
+    : "";
+  const [linked, setLinked] = useState<{ key: string; items: string[] }>({
+    key: "",
+    items: [],
+  });
+  useEffect(() => {
+    if (!linkedKey) return;
+    const abort = new AbortController();
+    api(
+      "code-graph/planned-for?" + linkedKey.slice(linkedKey.indexOf(" ") + 1),
+      undefined,
+      abort.signal,
+    )
+      .then((answer) =>
+        setLinked({
+          key: linkedKey,
+          items: (answer as { items: string[] }).items,
+        }),
+      )
+      .catch(() => {
+        // The version's own items still show; the panel's reads report errors.
+        if (!abort.signal.aborted) setLinked({ key: linkedKey, items: [] });
+      });
+    return () => abort.abort();
+  }, [linkedKey]);
+  const plannedHere = [
+    ...new Set([
+      ...planItems.map((i) => i.item),
+      ...(linked.key === linkedKey ? linked.items : []),
+    ]),
+  ];
   if (!selected) {
     const degree = new Map<string, number>();
     // Code links only: planned connections are not links in the code.
@@ -274,10 +320,24 @@ export function CodeGraphPanel({
           )}
         </div>
       )}
-      <div className={plan?.version ? "code-graph-notes" : undefined}>
-        {plan?.version && (
+      <div
+        className={
+          plan?.version || plannedHere.length ? "code-graph-notes" : undefined
+        }
+      >
+        {(plan?.version || plannedHere.length > 0) && (
           <PlannedNotes
-            items={planItems.map((i) => i.item)}
+            items={plannedHere}
+            version={
+              plan?.version
+                ? {
+                    id: plan.version.id,
+                    titles: Object.fromEntries(
+                      plan.versions.map((v) => [v.id, v.title]),
+                    ),
+                  }
+                : undefined
+            }
             revision={planning.revision}
             edit={{
               items: planning.items,

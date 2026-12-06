@@ -73,10 +73,14 @@ export function PlanProgress({
 /** The planned notes of up to three items, read one by one. */
 export function PlannedNotes({
   items,
+  version,
   revision,
   edit,
 }: {
   items: string[];
+  /** The version viewed and the versions' titles: an item outside it says
+   * which version last held it. */
+  version?: { id: string; titles: Record<string, string> } | undefined;
   /** The plan revision read: a new one reads the notes again. */
   revision: string;
   /** Editing, where offered: the version's items and what to do once saved. */
@@ -133,6 +137,7 @@ export function PlannedNotes({
           <strong>{d.title || d.item}</strong>{" "}
           <span className="muted">
             {d.kind} · {d.status}
+            {outside(d, version)}
           </span>
           <p className={d.note ? "code-graph-note" : "muted"}>
             {d.note || "No planned note."}
@@ -173,6 +178,19 @@ export function PlannedNotes({
       )}
     </section>
   );
+}
+
+/** Where an item outside the viewed version was last planned, e.g. " · built in v1". */
+function outside(
+  detail: PlanItemDetail,
+  version: { id: string; titles: Record<string, string> } | undefined,
+) {
+  if (!version || detail.versions.some((v) => v.version === version.id))
+    return "";
+  const last = detail.versions.at(-1);
+  return last
+    ? ` · ${STATE_LABEL[last.state]} in ${version.titles[last.version] || last.version}`
+    : "";
 }
 
 export const itemStates = (items: PlanVersionItem[]) =>
