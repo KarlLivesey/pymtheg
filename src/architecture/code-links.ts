@@ -34,6 +34,7 @@ import {
   type GraphSummary,
   type StoredCodeLink,
   type SymbolSummary,
+  reviewedTextField,
 } from "./code-links-types.js";
 import * as graphStore from "../graph/store.js";
 import { writeStoreCodeLink } from "./store.js";
@@ -70,12 +71,15 @@ export {
 } from "./code-links-edit.js";
 export {
   checkCodeLinks,
+  codeLinkDifference,
   codeLinkHistory,
   failsCheck,
   listCodeLinks,
   requirementsFor,
   type CheckCodeLinksInput,
   type CheckCodeLinksResult,
+  type CodeLinkDifferenceInput,
+  type CodeLinkDifferenceResult,
   type CodeLinkHistoryEntry,
   type CodeLinkHistoryResult,
   type ListCodeLinksInput,
@@ -155,7 +159,7 @@ export async function createCodeLink(
         message: `${choice.message} Nothing was linked.`,
       };
     const symbol = choice.symbol;
-    const { fingerprint, fileState, reason, ref, twins } = captureSymbol(
+    const { fingerprint, fileState, reason, ref, twins, text } = captureSymbol(
       root,
       symbol,
       choice.failedFiles,
@@ -178,6 +182,7 @@ export async function createCodeLink(
       created: new Date().toISOString(),
       refreshed: null,
       note: input.note ?? "",
+      ...reviewedTextField(text),
     };
     if (input.writer) value.created = input.writer.now();
     const key = JSON.stringify([
@@ -265,7 +270,7 @@ export async function unlinkedWork(
         (r) => r.kind === "requirement" && !linked.has(r.id) && !r.conflictOf,
       )
       .map((r) => ({ id: r.id, title: r.name }));
-    const fromPlan = await plannedItems(root, records, linked, input);
+    const fromPlan = await plannedItems(root, records, linked, input, store);
     const publicRule =
       "Go: name starts with an upper-case letter (methods included); Rust: recorded visibility starts with `pub` (methods in `impl` blocks included); TypeScript/JavaScript: declaration text starts with `export`, plus methods of such an exported class in the same file whose text does not start with `private`, `protected` or `#`. Kinds: " +
       [...publicKinds].join(", ") +

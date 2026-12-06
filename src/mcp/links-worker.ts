@@ -36,6 +36,7 @@ const functions = {
   requirements_for: library.requirementsFor,
   unlinked: library.unlinkedWork,
   history: library.codeLinkHistory,
+  difference: library.codeLinkDifference,
 } as const;
 async function run({ action, input }: LinkWorkerJob) {
   try {

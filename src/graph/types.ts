@@ -261,6 +261,8 @@ export interface ToolchainRequest {
   rustInputs?: import("../shared/config.js").RustInputs;
   /** A rebuildable directory the module may use (built helpers, caches). */
   workDir: string;
+  /** Where tools built from Pymtheg's own source are kept for every project (default: `workDir`). */
+  toolsDir?: string;
   /** The caller's environment, for locating the user's own toolchain only. */
   environment: Readonly<Record<string, string | undefined>>;
   /**
@@ -574,6 +576,11 @@ export interface GraphStorage {
     module: string,
     paths: ReadonlySet<string>,
   ): StorageResult<GraphLink[]>;
+  /**
+   * Optional: write transactions this connection began with the rollback
+   * journal because another connection refused it the write-ahead log.
+   */
+  writesWithoutLog?(): number;
   /** Optional row counts; the indexer otherwise counts decoded reads. */
   counts?(): StorageResult<{
     symbols: number;

@@ -264,6 +264,7 @@ export async function goToolchainKey(
   inventory: readonly CapturedPath[],
   workDir: string,
   signal?: AbortSignal,
+  toolsDir?: string,
 ): Promise<string | null> {
   try {
     if (!inventory.some((file) => file.path === "go.mod" && file.context))
@@ -291,6 +292,8 @@ export async function goToolchainKey(
       sources,
       dir,
       signal,
+      {},
+      toolsDir ? join(toolsDir, "go") : dir,
     );
     return "unavailable" in run ? `unavailable:${run.unavailable}` : run.key;
   } catch (error) {

@@ -38,7 +38,7 @@ import {
   stdResult,
   stdText,
 } from "./resolve-std-types.js";
-import { traitRisk } from "./resolve-trait-risk.js";
+import { mayBeCandidate, traitRisk } from "./resolve-trait-risk.js";
 import type { Place, Typed, Typing } from "./resolve-types.js";
 import {
   rustStdTable,
@@ -411,18 +411,21 @@ function scopeTraits(
   loc: Place,
   site: Site,
 ): Set<string> | undefined {
-  st.checkoutTraitMethodNames ??= new Set(
-    st.symbols
-      .filter((s) => s.kind === "trait")
-      .flatMap((s) => scopedMembers(st, s))
-      .map((m) => m.name),
-  );
-  if (st.checkoutTraitMethodNames.has(name)) return;
-  if (unknownMethods(st, loc.crate.root, name).length) return;
   if (relevantFailures(st, loc.crate.root).length) return;
   if (loc.file !== site.file || !loc.crate.edition) return;
   const risk = traitRisk(st, site.scope, loc);
   if (risk.other || risk.standardGlob || risk.names.has(name)) return;
+  if (
+    unknownMethods(st, loc.crate.root, name).some((m) =>
+      mayBeCandidate(st, m, risk),
+    )
+  )
+    return;
+  // A checkout trait offers its methods only where it is in scope: declared
+  // in a scope the call sees, or imported there (Reference, "Method call
+  // expressions"). Elsewhere a method of the name cannot be a candidate.
+  for (const t of risk.checkoutTraits)
+    if (scopedMembers(st, t).some((m) => m.name === name)) return;
   const traits = new Set(preludeTraitKeys(loc.crate.edition));
   for (const n of risk.standard)
     for (const k of standardTraitsNamed(n)) traits.add(k);

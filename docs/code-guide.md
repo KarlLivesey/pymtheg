@@ -284,6 +284,7 @@ accepts; `wait`, `section`, `limit` and `noSync` apply to all):
 | `requirements_for` | `symbol` or `file` (exactly one), `impact`, `depth` |
 | `unlinked`         | `symbols`, `symbolLimit`                           |
 | `history`          | none                                               |
+| `difference`       | `link` (required)                                  |
 
 ```js
 // verified-mcp

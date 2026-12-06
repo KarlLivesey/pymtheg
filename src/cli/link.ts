@@ -4,6 +4,7 @@
 import { planKinds, type PlanKind } from "../architecture/schema.js";
 import {
   checkCodeLinks,
+  codeLinkDifference,
   CodeLinkError,
   codeLinkHistory,
   codeLinkSchema,
@@ -28,6 +29,7 @@ export const linkUsage = `pymtheg link SUBCOMMAND [--root DIRECTORY] [--json] [-
   remove LINK_ID                         LINK_ID or a unique prefix of 8+ characters
   refresh LINK_ID [--to SELECTOR]        accept the current symbol of a changed/moved link;
                                          --to relinks it to another symbol (after a rename)
+  difference LINK_ID                     what changed in the linked code since it was linked or refreshed
   list [--record RECORD] [--symbol SELECTOR] [--file PATH]
   check [--allow-moved]                  exit 1 if a link is missing, changed, ambiguous, unverifiable or moved
   touched SELECTOR | --file PATH [--impact] [--depth 5]
@@ -197,6 +199,31 @@ export async function linkCommand(
         data: result,
         text: [result.message],
       };
+    } else if (sub === "difference") {
+      arity(1);
+      const result = await codeLinkDifference({
+        ...common,
+        link: positional[0]!,
+      });
+      out = {
+        exitCode: result.available ? 0 : 1,
+        data: result,
+        text: result.difference
+          ? [
+              ...result.difference.entries.map(
+                (row) =>
+                  (row.kind === "added"
+                    ? "+ "
+                    : row.kind === "removed"
+                      ? "- "
+                      : "  ") + row.text,
+              ),
+              ...(result.difference.complete
+                ? []
+                : ["(the change is longer than shown)"]),
+            ]
+          : [result.reason],
+      };
     } else if (sub === "list" || sub === "check") {
       arity(0);
       const result =
@@ -293,7 +320,7 @@ export async function linkCommand(
         );
         for (const p of result.planned) {
           text.push(
-            `  ${p.id} ${p.kind} “${p.title}”${p.suggestions.length ? "" : " (no symbol of that name yet)"}`,
+            `  ${p.id} ${p.kind} “${p.title}”${p.location ? ` planned as ${[p.location.symbol, p.location.path && `in ${p.location.path}`].filter(Boolean).join(" ") || "(signature only)"}` : ""}${p.suggestions.length ? "" : p.location ? " (nothing at the planned location yet)" : " (no symbol of that name yet)"}`,
           );
           for (const s of p.suggestions)
             text.push(
