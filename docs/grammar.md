@@ -43,7 +43,7 @@ machine = 'machine' name [ '(' name ':' 'Nat' '=' integer { ',' ... } ')' ]
 state = 'state' name [ '[' size ']' ] ':' ('Bool'|'Int'|'Nat')
         ['in' integer '..' integer] '=' expr ';' ;
 event = 'event' name [ binders ] 'when' expr
-        '{' { name [ '[' expr ']' ] '=' expr ';' } '}' ;
+        '{' { [ name '.' ] name [ '[' expr ']' ] '=' expr ';' } '}' ;
 invariant = 'invariant' name [ binders ] '=' expr ';' ;
 binders = '(' name 'in' size { ',' ... } ')' ;  size = integer | name ;
 machineExpr = ... | name '[' expr ']' | ('all'|'any') '(' name 'in' size ',' expr ')' ;
@@ -77,6 +77,10 @@ must hold for every index; `all(o in n, e)`/`any(o in n, e)` are bounded
 quantifiers. Indices must be fixed by binders and parameters, not by state.
 Checking expands the machine (at most 4,096 states, event instances and
 invariant terms) and reports a larger one as unsupported.
+A machine may read and assign another machine's state as `M.s`. Checking it
+composes it with every machine it reaches: their states, events and rules are
+merged (named `M.s`, `M.e`, `M.rule`) and the events interleave. A machine
+that another machine composes needs no rules of its own.
 
 `creates result` marks fresh direct/Result-wrapped owned resources from an abstract
 operation. A protocol links an abstract operation to an ordinary finite machine.
