@@ -133,11 +133,21 @@ export function generics(
   params: readonly string[] | undefined,
   bound: string,
   brackets = "<>",
+  rename: (name: string) => string = (name) => name,
 ): string {
   return params?.length
-    ? brackets[0] + params.map((p) => p + bound).join(", ") + brackets[1]
+    ? brackets[0] +
+        params.map((p) => rename(p) + bound).join(", ") +
+        brackets[1]
     : "";
 }
+/** A type parameter named like a reserved word of the target gets a suffix. */
+export const typeParameter =
+  (reserved: ReadonlySet<string>) =>
+  (name: string): string =>
+    reserved.has(name) ? name + "T" : name;
+const rustParameter = typeParameter(rustReserved),
+  goParameter = typeParameter(goReserved);
 const isUnit = (t: ContractType) => t.kind === "primitive" && t.name === "Unit";
 export function emitRust(
   doc: ContractDocument,
@@ -181,7 +191,7 @@ export function emitRust(
           : named;
       }
       case "parameter":
-        return t.name;
+        return rustParameter(t.name);
       case "list":
         return `std::vec::Vec<${type(t.element)}>`;
       case "result":
@@ -365,7 +375,7 @@ export function emitRust(
         const fields = fieldNames.get(d.symbolId)!;
         lines.push(
           derive(d.symbolId),
-          `pub struct ${name}${generics(d.typeParameters, "")} {`,
+          `pub struct ${name}${generics(d.typeParameters, "", "<>", rustParameter)} {`,
           ...d.fields.map(
             (f, i) => `    pub ${fields[i]}: ${type(f.type, d.symbolId)},`,
           ),
@@ -377,7 +387,7 @@ export function emitRust(
         const variants = variantNames.get(d.symbolId)!;
         lines.push(
           derive(d.symbolId),
-          `pub enum ${name}${generics(d.typeParameters, "")} {`,
+          `pub enum ${name}${generics(d.typeParameters, "", "<>", rustParameter)} {`,
           ...d.variants.map(
             (v, i) =>
               `    ${variants[i]}${v.payload ? `(${type(v.payload, d.symbolId)})` : ""},`,
@@ -445,7 +455,7 @@ export function emitRust(
         if (contractsOnly) {
           methods.push(
             ...d.notes.map((n) => "    // " + cleanComment(n)),
-            `    ${prefix} ${name}${generics(d.typeParameters, "")}(${["&self", ...params].join(", ")}) -> ${type(d.result)};`,
+            `    ${prefix} ${name}${generics(d.typeParameters, "", "<>", rustParameter)}(${["&self", ...params].join(", ")}) -> ${type(d.result)};`,
           );
           break;
         }
@@ -475,7 +485,7 @@ export function emitRust(
             : []),
           designed ? rustBodyAllow : "#[allow(unused_variables)]",
           // A designed body clones and compares its values.
-          `pub ${prefix} ${name}${generics(d.typeParameters, designed ? ": Clone + PartialEq" : "")}(${(designed
+          `pub ${prefix} ${name}${generics(d.typeParameters, designed ? ": Clone + PartialEq" : "", "<>", rustParameter)}(${(designed
             ? // A designed body may mutably borrow an owned parameter.
               params.map((p, i) =>
                 d.parameters[i]!.mode === "value" ||
@@ -617,7 +627,7 @@ export function emitGo(
             : "")
         );
       case "parameter":
-        return t.name;
+        return goParameter(t.name);
       case "list":
         return `[]${type(t.element)}`;
       case "result":
@@ -778,7 +788,7 @@ export function emitGo(
       case "record": {
         const fields = fieldNames.get(d.symbolId)!;
         lines.push(
-          `type ${name}${generics(d.typeParameters, " any", "[]")} struct {`,
+          `type ${name}${generics(d.typeParameters, " any", "[]", goParameter)} struct {`,
           ...d.fields.map(
             (f, i) =>
               `    ${fields[i]} ${type(f.type, d.symbolId)} // source field: ${cleanComment(f.name)}`,
@@ -790,8 +800,8 @@ export function emitGo(
       }
       case "union": {
         const marker = "is" + name,
-          params = generics(d.typeParameters, " any", "[]"),
-          applied = generics(d.typeParameters, "", "[]"),
+          params = generics(d.typeParameters, " any", "[]", goParameter),
+          applied = generics(d.typeParameters, "", "[]", goParameter),
           error = errors.has(d.symbolId);
         lines.push(
           `type ${name}${params} interface { ${error ? "error; " : ""}${marker}() }`,
@@ -872,7 +882,7 @@ export function emitGo(
               (n) => "    // " + cleanComment(n),
             ),
             d.typeParameters?.length
-              ? `    // ${name} is generic; Go interface methods cannot take type parameters, so implement func ${name}${generics(d.typeParameters, " any", "[]")}(${params})${returns} separately.`
+              ? `    // ${name} is generic; Go interface methods cannot take type parameters, so implement func ${name}${generics(d.typeParameters, " any", "[]", goParameter)}(${params})${returns} separately.`
               : `    ${name}(${params})${returns}`,
           );
           break;
@@ -902,7 +912,7 @@ export function emitGo(
           ...(skipped
             ? ["// Design body not emitted: " + cleanComment(skipped)]
             : []),
-          `func ${name}${generics(d.typeParameters, " any", "[]")}(${params})${returns} {`,
+          `func ${name}${generics(d.typeParameters, " any", "[]", goParameter)}(${params})${returns} {`,
           ...(designed ??
             (body === "fail-fast"
               ? ['    panic("Not implemented")']
