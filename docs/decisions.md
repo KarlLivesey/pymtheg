@@ -4687,3 +4687,17 @@ TypeScript return a Promise) takes `ctx context.Context` first in Go and is
 `async` in Rust. A Nat parameter with a stated `bound` uses the smallest
 native type that holds the bound (Rust `u64`; Go `int` up to 2^31-1, then
 `int64`, then `uint64`). Unbounded Nat and Int stay arbitrary-precision.
+
+### Parameterised machines
+A machine can take fixed Nat size parameters and hold indexed state
+(`busy[workers]`). Events and invariants take index binders (`w in workers`),
+like a flow's cardinality loop, and guards can use bounded `all`/`any`.
+Checking expands the machine into the ordinary scalar machine: one variable
+per element, one event per binding (`start(1)`), and each binder invariant as
+the conjunction over its bindings. Engines, replay and traces are unchanged.
+Parameters are fixed per check rather than ranged, so the state space stays
+the one the author wrote. Indices must be fixed by binders and parameters; a
+state-dependent index is reported unsupported rather than expanded into case
+splits. Expansion is capped at 4,096 states, event instances and invariant
+terms, and a larger machine is reported unsupported with its size.
+
