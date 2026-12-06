@@ -389,6 +389,7 @@ export async function index(project, work, options = {}) {
         ),
         environment: options.environment,
         ...(options.rustInputs ? { rustInputs: options.rustInputs } : {}),
+        ...(options.rustAllFeatures ? { rustAllFeatures: true } : {}),
         ...(options.toolchains === null
           ? {}
           : { toolchains: options.toolchains ?? { rust: true } }),

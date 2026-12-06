@@ -203,7 +203,8 @@ test("a missing body decision preserves a declared signature and its open obliga
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      'flow missing() -> Unit { unknown "how does this work?"; } rule independent(n: Nat) -> Bool = n > 0;',
+      // Built-in names in comments and strings add no built-in types.
+      '// Option and Map are only words here.\nflow missing() -> Unit { unknown "how does this work? Option?"; } rule independent(n: Nat) -> Bool = n > 0;',
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir);
@@ -211,6 +212,7 @@ test("a missing body decision preserves a declared signature and its open obliga
     assert.match(result.source, /function missing/);
     assert.match(result.source, /Open decision:.*how does this work/);
     assert.match(result.source, /function independent/);
+    assert.ok(!/type Option/.test(result.source), result.source);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
