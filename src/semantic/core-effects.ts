@@ -16,6 +16,8 @@ export function checkEffects(ctx: CheckContext): void {
       a.push(e);
       outgoing.set(e.from, a);
     }
+  // `creates result` declares the state effect of the resource it returns.
+  const implied = new Map<string, string>();
   for (const d of ctx.ir.declarations)
     if (callable(d)) {
       const direct = new Set(d.kind === "op" ? d.meta.effects : []);
@@ -42,7 +44,11 @@ export function checkEffects(ctx: CheckContext): void {
           ctx.ir,
           ctx.ir.types.get(nodeKey(d.result.span)),
         );
-        if (returned) direct.add("state." + returned.resource.name);
+        if (returned) {
+          direct.add("state." + returned.resource.name);
+          if (d.meta.creates)
+            implied.set(d.id, "state." + returned.resource.name);
+        }
       }
       ctx.ir.effects.set(d.id, direct);
     }
@@ -75,7 +81,10 @@ export function checkEffects(ctx: CheckContext): void {
   for (const d of ctx.ir.declarations)
     if (callable(d))
       for (const effect of ctx.ir.effects.get(d.id) ?? [])
-        if (!effectCovered(d.meta.effects, effect, d.kind === "rule")) {
+        if (
+          implied.get(d.id) !== effect &&
+          !effectCovered(d.meta.effects, effect, d.kind === "rule")
+        ) {
           const queue: [string, string[]][] = [[d.id, [d.name]]],
             seen = new Set<string>();
           let path = [d.name];
@@ -88,7 +97,8 @@ export function checkEffects(ctx: CheckContext): void {
               target &&
               callable(target) &&
               target.kind === "op" &&
-              target.meta.effects.includes(effect)
+              (target.meta.effects.includes(effect) ||
+                implied.get(target.id) === effect)
             ) {
               path = p;
               break;

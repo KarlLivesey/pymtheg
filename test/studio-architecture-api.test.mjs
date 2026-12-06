@@ -381,6 +381,13 @@ test("a planning record shows its requirement links to code and their state afte
     await checkCodeLinks({ root });
     const after = await ok("architecture/code-links?record=plan:R1");
     assert.equal(after.links[0].state, "changed");
+    const attention = await ok(
+      "architecture/work?revision=" + (await ok("architecture")).index.id,
+    );
+    assert.ok(
+      attention.some((i) => i.kind === "linked-code" && i.id === "plan:R1"),
+      JSON.stringify(attention),
+    );
     const change = await ok(
       "architecture/code-link-difference?link=" + after.links[0].id,
     );
