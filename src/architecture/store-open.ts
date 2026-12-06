@@ -107,6 +107,9 @@ export async function snapshotChanged(source: SnapshotSource | undefined) {
   return (await fileHash(source.path)) !== source.hash;
 }
 
+/** The planning store layout this version writes. A store with a higher
+ * version comes from a newer Pymtheg and is never read or written. */
+export const storageVersion = 8;
 /** Registers the store's SQL functions and returns the supported storage version. */
 export function storedVersionOnOpen(db: Database) {
   db.function("pym_lower", { deterministic: true }, (value) =>
@@ -114,17 +117,16 @@ export function storedVersionOnOpen(db: Database) {
   );
   const version = db.prepare("PRAGMA user_version").get()?.user_version;
   if (
-    version !== 0 &&
-    version !== 1 &&
-    version !== 2 &&
-    version !== 3 &&
-    version !== 4 &&
-    version !== 5 &&
-    version !== 6 &&
-    version !== 7 &&
-    version !== 8
+    typeof version !== "number" ||
+    !Number.isInteger(version) ||
+    version < 0 ||
+    version > storageVersion
   )
-    throw Error("Unsupported architecture storage version");
+    throw Error(
+      typeof version === "number" && version > storageVersion
+        ? `Unsupported architecture storage version ${version}: this planning store was written by a newer Pymtheg, and this one reads versions up to ${storageVersion}. Upgrade Pymtheg to use it; nothing was changed.`
+        : "Unsupported architecture storage version",
+    );
   return version;
 }
 
@@ -205,7 +207,8 @@ export function migrateSchema(db: Database, version: number | bigint) {
     );
     // A store already at version 8 has nothing to write: setting the version
     // again would make every open commit a changed header with a full sync.
-    if (Number(version) !== 8) db.exec("PRAGMA user_version=8");
+    if (Number(version) !== storageVersion)
+      db.exec(`PRAGMA user_version=${storageVersion}`);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
