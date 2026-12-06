@@ -5,7 +5,6 @@ import { randomUUID } from "node:crypto";
 import { sharedSourceLabel } from "../storage/paths.js";
 import { errorMessage } from "../shared/error-message.js";
 import { hash } from "../shared/identity.js";
-import { decodeObservation } from "../implementation/storage.js";
 import { preserveInventoryLocation } from "../architecture/import-policy.js";
 import { bundleContentMatches } from "../architecture/manifest.js";
 import {
@@ -86,16 +85,6 @@ export async function previewArchitectureImport(
         );
       const bundle =
         raw.bundle === undefined ? null : bundleSchema.parse(raw.bundle);
-      if (bundle) {
-        try {
-          decodeObservation(bundle.documents);
-        } catch {
-          throw new StudioError(
-            400,
-            "Bundle contains an invalid code version. Nothing was imported; re-export a healthy version.",
-          );
-        }
-      }
       const documents = bundle
         ? bundle.documents
         : documentSchema.array().min(1).max(4096).parse(raw.documents);
@@ -283,14 +272,6 @@ export async function importArchitectureBundle(
   signal: AbortSignal,
 ) {
   const bundle = bundleSchema.parse(raw);
-  try {
-    decodeObservation(bundle.documents);
-  } catch {
-    throw new StudioError(
-      400,
-      "Bundle contains an invalid code version. Nothing was imported; re-export a healthy version.",
-    );
-  }
   return architectureAccess.write(
     imports.architecture,
     signal,
