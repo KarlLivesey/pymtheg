@@ -223,6 +223,8 @@ export interface ExtractionState {
   moduleKey: string;
   range: (node: ts.Node) => { start: number; end: number };
   missingNode: boolean;
+  /** A declared type package other than node's is absent from the program. */
+  missingTypes: boolean;
   limitHit: boolean;
   limited: boolean;
 }
@@ -256,14 +258,20 @@ export function extractionState(
   const globals = globalTypeAvailability(program, (source) =>
     library.isNodeTypeFile(source),
   );
-  // A declared `@types/*` package the program does not have (automatic
-  // type entries, when `types` is not set) may declare or merge any global.
+  // Declared `@types/*` packages the program does not have (automatic type
+  // entries, when `types` is not set): each may declare or merge any global.
+  const missingDeclared = context.explicitTypes
+    ? []
+    : [...library.declaredTypePackages(path)].filter(
+        (name) => !globals.available.has(name),
+      );
+  // Node's own types expected and absent: its installed declarations, when
+  // there are some, say which globals it declares (extract-checked.ts).
   const missingNode =
     (!globals.hasNode && globals.expectsNode) ||
-    (!context.explicitTypes &&
-      [...library.declaredTypePackages(path)].some(
-        (name) => !globals.available.has(name),
-      ));
+    missingDeclared.includes("node");
+  // Another declared type package absent: nothing says what it declares.
+  const missingTypes = missingDeclared.some((name) => name !== "node");
   const importers = new WeakMap<ts.SourceFile, typeof importer>();
   const importerOf = (node: ts.Node) => {
     const source = node.getSourceFile();
@@ -325,6 +333,7 @@ export function extractionState(
     moduleKey,
     range,
     missingNode,
+    missingTypes,
 
     // The checker recurses once per inference step and can exhaust the stack.
     // After an overflow its internal state is not trustworthy (a retried lookup

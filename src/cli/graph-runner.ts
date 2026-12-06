@@ -31,12 +31,8 @@ import type {
   GraphRequest,
   GraphResponse,
 } from "../graph/commands.js";
-import {
-  CONTROL,
-  controlLength,
-  SECTION,
-  type GraphWorkerMessage,
-} from "./graph-worker.js";
+import { CONTROL, controlLength, SECTION } from "./graph-control.js";
+import type { GraphWorkerMessage } from "./graph-worker.js";
 
 export interface GraphRunOptions {
   signal: AbortSignal;
