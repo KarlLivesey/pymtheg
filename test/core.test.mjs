@@ -4,19 +4,22 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
-export function check(source, extra = []) {
+import { analyseFile } from "../dist/analysis/index.js";
+import { exitStatus } from "../dist/reporting/report.js";
+import { json } from "../dist/shared/identity.js";
+/**
+ * What `pymtheg check FILE --format json` reports and exits with: the CLI's
+ * analysis worker runs analyseFile on the file, prints the report with
+ * json() and exits with exitStatus(report). Run in this process, without a
+ * CLI process per check.
+ */
+export function check(source) {
   const dir = mkdtempSync(join(tmpdir(), "pym-test-"));
   try {
     const file = join(dir, "main.pym");
     writeFileSync(file, source);
-    const p = spawnSync(
-      process.execPath,
-      ["dist/cli/main.js", "check", file, "--format", "json", ...extra],
-      { encoding: "utf8" },
-    );
-    assert.equal(p.signal, null, p.stderr);
-    return { code: p.status, report: JSON.parse(p.stdout) };
+    const { report } = analyseFile(file);
+    return { code: exitStatus(report), report: JSON.parse(json(report)) };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
