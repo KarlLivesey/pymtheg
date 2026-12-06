@@ -85,11 +85,15 @@ export function CodeGraphView({
   // The version shown: the open one (or the latest) unless one is chosen.
   const [planVersion, setPlanVersion] = useState("");
   const [query, setQuery] = useState("");
-  const [found, setFound] = useState<{ text: string; hits: SearchHit[] }>({
-    text: "",
-    hits: [],
-  });
-  const hits = found.text === query.trim() ? found.hits : [];
+  // The answer for one search text: its hits, or why the search failed.
+  const [found, setFound] = useState<{
+    text: string;
+    hits: SearchHit[];
+    error?: string;
+  }>({ text: "", hits: [] });
+  const searchText = query.trim(),
+    answered = found.text === searchText,
+    hits = answered ? found.hits : [];
   const [error, setError] = useState("");
   // The declaration a call path starts from, chosen in the panel.
   const [pathStart, setPathStart] = useState<{
@@ -206,7 +210,14 @@ export function CodeGraphView({
         abort.signal,
       )
         .then((h) => setFound({ text, hits: h as SearchHit[] }))
-        .catch(() => {});
+        .catch((e: unknown) => {
+          if (!abort.signal.aborted)
+            setFound({
+              text,
+              hits: [],
+              error: e instanceof Error ? e.message : String(e),
+            });
+        });
     }, 200);
     return () => {
       clearTimeout(timer);
@@ -308,6 +319,19 @@ export function CodeGraphView({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+          {searchText && !answered && (
+            <p role="status" className="muted">
+              Searching…
+            </p>
+          )}
+          {answered && found.error && (
+            <p role="alert">Search failed: {found.error}</p>
+          )}
+          {searchText && answered && !found.error && !hits.length && (
+            <p role="status" className="muted">
+              Nothing matches “{searchText}”.
+            </p>
+          )}
           {hits.length > 0 && (
             <ul className="code-graph-hits" aria-label="Search results">
               {hits.map((hit, i) => (
