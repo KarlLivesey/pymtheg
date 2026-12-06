@@ -183,6 +183,7 @@ export async function createCodeLink(
       refreshed: null,
       note: input.note ?? "",
       ...reviewedTextField(text),
+      reviewedRecordHash: chosen.record.contentHash,
     };
     if (input.writer) value.created = input.writer.now();
     const key = JSON.stringify([
