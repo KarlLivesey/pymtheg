@@ -4676,3 +4676,14 @@ has a `state.R` effect and no `take`/`borrow mut` parameter of `R` is O005.
 A read-borrowed parameter cannot be lent mutably, and a resource passed by
 `take` or `borrow mut` cannot appear twice in one call (O005). Scaffolds
 emit `&mut T` for Rust and `*T` for Go.
+
+### Owned resources in loops: entry-state fixpoint
+
+`for` and `retry` bodies may now change, lend or transfer resources owned
+outside the loop (O008 is no longer reported). The ownership analysis walks
+the body from the join of the loop entry and every state earlier iterations
+leave, until that join stops growing; the lifecycle state sets and transfer
+flags are finite, so it always stops. Findings come from the final walk, so
+a transfer, illegal transition or wrong state in a later iteration is a
+counterexample. A literal positive count leaves the loop only from an
+iteration's end state; any other count may also skip the body.
