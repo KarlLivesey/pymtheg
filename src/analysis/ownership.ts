@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import {
   nodeKey,
+  isBorrow,
   exprChildren,
   expressions,
   blocks,
@@ -24,6 +25,8 @@ interface Owned {
   states: Set<string>;
   moved: "no" | "yes" | "maybe";
   borrow: boolean;
+  /** A `borrow mut` parameter: its data may change, its lifecycle may not. */
+  mutable?: boolean;
   origin: Span;
   guard?: { result: string; tag: string };
 }
@@ -100,7 +103,8 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           resource: r,
           states: new Set([r.initial]),
           moved: "no",
-          borrow: p.mode === "borrow",
+          borrow: isBorrow(p.mode),
+          ...(p.mode === "borrow mut" ? { mutable: true } : {}),
           origin: p.span,
         });
       }
@@ -258,11 +262,44 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           case "invoke": {
             const id = ir.info.get(nodeKey(s.span))?.target,
               target = id ? ir.symbols.get(id) : undefined;
+            // A resource passed by take or borrow mut is exclusive to that
+            // argument; the same name in a second argument would alias it.
+            const passed = new Map<
+              string,
+              { count: number; exclusive: boolean }
+            >();
+            for (const a of s.args)
+              if (a.expr.kind === "name") {
+                const p = passed.get(a.expr.name) ?? {
+                  count: 0,
+                  exclusive: false,
+                };
+                p.count++;
+                p.exclusive ||= a.mode !== "borrow";
+                passed.set(a.expr.name, p);
+              }
             for (let i = 0; i < s.args.length; i++) {
               const a = s.args[i]!;
               if (a.expr.kind !== "name") continue;
               const r = use(a.expr.name, state, a.expr.span);
               if (!r) continue;
+              const aliasing = passed.get(a.expr.name)!;
+              if (aliasing.exclusive && aliasing.count > 1) {
+                aliasing.count = 0; // report each aliased resource once
+                emit(
+                  "O005",
+                  `${a.expr.name} is passed twice while mutably borrowed or transferred`,
+                  a.expr.span,
+                  [r.origin],
+                );
+              }
+              if (a.mode === "borrow mut" && r.borrow && !r.mutable)
+                emit(
+                  "O005",
+                  `Cannot mutably borrow read-only borrowed ${a.expr.name}`,
+                  a.expr.span,
+                  [r.origin],
+                );
               if (a.mode === "value")
                 emit(
                   "O007",

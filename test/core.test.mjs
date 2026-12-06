@@ -201,6 +201,21 @@ test("borrows cannot mutate, transfer or escape; own per iteration settles", () 
       "flow good() -> Unit effects(state.File) { for i in 3 { own f: File; transition f -> Closed; } } on cancel { transition f -> Closed; }",
   );
   assert.equal(r.code, 0);
+  // borrow mut lends data mutation, never the lifecycle or a read borrow.
+  const seek =
+    resource + "op seek(borrow mut f: File) -> Unit effects(state.File); ";
+  assert.equal(
+    check(
+      seek +
+        "flow ok(take f: File) -> Unit effects(state.File) { call seek(borrow mut f); transition f -> Closed; } on cancel { transition f -> Closed; }",
+    ).code,
+    0,
+  );
+  for (const bad of [
+    "flow bad(borrow f: File) -> Unit effects(state.File) { call seek(borrow mut f); }",
+    "op touch(borrow f: File) -> Unit effects(state.File); flow bad(take f: File) -> Unit effects(state.File) { call touch(borrow f); transition f -> Closed; } on cancel { transition f -> Closed; }",
+  ])
+    assert.ok(codes(check(seek + bad)).includes("O005"), bad);
 });
 test("cancellation cleanup checked at intermediate resource states", () => {
   const r = check(

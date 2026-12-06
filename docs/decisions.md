@@ -27,7 +27,7 @@ implementation evidence. This ledger refines its contracts. No approval gate.
   is independent. All loop/retry compositions with variable stopping are upper
   bounds; zero loops eliminate unreachable unknown costs. Unbounded recursive
   call SCCs have unknown costs. No arbitrary algebra expansion.
-- Own/take and lexical read borrow only. Resources are explicit automata.
+- Own/take, lexical read borrow and `borrow mut`. Resources are explicit automata.
   All exits, including match alternatives/cancellation, preserve obligations.
   Transfer records a new obligation owner; abstract callees require `settles`
   summaries indexed by each result alternative and Cancelled. Absence leaves
@@ -4711,3 +4711,13 @@ a pool and its queue or a client and a server; there are no channels or
 synchronised event names. A machine that only serves as a part needs no rules
 of its own; the composed machine still needs one.
 
+### Mutable borrow: `borrow mut`
+
+A `borrow mut` parameter or argument lends a resource for one call. The
+callee may change the resource's data (a `state.R` effect) but not its
+lifecycle state, and it cannot transfer or settle it, as with a Rust
+`&mut` whose typestate is fixed. A read `borrow` passed to an operation that
+has a `state.R` effect and no `take`/`borrow mut` parameter of `R` is O005.
+A read-borrowed parameter cannot be lent mutably, and a resource passed by
+`take` or `borrow mut` cannot appear twice in one call (O005). Scaffolds
+emit `&mut T` for Rust and `*T` for Go.
