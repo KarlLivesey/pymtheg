@@ -520,9 +520,6 @@ export function ArchitectureView({
             </nav>
             {view === "versions" ? (
               <PlanVersionsPanel
-                records={(index?.entities ?? []).filter(
-                  (e) => e.planning && e.document === "architecture/plan.json",
-                )}
                 onChanged={() => {
                   void load().catch((e) => setError(String(e)));
                 }}
