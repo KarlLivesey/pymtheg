@@ -131,6 +131,10 @@ for (const target of ["typescript", "rust", "go"])
         assert.match(source, /switch \(r\.tag\)/);
         assert.match(source, /export function gateToggle\(/);
       }
+      if (target === "go") {
+        assert.match(source, /if rErr == nil \{/);
+        assert.match(source, /func GateToggle\(/);
+      }
       await writeFile(generated, source);
       const result =
         target === "typescript"

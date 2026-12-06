@@ -29,7 +29,9 @@ import {
 import type { Span } from "../shared/identity.js";
 export type ContractType =
   | { kind: "primitive"; name: "Bool" | "Int" | "Nat" | "String" | "Unit" }
-  | { kind: "named"; symbolId: string }
+  | { kind: "named"; symbolId: string; args?: ContractType[] }
+  // A type parameter of the generic declaration that uses it.
+  | { kind: "parameter"; name: string }
   | { kind: "list"; element: ContractType }
   | { kind: "result"; ok: ContractType; error: ContractType };
 interface Origin {
@@ -41,9 +43,14 @@ interface Origin {
 }
 export type ContractDeclaration = Origin &
   (
-    | { kind: "record"; fields: { name: string; type: ContractType }[] }
+    | {
+        kind: "record";
+        typeParameters?: string[];
+        fields: { name: string; type: ContractType }[];
+      }
     | {
         kind: "union";
+        typeParameters?: string[];
         variants: { name: string; payload: ContractType | null }[];
       }
     | {
@@ -144,7 +151,13 @@ export function contractDocument(
       case "nominal":
         if (blocked.has(t.id))
           throw Error("Referenced type or resource is unresolved");
-        return { kind: "named", symbolId: t.id };
+        if (ir.symbols.get(t.id)?.kind === "interface")
+          throw Error("Interface types are not emitted yet");
+        return t.args?.length
+          ? { kind: "named", symbolId: t.id, args: t.args.map(type) }
+          : { kind: "named", symbolId: t.id };
+      case "param":
+        return { kind: "parameter", name: t.name };
       case "list":
         return { kind: "list", element: type(t.element) };
       case "result":
@@ -204,6 +217,28 @@ export function contractDocument(
         }
       continue;
     }
+    if (
+      d.kind === "interface" ||
+      d.kind === "impl" ||
+      (callable(d) && d.member)
+    ) {
+      if (d.kind === "interface" || d.kind === "impl")
+        omitted.push({
+          name: d.name,
+          reason:
+            "Interfaces and implementations are not emitted yet; no contract was invented.",
+        });
+      continue;
+    }
+    if (d.kind === "type" && d.alias) {
+      omitted.push({
+        name: d.name,
+        reason:
+          "Type alias; every use is expanded to its target type in the contracts.",
+        applicability: "not-contract-material",
+      });
+      continue;
+    }
     const headerEnd = callable(d)
       ? (d.body?.[0]?.span.start ?? d.expr?.span.start ?? d.span.end)
       : d.span.end;
@@ -229,11 +264,16 @@ export function contractDocument(
         span: d.span,
         notes: [] as string[],
       };
+      const generic =
+        d.kind === "type" && d.typeParams
+          ? { typeParameters: d.typeParams }
+          : {};
       if (d.kind === "type")
         declarations.push(
           d.fields !== null
             ? {
                 ...base,
+                ...generic,
                 kind: "record",
                 fields: d.fields.map((f) => ({
                   name: f.name,
@@ -242,6 +282,7 @@ export function contractDocument(
               }
             : {
                 ...base,
+                ...generic,
                 kind: "union",
                 variants: d.variants.map((v) => ({
                   name: v.name,
