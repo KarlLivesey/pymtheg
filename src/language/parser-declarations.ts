@@ -32,6 +32,7 @@ const builtinTypes = new Set([
   "Bool",
   "String",
   "Unit",
+  "Duration",
   "List",
   "Result",
 ]);
@@ -295,6 +296,12 @@ export function declaration(c: Cursor, file: string): Decl {
         }
         const n = id(c);
         if (t.text === "timer") {
+          // `timer age[clients] upto 30min;`: one timer per index.
+          let size: Expr | undefined;
+          if (eat(c, "[")) {
+            size = expr(c);
+            need(c, "]");
+          }
           need(c, "upto");
           const bound = take(c);
           if (bound.kind !== "duration")
@@ -308,6 +315,7 @@ export function declaration(c: Cursor, file: string): Decl {
           need(c, ";");
           states.push({
             name: n,
+            ...(size ? { size } : {}),
             type: { name: "Duration", args: [], span: bound.span },
             min: 0n,
             max: durationMs(bound.text),
@@ -460,10 +468,14 @@ function members(
   need(c, "{");
   const found: Callable[] = [];
   while (!is(c, "}") && peek(c).kind !== "eof") {
-    if (!is(c, "op"))
+    // An interface may also share a default: a flow with a body that every
+    // implementation uses, written against `self`.
+    if (!is(c, "op") && !(owner === container.name && is(c, "flow")))
       throw new ParseError(
         peek(c),
-        "Interface and impl members are operations: op name(inputs) -> Type;",
+        owner === container.name
+          ? "Interface members are operations (op name(inputs) -> Type;) or shared defaults (flow name(inputs) -> Type { ... })"
+          : "Implementation members are operations: op name(inputs) -> Type;",
       );
     const d = declaration(c, file) as Callable;
     found.push({

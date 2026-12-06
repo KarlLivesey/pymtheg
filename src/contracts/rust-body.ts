@@ -7,7 +7,11 @@
  * BigInt and converts to the target type where the value is used. Machines
  * use plain i64 and bool state.
  */
-import { machineFields, machineIdentifier } from "./body.js";
+import {
+  machineFields,
+  machineIdentifier,
+  machineInt64Problem,
+} from "./body.js";
 import type {
   ContractBody,
   ContractExpr,
@@ -177,6 +181,8 @@ function expression(f: Frame, e: ContractExpr): string {
           : String(e.value);
     case "integer":
       return integer(f, e.value);
+    case "duration":
+      return `std::time::Duration::from_millis(${e.ms})`;
     case "local":
       return `${lookup(f, e.name).rust}.clone()`;
     case "state": {
@@ -231,6 +237,12 @@ function expression(f: Frame, e: ContractExpr): string {
         ? `-(${expression(f, e.expr)})`
         : `-(${big(f, expression(f, e.expr))})`;
     case "binary": {
+      // std::time::Duration is unsigned and panics on a negative difference;
+      // the design allows one, so the body is withheld rather than emitted.
+      if (e.duration && e.op === "-")
+        throw new RustUnsupported(
+          "a Duration difference can be negative, which std::time::Duration cannot hold",
+        );
       const left = expression(f, e.left),
         right = expression(f, e.right);
       if (e.numeric && !f.machine)
@@ -417,6 +429,10 @@ function statements(
           `${indent}let ${limit} = ${big(f, expression(f, s.count))};`,
           `${indent}let mut ${attempt} = ${BIG}::from(1u8);`,
           `${indent}while ${attempt} <= ${limit} {`,
+          ...(s.backoff ? [`${indent}    // Backoff: ${s.backoff}.`] : []),
+          ...(s.within
+            ? [`${indent}    // Start no attempt once ${s.within} have passed.`]
+            : []),
           ...nested(s.body),
           `${indent}    if last_tag != ${rustString(s.outcome)} {`,
           `${indent}        break;`,
@@ -520,6 +536,9 @@ export function rustMachine(
     element = (t: string) =>
       t === "Bool" ? "bool" : t === "Enum" ? "&'static str" : "i64";
   const stateFields = machineFields(m.states, snake, scope.reserved);
+  // Machine integers are i64; a wider range or literal is not narrowed.
+  const wide = machineInt64Problem(m);
+  if (wide) throw new RustUnsupported(wide);
   const frame = (): Frame => ({
     scope,
     locals: new Map(),

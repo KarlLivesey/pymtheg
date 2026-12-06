@@ -45,7 +45,15 @@ export type Expr = Located &
     | { kind: "unary"; op: string; expr: Expr }
     | { kind: "binary"; op: string; left: Expr; right: Expr }
     | { kind: "unknown"; reason: string }
+    | { kind: "if"; test: Expr; yes: Expr; no: Expr }
+    | { kind: "match"; expr: Expr; arms: ExprArm[] }
   );
+/** One `tag(binding) => value` arm of a match expression. */
+export interface ExprArm extends Located {
+  tag: string;
+  binding: string | null;
+  value: Expr;
+}
 export interface Param extends Located {
   name: string;
   type: TypeRef;
@@ -104,7 +112,11 @@ export type Stmt = Located & {
   yesSpan?: Span;
   noSpan?: Span;
 } & (
-    | { kind: "let"; name: string; expr: Expr }
+    | { kind: "let"; name: string; expr: Expr; mutable?: boolean }
+    /** `name = expr;` replaces the value of a `let mut` local. */
+    | { kind: "assign"; name: string; expr: Expr; nameSpan?: Span }
+    /** `let name = result?;` binds the Ok payload or passes the error on. */
+    | { kind: "try"; name: string; expr: Expr }
     | { kind: "invoke"; name: string; args: Arg[]; binding: string | null }
     | { kind: "if"; test: Expr; yes: Stmt[]; no: Stmt[] }
     | {
@@ -119,15 +131,22 @@ export type Stmt = Located & {
         }[];
       }
     | { kind: "for"; name: string; count: Expr; body: Stmt[] }
+    /** Repeats while `test` holds; `bound` caps the iterations it may take. */
+    | { kind: "while"; test: Expr; bound: Expr | null; body: Stmt[] }
     | {
         kind: "retry";
         count: Expr;
         outcome: string;
         /** `backoff 1s..30s`: wait base, doubling up to cap, between attempts. */
         backoff?: { base: Expr; cap?: Expr; span: Span };
+        /** `within 15min`: no attempt starts once this much time has passed. */
+        within?: { expr: Expr; span: Span };
         body: Stmt[];
       }
     | { kind: "return" | "propagate" | "assert"; expr: Expr }
+    /** `parallel { call a() as x; call b() as y; }`: each statement is a
+     * branch; the branches run at once and the block ends when all have. */
+    | { kind: "parallel"; body: Stmt[] }
     | {
         kind: "own";
         name: string;
@@ -257,6 +276,8 @@ export interface Parsed {
   declarations: Decl[];
   imports: { path: string; span: Span }[];
 }
+/** The match arm tag that covers every outcome no other arm names. */
+export const wildcard = "_";
 export const nodeKey = (s: Span): string => `${s.file}:${s.start}:${s.end}`;
 export function exprChildren(e: Expr): Expr[] {
   switch (e.kind) {
@@ -280,11 +301,17 @@ export function exprChildren(e: Expr): Expr[] {
       return [e.expr];
     case "binary":
       return [e.left, e.right];
+    case "if":
+      return [e.test, e.yes, e.no];
+    case "match":
+      return [e.expr, ...e.arms.map((a) => a.value)];
   }
 }
 export function expressions(s: Stmt): Expr[] {
   switch (s.kind) {
     case "let":
+    case "assign":
+    case "try":
     case "return":
     case "propagate":
     case "assert":
@@ -294,6 +321,8 @@ export function expressions(s: Stmt): Expr[] {
       return s.args.map((a) => a.expr);
     case "if":
       return [s.test];
+    case "while":
+      return s.bound ? [s.test, s.bound] : [s.test];
     case "for":
       return [s.count];
     case "retry":
@@ -301,10 +330,23 @@ export function expressions(s: Stmt): Expr[] {
         s.count,
         ...(s.backoff ? [s.backoff.base] : []),
         ...(s.backoff?.cap ? [s.backoff.cap] : []),
+        ...(s.within ? [s.within.expr] : []),
       ];
     default:
       return [];
   }
+}
+/** Locals that `body` assigns anywhere inside it, nested blocks included. */
+export function assignedNames(body: Stmt[]): Set<string> {
+  const names = new Set<string>();
+  const visit = (statements: Stmt[]): void => {
+    for (const s of statements) {
+      if (s.kind === "assign") names.add(s.name);
+      for (const b of blocks(s)) visit(b);
+    }
+  };
+  visit(body);
+  return names;
 }
 export function blocks(s: Stmt): Stmt[][] {
   switch (s.kind) {
@@ -314,6 +356,8 @@ export function blocks(s: Stmt): Stmt[][] {
       return s.arms.map((a) => a.body);
     case "for":
     case "retry":
+    case "parallel":
+    case "while":
       return [s.body];
     default:
       return [];

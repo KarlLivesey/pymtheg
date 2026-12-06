@@ -40,11 +40,11 @@ test("a pointwise symbolic budget can be proved without a numeric population bou
   assert.equal(main(report).completion, "complete");
   // Time in durations: a timeout, a deadline and the backoff waits between
   // attempts (1s, 2s, 2s for four attempts) add up.
-  const timed = (count, deadline) =>
+  const timed = (count, deadline, backoff = "1s..2s", within = "") =>
     check(`type Err = Busy | Timeout;
 op fetch() -> Result<Unit, Err> timeout 2s;
 flow main(n: Nat) -> Result<Unit, Err> deadline ${deadline} {
-  retry ${count} on Busy backoff 1s..2s {
+  retry ${count} on Busy backoff ${backoff}${within} {
     call fetch() as r;
     match r { Ok(v) => { return Ok(unit); } Busy => { } Timeout => { return Timeout; } }
   }
@@ -55,6 +55,45 @@ flow main(n: Nat) -> Result<Unit, Err> deadline ${deadline} {
   assert.equal(within.witnessOrDerivation.expression, "13s");
   assert.ok(timed("4", "12s").diagnostics.some((d) => d.code === "K002"));
   assert.equal(timed("n", "1min").witnessOrDerivation.expression, "4s * n");
+  // Backoff waits are summed in closed form, never once per attempt: a zero
+  // backoff or a huge count finishes at once.
+  assert.equal(timed("4", "1min", "0s").witnessOrDerivation.expression, "8s");
+  const huge = "1000000000000000000000000000000";
+  assert.ok(
+    timed(huge, "1min", "0s").diagnostics.some((d) => d.code === "K002"),
+  );
+  assert.notEqual(timed(huge, "1min").outcome, "established");
+  // `within 20s`: no attempt starts after 20s, so at most 20s + one attempt.
+  assert.equal(
+    timed("11", "1min", "1s..2s", " within 20s").witnessOrDerivation.expression,
+    "22s",
+  );
+  // A timeout bounds an operation's stated time instead of adding to it; a
+  // stated time above the timeout is reported.
+  const bounded = (cost) => {
+    const report = check(`type Err = Timeout;
+op fetch() -> Result<Unit, Err> ${cost} timeout 2s;
+flow main() -> Result<Unit, Err> deadline 2s { call fetch() as r; propagate r; }`);
+    const time = (name) =>
+      report.results.find((r) => r.propertyId.endsWith(`#${name}/cost/time`));
+    return { main: time("main"), fetch: time("fetch") };
+  };
+  const quick = bounded("cost time exact 1s");
+  assert.equal(quick.main.outcome, "established");
+  assert.equal(quick.main.witnessOrDerivation.expression, "1s");
+  const slow = bounded("cost time exact 3s");
+  assert.equal(slow.main.outcome, "established");
+  assert.equal(slow.main.witnessOrDerivation.expression, "2s");
+  assert.ok(slow.fetch.diagnostics.some((d) => d.code === "K007"));
+  // Parallel branches: time is the longest branch, calls add up.
+  const together = check(
+    "op a() -> Unit cost calls exact 1 cost time upper 2s; op b() -> Unit cost calls exact 1 cost time upper 3s; flow main() -> Unit { parallel { call a(); call b(); } }",
+  ).results;
+  const metric = (m) =>
+    together.find((r) => r.propertyId.endsWith("#main/cost/" + m))
+      .witnessOrDerivation.expression;
+  assert.equal(metric("time"), "3s");
+  assert.equal(metric("calls"), "2");
   assert.ok(
     check("op f() -> Unit timeout 1s;").diagnostics.some(
       (d) => d.code === "T005" && /Timeout outcome/.test(d.message),

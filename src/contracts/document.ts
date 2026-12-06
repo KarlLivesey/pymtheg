@@ -33,7 +33,11 @@ import {
 } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 export type ContractType =
-  | { kind: "primitive"; name: "Bool" | "Int" | "Nat" | "String" | "Unit" }
+  | {
+      kind: "primitive";
+      /** Duration: a length of time, a whole number of milliseconds. */
+      name: "Bool" | "Int" | "Nat" | "String" | "Unit" | "Duration";
+    }
   | { kind: "named"; symbolId: string; args?: ContractType[] }
   // A type parameter of the generic declaration that uses it.
   | { kind: "parameter"; name: string }
@@ -169,8 +173,6 @@ export function contractDocument(
       case "error":
         throw Error("Unresolved type");
       case "primitive":
-        // Durations exist only in machines, never in a signature.
-        if (t.name === "Duration") throw Error("Duration is machine-only");
         return { kind: "primitive", name: t.name };
       case "nominal":
         if (blocked.has(t.id))
@@ -442,6 +444,7 @@ export function contractDocument(
               : {}),
             name: m.member!.name,
             receiver: "borrow",
+            ...(m.kind === "flow" ? { provided: true as const } : {}),
           };
         });
         if (d.kind === "interface")

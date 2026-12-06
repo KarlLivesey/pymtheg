@@ -5,7 +5,7 @@ import { describeShape } from "./shape-description.js";
 import { valueShape, guidedShapeLimits } from "./shapes.js";
 import type { ProjectIR, Type } from "../semantic/core.js";
 import { callable, variants, compatible } from "../semantic/core.js";
-import { nodeKey, type Stmt } from "../language/ast.js";
+import { nodeKey, wildcard, type Stmt } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 import type {
   BlockDocument,
@@ -91,6 +91,7 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
         consumed.delete(statement.binding);
       } else if (
         statement.kind === "match" ||
+        statement.kind === "try" ||
         statement.kind === "return" ||
         statement.kind === "propagate"
       ) {
@@ -164,6 +165,13 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             section(id + "/body", "For each repetition", s.bodySpan, s.body),
           );
         break;
+      case "parallel":
+        b.title = "Run together";
+        if (s.bodySpan)
+          b.sections.push(
+            section(id + "/body", "Calls that run at once", s.bodySpan, s.body),
+          );
+        break;
       case "retry":
         b.title = `Retry on ${s.outcome}`;
         f("Maximum attempts", s.count.span);
@@ -192,7 +200,9 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             b.sections.push(
               section(
                 id + `/arm${i}`,
-                a.tag + (a.binding ? ` · ${a.binding}` : ""),
+                a.tag === wildcard
+                  ? "Any other outcome"
+                  : a.tag + (a.binding ? ` · ${a.binding}` : ""),
                 a.bodySpan,
                 a.body,
               ),
@@ -259,6 +269,21 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
       case "let":
         b.title = `Keep a value · ${s.name}`;
         f("Value", s.expr.span);
+        break;
+      case "while":
+        b.title = "Repeat while this holds";
+        f("Condition", s.test.span);
+        if (s.bound) f("At most", s.bound.span);
+        if (s.bodySpan)
+          b.sections.push(section(id + "/body", "Repeat", s.bodySpan, s.body));
+        break;
+      case "assign":
+        b.title = `Change a value · ${s.name}`;
+        f("New value", s.expr.span);
+        break;
+      case "try":
+        b.title = `Keep the success value or pass on the error · ${s.name}`;
+        f("Outcome", s.expr.span);
         break;
       case "return":
         b.title = "Return a result";

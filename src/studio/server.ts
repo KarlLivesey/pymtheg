@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: MIT
+import {
+  graphSyncStatus,
+  startGraphSync,
+  stopGraphSync,
+} from "../mcp/graph-sync.js";
 import { findWorkspace } from "../project/workspace.js";
 import {
   emptyOutputRegistry,
@@ -33,6 +38,8 @@ export async function startStudio(options: {
   port?: number;
   assets?: string;
   outputRegistry?: OutputRegistry;
+  /** Keep the code graph current as files change (the CLI's default). */
+  autoSync?: boolean;
 }): Promise<{
   url: string;
   token: string;
@@ -54,6 +61,10 @@ export async function startStudio(options: {
       fileURLToPath(new URL("../../dist-web/", import.meta.url));
   await studio.initializeRecovery(service);
   const codeGraph = codeGraphJobs(root);
+  // Auto-sync: a failure to start it leaves the graph as the last index left it.
+  const sync = options.autoSync
+    ? await startGraphSync(root).catch(() => undefined)
+    : undefined;
   const index = codeIndex(root);
   const routes = [
     designRoutes,
@@ -63,7 +74,7 @@ export async function startStudio(options: {
     architectureWriteRoutes,
     projectRoutes(root),
     authoringRoutes,
-    codeGraphRoutes(codeGraph),
+    codeGraphRoutes(codeGraph, () => graphSyncStatus(sync)),
     codeIndexRoutes(index),
   ];
   const streams = new Set<ServerResponse>();
@@ -131,13 +142,22 @@ export async function startStudio(options: {
       }
       if (req.method !== "GET")
         throw new StudioError(405, "Method not allowed");
-      const name =
-        url.pathname === "/"
-          ? "index.html"
-          : decodeURIComponent(url.pathname).slice(1);
-      const path = await realpath(resolve(assets, name));
-      if (relative(assets, path).startsWith(".."))
-        throw new StudioError(403, "Asset outside public directory");
+      // A missing, unreadable or malformed asset name is a plain 404: the
+      // filesystem's own error would name the install path.
+      let path: string, content: Buffer;
+      try {
+        const name =
+          url.pathname === "/"
+            ? "index.html"
+            : decodeURIComponent(url.pathname).slice(1);
+        path = await realpath(resolve(assets, name));
+        if (relative(assets, path).startsWith(".."))
+          throw new StudioError(403, "Asset outside public directory");
+        content = await readFile(path);
+      } catch (error) {
+        if (error instanceof StudioError) throw error;
+        throw new StudioError(404, "Not found");
+      }
       res.setHeader(
         "Content-Type",
         (
@@ -149,7 +169,7 @@ export async function startStudio(options: {
           } as Record<string, string>
         )[extname(path)] ?? "application/octet-stream",
       );
-      res.end(await readFile(path));
+      res.end(content);
     })().catch((error) => sendError(res, error));
   });
   await new Promise<void>((yes, no) => {
@@ -170,6 +190,7 @@ export async function startStudio(options: {
     close: async () => {
       stopPlanningWatch(planning);
       await studio.close(service);
+      if (sync) await stopGraphSync(sync);
       await closeCodeGraph(codeGraph);
       await closeCodeIndex(index);
       for (const stream of streams) stream.end();

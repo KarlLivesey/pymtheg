@@ -17,7 +17,14 @@ import {
   type ProjectIR,
   type Type,
 } from "./core-types.js";
-export type Env = Map<string, { type: Type; span: Span }>;
+/**
+ * A local's type; `errorsOnly` marks a Result known not to be Ok here and
+ * `mutable` a `let mut` local that assignment may replace.
+ */
+export type Env = Map<
+  string,
+  { type: Type; span: Span; errorsOnly?: boolean; mutable?: boolean }
+>;
 export interface CheckContext {
   ir: ProjectIR;
   sourcesByFile: Map<string, Snapshot["sources"][number]>;
@@ -173,18 +180,9 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
         `Type parameter ${t.name} takes no type arguments`,
         t.span,
       );
-  } else if (t.name === "Duration") {
-    // Durations count time in a machine's clock steps; elsewhere they have
-    // no checked meaning yet.
-    if (owner.kind === "machine") r = primitive("Duration");
-    else
-      add(
-        ctx,
-        "T005",
-        "Duration is available in machine state and timers; elsewhere use a Nat count with its unit in the name",
-        t.span,
-      );
-  } else if (["Int", "Nat", "Bool", "String", "Unit"].includes(t.name)) {
+  } else if (
+    ["Int", "Nat", "Bool", "String", "Unit", "Duration"].includes(t.name)
+  ) {
     r = primitive(t.name as Extract<Type, { kind: "primitive" }>["name"]);
     if (t.args.length)
       add(ctx, "T001", `${t.name} takes no type arguments`, t.span);
@@ -326,6 +324,12 @@ export function bind(
   span: Span,
 ): void {
   if (env.has(name))
-    add(ctx, "N001", `Duplicate local ${name}`, span, [env.get(name)!.span]);
+    add(
+      ctx,
+      "N001",
+      `Duplicate local ${name}; to change its value, declare it with let mut and assign ${name} = ...;`,
+      span,
+      [env.get(name)!.span],
+    );
   env.set(name, { type, span });
 }

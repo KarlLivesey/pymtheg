@@ -187,7 +187,15 @@ const statusPage = await call("graph_result", { jobId: fire.jobId, wait: true })
 expect(statusPage.state === "complete");
 ```
 
-Queries auto-sync by content/context/module state, not mtimes. `noSync:true`
+While the server runs it watches the project (auto-sync): changed files are
+re-indexed in the background, by one server per project, and a query reads
+the index as it stands without walking the tree. `summary.sync.revision` names
+the index revision an answer read and `summary.sync.autoSync` says whether a
+sync is `pending` (`mode` is `on-demand`, with a `reason`, where the tree cannot
+be watched; queries then sync as below). `pymtheg mcp --no-auto-sync` or
+`PYMTHEG_AUTO_SYNC=0` turns it off.
+
+Without auto-sync, queries sync by content/context/module state, not mtimes. `noSync:true`
 returns the historical index with stale/incomplete warnings; a missing completed
 index is explicitly unverified. Queries with `noSync:true` withhold graph
 results when the stored Rust toolchain rows are known stale. `status` never
@@ -262,6 +270,28 @@ const architecture = await call("read_architecture", { section: "summary" });
 expect(architecture.available === false);
 ```
 
+**design_documents** adds, replaces or imports design documents; each change is
+a new revision. `put` with the `revision` a document was read at refuses a
+document changed since, keeping both. `import` takes a folder or a design
+exported from Studio, as `pymtheg import-architecture` does; `preview:true`
+writes nothing.
+
+```js
+// verified-mcp
+const put = await call("design_documents", { action: "put", path: "overview.md", text: "# Overview\n\nOne service.\n" });
+const doc = await call("read_architecture", { section: "document", path: "overview.md" });
+expect(doc.revision === put.revision && doc.text.includes("One service"));
+const edited = await call("design_documents", { action: "put", path: "overview.md", text: "# Overview\n\nTwo services.\n", revision: put.revision });
+await refuse("design_documents", { action: "put", path: "overview.md", text: "# Overview\n\nStale.\n", revision: put.revision });
+await write("design-notes/api.md", "# API\n\nGET /items lists items.\n");
+const importPreview = await call("design_documents", { action: "import", source: "design-notes", preview: true });
+expect(importPreview.committed === false && importPreview.changes.added.includes("api.md"));
+expect((await call("read_architecture", { section: "summary" })).revision === edited.revision);
+const imported = await call("design_documents", { action: "import", source: "design-notes", name: "API notes" });
+expect(imported.committed === true && imported.changes.added.includes("api.md"));
+expect((await call("read_architecture", { section: "document", path: "overview.md" })).text.includes("Two services"));
+```
+
 Other design/legacy replies share `viewSchema:"pymtheg.agent/v1"`, a 256 KiB
 response guard, 10 retained runs and 3 typed models. `read_run` pages at most 100
 items; source reads at most 200 lines. Large scaffolds use retained emission pages
@@ -269,7 +299,7 @@ items; source reads at most 200 lines. Large scaffolds use retained emission pag
 descriptions for action-specific inputs. Incomplete, unsupported, cancelled or
 budget-exhausted evidence is never a pass; a finite-model result is not proof of
 production conformance. Graph operational/precondition errors are structured `{error:{code,message,action}}`;
-SDK schema validation and legacy errors can be MCP `isError:true` text. No remote HTTP deployment, watcher,
+SDK schema validation and legacy errors can be MCP `isError:true` text. No remote HTTP deployment
 or automatic implementation is provided here.
 
 ## Requirements linked to code
@@ -374,7 +404,8 @@ record needs a `title`, `note` replaces the record's note, and `connections`
 add planned links to other records. `finish` is refused while `toBuild` is not empty; it starts the next
 version with the carried items. `status`, `item`, `drift` and `finish` first
 sync changed files into the graph, waiting up to five seconds; `graphUpdate`
-says whether that finished (`running` names the graph job to wait on), and
+says whether that finished (`running` names the graph job to wait on; under
+auto-sync nothing is waited for: `current` or `pending`), and
 `graph.staleFiles` lists files still out of date. Status rows are compact;
 `linkIds: true` adds each code link's ID (for `requirement_links` refresh or
 remove).
@@ -410,6 +441,25 @@ if (planEdited.graphUpdate.state === "running") {
   planEdited = await call("plan_versions", {});
 }
 expect(planEdited.version.items[0].state === "built" && planEdited.graph.staleFiles.length === 0);
+```
+
+## Design history
+
+Share a design by committing `.pymtheg/design/` with the code: every design
+change writes it, and a clone or pull loads it. **design_history** moves the
+whole history archive (every checkpoint, plan versions, code links and their
+recorded history) to or from a project file, as Studio's history export and
+import do: `export` refuses an existing file; `import` adds what the project
+lacks and refuses a version, link or checkpoint changed on both sides.
+
+```js
+// verified-mcp
+// design-history
+const exported = await call("design_history", { action: "export", file: "design-history.json" });
+expect(exported.planVersions === 2 && exported.codeLinks >= 1 && exported.checkpoints >= 1);
+expect((await refuse("design_history", { action: "export", file: "design-history.json" })).body.error.message.includes("already exists"));
+const reimported = await call("design_history", { action: "import", file: "design-history.json" });
+expect(reimported.keptCurrent && reimported.design.planVersions === 0 && reimported.design.codeLinks === 0);
 ```
 
 Graph links retain `decidedBy: "toolchain"` when the core records it, beside their

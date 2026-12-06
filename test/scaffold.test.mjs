@@ -18,7 +18,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t;",
+      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s; rule under(a: Duration, b: Duration) -> Bool = a - b < 1s; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t;",
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir, "typescript", "empty");
@@ -31,8 +31,8 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     );
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
-    // pay, positive, half, label and the code-point comparison helper.
-    assert.equal(functions.length, 5);
+    // Main's six, plus label and the code-point comparison helper.
+    assert.equal(functions.length, 8);
     // The empty policy applies to abstract operations; rules keep their design.
     const body = (name) =>
       functions.find((fn) => fn.name.text === name).body.getText(tree);
@@ -49,10 +49,30 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const go = scaffold(ir, "go", "empty").source;
     assert.ok(go.includes("new(big.Int).Quo(n, big.NewInt(2))"), go);
     assert.ok(go.includes("new(big.Int).Rem(n, big.NewInt(3))"), go);
-    assert.ok(go.includes("utf8.RuneCountInString("), go);
+    // Durations: milliseconds in TypeScript, the standard type elsewhere.
+    assert.match(body("longer"), /return \(a > 5000\);/);
+    assert.match(result.source, /d: number/);
+    assert.ok(go.includes('"time"') && go.includes("d time.Duration"), go);
+    assert.ok(go.includes("5000 * time.Millisecond"), go);
     const rust = scaffold(ir, "rust", "empty").source;
+    // String length and order by code point in every target.
+    assert.match(body("label"), /BigInt\(\[\.\.\.\(s \+ t\)\]\.length\)/);
+    assert.match(body("label"), /pymthegCompareText\(s, t\) < 0/);
+    assert.ok(go.includes("utf8.RuneCountInString("), go);
     assert.ok(rust.includes(".chars().count()"), rust);
     assert.ok(rust.includes('format!("{}{}", s.clone(), t.clone())'), rust);
+    assert.ok(rust.includes("d: std::time::Duration"), rust);
+    assert.ok(rust.includes("std::time::Duration::from_millis(5000)"), rust);
+    // A Duration difference may be negative: TypeScript and Go subtract
+    // signed values; Rust's unsigned Duration would panic, so it is withheld.
+    assert.match(body("under"), /return \(\(a - b\) < 1000\);/);
+    assert.ok(go.includes("((a - b) < 1000 * time.Millisecond)"), go);
+    assert.ok(
+      rust.includes(
+        "Design body not emitted: a Duration difference can be negative",
+      ),
+      rust,
+    );
     assert.match(result.source, /amount: bigint/);
     assert.match(result.source, /readonly "id": string/);
     assert.match(result.source, /Effects: remote.Payment/);
@@ -67,8 +87,11 @@ test("generic types, operations and interfaces keep their shape in every target"
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; " +
-        "interface Sink { op build(size: Nat) -> String; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; } op open(s: Sink) -> Unit;",
+      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; " +
+        "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
+        "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; } " +
+        // Using a concrete value as its interface needs a conversion.
+        "flow asSink(d: Disk) -> Sink { return d; }",
     );
     const { ir } = analyseFile(file);
     for (const [target, expected] of [
@@ -81,6 +104,7 @@ test("generic types, operations and interfaces keep their shape in every target"
           "export interface Sink",
           "build(size: bigint): string;",
           "DiskAsSink(self: Disk): Sink",
+          "Using a value as an interface is not emitted in bodies yet",
         ],
       ],
       [
@@ -89,9 +113,16 @@ test("generic types, operations and interfaces keep their shape in every target"
           "type Page[T any] struct",
           "Fetch(cursor *big.Int) Page[string]",
           "First[T any](xs []T) Maybe[T]",
+          // Type and value parameters share one Go namespace.
+          "Keep[T any](TValue T) T",
           "type Sink interface",
-          "func (self *Disk) Build(size *big.Int) string",
+          "func (self *Disk) Build2(size *big.Int) string",
+          "func (self *Disk) Build() bool",
           "var _ Sink = (*Disk)(nil)",
+          "type Mode interface { Sink; isMode() }",
+          "func (self Mode_Slow) Build() bool",
+          "var _ Sink = (Mode)(nil)",
+          "Using a value as an interface is not emitted in bodies yet",
         ],
       ],
       [
@@ -102,6 +133,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "first<T>(xs: std::vec::Vec<T>) -> Maybe<T>",
           "pub trait Sink",
           "impl Sink for Disk",
+          "fn build2(&self) -> bool",
+          "Using a value as an interface is not emitted in bodies yet",
           "s: std::sync::Arc<dyn Sink>",
         ],
       ],
@@ -111,6 +144,11 @@ test("generic types, operations and interfaces keep their shape in every target"
       for (const text of expected)
         assert.ok(result.source.includes(text), text);
     }
+    // A Go interface cannot hold a generic operation, so contracts are incomplete.
+    assert.deepEqual(
+      scaffold(ir, "go", "empty", "contracts").omitted.map((o) => o.name),
+      ["first", "keep"],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

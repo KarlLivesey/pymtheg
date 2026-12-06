@@ -141,15 +141,24 @@ export function scalarFeasibility(
 
 const scalars = (params: Param[]): Variable[] =>
   params.map((p) => ({ path: p.name, type: p.type }));
-export function guaranteeFeasibility(d: Callable) {
-  return scalarFeasibility(
-    scalars([
-      ...d.params,
-      { name: "result", type: d.result, span: d.span, mode: "value" },
-    ]),
-    d.meta.bounds,
-    [...d.meta.requires, ...d.meta.ensures],
-  );
+/** Scalar parameters and the result, with the scalar fields of record ones. */
+function contractVariables(ir: ProjectIR, d: Callable): Variable[] {
+  const values = [
+    ...d.params,
+    { name: "result", type: d.result, span: d.span, mode: "value" as const },
+  ];
+  return [
+    ...scalars(values),
+    ...values.flatMap((p) =>
+      scalarFields(ir, p.name, ir.types.get(nodeKey(p.type.span))),
+    ),
+  ];
+}
+export function guaranteeFeasibility(ir: ProjectIR, d: Callable) {
+  return scalarFeasibility(contractVariables(ir, d), d.meta.bounds, [
+    ...d.meta.requires,
+    ...d.meta.ensures,
+  ]);
 }
 export function feasibility(
   ir: ProjectIR,
@@ -209,7 +218,7 @@ export function feasibility(
     );
   }
   if (d.meta.ensures.length && d.kind === "op") {
-    const guarantees = guaranteeFeasibility(d);
+    const guarantees = guaranteeFeasibility(ir, d);
     results.push(
       result(ir, d.id + "/postconditions", "contracts", {
         outcome: guarantees.impossible ? "counterexample" : "not_run",

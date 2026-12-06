@@ -32,6 +32,8 @@ export interface Emission {
   symbols: { name: string; symbolId: string }[];
   notes: string[];
   dependencies: string[];
+  /** Contract material this target cannot express, beyond the document's. */
+  omitted?: ContractDocument["omitted"];
 }
 export interface Scaffold extends Omit<Emission, "symbols"> {
   symbols: (Emission["symbols"][number] & {
@@ -111,6 +113,8 @@ function emitTypeScript(
           Nat: "bigint",
           String: "string",
           Unit: "void",
+          // Milliseconds, as setTimeout and Date arithmetic use.
+          Duration: "number",
         }[t.name];
       case "named":
         return (
@@ -386,7 +390,7 @@ export function emitDocument(
     mode: doc.outputMode ?? "stubs",
     contractManifest: contractManifest(doc),
     assurance: "builtin_scaffold",
-    omitted: doc.omitted,
+    omitted: [...doc.omitted, ...(emitted.omitted ?? [])],
   };
 }
 export function scaffold(
