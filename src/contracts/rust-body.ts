@@ -198,6 +198,9 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "count":
       return big(f, `${place(f, e.base)}.len()`);
+    case "length":
+      // chars() yields Unicode scalar values: the code-point length.
+      return big(f, `${place(f, e.base)}.chars().count()`);
     case "index":
       return f.machine
         ? `${expression(f, e.base)}[(${expression(f, e.index)}) as usize]`
@@ -244,6 +247,7 @@ function expression(f: Frame, e: ContractExpr): string {
         right = expression(f, e.right);
       if (e.numeric && !f.machine)
         return `(${big(f, left)} ${e.op} ${big(f, right)})`;
+      if (e.concat) return `format!("{}{}", ${left}, ${right})`;
       return `(${left} ${e.op} ${right})`;
     }
     case "quantifier": {
@@ -318,6 +322,38 @@ function statements(
         const v = value(f, s.value, s.type);
         const rust = declare(f, s.name, { type: s.type });
         out.push(`${indent}let mut ${rust}: ${f.scope.type(s.type)} = ${v};`);
+        break;
+      }
+      case "assign": {
+        const local = lookup(f, s.name);
+        out.push(`${indent}${local.rust} = ${value(f, s.value, local.type)};`);
+        break;
+      }
+      case "while": {
+        // Past `bound` iterations the loop fails, as in the other targets;
+        // the bound is read once, before the loop.
+        const iterations = s.bound ? unique(f, "iterations") : null,
+          bound = s.bound ? unique(f, "bound") : null;
+        out.push(
+          ...(iterations && bound && s.bound
+            ? [
+                `${indent}let ${bound} = ${big(f, expression(f, s.bound))};`,
+                `${indent}let mut ${iterations} = ${BIG}::from(0u8);`,
+              ]
+            : []),
+          `${indent}while ${expression(f, s.test)} {`,
+          ...(iterations && bound
+            ? [
+                `${indent}    if ${iterations} >= ${bound} {`,
+                `${indent}        panic!("while loop exceeded its bound");`,
+                `${indent}    }`,
+                `${indent}    ${iterations} += 1u8;`,
+              ]
+            : []),
+          ...nested(s.body),
+          `${indent}}`,
+        );
+        if (iterations) f.scope.usage.bigint = true;
         break;
       }
       case "call": {
@@ -495,6 +531,13 @@ function statements(
           `${indent}unimplemented!(${rustString("Open decision: " + s.reason)});`,
         );
         break;
+      default: {
+        // A statement kind added later is withheld, never dropped.
+        const unhandled: never = s;
+        throw new RustUnsupported(
+          `Statement ${(unhandled as ContractStatement).kind} is not emitted in Rust`,
+        );
+      }
     }
   return out;
 }
@@ -504,7 +547,7 @@ const hasRetry = (body: ContractStatement[]): boolean =>
       s.kind === "retry" ||
       (s.kind === "if" && (hasRetry(s.yes) || hasRetry(s.no))) ||
       (s.kind === "match" && s.arms.some((a) => hasRetry(a.body))) ||
-      (s.kind === "for" && hasRetry(s.body)),
+      ((s.kind === "for" || s.kind === "while") && hasRetry(s.body)),
   );
 /** Lints a generated body may trip without being wrong. */
 export const rustBodyAllow =
