@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Locating, opening and migrating the planning database file. */
+import { beginImmediate } from "../storage/write-lock.js";
 import { createHash } from "node:crypto";
 import { rmSync } from "node:fs";
 import {
@@ -121,10 +122,13 @@ export function storedVersionOnOpen(db: Database) {
   return version;
 }
 
+/** The journal a writable architecture store uses; set outside any transaction. */
+export function prepareJournal(db: Database) {
+  db.exec("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;");
+}
 /** Creates the tables and upgrades older layouts to storage version 7, in one transaction. */
 export function migrateSchema(db: Database, version: number | bigint) {
-  db.exec("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;");
-  db.exec("BEGIN IMMEDIATE");
+  beginImmediate(db);
   try {
     db.exec(
       "CREATE TABLE IF NOT EXISTS revisions (id TEXT PRIMARY KEY,label TEXT NOT NULL,created TEXT NOT NULL,source TEXT NOT NULL,index_json TEXT NOT NULL); CREATE TABLE IF NOT EXISTS blobs (hash TEXT PRIMARY KEY,text TEXT NOT NULL); CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY,value TEXT NOT NULL);",

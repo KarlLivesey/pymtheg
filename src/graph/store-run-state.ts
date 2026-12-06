@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { DatabaseSync } from "node:sqlite";
 import { GraphIndexStale } from "./store-errors.js";
-import { beginImmediate } from "./store-lock.js";
+import { beginImmediate } from "../storage/write-lock.js";
 import { count } from "./work.js";
 
 /**

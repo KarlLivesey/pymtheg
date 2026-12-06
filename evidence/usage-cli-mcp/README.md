@@ -29,3 +29,11 @@ Timings are observations on a dev server at load 130–150 on 64 cores.
 **Agent view (30 questions).** With the default limit, 26 of 30 were answered in one call (one restic and two hono questions took a second `graph_result` wait). Locations, ambiguity lists and certainty classes were right wherever checked against source. Misses were #1 (path), #2 (callers needed more calls) and #6 (Rust selectors).
 
 **CodeGraph comparison** (v1.6.2, this repo). `codegraph explore "who calls pathQuery"` answers in one readable call with source, but reports 2 callers: it counts the `import` line. Pymtheg reports the 1 real call, `definite`. Idea taken: put the answer (named callers, call sites) on the first page, which #2 now does. Nothing was copied.
+
+**Trial step: the download question at `init`.** [`init-dependencies.sh`](init-dependencies.sh) runs `pymtheg init --trust` on a terminal ([`ttyrun.py`](ttyrun.py)) on mdBook 7f307f5e with an empty crate cache. It answers "t" for Rust and "n" for TypeScript, then runs a non-interactive `graph index`, and prints PASS/FAIL per check (needs git, python3, cargo and network):
+
+```
+evidence/usage-cli-mcp/init-dependencies.sh "node_modules/.bin/pymtheg" <scratch dir>
+```
+
+On main f8ec113f, the three fetch checks FAIL (the temp copy fetched nothing). With #482 all eight PASS.

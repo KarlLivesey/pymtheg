@@ -378,65 +378,122 @@ export function macroScopeEffect(
   };
 }
 
-export function prepareMacroScopeEffects(st: RustResolver) {
-  for (const [scope, origins] of st.opaqueOrigins) {
-    if (st.hardOpaqueScopes.has(scope)) continue;
-    const producers = new Map<string, number>();
-    const derivedProducers: MacroScopeEffect[] = [];
-    for (const origin of origins) {
-      const effect = macroScopeEffect(st, origin);
-      if (!effect) continue;
-      st.scopeEffects.set(origin, effect);
-      if (effect.derivedNames?.size) derivedProducers.push(effect);
-      for (const name of effect.names)
-        producers.set(name, (producers.get(name) ?? 0) + 1);
-    }
-    // A sibling expansion can change which macro another expansion calls.
-    // The token bound only applies as long as those macro paths stay stable.
-    for (const origin of origins) {
-      const effect = st.scopeEffects.get(origin);
-      if (
-        effect &&
-        [...(effect.lookups ?? [])].some(
-          (name) =>
-            (producers.get(name) ?? 0) > Number(effect.names.has(name)) ||
-            derivedProducers.some(
-              (other) => other !== effect && derivesMacroName(st, other, name),
-            ),
-        )
+/** One opaque scope's macro effects and their bound. */
+function prepareScopeBound(
+  st: RustResolver,
+  scope: string,
+  origins: readonly OpaqueOrigin[],
+) {
+  const producers = new Map<string, number>();
+  const derivedProducers: MacroScopeEffect[] = [];
+  for (const origin of origins) {
+    const effect = macroScopeEffect(st, origin);
+    if (!effect) continue;
+    st.scopeEffects.set(origin, effect);
+    if (effect.derivedNames?.size) derivedProducers.push(effect);
+    for (const name of effect.names)
+      producers.set(name, (producers.get(name) ?? 0) + 1);
+  }
+  // A sibling expansion can change which macro another expansion calls.
+  // The token bound only applies as long as those macro paths stay stable.
+  for (const origin of origins) {
+    const effect = st.scopeEffects.get(origin);
+    if (
+      effect &&
+      [...(effect.lookups ?? [])].some(
+        (name) =>
+          (producers.get(name) ?? 0) > Number(effect.names.has(name)) ||
+          derivedProducers.some(
+            (other) => other !== effect && derivesMacroName(st, other, name),
+          ),
       )
-        st.scopeEffects.delete(origin);
-    }
-    if (origins.every((origin) => st.scopeEffects.has(origin))) {
-      const effects = origins.map((origin) => st.scopeEffects.get(origin)!);
-      st.scopeBounds.set(
-        scope,
-        effects.length === 1
-          ? effects[0]!
-          : {
-              names: new Set(effects.flatMap((effect) => [...effect.names])),
-              ...(derivedProducers.length
-                ? {
-                    derivedNames: new Set(
-                      effects.flatMap((effect) => [
-                        ...(effect.derivedNames ?? []),
-                      ]),
-                    ),
-                  }
-                : {}),
-              ...(effects.some((effect) => effect.assumed)
-                ? { assumed: true }
-                : {}),
-            },
-      );
-    }
+    )
+      st.scopeEffects.delete(origin);
+  }
+  if (origins.every((origin) => st.scopeEffects.has(origin))) {
+    const effects = origins.map((origin) => st.scopeEffects.get(origin)!);
+    st.scopeBounds.set(
+      scope,
+      effects.length === 1
+        ? effects[0]!
+        : {
+            names: new Set(effects.flatMap((effect) => [...effect.names])),
+            ...(derivedProducers.length
+              ? {
+                  derivedNames: new Set(
+                    effects.flatMap((effect) => [
+                      ...(effect.derivedNames ?? []),
+                    ]),
+                  ),
+                }
+              : {}),
+            ...(effects.some((effect) => effect.assumed)
+              ? { assumed: true }
+              : {}),
+          },
+    );
   }
 }
 
-export function prepareIsolatedScopeEffects(st: RustResolver) {
-  // An identity probe must not populate ordinary lookup caches. In
-  // particular it can traverse a cfg-dependent import cycle in a different order.
-  const ordinary = {
+/** Every opaque scope's bound at once, as the scope audit reads them. */
+export function prepareMacroScopeEffects(st: RustResolver) {
+  for (const [scope, origins] of st.opaqueOrigins)
+    if (!st.hardOpaqueScopes.has(scope)) prepareScopeBound(st, scope, origins);
+}
+
+/** The modes every lookup reads, as they stand when decisions begin. */
+const MODES = [
+  "libraryLookup",
+  "libraryAttributeStart",
+  "libraryImportScope",
+  "libraryProbe",
+  "protectModuleImports",
+  "scopeMode",
+  "macroIdentityProbe",
+  "macroIdentityFlavor",
+  "macroIdentityPrelude",
+  "expansionLookup",
+  "expansionPrelude",
+  "auditingMacroIdentity",
+  "auditedMacroRefusal",
+  "buildingHelperExports",
+  "diagnosingLibrary",
+  "libraryDiagnostic",
+  "lookupFactsFinal",
+  "earlyLookupEpoch",
+  "scopeChanges",
+  "scopeReads",
+  "deepestLookup",
+  "activeLookup",
+] as const;
+type Modes = Partial<Record<(typeof MODES)[number], unknown>>;
+const modesOf = (st: RustResolver): Modes =>
+  Object.fromEntries(MODES.map((field) => [field, st[field]]));
+
+/**
+ * Decisions read each opaque scope's bound when they first need it
+ * (`ensureScopeBound`), instead of every scope's being computed up front.
+ */
+export function startScopeEffects(st: RustResolver) {
+  st.decisionModes = modesOf(st);
+  st.scopeEffectsReady = true;
+}
+
+/**
+ * Computes one opaque scope's bound the first time it is read: alone, from
+ * fresh lookup caches, with the modes decisions began with and none of the
+ * caller's lookup state, so the bound is the same whichever lookups ran
+ * before it (C-36). An identity probe must not populate ordinary lookup
+ * caches: it can traverse a cfg-dependent import cycle in a different
+ * order. Its cuts are isolated cuts, never decision cuts.
+ */
+export function ensureScopeBound(st: RustResolver, scope: string) {
+  const start = st.decisionModes;
+  if (!start || st.boundScopes.has(scope)) return;
+  st.boundScopes.add(scope);
+  const origins = st.opaqueOrigins.get(scope);
+  if (!origins || st.hardOpaqueScopes.has(scope)) return;
+  const saved = {
     memo: st.memo,
     unprovedImports: st.unprovedImports,
     incompleteLookups: st.incompleteLookups,
@@ -444,27 +501,44 @@ export function prepareIsolatedScopeEffects(st: RustResolver) {
     observedImportProofs: st.observedImportProofs,
     lookupRevision: st.lookupRevision,
     cycleCuts: st.cycleCuts,
+    modes: modesOf(st),
+    activeMacroImports: st.activeMacroImports.splice(0),
+    importExpansions: [...st.importExpansions],
+    helperBusy: [...st.helperBusy],
+    lazyBusy: [...st.lazyBusy],
+    rootScopeReads: st.rootScopeReads.splice(0),
   };
   st.memo = new Map();
   st.unprovedImports = new Map();
   st.incompleteLookups = createLookupMemo();
   st.observedIncompleteGuards = new Set();
   st.observedImportProofs = new Set();
+  Object.assign(st, start);
+  st.importExpansions.clear();
+  st.helperBusy.clear();
+  st.lazyBusy.clear();
   st.preparingScopes = true;
   try {
-    prepareMacroScopeEffects(st);
-    st.scopeEffectsReady = true;
+    prepareScopeBound(st, scope, origins);
   } finally {
-    st.isolatedCuts += st.cycleCuts - ordinary.cycleCuts;
-    ({
-      memo: st.memo,
-      unprovedImports: st.unprovedImports,
-      incompleteLookups: st.incompleteLookups,
-      observedIncompleteGuards: st.observedIncompleteGuards,
-      observedImportProofs: st.observedImportProofs,
-      lookupRevision: st.lookupRevision,
-      cycleCuts: st.cycleCuts,
-    } = ordinary);
+    st.isolatedCuts += st.cycleCuts - saved.cycleCuts;
+    st.memo = saved.memo;
+    st.unprovedImports = saved.unprovedImports;
+    st.incompleteLookups = saved.incompleteLookups;
+    st.observedIncompleteGuards = saved.observedIncompleteGuards;
+    st.observedImportProofs = saved.observedImportProofs;
+    st.lookupRevision = saved.lookupRevision;
+    st.cycleCuts = saved.cycleCuts;
+    Object.assign(st, saved.modes);
+    st.activeMacroImports.splice(0, Infinity, ...saved.activeMacroImports);
+    st.importExpansions.clear();
+    for (const [key, value] of saved.importExpansions)
+      st.importExpansions.set(key, value);
+    st.helperBusy.clear();
+    for (const key of saved.helperBusy) st.helperBusy.add(key);
+    st.lazyBusy.clear();
+    for (const key of saved.lazyBusy) st.lazyBusy.add(key);
+    st.rootScopeReads.splice(0, Infinity, ...saved.rootScopeReads);
     st.preparingScopes = false;
   }
 }

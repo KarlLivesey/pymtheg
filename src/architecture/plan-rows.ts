@@ -11,6 +11,7 @@
  * store made before rows existed), and `planRowsFresh` lets a reader fall
  * back to the documents when they are behind (a read-only store opened
  * before any refresh). */
+import { beginImmediate } from "../storage/write-lock.js";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { planItemSchema, type PlanItem } from "./schema.js";
 
@@ -65,7 +66,7 @@ export function refreshPlanRows(
   ensureTables(db);
   if (existed && planRowsFresh(db)) return;
   const snapshot = activeSnapshot(db) ?? "";
-  db.exec("BEGIN IMMEDIATE");
+  beginImmediate(db);
   try {
     db.exec("DELETE FROM plan_records; DELETE FROM plan_record_links;");
     const record = db.prepare(

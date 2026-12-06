@@ -5,6 +5,7 @@
  * functions in the `store-*` modules; the store record holds the open
  * database, its read-only flag, the index cache and the background index
  * readers, and the functions here take it as their first argument. */
+import { withWriteLock } from "../storage/write-lock.js";
 import {
   branchCounts,
   branchesAmong,
@@ -12,6 +13,8 @@ import {
   branchPage,
   childCount,
   listRevisions,
+  revisionLabelCount,
+  revisionMetadata,
   revisionPage,
   revisionsById,
   type BranchState,
@@ -58,9 +61,10 @@ import {
   searchPage,
 } from "./store-content.js";
 import { commitValidatedHistory, exportHistory } from "./store-history.js";
-import { refreshPlanRows } from "./plan-rows.js";
+import { planRowsFresh, refreshPlanRows } from "./plan-rows.js";
 import {
   migrateSchema,
+  prepareJournal,
   prepareStorageFile,
   snapshotChanged,
   storedVersionOnOpen,
@@ -137,7 +141,8 @@ export async function openArchitectureStore(
         snapshotSource,
         Number(version),
       );
-    migrateSchema(db, version);
+    prepareJournal(db);
+    await withWriteLock(db, () => migrateSchema(db, version));
     await chmod(file, 0o600);
     const store = createStore(db);
     store.projectRoot = root;
@@ -151,7 +156,7 @@ export async function openArchitectureStore(
     );
     // Fills the rows for a store made before they existed, and catches up
     // after any change made while they were not refreshed.
-    refreshStorePlanRows(store);
+    await refreshStorePlanRowsLocked(store);
     return store;
   } catch (e) {
     db.close();
@@ -180,7 +185,7 @@ export function storeContentStorage(
 ) {
   return contentStorage(store.db, documents);
 }
-export function saveStoreCheckpoint(
+export async function saveStoreCheckpoint(
   store: ArchitectureStore,
   label: string,
   source: string,
@@ -188,24 +193,38 @@ export function saveStoreCheckpoint(
   prepared?: ArchitectureIndex,
   expectedRevision?: string | null,
   options: { skipUnchanged?: boolean } = {},
+  signal?: AbortSignal,
 ) {
   writable(store);
-  const saved = saveCheckpoint(
+  const saved = await withWriteLock(
     store.db,
-    store.recorded!,
-    version(store),
-    store.projectRoot,
-    (chosen, snapshot, index, expected) =>
-      presentIndex(store.cache, chosen, snapshot, index, expected),
-    label,
-    source,
-    documents,
-    prepared,
-    expectedRevision,
-    options,
+    () =>
+      saveCheckpoint(
+        store.db,
+        store.recorded!,
+        version(store),
+        store.projectRoot,
+        (chosen, snapshot, index, expected) =>
+          presentIndex(store.cache, chosen, snapshot, index, expected),
+        label,
+        source,
+        documents,
+        prepared,
+        expectedRevision,
+        options,
+      ),
+    signal,
   );
-  refreshStorePlanRows(store);
+  await refreshStorePlanRowsLocked(store, signal);
   return saved;
+}
+/** Refreshes the planning-record rows under the write lock, only when they are behind. */
+async function refreshStorePlanRowsLocked(
+  store: ArchitectureStore,
+  signal?: AbortSignal,
+) {
+  if (planRowsFresh(store.db)) return;
+  await withWriteLock(store.db, () => refreshStorePlanRows(store), signal);
 }
 /** Brings the planning-record rows up to the active revision (plan-rows.ts). */
 function refreshStorePlanRows(store: ArchitectureStore) {
@@ -227,6 +246,20 @@ function refreshStorePlanRows(store: ArchitectureStore) {
     text: (path) => readDocument(store.db, version(store), active!, path).text,
   });
 }
+/** The active revision has a document at `path` (no document is read). */
+export function storeHasDocument(
+  store: ArchitectureStore,
+  path: string,
+): boolean {
+  const active = activeRevisionId(store.db);
+  const snapshot = active ? snapshotId(store.db, version(store), active) : null;
+  return (
+    !!snapshot &&
+    !!store.db
+      .prepare("SELECT 1 FROM documents WHERE revision = ? AND path = ?")
+      .get(snapshot, path)
+  );
+}
 export function storeActiveRevisionId(store: ArchitectureStore): string | null {
   return activeRevisionId(store.db);
 }
@@ -243,6 +276,17 @@ export function storeRevisionPage(
   query = "",
 ) {
   return revisionPage(store.db, version(store), offset, limit, query);
+}
+/** Stored revisions' metadata, newest first, one at a time. */
+export function storeRevisionMetadata(store: ArchitectureStore) {
+  return revisionMetadata(store.db, version(store));
+}
+/** How many stored revisions carry a label. */
+export function storeRevisionLabelCount(
+  store: ArchitectureStore,
+  label: string,
+) {
+  return revisionLabelCount(store.db, version(store), label);
 }
 export function storeRevisionsById(
   store: ArchitectureStore,
@@ -301,36 +345,48 @@ export function storeWithdrawalHistory(
 ) {
   return withdrawalHistory(store.db, version(store), id, offset, limit);
 }
-export function reviewStoreBranch(
+export async function reviewStoreBranch(
   store: ArchitectureStore,
   tip: string,
   expectedActive: string,
   metadata: { reviewer?: string; reason?: string } = {},
+  signal?: AbortSignal,
 ) {
   writable(store);
-  return reviewBranch(
+  return withWriteLock(
     store.db,
-    store.recorded!,
-    version(store),
-    tip,
-    expectedActive,
-    metadata,
+    () =>
+      reviewBranch(
+        store.db,
+        store.recorded!,
+        version(store),
+        tip,
+        expectedActive,
+        metadata,
+      ),
+    signal,
   );
 }
-export function withdrawStoreBranchReview(
+export async function withdrawStoreBranchReview(
   store: ArchitectureStore,
   id: string,
   expectedActive: string,
   metadata: { reviewer?: string; reason?: string } = {},
+  signal?: AbortSignal,
 ) {
   writable(store);
-  return withdrawBranchReview(
+  return withWriteLock(
     store.db,
-    store.recorded!,
-    version(store),
-    id,
-    expectedActive,
-    metadata,
+    () =>
+      withdrawBranchReview(
+        store.db,
+        store.recorded!,
+        version(store),
+        id,
+        expectedActive,
+        metadata,
+      ),
+    signal,
   );
 }
 export function readStoreIndex(
@@ -443,19 +499,24 @@ export function storeCodeLinkRows(store: ArchitectureStore) {
  * recorded change in the same transaction. Re-adding a removed key gets a new
  * UUID with a `previous` reference (recorded-history rule). `onlyIfAbsent`
  * returns the existing active link instead of updating it. */
-export function writeStoreCodeLink(
+export async function writeStoreCodeLink(
   store: ArchitectureStore,
   key: string,
   value: Record<string, unknown> | null,
   onlyIfAbsent = false,
-): { id: string; changed: boolean } {
+  signal?: AbortSignal,
+): Promise<{ id: string; changed: boolean }> {
   writable(store);
-  return writeCodeLink(store.db, store.recorded!, key, value, onlyIfAbsent);
+  return withWriteLock(
+    store.db,
+    () => writeCodeLink(store.db, store.recorded!, key, value, onlyIfAbsent),
+    signal,
+  );
 }
 export function exportStoreHistory(store: ArchitectureStore) {
   return exportHistory(store.db, version(store));
 }
-export function importStoreHistory(
+export async function importStoreHistory(
   store: ArchitectureStore,
   raw: unknown,
   expectedActive?: string | null,
@@ -463,19 +524,20 @@ export function importStoreHistory(
   return commitStoreHistory(store, validateHistory(raw), expectedActive);
 }
 /** The coordinator supplies an archive whose content was validated in its owned worker. */
-export function commitStoreHistory(
+export async function commitStoreHistory(
   store: ArchitectureStore,
   archive: import("zod").infer<typeof historySchema>,
   expectedActive?: string | null,
+  signal?: AbortSignal,
 ) {
   writable(store);
-  const committed = commitValidatedHistory(
+  const committed = await withWriteLock(
     store.db,
-    version(store),
-    archive,
-    expectedActive,
+    () =>
+      commitValidatedHistory(store.db, version(store), archive, expectedActive),
+    signal,
   );
-  refreshStorePlanRows(store);
+  await refreshStorePlanRowsLocked(store, signal);
   return committed;
 }
 export function searchStore(
@@ -499,18 +561,24 @@ export function searchStorePage(
 export function readStoreDraft(store: ArchitectureStore) {
   return readDraft(store.db);
 }
-export function saveStoreDraft(
+export async function saveStoreDraft(
   store: ArchitectureStore,
   expectedVersion: number,
   raw: unknown,
+  signal?: AbortSignal,
 ) {
   writable(store);
-  return saveDraft(
+  return withWriteLock(
     store.db,
-    store.recorded!,
-    store.projectRoot,
-    expectedVersion,
-    raw,
+    () =>
+      saveDraft(
+        store.db,
+        store.recorded!,
+        store.projectRoot,
+        expectedVersion,
+        raw,
+      ),
+    signal,
   );
 }
 export function storeStorageStats(store: ArchitectureStore) {

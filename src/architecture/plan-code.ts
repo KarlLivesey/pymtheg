@@ -37,7 +37,10 @@ const hasTable = (db: Database) =>
 
 export function ensureCodeLinkIndex(db: Database) {
   if (hasTable(db))
-    db.exec("CREATE INDEX IF NOT EXISTS code_links_key ON code_links (key)");
+    db.exec(
+      "CREATE INDEX IF NOT EXISTS code_links_key ON code_links (key);" +
+        "CREATE INDEX IF NOT EXISTS code_links_path ON code_links (json_extract(body, '$.symbol.path'));",
+    );
 }
 
 const toLink = (row: Record<string, unknown>): StoredCodeLink => ({
@@ -89,11 +92,14 @@ export async function withPlanCode<T>(
   present: (record: string) => boolean,
   options: CodeLinkOptions,
   use: (code: PlanCode) => T,
+  /** Runs right before `use` (after the graph sync): a writer takes its lock here. */
+  beforeUse: () => Promise<void> = () => Promise.resolve(),
 ): Promise<T> {
   const any =
     hasTable(db) &&
     !!db.prepare("SELECT 1 FROM code_links WHERE removed = 0 LIMIT 1").get();
-  if (!any)
+  if (!any) {
+    await beforeUse();
     return use({
       linksOf: () => [],
       records: function* () {},
@@ -101,6 +107,7 @@ export async function withPlanCode<T>(
       view: null,
       summary: null,
     });
+  }
   const { summary } = await syncGraph(root, options);
   const graph = openGraph(root);
   const range = db.prepare(
@@ -149,6 +156,7 @@ export async function withPlanCode<T>(
     view,
     summary,
   });
+  await beforeUse();
   if (!graph) return use(code(null));
   try {
     return graphStore.readCommandSnapshot(graph, () =>
@@ -157,4 +165,21 @@ export async function withPlanCode<T>(
   } finally {
     graphStore.close(graph);
   }
+}
+
+/** The records (`plan:R1`) with an active code link recorded in a file, or
+ * under a folder, one at a time in record order. The path is the one the
+ * link recorded (a moved link keeps it until refreshed). */
+export function* recordsWithCodeAt(
+  db: Database,
+  path: string,
+): Generator<string> {
+  if (!hasTable(db)) return;
+  const prefix = path.replace(/\/+$/, "") + "/";
+  for (const row of db
+    .prepare(
+      "SELECT DISTINCT json_extract(body, '$.record') AS record FROM code_links WHERE removed = 0 AND (json_extract(body, '$.symbol.path') = ? OR (json_extract(body, '$.symbol.path') >= ? AND json_extract(body, '$.symbol.path') < ?)) ORDER BY record",
+    )
+    .iterate(path, prefix, prefix + "\uffff"))
+    yield String(row.record);
 }
