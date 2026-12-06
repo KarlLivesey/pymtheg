@@ -120,6 +120,11 @@ mod competing {
 }
 mod elsewhere {
   fn check(s: String) { s.capacity(); }
+  pub struct Y;
+  impl AsRef<str> for Y { fn as_ref(&self) -> &str { "" } }
+  impl missing::Lookup for Y { fn len(&self) -> usize { 0 } }
+  fn count(v: Vec<u8>) -> usize { v.len() }
+  fn view(s: String) -> usize { AsRef::<str>::as_ref(&Y).len() + s.as_ref().len() }
 }`,
   });
   const std = (unit, symbol) => [
@@ -166,6 +171,13 @@ mod elsewhere {
   );
   // An inherent method comes first; a deref target may have its own.
   assert.deepEqual(lookup("calls", "s.clone"), ["own::impl S::clone"]);
+  // A checkout impl of a std trait adds no method the probe does not know.
+  assert.deepEqual(
+    lookup("calls", "s.as_ref"),
+    std("core", "convert::AsRef::as_ref"),
+  );
+  // An impl for a checkout type adds no candidate to a std receiver.
+  assert.deepEqual(lookup("calls", "v.len"), std("alloc", "vec::Vec::len"));
   assert.deepEqual(lookup("calls", "w.clone"), [null]);
   // A checkout trait's by-value method comes before String's `&self` one,
   // but only where the trait is in scope.

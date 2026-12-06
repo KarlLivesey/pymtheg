@@ -316,9 +316,53 @@ function otherTypeImpl(
   if (!impl || impl.kind !== "impl" || !data(impl).trait) return false;
   const places = ownerPlace(st, impl.file, str(data(impl).scope));
   if (!places.length) return unplacedOtherType(st, impl, t);
+  if (foreignTraitElsewhere(st, impl, places, t)) return true;
   return places.every((p) => {
     const id = selfType(st, impl, p);
     return !!id && id !== t.id;
+  });
+}
+
+/**
+ * An impl of a trait its crate does not declare must have a self type local
+ * to that crate (orphan rule, E0117), so it is no impl for a type declared
+ * only in other crates, whatever a macro made its self type.
+ */
+function foreignTraitElsewhere(
+  st: RustResolver,
+  impl: GraphSymbol,
+  places: readonly Place[],
+  t: GraphSymbol,
+): boolean {
+  const owners = ownerPlace(st, t.file, str(data(t).scope)).map(
+    (p) => p.crate.root,
+  );
+  if (!owners.length || places.some((p) => owners.includes(p.crate.root)))
+    return false;
+  return places.every((p) => {
+    // The trait's name is read with the macros of its scope bounded by
+    // their source (the proven mode): a macro there could otherwise write a
+    // local trait of the name.
+    const previous = st.libraryLookup;
+    const mode = st.scopeMode;
+    st.libraryLookup = true;
+    st.scopeMode = "proven";
+    try {
+      const trait = find(
+        st,
+        withoutLifetimes(str(data(impl).trait)).replace(/<[\s\S]*$/, ""),
+        p,
+        str(data(impl).scope),
+        "type",
+      );
+      // No checkout item: a library or prelude trait, declared elsewhere.
+      return (
+        trait.complete && !trait.symbols.length && !trait.failedFiles?.length
+      );
+    } finally {
+      st.libraryLookup = previous;
+      st.scopeMode = mode;
+    }
   });
 }
 
