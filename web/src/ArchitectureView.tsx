@@ -434,133 +434,133 @@ export function ArchitectureView({
         />
       )}
       {!index ? (
-          <ArchitectureViewEmpty
-            overviewPending={overviewPending}
-            error={error}
-            restored={!!draft.restored}
+        <ArchitectureViewEmpty
+          overviewPending={overviewPending}
+          error={error}
+          restored={!!draft.restored}
+        />
+      ) : (
+        <>
+          <ArchitectureViewOverview
+            index={index}
+            designDocumentCount={designDocumentCount}
+            kind={kind}
+            view={view}
+            clearFilters={clearFilters}
+            setKind={setKind}
+            setView={setView}
+            inspect={inspect}
           />
-        ) : (
-          <>
-            <ArchitectureViewOverview
-              index={index}
-              designDocumentCount={designDocumentCount}
-              kind={kind}
-              view={view}
-              clearFilters={clearFilters}
-              setKind={setKind}
+          <ArchitectureViewRevisions
+            index={index}
+            revisions={revisions}
+            activeRevision={activeRevision}
+            selectedRevision={selectedRevision}
+            revisionSummary={revisionSummary}
+            loadOlderRevisions={loadOlderRevisions}
+            otherBranches={otherBranches}
+            unknownHistory={unknownHistory}
+            displayedBranch={displayedBranch}
+            reviewer={reviewer}
+            setReviewer={setReviewer}
+            reviewReason={reviewReason}
+            setReviewReason={setReviewReason}
+            branchAudit={branchAudit}
+            setBranchAudit={setBranchAudit}
+            load={load}
+            setError={setError}
+            setDetail={setDetail}
+            setDocument={setDocument}
+          />
+          <nav className="tabs" aria-label="Architecture views">
+            {[
+              ["records", "Design records"],
+              ["documents", "Documents and decisions"],
+              ["changes", "Revision changes"],
+              ["work", "Needs attention"],
+              ["versions", "Plan versions"],
+            ].map(([id, title]) => (
+              <button
+                key={id}
+                aria-pressed={view === id}
+                onClick={() => {
+                  setView(id!);
+                }}
+              >
+                {title}
+              </button>
+            ))}
+          </nav>
+          {view === "versions" ? (
+            <PlanVersionsPanel
+              onChanged={() => {
+                void load().catch((e) => setError(String(e)));
+              }}
+            />
+          ) : view === "work" ? (
+            <ArchitectureViewWork
+              work={work}
+              indexId={index.id}
+              byId={byId}
+              visibleCount={visibleCount}
+              setVisibleCount={setVisibleCount}
               setView={setView}
               inspect={inspect}
+              openDocument={openDocument}
             />
-            <ArchitectureViewRevisions
+          ) : view === "changes" ? (
+            <ArchitectureViewChanges
               index={index}
               revisions={revisions}
-              activeRevision={activeRevision}
-              selectedRevision={selectedRevision}
-              revisionSummary={revisionSummary}
-              loadOlderRevisions={loadOlderRevisions}
-              otherBranches={otherBranches}
-              unknownHistory={unknownHistory}
-              displayedBranch={displayedBranch}
-              reviewer={reviewer}
-              setReviewer={setReviewer}
-              reviewReason={reviewReason}
-              setReviewReason={setReviewReason}
-              branchAudit={branchAudit}
-              setBranchAudit={setBranchAudit}
-              load={load}
-              setError={setError}
-              setDetail={setDetail}
-              setDocument={setDocument}
+              baseline={baseline}
+              difference={difference}
+              byId={byId}
+              compareWith={compareWith}
             />
-            <nav className="tabs" aria-label="Architecture views">
-              {[
-                ["records", "Design records"],
-                ["documents", "Documents and decisions"],
-                ["changes", "Revision changes"],
-                ["work", "Needs attention"],
-                ["versions", "Plan versions"],
-              ].map(([id, title]) => (
-                <button
-                  key={id}
-                  aria-pressed={view === id}
-                  onClick={() => {
-                    setView(id!);
-                  }}
-                >
-                  {title}
-                </button>
-              ))}
-            </nav>
-            {view === "versions" ? (
-              <PlanVersionsPanel
-                onChanged={() => {
-                  void load().catch((e) => setError(String(e)));
-                }}
-              />
-            ) : view === "work" ? (
-              <ArchitectureViewWork
-                work={work}
-                indexId={index.id}
-                byId={byId}
-                visibleCount={visibleCount}
-                setVisibleCount={setVisibleCount}
-                setView={setView}
-                inspect={inspect}
-                openDocument={openDocument}
-              />
-            ) : view === "changes" ? (
-              <ArchitectureViewChanges
-                index={index}
-                revisions={revisions}
-                baseline={baseline}
-                difference={difference}
-                byId={byId}
-                compareWith={compareWith}
-              />
-            ) : (
-              <ArchitectureViewBrowser
+          ) : (
+            <ArchitectureViewBrowser
+              index={index}
+              view={view}
+              query={query}
+              setQuery={setQuery}
+              owner={owner}
+              setOwner={setOwner}
+              kind={kind}
+              setKind={setKind}
+              stateFilter={stateFilter}
+              setStateFilter={setStateFilter}
+              conflictsOnly={conflictsOnly}
+              clearFilters={clearFilters}
+              setDetail={setDetail}
+              visibleCount={visibleCount}
+              setVisibleCount={setVisibleCount}
+              search={search}
+              planningDocuments={planningDocuments}
+              workspaceFileLimit={workspaceFileLimit}
+              setWorkspaceFileLimit={setWorkspaceFileLimit}
+              inspect={inspect}
+              openDocument={openDocument}
+            >
+              <ArchitectureViewDetail
                 index={index}
                 view={view}
-                query={query}
-                setQuery={setQuery}
-                owner={owner}
-                setOwner={setOwner}
-                kind={kind}
-                setKind={setKind}
-                stateFilter={stateFilter}
-                setStateFilter={setStateFilter}
-                conflictsOnly={conflictsOnly}
-                clearFilters={clearFilters}
-                setDetail={setDetail}
-                visibleCount={visibleCount}
-                setVisibleCount={setVisibleCount}
-                search={search}
-                planningDocuments={planningDocuments}
-                workspaceFileLimit={workspaceFileLimit}
-                setWorkspaceFileLimit={setWorkspaceFileLimit}
+                detail={detail}
+                openedDocument={openedDocument}
+                byId={byId}
+                impactCount={impactCount}
+                setImpactCount={setImpactCount}
                 inspect={inspect}
                 openDocument={openDocument}
-              >
-                <ArchitectureViewDetail
-                  index={index}
-                  view={view}
-                  detail={detail}
-                  openedDocument={openedDocument}
-                  byId={byId}
-                  impactCount={impactCount}
-                  setImpactCount={setImpactCount}
-                  inspect={inspect}
-                  openDocument={openDocument}
-                  onOpenSource={onOpenSource}
-                  planBlocked={planBlocked}
-                  editBlocked={planBlocked || naming}
-                  startPlanning={startPlanning}
-                  editDocument={editDocument}
-                />
-              </ArchitectureViewBrowser>
-            )}
-          </>
-        )}
+                onOpenSource={onOpenSource}
+                planBlocked={planBlocked}
+                editBlocked={planBlocked || naming}
+                startPlanning={startPlanning}
+                editDocument={editDocument}
+              />
+            </ArchitectureViewBrowser>
+          )}
+        </>
+      )}
     </section>
   );
 }
