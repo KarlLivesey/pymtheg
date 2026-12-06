@@ -163,6 +163,7 @@ export function declaration(c: Cursor, file: string): Decl {
       const states: Machine["states"] = [],
         events: Machine["events"] = [],
         invariants: Machine["invariants"] = [],
+        liveness: NonNullable<Machine["liveness"]> = [],
         machineParams: NonNullable<Machine["params"]> = [];
       if (eat(c, "("))
         list(c, ")", () => {
@@ -191,7 +192,9 @@ export function declaration(c: Cursor, file: string): Decl {
       need(c, "{");
       while (!is(c, "}") && peek(c).kind !== "eof") {
         const t = take(c),
-          n = id(c);
+          fair = t.text === "fair";
+        if (fair) need(c, "event");
+        const n = id(c);
         if (t.text === "state") {
           let size: Expr | undefined;
           if (eat(c, "[")) {
@@ -232,7 +235,7 @@ export function declaration(c: Cursor, file: string): Decl {
             init,
             span: span(c, t.span),
           });
-        } else if (t.text === "event") {
+        } else if (t.text === "event" || fair) {
           const binders = indexBinders(c);
           need(c, "when");
           const guard = expr(c),
@@ -262,6 +265,7 @@ export function declaration(c: Cursor, file: string): Decl {
           events.push({
             name: n,
             ...(binders ? { params: binders } : {}),
+            ...(fair ? { fair } : {}),
             guard,
             updates,
             span: span(c, t.span),
@@ -277,7 +281,24 @@ export function declaration(c: Cursor, file: string): Decl {
             expr: e,
             span: span(c, t.span),
           });
-        } else throw new ParseError(t, "Expected state, event, or invariant");
+        } else if (t.text === "eventually") {
+          const binders = indexBinders(c),
+            after = eat(c, "after") ? expr(c) : undefined;
+          need(c, "=");
+          const e = expr(c);
+          need(c, ";");
+          liveness.push({
+            name: n,
+            ...(binders ? { params: binders } : {}),
+            ...(after ? { after } : {}),
+            expr: e,
+            span: span(c, t.span),
+          });
+        } else
+          throw new ParseError(
+            t,
+            "Expected state, event, fair event, invariant or eventually",
+          );
       }
       need(c, "}");
       return {
@@ -287,6 +308,7 @@ export function declaration(c: Cursor, file: string): Decl {
         states,
         events,
         invariants,
+        ...(liveness.length ? { liveness } : {}),
         span: span(c, start.span),
       };
     }

@@ -137,7 +137,8 @@ outside `emit`) are rejected. Engine contract: [W1-B](https://github.com/KarlLiv
   and a fix; for machine state, the full replacement declaration with its range,
   for example `` `state n: Int in 0..3 = 3;` ``. The hint is part of the message,
   so it is also in JSON reports. It is lost when the subtraction passes through a
-  local. Typing is unchanged: `Nat - Nat` is `Int`. Source: [W2-F](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-F.md).
+  local. `Nat - Nat` is `Int`, except that `n - k` (a literal `k`) stays `Nat`
+  where an enclosing `requires`, `if` test or event guard gives `n >= k`. Source: [W2-F](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/W2-F.md).
 
 ### Project storage
 

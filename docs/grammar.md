@@ -39,9 +39,10 @@ machine = 'machine' name [ '(' name ':' 'Nat' '=' integer { ',' ... } ')' ]
           '{' { state | event | invariant } '}' ;
 state = 'state' name [ '[' size ']' ] ':' ('Bool'|'Int'|'Nat'|enum|record)
         ['in' integer '..' integer] '=' expr ';' ;
-event = 'event' name [ binders ] 'when' expr
+event = [ 'fair' ] 'event' name [ binders ] 'when' expr
         '{' { [ name '.' ] name [ '[' expr ']' ] '=' expr ';' } '}' ;
 invariant = 'invariant' name [ binders ] '=' expr ';' ;
+eventually = 'eventually' name [ binders ] [ 'after' expr ] '=' expr ';' ;
 binders = '(' name 'in' size { ',' ... } ')' ;  size = integer | name ;
 machineExpr = ... | name '[' expr ']' | ('all'|'any') '(' name 'in' size ',' expr ')' ;
 ```
@@ -57,7 +58,7 @@ Resource parameters use `take f: File`; initial state is the resource's initial
 state. `settles f on (Ok, ParseError, Cancelled)` is a trusted abstract contract.
 Machine event guards and assignment RHSs use pre-state values; unassigned
 variables keep their values. Enabled events are nondeterministic. Deadlock
-stutters explicitly; safety only. Out-of-domain assignments are model errors,
+stutters explicitly. Out-of-domain assignments are model errors,
 not silently disabled events. Bounds must be supplied by the author.
 
 Machine parameters are fixed sizes (`machine Pool(workers: Nat = 3)`).
@@ -76,6 +77,14 @@ compared and assigned by variant name) or a record whose fields are Bool,
 Int, Nat or enums; its numeric fields share the state's `in` range. Read a
 field as `r.a`, assign one as `r.a = e;` or the whole record with a record
 literal. Records are compared field by field. Lists are not machine state.
+
+`eventually done after p = q;` says that whenever p holds, q holds then or
+later (without `after`, from the start); with binders it is one rule per
+index. `verify` decides it on the complete state graph, assuming progress
+(while an event is enabled one happens) and weak fairness only for events
+marked `fair`. A failure is a replayed run that stops or loops fairly without
+q; a trigger that is never reached, an unfinished search or `simulate` leaves
+the rule unresolved.
 
 `creates result` marks fresh direct/Result-wrapped owned resources from an abstract
 operation. A protocol links an abstract operation to an ordinary finite machine.
