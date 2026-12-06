@@ -234,6 +234,12 @@ function expression(f: Frame, e: ContractExpr): string {
         ? `-(${expression(f, e.expr)})`
         : `-(${big(f, expression(f, e.expr))})`;
     case "binary": {
+      // std::time::Duration is unsigned and panics on a negative difference;
+      // the design allows one, so the body is withheld rather than emitted.
+      if (e.duration && e.op === "-")
+        throw new RustUnsupported(
+          "a Duration difference can be negative, which std::time::Duration cannot hold",
+        );
       const left = expression(f, e.left),
         right = expression(f, e.right);
       if (e.numeric && !f.machine)

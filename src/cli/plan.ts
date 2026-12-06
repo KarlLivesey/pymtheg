@@ -6,6 +6,7 @@ import { z } from "zod";
 import { useGraphRunner } from "../architecture/code-links.js";
 import { plannedItemSchema } from "../architecture/plan-item-input.js";
 import { planDrift } from "../architecture/plan-drift.js";
+import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
   changePlanVersion,
   planItemDetail,
@@ -48,6 +49,9 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
                                          (MCP plan_versions items); connections may name
                                          records the same file creates
   drop|carry|replan RECORD [--reason TEXT]
+  remove RECORD                          delete a record nothing depends on (no connections,
+                                         parts, document references, code links or finished
+                                         version); earlier revisions keep it
   finish NEXT_ID [--title TEXT] [--note TEXT]
                                          exit 1 while items are neither built, dropped nor carried
 `;
@@ -314,6 +318,15 @@ export async function planCommand(
         ...d.unconfirmed.map(
           (m) => `UNCONFIRMED ${m.from} ${m.kind} ${m.to}: ${m.reason}`,
         ),
+      ];
+    } else if (sub === "remove") {
+      const removed = await removePlanRecord({
+        ...common,
+        item: one("RECORD"),
+      });
+      data = removed;
+      lines = [
+        `Removed ${removed.removed}; plan checkpoint ${removed.checkpoint.slice(0, 12)}.`,
       ];
     } else {
       let change: PlanVersionChange;

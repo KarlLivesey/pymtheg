@@ -210,10 +210,11 @@ export interface HostVariant {
 }
 
 /** The renames of one project model, handed to another model of the same files. */
-export type ProjectRenames = Pick<
-  ProjectModel,
-  "fresh" | "renames" | "renameErrors"
->;
+export interface ProjectRenames {
+  fresh: FreshNames;
+  renames: Map<string, Renamed>;
+  renameErrors: Map<string, string>;
+}
 
 /**
  * Builds the project model. A broken config or package manifest fails only the

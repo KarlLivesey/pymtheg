@@ -615,6 +615,7 @@ export function emitGo(
   body: ScaffoldBodyMode,
 ): Emission {
   const layout = recursiveLayout(doc, "go");
+  const omitted: NonNullable<Emission["omitted"]> = [];
   const names = nameMap(doc, goReserved, (name, d) =>
       upper(implementationName(name, d)),
     ),
@@ -689,10 +690,17 @@ export function emitGo(
     parameters: ContractMethod["parameters"];
     result: ContractType;
     maySuspend?: boolean;
+    typeParameters?: string[];
   }) => {
+    // Type and value parameters share one Go namespace: a value parameter
+    // never takes a type parameter's name.
     const ps = localNames(
       d.parameters.map((p) => p.name),
-      d.maySuspend ? new Set([...goReserved, "ctx"]) : goReserved,
+      new Set([
+        ...goReserved,
+        ...(d.maySuspend ? ["ctx"] : []),
+        ...(d.typeParameters ?? []).map(goParameter),
+      ]),
     );
     const params = [
         ...(d.maySuspend ? ["ctx context.Context"] : []),
@@ -949,7 +957,14 @@ export function emitGo(
       case "callable": {
         const { ps, params, returns, errorNote } = shape(d);
         if (contractsOnly) {
-          // Go interface methods cannot take type parameters.
+          // Go interface methods cannot take type parameters, so the
+          // interface cannot check a generic operation: it is omitted, and
+          // the contracts are incomplete rather than silently assured.
+          if (d.typeParameters?.length)
+            omitted.push({
+              name: d.name,
+              reason: `Go interface methods cannot take type parameters; implement func ${name}${generics(d.typeParameters, " any", "[]", goParameter)}(${params})${returns} separately.`,
+            });
           methods.push(
             ...[...d.notes, ...errorNote].map(
               (n) => "    // " + cleanComment(n),
@@ -1038,6 +1053,7 @@ export function emitGo(
   return {
     source: lines.join("\n"),
     symbols,
+    ...(omitted.length ? { omitted } : {}),
     dependencies: imports.has("math/big")
       ? ["Go standard library math/big"]
       : [],
