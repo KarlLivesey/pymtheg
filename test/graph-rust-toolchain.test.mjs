@@ -576,6 +576,28 @@ test("a module behind a non-default feature is answered by an all-features pass,
     );
     assert.match(inLib.data.toolchain.configuration, /, default features,/);
   });
+  // A skipped file no feature gates (test data no target compiles) does
+  // not cost a second run: the pass would not index it either.
+  await scratch(async (root) => {
+    const project = join(root, "project");
+    writeProject(project, {
+      ...GATES,
+      "tests/ui/case.rs": "use gates::a;\n\nfn main() {\n    a::helper();\n}\n",
+    });
+    const scip = join(root, "answer.scip");
+    writeFileSync(scip, gateScip());
+    const tools = fakeToolchain(join(root, "tools"), {
+      scip,
+      scipAll: scip,
+      metadata: metadata(),
+    });
+    const dump = await index(project, root, {
+      environment: environment(tools),
+    });
+    assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+    assert.equal(dump.state.allFeatures, undefined);
+    assert.equal(runs(tools), 1);
+  });
 });
 
 // ---------------------------------------------------------------- off is unchanged
