@@ -15,9 +15,18 @@ import {
 import type { KeptAccess } from "./indexer-kept.js";
 import { runResolve } from "./indexer-resolve-input.js";
 import { validateAndWritePages } from "./indexer-resolve-pages.js";
+import {
+  allStagedDecisions,
+  clearDecisions,
+  stageDecisions,
+  stagedDecisionTotals,
+  type ParseStaging,
+} from "./indexer-staging.js";
 import type {
+  AddedLink,
   ContextFile,
   GraphFile,
+  LinkResolution,
   GraphStorage,
   LanguageModule,
   ResolutionResult,
@@ -34,11 +43,13 @@ export interface ResolutionRun {
   contexts: readonly ContextFile[];
   dependencies: ReadonlyMap<string, readonly ContextFile[]>;
   resolutionScopes: ReadonlyMap<string, ReadonlySet<string>>;
-  /** A scoped analysis's own resolution of its scope, by module. */
-  scopedResolutions: ReadonlyMap<string, ResolutionResult>;
+  /** An analysis's own resolution of its scope or project, by module. */
+  handedResolutions: ReadonlyMap<string, ResolutionResult>;
   /** The modules that own at least one stored file, after analysis. */
   modules: ReadonlySet<string>;
   batched: <T>(action: () => Promise<T>) => Promise<T>;
+  /** Where a module's emitted decisions wait for the paged write. */
+  staging?: ParseStaging;
 }
 
 /**
@@ -82,10 +93,22 @@ export async function resolveModule(
     // link one of its files. Its resolver is not handed the whole graph.
     const owns = run.modules.has(module.id);
     if (scope?.size === 0) return;
-    // A scoped analysis that already resolved its scope hands that over;
-    // it is validated and written like a returned one.
-    const handed = scope ? run.scopedResolutions.get(module.id) : undefined;
+    // An analysis that already resolved its scope, or the whole project,
+    // hands that over; it is validated and written like a returned one.
+    const handed = run.handedResolutions.get(module.id);
     if (handed) count(`resolve.${module.id}.handedOver`);
+    // Decisions a module emits by file wait in the run's staging.
+    const staging = run.staging;
+    if (staging) clearDecisions(staging);
+    const emitDecisions = staging
+      ? (
+          file: string,
+          decisions: {
+            resolutions: LinkResolution[];
+            links: AddedLink[];
+          },
+        ) => stageDecisions(staging, file, decisions)
+      : undefined;
     const output = handed
       ? handed
       : owns
@@ -97,13 +120,18 @@ export async function resolveModule(
             scope,
             run.keptAccess.kept(module),
             run.keptAccess.keptInput(module),
+            emitDecisions,
           )
         : [];
+    const emitted = staging
+      ? stagedDecisionTotals(staging)
+      : { resolutions: 0, links: 0 };
     count(
       `resolve.${module.id}.resolutions`,
-      Array.isArray(output)
-        ? output.length
-        : ((output as ResolutionResult).resolutions?.length ?? 0),
+      emitted.resolutions +
+        (Array.isArray(output)
+          ? output.length
+          : ((output as ResolutionResult).resolutions?.length ?? 0)),
     );
     result = Array.isArray(output)
       ? { resolutions: output, links: [] }
@@ -130,8 +158,18 @@ export async function resolveModule(
         // A library version must come from a context file this module read.
         (path) => versionSources.has(path),
         run.batched,
+        emitted.resolutions || emitted.links ? staging : undefined,
       );
       return;
+    }
+    // A store that cannot take pages checks emitted decisions whole.
+    if (staging && (emitted.resolutions || emitted.links)) {
+      const all = allStagedDecisions(staging);
+      result = {
+        ...result,
+        resolutions: [...all.resolutions, ...result.resolutions],
+        links: [...all.links, ...result.links],
+      };
     }
     // Only files that receive added links are kept for validation. (Not
     // getFile: the command layer counts those calls as inventory progress.)

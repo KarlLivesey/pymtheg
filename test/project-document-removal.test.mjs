@@ -87,15 +87,21 @@ test("human init output names removed documentation", async () => {
     await mkdir(join(root, "docs"));
     await writeFile(join(root, "docs/a.md"), "# A");
     await writeFile(join(root, "docs/b.md"), "# B");
-    const run = () =>
+    const run = (...flags) =>
       spawnSync(
         process.execPath,
-        [resolve("dist/cli/main.js"), "init", root, "--import-docs"],
+        [resolve("dist/cli/main.js"), "init", root, ...flags],
         { encoding: "utf8" },
       );
-    assert.equal(run().status, 0);
+    // A preview imports nothing, so it never reports documents as added.
+    const preview = run();
+    assert.equal(preview.status, 0, preview.stderr);
+    assert.match(preview.stdout, /nothing imported yet/);
+    assert.match(preview.stdout, /^ {2}would be added: docs\/a\.md$/m);
+    assert.doesNotMatch(preview.stdout, /^ {2}added:/m);
+    assert.equal(run("--import-docs").status, 0);
     await unlink(join(root, "docs/a.md"));
-    const refreshed = run();
+    const refreshed = run("--import-docs");
     assert.equal(refreshed.status, 0, refreshed.stderr);
     assert.match(refreshed.stdout, /1 removed/);
     assert.match(refreshed.stdout, /docs\/a\.md/);

@@ -37,6 +37,12 @@ import type { Data, OpaqueOrigin, Refusal } from "./resolve-types.js";
 import { rustDecisionOrder } from "./resolve.js";
 
 export function decideLinks(st: RustResolver) {
+  decideLoop(st);
+  finishDecisions(st);
+}
+
+/** The first decision loop over the links (without the derived links). */
+export function decideLoop(st: RustResolver) {
   st.missing = st.uncertain
     ? new Map<
         string,
@@ -170,8 +176,15 @@ export function decideLinks(st: RustResolver) {
                 : "";
             }
           })));
-    if ((libraryEligible && !st.uncertain) || retry || selected)
+    // With both tails to run, every eligible site is kept; the analysis
+    // tail takes only the ones it would have kept by itself.
+    if (
+      (libraryEligible && (!st.uncertain || st.bothTails)) ||
+      retry ||
+      selected
+    )
       st.librarySites.push({
+        ...(st.uncertain && !retry && !selected ? { resolveOnly: true } : {}),
         link: l,
         data: d,
         libraryEligible,
@@ -288,7 +301,10 @@ export function decideLinks(st: RustResolver) {
       for (const [k, v] of entries) st.missing.set(k, v);
     }
   }
+}
 
+/** The derived links, after the first loop, and the loop's caches cleared. */
+export function finishDecisions(st: RustResolver) {
   if (st.derived) {
     macroBodyCalls(st, st.derived);
     traitImplMethods(st, st.derived);

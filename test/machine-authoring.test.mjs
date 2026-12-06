@@ -68,6 +68,51 @@ test("created event model preserves source and exposes the actual failing second
   );
   assert.equal(machine.invariants[0].name, "OnlyOnce");
   assert.match(preview.text, /invariant OnlyOnce = count <= 1/);
+  // The parameterised form: a size, one value per copy, and an event and a
+  // rule repeated for each copy, written once.
+  const pool = machineDefinitionSource({
+    kind: "machine",
+    name: "Pool",
+    sizes: [{ name: "workers", value: "2" }],
+    states: [
+      {
+        name: "busy",
+        size: "workers",
+        type: "Bool",
+        min: "",
+        max: "",
+        initial: "false",
+      },
+    ],
+    events: [
+      {
+        name: "start",
+        forEach: [{ name: "w", size: "workers" }],
+        guard: "!busy[w]",
+        updates: [{ state: "busy", index: "w", value: "true" }],
+      },
+    ],
+    invariants: [
+      {
+        name: "oneAtATime",
+        forEach: [
+          { name: "a", size: "workers" },
+          { name: "b", size: "workers" },
+        ],
+        expression: "a == b || !(busy[a] && busy[b])",
+      },
+    ],
+  });
+  assert.match(pool, /machine Pool\(workers: Nat = 2\)/);
+  assert.match(pool, /event start\(w in workers\) when !busy\[w\]/);
+  const pooled = model(pool);
+  assert.deepEqual(pooled.report.diagnostics, []);
+  const pooledPlan = lower(pooled.ir, "Pool");
+  assert.equal(pooledPlan.kind, "supported");
+  assert.deepEqual(
+    pooledPlan.model.events.map((e) => e.source),
+    ["start(0)", "start(1)"],
+  );
 });
 
 test("blank machine expressions stay explicit unknowns and cannot lower as complete", () => {
@@ -142,6 +187,39 @@ test("finite event authoring rejects invalid ranges, references, duplicates and 
         v.events[0].guard = "true;";
       },
       /one expression/,
+    ],
+    [
+      (v) => {
+        v.states[0].size = "workers";
+      },
+      /declared size/,
+    ],
+    [
+      (v) => {
+        v.events[0].updates[0].index = "0";
+      },
+      /holds one value/,
+    ],
+    [
+      // a[bc] and ab[c] are different elements; only the repeat is refused.
+      (v) => {
+        v.sizes = [{ name: "n", value: "2" }];
+        for (const name of ["a", "ab"])
+          v.states.push({
+            name,
+            size: "n",
+            type: "Bool",
+            min: "",
+            max: "",
+            initial: "false",
+          });
+        v.events[0].updates = [
+          { state: "a", index: "bc", value: "true" },
+          { state: "ab", index: "c", value: "true" },
+          { state: "a", index: "bc", value: "false" },
+        ];
+      },
+      /assign a only once/,
     ],
   ];
   for (const [mutate, message] of cases) {

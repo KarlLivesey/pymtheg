@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { Worker } from "node:worker_threads";
+import type { AddedLink, LinkResolution } from "../../types.js";
 import type { rustPhases } from "./index.js";
 
 type Phases = typeof rustPhases;
@@ -14,10 +15,23 @@ export type PhaseRequest<P extends Phase = Phase> = {
    * result arrives without them.
    */
   pagedFiles?: true;
+  /**
+   * The result's decisions and added links are sent back grouped by the
+   * file of the links they belong to, a page of files at a time before it,
+   * and the result arrives without them.
+   */
+  pagedDecisions?: true;
 };
+/** Decisions and added links of the links in one file. */
+export interface DecisionGroup {
+  file: string;
+  resolutions: LinkResolution[];
+  links: AddedLink[];
+}
 export type PhaseMessage =
   | { kind: "done"; result: ReturnType<Phases[Phase]> }
   | { kind: "files"; files: unknown[] }
+  | { kind: "decisions"; groups: DecisionGroup[] }
   | { kind: "error"; message: string };
 /**
  * Lists to append to the context's lists of the same names. A request's
@@ -37,6 +51,8 @@ export async function runRustPhase<P extends Phase>(
   parts?: AsyncIterable<PhasePart>,
   /** With `pagedFiles`: each page of the result's files, in order. */
   onFiles?: (files: unknown[]) => void,
+  /** With `pagedDecisions`: each page of decision groups, in order. */
+  onDecisions?: (groups: DecisionGroup[]) => void,
 ): Promise<ReturnType<Phases[P]>> {
   signal.throwIfAborted();
   const worker = new Worker(new URL("./phase-worker.js", import.meta.url), {
@@ -55,9 +71,10 @@ export async function runRustPhase<P extends Phase>(
       worker.on("message", (message: PhaseMessage) => {
         if (message.kind === "done")
           resolve(message.result as ReturnType<Phases[P]>);
-        else if (message.kind === "files") {
+        else if (message.kind === "files" || message.kind === "decisions") {
           try {
-            onFiles?.(message.files);
+            if (message.kind === "files") onFiles?.(message.files);
+            else onDecisions?.(message.groups);
           } catch (error) {
             reject(error instanceof Error ? error : Error(String(error)));
           }
