@@ -9,9 +9,8 @@ be brought in, but it is not required and never becomes verified by import.
 Initialization, nearest-project discovery, optional document previews, explicit
 imports, conflict review and portable project identity are implemented. Current
 validation includes real CLI/MCP and Studio journeys, concurrent initialization,
-relocation and native-plan continuity. See the
-[current completion audit](https://github.com/KarlLivesey/pymtheg/blob/main/docs/current-completion-audit.md) for the exact final
-validation records; the chronological counts below describe earlier checkpoints.
+relocation and native-plan continuity. The chronological counts below describe
+earlier checkpoints.
 Sharing uses explicit history archives. It is not live team synchronization.
 
 ## Contract for the first slice
@@ -79,8 +78,7 @@ How each path asks:
 - **No terminal.** A command-line init with no terminal and no flag (piped
   input, CI) records source only and says so.
 - **MCP.** The first planning write on a project that was never initialised
-  (`requirement_links` requirement or add, `observe_implementation`,
-  `link_implementation`) does not guess. It returns the trust question to the
+  (`requirement_links` requirement or add) does not guess. It returns the trust question to the
   calling model, which answers from its user or its standing instructions and
   calls again with `trust: "trusted"` or `trust: "source-only"`.
 - **Studio.** Project setup shows the same question, with trusted
@@ -220,8 +218,8 @@ After initialization, run `pymtheg doctor`, `pymtheg studio .`, and `pymtheg mcp
 Planning databases and rebuildable caches are created only when a feature needs
 them, rather than by `init` itself. The first planning write in a folder that
 was never initialised — a `pymtheg link` write (`requirement`, `add`, `remove`,
-`refresh`), or over MCP `requirement_links` with those actions,
-`observe_implementation` or `link_implementation` — first initialises it exactly as `pymtheg init` with no
+`refresh`), or over MCP `requirement_links` with those actions — first
+initialises it exactly as `pymtheg init` with no
 options would (the folder's name becomes the project name; documentation is not
 imported), so `.pymtheg/.gitignore` is in place before any database is written.
 MCP `project_info` reports `initialised: false` until then. A graph index alone

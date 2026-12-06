@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { compare } from "./identity.js";
 import type {
   GraphLibrary,
@@ -7,6 +7,9 @@ import type {
   GraphSymbol,
   Neighbourhood,
 } from "./types.js";
+
+/** Prepares a statement, or returns the connection's prepared one. */
+type Prepare = (sql: string) => StatementSync;
 
 // Unary + keeps SQLite from scanning the module index for a path lookup.
 export const linksAt =
@@ -20,7 +23,7 @@ export const linksAt =
  * the store has library targets.
  */
 export function selectLinkRows(
-  db: DatabaseSync,
+  prepare: Prepare,
   statusIndex: string,
   withLibraries: boolean,
   where: string,
@@ -29,9 +32,8 @@ export function selectLinkRows(
   order = "l.id",
 ): GraphLink[] {
   return Array.from(
-    db
-      .prepare(
-        `SELECT l.body,l.target,f.status AS sourceStatus,tf.status AS targetStatus,
+    prepare(
+      `SELECT l.body,l.target,f.status AS sourceStatus,tf.status AS targetStatus,
       (SELECT json_group_array(json_object('id',id,'status',status)) FROM
         (SELECT c.symbol AS id,cf.status AS status FROM graph_candidates c
          JOIN graph_symbols cs ON cs.id=c.symbol JOIN graph_files cf${statusIndex} ON cf.path=cs.file
@@ -46,8 +48,7 @@ export function selectLinkRows(
       FROM graph_links l JOIN graph_files f${statusIndex} ON f.path=l.file
       LEFT JOIN graph_symbols ts ON ts.id=l.target LEFT JOIN graph_files tf${statusIndex} ON tf.path=ts.file
       ${where ? `WHERE ${where}` : ""} ORDER BY ${order}${limit === undefined ? "" : ` LIMIT ${limit}`}`,
-      )
-      .iterate(...values),
+    ).iterate(...values),
     (row) => {
       const link = JSON.parse(row.body as string) as GraphLink;
       const candidates = JSON.parse(
@@ -99,18 +100,16 @@ export function selectLinkRows(
  * Each is the record moduleLinks() returns, with those fields cleared.
  */
 export function selectModuleInputLinks(
-  db: DatabaseSync,
+  prepare: Prepare,
   statusIndex: string,
   where: string,
   values: string[],
 ): GraphLink[] {
   return Array.from(
-    db
-      .prepare(
-        `SELECT l.body,f.status AS sourceStatus FROM graph_links l JOIN graph_files f${statusIndex} ON f.path=l.file
+    prepare(
+      `SELECT l.body,f.status AS sourceStatus FROM graph_links l JOIN graph_files f${statusIndex} ON f.path=l.file
         WHERE ${where} AND l.origin='parse' ORDER BY l.id`,
-      )
-      .iterate(...values),
+    ).iterate(...values),
     (row) => {
       const { libraries: _previous, ...link } = JSON.parse(
         row.body as string,
