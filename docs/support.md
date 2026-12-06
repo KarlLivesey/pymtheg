@@ -1755,6 +1755,14 @@ links, Studio display, carrying links in archive bundles,
 comment- or format-insensitive fingerprints, and safe concurrent first-time graph
 indexing. Source: [R1-D](https://github.com/KarlLivesey/pymtheg/blob/main/docs/changes/R1-D.md).
 
+#### Design data in Git
+
+Every design write (CLI, MCP, Studio) also writes `.pymtheg/design/`: one file
+per planning record, plan version, code link and recorded change, plus the
+other head documents. Commit it to share the design; the database under
+`.pymtheg/shared/` is a local copy. Not yet: rebuilding the database from a
+cloned or pulled folder, and reporting merge conflicts in it.
+
 #### Plan versions
 
 Planning records can be of a design kind (requirement, decision, risk,
