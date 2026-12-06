@@ -109,9 +109,7 @@ try {
     "Original decision",
   );
   await page.screenshot({
-    path: browserEvidence(
-      "product-audit/recovered-record-current.png",
-    ),
+    path: browserEvidence("product-audit/recovered-record-current.png"),
     fullPage: true,
   });
   console.log(

@@ -108,9 +108,7 @@ try {
     );
   }
   await page.screenshot({
-    path: browserEvidence(
-      "product-audit/rich-interface-return-step.png",
-    ),
+    path: browserEvidence("product-audit/rich-interface-return-step.png"),
     fullPage: true,
   });
   await expect(

@@ -109,9 +109,7 @@ try {
   await expect(work).toContainText("Linked target “api” changed");
   await expect(work).toContainText("API review");
   await page.screenshot({
-    path: browserEvidence(
-      "product-audit/planning-needs-attention.png",
-    ),
+    path: browserEvidence("product-audit/planning-needs-attention.png"),
     fullPage: true,
   });
   await page

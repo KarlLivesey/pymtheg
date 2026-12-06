@@ -85,9 +85,7 @@ try {
   await expect(changes).toContainText("OutcomeUnknown");
   await expect(changes).toContainText("Potentially affected");
   await page.screenshot({
-    path: browserEvidence(
-      "product-audit/shared-interface-preview.png",
-    ),
+    path: browserEvidence("product-audit/shared-interface-preview.png"),
     fullPage: true,
   });
   await dialog

@@ -101,9 +101,7 @@ try {
     ),
   );
   await page.screenshot({
-    path: browserEvidence(
-      "product-audit/historical-source-subset.png",
-    ),
+    path: browserEvidence("product-audit/historical-source-subset.png"),
     fullPage: true,
   });
   console.log(

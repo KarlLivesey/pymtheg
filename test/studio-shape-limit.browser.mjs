@@ -59,9 +59,7 @@ try {
     .click();
   await expect(panel.locator(".trial-result")).toContainText("true");
   await page.screenshot({
-    path: browserEvidence(
-      "product-audit/post-sixth/guided-shape-limit.png",
-    ),
+    path: browserEvidence("product-audit/post-sixth/guided-shape-limit.png"),
     fullPage: true,
   });
   console.log(

@@ -206,9 +206,7 @@ try {
   evidence.browserVersion = browser.version();
   evidence.status = "passed";
   await writeFile(
-    browserEvidence(
-      "product-audit/virtual-reader-" + engine + ".json",
-    ),
+    browserEvidence("product-audit/virtual-reader-" + engine + ".json"),
     JSON.stringify(evidence, null, 2) + "\n",
   );
   console.log(
