@@ -156,10 +156,21 @@ export function domain(
       throw new FlowUnsupported(
         `Provide an explicit finite domain for ${key} (${type.name})`,
       );
-    case "list":
+    case "list": {
+      // An owned collection within its bound: every length, each element a
+      // fresh resource in its initial state (elements are interchangeable).
+      const element =
+        type.element.kind === "nominal"
+          ? plan.ir.symbols.get(type.element.id)
+          : undefined;
+      if (element?.kind === "resource" && bound !== undefined && bound <= 1000n)
+        return Array.from({ length: Number(bound) + 1 }, (_, n) =>
+          Array.from({ length: n }, () => ({ resource: "@new:" + element.id })),
+        );
       throw new FlowUnsupported(
         `Provide explicit finite list inputs for ${key}`,
       );
+    }
     case "result":
       return [{ tag: "Ok", value: null }]
         .flatMap(() =>

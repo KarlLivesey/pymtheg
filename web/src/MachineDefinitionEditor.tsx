@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useLayoutEffect, useRef } from "react";
 import type { MachineDefinition } from "../../src/studio/machine-data";
+import { MachineForEach, MachineSizes } from "./MachineCopies";
 
 function nextName(names: string[], base: string) {
   if (!names.includes(base)) return base;
@@ -29,6 +30,10 @@ export function MachineDefinitionEditor({
     focus.current = target;
     onChange(next);
   };
+  const sizes = value.sizes ?? [];
+  const sizeNames = sizes.map((s) => s.name).filter(Boolean);
+  const setSizes = (next: typeof sizes) =>
+    onChange({ ...value, sizes: next.length ? next : undefined });
   return (
     <div className="machine-definition" ref={root}>
       <label>
@@ -44,6 +49,13 @@ export function MachineDefinitionEditor({
         true. Events are indivisible model steps; this does not promise that
         real services act atomically.
       </p>
+      <MachineSizes
+        value={sizes}
+        onChange={setSizes}
+        focus={(target) => {
+          focus.current = target;
+        }}
+      />
       <h3>1. What state do you keep?</h3>
       <p>
         Numbers need a smallest and largest possible value for finite checking.
@@ -127,6 +139,37 @@ export function MachineDefinitionEditor({
                     />
                   </label>
                 </>
+              )}
+              {(sizeNames.length > 0 || state.size) && (
+                <label>
+                  State {index + 1} holds
+                  <select
+                    aria-label={`State ${index + 1} holds`}
+                    value={state.size ?? ""}
+                    onChange={(e) =>
+                      onChange({
+                        ...value,
+                        states: value.states.map((s, i) =>
+                          i === index
+                            ? { ...s, size: e.target.value || undefined }
+                            : s,
+                        ),
+                      })
+                    }
+                  >
+                    <option value="">One value</option>
+                    {state.size && !sizeNames.includes(state.size) && (
+                      <option value={state.size}>
+                        One per {state.size} (no longer declared)
+                      </option>
+                    )}
+                    {sizeNames.map((size) => (
+                      <option key={size} value={size}>
+                        One per {size}
+                      </option>
+                    ))}
+                  </select>
+                </label>
               )}
               <label>
                 State {index + 1} starting value
@@ -222,6 +265,19 @@ export function MachineDefinitionEditor({
                 }
               />
             </label>
+            <MachineForEach
+              label={`Event ${index + 1}`}
+              value={event.forEach}
+              sizes={sizeNames}
+              onChange={(forEach) =>
+                onChange({
+                  ...value,
+                  events: value.events.map((v, i) =>
+                    i === index ? { ...v, forEach } : v,
+                  ),
+                })
+              }
+            />
             <label>
               When event {index + 1} can happen
               <input
@@ -280,6 +336,39 @@ export function MachineDefinitionEditor({
                       ))}
                   </select>
                 </label>
+                {(value.states.some(
+                  (st) => st.name === update.state && st.size,
+                ) ||
+                  update.index !== undefined) && (
+                  <label>
+                    Event {index + 1} change {updateIndex + 1} which one
+                    <input
+                      maxLength={1000}
+                      value={update.index ?? ""}
+                      placeholder="For example, w"
+                      onChange={(e) =>
+                        onChange({
+                          ...value,
+                          events: value.events.map((v, i) =>
+                            i === index
+                              ? {
+                                  ...v,
+                                  updates: v.updates.map((u, j) =>
+                                    j === updateIndex
+                                      ? {
+                                          ...u,
+                                          index: e.target.value || undefined,
+                                        }
+                                      : u,
+                                  ),
+                                }
+                              : v,
+                          ),
+                        })
+                      }
+                    />
+                  </label>
+                )}
                 <label>
                   Event {index + 1} change {updateIndex + 1} new value
                   <input
@@ -427,6 +516,19 @@ export function MachineDefinitionEditor({
                 }
               />
             </label>
+            <MachineForEach
+              label={`Safety rule ${index + 1}`}
+              value={rule.forEach}
+              sizes={sizeNames}
+              onChange={(forEach) =>
+                onChange({
+                  ...value,
+                  invariants: value.invariants.map((r, i) =>
+                    i === index ? { ...r, forEach } : r,
+                  ),
+                })
+              }
+            />
             <label>
               Safety rule {index + 1} expression
               <input
