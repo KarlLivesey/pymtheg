@@ -47,11 +47,7 @@ import {
   standardTraitMethods,
 } from "./std-trait-methods.js";
 import { compilerFloor } from "./core-methods.js";
-import {
-  preludePath,
-  preludeTraitKeys,
-  standardHome,
-} from "./library-std.js";
+import { preludePath, preludeTraitKeys, standardHome } from "./library-std.js";
 import { inherentReached, mayBeNoStd } from "./resolve-std-probe.js";
 import {
   rustStdTable,
@@ -79,7 +75,10 @@ export function stdPointers(): ReadonlyMap<string, StdPointer[]> {
     const [unit, path] = at.split("|") as [string, string];
     for (const item of items)
       if (typeof item.since === "number")
-        paths.set(item.key, [...(paths.get(item.key) ?? []), `${unit}::${path}`]);
+        paths.set(item.key, [
+          ...(paths.get(item.key) ?? []),
+          `${unit}::${path}`,
+        ]);
   }
   for (const [owner, impls] of table.impls) {
     const every = (trait: string) =>
@@ -244,8 +243,13 @@ export function standardPointer(
   const { loc, scope } = receiver;
   if (path.includes("::")) return known.includes(path.replace(/^::/, ""));
   // A prelude type written bare (`Box`): the prelude's, unless rebound.
-  const prelude = preludePath(path, loc.crate.edition, "type")?.join("::");
-  if (prelude) return known.includes(prelude) && preludeType(st, path, loc, scope);
+  // (`preludePath` gives the prelude item's home within `std`.)
+  const prelude = preludePath(path, loc.crate.edition, "type");
+  if (prelude)
+    return (
+      known.includes(["std", ...prelude].join("::")) &&
+      preludeType(st, path, loc, scope)
+    );
   // Otherwise imported by exactly one `use` of the standard path in scope.
   // No checkout type of that name; the import below decides.
   const f = find(st, path, loc, scope, "type");
