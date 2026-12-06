@@ -550,9 +550,6 @@ export function ArchitectureView({
           {view === "versions" ? (
             <PlanVersionsPanel
               changes={planningChange.count}
-              records={(index?.entities ?? []).filter(
-                (e) => e.planning && e.document === "architecture/plan.json",
-              )}
               onChanged={() => {
                 void load().catch((e) => setError(String(e)));
               }}
