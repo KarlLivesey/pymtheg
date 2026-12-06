@@ -58,11 +58,11 @@ try {
     };
   });
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/guide-layout.png"),
+    path: browserEvidence("product-audit/guide-layout.png"),
     fullPage: true,
   });
   await writeFile(
-    browserEvidence("evidence/product-audit/guide-layout.json"),
+    browserEvidence("product-audit/guide-layout.json"),
     JSON.stringify(point, null, 2) + "\n",
   );
   console.log(JSON.stringify(point));

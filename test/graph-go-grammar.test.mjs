@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 // W2-S: Go shapes the vendored grammar (tree-sitter-go v0.25.0 + PRs #202,
 // #198) reads, and the ones that still cannot be read. The fixtures under
-// test/fixtures/graph-go/grammar are real Go modules (`go vet` output in
-// evidence/w2-s/fixtures-go-vet.txt).
+// test/fixtures/graph-go/grammar are real Go modules (`go vet` accepts them).
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
