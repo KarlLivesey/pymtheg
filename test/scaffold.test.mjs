@@ -93,6 +93,8 @@ test("generic types, operations and interfaces keep their shape in every target"
         "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; } " +
         // Using a concrete value as its interface needs a conversion.
         "flow asSink(d: Disk) -> Sink { return d; } " +
+        // A method call on an interface value.
+        "flow named(s: Sink) -> String { call s.build(1) as r; return r; } " +
         // Parallel blocks: in turn when nothing suspends, joined otherwise.
         "op label(id: String) -> String; op far(id: String) -> String effects(remote.S); " +
         "flow both(id: String) -> String { parallel { call label(id) as a; call label(id) as b; } return a; } " +
@@ -113,7 +115,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "export interface Sink",
           "build(size: bigint): string;",
           "DiskAsSink(self: Disk): Sink",
-          "Using a value as an interface is not emitted in bodies yet",
+          "return DiskAsSink(d);",
+          "s.build(",
           "none of these calls suspends, so they run in turn",
           "const [a, b] = await Promise.all([far(id), far(id)]);",
           "await Promise.all(items.map((i) => putOne(i)))",
@@ -135,7 +138,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "type Mode interface { Sink; isMode() }",
           "func (self Mode_Slow) Build() bool",
           "var _ Sink = (Mode)(nil)",
-          "Using a value as an interface is not emitted in bodies yet",
+          "return pymthegRef(d)",
+          "s.Build2(",
           "var group sync.WaitGroup",
           "a = Far(ctx, id)",
           "groupCtx, cancel := context.WithCancel(ctx)",
@@ -151,7 +155,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "pub trait Sink",
           "impl Sink for Disk",
           "fn build2(&self) -> bool",
-          "Using a value as an interface is not emitted in bodies yet",
+          "std::sync::Arc::new(d.clone()) as std::sync::Arc<dyn Sink>",
+          "s.build(",
           "s: std::sync::Arc<dyn Sink>",
           "std::thread::scope(|scope| {",
           "need an async runtime's join",
