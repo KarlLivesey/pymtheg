@@ -7,6 +7,7 @@ import { mkdtemp, mkdir, chmod, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
+import { spawn } from "node:child_process";
 import {
   closeArchitectureStore,
   exportStoreBundle,
@@ -241,6 +242,34 @@ test("read-only browsing of an outdated database changes no bytes or permissions
     }
     assert.deepEqual(await readFile(database(root)), before);
     assert.equal((await stat(database(root))).mode, mode);
+    // A writer killed after its transaction spilled to the file leaves a hot
+    // journal; the next read-only open rolls it back instead of failing.
+    await chmod(join(root, ".pymtheg/shared"), 0o700);
+    await chmod(database(root), 0o600);
+    const writer = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `import {DatabaseSync} from 'node:sqlite';const db=new DatabaseSync(process.argv[1]);db.exec('PRAGMA cache_size=10');db.exec('BEGIN IMMEDIATE');db.exec("UPDATE checkpoints SET label='lost'");const put=db.prepare('INSERT INTO blobs VALUES(?,?)');for(let i=0;i<200;i++)put.run('spill'+i,'x'.repeat(4000));console.log('READY');setInterval(()=>{},1000);`,
+        database(root),
+      ],
+      { stdio: ["ignore", "pipe", "inherit"] },
+    );
+    const exited = new Promise((resolve) => writer.once("exit", resolve));
+    await new Promise((resolve, reject) => {
+      writer.stdout.on("data", (d) => String(d).includes("READY") && resolve());
+      writer.once("exit", () => reject(Error("Writer exited before READY")));
+    });
+    writer.kill("SIGKILL");
+    await exited;
+    assert.ok((await stat(database(root) + "-journal")).size > 0);
+    store = await openArchitectureStore(root, { readOnly: true });
+    try {
+      assert.equal(storeRevisions(store)[0].label, "Legacy");
+    } finally {
+      closeArchitectureStore(store);
+    }
   }));
 
 test("portable history round-trips versions and drafts; a corrupt archive changes nothing", async () =>
