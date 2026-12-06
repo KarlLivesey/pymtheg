@@ -108,10 +108,10 @@ test("a mutable accumulator carries its value across iterations", () => {
   );
   assert.ok(capped.states.some((s) => s.error?.code === "assertion"));
   assert.ok(capped.states.some((s) => s.status === "returned"));
-  // A Map accumulator: get, insert, remove and size see the actual entries.
+  // Map and Set accumulators: lookups, updates and sizes see the actual entries.
   const ports = (check) =>
     model(
-      `type Port = { name: String, port: Nat }; flow main(sinks: List<Port>) -> Unit bound sinks <= 2 { let mut seen: Map<Nat, String> = Map(); let mut clashes = 0; for s in sinks { match seen.get(s.port) { Some(o) => { clashes = clashes + 1; } None => { seen = seen.insert(s.port, s.name); } } } assert ${check}; }`,
+      `type Port = { name: String, port: Nat }; flow main(sinks: List<Port>) -> Unit bound sinks <= 2 { let mut seen: Map<Nat, String> = Map(); let mut ports: Set<Nat> = Set(); let mut clashes = 0; for s in sinks { ports = ports.insert(s.port); match seen.get(s.port) { Some(o) => { clashes = clashes + 1; } None => { seen = seen.insert(s.port, s.name); } } } assert ${check}; }`,
       {
         inputs: {
           sinks: [
@@ -129,7 +129,7 @@ test("a mutable accumulator carries its value across iterations", () => {
     ).states.some((s) => s.status === "violated");
   assert.equal(
     ports(
-      "seen.size + clashes == sinks.count && seen.remove(1).size < seen.size",
+      "seen.size + clashes == sinks.count && seen.remove(1).size < seen.size && ports.size == seen.size && ports.has(1) && ports.remove(1).size < ports.size",
     ),
     false,
   );

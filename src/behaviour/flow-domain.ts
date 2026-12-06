@@ -3,6 +3,7 @@
 // decoded from the user's scope or enumerated from declared types.
 import { memberType, typeKey, type Type } from "../semantic/core.js";
 import { isMap, mapOf } from "./map-values.js";
+import { isSet, setOf } from "./set-values.js";
 import type { Value, Environment } from "./values.js";
 import { FlowUnsupported, type FlowProgram } from "./flow-program.js";
 function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
@@ -57,6 +58,14 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
         );
       break;
     }
+    // A set is a list of distinct elements.
+    case "set":
+      if (
+        Array.isArray(raw) &&
+        new Set(raw.map((x) => JSON.stringify(x))).size === raw.length
+      )
+        return setOf(raw.map((x) => decode(plan, x, type.element)));
+      break;
     case "result":
       if (
         raw &&
@@ -163,13 +172,15 @@ export function domain(
           ? BigInt(v.length)
           : isMap(v)
             ? BigInt(v.map.length)
-            : type.kind === "result" &&
-                v &&
-                typeof v === "object" &&
-                "tag" in v &&
-                v.tag === "Ok"
-              ? sized(v.value)
-              : 0n;
+            : isSet(v)
+              ? BigInt(v.set.length)
+              : type.kind === "result" &&
+                  v &&
+                  typeof v === "object" &&
+                  "tag" in v &&
+                  v.tag === "Ok"
+                ? sized(v.value)
+                : 0n;
     if (bound !== undefined && values.some((v) => sized(v) > bound))
       throw new FlowUnsupported(
         `Scope for ${key} exceeds its declared bound ${bound}`,
@@ -205,8 +216,9 @@ export function domain(
       );
     }
     case "map":
+    case "set":
       throw new FlowUnsupported(
-        `Provide explicit finite map inputs for ${key}`,
+        `Provide explicit finite ${type.kind} inputs for ${key}`,
       );
     case "result":
       return [{ tag: "Ok", value: null }]

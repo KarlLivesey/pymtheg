@@ -188,8 +188,9 @@ function expression(f: Frame, e: ContractExpr): string {
       return `${expression(f, e.base)}.${name}`;
     }
     case "map":
+    case "set":
       throw new GoUnsupported(
-        "Map operations are not emitted in Go bodies yet",
+        `${e.kind === "map" ? "Map" : "Set"} operations are not emitted in Go bodies yet`,
       );
     case "count":
       f.scope.imports.add("math/big");

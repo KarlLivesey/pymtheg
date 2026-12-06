@@ -197,8 +197,9 @@ function expression(f: Frame, e: ContractExpr): string {
       return `${place(f, e)}.clone()`;
     }
     case "map":
+    case "set":
       throw new RustUnsupported(
-        "Map operations are not emitted in Rust bodies yet",
+        `${e.kind === "map" ? "Map" : "Set"} operations are not emitted in Rust bodies yet`,
       );
     case "count":
       return big(f, `${place(f, e.base)}.len()`);

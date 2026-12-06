@@ -213,11 +213,22 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
     r = { kind: "result", ok: resolve(ctx, t.args[0]!, owner), error };
   } else if (["List", "Result"].includes(t.name))
     add(ctx, "T001", `Invalid type argument count for ${t.name}`, t.span);
-  else if (!ctx.visible.get(t.span.file)?.has(t.name) && t.name === "Map") {
-    // Built-in Map<K, V>; keys are scalar so every target can hash and
-    // order them the same way.
-    if (t.args.length !== 2)
-      add(ctx, "T001", "Map takes a key and a value type: Map<K, V>", t.span);
+  else if (
+    !ctx.visible.get(t.span.file)?.has(t.name) &&
+    (t.name === "Map" || t.name === "Set")
+  ) {
+    // Built-in Map<K, V> and Set<T>; keys and elements are scalar so every
+    // target can hash and order them the same way.
+    const wanted = t.name === "Map" ? 2 : 1;
+    if (t.args.length !== wanted)
+      add(
+        ctx,
+        "T001",
+        t.name === "Map"
+          ? "Map takes a key and a value type: Map<K, V>"
+          : "Set takes an element type: Set<T>",
+        t.span,
+      );
     else {
       const key = resolve(ctx, t.args[0]!, owner);
       if (
@@ -230,10 +241,14 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
         add(
           ctx,
           "T001",
-          "Map keys are String, Int, Nat or Bool",
+          `${t.name === "Map" ? "Map keys" : "Set elements"} are String, Int, Nat or Bool`,
           t.args[0]!.span,
         );
-      else r = { kind: "map", key, value: resolve(ctx, t.args[1]!, owner) };
+      else
+        r =
+          t.name === "Map"
+            ? { kind: "map", key, value: resolve(ctx, t.args[1]!, owner) }
+            : { kind: "set", element: key };
     }
   } else {
     const d = lookup(ctx, t.name, t.span, owner);
