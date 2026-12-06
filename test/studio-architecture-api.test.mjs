@@ -18,7 +18,10 @@ import {
   closeArchitectureStore,
   openArchitectureStore,
   saveStoreCheckpoint,
+  storeCodeLinkRows,
+  writeStoreCodeLink,
 } from "../dist/architecture/store.js";
+import { planningRecordsReader } from "../dist/architecture/plan-entities.js";
 import { createRequirement } from "../dist/architecture/code-links.js";
 
 async function withStudio(run, prepare = async () => {}) {
@@ -377,6 +380,35 @@ test("a planning record shows its requirement links to code and their state afte
       shown.links.map((l) => [l.name, l.path, l.state, l.recordChanged]),
       [["total", "total.ts", "ok", false]],
     );
+    const linkOfR1 = async () =>
+      (await ok("architecture/code-links?record=plan:R1")).links[0];
+    // Accepting the record changes where it is in its life, not what it
+    // says: its links are not marked for review.
+    const accepting = (await ok("architecture")).index.id;
+    const toAccept = await ok(
+      "architecture/record?revision=" + accepting + "&id=plan:R1",
+    );
+    await ok("architecture/plan", {
+      revision: accepting,
+      label: "Accept",
+      target: { document: toAccept.entity.document, originalId: "R1" },
+      item: { ...toAccept.data, status: "accepted" },
+    });
+    assert.equal((await linkOfR1()).recordChanged, false);
+    // A link recorded before then holds the record's full hash, status
+    // included: it is not marked either.
+    const store = await openArchitectureStore(root);
+    try {
+      const [row] = storeCodeLinkRows(store).filter((r) => !r.removed);
+      await writeStoreCodeLink(store, row.key, {
+        ...JSON.parse(row.body),
+        reviewedRecordHash:
+          planningRecordsReader(store).get("plan:R1").contentHash,
+      });
+    } finally {
+      await closeArchitectureStore(store);
+    }
+    assert.equal((await linkOfR1()).recordChanged, false);
     // Editing the record after linking marks its links for review.
     const head = (await ok("architecture")).index.id;
     const record = await ok(

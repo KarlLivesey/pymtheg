@@ -97,6 +97,8 @@ export const entitySchema = z
     summary: z.string(),
     contentHash: z.string(),
     relationshipHash: z.string().optional(),
+    /** A planning record's hash without its lifecycle fields (plan-entity.ts). */
+    reviewHash: z.string().optional(),
     conflictOf: z.string().optional(),
     searchText: z.string().optional(),
     searchTruncated: z.boolean().optional(),
