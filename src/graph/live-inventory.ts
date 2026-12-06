@@ -9,6 +9,7 @@
  * themselves (an ignore file, the project's settings) makes the next capture
  * walk the whole tree.
  */
+import type { StampCache } from "./file-stamps.js";
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -261,6 +262,7 @@ export async function inventoryOf(
   listing: InventoryListing | undefined,
   sourceFilter: SourceFilter,
   source: InventorySource | undefined,
+  stamps?: StampCache,
 ): Promise<CapturedPath[]> {
   let snapshot: InventorySnapshot | undefined;
   try {
@@ -270,7 +272,14 @@ export async function inventoryOf(
     signal.throwIfAborted();
   }
   if (!snapshot)
-    return captureInventory(root, registry, signal, listing, sourceFilter);
+    return captureInventory(
+      root,
+      registry,
+      signal,
+      listing,
+      sourceFilter,
+      stamps,
+    );
   if (listing) {
     listing.discovered += snapshot.files.length + snapshot.unclaimed.length;
     for (const path of snapshot.unclaimed) listing.unclaimed.push(path);

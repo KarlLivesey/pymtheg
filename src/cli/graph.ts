@@ -311,6 +311,7 @@ export async function graphCommand(
           "--case-sensitive",
           "--include-possible",
           "--verbose",
+          "--verify",
         ].includes(arg)
       ) {
         if (flags.has(arg)) throw Error("Duplicate " + arg);
@@ -334,6 +335,7 @@ export async function graphCommand(
       args: positional.slice(1),
       root: values.get("--root"),
       noSync: flags.has("--no-sync"),
+      ...(flags.has("--verify") ? { verify: true } : {}),
       caseSensitive: flags.has("--case-sensitive"),
       includePossible: flags.has("--include-possible"),
       depth: values.has("--depth") ? Number(values.get("--depth")) : undefined,
