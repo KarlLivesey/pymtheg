@@ -792,7 +792,9 @@ function noProcMacroDependency(reader: DependencyReader, key: string) {
 export function sourceValueType(
   ref: SourceRef,
   parts: readonly string[],
-): { type: string; static: boolean; mutable: boolean; place: Place } | undefined {
+):
+  | { type: string; static: boolean; mutable: boolean; place: Place }
+  | undefined {
   const values = (parts.length ? meanings(ref, parts) : undefined)?.filter(
     (d) => d.atom === "value",
   );
@@ -810,7 +812,11 @@ export function sourceTypeItem(
   from: Place,
   written: string,
 ): { key: string; module: string; name: string } | undefined {
-  if (!/^(?:[_\p{ID_Start}][_\p{ID_Continue}]*::)*[_\p{ID_Start}][_\p{ID_Continue}]*$/u.test(written))
+  if (
+    !/^(?:[_\p{ID_Start}][_\p{ID_Continue}]*::)*[_\p{ID_Start}][_\p{ID_Continue}]*$/u.test(
+      written,
+    )
+  )
     return undefined;
   const found = resolvePath(ref.reader, from, written.split("::"), 1, true);
   const types = found?.filter((d) => d.atom === "type");

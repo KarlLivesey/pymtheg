@@ -536,7 +536,7 @@ test("a third-party trait in scope competes only for the methods its source decl
           "pub mod open { other::make!(); pub trait Open { fn open(&self); } #[other::wrap] pub trait Wrapped { fn w(&self); } }\n" +
           // Its expansion binds no name but what its input holds.
           "#[macro_export] macro_rules! note { ($($t:tt)*) => {{ let _ = format!($($t)*); }}; }\n" +
-          "pub mod regs { pub struct Rcc; impl Rcc { pub fn cr(&self) -> u8 { 0 } } }\npub const RCC: regs::Rcc = regs::Rcc;\npub static NAME: &str = \"x\";\n",
+          'pub mod regs { pub struct Rcc; impl Rcc { pub fn cr(&self) -> u8 { 0 } } }\npub const RCC: regs::Rcc = regs::Rcc;\npub static NAME: &str = "x";\n',
       },
     ],
   ]);
