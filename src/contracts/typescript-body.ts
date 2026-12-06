@@ -142,6 +142,17 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "length":
       return `BigInt([...${expression(f, e.base)}].length)`;
+    case "set": {
+      const set = e.receiver ? expression(f, e.receiver) : "",
+        [x] = e.args.map((a) => expression(f, a));
+      return {
+        empty: "new Set()",
+        size: `BigInt(${set}.size)`,
+        has: `${set}.has(${x})`,
+        insert: `new Set(${set}).add(${x})`,
+        remove: `new Set([...${set}].filter((item) => item !== ${x}))`,
+      }[e.op];
+    }
     case "index":
       return `${expression(f, e.base)}[Number(${expression(f, e.index)})]`;
     case "call": {
@@ -181,14 +192,42 @@ function expression(f: Frame, e: ContractExpr): string {
       const op = e.op === "==" ? "===" : e.op === "!=" ? "!==" : e.op;
       return `(${left} ${op} ${right})`;
     }
+    case "member": {
+      const item = fresh(f, "item"),
+        x = expression(f, e.item);
+      if (!e.structural)
+        return `${expression(f, e.list)}.some((${item}) => ${item} === ${x})`;
+      f.scope.helpers.add("pymthegEqual");
+      return `${expression(f, e.list)}.some((${item}) => pymthegEqual(${item}, ${x}))`;
+    }
     case "quantifier": {
       const index = fresh(f, "index"),
         binder = local(f, e.binder);
+      if (e.over === "list")
+        return `${expression(f, e.size)}.${e.op === "all" ? "every" : "some"}((${binder}) => ${expression(f, e.body)})`;
       return `Array.from({ length: Number(${expression(f, e.size)}) }, (_, ${index}) => BigInt(${index})).${e.op === "all" ? "every" : "some"}((${binder}) => ${expression(f, e.body)})`;
     }
     case "unknown":
       f.scope.helpers.add("pymthegOpen");
       return `pymthegOpen(${JSON.stringify(e.reason)})`;
+    case "if":
+      return `(${expression(f, e.test)} ? ${expression(f, e.yes)} : ${expression(f, e.no)})`;
+    case "match": {
+      // An immediately called arrow whose switch returns the arm's value.
+      const awaited = f.awaits;
+      f.awaits = false;
+      const subject = fresh(f, "matched"),
+        arms = e.arms.map(
+          (a) =>
+            `case ${JSON.stringify(a.tag)}: { ${a.binding ? `const ${local(f, a.binding)} = ${subject}.value; ` : ""}return ${expression(f, a.value)}; }`,
+        );
+      if (f.awaits)
+        throw new TypeScriptUnsupported(
+          "A suspending call inside a match expression",
+        );
+      f.awaits = awaited;
+      return `((${subject}): ${f.scope.type(e.type)} => { switch (${subject}.tag) { ${arms.join(" ")} } throw new Error("Unreachable: every outcome is matched"); })(${expression(f, e.value)})`;
+    }
   }
 }
 const returns = (body: ContractStatement[]) => {

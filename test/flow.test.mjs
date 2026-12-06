@@ -84,12 +84,26 @@ test("tagged outcomes and nested calls share source semantics", () => {
     /exploring every order needs more than maxStates=5000/,
   );
   assert.ok(together.states.some((s) => s.status === "violated"));
+  // Protocol calls in parallel branches interleave on the shared machine:
+  // both submits may come before either answer.
+  const racing = (guard) =>
+    model(
+      `machine C { state inflight: Nat in 0..2 = 0; event send when ${guard} { inflight = inflight + 1; } event ack when inflight > 0 { inflight = inflight - 1; } invariant one = inflight <= 1; } op save() -> Unit protocol C { submit send; outcome unit when inflight == 0; }; flow main() -> Unit { parallel { call save(); call save(); } return unit; }`,
+    );
+  assert.ok(racing("true").states.some((s) => s.error?.code === "environment"));
+  const serial = racing("inflight == 0");
+  assert.equal(
+    serial.states.some((s) => s.status === "violated"),
+    false,
+  );
+  assert.ok(serial.states.some((s) => s.status === "returned"));
+  // A protocol call inside a flow that a branch runs is still refused.
   assert.throws(
     () =>
       model(
-        "machine G { state open: Bool = true; event go when open { open = false; } invariant ok = true; } op ask() -> Unit protocol G { submit go; outcome unit when true; }; op other() -> Unit; flow main() -> Unit { parallel { call ask(); call other(); } return unit; }",
+        "machine G { state open: Bool = true; event go when open { open = false; } invariant ok = true; } op ask() -> Unit protocol G { submit go; outcome unit when true; }; flow inner() -> Unit { call ask(); return unit; } op other() -> Unit; flow main() -> Unit { parallel { call inner(); call other(); } return unit; }",
       ),
-    /linked to a protocol machine/,
+    /only a call written directly in a parallel block/,
   );
   const early = model(
     "type E = Failed; op choose() -> Result<Unit, E>; flow main() -> Result<Unit, E> { call choose() as r; let v = r?; assert false; return Ok(unit); }",
@@ -108,10 +122,10 @@ test("a mutable accumulator carries its value across iterations", () => {
   );
   assert.ok(capped.states.some((s) => s.error?.code === "assertion"));
   assert.ok(capped.states.some((s) => s.status === "returned"));
-  // A Map accumulator: get, insert, remove and size see the actual entries.
+  // Map and Set accumulators: lookups, updates and sizes see the actual entries.
   const ports = (check) =>
     model(
-      `type Port = { name: String, port: Nat }; flow main(sinks: List<Port>) -> Unit bound sinks <= 2 { let mut seen: Map<Nat, String> = Map(); let mut clashes = 0; for s in sinks { match seen.get(s.port) { Some(o) => { clashes = clashes + 1; } None => { seen = seen.insert(s.port, s.name); } } } assert ${check}; }`,
+      `type Port = { name: String, port: Nat }; flow main(sinks: List<Port>) -> Unit bound sinks <= 2 { let mut seen: Map<Nat, String> = Map(); let mut ports: Set<Nat> = Set(); let mut clashes = 0; for s in sinks { ports = ports.insert(s.port); match seen.get(s.port) { Some(o) => { clashes = clashes + 1; } None => { seen = seen.insert(s.port, s.name); } } } assert ${check}; }`,
       {
         inputs: {
           sinks: [
@@ -129,11 +143,19 @@ test("a mutable accumulator carries its value across iterations", () => {
     ).states.some((s) => s.status === "violated");
   assert.equal(
     ports(
-      "seen.size + clashes == sinks.count && seen.remove(1).size < seen.size",
+      "seen.size + clashes == sinks.count && seen.remove(1).size < seen.size && ports.size == seen.size && ports.has(1) && ports.remove(1).size < ports.size",
     ),
     false,
   );
   assert.equal(ports("clashes == 0"), true);
+  // Membership and quantifiers evaluate over the actual list.
+  const violated = (check) =>
+    model(
+      `flow main(xs: List<Nat>) -> Unit bound xs <= 2 { assert ${check}; }`,
+      { inputs: { xs: [[], ["1"], ["1", "2"]] } },
+    ).states.some((s) => s.status === "violated");
+  assert.equal(violated("all(x in xs, x > 0) && !(0 in xs)"), false);
+  assert.equal(violated("any(x in xs, x == 2)"), true);
 });
 test("bounded loops include zero iterations and short circuiting", () => {
   const graph = model(

@@ -2,7 +2,7 @@
 
 Identifiers are ASCII, comments `//` through newline, strings JSON quoted,
 integers arbitrary precision. Whitespace insignificant. Semicolons required.
-Expression precedence: ||, &&, == !=, < <= > >=, + -, * / %, unary ! -, postfix.
+Expression precedence: ||, &&, == !=, < <= > >=, + -, \* / %, unary ! -, postfix.
 `Option<T>` is built in as the union `Some(T) | None`; a file that declares
 its own `Option` uses that one.
 `Map<K, V>` is built in, with a String, Int, Nat or Bool key. `Map()` is the
@@ -13,6 +13,8 @@ and `m.size` is a Nat that `bound m <= N` limits.
 a divisor not shown to be nonzero is a checked finding (C010, C011).
 Strings: `s.length` is a Nat counting Unicode code points, `a + b` joins
 two Strings, and `<` `<=` `>` `>=` order Strings by code point.
+`x in xs` tests list membership. `all(x in xs, p)` and `any(x in xs, p)`
+quantify over a list's elements, or over the indices below a Nat.
 
 ```ebnf
 project = { import | type | resource | op | rule | flow | machine | interface | impl } ;
@@ -91,8 +93,9 @@ N, at most N × cap otherwise).
 `parallel { call a() as x; call b() as y; }` runs its calls at once and ends
 when all have; results are used after the block, and no branch sees another's.
 Branches may share a resource only by read borrow. `verify` explores every
-order of the branches (a branch reaching a protocol machine is refused for
-now); `time` is the longest branch, other metrics add up.
+order of the branches; a protocol call written in a branch takes its submit
+and its answer as separate steps, interleaved with the other branches and the
+machine (one inside a called flow is refused for now); `time` is the longest branch, other metrics add up.
 `parallel for x in xs { call g(x) as r; }` calls g once per element (or index),
 all at once; the list is read once, before any call. g returns Unit or
 `Result<Unit, E>`, and r is Ok or the error of one failing call, after which
