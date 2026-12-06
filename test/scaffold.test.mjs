@@ -18,7 +18,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s; rule under(a: Duration, b: Duration) -> Bool = a - b < 1s; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t; rule known(s: Set<Nat>, n: Nat) -> Bool = s.has(n) && s.remove(n).size < s.insert(n).size;",
+      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s; rule under(a: Duration, b: Duration) -> Bool = a - b < 1s; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t; rule known(s: Set<Nat>, n: Nat) -> Bool = s.has(n) && s.remove(n).size < s.insert(n).size; rule listed(p: Nat, ps: List<Nat>) -> Bool = p in ps && all(q in ps, q > 0);",
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir, "typescript", "empty");
@@ -31,8 +31,8 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     );
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
-    // Main's six, plus label, known and the code-point comparison helper.
-    assert.equal(functions.length, 9);
+    // Main's six, plus label, known, listed and the code-point comparison helper.
+    assert.equal(functions.length, 10);
     // The empty policy applies to abstract operations; rules keep their design.
     const body = (name) =>
       functions.find((fn) => fn.name.text === name).body.getText(tree);
@@ -84,6 +84,14 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
       go.includes("Set operations are not emitted in Go bodies yet"),
       go,
     );
+    // Membership and quantifiers range over the list's elements.
+    assert.ok(
+      body("listed").includes(
+        "ps.some((item1) => item1 === p) && ps.every((q) => (q > 0n))",
+      ),
+      body("listed"),
+    );
+    assert.ok(go.includes("List membership is not emitted in Go bodies yet"));
     assert.match(result.source, /amount: bigint/);
     assert.match(result.source, /readonly "id": string/);
     assert.match(result.source, /Effects: remote.Payment/);

@@ -33,6 +33,7 @@ const precedence: Record<string, number> = {
   "<=": 4,
   ">": 4,
   ">=": 4,
+  in: 4,
   "+": 5,
   "-": 5,
   "*": 6,

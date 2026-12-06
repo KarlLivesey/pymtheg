@@ -192,9 +192,19 @@ function expression(f: Frame, e: ContractExpr): string {
       const op = e.op === "==" ? "===" : e.op === "!=" ? "!==" : e.op;
       return `(${left} ${op} ${right})`;
     }
+    case "member": {
+      const item = fresh(f, "item"),
+        x = expression(f, e.item);
+      if (!e.structural)
+        return `${expression(f, e.list)}.some((${item}) => ${item} === ${x})`;
+      f.scope.helpers.add("pymthegEqual");
+      return `${expression(f, e.list)}.some((${item}) => pymthegEqual(${item}, ${x}))`;
+    }
     case "quantifier": {
       const index = fresh(f, "index"),
         binder = local(f, e.binder);
+      if (e.over === "list")
+        return `${expression(f, e.size)}.${e.op === "all" ? "every" : "some"}((${binder}) => ${expression(f, e.body)})`;
       return `Array.from({ length: Number(${expression(f, e.size)}) }, (_, ${index}) => BigInt(${index})).${e.op === "all" ? "every" : "some"}((${binder}) => ${expression(f, e.body)})`;
     }
     case "unknown":

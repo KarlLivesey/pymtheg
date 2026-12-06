@@ -122,8 +122,17 @@ export type ContractExpr =
       kind: "quantifier";
       op: "all" | "any";
       binder: string;
+      /** A list's elements, or the indices below a count. */
+      over: "list" | "count";
       size: ContractExpr;
       body: ContractExpr;
+    }
+  /** `item in list`; `structural` when elements compare as values. */
+  | {
+      kind: "member";
+      item: ContractExpr;
+      list: ContractExpr;
+      structural?: true;
     }
   | { kind: "unknown"; reason: string };
 export type ContractStatement =
@@ -281,6 +290,8 @@ function integers(e: ContractExpr): string[] {
       return [...integers(e.left), ...integers(e.right)];
     case "quantifier":
       return [...integers(e.size), ...integers(e.body)];
+    case "member":
+      return [...integers(e.item), ...integers(e.list)];
     default:
       return [];
   }
@@ -575,6 +586,13 @@ export function lowerBody(
           throw new BodyUnsupported(
             "Multiplying a duration by a count is not emitted yet",
           );
+        if (e.op === "in")
+          return {
+            kind: "member",
+            item: expr(e.left),
+            list: expr(e.right),
+            ...(operand?.kind !== "primitive" ? { structural: true } : {}),
+          };
         return {
           kind: "binary",
           op: e.op,
@@ -598,6 +616,7 @@ export function lowerBody(
           kind: "quantifier",
           op: e.op,
           binder: e.binder.name,
+          over: typeOf(e.binder.size)?.kind === "list" ? "list" : "count",
           size: expr(e.binder.size),
           body: expr(e.body),
         };
@@ -848,6 +867,7 @@ export function lowerMachine(m: Machine): ContractMachine {
           kind: "quantifier",
           op: e.op,
           binder: e.binder.name,
+          over: "count",
           size: { kind: "integer", value: size(e.binder.size) },
           body: expr(e.body, new Set([...locals, e.binder.name])),
         };

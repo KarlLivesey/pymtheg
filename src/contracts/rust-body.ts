@@ -258,6 +258,10 @@ function expression(f: Frame, e: ContractExpr): string {
       if (e.concat) return `format!("{}{}", ${left}, ${right})`;
       return `(${left} ${e.op} ${right})`;
     }
+    case "member":
+      throw new RustUnsupported(
+        "List membership is not emitted in Rust bodies yet",
+      );
     case "quantifier": {
       if (!f.machine) throw new RustUnsupported("Quantifier outside a machine");
       const binder = declare(f, e.binder, {});
