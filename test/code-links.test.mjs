@@ -624,8 +624,24 @@ const only = async (root, allowMoved = false) => {
   return { check, link: check.links[0] };
 };
 
-test("a genuine file move is moved; check fails until refreshed unless --allow-moved", async () => {
-  const root = await goProject({ "one/a.go": goSave("one") });
+const putter = `package two
+
+type Putter interface{ Put() }
+type A struct{}
+
+func (A) Put() {}
+
+type B struct{}
+
+func (B) Put() {}
+
+func Use(p Putter) { p.Put() }
+`;
+test("a genuine file move is moved; check fails until refreshed unless --allow-moved; errors carry machine-readable codes; impact names callers it did not follow", async () => {
+  const root = await goProject({
+    "one/a.go": goSave("one"),
+    "two/b.go": putter,
+  });
   try {
     const made = await createCodeLink({
       root,
@@ -667,40 +683,34 @@ test("a genuine file move is moved; check fails until refreshed unless --allow-m
     ({ link } = await only(root));
     assert.equal(link.state, "missing");
     assert.match(link.suggestions[0].reason, /different text/);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("fingerprint: formatting and comments are ignored, literal contents are not", async () => {
-  const root = await goProject({
-    "one/a.go": 'package one\n\nfunc Name() string {\n\treturn "a b"\n}\n',
-  });
-  try {
-    await createCodeLink({ root, writer, record: "R1", selector: "Name" });
-    await writeFile(
-      join(root, "one", "a.go"),
-      'package one\r\n\r\nfunc Name() string {   \r\n\treturn "a b"\t\r\n}\r\n',
+    await assert.rejects(
+      removeCodeLink({ root, writer, link: "00000000-nope" }),
+      (e) => e.code === "link-not-found",
     );
-    assert.equal((await only(root)).link.state, "ok");
-    await writeFile(
-      join(root, "one", "a.go"),
-      'package one\n\nfunc Name() string {\n\treturn "a  b"\n}\n',
+    await assert.rejects(
+      requirementsFor({ root, writer }),
+      (e) => e.code === "invalid-input",
     );
-    let { link } = await only(root);
-    assert.equal(link.state, "changed");
-    assert.deepEqual(link.differs, ["body"]);
-    await writeFile(
-      join(root, "one", "a.go"),
-      'package one\n\nfunc Name() string {\n    return "a b"\n}\n',
+    const removed = await pym(root, "link", "remove", "deadbeef-x", "--json");
+    assert.equal(removed.code, 3);
+    assert.equal(JSON.parse(removed.stdout).error.code, "link-not-found");
+    await assert.rejects(
+      createRequirement({ root, id: "R1", title: "Again" }),
+      (e) => e.code === "record-conflict",
     );
-    ({ link } = await only(root));
-    assert.equal(link.state, "ok"); // reformatting builds nothing
-    await writeFile(
-      join(root, "one", "a.go"),
-      'package one\n\n// Name names.\nfunc Name() string { /* why */ return "a b" }\n',
+    await createCodeLink({ root, writer, record: "R1", selector: "Use" });
+    const impact = await requirementsFor({
+      root,
+      writer,
+      symbol: "(A).Put",
+      impact: true,
+    });
+    assert.equal(impact.impactIncomplete, true);
+    assert.ok(impact.notFollowedCount >= 1, JSON.stringify(impact));
+    assert.ok(
+      impact.notFollowed.some((c) => c.identity === "Use"),
+      JSON.stringify(impact.notFollowed),
     );
-    assert.equal((await only(root)).link.state, "ok"); // comments are notes
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -769,56 +779,6 @@ test("two link writers wait for a held planning lock and both succeed", async ()
   }
 });
 
-test("errors carry machine-readable codes; impact names callers it did not follow", async () => {
-  const root = await goProject({
-    "one/a.go": `package one
-
-type Putter interface{ Put() }
-type A struct{}
-
-func (A) Put() {}
-
-type B struct{}
-
-func (B) Put() {}
-
-func Use(p Putter) { p.Put() }
-`,
-  });
-  try {
-    await assert.rejects(
-      removeCodeLink({ root, writer, link: "00000000-nope" }),
-      (e) => e.code === "link-not-found",
-    );
-    await assert.rejects(
-      requirementsFor({ root, writer }),
-      (e) => e.code === "invalid-input",
-    );
-    const out = await pym(root, "link", "remove", "deadbeef-x", "--json");
-    assert.equal(out.code, 3);
-    assert.equal(JSON.parse(out.stdout).error.code, "link-not-found");
-    await assert.rejects(
-      createRequirement({ root, id: "R1", title: "Again" }),
-      (e) => e.code === "record-conflict",
-    );
-    await createCodeLink({ root, writer, record: "R1", selector: "Use" });
-    const impact = await requirementsFor({
-      root,
-      writer,
-      symbol: "(A).Put",
-      impact: true,
-    });
-    assert.equal(impact.impactIncomplete, true);
-    assert.ok(impact.notFollowedCount >= 1, JSON.stringify(impact));
-    assert.ok(
-      impact.notFollowed.some((c) => c.identity === "Use"),
-      JSON.stringify(impact.notFollowed),
-    );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
 // ---- round 3 review: attributes and directives above a symbol ----
 
 const rustAttributes = `#[repr(C)]
@@ -869,6 +829,7 @@ pub mod m {
     }
 }
 `;
+const nameSource = 'package two\n\nfunc Name() string {\n\treturn "a b"\n}\n';
 const goDirectiveSource = `package one
 
 // Fast adds one.
@@ -876,15 +837,17 @@ func Fast(x int) int {
 	return x + 1
 }
 `;
-test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc comments are not", async () => {
+test("fingerprint: attributes above a symbol count (Rust #[...], Go //go:), literal contents count; formatting, comments and doc comments do not", async () => {
   const root = await goProject({
     "one/a.go": goDirectiveSource,
+    "two/b.go": nameSource,
     "rs/Cargo.toml":
       '[package]\nname = "attrs"\nversion = "0.1.0"\nedition = "2021"\n',
     "rs/src/lib.rs": rustAttributes,
   });
   const file = join(root, "rs", "src", "lib.rs");
   const goFile = join(root, "one", "a.go");
+  const nameFile = join(root, "two", "b.go");
   const states = async () =>
     Object.fromEntries(
       (await listCodeLinks({ root, writer })).links.map((r) => [
@@ -901,6 +864,7 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
     multi: "ok",
     h: "ok",
     Fast: "ok",
+    Name: "ok",
   };
   const only = (name, value) => ({ ...allOk, [name]: value });
   const edit = async (
@@ -925,6 +889,7 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
       "multi",
       "h",
       "Fast",
+      "Name",
     ]) {
       const made = await createCodeLink({
         root,
@@ -935,6 +900,13 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
       assert.equal(made.status, "created", `${selector}: ${made.message}`);
     }
     assert.deepEqual(await states(), allOk);
+    // A linked declaration's doc comment comes with its current symbol.
+    assert.equal(
+      (await listCodeLinks({ root, writer })).links.find(
+        (r) => r.link.symbol.name === "Fast",
+      ).current.doc,
+      "Fast adds one.",
+    );
     await edit("#[repr(C)]\n", "", only("Header", "attributes"));
     // Deleting the linked one of two #[cfg] variants: the remaining variant is
     // a different declaration, never the linked one "changed".
@@ -978,6 +950,21 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
       allOk,
       goFile,
       goDirectiveSource,
+    );
+    // Line endings, trailing spaces, indentation and comments build nothing;
+    // a string literal's contents do.
+    const name = (to, expected) =>
+      edit(nameSource, to, expected, nameFile, nameSource);
+    const crlf = nameSource
+      .replace('"a b"\n', '"a b"\t\n')
+      .replace("{", "{   ")
+      .replaceAll("\n", "\r\n");
+    await name(crlf, allOk);
+    await name(nameSource.replace("a b", "a  b"), only("Name", "body"));
+    await name(nameSource.replace("\treturn", "    return"), allOk);
+    await name(
+      'package two\n\n// Name names.\nfunc Name() string { /* why */ return "a b" }\n',
+      allOk,
     );
   } finally {
     await rm(root, { recursive: true, force: true });
