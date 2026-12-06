@@ -27,11 +27,12 @@ implementation evidence. This ledger refines its contracts. No approval gate.
   is independent. All loop/retry compositions with variable stopping are upper
   bounds; zero loops eliminate unreachable unknown costs. Unbounded recursive
   call SCCs have unknown costs. No arbitrary algebra expansion.
-- Own/take and lexical read borrow only. Resources are explicit automata.
+- Own/take, lexical read borrow and `borrow mut`. Resources are explicit automata.
   All exits, including match alternatives/cancellation, preserve obligations.
   Transfer records a new obligation owner; abstract callees require `settles`
   summaries indexed by each result alternative and Cancelled. Absence leaves
-  an obligation pending. No general aliasing or owned collections.
+  an obligation pending. No general aliasing; owned collections only as
+  `List<R>` parameters.
 - `retry A on Variant { ... }` means at most A total executions. Local accounting
   is a conservative upper bound; retry outcomes must be declared result tags.
   Cancellation is an explicit alternative `on cancel { ... }` on a flow; checks
@@ -238,6 +239,10 @@ specified by the user's machine; Pymtheg supplies no implicit idempotency.
 - Empty property families are not emitted as five superficial safety passes. A
   flow without explicit obligations gets only `executionSafe`, with a visible
   assumption that no business-safety assertion was exercised.
+- A flow that cannot complete never passes. When a running flow state has no
+  step of its own and no path, other than cancellation, reaches a return or a
+  violation (a protocol call that is never submitted or never answered),
+  `flowCanComplete` is violated at that statement with a source-replayed trace.
 - Studio has per-document bounded undo history; changing files or opening a
   historical snapshot cannot apply another file's edits. The original volatile workspace was superseded by transactional draft recovery
   described below. Source saves remain explicit.
@@ -4687,6 +4692,19 @@ was given. Bounds and preconditions are checked at the call as for any
 operation. `take` parameters (which need settlement on each response) and
 resource-valued results stay unsupported with a located behaviour finding.
 
+### Idiomatic Go and Rust contract signatures
+
+Generated Go and Rust contracts follow each language's usual form, so that
+code written the usual way can satisfy them. In Go, a callable's own
+`Result<T, E>` returns `(T, error)`, or `error` when T is Unit. Its error
+types get an `Error()` method, and the error type is named in a comment.
+`Result` nested inside other types keeps the generic `Result[S, E]`. A
+callable with a `remote.` or `io.` effect (the same rule that makes
+TypeScript return a Promise) takes `ctx context.Context` first in Go and is
+`async` in Rust. A Nat parameter with a stated `bound` uses the smallest
+native type that holds the bound (Rust `u64`; Go `int` up to 2^31-1, then
+`int64`, then `uint64`). Unbounded Nat and Int stay arbitrary-precision.
+
 ### Parameterised machines
 A machine can take fixed Nat size parameters and hold indexed state
 (`busy[workers]`). Events and invariants take index binders (`w in workers`),
@@ -4711,3 +4729,37 @@ a pool and its queue or a client and a server; there are no channels or
 synchronised event names. A machine that only serves as a part needs no rules
 of its own; the composed machine still needs one.
 
+### Mutable borrow: `borrow mut`
+
+A `borrow mut` parameter or argument lends a resource for one call. The
+callee may change the resource's data (a `state.R` effect) but not its
+lifecycle state, and it cannot transfer or settle it, as with a Rust
+`&mut` whose typestate is fixed. A read `borrow` passed to an operation that
+has a `state.R` effect and no `take`/`borrow mut` parameter of `R` is O005.
+A read-borrowed parameter cannot be lent mutably, and a resource passed by
+`take` or `borrow mut` cannot appear twice in one call (O005). Scaffolds
+emit `&mut T` for Rust and `*T` for Go.
+
+### Owned resources in loops: entry-state fixpoint
+
+`for` and `retry` bodies may now change, lend or transfer resources owned
+outside the loop (O008 is no longer reported). The ownership analysis walks
+the body from the join of the loop entry and every state earlier iterations
+leave, until that join stops growing; the lifecycle state sets and transfer
+flags are finite, so it always stops. Findings come from the final walk, so
+a transfer, illegal transition or wrong state in a later iteration is a
+counterexample. A literal positive count leaves the loop only from an
+iteration's end state; any other count may also skip the body.
+
+### Owned collections: `take`/`borrow` `List<R>` parameters
+
+A parameter of type `List<R>`, where `R` is a resource, may be passed by
+`take`, `borrow` or `borrow mut`. Every element starts in `R`'s initial state.
+An owned list is settled by a `for x in list` loop whose body settles `x` on
+every path; the loop consumes the list. Returning before that loop, or from
+inside it, leaves the remaining elements unsettled (O004). A cancellation
+handler settles them with its own loop over the list, which also covers an
+element an interrupted iteration left in another state. The list can be
+transferred whole with `take`. List literals of resources, nested containers,
+aliases and resource lists in results stay O007. Behaviour checks enumerate
+every length up to the list's `bound`, each element a fresh resource.
