@@ -110,17 +110,24 @@ export function stmt(c: Cursor): Stmt {
   let s: Stmt;
   switch (t.text) {
     case "let": {
+      const mutable = is(c, "mut") && c.tokens[c.p + 1]?.kind === "id";
+      if (mutable) take(c);
       const name = id(c);
       need(c, "=");
       const e = expr(c),
         propagates = eat(c, "?");
       need(c, ";");
-      s = {
-        kind: propagates ? "try" : "let",
-        name,
-        expr: e,
-        span: span(c, t.span),
-      };
+      if (propagates && mutable)
+        throw new ParseError(t, "A ? binding cannot be mut");
+      s = propagates
+        ? { kind: "try", name, expr: e, span: span(c, t.span) }
+        : {
+            kind: "let",
+            name,
+            expr: e,
+            ...(mutable ? { mutable } : {}),
+            span: span(c, t.span),
+          };
       break;
     }
     case "call": {
@@ -275,12 +282,19 @@ export function stmt(c: Cursor): Stmt {
           t,
           `Use call ${t.text}(input); for a component call, or call ${t.text}(input) as result; when it returns a value. For a pure rule, use its value in let or return.`,
         );
-      if (t.kind === "id" && is(c, "="))
-        throw new ParseError(
-          t,
-          `Local values are immutable. Use let nextValue = ...; to name the next value, or an explicit state-machine event for a state change; '${t.text} = ...' is not a statement.`,
-        );
-      throw new ParseError(t, `Expected statement, found '${t.text}'`);
+      if (t.kind !== "id" || !eat(c, "="))
+        throw new ParseError(t, `Expected statement, found '${t.text}'`);
+      {
+        const e = expr(c);
+        need(c, ";");
+        s = {
+          kind: "assign",
+          name: t.text,
+          nameSpan: t.span,
+          expr: e,
+          span: span(c, t.span),
+        };
+      }
   }
   return s;
 }

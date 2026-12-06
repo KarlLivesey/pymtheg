@@ -261,6 +261,10 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
         b.title = `Keep a value · ${s.name}`;
         f("Value", s.expr.span);
         break;
+      case "assign":
+        b.title = `Change a value · ${s.name}`;
+        f("New value", s.expr.span);
+        break;
       case "try":
         b.title = `Keep the success value or pass on the error · ${s.name}`;
         f("Outcome", s.expr.span);

@@ -73,7 +73,9 @@ export type Stmt = Located & {
   yesSpan?: Span;
   noSpan?: Span;
 } & (
-    | { kind: "let"; name: string; expr: Expr }
+    | { kind: "let"; name: string; expr: Expr; mutable?: boolean }
+    /** `name = expr;` replaces the value of a `let mut` local. */
+    | { kind: "assign"; name: string; expr: Expr; nameSpan?: Span }
     /** `let name = result?;` binds the Ok payload or passes the error on. */
     | { kind: "try"; name: string; expr: Expr }
     | { kind: "invoke"; name: string; args: Arg[]; binding: string | null }
@@ -212,6 +214,7 @@ export function exprChildren(e: Expr): Expr[] {
 export function expressions(s: Stmt): Expr[] {
   switch (s.kind) {
     case "let":
+    case "assign":
     case "try":
     case "return":
     case "propagate":
@@ -228,6 +231,18 @@ export function expressions(s: Stmt): Expr[] {
     default:
       return [];
   }
+}
+/** Locals that `body` assigns anywhere inside it, nested blocks included. */
+export function assignedNames(body: Stmt[]): Set<string> {
+  const names = new Set<string>();
+  const visit = (statements: Stmt[]): void => {
+    for (const s of statements) {
+      if (s.kind === "assign") names.add(s.name);
+      for (const b of blocks(s)) visit(b);
+    }
+  };
+  visit(body);
+  return names;
 }
 export function blocks(s: Stmt): Stmt[][] {
   switch (s.kind) {

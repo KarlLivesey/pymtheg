@@ -73,6 +73,31 @@ export function statements(
       case "let": {
         const t = expression(ctx, s.expr, env, owner);
         bind(ctx, env, s.name, t, s.span);
+        if (s.mutable)
+          env.set(s.name, { type: t, span: s.span, mutable: true });
+        break;
+      }
+      case "assign": {
+        const local = env.get(s.name),
+          at = s.nameSpan ?? s.span;
+        const t = expression(ctx, s.expr, env, owner, local?.type);
+        if (!local) add(ctx, "N002", `Unknown local ${s.name}`, at);
+        else if (!local.mutable)
+          add(
+            ctx,
+            "N001",
+            `${s.name} is not mutable; declare it with let mut ${s.name} = ...;`,
+            at,
+            [local.span],
+          );
+        else {
+          expect(ctx, t, local.type, s.expr.span, [local.span]);
+          env.set(s.name, {
+            type: local.type,
+            span: local.span,
+            mutable: true,
+          });
+        }
         break;
       }
       case "try": {

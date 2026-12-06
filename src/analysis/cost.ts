@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 import type { Expr, Callable, Stmt } from "../language/ast.js";
-import { nodeKey, exprChildren } from "../language/ast.js";
+import {
+  assignedNames,
+  blocks,
+  nodeKey,
+  exprChildren,
+} from "../language/ast.js";
 import { callable, blockedSymbols, type ProjectIR } from "../semantic/core.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/identity.js";
@@ -120,6 +125,15 @@ export function evaluate(
 }
 const containsUnknown = (c: Cost): boolean =>
   c.kind === "unknown" || ("terms" in c && c.terms.some(containsUnknown));
+/** Sizes a branch or loop body reassigns are no longer known after it. */
+function forgetReassigned(s: Stmt, bindings: Map<string, Cost>): void {
+  for (const b of blocks(s))
+    for (const name of assignedNames(b))
+      bindings.set(name, {
+        kind: "unknown",
+        reason: `${name} is reassigned in a branch or loop`,
+      });
+}
 function resolvedSize(e: Expr, bindings: Map<string, Cost>): Cost {
   if (e.kind === "name") return bindings.get(e.name) ?? size(e);
   if (e.kind === "field" && e.name === "count" && e.base.kind === "name")
@@ -359,6 +373,7 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             break;
           }
           case "let":
+          case "assign":
             bindings.set(s.name, resolvedSize(s.expr, bindings));
             item.next = expression(s.expr, bindings);
             break;
@@ -423,6 +438,8 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           case "for":
           case "retry": {
             const count = resolvedSize(s.count, bindings);
+            // Every iteration may see any value the body assigns.
+            forgetReassigned(s, bindings);
             if (evaluate(count, d.meta.bounds) === 0n) {
               item.next = zero;
               break;
@@ -454,6 +471,7 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           case "transition":
             break;
         }
+        forgetReassigned(s, bindings);
         if (item.returned !== null)
           returned = join(returned, add(next, item.returned));
         next = item.next === null ? null : add(next, item.next);

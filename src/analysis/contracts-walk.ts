@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import {
+  assignedNames,
   nodeKey,
   expressions,
   exprChildren,
@@ -179,6 +180,11 @@ export function walk(
       if (!cancel) checkReturn(scope, env, s.expr);
       env.set(s.name, { ...unknown, bindingId: nodeKey(s.span) });
     }
+    if (s.kind === "assign")
+      env.set(s.name, {
+        ...rememberPredicate(fact(ir, s.expr, env), s.expr, env),
+        bindingId: nodeKey(s.span),
+      });
     if (s.kind === "let")
       env.set(s.name, {
         ...rememberPredicate(fact(ir, s.expr, env), s.expr, env),
@@ -214,6 +220,8 @@ export function walk(
       if (surviving.length) env = joinFacts(surviving);
     } else if (s.kind === "for" || s.kind === "retry") {
       env.set(conditionalPath, unknown);
+      // A local the body assigns may hold any value on any iteration.
+      for (const name of assignedNames(s.body)) env.set(name, unknown);
       const child = new Map(env);
       if (s.kind === "for") {
         const type = ir.info.get(nodeKey(s.count.span))?.type;

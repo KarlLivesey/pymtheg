@@ -24,7 +24,7 @@ metadata = { 'effects' '(' [ names ] ')' | 'cost' metric ('exact'|'upper') expr
 protocol = 'protocol' name '{' 'submit' name ';'
            { 'outcome' expr 'when' expr ';' } '}' ;
 block = '{' { statement } '}' ;
-statement = 'let' name '=' expr ['?'] ';' | 'call' name '(' args ')' ['as' name] ';'
+statement = 'let' ['mut'] name '=' expr ['?'] ';' | name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
           | 'if' expr block [ 'else' block ]
           | 'match' expr '{' { name ['(' name ')'] '=>' block } [ '_' '=>' block ] '}'
           | 'for' name 'in' expr block | 'retry' expr 'on' name block
@@ -54,6 +54,9 @@ uses the list bound. Integer cardinality loops bind a Nat index; list loops bind
 parameters use `bound parameter <= integer`. `if` and `match` are also expressions that choose a value; every branch
 has one type and a match expression must handle every outcome. Neither may
 choose or unpack an owned resource (O007); use the statement forms.
+`let mut x = e;` declares a local that `x = e;` may replace with a value of
+the same type; other locals and parameters stay immutable, and a second
+`let` of the same name is still N001.
 `let v = r?;` binds the Ok payload of a Result, or leaves the flow with
 the error. `?` and `propagate` may pass an error into a wider error union
 that has every one of its outcomes with the same payload; in a match arm

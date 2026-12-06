@@ -128,6 +128,7 @@ export function ordinarySuccessors(
   frame.pc = instruction.next;
   switch (stmt.kind) {
     case "let":
+    case "assign":
       frame.env[stmt.name] = value(stmt.expr);
       break;
     case "try": {
