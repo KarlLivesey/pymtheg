@@ -30,7 +30,8 @@ export interface RustScope {
     unionId: string,
     name: string,
   ) =>
-    { path: string; payload: ContractType | null; boxed: boolean } | undefined;
+    | { path: string; payload: ContractType | null; boxed: boolean }
+    | undefined;
   variants: (unionId: string) => { name: string; path: string }[];
   record: (symbolId: string) => string | undefined;
   /** Rust field name, type and whether it is boxed. */
