@@ -104,7 +104,9 @@ test("generic types, operations and interfaces keep their shape in every target"
         "type Fail = Lost; op putOne(id: String) -> Result<Unit, Fail> effects(remote.S); op tagOne(id: String) -> Result<Unit, Fail>; " +
         "flow putAll(ids: List<String>) -> Result<Unit, Fail> effects(remote.S) bound ids <= 4 { parallel for i in ids { call putOne(i) as r; } propagate r; } " +
         "flow tagAll(ids: List<String>) -> Result<Unit, Fail> bound ids <= 4 { parallel for i in ids { call tagOne(i) as r; } propagate r; } " +
-        "op ping(id: String) -> Unit; flow pingAll(ids: List<String>) -> Unit bound ids <= 4 { parallel for i in ids { call ping(i) as done; } assert done == unit; }",
+        "op ping(id: String) -> Unit; flow pingAll(ids: List<String>) -> Unit bound ids <= 4 { parallel for i in ids { call ping(i) as done; } assert done == unit; } " +
+        // Each thread shares the other locals by reference (DB-52).
+        "op pair(a: String, b: String) -> Unit; flow pairAll(ids: List<String>, prefix: String) -> Unit bound ids <= 4 { parallel for i in ids { call pair(prefix, i); } }",
     );
     const { ir } = analyseFile(file);
     for (const [target, expected] of [
@@ -171,6 +173,7 @@ test("generic types, operations and interfaces keep their shape in every target"
           "std::thread::scope(|scope| {",
           "need an async runtime's join",
           'let outcome = handle.join().expect("parallel call panicked");',
+          "let prefix = &prefix; scope.spawn(move ||",
           "-> Option<std::string::String>",
           "m: std::collections::BTreeMap<std::string::String, num_bigint::BigUint>",
         ],
