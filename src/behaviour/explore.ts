@@ -112,7 +112,14 @@ interface EventPlan {
 }
 /** Only index an exact equality guard; all other guards retain full evaluation. */
 function eventPlans(model: GeneratedModel): (state: State) => EventPlan[] {
-  const declarations = new Map(model.machine.events.map((e) => [e.name, e]));
+  // Event names are the events' identities: a duplicate would make two
+  // events run as one, so it is an engine error, never an overwrite.
+  const declarations = new Map<string, Machine["events"][number]>();
+  for (const e of model.machine.events) {
+    if (declarations.has(e.name))
+      throw Error(`Duplicate event ${e.name} in the checked model`);
+    declarations.set(e.name, e);
+  }
   const fallback: EventPlan[] = [];
   const indexes = new Map<string, Map<string, EventPlan[]>>();
   for (const [order, mapping] of model.events.entries()) {

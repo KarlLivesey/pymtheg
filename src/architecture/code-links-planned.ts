@@ -13,6 +13,7 @@ import type { ArchitectureEntity, PlanLocation } from "./schema.js";
 import type { ArchitectureStore } from "./store.js";
 import { planRecord, planRowsFresh } from "./plan-rows.js";
 import { projectRoot, withStore } from "./code-links-store.js";
+import { kindFits } from "./code-links-select.js";
 import {
   graphView,
   openGraph,
@@ -147,7 +148,7 @@ export type LinkProposal =
 export function proposeLink(
   graph: SqliteGraphStore,
   view: GraphView,
-  item: { title: string; location?: PlanLocation | undefined },
+  item: { title: string; kind?: string; location?: PlanLocation | undefined },
 ): LinkProposal | null {
   const where = item.location;
   if (!where || (where.symbol === undefined && where.path === undefined))
@@ -161,7 +162,19 @@ export function proposeLink(
       status: "unverifiable",
       reason: `${where.path} failed to parse (${file.reason}); the planned location (${at}) cannot be checked.`,
     };
-  const found = locationCandidates(graph, item, 21);
+  // Only symbols whose kind can carry the record's (the `link add` kind rule).
+  const located = locationCandidates(graph, item, 21);
+  const found = located.filter((s) => kindFits(item.kind, s.kind));
+  if (!found.length && located.length)
+    return {
+      status: "missing",
+      reason: `No compatible symbol at the planned location (${at}): ${located
+        .slice(0, 3)
+        .map((s) => `${s.kind} ${s.identity}`)
+        .join(
+          ", ",
+        )}${located.length > 3 ? ", …" : ""} cannot carry a planned ${item.kind}.`,
+    };
   if (found.length === 1)
     return {
       status: "proposed",

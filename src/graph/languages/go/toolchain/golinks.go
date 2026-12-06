@@ -21,7 +21,7 @@
 // -overlay, and every local directory is hashed before and after (exit 3 if
 // anything under it changed).
 //
-// Soundness rules (docs/changes/W2-L.md):
+// Soundness rules:
 //   - C and U records (calls, identifier uses) only for packages whose whole
 //     import closure has no parse, type or list error;
 //   - D and I records (implementer sets, implements pairs) only when NO loaded
