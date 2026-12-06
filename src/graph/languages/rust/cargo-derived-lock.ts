@@ -107,7 +107,7 @@ export async function withDerivedLocks(
   // Roots are asked a few at a time, each concurrent call on its own copy.
   const CONCURRENT = 4;
   const copies = Array.from({ length: CONCURRENT }, () =>
-    manifestCopy(manifests),
+    manifestCopy(manifests, cargo?.checkout),
   );
   const fetchLocked = async (lock: Context, copy: ManifestCopy) => {
     const root = posix.join(posix.dirname(lock.path), "Cargo.toml");
