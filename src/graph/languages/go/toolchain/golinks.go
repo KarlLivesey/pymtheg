@@ -12,7 +12,7 @@
 //
 //	golinks -go <abs go> -goos <os> -goarch <arch> -gopath <dir> -gomodcache <dir> -gocache <fresh dir> [-overlay <file>] <module-dir>
 //
-// Everything below follows evidence/w2-l/golinks.go (the W2-L prototype), cut
+// Everything below follows the W2-L prototype, cut
 // to what the product needs: source mode only, test files included, cgo off
 // (a package needing cgo fails instead of being mislinked), offline, no
 // sandbox and no experiment escapes. Every go command runs in an environment
@@ -1254,7 +1254,7 @@ func typeObj(info *types.Info, e ast.Expr) types.Object {
 	return nil
 }
 
-// ---- The closed environment (evidence/w2-l/golinks.go, setupEnv): nothing
+// ---- The closed environment: nothing
 // of the caller's environment reaches go; every value is set here.
 
 func setupEnv(gobin, goos, goarch, gopath, modcache, gocache string) {

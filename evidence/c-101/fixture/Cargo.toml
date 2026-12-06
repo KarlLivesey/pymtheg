@@ -1,3 +1,0 @@
-[workspace]
-members = ["cases", "macros"]
-resolver = "2"

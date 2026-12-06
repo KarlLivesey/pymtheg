@@ -1,3 +1,0 @@
-crates/swc_ecma_transforms_base/tests/ts-resolver/namespace-bindings/dotted-cross-body/input.ts
-crates/swc_ecma_transforms_base/tests/ts-resolver/namespace-bindings/interface-namespace-merge/input.ts
-crates/swc_ecma_transforms_base/tests/ts-resolver/namespace-bindings/type-space/input.ts

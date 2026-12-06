@@ -15,7 +15,8 @@
 - Keep one typed ProjectIR and source snapshot. Analyses and lowering must not
   reparse sources or implement conflicting outcome, cost or ownership semantics.
 - Preserve historical research and logs. Keep new evidence small: the command,
-  the result and what it shows, under evidence/.
+  the result and what it shows. Evidence lives outside Git with the internal
+  notes; pull requests carry only the short result.
 - Keep documentation minimal (Karl, 4 December 2026): change docs/support.md or
   the decision ledger only when what a user can rely on changes, in a few lines.
   Do not spend time polishing notes, descriptions or evidence write-ups; they

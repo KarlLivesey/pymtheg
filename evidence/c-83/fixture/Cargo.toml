@@ -1,3 +1,0 @@
-[workspace]
-members = ["probe", "attributes"]
-resolver = "2"
