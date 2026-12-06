@@ -311,7 +311,7 @@ async function relink(
   });
   const warning = kindWarning(
     link.record,
-    planningRecords(store).find((r) => r.id === link.record)?.kind,
+    planningRecords(store).get(link.record)?.kind,
     symbol,
   );
   return {
