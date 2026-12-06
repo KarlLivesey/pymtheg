@@ -98,13 +98,29 @@ async function write(path: string, before: string | null, text: string) {
   await atomicWrite(path, text);
 }
 
-/** The object at `key` (created when `create`), walking down from `root`. */
-function objectAt(root: Json, key: readonly string[], create: boolean) {
-  let here: Json | undefined = root;
+/** Refusal of a file whose shape this does not edit; nothing is written. */
+const cannotEdit = (path: string, why: string) =>
+  new ConfigError(
+    `can't safely edit ${path} (${why}), so it was left as it is`,
+  );
+
+/**
+ * The object at `key`, walking down from `root`. When `create`, an absent
+ * part is added; a part holding anything else is refused, never replaced.
+ */
+function objectAt(
+  root: Json,
+  key: readonly string[],
+  create: boolean,
+  path: string,
+) {
+  let here: Json = root;
   for (const part of key) {
-    if (!here) return undefined;
-    if (!isObject(here[part])) {
+    const next = here[part];
+    if (!isObject(next)) {
       if (!create) return undefined;
+      if (next !== undefined)
+        throw cannotEdit(path, `"${part}" is not an object`);
       here[part] = {};
     }
     here = here[part] as Json;
@@ -114,7 +130,7 @@ function objectAt(root: Json, key: readonly string[], create: boolean) {
 
 export function jsonEntry(path: string, key: readonly string[]): unknown {
   const read = readJson(path);
-  return read ? objectAt(read.value, key, false)?.[SERVER] : undefined;
+  return read ? objectAt(read.value, key, false, path)?.[SERVER] : undefined;
 }
 
 export async function putJson(
@@ -125,7 +141,7 @@ export async function putJson(
 ): Promise<Change> {
   const read = readJson(path);
   const value = read?.value ?? { ...extra };
-  const servers = objectAt(value, key, true)!;
+  const servers = objectAt(value, key, true, path)!;
   if (JSON.stringify(servers[SERVER]) === JSON.stringify(entry))
     return "unchanged";
   const had = SERVER in servers;
@@ -144,7 +160,7 @@ export async function dropJson(
   key: readonly string[],
 ): Promise<Change> {
   const read = readJson(path);
-  const servers = read && objectAt(read.value, key, false);
+  const servers = read && objectAt(read.value, key, false, path);
   if (!read || !servers || !(SERVER in servers)) return "absent";
   delete servers[SERVER];
   await write(
@@ -160,10 +176,10 @@ const ALLOW = `mcp__${SERVER}__*`;
 export async function putAllow(path: string): Promise<Change> {
   const read = readJson(path);
   const value = read?.value ?? {};
-  const permissions = objectAt(value, ["permissions"], true)!;
-  const allow: unknown[] = Array.isArray(permissions.allow)
-    ? (permissions.allow as unknown[])
-    : [];
+  const permissions = objectAt(value, ["permissions"], true, path)!;
+  if (permissions.allow !== undefined && !Array.isArray(permissions.allow))
+    throw cannotEdit(path, `"permissions.allow" is not a list`);
+  const allow = (permissions.allow ?? []) as unknown[];
   if (allow.includes(ALLOW)) return "unchanged";
   permissions.allow = [...allow, ALLOW];
   const indent = read ? indentOf(read.text) : "  ";
@@ -176,7 +192,8 @@ export async function putAllow(path: string): Promise<Change> {
 }
 export async function dropAllow(path: string): Promise<Change> {
   const read = readJson(path);
-  const permissions = read && objectAt(read.value, ["permissions"], false);
+  const permissions =
+    read && objectAt(read.value, ["permissions"], false, path);
   const allow = permissions?.allow;
   if (!read || !Array.isArray(allow) || !allow.includes(ALLOW)) return "absent";
   permissions!.allow = allow.filter((rule) => rule !== ALLOW);
@@ -192,10 +209,44 @@ export async function dropAllow(path: string): Promise<Change> {
 const HEADER =
   /^\s*\[\s*mcp_servers\s*\.\s*(?:pymtheg|"pymtheg")\s*(?:\.[^\]]*)?\]\s*(?:#.*)?$/;
 const ANY_HEADER = /^\s*\[/;
+// Any other spelling of the server's keys (`["mcp_servers"."pymtheg"]`,
+// `pymtheg.command = …` under [mcp_servers], an inline table) is refused:
+// editing beside it would define the server twice.
+const q = `["']?`;
+const OTHER_HEADER = new RegExp(
+  String.raw`^\s*\[\[?\s*${q}mcp_servers${q}\s*\.\s*${q}pymtheg\b`,
+);
+const SERVERS_HEADER = new RegExp(
+  String.raw`^\s*\[\s*${q}mcp_servers${q}\s*\]`,
+);
+const SERVER_KEY = new RegExp(String.raw`^\s*${q}pymtheg${q}\s*[.=]`);
+const ROOT_KEY = new RegExp(
+  String.raw`^\s*${q}mcp_servers${q}\s*(?:\.\s*${q}pymtheg${q}\s*[.=]|=.*\bpymtheg\b)`,
+);
+
+/** Whether the file writes Pymtheg's server in a form other than its own tables. */
+function otherSpelling(lines: readonly string[]) {
+  let table: "root" | "servers" | "other" = "root";
+  return lines.some((line) => {
+    if (ANY_HEADER.test(line)) {
+      table = SERVERS_HEADER.test(line) ? "servers" : "other";
+      return !HEADER.test(line) && OTHER_HEADER.test(line);
+    }
+    return (
+      (table === "servers" && SERVER_KEY.test(line)) ||
+      (table === "root" && ROOT_KEY.test(line))
+    );
+  });
+}
 
 /** The lines before, of, and after Pymtheg's tables. */
-function tomlParts(text: string) {
+function tomlParts(text: string, path: string) {
   const lines = text.split("\n");
+  if (otherSpelling(lines))
+    throw cannotEdit(
+      path,
+      "the pymtheg server is written in a form this does not edit",
+    );
   const start = lines.findIndex((line) => HEADER.test(line));
   if (start < 0) return null;
   let end = start + 1;
@@ -220,13 +271,13 @@ const tomlTable = (launch: Launch) =>
 
 export function tomlEntry(path: string): string | undefined {
   if (!existsSync(path)) return undefined;
-  return tomlParts(readFileSync(path, "utf8"))?.table.join("\n");
+  return tomlParts(readFileSync(path, "utf8"), path)?.table.join("\n");
 }
 
 export async function putToml(path: string, launch: Launch): Promise<Change> {
   const before = existsSync(path) ? readFileSync(path, "utf8") : null;
   const table = tomlTable(launch);
-  const parts = before === null ? null : tomlParts(before);
+  const parts = before === null ? null : tomlParts(before, path);
   if (parts && parts.table.join("\n").trimEnd() === table) return "unchanged";
   let text: string;
   if (parts) {
@@ -244,7 +295,7 @@ export async function putToml(path: string, launch: Launch): Promise<Change> {
 export async function dropToml(path: string): Promise<Change> {
   if (!existsSync(path)) return "absent";
   const before = readFileSync(path, "utf8");
-  const parts = tomlParts(before);
+  const parts = tomlParts(before, path);
   if (!parts) return "absent";
   // Remove the table and the blank lines that separated it.
   while (parts.before.length && !parts.before.at(-1)!.trim())
