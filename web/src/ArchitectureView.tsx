@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { PlanVersionsPanel } from "./PlanVersionsPanel";
-import type { ImplementationDraft } from "../../src/studio/implementation-draft";
 import type { PlanItem } from "../../src/architecture/schema";
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useChanged } from "./useChanged";
 import { useArchitectureDraft } from "./useArchitectureDraft";
 import { api, ApiError } from "./api";
-import { ImplementationGraph } from "./ImplementationGraph";
 import { PlanEditor } from "./PlanEditor";
 import {
   useArchitectureOverview,
@@ -47,21 +45,10 @@ import { ArchitectureViewDetail } from "./ArchitectureViewDetail";
 export function ArchitectureView({
   refresh = 0,
   onOpenSource,
-  checkedRunId,
-  implementationDrafts = [],
-  onImplementationDrafts,
-  recoverySaved = false,
 }: {
   refresh?: number;
   onOpenSource?: ((file: string) => void) | undefined;
-  checkedRunId?: string | undefined;
-  implementationDrafts?: ImplementationDraft[];
-  onImplementationDrafts?:
-    | ((drafts: ImplementationDraft[]) => void)
-    | undefined;
-  recoverySaved?: boolean;
 } = {}) {
-  const [implementationOpen, setImplementationOpen] = useState(false);
   const draft = useArchitectureDraft();
   const [naming, setNaming] = useState(false),
     [versionName, setVersionName] = useState("");
@@ -287,8 +274,6 @@ export function ArchitectureView({
         editing={editing}
         naming={naming}
         busy={busy}
-        implementationOpen={implementationOpen}
-        setImplementationOpen={setImplementationOpen}
         planningActionHelp={planningActionHelp}
         startPlanning={startPlanning}
         editDocument={editDocument}
@@ -448,19 +433,7 @@ export function ArchitectureView({
           }}
         />
       )}
-      {implementationOpen && (
-        <ImplementationGraph
-          runId={checkedRunId}
-          drafts={implementationDrafts}
-          onDrafts={onImplementationDrafts}
-          recoverySaved={recoverySaved}
-          onChanged={() => {
-            void load().catch((e) => setError(String(e)));
-          }}
-        />
-      )}
-      {!implementationOpen &&
-        (!index ? (
+      {!index ? (
           <ArchitectureViewEmpty
             overviewPending={overviewPending}
             error={error}
@@ -587,7 +560,7 @@ export function ArchitectureView({
               </ArchitectureViewBrowser>
             )}
           </>
-        ))}
+        )}
     </section>
   );
 }
