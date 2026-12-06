@@ -25,6 +25,17 @@ export const typeScriptHelpers = {
     "  return keys.length === Object.keys(y).length && keys.every((k) => pymthegEqual(x[k], y[k]));",
     "}",
   ],
+  // Code-point order, as Rust and Go compare strings (JS `<` uses UTF-16 units).
+  pymthegCompareText: [
+    "function pymthegCompareText(a: string, b: string): number {",
+    "  const x = [...a], y = [...b];",
+    "  for (let i = 0; i < Math.min(x.length, y.length); i++) {",
+    "    const d = x[i]!.codePointAt(0)! - y[i]!.codePointAt(0)!;",
+    "    if (d !== 0) return d;",
+    "  }",
+    "  return x.length - y.length;",
+    "}",
+  ],
   pymthegOpen: [
     "function pymthegOpen(reason: string): never {",
     '  throw new Error("Open decision: " + reason);',
@@ -116,6 +127,8 @@ function expression(f: Frame, e: ContractExpr): string {
       return `${expression(f, e.base)}.${e.name}`;
     case "count":
       return `BigInt(${expression(f, e.base)}.length)`;
+    case "length":
+      return `BigInt([...${expression(f, e.base)}].length)`;
     case "index":
       return `${expression(f, e.base)}[Number(${expression(f, e.index)})]`;
     case "call": {
@@ -142,6 +155,10 @@ function expression(f: Frame, e: ContractExpr): string {
       if (e.structural) {
         f.scope.helpers.add("pymthegEqual");
         return `${e.op === "!=" ? "!" : ""}pymthegEqual(${left}, ${right})`;
+      }
+      if (e.text) {
+        f.scope.helpers.add("pymthegCompareText");
+        return `(pymthegCompareText(${left}, ${right}) ${e.op} 0)`;
       }
       const op = e.op === "==" ? "===" : e.op === "!=" ? "!==" : e.op;
       return `(${left} ${op} ${right})`;

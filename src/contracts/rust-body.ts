@@ -198,6 +198,9 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "count":
       return big(f, `${place(f, e.base)}.len()`);
+    case "length":
+      // chars() yields Unicode scalar values: the code-point length.
+      return big(f, `${place(f, e.base)}.chars().count()`);
     case "index":
       return f.machine
         ? `${expression(f, e.base)}[(${expression(f, e.index)}) as usize]`
@@ -244,6 +247,7 @@ function expression(f: Frame, e: ContractExpr): string {
         right = expression(f, e.right);
       if (e.numeric && !f.machine)
         return `(${big(f, left)} ${e.op} ${big(f, right)})`;
+      if (e.concat) return `format!("{}{}", ${left}, ${right})`;
       return `(${left} ${e.op} ${right})`;
     }
     case "quantifier": {
