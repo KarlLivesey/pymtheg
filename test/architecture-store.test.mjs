@@ -72,19 +72,19 @@ test("saved versions keep their exact documents, names and order across reopen",
       text: '{"futureField":{"must":"survive"},"types":{},"functions":[]}',
     };
     let store = await openArchitectureStore(root);
-    const a = saveStoreCheckpoint(store, "Initial", "local", [
+    const a = await saveStoreCheckpoint(store, "Initial", "local", [
         catalogue,
         { path: "d.md", text: "Proposed" },
       ]),
-      b = saveStoreCheckpoint(store, "Accept", "local", [
+      b = await saveStoreCheckpoint(store, "Accept", "local", [
         catalogue,
         { path: "d.md", text: "Accepted" },
       ]),
-      named = saveStoreCheckpoint(store, "Release review", "local", [
+      named = await saveStoreCheckpoint(store, "Release review", "local", [
         catalogue,
         { path: "d.md", text: "Accepted" },
       ]),
-      reopened = saveStoreCheckpoint(store, "Reopen", "local", [
+      reopened = await saveStoreCheckpoint(store, "Reopen", "local", [
         catalogue,
         { path: "d.md", text: "Proposed" },
       ]);
@@ -121,21 +121,24 @@ test("a recovery draft survives restart and refuses a competing session", () =>
       label: "Draft",
       document: { path: "", text: "An unfinished decision" },
     };
-    assert.equal(saveStoreDraft(first, 0, draft).version, 1);
-    assert.throws(() => saveStoreDraft(second, 0, draft), /another session/);
+    assert.equal((await saveStoreDraft(first, 0, draft)).version, 1);
+    await assert.rejects(
+      () => saveStoreDraft(second, 0, draft),
+      /another session/,
+    );
     closeArchitectureStore(first);
     first = track(await openArchitectureStore(root));
     assert.equal(
       readStoreDraft(first).draft.document.text,
       "An unfinished decision",
     );
-    assert.equal(saveStoreDraft(first, 1, null).draft, null);
+    assert.equal((await saveStoreDraft(first, 1, null)).draft, null);
   }));
 
 test("search is case-insensitive for Unicode and hides internal registry files", () =>
   inRoot(async (root, track) => {
     const store = track(await openArchitectureStore(root));
-    const index = saveStoreCheckpoint(store, "Docs", "test", [
+    const index = await saveStoreCheckpoint(store, "Docs", "test", [
       {
         path: "decision.md",
         text: "CAFÉ policy: retain résumé fields. Searchneedle.",
@@ -194,7 +197,7 @@ test("an older database opens with its revision IDs, documents and draft intact"
       "Legacy design",
     );
     assert.notEqual(
-      saveStoreCheckpoint(store, "New checkpoint", "legacy", [doc]).id,
+      (await saveStoreCheckpoint(store, "New checkpoint", "legacy", [doc])).id,
       index.id,
     );
     assert.equal(storeRevisions(store).length, 2);
@@ -204,7 +207,7 @@ test("read-only browsing of an outdated database changes no bytes or permissions
   inRoot(async (root) => {
     let store = await openArchitectureStore(root);
     const docs = [{ path: "notes.md", text: "A retained decision" }],
-      index = saveStoreCheckpoint(store, "Legacy", "test", docs);
+      index = await saveStoreCheckpoint(store, "Legacy", "test", docs);
     closeArchitectureStore(store);
     const db = new DatabaseSync(database(root));
     db.prepare("UPDATE revisions SET index_json=?").run(
@@ -218,7 +221,7 @@ test("read-only browsing of an outdated database changes no bytes or permissions
     store = await openArchitectureStore(root, { readOnly: true });
     assert.equal(readStoreIndex(store).indexVersion, architectureIndexVersion);
     assert.equal(searchStore(store, index.id, "retained").length, 1);
-    assert.throws(
+    await assert.rejects(
       () => saveStoreCheckpoint(store, "Write", "bad", docs),
       /read-only/,
     );
@@ -245,14 +248,14 @@ test("portable history round-trips versions and drafts; a corrupt archive change
     await mkdir(join(root, "a"));
     await mkdir(join(root, "b"));
     const a = track(await openArchitectureStore(join(root, "a")));
-    const v1 = saveStoreCheckpoint(a, "First", "origin", [
+    const v1 = await saveStoreCheckpoint(a, "First", "origin", [
         { path: "note.md", text: "Original" },
       ]),
-      v2 = saveStoreCheckpoint(a, "Second", "origin", [
+      v2 = await saveStoreCheckpoint(a, "Second", "origin", [
         { path: "note.md", text: "Original" },
         { path: "new.md", text: "New decision" },
       ]);
-    saveStoreDraft(a, 0, {
+    await saveStoreDraft(a, 0, {
       kind: "plan",
       baseRevision: v1.id,
       item: { ...newPlanItem("Draft"), title: "Unfinished", owner: "design" },
@@ -261,18 +264,18 @@ test("portable history round-trips versions and drafts; a corrupt archive change
     const b = track(await openArchitectureStore(join(root, "b")));
     const corrupt = structuredClone(archive);
     corrupt.blobs[0].text += "corrupt";
-    assert.throws(() => importStoreHistory(b, corrupt), /hash/);
+    await assert.rejects(() => importStoreHistory(b, corrupt), /hash/);
     assert.equal(storeRevisions(b).length, 0);
-    importStoreHistory(b, archive);
+    await importStoreHistory(b, archive);
     assert.deepEqual(storeRevisions(b), storeRevisions(a));
     assert.equal(readStoreIndex(b).id, v2.id);
     assert.equal(readStoreDocument(b, v1.id, "note.md").text, "Original");
     assert.equal(readStoreDraft(b).draft.item.title, "Unfinished");
     assert.deepEqual(exportStoreHistory(b), archive);
-    const local = saveStoreCheckpoint(b, "Local newer work", "local", [
+    const local = await saveStoreCheckpoint(b, "Local newer work", "local", [
       { path: "l.md", text: "Keep" },
     ]);
-    importStoreHistory(b, archive);
+    await importStoreHistory(b, archive);
     assert.equal(
       readStoreIndex(b).id,
       local.id,

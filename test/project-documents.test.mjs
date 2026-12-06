@@ -31,6 +31,9 @@ test("documentation discovery offers existing design text without importing buil
       join(root, "docs", "architecture.json"),
       '{"unknownField":{"keep":true}}',
     );
+    await writeFile(join(root, "docs", "notes.md"), "# Notes\n");
+    // An image kept beside the documents is not a document.
+    await writeFile(join(root, "docs", "logo.svg"), "<svg/>");
     await writeFile(join(root, "package.json"), "{}");
     await writeFile(
       join(root, "dist", "generated.md"),
@@ -39,7 +42,7 @@ test("documentation discovery offers existing design text without importing buil
     const initialized = await initializeWorkspace(root);
     assert.deepEqual(
       (await projectDocumentation(root)).documents.map((d) => d.path),
-      ["README.md", "docs/architecture.json"],
+      ["README.md", "docs/architecture.json", "docs/notes.md"],
     );
     const preview = await previewProjectDocumentation(
       root,

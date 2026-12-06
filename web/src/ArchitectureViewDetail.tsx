@@ -8,6 +8,7 @@ import {
 } from "../../src/architecture/schema";
 import { DocumentReader } from "./DocumentReader";
 import { RecordCodeLinks } from "./RecordCodeLinks";
+import { useCodeStatus } from "./ArchitectureViewBrowser";
 import { PlanStructureSummary } from "./PlanStructureFields";
 import {
   object,
@@ -62,6 +63,7 @@ export function ArchitectureViewDetail({
     createOnly: boolean,
   ) => void;
 }) {
+  const shown = useCodeStatus(index);
   const data = detail && object(detail.data) ? detail.data : {};
   const calls = detail
     ? index.edges.filter((e) => e.from === detail.entity.id)
@@ -82,7 +84,7 @@ export function ArchitectureViewDetail({
             </p>
           )}
           <p>{detail.entity.summary}</p>
-          <p className="badge pending">{status(detail.entity.status)}</p>
+          <p className="badge pending">{status(shown(detail.entity))}</p>
           {!detail.entity.id.startsWith("plan:") && (
             <>
               <button

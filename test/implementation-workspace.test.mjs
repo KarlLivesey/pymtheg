@@ -35,7 +35,7 @@ test("versioned observations and explicit links survive restart and preserve ear
   let store;
   try {
     store = await openArchitectureStore(root);
-    const plan = saveStoreCheckpoint(store, "Plan v1", "test", [
+    const plan = await saveStoreCheckpoint(store, "Plan v1", "test", [
       {
         path: "plan.json",
         text: json({
@@ -141,7 +141,7 @@ test("missing declarations, uninspected files and stale observations remain dist
   let store;
   try {
     store = await openArchitectureStore(root);
-    const plan = saveStoreCheckpoint(store, "Intent", "fixture", [
+    const plan = await saveStoreCheckpoint(store, "Intent", "fixture", [
       {
         path: "plan.json",
         text: json({
@@ -266,7 +266,7 @@ test("new links retain their exact reviewed checkpoint without creating no-op hi
   let store;
   try {
     store = await openArchitectureStore(root);
-    const plan = saveStoreCheckpoint(store, "Intent", "fixture", [
+    const plan = await saveStoreCheckpoint(store, "Intent", "fixture", [
       {
         path: "plan.json",
         text: json({
@@ -366,7 +366,7 @@ test("adding a second implementation declaration retains both links and the unfi
   let store;
   try {
     store = await openArchitectureStore(root);
-    const initial = saveStoreCheckpoint(store, "Plan", "fixture", [
+    const initial = await saveStoreCheckpoint(store, "Plan", "fixture", [
       {
         path: "plan.json",
         text: JSON.stringify({

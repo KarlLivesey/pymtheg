@@ -172,7 +172,7 @@ test("administrative plan review updates preserve code intent while acceptance c
       title: "Compute result",
       acceptance: "Return a positive number",
     };
-    let saved = saveStoreCheckpoint(store, "Plan", "fixture", [
+    let saved = await saveStoreCheckpoint(store, "Plan", "fixture", [
       {
         path: "plan.json",
         text: JSON.stringify({ schema: "pymtheg.plan/v1", items: [item] }),
@@ -206,7 +206,7 @@ test("administrative plan review updates preserve code intent while acceptance c
     );
     state = await readImplementation(store);
     const update = async (value) => {
-      saveStoreCheckpoint(
+      await saveStoreCheckpoint(
         store,
         "Update",
         "fixture",

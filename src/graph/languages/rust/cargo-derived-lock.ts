@@ -23,8 +23,10 @@ import {
 import {
   fetchDependencies,
   type HostCargo,
-  type Manifests,
+  manifestCopy,
+  type ManifestCopy,
   offlineLock,
+  removeManifestCopy,
 } from "./cargo-run.js";
 import { missingDependencySources } from "./dependency-source.js";
 import { readToml, table, type TomlTable } from "./toml.js";
@@ -90,7 +92,7 @@ export async function withDerivedLocks(
   const overrides = configOverrides(contexts);
   if (overrides.open || overrides.names.size || !registryDependencies(contexts))
     return { contexts: [...contexts], notices };
-  const manifests: Manifests = contexts
+  const manifests = contexts
     .filter((c) => posix.basename(c.path) === "Cargo.toml")
     .map((c) => [c.path, c.status === "clean" ? c.text : null] as const)
     .sort((a, b) => (a[0] < b[0] ? -1 : 1));
@@ -102,7 +104,12 @@ export async function withDerivedLocks(
       message: `cargo fetch failed for ${root}: ${error.replace(/\.$/, "")}. Links into packages missing from Cargo's cache stay unresolved.`,
       files: [root],
     });
-  const fetchLocked = async (lock: Context) => {
+  // Roots are asked a few at a time, each concurrent call on its own copy.
+  const CONCURRENT = 4;
+  const copies = Array.from({ length: CONCURRENT }, () =>
+    manifestCopy(manifests, cargo?.checkout),
+  );
+  const fetchLocked = async (lock: Context, copy: ManifestCopy) => {
     const root = posix.join(posix.dirname(lock.path), "Cargo.toml");
     const { missing } = missingDependencySources([lock], home, false);
     if (!missing || !manifests.some(([path]) => path === root)) return;
@@ -113,7 +120,7 @@ export async function withDerivedLocks(
       );
     const result = await fetchDependencies(
       root,
-      manifests,
+      copy,
       lock.text,
       home,
       cargo,
@@ -127,7 +134,7 @@ export async function withDerivedLocks(
     if (/--locked was passed/.test(result.error)) {
       const updated = await fetchDependencies(
         root,
-        manifests,
+        copy,
         lock.text,
         home,
         cargo,
@@ -142,9 +149,12 @@ export async function withDerivedLocks(
     }
     failed(root, result.error);
   };
-  const derive = async (root: string): Promise<Context | undefined> => {
+  const derive = async (
+    root: string,
+    copy: ManifestCopy,
+  ): Promise<Context | undefined> => {
     const offline = cargo
-      ? await offlineLock(root, manifests, home, cargo, signal)
+      ? await offlineLock(root, copy, home, cargo, signal)
       : null;
     // Cargo counts the package as a member of an enclosing workspace.
     if (offline && "member" in offline) return undefined;
@@ -152,7 +162,7 @@ export async function withDerivedLocks(
     if (!text && cargo && fetch) {
       const result = await fetchDependencies(
         root,
-        manifests,
+        copy,
         undefined,
         home,
         cargo,
@@ -173,19 +183,30 @@ export async function withDerivedLocks(
       ? derivedContext(posix.join(posix.dirname(root), "Cargo.lock"), text)
       : undefined;
   };
-  // A few roots at a time: each runs its own Cargo.
   const locks = fetch
     ? contexts.filter(
         (c) => posix.basename(c.path) === "Cargo.lock" && c.status === "clean",
       )
     : [];
-  for (let i = 0; i < locks.length; i += 4)
-    await Promise.all(locks.slice(i, i + 4).map(fetchLocked));
   const roots = unlockedRoots(contexts);
   const derived: Context[] = [];
-  for (let i = 0; i < roots.length; i += 4)
-    for (const lock of await Promise.all(roots.slice(i, i + 4).map(derive)))
-      if (lock) derived.push(lock);
+  try {
+    for (let i = 0; i < locks.length; i += CONCURRENT)
+      await Promise.all(
+        locks
+          .slice(i, i + CONCURRENT)
+          .map((lock, slot) => fetchLocked(lock, copies[slot]!)),
+      );
+    for (let i = 0; i < roots.length; i += CONCURRENT)
+      for (const lock of await Promise.all(
+        roots
+          .slice(i, i + CONCURRENT)
+          .map((root, slot) => derive(root, copies[slot]!)),
+      ))
+        if (lock) derived.push(lock);
+  } finally {
+    await Promise.all(copies.map(removeManifestCopy));
+  }
   return {
     contexts: [...contexts.map((c) => replaced.get(c.path) ?? c), ...derived],
     notices,
