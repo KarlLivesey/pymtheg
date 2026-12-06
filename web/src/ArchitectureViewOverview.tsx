@@ -89,6 +89,10 @@ export function ArchitectureViewOverview({
                 ["method", "Methods"],
                 ["field", "Fields"],
                 ["constant", "Constants"],
+                ["actor", "Actors"],
+                ["external-system", "External systems"],
+                ["data-store", "Data stores"],
+                ["event", "Events"],
               ] as const
             ).map(([id, label]) => {
               const count = planningEntities.filter(

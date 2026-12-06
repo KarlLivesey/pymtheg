@@ -57,6 +57,8 @@ export function rollupStatements(
      SELECT f.path,(SELECT count(*) FROM ${g("graph_symbols")} s WHERE s.file=f.path)
      FROM ${g("graph_files")} f WHERE f.path IN (${scope})`,
   ];
+  // Unary + keeps SQLite on the file index: the target and resolution
+  // indexes each match a large share of all links.
   const pairs = [
     `DELETE FROM graph_rollup_pairs WHERE src IN (${scope})`,
     // One target: the link's own target.
@@ -67,14 +69,14 @@ export function rollupStatements(
     `INSERT INTO graph_rollup_pairs SELECT l.file,t.file,l.kind,'all-of',count(DISTINCT l.id)
      FROM ${g("graph_links")} l JOIN ${g("graph_candidates")} c ON c.link=l.id
      JOIN ${g("graph_symbols")} t ON t.id=c.symbol
-     WHERE l.file IN (${scope}) AND l.target IS NULL AND l.resolution='resolved'
+     WHERE l.file IN (${scope}) AND +l.target IS NULL AND +l.resolution='resolved'
        AND l.kind<>'${STRUCTURE}'
      GROUP BY l.file,t.file,l.kind`,
     // No target in the project: unknown, or libraries only.
     `INSERT INTO graph_rollup_pairs SELECT l.file,NULL,l.kind,
        CASE WHEN l.resolution='unresolved' THEN 'unresolved' ELSE 'library' END,count(*)
      FROM ${g("graph_links")} l
-     WHERE l.file IN (${scope}) AND l.target IS NULL AND l.kind<>'${STRUCTURE}'
+     WHERE l.file IN (${scope}) AND +l.target IS NULL AND l.kind<>'${STRUCTURE}'
        AND NOT EXISTS (SELECT 1 FROM ${g("graph_candidates")} c WHERE c.link=l.id)
      GROUP BY l.file,l.kind,4`,
   ];

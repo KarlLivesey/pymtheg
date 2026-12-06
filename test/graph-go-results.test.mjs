@@ -71,6 +71,7 @@ test("pointer conversions link to the type, and a method on the converted value 
     "batch.go": lines(
       "package pebble",
       'import "example.com/m/internal/base"',
+      'import "go/ast"',
       "type Batch struct{ n int }",
       "func (b *Batch) Apply() {}",
       "var _ Writer = (*Batch)(nil)",
@@ -79,6 +80,8 @@ test("pointer conversions link to the type, and a method on the converted value 
       "\t(*Batch)(nil).Apply()",
       "\t_ = (*base.Key)(nil).Len()",
       "\t(*fp)()",
+      "\t_ = (*ast.CallExpr)(nil)",
+      "\t_ = (*byte)(nil)",
       "}",
     ),
     "internal/base/key.go": lines(
@@ -107,6 +110,17 @@ test("pointer conversions link to the type, and a method on the converted value 
     at(links, "batch.go", "(*base.Key)(nil).Len").target,
     "internal/base/key.go:method:(*Key).Len",
   );
+  // A library type: named as `ast.CallExpr(x)` would name it.
+  assert.deepEqual(at(links, "batch.go", "*ast.CallExpr", "calls").libraries, [
+    {
+      ecosystem: "go-std",
+      unit: "go/ast",
+      symbol: "CallExpr",
+      evidence: "import-binding",
+    },
+  ]);
+  // A predeclared type is not linked, as in `byte(x)`.
+  assert.deepEqual(named("*byte"), []);
   // Dereferencing a pointer to a func value is a call, not a conversion.
   const deref = at(links, "batch.go", "*fp", "calls");
   assert.equal(deref.target, null);
