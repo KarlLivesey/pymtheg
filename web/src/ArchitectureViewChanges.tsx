@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { useEffect } from "react";
 import type {
   differenceSchema,
   revisionSchema,
@@ -13,6 +14,7 @@ export function ArchitectureViewChanges({
   baseline,
   difference,
   byId,
+  need,
   compareWith,
 }: {
   index: ArchitectureIndex;
@@ -20,8 +22,13 @@ export function ArchitectureViewChanges({
   baseline: string;
   difference: import("zod").infer<typeof differenceSchema> | null;
   byId: Map<string, ArchitectureEntity>;
+  /** Looks up the records the comparison names. */
+  need: (ids: Iterable<string | undefined>) => void;
   compareWith: (current: string, previous: string) => void;
 }) {
+  useEffect(() => {
+    if (difference) need([...difference.added, ...difference.changed]);
+  }, [difference, need]);
   return (
     <section className="architecture-import">
       <h2>Compare architecture revisions</h2>
