@@ -12,6 +12,7 @@
  * (`inherentReached`). Anything else is withheld.
  */
 import type { GraphLink, LibraryTarget } from "../../types.js";
+import type { LibraryPath } from "./library.js";
 import {
   sourceInherentMethod,
   sourceTraitIdentity,
@@ -111,6 +112,41 @@ function inherentTarget(
   site: { file: string; scope: string },
   argumentBounds: ArgumentBounds | undefined,
 ): LibraryTarget | undefined {
+  const selected = dependencyInherentMethod(
+    st,
+    typed,
+    name,
+    loc,
+    site,
+    argumentBounds,
+  );
+  return (
+    selected && {
+      ...selected.lib.unit,
+      symbol: [...selected.lib.parts, name].join("::"),
+      evidence: "declaring-owner",
+    }
+  );
+}
+
+/**
+ * The dependency type's inherent method a call on `typed` reaches, with
+ * the type's library path and the receiver's own written type (`Self`).
+ */
+export function dependencyInherentMethod(
+  st: RustResolver,
+  typed: Typed,
+  name: string,
+  loc: Place,
+  site: { file: string; scope: string },
+  argumentBounds: ArgumentBounds | undefined,
+):
+  | {
+      lib: LibraryPath & { source: SourceRef };
+      method: InherentMethod;
+      self: string;
+    }
+  | undefined {
   const ref = splitReference(st, typed.text);
   if (!ref || (ref.borrow !== "owned" && typed.borrow !== "owned"))
     return undefined;
@@ -160,9 +196,9 @@ function inherentTarget(
   )
     return undefined;
   return {
-    ...lib.unit,
-    symbol: [...lib.parts, name].join("::"),
-    evidence: "declaring-owner",
+    lib: { ...lib, source: lib.source },
+    method,
+    self: compact(ref.text),
   };
 }
 
