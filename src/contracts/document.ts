@@ -46,6 +46,8 @@ export type ContractDeclaration = Origin &
           name: string;
           mode: PassMode;
           type: ContractType;
+          /** Stated `bound name <= N` of a Nat parameter, as a decimal. */
+          bound?: string;
         }[];
         result: ContractType;
         maySuspend?: boolean;
@@ -229,11 +231,20 @@ export function contractDocument(
         declarations.push({
           ...base,
           kind: "callable",
-          parameters: d.params.map((p) => ({
-            name: p.name,
-            mode: p.mode,
-            type: ref(p.type),
-          })),
+          parameters: d.params.map((p) => {
+            const t = ref(p.type),
+              bound = d.meta.bounds[p.name];
+            return {
+              name: p.name,
+              mode: p.mode,
+              type: t,
+              ...(bound !== undefined &&
+              t.kind === "primitive" &&
+              t.name === "Nat"
+                ? { bound: String(bound) }
+                : {}),
+            };
+          }),
           result: ref(d.result),
           ...([...(ir.effects.get(d.id) ?? [])].some((effect) =>
             /^(remote|io)\./.test(effect),

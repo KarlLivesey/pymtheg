@@ -31,7 +31,8 @@ implementation evidence. This ledger refines its contracts. No approval gate.
   All exits, including match alternatives/cancellation, preserve obligations.
   Transfer records a new obligation owner; abstract callees require `settles`
   summaries indexed by each result alternative and Cancelled. Absence leaves
-  an obligation pending. No general aliasing or owned collections.
+  an obligation pending. No general aliasing; owned collections only as
+  `List<R>` parameters.
 - `retry A on Variant { ... }` means at most A total executions. Local accounting
   is a conservative upper bound; retry outcomes must be declared result tags.
   Cancellation is an explicit alternative `on cancel { ... }` on a flow; checks
@@ -4691,6 +4692,19 @@ was given. Bounds and preconditions are checked at the call as for any
 operation. `take` parameters (which need settlement on each response) and
 resource-valued results stay unsupported with a located behaviour finding.
 
+### Idiomatic Go and Rust contract signatures
+
+Generated Go and Rust contracts follow each language's usual form, so that
+code written the usual way can satisfy them. In Go, a callable's own
+`Result<T, E>` returns `(T, error)`, or `error` when T is Unit. Its error
+types get an `Error()` method, and the error type is named in a comment.
+`Result` nested inside other types keeps the generic `Result[S, E]`. A
+callable with a `remote.` or `io.` effect (the same rule that makes
+TypeScript return a Promise) takes `ctx context.Context` first in Go and is
+`async` in Rust. A Nat parameter with a stated `bound` uses the smallest
+native type that holds the bound (Rust `u64`; Go `int` up to 2^31-1, then
+`int64`, then `uint64`). Unbounded Nat and Int stay arbitrary-precision.
+
 ### Parameterised machines
 A machine can take fixed Nat size parameters and hold indexed state
 (`busy[workers]`). Events and invariants take index binders (`w in workers`),
@@ -4703,6 +4717,17 @@ the one the author wrote. Indices must be fixed by binders and parameters; a
 state-dependent index is reported unsupported rather than expanded into case
 splits. Expansion is capped at 4,096 states, event instances and invariant
 terms, and a larger machine is reported unsupported with its size.
+
+
+### History archives carry design data
+A history archive (v4) carries plan versions with their entries, code links
+and the recorded changes of both, as stored rows, beside the checkpoints.
+Import adds what the project lacks. Where both sides hold the same version,
+link or record identity differently, recorded change IDs decide: the side
+holding changes to it that the other lacks is newer and wins; when both sides
+changed it, or neither history explains the difference, the whole import is
+refused and nothing changes. Nothing is dropped or overwritten silently.
+v1–v3 archives import as before, with no design data.
 
 ### Machine composition
 A machine reads or assigns another machine's state as `M.s` (and `M.s[i]`
@@ -4736,6 +4761,19 @@ flags are finite, so it always stops. Findings come from the final walk, so
 a transfer, illegal transition or wrong state in a later iteration is a
 counterexample. A literal positive count leaves the loop only from an
 iteration's end state; any other count may also skip the body.
+
+### Owned collections: `take`/`borrow` `List<R>` parameters
+
+A parameter of type `List<R>`, where `R` is a resource, may be passed by
+`take`, `borrow` or `borrow mut`. Every element starts in `R`'s initial state.
+An owned list is settled by a `for x in list` loop whose body settles `x` on
+every path; the loop consumes the list. Returning before that loop, or from
+inside it, leaves the remaining elements unsettled (O004). A cancellation
+handler settles them with its own loop over the list, which also covers an
+element an interrupted iteration left in another state. The list can be
+transferred whole with `take`. List literals of resources, nested containers,
+aliases and resource lists in results stay O007. Behaviour checks enumerate
+every length up to the list's `bound`, each element a fresh resource.
 
 ### Eventually rules and fair events
 A machine states liveness as `eventually name [binders] [after p] = q;`:
