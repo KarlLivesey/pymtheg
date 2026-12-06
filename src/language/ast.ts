@@ -40,7 +40,13 @@ export type Expr = Located &
         body: Expr;
       }
     | { kind: "call"; name: string; args: Arg[] }
-    | { kind: "record"; name: string; fields: { name: string; value: Expr }[] }
+    | {
+        kind: "record";
+        name: string;
+        fields: { name: string; value: Expr }[];
+        /** `..base` copies every field the literal does not set. */
+        base?: Expr;
+      }
     | { kind: "list"; items: Expr[] }
     | { kind: "unary"; op: string; expr: Expr }
     | { kind: "binary"; op: string; left: Expr; right: Expr }
@@ -307,7 +313,7 @@ export function exprChildren(e: Expr): Expr[] {
     case "call":
       return e.args.map((a) => a.expr);
     case "record":
-      return e.fields.map((f) => f.value);
+      return [...e.fields.map((f) => f.value), ...(e.base ? [e.base] : [])];
     case "list":
       return e.items;
     case "unary":

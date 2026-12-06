@@ -182,7 +182,12 @@ function expression(f: Frame, e: ContractExpr): string {
         ? `{ tag: ${JSON.stringify(e.name)}, value: ${expression(f, e.payload)} }`
         : `{ tag: ${JSON.stringify(e.name)} }`;
     case "record":
-      return `{ ${e.fields.map((x) => `${objectKey(x.name)}: ${expression(f, x.value)}`).join(", ")} }`;
+      return `{ ${[
+        ...(e.base ? [`...${expression(f, e.base)}`] : []),
+        ...e.fields.map(
+          (x) => `${objectKey(x.name)}: ${expression(f, x.value)}`,
+        ),
+      ].join(", ")} }`;
     case "list":
       return `[${e.items.map((x) => expression(f, x)).join(", ")}]`;
     case "unary":
