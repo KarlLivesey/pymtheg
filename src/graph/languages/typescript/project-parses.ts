@@ -71,12 +71,11 @@ export function beginProgram(shared: SharedParses, group: ProjectGroup): void {
 export const optionsKey = (group: ProjectGroup): string =>
   keyFor({ ...group.options, pathsBasePath: undefined }, affecting);
 
-/** What a file is parsed and bound with in `group`'s program. */
+/** What a file is parsed and bound with, under a program's `options` key. */
 export function parseKey(
-  group: ProjectGroup,
+  options: string,
   parse: ts.ScriptTarget | ts.CreateSourceFileOptions,
 ): string {
-  const options = optionsKey(group);
   const { languageVersion, impliedNodeFormat, jsDocParsingMode } =
     typeof parse === "object" ? parse : { languageVersion: parse };
   return `${options}|${languageVersion}|${impliedNodeFormat}|${jsDocParsingMode}`;
@@ -104,4 +103,55 @@ export function keepParse(
   file: ts.SourceFile,
 ): void {
   shared.current.set(name, { key, text, file });
+}
+
+/** The compiler's library resolution and its module-resolution options. */
+const resolution = ts as unknown as {
+  moduleResolutionOptionDeclarations?: readonly unknown[];
+  resolveLibrary?: (
+    libraryName: string,
+    resolveFrom: string,
+    options: ts.CompilerOptions,
+    host: ts.ModuleResolutionHost,
+  ) => ts.ResolvedModuleWithFailedLookupLocations;
+};
+const resolutionOptions = resolution.moduleResolutionOptionDeclarations;
+const resolveLibrary = resolution.resolveLibrary;
+if (!resolutionOptions || !resolveLibrary)
+  throw Error(
+    "The pinned TypeScript compiler no longer exposes its library resolution",
+  );
+
+/**
+ * Library resolutions of one analysis, shared by its programs. Each program
+ * looked for every `lib` file's replacement package (`@typescript/lib-*`)
+ * up the directories from its config, through the snapshot's dependency
+ * probes: on microsoft/TypeScript's thousands of inferred programs that was
+ * a tenth of the index. The answer depends only on the library, the
+ * directory it is resolved from, the module-resolution options and the
+ * snapshot, which every program of an analysis shares.
+ */
+export type LibraryResolutions = Map<
+  string,
+  ts.ResolvedModuleWithFailedLookupLocations
+>;
+
+/** `host.resolveLibrary`: the compiler's answer, once per analysis. */
+export function sharedLibraryResolution(
+  resolutions: LibraryResolutions,
+  host: ts.ModuleResolutionHost,
+): (
+  libraryName: string,
+  resolveFrom: string,
+  options: ts.CompilerOptions,
+) => ts.ResolvedModuleWithFailedLookupLocations {
+  return (libraryName, resolveFrom, options) => {
+    const key = `${libraryName}\0${resolveFrom}\0${keyFor!(options, resolutionOptions!)}`;
+    let resolved = resolutions.get(key);
+    if (!resolved) {
+      resolved = resolveLibrary!(libraryName, resolveFrom, options, host);
+      resolutions.set(key, resolved);
+    }
+    return resolved;
+  };
 }

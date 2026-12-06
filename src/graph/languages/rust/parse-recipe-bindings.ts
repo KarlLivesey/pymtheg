@@ -4,7 +4,7 @@
 // expression, or the call the closure is passed to) and the destructuring
 // steps from it to the binding, for the resolver to follow with Rust's
 // binding modes.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import type { Json } from "../../types.js";
 import type { Binding } from "./parse-bindings.js";

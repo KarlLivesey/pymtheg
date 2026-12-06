@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
+import { beginImmediate } from "../storage/write-lock.js";
 import { count } from "./work.js";
+import { rollupTables } from "./store-rollup.js";
 
 /**
  * Resolution derived from the stored target, set-member and library rows
@@ -180,6 +182,20 @@ export function createGraphSchema(
       db.exec(libraryTables);
     });
   db.exec(graphTables);
+  // The per-file rollup (store-rollup.ts). A store that gets it now has
+  // every file to roll up once, at the end of its next index run.
+  const rollupNew = !db
+    .prepare(
+      "SELECT 1 FROM sqlite_master WHERE type='table' AND name='graph_rollup_dirty'",
+    )
+    .get();
+  if (rollupNew)
+    migrate(() => {
+      db.exec(rollupTables);
+      db.exec(
+        "INSERT OR IGNORE INTO graph_rollup_dirty SELECT path FROM graph_files",
+      );
+    });
   // Path-only markers from early W2-M builds have unknown provenance. Adding
   // nullable columns makes them cache misses until a successful parse stamps them.
   const markerColumns = new Set(
@@ -220,6 +236,7 @@ export function schemaCurrent(db: DatabaseSync): boolean {
       schema === GRAPH_SCHEMA &&
       graphObjects.every((name) => names.has(name)) &&
       names.has("graph_index_dirty_graph_files_INSERT") &&
+      names.has("graph_rollup_member_removed") &&
       ["hash", "module", "version"].every((name) => columns.has(name))
     );
   } catch {
@@ -255,5 +272,5 @@ function installInvalidationTriggers(db: DatabaseSync): void {
           WHEN EXISTS(SELECT 1 FROM graph_meta WHERE key='command-complete')
             OR EXISTS(SELECT 1 FROM graph_meta WHERE key='analysis-complete') BEGIN
             DELETE FROM graph_meta WHERE key IN ('command-complete','analysis-complete'); END;`);
-  db.exec(`BEGIN IMMEDIATE;\n${ddl.join("\n")}\nCOMMIT;`);
+  beginImmediate(db, `\n${ddl.join("\n")}\nCOMMIT;`);
 }

@@ -35,14 +35,90 @@ export interface RunInputs {
   readonly hooks: TypeScriptModuleOptions;
   /** A failed file a loading program may read (see `analyze`). */
   readonly quiet: (path: string) => boolean;
+  /** Called once per file, when its first result is delivered. */
+  readonly progress?: ((path: string) => void) | undefined;
 }
 
+/** Where a full analysis hands results over as it has them (`emit`). */
+export interface ResultSink {
+  readonly emit: (file: AnalyzedFile) => void;
+  readonly reviseEmitted: (
+    revise: (file: AnalyzedFile) => AnalyzedFile,
+  ) => void;
+}
+
+/**
+ * How a published result changes when the compiler threw on `path` while a
+ * later project was analysed (see `retract` below).
+ */
+function retraction(
+  path: string,
+  readers: ReadonlySet<string>,
+): (result: ParseResult) => ParseResult {
+  return (result) => {
+    if (result.status === "failed") return result;
+    const data = result.data as
+      | { project?: string | null; inferredProgram?: string }
+      | undefined;
+    const read =
+      data?.project !== undefined && readers.has(resultProgram(data));
+    return {
+      ...result,
+      links: result.links.map((link) => {
+        const data = (link.data ?? {}) as { [key: string]: Json };
+        const targets = (data.targets ?? []) as unknown as TargetFact[];
+        if (targets.some((target) => target.file === path)) {
+          const next: { [key: string]: Json } = {
+            ...data,
+            reason: "target-unavailable",
+          };
+          delete next.targets;
+          delete next.libraryFacts;
+          delete next.mergedGlobal;
+          return { ...link, data: next };
+        }
+        if (!read || link.kind === "contains" || data.reason === "invalid-code")
+          return link;
+        const next = { ...data };
+        assume(next, "no-unseen-declarations");
+        return { ...link, data: next };
+      }),
+    };
+  };
+}
+
+/** For each file, the names of the programs that loaded (or asked for) it. */
+function programsByFile(
+  programs: ReadonlyMap<ProjectGroup, ReadonlySet<string>>,
+): Map<string, Set<string>> {
+  const byFile = new Map<string, Set<string>>();
+  for (const [group, paths] of programs) {
+    const name = groupName(group);
+    for (const path of paths) {
+      const names = byFile.get(path);
+      if (names) names.add(name);
+      else byFile.set(path, new Set([name]));
+    }
+  }
+  return byFile;
+}
+
+/**
+ * Analyses every project group. With a sink (a full analysis), each valid
+ * result is emitted when its project is done, so the results of the whole
+ * project are never held. What later projects decide about an emitted
+ * result (a retraction, the programs that loaded its file, the failed-files
+ * digest) is applied to it in one pass at the end, in the same order as to
+ * the results held here. Failed and tied results are returned.
+ */
 export function runAnalysis(
   inputs: RunInputs,
   model: ProjectModel,
   scope?: Scope,
+  sink?: ResultSink,
 ): AnalyzedFile[] {
   const { files, dependencyInputs } = inputs;
+  const streaming = scope ? undefined : sink;
   const libraries = libraryReader(
     model.manifests,
     files,
@@ -54,6 +130,15 @@ export function runAnalysis(
   const byPath = new Map(files.map((file) => [file.path, file]));
   const captured = new Set(byPath.keys());
   const results: AnalyzedFile[] = [];
+  /** Results emitted so far. */
+  let emitted = 0;
+  /** Retractions, each applied to the results emitted before it. */
+  const retractions: {
+    before: number;
+    path: string;
+    message: string;
+    redecide: (result: ParseResult) => ParseResult;
+  }[] = [];
   // A broken config or manifest fails only the files it governs, not the module.
   // (A scoped analysis delivers these itself.)
   if (!scope)
@@ -64,10 +149,18 @@ export function runAnalysis(
   const loadedBy = new Map<ProjectGroup, Set<string>>();
   /** The failed files each project's program asked for (C-38). */
   const askedBy = new Map<ProjectGroup, ReadonlySet<string>>();
+  const delivered = new Set<string>();
   const deliver = (path: string, result: ParseResult) => {
+    if (inputs.progress && !delivered.has(path)) {
+      delivered.add(path);
+      inputs.progress(path);
+    }
     if (model.ties.has(path))
       tiedResults.set(path, [...(tiedResults.get(path) ?? []), result]);
-    else results.push({ path, result });
+    else if (streaming && result.status !== "failed") {
+      streaming.emit({ path, result });
+      emitted++;
+    } else results.push({ path, result });
   };
   /**
    * One rule for a file the compiler threw on while a later project was
@@ -83,40 +176,9 @@ export function runAnalysis(
     const readers = new Set<string>();
     for (const [group, loaded] of loadedBy)
       if (loaded.has(path)) readers.add(groupName(group));
-    const redecide = (result: ParseResult): ParseResult => {
-      if (result.status === "failed") return result;
-      const data = result.data as
-        | { project?: string | null; inferredProgram?: string }
-        | undefined;
-      const read =
-        data?.project !== undefined && readers.has(resultProgram(data));
-      return {
-        ...result,
-        links: result.links.map((link) => {
-          const data = (link.data ?? {}) as { [key: string]: Json };
-          const targets = (data.targets ?? []) as unknown as TargetFact[];
-          if (targets.some((target) => target.file === path)) {
-            const next: { [key: string]: Json } = {
-              ...data,
-              reason: "target-unavailable",
-            };
-            delete next.targets;
-            delete next.libraryFacts;
-            delete next.mergedGlobal;
-            return { ...link, data: next };
-          }
-          if (
-            !read ||
-            link.kind === "contains" ||
-            data.reason === "invalid-code"
-          )
-            return link;
-          const next = { ...data };
-          assume(next, "no-unseen-declarations");
-          return { ...link, data: next };
-        }),
-      };
-    };
+    const redecide = retraction(path, readers);
+    if (streaming)
+      retractions.push({ before: emitted, path, message, redecide });
     for (const item of results)
       item.result =
         item.path === path ? failed(message) : redecide(item.result);
@@ -150,26 +212,8 @@ export function runAnalysis(
         model.ties.get(path)!.map((group) => group.config),
       ),
     });
-  // Every result names the programs that loaded its file (C-38): an edit
-  // of the file is compared in each of them before other files' results
-  // are kept. A failed file names the programs that asked for it: an
-  // edit read by one of those is never scoped.
-  if (!scope)
-    for (const item of results) {
-      const data = item.result.data as { [key: string]: Json } | undefined;
-      if (data?.analyzer !== MODULE_VERSION) continue;
-      const names = new Set<string>();
-      for (const [group, loaded] of item.result.status === "failed"
-        ? askedBy
-        : loadedBy)
-        if (loaded.has(item.path)) names.add(groupName(group));
-      item.result = {
-        ...item.result,
-        data: { ...data, loadedBy: [...names].sort() },
-      };
-    }
   // Every result records the digest of the module's failed files and
-  // their content, so an unchanged re-index can recognise them (above).
+  // their content, so an unchanged re-index can recognise them (index.ts).
   // (A scoped analysis parses only some files: it keeps the edited
   // file's recorded digest, the failed files being the same.)
   const failedFilesDigest =
@@ -179,50 +223,85 @@ export function runAnalysis(
         .filter((file) => model.syntaxFailures.has(file.path))
         .map((file) => [file.path, file.hash] as const),
     );
-  if (failedFilesDigest)
-    for (const item of results) {
-      const data = item.result.data as { [key: string]: Json } | undefined;
-      if (data?.analyzer === MODULE_VERSION)
-        item.result = {
-          ...item.result,
-          data: { ...data, failedFilesDigest },
+  // Each file's programs, by path, built once when the results are
+  // finished: asking every project for every result was quadratic in a
+  // checkout of thousands of inferred projects.
+  let loading: Map<string, Set<string>> | undefined;
+  let asking: Map<string, Set<string>> | undefined;
+  const finish = (item: AnalyzedFile): AnalyzedFile => {
+    let result = item.result;
+    // Every result names the programs that loaded its file (C-38): an
+    // edit of the file is compared in each of them before other files'
+    // results are kept. A failed file names the programs that asked for
+    // it: an edit read by one of those is never scoped.
+    if (!scope) {
+      const data = result.data as { [key: string]: Json } | undefined;
+      if (data?.analyzer === MODULE_VERSION) {
+        const programs =
+          result.status === "failed"
+            ? (asking ??= programsByFile(askedBy))
+            : (loading ??= programsByFile(loadedBy));
+        const names = programs.get(item.path) ?? new Set<string>();
+        result = {
+          ...result,
+          data: { ...data, loadedBy: [...names].sort() },
         };
+      }
     }
-  // Only failures reproduced from this file alone may outlive a project
-  // analysis. Config/ownership failures, compiler/checker limits, internal
-  // exceptions and diagnostics added by a Program remain retryable. Compare
-  // the whole diagnostic set: a local syntax error must not hide another,
-  // context-dependent failure. Tied configs may order diagnostics differently.
-  for (const item of results) {
-    if (
-      item.result.status !== "failed" ||
-      item.result.failureKind === "transient"
-    )
-      continue;
-    const file = byPath.get(item.path)!;
-    // Recover the harness transcript after ordinary analysis. Other
-    // programs still cannot import it as a single TypeScript file or
-    // acquire its isolated declarations as globals.
-    if (!scope && model.syntaxFailures.has(item.path)) {
-      const baseline = recoverCompilerBaseline(file.path, file.text);
-      if (baseline) {
-        item.result = {
+    if (failedFilesDigest) {
+      const data = result.data as { [key: string]: Json } | undefined;
+      if (data?.analyzer === MODULE_VERSION)
+        result = { ...result, data: { ...data, failedFilesDigest } };
+    }
+    // Only failures reproduced from this file alone may outlive a project
+    // analysis. Config/ownership failures, compiler/checker limits, internal
+    // exceptions and diagnostics added by a Program remain retryable. Compare
+    // the whole diagnostic set: a local syntax error must not hide another,
+    // context-dependent failure. Tied configs may order diagnostics differently.
+    if (result.status === "failed" && result.failureKind !== "transient") {
+      const file = byPath.get(item.path)!;
+      // Recover the harness transcript after ordinary analysis. Other
+      // programs still cannot import it as a single TypeScript file or
+      // acquire its isolated declarations as globals.
+      const baseline =
+        !scope &&
+        model.syntaxFailures.has(item.path) &&
+        recoverCompilerBaseline(file.path, file.text);
+      if (baseline)
+        result = {
           ...baseline,
           data: {
-            ...(item.result.data as Record<string, Json> | undefined),
+            ...(result.data as Record<string, Json> | undefined),
             ...(baseline.data as Record<string, Json>),
           },
         };
-        continue;
+      else {
+        const local = syntaxFailure(file.path, file.text);
+        if (
+          local &&
+          diagnosticSet(local.diagnostics) === diagnosticSet(result.diagnostics)
+        )
+          result = { ...result, failureKind: "content" };
       }
     }
-    const local = syntaxFailure(file.path, file.text);
-    if (
-      local &&
-      diagnosticSet(local.diagnostics) ===
-        diagnosticSet(item.result.diagnostics)
-    )
-      item.result = { ...item.result, failureKind: "content" };
+    return result === item.result ? item : { path: item.path, result };
+  };
+  if (streaming && emitted) {
+    let index = 0;
+    streaming.reviseEmitted((item) => {
+      let result = item.result;
+      for (const retracted of retractions)
+        if (index < retracted.before)
+          result =
+            item.path === retracted.path
+              ? failed(retracted.message)
+              : retracted.redecide(result);
+      index++;
+      const revised = finish(
+        result === item.result ? item : { path: item.path, result },
+      );
+      return revised;
+    });
   }
-  return results;
+  return results.map(finish);
 }

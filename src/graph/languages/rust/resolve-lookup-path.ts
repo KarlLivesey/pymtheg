@@ -14,7 +14,7 @@ import {
   withoutFailedFiles,
   withoutLifetimes,
 } from "./resolve-common.js";
-import { dependencyLookup, find } from "./resolve-find.js";
+import { absenceBreaksBuild, dependencyLookup, find } from "./resolve-find.js";
 import { inScope } from "./resolve-in-scope.js";
 import { broken, ownerPlace, qualified } from "./resolve-layout.js";
 import { itemPresence } from "./resolve-lazy.js";
@@ -79,7 +79,10 @@ export function findUsePath(
         seen,
         allowGlobs,
         undefined,
-        mayNameExternCrate(st, path, loc.crate),
+        mayNameExternCrate(st, path, loc.crate) ||
+          // A block's `use` head may be bound outside the block.
+          (scope !== loc.local &&
+            !/^(?:::|\$extern::|(?:crate|self|super)(?:::|$))/.test(path)),
       );
     } finally {
       st.libraryImportScope = previous;
@@ -296,6 +299,15 @@ export function lookupPath(
             },
           ])
         : dependencyResult;
+      if (
+        found &&
+        // A bare value name may be a local binding this lookup did not see.
+        (parts.length > 0 || (ns !== "value" && ns !== "any")) &&
+        absenceBreaksBuild(st, found, dependencyResult, first, loc, ns)
+      ) {
+        result = { ...found, complete: true };
+        delete result.reason;
+      }
     }
   }
   if (absolute && !loc.crate.edition) {

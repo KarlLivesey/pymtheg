@@ -405,7 +405,7 @@ expect((await call("plan_versions", { linkIds: true })).version.items[0].code[0]
 const planDriftReply = await call("plan_versions", { action: "drift" });
 expect(planDriftReply.graph.syncMode === undefined && Array.isArray(planDriftReply.unplanned));
 const planNext = await call("plan_versions", { action: "finish", next: { id: "v2" } });
-expect(planNext.version.id === "v2" && planNext.versions[0].status === "finished");
+expect(planNext.version.id === "v2" && planNext.versions.find((v) => v.id === "v1").status === "finished");
 await call("plan_versions", { action: "plan", items: [{ item: "MCPPLAN1" }] });
 await write("mcp-plan-demo.go", "package p\nfunc McpPlanDemo(n int) int { return n * 3 }\n");
 let planEdited = await call("plan_versions", {});
@@ -417,8 +417,9 @@ expect(planEdited.version.items[0].state === "built" && planEdited.graph.staleFi
 ```
 
 Graph links retain `decidedBy: "toolchain"` when the core records it, beside their
-certainty. `summary.toolchain` carries the route state; unusually large state is
-marked `toolchainTruncated` with an exact detail reference. The core's
+certainty. `summary.toolchain` carries each route's state, version and link
+counts; its cache key, tool paths and compiler probe are in section `detail`
+(ref `toolchain`) and in `pymtheg doctor`. The core's
 `toolchain-inputs-not-rechecked` warning is preserved on no-sync answers: stored
 toolchain decisions are not a fresh compiler check. These fields do not promote
 a candidate or unresolved call to definite.
