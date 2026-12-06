@@ -88,5 +88,11 @@ test("Go declarations carry their doc comment as a note, and the file its packag
     "Cart holds items.\n\nIt is not safe for concurrent use.",
   );
   assert.equal(notes["function Total"], "Total adds the items.");
+  // How many lines the comment (and a directive under it) take above.
+  const docLines = Object.fromEntries(
+    result.symbols.map((s) => [`${s.kind} ${s.name}`, s.data?.docLines]),
+  );
+  assert.equal(docLines["struct Cart"], 3);
+  assert.equal(docLines["function Total"], 2);
   assert.equal(notes["function Bare"], undefined);
 });
