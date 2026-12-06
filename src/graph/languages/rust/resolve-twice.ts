@@ -8,7 +8,12 @@
  * after the loop and put back between the tails, because a lookup that meets
  * a cut can answer differently once other lookups have run.
  */
-import type { AddedLink, LinkResolution } from "../../types.js";
+import type {
+  AddedLink,
+  GraphLink,
+  Json,
+  LinkResolution,
+} from "../../types.js";
 import { decideLoop, finishDecisions } from "./resolve-decide.js";
 import { retryAndReport } from "./resolve-retry.js";
 import { RustResolver } from "./resolve-state.js";
@@ -32,6 +37,14 @@ export function resolveRustTwice(...args: Parameters<typeof resolveRust>): {
   resolved: LinkResolution[];
   derived: AddedLink[];
 } {
+  // The links whose conditions the analysis decides: the resolve pass reads
+  // them back with those conditions, so its tail reads them so too.
+  const gates = new Map<GraphLink, string[]>();
+  const [, , , markConditions] = args;
+  args[3] = (link, conditions) => {
+    gates.set(link, conditions);
+    markConditions?.(link, conditions);
+  };
   const st = new RustResolver(...args);
   if (!st.uncertain || st.derived || st.libraryAudit || st.scopeAudit)
     throw Error("resolveRustTwice takes the analysis pass's arguments");
@@ -53,10 +66,24 @@ export function resolveRustTwice(...args: Parameters<typeof resolveRust>): {
   passes.markScopeResult = undefined;
   passes.derived = (link) => derived.push(link);
   st.missing = undefined;
-  finishDecisions(st);
-  const decided = retryAndReport(st);
-  libraryTraitImplMethods(st, decided, passes.derived);
-  const resolved = [...decided];
+  const plain = new Map<GraphLink, Json | undefined>();
+  for (const [link, conditions] of gates) {
+    plain.set(link, link.data);
+    // Assigned over the existing key, as the analysis writes it.
+    (link as { data?: Json }).data = {
+      ...(link.data as Record<string, Json>),
+      conditions,
+    };
+  }
+  let resolved: LinkResolution[];
+  try {
+    finishDecisions(st);
+    const decided = retryAndReport(st);
+    libraryTraitImplMethods(st, decided, passes.derived);
+    resolved = [...decided];
+  } finally {
+    for (const [link, data] of plain) (link as { data?: Json }).data = data;
+  }
   restoreState(st, saved);
   Object.assign(passes, analysis, { derived: undefined });
   // The analysis pass: its own library sites only.
