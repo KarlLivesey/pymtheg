@@ -80,6 +80,12 @@ async function updateGraph(workspace: AgentWorkspace): Promise<GraphUpdate> {
  * and how many files failed. Never the raw sync mode, which only describes
  * the read itself (no sync on this thread) and contradicts `graphUpdate`. */
 function graphNote(graph: PlanVersionStatus["graph"]) {
+  if (graph?.syncMode === "stored")
+    return {
+      asIndexed: true,
+      complete: graph.complete,
+      failedFiles: graph.failedFiles.length,
+    };
   return graph
     ? {
         complete: graph.complete,
@@ -165,7 +171,10 @@ function statusView(
     graph: graphNote(status.graph),
     next: !v
       ? "No version yet: start one with its items (new records need a title; add a note and connections)."
-      : stale.length
+      : status.graph?.syncMode === "stored" &&
+          (update?.state === "running" || update?.state === "busy")
+        ? `Graph job ${update.jobId ?? "(another job)"} is still syncing changed files; built-ness is as of the last index until it finishes. Wait with graph_result, then read status again.`
+        : stale.length
         ? update?.jobId
           ? `Files changed since the graph was synced and graph job ${update.jobId} is still running; built-ness may be out of date. Wait with graph_result, then read status again.`
           : "Files changed since the graph was synced and the update did not complete; built-ness may be out of date. Read status again; if it stays stale, see graph.failedFiles and code_graph."
@@ -249,10 +258,12 @@ export function registerPlanVersionTools(
         const options = {
           root: workspace.root,
           noSync: true,
-          // The sync job just brought the graph up to date: reading it as
-          // indexed skips walking and hashing every file a second time.
-          // Otherwise the read checks files and reports what is stale.
-          ...(update?.state === "updated" ? { storedGraph: true } : {}),
+          // The graph as indexed, without walking and hashing every file a
+          // second time: right after the sync job finished, while it is
+          // still running (graphUpdate names it), and for a change, which
+          // does not sync. Only when the sync failed does the read check
+          // files itself and report what is stale.
+          ...(update?.state !== "failed" ? { storedGraph: true } : {}),
           signal: ctx.mcpReq.signal,
         };
         const need = (value: unknown, name: string) => {
