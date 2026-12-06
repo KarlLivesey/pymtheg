@@ -239,8 +239,10 @@ export function declaration(c: Cursor, file: string): Decl {
             updates: Machine["events"][number]["updates"] = [];
           need(c, "{");
           while (!is(c, "}") && peek(c).kind !== "eof") {
-            const s = peek(c).span,
-              name = id(c);
+            const s = peek(c).span;
+            let name = id(c);
+            // `M.s = ...` assigns a composed machine's state.
+            if (eat(c, ".")) name += "." + id(c);
             let index: Expr | undefined;
             if (eat(c, "[")) {
               index = expr(c);
