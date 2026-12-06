@@ -169,6 +169,38 @@ function variant(
   const made = payload ? `${v.path}(${payload})` : v.path;
   return e.result ? `Err(${made})` : made;
 }
+/** A built-in Map operation on a BTreeMap. insert and remove change a copy,
+ * since a design's map values never change in place. */
+function mapOperation(
+  f: Frame,
+  e: Extract<ContractExpr, { kind: "map" }>,
+): string {
+  const map = e.map;
+  if (!map) throw new RustUnsupported("Untyped map");
+  const [k, v] = e.args,
+    key = k ? value(f, k, map.key) : "";
+  switch (e.op) {
+    case "empty":
+      return "std::collections::BTreeMap::new()";
+    case "size":
+      return big(f, `${place(f, e.receiver!)}.len()`);
+    case "insert":
+      return `{ let mut next = ${expression(f, e.receiver!)}; next.insert(${key}, ${value(f, v!, map.value)}); next }`;
+    case "remove":
+      return `{ let mut next = ${expression(f, e.receiver!)}; next.remove(&${key}); next }`;
+    case "get": {
+      const some = e.option && f.scope.variant(e.option.unionId, "Some"),
+        none = e.option && f.scope.variant(e.option.unionId, "None");
+      if (!some || !none)
+        throw new RustUnsupported("Map lookup needs the built-in Option");
+      const found = some.boxed
+        ? "std::boxed::Box::new(found.clone())"
+        : "found.clone()";
+      // The design's Option shadows std's, so std's is named in full.
+      return `match ${place(f, e.receiver!)}.get(&${key}) { std::option::Option::Some(found) => ${some.path}(${found}), std::option::Option::None => ${none.path} }`;
+    }
+  }
+}
 function expression(f: Frame, e: ContractExpr): string {
   switch (e.kind) {
     case "literal":
@@ -197,9 +229,10 @@ function expression(f: Frame, e: ContractExpr): string {
       return `${place(f, e)}.clone()`;
     }
     case "map":
+      return mapOperation(f, e);
     case "set":
       throw new RustUnsupported(
-        `${e.kind === "map" ? "Map" : "Set"} operations are not emitted in Rust bodies yet`,
+        "Set operations are not emitted in Rust bodies yet",
       );
     case "count":
       return big(f, `${place(f, e.base)}.len()`);
