@@ -47,6 +47,8 @@ export type TypeScriptHelper = keyof typeof typeScriptHelpers;
 export interface TypeScriptScope {
   /** Output name and async-ness of a callable symbol. */
   callee: (symbolId: string) => { name: string; async: boolean } | undefined;
+  /** The adapter making a value of `type` its interface `iface`. */
+  adapter: (type: string, iface: string) => string | undefined;
   type: (t: ContractType) => string;
   /** Names a local must not take: reserved words and top-level names. */
   reserved: ReadonlySet<string>;
@@ -139,6 +141,11 @@ function expression(f: Frame, e: ContractExpr): string {
       f.awaits = true;
       return `(await ${call})`;
     }
+    case "implementation": {
+      const adapter = f.scope.adapter(e.typeId, e.interfaceId);
+      if (!adapter) throw new TypeScriptUnsupported("Unknown implementation");
+      return `${adapter}(${expression(f, e.value)})`;
+    }
     case "variant":
       return e.payload
         ? `{ tag: ${JSON.stringify(e.name)}, value: ${expression(f, e.payload)} }`
@@ -200,7 +207,10 @@ function statements(
         const callee = f.scope.callee(s.symbolId);
         if (!callee) throw new TypeScriptUnsupported("Unknown callee");
         if (callee.async) f.awaits = true;
-        const call = `${callee.async ? "await " : ""}${callee.name}(${s.args.map((a) => expression(f, a)).join(", ")})`;
+        const target = s.receiver
+          ? `${expression(f, s.receiver)}.${callee.name}`
+          : callee.name;
+        const call = `${callee.async ? "await " : ""}${target}(${s.args.map((a) => expression(f, a)).join(", ")})`;
         const name = s.binding
           ? local(f, s.binding)
           : f.tracksTag && s.tagged
