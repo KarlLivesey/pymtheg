@@ -88,10 +88,13 @@ test("generic types, operations and interfaces keep their shape in every target"
     await writeFile(
       file,
       "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; op find(id: Nat) -> Option<String>; " +
+        "flow loops() -> Nat { let mut limit = 1; let mut n = 0; while n < 2 bound limit { n = n + 1; limit = 3; } return n; } " +
         "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
         "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; } " +
         // Using a concrete value as its interface needs a conversion.
         "flow asSink(d: Disk) -> Sink { return d; } " +
+        // A method call on an interface value.
+        "flow named(s: Sink) -> String { call s.build(1) as r; return r; } " +
         // Parallel blocks: in turn when nothing suspends, joined otherwise.
         "op label(id: String) -> String; op far(id: String) -> String effects(remote.S); " +
         "flow both(id: String) -> String { parallel { call label(id) as a; call label(id) as b; } return a; } " +
@@ -108,7 +111,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "export interface Sink",
           "build(size: bigint): string;",
           "DiskAsSink(self: Disk): Sink",
-          "Using a value as an interface is not emitted in bodies yet",
+          "return DiskAsSink(d);",
+          "s.build(",
           "none of these calls suspends, so they run in turn",
           "const [a, b] = await Promise.all([far(id), far(id)]);",
           // The built-in Option is emitted where the design uses it.
@@ -131,7 +135,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "type Mode interface { Sink; isMode() }",
           "func (self Mode_Slow) Build() bool",
           "var _ Sink = (Mode)(nil)",
-          "Using a value as an interface is not emitted in bodies yet",
+          "return pymthegRef(d)",
+          "s.Build2(",
           "var group sync.WaitGroup",
           "a = Far(ctx, id)",
           "Find(id *big.Int) Option[string]",
@@ -146,7 +151,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "pub trait Sink",
           "impl Sink for Disk",
           "fn build2(&self) -> bool",
-          "Using a value as an interface is not emitted in bodies yet",
+          "std::sync::Arc::new(d.clone()) as std::sync::Arc<dyn Sink>",
+          "s.build(",
           "s: std::sync::Arc<dyn Sink>",
           "std::thread::scope(|scope| {",
           "need an async runtime's join",
@@ -158,6 +164,16 @@ test("generic types, operations and interfaces keep their shape in every target"
       assert.deepEqual(result.omitted, []);
       for (const text of expected)
         assert.ok(result.source.includes(text), text);
+      // A loop's bound is read once before the loop, as verification does,
+      // in every target (Rust included: no statement is dropped).
+      assert.match(
+        result.source,
+        {
+          typescript: /if \(iterations\d*\+\+ >= bound\d*\)/,
+          go: /iterations\d*\.Cmp\(bound\d*\) >= 0/,
+          rust: /if iterations\d* >= bound\d* \{/,
+        }[target],
+      );
     }
     // A Go interface cannot hold a generic operation, so contracts are incomplete.
     assert.deepEqual(

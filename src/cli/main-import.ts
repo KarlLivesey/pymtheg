@@ -92,7 +92,7 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
   const project = resolve(args[into + 1]!);
   // A design exported from Studio ("Export this revision") is restored as
   // the design it holds, as Studio's own import does, not kept as one file.
-  const bundle = await architectureBundle(args[1]);
+  const bundle = await architectureBundle(args[1], signal);
   if (bundle) {
     if (previewOnly) {
       writeImport(bundlePreview(bundle, options).summary);

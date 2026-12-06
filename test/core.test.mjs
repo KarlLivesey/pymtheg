@@ -65,6 +65,17 @@ test("outcome addition breaks consumer and valid propagation remains valid", () 
   assert.ok(
     codes(check(src.replace("propagate r;", "return Bogus;"))).includes("N002"),
   );
+  // A fan-out keeps no value per element.
+  assert.ok(
+    codes(
+      check(
+        src.replace(
+          "call pay() as r;",
+          "parallel for i in 2 { call pay() as r; }",
+        ),
+      ),
+    ).includes("C012"),
+  );
 });
 test("pure rule cannot hide an operation call", () =>
   assert.ok(
@@ -259,6 +270,7 @@ test("borrows cannot mutate, transfer or escape; own per iteration settles", () 
     "op touch(borrow f: File) -> Unit effects(state.File); flow bad(take f: File) -> Unit effects(state.File) { call touch(borrow f); transition f -> Closed; } on cancel { transition f -> Closed; }",
     // Parallel branches may share only read borrows.
     "flow bad(take f: File) -> Unit effects(state.File) { parallel { call seek(borrow mut f); call seek(borrow mut f); } transition f -> Closed; } on cancel { transition f -> Closed; }",
+    "flow bad(take f: File) -> Unit effects(state.File) { parallel for i in 2 { call seek(borrow mut f); } transition f -> Closed; } on cancel { transition f -> Closed; }",
   ])
     assert.ok(codes(check(seek + bad)).includes("O005"), bad);
   // Outer resources in loops: settled on every exit is established; a

@@ -3,7 +3,7 @@
 import type { Expr } from "../language/ast.js";
 import { nodeKey, wildcard } from "../language/ast.js";
 import { callable, resourceResult } from "../semantic/core.js";
-import { expressionValue } from "./values.js";
+import { expressionValue, type Value } from "./values.js";
 import {
   FlowUnsupported,
   type FlowEdge,
@@ -105,6 +105,77 @@ export function ordinarySuccessors(
     frame.loops[String(instruction.loop)]!.index++;
     frame.pc = instruction.next;
     return [edge(next, "for")];
+  }
+  if (instruction.op === "parallel" && stmt.kind === "parallel" && stmt.each) {
+    const key = String(f.pc),
+      call = stmt.body[0]!,
+      binding = call.kind === "invoke" ? call.binding : null;
+    let run = frame.fanout?.[key];
+    if (!run) {
+      // The list (or count) is read once, before any call starts.
+      const source = value(stmt.each.count);
+      const items: Value[] =
+        typeof source === "bigint"
+          ? Array.from({ length: Number(source) }, (_, i) => BigInt(i))
+          : Array.isArray(source)
+            ? source
+            : [];
+      if (typeof source !== "bigint" && !Array.isArray(source))
+        throw new FlowUnsupported("Invalid parallel for list");
+      run = {
+        items,
+        remaining: items.map((_, i) => i),
+        failure: null,
+        running: false,
+      };
+    } else if (run.running) {
+      // A call just finished, or was stopped (no outcome bound).
+      const outcome = binding ? frame.env[binding] : undefined;
+      if (
+        !run.failure &&
+        outcome &&
+        typeof outcome === "object" &&
+        "tag" in outcome &&
+        outcome.tag !== "Ok"
+      )
+        run.failure = outcome;
+      run.running = false;
+      delete frame.stopChild;
+    }
+    if (!run.remaining.length) {
+      if (frame.fanout) {
+        delete frame.fanout[key];
+        if (!Object.keys(frame.fanout).length) delete frame.fanout;
+      }
+      if (binding)
+        frame.env[binding] = run.failure ?? { tag: "Ok", value: null };
+      frame.pc = instruction.next;
+      return [edge(next, "parallel join")];
+    }
+    const settled = run;
+    return settled.remaining.flatMap((i) => {
+      const start = (stopped: boolean) => {
+        const branch = clone(next),
+          current = branch.frames.at(-1)!;
+        (current.fanout ??= {})[key] = {
+          ...settled,
+          remaining: settled.remaining.filter((j) => j !== i),
+          running: !stopped,
+        };
+        if (stopped) {
+          current.pc = f.pc;
+          return edge(branch, "parallel skip");
+        }
+        current.env[stmt.each!.name] = settled.items[i]!;
+        if (binding) delete current.env[binding];
+        // After a failure, the others are cancelled: a call still to run
+        // may be stopped at any point.
+        if (settled.failure) current.stopChild = true;
+        current.pc = instruction.branches![0]!;
+        return edge(branch, "parallel branch");
+      };
+      return settled.failure ? [start(false), start(true)] : [start(false)];
+    });
   }
   if (instruction.op === "parallel" && stmt.kind === "parallel") {
     // Branches share no mutable state (ownership allows only read borrows
@@ -326,7 +397,7 @@ export function ordinarySuccessors(
           return [edge(next, d.name)];
         }
       if (d.meta.protocol) {
-        if (next.frames.some((x) => x.parallel))
+        if (next.frames.some((x) => x.parallel || x.fanout))
           throw new FlowUnsupported(
             `A parallel branch calls ${d.name}, which is linked to a protocol machine; interleaving parallel branches with a protocol machine is not explored yet`,
           );
@@ -354,6 +425,8 @@ export function ordinarySuccessors(
               const r = next.resources[id];
               if (r) r.owner = owner;
             }
+        const stoppable = !!(frame.stopChild || frame.stoppable);
+        delete frame.stopChild;
         next.frames.push({
           owner,
           flow: d.id,
@@ -363,6 +436,7 @@ export function ordinarySuccessors(
           lastTag: null,
           loops: {},
           cancelling: false,
+          ...(stoppable ? { stoppable } : {}),
         });
         return [edge(next, d.name)];
       }

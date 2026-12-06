@@ -212,6 +212,9 @@ function expression(f: Frame, e: ContractExpr): string {
         throw new RustUnsupported("A suspending call inside an expression");
       return `${callee.name}(${callArgs(f, callee, e.args)})`;
     }
+    case "implementation":
+      // A shared trait object of the implementing value.
+      return `(std::sync::Arc::new(${value(f, e.value, { kind: "named", symbolId: e.typeId })}) as ${f.scope.type({ kind: "named", symbolId: e.interfaceId })})`;
     case "variant":
       return variant(f, e, undefined);
     case "record": {
@@ -324,6 +327,38 @@ function statements(
         out.push(`${indent}let mut ${rust}: ${f.scope.type(s.type)} = ${v};`);
         break;
       }
+      case "assign": {
+        const local = lookup(f, s.name);
+        out.push(`${indent}${local.rust} = ${value(f, s.value, local.type)};`);
+        break;
+      }
+      case "while": {
+        // Past `bound` iterations the loop fails, as in the other targets;
+        // the bound is read once, before the loop.
+        const iterations = s.bound ? unique(f, "iterations") : null,
+          bound = s.bound ? unique(f, "bound") : null;
+        out.push(
+          ...(iterations && bound && s.bound
+            ? [
+                `${indent}let ${bound} = ${big(f, expression(f, s.bound))};`,
+                `${indent}let mut ${iterations} = ${BIG}::from(0u8);`,
+              ]
+            : []),
+          `${indent}while ${expression(f, s.test)} {`,
+          ...(iterations && bound
+            ? [
+                `${indent}    if ${iterations} >= ${bound} {`,
+                `${indent}        panic!("while loop exceeded its bound");`,
+                `${indent}    }`,
+                `${indent}    ${iterations} += 1u8;`,
+              ]
+            : []),
+          ...nested(s.body),
+          `${indent}}`,
+        );
+        if (iterations) f.scope.usage.bigint = true;
+        break;
+      }
       case "call": {
         const callee = f.scope.callee(s.symbolId);
         if (!callee) throw new RustUnsupported("Unknown callee");
@@ -331,7 +366,10 @@ function statements(
           throw new RustUnsupported(
             "The body awaits a suspending call but its own signature is synchronous",
           );
-        const call = `${callee.name}(${callArgs(f, callee, s.args)})${callee.async ? ".await" : ""}`;
+        const target = s.receiver
+          ? `${s.receiver.kind === "local" ? place(f, s.receiver) : `(${expression(f, s.receiver)})`}.${callee.name}`
+          : callee.name;
+        const call = `${target}(${callArgs(f, callee, s.args)})${callee.async ? ".await" : ""}`;
         const tagged = f.tracksTag && s.tagged;
         const name = s.binding
           ? declare(f, s.binding, { type: callee.result })
@@ -499,6 +537,13 @@ function statements(
           `${indent}unimplemented!(${rustString("Open decision: " + s.reason)});`,
         );
         break;
+      default: {
+        // A statement kind added later is withheld, never dropped.
+        const unhandled: never = s;
+        throw new RustUnsupported(
+          `Statement ${(unhandled as ContractStatement).kind} is not emitted in Rust`,
+        );
+      }
     }
   return out;
 }
@@ -508,7 +553,7 @@ const hasRetry = (body: ContractStatement[]): boolean =>
       s.kind === "retry" ||
       (s.kind === "if" && (hasRetry(s.yes) || hasRetry(s.no))) ||
       (s.kind === "match" && s.arms.some((a) => hasRetry(a.body))) ||
-      (s.kind === "for" && hasRetry(s.body)),
+      ((s.kind === "for" || s.kind === "while") && hasRetry(s.body)),
   );
 /** Lints a generated body may trip without being wrong. */
 export const rustBodyAllow =
