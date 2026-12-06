@@ -46,7 +46,11 @@ import type {
 } from "./types.js";
 
 export { storedSize } from "./store-files.js";
-export { GraphIndexStale, GraphIndexTakenOver } from "./store-errors.js";
+export {
+  GraphIndexStale,
+  GraphIndexTakenOver,
+  GraphIndexUnborn,
+} from "./store-errors.js";
 export {
   close,
   commandDataVersion,

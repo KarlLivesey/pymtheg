@@ -292,8 +292,11 @@ export async function executeGraph(
         }),
       );
     } catch (error) {
-      // The writable store reports it, or prepares the file, when indexing.
-      if (!verifyFirst) throw error;
+      // A store another process is creating reads as no index yet
+      // (auto-sync); the writable store reports any other problem, or
+      // prepares the file, when indexing.
+      if (error instanceof graphStore.GraphIndexUnborn) exists = false;
+      else if (!verifyFirst) throw error;
     }
   try {
     const listing: InventoryListing = {

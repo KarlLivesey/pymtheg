@@ -99,7 +99,11 @@ test("a running MCP server keeps the graph equal to a cold index as files change
   try {
     execFileSync("git", ["init", "-q", root]);
     write(root, "package.json", '{"name":"p","type":"module"}\n');
-    write(root, "src/a.ts", 'import { b } from "./b.js";\nexport const a = () => b();\n');
+    write(
+      root,
+      "src/a.ts",
+      'import { b } from "./b.js";\nexport const a = () => b();\n',
+    );
     write(root, "src/b.ts", "export function b() {\n  return 1;\n}\n");
     client = new Client({ name: "auto-sync", version: "1" });
     await client.connect(
@@ -152,16 +156,28 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       } finally {
         graphStore.close(cold);
       }
-      assert.deepEqual(compareRows(storeRows(graph), storeRows(coldPath)), [], step);
+      assert.deepEqual(
+        compareRows(storeRows(graph), storeRows(coldPath)),
+        [],
+        step,
+      );
     };
     let revision = await synced(0);
     await equalToCold("first sync");
-    write(root, "src/b.ts", "export function b() {\n  return 2;\n}\nexport const c = 3;\n");
+    write(
+      root,
+      "src/b.ts",
+      "export function b() {\n  return 2;\n}\nexport const c = 3;\n",
+    );
     revision = await synced(revision);
     await equalToCold("edit");
-    write(root, "src/new.ts", 'import { c } from "./b.js";\nexport const d = c;\n');
+    write(
+      root,
+      "src/new.ts",
+      'import { c } from "./b.js";\nexport const d = c;\n',
+    );
     rmSync(join(root, "src/a.ts"));
-    revision = await synced(revision);
+    await synced(revision);
     await equalToCold("add and delete");
   } finally {
     await client?.close();

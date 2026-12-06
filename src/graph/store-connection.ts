@@ -11,7 +11,7 @@ import { dirname } from "node:path";
 import { accessSync, constants } from "node:fs";
 import { beginImmediate } from "../storage/write-lock.js";
 import { totalmem } from "node:os";
-import { GraphIndexTakenOver } from "./store-errors.js";
+import { GraphIndexUnborn, GraphIndexTakenOver } from "./store-errors.js";
 import {
   advanceSequence,
   checkClaimedCapture,
@@ -245,11 +245,20 @@ export function openSqliteGraphStore(
     if (options.readOnly) {
       // An older schema stored sets of possible targets that read as
       // resolved here; a writable open migrates it (see createGraphSchema).
-      if (graphSchema(db) !== GRAPH_SCHEMA)
+      let schema: unknown, saved: unknown;
+      try {
+        schema = graphSchema(db);
+        saved = db
+          .prepare("SELECT value FROM graph_meta WHERE key='project'")
+          .get()?.value;
+      } catch {
+        // No metadata table yet: another process has just created the file.
+        throw new GraphIndexUnborn();
+      }
+      if (schema === undefined || saved === undefined)
+        throw new GraphIndexUnborn();
+      if (schema !== GRAPH_SCHEMA)
         throw Error("Unsupported graph schema; rebuild the index");
-      const saved = db
-        .prepare("SELECT value FROM graph_meta WHERE key='project'")
-        .get()?.value;
       if (
         typeof saved !== "string" ||
         (projectId !== undefined && saved !== projectId)

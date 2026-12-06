@@ -33,3 +33,14 @@ export class GraphIndexStale extends GraphIndexTakenOver {
     this.name = "GraphIndexStale";
   }
 }
+
+/**
+ * Auto-sync: a store another process is creating has no schema or
+ * identity yet. A reader answers as if there were no index, and says so.
+ */
+export class GraphIndexUnborn extends Error {
+  constructor() {
+    super("The graph index is still being created.");
+    this.name = "GraphIndexUnborn";
+  }
+}

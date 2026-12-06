@@ -155,7 +155,11 @@ for (const path of sources.slice(1, 21))
   appendFileSync(join(root, path), probe(3));
 for (const path of sources.slice(21, 23)) rmSync(join(root, path));
 writeFileSync(
-  join(root, sources[0].split("/").slice(0, -1).join("/") || ".", `auto_sync_branch${ext}`),
+  join(
+    root,
+    sources[0].split("/").slice(0, -1).join("/") || ".",
+    `auto_sync_branch${ext}`,
+  ),
   fresh(sources[0], 4),
 );
 git("add", "-A");
