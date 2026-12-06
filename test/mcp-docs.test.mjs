@@ -303,17 +303,31 @@ test("the code guide resource is served, every tool and action it names exists, 
         process.env.R1J_GUIDE_LOG,
         JSON.stringify(s.log, null, 1) + "\n",
       );
-    // The first planning write left exactly what pymtheg init leaves for Git.
+    // The first planning write left for Git what pymtheg init leaves, plus
+    // the design it wrote.
     const status = execFileSync(
       "git",
       ["-C", root, "status", "--porcelain", "-uall", ".pymtheg"],
       { encoding: "utf8" },
+    )
+      .trim()
+      .split("\n")
+      .sort();
+    assert.deepEqual(
+      status.filter(
+        (line) =>
+          !line.startsWith("?? .pymtheg/design/") ||
+          /design\/\.git(attributes|ignore)$/.test(line),
+      ),
+      [
+        "?? .pymtheg/.gitignore",
+        "?? .pymtheg/design/.gitattributes",
+        "?? .pymtheg/design/.gitignore",
+        "?? .pymtheg/project.json",
+        "?? .pymtheg/settings.json",
+      ],
     );
-    assert.deepEqual(status.trim().split("\n").sort(), [
-      "?? .pymtheg/.gitignore",
-      "?? .pymtheg/project.json",
-      "?? .pymtheg/settings.json",
-    ]);
+    assert.ok(status.includes("?? .pymtheg/design/plan/records/R1.json"));
   } finally {
     await s?.close();
     await rm(root, { recursive: true, force: true });
@@ -357,6 +371,7 @@ test("MCP launched without a path recognizes an initialized empty project from i
     assert.deepEqual((await readdir(root)).sort(), [".pymtheg", "src"]);
     assert.deepEqual((await readdir(join(root, ".pymtheg"))).sort(), [
       ".gitignore",
+      "design",
       "project.json",
       "settings.json",
     ]);

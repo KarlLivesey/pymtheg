@@ -2,7 +2,9 @@
 
 Identifiers are ASCII, comments `//` through newline, strings JSON quoted,
 integers arbitrary precision. Whitespace insignificant. Semicolons required.
-Expression precedence: ||, &&, == !=, < <= > >=, + -, *, unary ! -, postfix.
+Expression precedence: ||, &&, == !=, < <= > >=, + -, * / %, unary ! -, postfix.
+`/` and `%` are integer division and remainder (truncating, as in Rust and Go);
+a divisor not shown to be nonzero is a checked finding (C010, C011).
 
 ```ebnf
 project = { import | type | resource | op | rule | flow | machine | interface | impl } ;
@@ -101,7 +103,7 @@ literal. Records are compared field by field. Lists are not machine state.
 
 A machine with `clock 5min;` counts time in whole clock steps (a duration
 that is not a whole number of steps is refused). Time passes by an implicit
-fair `tick` event, enabled while the clock's `when` guard holds, which
+fair `clock tick` event, enabled while the clock's `when` guard holds, which
 advances every `timer` by one step; events take no time. A timer `upto B`
 stands for "more than B" after B, so it may only be compared with durations
 up to B or reset to one. `Duration` state (for example a backoff delay) takes
