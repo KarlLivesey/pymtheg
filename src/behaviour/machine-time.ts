@@ -19,6 +19,9 @@ import { formatDuration } from "../language/lexer.js";
 import { ExpansionError } from "./machine-expand.js";
 
 const comparisons = new Set(["==", "!=", "<", "<=", ">", ">="]);
+/** The implicit clock event. The space keeps it apart from every event a
+ * source can name, including composed `M.e` and expanded `e(0)` names. */
+export const CLOCK_EVENT = "clock tick";
 
 export function timeMachine(m: Machine): Machine {
   const durations = m.states.filter((s) => s.type.name === "Duration");
@@ -135,7 +138,7 @@ export function timeMachine(m: Machine): Machine {
     span,
   });
   const tick: Machine["events"][number] = {
-    name: "tick",
+    name: CLOCK_EVENT,
     fair: true,
     guard: m.clock.guard ? convert(m.clock.guard) : literal(true),
     updates: [...timers].map(([name, bound]) => ({

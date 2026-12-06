@@ -395,7 +395,7 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
           `${s.name} counts time; declare how time passes, for example clock 1min;`,
           s.span,
         );
-  const seen = new Set<string>(d.clock ? ["tick"] : []);
+  const seen = new Set<string>();
   for (const e of d.events) {
     if (seen.has(e.name)) add(ctx, "N001", `Duplicate event ${e.name}`, e.span);
     seen.add(e.name);
