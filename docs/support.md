@@ -14,7 +14,7 @@ backend exists; `check` starts no other program.
 | Structured flow call/let/if/match/return/propagate/assert              | implemented                                                                                           | types, effects, costs, ownership                                                                                                | finite source graph; built-in search/sampler; replay                                           |
 | Cardinality and List iteration, bounded retry                          | implemented                                                                                           | work upper bounds; ownership by loop fixpoint                                                                                   | bounded loops/retry execute; initial attempt included                                          |
 | Single-owner resources/take/read and mutable borrow                    | implemented                                                                                           | states, moves, local exits, explicit cancellation                                                                               | creation, transfer, terminal exits, cancellation                                               |
-| Interfaces, impls and `call recv.m()` dispatch | implemented | conformance (T008/T009); calls use the interface contract | opaque interface value; scaffolds omit interfaces (unresolved) |
+| Interfaces, impls and `call recv.m()` dispatch | implemented | conformance (T008/T009); calls use the interface contract | opaque interface value; TS/Go/Rust scaffolds; bodies calling through an interface stay stubs |
 | Fresh direct/Result resource return                                    | implemented via creates result                                                                        | per-outcome ownership through match                                                                                             | supported; owned List<R> parameters settled per element; shared mutation unsupported           |
 | Unknown expression/statement                                           | legal, dependencies retained                                                                          | affected results incomplete; independent claims usable                                                                          | affected entry incomplete                                                                      |
 | Scalar conjunctive entry constraints                                   | implemented                                                                                           | integer interval/Bool witness or contradiction                                                                                  | machine initial state explicit                                                                 |
@@ -138,7 +138,8 @@ outside `emit`) are rejected.
   for example `` `state n: Int in 0..3 = 3;` ``. The hint is part of the message,
   so it is also in JSON reports. It is lost when the subtraction passes through a
   local. `Nat - Nat` is `Int`, except that `n - k` (a literal `k`) stays `Nat`
-  where an enclosing `requires`, `if` test or event guard gives `n >= k`.
+  where an enclosing `requires`, `if` test or event guard gives `n >= k`; `n`
+  may be a name, a field path (`Jobs.queued`) or an element (`pending[w]`).
 
 ### Project storage
 

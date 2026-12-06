@@ -170,6 +170,20 @@ machine M {
   assert.equal(timed.liveness[0].verdict, "violated");
   assert.notEqual(timed.liveness[0].loopsTo, undefined);
   assert.equal(explore(retry("fair ")).liveness[0].verdict, "passed");
+  // A source event named tick stays its own event beside the clock's.
+  const ticking =
+    fixture(`machine Clocked { clock 1s; timer elapsed upto 1s; invariant timerOk = elapsed >= 0s; }
+machine M {
+  state bad: Bool = false;
+  event tick when !bad { bad = true; }
+  invariant safe = !bad && Clocked.elapsed >= 0s;
+}`).model;
+  const unsafe = explore(ticking).properties.find((p) => p.property === "safe");
+  assert.equal(unsafe.verdict, "violated");
+  assert.deepEqual(
+    replay(ticking, unsafe.trace).events.map((e) => e.operation),
+    ["tick"],
+  );
   // Time that is not exact is refused, never rounded or guessed.
   const timeDir = mkdtempSync(join(tmpdir(), "pym-explore-"));
   try {

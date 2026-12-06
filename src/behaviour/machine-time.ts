@@ -18,6 +18,9 @@ import { exprChildren } from "../language/ast.js";
 import { ExpansionError } from "./machine-expand.js";
 
 const comparisons = new Set(["==", "!=", "<", "<=", ">", ">="]);
+/** The implicit clock event. The space keeps it apart from every event a
+ * source can name, including composed `M.e` and expanded `e(0)` names. */
+export const CLOCK_EVENT = "clock tick";
 
 /** A duration as text, in the largest unit that divides it. */
 export function formatDuration(ms: bigint): string {
@@ -146,7 +149,7 @@ export function timeMachine(m: Machine): Machine {
     span,
   });
   const tick: Machine["events"][number] = {
-    name: "tick",
+    name: CLOCK_EVENT,
     fair: true,
     guard: m.clock.guard ? convert(m.clock.guard) : literal(true),
     updates: [...timers].map(([name, bound]) => ({
