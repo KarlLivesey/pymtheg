@@ -44,7 +44,9 @@ invariant = 'invariant' name '=' expr ';' ;
 
 `for i in N` is a cardinality loop, not list iteration; `for i in list`
 uses the list bound. Integer cardinality loops bind a Nat index; list loops bind an element. Bounded collection types and symbolic Nat
-parameters use `bound parameter <= integer`. Result errors are a named union;
+parameters use `bound parameter <= integer`. A callee's `ensures result.count <= E`
+(or `result.field.count`) bounds loops over the value bound by `call … as x`.
+An op with any `cost` line costs 0 in the metrics it does not name. Result errors are a named union;
 Ok carries its success payload. Unit is `unit`. No implicit exceptions.
 Effects are qualified service tokens such as `remote.Payments` or `state.file`.
 Resource parameters use `take f: File`; initial state is the resource's initial
