@@ -327,7 +327,7 @@ export function createJudgeGraph(
   }
   // Under an unknown taint (the walk stopped at its budget) these graphs are
   // not explored, for cost: on microsoft/TypeScript one exploration from
-  // the global `Object` exhausted the heap (docs/changes/C-26.md). A link
+  // the global `Object` exhausted the heap. A link
   // whose receiver reaches a failed file only at depth is then
   // `taint-budget-exhausted` without a cause, where an explored graph gives
   // `invalid-code` with one; links that bind a failed file directly are
