@@ -296,7 +296,7 @@ export function expression(
       }
       // A generic record takes its type arguments from the expected type,
       // or else from its field values in source order.
-      const params = d.params ?? [];
+      const params = d.typeParams ?? [];
       const given =
         expected?.kind === "nominal" && expected.id === d.id
           ? expected.args

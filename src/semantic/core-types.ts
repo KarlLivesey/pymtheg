@@ -158,8 +158,8 @@ export function memberType(ir: ProjectIR, value: Type, ref: TypeRef): Type {
   const declared = ir.types.get(nodeKey(ref.span)) ?? errorType;
   if (value.kind !== "nominal" || !value.args?.length) return declared;
   const d = ir.symbols.get(value.id);
-  return d?.kind === "type" && d.params
-    ? substitute(declared, d.id, d.params, value.args)
+  return d && "typeParams" in d && d.typeParams
+    ? substitute(declared, d.id, d.typeParams, value.args)
     : declared;
 }
 /** The element resource of an owned collection, `List<R>`, or null. */

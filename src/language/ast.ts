@@ -121,7 +121,7 @@ export interface TypeDecl extends BaseDecl {
    * the target type, and it has no fields or variants of its own. */
   alias?: TypeRef;
   /** Type parameters of a generic declaration, `type Page<T> = ...`. */
-  params?: string[];
+  typeParams?: string[];
   fields: { name: string; type: TypeRef; span: Span }[] | null;
   variants: { name: string; payload: TypeRef | null; span: Span }[];
 }

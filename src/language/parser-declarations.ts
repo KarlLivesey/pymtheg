@@ -60,7 +60,7 @@ export function declaration(c: Cursor, file: string): Decl {
         list(c, ">", () => {
           params.push(id(c));
         });
-      const generic = params.length ? { params } : {};
+      const generic = params.length ? { typeParams: params } : {};
       need(c, "=");
       const variants: Extract<Decl, { kind: "type" }>["variants"] = [];
       let fields: Extract<Decl, { kind: "type" }>["fields"] = null;
