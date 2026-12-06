@@ -8,6 +8,7 @@ import type { Callable, Expr, Machine, Stmt } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import {
   callable,
+  memberType,
   variants,
   type ProjectIR,
   type Type,
@@ -34,11 +35,15 @@ export type ContractExpr =
       name: string;
       payload: ContractExpr | null;
       unionId?: string;
+      /** Type arguments of a generic union. */
+      unionArgs?: ContractType[];
       result?: true;
     }
   | {
       kind: "record";
       symbolId: string;
+      /** Type arguments of a generic record. */
+      args?: ContractType[];
       fields: { name: string; value: ContractExpr }[];
     }
   | { kind: "list"; items: ContractExpr[]; type?: ContractType }
@@ -88,6 +93,8 @@ export type ContractStatement =
         body: ContractStatement[];
         /** The union declaring the arm's variant (absent for `Ok`). */
         unionId?: string;
+        /** Type arguments of a generic union. */
+        unionArgs?: ContractType[];
         payload?: ContractType;
       }[];
     }
@@ -125,6 +132,9 @@ export interface ContractMachine {
     type: "Bool" | "Int" | "Nat";
     /** Element count of indexed state. */
     size?: string;
+    /** Declared `in min..max` range of an integer state. */
+    min?: string;
+    max?: string;
     init: ContractExpr;
   }[];
   events: {
@@ -167,8 +177,24 @@ export function lowerBody(
       record?.kind === "type"
         ? record.fields?.find((f) => f.name === e.name)
         : undefined;
-    return field ? ir.types.get(nodeKey(field.type.span)) : info(e)?.type;
+    return field && base ? memberType(ir, base, field.type) : info(e)?.type;
   };
+  // A value of an implementing type passed where its interface is expected
+  // needs a conversion (an adapter, a trait object) not emitted yet.
+  const asInterface = (args: { expr: Expr }[], callee: Callable) =>
+    args.forEach((a, i) => {
+      const param = callee.params[i],
+        want = param ? ir.types.get(nodeKey(param.type.span)) : undefined,
+        have = typeOf(a.expr);
+      if (
+        want?.kind === "nominal" &&
+        ir.symbols.get(want.id)?.kind === "interface" &&
+        (have?.kind !== "nominal" || have.id !== want.id)
+      )
+        throw new BodyUnsupported(
+          `Passing a value as interface ${ir.symbols.get(want.id)!.name} is not emitted in bodies yet`,
+        );
+    });
   const bind = (name: string | null, t: Type | null | undefined) => {
     if (name && t) locals.set(name, t);
   };
@@ -177,6 +203,9 @@ export function lowerBody(
     const union = t?.kind === "result" ? (name === "Ok" ? null : t.error) : t;
     return {
       ...(union?.kind === "nominal" ? { unionId: union.id } : {}),
+      ...(union?.kind === "nominal" && union.args?.length
+        ? { unionArgs: union.args.map(type) }
+        : {}),
       ...(t?.kind === "result" ? { result: true as const } : {}),
     };
   };
@@ -215,6 +244,7 @@ export function lowerBody(
       case "call": {
         const target = info(e)?.target,
           callee = target ? ir.symbols.get(target) : undefined;
+        if (callee && callable(callee)) asInterface(e.args, callee);
         if (callee && callable(callee))
           return {
             kind: "call",
@@ -237,6 +267,7 @@ export function lowerBody(
         return {
           kind: "record",
           symbolId: t.id,
+          ...(t.args?.length ? { args: t.args.map(type) } : {}),
           fields: e.fields.map((f) => ({ name: f.name, value: expr(f.value) })),
         };
       }
@@ -284,6 +315,11 @@ export function lowerBody(
           callee = target ? ir.symbols.get(target) : undefined;
         if (!callee || !callable(callee))
           throw new BodyUnsupported(`Unresolved call ${s.name}`);
+        if (callee.member)
+          throw new BodyUnsupported(
+            `Method call ${s.name} is not emitted in bodies yet`,
+          );
+        asInterface(s.args, callee);
         const t = info(s)?.type,
           args = s.args.map((a) => expr(a.expr));
         bind(s.binding, t);
@@ -311,12 +347,13 @@ export function lowerBody(
           ...(t?.kind === "result" ? { result: true as const } : {}),
           arms: s.arms.map((a) => {
             const payload = payloads.get(a.tag),
-              unionId = owner(t, a.tag).unionId;
+              { unionId, unionArgs } = owner(t, a.tag);
             bind(a.binding, payload);
             return {
               tag: a.tag,
               binding: a.binding,
               ...(unionId ? { unionId } : {}),
+              ...(unionArgs ? { unionArgs } : {}),
               ...(payload ? { payload: type(payload) } : {}),
               body: block(a.body),
             };
@@ -369,6 +406,10 @@ export function lowerBody(
 
 /** Lower a self-contained machine; throws BodyUnsupported for composition. */
 export function lowerMachine(m: Machine): ContractMachine {
+  if (m.clock)
+    throw new BodyUnsupported(
+      `Machine ${m.name} has a clock; timed machines are not emitted yet`,
+    );
   const params = new Map((m.params ?? []).map((p) => [p.name, p.value]));
   const states = new Set(m.states.map((s) => s.name));
   const size = (e: Expr): string => {
@@ -440,6 +481,8 @@ export function lowerMachine(m: Machine): ContractMachine {
         name: s.name,
         type: s.type.name as "Bool" | "Int" | "Nat",
         ...(s.size ? { size: size(s.size) } : {}),
+        ...(s.min !== null ? { min: String(s.min) } : {}),
+        ...(s.max !== null ? { max: String(s.max) } : {}),
         init: expr(s.init, none),
       };
     }),

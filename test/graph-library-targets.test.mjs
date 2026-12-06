@@ -91,7 +91,9 @@ test("CLI and MCP show library targets as outside the project and answer uses", 
     assert.deepEqual(
       ids(formatGraph(await graph(root, "uses", "zod", "string")))
         .split("\n")
-        .slice(1),
+        .slice(1)
+        // The trust line is the trust tests' concern, not this one's.
+        .filter((line) => !line.startsWith("Trust: ")),
       [
         "2 files, 5 symbols, 6 links; 1 unresolved, 3 to libraries outside the project",
         "Sync: unchanged",

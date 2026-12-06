@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 /**
- * The bundler assumption's neutral text (see docs/changes/W2-D.md,
- * "Differential analysis"): a free `require`/`module` in an ES module is read
+ * The bundler assumption's neutral text: a free `require`/`module` in an ES module is read
  * as the loader only under a bundler's assumption (rename.ts records these
  * as `assumed`). The neutral text renames each of them, at the same length,
  * to an undeclared name, so every offset is kept; a link that resolves the

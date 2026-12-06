@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /**
  * C-43: join rust-analyzer's SCIP index to the snapshot's parsed Rust links
- * with the strict join of C-19 (docs/changes/C-19.md). A link takes the
+ * with the strict join of C-19. A link takes the
  * toolchain's answer only from the occurrence at its own name site (the
  * written name's last segment at the end of the link's range, after a
  * trailing `!`, `as alias` or generic arguments), and only when that is the

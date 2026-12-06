@@ -8,6 +8,7 @@ import type { Snapshot } from "../language/project.js";
 import { finding, type Finding, type Span } from "../shared/identity.js";
 import {
   compatible,
+  implementsInterface,
   errorType,
   primitive,
   substitute,
@@ -39,6 +40,33 @@ export interface CheckContext {
   floors: Map<string, bigint>;
 }
 /** Lower bounds a true condition gives its names: `n > 0`, `n >= 2`, `1 <= n`, joined by `&&`. */
+/**
+ * The floor key of a value a guard can bound: a name, a field path on one
+ * (`o.amount`, `Jobs.queued`), or an element whose index is a name or a
+ * literal (`pending[w]`). The same text in the guard and the expression is the
+ * same value, because names bind once per scope and machine updates read the
+ * state before the event.
+ */
+export function floorKey(e: Expr): string | undefined {
+  if (e.kind === "name") return e.name;
+  if (e.kind === "field") {
+    const base = floorKey(e.base);
+    return base === undefined ? undefined : `${base}.${e.name}`;
+  }
+  if (e.kind === "index") {
+    const base = floorKey(e.base);
+    const index =
+      e.index.kind === "name"
+        ? e.index.name
+        : e.index.kind === "literal" && typeof e.index.value === "bigint"
+          ? String(e.index.value)
+          : undefined;
+    return base === undefined || index === undefined
+      ? undefined
+      : `${base}[${index}]`;
+  }
+  return undefined;
+}
 function conditionFloors(e: Expr, floors: Map<string, bigint>): void {
   if (e.kind !== "binary") return;
   if (e.op === "&&") {
@@ -48,11 +76,11 @@ function conditionFloors(e: Expr, floors: Map<string, bigint>): void {
   }
   const constant = (x: Expr) =>
     x.kind === "literal" && typeof x.value === "bigint" ? x.value : null;
-  const bound = (name: Expr, k: bigint | null, strict: boolean) => {
-    if (name.kind !== "name" || k === null) return;
+  const bound = (value: Expr, k: bigint | null, strict: boolean) => {
+    const key = floorKey(value);
+    if (key === undefined || k === null) return;
     const floor = strict ? k + 1n : k;
-    if (floor > (floors.get(name.name) ?? floor - 1n))
-      floors.set(name.name, floor);
+    if (floor > (floors.get(key) ?? floor - 1n)) floors.set(key, floor);
   };
   if (e.op === ">" || e.op === ">=")
     bound(e.left, constant(e.right), e.op === ">");
@@ -145,6 +173,17 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
         `Type parameter ${t.name} takes no type arguments`,
         t.span,
       );
+  } else if (t.name === "Duration") {
+    // Durations count time in a machine's clock steps; elsewhere they have
+    // no checked meaning yet.
+    if (owner.kind === "machine") r = primitive("Duration");
+    else
+      add(
+        ctx,
+        "T005",
+        "Duration is available in machine state and timers; elsewhere use a Nat count with its unit in the name",
+        t.span,
+      );
   } else if (["Int", "Nat", "Bool", "String", "Unit"].includes(t.name)) {
     r = primitive(t.name as Extract<Type, { kind: "primitive" }>["name"]);
     if (t.args.length)
@@ -185,8 +224,8 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
         ctx,
         "T001",
         t.name === "Option"
-          ? "Option is not built in. Declare a closed union, for example type MaybeText = Some(String) | None; then use MaybeText"
-          : "Map is not built in. For bounded key/value data, declare an entry record and use List<Entry>; dictionary operations need explicit contracts",
+          ? "Option is not built in. Declare it once as a generic union, type Option<T> = Some(T) | None; then use Option<String>"
+          : "Map is not built in. For bounded key/value data, declare type Entry<K, V> = { key: K, value: V }; and use List<Entry<String, Nat>>; dictionary operations need explicit contracts",
         t.span,
       );
       ctx.ir.types.set(nodeKey(t.span), r);
@@ -197,7 +236,7 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
     const args = t.args.map((a) => resolve(ctx, a, owner));
     if (
       d &&
-      (d.kind === "type" || d.kind === "resource") &&
+      (d.kind === "type" || d.kind === "resource" || d.kind === "interface") &&
       args.length !== params.length
     )
       add(
@@ -212,7 +251,10 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
     if (d?.kind === "type" && d.alias) {
       r = resolveAlias(ctx, d, d.alias);
       if (params.length) r = substitute(r, d.id, params, args);
-    } else if (d && (d.kind === "type" || d.kind === "resource"))
+    } else if (
+      d &&
+      (d.kind === "type" || d.kind === "resource" || d.kind === "interface")
+    )
       r = params.length
         ? {
             kind: "nominal",
@@ -257,7 +299,7 @@ export function expect(
   related: Span[] = [],
   natHint = "If the value can go below zero, change Nat to Int in its declaration. For machine state, keep a finite range, for example `state count: Int in 0..3 = 0;`.",
 ): void {
-  if (!compatible(a, b)) {
+  if (!compatible(a, b) && !implementsInterface(ctx.ir, a, b)) {
     const subtraction =
       typeKey(a) === "Int" && typeKey(b) === "Nat"
         ? ctx.subtractions.get(span)
