@@ -1504,6 +1504,17 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       C1: "built",
       F1: "built",
     });
+    // R1 has no code of its own: status names what built it, F1 and its code.
+    const r1 = (await planVersionStatus(options)).version.items.find(
+      (i) => i.item === "R1",
+    );
+    assert.deepEqual(r1.builtThrough, [
+      {
+        item: "F1",
+        title: "start()",
+        links: [{ identity: "start", path: "ts/app.ts" }],
+      },
+    ]);
     // A component built through its parts shows built, not its recorded
     // "proposed".
     assert.equal(

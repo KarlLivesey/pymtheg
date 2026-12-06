@@ -20,6 +20,11 @@ interface Item {
   state: string;
   reason?: string;
   links: { id: string; state: string; identity: string; path: string }[];
+  builtThrough?: {
+    item: string;
+    title: string;
+    links: { identity: string; path: string }[];
+  }[];
 }
 interface Status {
   revision: string;
@@ -251,7 +256,19 @@ export function PlanVersionsPanel({
                             <code>{l.identity}</code> in {l.path} ({l.state})
                           </div>
                         ))
-                      : "No linked code"}
+                      : i.builtThrough?.length
+                        ? i.builtThrough.map((t) => (
+                            <div key={t.item}>
+                              Built through {t.item} {t.title}
+                              {t.links.map((l) => (
+                                <span key={l.identity + l.path}>
+                                  {": "}
+                                  <code>{l.identity}</code> in {l.path}
+                                </span>
+                              ))}
+                            </div>
+                          ))
+                        : "No linked code"}
                   </td>
                   {open ? (
                     <td>
