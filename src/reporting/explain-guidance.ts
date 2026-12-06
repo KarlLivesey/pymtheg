@@ -226,6 +226,18 @@ export const guidance: Record<
     nextStep:
       "Inspect the counterexample, then correct or remove the listed scope entries before relying on any remaining property result.",
   },
+  B015: {
+    title: "Something that should eventually happen can be put off for ever",
+    why: "The source-replayed run reaches the rule's trigger and then either stops, or loops for ever, without the rule's goal holding. A loop is shown only when it is fair to every fair event.",
+    nextStep:
+      "Follow the run to where it stops or loops. Add the missing event, or mark an event fair if the real system guarantees that it happens once it stays possible.",
+  },
+  B016: {
+    title: "An eventually rule was never exercised",
+    why: "No reachable state satisfies the rule's trigger, so the check says nothing about it. This is not a pass.",
+    nextStep:
+      "Check the trigger expression and the events that should reach it.",
+  },
   B101: {
     title: "The checker could not be prepared",
     why: "The scope file could not be read or parsed.",
