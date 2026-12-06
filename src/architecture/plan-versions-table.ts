@@ -7,14 +7,15 @@
  * holds every version or entry: reads are pages or cursors, and a write
  * touches the rows it changes, in one transaction with one recorded change
  * per version it touches, so there is no count limit. */
+import { beginImmediate } from "../storage/write-lock.js";
 import { createHash, type Hash } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { recordChange } from "../storage/recorded-history.js";
 import { activeRevisionId } from "./store-records.js";
 import { ensureCodeLinkIndex } from "./plan-code.js";
 import type { ArchitectureStore } from "./store.js";
+import type { ProgressContext } from "./plan-progress.js";
 import {
-  entryProgress,
   PlanVersionError,
   type ItemLink,
   type PlanVersion,
@@ -94,6 +95,20 @@ export function chooseVersion(db: Database, id?: string): PlanVersion | null {
         .get());
   return row ? toVersion(row) : null;
 }
+/** One item's entry in a version, if it is in it. */
+export function versionEntry(
+  db: Database,
+  version: string,
+  item: string,
+): PlanVersionEntry | undefined {
+  if (!hasPlanVersionTables(db)) return undefined;
+  const row = db
+    .prepare(
+      "SELECT * FROM plan_version_entries WHERE version = ? AND item = ?",
+    )
+    .get(version, item);
+  return row ? toEntry(row) : undefined;
+}
 /** A version's entries in plan order, one row at a time. */
 export function* versionEntries(
   db: Database,
@@ -153,7 +168,7 @@ function write<T>(store: ArchitectureStore, change: (w: Write) => T): T {
     );
   const db = store.db;
   ensureTables(db);
-  db.exec("BEGIN IMMEDIATE");
+  beginImmediate(db);
   try {
     const w: Write = { store, db, touched: new Map() };
     const result = change(w);
@@ -255,10 +270,12 @@ function requireOpen(db: Database): PlanVersion {
   return toVersion(row);
 }
 
-/** Plans items into `version` (inside a write). An item already in it is
- * planned again; its group defaults to the one it had there or, failing
- * that, in its latest earlier version. Its current code links are its
- * baseline: they count towards built only once they change. */
+/** Plans items into `version` (inside a write). A new item's group
+ * defaults to the one it had in its latest earlier version, and its current
+ * code links are its baseline: they count towards built only once they
+ * change. An item already in the version keeps the baseline it entered with
+ * (planning it again, as an edit of the record does, is not new work); a
+ * dropped or carried one is planned again, and a group given moves it. */
 function planInto(
   w: Write,
   version: string,
@@ -268,7 +285,20 @@ function planInto(
   const latestGroup = w.db.prepare(
     "SELECT e.grp FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE e.item = ? ORDER BY (e.version = ?) DESC, v.ordinal DESC LIMIT 1",
   );
+  const existing = w.db.prepare(
+    "SELECT * FROM plan_version_entries WHERE version = ? AND item = ?",
+  );
   for (const { item, group } of items) {
+    const row = existing.get(version, item);
+    if (row) {
+      const entry = toEntry(row);
+      if (entry.state === "dropped" || entry.state === "carried") {
+        entry.state = "planned";
+        delete entry.reason;
+      }
+      putEntry(w, version, { ...entry, group: group ?? entry.group });
+      continue;
+    }
     const baseline = Object.fromEntries(
       linksOf(item).map((l) => [l.id, l.fingerprint]),
     );
@@ -347,15 +377,17 @@ const shownItems = 100;
 export function finishVersion(
   store: ArchitectureStore,
   linksOf: (item: string) => readonly ItemLink[],
+  progressOf: (version: string) => ProgressContext,
   next: { id: string; title?: string; note?: string; startedFrom: string },
 ): PlanVersion {
   return write(store, (w) => {
     const db = w.db;
     const open = requireOpen(db);
+    const progress = progressOf(open.id);
     const unfinished: string[] = [];
     let count = 0;
     for (const entry of versionEntries(db, open.id)) {
-      const state = entryProgress(entry, linksOf(entry.item));
+      const state = progress.state(entry.item);
       if (state !== "planned" && state !== "unverified") continue;
       count++;
       if (unfinished.length < shownItems) unfinished.push(entry.item);

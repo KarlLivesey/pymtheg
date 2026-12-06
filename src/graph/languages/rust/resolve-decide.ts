@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** The first decision pass over the links, and macro assessments for it. */
+import { boundLibraryMethod } from "./resolve-bound-library.js";
 import type { GraphLink, LibraryTarget } from "../../types.js";
 import {
   type BlockingMacro,
@@ -26,7 +27,7 @@ import {
   siteLoc,
   standardSafe,
 } from "./resolve-macro-safety.js";
-import { prepareIsolatedScopeEffects } from "./resolve-macro-scope.js";
+import { startScopeEffects } from "./resolve-macro-scope.js";
 import { adjustBindings } from "./resolve-scope-audit.js";
 import { stdPathLibrary } from "./resolve-std-paths.js";
 import { relevantFailures } from "./resolve-scope-effects.js";
@@ -49,7 +50,7 @@ export function decideLinks(st: RustResolver) {
     : undefined;
 
   if (!st.scopeAudit && !st.libraryAudit && st.opaqueOrigins.size)
-    prepareIsolatedScopeEffects(st);
+    startScopeEffects(st);
   st.decisionCuts = st.cycleCuts;
 
   const permutation = rustDecisionOrder.permute?.(st.ctx.links.length);
@@ -90,6 +91,22 @@ export function decideLinks(st: RustResolver) {
           ),
         };
       } else if (library) {
+        st.resolutions.push({ linkId: l.id, library });
+        continue;
+      }
+    }
+    // A type parameter's std or dependency bound (resolve-bound-library.ts)
+    // comes before any checkout trait merely in scope, so checkout hints of
+    // the name do not stand in its way.
+    if (
+      d.method &&
+      d.receiverBounds &&
+      !found.complete &&
+      !found.failedFiles?.length &&
+      !found.reason?.includes("failed-file-unseen-declarations")
+    ) {
+      const library = boundLibraryMethod(st, l, d);
+      if (library) {
         st.resolutions.push({ linkId: l.id, library });
         continue;
       }

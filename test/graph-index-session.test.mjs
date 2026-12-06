@@ -13,10 +13,16 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
 import {
+  abandonRun,
+  beginSessionRun,
+  completeRun,
+  confirmRun,
   discoverLanguages,
+  dropSession,
   indexProject,
-  IndexSession,
-  LanguageRegistry,
+  indexSession,
+  runKept,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
@@ -67,7 +73,7 @@ test("seeded edits through one production session each equal a cold index", asyn
       'package q\n\nimport "example.com/m/p"\n\nfunc Q() int { return p.P() }\n',
   });
   try {
-    const session = new IndexSession();
+    const session = indexSession();
     const edits = [
       ["src/a.ts", "export function a(): number {\n  return 2;\n}\n"],
       [
@@ -120,8 +126,8 @@ function storedNames(root) {
 test("another process's complete index between the session's completion read and its baseline drops what the session kept", async () => {
   const { base, root, write } = tree({ "a.k": "k=alpha", "b.k": "k=beta" });
   try {
-    const registry = new LanguageRegistry([tableModule]);
-    const session = new IndexSession({ registry });
+    const registry = languageRegistry([tableModule]);
+    const session = indexSession({ registry });
     assert.equal((await index(root, session)).sync.complete, true);
     write("a.k", "k=ALPHA2");
     // The gate: the inventory event just before the run begins, after the
@@ -216,7 +222,7 @@ test("a session's Go inputs follow added, renamed and rewritten files; each step
   ];
   try {
     const registry = await discoverLanguages();
-    const session = new IndexSession({ registry });
+    const session = indexSession({ registry });
     assert.equal((await index(root, session)).sync.complete, true);
     for (const [name, edit] of steps) {
       edit();
@@ -233,7 +239,7 @@ test("a session's Go inputs follow added, renamed and rewritten files; each step
 });
 
 test("a kept value that holds a resource is disposed once the session no longer keeps it", () => {
-  const session = new IndexSession();
+  const session = indexSession();
   const scope = {
     root: "/project",
     store: "/project/graph.sqlite",
@@ -246,30 +252,30 @@ test("a kept value that holds a resource is disposed once the session no longer 
     name,
     [Symbol.dispose]: () => disposed.push(name),
   });
-  const first = session.beginRun(scope);
-  first.confirm(null);
-  first.kept("m", "1").set("a", "k", value("a"));
-  first.kept("m", "1").set("b", "k", value("b"));
-  first.complete("c1");
+  const first = beginSessionRun(session, scope);
+  confirmRun(first, null);
+  runKept(first, "m", "1").set("a", "k", value("a"));
+  runKept(first, "m", "1").set("b", "k", value("b"));
+  completeRun(first, "c1");
   assert.deepEqual(disposed, []);
   // A completed run keeps only what it sets again.
-  const second = session.beginRun(scope);
-  second.confirm("c1");
-  const state = second.kept("m", "1");
+  const second = beginSessionRun(session, scope);
+  confirmRun(second, "c1");
+  const state = runKept(second, "m", "1");
   state.set("a", "k", state.get("a", "k"));
   state.set("c", "k", value("c"));
-  second.complete("c2");
+  completeRun(second, "c2");
   assert.deepEqual(disposed, ["b"]);
   // A run that does not complete keeps nothing, taken or set.
-  const third = session.beginRun(scope);
-  third.confirm("c2");
-  third.kept("m", "1").set("d", "k", value("d"));
-  third.abandon();
+  const third = beginSessionRun(session, scope);
+  confirmRun(third, "c2");
+  runKept(third, "m", "1").set("d", "k", value("d"));
+  abandonRun(third);
   assert.deepEqual(disposed.sort(), ["a", "b", "c", "d"]);
-  const fourth = session.beginRun(scope);
-  fourth.confirm(null);
-  fourth.kept("m", "1").set("e", "k", value("e"));
-  fourth.complete("c3");
-  session.drop();
+  const fourth = beginSessionRun(session, scope);
+  confirmRun(fourth, null);
+  runKept(fourth, "m", "1").set("e", "k", value("e"));
+  completeRun(fourth, "c3");
+  dropSession(session);
   assert.deepEqual(disposed.sort(), ["a", "b", "c", "d", "e"]);
 });

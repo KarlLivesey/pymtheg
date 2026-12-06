@@ -1,31 +1,23 @@
 // SPDX-License-Identifier: MIT
-// Planning from Studio's code graph. A planned item is an ordinary planning
-// record, written the way Studio's planning form writes it (savePlanItem),
-// and added to the open plan version (changePlanVersion), so it appears in
-// the design documents and the MCP design tools alike. Nothing here is a
-// second model.
+// Planning from Studio's code graph. A new planned item is an ordinary
+// planning record of the code kind it will be (module, type, function, …),
+// created in the open plan version by changePlanVersion; a planned item's
+// note and connections are edited as Studio's planning form edits a record
+// (savePlanItem). The design documents and the MCP design tools see the same
+// records; nothing here is a second model.
 import { nativePlanPath } from "../architecture/import-merge.js";
-import { newPlanItem } from "../architecture/planning.js";
 import {
   changePlanVersion,
   planVersionStatus,
   requirePlanSnapshot,
 } from "../architecture/plan-versions-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
-import type { PlanItem } from "../architecture/schema.js";
+import { planKindSchema, type PlanItem } from "../architecture/schema.js";
 import { StudioError, type StudioService } from "./service.js";
 import * as studio from "./service.js";
 
 type Kind = PlanItem["kind"];
 type Connection = PlanItem["links"][number];
-const KINDS: readonly Kind[] = [
-  "component",
-  "requirement",
-  "decision",
-  "test",
-  "risk",
-  "milestone",
-];
 const CONNECTIONS: readonly Connection["kind"][] = [
   "depends-on",
   "supports",
@@ -38,9 +30,12 @@ export interface PlanHere {
   title: string;
   kind: Kind;
   note: string;
-  acceptance: string;
   /** The version group, e.g. the folder the item was planned in. */
   group: string;
+  /** Where it was planned: the folder or file viewed (its planned place). */
+  path?: string | undefined;
+  /** The planned item it is part of, when planned inside one. */
+  parent?: string | undefined;
   connect?: { kind: Connection["kind"]; to: string } | undefined;
 }
 export interface PlanEdit {
@@ -77,14 +72,20 @@ const connection = (value: unknown) => {
 
 export function planHereInput(raw: unknown): PlanHere {
   const v = (raw ?? {}) as Record<string, unknown>;
-  if (!KINDS.includes(v.kind as Kind))
+  const kind = planKindSchema.safeParse(v.kind);
+  if (!kind.success)
     throw new StudioError(400, "Choose what kind of item this is");
   return {
     title: text(v.title, "A title", 240, true)!.trim(),
-    kind: v.kind as Kind,
+    kind: kind.data,
     note: text(v.note, "The note", 20000) ?? "",
-    acceptance: text(v.acceptance, "Done when", 20000) ?? "",
     group: text(v.group, "The group", 240) ?? "",
+    path: text(v.path, "The place", 4096) || undefined,
+    parent:
+      text(v.parent, "The planned item it is part of", 120)?.replace(
+        /^plan:/,
+        "",
+      ) || undefined,
     connect: connection(v.connect),
   };
 }
@@ -103,49 +104,54 @@ export function planEditInput(raw: unknown): PlanEdit {
 export async function planHere(
   service: StudioService,
   input: PlanHere,
-  signal: AbortSignal,
 ): Promise<{ item: string; version: string }> {
   const index = (await studio.architectureOverview(service))?.index;
   const used = new Set(index?.entities.map((e) => e.id) ?? []);
   let n = 1;
   while (used.has(`plan:R${n}`)) n++;
   const id = `R${n}`;
-  service.initializeOnFirstWrite = true;
-  await studio.savePlanItem(
-    service,
-    index?.id ?? "",
-    {
-      ...newPlanItem(id),
-      kind: input.kind,
-      title: input.title,
-      detail: input.note,
-      acceptance: input.acceptance,
-      links: input.connect
-        ? [{ kind: input.connect.kind, target: "plan:" + input.connect.to }]
-        : [],
-    },
-    `Plan ${input.kind} ${id} from the code graph`,
-    signal,
-  );
   const root = service.root;
-  const current = await planVersionStatus({ root, noSync: true });
-  let version = current.version;
-  if (version?.status !== "open") {
-    const started = await changePlanVersion({
-      root,
-      noSync: true,
-      action: "start",
-      id: `v${current.versions.length + 1}`,
-    });
-    version = started.version;
-  }
-  await changePlanVersion({
+  // The record and its place in the open version, in one plan checkpoint;
+  // a first version is started with it when none is open.
+  const item = {
+    item: id,
+    title: input.title,
+    kind: input.kind,
+    note: input.note,
+    ...(input.group ? { group: input.group } : {}),
+    ...(input.parent ? { parent: input.parent } : {}),
+    ...(input.path ? { location: { path: input.path } } : {}),
+    ...(input.connect
+      ? { connections: [{ kind: input.connect.kind, to: input.connect.to }] }
+      : {}),
+  };
+  // A project with no planning records yet has no version: start the first.
+  const current = await planVersionStatus({
     root,
     noSync: true,
-    action: "plan",
-    items: [{ item: id, ...(input.group ? { group: input.group } : {}) }],
+    limit: 1,
+  }).catch((error: unknown) => {
+    if (error instanceof PlanVersionError && error.code === "no-plan")
+      return { version: null, versionsTotal: 0 };
+    throw error;
   });
-  return { item: id, version: version!.id };
+  const open = current.version?.status === "open" ? current.version : null;
+  const result = open
+    ? await changePlanVersion({
+        root,
+        noSync: true,
+        action: "plan",
+        items: [item],
+      })
+    : await changePlanVersion({
+        root,
+        noSync: true,
+        action: "start",
+        // Versions are paged; their total numbers the next one.
+        id: `v${current.versionsTotal + 1}`,
+        items: [item],
+      });
+  return { item: id, version: result.version!.id };
 }
 
 /** A planned item's note, its acceptance, or one more planned connection. */

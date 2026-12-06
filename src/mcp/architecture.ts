@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: MIT
-import { planKindSchema } from "../architecture/schema.js";
-import { revisionSchema } from "../architecture/schema.js";
-import { branchReview } from "../architecture/branches.js";
+import type { BranchState } from "../architecture/store-revisions.js";
+import {
+  planKindSchema,
+  type ArchitectureEntity,
+  type ArchitectureIndex,
+} from "../architecture/schema.js";
+import { codeKinds } from "../architecture/plan-status.js";
+import {
+  planCodeStatuses,
+  PlanVersionError,
+} from "../architecture/plan-versions-store.js";
 import { json } from "../shared/identity.js";
 import { sourceTargetsSchema } from "../shared/source-contracts.js";
 import { z } from "zod";
@@ -16,6 +24,36 @@ function withoutSearchText<T extends { searchText?: string | undefined }>(
   const copy = { ...entity };
   delete copy.searchText;
   return copy;
+}
+
+/** A record's status as shown. A code item's comes from its code links
+ * (built, planned, unverified, superseded) for the current plan; an earlier
+ * revision shows what it stored. */
+async function shownStatus(
+  workspace: AgentWorkspace,
+  index: ArchitectureIndex,
+  revision: string | undefined,
+): Promise<(e: ArchitectureEntity) => string> {
+  const stored = (e: ArchitectureEntity) => e.status;
+  if (
+    revision ||
+    !index.entities.some(
+      (e) => e.id.startsWith("plan:") && codeKinds.has(e.kind),
+    )
+  )
+    return stored;
+  let statuses: Record<string, string>;
+  try {
+    statuses = (await planCodeStatuses({ root: workspace.root, noSync: true }))
+      .statuses;
+  } catch (error) {
+    if (error instanceof PlanVersionError && error.code === "no-plan")
+      return stored;
+    throw error;
+  }
+  return (e) =>
+    (e.id.startsWith("plan:") ? statuses[e.id.slice(5)] : undefined) ??
+    e.status;
 }
 
 /** Read access only. Architecture status stays an authored/imported claim. */
@@ -134,30 +172,21 @@ export function registerArchitectureTools(
         throw Error(
           "Continue search with the revision returned by its first page",
         );
-      const { index, revisions, activeRevision } =
-        await studio.architectureOverview(workspace.access, a.revision);
+      const { index } = await studio.architectureOverview(
+        workspace.access,
+        a.revision,
+      );
       const boundary =
         "Stored architecture information. Import, planning status and linked evidence are not semantic verification.";
       if (!index) return output({ boundary, available: false, revisions: [] });
-      const branches = branchReview(
-        revisions.map((r) => revisionSchema.parse(r)),
-        activeRevision,
-      );
-      const needing = branches.filter(
-          (b) => b.lineage === "recorded" && !b.reviewed,
-        ),
-        unknown = branches.filter((b) => b.lineage === "unknown"),
-        reviewed = branches.filter(
-          (b) => b.lineage === "recorded" && b.reviewed,
-        );
+      // Branches and revisions are read a page at a time from the store.
+      const branchesIn = (state: BranchState) =>
+        studio.architectureBranches(workspace.access, state, a.offset, a.limit);
+      const all = await branchesIn("all");
       const common = {
         boundary,
         revision: index.id,
-        branchCounts: {
-          unreviewed: needing.length,
-          unknown: unknown.length,
-          reviewed: reviewed.length,
-        },
+        branchCounts: all.counts,
       };
       const paged = (items: unknown[]) => ({
         ...common,
@@ -192,18 +221,17 @@ export function registerArchitectureTools(
               a.limit,
             )),
           });
-        case "branches":
-          return output(
-            paged(
-              a.branchState === "unreviewed"
-                ? needing
-                : a.branchState === "reviewed"
-                  ? reviewed
-                  : a.branchState === "unknown"
-                    ? unknown
-                    : branches,
-            ),
-          );
+        case "branches": {
+          const page = await branchesIn(a.branchState ?? "all");
+          return output({
+            ...common,
+            total: page.total,
+            offset: a.offset,
+            items: page.items,
+            nextOffset:
+              a.offset + a.limit < page.total ? a.offset + a.limit : null,
+          });
+        }
         case "work":
           return output(
             paged(
@@ -214,18 +242,28 @@ export function registerArchitectureTools(
               ),
             ),
           );
-        case "summary":
+        case "summary": {
+          const [needing, unknown, reviewed, revisions] = await Promise.all([
+            branchesIn("unreviewed"),
+            branchesIn("unknown"),
+            branchesIn("reviewed"),
+            studio.architectureRevisionPage(
+              workspace.access,
+              a.offset,
+              a.limit,
+            ),
+          ]);
           return output({
             ...common,
-            branchesNeedingReview: needing.slice(a.offset, a.offset + a.limit),
-            unknownLineage: unknown.slice(a.offset, a.offset + a.limit),
-            reviewedBranches: reviewed.slice(a.offset, a.offset + a.limit),
+            branchesNeedingReview: needing.items,
+            unknownLineage: unknown.items,
+            reviewedBranches: reviewed.items,
             branchPaging: {
               offset: a.offset,
               limit: a.limit,
               nextOffset:
                 a.offset + a.limit <
-                Math.max(needing.length, unknown.length, reviewed.length)
+                Math.max(needing.total, unknown.total, reviewed.total)
                   ? a.offset + a.limit
                   : null,
             },
@@ -238,13 +276,16 @@ export function registerArchitectureTools(
               storedDocuments: index.documents.length,
             },
             warnings: index.warnings,
-            revisions: revisions.slice(a.offset, a.offset + a.limit),
-            totalRevisions: revisions.length,
+            revisions: revisions.items,
+            totalRevisions: revisions.total,
           });
-        case "records":
+        }
+        case "records": {
+          const shown = await shownStatus(workspace, index, a.revision);
           return output(
             paged(
               index.entities
+                .map((e) => ({ ...e, status: shown(e) }))
                 .filter(
                   (e) =>
                     (!a.owner || e.owner === a.owner) &&
@@ -261,6 +302,7 @@ export function registerArchitectureTools(
                 })),
             ),
           );
+        }
         case "documents":
           return output(paged(index.documents));
         case "record": {
@@ -280,7 +322,11 @@ export function registerArchitectureTools(
                   pointer: record.entity.pointer,
                 }
               : { data: record.data };
-          const entity = withoutSearchText(record.entity);
+          const shown = await shownStatus(workspace, index, a.revision);
+          const entity = {
+            ...withoutSearchText(record.entity),
+            status: shown(record.entity),
+          };
           return output({
             ...common,
             entity,

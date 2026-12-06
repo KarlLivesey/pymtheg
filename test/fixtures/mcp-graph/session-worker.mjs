@@ -32,7 +32,7 @@
 import { workerData } from "node:worker_threads";
 import { serveGraphRequests } from "../../../dist/mcp/graph-worker.js";
 import { synchronousStretch } from "../../../dist/graph/sections.js";
-import { LanguageRegistry, storeHooks } from "../../../dist/graph/index.js";
+import { languageRegistry, storeHooks } from "../../../dist/graph/index.js";
 import { module as synthetic } from "../graph-core/synthetic.mjs";
 import { keepingModule } from "./keeping-module.mjs";
 import { tableModule } from "../graph-session/table-module.mjs";
@@ -89,7 +89,7 @@ if (workerData.mode === "write-limit") {
 }
 if (workerData.mode === "pause-module" || workerData.mode === "crash-module") {
   let stopped = false;
-  registry = new LanguageRegistry([
+  registry = languageRegistry([
     {
       ...synthetic,
       parse(input) {
@@ -106,7 +106,7 @@ if (workerData.mode === "pause-module" || workerData.mode === "crash-module") {
 }
 if (workerData.mode === "pause-query") {
   // The keeping module; a query stops inside its first call-link read.
-  registry = new LanguageRegistry([keepingModule]);
+  registry = languageRegistry([keepingModule]);
   const callLinks = proto.callLinks;
   let stopped = false;
   proto.callLinks = function (...args) {
@@ -121,7 +121,7 @@ if (workerData.mode === "await-module" || workerData.mode === "await-deaf") {
   // The synthetic module with an analysis that returns at once a promise
   // that settles only when the signal aborts ("await-module", as Rust's
   // phase worker does) or never ("await-deaf"). It reports its start.
-  registry = new LanguageRegistry([
+  registry = languageRegistry([
     {
       ...synthetic,
       analyze(context) {
@@ -145,7 +145,7 @@ if (workerData.mode === "stretch-module") {
   // An async analysis (as Go's is): after an await it runs synchronous code
   // that cannot finish, marked as the module's own stretch. The marking is
   // what makes it read as inside the call (C-50).
-  registry = new LanguageRegistry([
+  registry = languageRegistry([
     {
       ...synthetic,
       async analyze() {
@@ -156,7 +156,7 @@ if (workerData.mode === "stretch-module") {
   ]);
 }
 if (workerData.mode === "block-stretch") {
-  registry = new LanguageRegistry([
+  registry = languageRegistry([
     {
       ...synthetic,
       async analyze() {
@@ -173,7 +173,7 @@ if (workerData.mode === "block-stretch") {
   ]);
 }
 if (workerData.mode === "table-race") {
-  registry = new LanguageRegistry([tableModule]);
+  registry = languageRegistry([tableModule]);
   const beginIndexRun = proto.beginIndexRun;
   const child = new URL("../graph-session/index-child.mjs", import.meta.url)
     .pathname;
@@ -189,5 +189,5 @@ if (workerData.mode === "table-race") {
   };
 }
 if (workerData.mode === "keeping")
-  registry = new LanguageRegistry([keepingModule]);
+  registry = languageRegistry([keepingModule]);
 serveGraphRequests(registry ? { registry } : {});

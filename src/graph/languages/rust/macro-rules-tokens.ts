@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Token-tree reading shared by the macro_rules! facts: groups, paths,
 // nested invocations, and the item keywords and standard macros they test.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import { compact } from "./parse-syntax.js";
+import { standardMacrosShaped } from "./std-macro-table.js";
 
 /** Keywords that start an item or a binding when they open a statement. */
 export const ITEM_WORDS = new Set([
@@ -23,47 +24,16 @@ export const ITEM_WORDS = new Set([
 ]);
 export const isMacroItemKeyword = (name: string): boolean =>
   ITEM_WORDS.has(name);
-/** Standard macros whose arguments are all expressions (optionally `name = expr`). */
-export const formatStandardMacros = new Set([
-  "print",
-  "println",
-  "eprint",
-  "eprintln",
-  "format",
-  "format_args",
-  "write",
-  "writeln",
-  "panic",
-  "todo",
-  "unreachable",
-  "unimplemented",
-  "assert",
-  "assert_eq",
-  "assert_ne",
-  "debug_assert",
-  "debug_assert_eq",
-  "debug_assert_ne",
-  "dbg",
-  "vec",
-]);
-/** Builtin macros that consume their tokens without evaluating them as
- * calls and cannot emit items. `include!` is not one of them. */
-export const consumingBuiltins = new Set([
-  "stringify",
-  "concat",
-  "line",
-  "column",
-  "file",
-  "module_path",
-  "cfg",
-  "env",
-  "option_env",
-  "compile_error",
-  "include_str",
-  "include_bytes",
-]);
-/** `matches!(expr, pattern)`: only the first piece is an expression. */
-export const FIRST_PIECE_ONLY = new Set(["matches"]);
+/**
+ * Standard macros whose arguments are all expressions (optionally
+ * `name = expr`), from the generated standard macro table.
+ */
+export const formatStandardMacros = standardMacrosShaped("args");
+/** Standard macros that consume their tokens without evaluating them as
+ * calls and cannot emit items (std-macro-table.ts). */
+export const consumingBuiltins = standardMacrosShaped("consume");
+/** Standard macros where only the first piece is an expression (`matches!`). */
+export const FIRST_PIECE_ONLY = standardMacrosShaped("first");
 /** Standard macros whose expansion cannot bind a name in its scope. */
 export const isScopeNeutralMacro = (name: string): boolean =>
   formatStandardMacros.has(name) ||
