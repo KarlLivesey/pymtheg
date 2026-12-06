@@ -140,12 +140,12 @@ async function orderedRecords(
 ) {
   const kept = ordered.get(architecture);
   if (kept?.revision === index.id) return kept.entities;
-  // Read the rows straight after the await: a changed snapshot reopens the
-  // reader.
-  const reader = await architectureAccess.open(architecture);
-  const entities = [
-    ...entitiesInIndexOrder(index, planningRecordsFor(reader, index)),
-  ];
+  // The index's own planning records when it holds them; else the rows,
+  // read straight after the await (a changed snapshot reopens the reader).
+  const records = index.entities.some((e) => e.planning)
+    ? planningRecordsFor(null, index)
+    : planningRecordsFor(await architectureAccess.open(architecture), index);
+  const entities = [...entitiesInIndexOrder(index, records)];
   ordered.set(architecture, { revision: index.id, entities });
   return entities;
 }

@@ -20,6 +20,7 @@ import { recordPickerPage } from "./service-record-picker.js";
 import {
   entitiesById,
   overviewSummary,
+  rememberIndex,
   resolveTarget,
 } from "./service-revision-index.js";
 // Architecture reads and source-contract queries. Runs before architectureWriteRoutes, which claims every other POST under /api/architecture/.
@@ -99,6 +100,7 @@ export async function architectureReadRoutes({
     // pages records from records-page and looks them up by ID).
     if (url.searchParams.get("summary") !== "1" || !overview.index)
       return send(overview);
+    rememberIndex(service.architecture, overview.index);
     return send({
       ...overview,
       index: { ...overview.index, entities: [], edges: [] },

@@ -22,6 +22,15 @@ const kept = new WeakMap<
   { revision: string; index: ArchitectureIndex }
 >();
 
+/** Keeps an index another read already produced (the overview's), so the
+ * pages that follow it read nothing again. */
+export function rememberIndex(
+  access: ArchitectureAccess,
+  index: ArchitectureIndex,
+) {
+  kept.set(access, { revision: index.id, index });
+}
+
 /** The index of `revision` (the active one when empty), or null when the
  * project has no architecture; a missing revision is a 404. */
 export async function revisionIndex(
