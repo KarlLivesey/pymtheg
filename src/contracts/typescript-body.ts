@@ -286,25 +286,34 @@ function statements(
         break;
       }
       case "for": {
+        // A loop's count or source is read once, before the loop.
         const name = local(f, s.name),
-          source = expression(f, s.source);
+          source = expression(f, s.source),
+          limit = s.over === "list" ? null : fresh(f, "limit");
         out.push(
-          s.over === "list"
-            ? `${indent}for (const ${name} of ${source}) {`
-            : `${indent}for (let ${name} = 0n; ${name} < ${source}; ${name}++) {`,
+          ...(limit ? [`${indent}const ${limit} = ${source};`] : []),
+          limit
+            ? `${indent}for (let ${name} = 0n; ${name} < ${limit}; ${name}++) {`
+            : `${indent}for (const ${name} of ${source}) {`,
           ...nested(s.body),
           `${indent}}`,
         );
         break;
       }
       case "while": {
-        const iterations = s.bound ? fresh(f, "iterations") : null;
+        const iterations = s.bound ? fresh(f, "iterations") : null,
+          bound = s.bound ? fresh(f, "bound") : null;
         out.push(
-          ...(iterations ? [`${indent}let ${iterations} = 0n;`] : []),
-          `${indent}while (${expression(f, s.test)}) {`,
-          ...(iterations && s.bound
+          ...(iterations && bound && s.bound
             ? [
-                `${indent}  if (${iterations}++ >= ${expression(f, s.bound)}) throw new Error("While loop exceeded its bound");`,
+                `${indent}const ${bound} = ${expression(f, s.bound)};`,
+                `${indent}let ${iterations} = 0n;`,
+              ]
+            : []),
+          `${indent}while (${expression(f, s.test)}) {`,
+          ...(iterations && bound
+            ? [
+                `${indent}  if (${iterations}++ >= ${bound}) throw new Error("While loop exceeded its bound");`,
               ]
             : []),
           ...nested(s.body),
@@ -313,9 +322,11 @@ function statements(
         break;
       }
       case "retry": {
-        const attempt = fresh(f, "attempt");
+        const attempt = fresh(f, "attempt"),
+          attempts = fresh(f, "attempts");
         out.push(
-          `${indent}for (let ${attempt} = 1n; ${attempt} <= ${expression(f, s.count)}; ${attempt}++) {`,
+          `${indent}const ${attempts} = ${expression(f, s.count)};`,
+          `${indent}for (let ${attempt} = 1n; ${attempt} <= ${attempts}; ${attempt}++) {`,
           ...(s.backoff ? [`${indent}  // Backoff: ${s.backoff}.`] : []),
           ...(s.within
             ? [`${indent}  // Start no attempt once ${s.within} have passed.`]
@@ -346,6 +357,13 @@ function statements(
           `${indent}throw new Error(${JSON.stringify("Open decision: " + s.reason)});`,
         );
         break;
+      default: {
+        // A statement kind added later is withheld, never dropped.
+        const unhandled: never = s;
+        throw new TypeScriptUnsupported(
+          `Statement ${(unhandled as ContractStatement).kind} is not emitted in TypeScript`,
+        );
+      }
     }
   return out;
 }

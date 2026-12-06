@@ -88,6 +88,7 @@ test("generic types, operations and interfaces keep their shape in every target"
     await writeFile(
       file,
       "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; " +
+        "flow loops() -> Nat { let mut limit = 1; let mut n = 0; while n < 2 bound limit { n = n + 1; limit = 3; } return n; } " +
         "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
         "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; } " +
         // Using a concrete value as its interface needs a conversion.
@@ -153,6 +154,16 @@ test("generic types, operations and interfaces keep their shape in every target"
       assert.deepEqual(result.omitted, []);
       for (const text of expected)
         assert.ok(result.source.includes(text), text);
+      // A loop's bound is read once before the loop, as verification does,
+      // in every target (Rust included: no statement is dropped).
+      assert.match(
+        result.source,
+        {
+          typescript: /if \(iterations\d*\+\+ >= bound\d*\)/,
+          go: /iterations\d*\.Cmp\(bound\d*\) >= 0/,
+          rust: /if iterations\d* >= bound\d* \{/,
+        }[target],
+      );
     }
     // A Go interface cannot hold a generic operation, so contracts are incomplete.
     assert.deepEqual(
