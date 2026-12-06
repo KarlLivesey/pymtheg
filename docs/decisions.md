@@ -4688,3 +4688,13 @@ state-dependent index is reported unsupported rather than expanded into case
 splits. Expansion is capped at 4,096 states, event instances and invariant
 terms, and a larger machine is reported unsupported with its size.
 
+
+### History archives carry design data
+A history archive (v4) carries plan versions with their entries, code links
+and the recorded changes of both, as stored rows, beside the checkpoints.
+Import adds what the project lacks. Where both sides hold the same version,
+link or record identity differently, recorded change IDs decide: the side
+holding changes to it that the other lacks is newer and wins; when both sides
+changed it, or neither history explains the difference, the whole import is
+refused and nothing changes. Nothing is dropped or overwritten silently.
+v1–v3 archives import as before, with no design data.
