@@ -144,6 +144,9 @@ export type Stmt = Located & {
         body: Stmt[];
       }
     | { kind: "return" | "propagate" | "assert"; expr: Expr }
+    /** `parallel { call a() as x; call b() as y; }`: each statement is a
+     * branch; the branches run at once and the block ends when all have. */
+    | { kind: "parallel"; body: Stmt[] }
     | {
         kind: "own";
         name: string;
@@ -353,6 +356,7 @@ export function blocks(s: Stmt): Stmt[][] {
       return s.arms.map((a) => a.body);
     case "for":
     case "retry":
+    case "parallel":
     case "while":
       return [s.body];
     default:

@@ -99,6 +99,8 @@ export function flowSuccessors(
     current = cancelled.frames.at(-1)!;
   current.cancelling = true;
   delete current.pending;
+  // Cancellation abandons a parallel block: unstarted branches never run.
+  delete current.parallel;
   current.pc = program.cancel ?? 0;
   return [
     ...normal,

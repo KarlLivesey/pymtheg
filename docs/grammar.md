@@ -33,6 +33,7 @@ statement = 'let' ['mut'] name '=' expr ['?'] ';' | name '=' expr ';' | 'call' n
           | 'match' expr '{' { name ['(' name ')'] '=>' block } [ '_' '=>' block ] '}'
           | 'for' name 'in' expr block | 'retry' expr 'on' name
             [ 'backoff' expr [ '..' expr ] ] [ 'within' expr ] block
+          | 'parallel' '{' { 'call' name '(' args ')' ['as' name] ';' } '}'
           | 'while' expr [ 'bound' expr ] block
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
           | 'own' name ':' name ';' | 'move' name ';'
@@ -77,6 +78,11 @@ The `time` metric counts elapsed time in durations (`cost time upper 2s`,
 `retry N on Busy backoff 1s..30s { … }` waits 1s, doubling up to 30s,
 before each later attempt; the waits count in `time` (exactly for a literal
 N, at most N × cap otherwise).
+`parallel { call a() as x; call b() as y; }` runs its calls at once and ends
+when all have; results are used after the block, and no branch sees another's.
+Branches may share a resource only by read borrow. `verify` explores every
+order of the branches (a branch reaching a protocol machine is refused for
+now); `time` is the longest branch, other metrics add up.
 `within 15min` starts no attempt once 15min have passed: the retry then takes
 at most 15min plus one attempt, and checking explores stopping at any attempt.
 An op with any `cost` line costs 0 in the metrics it does not name. `if` and `match` are also expressions that choose a value; every branch

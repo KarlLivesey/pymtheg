@@ -2,7 +2,11 @@
 // The source commands: check, emit, simulate and verify one design file.
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
-import { runBackend, type BackendOptions } from "../backends/adapter.js";
+import {
+  runBackend,
+  sessionEntry,
+  type BackendOptions,
+} from "../backends/adapter.js";
 import { modelDocument } from "../behaviour/model.js";
 import { lowerInWorker } from "../behaviour/runner.js";
 import { staleSourcesAsync } from "../language/project.js";
@@ -186,7 +190,9 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   const ir = session.ir;
   report.session.requested = command!;
   if (command === "simulate" || command === "verify")
-    report.session.entry = backendOptions.entry;
+    report.session.entry = ir
+      ? sessionEntry(ir, backendOptions.entry)
+      : backendOptions.entry;
   if (ir && !signal.aborted) {
     const project = ir;
     if (command === "emit") {
