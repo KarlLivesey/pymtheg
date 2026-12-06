@@ -33,6 +33,24 @@ interface Owned {
 type State = Map<string, Owned>;
 const clone = (s: State): State =>
   new Map([...s].map(([k, v]) => [k, { ...v, states: new Set(v.states) }]));
+function outerOnly(s: State | null, outer: Set<string>): State | null {
+  if (s) for (const name of s.keys()) if (!outer.has(name)) s.delete(name);
+  return s;
+}
+function sameState(a: State, b: State): boolean {
+  if (a.size !== b.size) return false;
+  for (const [name, x] of a) {
+    const y = b.get(name);
+    if (
+      !y ||
+      x.moved !== y.moved ||
+      x.states.size !== y.states.size ||
+      [...x.states].some((t) => !y.states.has(t))
+    )
+      return false;
+  }
+  return true;
+}
 function join(a: State | null, b: State | null): State | null {
   if (!a) return b ? clone(b) : null;
   if (!b) return clone(a);
@@ -62,7 +80,8 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
     const ds: Finding[] = [],
       obligations = new Set<string>(),
       assumptions = new Set<string>();
-    let used = false;
+    let used = false,
+      quiet = 0;
     const aliases = new Map<string, string>();
     const collectAliases = (body: Stmt[]): void => {
       for (const s of body) {
@@ -81,6 +100,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
       related: Span[] = [],
       severity: Finding["severity"] = "error",
     ): void => {
+      if (quiet) return;
       if (
         !ds.some(
           (x) =>
@@ -449,34 +469,34 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           case "for":
           case "retry": {
             if (s.count.kind === "literal" && s.count.value === 0n) break;
+            // Every iteration starts from the join of the loop entry and
+            // the states earlier iterations leave behind. The domain is
+            // finite (lifecycle state sets and transfer flags of the outer
+            // resources), so this fixpoint is reached; findings come from
+            // the final walk, which covers every iteration's entry state.
             const outer = new Set(state.keys());
-            const touched = (body: Stmt[]): boolean =>
-              body.some(
-                (x) =>
-                  ((x.kind === "transition" || x.kind === "move") &&
-                    outer.has(x.name)) ||
-                  (x.kind === "invoke" &&
-                    x.args.some(
-                      (a) =>
-                        a.mode === "take" &&
-                        a.expr.kind === "name" &&
-                        outer.has(a.expr.name),
-                    )) ||
-                  blocks(x).some(touched),
+            const height =
+              1 +
+              [...state.values()].reduce(
+                (n, r) => n + r.resource.states.length + 1,
+                0,
               );
-            if (touched(s.body)) {
-              obligations.add(
-                "Outer resource mutation/transfer in loops requires an invariant (unsupported v0)",
+            let entry = state;
+            for (let round = 0; ; round++) {
+              quiet++;
+              const next = join(
+                entry,
+                outerOnly(walk(s.body, entry, inCancel), outer),
               );
-              emit(
-                "O008",
-                "Outer owned resources cannot be mutated/transferred in repeated blocks without a supported invariant",
-                s.span,
-                [],
-                "warning",
-              );
+              quiet--;
+              if (!next || sameState(next, entry)) break;
+              if (round > height) {
+                obligations.add("Loop ownership states did not stabilise");
+                break;
+              }
+              entry = next;
             }
-            const after = walk(s.body, state, inCancel);
+            const after = walk(s.body, entry, inCancel);
             if (after) {
               for (const [name, r] of after)
                 if (
@@ -494,10 +514,16 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
                     s.span,
                     [r.origin],
                   );
-              for (const name of after.keys())
-                if (!outer.has(name)) after.delete(name);
             }
-            current = join(state, after);
+            // A literal positive count runs the body at least once, so the
+            // loop is left only from a state some iteration produced.
+            const atLeastOnce =
+              s.count.kind === "literal" &&
+              typeof s.count.value === "bigint" &&
+              s.count.value > 0n;
+            current = atLeastOnce
+              ? outerOnly(after, outer)
+              : join(entry, outerOnly(after, outer));
             break;
           }
           case "return":
@@ -580,7 +606,7 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           outstandingObligations: [...obligations],
           witnessOrDerivation: {
             subset:
-              "single owner; lexical read borrows; branch state unions; every explicit exit; loop-local resources",
+              "single owner; lexical read and mutable borrows; branch state unions; every explicit exit; loop fixpoint over lifecycle states",
             candidate: "conservative paths; no satisfiability proof",
           },
         }),
