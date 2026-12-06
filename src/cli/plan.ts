@@ -156,7 +156,7 @@ function statusText(s: PlanVersionStatus): string[] {
       );
   for (const i of v.items)
     lines.push(
-      `  ${i.state.toUpperCase().padEnd(10)} ${i.item} ${i.title}${i.group ? ` [${i.group}]` : ""}${i.reason ? ` (${i.reason})` : ""}` +
+      `  ${i.state.toUpperCase().padEnd(10)} ${i.item} ${i.title}${i.group ? ` [${i.group}]` : ""}${i.reason ? ` (${i.reason})` : ""}${i.unchangedSincePlanned ? " (linked code unchanged since planned: built once it changes)" : ""}` +
         i.links
           .map((l) => `\n    -> ${l.identity} ${l.path} (${l.state})`)
           .join("") +
