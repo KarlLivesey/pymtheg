@@ -20,6 +20,8 @@ import {
   putJson,
   putToml,
   tomlEntry,
+  writeEdits,
+  type Edit,
 } from "../install/config-files.js";
 import {
   installEnv,
@@ -146,10 +148,11 @@ async function installOne(
 ): Promise<string> {
   const file = checked(target.file(location, env)!, location, env);
   const launch = launchFor(target, env);
-  const change =
+  // Every file is read and checked before any is written: all or none.
+  const server =
     target.format.kind === "toml"
-      ? await putToml(file, launch)
-      : await putJson(
+      ? putToml(file, launch)
+      : putJson(
           file,
           target.format.key,
           target.format.entry(launch),
@@ -157,40 +160,57 @@ async function installOne(
             ? { $schema: "https://opencode.ai/config.json" }
             : {},
         );
+  const allow =
+    target.permissions && permissions
+      ? putAllow(checked(target.permissions(location, env), location, env))
+      : undefined;
+  await writeEdits(allow ? [server, allow] : [server]);
   const lines = [
-    `${change === "unchanged" ? "=" : "✓"} ${target.name}: ${
-      change === "unchanged"
+    `${server.change === "unchanged" ? "=" : "✓"} ${target.name}: ${
+      server.change === "unchanged"
         ? "already present in"
-        : change === "updated"
+        : server.change === "updated"
           ? "updated in"
           : "added to"
     } ${shown(file, env)}`,
   ];
-  if (target.permissions && permissions) {
-    const settings = checked(target.permissions(location, env), location, env);
-    const allow = await putAllow(settings);
-    if (allow !== "unchanged")
-      lines.push(
-        `  Pymtheg's tools are allowed without asking: ${shown(settings, env)}`,
-      );
-  }
+  if (allow && allow.change !== "unchanged")
+    lines.push(
+      `  Pymtheg's tools are allowed without asking: ${shown(allow.path, env)}`,
+    );
   return lines.join("\n");
 }
 
-/** Where Pymtheg is configured for an agent: each location, or why a file could not be read. */
+/**
+ * Removal of each of Pymtheg's entries for an agent at one location (its
+ * server, and Claude Code's allow rule, each on its own), planned without
+ * writing. Throws when a file it would touch cannot be edited.
+ */
+function removals(target: Target, location: Location, env: InstallEnv) {
+  const given = target.file(location, env);
+  if (!given) return [];
+  const file = checked(given, location, env);
+  const edits: Edit[] = [
+    target.format.kind === "toml"
+      ? dropToml(file)
+      : dropJson(file, target.format.key),
+  ];
+  if (target.permissions)
+    edits.push(
+      dropAllow(checked(target.permissions(location, env), location, env)),
+    );
+  return edits.filter((edit) => edit.change === "removed");
+}
+
+/** Where Pymtheg has entries for an agent: each location, or why a file could not be read. */
 function configuredIn(target: Target, env: InstallEnv, only?: Location) {
-  const found: Location[] = [];
+  const found: { location: Location; files: string[] }[] = [];
   const unreadable: string[] = [];
   for (const location of only ? [only] : (["global", "local"] as const)) {
-    const given = target.file(location, env);
-    if (!given) continue;
     try {
-      const file = checked(given, location, env);
-      const entry =
-        target.format.kind === "toml"
-          ? tomlEntry(file)
-          : jsonEntry(file, target.format.key);
-      if (entry !== undefined) found.push(location);
+      const edits = removals(target, location, env);
+      if (edits.length)
+        found.push({ location, files: edits.map((edit) => edit.path) });
     } catch (error) {
       if (!(error instanceof ConfigError)) throw error;
       unreadable.push(error.message);
@@ -204,12 +224,10 @@ async function uninstallOne(
   location: Location,
   env: InstallEnv,
 ): Promise<string> {
-  const file = checked(target.file(location, env)!, location, env);
-  if (target.format.kind === "toml") await dropToml(file);
-  else await dropJson(file, target.format.key);
-  if (target.permissions)
-    await dropAllow(checked(target.permissions(location, env), location, env));
-  return `✓ ${target.name}: removed from ${shown(file, env)}`;
+  // Planned again after the question, so a change made meanwhile is kept.
+  const edits = removals(target, location, env);
+  await writeEdits(edits);
+  return `✓ ${target.name}: removed from ${edits.map((edit) => shown(edit.path, env)).join(" and ")}`;
 }
 
 /**
@@ -231,7 +249,8 @@ async function uninstallCommand(options: Options, env: InstallEnv) {
     const where = removing
       .flatMap((p) =>
         p.found.map(
-          (l) => `${p.target.name} (${shown(p.target.file(l, env)!, env)})`,
+          (f) =>
+            `${p.target.name} (${f.files.map((file) => shown(file, env)).join(", ")})`,
         ),
       )
       .join(", ");
@@ -248,7 +267,7 @@ async function uninstallCommand(options: Options, env: InstallEnv) {
       failed = true;
       out(`✗ ${target.name}: ${message}; remove its pymtheg entry by hand`);
     }
-    for (const location of found) {
+    for (const { location } of found) {
       try {
         out(await uninstallOne(target, location, env));
         changed = true;

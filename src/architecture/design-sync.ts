@@ -221,6 +221,28 @@ function conflictedFiles(text: DesignText) {
     .sort();
 }
 
+/** Refuses, changing nothing, a folder with merge conflicts or an
+ * inconsistent plan. */
+function refuseUnloadable(text: DesignText) {
+  const conflicted = conflictedFiles(text);
+  if (conflicted.length)
+    throw new ArchitectureConflict(
+      `Git merge conflicts in .pymtheg/design/: ${conflicted.slice(0, 20).join(", ")}${conflicted.length > 20 ? ` and ${conflicted.length - 20} more` : ""}. Resolve them (keep one side, or both under different IDs), commit, and run the command again. Nothing was changed.`,
+    );
+  refuseInconsistentPlan(text);
+}
+
+/** Checks the design folder as a command's load does, writing nothing.
+ * Returns its file count, 0 when there is no design in it; throws what
+ * loading would refuse. */
+export async function checkDesignText(root: string): Promise<number> {
+  const text = await readDesignText(root);
+  if (!text || blank(text)) return 0;
+  refuseUnloadable(text);
+  parseDesignText(text);
+  return text.size;
+}
+
 /** Brings this checkout's store up to the committed design text before a
  * command uses it. Returns what it did. */
 export async function loadDesignText(
@@ -247,12 +269,7 @@ async function loadUnderLock(
   writer: HistoryWriter | undefined,
 ) {
   const digest = designTextHash(text);
-  const conflicted = conflictedFiles(text);
-  if (conflicted.length)
-    throw new ArchitectureConflict(
-      `Git merge conflicts in .pymtheg/design/: ${conflicted.slice(0, 20).join(", ")}${conflicted.length > 20 ? ` and ${conflicted.length - 20} more` : ""}. Resolve them (keep one side, or both under different IDs), commit, and run the command again. Nothing was changed.`,
-    );
-  refuseInconsistentPlan(text);
+  refuseUnloadable(text);
   if (await storeHolds(root, digest)) return "current";
   const store = await openArchitectureStore(root, writer ? { writer } : {});
   try {
