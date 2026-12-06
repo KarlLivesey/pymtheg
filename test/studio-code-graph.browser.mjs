@@ -193,9 +193,11 @@ try {
     .first()
     .click();
   await page.getByRole("button", { name: "Edit planning record" }).click();
-  const form = page.getByRole("region", { name: "Planning record" });
-  await expect(form.getByLabel("Shown status")).toContainText("Shown as built");
-  await expect(form.getByLabel("Status", { exact: true })).toHaveValue(
+  const editForm = page.getByRole("region", { name: "Planning record" });
+  await expect(editForm.getByLabel("Shown status")).toContainText(
+    "Shown as built",
+  );
+  await expect(editForm.getByLabel("Status", { exact: true })).toHaveValue(
     "proposed",
   );
   console.log(
