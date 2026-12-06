@@ -79,9 +79,9 @@ const SCENARIOS = [
   { id: "c-node-go-rust", image: BASE, setup: "toolchains", proves: "Same as (a) with Go and Rust toolchains (copied from the official golang and rust images) on PATH: the source-only graph is identical and nothing runs them by default; on a separately trusted Go checkout, `go` runs and upgrades links until the route is turned off." },
   { id: "d-global", image: BASE, proves: "npm install --global of the tarball: the binary resolves grammars, web assets and helpers from the installed location." },
   { id: "d-local", image: BASE, proves: "npm install of the tarball as a dependency of another package, then npx pymtheg." },
-  { id: "e-node-24.0.0", image: "node:24.0.0-bookworm-slim", proves: "Lowest Node release engines \">=24\" allows: install, doctor and the core commands." },
-  { id: "e-node-25", image: "node:25-bookworm-slim", proves: "Node 25 (supported by engines \">=24\"): install, doctor and the core commands." },
-  { id: "e-node-26", image: "node:26-bookworm-slim", proves: "Node 26 (supported by engines \">=24\"): install, doctor and the core commands." },
+  { id: "e-node-24.15.0", image: "node:24.15.0-bookworm-slim", proves: "Lowest Node release engines \"^24.15.0 || >=25.7.0\" allows: install, doctor and the core commands." },
+  { id: "e-node-25", image: "node:25-bookworm-slim", proves: "Node 25 (supported from 25.7 by engines): install, doctor and the core commands." },
+  { id: "e-node-26", image: "node:26-bookworm-slim", proves: "Node 26 (supported by engines): install, doctor and the core commands." },
   { id: "f-restic", image: BASE, restic: true, proves: "restic (a larger real Go project): init, graph index and five queries; time and peak memory are observations." },
 ];
 

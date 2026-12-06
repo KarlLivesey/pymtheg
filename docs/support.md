@@ -5,6 +5,9 @@ This page says what works, what does not, and the limits. The
 [Studio guide](studio.md), [MCP reference](mcp.md) and
 [code guide](code-guide.md) show how to use each part.
 
+Pymtheg needs Node 24.15+, 25.7+ or 26+; earlier 24 and 25 releases print an
+ExperimentalWarning when Node's SQLite loads.
+
 ## Design checking
 
 `check` runs local analysis only. Each requested analysis completes, fails or
