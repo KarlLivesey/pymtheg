@@ -129,13 +129,7 @@ export async function rustRoute(
       files.length
     )
       return await rootlessRoute(request, projectId, files, contextFiles);
-    const answers = await route(
-      request,
-      projectId,
-      files,
-      contextFiles,
-      known,
-    );
+    const answers = await route(request, projectId, files, contextFiles, known);
     return answers && request.rustManifest === undefined
       ? await withNestedWorkspaces(
           request,

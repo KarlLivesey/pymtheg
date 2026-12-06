@@ -623,7 +623,8 @@ test("a nested workspace the root's run does not index runs as a root of its own
     const main = "fn helper() {}\n\nfn main() {\n    helper();\n}\n";
     writeProject(project, {
       ...GATES,
-      "examples/Cargo.toml": '[workspace]\nmembers = ["demo"]\nresolver = "2"\n',
+      "examples/Cargo.toml":
+        '[workspace]\nmembers = ["demo"]\nresolver = "2"\n',
       "examples/demo/Cargo.toml":
         '[package]\nname = "demo"\nversion = "0.1.0"\nedition = "2021"\n',
       "examples/demo/src/main.rs": main,
@@ -657,7 +658,11 @@ test("a nested workspace the root's run does not index runs as a root of its own
                 version: "0.1.0",
                 manifest_path: "@ROOT@/demo/Cargo.toml",
                 targets: [
-                  { kind: ["bin"], name: "demo", src_path: "@ROOT@/demo/src/main.rs" },
+                  {
+                    kind: ["bin"],
+                    name: "demo",
+                    src_path: "@ROOT@/demo/src/main.rs",
+                  },
                 ],
               },
             ],
@@ -674,7 +679,10 @@ test("a nested workspace the root's run does not index runs as a root of its own
     // The root's run and the examples workspace's own.
     assert.equal(runs(tools), 2);
     const [call] = dump.links.filter(
-      (l) => l.file === "examples/demo/src/main.rs" && l.targetName === "helper",
+      (l) =>
+        l.file === "examples/demo/src/main.rs" &&
+        l.kind === "calls" &&
+        l.targetName === "helper",
     );
     assert.match(call.data.toolchain.configuration, /, workspace examples$/);
     const [inLib] = dump.links.filter(
