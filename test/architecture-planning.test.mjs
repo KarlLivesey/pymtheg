@@ -233,6 +233,26 @@ test("edits that would overwrite, duplicate or silently break records are refuse
       changePlanVersion({ root, action: "start", id: "🧭".repeat(22) }),
       /too long to name a design file/,
     );
+    // So is a record ID too long for its design file, created or renamed.
+    await assert.rejects(
+      changePlanVersion({
+        root,
+        action: "start",
+        id: "v0",
+        items: [{ item: "🧭".repeat(22), title: "Long" }],
+      }),
+      /record ID .* too long to name a design file/,
+    );
+    await assert.rejects(
+      studioService.savePlanItem(
+        app,
+        renamed.id,
+        item("🧭".repeat(22), "Long"),
+        "Create",
+        signal,
+      ),
+      /record ID .* too long to name a design file/,
+    );
     assert.equal(
       (await studioService.architectureOverview(app)).index.id,
       renamed.id,

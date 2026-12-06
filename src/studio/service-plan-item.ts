@@ -27,7 +27,7 @@ import {
   planningIntegrityRegression,
   removedRecordsInUse,
 } from "../architecture/planning-integrity.js";
-import { prepareAndIndexInWorker } from "../architecture/runner.js";
+import { prepareDesign } from "./prepare-design.js";
 import {
   documentPathProblem,
   documentSchema,
@@ -392,7 +392,7 @@ export async function savePlanItem(
     const next = nativePaths.length
       ? withNativeDocuments(documents, nativePaths)
       : documents;
-    const prepared = await prepareAndIndexInWorker(
+    const prepared = await prepareDesign(
       (head?.documents ?? []).map((d) =>
         readStoreDocument(store, head!.id, d.path),
       ),
