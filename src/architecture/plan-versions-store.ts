@@ -11,7 +11,12 @@
  * JSON-safe data for CLI, MCP and Studio wrappers. */
 import { proposeLink, type LinkProposal } from "./code-links-planned.js";
 import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
-import { ArchitectureConflict, nativePlanPath } from "./import-merge.js";
+import {
+  ArchitectureConflict,
+  nativePlanPath,
+  retryableWhenStale,
+  StaleRevision,
+} from "./import-merge.js";
 import {
   lockError,
   planningExists,
@@ -594,9 +599,14 @@ export async function saveRecords(
     const mapped = lockError(error);
     if (mapped !== error) throw mapped;
     if (error instanceof ArchitectureConflict)
-      throw new PlanVersionError(
-        "conflict",
-        "The plan changed while these records were prepared; nothing was saved. Read the version again and retry.",
+      throw retryableWhenStale(
+        new PlanVersionError(
+          "conflict",
+          error instanceof StaleRevision
+            ? "The plan changed while these records were prepared; nothing was saved. Read the version again and retry."
+            : error.message,
+        ),
+        error,
       );
     throw error;
   } finally {
