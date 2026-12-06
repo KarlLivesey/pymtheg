@@ -357,6 +357,46 @@ test("type aliases, generic types and tuples", () => {
     assert.deepEqual(codes(r), found, source);
   }
 });
+test("interfaces: open dispatch keeps the interface contract", () => {
+  const iface =
+    "type E = Failed; interface Store { op put(self, key: String) -> Result<Nat, E> effects(remote.Store) cost writes upper 1 atomic; flow ping(self) -> Bool { return true; } } type Disk = { root: String }; ";
+  const impl = (member) => `impl Store for Disk { ${member} } `;
+  const good =
+    "op put(self, key: String) -> Result<Nat, E> effects(remote.Store) cost writes exact 1 atomic;";
+  const use =
+    'flow save(s: Store) -> Result<Nat, E> effects(remote.Store) budget writes <= 1 { call Store.put(s, "k") as r; propagate r; } flow saveDisk(d: Disk) -> Result<Nat, E> effects(remote.Store) budget writes <= 1 { call save(d) as r; propagate r; }';
+  for (const [source, code, found] of [
+    [iface + impl(good) + use, 0, []],
+    ["interface Sink { op build() -> Unit; }", 1, ["T010"]],
+    [iface + impl(""), 1, ["T011"]],
+    [iface + impl(good.replace("key: String", "key: Nat")), 1, ["T012"]],
+    [
+      iface + impl(good.replace("atomic;", 'atomic requires key != "";')),
+      1,
+      ["T013"],
+    ],
+    [iface + impl(good.replace(" cost writes exact 1", "")), 1, ["T013"]],
+    [
+      iface + impl(good.replace("remote.Store", "remote.Store, io.Log")),
+      1,
+      ["E002"],
+    ],
+    [
+      iface + impl(good + " flow ping(self) -> Bool { return false; }"),
+      1,
+      ["T011"],
+    ],
+    [
+      iface + "flow f(a: Store, b: Store) -> Bool { return a == b; }",
+      1,
+      ["T002"],
+    ],
+  ]) {
+    const r = check(source);
+    assert.equal(r.code, code, source);
+    assert.deepEqual(codes(r), found, source);
+  }
+});
 test("nested resource containers cannot silently lose ownership obligations", () => {
   assert.ok(
     codes(

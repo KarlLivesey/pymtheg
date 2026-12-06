@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: MIT
 import type { Span } from "../shared/identity.js";
-import type { Expr, TypeRef, Stmt, Decl, Callable, Machine } from "./ast.js";
+import type {
+  Expr,
+  TypeRef,
+  Stmt,
+  Decl,
+  Callable,
+  ImplDecl,
+  InterfaceDecl,
+  Machine,
+} from "./ast.js";
 import {
   ParseError,
   eat,
@@ -35,7 +44,58 @@ function aliasStart(c: Cursor): boolean {
     (builtinTypes.has(t.text) || c.tokens[c.p + 1]?.text === "<")
   );
 }
-export function declaration(c: Cursor, file: string): Decl {
+/** One top-level declaration; `interface` and `impl` also yield their
+ * members as callables named `Owner.member`. */
+export function declarations(c: Cursor, file: string): Decl[] {
+  if (!is(c, "interface") && !is(c, "impl")) return [declaration(c, file)];
+  const start = take(c),
+    nameStart = peek(c).span;
+  let owner: TypeRef, decl: InterfaceDecl | ImplDecl;
+  if (start.text === "interface") {
+    const name = id(c);
+    owner = { name, args: [], span: span(c, nameStart) };
+    decl = {
+      kind: "interface",
+      name,
+      id: `${file}#${name}`,
+      span: start.span,
+      nameSpan: owner.span,
+      members: [],
+    };
+  } else {
+    const iface = typeRef(c);
+    need(c, "for");
+    owner = typeRef(c);
+    const name = `${iface.name} for ${owner.name}`;
+    decl = {
+      kind: "impl",
+      name,
+      id: `${file}#${name}`,
+      span: start.span,
+      nameSpan: span(c, nameStart),
+      interface: iface,
+      target: owner,
+      members: [],
+    };
+  }
+  need(c, "{");
+  const members: Decl[] = [];
+  while (!is(c, "}") && peek(c).kind !== "eof") {
+    if (!["op", "flow", "rule"].includes(peek(c).text))
+      throw new ParseError(
+        peek(c),
+        `Expected op, flow or rule inside ${start.text}`,
+      );
+    const m = declaration(c, file, owner) as Callable;
+    const name = `${owner.name}.${m.name}`;
+    decl.members.push(m.name);
+    members.push({ ...m, name, id: `${file}#${name}`, member: decl.name });
+  }
+  need(c, "}");
+  decl.span = span(c, start.span);
+  return [decl, ...members];
+}
+export function declaration(c: Cursor, file: string, receiver?: TypeRef): Decl {
   const start = take(c),
     nameStart = peek(c).span,
     name = qualified(c),
@@ -155,7 +215,7 @@ export function declaration(c: Cursor, file: string): Decl {
     case "flow":
     case "rule": {
       const paramsStart = peek(c).span,
-        ps = params(c),
+        ps = params(c, receiver),
         paramsSpan = span(c, paramsStart);
       need(c, "->");
       const result = typeRef(c);

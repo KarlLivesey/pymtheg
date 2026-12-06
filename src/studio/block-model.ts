@@ -373,6 +373,8 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
         type: "Data shape",
         resource: "Resource lifecycle",
         machine: "Finite event model",
+        interface: "Operations every implementation provides",
+        impl: "Implementation of an interface",
       }[d.kind];
       if (d.kind === "resource")
         b.lifecycle = {

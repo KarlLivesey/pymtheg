@@ -52,6 +52,8 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
     case "nominal": {
       const d = plan.ir.symbols.get(type.id);
       if (d?.kind === "resource") return { resource: "@new:" + d.id };
+      if (d?.kind === "interface")
+        return { record: d.name, fields: Object.create(null) as Environment };
       if (d?.kind === "type") {
         if (
           d.fields !== null &&
@@ -179,6 +181,11 @@ export function domain(
     case "nominal": {
       const d = plan.ir.symbols.get(type.id);
       if (d?.kind === "resource") return [{ resource: "@new:" + d.id }];
+      // A flow sees an interface value only through interface operations,
+      // whose results are enumerated at each call, so one opaque value
+      // stands for every implementation.
+      if (d?.kind === "interface")
+        return [{ record: d.name, fields: Object.create(null) as Environment }];
       if (d?.kind === "type") {
         if (d.fields !== null)
           return product(

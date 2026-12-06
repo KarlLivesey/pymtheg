@@ -53,7 +53,9 @@ export interface ExprInfo {
 export interface Edge {
   from: string;
   to: string;
-  kind: "call" | "type" | "rule" | "import" | "assumption";
+  // "implements": from an implementation to its interface, and from each
+  // implementation member to the interface member it provides.
+  kind: "call" | "type" | "rule" | "import" | "assumption" | "implements";
 }
 export interface ProjectIR {
   schemaVersion: "1";
@@ -67,6 +69,8 @@ export interface ProjectIR {
     { bindings: { name: string; resourceId: string }[]; total: number }
   >;
   types: Map<string, Type>;
+  // Interface id -> type keys of the types that implement it.
+  implementations: Map<string, string[]>;
   edges: Edge[];
   diagnostics: Finding[];
   holes: Set<string>;

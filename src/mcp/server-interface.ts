@@ -116,7 +116,9 @@ export function registerInterfaceTool(
           a.action === "types"
             ? describeInterfaceTypes(ir, file)
             : ir.declarations
-                .filter((d) => ["flow", "op", "rule"].includes(d.kind))
+                .filter((d) =>
+                  ["flow", "op", "rule", "interface", "impl"].includes(d.kind),
+                )
                 .filter((d) => !a.file || d.span.file === file)
                 .map((d) => ({
                   symbolId: d.id,

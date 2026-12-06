@@ -52,6 +52,30 @@ export const guidance: Record<
     nextStep:
       "Use a declared type and the documented number of type arguments; inspect related declarations.",
   },
+  T010: {
+    title: "This interface or implementation member has no receiver",
+    why: "Members are called through the interface with the implementing value first.",
+    nextStep:
+      "Make self the first parameter, for example op build(self, input: Config) -> Unit;",
+  },
+  T011: {
+    title: "This implementation and its interface list different members",
+    why: "Every operation of an interface must be provided, and only interface members can be implemented.",
+    nextStep:
+      "Add the missing member to the impl block, or declare the new member in the interface first.",
+  },
+  T012: {
+    title: "This member's signature differs from its interface",
+    why: "Callers through the interface pass the interface's parameters and expect its result.",
+    nextStep:
+      "Use the interface member's parameter names, modes and types, and its result type.",
+  },
+  T013: {
+    title: "This member does not keep its interface's contract",
+    why: "Analyses apply the interface member's preconditions, postconditions and costs to every call through it.",
+    nextStep:
+      "Move the precondition to the interface, or restate the interface's ensures, cost or budget on the member.",
+  },
   T004: {
     title: "The number of arguments does not match",
     why: "The call or outcome payload does not match its declared signature.",

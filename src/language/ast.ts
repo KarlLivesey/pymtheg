@@ -116,6 +116,10 @@ export interface Resource extends BaseDecl {
 }
 export interface Callable extends BaseDecl {
   kind: "op" | "flow" | "rule";
+  /** Set for an operation declared inside `interface` or `impl`: the name of
+   * that interface or implementation declaration. Its name is `Owner.member`
+   * and its first parameter is the receiver `self`. */
+  member?: string;
   params: Param[];
   paramsSpan?: Span;
   result: TypeRef;
@@ -146,7 +150,27 @@ export interface Machine extends BaseDecl {
   }[];
   invariants: { name: string; expr: Expr; span: Span }[];
 }
-export type Decl = TypeDecl | Resource | Callable | Machine;
+/** `interface Sink { op build(self, ...) -> ...; }`. Values of the interface
+ * type hold any implementation; its members are the callables `Sink.member`. */
+export interface InterfaceDecl extends BaseDecl {
+  kind: "interface";
+  members: string[];
+}
+/** `impl Sink for HttpSink { ... }`, named `Sink for HttpSink`; its members
+ * are the callables `HttpSink.member`. */
+export interface ImplDecl extends BaseDecl {
+  kind: "impl";
+  interface: TypeRef;
+  target: TypeRef;
+  members: string[];
+}
+export type Decl =
+  | TypeDecl
+  | Resource
+  | Callable
+  | Machine
+  | InterfaceDecl
+  | ImplDecl;
 export interface Parsed {
   declarations: Decl[];
   imports: { path: string; span: Span }[];

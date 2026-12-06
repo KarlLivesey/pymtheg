@@ -306,6 +306,19 @@ export function expression(
       } else if (["==", "!="].includes(e.op)) {
         if (!compatible(a, b) && !compatible(b, a))
           add(ctx, "T002", "Incompatible equality operands", e.span);
+        else if (
+          [a, b].some(
+            (t) =>
+              t.kind === "nominal" &&
+              ctx.ir.symbols.get(t.id)?.kind === "interface",
+          )
+        )
+          add(
+            ctx,
+            "T002",
+            "Interface values cannot be compared; compare a value an interface operation returns",
+            e.span,
+          );
       } else {
         expect(ctx, a, primitive("Int"), e.left.span);
         expect(ctx, b, primitive("Int"), e.right.span);

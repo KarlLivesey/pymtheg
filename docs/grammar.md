@@ -5,7 +5,10 @@ integers arbitrary precision. Whitespace insignificant. Semicolons required.
 Expression precedence: ||, &&, == !=, < <= > >=, + -, *, unary ! -, postfix.
 
 ```ebnf
-project = { import | type | resource | op | rule | flow | machine } ;
+project = { import | type | resource | op | rule | flow | machine
+          | interface | impl } ;
+interface = 'interface' name '{' { op | rule | flow } '}' ;
+impl = 'impl' typeRef 'for' typeRef '{' { op | rule | flow } '}' ;
 import = 'import' string ';' ;
 type = 'type' name [ '<' name { ',' name } '>' ] '=' ( '{' fields '}' | alias | variant { '|' variant } ) ';' ;
 alias = builtinTypeRef | name '<' typeRef { ',' typeRef } '>' ;
@@ -55,6 +58,18 @@ also a declared type.
 union; every use names its arguments (`Page<Nat>`). A record value takes its
 arguments from the expected type or from its fields. Operations and flows are
 not generic yet. Tuples are not built in: use a record with named fields.
+
+`interface Sink { op build(self, cx: Ctx) -> R; }` declares operations every
+implementation provides; `impl Sink for HttpSink { ... }` provides them for a
+declared type. Members take `self` first and are named `Sink.build` and
+`HttpSink.build`. `call Sink.build(s, cx)` dispatches over the open set of
+implementations, and every analysis uses the interface member's contract
+there. A value of an implementing type is accepted where `Sink` is expected.
+Implementations keep the member's parameters and result, add no `requires`,
+restate its `ensures` and `cost` (a flow states the cost as a `budget`), and
+stay within its effects. An interface member with a body is shared by every
+implementation and cannot be replaced. Scaffolds emit a TypeScript interface,
+a Go interface and a Rust trait with their implementations.
 Effects are qualified service tokens such as `remote.Payments` or `state.file`.
 Resource parameters use `take f: File`; initial state is the resource's initial
 state. `settles f on (Ok, ParseError, Cancelled)` is a trusted abstract contract.

@@ -72,6 +72,46 @@ test("generic types keep their parameters in every target", async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+test("interfaces become a TypeScript interface, a Go interface and a Rust trait", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pym-scaffold-"));
+  try {
+    const file = join(root, "source.pym");
+    await writeFile(
+      file,
+      "interface Sink { op build(self, size: Nat) -> String; } type Disk = { root: String }; impl Sink for Disk { op build(self, size: Nat) -> String; } op open(s: Sink) -> Unit;",
+    );
+    const { ir } = analyseFile(file);
+    for (const [target, expected] of [
+      [
+        "typescript",
+        [
+          "export interface Sink",
+          "build(size: bigint): string;",
+          "DiskAsSink(self: Disk): Sink",
+        ],
+      ],
+      [
+        "go",
+        [
+          "type Sink interface",
+          "func (self Disk) Build(size *big.Int) string",
+          "var _ Sink = (*Disk)(nil)",
+        ],
+      ],
+      [
+        "rust",
+        ["pub trait Sink", "impl Sink for Disk", "s: std::sync::Arc<dyn Sink>"],
+      ],
+    ]) {
+      const result = scaffold(ir, target, "fail-fast");
+      assert.deepEqual(result.omitted, []);
+      for (const text of expected)
+        assert.ok(result.source.includes(text), text);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 test("a missing body decision preserves a declared signature and its open obligation", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-scaffold-"));
   try {

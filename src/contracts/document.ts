@@ -13,7 +13,12 @@ import {
   type ProjectIR,
   type Type,
 } from "../semantic/core.js";
-import { nodeKey, type TypeRef } from "../language/ast.js";
+import {
+  nodeKey,
+  type Callable,
+  type Decl,
+  type TypeRef,
+} from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 export type ContractType =
   | { kind: "primitive"; name: "Bool" | "Int" | "Nat" | "String" | "Unit" }
@@ -47,17 +52,33 @@ export type ContractDeclaration = Origin &
         initial: string;
         terminal: string[];
       }
+    | ContractCallable
+    | { kind: "interface"; methods: ContractMethod[] }
     | {
-        kind: "callable";
-        parameters: {
-          name: string;
-          mode: "value" | "take" | "borrow";
-          type: ContractType;
-        }[];
-        result: ContractType;
-        maySuspend?: boolean;
+        kind: "implementation";
+        interface: string;
+        target: string;
+        methods: ContractMethod[];
       }
   );
+interface ContractCallable {
+  kind: "callable";
+  parameters: {
+    name: string;
+    mode: "value" | "take" | "borrow";
+    type: ContractType;
+  }[];
+  result: ContractType;
+  maySuspend?: boolean;
+}
+/** A member of an interface or implementation: its parameters exclude the
+ * receiver, passed with `receiver` mode. `provided` marks a member with a
+ * body in the design (an interface default, or any implementation flow). */
+export type ContractMethod = Origin &
+  ContractCallable & {
+    receiver: "value" | "take" | "borrow";
+    provided?: true;
+  };
 export interface ContractDocument {
   schema: "pymtheg.contracts/v1";
   snapshotId: string;
@@ -146,6 +167,78 @@ export function contractDocument(
     if (!resolved) throw Error("Unresolved type");
     return type(resolved);
   };
+  const headerInvalid = (d: Decl) => {
+    const headerEnd = callable(d)
+      ? (d.body?.[0]?.span.start ?? d.expr?.span.start ?? d.span.end)
+      : d.span.end;
+    return diagnostics
+      .get(d.id)
+      ?.some((f) => f.severity === "error" && f.span.start < headerEnd);
+  };
+  const origin = (d: Decl) => ({
+    symbolId: d.id,
+    name: d.name,
+    span: d.span,
+    notes: [] as string[],
+  });
+  const callableContract = (
+    d: Callable,
+  ): Extract<ContractDeclaration, { kind: "callable" }> => {
+    const implementationNotes = [
+      `Source: ${d.name} (${d.kind})`,
+      ...(blocked.has(d.id)
+        ? [
+            "Body or dependent implementation is incomplete; this output preserves the declared interface only.",
+          ]
+        : []),
+      ...(diagnostics.get(d.id) ?? [])
+        .filter((f) => f.code === "U001")
+        .map((f) => "Open decision: " + f.message),
+    ];
+    return {
+      ...origin(d),
+      kind: "callable",
+      parameters: d.params.map((p) => ({
+        name: p.name,
+        mode: p.mode,
+        type: ref(p.type),
+      })),
+      result: ref(d.result),
+      ...([...(ir.effects.get(d.id) ?? [])].some((effect) =>
+        /^(remote|io)\./.test(effect),
+      )
+        ? { maySuspend: true }
+        : {}),
+      implementationNotes,
+      notes: [
+        ...implementationNotes,
+        ...d.params
+          .filter((p) => p.mode !== "value")
+          .map(
+            (p) =>
+              `${p.mode} ${p.name}: ${p.mode === "take" ? "ownership is transferred" : "read-only borrow for this call"}`,
+          ),
+        ...(d.meta.effects.length
+          ? ["Effects: " + d.meta.effects.join(", ")]
+          : []),
+        ...(d.meta.stable ? ["Stable: declared"] : []),
+        ...(d.meta.atomic ? ["Atomic: declared"] : []),
+        ...(d.meta.creates ? ["Creates: fresh owned resource"] : []),
+        ...Object.entries(d.meta.bounds).map(
+          ([name, bound]) => `Bound: ${name} <= ${bound}`,
+        ),
+        ...d.meta.costs.map(
+          (c) =>
+            `${c.kind} ${c.metric} ${c.quality}: ${contractExpression(c.expr)}`,
+        ),
+        ...d.meta.requires.map((e) => "Requires: " + contractExpression(e)),
+        ...d.meta.ensures.map((e) => "Ensures: " + contractExpression(e)),
+        ...d.meta.settles.map(
+          (s) => "Settles: " + s.param + " on " + s.outcomes.join(", "),
+        ),
+      ],
+    };
+  };
   for (const d of ir.declarations) {
     if (d.kind === "machine") {
       // In a partially parsed file the machine says nothing about which
@@ -175,12 +268,9 @@ export function contractDocument(
       });
       continue;
     }
-    const headerEnd = callable(d)
-      ? (d.body?.[0]?.span.start ?? d.expr?.span.start ?? d.span.end)
-      : d.span.end;
-    const invalidHeader = diagnostics
-      .get(d.id)
-      ?.some((f) => f.severity === "error" && f.span.start < headerEnd);
+    // Members are emitted inside their interface or implementation.
+    if (callable(d) && d.member) continue;
+    const invalidHeader = headerInvalid(d);
     if (
       recoveredFiles.has(d.span.file) ||
       duplicateIds.has(d.id) ||
@@ -238,61 +328,46 @@ export function contractDocument(
             ),
           ],
         });
-      else if (callable(d)) {
-        const implementationNotes = [
-          `Source: ${d.name} (${d.kind})`,
-          ...(blocked.has(d.id)
-            ? [
-                "Body or dependent implementation is incomplete; this output preserves the declared interface only.",
-              ]
-            : []),
-          ...(diagnostics.get(d.id) ?? [])
-            .filter((f) => f.code === "U001")
-            .map((f) => "Open decision: " + f.message),
-        ];
-        declarations.push({
-          ...base,
-          kind: "callable",
-          parameters: d.params.map((p) => ({
-            name: p.name,
-            mode: p.mode,
-            type: ref(p.type),
-          })),
-          result: ref(d.result),
-          ...([...(ir.effects.get(d.id) ?? [])].some((effect) =>
-            /^(remote|io)\./.test(effect),
+      else if (callable(d) && !d.member) declarations.push(callableContract(d));
+      else if (d.kind === "interface" || d.kind === "impl") {
+        const methods = ir.declarations
+          .filter(
+            (m): m is Callable =>
+              callable(m) && m.member === d.name && m.span.file === d.span.file,
           )
-            ? { maySuspend: true }
-            : {}),
-          implementationNotes,
-          notes: [
-            ...implementationNotes,
-            ...d.params
-              .filter((p) => p.mode !== "value")
-              .map(
-                (p) =>
-                  `${p.mode} ${p.name}: ${p.mode === "take" ? "ownership is transferred" : "read-only borrow for this call"}`,
-              ),
-            ...(d.meta.effects.length
-              ? ["Effects: " + d.meta.effects.join(", ")]
-              : []),
-            ...(d.meta.stable ? ["Stable: declared"] : []),
-            ...(d.meta.atomic ? ["Atomic: declared"] : []),
-            ...(d.meta.creates ? ["Creates: fresh owned resource"] : []),
-            ...Object.entries(d.meta.bounds).map(
-              ([name, bound]) => `Bound: ${name} <= ${bound}`,
-            ),
-            ...d.meta.costs.map(
-              (c) =>
-                `${c.kind} ${c.metric} ${c.quality}: ${contractExpression(c.expr)}`,
-            ),
-            ...d.meta.requires.map((e) => "Requires: " + contractExpression(e)),
-            ...d.meta.ensures.map((e) => "Ensures: " + contractExpression(e)),
-            ...d.meta.settles.map(
-              (s) => "Settles: " + s.param + " on " + s.outcomes.join(", "),
-            ),
-          ],
-        });
+          .map((m): ContractMethod => {
+            if (headerInvalid(m))
+              throw Error(
+                `Member ${m.name} has an unresolved signature; no contract was invented.`,
+              );
+            const c = callableContract(m);
+            return {
+              ...c,
+              name: m.name.slice(m.name.lastIndexOf(".") + 1),
+              parameters: c.parameters.slice(1),
+              receiver: c.parameters[0]?.mode ?? "value",
+              ...(m.kind === "op" ? {} : { provided: true as const }),
+            };
+          });
+        if (d.kind === "interface")
+          declarations.push({ ...base, kind: "interface", methods });
+        else {
+          const iface = ir.types.get(nodeKey(d.interface.span)),
+            target = ir.types.get(nodeKey(d.target.span));
+          if (iface?.kind !== "nominal" || target?.kind !== "nominal")
+            throw Error("Unresolved implementation");
+          if (target.args?.length)
+            throw Error(
+              "Implementations for generic type instances are not emitted yet.",
+            );
+          declarations.push({
+            ...base,
+            kind: "implementation",
+            interface: iface.id,
+            target: target.id,
+            methods,
+          });
+        }
       }
     } catch (error) {
       omitted.push({ name: d.name, reason: String(error) });

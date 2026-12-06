@@ -12,7 +12,7 @@ import {
   span,
   str,
 } from "./parser-cursor.js";
-import { declaration } from "./parser-declarations.js";
+import { declarations as parseDeclarations } from "./parser-declarations.js";
 export function parse(
   file: string,
   source: string,
@@ -29,7 +29,7 @@ export function parse(
           path = str(c);
         need(c, ";");
         imports.push({ path, span: span(c, start) });
-      } else declarations.push(declaration(c, file));
+      } else declarations.push(...parseDeclarations(c, file));
     } catch (e) {
       if (!(e instanceof ParseError)) throw e;
       diagnostics.push(finding("P002", e.message, e.token.span));

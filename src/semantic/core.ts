@@ -14,6 +14,7 @@ import {
   type CheckContext,
 } from "./core-context.js";
 import { checkCallable, checkMachine } from "./core-declarations.js";
+import { checkInterfaceEffects, checkInterfaces } from "./core-interfaces.js";
 import { checkEffects } from "./core-effects.js";
 import {
   callable,
@@ -52,6 +53,7 @@ export function typecheck(snapshot: Snapshot): ProjectIR {
     info: new Map(),
     blockResources: new Map(),
     types: new Map(),
+    implementations: new Map(),
     edges: [],
     diagnostics: [...snapshot.diagnostics],
     holes: new Set(),
@@ -70,11 +72,13 @@ export function typecheck(snapshot: Snapshot): ProjectIR {
   };
   declareSymbols(ctx, snapshot);
   checkSignatures(ctx);
+  checkInterfaces(ctx);
   for (const d of ir.declarations) {
     if (callable(d)) checkCallable(ctx, d);
     else if (d.kind === "machine") checkMachine(ctx, d);
   }
   checkEffects(ctx);
+  checkInterfaceEffects(ctx);
   // Unresolved syntax affects the module; holes/errors propagate over resolved dependencies.
   for (const s of snapshot.sources)
     if (s.recovered) for (const d of s.parsed.declarations) ir.holes.add(d.id);

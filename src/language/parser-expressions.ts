@@ -162,13 +162,20 @@ export function expr(c: Cursor, min = 0): Expr {
   c.depth--;
   return e;
 }
-export function params(c: Cursor): Param[] {
+/** `receiver` is the type of a bare `self` parameter of an interface or
+ * implementation member. */
+export function params(c: Cursor, receiver?: TypeRef): Param[] {
   need(c, "(");
   const a: Param[] = [];
   list(c, ")", () => {
     const start = peek(c).span,
       mode = eat(c, "take") ? "take" : eat(c, "borrow") ? "borrow" : "value",
       name = id(c);
+    if (receiver && name === "self" && !is(c, ":")) {
+      const at = span(c, start);
+      a.push({ mode, name, type: { ...receiver, span: at }, span: at });
+      return;
+    }
     if (is(c, "?"))
       throw new ParseError(
         peek(c),
