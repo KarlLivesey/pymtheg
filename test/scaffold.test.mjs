@@ -87,7 +87,7 @@ test("generic types, operations and interfaces keep their shape in every target"
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; " +
+      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; op find(id: Nat) -> Option<String>; " +
         "flow loops() -> Nat { let mut limit = 1; let mut n = 0; while n < 2 bound limit { n = n + 1; limit = 3; } return n; } " +
         "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
         "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; } " +
@@ -115,6 +115,9 @@ test("generic types, operations and interfaces keep their shape in every target"
           "s.build(",
           "none of these calls suspends, so they run in turn",
           "const [a, b] = await Promise.all([far(id), far(id)]);",
+          // The built-in Option is emitted where the design uses it.
+          "find(id: bigint): Option<string>",
+          "export type Option<T>",
         ],
       ],
       [
@@ -136,6 +139,7 @@ test("generic types, operations and interfaces keep their shape in every target"
           "s.Build2(",
           "var group sync.WaitGroup",
           "a = Far(ctx, id)",
+          "Find(id *big.Int) Option[string]",
         ],
       ],
       [
@@ -152,6 +156,7 @@ test("generic types, operations and interfaces keep their shape in every target"
           "s: std::sync::Arc<dyn Sink>",
           "std::thread::scope(|scope| {",
           "need an async runtime's join",
+          "-> Option<std::string::String>",
         ],
       ],
     ]) {

@@ -478,6 +478,17 @@ test("type aliases, generic types, tuples and string operations", () => {
       [],
     ],
     ["rule mixed(s: String, n: Nat) -> Nat = s + n;", 1, ["T002", "T002"]],
+    // Option is built in; a file's own Option takes its place.
+    [
+      "flow first(o: Option<Nat>) -> Nat { match o { Some(n) => { return n; } None => { return 0; } } }",
+      0,
+      [],
+    ],
+    [
+      "type Option<T> = Just(T) | Nothing; flow first(o: Option<Nat>) -> Nat { match o { Just(n) => { return n; } Nothing => { return 0; } } }",
+      0,
+      [],
+    ],
     ["type Id = String; flow f(s: String) -> Id { return s; }", 0, []],
     [
       "type Bytes = List<Nat>; rule n(b: Bytes) -> Nat = b.count; flow f(b: List<Nat>) -> Nat { return n(b); }",
