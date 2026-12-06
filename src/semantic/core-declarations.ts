@@ -27,7 +27,13 @@ import {
 } from "./core-context.js";
 import { expression, machineState } from "./core-expressions.js";
 import { statements } from "./core-statements.js";
-import { primitive, resourceResult, typeKey, variants } from "./core-types.js";
+import {
+  machineValue,
+  primitive,
+  resourceResult,
+  typeKey,
+  variants,
+} from "./core-types.js";
 export function checkCallable(ctx: CheckContext, d: Callable): void {
   if (
     d.meta.creates &&
@@ -295,17 +301,26 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
     return inner;
   };
   for (const s of d.states) {
+    const type = resolve(ctx, s.type, d),
+      value = machineValue(ctx.ir, type);
     expect(
       ctx,
-      expression(ctx, s.init, new Map(), d),
-      resolve(ctx, s.type, d),
+      expression(ctx, s.init, new Map(), d, type),
+      type,
       s.init.span,
       [s.span],
     );
-    if (!["Int", "Nat", "Bool"].includes(typeKey(resolve(ctx, s.type, d))))
-      add(ctx, "B001", "Machine state must be Bool/Int/Nat", s.span);
+    if (!value && type.kind !== "error")
+      add(
+        ctx,
+        "B001",
+        "Machine state is Bool, Int, Nat, an enum type or a record of those. For a fixed number of values use indexed state, for example busy[workers]",
+        s.span,
+      );
     if (
-      typeKey(resolve(ctx, s.type, d)) !== "Bool" &&
+      (value?.kind === "number" ||
+        (value?.kind === "record" &&
+          value.fields.some((f) => f.value.kind === "number"))) &&
       (s.min === null || s.max === null)
     )
       add(
@@ -355,6 +370,38 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
         add(ctx, "N001", `Duplicate assignment ${u.name}`, u.span);
       assigned.add(u.name);
       // `M.s = ...` assigns another machine's state in the same step.
+      const ownRecord =
+        u.name.indexOf(".") > 0
+          ? d.states.find(
+              (s) => s.name === u.name.slice(0, u.name.indexOf(".")),
+            )
+          : undefined;
+      if (ownRecord) {
+        // `r.a = ...`: one field of record state.
+        const field = u.name.slice(ownRecord.name.length + 1),
+          recordType = resolve(ctx, ownRecord.type, d),
+          shape = machineValue(ctx.ir, recordType),
+          found =
+            shape?.kind === "record" && !ownRecord.size
+              ? shape.fields.find((f) => f.name === field)
+              : undefined;
+        if (!found)
+          add(
+            ctx,
+            "T005",
+            `${ownRecord.name} has no field ${field} to assign`,
+            u.span,
+          );
+        else
+          expect(
+            ctx,
+            expression(ctx, u.expr, eventEnv, d, found.type),
+            found.type,
+            u.expr.span,
+            [ownRecord.span],
+          );
+        continue;
+      }
       const dot = u.name.indexOf(".");
       const other =
         dot > 0
@@ -441,8 +488,16 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
       i.span,
     );
   }
+  for (const l of d.liveness ?? []) {
+    if (seen.has(l.name))
+      add(ctx, "N001", `Duplicate machine member ${l.name}`, l.span);
+    seen.add(l.name);
+    const ruleEnv = scoped(l.params);
+    for (const e of l.after ? [l.after, l.expr] : [l.expr])
+      expect(ctx, expression(ctx, e, ruleEnv, d), primitive("Bool"), e.span);
+  }
 }
-/** A machine needs states, and safety rules unless another machine
+/** A machine needs states, and rules unless another machine
  * composes it (its rules may then live in the composing machine). */
 export function checkMachineHasRules(ctx: CheckContext, d: Machine): void {
   const composed = ctx.ir.edges.some(
@@ -452,11 +507,14 @@ export function checkMachineHasRules(ctx: CheckContext, d: Machine): void {
       e.kind === "assumption" &&
       ctx.ir.symbols.get(e.from)?.kind === "machine",
   );
-  if (!d.states.length || (!d.invariants.length && !composed))
+  if (
+    !d.states.length ||
+    (!d.invariants.length && !d.liveness?.length && !composed)
+  )
     add(
       ctx,
       "B001",
-      "An event model needs at least one state and at least one safety rule (invariant) to check",
+      "An event model needs at least one state and at least one rule (invariant or eventually) to check",
       d.span,
     );
 }

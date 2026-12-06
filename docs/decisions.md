@@ -4790,3 +4790,29 @@ element an interrupted iteration left in another state. The list can be
 transferred whole with `take`. List literals of resources, nested containers,
 aliases and resource lists in results stay O007. Behaviour checks enumerate
 every length up to the list's `bound`, each element a fresh resource.
+
+### Enum and record machine state
+A machine state may be an enum (variants without data) or a flat record of
+Bool, Int, Nat and enum fields. Checking keeps an enum as its variant name,
+with the variants as its domain, and splits a record into one variable per
+field (`r.a`); numeric fields take the state's single `in` range, so the state
+space stays explicit. Whole-record assignment takes a record literal; record
+equality and nested records are not supported. Lists stay out of machine
+state: indexed state is the bounded form. A protocol machine with enum or
+record state is reported unsupported for flows, because flow values hold
+variants as tagged values.
+
+### Eventually rules and fair events
+A machine states liveness as `eventually name [binders] [after p] = q;`:
+always, p leads to q (without `after`, q from the initial state). Fairness is
+explicit: `verify` assumes only progress (while some event is enabled, one
+happens; a state with none stays as it is) plus weak fairness for events
+written `fair event`. Fairness is opt-in because a fair failure or timeout
+event would force the failure to happen and make a rule pass for the wrong
+reason. The rule is decided on the complete reachable graph: within the
+states where q is false and that a p-state reaches, a stopping state, or a
+strongly connected component that is fair to every fair event, is a
+counterexample, replayed against the source as a run or a loop. A trigger that
+no reachable state satisfies is reported as never exercised, not passed; an
+incomplete search and `simulate` leave the rule unresolved. Strong fairness is
+not offered yet.
