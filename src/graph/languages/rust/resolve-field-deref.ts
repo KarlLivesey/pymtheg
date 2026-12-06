@@ -2,12 +2,15 @@
 /** A field reached through a checkout type's `Deref` impl. */
 import type { GraphSymbol } from "../../types.js";
 import { splitArguments } from "./resolve-arguments.js";
-import { data, str, withoutLifetimes } from "./resolve-common.js";
+import { compact, data, str, withoutLifetimes } from "./resolve-common.js";
 import { find } from "./resolve-find.js";
 import { ownerPlace } from "./resolve-layout.js";
 import { itemPresence } from "./resolve-lazy.js";
 import type { RustResolver } from "./resolve-state.js";
 import type { Typed, Typing } from "./resolve-types.js";
+import { coreReceiver } from "./resolve-core-receiver.js";
+import { splitReference } from "./resolve-typing-steps.js";
+import { rustStdTable } from "./std-table.js";
 
 /**
  * The deref target of a checkout struct, typed for a field lookup: rustc
@@ -124,3 +127,56 @@ function stdDeref(
     st.libraryLookup = previous;
   }
 }
+
+/**
+ * The same for a std owner (`Arc<X>`, `Box<X>`): when the std table shows the
+ * struct has no field of the name other crates can access, the field is
+ * looked up on its `Deref` target. Only a target that is one of the type's
+ * own parameters is typed, as the owner's written argument (read where the
+ * owner is written).
+ */
+export function stdDerefTarget(
+  st: RustResolver,
+  owner: Typed,
+  name: string,
+): Typing {
+  // The written type itself, not an alias, so its arguments are the
+  // type's parameters in order.
+  const receiver = coreReceiver(st, owner, false);
+  if (!receiver) return { gap: "field-owner" };
+  const table = rustStdTable();
+  const fields = table.structFields.get(receiver.key);
+  if (
+    !fields ||
+    table.uncertain.has(`G|${receiver.key}`) ||
+    fields.fields.some((f) => f.split(":")[0]!.trim() === name)
+  )
+    return { gap: "field-owner" };
+  const derefs = (table.impls.get(receiver.key) ?? []).filter(
+    (i) => i.trait.replace(/<.*$/, "") === stdDerefPath,
+  );
+  const impl = derefs[0];
+  const target = impl?.bindings
+    .split("; ")
+    .find((b) => b.startsWith("Target="))
+    ?.slice("Target=".length)
+    .trim();
+  const index = target ? (impl?.universal ?? []).indexOf(target) : -1;
+  if (
+    derefs.length !== 1 ||
+    !impl?.universal ||
+    index < 0 ||
+    table.uncertain.has(`I|${receiver.key}|${stdDerefPath}`)
+  )
+    return { gap: "field-owner" };
+  const ref = splitReference(st, owner.text);
+  const written = ref ? withoutLifetimes(compact(ref.text)) : "";
+  const args = written.includes("<")
+    ? splitArguments(st, written.slice(written.indexOf("<")))
+    : null;
+  const arg = args?.[index];
+  if (!arg) return { gap: "field-owner" };
+  return { ...owner, text: arg.trim(), syntax: "" };
+}
+
+const stdDerefPath = "core::ops::deref::Deref";

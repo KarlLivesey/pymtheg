@@ -120,3 +120,12 @@ impl<T> std::ops::Deref for Shared<T> {
 pub fn through_deref(g: &Guard, s: &Shared<Outer>) -> usize {
     g.label.width() + s.label.width()
 }
+
+/// A field reached through a std owner's `Deref`.
+pub struct Holder {
+    shared: std::sync::Arc<Outer>,
+}
+
+pub fn through_arc(h: &Holder) -> usize {
+    h.shared.label.width()
+}

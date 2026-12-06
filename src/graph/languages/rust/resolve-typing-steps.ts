@@ -11,7 +11,7 @@ import {
   unique,
   withoutLifetimes,
 } from "./resolve-common.js";
-import { derefTarget } from "./resolve-field-deref.js";
+import { derefTarget, stdDerefTarget } from "./resolve-field-deref.js";
 import { find } from "./resolve-find.js";
 import { ownerPlace } from "./resolve-layout.js";
 import { itemPresence } from "./resolve-lazy.js";
@@ -266,6 +266,11 @@ export function fieldOf(
   );
   if (ex.unknown || ex.externalShape) return { gap: "field-owner" };
   const found = find(st, ex.text, ex.loc, ex.scope, "type");
+  // A std owner: its `Deref` target when it has no such accessible field.
+  if (!found.symbols.length && depth < 4) {
+    const target = stdDerefTarget(st, t, name);
+    if (!isGap(st, target)) return fieldOf(st, target, name, loc, depth + 1);
+  }
   const s = found.symbols[0];
   if (
     !found.complete ||
