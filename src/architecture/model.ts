@@ -18,7 +18,9 @@ import {
 } from "./schema.js";
 import {
   addEntity,
+  chooseDefinition,
   newArchitectureBuild,
+  onePerDocument,
   record,
   type ArchitectureBuild,
 } from "./model-build.js";
@@ -125,13 +127,19 @@ export function indexArchitecture(
   resolveForeignLinks(build);
   for (const { owner, edge } of build.pendingEdges)
     edges.push({ ...edge, from: owner.id });
+  // A name defined once per document resolves within each document.
   for (const [name, named] of build.functions)
-    if (named.length > 1)
+    if (named.length > 1 && !onePerDocument(named))
       warnings.push(
         `Ambiguous function name ${name}; its definitions remain visible and calls using that name are unresolved.`,
       );
   indexCallEdges(build);
   indexTypeReferences(build);
+  const shared = [...build.sharedAcrossDocuments];
+  if (shared.length)
+    warnings.push(
+      `${shared.length} identities are defined once in each of several documents (for example ${shared.slice(0, 5).join(", ")}). Every definition stays visible; a reference resolves to the definition in its own document, and a reference from any other document is unresolved.`,
+    );
   if (!catalogues.length && !entities.length)
     warnings.push(
       "Documents retained; no supported catalogue or structured planning records were found.",
@@ -160,6 +168,9 @@ export function indexArchitecture(
 }
 /** Keep every definition of a duplicated identity visible under a distinct id. */
 function separateConflicts(build: ArchitectureBuild): void {
+  // Catalogue revisions may keep their stable IDs: one definition per
+  // catalogue is a revision, not a conflict (planning records stay strict).
+  const catalogues = new Set(build.catalogues.map((c) => c.path));
   for (const [id, bucket] of build.buckets) {
     if (bucket.length < 2) continue;
     for (const entity of bucket) {
@@ -167,9 +178,15 @@ function separateConflicts(build: ArchitectureBuild): void {
       entity.id =
         id + "@" + hash(JSON.stringify([entity.document, entity.pointer]));
     }
-    build.warnings.push(
-      `Conflicting identity ${id}: all ${bucket.length} definitions remain visible. References to this identity are unresolved until the conflict is resolved.`,
-    );
+    if (
+      onePerDocument(bucket) &&
+      bucket.every((entity) => catalogues.has(entity.document))
+    )
+      build.sharedAcrossDocuments.add(id);
+    else
+      build.warnings.push(
+        `Conflicting identity ${id}: all ${bucket.length} definitions remain visible. References to this identity are unresolved until the conflict is resolved.`,
+      );
   }
 }
 /** Foreign links resolve to one unconflicted function or named entity. */
@@ -181,12 +198,10 @@ function resolveForeignLinks(build: ArchitectureBuild): void {
     namedEntities.set(entity.key, group);
   }
   for (const link of build.foreignLinks) {
-    const candidates =
-        build.functions.get(link.target) ?? namedEntities.get(link.target),
-      target =
-        candidates?.length === 1 && !candidates[0]!.conflictOf
-          ? candidates[0]
-          : undefined;
+    const target = chooseDefinition(
+      build.functions.get(link.target) ?? namedEntities.get(link.target),
+      link.owner.document,
+    );
     build.edges.push({
       from: link.owner.id,
       to: target?.id ?? "unresolved:" + link.target,
