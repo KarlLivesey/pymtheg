@@ -136,6 +136,8 @@ for (const target of ["typescript", "rust", "go"])
         assert.match(source, /case \*Failure_Missing:/);
         assert.match(source, /func GateToggle\(/);
       }
+      if (target === "rust")
+        assert.match(source, /Err\(Failure::Missing\) => \{/);
       await writeFile(generated, source);
       const result =
         target === "typescript"

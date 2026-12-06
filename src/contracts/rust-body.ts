@@ -28,7 +28,9 @@ export interface RustScope {
   variant: (
     unionId: string,
     name: string,
-  ) => { path: string; payload: ContractType | null; boxed: boolean } | undefined;
+  ) =>
+    | { path: string; payload: ContractType | null; boxed: boolean }
+    | undefined;
   variants: (unionId: string) => { name: string; path: string }[];
   record: (symbolId: string) => string | undefined;
   /** Rust field name, type and whether it is boxed. */
@@ -62,8 +64,6 @@ interface Frame {
 const BIG = "num_bigint::BigInt";
 const isUnit = (t: ContractType | undefined) =>
   t?.kind === "primitive" && t.name === "Unit";
-const isInteger = (t: ContractType | undefined) =>
-  t?.kind === "primitive" && (t.name === "Int" || t.name === "Nat");
 export const snake = (name: string) =>
   name
     .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
@@ -329,7 +329,9 @@ function statements(
         if (f.tracksTag)
           out.push(
             indent +
-              (name && s.tagged ? tagOf(f, name, callee.result) : 'last_tag = "";'),
+              (name && s.tagged
+                ? tagOf(f, name, callee.result)
+                : 'last_tag = "";'),
           );
         break;
       }
@@ -387,7 +389,9 @@ function statements(
           );
         } else {
           const limit = unique(f, "limit"),
-            rust = declare(f, s.name, { type: { kind: "primitive", name: "Int" } });
+            rust = declare(f, s.name, {
+              type: { kind: "primitive", name: "Int" },
+            });
           out.push(
             `${indent}let ${limit} = ${big(f, expression(f, s.source))};`,
             `${indent}let mut ${rust} = ${BIG}::from(0u8);`,
