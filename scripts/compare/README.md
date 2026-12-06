@@ -2,8 +2,7 @@
 
 `run.mjs` runs Pymtheg and other code-graph tools on the same pinned public
 repositories, puts their output into one shape and lists what each finds that
-the others do not. Results of the pilot are in
-[`evidence/sw-2/summary.md`](../../evidence/sw-2/summary.md).
+the others do not.
 
 Run it on the dev server, never on a workstation. It reads the same list
 format as `sweep/repos.json`, including ids of the form `owner/name` (stored

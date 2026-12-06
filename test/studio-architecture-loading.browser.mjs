@@ -79,9 +79,7 @@ try {
     page.getByRole("heading", { name: "Bring the existing design with you" }),
   ).toBeVisible();
   await page.screenshot({
-    path: browserEvidence(
-      "evidence/product-audit/architecture-loading-click.png",
-    ),
+    path: browserEvidence("product-audit/architecture-loading-click.png"),
     fullPage: true,
   });
   console.log(

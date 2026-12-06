@@ -88,7 +88,7 @@ try {
     [],
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/block-input-help.png"),
+    path: browserEvidence("product-audit/block-input-help.png"),
     fullPage: true,
   });
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);

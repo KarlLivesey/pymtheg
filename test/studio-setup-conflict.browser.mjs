@@ -77,7 +77,7 @@ try {
   assert.ok(documents.some((d) => d.text === "# Decision\nLocal review"));
   assert.ok(documents.some((d) => d.text === "# Decision\nIncoming revision"));
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/setup-conflict-resolved.png"),
+    path: browserEvidence("product-audit/setup-conflict-resolved.png"),
     fullPage: true,
   });
   console.log(

@@ -236,7 +236,7 @@ test("a 0.1.0 (schema 3) graph needs a writable open, which migrates it in place
     assert.equal(
       check.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()
         .value,
-      "5",
+      "6",
     );
     check.close();
   });
