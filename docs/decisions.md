@@ -4688,6 +4688,17 @@ state-dependent index is reported unsupported rather than expanded into case
 splits. Expansion is capped at 4,096 states, event instances and invariant
 terms, and a larger machine is reported unsupported with its size.
 
+### Machine composition
+A machine reads or assigns another machine's state as `M.s` (and `M.s[i]`
+for indexed state). Checking a machine composes it with every machine it
+reaches by such references: one merged machine whose events interleave, with
+the other machines' members renamed `M.s`, `M.e` and `M.rule`; an assignment
+to `M.s` happens in the same atomic step as the event. All composed rules are
+checked. This is shared-variable interleaving, the smallest form that covers
+a pool and its queue or a client and a server; there are no channels or
+synchronised event names. A machine that only serves as a part needs no rules
+of its own; the composed machine still needs one.
+
 ### Mutable borrow: `borrow mut`
 
 A `borrow mut` parameter or argument lends a resource for one call. The

@@ -124,6 +124,7 @@ interface SymbolSource {
   name?: string;
   line?: number | null | undefined;
   reason?: string;
+  doc?: string;
 }
 
 export function makeLinkView(
@@ -156,6 +157,7 @@ export function makeLinkView(
     name: preview(s.name),
     line: s.line ?? null,
     ...(s.reason ? { reason: preview(s.reason) } : {}),
+    ...(s.doc ? { doc: s.doc } : {}),
   });
   const stored = (s: StoredCodeLink) => ({
     id: s.id,
