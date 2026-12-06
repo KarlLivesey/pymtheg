@@ -1193,12 +1193,18 @@ test("plan versions: built comes from code links; finish needs every item built,
       action: "plan",
       items: [{ item: "R2", note: "Later, in v2." }],
     });
+    const r2 = await planItemDetail({ ...options, item: "R2" });
     assert.deepEqual(
       [
         (await planItemDetail({ ...options, item: "R2", version: "v1" })).note,
-        (await planItemDetail({ ...options, item: "R2" })).note,
+        r2.note,
       ],
       ["", "Later, in v2."],
+    );
+    // Each save that changed R2 is in its history, newest first.
+    assert.deepEqual(
+      [r2.changes[0].change, r2.changes.at(-1).change],
+      ["changed", "added"],
     );
     // A built item planned again is built only once its linked code changes.
     await changePlanVersion({
@@ -1244,7 +1250,13 @@ test("plan versions: built comes from code links; finish needs every item built,
       (await pym(root, "plan", "status")).stdout,
       /^Version v2 \(open\): 2 of 2 built/,
     );
-    assert.equal((await pym(root, "plan", "finish", "v3")).code, 0);
+    const finished = await pym(root, "plan", "finish", "v3");
+    assert.equal(finished.code, 0);
+    // The finish names what it left open: the drift above and R1's link.
+    assert.match(
+      finished.stdout,
+      /^Left open: 1 code connection not in the plan, 1 planned connection not in the code, 1 code link changed since review\./m,
+    );
     // R1's link still reads "changed" from v2; planned again, it is not
     // built until its code changes again.
     assert.equal((await pym(root, "plan", "add", "R3", "R1")).code, 0);

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Finite value domains for flow inputs and abstract operation results,
 // decoded from the user's scope or enumerated from declared types.
-import { memberType, type Type } from "../semantic/core.js";
+import { memberType, typeKey, type Type } from "../semantic/core.js";
+import { isMap, mapOf } from "./map-values.js";
+import { isSet, setOf } from "./set-values.js";
 import type { Value, Environment } from "./values.js";
 import { FlowUnsupported, type FlowProgram } from "./flow-program.js";
 function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
@@ -35,6 +37,34 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
     case "list":
       if (Array.isArray(raw))
         return raw.map((x) => decode(plan, x, type.element));
+      break;
+    // A map is a list of [key, value] pairs, or an object for String keys.
+    case "map": {
+      const pairs = Array.isArray(raw)
+        ? raw
+        : raw && typeof raw === "object" && typeKey(type.key) === "String"
+          ? Object.entries(raw)
+          : null;
+      if (
+        pairs?.every((p) => Array.isArray(p) && p.length === 2) &&
+        new Set(pairs.map((p) => JSON.stringify((p as unknown[])[0]))).size ===
+          pairs.length
+      )
+        return mapOf(
+          (pairs as [unknown, unknown][]).map(([k, v]) => [
+            decode(plan, k, type.key),
+            decode(plan, v, type.value),
+          ]),
+        );
+      break;
+    }
+    // A set is a list of distinct elements.
+    case "set":
+      if (
+        Array.isArray(raw) &&
+        new Set(raw.map((x) => JSON.stringify(x))).size === raw.length
+      )
+        return setOf(raw.map((x) => decode(plan, x, type.element)));
       break;
     case "result":
       if (
@@ -140,13 +170,17 @@ export function domain(
         ? v
         : Array.isArray(v)
           ? BigInt(v.length)
-          : type.kind === "result" &&
-              v &&
-              typeof v === "object" &&
-              "tag" in v &&
-              v.tag === "Ok"
-            ? sized(v.value)
-            : 0n;
+          : isMap(v)
+            ? BigInt(v.map.length)
+            : isSet(v)
+              ? BigInt(v.set.length)
+              : type.kind === "result" &&
+                  v &&
+                  typeof v === "object" &&
+                  "tag" in v &&
+                  v.tag === "Ok"
+                ? sized(v.value)
+                : 0n;
     if (bound !== undefined && values.some((v) => sized(v) > bound))
       throw new FlowUnsupported(
         `Scope for ${key} exceeds its declared bound ${bound}`,
@@ -181,6 +215,11 @@ export function domain(
         `Provide explicit finite list inputs for ${key}`,
       );
     }
+    case "map":
+    case "set":
+      throw new FlowUnsupported(
+        `Provide explicit finite ${type.kind} inputs for ${key}`,
+      );
     case "result":
       return [{ tag: "Ok", value: null }]
         .flatMap(() =>

@@ -8,11 +8,17 @@ import {
 import { nodeKey, wildcard, type Expr } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { json } from "../shared/identity.js";
+import { isMap, mapCall } from "./map-values.js";
+import { isSet, setCall } from "./set-values.js";
 export type Value =
   | Scalar
   | Value[]
   | { tag: string; value: Value | null }
   | { record: string; fields: Record<string, Value> }
+  /** Built-in Map: entries sorted by key (see map-values.ts). */
+  | { map: [Value, Value][] }
+  /** Built-in Set: distinct elements in key order (see set-values.ts). */
+  | { set: Value[] }
   | { resource: string };
 export class EvaluationViolation extends Error {
   constructor(
@@ -48,16 +54,33 @@ export function expressionValue(
     }
     case "unknown":
       throw Error(`Unknown value: ${e.reason}`);
+    case "quantifier": {
+      const over = expressionValue(ir, e.binder.size, env, depth + 1),
+        items =
+          typeof over === "bigint"
+            ? Array.from({ length: Number(over) }, (_, i) => BigInt(i))
+            : over;
+      if (!Array.isArray(items)) throw Error("Quantifier needs a list or Nat");
+      const holds = (item: Value) =>
+        expressionValue(
+          ir,
+          e.body,
+          { ...env, [e.binder.name]: item },
+          depth + 1,
+        ) === true;
+      return e.op === "all" ? items.every(holds) : items.some(holds);
+    }
     case "index":
-    case "quantifier":
       // Machine expansion resolves these; checking rejects them elsewhere.
       throw Error("Indexed machine state is not a flow value");
     case "field": {
       const base = expressionValue(ir, e.base, env, depth + 1);
       if (Array.isArray(base) && e.name === "count") return BigInt(base.length);
+      if (isMap(base) && e.name === "size") return BigInt(base.map.length);
       // A String's length in Unicode code points.
       if (typeof base === "string" && e.name === "length")
         return BigInt([...base].length);
+      if (isSet(base) && e.name === "size") return BigInt(base.set.length);
       if (
         base &&
         typeof base === "object" &&
@@ -90,6 +113,10 @@ export function expressionValue(
       if (e.op === "&&" && a === false) return false;
       if (e.op === "||" && a === true) return true;
       const b = expressionValue(ir, e.right, env, depth + 1);
+      if (e.op === "in") {
+        if (!Array.isArray(b)) throw Error("in needs a list");
+        return b.some((item) => json(item) === json(a));
+      }
       if (["==", "!="].includes(e.op) && (!scalar(a) || !scalar(b)))
         return e.op === "==" ? json(a) === json(b) : json(a) !== json(b);
       if (!scalar(a) || !scalar(b)) throw Error("Invalid binary values");
@@ -121,6 +148,14 @@ export function expressionValue(
     case "call": {
       const target = ir.info.get(nodeKey(e.span))?.target,
         d = target ? ir.symbols.get(target) : undefined;
+      if (target?.startsWith("builtin:")) {
+        const dot = e.name.indexOf("."),
+          receiver = dot > 0 ? env[e.name.slice(0, dot)] : undefined,
+          args = e.args.map((a) => expressionValue(ir, a.expr, env, depth + 1));
+        const result =
+          mapCall(target, receiver, args) ?? setCall(target, receiver, args);
+        if (result !== undefined) return result;
+      }
       if (d?.kind === "rule" && d.expr) {
         const scope: Environment = Object.create(null) as Environment;
         d.params.forEach((p, i) => {

@@ -130,10 +130,13 @@ test("let mut locals accumulate, and a size reassigned in a loop is not reused",
   assert.equal(cost(r, "grow").classification, "unknown");
   const loops = check(
     work +
-      "op more() -> Bool cost calls exact 1; flow open() -> Unit { let mut go = true; while go { call more() as m; go = m; } } flow capped() -> Unit { let mut go = true; while go bound 4 { call more() as m; go = m; } }",
+      "op more() -> Bool cost calls exact 1; flow open() -> Unit { let mut go = true; while go { call more() as m; go = m; } } flow capped() -> Unit { let mut go = true; while go bound 4 { call more() as m; go = m; } } flow each(m: Map<String, Nat>) -> Unit bound m <= 4 { for i in m.size { call tick(); } } flow every(s: Set<Nat>) -> Unit bound s <= 3 { for i in s.size { call tick(); } }",
   );
   assert.equal(cost(loops, "open").classification, "unknown");
   assert.equal(cost(loops, "capped").maximum, "4");
+  // A Map's size is bounded like a list's count.
+  assert.equal(cost(loops, "each").maximum, "4");
+  assert.equal(cost(loops, "every").maximum, "3");
   assert.ok(
     codes(check("flow f() -> Nat { let n = 0; n = 1; return n; }")).includes(
       "N001",
@@ -539,6 +542,37 @@ test("type aliases, generic types, tuples and string operations", () => {
       ["T001"],
     ],
     ["flow f<T>(x: T) -> Unit { return unit; }", 1, ["T001"]],
+    // List membership, and all/any over a list's elements.
+    [
+      "type Sink = { port: Nat }; rule known(p: Nat, ps: List<Nat>) -> Bool = p in ps; rule distinct(sinks: List<Sink>) -> Bool = all(a in sinks, !any(b in sinks, a != b && a.port == b.port));",
+      0,
+      [],
+    ],
+    ["rule bad(p: Nat, ps: List<String>) -> Bool = p in ps;", 1, ["T002"]],
+    // Built-in Map: lookup gives the built-in Option, updates give new maps.
+    [
+      "flow f(m: Map<String, Nat>, k: String) -> Nat { match m.get(k) { Some(n) => { return n; } None => { let more = m.insert(k, 1); let less = more.remove(k); return less.size; } } }",
+      0,
+      [],
+    ],
+    [
+      "type Key = { id: Nat }; flow f(m: Map<Key, Nat>) -> Unit { return unit; }",
+      1,
+      ["T001"],
+    ],
+    ["flow f() -> Unit { let m = Map(); return unit; }", 1, ["T001"]],
+    [
+      "flow f(m: Map<String, Nat>) -> Unit { let ks = m.keys(); return unit; }",
+      1,
+      ["T003"],
+    ],
+    // Built-in Set: membership is a Bool, updates give new sets.
+    [
+      "flow f(s: Set<String>, k: String) -> Bool { let empty: Set<String> = Set(); let more = s.insert(k); return more.has(k) && more.remove(k).size <= more.size && empty.size == 0; }",
+      0,
+      [],
+    ],
+    ["flow f(s: Set<List<Nat>>) -> Unit { return unit; }", 1, ["T001"]],
   ]) {
     const r = check(source);
     assert.equal(r.code, code, source);

@@ -126,6 +126,10 @@ function hasDuration(t: ContractType): boolean {
       return false;
     case "list":
       return hasDuration(t.element);
+    case "map":
+      return hasDuration(t.key) || hasDuration(t.value);
+    case "set":
+      return hasDuration(t.element);
     case "result":
       return hasDuration(t.ok) || hasDuration(t.error);
   }
@@ -139,6 +143,10 @@ function hasIntegers(t: ContractType): boolean {
     case "parameter":
       return false;
     case "list":
+      return hasIntegers(t.element);
+    case "map":
+      return hasIntegers(t.key) || hasIntegers(t.value);
+    case "set":
       return hasIntegers(t.element);
     case "result":
       return hasIntegers(t.ok) || hasIntegers(t.error);
@@ -202,6 +210,10 @@ export function generics(
         brackets[1]
     : "";
 }
+/** A Go map key (keys are String, Int, Nat or Bool): a *big.Int would
+ * compare by pointer, so integer keys are their decimal strings. */
+const goKey = (t: ContractType): string =>
+  t.kind === "primitive" && t.name === "Bool" ? "bool" : "string";
 /** A type parameter named like a reserved word of the target gets a suffix. */
 export const typeParameter =
   (reserved: ReadonlySet<string>) =>
@@ -256,6 +268,11 @@ export function emitRust(
         return rustParameter(t.name);
       case "list":
         return `std::vec::Vec<${type(t.element)}>`;
+      // Ordered, so iteration and debug output are stable.
+      case "map":
+        return `std::collections::BTreeMap<${type(t.key)}, ${type(t.value, owner)}>`;
+      case "set":
+        return `std::collections::BTreeSet<${type(t.element)}>`;
       case "result":
         return `std::result::Result<${type(t.ok, owner)}, ${type(t.error, owner)}>`;
     }
@@ -716,6 +733,10 @@ export function emitGo(
         return goParameter(t.name);
       case "list":
         return `[]${type(t.element)}`;
+      case "map":
+        return `map[${goKey(t.key)}]${type(t.value, owner)}`;
+      case "set":
+        return `map[${goKey(t.element)}]struct{}`;
       case "result":
         return `Result[${type(t.ok)}, ${type(t.error)}]`;
     }

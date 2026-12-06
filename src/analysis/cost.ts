@@ -156,7 +156,7 @@ function resolvedSize(e: Expr, bindings: Map<string, Cost>): Cost {
   const path = pathOf(e);
   if (path !== null && bindings.has(path)) return bindings.get(path)!;
   if (e.kind === "name") return size(e);
-  if (e.kind === "field" && e.name === "count") {
+  if (e.kind === "field" && (e.name === "count" || e.name === "size")) {
     const base = pathOf(e.base);
     if (base !== null && bindings.has(base)) return bindings.get(base)!;
     return size(e);
@@ -180,8 +180,9 @@ export function size(e: Expr): Cost {
         : { kind: "unknown", reason: "not a nonnegative integer" };
     case "name":
       return { kind: "variable", name: e.name };
+    // A list's count or a map's size is the collection's bounded size.
     case "field":
-      return e.name === "count" && e.base.kind === "name"
+      return (e.name === "count" || e.name === "size") && e.base.kind === "name"
         ? { kind: "variable", name: e.base.name }
         : { kind: "unknown", reason: "dependent size" };
     case "binary":
@@ -302,6 +303,17 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           (e.op === "||" && e.left.kind === "literal" && e.left.value === true))
       )
         return expression(e.left, bindings);
+      if (e.kind === "quantifier") {
+        // The body runs at most once per element.
+        upper = true;
+        return add(
+          expression(e.binder.size, bindings),
+          multiply(
+            resolvedSize(e.binder.size, bindings),
+            expression(e.body, bindings),
+          ),
+        );
+      }
       if (e.kind === "if" || e.kind === "match") {
         const test = expression(e.kind === "if" ? e.test : e.expr, bindings);
         if (
@@ -488,8 +500,13 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             if (s.each) {
               // One call per element, all at once: time is one call's,
               // other work is per element.
-              const count = resolvedSize(s.each.count, bindings),
-                one = walk(s.body, new Map(bindings)).next ?? zero;
+              const count = resolvedSize(s.each.count, bindings);
+              // A provably empty fan-out makes no call, as a loop.
+              if (evaluate(count, d.meta.bounds) === 0n) {
+                item.next = zero;
+                break;
+              }
+              const one = walk(s.body, new Map(bindings)).next ?? zero;
               item = {
                 next: metric === "time" ? one : multiply(count, one),
                 returned: null,
@@ -759,9 +776,10 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
         // The time metric counts milliseconds and is shown as durations.
         const display = (c: Cost) =>
           metric === "time" ? show(c, formatDuration) : show(c);
-        const s = infer(d, metric),
+        const bounds = inputBounds(d),
+          s = infer(d, metric),
           unknown = containsUnknown(s.cost),
-          maximumValue = evaluate(s.cost, d.meta.bounds),
+          maximumValue = evaluate(s.cost, bounds),
           diagnostics: Finding[] = [],
           pendingBudgets: string[] = [],
           budgetChecks: {
@@ -777,7 +795,7 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           const comparison = compareBudget(
             s.cost,
             constraint,
-            d.meta.bounds,
+            bounds,
             budgetWork,
           );
           budgetChecks.push({ expression: display(constraint), ...comparison });
@@ -850,7 +868,7 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
               expression: display(s.cost),
               classification: unknown ? "unknown" : s.upper ? "upper" : "exact",
               maximum: maximumValue === null ? null : String(maximumValue),
-              bounds: d.meta.bounds,
+              bounds,
               contributors: s.path,
               algebra: s.cost,
               budgetChecks,
@@ -954,4 +972,39 @@ function statedOverTimeout(d: Callable): Finding | null {
     [],
     [d.name],
   );
+}
+/** The largest value of each input a budget may assume: `bound p <= N`, and
+ * `requires p <= N` (or `p < N`, or the mirrored form, also inside `&&`) on a
+ * Nat or Duration parameter, a precondition every caller must establish. */
+function inputBounds(d: Callable): Record<string, bigint> {
+  const bounds = { ...d.meta.bounds };
+  const sized = new Set(
+    d.params
+      .filter((p) => p.type.name === "Nat" || p.type.name === "Duration")
+      .map((p) => p.name),
+  );
+  const limit = (e: Expr): void => {
+    if (e.kind !== "binary") return;
+    if (e.op === "&&") {
+      limit(e.left);
+      limit(e.right);
+      return;
+    }
+    const [name, value, op] =
+      e.left.kind === "name" && e.right.kind === "literal"
+        ? [e.left.name, e.right.value, e.op]
+        : e.right.kind === "name" && e.left.kind === "literal"
+          ? [
+              e.right.name,
+              e.left.value,
+              ({ ">=": "<=", ">": "<" } as Record<string, string>)[e.op] ?? "",
+            ]
+          : [null, null, ""];
+    if (name === null || !sized.has(name) || typeof value !== "bigint") return;
+    const most = op === "<=" ? value : op === "<" ? value - 1n : null;
+    if (most === null || most < 0n) return;
+    if (bounds[name] === undefined || most < bounds[name]) bounds[name] = most;
+  };
+  d.meta.requires.forEach(limit);
+  return bounds;
 }

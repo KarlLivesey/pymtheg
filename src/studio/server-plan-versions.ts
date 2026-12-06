@@ -4,6 +4,7 @@
  * answer names stale files so the page can say built-ness may be behind. */
 import { z } from "zod";
 import { planDrift } from "../architecture/plan-drift.js";
+import { driftTitles } from "./drift-titles.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
   changePlanVersion,
@@ -112,8 +113,17 @@ export function planVersionRoutes(
               : {}),
           }),
         );
-      if (req.method === "GET" && url.pathname === "/api/plan-versions/drift")
-        return send(await planDrift(options));
+      if (req.method === "GET" && url.pathname === "/api/plan-versions/drift") {
+        const drift = await planDrift(options);
+        return send({
+          ...drift,
+          titles: await driftTitles(options.root, [
+            ...drift.unplanned,
+            ...drift.missing,
+            ...drift.unconfirmed,
+          ]),
+        });
+      }
       if (
         req.method === "POST" &&
         url.pathname === "/api/plan-versions/remove-record"

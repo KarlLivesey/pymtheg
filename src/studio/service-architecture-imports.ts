@@ -23,6 +23,7 @@ import {
   importPreviewSchema,
   importResolutionSchema,
   documentSchema,
+  nonCanonicalDocumentPath,
   bundleSchema,
   type ArchitectureDocument,
 } from "../architecture/schema.js";
@@ -88,6 +89,8 @@ export async function previewArchitectureImport(
       const documents = bundle
         ? bundle.documents
         : documentSchema.array().min(1).max(4096).parse(raw.documents);
+      const problem = nonCanonicalDocumentPath(documents.map((d) => d.path));
+      if (problem) throw new StudioError(400, problem);
       if (bundle && !bundleContentMatches(bundle))
         throw new StudioError(
           400,
@@ -212,6 +215,8 @@ async function commitArchitectureImport(
   mode: "add" | "refresh",
 ) {
   if (owned.aborted) throw new StudioError(409, "Import cancelled");
+  const problem = nonCanonicalDocumentPath(documents.map((d) => d.path));
+  if (problem) throw new StudioError(400, problem);
   const store = (await architectureAccess.open(imports.architecture, true))!,
     head = await readStoreIndexAsync(store),
     current = head

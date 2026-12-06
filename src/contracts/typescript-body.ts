@@ -129,8 +129,30 @@ function expression(f: Frame, e: ContractExpr): string {
       return `${expression(f, e.base)}.${e.name}`;
     case "count":
       return `BigInt(${expression(f, e.base)}.length)`;
+    case "map": {
+      const m = e.receiver ? expression(f, e.receiver) : "",
+        [k, v] = e.args.map((a) => expression(f, a));
+      return {
+        empty: "new Map()",
+        size: `BigInt(${m}.size)`,
+        get: `(${m}.has(${k}) ? { tag: "Some" as const, value: ${m}.get(${k})! } : { tag: "None" as const })`,
+        insert: `new Map(${m}).set(${k}, ${v})`,
+        remove: `new Map([...${m}].filter(([key]) => key !== ${k}))`,
+      }[e.op];
+    }
     case "length":
       return `BigInt([...${expression(f, e.base)}].length)`;
+    case "set": {
+      const set = e.receiver ? expression(f, e.receiver) : "",
+        [x] = e.args.map((a) => expression(f, a));
+      return {
+        empty: "new Set()",
+        size: `BigInt(${set}.size)`,
+        has: `${set}.has(${x})`,
+        insert: `new Set(${set}).add(${x})`,
+        remove: `new Set([...${set}].filter((item) => item !== ${x}))`,
+      }[e.op];
+    }
     case "index":
       return `${expression(f, e.base)}[Number(${expression(f, e.index)})]`;
     case "call": {
@@ -170,14 +192,42 @@ function expression(f: Frame, e: ContractExpr): string {
       const op = e.op === "==" ? "===" : e.op === "!=" ? "!==" : e.op;
       return `(${left} ${op} ${right})`;
     }
+    case "member": {
+      const item = fresh(f, "item"),
+        x = expression(f, e.item);
+      if (!e.structural)
+        return `${expression(f, e.list)}.some((${item}) => ${item} === ${x})`;
+      f.scope.helpers.add("pymthegEqual");
+      return `${expression(f, e.list)}.some((${item}) => pymthegEqual(${item}, ${x}))`;
+    }
     case "quantifier": {
       const index = fresh(f, "index"),
         binder = local(f, e.binder);
+      if (e.over === "list")
+        return `${expression(f, e.size)}.${e.op === "all" ? "every" : "some"}((${binder}) => ${expression(f, e.body)})`;
       return `Array.from({ length: Number(${expression(f, e.size)}) }, (_, ${index}) => BigInt(${index})).${e.op === "all" ? "every" : "some"}((${binder}) => ${expression(f, e.body)})`;
     }
     case "unknown":
       f.scope.helpers.add("pymthegOpen");
       return `pymthegOpen(${JSON.stringify(e.reason)})`;
+    case "if":
+      return `(${expression(f, e.test)} ? ${expression(f, e.yes)} : ${expression(f, e.no)})`;
+    case "match": {
+      // An immediately called arrow whose switch returns the arm's value.
+      const awaited = f.awaits;
+      f.awaits = false;
+      const subject = fresh(f, "matched"),
+        arms = e.arms.map(
+          (a) =>
+            `case ${JSON.stringify(a.tag)}: { ${a.binding ? `const ${local(f, a.binding)} = ${subject}.value; ` : ""}return ${expression(f, a.value)}; }`,
+        );
+      if (f.awaits)
+        throw new TypeScriptUnsupported(
+          "A suspending call inside a match expression",
+        );
+      f.awaits = awaited;
+      return `((${subject}): ${f.scope.type(e.type)} => { switch (${subject}.tag) { ${arms.join(" ")} } throw new Error("Unreachable: every outcome is matched"); })(${expression(f, e.value)})`;
+    }
   }
 }
 const returns = (body: ContractStatement[]) => {
@@ -230,6 +280,10 @@ function statements(
           throw new TypeScriptUnsupported(
             "A parallel block inside a retry is not emitted yet",
           );
+        if (s.each) {
+          out.push(...fanOut(f, s, s.each, indent));
+          break;
+        }
         // Arguments are evaluated before any result is bound.
         const branches = s.calls.map((c) => {
           const callee = f.scope.callee(c.symbolId);
@@ -510,4 +564,47 @@ export function typeScriptMachine(
       ]),
     );
   return lines;
+}
+/**
+ * `parallel for`: the list is read once and every call starts at once. The
+ * first failing outcome is the result. Scaffold signatures carry no abort
+ * signal, so calls still running are not stopped; the design allows that
+ * (it lets the remaining calls be stopped, not requires it).
+ */
+function fanOut(
+  f: Frame,
+  s: Extract<ContractStatement, { kind: "parallel" }>,
+  each: NonNullable<Extract<ContractStatement, { kind: "parallel" }>["each"]>,
+  indent: string,
+): string[] {
+  const c = s.calls[0]!,
+    callee = f.scope.callee(c.symbolId);
+  if (!callee) throw new TypeScriptUnsupported("Unknown callee");
+  const items = fresh(f, "items"),
+    source = expression(f, each.source),
+    element = local(f, each.name),
+    call = `${callee.name}(${c.args.map((a) => expression(f, a)).join(", ")})`;
+  if (callee.async) f.awaits = true;
+  const all = callee.async
+    ? `await Promise.all(${items}.map((${element}) => ${call}))`
+    : `${items}.map((${element}) => ${call})`;
+  const out = [
+    `${indent}const ${items} = ${each.over === "list" ? source : `Array.from({ length: Number(${source}) }, (_, index) => BigInt(index))`};`,
+    `${indent}// Every call starts at once; calls still running when one fails are not stopped (no abort signal in these signatures).`,
+  ];
+  // A Unit call's binding is unit once every call has finished.
+  if (!c.binding || !c.tagged)
+    return [
+      ...out,
+      `${indent}${all};`,
+      ...(c.binding
+        ? [`${indent}const ${local(f, c.binding)} = undefined;`]
+        : []),
+    ];
+  const outcomes = fresh(f, "outcomes");
+  return [
+    ...out,
+    `${indent}const ${outcomes} = ${all};`,
+    `${indent}const ${local(f, c.binding)} = ${outcomes}.find((o) => o.tag !== "Ok") ?? { tag: "Ok" as const, value: undefined };`,
+  ];
 }

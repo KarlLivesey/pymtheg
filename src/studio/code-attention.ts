@@ -4,6 +4,7 @@
  * contradicts. Read from the last code index; Studio never indexes here. */
 import { checkCodeLinks } from "../architecture/code-links.js";
 import { planDrift } from "../architecture/plan-drift.js";
+import { driftTitles } from "./drift-titles.js";
 import type { z } from "zod";
 import type { workIssueSchema } from "../architecture/schema.js";
 
@@ -35,11 +36,16 @@ export async function codeAttention(root: string): Promise<WorkIssue[]> {
   }
   // Drift needs plan versions; a project without them has none to report.
   const drift = await planDrift({ root, noSync: true }).catch(() => null);
+  // Records by title (by ID when the record has none), as the graph names them.
+  const titles = drift
+    ? await driftTitles(root, [...drift.missing, ...drift.unplanned])
+    : {};
+  const named = (id: string) => titles[id] ?? id.replace(/^plan:/, "");
   for (const d of drift?.missing ?? [])
     issues.push({
       id: d.from,
       kind: "plan-drift",
-      message: `The plan says ${d.from} ${d.kind} ${d.to}, but the code does not show it.`,
+      message: `The plan says ${named(d.from)} ${d.kind} ${named(d.to)}, but the code does not show it.`,
       origin: "authored",
       target: d.to,
     });
@@ -47,7 +53,7 @@ export async function codeAttention(root: string): Promise<WorkIssue[]> {
     issues.push({
       id: d.from,
       kind: "plan-drift",
-      message: `The code connects ${d.from} to ${d.to}${d.kinds.length ? ` (${d.kinds.join(", ")})` : ""}, which the plan does not.`,
+      message: `The code connects ${named(d.from)} to ${named(d.to)}${d.kinds.length ? ` (${d.kinds.join(", ")})` : ""}, which the plan does not.`,
       origin: "authored",
       target: d.to,
     });

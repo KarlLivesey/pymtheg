@@ -31,6 +31,8 @@ import {
   type Type,
 } from "./core-types.js";
 import { holdsInterface, interfaceMember } from "./core-interfaces.js";
+import { mapCall } from "./core-maps.js";
+import { setCall } from "./core-sets.js";
 /** `recv.m(...)` with a local receiver: an interface-typed receiver dispatches
  * to the interface's member m, whose contract holds for every
  * implementation; a receiver of an implementing type calls `Type.m`
@@ -419,6 +421,8 @@ export function expression(
       }
       const b = expression(ctx, e.base, env, owner);
       if (b.kind === "list" && e.name === "count") t = primitive("Nat");
+      else if ((b.kind === "map" || b.kind === "set") && e.name === "size")
+        t = primitive("Nat");
       // A String's length in Unicode code points.
       else if (typeKey(b) === "String" && e.name === "length")
         t = primitive("Nat");
@@ -475,12 +479,17 @@ export function expression(
       break;
     }
     case "quantifier": {
-      // Machine-only; the binder size is checked with the machine.
+      // In a machine the binder ranges over an index (its size is checked
+      // with the machine). Elsewhere it ranges over a list's elements or the
+      // indices below a Nat.
+      let binder = primitive("Nat");
+      if (owner.kind !== "machine") {
+        const size = expression(ctx, e.binder.size, env, owner);
+        if (size.kind === "list") binder = size.element;
+        else expect(ctx, size, primitive("Nat"), e.binder.size.span);
+      }
       const inner: Env = new Map(env);
-      inner.set(e.binder.name, {
-        type: primitive("Nat"),
-        span: e.binder.span,
-      });
+      inner.set(e.binder.name, { type: binder, span: e.binder.span });
       if (env.has(e.binder.name))
         add(ctx, "N001", `Duplicate local ${e.binder.name}`, e.binder.span);
       expect(
@@ -489,19 +498,22 @@ export function expression(
         primitive("Bool"),
         e.body.span,
       );
-      if (owner.kind !== "machine")
-        add(
-          ctx,
-          "T005",
-          `${e.op}(...) applies to machine guards and invariants`,
-          e.span,
-        );
       t = primitive("Bool");
       break;
     }
     case "call": {
       if (owner.kind === "machine" && (e.name === "min" || e.name === "max")) {
         t = machineExtreme(ctx, e, env, owner);
+        break;
+      }
+      const typer = (x: Expr, scope: Env, want?: Type) =>
+        expression(ctx, x, scope, owner, want);
+      const viaMap =
+        mapCall(ctx, e, env, owner, expected, typer) ??
+        setCall(ctx, e, env, owner, expected, typer);
+      if (viaMap) {
+        t = viaMap;
+        target = ctx.ir.info.get(nodeKey(e.span))?.target ?? null;
         break;
       }
       const vs = expected
@@ -687,6 +699,13 @@ export function expression(
       }
       if (typeKey(a) === "Duration" || typeKey(b) === "Duration") {
         t = durationOperation(ctx, e, a, b);
+        break;
+      }
+      if (e.op === "in") {
+        if (b.kind === "list") expect(ctx, a, b.element, e.left.span);
+        else if (b.kind !== "error")
+          add(ctx, "T002", "in needs a List on its right", e.right.span);
+        t = primitive("Bool");
         break;
       }
       if (bool) {

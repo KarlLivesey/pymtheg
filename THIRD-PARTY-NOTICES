@@ -2885,6 +2885,7 @@ Source: https://github.com/tree-sitter/tree-sitter-go
 Note: built with tree-sitter-cli 0.27.2, wasi-sdk 34.0, binaryen version_132; imports its libc functions from web-tree-sitter at load time
 Patch: patches/0001-pr202-new-accepts-expression.patch (https://github.com/tree-sitter/tree-sitter-go/pull/202)
 Patch: patches/0002-pr198-generic-methods.patch (https://github.com/tree-sitter/tree-sitter-go/pull/198)
+Patch: patches/0003-own-empty-statement-runs.patch (own patch (Pymtheg))
 
 --- LICENSE ---
 The MIT License (MIT)

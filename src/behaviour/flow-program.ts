@@ -57,17 +57,35 @@ export interface Frame {
   loops: Record<string, { index: bigint; values: Value[] | bigint }>;
   cancelling: boolean;
   pending?: { op: string; binding: string | null; args: Environment };
-  /** Per parallel block (by instruction), the branches not yet run. */
-  parallel?: Record<string, number[]>;
+  /** Per parallel block (by instruction): the branches not yet started,
+   * and the protocol calls submitted by branches and not yet answered. */
+  parallel?: Record<
+    string,
+    {
+      remaining: number[];
+      pending: Record<
+        string,
+        { op: string; binding: string | null; args: Environment }
+      >;
+    }
+  >;
   /** Per parallel for (by instruction): the list read at entry, elements
    * not yet run, the first failing outcome, and the element running. */
   fanout?: Record<
     string,
     {
-      items: Value[];
-      remaining: number[];
+      /** The list's elements; absent for a count, whose elements are the
+       * indices below `count`. */
+      items?: Value[];
+      count: bigint;
+      /** Indices already started, in order: a compact remaining set. */
+      started: bigint[];
       failure: Value | null;
       running: boolean;
+      /** The element whose call is running (its index), while one is. */
+      current?: string;
+      /** Protocol calls submitted for elements and not yet answered. */
+      pending?: Record<string, { op: string; args: Environment }>;
     }
   >;
   /** The next flow call is an iteration started after a failure: it may be

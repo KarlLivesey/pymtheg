@@ -13,7 +13,7 @@ import {
 import { documentSetHash } from "./history.js";
 import { writePlanRowsInSave } from "./plan-rows.js";
 import { blobCost, blobText, chunkedStorage, putBlob } from "./store-blobs.js";
-import { ArchitectureConflict } from "./import-merge.js";
+import { StaleRevision } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
 import {
   documentSchema,
@@ -79,7 +79,7 @@ export function saveCheckpoint(
       db.prepare("SELECT value FROM meta WHERE key='active'").get()?.value ??
       null;
     if (expectedRevision !== undefined && active !== expectedRevision)
-      throw new ArchitectureConflict(
+      throw new StaleRevision(
         "The current architecture changed since this operation began. This operation did not replace the saved version. Refresh the current revision before retrying.",
       );
     if (typeof active === "string") {
@@ -165,7 +165,13 @@ export function saveCheckpoint(
       "INSERT INTO meta VALUES('active',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
     ).run(id);
     // The planning rows follow the checkpoint in its own transaction.
-    writePlanRowsInSave(db, snapshotId, documents, (path) => hashes.get(path)!);
+    writePlanRowsInSave(
+      db,
+      snapshotId,
+      documents,
+      (path) => hashes.get(path)!,
+      id,
+    );
     options.inTransaction?.(db, recorded, id);
     captureIndex(recorded, index, id, created);
     db.exec("COMMIT");

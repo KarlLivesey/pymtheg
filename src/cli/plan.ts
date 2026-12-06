@@ -19,6 +19,7 @@ import {
 } from "../architecture/plan-versions-store.js";
 import { runGraphInWorker } from "./graph-runner.js";
 import { initialiseForCliWrite } from "./main-trust.js";
+import { leftOpenAtFinish, leftOpenText } from "../architecture/plan-finish.js";
 import type { PlanRecordInput } from "../architecture/plan-records.js";
 import {
   planConnectionKinds,
@@ -155,7 +156,7 @@ function statusText(s: PlanVersionStatus): string[] {
       );
   for (const i of v.items)
     lines.push(
-      `  ${i.state.toUpperCase().padEnd(10)} ${i.item} ${i.title}${i.group ? ` [${i.group}]` : ""}${i.reason ? ` (${i.reason})` : ""}` +
+      `  ${i.state.toUpperCase().padEnd(10)} ${i.item} ${i.title}${i.group ? ` [${i.group}]` : ""}${i.reason ? ` (${i.reason})` : ""}${i.unchangedSincePlanned ? " (linked code unchanged since planned: built once it changes)" : ""}` +
         i.links
           .map((l) => `\n    -> ${l.identity} ${l.path} (${l.state})`)
           .join("") +
@@ -281,6 +282,10 @@ export async function planCommand(
           (v) =>
             `  ${v.version} (${v.status}): ${v.state}${v.reason ? ` (${v.reason})` : ""}`,
         ),
+        ...d.changes.map((c) => `  ${c.change} ${c.created} "${c.label}"`),
+        ...(d.changesTotal > d.changes.length
+          ? [`  … ${d.changesTotal - d.changes.length} earlier changes`]
+          : []),
       ];
     } else if (sub === "versions") {
       if (positional.length) throw usage("plan versions takes no arguments");
@@ -379,11 +384,18 @@ export async function planCommand(
         ...change,
         source: "Saved by pymtheg plan",
       });
-      data = s;
+      // A finish says what it left open between the plan and the code.
+      const left =
+        change.action === "finish"
+          ? await leftOpenAtFinish({ ...common, noSync: true })
+          : null;
+      const notice = left && leftOpenText(left);
+      data = left ? { ...s, leftOpen: left } : s;
       lines = [
         s.checkpoint
           ? `Saved; plan checkpoint ${s.checkpoint.slice(0, 12)}.`
           : "Saved.",
+        ...(notice ? [notice] : []),
         ...statusText(s),
       ];
     }

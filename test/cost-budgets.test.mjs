@@ -68,6 +68,17 @@ flow main(n: Nat) -> Result<Unit, Err> deadline ${deadline} {
     timed("11", "1min", "1s..2s", " within 20s").witnessOrDerivation.expression,
     "22s",
   );
+  // A precondition bounds a Duration input as `bound` bounds a Nat one.
+  const paused = check(
+    "op pause(d: Duration) -> Unit cost time exact d; flow main(d: Duration) -> Unit requires d <= 3s deadline 5s { call pause(d); }",
+  ).results.find((r) => r.propertyId.endsWith("#main/cost/time"));
+  assert.equal(paused.outcome, "established");
+  assert.notEqual(
+    check(
+      "op pause(d: Duration) -> Unit cost time exact d; flow main(d: Duration) -> Unit deadline 5s { call pause(d); }",
+    ).results.find((r) => r.propertyId.endsWith("#main/cost/time")).outcome,
+    "established",
+  );
   // A timeout bounds an operation's stated time instead of adding to it; a
   // stated time above the timeout is reported.
   const bounded = (cost) => {
@@ -103,6 +114,13 @@ flow main() -> Result<Unit, Err> deadline 2s { call fetch() as r; propagate r; }
       .witnessOrDerivation.expression;
   assert.equal(fanned("time"), "2s");
   assert.equal(fanned("calls"), "n");
+  // An empty fan-out makes no call: no time, so a zero deadline holds.
+  assert.equal(
+    check(
+      "op a(n: Nat) -> Unit cost calls exact 1 cost time upper 2s; flow main() -> Unit deadline 0s { parallel for i in 0 { call a(i); } }",
+    ).diagnostics.some((d) => d.code === "K002"),
+    false,
+  );
   assert.ok(
     check("op f() -> Unit timeout 1s;").diagnostics.some(
       (d) => d.code === "T005" && /Timeout outcome/.test(d.message),
