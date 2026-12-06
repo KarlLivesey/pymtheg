@@ -45,6 +45,24 @@ export function compareRules(ir: ProjectIR): AnalysisResult[] {
           return [e.op, canon(e.expr)];
         case "unknown":
           return ["unknown", d.id, e.span.start];
+        case "if":
+          return ["if", canon(e.test), canon(e.yes), canon(e.no)];
+        case "match":
+          return [
+            "match",
+            canon(e.expr),
+            e.arms.map((a) => {
+              if (!a.binding) return [a.tag, canon(a.value)];
+              // An arm binding is canonical by position, so renaming it alone
+              // still makes an alpha copy.
+              const outer = params.get(a.binding);
+              params.set(a.binding, -1);
+              const value = canon(a.value);
+              if (outer === undefined) params.delete(a.binding);
+              else params.set(a.binding, outer);
+              return [a.tag, "bound", value];
+            }),
+          ];
       }
     }
     const canonical = json([

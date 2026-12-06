@@ -5,6 +5,7 @@ import type { ProjectIR } from "../semantic/core.js";
 import {
   unknown,
   expressionAssumptions,
+  joinFacts,
   argumentFacts,
   pathKey,
   type Fact,
@@ -283,9 +284,31 @@ function evaluateFact(ir: ProjectIR, e: Expr, env: Facts, depth = 0): Fact {
       }
       return fact(ir, d.expr, args, depth + 1);
     }
+    case "if": {
+      const test = fact(ir, e.test, env, depth + 1);
+      if (test.kind === "boolean" && test.value !== null)
+        return fact(ir, test.value ? e.yes : e.no, env, depth + 1);
+      return joinValues([
+        fact(ir, e.yes, env, depth + 1),
+        fact(ir, e.no, env, depth + 1),
+      ]);
+    }
+    case "match":
+      // Arm bindings are unknown values; the result covers every arm.
+      return joinValues(
+        e.arms.map((arm) => {
+          const local = new Map(env);
+          if (arm.binding) local.set(arm.binding, unknown);
+          return fact(ir, arm.value, local, depth + 1);
+        }),
+      );
     default:
       return unknown;
   }
+}
+/** One value covering every branch, by the same join used for paths. */
+function joinValues(values: Fact[]): Fact {
+  return joinFacts(values.map((v) => new Map([["", v]]))).get("") ?? unknown;
 }
 export function truth(ir: ProjectIR, e: Expr, env: Facts): boolean | null {
   const f = fact(ir, e, env);

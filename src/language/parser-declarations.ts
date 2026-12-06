@@ -296,6 +296,12 @@ export function declaration(c: Cursor, file: string): Decl {
         }
         const n = id(c);
         if (t.text === "timer") {
+          // `timer age[clients] upto 30min;`: one timer per index.
+          let size: Expr | undefined;
+          if (eat(c, "[")) {
+            size = expr(c);
+            need(c, "]");
+          }
           need(c, "upto");
           const bound = take(c);
           if (bound.kind !== "duration")
@@ -309,6 +315,7 @@ export function declaration(c: Cursor, file: string): Decl {
           need(c, ";");
           states.push({
             name: n,
+            ...(size ? { size } : {}),
             type: { name: "Duration", args: [], span: bound.span },
             min: 0n,
             max: durationMs(bound.text),
