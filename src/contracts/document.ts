@@ -5,6 +5,9 @@ import {
   type OutputMode,
 } from "../shared/outputs.js";
 import { portableContractDocument } from "./portable.js";
+import { composeMachine } from "../behaviour/machine-compose.js";
+import { lowerMachineData } from "../behaviour/machine-data.js";
+import { ExpansionError } from "../behaviour/machine-expand.js";
 import { contractExpression } from "./expression.js";
 import {
   BodyUnsupported,
@@ -111,7 +114,8 @@ export interface NotApplicableContractOmission {
   applicability: "not-contract-material";
 }
 export type ContractOmission =
-  UnresolvedContractOmission | NotApplicableContractOmission;
+  | UnresolvedContractOmission
+  | NotApplicableContractOmission;
 /** True only for the explicit marker; anything else is treated as unresolved. */
 export const isNotContractMaterial = (
   omission: ContractOmission,
@@ -205,9 +209,20 @@ export function contractDocument(
       );
       if (!recoveredFiles.has(d.span.file) && !blocked.has(d.id))
         try {
-          machines.push(lowerMachine(d));
+          // The machine as checking sees it: composed with the machines it
+          // reaches, enum and record state lowered to scalars.
+          machines.push(
+            lowerMachine({
+              ...lowerMachineData(ir, composeMachine(ir, d)),
+              id: d.id,
+            }),
+          );
         } catch (error) {
-          if (!(error instanceof BodyUnsupported)) throw error;
+          if (
+            !(error instanceof BodyUnsupported) &&
+            !(error instanceof ExpansionError)
+          )
+            throw error;
           machines.push({
             symbolId: d.id,
             name: d.name,
