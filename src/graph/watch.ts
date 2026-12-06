@@ -88,7 +88,10 @@ export function closeWatch(state: ProjectWatch): void {
 async function refusal(error: unknown): Promise<string> {
   const code = (error as NodeJS.ErrnoException)?.code;
   if (code === "ENOSPC") {
-    const limit = await readFile("/proc/sys/fs/inotify/max_user_watches", "utf8")
+    const limit = await readFile(
+      "/proc/sys/fs/inotify/max_user_watches",
+      "utf8",
+    )
       .then((text) => ` (fs.inotify.max_user_watches is ${text.trim()})`)
       .catch(() => "");
     return `the system's file watch limit was reached${limit}`;

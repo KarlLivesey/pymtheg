@@ -115,9 +115,11 @@ export async function runAgentStdio(
   // Auto-sync keeps the graph current while the server runs; a failure to
   // start it leaves queries syncing on demand, as without it.
   if (options.autoSync)
-    await agentWorkspace.startGraphSync(workspace).catch((error: unknown) =>
-      process.stderr.write(`Auto-sync did not start: ${String(error)}\n`),
-    );
+    await agentWorkspace
+      .startGraphSync(workspace)
+      .catch((error: unknown) =>
+        process.stderr.write(`Auto-sync did not start: ${String(error)}\n`),
+      );
   let resolveClosed: () => void = () => {};
   const closed = new Promise<void>((resolve) => {
     resolveClosed = resolve;

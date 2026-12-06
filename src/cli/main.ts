@@ -195,12 +195,15 @@ try {
     } else process.stdout.write(formatted);
   } else if (args[0] === "studio") {
     const { startStudio } = await import("../studio/server.js");
-    const launch = outputPluginArguments(args.slice(1));
+    const noAutoSync = args.includes("--no-auto-sync");
+    const launch = outputPluginArguments(
+      args.slice(1).filter((arg) => arg !== "--no-auto-sync"),
+    );
     const rest = [...launch.rest];
     const path = rest[0] && !rest[0].startsWith("--") ? rest.shift()! : ".";
     if (rest.length && (rest.length !== 2 || rest[0] !== "--port"))
       throw Error(
-        `Use ${identity.cli} studio PATH [--port PORT] [--plugin TARGET=PATH]`,
+        `Use ${identity.cli} studio PATH [--port PORT] [--plugin TARGET=PATH] [--no-auto-sync]`,
       );
     const port = rest.length ? Number(rest[1]) : 0;
     if (!Number.isInteger(port) || port < 0 || port > 65535)
@@ -214,6 +217,7 @@ try {
       path,
       port,
       outputRegistry,
+      autoSync: !noAutoSync,
     });
     console.log(
       `Pymtheg Studio\nOpen in Firefox: ${app.url}\nPress Ctrl-C to close the workspace.`,

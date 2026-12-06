@@ -265,7 +265,11 @@ export async function executeGraph(
     : (options.registry ?? (await stage("command.modules", discoverLanguages)));
   // Auto-sync: a live inventory this process keeps for the project (with
   // the production modules it was captured for).
-  if (!options.inventory && !options.registry && !options.session?.injectedRegistry) {
+  if (
+    !options.inventory &&
+    !options.registry &&
+    !options.session?.injectedRegistry
+  ) {
     const source = registeredSource(root);
     if (source) options = { ...options, inventory: source };
   }
@@ -519,4 +523,3 @@ export async function executeGraph(
     });
   }
 }
-

@@ -63,9 +63,11 @@ interface GraphUpdate {
 /** Syncs stale files with the existing graph job (an incremental re-index of
  * changed files), waiting at most the inline bound. Never refuses the call. */
 async function updateGraph(workspace: AgentWorkspace): Promise<GraphUpdate> {
-  if (watchedSource(workspace.autoSync))
+  if (watchedSource(workspace.sync?.autoSync))
     return {
-      state: autoSyncStatus(workspace.autoSync).pending ? "pending" : "current",
+      state: autoSyncStatus(workspace.sync?.autoSync).pending
+        ? "pending"
+        : "current",
     };
   const running = graphJobs.activeId(workspace.graph);
   if (running) return { state: "busy", jobId: running };

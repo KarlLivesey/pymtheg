@@ -8,10 +8,7 @@ import {
   readMetadata,
   type CommandMetadata,
 } from "./command-checkpoint.js";
-import {
-  type CapturedPath,
-  type StaleFile,
-} from "./command-snapshot.js";
+import { type CapturedPath, type StaleFile } from "./command-snapshot.js";
 import { toolchainState, type ToolchainState } from "./command-toolchain.js";
 import type { GraphExecutionOptions, GraphRequest } from "./commands.js";
 import { inventoryOf } from "./live-inventory.js";

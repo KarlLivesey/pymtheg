@@ -272,37 +272,37 @@ export function registerGraphTools(
         // Auto-sync: while the tree is watched a query reads the index as it
         // stands and never syncs (the lease holder does); the tree comes
         // from the live inventory, never from a walk.
-        const source = watchedSource(workspace.autoSync);
+        const source = watchedSource(workspace.sync?.autoSync);
         const snapshot = source
           ? await source.capture(ctx.mcpReq.signal)
           : undefined;
         const job = graphJobs.start(
           workspace.graph,
           {
-          command: a.action,
-          args:
-            a.action === "explore"
-              ? a.query!.split(/[\s,]+/).filter(Boolean)
-              : needs
-                ? [
-                    a.query!,
-                    ...(a.to !== undefined ? [a.to] : []),
-                    ...(a.symbol !== undefined ? [a.symbol] : []),
-                  ]
-                : [],
-          limit: a.limit,
-          depth: a.depth,
-          noSync: a.noSync || (!!snapshot && a.action !== "index"),
-          caseSensitive: a.caseSensitive,
-          includePossible: a.includePossible,
-          ...(a.download && {
-            dependencyAnswers: a.download,
-            rememberDependencies: a.remember,
-          }),
+            command: a.action,
+            args:
+              a.action === "explore"
+                ? a.query!.split(/[\s,]+/).filter(Boolean)
+                : needs
+                  ? [
+                      a.query!,
+                      ...(a.to !== undefined ? [a.to] : []),
+                      ...(a.symbol !== undefined ? [a.symbol] : []),
+                    ]
+                  : [],
+            limit: a.limit,
+            depth: a.depth,
+            noSync: a.noSync || (!!snapshot && a.action !== "index"),
+            caseSensitive: a.caseSensitive,
+            includePossible: a.includePossible,
+            ...(a.download && {
+              dependencyAnswers: a.download,
+              rememberDependencies: a.remember,
+            }),
           },
           snapshot && {
             snapshot,
-            counter: workspace.autoSync!.inventory.counter,
+            counter: workspace.sync!.autoSync.inventory.counter,
           },
         );
         if (a.wait && !job.exited)
@@ -316,7 +316,7 @@ export function registerGraphTools(
         return resultPage(
           job,
           { section: a.section, offset: 0, limit: a.limit },
-          autoSyncStatus(workspace.autoSync),
+          autoSyncStatus(workspace.sync?.autoSync),
         );
       } catch (error) {
         return failure(error, graphJobs.activeId(workspace.graph) ?? undefined);
@@ -362,7 +362,7 @@ export function registerGraphTools(
           );
           job = graphJobs.get(workspace.graph, a.jobId);
         }
-        return resultPage(job, a, autoSyncStatus(workspace.autoSync));
+        return resultPage(job, a, autoSyncStatus(workspace.sync?.autoSync));
       } catch (error) {
         return failure(error, a.jobId);
       }

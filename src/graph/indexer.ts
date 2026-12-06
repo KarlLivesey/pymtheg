@@ -162,7 +162,14 @@ async function indexStaged(
   const excluded = excludedDirectories(options.excludeDirectories);
   const walk = async () => {
     if (options.inventory) {
-      paths.push(...inventoryPaths(options.inventory.snapshot, excluded, options, report));
+      paths.push(
+        ...inventoryPaths(
+          options.inventory.snapshot,
+          excluded,
+          options,
+          report,
+        ),
+      );
       return;
     }
     paths.push(

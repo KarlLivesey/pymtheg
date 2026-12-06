@@ -137,7 +137,7 @@ export function startAutoSync(
     closed: false,
   };
   void claim(sync);
-  sync.heartbeat = setInterval(() => void beat(sync), heartbeatMs(sync));
+  sync.heartbeat = setInterval(() => beat(sync), heartbeatMs(sync));
   sync.heartbeat.unref?.();
   return sync;
 }
@@ -179,7 +179,7 @@ const heartbeatMs = (sync: AutoSync) =>
   Math.min(leaseRenewMs, sync.options.retryMs ?? 5_000);
 
 /** The holder renews its lease; a reader tries to take it over. */
-async function beat(sync: AutoSync): Promise<void> {
+function beat(sync: AutoSync): void {
   if (sync.closed) return;
   if (sync.lease.held) {
     // Taken over (this process was thought gone): read from now on.
@@ -275,9 +275,7 @@ async function run(sync: AutoSync): Promise<void> {
   }
   sync.firstNotice = undefined;
   const task = (async () => {
-    const snapshot = await sync.source.capture(
-      new AbortController().signal,
-    );
+    const snapshot = await sync.source.capture(new AbortController().signal);
     sync.pending = false;
     await sync.options.runSync(snapshot, sync.inventory.counter);
     if (Atomics.load(sync.inventory.counter, 0) !== snapshot.notices)

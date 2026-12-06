@@ -170,12 +170,7 @@ export async function captureFile(
           try {
             let offset = 0;
             if (!decoder) {
-              offset = chunk.copy(
-                prefix,
-                prefixLength,
-                0,
-                2 - prefixLength,
-              );
+              offset = chunk.copy(prefix, prefixLength, 0, 2 - prefixLength);
               prefixLength += offset;
               if (prefixLength < 2) continue;
               decoder = graphSourceDecoder(prefix, true);
