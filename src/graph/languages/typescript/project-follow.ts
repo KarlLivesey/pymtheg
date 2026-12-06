@@ -8,8 +8,8 @@
  * and the compiler still decides which one it reads.
  */
 import { posix } from "node:path";
-import ts from "typescript";
 import type { ContextFile } from "../../types.js";
+import { compiler } from "./compiler.js";
 
 const record = (value: unknown): Record<string, unknown> | undefined =>
   value && typeof value === "object" && !Array.isArray(value)
@@ -60,7 +60,7 @@ export function followedConfigs(
       posix.basename(file.path) === "package.json"
     )
       continue;
-    const parsed = ts.parseConfigFileTextToJson(file.path, file.text);
+    const parsed = compiler().parseConfigFileTextToJson(file.path, file.text);
     const value = record(parsed.config)?.extends;
     for (const base of Array.isArray(value) ? value : [value]) {
       if (typeof base !== "string" || !base) continue;

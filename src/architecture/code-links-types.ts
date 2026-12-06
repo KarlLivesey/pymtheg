@@ -64,6 +64,9 @@ export interface StoredCodeLink {
    * changed link is compared with. Absent on older links and on symbols
    * over `reviewedTextLimit` characters. */
   reviewedText?: string;
+  /** The planning record's content hash when the link was made or last
+   * refreshed; a different current hash means its design changed since. */
+  reviewedRecordHash?: string;
 }
 
 /** Symbols longer than this keep no reviewed text (a diff then says why). */
@@ -89,6 +92,8 @@ export interface SymbolSummary {
   line: number | null;
   /** Why a suggestion is offered (suggestions only; never applied). */
   reason?: string;
+  /** A linked symbol's doc comment, as its language module records it. */
+  doc?: string;
 }
 
 export interface ResolvedCodeLink {
@@ -96,6 +101,10 @@ export interface ResolvedCodeLink {
   state: CodeLinkState;
   /** The planning record still exists in the current architecture. */
   recordPresent: boolean;
+  /** The planning record changed since the link was reviewed (made or
+   * refreshed). False when unknown (older links record no hash); absent
+   * where the reader does not compare records (plan progress). */
+  recordChanged?: boolean;
   /** Current symbol for ok/changed/moved. */
   current: SymbolSummary | null;
   /** What differs from the recorded fingerprint/location. */
@@ -122,6 +131,10 @@ export interface CodeLinkOptions {
   root?: string;
   /** Skip syncing the graph with current files (answers may be stale). */
   noSync?: boolean;
+  /** Read the graph as last indexed without checking files at all (no
+   * sync and no stale-file list), for link states shown "as of the last
+   * index". Implies `noSync`. */
+  storedGraph?: boolean;
   signal?: AbortSignal;
   /** Tests inject a writer/clock; production uses `.pymtheg/local/writer.json`. */
   writer?: HistoryWriter;

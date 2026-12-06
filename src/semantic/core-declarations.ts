@@ -2,18 +2,30 @@
 // Declaration-level checks of callables and machines: contracts, costs,
 // protocols, settlements, bodies, cancellation and machine domains.
 import { evaluateScalar } from "../shared/scalar-expression.js";
-import type { Callable, Machine, Stmt } from "../language/ast.js";
-import { nodeKey, blocks } from "../language/ast.js";
+import type {
+  Callable,
+  Expr,
+  Machine,
+  MachineIndex,
+  Stmt,
+} from "../language/ast.js";
+import {
+  nodeKey,
+  blocks,
+  exprChildren,
+  machineExpressions,
+} from "../language/ast.js";
 import {
   add,
   bind,
   expect,
   lookup,
   resolve,
+  withFloors,
   type CheckContext,
   type Env,
 } from "./core-context.js";
-import { expression } from "./core-expressions.js";
+import { expression, machineState } from "./core-expressions.js";
 import { statements } from "./core-statements.js";
 import { primitive, resourceResult, typeKey, variants } from "./core-types.js";
 export function checkCallable(ctx: CheckContext, d: Callable): void {
@@ -59,6 +71,16 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
           state.name,
           resolve(ctx, state.type, machine),
           state.span,
+        );
+      // Outcomes may also read the call's arguments; a parameter cannot
+      // share a name with a machine state variable.
+      for (const param of d.params)
+        bind(
+          ctx,
+          protocolEnv,
+          param.name,
+          env.get(param.name)!.type,
+          param.span,
         );
       const seen = new Set<string>();
       for (const outcome of p.outcomes) {
@@ -140,14 +162,19 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
     const expected = resolve(ctx, d.result, d);
     expect(
       ctx,
-      expression(ctx, d.expr, env, d, expected),
+      withFloors(ctx, d.meta.requires, () =>
+        expression(ctx, d.expr!, env, d, expected),
+      ),
       expected,
       d.expr.span,
       [d.result.span],
     );
   }
   if (d.body) {
-    const returns = statements(ctx, d.body, new Map(env), d, d.bodySpan);
+    const body = d.body;
+    const returns = withFloors(ctx, d.meta.requires, () =>
+      statements(ctx, body, new Map(env), d, d.bodySpan),
+    );
     if (!returns && typeKey(resolve(ctx, d.result, d)) !== "Unit")
       add(
         ctx,
@@ -223,9 +250,50 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
   }
 }
 export function checkMachine(ctx: CheckContext, d: Machine): void {
-  const env: Env = new Map();
-  for (const s of d.states)
-    bind(ctx, env, s.name, resolve(ctx, s.type, d), s.span);
+  const env: Env = new Map(),
+    fixed = new Set<string>();
+  for (const p of d.params ?? []) {
+    bind(ctx, env, p.name, primitive("Nat"), p.span);
+    fixed.add(p.name);
+  }
+  // A size is an integer literal or a machine parameter.
+  const checkSize = (size: Expr): void => {
+    if (
+      !(size.kind === "literal" && typeof size.value === "bigint") &&
+      !(size.kind === "name" && fixed.has(size.name))
+    )
+      add(
+        ctx,
+        "B001",
+        "A size is an integer or a machine parameter, for example busy[workers]",
+        size.span,
+      );
+  };
+  for (const s of d.states) {
+    if (s.size) checkSize(s.size);
+    const element = resolve(ctx, s.type, d);
+    bind(
+      ctx,
+      env,
+      s.name,
+      s.size ? { kind: "list", element } : element,
+      s.span,
+    );
+  }
+  const quantifierSizes = (e: Expr): void => {
+    if (e.kind === "quantifier") checkSize(e.binder.size);
+    exprChildren(e).forEach(quantifierSizes);
+  };
+  machineExpressions(d).forEach(quantifierSizes);
+  // Event and invariant binders `w in workers` are Nat indices.
+  const scoped = (binders: MachineIndex[] | undefined): Env => {
+    const inner: Env = new Map(env);
+    for (const b of binders ?? []) {
+      checkSize(b.size);
+      bind(ctx, inner, b.name, primitive("Nat"), b.span);
+    }
+    return inner;
+  };
   for (const s of d.states) {
     expect(
       ctx,
@@ -274,26 +342,86 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
   for (const e of d.events) {
     if (seen.has(e.name)) add(ctx, "N001", `Duplicate event ${e.name}`, e.span);
     seen.add(e.name);
+    const eventEnv = scoped(e.params);
     expect(
       ctx,
-      expression(ctx, e.guard, env, d),
+      expression(ctx, e.guard, eventEnv, d),
       primitive("Bool"),
       e.guard.span,
     );
     const assigned = new Set<string>();
     for (const u of e.updates) {
-      if (assigned.has(u.name))
+      if (!u.index && assigned.has(u.name))
         add(ctx, "N001", `Duplicate assignment ${u.name}`, u.span);
       assigned.add(u.name);
-      const target = env.get(u.name);
-      if (!target) add(ctx, "N002", `Unknown state ${u.name}`, u.span);
-      const t = expression(ctx, u.expr, env, d, target?.type);
-      const state = d.states.find((s) => s.name === u.name);
-      if (target)
+      // `M.s = ...` assigns another machine's state in the same step.
+      const dot = u.name.indexOf(".");
+      const other =
+        dot > 0
+          ? machineState(
+              ctx,
+              d,
+              u.name.slice(0, dot),
+              u.name.slice(dot + 1),
+              u.span,
+            )
+          : undefined;
+      const state =
+        dot > 0
+          ? (other?.state ?? undefined)
+          : d.states.find((s) => s.name === u.name);
+      const target =
+        dot > 0
+          ? state && other
+            ? { type: other.type, span: state.span }
+            : undefined
+          : state
+            ? env.get(u.name)
+            : undefined;
+      if (dot > 0 && other && !other.state)
+        add(
+          ctx,
+          "N002",
+          `Machine parameter ${u.name} is fixed and cannot be assigned`,
+          u.span,
+        );
+      else if (dot > 0) {
+        // Reported by machineState.
+      } else if (!target)
+        add(
+          ctx,
+          "N002",
+          fixed.has(u.name)
+            ? `Machine parameter ${u.name} is fixed and cannot be assigned`
+            : `Unknown state ${u.name}`,
+          u.span,
+        );
+      else if (!state!.size !== !u.index)
+        add(
+          ctx,
+          "B001",
+          state!.size
+            ? `${u.name} is indexed state: assign one element, for example ${u.name}[w] = ...`
+            : `${u.name} is not indexed state`,
+          u.span,
+        );
+      if (u.index)
+        expect(
+          ctx,
+          expression(ctx, u.index, eventEnv, d),
+          primitive("Nat"),
+          u.index.span,
+        );
+      const elementType =
+        target?.type.kind === "list" ? target.type.element : target?.type;
+      const t = withFloors(ctx, [e.guard], () =>
+        expression(ctx, u.expr, eventEnv, d, elementType),
+      );
+      if (target && elementType)
         expect(
           ctx,
           t,
-          target.type,
+          elementType,
           u.expr.span,
           [target.span],
           state && state.min !== null && state.max !== null
@@ -306,9 +434,25 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
     if (seen.has(i.name))
       add(ctx, "N001", `Duplicate machine member ${i.name}`, i.span);
     seen.add(i.name);
-    expect(ctx, expression(ctx, i.expr, env, d), primitive("Bool"), i.span);
+    expect(
+      ctx,
+      expression(ctx, i.expr, scoped(i.params), d),
+      primitive("Bool"),
+      i.span,
+    );
   }
-  if (!d.states.length || !d.invariants.length)
+}
+/** A machine needs states, and safety rules unless another machine
+ * composes it (its rules may then live in the composing machine). */
+export function checkMachineHasRules(ctx: CheckContext, d: Machine): void {
+  const composed = ctx.ir.edges.some(
+    (e) =>
+      e.to === d.id &&
+      e.from !== d.id &&
+      e.kind === "assumption" &&
+      ctx.ir.symbols.get(e.from)?.kind === "machine",
+  );
+  if (!d.states.length || (!d.invariants.length && !composed))
     add(
       ctx,
       "B001",

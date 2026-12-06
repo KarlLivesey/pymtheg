@@ -31,6 +31,9 @@ interface Status {
     status: "open" | "finished";
     progress: Counts;
     groups: { group: string; progress: Counts }[];
+    /** Open version: records in the current plan whose linked code is gone. */
+    missingCode: Omit<Item, "group" | "state" | "reason">[];
+    missingCodeTotal: number;
     items: Item[];
   } | null;
   graph: { staleFiles: string[]; complete: boolean } | null;
@@ -59,9 +62,26 @@ const progressText = (c: Counts) =>
   (c.carried ? `, ${c.carried} carried` : "") +
   (c.planned + c.unverified ? `, ${c.planned + c.unverified} to build` : "");
 
-/** Plan versions panel. `onChanged` refreshes the surrounding architecture view
- * after a change saves a new plan checkpoint. */
-export function PlanVersionsPanel({ onChanged }: { onChanged: () => void }) {
+/** A planning record that can be planned into a version (`plan:R1`). */
+interface PlanRecord {
+  id: string;
+  name: string;
+  kind: string;
+}
+
+/** Plan versions panel. `records` are the plan's records, to add to the open
+ * version; `onChanged` refreshes the surrounding architecture view after a
+ * change saves a new plan checkpoint; each count of `changes` (a planning
+ * store change made anywhere) reads the versions again. */
+export function PlanVersionsPanel({
+  records,
+  onChanged,
+  changes = 0,
+}: {
+  records: readonly PlanRecord[];
+  onChanged: () => void;
+  changes?: number;
+}) {
   const [selected, setSelected] = useState("");
   const [status, setStatus] = useState<Status | null>(null);
   const [drift, setDrift] = useState<Drift | null>(null);
@@ -69,6 +89,14 @@ export function PlanVersionsPanel({ onChanged }: { onChanged: () => void }) {
   const [busy, setBusy] = useState(false);
   const [nextId, setNextId] = useState("");
   const [nextTitle, setNextTitle] = useState("");
+  // Drop or carry asks for a reason before it is saved.
+  const [marking, setMarking] = useState<{
+    item: string;
+    action: "drop" | "carry";
+  } | null>(null);
+  const [reason, setReason] = useState("");
+  const [adding, setAdding] = useState("");
+  const [addGroup, setAddGroup] = useState("");
 
   // Bumped after a change, so the effect reads the new checkpoint.
   const [reads, setReads] = useState(0);
@@ -93,7 +121,7 @@ export function PlanVersionsPanel({ onChanged }: { onChanged: () => void }) {
     return () => {
       live = false;
     };
-  }, [selected, reads]);
+  }, [selected, reads, changes]);
 
   const change = async (data: Record<string, unknown>) => {
     setBusy(true);
@@ -103,6 +131,10 @@ export function PlanVersionsPanel({ onChanged }: { onChanged: () => void }) {
       setSelected("");
       setNextId("");
       setNextTitle("");
+      setMarking(null);
+      setReason("");
+      setAdding("");
+      setAddGroup("");
       setReads((n) => n + 1);
       onChanged();
     } catch (e) {
@@ -114,6 +146,9 @@ export function PlanVersionsPanel({ onChanged }: { onChanged: () => void }) {
 
   const v = status?.version ?? null;
   const open = v?.status === "open";
+  const bare = (id: string) => id.replace(/^plan:/, "");
+  const inVersion = new Set(v?.items.map((i) => i.item) ?? []);
+  const addable = records.filter((r) => !inVersion.has(bare(r.id)));
   const stale = status?.graph?.staleFiles ?? [];
   return (
     <section className="plan-versions" aria-labelledby="plan-versions-heading">
@@ -169,6 +204,26 @@ export function PlanVersionsPanel({ onChanged }: { onChanged: () => void }) {
               </tbody>
             </table>
           ) : null}
+          {v.missingCodeTotal ? (
+            <section aria-label="Planned code no longer there">
+              <h4>Planned code no longer there ({v.missingCodeTotal})</h4>
+              <ul>
+                {v.missingCode.map((m) => (
+                  <li key={m.item}>
+                    {m.item} {m.title}:{" "}
+                    {m.links.map((l) => (
+                      <span key={l.id}>
+                        <code>{l.identity}</code> in {l.path}{" "}
+                      </span>
+                    ))}
+                  </li>
+                ))}
+                {v.missingCodeTotal > v.missingCode.length ? (
+                  <li>… {v.missingCodeTotal - v.missingCode.length} more</li>
+                ) : null}
+              </ul>
+            </section>
+          ) : null}
           <table className="data-table" aria-label="Planned items">
             <thead>
               <tr>
@@ -209,21 +264,59 @@ export function PlanVersionsPanel({ onChanged }: { onChanged: () => void }) {
                         >
                           Plan again
                         </button>
+                      ) : i.state !== "built" && marking?.item === i.item ? (
+                        <form
+                          aria-label={`${marking.action === "drop" ? "Drop" : "Carry"} ${i.item}`}
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void change({
+                              action: marking.action,
+                              item: i.item,
+                              ...(reason.trim()
+                                ? { reason: reason.trim() }
+                                : {}),
+                            });
+                          }}
+                        >
+                          <label>
+                            Reason{" "}
+                            <input
+                              value={reason}
+                              maxLength={4000}
+                              autoFocus
+                              onChange={(e) => setReason(e.target.value)}
+                            />
+                          </label>{" "}
+                          <button type="submit" disabled={busy}>
+                            {marking.action === "drop" ? "Drop" : "Carry"}
+                          </button>{" "}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setMarking(null);
+                              setReason("");
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        </form>
                       ) : i.state !== "built" ? (
                         <>
                           <button
                             disabled={busy}
-                            onClick={() =>
-                              void change({ action: "carry", item: i.item })
-                            }
+                            onClick={() => {
+                              setMarking({ item: i.item, action: "carry" });
+                              setReason("");
+                            }}
                           >
                             Carry
                           </button>{" "}
                           <button
                             disabled={busy}
-                            onClick={() =>
-                              void change({ action: "drop", item: i.item })
-                            }
+                            onClick={() => {
+                              setMarking({ item: i.item, action: "drop" });
+                              setReason("");
+                            }}
                           >
                             Drop
                           </button>
@@ -235,6 +328,53 @@ export function PlanVersionsPanel({ onChanged }: { onChanged: () => void }) {
               ))}
             </tbody>
           </table>
+          {open ? (
+            <form
+              aria-label="Add records to this version"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void change({
+                  action: "plan",
+                  items: [
+                    {
+                      item: bare(adding),
+                      ...(addGroup.trim() ? { group: addGroup.trim() } : {}),
+                    },
+                  ],
+                });
+              }}
+            >
+              <label>
+                Add a record{" "}
+                <select
+                  value={adding}
+                  onChange={(e) => setAdding(e.target.value)}
+                >
+                  <option value="">
+                    {addable.length
+                      ? "Choose a record"
+                      : "Every record is in this version"}
+                  </option>
+                  {addable.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {bare(r.id)} {r.name} ({r.kind})
+                    </option>
+                  ))}
+                </select>
+              </label>{" "}
+              <label>
+                Group{" "}
+                <input
+                  value={addGroup}
+                  maxLength={120}
+                  onChange={(e) => setAddGroup(e.target.value)}
+                />
+              </label>{" "}
+              <button type="submit" disabled={busy || !adding}>
+                Add to {v.id}
+              </button>
+            </form>
+          ) : null}
         </>
       ) : null}
       {status && (open || !status.versions.some((x) => x.status === "open")) ? (

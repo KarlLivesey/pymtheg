@@ -6,6 +6,7 @@ import {
   type ArchitectureIndex,
 } from "../architecture/schema.js";
 import { statusFromCode } from "../architecture/plan-status.js";
+import { entitiesInIndexOrder } from "../architecture/plan-entities.js";
 import {
   planCodeStatuses,
   PlanVersionError,
@@ -35,17 +36,24 @@ async function shownStatus(
   revision: string | undefined,
 ): Promise<(e: ArchitectureEntity) => string> {
   const stored = (e: ArchitectureEntity) => e.status;
-  if (
-    revision ||
-    !index.entities.some(
-      (e) => e.id.startsWith("plan:") && statusFromCode(e.kind),
-    )
-  )
-    return stored;
+  if (revision) return stored;
+  const records = await studio.architecturePlanningRecords(
+    workspace.access,
+    index,
+  );
+  const fromCode = records
+    .each(new Set(planKindSchema.options.filter(statusFromCode)))
+    [Symbol.iterator]();
+  try {
+    if (fromCode.next().done) return stored;
+  } finally {
+    fromCode.return?.();
+  }
   let statuses: Record<string, string>;
   try {
-    statuses = (await planCodeStatuses({ root: workspace.root, noSync: true }))
-      .statuses;
+    statuses = (
+      await planCodeStatuses({ root: workspace.root, storedGraph: true })
+    ).statuses;
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
       return stored;
@@ -188,17 +196,30 @@ export function registerArchitectureTools(
         revision: index.id,
         branchCounts: all.counts,
       };
-      const paged = (items: unknown[]) => ({
-        ...common,
-        total: items.length,
-        offset: a.offset,
-        items: items.slice(a.offset, a.offset + a.limit),
-        nextOffset:
-          a.offset + a.limit < items.length ? a.offset + a.limit : null,
-      });
-      const planningDocuments = new Set(
-        index.entities.filter((e) => e.planning).map((e) => e.document),
-      );
+      // One page of `items`, read one at a time; only the page is shown.
+      const paged = <T>(
+        items: Iterable<T>,
+        show: (item: T) => unknown = (item) => item,
+      ) => {
+        let total = 0;
+        const page: unknown[] = [];
+        for (const item of items) {
+          if (total >= a.offset && total < a.offset + a.limit)
+            page.push(show(item));
+          total++;
+        }
+        return {
+          ...common,
+          total,
+          offset: a.offset,
+          items: page,
+          nextOffset: a.offset + a.limit < total ? a.offset + a.limit : null,
+        };
+      };
+      // Planning records come from the store's rows when they are current;
+      // read them before the next await (see architecturePlanningRecords).
+      const planningRecords = () =>
+        studio.architecturePlanningRecords(workspace.access, index);
       switch (a.section) {
         case "branch_withdrawals":
           if (!a.id) throw Error("Choose a branch acknowledgement ID");
@@ -253,6 +274,9 @@ export function registerArchitectureTools(
               a.limit,
             ),
           ]);
+          const planningDocuments = new Set(
+            (await planningRecords()).documents(),
+          );
           return output({
             ...common,
             branchesNeedingReview: needing.items,
@@ -282,25 +306,27 @@ export function registerArchitectureTools(
         }
         case "records": {
           const shown = await shownStatus(workspace, index, a.revision);
+          const records = await planningRecords();
+          const query = a.query.toLowerCase();
+          function* matching(index: ArchitectureIndex) {
+            for (const entity of entitiesInIndexOrder(index, records)) {
+              const e = { ...entity, status: shown(entity) };
+              if (
+                (!a.owner || e.owner === a.owner) &&
+                (!a.kind || e.kind === a.kind) &&
+                `${e.key} ${e.summary} ${e.kind} ${e.status} ${e.searchText ?? ""}`
+                  .toLowerCase()
+                  .includes(query)
+              )
+                yield e;
+            }
+          }
           return output(
-            paged(
-              index.entities
-                .map((e) => ({ ...e, status: shown(e) }))
-                .filter(
-                  (e) =>
-                    (!a.owner || e.owner === a.owner) &&
-                    (!a.kind || e.kind === a.kind) &&
-                    `${e.key} ${e.summary} ${e.kind} ${e.status} ${e.searchText ?? ""}`
-                      .toLowerCase()
-                      .includes(a.query.toLowerCase()),
-                )
-                .map(withoutSearchText)
-                .map((e) => ({
-                  ...e,
-                  summary: e.summary.slice(0, 1000),
-                  summaryTruncated: e.summary.length > 1000,
-                })),
-            ),
+            paged(matching(index), (e) => ({
+              ...withoutSearchText(e),
+              summary: e.summary.slice(0, 1000),
+              summaryTruncated: e.summary.length > 1000,
+            })),
           );
         }
         case "documents":
@@ -371,28 +397,29 @@ export function registerArchitectureTools(
         }
         case "search": {
           const query = a.query.trim().toLowerCase();
-          const records = query
-            ? index.entities.filter(
-                (e) =>
-                  e.planning &&
-                  `${e.key} ${e.summary} ${e.searchText ?? ""}`
-                    .toLowerCase()
-                    .includes(query),
+          const records = await planningRecords();
+          function* matching(index: ArchitectureIndex) {
+            if (!query) return;
+            for (const e of entitiesInIndexOrder(index, records))
+              if (
+                e.planning &&
+                `${e.key} ${e.summary} ${e.searchText ?? ""}`
+                  .toLowerCase()
+                  .includes(query)
               )
-            : [];
+                yield e;
+          }
+          const matches = paged(matching(index), (e) => ({
+            id: e.id,
+            name: e.name,
+            kind: e.kind,
+            document: e.document,
+          }));
           return output({
             ...common,
-            recordMatches: records
-              .slice(a.offset, a.offset + a.limit)
-              .map((e) => ({
-                id: e.id,
-                name: e.name,
-                kind: e.kind,
-                document: e.document,
-              })),
-            recordTotal: records.length,
-            nextRecordOffset:
-              a.offset + a.limit < records.length ? a.offset + a.limit : null,
+            recordMatches: matches.items,
+            recordTotal: matches.total,
+            nextRecordOffset: matches.nextOffset,
             ...(await studio.searchArchitecturePage(
               workspace.access,
               index.id,

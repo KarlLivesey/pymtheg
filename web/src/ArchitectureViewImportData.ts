@@ -152,6 +152,7 @@ export function useArchitectureImport({
               "pymtheg.architecture-history/v1",
               "pymtheg.architecture-history/v2",
               "pymtheg.architecture-history/v3",
+              "pymtheg.architecture-history/v4",
             ].includes(String(candidate.schema))
           )
             history = candidate;

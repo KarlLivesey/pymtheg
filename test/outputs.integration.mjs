@@ -100,8 +100,8 @@ for (const target of ["rust", "go"])
       assert.equal(result.kind, "exited");
       assert.equal(result.code, 0, result.stderr + result.stdout);
       if (target === "go")
-        assert.equal(JSON.parse(result.stdout).emptyFunctions, 5);
-      else assert.match(result.stdout, /pub fn process/);
+        assert.equal(JSON.parse(result.stdout).emptyFunctions, 3);
+      else assert.match(result.stdout, /pub async fn process/);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -114,7 +114,7 @@ for (const target of ["typescript", "rust", "go"])
       const file = join(root, "design.pym");
       await writeFile(
         file,
-        `type Input = { enabled: Bool, name: String${target === "go" ? ", count: Nat" : ""} }; type Failure = Missing | Rejected(Input); op use(input: Input) -> Unit; op record(input: Input) -> Input; op result(input: Input) -> Result<Input, Failure>; op flag() -> Bool;`,
+        `type Input = { enabled: Bool, name: String${target === "go" ? ", count: Nat" : ""} }; type Failure = Missing | Rejected(Input); op use(input: Input) -> Unit; op record(input: Input) -> Input; op result(input: Input) -> Result<Input, Failure>; op flag() -> Bool; flow check(input: Input) -> Result<Input, Failure> { call result(input) as r; match r { Ok(v) => { if v.enabled { return Ok(v); } return Missing; } Missing => { return Missing; } Rejected(x) => { return Rejected(x); } } } machine Gate(n: Nat = 2) { state open[n]: Bool = false; event toggle(i in n) when true { open[i] = !open[i]; } invariant fine = true; }`,
       );
       const { ir, report } = analyseFile(file);
       assert.equal(
@@ -125,7 +125,13 @@ for (const target of ["typescript", "rust", "go"])
         root,
         "contracts" + { typescript: ".ts", rust: ".rs", go: ".go" }[target],
       );
-      await writeFile(generated, scaffold(ir, target).source);
+      const source = scaffold(ir, target).source;
+      if (target === "typescript") {
+        // Flow bodies and machines follow the design and must type-check.
+        assert.match(source, /switch \(r\.tag\)/);
+        assert.match(source, /export function gateToggle\(/);
+      }
+      await writeFile(generated, source);
       const result =
         target === "typescript"
           ? await runProcess(
