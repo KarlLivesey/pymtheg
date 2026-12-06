@@ -10,7 +10,7 @@ import {
   str,
 } from "./resolve-common.js";
 import { find } from "./resolve-find.js";
-import { qualified } from "./resolve-layout.js";
+import { ownerPlace, qualified } from "./resolve-layout.js";
 import { lazyCompute, lazyHit } from "./resolve-lazy.js";
 import { sourceModuleNames, sourceTraitNames } from "./library-registry.js";
 import { findUsePath } from "./resolve-lookup-path.js";
@@ -53,6 +53,7 @@ export function traitRisk(
       standard: new Set(),
       standardGlob: false,
       glob: false,
+      checkoutTraits: new Set(),
     };
     const visited = new Set<string>();
     const visit = (scope: string, place: Place) => {
@@ -66,10 +67,13 @@ export function traitRisk(
         risk.standardGlob ||= known.standardGlob;
         risk.glob ||= known.glob;
         for (const n of known.standard) risk.standard.add(n);
+        for (const t of known.checkoutTraits) risk.checkoutTraits.add(t);
         return;
       }
       let s = scope;
       while (true) {
+        for (const t of traitsDeclaredIn(st, place.file, s))
+          risk.checkoutTraits.add(t);
         if (
           st.opaqueScopes.has(`${place.crate.root}|${qualified(st, place, s)}`)
         )
@@ -128,6 +132,8 @@ export function traitRisk(
           } finally {
             st.activeMacroImports.pop();
           }
+          for (const t of r.symbols)
+            if (t.kind === "trait") risk.checkoutTraits.add(t);
           if (
             (!r.complete ||
               !r.symbols.length ||
@@ -199,6 +205,68 @@ function settledType(
   } finally {
     st.activeMacroImports.pop();
   }
+}
+
+/**
+ * A method of an impl whose self type is not a checkout type could be a
+ * candidate at a site with this risk, unless it implements a checkout trait
+ * the site does not have in scope: a trait's methods are found only where
+ * the trait is in scope.
+ */
+export function mayBeCandidate(
+  st: RustResolver,
+  m: GraphSymbol,
+  risk: TraitRisk,
+): boolean {
+  const impl = st.memberOwners.get(m.id);
+  if (!impl || impl.kind !== "impl" || !str(data(impl).trait)) return true;
+  const key = `${impl.id}|${lookupMode(st)}`;
+  let trait = st.implTraits.get(key);
+  if (trait === undefined) {
+    trait = implTrait(st, impl);
+    st.implTraits.set(key, trait);
+  }
+  return !trait || risk.checkoutTraits.has(trait);
+}
+
+/** The one checkout trait an impl implements wherever it is placed, or null. */
+function implTrait(st: RustResolver, impl: GraphSymbol): GraphSymbol | null {
+  const path = compact(str(data(impl).trait)).replace(/<[\s\S]*$/, "");
+  const scope = str(data(impl).scope);
+  const places = ownerPlace(st, impl.file, scope);
+  let trait: GraphSymbol | null = null;
+  for (const place of places) {
+    const f = find(st, path, place, scope, "type");
+    const t = f.symbols[0];
+    if (
+      !t ||
+      !f.complete ||
+      f.failedFiles?.length ||
+      f.symbols.length !== 1 ||
+      t.kind !== "trait" ||
+      (trait && trait !== t)
+    )
+      return null;
+    trait = t;
+  }
+  return trait;
+}
+
+/** The checkout traits declared directly in one lexical scope of a file. */
+function traitsDeclaredIn(
+  st: RustResolver,
+  file: string,
+  scope: string,
+): GraphSymbol[] {
+  if (!st.traitsByScope) {
+    st.traitsByScope = new Map();
+    for (const t of st.symbols)
+      if (t.kind === "trait") {
+        const key = `${t.file}|${str(data(t).scope)}`;
+        st.traitsByScope.set(key, [...(st.traitsByScope.get(key) ?? []), t]);
+      }
+  }
+  return st.traitsByScope.get(`${file}|${scope}`) ?? [];
 }
 
 /** A lookup that may answer with a library binding. */
@@ -310,19 +378,15 @@ export function autorefClear(
 ): boolean {
   if (blanketMethods().value.has(name)) return false;
   if (form === "mutable" && blanketMethods().ref.has(name)) return false;
-  st.checkoutTraitMethodNames ??= new Set(
-    st.symbols
-      .filter((s) => s.kind === "trait")
-      .flatMap((s) => scopedMembers(st, s))
-      .map((m) => m.name),
-  );
-  if (st.checkoutTraitMethodNames.has(name)) return false;
   if (unknownMethods(st, loc.crate.root, name).length) return false;
   // Unreadable code in reach could declare or import a candidate.
   if (relevantFailures(st, loc.crate.root).length) return false;
   if (loc.file !== site.file) return false;
   const risk = traitRisk(st, site.scope, loc);
   if (risk.other || risk.names.has(name)) return false;
+  // A checkout trait's method competes only where the trait is in scope.
+  for (const trait of risk.checkoutTraits)
+    if (scopedMembers(st, trait).some((m) => m.name === name)) return false;
   for (const t of types) {
     // A written impl of a trait whose methods are not known (it resolves
     // neither to the checkout nor to a known standard trait) is unproved.
