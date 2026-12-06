@@ -57,6 +57,16 @@ export const fileName = (id: string) =>
         : "%" + b.toString(16).toUpperCase().padStart(2, "0"),
     )
     .join("");
+/** Why `id` cannot name a design file or folder (with `suffix` added), or
+ * null: its encoded name must fit the common 255-byte file name limit, so
+ * it is refused before anything is saved rather than when the design text
+ * is written. */
+export function fileNameProblem(id: string, what: string, suffix = "") {
+  const bytes = Buffer.byteLength(fileName(id) + suffix);
+  return bytes > 255
+    ? `${what} is too long to name a design file: encoded, it takes ${bytes} bytes and the limit is 255. Choose a shorter name; letters, digits, "-" and "_" take one byte each, other characters three to twelve.`
+    : null;
+}
 const pretty = (value: unknown) => JSON.stringify(value, null, 2) + "\n";
 const line = (value: unknown) => JSON.stringify(value) + "\n";
 const parseJson = (value: string | null) =>

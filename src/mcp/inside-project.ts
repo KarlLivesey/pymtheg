@@ -3,7 +3,25 @@
 // and nowhere else. The Studio and CLI imports take any folder their user
 // names; an agent is limited to the checkout it was opened in.
 import { realpath } from "node:fs/promises";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+
+const notInProject = (given: string) =>
+  Object.assign(Error(`${JSON.stringify(given)} is not in the project.`), {
+    code: "invalid-input",
+  });
+
+/** Refuses `real` unless it lies inside the real project root. */
+function within(project: string, real: string, given: string): string {
+  const inside = relative(project, real);
+  if (inside === ".." || inside.startsWith(".." + sep) || isAbsolute(inside))
+    throw Object.assign(
+      Error(
+        `${JSON.stringify(given)} is outside the project; over MCP only files and folders inside it can be used.`,
+      ),
+      { code: "invalid-input" },
+    );
+  return real;
+}
 
 /**
  * The real path of `given` (relative to the project) once every link is
@@ -20,20 +38,37 @@ export async function insideProject(
   try {
     real = await realpath(resolve(project, given));
   } catch {
-    throw Object.assign(
-      Error(`${JSON.stringify(given)} is not in the project.`),
-      {
-        code: "invalid-input",
-      },
-    );
+    throw notInProject(given);
   }
-  const inside = relative(project, real);
-  if (inside === ".." || inside.startsWith(".." + sep) || isAbsolute(inside))
-    throw Object.assign(
-      Error(
-        `${JSON.stringify(given)} is outside the project; over MCP only files and folders inside it can be read.`,
-      ),
-      { code: "invalid-input" },
-    );
-  return real;
+  return within(project, real, given);
+}
+
+/**
+ * Where to create the new file `given` (relative to the project): its
+ * nearest existing parent, with every link followed, must lie inside the
+ * project root; the names below that parent are kept as given. The caller
+ * creates the file exclusively, so a link already at the final name is
+ * refused as an existing file rather than followed.
+ */
+export async function insideProjectForWrite(
+  root: string,
+  given: string,
+): Promise<string> {
+  const project = await realpath(root);
+  let parent = dirname(resolve(project, given));
+  const rest = [basename(resolve(project, given))];
+  for (;;) {
+    let real: string | null = null;
+    try {
+      real = await realpath(parent);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+        throw notInProject(given);
+    }
+    if (real !== null) return join(within(project, real, given), ...rest);
+    const up = dirname(parent);
+    if (up === parent) throw notInProject(given);
+    rest.unshift(basename(parent));
+    parent = up;
+  }
 }
