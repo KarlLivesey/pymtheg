@@ -250,7 +250,9 @@ export function contractDocument(
         notes: [] as string[],
       };
       const generic =
-        d.kind === "type" && d.params ? { typeParameters: d.params } : {};
+        d.kind === "type" && d.typeParams
+          ? { typeParameters: d.typeParams }
+          : {};
       if (d.kind === "type")
         declarations.push(
           d.fields !== null

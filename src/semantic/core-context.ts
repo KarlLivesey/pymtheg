@@ -135,7 +135,8 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
   const old = ctx.ir.types.get(nodeKey(t.span));
   if (old) return old;
   let r: Type = errorType;
-  if (owner.kind === "type" && owner.params?.includes(t.name)) {
+  // Any declaration with type parameters scopes them over its own types.
+  if ("typeParams" in owner && owner.typeParams?.includes(t.name)) {
     r = { kind: "param", name: t.name, owner: owner.id };
     if (t.args.length)
       add(
@@ -192,7 +193,7 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
       return r;
     }
     const d = lookup(ctx, t.name, t.span, owner);
-    const params = d?.kind === "type" ? (d.params ?? []) : [];
+    const params = (d && "typeParams" in d ? d.typeParams : undefined) ?? [];
     const args = t.args.map((a) => resolve(ctx, a, owner));
     if (
       d &&

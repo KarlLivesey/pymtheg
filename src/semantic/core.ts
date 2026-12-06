@@ -177,9 +177,9 @@ function checkSignatures(ctx: CheckContext): void {
           "warning",
         );
     }
-    if (d.kind === "type" && d.params) {
+    if ("typeParams" in d && d.typeParams) {
       const params = new Set<string>();
-      for (const p of d.params) {
+      for (const p of d.typeParams) {
         if (params.has(p) || builtinTypeNames.includes(p))
           add(
             ctx,
