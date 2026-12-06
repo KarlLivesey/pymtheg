@@ -24,6 +24,7 @@ import {
   type TypeScriptModuleOptions,
 } from "./analysis-common.js";
 import { failedDigest, invalidResult } from "./analysis-results.js";
+import { analysisWorkers, runAnalysisInWorkers } from "./analysis-parallel.js";
 import { runAnalysis } from "./analysis-run.js";
 import {
   retriedOnly,
@@ -248,21 +249,38 @@ export function typescriptAnalysis(
         context.releaseStoredResults();
         files = context.files.filter(readable);
       }
-      return run(buildModel());
-      function run(model: ProjectModel, scope?: Scope): AnalyzedFile[] {
-        const { emit, reviseEmitted } = context;
-        return runAnalysis(
-          {
-            files,
-            dependencyInputs: context.dependencyInputs,
-            hooks,
-            quiet,
-            progress: context.progress,
-          },
+      const model = buildModel();
+      const sink = sinkOf();
+      // Project groups are independent programs: a full analysis spreads
+      // them over worker threads when free memory holds more than one
+      // worker's heap (analysis-parallel.ts). Test hooks run in this thread.
+      const workers = analysisWorkers(model.groups.length, files.length);
+      if (workers > 1 && sink && !Object.keys(hooks).length)
+        return runAnalysisInWorkers(
+          inputsOf(),
+          context.contextFiles,
+          context.dependencyInputs,
           model,
-          scope,
-          emit && reviseEmitted ? { emit, reviseEmitted } : undefined,
+          sink,
+          workers,
+          context.signal,
         );
+      return run(model);
+      function sinkOf() {
+        const { emit, reviseEmitted } = context;
+        return emit && reviseEmitted ? { emit, reviseEmitted } : undefined;
+      }
+      function inputsOf() {
+        return {
+          files,
+          dependencyInputs: context.dependencyInputs,
+          hooks,
+          quiet,
+          progress: context.progress,
+        };
+      }
+      function run(model: ProjectModel, scope?: Scope): AnalyzedFile[] {
+        return runAnalysis(inputsOf(), model, scope, sinkOf());
       }
     },
     resolve({ symbols, links }) {
@@ -318,12 +336,20 @@ export function typescriptAnalysis(
   // nor the last node a checker was asked about, which holds its file.
   const analyze = module.analyze;
   module.analyze = (context) => {
-    try {
-      return analyze(context);
-    } finally {
+    const release = () => {
       releaseLibraryFiles();
       forgetAsked();
+    };
+    let result: ReturnType<typeof analyze>;
+    try {
+      result = analyze(context);
+    } catch (error) {
+      release();
+      throw error;
     }
+    if (result instanceof Promise) return result.finally(release);
+    release();
+    return result;
   };
   return module;
 }
