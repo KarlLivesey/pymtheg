@@ -6,6 +6,7 @@ import {
 } from "../../src/shared/record-code-links";
 import { api } from "./api";
 import { LinkedCodeDifference } from "./LinkedCodeDifference";
+import { LinkCodeSearch } from "./LinkCodeSearch";
 
 const stateLabel: Record<string, string> = {
   ok: "unchanged",
@@ -19,6 +20,8 @@ const stateLabel: Record<string, string> = {
 /** A planning record's requirement links to code (made with `pymtheg link` or MCP). */
 export function RecordCodeLinks({ record }: { record: string }) {
   // Keyed by record, so a newly selected record shows "Reading" until its answer arrives.
+  // Bumped after linking or removing, to read the record's links again.
+  const [version, setVersion] = useState(0);
   const [loaded, setLoaded] = useState<{
     record: string;
     links?: Links;
@@ -43,7 +46,16 @@ export function RecordCodeLinks({ record }: { record: string }) {
     return () => {
       live = false;
     };
-  }, [record]);
+  }, [record, version]);
+  const remove = (link: string) =>
+    api("architecture/code-links/remove", { link })
+      .then(() => setVersion((v) => v + 1))
+      .catch((e: unknown) =>
+        setLoaded({
+          record,
+          error: e instanceof Error ? e.message : String(e),
+        }),
+      );
   const current = loaded?.record === record ? loaded : null,
     links = current?.links ?? null,
     error = current?.error ?? "";
@@ -56,8 +68,8 @@ export function RecordCodeLinks({ record }: { record: string }) {
         <p role="status">Reading linked code…</p>
       ) : !links.links.length ? (
         <p className="muted">
-          No code is linked to this record. Link it with{" "}
-          <code>pymtheg link add</code> or the MCP tool{" "}
+          No code is linked to this record yet. Link it below, with{" "}
+          <code>pymtheg link add</code> or with the MCP tool{" "}
           <code>requirement_links</code>.
         </p>
       ) : (
@@ -71,7 +83,14 @@ export function RecordCodeLinks({ record }: { record: string }) {
                   {link.line ? ":" + link.line : ""}
                 </code>{" "}
                 — <strong>{stateLabel[link.state] ?? link.state}</strong>
-                {link.state !== "ok" && <> · {link.message}</>}
+                {link.state !== "ok" && <> · {link.message}</>}{" "}
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => void remove(link.id)}
+                >
+                  Remove link to {link.name}
+                </button>
                 {link.state === "changed" && (
                   <LinkedCodeDifference link={link.id} />
                 )}
@@ -84,6 +103,12 @@ export function RecordCodeLinks({ record }: { record: string }) {
               : "States are from the last code index; pymtheg link check re-indexes and checks."}
           </p>
         </>
+      )}
+      {links && (
+        <LinkCodeSearch
+          record={record}
+          onLinked={() => setVersion((v) => v + 1)}
+        />
       )}
     </section>
   );
