@@ -266,6 +266,18 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     assert.equal(checked.summary.counts.changed, 1, JSON.stringify(checked));
     revision = await synced(revision);
     if (revision === null) return;
+    // plan_versions reads the graph as indexed exactly when auto-sync holds
+    // it current, and checks files otherwise.
+    const plan = async (args) =>
+      (await client.callTool({ name: "plan_versions", arguments: args }))
+        .structuredContent;
+    await plan({ action: "start", id: "v1", items: [{ item: "R1" }] });
+    const planned = await plan({});
+    assert.equal(
+      planned.graph.asIndexed === true,
+      planned.graphUpdate.state === "current",
+      JSON.stringify(planned),
+    );
     write(
       root,
       "src/new.ts",
