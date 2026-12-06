@@ -108,7 +108,7 @@ export function invocation(
     add(
       ctx,
       "E001",
-      `Pure expression calls effectful operation ${name}. In a flow, use call ${ctx.sourcesByFile.get(span.file)?.text.slice(span.start, span.end).slice(0, 160) || name + "(input)"} as result; then use result in the expression.`,
+      `Only rules can be called inside an expression; ${name} is ${d.kind === "flow" ? "a flow" : "an operation"}. In a flow, use call ${ctx.sourcesByFile.get(span.file)?.text.slice(span.start, span.end).slice(0, 160) || name + "(input)"} as result; then use result in the expression.`,
       span,
       [d.span],
     );
