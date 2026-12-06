@@ -234,6 +234,48 @@ export function mayBeCandidate(
 }
 
 /**
+ * The method's impl is written for a checkout struct, enum or union (not a
+ * reference, pointer, trait object or parameter) wherever it is placed, so
+ * its methods are found only on receivers of that type.
+ */
+export function ownCheckoutSelf(st: RustResolver, m: GraphSymbol): boolean {
+  const impl = st.memberOwners.get(m.id);
+  if (!impl || impl.kind !== "impl") return false;
+  const key = `${impl.id}|${lookupMode(st)}`;
+  let own = st.implOwnSelf.get(key);
+  if (own === undefined) {
+    const written = compact(str(data(impl).implType));
+    const scope = str(data(impl).scope);
+    const places = ownerPlace(st, impl.file, scope);
+    const head = written.replace(/^::/, "").split(/::|</)[0]!;
+    const generics = ((data(impl).generics ?? []) as string[]).map(compact);
+    own =
+      !!places.length &&
+      !generics.includes(head) &&
+      /^(?:::)?[\p{ID_Start}_][\p{ID_Continue}_]*(?:::[\p{ID_Start}_][\p{ID_Continue}_]*)*(?:<.*>)?$/u.test(
+        written,
+      ) &&
+      places.every((place) => {
+        const f = find(
+          st,
+          written.replace(/<[\s\S]*$/, ""),
+          place,
+          scope,
+          "type",
+        );
+        return (
+          f.complete &&
+          !f.failedFiles?.length &&
+          f.symbols.length > 0 &&
+          f.symbols.every((t) => ["struct", "enum", "union"].includes(t.kind))
+        );
+      });
+    st.implOwnSelf.set(key, own);
+  }
+  return own;
+}
+
+/**
  * The one checkout trait an impl implements wherever it is placed, "std"
  * for a std trait, or null when it is neither or not settled.
  */

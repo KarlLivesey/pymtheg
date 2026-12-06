@@ -21,11 +21,9 @@ import {
   type GraphRequest,
 } from "../graph/commands.js";
 
-/** Indexes into the shared control memory. */
-export const CONTROL = { cancel: 0, section: 1 } as const;
-export const controlLength = 2;
-/** Section values: in the graph command itself, or inside a module's call. */
-export const SECTION = { core: 0, module: 1 } as const;
+import { CONTROL, SECTION } from "./graph-control.js";
+
+export { CONTROL, controlLength, SECTION } from "./graph-control.js";
 
 /** The messages a graph worker posts to its coordinator. */
 export type GraphWorkerMessage =
