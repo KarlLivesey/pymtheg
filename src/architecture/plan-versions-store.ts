@@ -167,6 +167,13 @@ export interface PlanVersionItem {
   reason?: string;
   /** Active code links now (state from the code-link resolver). */
   links: { id: string; state: string; identity: string; path: string }[];
+  /** Built with no code link of its own: the built records that satisfy it
+   * or are its parts (at most five), each with some of its linked code. */
+  builtThrough?: {
+    item: string;
+    title: string;
+    links: { identity: string; path: string }[];
+  }[];
   /** No code link yet and a planned location: the link it proposes (only
    * when exactly one symbol is there), or why none is. Never applied. */
   proposal?: LinkProposal;
@@ -372,6 +379,24 @@ function statusFrom(
       const index = matching++;
       if (index < offset || index >= offset + limit) continue;
       const row = itemRow(shape.records, entry, state, current);
+      // Built through other records: name them and their code.
+      if (state === "built" && !current.length) {
+        const through = [
+          ...shape.records.satisfiersOf(entry.item),
+          ...shape.records.partsOf(entry.item),
+        ]
+          .filter((id) => judge.state(id) === "built")
+          .slice(0, 5);
+        if (through.length)
+          row.builtThrough = through.map((id) => ({
+            item: id,
+            title: shape.records.record(id)?.title ?? "",
+            links: code
+              .linksOf(id)
+              .slice(0, 3)
+              .map(({ identity, path }) => ({ identity, path })),
+          }));
+      }
       const record = current.length
         ? undefined
         : shape.records.record(entry.item);
@@ -474,6 +499,8 @@ export type ChangePlanVersionInput = CodeLinkOptions &
   PlanVersionChange & {
     /** Studio passes its own service so the write goes through its writer. */
     studio?: StudioService;
+    /** Who made the change, shown with the revision (default: Studio). */
+    source?: string;
   } & Omit<StatusPage, "version">;
 
 const bare = (id: string) => id.replace(/^plan:/, "");
@@ -536,6 +563,7 @@ async function saveRecords(
       input.signal ?? new AbortController().signal,
       false,
       inTransaction,
+      input.source,
     );
     return saved.id;
   } catch (error) {
@@ -889,11 +917,12 @@ function atPathAnswer(
   exact: boolean,
   offset: number,
   limit: number,
+  withCounts = true,
 ) {
   const page = plan.records.atPath(path, offset, limit, exact);
   const rows = inVersionRows(store, plan, code, versionId, page.items);
   const counts = emptyCounts();
-  if (rows.version) {
+  if (rows.version && withCounts) {
     const versionName = rows.version;
     const judge = progressContext(plan.records, code.linksOf, (id) =>
       table.versionEntry(store.db, versionName, id),
@@ -912,12 +941,27 @@ export type AtPathAnswer = {
   total: number;
   /** By version state, over every match in the version (not only the page). */
   counts: ProgressCounts;
-  items: (PlanVersionItem & { inVersion: boolean; parts: number })[];
+  items: PlannedRow[];
+};
+/** A record as a status row, with whether the version holds it, how many
+ * parts it has, where it is planned to live and what it is part of. */
+export type PlannedRow = PlanVersionItem & {
+  inVersion: boolean;
+  parts: number;
+  path?: string;
+  /** The record it is part of (`R1`). */
+  parent?: string;
 };
 /** One page of the records planned at a project path, or under a folder
- * (only at the path with `exact`), with counts by version state. */
+ * (only at the path with `exact`), with counts by version state (zero with
+ * `counts: false`, which reads only the page and its total). */
 export async function plannedAtPath(
-  input: PlanPageInput & { path: string; version?: string; exact?: boolean },
+  input: PlanPageInput & {
+    path: string;
+    version?: string;
+    exact?: boolean;
+    counts?: boolean;
+  },
 ): Promise<{ version: string | null } & AtPathAnswer> {
   const { offset, limit } = pageOf(input);
   return withPlan(input, false, (store, current, code) =>
@@ -930,6 +974,7 @@ export async function plannedAtPath(
       !!input.exact,
       offset,
       limit,
+      input.counts ?? true,
     ),
   );
 }
@@ -996,6 +1041,8 @@ function inVersionRows(
         ),
         inVersion: !!entry,
         parts: plan.records.partsCount(record.id),
+        ...(record.location?.path ? { path: record.location.path } : {}),
+        ...(record.parent ? { parent: bare(record.parent) } : {}),
       };
     }),
   };

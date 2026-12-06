@@ -361,13 +361,13 @@ export function emitRust(
         if (contractsOnly) {
           methods.push(
             ...d.notes.map((n) => "    // " + cleanComment(n)),
-            `    ${prefix} ${name}(${["&self", ...params].join(", ")}) -> ${type(d.result)};`,
+            `    ${prefix} ${name}${generics(d.typeParameters, "")}(${["&self", ...params].join(", ")}) -> ${type(d.result)};`,
           );
           break;
         }
         lines.push(
           "#[allow(unused_variables)]",
-          `pub ${prefix} ${name}(${params.join(", ")}) -> ${type(d.result)} {`,
+          `pub ${prefix} ${name}${generics(d.typeParameters, "")}(${params.join(", ")}) -> ${type(d.result)} {`,
           body === "fail-fast"
             ? '    todo!("Not implemented");'
             : "    // Implementation intentionally left empty.",
@@ -722,11 +722,14 @@ export function emitGo(
       case "callable": {
         const { ps, params, returns, errorNote } = shape(d);
         if (contractsOnly) {
+          // Go interface methods cannot take type parameters.
           methods.push(
             ...[...d.notes, ...errorNote].map(
               (n) => "    // " + cleanComment(n),
             ),
-            `    ${name}(${params})${returns}`,
+            d.typeParameters?.length
+              ? `    // ${name} is generic; Go interface methods cannot take type parameters, so implement func ${name}${generics(d.typeParameters, " any", "[]")}(${params})${returns} separately.`
+              : `    ${name}(${params})${returns}`,
           );
           break;
         }
@@ -755,7 +758,7 @@ export function emitGo(
           ...(skipped
             ? ["// Design body not emitted: " + cleanComment(skipped)]
             : []),
-          `func ${name}(${params})${returns} {`,
+          `func ${name}${generics(d.typeParameters, " any", "[]")}(${params})${returns} {`,
           ...(designed ??
             (body === "fail-fast"
               ? ['    panic("Not implemented")']
