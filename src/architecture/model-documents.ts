@@ -8,25 +8,13 @@ import {
 } from "./headings.js";
 import { hash } from "../shared/identity.js";
 import { planSchema, type ArchitectureDocument } from "./schema.js";
+import { planEntity } from "./plan-entity.js";
 import {
   addEntity,
   addTypeName,
   recordText,
   type ArchitectureBuild,
 } from "./model-build.js";
-
-/** Plan fields that record reviews or baselines, not what the record says. */
-const reviewBookkeeping = new Set([
-  "linkReviewRevision",
-  "linkBaselines",
-  "sourceRoots",
-  "sourceExpectations",
-  "sourceHashes",
-  "sourceReviewSnapshot",
-  "sourceSelectionSnapshot",
-  "sourceSelections",
-  "sourceReviewSelection",
-]);
 
 /** The retained document itself, plus Markdown headings and generic types. */
 export function indexDocumentText(
@@ -179,40 +167,7 @@ export function indexPlan(
   plan.data.items.forEach((item, i) => {
     build.visit();
     build.owners.add(item.owner);
-    const entity = addEntity(build, {
-      id: "plan:" + item.id,
-      key: item.title,
-      name: item.title,
-      kind: item.kind,
-      owner: item.owner,
-      status: item.status,
-      summary: item.detail,
-      planning: {
-        hasAcceptance: !!item.acceptance.trim(),
-        hasEvidence: !!item.evidence.trim(),
-        evidenceRevision: item.evidenceRevision,
-        ...(item.originRevision ? { originRevision: item.originRevision } : {}),
-        ...(item.linkReviewRevision
-          ? { linkReviewRevision: item.linkReviewRevision }
-          : {}),
-        ...(item.linkBaselines && Object.keys(item.linkBaselines).length
-          ? { linkBaselines: { ...item.linkBaselines } }
-          : {}),
-      },
-      contentHash: hash(JSON.stringify(item)),
-      // Link change detection ignores review and baseline bookkeeping.
-      relationshipHash: hash(
-        JSON.stringify(
-          Object.fromEntries(
-            Object.entries(item).filter(([key]) => !reviewBookkeeping.has(key)),
-          ),
-        ),
-      ),
-      searchText: recordText(item, build.visit),
-      document: path,
-      pointer: ["items", i],
-      identity: "declared",
-    });
+    const entity = addEntity(build, planEntity(item, path, i, build.visit));
     item.links.forEach((link, j) => {
       build.visit();
       build.pendingEdges.push({

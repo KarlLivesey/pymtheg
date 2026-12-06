@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { CodeLinkDifferenceResult } from "../architecture/code-links.js";
 import type { PlannedItem } from "../architecture/code-links-planned.js";
 import type {
   CheckCodeLinksResult,
@@ -102,6 +103,11 @@ interface LinkResult {
   before?: ResolvedCodeLink;
   matches?: SymbolSummary[];
   records?: (string | RecordRef)[];
+  linkId?: string;
+  state?: string;
+  available?: boolean;
+  reason?: string;
+  difference?: CodeLinkDifferenceResult["difference"];
 }
 interface RecordRef {
   id: string;
@@ -118,6 +124,7 @@ interface SymbolSource {
   name?: string;
   line?: number | null | undefined;
   reason?: string;
+  doc?: string;
 }
 
 export function makeLinkView(
@@ -150,6 +157,7 @@ export function makeLinkView(
     name: preview(s.name),
     line: s.line ?? null,
     ...(s.reason ? { reason: preview(s.reason) } : {}),
+    ...(s.doc ? { doc: s.doc } : {}),
   });
   const stored = (s: StoredCodeLink) => ({
     id: s.id,
@@ -165,6 +173,7 @@ export function makeLinkView(
     ...stored(r.link),
     state: r.state,
     recordPresent: r.recordPresent,
+    recordChanged: r.recordChanged ?? false,
     current: r.current ? symbol(r.current) : null,
     differs: r.differs,
     suggestions: r.suggestions.map(symbol),
@@ -173,8 +182,9 @@ export function makeLinkView(
     mayBeHiddenBy: r.mayBeHiddenBy.slice(0, 20),
     hiddenFileCount: r.mayBeHiddenBy.length,
     message: preview(r.message),
-    next:
-      r.state === "ok"
+    next: r.recordChanged
+      ? "The planning record changed since this link was reviewed: review the record and the code, then refresh the link."
+      : r.state === "ok"
         ? "No refresh needed."
         : r.state === "moved" || r.state === "changed"
           ? "Review current code, then explicitly refresh this link if accepted."
@@ -246,7 +256,22 @@ export function makeLinkView(
   tables.failed_files = (graph?.failedFiles ?? [])
     .map((f) => ({ ...f, reason: preview(f.reason) }))
     .sort((a, b) => Number(isSelected(b.path)) - Number(isSelected(a.path)));
-  if (result.links)
+  if (result.difference !== undefined)
+    tables.items = [
+      {
+        link: result.linkId,
+        state: result.state,
+        available: result.available,
+        reason: preview(result.reason),
+        ...(result.difference
+          ? {
+              complete: result.difference.complete,
+              rows: result.difference.entries,
+            }
+          : {}),
+      },
+    ];
+  else if (result.links)
     tables.items = [...result.links]
       .sort(
         (a, b) =>
