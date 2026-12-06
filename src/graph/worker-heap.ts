@@ -6,7 +6,7 @@ import { totalmem } from "node:os";
  * machine's default heap. A module's memory is bounded by its largest unit
  * (one program, one project's results as they are emitted), never by the
  * project's size, so this is sized for the largest unit measured: swc's
- * 11 MB checked-in bundle (evidence/graph-worker-heap).
+ * 11 MB checked-in bundle.
  */
 export const GRAPH_HEAP_MB = Math.min(
   8192,

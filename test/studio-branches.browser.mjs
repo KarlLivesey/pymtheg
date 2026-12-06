@@ -153,9 +153,7 @@ try {
     page.getByRole("region", { name: "Review this branch" }),
   ).toContainText("Reassess provider assumptions");
   await page.screenshot({
-    path: browserEvidence(
-      "evidence/product-audit/post-eighth/branch-reviewed.png",
-    ),
+    path: browserEvidence("product-audit/post-eighth/branch-reviewed.png"),
     fullPage: true,
   });
   console.log(

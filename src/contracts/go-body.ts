@@ -6,6 +6,7 @@
  * parameter is native and converted at the boundary), Unit is struct{}.
  * Machines use plain int state.
  */
+import { machineFields, machineIdentifier } from "./body.js";
 import type {
   ContractBody,
   ContractExpr,
@@ -136,11 +137,16 @@ function native(code: string, rep: GoRep): string {
         ? `${code}.Uint64()`
         : code;
 }
+const fitsInt64 = (value: string) =>
+  BigInt(value) < 2n ** 63n && BigInt(value) >= -(2n ** 63n);
 function integer(f: Frame, value: string): string {
-  if (f.machine) return value;
+  if (f.machine) {
+    if (!fitsInt64(value))
+      throw new GoUnsupported(`machine literal ${value} exceeds int64`);
+    return value;
+  }
   f.scope.imports.add("math/big");
-  if (BigInt(value) < 2n ** 63n && BigInt(value) >= -(2n ** 63n))
-    return `big.NewInt(${value})`;
+  if (fitsInt64(value)) return `big.NewInt(${value})`;
   f.scope.helpers.add("pymthegBig");
   return `pymthegBig(${JSON.stringify(value)})`;
 }
@@ -151,6 +157,9 @@ function expression(f: Frame, e: ContractExpr): string {
       return e.value === null ? "struct{}{}" : JSON.stringify(e.value);
     case "integer":
       return integer(f, e.value);
+    case "duration":
+      f.scope.imports.add("time");
+      return `${e.ms} * time.Millisecond`;
     case "local": {
       const local = lookup(f, e.name);
       if (local.split)
@@ -208,7 +217,14 @@ function expression(f: Frame, e: ContractExpr): string {
         return `${e.op === "!=" ? "!" : ""}reflect.DeepEqual(${left}, ${right})`;
       }
       if (e.numeric && !f.machine) {
-        const method = { "+": "Add", "-": "Sub", "*": "Mul" }[e.op];
+        // big.Int's Quo and Rem truncate toward zero, as `/` and `%` do.
+        const method = {
+          "+": "Add",
+          "-": "Sub",
+          "*": "Mul",
+          "/": "Quo",
+          "%": "Rem",
+        }[e.op];
         if (method) return `new(big.Int).${method}(${left}, ${right})`;
         return `(${left}.Cmp(${right}) ${e.op} 0)`;
       }
@@ -270,7 +286,8 @@ function tagOf(f: Frame, value: string, t: ContractType, err?: string) {
     ? f.scope
         .variants(unionId)
         .map(
-          (v) => `case ${v.type}${args}: lastTag = ${JSON.stringify(v.name)}`,
+          (v) =>
+            `case ${v.type}${args}, *${v.type}${args}: lastTag = ${JSON.stringify(v.name)}`,
         )
     : [];
   return [
@@ -389,6 +406,7 @@ function statements(
         const attempt = unique(f, "attempt");
         out.push(
           `${indent}for ${attempt} := big.NewInt(1); ${attempt}.Cmp(${expression(f, s.count)}) <= 0; ${attempt} = new(big.Int).Add(${attempt}, big.NewInt(1)) {`,
+          ...(s.backoff ? [`${indent}    // Backoff: ${s.backoff}.`] : []),
           ...nested(s.body),
           `${indent}    if lastTag != ${JSON.stringify(s.outcome)} {`,
           `${indent}        break`,
@@ -470,16 +488,31 @@ function match(
     }
     return [...lines, ...statements(f, a.body, deeper)];
   };
+  // An implementation may return a variant as a pointer (`&V{}`), which
+  // satisfies the interface through the value methods. Normalise it to the
+  // value first, so each arm matches one form.
+  const pointer = arms.length ? unique(f, "pointer") : "";
+  const variantTypes = arms.map((a) => {
+    const variant = a.unionId && f.scope.variant(a.unionId, a.tag);
+    if (!variant) throw new GoUnsupported(`Unresolved arm ${a.tag}`);
+    return variant + instance(f, a.unionArgs);
+  });
   const switchLines = (inner: string) => [
+    ...(pointer
+      ? [
+          `${inner}switch ${pointer} := ${subject}.(type) {`,
+          ...variantTypes.flatMap((t) => [
+            `${inner}case *${t}:`,
+            `${inner}    ${subject} = *${pointer}`,
+          ]),
+          `${inner}}`,
+        ]
+      : []),
     `${inner}switch ${typed ? typed + " := " : ""}${subject}.(type) {`,
-    ...arms.flatMap((a) => {
-      const variant = a.unionId && f.scope.variant(a.unionId, a.tag);
-      if (!variant) throw new GoUnsupported(`Unresolved arm ${a.tag}`);
-      return [
-        `${inner}case ${variant}${instance(f, a.unionArgs)}:`,
-        ...bodyOf(a, `${typed}.Value`, inner + "    "),
-      ];
-    }),
+    ...arms.flatMap((a, i) => [
+      `${inner}case ${variantTypes[i]}:`,
+      ...bodyOf(a, `${typed}.Value`, inner + "    "),
+    ]),
     `${inner}default:`,
     `${inner}    panic("an outcome outside the design")`,
     `${inner}}`,
@@ -553,18 +586,17 @@ export function goMachine(
 ): string[] {
   const stateType = allocate(upper(m.name) + "State"),
     base = upper(m.name),
-    element = (t: string) => (t === "Bool" ? "bool" : "int");
+    member = (name: string) => upper(machineIdentifier(name)),
+    element = (t: string) =>
+      t === "Bool" ? "bool" : t === "Enum" ? "string" : "int";
   // Exported field names differ only by case from their states, so `x` and
   // `X` need distinct fields, as record fields do.
-  const taken = new Set<string>(),
-    stateFields = new Map<string, string>();
-  for (const s of m.states) {
-    let field = upper(s.name);
-    for (let n = 2; taken.has(field); n++) field = upper(s.name) + n;
-    taken.add(field);
-    stateFields.set(s.name, field);
-  }
+  const stateFields = machineFields(m.states, upper);
   const field = (name: string) => stateFields.get(name)!;
+  // Machine integers are Go ints; a wider declared range is not narrowed.
+  for (const s of m.states)
+    if ([s.min, s.max].some((v) => v !== undefined && !fitsInt64(v)))
+      throw new GoUnsupported(`machine state ${s.name} range exceeds int64`);
   const frame = (): Frame => ({
     scope,
     locals: new Map(),
@@ -610,12 +642,12 @@ export function goMachine(
     "}",
   ];
   for (const e of m.events) {
-    const enabled = allocate(base + upper(e.name) + "Enabled");
+    const enabled = allocate(base + member(e.name) + "Enabled");
     lines.push(
       ...fn(enabled, e.params, "bool", (f) => [
         `    return ${expression(f, e.guard)}`,
       ]),
-      ...fn(allocate(base + upper(e.name)), e.params, stateType, (f) => {
+      ...fn(allocate(base + member(e.name)), e.params, stateType, (f) => {
         const state = f.machine!,
           args = [state, ...e.params.map((p) => lookup(f, p.name).go)],
           next = unique(f, "next");
@@ -642,7 +674,7 @@ export function goMachine(
   }
   for (const i of m.invariants)
     lines.push(
-      ...fn(allocate(base + upper(i.name)), i.params, "bool", (f) => [
+      ...fn(allocate(base + member(i.name)), i.params, "bool", (f) => [
         `    return ${expression(f, i.value)}`,
       ]),
     );

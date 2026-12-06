@@ -180,7 +180,7 @@ export function openSession(
     // source files, so on a program built over the same cache each merge
     // appended them again: on microsoft/TypeScript, 14 rebuilds took one
     // symbol to 34.5 million declarations and the index out of the default
-    // heap (C-52, docs/changes/C-52.md).
+    // heap (C-52).
     if (built++ > 0) replaceHost();
     // C-69: the cached library files carry the last checker's facts on
     // their symbols, so reusing them kept every earlier program alive while

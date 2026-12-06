@@ -103,7 +103,7 @@ try {
     original,
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/post-sixth/v3-bundle.png"),
+    path: browserEvidence("product-audit/post-sixth/v3-bundle.png"),
     fullPage: true,
   });
   console.log(

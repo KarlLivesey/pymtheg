@@ -38,6 +38,7 @@ test("initialization preserves existing configuration and concurrent initializer
     );
     assert.deepEqual((await readdir(join(root, ".pymtheg"))).sort(), [
       ".gitignore",
+      "design",
       "project.json",
       "settings.json",
     ]);

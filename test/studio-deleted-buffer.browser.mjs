@@ -52,7 +52,7 @@ try {
   });
   await expect(dialog).toBeVisible();
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/deleted-buffer-options.png"),
+    path: browserEvidence("product-audit/deleted-buffer-options.png"),
     fullPage: true,
   });
   await dialog.getByLabel("Save copy path").fill("rescued.pym");

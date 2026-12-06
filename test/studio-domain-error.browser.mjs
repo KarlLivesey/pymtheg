@@ -88,7 +88,7 @@ try {
     page.getByRole("row").filter({ hasText: "count" }).getByRole("cell").last(),
   ).toHaveText("3");
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/domain-counterexample.png"),
+    path: browserEvidence("product-audit/domain-counterexample.png"),
     fullPage: true,
   });
   const machine = blocks.getByRole("article", { name: "Counter", exact: true });

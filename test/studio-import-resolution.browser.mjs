@@ -130,9 +130,7 @@ try {
     "Upstream revision 3",
   );
   await page.screenshot({
-    path: browserEvidence(
-      "evidence/product-audit/import-conflict-tracking.png",
-    ),
+    path: browserEvidence("product-audit/import-conflict-tracking.png"),
     fullPage: true,
   });
   console.log(

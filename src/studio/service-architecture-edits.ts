@@ -61,6 +61,8 @@ export async function editArchitectureDocument(
   createOnly = false,
   /** A write that belongs to this save, made in its transaction. */
   inTransaction?: CheckpointOptions["inTransaction"],
+  /** Who made the change, shown with the revision. */
+  source = "Edited in Studio",
 ) {
   return architectureAccess.write(architecture, signal, async (owned) => {
     const store = await architectureAccess.open(architecture, true);
@@ -145,7 +147,7 @@ export async function editArchitectureDocument(
     return saveStoreCheckpoint(
       store,
       label,
-      "Edited in Studio",
+      source,
       prepared.documents,
       prepared.index,
       head?.id ?? null,

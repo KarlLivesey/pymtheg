@@ -24,7 +24,12 @@ export interface Arg {
 }
 export type Expr = Located &
   (
-    | { kind: "literal"; value: bigint | boolean | string | null }
+    | {
+        kind: "literal";
+        value: bigint | boolean | string | null;
+        /** A duration literal such as `30min`; `value` is in milliseconds. */
+        duration?: true;
+      }
     | { kind: "name"; name: string }
     | { kind: "field"; base: Expr; name: string }
     | { kind: "index"; base: Expr; index: Expr }
@@ -64,12 +69,35 @@ export interface Meta {
   stable: boolean;
   creates: boolean;
   atomic?: boolean;
+  /** `timeout 5s` on an op: it takes at most 5s, failing with Timeout. */
+  timeout?: { expr: Expr; span: Span };
+  /** `deadline 30s` on a flow: its time budget. */
+  deadline?: { expr: Expr; span: Span };
   protocol?: {
     machine: string;
     submit: string;
     outcomes: { value: Expr; guard: Expr; span: Span }[];
     span: Span;
   };
+}
+/** A callable's cost clauses, with `timeout d` read as `cost time upper d`
+ * and `deadline d` as `budget time <= d`. */
+export function costClauses(m: Meta): CostAnnotation[] {
+  const time = (
+    kind: "cost" | "budget",
+    clause: { expr: Expr; span: Span },
+  ): CostAnnotation => ({
+    kind,
+    metric: "time",
+    quality: "upper",
+    expr: clause.expr,
+    span: clause.span,
+  });
+  return [
+    ...m.costs,
+    ...(m.timeout ? [time("cost", m.timeout)] : []),
+    ...(m.deadline ? [time("budget", m.deadline)] : []),
+  ];
 }
 export type Stmt = Located & {
   bodySpan?: Span;
@@ -91,7 +119,14 @@ export type Stmt = Located & {
         }[];
       }
     | { kind: "for"; name: string; count: Expr; body: Stmt[] }
-    | { kind: "retry"; count: Expr; outcome: string; body: Stmt[] }
+    | {
+        kind: "retry";
+        count: Expr;
+        outcome: string;
+        /** `backoff 1s..30s`: wait base, doubling up to cap, between attempts. */
+        backoff?: { base: Expr; cap?: Expr; span: Span };
+        body: Stmt[];
+      }
     | { kind: "return" | "propagate" | "assert"; expr: Expr }
     | {
         kind: "own";
@@ -183,10 +218,15 @@ export interface Machine extends BaseDecl {
     minSpan?: Span;
     maxSpan?: Span;
     init: Expr;
+    /** `timer t upto 30min`: a Duration that grows as time passes. */
+    timer?: true;
     /** Enum domain (variant names) of a lowered state; never in source. */
     values?: string[];
     span: Span;
   }[];
+  /** `clock 5min [when guard];`: time passes in steps of `step` ms, by an
+   * implicit fair `tick` event enabled while `guard` holds. */
+  clock?: { step: bigint; stepSpan: Span; guard?: Expr; span: Span };
   events: {
     name: string;
     params?: MachineIndex[];
@@ -255,8 +295,13 @@ export function expressions(s: Stmt): Expr[] {
     case "if":
       return [s.test];
     case "for":
-    case "retry":
       return [s.count];
+    case "retry":
+      return [
+        s.count,
+        ...(s.backoff ? [s.backoff.base] : []),
+        ...(s.backoff?.cap ? [s.backoff.cap] : []),
+      ];
     default:
       return [];
   }
@@ -282,6 +327,7 @@ export function machineExpressions(m: Machine): Expr[] {
       ...e.updates.flatMap((u) => (u.index ? [u.index, u.expr] : [u.expr])),
     ]),
     ...m.invariants.map((i) => i.expr),
+    ...(m.clock?.guard ? [m.clock.guard] : []),
     ...(m.liveness ?? []).flatMap((l) =>
       l.after ? [l.after, l.expr] : [l.expr],
     ),

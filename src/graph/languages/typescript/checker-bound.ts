@@ -6,7 +6,7 @@ import ts from "typescript";
  * A call past it stops as a checker stack limit does, and the phase handles
  * it as one. Without it, Babel's warm-up and dependence-walk queries took
  * the checker out of the default heap; Vitest's largest walk query needs
- * 311,879 (docs/decisions.md).
+ * 311,879.
  */
 export const QUERY_INSTANTIATIONS = 400_000;
 
