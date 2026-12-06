@@ -247,9 +247,18 @@ test("borrows cannot mutate, transfer or escape; own per iteration settles", () 
     ).code,
     0,
   );
+  assert.equal(
+    check(
+      seek +
+        "op peek(borrow f: File) -> Unit; flow ok(take f: File) -> Unit effects(state.File) { parallel { call peek(borrow f); call peek(borrow f); } transition f -> Closed; } on cancel { transition f -> Closed; }",
+    ).code,
+    0,
+  );
   for (const bad of [
     "flow bad(borrow f: File) -> Unit effects(state.File) { call seek(borrow mut f); }",
     "op touch(borrow f: File) -> Unit effects(state.File); flow bad(take f: File) -> Unit effects(state.File) { call touch(borrow f); transition f -> Closed; } on cancel { transition f -> Closed; }",
+    // Parallel branches may share only read borrows.
+    "flow bad(take f: File) -> Unit effects(state.File) { parallel { call seek(borrow mut f); call seek(borrow mut f); } transition f -> Closed; } on cancel { transition f -> Closed; }",
   ])
     assert.ok(codes(check(seek + bad)).includes("O005"), bad);
   // Outer resources in loops: settled on every exit is established; a
@@ -550,6 +559,8 @@ test("interface calls use the interface contract for every implementation", () =
       "type Partial = { y: Nat }; impl Sink for Partial { } " +
       // Generic members conform with their own type parameter names.
       "interface Id { op apply<T>(v: T) -> T; } impl Id for Http { op apply<U>(v: U) -> U; } " +
+      // Interface values have no shared equality.
+      "rule same(a: Sink, b: Sink) -> Bool = a == b; " +
       "flow run(sink: Sink) -> Result<Nat, E> effects(io.A, io.B) budget calls <= 2 { call sink.build(1) as r; propagate r; } " +
       'flow concrete() -> Result<Nat, E> effects(io.A, io.B) { call run(Http { url: "u" }) as r; propagate r; } ' +
       // A shared default calls through self; with no stated cost a call costs
@@ -571,6 +582,12 @@ test("interface calls use the interface contract for every implementation", () =
       (x) => x.analysisKind === kind && x.propertyId.includes("#" + name + "/"),
     );
   assert.equal(result("run", "types-effects-outcomes").outcome, "established");
+  assert.ok(
+    r.report.diagnostics.some(
+      (d) =>
+        d.code === "T002" && /interface cannot be compared/.test(d.message),
+    ),
+  );
   assert.equal(
     result("concrete", "types-effects-outcomes").outcome,
     "established",

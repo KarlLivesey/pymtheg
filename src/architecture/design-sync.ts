@@ -168,6 +168,18 @@ async function storeHolds(root: string, digest: string) {
   }
 }
 
+/** Files holding Git's conflict markers: a line starting `<<<<<<< ` and a
+ * line starting `>>>>>>> ` (`=======` alone is also a Markdown underline). */
+function conflictedFiles(text: DesignText) {
+  return [...text]
+    .filter(
+      ([, content]) =>
+        /^<{7}( |$)/m.test(content) && /^>{7}( |$)/m.test(content),
+    )
+    .map(([path]) => path)
+    .sort();
+}
+
 /** Brings this checkout's store up to the committed design text before a
  * command uses it. Returns what it did. */
 export async function loadDesignText(
@@ -179,6 +191,11 @@ export async function loadDesignText(
   // with design data fills the folder at its next write).
   const digest = text && designTextHash(text);
   if (!text || !digest || digest === blankDesignText()) return "none";
+  const conflicted = conflictedFiles(text);
+  if (conflicted.length)
+    throw new ArchitectureConflict(
+      `Git merge conflicts in .pymtheg/design/: ${conflicted.slice(0, 20).join(", ")}${conflicted.length > 20 ? ` and ${conflicted.length - 20} more` : ""}. Resolve them (keep one side, or both under different IDs), commit, and run the command again. Nothing was changed.`,
+    );
   if (await storeHolds(root, digest)) return "current";
   const store = await openArchitectureStore(root, writer ? { writer } : {});
   try {

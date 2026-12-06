@@ -120,6 +120,45 @@ export function statements(
         if (s.expr.kind === "name") pending.delete(s.expr.name);
         break;
       }
+      case "parallel": {
+        // Branches start together, so none sees another's result: every
+        // branch's arguments read the state before the block.
+        const before: Env = new Map(env);
+        for (const b of s.body) {
+          if (b.kind !== "invoke") {
+            add(
+              ctx,
+              "C012",
+              "Each branch of a parallel block is one call, for example call fetch(a) as x;",
+              b.span,
+            );
+            continue;
+          }
+          const t = invocation(
+            ctx,
+            b.name,
+            b.args,
+            b.span,
+            before,
+            owner,
+            false,
+          );
+          if (b.binding) {
+            bind(ctx, env, b.binding, t, b.span);
+            if (variants(ctx.ir, t).size)
+              pending.set(b.binding, { type: t, span: b.span });
+          } else if (variants(ctx.ir, t).size)
+            add(
+              ctx,
+              "C002",
+              `Unhandled declared outcomes: ${[...variants(ctx.ir, t).keys()].join(", ")}`,
+              b.span,
+            );
+        }
+        if (!s.body.length)
+          add(ctx, "C012", "A parallel block needs at least one call", s.span);
+        break;
+      }
       case "invoke": {
         const t = invocation(ctx, s.name, s.args, s.span, env, owner, false);
         if (s.binding) {

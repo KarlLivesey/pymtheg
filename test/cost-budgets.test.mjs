@@ -85,6 +85,15 @@ flow main() -> Result<Unit, Err> deadline 2s { call fetch() as r; propagate r; }
   assert.equal(slow.main.outcome, "established");
   assert.equal(slow.main.witnessOrDerivation.expression, "2s");
   assert.ok(slow.fetch.diagnostics.some((d) => d.code === "K007"));
+  // Parallel branches: time is the longest branch, calls add up.
+  const together = check(
+    "op a() -> Unit cost calls exact 1 cost time upper 2s; op b() -> Unit cost calls exact 1 cost time upper 3s; flow main() -> Unit { parallel { call a(); call b(); } }",
+  ).results;
+  const metric = (m) =>
+    together.find((r) => r.propertyId.endsWith("#main/cost/" + m))
+      .witnessOrDerivation.expression;
+  assert.equal(metric("time"), "3s");
+  assert.equal(metric("calls"), "2");
   assert.ok(
     check("op f() -> Unit timeout 1s;").diagnostics.some(
       (d) => d.code === "T005" && /Timeout outcome/.test(d.message),

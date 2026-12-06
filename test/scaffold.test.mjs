@@ -77,9 +77,11 @@ test("generic types, operations and interfaces keep their shape in every target"
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; " +
+      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; " +
         "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
-        "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; }",
+        "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; } " +
+        // Using a concrete value as its interface needs a conversion.
+        "flow asSink(d: Disk) -> Sink { return d; }",
     );
     const { ir } = analyseFile(file);
     for (const [target, expected] of [
@@ -92,6 +94,7 @@ test("generic types, operations and interfaces keep their shape in every target"
           "export interface Sink",
           "build(size: bigint): string;",
           "DiskAsSink(self: Disk): Sink",
+          "Using a value as an interface is not emitted in bodies yet",
         ],
       ],
       [
@@ -100,6 +103,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "type Page[T any] struct",
           "Fetch(cursor *big.Int) Page[string]",
           "First[T any](xs []T) Maybe[T]",
+          // Type and value parameters share one Go namespace.
+          "Keep[T any](TValue T) T",
           "type Sink interface",
           "func (self *Disk) Build2(size *big.Int) string",
           "func (self *Disk) Build() bool",
@@ -107,6 +112,7 @@ test("generic types, operations and interfaces keep their shape in every target"
           "type Mode interface { Sink; isMode() }",
           "func (self Mode_Slow) Build() bool",
           "var _ Sink = (Mode)(nil)",
+          "Using a value as an interface is not emitted in bodies yet",
         ],
       ],
       [
@@ -118,6 +124,7 @@ test("generic types, operations and interfaces keep their shape in every target"
           "pub trait Sink",
           "impl Sink for Disk",
           "fn build2(&self) -> bool",
+          "Using a value as an interface is not emitted in bodies yet",
           "s: std::sync::Arc<dyn Sink>",
         ],
       ],
@@ -127,6 +134,11 @@ test("generic types, operations and interfaces keep their shape in every target"
       for (const text of expected)
         assert.ok(result.source.includes(text), text);
     }
+    // A Go interface cannot hold a generic operation, so contracts are incomplete.
+    assert.deepEqual(
+      scaffold(ir, "go", "empty", "contracts").omitted.map((o) => o.name),
+      ["first", "keep"],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

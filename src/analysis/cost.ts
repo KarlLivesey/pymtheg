@@ -455,6 +455,18 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
                 bindings.set(s.binding + path, bound);
             break;
           }
+          case "parallel": {
+            // Branches run at once: elapsed time is the longest branch, and
+            // work in every other metric adds up.
+            const branches = s.body.map((b) => walk([b], bindings));
+            const costs = branches.map((b) => b.next ?? zero);
+            item = {
+              next: metric === "time" ? maximum(...costs) : add(...costs),
+              returned: null,
+              upper: branches.some((b) => b.upper),
+            };
+            break;
+          }
           case "let":
           case "assign": {
             // A new value drops any sizes known for the old one's fields.
