@@ -1600,6 +1600,42 @@ test("plan versions: built comes from code links; finish needs every item built,
       );
       assert.equal(await readFile(r2, "utf8"), merged);
       await writeFile(order, lines);
+      // A file that is not the design's is never read (so never removed);
+      // an invalid value, an oversized file or the loss of the last
+      // document is refused and nothing is loaded.
+      const design = join(clone, ".pymtheg/design");
+      await writeFile(join(design, "notes.md"), "notes\n");
+      assert.ok(!(await readDesignText(clone)).has("notes.md"));
+      const v1 = join(design, "versions/v1/version.json");
+      const header = await readFile(v1, "utf8");
+      await writeFile(
+        v1,
+        header.replace(/"status": "\w+"/, '"status": "opne"'),
+      );
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /invalid status for "v1"/,
+      );
+      await writeFile(v1, header);
+      await mkdir(join(design, "documents"), { recursive: true });
+      const big = join(design, "documents/big.md");
+      await writeFile(big, Buffer.alloc(16 * 1024 * 1024 + 1, 0x78));
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /larger than the 16 MiB limit/,
+      );
+      await rm(big);
+      const aside = ["plan", "documents"].map((p) => [
+        join(design, p),
+        join(clone, p + "-aside"),
+      ]);
+      for (const [from, to] of aside) await rename(from, to);
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /last design document was removed/,
+      );
+      for (const [from, to] of aside) await rename(to, from);
+      assert.equal(await titleOf(), "Pulled title");
       // The database and the folder both changed: refused, nothing changed.
       const direct = await openArchitectureStore(clone, { writer });
       await writeStoreCodeLink(direct, "local-only", { record: "R2" });

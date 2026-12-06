@@ -402,7 +402,7 @@ export function parseDesignText(files: DesignText): DesignContent {
     ] as { id?: unknown; item?: unknown } | undefined;
     const name = row?.id ?? row?.item;
     throw Error(
-      `Design text has an invalid ${issue.path.slice(2).join(".") || String(table)}${name === undefined ? "" : ` in ${JSON.stringify(name)}`}: ${issue.message}`,
+      `${designFolder} holds an invalid ${issue.path.slice(2).join(".") || String(table)}${name === undefined ? "" : ` for ${JSON.stringify(name)}`}: ${issue.message}. Nothing was loaded.`,
     );
   }
   return { documents, design };
