@@ -46,7 +46,7 @@ const cli = (...args) => {
 };
 
 test("CLI imports keep separate sources apart and follow a moved source by its ID", () =>
-  inRoot(async (root) => {
+  inRoot(async (root, app) => {
     const into = join(root, "workspace");
     for (const path of ["requirements", "decisions", "workspace"])
       await mkdir(join(root, path));
@@ -97,6 +97,24 @@ test("CLI imports keep separate sources apart and follow a moved source by its I
     } finally {
       closeArchitectureStore(store);
     }
+    // A design exported from Studio imports as the design it holds.
+    const exported = join(root, "design.json");
+    const source = app(into);
+    await writeFile(
+      exported,
+      JSON.stringify(
+        await studioService.exportArchitecture(source, (await head(source)).id),
+      ),
+    );
+    const copy = join(root, "copy");
+    await mkdir(copy);
+    const restored = cli(exported, "--into", copy);
+    assert.equal(restored.status, 0, restored.stderr);
+    const target = app(copy);
+    assert.equal(
+      await textOf(target, (await head(target)).id, "req.md"),
+      "Changed after move",
+    );
   }));
 
 test("CLI refresh keeps native plans and needs consent to break their links", () =>
