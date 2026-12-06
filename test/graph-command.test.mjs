@@ -184,6 +184,13 @@ test("queries sync content changes; no-sync and status report hashes, additions,
     assert.equal(fresh.sync.mode, "updated");
     assert.equal(fresh.data.symbol.name, "NewGoX");
     assert.deepEqual(fresh.staleFiles, []);
+    // Hashing every file again (--verify) finds the same graph current.
+    const verified = await executeGraph({
+      command: "index",
+      root,
+      verify: true,
+    });
+    assert.deepEqual(verified.staleFiles, []);
     await writeFile(join(root, "ts/extra.ts"), "export function Added() {}\n");
     await rm(join(root, "src/lib.rs"));
     await writeFile(
