@@ -423,6 +423,12 @@ export async function architectureRecord(
     data: architectureDetail(document, entity.pointer),
     dependents: affectedEntities(index, id),
     impact: architectureImpact(index, id),
+    /** Relationships out of the record, and the records that are its parts:
+     * the overview Studio reads carries no relationships. */
+    edges: index.edges.filter((e) => e.from === id),
+    parts: index.edges
+      .filter((e) => e.kind === "part-of" && e.to === id)
+      .map((e) => e.from),
   };
 }
 export async function architectureDocument(

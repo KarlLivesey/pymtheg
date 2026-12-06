@@ -60,7 +60,7 @@ export function typeRef(c: Cursor): TypeRef {
   if (is(c, "?"))
     throw new ParseError(
       peek(c),
-      `Optional results use an explicit outcome type: declare type Option<T> = Some(T) | None; then return Option<${name}>. The '?' shorthand is not supported.`,
+      `Optional results use the built-in Option<${name}> (Some(value) or None). The '?' shorthand is not supported.`,
     );
   return { name, args, span: span(c, start) };
 }
@@ -266,7 +266,7 @@ export function params(c: Cursor): Param[] {
     if (is(c, "?"))
       throw new ParseError(
         peek(c),
-        "Optional inputs use an explicit outcome type: declare type Option<T> = Some(T) | None; then value: Option<Nat>. The '?' shorthand is not supported.",
+        "Optional inputs use the built-in Option<T>, for example value: Option<Nat>. The '?' shorthand is not supported.",
       );
     need(c, ":");
     a.push({ mode, name, type: typeRef(c), span: span(c, start) });

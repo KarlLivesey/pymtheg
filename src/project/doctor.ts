@@ -1,6 +1,16 @@
 // SPDX-License-Identifier: MIT
 import { printLegacyNotice } from "../storage/legacy.js";
-import { findProjectRoot, openDatabase } from "../storage/local.js";
+import {
+  findProjectRoot,
+  openDatabase,
+  storagePath,
+} from "../storage/local.js";
+import { errorMessage } from "../shared/error-message.js";
+import {
+  closeArchitectureStore,
+  openArchitectureStore,
+  type ArchitectureStore,
+} from "../architecture/store.js";
 import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -133,6 +143,43 @@ function storage(): Check {
     };
   } catch (e) {
     return { name: "Storage", status: "missing", detail: String(e) };
+  }
+}
+/**
+ * The project's planning store: it opens with this Pymtheg (a supported
+ * storage version, readable project files) and SQLite finds no damage.
+ * Absent before the first planning write.
+ */
+async function planningStore(root: string): Promise<Check | undefined> {
+  if (!existsSync(storagePath(root, "planning"))) return undefined;
+  const name = "Project store";
+  let store: ArchitectureStore | undefined;
+  try {
+    store = await openArchitectureStore(root, { readOnly: true });
+    const problems = store.db
+      .prepare("PRAGMA quick_check")
+      .all()
+      .map((row) => String(Object.values(row)[0]))
+      .filter((result) => result !== "ok");
+    return problems.length
+      ? {
+          name,
+          status: "failed",
+          detail: `SQLite reports damage in ${storagePath(root, "planning")}: ${problems.slice(0, 3).join("; ")}. Restore it from a backup or a history archive.`,
+        }
+      : {
+          name,
+          status: "ready",
+          detail: `Planning store readable (storage version ${store.storageVersion})`,
+        };
+  } catch (error) {
+    return {
+      name,
+      status: "failed",
+      detail: `${storagePath(root, "planning")} cannot be read: ${errorMessage(error)}`,
+    };
+  } finally {
+    if (store) closeArchitectureStore(store);
   }
 }
 /** One small source per production language module; each must index clean. */
@@ -282,6 +329,8 @@ export async function doctor(
   const checks: Check[] = [nodeCheck(options.nodeVersion)];
   checks.push(...(await engines(signal)));
   checks.push(storage());
+  const project = await planningStore(findProjectRoot(process.cwd()));
+  if (project) checks.push(project);
   checks.push(...(await codeGraph()));
   const dependencySource = await rustDependencySource();
   if (dependencySource) checks.push(dependencySource);

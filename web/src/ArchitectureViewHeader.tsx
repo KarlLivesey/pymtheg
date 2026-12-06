@@ -114,32 +114,28 @@ export function ArchitectureViewHeader({
         >
           Import documents
         </button>
+        <button
+          className="button secondary"
+          disabled={
+            !draft.ready || !!draft.restored || planning || editing || naming
+          }
+          onClick={() => {
+            let number = 1,
+              candidate = "notes/decision.md";
+            while (index?.documents.some((d) => d.path === candidate))
+              candidate = `notes/decision-${++number}.md`;
+            editDocument(
+              candidate,
+              "# New decision\n\nStatus: proposed\n\nReason and consequences:\n",
+              "Record architecture decision",
+              true,
+            );
+          }}
+        >
+          Add document
+        </button>
         {index && (
           <>
-            <button
-              className="button secondary"
-              disabled={
-                !draft.ready ||
-                !!draft.restored ||
-                planning ||
-                editing ||
-                naming
-              }
-              onClick={() => {
-                let number = 1,
-                  candidate = "notes/decision.md";
-                while (index.documents.some((d) => d.path === candidate))
-                  candidate = `notes/decision-${++number}.md`;
-                editDocument(
-                  candidate,
-                  "# New decision\n\nStatus: proposed\n\nReason and consequences:\n",
-                  "Record architecture decision",
-                  true,
-                );
-              }}
-            >
-              Add document
-            </button>
             <button
               className="button secondary"
               disabled={

@@ -148,14 +148,15 @@ export async function withPlanCode<T>(
       ? resolveOne(link, view, summary.failedFiles, present(link.record))
       : ({
           link,
-          state: "missing",
+          // Not indexed yet: the link cannot be checked; the code may be there.
+          state: "unverifiable",
           recordPresent: present(link.record),
           current: null,
           differs: [],
           suggestions: [],
           unverifiableFile: null,
           mayBeHiddenBy: [],
-          message: "No code graph exists.",
+          message: "The code has not been indexed yet.",
         } satisfies ResolvedCodeLink);
   // The graph this call reads, as published; null means nothing is reused.
   let graphKey: string | null = null;

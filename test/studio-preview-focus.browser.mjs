@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: MIT
-import {
-  chromium,
-  firefox,
-  webkit,
-  expect as baseExpect,
-} from "@playwright/test";
+import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startStudio } from "../dist/studio/server.js";
-import { browserLaunchOptions } from "./browser-launch.mjs";
+import { browserLaunchOptions, browserType } from "./browser-launch.mjs";
 const expect = baseExpect.configure({ timeout: 0 });
 const engine = process.env.PYM_TEST_ENGINE ?? "chromium";
 const root = await mkdtemp(join(tmpdir(), "pym-preview-focus-"));
@@ -21,9 +16,7 @@ try {
     "type Request = { count: Nat };\nop reserve(n: Nat) -> Nat requires n >= 0;\nflow quote(quantity: Nat) -> Bool { return quantity > 0; }\n",
   );
   app = await startStudio({ path: root });
-  browser = await { chromium, firefox, webkit }[engine].launch(
-    browserLaunchOptions(engine),
-  );
+  browser = await browserType(engine).launch(browserLaunchOptions(engine));
   const page = await (
     await browser.newContext({ viewport: { width: 1440, height: 1100 } })
   ).newPage();

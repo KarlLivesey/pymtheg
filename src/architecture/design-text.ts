@@ -38,7 +38,7 @@ import {
   designFolderFiles,
   designStagingName,
 } from "../storage/layout.js";
-import { nativePlanPath } from "./import-merge.js";
+import { ArchitectureConflict, nativePlanPath } from "./import-merge.js";
 import { planItemSchema, type ArchitectureDocument } from "./schema.js";
 
 /** Relative path in the design folder → file text. */
@@ -397,6 +397,18 @@ export async function writeDesignText(
   current: DesignText | null,
 ) {
   const top = join(root, designFolder);
+  // Two keys naming one file ("a/b.md", "a//b.md") would leave only the
+  // last written: refuse before anything is written.
+  const targets = new Map<string, string>();
+  for (const path of next.keys()) {
+    const file = join(top, path),
+      other = targets.get(file);
+    if (other !== undefined)
+      throw new ArchitectureConflict(
+        `Design files ${JSON.stringify(other)} and ${JSON.stringify(path)} name the same file; the design text was not written.`,
+      );
+    targets.set(file, path);
+  }
   for (const [path, text] of next) {
     if (current?.get(path) === text) continue;
     const file = join(top, path);
@@ -405,6 +417,9 @@ export async function writeDesignText(
     await writeFile(staged, text, { flag: "wx" });
     await rename(staged, file);
   }
+  // A removed key spelling a file just written ("a//b.md" after "a/b.md")
+  // must not delete it.
   for (const path of current?.keys() ?? [])
-    if (!next.has(path)) await unlink(join(top, path));
+    if (!next.has(path) && !targets.has(join(top, path)))
+      await unlink(join(top, path));
 }

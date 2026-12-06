@@ -55,6 +55,7 @@ export function ArchitectureViewWork({
   work: { work, workLoading, workRevision, workError, setWorkRetry },
   indexId,
   byId,
+  need,
   visibleCount,
   setVisibleCount,
   setView,
@@ -64,12 +65,24 @@ export function ArchitectureViewWork({
   work: ReturnType<typeof useArchitectureWork>;
   indexId: string;
   byId: Map<string, ArchitectureEntity>;
+  /** Looks up the records the shown findings name. */
+  need: (ids: Iterable<string | undefined>) => void;
   visibleCount: number;
   setVisibleCount: React.Dispatch<React.SetStateAction<number>>;
   setView: (view: string) => void;
   inspect: (id: string) => Promise<void>;
   openDocument: (path: string) => Promise<void>;
 }) {
+  useEffect(() => {
+    need(
+      (["authored", "imported"] as const).flatMap((origin) =>
+        work
+          .filter((issue) => issue.origin === origin)
+          .slice(0, visibleCount)
+          .flatMap((issue) => [issue.id, issue.target]),
+      ),
+    );
+  }, [work, visibleCount, need]);
   return (
     <section
       className="architecture-import"

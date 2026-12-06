@@ -116,6 +116,7 @@ built bundle's source maps independently, so emitted code from an unlisted origi
 - Patches applied before building:
   - `patches/0001-pr202-new-accepts-expression.patch` — https://github.com/tree-sitter/tree-sitter-go/pull/202: Go 1.26: `new` takes an expression as well as a type (type reading preferred); also parses calls of user-declared `new`/`make` with value arguments
   - `patches/0002-pr198-generic-methods.patch` — https://github.com/tree-sitter/tree-sitter-go/pull/198: Go 1.27: methods with their own type parameters (`func (T) M[U any]()`)
+  - `patches/0003-own-empty-statement-runs.patch` — own patch (Pymtheg): An empty statement is no token in Go, so a `;` run may start a statement list or follow any separator: `func() { ; run() }` and `a(); ; b()` parse (both failed the file before). Each `;` that is not the separator is an `empty_statement` node (`{ ;; }` now has two)
 
 ### tree-sitter-rust (grammar, built to grammars/rust/tree-sitter-rust.wasm)
 

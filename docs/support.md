@@ -21,7 +21,7 @@ program.
 | Structured flow call/let/if/match/return/propagate/assert              | implemented                                  | types, effects, costs, ownership                                                                                                | finite source graph; built-in search/sampler; replay                                           |
 | Cardinality and List iteration, bounded retry                          | implemented                                  | work upper bounds; ownership by loop fixpoint                                                                                   | bounded loops/retry execute; initial attempt included                                          |
 | Single-owner resources/take/read and mutable borrow                    | implemented                                  | states, moves, local exits, explicit cancellation                                                                               | creation, transfer, terminal exits, cancellation                                               |
-| Interfaces, impls and `call recv.m()` dispatch                         | implemented                                  | conformance (T008/T009); calls use the interface contract                                                                       | opaque interface value; TS/Go/Rust scaffolds; bodies calling through an interface stay stubs |
+| Interfaces, impls and `call recv.m()` dispatch                         | implemented                                  | conformance (T008/T009); calls use the interface contract                                                                       | opaque interface value; TS/Go/Rust scaffolds emit dispatch and conversions; nested ones stay stubs |
 | Fresh direct/Result resource return                                    | implemented via creates result               | per-outcome ownership through match                                                                                             | supported; owned List<R> parameters settled per element; shared mutation unsupported           |
 | Unknown expression/statement                                           | legal, dependencies retained                 | affected results incomplete; independent claims usable                                                                          | affected entry incomplete                                                                      |
 | Scalar conjunctive entry constraints                                   | implemented                                  | integer interval/Bool witness or contradiction                                                                                  | machine initial state explicit                                                                 |
@@ -386,7 +386,10 @@ answers to the parsed links. It is offline (`CARGO_NET_OFFLINE`) and uses one
 configuration: the host or configured build target with default features, all
 targets and `cfg(test)`. **Links are per configuration**: a route answer makes
 no claim about other features, targets or cfgs, and each carries
-`selection: "seen"` or `"none-seen"`. Running it runs the project's build
+`selection: "seen"` or `"none-seen"`. A file only a non-default feature
+compiles gets no route answer (`toolchainOutcome: "none:feature-off"`, naming
+the feature); `"rustAllFeatures": true` under `graph` adds a second run with
+every feature on for those files, at the cost of that run. Running it runs the project's build
 scripts and proc macros, as a build would; there is no sandbox. It runs in a
 throwaway copy outside the project. Bounds: `cargo metadata` and `cargo tree`
 ten minutes, `rust-analyzer` one hour each, 256 MiB of output, a 1 GiB index.
