@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { graph as index, indexed } from "./rust-graph-harness.mjs";
-import { macroLock } from "./graph-rust-macro-lock.mjs";
+import { macroLock, registrySource } from "./graph-rust-macro-lock.mjs";
 import * as graphStore from "../dist/graph/store.js";
 
 const manifest = (edition = "2021", body = "") =>
@@ -283,7 +283,10 @@ test("core method ownership follows the Cargo compiler floor", async (t) => {
   assert.equal(lookup("calls", "a.abs")[0]?.symbol, "f32::abs");
 });
 
-test("extension methods, a type alias, and a local enum do not become library member links", async () => {
+test("extension methods, a type alias, and a local enum do not become library member links", async (t) => {
+  // An empty Cargo cache of the test's own, offline: the fixture's
+  // dependencies are not downloaded, whatever the machine's cache holds.
+  await registrySource(t, []);
   const fixture = new URL("./fixtures/graph-rust-library/", import.meta.url);
   const text = await readFile(new URL("src/lib.rs", fixture), "utf8");
   const cargo = await readFile(new URL("Cargo.toml", fixture), "utf8");
