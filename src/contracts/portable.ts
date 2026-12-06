@@ -52,7 +52,8 @@ export function portableContractDocument(
     return Object.fromEntries(
       Object.entries(value).map(([key, item]) => [
         key,
-        key === "symbolId" && typeof item === "string"
+        ["symbolId", "unionId", "recordId"].includes(key) &&
+        typeof item === "string"
           ? coordinate(item)
           : rebased(item),
       ]),
