@@ -3,7 +3,9 @@ import type { Expr } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
 import {
+  argumentFacts,
   feasible,
+  fieldPathsAsNames,
   joinFacts,
   markInfeasible,
   type Facts,
@@ -85,8 +87,11 @@ export function refineResolved(
         d.expr &&
         d.params.length === expr.args.length
       ) {
-        const values = new Map(
-          d.params.map((p, i) => [p.name, fact(ir, expr.args[i]!.expr, env)]),
+        const values = argumentFacts(
+          d.params,
+          expr.args.map((a) => a.expr),
+          env,
+          (arg) => fact(ir, arg, env),
         );
         if (d.meta.requires.every((c) => truth(ir, c, values) === true)) {
           const args = new Map(
@@ -117,6 +122,7 @@ export function refine(
   depth = 0,
 ): void {
   if (depth > 64) return;
+  e = fieldPathsAsNames(e);
   if (e.kind === "literal" && typeof e.value === "boolean") {
     if (e.value !== positive) markInfeasible(env);
     return;

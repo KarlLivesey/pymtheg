@@ -333,10 +333,11 @@ export function ordinarySuccessors(
         if (stmt.binding) frame.env[stmt.binding] = result;
         return [edge(next, d.name)];
       }
-      if (
-        resourceResult(plan.ir, plan.ir.types.get(nodeKey(d.result.span))) &&
-        !d.meta.creates
-      )
+      // A generic operation's call records its instantiated result type.
+      const resultType =
+        plan.ir.info.get(nodeKey(stmt.span))?.type ??
+        plan.ir.types.get(nodeKey(d.result.span))!;
+      if (resourceResult(plan.ir, resultType) && !d.meta.creates)
         throw new FlowUnsupported(`${d.name} must declare creates result`);
       plan.assumptions.add(
         `Abstract outcomes/effects of ${d.id} are environment contracts${d.meta.atomic ? "; atomic boundary explicitly assumed in source" : ""}`,
@@ -347,7 +348,7 @@ export function ordinarySuccessors(
         );
       const outputs = domain(
         plan,
-        plan.ir.types.get(nodeKey(d.result.span))!,
+        resultType,
         d.name,
         d.meta.bounds.result,
       ).filter((output) =>

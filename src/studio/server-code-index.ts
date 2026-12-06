@@ -1,0 +1,59 @@
+// SPDX-License-Identifier: MIT
+// Re-index the code from Studio: the index job MCP's `code_graph index` runs,
+// in Studio's own graph-jobs instance, one at a time, with its progress.
+// An overlapping auto-sync is safe: the later run wins and the other writes
+// nothing (C-62), and the next sync after this index finds nothing changed.
+import * as graphJobs from "../mcp/graph-jobs.js";
+import type { GraphJobs, GraphJob } from "../mcp/graph-jobs.js";
+import { StudioError } from "./service.js";
+import type { StudioRoute } from "./server-http.js";
+
+export interface CodeIndex {
+  jobs: GraphJobs | null;
+  last: GraphJob | null;
+  root: string;
+}
+export const codeIndex = (root: string): CodeIndex => ({
+  jobs: null,
+  last: null,
+  root,
+});
+
+/** What Studio shows of an index run: its state, phase and counts. */
+function view(job: GraphJob | null) {
+  if (!job) return { state: "none" as const };
+  const summary = (
+    job.view as { summary?: Record<string, unknown> } | undefined
+  )?.summary;
+  const counts = summary?.counts as Record<string, number> | undefined;
+  return {
+    id: job.id,
+    state: job.exited ? job.state : ("running" as const),
+    progress: job.progress,
+    ...(counts ? { counts } : {}),
+    ...(job.error
+      ? {
+          error: typeof job.error === "string" ? job.error : job.error.message,
+        }
+      : {}),
+  };
+}
+
+export function codeIndexRoutes(index: CodeIndex) {
+  const handle = ({ req, url, send }: StudioRoute): boolean => {
+    if (url.pathname !== "/api/code-index") return false;
+    if (req.method === "GET") return send(view(index.last));
+    if (req.method !== "POST") throw new StudioError(405, "Use GET or POST");
+    index.jobs ??= graphJobs.createGraphJobs(index.root);
+    // One run at a time: a second click shows the run already going.
+    if (!graphJobs.activeId(index.jobs))
+      index.last = graphJobs.start(index.jobs, { command: "index" });
+    return send(view(index.last));
+  };
+  return (route: StudioRoute): Promise<boolean> =>
+    Promise.resolve().then(() => handle(route));
+}
+
+export async function closeCodeIndex(index: CodeIndex) {
+  if (index.jobs) await graphJobs.close(index.jobs);
+}

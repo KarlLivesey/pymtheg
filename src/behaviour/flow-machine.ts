@@ -95,6 +95,7 @@ export function graphMachine(
     ...graph.edges.map((e) => ({ ...e, from: e.from + 1, to: e.to + 1 })),
   ];
   const kinds = propertyKinds(plan, graph.states);
+  if (graph.blocked?.length) kinds.push("progress");
   if (!kinds.length) kinds.push("execution");
   return {
     kind: "machine",
@@ -129,14 +130,23 @@ export function graphMachine(
                 ? "environmentInvariantsHold"
                 : code === "execution"
                   ? "executionSafe"
-                  : "postconditionsHold",
+                  : code === "arithmetic"
+                    ? "arithmeticDefined"
+                    : code === "progress"
+                      ? "flowCanComplete"
+                      : "postconditionsHold",
       expr: all(
-        graph.states.flatMap((s, i) =>
-          s.error?.code === code ? [comparison("!=", i + 1)] : [],
-        ),
+        code === "progress"
+          ? (graph.blocked ?? []).map((b) => comparison("!=", b.state + 1))
+          : graph.states.flatMap((s, i) =>
+              s.error?.code === code ? [comparison("!=", i + 1)] : [],
+            ),
       ),
       span:
-        graph.states.find((s) => s.error?.code === code)?.error?.span ?? span,
+        code === "progress"
+          ? (graph.blocked?.[0]?.span ?? span)
+          : (graph.states.find((s) => s.error?.code === code)?.error?.span ??
+            span),
     })),
   };
 }

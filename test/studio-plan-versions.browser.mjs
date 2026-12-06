@@ -101,9 +101,10 @@ try {
   );
   // R1, dropped from v1, is an existing record: add it to v2 from here.
   const add = panel.getByRole("form", { name: "Add records to this version" });
-  await add
-    .getByLabel("Add a record")
-    .selectOption({ label: "R1 Start (requirement)" });
+  // A searched page from the server: R2, already in v2, is not offered.
+  await add.getByLabel("Add a record").fill("R");
+  await expect(add.getByText("1 match", { exact: true })).toBeVisible();
+  await add.getByRole("button", { name: "R1 Start (requirement)" }).click();
   await add.getByLabel("Group").fill("core");
   await add.getByRole("button", { name: "Add to v2" }).click();
   await expect(
@@ -112,6 +113,31 @@ try {
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 2 to build",
   );
+  // Writes made elsewhere (the CLI or MCP) show without navigating.
+  await createRequirement({ ...options, id: "R3", title: "Refund" });
+  await changePlanVersion({
+    ...options,
+    action: "plan",
+    items: [{ item: "R3" }],
+  });
+  await expect(items.getByRole("row", { name: /R3 Refund/ })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Design records", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: /^Total/ })
+    .first()
+    .click();
+  const linked = page.getByRole("region", { name: "Linked code" });
+  await expect(linked).toContainText("total (function)");
+  await createCodeLink({ ...options, record: "R2", selector: "start" });
+  await expect(linked).toContainText("start (function)");
+  await createRequirement({ ...options, id: "R4", title: "Report" });
+  await expect(page.getByRole("button", { name: /^Report/ })).toBeVisible();
+  await expect(linked).toContainText("start (function)");
+  await page
+    .getByRole("button", { name: "Plan versions", exact: true })
+    .click();
   await panel.getByRole("button", { name: "v1 (finished)" }).click();
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 1 dropped, 1 carried",
@@ -119,7 +145,7 @@ try {
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
     "Carried to next (needs the totals API)",
   );
-  const shot = browserEvidence("evidence/plan-versions/studio-panel.png");
+  const shot = browserEvidence("plan-versions/studio-panel.png");
   await mkdir(join(shot, ".."), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });
   console.log("plan versions panel: ok");

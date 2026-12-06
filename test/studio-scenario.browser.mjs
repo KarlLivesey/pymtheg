@@ -104,11 +104,9 @@ try {
       .getByText("No violation in sampled runs", { exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Scenario", exact: true }).click();
-  await mkdir(browserEvidence("evidence/recovery"), { recursive: true });
+  await mkdir(browserEvidence("recovery"), { recursive: true });
   await page.screenshot({
-    path: browserEvidence(
-      "evidence/product-audit/post-eighth/guided-scenario.png",
-    ),
+    path: browserEvidence("product-audit/post-eighth/guided-scenario.png"),
     fullPage: true,
   });
   const audit = await new AxeBuilder({ page })

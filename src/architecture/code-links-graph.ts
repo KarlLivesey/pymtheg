@@ -75,7 +75,11 @@ async function pastPendingSignals(): Promise<void> {
   await new Promise(setImmediate);
 }
 
-export async function syncGraph(root: string, options: CodeLinkOptions) {
+export async function syncGraph(
+  root: string,
+  options: CodeLinkOptions,
+): Promise<{ summary: GraphSummary }> {
+  if (options.storedGraph) return storedGraph(root);
   // A path query with a fixed name: the answer is unused; only the sync and
   // failure/stale reports are read.
   const response = await runGraph(
@@ -96,7 +100,36 @@ export async function syncGraph(root: string, options: CodeLinkOptions) {
       .filter((w) => w.code !== "unresolved-coverage")
       .map((w) => `${w.code}: ${w.message}`),
   };
-  return { response, summary };
+  return { summary };
+}
+
+/** The graph as last indexed, read from the store without walking the
+ * project: its recorded failed files, and no stale-file check. For answers
+ * that only need code links' states from the last index (as Studio shows
+ * them), where hashing every source file would cost more than the answer. */
+export function storedGraph(root: string): { summary: GraphSummary } {
+  const graph = openGraph(root);
+  let failed: GraphSummary["failedFiles"] = [];
+  if (graph)
+    try {
+      failed = graphStore.failedFiles(graph);
+    } finally {
+      graphStore.close(graph);
+    }
+  return {
+    summary: {
+      // Sync completeness is a property of a check this read does not make;
+      // callers use it right after a completed sync, or for an answer
+      // shown "as of the last index".
+      complete: true,
+      syncMode: "stored",
+      failedFiles: failed,
+      staleFiles: [],
+      warnings: [
+        "Read from the last index; files were not checked for changes.",
+      ],
+    },
+  };
 }
 
 export function openGraph(root: string): SqliteGraphStore | null {
@@ -134,9 +167,14 @@ export function graphView(
   store: SqliteGraphStore,
   failed: GraphResponse["failedFiles"],
 ): GraphView {
+  // Each file's parse status and first diagnostic, from the inventory: a
+  // view answers every link of a plan, and reading a file's whole record
+  // for its status, once per link, was most of a one-record edit.
+  const inventory = new Map(
+    graphStore.fileInventory(store).map((f) => [f.path, f] as const),
+  );
   const incomplete = new Set(
-    graphStore
-      .fileInventory(store)
+    [...inventory.values()]
       .filter((f) => f.status !== "clean")
       .map((f) => f.module),
   );
@@ -148,17 +186,22 @@ export function graphView(
     return sources.get(path);
   };
   const failedByPath = new Map(failed.map((f) => [f.path, f.reason]));
+  /** Each file's symbols, read once for the view. */
   const fileSymbols = new Map<string, GraphSymbol[]>();
+  const symbolsIn = (path: string) => {
+    let symbols = fileSymbols.get(path);
+    if (!symbols)
+      fileSymbols.set(
+        path,
+        (symbols = graphStore.findSymbols(store, { file: path })),
+      );
+    return symbols;
+  };
   const textFingerprint = (symbol: GraphSymbol) => {
     const text = source(symbol.file)?.text ?? "";
-    if (!fileSymbols.has(symbol.file))
-      fileSymbols.set(
-        symbol.file,
-        graphStore.findSymbols(store, { file: symbol.file }),
-      );
     return fingerprintText(
       text.slice(symbol.range.start, symbol.range.end),
-      attachedAttributes(text, symbol, fileSymbols.get(symbol.file)!),
+      attachedAttributes(text, symbol, symbolsIn(symbol.file)),
     );
   };
   const tokenFingerprint = (symbol: GraphSymbol): CodeFingerprint | null => {
@@ -197,7 +240,7 @@ export function graphView(
       basis === "tokens"
         ? (tokenFingerprint(symbol) ?? textFingerprint(symbol))
         : textFingerprint(symbol),
-    inFile: (path) => graphStore.findSymbols(store, { file: path }),
+    inFile: (path) => [...symbolsIn(path)],
     named: (identity) => graphStore.namedSymbols(store, identity, 10001),
     fileHash: (path) => source(path)?.hash,
     text: (symbol) =>
@@ -208,14 +251,12 @@ export function graphView(
     fileStatus: (path) => {
       if (failedByPath.has(path))
         return { status: "failed", reason: failedByPath.get(path)! };
-      const file = graphStore.getFile(store, path);
+      const file = inventory.get(path);
       if (!file) return null;
-      if (file.result.status !== "clean")
+      if (file.status !== "clean")
         return {
-          status: file.result.status,
-          reason:
-            file.result.diagnostics[0]?.message ??
-            `File parsed ${file.result.status}`,
+          status: file.status,
+          reason: file.diagnostic?.message ?? `File parsed ${file.status}`,
         };
       return { status: "clean", reason: "" };
     },

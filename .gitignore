@@ -5,11 +5,8 @@ dist-web/
 
 .pymtheg-architecture/
 
-# Machine-local review archives, captures and private project trial material.
-# Keep these on disk; the selected reports/validation summaries are tracked.
-/evidence/review-candidates/
-/evidence/product-audit/
-/evidence/project-fit/
+# Machine-local working material.
+/evidence/
 __pycache__/
 *.pyc
 

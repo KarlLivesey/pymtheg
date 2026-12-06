@@ -59,7 +59,7 @@ try {
     .analyze();
   assert.deepEqual(accessibility.violations, []);
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/project-setup-imported.png"),
+    path: browserEvidence("product-audit/project-setup-imported.png"),
     fullPage: true,
   });
   await dialog
