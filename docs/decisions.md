@@ -4674,3 +4674,17 @@ the machine state plus the call's arguments, so a handler can return what it
 was given. Bounds and preconditions are checked at the call as for any
 operation. `take` parameters (which need settlement on each response) and
 resource-valued results stay unsupported with a located behaviour finding.
+
+### Parameterised machines
+A machine can take fixed Nat size parameters and hold indexed state
+(`busy[workers]`). Events and invariants take index binders (`w in workers`),
+like a flow's cardinality loop, and guards can use bounded `all`/`any`.
+Checking expands the machine into the ordinary scalar machine: one variable
+per element, one event per binding (`start(1)`), and each binder invariant as
+the conjunction over its bindings. Engines, replay and traces are unchanged.
+Parameters are fixed per check rather than ranged, so the state space stays
+the one the author wrote. Indices must be fixed by binders and parameters; a
+state-dependent index is reported unsupported rather than expanded into case
+splits. Expansion is capped at 4,096 states, event instances and invariant
+terms, and a larger machine is reported unsupported with its size.
+
