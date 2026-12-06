@@ -11,6 +11,9 @@ import {
 } from "../semantic/core.js";
 import type { Span } from "../shared/identity.js";
 import type { Value, Environment } from "./values.js";
+import { expandMachine } from "./machine-expand.js";
+import { composeMachine } from "./machine-compose.js";
+import { lowerMachineData } from "./machine-data.js";
 export class FlowUnsupported extends Error {}
 export interface FlowScope {
   inputs?: Record<string, unknown[]>;
@@ -48,7 +51,7 @@ export interface Frame {
   lastTag: string | null;
   loops: Record<string, { index: bigint; values: Value[] | bigint }>;
   cancelling: boolean;
-  pending?: { op: string; binding: string | null };
+  pending?: { op: string; binding: string | null; args: Environment };
 }
 export interface RuntimeResource {
   type: string;
@@ -88,6 +91,11 @@ export interface FlowGraph {
   edges: { from: number; to: number; operation: string; span: Span }[];
   assumptions: string[];
   entryId: string;
+  /**
+   * States where the flow can take no step and no path reaches a finished
+   * state: it cannot complete (a call that is never submitted or answered).
+   */
+  blocked?: { state: number; message: string; span: Span }[];
 }
 function program(flow: Callable): Program {
   const code: Instruction[] = [];
@@ -231,18 +239,25 @@ export function compileFlow(
       if (machine?.kind !== "machine")
         throw new FlowUnsupported("Unresolved operation protocol");
       if (
-        d.params.length ||
+        machine.events.find((e) => e.name === d.meta.protocol!.submit)?.params
+          ?.length
+      )
+        throw new FlowUnsupported(
+          "A protocol submit event cannot take index binders yet",
+        );
+      if (
+        d.params.some((p) => p.mode === "take") ||
         resourceResult(ir, ir.types.get(nodeKey(d.result.span)))
       )
         throw new FlowUnsupported(
-          "Linked protocol operations currently require no parameters and no resource-valued result",
+          "Linked protocol operations currently cannot take resources or return a resource-valued result",
         );
       if (scope.results?.[d.name])
         throw new FlowUnsupported(
           "Linked protocol outcomes cannot be replaced by a result scope",
         );
       const instance = protocols.get(machine.id) ?? {
-        machine,
+        machine: expandProtocol(ir, machine),
         submits: new Set<string>(),
       };
       instance.submits.add(d.meta.protocol.submit);
@@ -261,4 +276,18 @@ export function compileFlow(
       "Sequential structured flow semantics; abstract operation outcomes are contract assumptions; safety only",
     ]),
   };
+}
+function expandProtocol(ir: ProjectIR, machine: Machine): Machine {
+  try {
+    const expanded = expandMachine(composeMachine(ir, machine));
+    // Outcome guards are evaluated with flow values, where an enum variant
+    // is a tagged value, not the checked machine's variant name.
+    if (lowerMachineData(ir, expanded) !== expanded)
+      throw new FlowUnsupported(
+        "Protocol machines with enum or record state are not linked yet",
+      );
+    return expanded;
+  } catch (error) {
+    throw new FlowUnsupported(String(error));
+  }
 }

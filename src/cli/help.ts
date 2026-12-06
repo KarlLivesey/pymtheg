@@ -51,8 +51,20 @@ const commands = [
     "Generate types and signatures. With --mode contracts --implementation TYPE, emit a separate compiler-check file; set (TypeScript/Rust) --contracts-module and (TypeScript) --implementation-module for its imports.",
   ],
   [
+    "install [-t IDS|auto|all|none] [-l global|local] [-y] [-i] [--no-permissions] [--print-config ID] [--refresh]",
+    "Add Pymtheg's MCP server to your coding agents (claude, codex, cursor, gemini, vscode, opencode); it serves whichever project the agent is opened in.",
+  ],
+  [
+    "uninstall [-y] [-t IDS] [-l global|local]",
+    "Remove only Pymtheg's MCP entries from your coding agents, globally and in this folder, after asking once (-y: without asking). Project data (.pymtheg/) is never touched.",
+  ],
+  [
+    "upgrade",
+    "For an install made by install.sh or install.ps1: install the latest release, then refresh the agents it is already added to (install --refresh --yes). An npm install is upgraded with npm.",
+  ],
+  [
     "mcp [PROJECT_DIRECTORY] [--plugin TARGET=PATH]",
-    `Let coding agents check designs and read architecture. Run ${identity.cli} mcp from the project directory. Pass a directory to start from elsewhere.`,
+    `Let coding agents check designs and read architecture. Without a directory it serves the project the agent is opened in (the client's roots, else the working folder).`,
   ],
   [
     "import-architecture SOURCE --into PROJECT [--name LABEL] [--source-id ID|--new-source] [--source-name LABEL] [--resolutions FILE.json] [--preview] [--format text|json] [--allow-broken-links]",
@@ -112,7 +124,7 @@ export function graphHelp() {
 }
 export function help() {
   return (
-    `${identity.cli}\nStart here: ${identity.cli} init .\nThen: ${identity.cli} doctor; ${identity.cli} studio .; ${identity.cli} mcp\n\n` +
+    `${identity.cli}\nStart here: ${identity.cli} install (once, adds Pymtheg to your coding agents), then in a project: ${identity.cli} init\nThen: ${identity.cli} doctor; ${identity.cli} studio .; ${identity.cli} mcp\n\n` +
     commands
       .map(([syntax, purpose]) => `${identity.cli} ${syntax}\n  ${purpose}`)
       .join("\n\n") +

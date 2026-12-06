@@ -1,82 +1,38 @@
 // SPDX-License-Identifier: MIT
-import ts from "typescript";
-import { contentHash } from "../../index.js";
-import type {
-  AnalysisPath,
-  AnalyzedFile,
-  GraphFile,
-  LanguageModule,
-  LibraryTarget,
-  LinkResolution,
-} from "../../types.js";
-import { followedConfigs } from "./project-follow.js";
-import type { TargetFact } from "./extract.js";
+/**
+ * The TypeScript and JavaScript module as a registry sees it: its claims and
+ * version, with its analysis (module.ts, the TypeScript compiler) loaded the
+ * first time it analyses or resolves. Discovering the languages, and every
+ * command on a project with no TypeScript or JavaScript, never loads the
+ * compiler.
+ */
+import type { LanguageModule } from "../../types.js";
+import type { TypeScriptModuleOptions } from "./analysis-common.js";
 import {
   CONTEXT_PATTERNS,
-  projectModel,
-  type ProjectModel,
-  releaseLibraryFiles,
-  syntaxFailure,
-  toVirtual,
-} from "./project.js";
-import { receiverStatistics } from "./receiver-arms.js";
-import {
   MODULE_VERSION,
   statistics,
-  type TypeScriptModuleOptions,
-} from "./analysis-common.js";
-import { failedDigest, invalidResult } from "./analysis-results.js";
-import { runAnalysis } from "./analysis-run.js";
-import {
-  retriedOnly,
-  scopedAnalysis,
-  scopedCandidate,
-} from "./analysis-scoped.js";
-import { forgetAsked, type Scope } from "./analysis-session.js";
+} from "./module-claims.js";
+import { followedConfigs } from "./project-follow.js";
 
-// The module's analysis is split by responsibility into the analysis-*.ts
-// files; these names are part of the module's interface.
 export {
   COMPILER_FAILURE,
   injectedExtractionFaults,
   statistics,
-  type TypeScriptModuleOptions,
-} from "./analysis-common.js";
-export { mergeTied } from "./analysis-merge.js";
-export { internalErrorMessage, invalidKeys } from "./analysis-results.js";
-
-/**
- * TypeScript and JavaScript through the TypeScript compiler. Analyze-only: one
- * Program per owning config, built over the captured snapshot through a virtual
- * host. Analysis records each link's checker targets as (file, symbol key)
- * facts; resolve maps those facts to symbol IDs. See docs/changes/W2-D.md.
- */
-
-/** The receiver walk's counters (C-41): member calls walked, expressions computed. */
-export { receiverStatistics };
-
-// Unreadable files keep their byte hash but have no text. The decoder
-// preserves a UTF-16 byte-order mark, so either byte order can be verified
-// against the original hash without adding an encoding field to the store.
-function readable(file: GraphFile): boolean {
-  if (contentHash(Buffer.from(file.text, "utf8")) === file.hash) return true;
-  if (!file.text.startsWith("\uFEFF")) return false;
-  const bytes = Buffer.from(file.text, "utf16le");
-  return (
-    contentHash(bytes) === file.hash ||
-    contentHash(bytes.swap16()) === file.hash
-  );
-}
+} from "./module-claims.js";
+export type { TypeScriptModuleOptions } from "./analysis-common.js";
 
 /**
  * A TypeScript module instance. The default export is `typescriptModule()`;
- * tests pass `options` (see TypeScriptModuleOptions) to inject limits and
+ * tests pass `hooks` (see TypeScriptModuleOptions) to inject limits and
  * faults without changing any global state.
  */
 export function typescriptModule(
   hooks: TypeScriptModuleOptions = {},
 ): LanguageModule {
-  const module: LanguageModule = {
+  let loaded: ReturnType<typeof analysisOf> | undefined;
+  const analysis = () => (loaded ??= analysisOf(hooks));
+  return {
     id: "typescript",
     version: MODULE_VERSION,
     utf16Source: true,
@@ -89,262 +45,27 @@ export function typescriptModule(
     incrementalAnalysis: true,
     // A full analysis hands each project's results over as it finishes.
     emitsAnalysisResults: true,
-    analyze(context) {
-      /** This analysis's decline reasons, in order, for its index report. */
-      const declines: string[] = [];
-      /** Counts why a scoped analysis was not used; the full analysis follows. */
-      const declined = (reason: string): undefined => {
-        statistics.declined[reason] = (statistics.declined[reason] ?? 0) + 1;
-        declines.push(reason);
-      };
-      const firstIndex = context.firstIndex === true;
-      const note = (path: AnalysisPath["path"]) =>
-        context.notePath?.({
-          path,
-          ...(declines.length && { declined: [...declines] }),
-          ...(firstIndex && { note: "no previous index" }),
-        });
-      let files = context.files.filter(readable);
-      // Unchanged snapshot: stored facts came from a complete analysis of these
-      // exact sources and contexts by this module version, so they are reused
-      // without building a program. The core retries a failed file whose content
-      // marker is absent; if every changed file is such a failed file with the
-      // same content as recorded (`failedFilesDigest`), nothing else can
-      // differ: only it is parsed again, for its diagnostics.
-      const changed = new Set(context.changedFiles);
-      const kept = files.filter((file) => !changed.has(file.path));
-      const dataOf = (file: GraphFile) =>
-        (file.result.data ?? {}) as {
-          analyzer?: unknown;
-          failedFilesDigest?: string;
-          invalid?: boolean;
-        };
-      const recorded = kept[0] && dataOf(kept[0]).failedFilesDigest;
-      // The recorded failed files, if only their markers changed: the kept
-      // files that failed as invalid code and every changed file, each with
-      // its current content.
-      const expected = failedDigest([
-        ...kept
-          .filter((file) => dataOf(file).invalid === true)
-          .map((file) => [file.path, file.hash] as const),
-        ...files
-          .filter((file) => changed.has(file.path))
-          .map((file) => [file.path, file.hash] as const),
-      ]);
-      if (
-        !context.changedContextFiles.length &&
-        kept.every(
-          (file) =>
-            dataOf(file).analyzer === MODULE_VERSION &&
-            dataOf(file).failedFilesDigest === recorded,
-        ) &&
-        [...changed].every((path) =>
-          files.some((item) => item.path === path),
-        ) &&
-        expected === recorded
-      ) {
-        const again = files
-          .filter((file) => changed.has(file.path))
-          .map((file) => [file, syntaxFailure(file.path, file.text)] as const);
-        if (again.every(([, failure]) => failure)) {
-          statistics.reused++;
-          note("reused");
-          return [
-            ...kept.map((file) => ({ path: file.path, result: file.result })),
-            ...again.map(([file, failure]) => ({
-              path: file.path,
-              result: {
-                ...invalidResult(failure!, recorded),
-                failureKind: "content" as const,
-              },
-            })),
-          ];
-        }
-      }
-      const buildModel = () =>
-        projectModel(
-          files,
-          context.contextFiles,
-          context.dependencyInputs,
-          hooks.programCharacters,
-        );
-      /**
-       * A failed file (its own syntax errors) that declares no global name
-       * and that stored links name only as the specifier of an import with
-       * no bindings (`import "./fixture"`). No declaration binds the failed
-       * file, but the walk still charges for the program's syntax (C-52).
-       * Scoped reuse also requires unchanged syntax and no taint limit.
-       * Other failures in a loading program require the full analysis.
-       */
-      const quietFailures = new Map<string, boolean>();
-      let storedResults: { item: GraphFile; links: string }[] | undefined;
-      const resultLinks = () =>
-        (storedResults ??= [
-          ...files,
-          ...(context.previousFiles?.values() ?? []),
-        ].map((item) => ({ item, links: JSON.stringify(item.result.links) })));
-      const sideEffectImport = (file: GraphFile, start: number) => {
-        const source = ts.createSourceFile(
-          toVirtual(file.path),
-          file.text,
-          ts.ScriptTarget.Latest,
-          true,
-        );
-        return source.statements.some(
-          (statement) =>
-            ts.isImportDeclaration(statement) &&
-            !statement.importClause &&
-            statement.moduleSpecifier.getStart(source) === start,
-        );
-      };
-      const quiet = (path: string): boolean => {
-        const known = quietFailures.get(path);
-        if (known !== undefined) return known;
-        const file = files.find((item) => item.path === path);
-        const failure =
-          file?.result.status === "failed" &&
-          (file.result.data as { invalid?: unknown } | undefined)?.invalid ===
-            true
-            ? syntaxFailure(path, file.text)
-            : undefined;
-        const named = JSON.stringify(path);
-        const answer =
-          !!failure &&
-          !failure.names.length &&
-          resultLinks().every(
-            ({ item, links }) =>
-              !links.includes(named) ||
-              item.result.links.every(
-                (link) =>
-                  !JSON.stringify(link).includes(named) ||
-                  (link.kind === "imports" &&
-                    sideEffectImport(item, link.range.start)),
-              ),
-          );
-        quietFailures.set(path, answer);
-        return answer;
-      };
-      // A scoped attempt can decline or throw. Full analysis builds its own
-      // model and programs in either case.
-      try {
-        const attempt = {
-          context,
-          files,
-          hooks,
-          firstIndex,
-          declined,
-          quiet,
-          buildModel,
-          run,
-        };
-        const candidate = scopedCandidate(attempt);
-        if (candidate) {
-          const scoped = candidate.retriedOnly
-            ? retriedOnly(attempt, candidate.retried)
-            : scopedAnalysis(
-                attempt,
-                candidate.path,
-                candidate.previous,
-                candidate.retried,
-                candidate.sharedReceiverPrograms,
-                candidate.sameSyntax,
-              );
-          if (scoped) {
-            note(candidate.retriedOnly ? "reused" : "scoped");
-            return scoped;
-          }
-        }
-      } catch {
-        declined("an exception");
-      }
-      // The full analysis reads the installed declarations afresh.
-      if (context.dependencyInputs) context.dependencyInputs.refreshed = true;
-      note("full");
-      if (context.releaseStoredResults) {
-        storedResults = undefined;
-        kept.length = 0;
-        files.length = 0;
-        context.releaseStoredResults();
-        files = context.files.filter(readable);
-      }
-      return run(buildModel());
-      function run(model: ProjectModel, scope?: Scope): AnalyzedFile[] {
-        const { emit, reviseEmitted } = context;
-        return runAnalysis(
-          {
-            files,
-            dependencyInputs: context.dependencyInputs,
-            hooks,
-            quiet,
-            progress: context.progress,
-          },
-          model,
-          scope,
-          emit && reviseEmitted ? { emit, reviseEmitted } : undefined,
-        );
-      }
-    },
     resolutionNeedsFiles: false,
-    resolve({ symbols, links }) {
-      const byKey = new Map<string, string>();
-      for (const symbol of symbols)
-        if (symbol.module === module.id)
-          byKey.set(`${symbol.file}\0${symbol.key}`, symbol.id);
-      const resolutions: LinkResolution[] = [];
-      for (const link of links) {
-        const data = link.data as
-          | {
-              targets?: TargetFact[];
-              libraryFacts?: LibraryTarget[];
-              reason?: string;
-              assumes?: string[];
-            }
-          | undefined;
-        const facts = data?.targets ?? [];
-        const ids = [
-          ...new Set(
-            facts
-              .map((fact) => byKey.get(`${fact.file}\0${fact.key}`))
-              .filter((id): id is string => id !== undefined),
-          ),
-        ];
-        // Never a guess: a set with a lost target (failed file) or a possible
-        // declaration outside the project (`reason`) is not narrowed, neither to
-        // one definite target nor to a candidate set that omits a possibility.
-        const complete = ids.length === facts.length && !data?.reason;
-        if (!complete) continue;
-        const libraries = data?.libraryFacts ?? [];
-        if (libraries.length) {
-          // A library answer rests on no assumption, except that a failed
-          // file of the program declares nothing that changes it, which
-          // checkout answers share (failed names are checked in extraction).
-          if (
-            data?.assumes?.some((label) => label !== "no-unseen-declarations")
-          )
-            continue;
-          if (ids.length + libraries.length === 1)
-            resolutions.push({ linkId: link.id, library: libraries[0]! });
-          else
-            resolutions.push({ linkId: link.id, candidateIds: ids, libraries });
-        } else if (ids.length === 1)
-          resolutions.push({ linkId: link.id, targetId: ids[0]! });
-        else if (ids.length >= 2)
-          resolutions.push({ linkId: link.id, candidateIds: ids });
+    // The indexer asks every module, so a project with no TypeScript or
+    // JavaScript gets the analysis's own answers to an empty input here:
+    // nothing changed, so its stored (no) results are reused, and no link
+    // has a target.
+    analyze: async (context) => {
+      if (
+        !context.files.length &&
+        !context.changedFiles.length &&
+        !context.changedContextFiles.length
+      ) {
+        statistics.reused++;
+        return [];
       }
-      return resolutions;
+      return (await analysis()).analyze(context);
     },
+    resolve: async (context) =>
+      context.links.length ? (await analysis()).resolve(context) : [],
   };
-  // C-40: an analysis leaves no program behind (see releaseLibraryFiles),
-  // nor the last node a checker was asked about, which holds its file.
-  const analyze = module.analyze!;
-  module.analyze = (context) => {
-    try {
-      return analyze(context);
-    } finally {
-      releaseLibraryFiles();
-      forgetAsked();
-    }
-  };
-  return module;
 }
+const analysisOf = async (hooks: TypeScriptModuleOptions) =>
+  (await import("./module.js")).typescriptAnalysis(hooks);
+
 export default typescriptModule();

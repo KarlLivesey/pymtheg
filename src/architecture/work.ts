@@ -92,6 +92,17 @@ export function openArchitectureWork(
     group.push(edge);
     outgoing.set(edge.from, group);
   }
+  const settled = new Set(["accepted", "implemented", "reviewed"]);
+  const answeredBy = new Set(
+    index.edges
+      .filter(
+        (e) =>
+          e.kind === "satisfies" &&
+          settled.has(current.get(e.from)?.status ?? ""),
+      )
+      .map((e) => e.to),
+  );
+  const answered = (id: string) => answeredBy.has(id);
   for (const entity of index.entities) {
     const plan = entity.planning;
     if (!plan) continue;
@@ -124,6 +135,17 @@ export function openArchitectureWork(
       ["proposed", "in-progress"].includes(entity.status)
     )
       add("open-decision", "This decision or risk is still open.");
+    // A question is answered by a settled record that satisfies it (a
+    // decision, once accepted), as plan progress reads it.
+    if (
+      entity.kind === "question" &&
+      entity.status !== "superseded" &&
+      !answered(entity.id)
+    )
+      add(
+        "open-question",
+        "This question is still open: no accepted decision satisfies it.",
+      );
     const links = outgoing.get(entity.id) ?? [];
     // A baseline records when a never-reviewed link was added; only an explicit review is a review.
     const referenceFor = (to: string) => {
@@ -178,9 +200,15 @@ export function openArchitectureWork(
             linkReview,
           );
       }
-    // A record is never stale with respect to itself.
+    // A record is never stale with respect to itself. A target linked by
+    // several connection kinds is compared once, not once per kind.
+    const compared = new Set<string>();
     const documentLinks = links.filter(
-      (link) => !link.to.startsWith("source:") && link.to !== entity.id,
+      (link) =>
+        !link.to.startsWith("source:") &&
+        link.to !== entity.id &&
+        !compared.has(link.to) &&
+        !!compared.add(link.to),
     );
     const unknownReported = new Set<string>();
     for (const link of documentLinks) {
@@ -225,7 +253,7 @@ export function openArchitectureWork(
       if (before?.name && after && before.name !== after.name)
         addLink(
           "retitled-target",
-          `Linked target was renamed from “${before.name.slice(0, 240)}” to “${after.name.slice(0, 240)}” ${since(linkReview)}. Review whether this decision still points to the intended design.`,
+          `Linked target was renamed from “${before.name.slice(0, 240)}” to “${after.name.slice(0, 240)}” ${since(linkReview)}. Review whether this record still points to the intended design.`,
           link.to,
           linkReview,
         );

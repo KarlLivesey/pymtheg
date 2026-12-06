@@ -59,9 +59,14 @@ import {
   readDocument,
   saveCheckpoint,
   searchPage,
+  type CheckpointOptions,
 } from "./store-content.js";
 import { commitValidatedHistory, exportHistory } from "./store-history.js";
-import { planRowsFresh, refreshPlanRows } from "./plan-rows.js";
+import {
+  planRowIndexesCurrent,
+  planRowsFresh,
+  refreshPlanRows,
+} from "./plan-rows.js";
 import {
   migrateSchema,
   prepareJournal,
@@ -192,7 +197,7 @@ export async function saveStoreCheckpoint(
   documents: ArchitectureDocument[],
   prepared?: ArchitectureIndex,
   expectedRevision?: string | null,
-  options: { skipUnchanged?: boolean } = {},
+  options: CheckpointOptions = {},
   signal?: AbortSignal,
 ) {
   writable(store);
@@ -223,7 +228,7 @@ async function refreshStorePlanRowsLocked(
   store: ArchitectureStore,
   signal?: AbortSignal,
 ) {
-  if (planRowsFresh(store.db)) return;
+  if (planRowsFresh(store.db) && planRowIndexesCurrent(store.db)) return;
   await withWriteLock(store.db, () => refreshStorePlanRows(store), signal);
 }
 /** Brings the planning-record rows up to the active revision (plan-rows.ts). */
@@ -246,13 +251,16 @@ function refreshStorePlanRows(store: ArchitectureStore) {
     text: (path) => readDocument(store.db, version(store), active!, path).text,
   });
 }
-/** The active revision has a document at `path` (no document is read). */
+/** The active revision (or `revision`) has a document at `path` (no
+ * document is read). */
 export function storeHasDocument(
   store: ArchitectureStore,
   path: string,
+  revision: string | null = activeRevisionId(store.db),
 ): boolean {
-  const active = activeRevisionId(store.db);
-  const snapshot = active ? snapshotId(store.db, version(store), active) : null;
+  const snapshot = revision
+    ? snapshotId(store.db, version(store), revision)
+    : null;
   return (
     !!snapshot &&
     !!store.db

@@ -433,6 +433,8 @@ export class RustResolver {
   traitsByScope: Map<string, GraphSymbol[]> | undefined;
   /** An impl's one checkout trait, "std", or null (trait-risk). */
   readonly implTraits = new Map<string, GraphSymbol | "std" | null>();
+  /** Whether an impl is written for a checkout nominal type (trait-risk). */
+  readonly implOwnSelf = new Map<string, boolean>();
 
   /**
    * The traits a type implements outside the checkout's own traits: written
@@ -499,6 +501,9 @@ export class RustResolver {
   readonly resolutions: LinkResolution[] = [];
 
   readonly librarySites: ScopeRetry[] = [];
+
+  /** The decision loop keeps library sites for both tails (resolve-twice.ts). */
+  bothTails = false;
 
   missing:
     | Map<

@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: MIT
 import type { Span } from "../shared/identity.js";
-import type { Expr, TypeRef, Stmt, Decl, Callable, Machine } from "./ast.js";
+import type {
+  Expr,
+  TypeRef,
+  Stmt,
+  Decl,
+  Callable,
+  Machine,
+  MachineIndex,
+} from "./ast.js";
 import {
   ParseError,
   eat,
@@ -17,6 +25,24 @@ import {
 } from "./parser-cursor.js";
 import { expr, params, typeRef } from "./parser-expressions.js";
 import { block, meta } from "./parser-statements.js";
+const builtinTypes = new Set([
+  "Int",
+  "Nat",
+  "Bool",
+  "String",
+  "Unit",
+  "List",
+  "Result",
+]);
+/** `type A = String;` or `type A = Name<...>;` is an alias; a bare user name
+ * stays a one-variant union, as it was before aliases existed. */
+function aliasStart(c: Cursor): boolean {
+  const t = peek(c);
+  return (
+    t.kind === "id" &&
+    (builtinTypes.has(t.text) || c.tokens[c.p + 1]?.text === "<")
+  );
+}
 export function declaration(c: Cursor, file: string): Decl {
   const start = take(c),
     nameStart = peek(c).span,
@@ -28,7 +54,41 @@ export function declaration(c: Cursor, file: string): Decl {
       nameSpan: span(c, nameStart),
     };
   switch (start.text) {
+    case "interface":
+      return {
+        ...base,
+        kind: "interface",
+        members: members(c, file, base),
+        span: span(c, start.span),
+      };
+    case "impl": {
+      need(c, "for");
+      const targetStart = peek(c).span,
+        target = id(c),
+        targetSpan = span(c, targetStart),
+        implBase = {
+          ...base,
+          name: `${name} for ${target}`,
+          id: `${file}#${name} for ${target}`,
+        };
+      return {
+        ...implBase,
+        kind: "impl",
+        interface: name,
+        interfaceSpan: base.nameSpan,
+        target,
+        targetSpan,
+        members: members(c, file, implBase, target),
+        span: span(c, start.span),
+      };
+    }
     case "type": {
+      const params: string[] = [];
+      if (eat(c, "<"))
+        list(c, ">", () => {
+          params.push(id(c));
+        });
+      const generic = params.length ? { typeParams: params } : {};
       need(c, "=");
       const variants: Extract<Decl, { kind: "type" }>["variants"] = [];
       let fields: Extract<Decl, { kind: "type" }>["fields"] = null;
@@ -46,6 +106,25 @@ export function declaration(c: Cursor, file: string): Decl {
           need(c, ":");
           f.push({ name, type: typeRef(c), span: span(c, s) });
         });
+      } else if (is(c, "(")) {
+        typeRef(c); // reports that tuples are records
+      } else if (aliasStart(c)) {
+        const alias = typeRef(c);
+        if (is(c, "|"))
+          throw new ParseError(
+            peek(c),
+            `${alias.name} is a type, so it cannot be a union variant. Name each variant and carry the type as its payload, for example Text(String) | Count(Nat)`,
+          );
+        need(c, ";");
+        return {
+          ...base,
+          kind: "type",
+          ...generic,
+          alias,
+          fields: null,
+          variants: [],
+          span: span(c, start.span),
+        };
       } else {
         if (is(c, "|"))
           throw new ParseError(
@@ -72,6 +151,7 @@ export function declaration(c: Cursor, file: string): Decl {
       return {
         ...base,
         kind: "type",
+        ...generic,
         fields,
         variants,
         span: span(c, start.span),
@@ -154,12 +234,45 @@ export function declaration(c: Cursor, file: string): Decl {
     case "machine": {
       const states: Machine["states"] = [],
         events: Machine["events"] = [],
-        invariants: Machine["invariants"] = [];
+        invariants: Machine["invariants"] = [],
+        liveness: NonNullable<Machine["liveness"]> = [],
+        machineParams: NonNullable<Machine["params"]> = [];
+      if (eat(c, "("))
+        list(c, ")", () => {
+          const s = peek(c).span,
+            n = id(c);
+          need(c, ":");
+          const type = typeRef(c);
+          if (type.name !== "Nat")
+            throw new ParseError(
+              peek(c),
+              `Machine parameter ${n} is a Nat size, for example ${n}: Nat = 3`,
+            );
+          if (!eat(c, "="))
+            throw new ParseError(
+              peek(c),
+              `Machine parameter ${n} needs a fixed value for checking, for example ${n}: Nat = 3`,
+            );
+          const v = take(c);
+          if (v.kind !== "int") throw new ParseError(v, "Expected integer");
+          machineParams.push({
+            name: n,
+            value: BigInt(v.text),
+            span: span(c, s),
+          });
+        });
       need(c, "{");
       while (!is(c, "}") && peek(c).kind !== "eof") {
         const t = take(c),
-          n = id(c);
+          fair = t.text === "fair";
+        if (fair) need(c, "event");
+        const n = id(c);
         if (t.text === "state") {
+          let size: Expr | undefined;
+          if (eat(c, "[")) {
+            size = expr(c);
+            need(c, "]");
+          }
           need(c, ":");
           const type = typeRef(c);
           let min: bigint | null = null,
@@ -185,6 +298,7 @@ export function declaration(c: Cursor, file: string): Decl {
           need(c, ";");
           states.push({
             name: n,
+            ...(size ? { size } : {}),
             type,
             min,
             max,
@@ -193,39 +307,123 @@ export function declaration(c: Cursor, file: string): Decl {
             init,
             span: span(c, t.span),
           });
-        } else if (t.text === "event") {
+        } else if (t.text === "event" || fair) {
+          const binders = indexBinders(c);
           need(c, "when");
           const guard = expr(c),
             updates: Machine["events"][number]["updates"] = [];
           need(c, "{");
           while (!is(c, "}") && peek(c).kind !== "eof") {
-            const s = peek(c).span,
-              name = id(c);
+            const s = peek(c).span;
+            let name = id(c);
+            // `M.s = ...` assigns a composed machine's state.
+            if (eat(c, ".")) name += "." + id(c);
+            let index: Expr | undefined;
+            if (eat(c, "[")) {
+              index = expr(c);
+              need(c, "]");
+            }
             need(c, "=");
             const e = expr(c);
             need(c, ";");
-            updates.push({ name, expr: e, span: span(c, s) });
+            updates.push({
+              name,
+              ...(index ? { index } : {}),
+              expr: e,
+              span: span(c, s),
+            });
           }
           need(c, "}");
-          events.push({ name: n, guard, updates, span: span(c, t.span) });
+          events.push({
+            name: n,
+            ...(binders ? { params: binders } : {}),
+            ...(fair ? { fair } : {}),
+            guard,
+            updates,
+            span: span(c, t.span),
+          });
         } else if (t.text === "invariant") {
+          const binders = indexBinders(c);
           need(c, "=");
           const e = expr(c);
           need(c, ";");
-          invariants.push({ name: n, expr: e, span: span(c, t.span) });
-        } else throw new ParseError(t, "Expected state, event, or invariant");
+          invariants.push({
+            name: n,
+            ...(binders ? { params: binders } : {}),
+            expr: e,
+            span: span(c, t.span),
+          });
+        } else if (t.text === "eventually") {
+          const binders = indexBinders(c),
+            after = eat(c, "after") ? expr(c) : undefined;
+          need(c, "=");
+          const e = expr(c);
+          need(c, ";");
+          liveness.push({
+            name: n,
+            ...(binders ? { params: binders } : {}),
+            ...(after ? { after } : {}),
+            expr: e,
+            span: span(c, t.span),
+          });
+        } else
+          throw new ParseError(
+            t,
+            "Expected state, event, fair event, invariant or eventually",
+          );
       }
       need(c, "}");
       return {
         ...base,
         kind: "machine",
+        ...(machineParams.length ? { params: machineParams } : {}),
         states,
         events,
         invariants,
+        ...(liveness.length ? { liveness } : {}),
         span: span(c, start.span),
       };
     }
     default:
       throw new ParseError(start, `Unknown declaration '${start.text}'`);
   }
+}
+/** Optional `(w in workers, ...)` binders of a machine event or invariant. */
+/** `{ op m(...) -> T meta; ... }`: member ops named `Owner.m`, where Owner is
+ * the interface, or for an impl the implementing type. */
+function members(
+  c: Cursor,
+  file: string,
+  container: { id: string; name: string },
+  owner = container.name,
+): Callable[] {
+  need(c, "{");
+  const found: Callable[] = [];
+  while (!is(c, "}") && peek(c).kind !== "eof") {
+    if (!is(c, "op"))
+      throw new ParseError(
+        peek(c),
+        "Interface and impl members are operations: op name(inputs) -> Type;",
+      );
+    const d = declaration(c, file) as Callable;
+    found.push({
+      ...d,
+      name: `${owner}.${d.name}`,
+      id: `${file}#${owner}.${d.name}`,
+      member: { of: container.id, name: d.name },
+    });
+  }
+  need(c, "}");
+  return found;
+}
+function indexBinders(c: Cursor): MachineIndex[] | undefined {
+  if (!eat(c, "(")) return undefined;
+  const binders: MachineIndex[] = [];
+  list(c, ")", () => {
+    const s = peek(c).span,
+      name = id(c);
+    need(c, "in");
+    binders.push({ name, size: expr(c), span: span(c, s) });
+  });
+  return binders;
 }

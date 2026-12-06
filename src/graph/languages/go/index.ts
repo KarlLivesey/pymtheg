@@ -2,7 +2,7 @@
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { docAbove } from "../../doc-comment.js";
+import { docBlockAbove } from "../../doc-comment.js";
 import { synchronousStretch } from "../../sections.js";
 import { createTagsParser } from "../../tree-sitter.js";
 import type {
@@ -112,8 +112,9 @@ function addNotes(
     const data = symbol.data as { [key: string]: Json } | undefined;
     if (data?.scoped) continue;
     const at = symbol.key === "file" ? packageRange?.start : symbol.range.start;
-    const doc = at === undefined ? undefined : docAbove(text, at, GO_DOC);
-    if (doc) symbol.data = { ...data, doc };
+    const found =
+      at === undefined ? undefined : docBlockAbove(text, at, GO_DOC);
+    if (found) symbol.data = { ...data, doc: found.doc, docLines: found.lines };
   }
 }
 
@@ -399,6 +400,7 @@ async function analyze(
   // Over-cap candidate sets (left unresolved) and real builtin calls are only known
   // project-wide; record them on the links themselves.
   count("analyze.go.decisionFiles", scope?.size ?? files.length);
+  count(scope ? "analyze.go.scoped" : "analyze.go.fullPass");
   // C-50: project-wide synchronous work after the toolchain's await is
   // inside the module call, so a cancel can end it.
   const notes = await stage("analyze.go.notes", () =>

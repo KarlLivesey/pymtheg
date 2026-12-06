@@ -387,6 +387,7 @@ export function checkedResolution(state: ExtractionState) {
             if (
               (globals.incompleteGlobals ||
                 unknownRuntime ||
+                ex.missingTypes ||
                 (ex.missingNode &&
                   (!context.nodeGlobals ||
                     nodeMayDeclare(context.nodeGlobals, declaration)))) &&

@@ -149,6 +149,57 @@ try {
   ).toBeVisible();
   await open("plan:PRICING");
   await expect(crumbs).toContainText("inside planned Pricing");
+  // Once its version finishes, built code keeps its planned item and note
+  // beside it under the next version.
+  await changePlanVersion({
+    root,
+    writer,
+    action: "plan",
+    items: [{ item: "TOTAL", note: "Sum the lines, then the tax." }],
+  });
+  for (const item of ["R1", "R2", "R3"])
+    await changePlanVersion({ root, writer, action: "drop", item });
+  await changePlanVersion({
+    root,
+    writer,
+    action: "finish",
+    next: { id: "v2", title: "Second cut" },
+  });
+  await page.reload();
+  for (let i = 0; i < 3 && (await page.getByRole("dialog").count()); i++)
+    await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Code graph", exact: true }).click();
+  for (const id of ["service", "pricing", "total.go"]) await open(id);
+  await total.focus();
+  await page.keyboard.press(" ");
+  const planned = panel.getByRole("region", { name: "Planned" });
+  await expect(planned).toContainText("Compute the total");
+  await expect(planned).toContainText("Sum the lines, then the tax.");
+  await expect(planned).toContainText("built in");
+  await page.screenshot({
+    path: browserEvidence("evidence/product-audit/code-graph-finished.png"),
+    fullPage: true,
+  });
+  // And on the folder that holds it.
+  await crumbs.getByRole("button", { name: "Project" }).click();
+  await node("service").focus();
+  await page.keyboard.press(" ");
+  await expect(planned).toContainText("Compute the total");
+  // Editing the built function shows its status from code, read-only,
+  // beside the design status the form records.
+  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await page
+    .getByRole("button", { name: /^Compute the total/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "Edit planning record" }).click();
+  const editForm = page.getByRole("region", { name: "Planning record" });
+  await expect(editForm.getByLabel("Shown status")).toContainText(
+    "Shown as built",
+  );
+  await expect(editForm.getByLabel("Status", { exact: true })).toHaveValue(
+    "proposed",
+  );
   console.log(
     "The code graph opens folders, files and declarations with their source, focuses on what touches a declaration, and plans items from the graph where they will live and as parts of a planned item.",
   );

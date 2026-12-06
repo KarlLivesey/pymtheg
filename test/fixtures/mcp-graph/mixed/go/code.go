@@ -11,3 +11,6 @@ func TopGo() { MidGo() }
 func DispatchGo(r Runner) { r.Run() }
 func UnknownGo(callback func()) { callback() }
 func Shared() {}
+// TailGo is documented.
+// It ends the fixture.
+func TailGo() {}

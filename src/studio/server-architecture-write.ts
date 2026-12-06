@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { createCodeLink, removeCodeLink } from "../architecture/code-links.js";
+import {
+  createCodeLink,
+  refreshCodeLink,
+  removeCodeLink,
+} from "../architecture/code-links.js";
 import { StudioError } from "./service.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
 import * as studio from "./service.js";
@@ -34,6 +38,17 @@ export async function architectureWriteRoutes({
         throw new StudioError(400, "Choose the link to remove.");
       await removeCodeLink({ root: service.root, link: data.link });
       return send({ status: "removed" });
+    }
+    if (url.pathname === "/api/architecture/code-links/refresh") {
+      // Accept the current code (and record) of a link after review.
+      if (!object(data) || typeof data.link !== "string")
+        throw new StudioError(400, "Choose the link to accept.");
+      const result = await refreshCodeLink({
+        root: service.root,
+        link: data.link,
+        noSync: true,
+      });
+      return send({ status: result.status, message: result.message });
     }
     if (url.pathname === "/api/architecture/draft") {
       if (!object(data) || !Number.isSafeInteger(data.version))

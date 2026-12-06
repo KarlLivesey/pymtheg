@@ -18,12 +18,21 @@ const stateLabel: Record<string, string> = {
 };
 
 /** A planning record's requirement links to code (made with `pymtheg link` or MCP). */
-export function RecordCodeLinks({ record }: { record: string }) {
-  // Keyed by record, so a newly selected record shows "Reading" until its answer arrives.
+export function RecordCodeLinks({
+  record,
+  changes = 0,
+}: {
+  record: string;
+  /** Counts planning store changes made anywhere; each one reads again. */
+  changes?: number;
+}) {
   // Bumped after linking or removing, to read the record's links again.
   const [version, setVersion] = useState(0);
+  // Keyed by record and read, so the list shows "Reading" until the answer
+  // to the newest read arrives, never an older answer such as "No code".
+  const key = `${record}\n${version}\n${changes}`;
   const [loaded, setLoaded] = useState<{
-    record: string;
+    key: string;
     links?: Links;
     error?: string;
   } | null>(null);
@@ -32,31 +41,57 @@ export function RecordCodeLinks({ record }: { record: string }) {
     api("architecture/code-links?record=" + encodeURIComponent(record))
       .then(
         (value) =>
-          live &&
-          setLoaded({ record, links: recordCodeLinksSchema.parse(value) }),
+          live && setLoaded({ key, links: recordCodeLinksSchema.parse(value) }),
       )
       .catch(
         (e: unknown) =>
           live &&
           setLoaded({
-            record,
+            key,
             error: e instanceof Error ? e.message : String(e),
           }),
       );
     return () => {
       live = false;
     };
-  }, [record, version]);
+  }, [record, key]);
+  const [notice, setNotice] = useState("");
+  // Accept a changed link after review (the CLI and MCP refresh).
+  const accept = (link: string) =>
+    api("architecture/code-links/refresh", { link })
+      .then((value) => {
+        setNotice((value as { message: string }).message);
+        setVersion((v) => v + 1);
+      })
+      .catch((e: unknown) =>
+        setLoaded({
+          key,
+          error: e instanceof Error ? e.message : String(e),
+        }),
+      );
+  // Accept the link the record's planned location proposes (never automatic).
+  const linkProposed = (ref: string) =>
+    api("architecture/code-links/add", { record, selector: ref })
+      .then((value) => {
+        setNotice((value as { message: string }).message);
+        setVersion((v) => v + 1);
+      })
+      .catch((e: unknown) =>
+        setLoaded({
+          key,
+          error: e instanceof Error ? e.message : String(e),
+        }),
+      );
   const remove = (link: string) =>
     api("architecture/code-links/remove", { link })
       .then(() => setVersion((v) => v + 1))
       .catch((e: unknown) =>
         setLoaded({
-          record,
+          key,
           error: e instanceof Error ? e.message : String(e),
         }),
       );
-  const current = loaded?.record === record ? loaded : null,
+  const current = loaded?.key === key ? loaded : null,
     links = current?.links ?? null,
     error = current?.error ?? "";
   return (
@@ -67,11 +102,33 @@ export function RecordCodeLinks({ record }: { record: string }) {
       ) : !links ? (
         <p role="status">Reading linked code…</p>
       ) : !links.links.length ? (
-        <p className="muted">
-          No code is linked to this record yet. Link it below, with{" "}
-          <code>pymtheg link add</code> or with the MCP tool{" "}
-          <code>requirement_links</code>.
-        </p>
+        <>
+          <p className="muted">
+            No code is linked to this record yet. Link it below, with{" "}
+            <code>pymtheg link add</code> or with the MCP tool{" "}
+            <code>requirement_links</code>.
+          </p>
+          {links.proposal?.status === "proposed" && links.proposal.ref ? (
+            <p>
+              The planned location matches <code>{links.proposal.name}</code> in{" "}
+              <code>
+                {links.proposal.path}
+                {links.proposal.line ? ":" + links.proposal.line : ""}
+              </code>
+              .{" "}
+              <button
+                type="button"
+                onClick={() => void linkProposed(links.proposal!.ref!)}
+              >
+                Link {links.proposal.name}
+              </button>
+            </p>
+          ) : (
+            links.proposal && (
+              <p className="muted">No link proposed: {links.proposal.reason}</p>
+            )
+          )}
+        </>
       ) : (
         <>
           <ul>
@@ -83,7 +140,10 @@ export function RecordCodeLinks({ record }: { record: string }) {
                   {link.line ? ":" + link.line : ""}
                 </code>{" "}
                 — <strong>{stateLabel[link.state] ?? link.state}</strong>
-                {link.state !== "ok" && <> · {link.message}</>}{" "}
+                {link.state !== "ok" && <> · {link.message}</>}
+                {link.recordChanged && (
+                  <> · this record changed since the link was reviewed</>
+                )}{" "}
                 <button
                   type="button"
                   className="text-link"
@@ -91,6 +151,20 @@ export function RecordCodeLinks({ record }: { record: string }) {
                 >
                   Remove link to {link.name}
                 </button>
+                {(link.state === "changed" ||
+                  link.state === "moved" ||
+                  link.recordChanged) && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => void accept(link.id)}
+                    >
+                      Accept change to {link.name}
+                    </button>
+                  </>
+                )}
                 {link.state === "changed" && (
                   <LinkedCodeDifference link={link.id} />
                 )}
@@ -104,7 +178,8 @@ export function RecordCodeLinks({ record }: { record: string }) {
           </p>
         </>
       )}
-      {links && (
+      {notice && <p role="status">{notice}</p>}
+      {loaded?.key.startsWith(record + "\n") && (
         <LinkCodeSearch
           record={record}
           onLinked={() => setVersion((v) => v + 1)}

@@ -18,8 +18,12 @@ import {
 } from "../contracts/registry.js";
 import type { ProjectTrust } from "../shared/config.js";
 import type { ImportSource } from "../architecture/import-merge.js";
-import type { ArchitectureDocument } from "../architecture/schema.js";
+import type {
+  ArchitectureDocument,
+  ArchitectureIndex,
+} from "../architecture/schema.js";
 import type { ProjectView } from "./protocol.js";
+import type { CheckpointOptions } from "../architecture/store-content.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as queries from "./service-architecture-queries.js";
@@ -160,6 +164,13 @@ export async function architectureOverview(
   revision?: string,
 ) {
   return queries.architectureOverview(service.architecture, revision);
+}
+
+export async function architecturePlanningRecords(
+  service: StudioService,
+  index: ArchitectureIndex,
+) {
+  return queries.architecturePlanningRecords(service.architecture, index);
 }
 
 export async function implementationVersions(
@@ -451,6 +462,7 @@ export async function editArchitectureDocument(
   label: string,
   signal: AbortSignal,
   createOnly?: boolean,
+  inTransaction?: CheckpointOptions["inTransaction"],
 ) {
   return edits.editArchitectureDocument(
     service.architecture,
@@ -460,6 +472,7 @@ export async function editArchitectureDocument(
     label,
     signal,
     createOnly,
+    inTransaction,
   );
 }
 
