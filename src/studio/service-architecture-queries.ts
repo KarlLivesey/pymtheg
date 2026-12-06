@@ -24,7 +24,9 @@ import {
 import {
   planSchema,
   type ArchitectureDocument,
+  type ArchitectureIndex,
 } from "../architecture/schema.js";
+import { planningRecordsFor } from "../architecture/plan-entities.js";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
 import {
@@ -122,6 +124,15 @@ function overviewRevisions(
 export async function architectureHead(architecture: ArchitectureAccess) {
   const store = await architectureAccess.open(architecture);
   return store ? storeActiveRevisionId(store) : null;
+}
+/** The planning records of the revision `index` shows: the rows when it is
+ * the active revision and they are current. Read them before the next
+ * await, since a changed snapshot reopens the reader. */
+export async function architecturePlanningRecords(
+  architecture: ArchitectureAccess,
+  index: ArchitectureIndex,
+) {
+  return planningRecordsFor(await architectureAccess.open(architecture), index);
 }
 export async function architectureOverview(
   architecture: ArchitectureAccess,
