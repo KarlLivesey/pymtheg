@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 const source =
@@ -88,4 +88,16 @@ test("publication error preserves available findings and valid JSON stdout", asy
     assert.equal(x.code, 3);
     assert.ok(x.r.diagnostics.some((x) => x.code === "PUBLISH"));
     assert.ok(x.r.results.some((x) => x.analysisKind === "behaviour"));
+    // Once the JSON report is written to --out, it is not printed again.
+    const out = join(dir, "report.json");
+    const written = spawnSync(
+      process.execPath,
+      ["dist/cli/main.js", "check", file, "--format", "json", "--out", out],
+      { encoding: "utf8" },
+    );
+    assert.equal(written.stdout, "");
+    assert.equal(
+      JSON.parse(await readFile(out, "utf8")).session.requested,
+      "check",
+    );
   }));

@@ -151,15 +151,20 @@ export async function initCommand(run: CliRun): Promise<void> {
                   : documentation.status === "unchanged"
                     ? "The tracked documentation source remains empty; no new changes."
                     : "No upstream design documents remain. Review the removals below."
-                : `${documentation.total} existing ${documentation.total === 1 ? "document" : "documents"} ${documentation.status === "unchanged" ? `already ${documentation.total === 1 ? "matches" : "match"} the retained architecture` : documentation.committed ? "retained in the architecture" : "found; preview only"}.`,
+                : `${documentation.total} existing ${documentation.total === 1 ? "document" : "documents"} ${documentation.status === "unchanged" ? `already ${documentation.total === 1 ? "matches" : "match"} the retained architecture` : documentation.committed ? "retained in the architecture" : "found; nothing imported yet"}.`,
           ...("changes" in documentation && documentation.changes
             ? [
-                `Documentation changes: ${documentation.changes.added.length} added, ${documentation.changes.changed.length} changed, ${documentation.changes.removed.length} removed.`,
+                // Before an import nothing has changed yet: say what the
+                // import would do, never that documents were added.
+                `${documentation.committed ? "Documentation changes" : "Importing would make these documentation changes"}: ${documentation.changes.added.length} added, ${documentation.changes.changed.length} changed, ${documentation.changes.removed.length} removed.`,
                 ...(["added", "changed", "removed"] as const).flatMap(
                   (kind) => [
                     ...documentation.changes[kind]
                       .slice(0, 20)
-                      .map((path) => `  ${kind}: ${path}`),
+                      .map(
+                        (path) =>
+                          `  ${documentation.committed ? kind : `would be ${kind}`}: ${path}`,
+                      ),
                     ...(documentation.changes[kind].length > 20
                       ? [
                           `  ${documentation.changes[kind].length - 20} more ${kind}; use --format json for every path.`,
