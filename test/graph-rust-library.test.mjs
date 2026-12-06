@@ -84,9 +84,12 @@ pub struct Foo;
 impl Foo {
   pub fn bar(&self) -> u32 { 0 }
   pub fn make() -> Option<Foo> { None }
+  // A std alias names the type its methods come from.
+  pub fn open() -> std::io::Result<Foo> { Ok(Foo) }
 }
 pub fn chains(v: Vec<Foo>, m: HashMap<u32, Foo>, s: String, foo: Foo) -> std::io::Result<usize> {
   Foo::make().unwrap().bar();
+  Foo::open().unwrap().bar();
   m.get(&1).unwrap().bar();
   v.first().unwrap().bar();
   v.iter().next().unwrap().bar();
@@ -124,6 +127,7 @@ mod elsewhere {
   ];
   for (const call of [
     "Foo::make().unwrap().bar",
+    "Foo::open().unwrap().bar",
     "m.get(&1).unwrap().bar",
     "v.first().unwrap().bar",
     "v.iter().next().unwrap().bar",
