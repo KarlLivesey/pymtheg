@@ -130,12 +130,13 @@ test("let mut locals accumulate, and a size reassigned in a loop is not reused",
   assert.equal(cost(r, "grow").classification, "unknown");
   const loops = check(
     work +
-      "op more() -> Bool cost calls exact 1; flow open() -> Unit { let mut go = true; while go { call more() as m; go = m; } } flow capped() -> Unit { let mut go = true; while go bound 4 { call more() as m; go = m; } } flow each(m: Map<String, Nat>) -> Unit bound m <= 4 { for i in m.size { call tick(); } }",
+      "op more() -> Bool cost calls exact 1; flow open() -> Unit { let mut go = true; while go { call more() as m; go = m; } } flow capped() -> Unit { let mut go = true; while go bound 4 { call more() as m; go = m; } } flow each(m: Map<String, Nat>) -> Unit bound m <= 4 { for i in m.size { call tick(); } } flow every(s: Set<Nat>) -> Unit bound s <= 3 { for i in s.size { call tick(); } }",
   );
   assert.equal(cost(loops, "open").classification, "unknown");
   assert.equal(cost(loops, "capped").maximum, "4");
   // A Map's size is bounded like a list's count.
   assert.equal(cost(loops, "each").maximum, "4");
+  assert.equal(cost(loops, "every").maximum, "3");
   assert.ok(
     codes(check("flow f() -> Nat { let n = 0; n = 1; return n; }")).includes(
       "N001",
@@ -558,6 +559,13 @@ test("type aliases, generic types, tuples and string operations", () => {
       1,
       ["T003"],
     ],
+    // Built-in Set: membership is a Bool, updates give new sets.
+    [
+      "flow f(s: Set<String>, k: String) -> Bool { let empty: Set<String> = Set(); let more = s.insert(k); return more.has(k) && more.remove(k).size <= more.size && empty.size == 0; }",
+      0,
+      [],
+    ],
+    ["flow f(s: Set<List<Nat>>) -> Unit { return unit; }", 1, ["T001"]],
   ]) {
     const r = check(source);
     assert.equal(r.code, code, source);

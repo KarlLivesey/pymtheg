@@ -40,7 +40,7 @@ test("chosen inputs return actual decisions and reject invalid arguments", () =>
   }));
 test("example execution preserves large integers and refuses to choose external outcomes", async () => {
   await withSource(
-    'flow main(value: Int) -> Int { return value; } flow size(s: String) -> Nat { return (s + "e").length; } flow before(a: String, b: String) -> Bool { return a < b; } flow first(o: Option<Nat>) -> Nat { match o { Some(n) => { return n; } None => { return 0; } } }',
+    'flow main(value: Int) -> Int { return value; } flow size(s: String) -> Nat { return (s + "e").length; } flow before(a: String, b: String) -> Bool { return a < b; } flow first(o: Option<Nat>) -> Nat { match o { Some(n) => { return n; } None => { return 0; } } } flow member(s: Set<Nat>, n: Nat) -> Bool { return s.has(n); }',
     (ir) => {
       assert.equal(
         tryFlow(ir, "main", { value: "9007199254740993" }).output,
@@ -58,6 +58,11 @@ test("example execution preserves large integers and refuses to choose external 
         "3",
       );
       assert.equal(tryFlow(ir, "first", { o: "None" }).output, "0");
+      // A Set input is a list of distinct elements.
+      assert.equal(
+        tryFlow(ir, "member", { s: ["2", "5"], n: "5" }).output,
+        true,
+      );
     },
   );
   await withSource(
