@@ -243,3 +243,24 @@ export function mergeDesignData(db: Database, design: DesignData) {
     recordedChanges: merged.changes.length - current.changes.length,
   };
 }
+
+/** Replaces the store's design data with `design` (the committed text is
+ * newer): design rows, their record identities, lineage and recorded
+ * changes go, and `design` is merged into the emptied tables. */
+export function replaceDesignData(db: Database, design: DesignData) {
+  const current = exportDesignData(db);
+  const kinds = [...designKinds];
+  const marks = kinds.map(() => "?").join(",");
+  if (hasPlanVersionTables(db))
+    db.exec("DELETE FROM plan_version_entries; DELETE FROM plan_versions;");
+  db.exec("DELETE FROM code_links");
+  db.prepare(`DELETE FROM shared_record_ids WHERE kind IN (${marks})`).run(
+    ...kinds,
+  );
+  db.prepare(`DELETE FROM shared_record_lineage WHERE kind IN (${marks})`).run(
+    ...kinds,
+  );
+  const dropChange = db.prepare("DELETE FROM recorded_changes WHERE id=?");
+  for (const change of current.changes) dropChange.run(change.id);
+  mergeDesignData(db, design);
+}

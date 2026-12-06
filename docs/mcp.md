@@ -187,7 +187,15 @@ const statusPage = await call("graph_result", { jobId: fire.jobId, wait: true })
 expect(statusPage.state === "complete");
 ```
 
-Queries auto-sync by content/context/module state, not mtimes. `noSync:true`
+While the server runs it watches the project (auto-sync): changed files are
+re-indexed in the background, by one server per project, and a query reads
+the index as it stands without walking the tree. `summary.sync.revision` names
+the index revision an answer read and `summary.sync.autoSync` says whether a
+sync is `pending` (`mode` is `on-demand`, with a `reason`, where the tree cannot
+be watched; queries then sync as below). `pymtheg mcp --no-auto-sync` or
+`PYMTHEG_AUTO_SYNC=0` turns it off.
+
+Without auto-sync, queries sync by content/context/module state, not mtimes. `noSync:true`
 returns the historical index with stale/incomplete warnings; a missing completed
 index is explicitly unverified. Queries with `noSync:true` withhold graph
 results when the stored Rust toolchain rows are known stale. `status` never
@@ -269,7 +277,7 @@ items; source reads at most 200 lines. Large scaffolds use retained emission pag
 descriptions for action-specific inputs. Incomplete, unsupported, cancelled or
 budget-exhausted evidence is never a pass; a finite-model result is not proof of
 production conformance. Graph operational/precondition errors are structured `{error:{code,message,action}}`;
-SDK schema validation and legacy errors can be MCP `isError:true` text. No remote HTTP deployment, watcher,
+SDK schema validation and legacy errors can be MCP `isError:true` text. No remote HTTP deployment
 or automatic implementation is provided here.
 
 ## Requirements linked to code
@@ -374,7 +382,8 @@ record needs a `title`, `note` replaces the record's note, and `connections`
 add planned links to other records. `finish` is refused while `toBuild` is not empty; it starts the next
 version with the carried items. `status`, `item`, `drift` and `finish` first
 sync changed files into the graph, waiting up to five seconds; `graphUpdate`
-says whether that finished (`running` names the graph job to wait on), and
+says whether that finished (`running` names the graph job to wait on; under
+auto-sync nothing is waited for: `current` or `pending`), and
 `graph.staleFiles` lists files still out of date. Status rows are compact;
 `linkIds: true` adds each code link's ID (for `requirement_links` refresh or
 remove).

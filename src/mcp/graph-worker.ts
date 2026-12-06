@@ -27,6 +27,10 @@ import {
 } from "../project/dependency-answers.js";
 import type { DependencyGap } from "../project/dependencies.js";
 import { indexSession } from "../graph/session.js";
+import {
+  fixedSource,
+  type InventorySnapshot,
+} from "../graph/live-inventory.js";
 import type { LanguageRegistry } from "../graph/registry.js";
 import { agentLimits } from "./limits.js";
 import { graphWork, resetGraphWork } from "../graph/work.js";
@@ -46,6 +50,13 @@ export interface GraphWorkerMessage {
   kind: "request";
   id: string;
   request: GraphRequest;
+  /** Auto-sync: the tree as the server's live inventory captured it. */
+  inventory?: WorkerInventory;
+}
+export interface WorkerInventory {
+  snapshot: InventorySnapshot;
+  /** The server's notice count, in shared memory. */
+  counter: Int32Array;
 }
 
 class Cancelled extends Error {
@@ -105,12 +116,16 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
       }
       if (message.kind !== "request" || running) return;
       running = true;
-      void run(message.id, message.request).finally(() => {
+      void run(message.id, message.request, message.inventory).finally(() => {
         running = false;
       });
     },
   );
-  async function run(id: string, request: GraphRequest): Promise<void> {
+  async function run(
+    id: string,
+    request: GraphRequest,
+    inventory: WorkerInventory | undefined,
+  ): Promise<void> {
     // The work counters of this request alone (C-22 observations).
     resetGraphWork();
     const controller = new AbortController();
@@ -168,6 +183,9 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
         return settled.answers;
       };
       const response = await executeGraph(request, {
+        ...(inventory
+          ? { inventory: fixedSource(inventory.snapshot, inventory.counter) }
+          : {}),
         settleDependencies: settle,
         signal,
         session,

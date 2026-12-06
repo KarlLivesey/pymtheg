@@ -7,8 +7,9 @@ export function operationError(error: unknown, fallback = "error") {
     message?: string;
     action?: string;
     retryable?: boolean;
+    mcpMessage?: string;
   };
-  const message = String(e?.message ?? error);
+  const message = String(e?.mcpMessage ?? e?.message ?? error);
   const code = typeof e?.code === "string" ? e.code : fallback;
   // A library code is authoritative; user-supplied identifiers in its message
   // can contain words such as SQLITE_BUSY without being database failures.

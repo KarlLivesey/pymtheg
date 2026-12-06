@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: MIT
+import {
+  graphSyncStatus,
+  startGraphSync,
+  stopGraphSync,
+} from "../mcp/graph-sync.js";
 import { findWorkspace } from "../project/workspace.js";
 import {
   emptyOutputRegistry,
@@ -33,6 +38,8 @@ export async function startStudio(options: {
   port?: number;
   assets?: string;
   outputRegistry?: OutputRegistry;
+  /** Keep the code graph current as files change (the CLI's default). */
+  autoSync?: boolean;
 }): Promise<{
   url: string;
   token: string;
@@ -54,6 +61,10 @@ export async function startStudio(options: {
       fileURLToPath(new URL("../../dist-web/", import.meta.url));
   await studio.initializeRecovery(service);
   const codeGraph = codeGraphJobs(root);
+  // Auto-sync: a failure to start it leaves the graph as the last index left it.
+  const sync = options.autoSync
+    ? await startGraphSync(root).catch(() => undefined)
+    : undefined;
   const index = codeIndex(root);
   const routes = [
     designRoutes,
@@ -63,7 +74,7 @@ export async function startStudio(options: {
     architectureWriteRoutes,
     projectRoutes(root),
     authoringRoutes,
-    codeGraphRoutes(codeGraph),
+    codeGraphRoutes(codeGraph, () => graphSyncStatus(sync)),
     codeIndexRoutes(index),
   ];
   const streams = new Set<ServerResponse>();
@@ -170,6 +181,7 @@ export async function startStudio(options: {
     close: async () => {
       stopPlanningWatch(planning);
       await studio.close(service);
+      if (sync) await stopGraphSync(sync);
       await closeCodeGraph(codeGraph);
       await closeCodeIndex(index);
       for (const stream of streams) stream.end();
