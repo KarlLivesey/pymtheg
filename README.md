@@ -141,24 +141,21 @@ npx pymtheg link add R1 render --root .
 npx pymtheg link check --root .
 ```
 
-Connect a coding agent. The agent starts the server itself and talks to it
-over stdio (its standard input and output). Started inside an initialised
-project, the server finds the project from any subfolder. For an agent, install
-once so the server starts quickly:
+Connect your coding agents (Claude Code, Codex CLI, Cursor, Gemini CLI, VS Code
+with GitHub Copilot, opencode):
 
 ```sh
 npm install --global pymtheg
+pymtheg install                    # once: adds Pymtheg's MCP server to your agents
+cd your-project && pymtheg init
 ```
 
-Then add it to your agent's MCP configuration (formats vary by client):
-
-```json
-{
-  "mcpServers": {
-    "pymtheg": { "command": "pymtheg", "args": ["mcp", "/absolute/path/to/my-project"] }
-  }
-}
-```
+`pymtheg install` asks which agents and whether globally or for one project
+(`--yes` takes every agent it finds, globally); it keeps other servers in each
+file and backs a file up before changing it. One global entry serves whichever
+project the agent is opened in. `pymtheg uninstall` removes only Pymtheg's
+entries; `pymtheg install --print-config <agent>` prints the entry to add by
+hand.
 
 Studio's **Connect agent** button shows the exact configuration for your
 installation, with a **Copy configuration** button. Agents start with
