@@ -117,11 +117,17 @@ const blank = (text: DesignText) =>
 /** Writes the store's design to the text form after a write. Returns
  * "written", "unchanged", or "changed-outside" when the folder was changed
  * since this store last wrote it and so is not overwritten. */
-export async function saveDesignText(
+export function saveDesignText(
   store: ArchitectureStore,
   /** Write over a folder that is an older state of this store's design. */
   force = false,
 ) {
+  // The store is read under the lock, so a writer that saves late writes
+  // what the store holds then, never an older state over a newer one.
+  return withDesignLock(store.projectRoot, () => save(store, force));
+}
+
+async function save(store: ArchitectureStore, force: boolean) {
   const content = storeDesignContent(store);
   const current = await readDesignText(store.projectRoot);
   if (!current && empty(content)) {
