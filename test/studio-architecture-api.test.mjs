@@ -133,35 +133,6 @@ test("imported records, documents, versions, search and plans round-trip through
     });
     assert.equal(refused.status, 400);
     assert.match(refused.body.error, /identity/);
-    // Deleting by an ID with two definitions would drop both: refused, and
-    // both stay.
-    const duplicate = { ...newPlanItem("DUP"), owner: "team" };
-    const twice = await ok("architecture/document", {
-      revision: restored.id,
-      label: "Duplicate IDs",
-      path: "architecture/plan.json",
-      text: JSON.stringify({
-        schema: "pymtheg.plan/v1",
-        items: [
-          { ...duplicate, title: "Keep this definition" },
-          { ...duplicate, title: "And this one" },
-        ],
-      }),
-    });
-    const removeDuplicate = await call("plan-versions/remove-record", {
-      item: "DUP",
-    });
-    assert.equal(removeDuplicate.status, 409);
-    assert.match(removeDuplicate.body.error, /DUP has 2 definitions/);
-    const kept = await ok(
-      `architecture/document?revision=${twice.id}&path=architecture%2Fplan.json`,
-    );
-    assert.equal(JSON.parse(kept.text).items.length, 2);
-    assert.equal(
-      (await ok("architecture")).index.id,
-      twice.id,
-      "the refusal saved nothing",
-    );
   }));
 
 test("invalid requests, missing content and busy stores return actionable errors", () =>
@@ -256,6 +227,24 @@ test("invalid requests, missing content and busy stores return actionable errors
 test("plan saves refuse source choices the user did not review and concurrent plan edits", () =>
   withStudio(
     async ({ app, call, ok, root }) => {
+      // The first save is held to the planning rules too: two definitions
+      // of one ID are refused.
+      const duplicate = { ...newPlanItem("DUP"), owner: "team" };
+      const twice = await call("architecture/document", {
+        revision: "",
+        label: "Duplicate IDs",
+        path: "architecture/plan.json",
+        createOnly: true,
+        text: JSON.stringify({
+          schema: "pymtheg.plan/v1",
+          items: [
+            { ...duplicate, title: "One definition" },
+            { ...duplicate, title: "Another" },
+          ],
+        }),
+      });
+      assert.equal(twice.status, 409);
+      assert.match(twice.body.error, /The ID DUP is already used/);
       const viewed = await ok("architecture/source-contracts");
       const target = JSON.stringify(viewed).match(/source:[^"]+#decide/)[0];
       await writeFile(
