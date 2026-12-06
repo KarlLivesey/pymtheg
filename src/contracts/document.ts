@@ -46,6 +46,8 @@ export type ContractType =
   | { kind: "list"; element: ContractType }
   /** Built-in Map with a scalar key. */
   | { kind: "map"; key: ContractType; value: ContractType }
+  /** Built-in Set with scalar elements. */
+  | { kind: "set"; element: ContractType }
   | { kind: "result"; ok: ContractType; error: ContractType };
 interface Origin {
   symbolId: string;
@@ -190,6 +192,8 @@ export function contractDocument(
         return { kind: "list", element: type(t.element) };
       case "map":
         return { kind: "map", key: type(t.key), value: type(t.value) };
+      case "set":
+        return { kind: "set", element: type(t.element) };
       case "result":
         return { kind: "result", ok: type(t.ok), error: type(t.error) };
     }

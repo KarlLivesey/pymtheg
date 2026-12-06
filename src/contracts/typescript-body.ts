@@ -160,6 +160,17 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "length":
       return `BigInt([...${expression(f, e.base)}].length)`;
+    case "set": {
+      const set = e.receiver ? expression(f, e.receiver) : "",
+        [x] = e.args.map((a) => expression(f, a));
+      return {
+        empty: "new Set()",
+        size: `BigInt(${set}.size)`,
+        has: `${set}.has(${x})`,
+        insert: `new Set(${set}).add(${x})`,
+        remove: `new Set([...${set}].filter((item) => item !== ${x}))`,
+      }[e.op];
+    }
     case "index":
       return `${expression(f, e.base)}[Number(${expression(f, e.index)})]`;
     case "call": {

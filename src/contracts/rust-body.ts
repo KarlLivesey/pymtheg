@@ -278,6 +278,8 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "map":
       return mapOperation(f, e);
+    case "set":
+      throw new RustUnsupported("Set operations are not emitted in Rust bodies yet");
     case "count":
       return big(f, `${place(f, e.base)}.len()`);
     case "length":

@@ -223,6 +223,8 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "map":
       return mapOperation(f, e);
+    case "set":
+      throw new GoUnsupported("Set operations are not emitted in Go bodies yet");
     case "count":
       f.scope.imports.add("math/big");
       return `big.NewInt(int64(len(${expression(f, e.base)})))`;

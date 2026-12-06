@@ -9,6 +9,7 @@ import { nodeKey, wildcard, type Expr } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { valueKey } from "./value-identity.js";
 import { isMap, mapCall } from "./map-values.js";
+import { isSet, setCall } from "./set-values.js";
 export type Value =
   | Scalar
   | Value[]
@@ -16,6 +17,8 @@ export type Value =
   | { record: string; fields: Record<string, Value> }
   /** Built-in Map: entries sorted by key (see map-values.ts). */
   | { map: [Value, Value][] }
+  /** Built-in Set: distinct elements in key order (see set-values.ts). */
+  | { set: Value[] }
   | { resource: string };
 export class EvaluationViolation extends Error {
   constructor(
@@ -77,6 +80,7 @@ export function expressionValue(
       // A String's length in Unicode code points.
       if (typeof base === "string" && e.name === "length")
         return BigInt([...base].length);
+      if (isSet(base) && e.name === "size") return BigInt(base.set.length);
       if (
         base &&
         typeof base === "object" &&
@@ -144,14 +148,12 @@ export function expressionValue(
     case "call": {
       const target = ir.info.get(nodeKey(e.span))?.target,
         d = target ? ir.symbols.get(target) : undefined;
-      if (target?.startsWith("builtin:Map")) {
+      if (target?.startsWith("builtin:")) {
         const dot = e.name.indexOf("."),
-          receiver = dot > 0 ? env[e.name.slice(0, dot)] : undefined;
-        const result = mapCall(
-          target,
-          receiver,
-          e.args.map((a) => expressionValue(ir, a.expr, env, depth + 1)),
-        );
+          receiver = dot > 0 ? env[e.name.slice(0, dot)] : undefined,
+          args = e.args.map((a) => expressionValue(ir, a.expr, env, depth + 1));
+        const result =
+          mapCall(target, receiver, args) ?? setCall(target, receiver, args);
         if (result !== undefined) return result;
       }
       if (d?.kind === "rule" && d.expr) {

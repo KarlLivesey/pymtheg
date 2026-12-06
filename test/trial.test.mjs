@@ -40,7 +40,7 @@ test("chosen inputs return actual decisions and reject invalid arguments", () =>
   }));
 test("example execution preserves large integers and refuses to choose external outcomes", async () => {
   await withSource(
-    'flow main(value: Int) -> Int { return value; } flow size(s: String) -> Nat { return (s + "e").length; } flow before(a: String, b: String) -> Bool { return a < b; } flow first(o: Option<Nat>) -> Nat { match o { Some(n) => { return n; } None => { return 0; } } } flow echo(m: Map<Nat, String>) -> Map<Nat, String> bound m <= 2 { return m; } flow same(a: Map<String, Nat>, b: Map<String, Nat>) -> Bool { return a == b; }',
+    'flow main(value: Int) -> Int { return value; } flow size(s: String) -> Nat { return (s + "e").length; } flow before(a: String, b: String) -> Bool { return a < b; } flow first(o: Option<Nat>) -> Nat { match o { Some(n) => { return n; } None => { return 0; } } } flow echo(m: Map<Nat, String>) -> Map<Nat, String> bound m <= 2 { return m; } flow same(a: Map<String, Nat>, b: Map<String, Nat>) -> Bool { return a == b; } flow member(s: Set<Nat>, n: Nat) -> Bool { return s.has(n); }',
     (ir) => {
       assert.equal(
         tryFlow(ir, "main", { value: "9007199254740993" }).output,
@@ -75,6 +75,15 @@ test("example execution preserves large integers and refuses to choose external 
         tryFlow(ir, "same", { a: [["left", "1"]], b: [["right", "2"]] }).output,
         false,
       );
+      // A Set input is a list of distinct elements.
+      assert.equal(
+        tryFlow(ir, "member", { s: ["2", "5"], n: "5" }).output,
+        true,
+      );
+      // Elements compare decoded, as map keys do: refused, not dropped.
+      const repeated = tryFlow(ir, "member", { s: [5, "5"], n: "5" });
+      assert.equal(repeated.completion, "unsupported");
+      assert.match(repeated.message, /elements 5 and "5" are the same element/);
     },
   );
   await withSource(
