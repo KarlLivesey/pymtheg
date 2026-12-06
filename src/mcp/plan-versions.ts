@@ -329,6 +329,10 @@ export function registerPlanVersionTools(
         const options = {
           root: workspace.root,
           noSync: true,
+          // The sync job just brought the graph up to date: reading it as
+          // indexed skips walking and hashing every file a second time.
+          // Otherwise the read checks files and reports what is stale.
+          ...(update?.state === "updated" ? { storedGraph: true } : {}),
           signal: ctx.mcpReq.signal,
         };
         const need = (value: unknown, name: string) => {
