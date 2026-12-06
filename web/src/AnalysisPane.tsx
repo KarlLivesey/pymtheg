@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The analysis pane beside the source: run state and summary, the recipe
 // coach, input trials and the selected analysis view; and the view tabs.
-import { reportStatus } from "../../src/reporting/status";
+import { reportStatus, uncheckedMachines } from "../../src/reporting/status";
 import type { Span } from "../../src/shared/identity";
 import type {
   ProjectView,
@@ -98,6 +98,18 @@ export function AnalysisPane({
     report?.diagnostics.filter((d) => d.severity === "error").length ?? 0;
   const pending =
     report?.results.filter((r) => r.completion !== "complete").length ?? 0;
+  // A check runs no machine events, so a clean check says nothing about behaviour.
+  const unchecked = report
+    ? uncheckedMachines(
+        report,
+        symbols.filter((s) => s.kind === "machine").map((s) => s.id),
+      )
+    : [];
+  const status = report
+    ? unchecked.length && reportStatus(report) === "Requested checks finished"
+      ? "Behaviour not checked"
+      : reportStatus(report)
+    : null;
   return (
     <section className="analysis-pane">
       <div className="analysis-heading">
@@ -119,13 +131,11 @@ export function AnalysisPane({
           </p>
         </div>
         <span
-          className={`run-state ${current?.status === "running" ? "working" : report && reportStatus(report) !== "Requested checks finished" ? "needs-review" : ""}`}
+          className={`run-state ${current?.status === "running" ? "working" : status && status !== "Requested checks finished" ? "needs-review" : ""}`}
         >
           {current?.status === "running"
             ? "Running"
-            : report
-              ? reportStatus(report)
-              : (current?.status ?? "Ready")}
+            : (status ?? current?.status ?? "Ready")}
         </span>
       </div>
       {current?.error && (
@@ -164,6 +174,17 @@ export function AnalysisPane({
               <span>Work estimates</span>
             </button>
           </div>
+          {unchecked.length > 0 && (
+            <div className="snapshot-banner">
+              Behaviour not checked: check covers types, effects and outcomes
+              only. Run Verify on{" "}
+              {symbols
+                .filter((s) => unchecked.includes(s.id))
+                .map((s) => s.name)
+                .join(", ")}{" "}
+              to test its invariants.
+            </div>
+          )}
           {(historical || report.session.staleFiles.length > 0) && (
             <div className="snapshot-banner">
               ◷{" "}

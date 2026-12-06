@@ -200,6 +200,27 @@ test("finite event authoring rejects invalid ranges, references, duplicates and 
       },
       /holds one value/,
     ],
+    [
+      // a[bc] and ab[c] are different elements; only the repeat is refused.
+      (v) => {
+        v.sizes = [{ name: "n", value: "2" }];
+        for (const name of ["a", "ab"])
+          v.states.push({
+            name,
+            size: "n",
+            type: "Bool",
+            min: "",
+            max: "",
+            initial: "false",
+          });
+        v.events[0].updates = [
+          { state: "a", index: "bc", value: "true" },
+          { state: "ab", index: "c", value: "true" },
+          { state: "a", index: "bc", value: "false" },
+        ];
+      },
+      /assign a only once/,
+    ],
   ];
   for (const [mutate, message] of cases) {
     const value = definition();

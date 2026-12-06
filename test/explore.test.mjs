@@ -162,6 +162,34 @@ machine M(workers: Nat = 2) {
     );
   assert.equal(drained.verdict, "violated");
   assert.equal(replay(unguarded, drained.trace).valid, true);
+  // Enum and record state: one record per client with an enum phase.
+  const slots = (guard) =>
+    fixture(`type Phase = Idle | Held;
+type Slot = { phase: Phase, uses: Nat };
+machine M(clients: Nat = 2) {
+  state slot[clients]: Slot in 0..1 = Slot { phase: Idle, uses: 0 };
+  state last: Phase = Idle;
+  event acquire(c in clients) when slot[c].phase == Idle${guard} { slot[c] = Slot { phase: Held, uses: 1 }; last = Held; }
+  fair event release(c in clients) when slot[c].phase == Held { slot[c] = Slot { phase: Idle, uses: slot[c].uses }; last = Idle; }
+  invariant mutex(a in clients, b in clients) = a == b || slot[a].phase != Held || slot[b].phase != Held;
+  eventually freed(c in clients) after slot[c].phase == Held = slot[c].phase == Idle;
+}`).model;
+  const exclusive = slots(" && all(o in clients, slot[o].phase == Idle)");
+  assert.equal(exclusive.bounds["slot[1].phase"], "Idle|Held");
+  const exclusiveRun = explore(exclusive);
+  assert.ok(exclusiveRun.properties.every((p) => p.verdict === "passed"));
+  assert.deepEqual(
+    exclusiveRun.liveness.map((l) => [l.property, l.verdict]),
+    [
+      ["freed(0)", "passed"],
+      ["freed(1)", "passed"],
+    ],
+  );
+  const shared = slots(""),
+    overlap = explore(shared).properties.find((p) => p.property === "mutex");
+  assert.equal(overlap.verdict, "violated");
+  assert.equal(replay(shared, overlap.trace).valid, true);
+  assert.equal(overlap.trace.at(-1).values["slot[1].phase"], "Held");
   // An index chosen by state is not expanded into case splits.
   const dir = mkdtempSync(join(tmpdir(), "pym-explore-"));
   try {
