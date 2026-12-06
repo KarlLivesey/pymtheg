@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: MIT
-import {
-  chromium,
-  firefox,
-  webkit,
-  expect as baseExpect,
-} from "@playwright/test";
+import { expect as baseExpect } from "@playwright/test";
 import { build } from "esbuild";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
-import { browserLaunchOptions } from "./browser-launch.mjs";
+import { browserLaunchOptions, browserType } from "./browser-launch.mjs";
 import { browserEvidence } from "./browser-evidence.mjs";
 const engine = process.env.PYM_TEST_ENGINE ?? "chromium";
 // esbuild is Go-based; respect the helper's single-core process/thread budget.
@@ -30,9 +25,7 @@ const evidence = {
 try {
   await writeFile(join(root, "main.pym"), source);
   app = await startStudio({ path: root });
-  browser = await { chromium, firefox, webkit }[engine].launch(
-    browserLaunchOptions(engine),
-  );
+  browser = await browserType(engine).launch(browserLaunchOptions(engine));
   const context = await browser.newContext({
     viewport: { width: 1280, height: 1000 },
   });
