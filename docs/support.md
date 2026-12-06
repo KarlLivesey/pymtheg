@@ -1925,6 +1925,12 @@ bytes and marks old reviews unattributed. Archive merges preserve withdrawals.
 Architecture overview contains review counts; detail pages contain at most 50
 records. MCP offers `branches` and `branch_reviews` sections with normal paging.
 
+Storage v8 stores a document over 64 KiB as content-defined chunks of whole
+lines, so editing one planning record stores tens of kilobytes, not the whole
+plan (about 37 KB per edit at 10,000 records). Older stores migrate on their
+first write. Pymtheg 0.1.0 refuses a v8 store ("Unsupported architecture storage
+version") rather than writing to it.
+
 MCP project inventories are paged by inventoryId; large configuration is exact
 JSON text in Unicode-safe character pages. Long scenario-name previews are marked
 truncated. Contract baselines with errors/omissions require --allow-incomplete;
