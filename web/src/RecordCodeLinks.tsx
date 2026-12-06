@@ -5,6 +5,7 @@ import {
   type RecordCodeLinks as Links,
 } from "../../src/shared/record-code-links";
 import { api } from "./api";
+import { LinkedCodeDifference } from "./LinkedCodeDifference";
 
 const stateLabel: Record<string, string> = {
   ok: "unchanged",
@@ -71,6 +72,9 @@ export function RecordCodeLinks({ record }: { record: string }) {
                 </code>{" "}
                 — <strong>{stateLabel[link.state] ?? link.state}</strong>
                 {link.state !== "ok" && <> · {link.message}</>}
+                {link.state === "changed" && (
+                  <LinkedCodeDifference link={link.id} />
+                )}
               </li>
             ))}
           </ul>
