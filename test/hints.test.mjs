@@ -90,7 +90,7 @@ test("behaviour notice asks for errors to be fixed first and stays out of JSON",
     "errors.pym",
     `machine Counter {
   state n: Nat in 0..3 = 3;
-  event dec when n > 0 { n = n - 1; }
+  event dec when n < 3 { n = n - 1; }
   invariant ok = n <= 3;
 }
 `,
@@ -126,7 +126,8 @@ test("Nat subtraction in machine state suggests a declaration that checks when p
       const t002 = JSON.parse(checked.stdout).diagnostics.filter(
         (d) => d.code === "T002",
       );
-      assert.equal(t002.length, 2, checked.stdout);
+      // `n - 1` under the guard `n > 0` stays Nat; only bump's subtraction is Int.
+      assert.equal(t002.length, 1, checked.stdout);
       for (const d of t002)
         assert.equal(
           d.message,
@@ -165,13 +166,21 @@ flow add(x: Nat) -> Nat {
 flow lower(x: Int) -> Nat {
   return x - 1;
 }
+flow guarded(x: Nat) -> Nat requires x > 0 {
+  if x >= 3 { return x - 3; }
+  return x - 1;
+}
+flow short(x: Nat) -> Nat {
+  if x > 0 { return x - 2; }
+  return 0;
+}
 `,
     (file) => {
       const checked = run("check", file, "--format", "json");
       const report = JSON.parse(checked.stdout);
       const t002 = report.diagnostics.filter((d) => d.code === "T002");
-      assert.equal(t002.length, 3, checked.stdout);
-      const [pred, widen, lower] = [...t002].sort(
+      assert.equal(t002.length, 4, checked.stdout);
+      const [pred, widen, lower, short] = [...t002].sort(
         (a, b) => a.span.start - b.span.start,
       );
       const advice =
@@ -186,6 +195,7 @@ flow lower(x: Int) -> Nat {
         `Expected Nat, got Int. The result of this subtraction is Int, and the target is Nat. ${advice}`,
       );
       assert.equal(widen.message, "Expected Nat, got Int");
+      assert.match(short.message, /Subtracting from a Nat gives an Int/);
       const explain = findingPresenter(report);
       assert.equal(
         explain(pred).title,

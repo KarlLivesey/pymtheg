@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: MIT
+// Composition of machines: a machine that reads or assigns `M.s` is checked
+// together with M (and everything M reaches). The parts are merged into one
+// machine whose events interleave; another machine's members are renamed
+// `M.s`, `M.e`, `M.rule`. Expansion (machine-expand.ts) then runs once.
+import type { Expr, Machine, MachineIndex } from "../language/ast.js";
+import type { ProjectIR } from "../semantic/core.js";
+/** The machines `entry` composes with, entry first, in reach order. */
+export function composedParts(ir: ProjectIR, entry: Machine): Machine[] {
+  const parts: Machine[] = [entry];
+  for (let i = 0; i < parts.length; i++)
+    for (const e of ir.edges) {
+      if (e.from !== parts[i]!.id || e.kind !== "assumption") continue;
+      const d = ir.symbols.get(e.to);
+      if (d?.kind === "machine" && !parts.includes(d)) parts.push(d);
+    }
+  return parts;
+}
+export function composeMachine(ir: ProjectIR, entry: Machine): Machine {
+  const parts = composedParts(ir, entry);
+  const prefixes = new Map(
+    parts.map((m) => [m.name, m === entry ? "" : `${m.name}.`]),
+  );
+  const renamed = parts.map((m) => rename(m, prefixes.get(m.name)!, prefixes));
+  return {
+    ...entry,
+    ...(renamed.some((m) => m.params?.length)
+      ? { params: renamed.flatMap((m) => m.params ?? []) }
+      : {}),
+    states: renamed.flatMap((m) => m.states),
+    events: renamed.flatMap((m) => m.events),
+    invariants: renamed.flatMap((m) => m.invariants),
+    ...(renamed.some((m) => m.liveness?.length)
+      ? { liveness: renamed.flatMap((m) => m.liveness ?? []) }
+      : {}),
+  };
+}
+/** Machine `m` with its own members prefixed and `X.s` resolved to `X`'s
+ * prefixed name. Binders are never renamed (they cannot shadow members). */
+function rename(
+  m: Machine,
+  prefix: string,
+  prefixes: Map<string, string>,
+): Machine {
+  const own = new Set([
+    ...m.states.map((s) => s.name),
+    ...(m.params ?? []).map((p) => p.name),
+  ]);
+  const local = (name: string): string =>
+    own.has(name) ? prefix + name : name;
+  const qualified = (name: string): string => {
+    const dot = name.indexOf(".");
+    if (dot < 0) return local(name);
+    const other = prefixes.get(name.slice(0, dot));
+    return other === undefined ? name : other + name.slice(dot + 1);
+  };
+  const expr = (e: Expr): Expr => {
+    switch (e.kind) {
+      case "name":
+        return { ...e, name: local(e.name) };
+      case "field":
+        return e.base.kind === "name" && prefixes.has(e.base.name)
+          ? {
+              kind: "name",
+              name: qualified(`${e.base.name}.${e.name}`),
+              span: e.span,
+            }
+          : { ...e, base: expr(e.base) };
+      case "index":
+        return { ...e, base: expr(e.base), index: expr(e.index) };
+      case "quantifier":
+        return { ...e, binder: binder(e.binder), body: expr(e.body) };
+      case "unary":
+        return { ...e, expr: expr(e.expr) };
+      case "binary":
+        return { ...e, left: expr(e.left), right: expr(e.right) };
+      default:
+        return e;
+    }
+  };
+  const binder = (b: MachineIndex): MachineIndex => ({
+    ...b,
+    size: expr(b.size),
+  });
+  return {
+    ...m,
+    ...(m.params
+      ? { params: m.params.map((p) => ({ ...p, name: prefix + p.name })) }
+      : {}),
+    states: m.states.map((s) => ({
+      ...s,
+      name: prefix + s.name,
+      ...(s.size ? { size: expr(s.size) } : {}),
+    })),
+    events: m.events.map((e) => ({
+      ...e,
+      name: prefix + e.name,
+      ...(e.params ? { params: e.params.map(binder) } : {}),
+      guard: expr(e.guard),
+      updates: e.updates.map((u) => ({
+        ...u,
+        name: qualified(u.name),
+        ...(u.index ? { index: expr(u.index) } : {}),
+        expr: expr(u.expr),
+      })),
+    })),
+    invariants: m.invariants.map((i) => ({
+      ...i,
+      name: prefix + i.name,
+      ...(i.params ? { params: i.params.map(binder) } : {}),
+      expr: expr(i.expr),
+    })),
+    ...(m.liveness
+      ? {
+          liveness: m.liveness.map((l) => ({
+            ...l,
+            name: prefix + l.name,
+            ...(l.params ? { params: l.params.map(binder) } : {}),
+            ...(l.after ? { after: expr(l.after) } : {}),
+            expr: expr(l.expr),
+          })),
+        }
+      : {}),
+  };
+}
