@@ -4676,3 +4676,13 @@ postcondition is recorded as an assumption. An op that states at least one
 `cost` has stated its cost profile: every metric it does not name is 0 for
 it, also recorded as an assumption. An op with no `cost` line at all stays
 unknown in every metric. A `Result<List<T>, E>` cannot state its Ok size yet.
+
+
+### Protocol operations with parameters
+A linked protocol operation may take plain and borrowed parameters. The
+submit event stays parameterless: arguments do not change the machine, so the
+machine still over-approximates every request. Outcome guards and values read
+the machine state plus the call's arguments, so a handler can return what it
+was given. Bounds and preconditions are checked at the call as for any
+operation. `take` parameters (which need settlement on each response) and
+resource-valued results stay unsupported with a located behaviour finding.
