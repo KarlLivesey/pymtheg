@@ -290,20 +290,6 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       ["ok", "ok", "ok"],
     );
     assert.equal((await checkCodeLinks(options)).passed, true);
-    // A link whose planning record no longer exists (a damaged or older
-    // store) fails the check, which names the record.
-    const damaged = await openArchitectureStore(root, { writer });
-    const real = JSON.parse(storeCodeLinkRows(damaged)[0].body);
-    await writeStoreCodeLink(damaged, "orphan", {
-      ...real,
-      record: "plan:GHOST",
-    });
-    const orphanCheck = await checkCodeLinks(options);
-    assert.equal(orphanCheck.passed, false);
-    assert.equal(orphanCheck.orphaned.length, 1);
-    assert.match(orphanCheck.message, /plan:GHOST/);
-    await writeStoreCodeLink(damaged, "orphan", null);
-    closeArchitectureStore(damaged);
     assert.equal((await checkCodeLinks(options)).passed, true);
 
     // Body edit → changed.
@@ -608,6 +594,26 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       selector: "Repo",
     });
     assert.equal(fits.warning, null);
+    // A link whose planning record no longer exists (a damaged or older
+    // store) fails the check, which names the record.
+    const damaged = await openArchitectureStore(root, { writer });
+    const [row] = storeCodeLinkRows(damaged);
+    const orphanKey = JSON.stringify([
+      "plan:GHOST",
+      ...JSON.parse(row.key).slice(1),
+    ]);
+    const orphan = await writeStoreCodeLink(damaged, orphanKey, {
+      ...JSON.parse(row.body),
+      record: "plan:GHOST",
+    });
+    const orphanCheck = await checkCodeLinks(options);
+    assert.equal(orphanCheck.passed, false);
+    assert.ok(orphanCheck.failing.includes(orphan.id));
+    assert.deepEqual(orphanCheck.orphaned, [orphan.id]);
+    assert.match(orphanCheck.message, /plan:GHOST/);
+    await writeStoreCodeLink(damaged, orphanKey, null);
+    closeArchitectureStore(damaged);
+    assert.deepEqual((await checkCodeLinks(options)).orphaned, []);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
