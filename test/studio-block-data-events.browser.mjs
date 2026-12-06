@@ -111,7 +111,7 @@ try {
     ),
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/block-data-events-audit.png"),
+    path: browserEvidence("product-audit/block-data-events-audit.png"),
     fullPage: true,
   });
   assert.deepEqual(
@@ -119,7 +119,7 @@ try {
     [],
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/block-data-events.png"),
+    path: browserEvidence("product-audit/block-data-events.png"),
     fullPage: true,
   });
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // macro_rules: names a macro may define or rebind, calls in macro arguments
 // and bodies, and the textual and path scope of macros. Programs marked
-// "prints" were checked with rustc (evidence/r1-k/): a definite link to a
+// "prints" were checked with rustc: a definite link to a
 // name the expansion rebinds would be wrong.
 import assert from "node:assert/strict";
 import { test } from "node:test";

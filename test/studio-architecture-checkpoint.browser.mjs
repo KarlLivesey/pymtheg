@@ -52,7 +52,7 @@ try {
   assert.ok(options.some((s) => s.includes("Initial baseline")));
   assert.ok(options.some((s) => s.includes("Ready for API review")));
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/named-checkpoint.png"),
+    path: browserEvidence("product-audit/named-checkpoint.png"),
     fullPage: true,
   });
   await page

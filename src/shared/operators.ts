@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MIT
 export type Scalar = bigint | boolean | string | null;
+/** Integer division or remainder with a zero divisor. */
+export class DivisionByZero extends Error {
+  constructor(readonly op: "/" | "%") {
+    super(`Division by zero in ${op}`);
+  }
+}
 export function unary(op: string, v: Scalar): Scalar {
   if (op === "!" && typeof v === "boolean") return !v;
   if (op === "-" && typeof v === "bigint") return -v;
@@ -25,6 +31,15 @@ export function binary(op: string, a: Scalar, b: Scalar): Scalar {
       break;
     case "*":
       if (typeof a === "bigint" && typeof b === "bigint") return a * b;
+      break;
+    // Integer division truncates toward zero and the remainder takes the
+    // dividend's sign, as in Rust, Go and TypeScript integer code.
+    case "/":
+    case "%":
+      if (typeof a === "bigint" && typeof b === "bigint") {
+        if (b === 0n) throw new DivisionByZero(op);
+        return op === "/" ? a / b : a % b;
+      }
       break;
     case "<":
       if (typeof a === "bigint" && typeof b === "bigint") return a < b;

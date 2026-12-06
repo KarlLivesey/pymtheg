@@ -28,9 +28,9 @@ try {
   await expect(
     page.getByRole("button", { name: "Set up this project" }),
   ).toBeVisible();
-  await mkdir(browserEvidence("evidence/product-audit"), { recursive: true });
+  await mkdir(browserEvidence("product-audit"), { recursive: true });
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/empty-project-after.png"),
+    path: browserEvidence("product-audit/empty-project-after.png"),
     fullPage: true,
   });
   await page.getByRole("button", { name: "Start with a recipe" }).click();
@@ -49,7 +49,7 @@ try {
   await page.getByLabel("Output type").selectOption("Bool");
   await page.getByLabel("Design file name").fill("design/core/component.pym");
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/input-builder.png"),
+    path: browserEvidence("product-audit/input-builder.png"),
     fullPage: true,
   });
   await page
@@ -89,7 +89,7 @@ try {
   if ((await readFile(join(root, "work-budget.pym"), "utf8")) !== storedWork)
     throw Error("Adjusting a recipe silently saved over the source");
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/guided-work.png"),
+    path: browserEvidence("product-audit/guided-work.png"),
     fullPage: true,
   });
   const audit = await new AxeBuilder({ page })

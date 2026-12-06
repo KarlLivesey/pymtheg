@@ -69,12 +69,35 @@ export interface Meta {
   stable: boolean;
   creates: boolean;
   atomic?: boolean;
+  /** `timeout 5s` on an op: it takes at most 5s, failing with Timeout. */
+  timeout?: { expr: Expr; span: Span };
+  /** `deadline 30s` on a flow: its time budget. */
+  deadline?: { expr: Expr; span: Span };
   protocol?: {
     machine: string;
     submit: string;
     outcomes: { value: Expr; guard: Expr; span: Span }[];
     span: Span;
   };
+}
+/** A callable's cost clauses, with `timeout d` read as `cost time upper d`
+ * and `deadline d` as `budget time <= d`. */
+export function costClauses(m: Meta): CostAnnotation[] {
+  const time = (
+    kind: "cost" | "budget",
+    clause: { expr: Expr; span: Span },
+  ): CostAnnotation => ({
+    kind,
+    metric: "time",
+    quality: "upper",
+    expr: clause.expr,
+    span: clause.span,
+  });
+  return [
+    ...m.costs,
+    ...(m.timeout ? [time("cost", m.timeout)] : []),
+    ...(m.deadline ? [time("budget", m.deadline)] : []),
+  ];
 }
 export type Stmt = Located & {
   bodySpan?: Span;
@@ -96,7 +119,14 @@ export type Stmt = Located & {
         }[];
       }
     | { kind: "for"; name: string; count: Expr; body: Stmt[] }
-    | { kind: "retry"; count: Expr; outcome: string; body: Stmt[] }
+    | {
+        kind: "retry";
+        count: Expr;
+        outcome: string;
+        /** `backoff 1s..30s`: wait base, doubling up to cap, between attempts. */
+        backoff?: { base: Expr; cap?: Expr; span: Span };
+        body: Stmt[];
+      }
     | { kind: "return" | "propagate" | "assert"; expr: Expr }
     | {
         kind: "own";
@@ -267,8 +297,13 @@ export function expressions(s: Stmt): Expr[] {
     case "if":
       return [s.test];
     case "for":
-    case "retry":
       return [s.count];
+    case "retry":
+      return [
+        s.count,
+        ...(s.backoff ? [s.backoff.base] : []),
+        ...(s.backoff?.cap ? [s.backoff.cap] : []),
+      ];
     default:
       return [];
   }

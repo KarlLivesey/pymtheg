@@ -153,7 +153,7 @@ try {
     [],
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/operation-rules-narrow.png"),
+    path: browserEvidence("product-audit/operation-rules-narrow.png"),
     fullPage: true,
   });
   await page.setViewportSize({ width: 1440, height: 1100 });

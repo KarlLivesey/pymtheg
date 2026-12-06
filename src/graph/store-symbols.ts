@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { DatabaseSync } from "node:sqlite";
 import type { GraphSymbol, SymbolQuery, SymbolReference } from "./types.js";
+import { prepared } from "./store-schema.js";
 
 /** A query's row limit: an integer from 1 to 10001. */
 export function queryLimit(limit: number): void {
@@ -20,11 +21,10 @@ export function findSymbols(
       values.push(query[key]);
     }
   return Array.from(
-    db
-      .prepare(
-        `SELECT body FROM graph_symbols ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""} ORDER BY id`,
-      )
-      .iterate(...values),
+    prepared(
+      db,
+      `SELECT body FROM graph_symbols ${conditions.length ? `WHERE ${conditions.join(" AND ")}` : ""} ORDER BY id`,
+    ).iterate(...values),
     (row) => JSON.parse(row.body as string) as GraphSymbol,
   );
 }

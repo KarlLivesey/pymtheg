@@ -79,7 +79,7 @@ try {
     0,
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/crlf-review.png"),
+    path: browserEvidence("product-audit/crlf-review.png"),
     fullPage: true,
   });
   await form.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -110,7 +110,7 @@ try {
     form.getByText("Line endings are normalized below", { exact: false }),
   ).toBeVisible();
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/mixed-crlf-review.png"),
+    path: browserEvidence("product-audit/mixed-crlf-review.png"),
     fullPage: true,
   });
   console.log(
