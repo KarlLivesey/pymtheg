@@ -30,7 +30,7 @@ protocol = 'protocol' name '{' 'submit' name ';'
 block = '{' { statement } '}' ;
 statement = 'let' name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
           | 'if' expr block [ 'else' block ]
-          | 'match' expr '{' { name ['(' name ')'] '=>' block } '}'
+          | 'match' expr '{' { name ['(' name ')'] '=>' block } [ '_' '=>' block ] '}'
           | 'for' name 'in' expr block | 'retry' expr 'on' name
             [ 'backoff' expr [ '..' expr ] ] block
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
@@ -73,7 +73,9 @@ The `time` metric counts elapsed time in durations (`cost time upper 2s`,
 `retry N on Busy backoff 1s..30s { … }` waits 1s, doubling up to 30s,
 before each later attempt; the waits count in `time` (exactly for a literal
 N, at most N × cap otherwise).
-An op with any `cost` line costs 0 in the metrics it does not name. Result errors are a named union;
+An op with any `cost` line costs 0 in the metrics it does not name. A last `_ =>` arm handles every outcome no other arm names; it binds
+nothing, so it cannot cover a variant carrying an owned resource.
+Result errors are a named union;
 Ok carries its success payload. Unit is `unit`. No implicit exceptions.
 `type Id = String;` and `type Bytes = List<Nat>;` are transparent aliases: every
 use has the target type, and contracts expand them. A bare user name

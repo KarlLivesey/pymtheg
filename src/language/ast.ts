@@ -257,6 +257,8 @@ export interface Parsed {
   declarations: Decl[];
   imports: { path: string; span: Span }[];
 }
+/** The match arm tag that covers every outcome no other arm names. */
+export const wildcard = "_";
 export const nodeKey = (s: Span): string => `${s.file}:${s.start}:${s.end}`;
 export function exprChildren(e: Expr): Expr[] {
   switch (e.kind) {

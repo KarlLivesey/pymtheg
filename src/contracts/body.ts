@@ -6,7 +6,7 @@
  */
 import { contractExpression } from "./expression.js";
 import type { Callable, Expr, Machine, Stmt } from "../language/ast.js";
-import { nodeKey } from "../language/ast.js";
+import { nodeKey, wildcard } from "../language/ast.js";
 import {
   callable,
   memberType,
@@ -384,12 +384,22 @@ export function lowerBody(
         };
       case "match": {
         const t = typeOf(s.expr),
-          payloads = t ? variants(ir, t) : new Map<string, Type | null>();
+          payloads = t ? variants(ir, t) : new Map<string, Type | null>(),
+          named = new Set(s.arms.map((a) => a.tag));
+        // A wildcard arm becomes one arm per outcome it covers, so emitters
+        // only ever see named outcomes.
+        const arms = s.arms.flatMap((a) =>
+          a.tag === wildcard
+            ? [...payloads.keys()]
+                .filter((tag) => !named.has(tag))
+                .map((tag) => ({ ...a, tag }))
+            : [a],
+        );
         return {
           kind: "match",
           value: expr(s.expr),
           ...(t?.kind === "result" ? { result: true as const } : {}),
-          arms: s.arms.map((a) => {
+          arms: arms.map((a) => {
             const payload = payloads.get(a.tag),
               { unionId, unionArgs } = owner(t, a.tag);
             bind(a.binding, payload);

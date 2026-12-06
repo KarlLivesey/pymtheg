@@ -2,7 +2,7 @@
 // Statement checking for flow bodies and cancellation handlers.
 import { outcomeHandled } from "../shared/judgements.js";
 import type { Callable, Stmt } from "../language/ast.js";
-import { nodeKey } from "../language/ast.js";
+import { nodeKey, wildcard } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 import {
   add,
@@ -19,6 +19,7 @@ import {
   callable,
   errorType,
   primitive,
+  resourceResult,
   variants,
   type Type,
 } from "./core-types.js";
@@ -99,11 +100,33 @@ export function statements(
         if (!vs.size && t.kind !== "error")
           add(ctx, "C002", "Match requires a tagged outcome", s.expr.span);
         let all = s.arms.length > 0;
-        for (const arm of s.arms) {
+        for (const [index, arm] of s.arms.entries()) {
           if (seen.has(arm.tag))
             add(ctx, "C002", `Duplicate handler ${arm.tag}`, arm.span);
           seen.add(arm.tag);
-          if (t.kind !== "error" && !vs.has(arm.tag))
+          if (arm.tag === wildcard) {
+            if (index !== s.arms.length - 1)
+              add(ctx, "C002", "The wildcard arm must be last", arm.span);
+            const rest = [...vs].filter(([v]) => !seen.has(v));
+            if (t.kind !== "error" && !rest.length)
+              add(
+                ctx,
+                "C002",
+                "Wildcard arm matches no remaining outcome",
+                arm.span,
+                [],
+                "warning",
+              );
+            for (const [v, payload] of rest)
+              if (resourceResult(ctx.ir, payload ?? undefined))
+                add(
+                  ctx,
+                  "T006",
+                  `Wildcard arm cannot discard the owned resource in ${v}; give ${v} its own arm`,
+                  arm.span,
+                );
+            for (const [v] of rest) seen.add(v);
+          } else if (t.kind !== "error" && !vs.has(arm.tag))
             add(
               ctx,
               "T006",
