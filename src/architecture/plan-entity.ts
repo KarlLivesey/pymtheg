@@ -24,6 +24,10 @@ export const reviewBookkeeping = new Set([
  * out: accepting a decision does not ask for its links to be reviewed. */
 export const lifecycleFields = new Set(["status"]);
 
+/** A record's hash over everything it says (the entity's `contentHash`). */
+export const contentHash = (item: PlanItem): string =>
+  hash(JSON.stringify(item));
+
 /** A record's hash as a code link reviews it (see lifecycleFields). */
 export const reviewHash = (item: PlanItem): string =>
   hash(
@@ -74,7 +78,7 @@ export function planEntity(
         ? { linkBaselines: { ...item.linkBaselines } }
         : {}),
     },
-    contentHash: hash(JSON.stringify(item)),
+    contentHash: contentHash(item),
     reviewHash: reviewHash(item),
     // Link change detection ignores review and baseline bookkeeping.
     relationshipHash: hash(

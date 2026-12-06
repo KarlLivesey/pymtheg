@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import {
+  CodeLinkError,
   createCodeLink,
   refreshCodeLink,
   removeCodeLink,
@@ -34,9 +35,25 @@ export async function architectureWriteRoutes({
       return send({ status: result.status, message: result.message });
     }
     if (url.pathname === "/api/architecture/code-links/remove") {
-      if (!object(data) || typeof data.link !== "string")
+      if (
+        !object(data) ||
+        typeof data.link !== "string" ||
+        (data.expectedTarget !== undefined &&
+          typeof data.expectedTarget !== "string")
+      )
         throw new StudioError(400, "Choose the link to remove.");
-      await removeCodeLink({ root: service.root, link: data.link });
+      // The link's target as the page showed it: a changed link is kept.
+      await removeCodeLink({
+        root: service.root,
+        link: data.link,
+        ...(data.expectedTarget !== undefined
+          ? { expectedTarget: data.expectedTarget }
+          : {}),
+      }).catch((error: unknown) => {
+        if (error instanceof CodeLinkError && error.code === "link-changed")
+          throw new StudioError(409, error.message);
+        throw error;
+      });
       return send({ status: "removed" });
     }
     if (url.pathname === "/api/architecture/code-links/refresh") {

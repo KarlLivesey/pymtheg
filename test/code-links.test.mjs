@@ -23,6 +23,7 @@ import {
   listCodeLinks,
   refreshCodeLink,
   removeCodeLink,
+  linkTargetDigest,
   requirementsFor,
   unlinkedWork,
 } from "../dist/architecture/code-links.js";
@@ -546,6 +547,15 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     assert.equal(relinked.link.id, ts.link.id);
     assert.equal(byIdentity(await listCodeLinks(options), "begin").state, "ok");
 
+    // A removal naming the target as shown before the relink is refused.
+    await assert.rejects(
+      removeCodeLink({
+        ...options,
+        link: ts.link.id,
+        expectedTarget: linkTargetDigest(ts.link),
+      }),
+      { code: "link-changed" },
+    );
     // Remove, then re-add: a new UUID with a previous reference.
     const removed = await removeCodeLink({
       ...options,

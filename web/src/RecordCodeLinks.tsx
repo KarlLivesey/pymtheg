@@ -4,7 +4,7 @@ import {
   recordCodeLinksSchema,
   type RecordCodeLinks as Links,
 } from "../../src/shared/record-code-links";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { LinkedCodeDifference } from "./LinkedCodeDifference";
 import { LinkCodeSearch } from "./LinkCodeSearch";
 import { ReindexCode, useCodeIndex } from "./ReindexCode";
@@ -87,18 +87,26 @@ export function RecordCodeLinks({
       );
   // Removing asks first: the link whose removal is being confirmed.
   const [confirming, setConfirming] = useState("");
-  const remove = (link: string) =>
-    api("architecture/code-links/remove", { link })
+  // With the target shown: a link changed elsewhere since is kept (409).
+  const remove = (link: string, expectedTarget: string) =>
+    api("architecture/code-links/remove", { link, expectedTarget })
       .then(() => {
         setConfirming("");
         setVersion((v) => v + 1);
       })
-      .catch((e: unknown) =>
+      .catch((e: unknown) => {
+        setConfirming("");
+        // Changed elsewhere: say so and show the link as it is now.
+        if (e instanceof ApiError && e.status === 409) {
+          setNotice(e.message);
+          setVersion((v) => v + 1);
+          return;
+        }
         setLoaded({
           key,
           error: e instanceof Error ? e.message : String(e),
-        }),
-      );
+        });
+      });
   const current = loaded?.key === key ? loaded : null,
     previous = loaded?.key.startsWith(record + "\n") ? loaded : null,
     reading = !current,
@@ -170,7 +178,7 @@ export function RecordCodeLinks({
                     <button
                       type="button"
                       className="text-link"
-                      onClick={() => void remove(link.id)}
+                      onClick={() => void remove(link.id, link.target)}
                     >
                       Remove
                     </button>{" "}

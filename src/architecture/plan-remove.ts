@@ -7,6 +7,7 @@
  * Removal is a new plan checkpoint, so earlier revisions keep the record;
  * its entry in the open version is removed in the same transaction. */
 import { withStore } from "./code-links-store.js";
+import { contentHash } from "./plan-entity.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import {
   planToChange,
@@ -19,7 +20,12 @@ import { readStoreIndex } from "./store.js";
 import { activeCodeLinkCount } from "./store-records.js";
 
 export type RemovePlanRecordInput = CodeLinkOptions &
-  RecordWriteInput & { item: string };
+  RecordWriteInput & {
+    item: string;
+    /** The record's content hash as the caller showed it: the removal is
+     * refused, deleting nothing, when the record has changed since. */
+    expectedHash?: string;
+  };
 
 export async function removePlanRecord(
   input: RemovePlanRecordInput,
@@ -40,6 +46,18 @@ export async function removePlanRecord(
     throw new PlanVersionError(
       "record-in-use",
       `${item} has ${definitions} definitions; resolve the duplicate first (edit one to a new ID), then delete.`,
+      [item],
+    );
+  // The removal saves on this snapshot's revision (a newer one refuses it),
+  // so the record compared here is the one deleted.
+  if (
+    input.expectedHash !== undefined &&
+    contentHash(snapshot.plan.items.find((i) => i.id === item)!) !==
+      input.expectedHash
+  )
+    throw new PlanVersionError(
+      "conflict",
+      `${item} changed since you opened it; nothing was deleted.`,
       [item],
     );
   // Connections and parts within the plan, then references from documents

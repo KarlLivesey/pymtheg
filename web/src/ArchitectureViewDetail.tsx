@@ -208,6 +208,7 @@ export function ArchitectureViewDetail({
                 <RemovePlanRecord
                   key={detail.entity.id}
                   id={planItemSchema.parse(detail.data).id}
+                  contentHash={detail.entity.contentHash}
                   disabled={planBlocked}
                   onRemoved={onRecordRemoved}
                 />
