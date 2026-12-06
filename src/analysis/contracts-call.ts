@@ -180,7 +180,7 @@ export function checkCall(
     !pending.length &&
     !diagnostics.length &&
     !blocked.has(callee.id) &&
-    !guaranteeFeasibility(callee).impossible;
+    !guaranteeFeasibility(ir, callee).impossible;
   let returned = answer;
   if (canAssume && callee.meta.ensures.length) {
     values.set("result", answer);
@@ -256,7 +256,7 @@ export function checkCall(
   return pending.length ||
     diagnostics.length ||
     blocked.has(callee.id) ||
-    guaranteeFeasibility(callee).impossible
+    guaranteeFeasibility(ir, callee).impossible
     ? unknown
     : returned;
 }
