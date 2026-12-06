@@ -227,6 +227,13 @@ test("the question names the packages and each answer; a capital remembers it; n
       write: () => {},
     });
     assert.match(failures[0].error, /^yarn is not installed/);
+    // A yes the user chose that could not run is, like a no, asked about
+    // again only once another package is missing.
+    let questions = 0;
+    const yes = async () => (questions++, { answer: "yes", always: false });
+    for (let run = 0; run < 2; run++)
+      await settleDependencies(yarn, { ask: yes, write: () => {} });
+    assert.equal(questions, 1);
   } finally {
     process.env.PATH = path;
   }

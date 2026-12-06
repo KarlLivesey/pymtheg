@@ -286,11 +286,13 @@ export async function settleDependencies(
           : "Not kept: this project has no .pymtheg/settings.json (run pymtheg init).\n",
       );
     let answer = given ?? remembered[language];
+    let asked = false;
     if (answer === undefined && options.ask && trusted) {
       if (missing.every((name) => said[language]?.includes(name)))
         answer = "no";
       else {
         const given = await options.ask(own);
+        asked = true;
         answer = given?.answer;
         if (given?.always)
           write(
@@ -320,6 +322,7 @@ export async function settleDependencies(
     if (!trusted && answer === "yes") answer = fallback;
     if (!trusted && answer === "temp" && language !== "rust") answer = "no";
     answers[language] = answer;
+    const failedMissing: string[] = [];
     for (const gap of own) {
       if (answer !== "no" && !(answer === "temp" && language === "rust"))
         write(
@@ -330,8 +333,20 @@ export async function settleDependencies(
       const failed = await carryOut(root, gap, answer, write, signal);
       if (failed) {
         failures.push({ language, directory: gap.directory, error: failed });
+        failedMissing.push(...gap.missing);
         write(`Download failed (${failed}); indexing with what's there.\n`);
       }
+    }
+    // What the user chose to download and could not be is asked about
+    // again, as after a no, only once another package is missing.
+    if (asked && failedMissing.length) {
+      said[language] = [
+        ...new Set([...(said[language] ?? []), ...failedMissing]),
+      ].sort();
+      await writeDeclined(root, said);
+      write(
+        `Not asked again about these ${language} packages until another one is missing.\n`,
+      );
     }
   }
   return { answers, failures };
