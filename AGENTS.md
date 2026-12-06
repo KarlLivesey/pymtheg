@@ -1,89 +1,167 @@
 # Pymtheg working rules
 
-- Read README.md and the relevant docs/runtime-map.md, docs/support.md and
-  docs/decisions.md sections before changing semantic boundaries.
-- Keep loops small: one observable hypothesis, a narrow change, a fast meaningful
-  check, and inspected output. Aim for 2–5 minutes. Do not weaken acceptance criteria
-  to make a loop look successful.
-- Correctness must not depend on computer speed. Use source findings, deterministic
-  operation counts, readiness handshakes and controlled clocks. Do not assert tight
-  elapsed-time limits or use startup sleeps. Benchmark timings are observations.
-- CPU cancellation tests use the production coordinator with a worker that cannot
-  naturally finish before cancellation. Real backend resource-budget exhaustion
-  means unresolved evidence, explicitly reported; never a passed property.
-- Keep one typed ProjectIR and source snapshot. Analyses and lowering must not
-  reparse sources or implement conflicting outcome, cost or ownership semantics.
-- Preserve historical research and logs. Keep new evidence small: the command,
-  the result and what it shows, under evidence/.
-- Keep documentation minimal (Karl, 4 December 2026): change docs/support.md or
-  the decision ledger only when what a user can rely on changes, in a few lines.
-  Do not spend time polishing notes, descriptions or evidence write-ups; they
-  go stale quickly. Wording is never a review blocker.
-- No hard coding (Karl, 4 December 2026, the number-one rule): resolution and
-  analysis use generic language rules only. Never add special cases for a
+Rules from Karl carry the date he set them. Where two rules seem to pull
+against each other, the earlier one in this file wins; ask the manager if it
+is still unclear.
+
+## The rules that come first
+
+- **No hard coding** (4 December 2026, the number-one rule). Resolution and
+  analysis use generic language rules only. Never add a special case for a
   named library, crate, package, macro, framework or project; facts about a
   library come from its own source or toolchain output. When no generic rule
-  applies, withhold the link.
-- Tests (Karl, 4 December 2026): a test exists because it confirms a contract
-  a user relies on, and is limited to what is needed. Do not add a test per
-  review finding or a new test file per fix; show a fix with its reproducer's
-  before/after result instead. No seeded matrices or every-write kill loops.
-  A flaky test (passes or fails without a code change) is not a useful test:
-  make it deterministic or delete it.
-- Merge bar (Karl, 4 December 2026): a pull request merges when it builds, its
-  checks pass and the commands it touches work. Reviews block only for a broken
-  command, a crash or hang, a failed check, or a wrong result shown by a
-  reproducer; everything else is a follow-up.
-- Keep control flow clear, name things for their roles, and reuse existing
-  mechanisms where they fit. Review handling of supported inputs, failures,
-  retries and concurrent operations. Verify changed behavior through the normal
-  entry points with focused regression checks.
-- Explain why the responsibilities of a large or substantially growing file
-  belong together. Judge size by cohesion, coupling and testability. Extract
-  independently verifiable responsibilities when doing so simplifies the code.
-- Build work follows docs/build-plan.md. Builders work in their own worktrees on
-  one assigned chunk and push each coherent, public-safe checkpoint to a topic
-  branch as soon as it is committed, including while checks are running. Use a
-  draft pull request for work under verification. Preserve published history
-  with follow-up commits. Reviewers review one pull request and do not change
-  its branch. The manager merges passing pull requests into main and deletes
-  only obsolete topic branches after confirming they are fully merged and have
-  no active worktrees or open pull request dependents. Builders and reviewers
-  do not start further agents.
-- The manager splits substantial work into independently mergeable chunks and
-  runs them in parallel. A PR taking more than an hour is too large. Cut pieces
-  that can finish in minutes, with verification for each piece.
-- Claude Opus 5.5 on the Claude provider with `effort: "high"` is the only
-  implementation model. Review each exact head independently with GPT-6.2 Sol
-  on Codex with `reasoningEffort: "high"` and Claude Opus 5.5 on the Claude
-  provider with `effort: "high"`. Verify the provider, model, and effort
-  when each delegate starts.
-- Build and verify every chunk, merge it when the checks and both reviews pass
-  on the current head, and take the next chunk. Keep other chunks moving while
-  a build, review, or replay runs.
-- Keep at most one open work PR per active builder. If the backlog exceeds
-  that limit, review and merge existing work before opening more PRs.
-- During active work, give Karl a brief progress update about every five seconds.
-  Include what is running, what changed, or what is blocking progress.
-- Heavy work runs on the dev server, not on the workstation (Karl, 15 November
-  2026): dependency installs, builds, the test suite, compiler checks
-  (`go`, `cargo`, `rustc`), grammar builds and corpus indexing. From the
-  worktree run `pymtheg-dev --name <unique-name> -- <command>`; it mirrors the
-  working tree to the server and runs the command there with the pinned
-  toolchains and `PYM_TLC_JAR` set. Pinned corpora are on the server, clean
-  and read-only, at `~/pymtheg-dev/corpora/vector` and `…/restic` (copy, never
-  edit). Use `$PYM_SCRATCH` for scratch, and `pymtheg-dev --name <name>
-  --clean` when finished. Editing, git and `gh` stay local.
-- No package publishing or deployment without Karl's request.
-- Assume everything put into Git will be public (Karl, 16 November 2026): no
-  private project names or findings, personal details, home paths, machine
-  addresses or credentials in files, file names, branch names, commit messages
-  or pull requests. Private material that must sit in a checkout goes under
-  the ignored `/private/` or in an ignored local file, checked untracked with
-  `git status`; the ignore rule and its comment must not spell the secret.
-  Tests read private values from an ignored file and report only file and line.
-- Never use Karl's own browser. Agents may run their own headless browser
-  (Playwright on the dev server) for Studio browser tests and checks.
-- Use CodeGraph first. If a checkout or worktree has no .codegraph/ index,
+  applies, withhold the link: an unresolved link with its reason is correct,
+  a guessed one is a wrong result.
+- **Everything in Git is public** (16 November 2026). No private project names
+  or findings, personal details, home paths, machine addresses or credentials
+  in files, file names, branch names, commit messages or pull requests.
+  Private material that must sit in a checkout goes under the ignored
+  `/private/` or an ignored local file; check with `git status` that it is
+  untracked. An ignore rule and its comment must not spell what it hides.
+  Tests read private values from an ignored file and report only file and
+  line.
+- **Internal notes stay out of Git** (6 December 2026). The decision ledger,
+  runtime map, build plan, change notes, audits and measurement evidence live
+  in the private notes outside the repository; the manager gives their
+  location. Never add them to `docs/` or anywhere else in the tree. `docs/`
+  holds only what a user reads. A pull request carries its evidence in its
+  description: the command, the result before and after, and what it shows.
+- **No publishing, releases, tags or deployment** without Karl's own request.
+  Karl publishes.
+- **Never use Karl's own browser.** Agents run their own headless browser
+  (Playwright on the dev server) for Studio checks.
+
+## Before you change something
+
+- Read README.md, docs/support.md and the relevant internal notes before
+  changing a semantic boundary.
+- Use CodeGraph first. If a checkout or worktree has no `.codegraph/` index,
   build one with `codegraph init --yes` (it is git-ignored and stays local),
   then query it with `codegraph explore` before grep or reading files.
+- Keep loops small: one observable hypothesis, a narrow change, a fast
+  meaningful check and inspected output, in minutes. Never weaken an
+  acceptance criterion to make a loop look successful.
+- Decide design questions yourself with the smallest sound option, record the
+  choice in the private notes, and report it. Do not stop to ask for approval
+  of ordinary engineering choices.
+
+## How the code is built
+
+- Keep one typed ProjectIR and one source snapshot. Analyses and lowering must
+  not reparse sources or implement conflicting outcome, cost or ownership
+  semantics.
+- Plain state records and plain functions; no classes that bundle state with
+  methods (error classes excepted).
+- Memory stays flat as a project grows: stream per file or page from the
+  store, never hold the whole program in memory. A very large project may
+  index slowly; it must not run out of memory.
+- Budgets and limits are hang backstops only. A real project hitting one is a
+  performance bug to fix, never a result to report as complete.
+- Code that does not parse yields failed links, never a probable target.
+- A language's own build chain and official tooling (cargo, go,
+  rust-analyzer, gopls, the package manager fetching declared dependencies)
+  may be used. No unrelated runtimes such as Java.
+- Correctness must not depend on machine speed. Use source facts,
+  deterministic operation counts, readiness handshakes and controlled clocks.
+  Do not assert tight elapsed-time limits or use start-up sleeps. Timings are
+  observations.
+- Keep control flow clear, name things for their roles, and reuse existing
+  mechanisms. Review supported inputs, failures, retries and concurrent
+  operations. Verify changed behaviour through the normal entry points (CLI,
+  MCP, Studio).
+- Judge file size by cohesion, coupling and testability. Explain why the
+  responsibilities of a large or growing file belong together, and extract an
+  independently verifiable responsibility when that makes the code simpler.
+- Use the project's own formatter and linter through its npm scripts, on the
+  dev server where the pinned versions are installed. A globally installed
+  tool of another version formats differently. Fix causes; do not silence new
+  lint findings broadly.
+
+## Tests
+
+- A test exists to confirm a contract a user relies on, and is no bigger than
+  that needs (4 December 2026).
+- A new check is an assertion in an existing run, not a new test. Tests that
+  share a set-up (the same project, server or index) share one run. Never add
+  a test per review finding or a new test file per fix: show a fix with its
+  reproducer's before/after result.
+- No seeded matrices or every-write kill loops.
+- A test that passes or fails without a code change is flaky and not useful,
+  including one that fails only under load: make it deterministic or delete
+  it.
+- CPU cancellation tests use the production coordinator with a worker held so
+  that it cannot finish before cancellation. Real backend budget exhaustion
+  means unresolved evidence, reported as such; never a passed property.
+- A pull request runs only the tests relevant to what it touches. The full
+  tier runs on `main` per batch of merges, and any failure is bisected to the
+  pull request that caused it.
+
+## Documentation
+
+- Keep documentation minimal until 1.0 (4 December 2026). Change
+  docs/support.md only when what a user can rely on changes, in a few lines.
+  Do not polish notes, descriptions or evidence write-ups. Wording is never a
+  review blocker.
+
+## Branches, pull requests and merging
+
+- Builders work in their own worktrees (never under `/tmp`, which is memory)
+  on one assigned piece, and commit work in progress at every stopping point.
+- Push each coherent, public-safe checkpoint as soon as it is committed.
+  Every pushed topic branch has a pull request: a draft while it is being
+  verified, ready when its relevant checks pass. A builder has at most two
+  open pull requests; finish or close one before opening a third.
+- Preserve published history with follow-up commits; merges are normal
+  merges, never squashes.
+- Before pushing, merge current `main` when the branch is behind or
+  conflicting. If `main`'s history has been rewritten, reset or rebase every
+  local branch onto the rewritten remote first and never push a commit made
+  before the rewrite: it would bring the removed history back.
+- Merge bar (4 December 2026): a pull request merges when it builds, its
+  relevant checks pass and the commands it touches work. Reviews and
+  issue-finding block only for a broken command, a crash or hang, a failed
+  check, or a wrong result shown by a reproducer; everything else is a
+  follow-up.
+- A finding is triaged against the decision ledger before it is fixed: it may
+  be intended behaviour. Exotic shapes real projects do not write are
+  follow-ups, not blockers.
+- The manager merges pull requests as their builders report them ready,
+  sends conflicts back to their owners, keeps the open count falling, and
+  deletes topic branches only after confirming they are fully merged and have
+  no worktree or dependent pull request.
+
+## Roles and models
+
+- The manager splits substantial work into independently mergeable pieces
+  that finish in minutes to an hour, runs them in parallel, and keeps every
+  builder busy. A pull request taking more than an hour is too large.
+- Claude Opus 5.5 on the Claude provider with `effort: "high"` is the
+  implementation model. Independent review, when run, uses GPT-6.2 Sol on
+  Codex with `reasoningEffort: "high"`. A standing issue-finder reviews merged
+  work in the background and reports findings to the manager; it never waits
+  on the manager. Verify the provider, model and effort when each delegate
+  starts; never use a stand-in model under another name.
+- Builders and reviewers do not start further agents.
+- During active work, give Karl a short progress update about every five
+  seconds: what is running, what changed, or what is blocked. Anything only
+  Karl can resolve goes first, in plain words, until it is resolved. Report
+  decisions; do not end an update with a request for approval.
+
+## The dev server
+
+- Heavy work runs on the dev server, not the workstation (15 November 2026):
+  dependency installs, builds, the test suite, compiler checks (`go`,
+  `cargo`, `rustc`), grammar builds and corpus indexing. From the worktree run
+  `pymtheg-dev --name <unique-name> -- <command>`; it mirrors the working
+  tree to the server and runs the command with the pinned toolchains.
+  Editing, git and `gh` stay local.
+- Use one mirror name per running job; never re-sync a name while a job runs
+  in it.
+- Pinned corpora on the server are clean and read-only: copy, never edit.
+  Use `$PYM_SCRATCH` for scratch.
+- Scratch left idle for two hours is deleted. A detached job keeps its scratch
+  alive (touch it periodically) and copies its results back as soon as it
+  finishes.
+- Stop a server job only after checking that its process's working directory
+  is inside your own mirror; never by script name. Clean finished mirrors with
+  `pymtheg-dev --name <name> --clean`.

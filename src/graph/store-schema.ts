@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { beginImmediate } from "../storage/write-lock.js";
 import { count } from "./work.js";
 import { rollupTables } from "./store-rollup.js";
+import { fillNotes, hasNotes, noteTables } from "./store-notes.js";
 
 /**
  * Resolution derived from the stored target, set-member and library rows
@@ -79,6 +80,28 @@ const graphObjects = [
 ].map((match) => match[1]!);
 
 /**
+ * One prepared statement per connection and SQL text, for read paths that
+ * consume a statement's result completely before returning (so no use of
+ * the same statement is ever open while another starts). Preparing a long
+ * query on every call cost more than running it on a plan read.
+ */
+const preparedByConnection = new WeakMap<
+  DatabaseSync,
+  Map<string, StatementSync>
+>();
+export function prepared(db: DatabaseSync, sql: string): StatementSync {
+  let statements = preparedByConnection.get(db);
+  if (!statements)
+    preparedByConnection.set(
+      db,
+      (statements = new Map<string, StatementSync>()),
+    );
+  let statement = statements.get(sql);
+  if (!statement) statements.set(sql, (statement = db.prepare(sql)));
+  return statement;
+}
+
+/**
  * Counts every SQL statement this connection executes (C-22 observation:
  * `store.sqlStatements`). The statements and their results are unchanged.
  */
@@ -123,7 +146,14 @@ export function countStatements(
 }
 
 /** The schema this build writes (see createGraphSchema for older ones). */
-export const GRAPH_SCHEMA = "5";
+export const GRAPH_SCHEMA = "6";
+/**
+ * Schema 6 stores a link's body without what its row holds (store-link-body.ts).
+ * A schema 5 body still reads as the same link, so a schema 5 store is
+ * read as it is and needs no rewrite.
+ */
+export const readableSchema = (schema: unknown): boolean =>
+  schema === GRAPH_SCHEMA || schema === "5";
 /** The schema version a graph records, if it records one. */
 export const graphSchema = (db: DatabaseSync): unknown =>
   db.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()?.value;
@@ -161,14 +191,20 @@ export function createGraphSchema(
     `INSERT OR IGNORE INTO graph_meta VALUES ('schema','${GRAPH_SCHEMA}')`,
   ).run();
   const schema = graphSchema(db);
-  if (schema !== "3" && schema !== "4" && schema !== GRAPH_SCHEMA)
+  if (schema !== "3" && schema !== "4" && !readableSchema(schema))
     throw Error("Unsupported graph schema; rebuild the index");
   // Schemas 3 (0.1.0, no library-target table) and 4 stored a third state,
   // a set of possible targets ('ambiguous'). Schema 5 has two: a resolved
   // link has its complete target set, one or several. The old sets cannot
   // be told apart, so they are dropped (unresolved), and the module
   // versions that changed with this schema re-analyse every link.
-  if (schema !== GRAPH_SCHEMA)
+  if (schema === "5")
+    migrate(() =>
+      db.exec(
+        `UPDATE graph_meta SET value='${GRAPH_SCHEMA}' WHERE key='schema'`,
+      ),
+    );
+  else if (schema !== GRAPH_SCHEMA)
     migrate(() => {
       db.exec(`DROP TRIGGER IF EXISTS graph_target_changed;
               DROP TRIGGER IF EXISTS graph_candidate_added;
@@ -195,6 +231,13 @@ export function createGraphSchema(
       db.exec(
         "INSERT OR IGNORE INTO graph_rollup_dirty SELECT path FROM graph_files",
       );
+    });
+  // The notes index (store-notes.ts): a store that gets it now indexes the
+  // notes it already has.
+  if (!hasNotes(db))
+    migrate(() => {
+      db.exec(noteTables);
+      db.exec(fillNotes);
     });
   // Path-only markers from early W2-M builds have unknown provenance. Adding
   // nullable columns makes them cache misses until a successful parse stamps them.
@@ -237,6 +280,7 @@ export function schemaCurrent(db: DatabaseSync): boolean {
       graphObjects.every((name) => names.has(name)) &&
       names.has("graph_index_dirty_graph_files_INSERT") &&
       names.has("graph_rollup_member_removed") &&
+      names.has("graph_notes_changed") &&
       ["hash", "module", "version"].every((name) => columns.has(name))
     );
   } catch {

@@ -23,6 +23,7 @@ import {
 import { result } from "../reporting/report.js";
 import { finding } from "../shared/identity.js";
 import { checkCall, hasCall, type ContractScope } from "./contracts-call.js";
+import { checkDivision } from "./contracts-division.js";
 
 /** Check calls inside an expression, following short-circuit evaluation. */
 export function checkExpression(
@@ -43,6 +44,8 @@ export function checkExpression(
     return;
   }
   if (e.kind === "call") checkCall(scope, e.span, e.args, env);
+  if (e.kind === "binary" && (e.op === "/" || e.op === "%"))
+    checkDivision(scope, e, env);
   for (const child of exprChildren(e)) checkExpression(scope, child, env);
 }
 /** Check the postconditions at one return or fall-through exit. */
