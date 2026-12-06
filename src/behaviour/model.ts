@@ -19,7 +19,7 @@ import {
 import { hash, type Span, json } from "../shared/identity.js";
 import { checkedMachine } from "./machine-data.js";
 import { composeMachine, composedParts } from "./machine-compose.js";
-import { formatDuration } from "./machine-time.js";
+import { formatDuration } from "../language/lexer.js";
 export type State = Record<string, Scalar>;
 export interface GeneratedModel {
   flow?: {

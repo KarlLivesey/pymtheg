@@ -23,14 +23,16 @@ metadata = { 'effects' '(' [ names ] ')' | 'cost' metric ('exact'|'upper') expr
            | 'overhead' metric ('exact'|'upper') expr | 'budget' metric '<=' expr
            | 'bound' name '<=' integer | 'requires' expr
            | 'ensures' expr | 'settles' name 'on' '(' names ')' | 'stable'
-           | 'creates' 'result' | 'atomic' | protocol } ;
+           | 'creates' 'result' | 'atomic' | 'timeout' expr | 'deadline' expr
+           | protocol } ;
 protocol = 'protocol' name '{' 'submit' name ';'
            { 'outcome' expr 'when' expr ';' } '}' ;
 block = '{' { statement } '}' ;
 statement = 'let' name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
           | 'if' expr block [ 'else' block ]
           | 'match' expr '{' { name ['(' name ')'] '=>' block } '}'
-          | 'for' name 'in' expr block | 'retry' expr 'on' name block
+          | 'for' name 'in' expr block | 'retry' expr 'on' name
+            [ 'backoff' expr [ '..' expr ] ] block
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
           | 'own' name ':' name ';' | 'move' name ';'
           | 'transition' name '->' name ';' | 'unknown' string ';' ;
@@ -64,6 +66,13 @@ parameters use `bound parameter <= integer`. A callee's `ensures result.count <=
 An abstract op's `bound result <= N` sizes its List or Nat result; on a
 `Result` it sizes the Ok payload, so `match x { Ok(items) => … }` bounds loops
 over `items`.
+The `time` metric counts elapsed time in durations (`cost time upper 2s`,
+`budget time <= 30s`); flows run their calls in sequence, so times add.
+`timeout 5s` on an op is `cost time upper 5s` and its result must have a
+`Timeout` outcome; `deadline 30s` on a flow is `budget time <= 30s`.
+`retry N on Busy backoff 1s..30s { … }` waits 1s, doubling up to 30s,
+before each later attempt; the waits count in `time` (exactly for a literal
+N, at most N × cap otherwise).
 An op with any `cost` line costs 0 in the metrics it does not name. Result errors are a named union;
 Ok carries its success payload. Unit is `unit`. No implicit exceptions.
 `type Id = String;` and `type Bytes = List<Nat>;` are transparent aliases: every
