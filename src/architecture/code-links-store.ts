@@ -54,11 +54,13 @@ export async function withStore<T>(
   write: boolean,
   writer: HistoryWriter | undefined,
   use: (store: ArchitectureStore | null) => Promise<T> | T,
+  /** Create the planning store for a write that needs none to exist yet. */
+  create = false,
 ): Promise<T> {
   // A write that needs existing records or links (add, remove, refresh)
   // cannot succeed without a planning store: it reports that and writes
   // nothing, so a failed first write never initialises the project.
-  if (!(await planningExists(root))) return use(null);
+  if (!(create && write) && !(await planningExists(root))) return use(null);
   if (write) await initializeBeforeWrite(root);
   let store: ArchitectureStore;
   try {

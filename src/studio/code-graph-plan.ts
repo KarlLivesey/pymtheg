@@ -156,7 +156,13 @@ export async function planLevel(
       }
       return;
     }
-    if (item.state !== "planned" || !CODE_KINDS.has(item.kind)) return;
+    // A record with no code of its own (a component or module built through
+    // its parts) stays drawn once built, so its parts can be opened from it.
+    if (
+      (item.state !== "planned" && item.state !== "built") ||
+      !CODE_KINDS.has(item.kind)
+    )
+      return;
     const path = placeOf(item.item);
     let place: "here" | { node: string } | undefined;
     if (level.type === "folder") {

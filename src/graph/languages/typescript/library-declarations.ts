@@ -13,6 +13,31 @@ const nameOf = (node: ts.Node): string | undefined => {
 };
 const globalObjectInterfaces = new Set(["Math", "JSON", "Atomics", "Reflect"]);
 
+/** Whether `child` is an operand of the type `parent` composes (not a condition). */
+const isTypeOperand = (parent: ts.Node, child: ts.Node): boolean =>
+  ts.isParenthesizedTypeNode(parent) ||
+  ts.isIntersectionTypeNode(parent) ||
+  ts.isUnionTypeNode(parent) ||
+  (ts.isConditionalTypeNode(parent) &&
+    (child === parent.trueType || child === parent.falseType));
+
+/** How many members named `name` the type literals among a type's operands declare. */
+function literalMembers(type: ts.TypeNode, name: string): number {
+  if (ts.isTypeLiteralNode(type))
+    return type.members.filter((member) => nameOf(member) === name).length;
+  if (ts.isParenthesizedTypeNode(type)) return literalMembers(type.type, name);
+  if (ts.isIntersectionTypeNode(type) || ts.isUnionTypeNode(type))
+    return type.types.reduce(
+      (sum, part) => sum + literalMembers(part, name),
+      0,
+    );
+  if (ts.isConditionalTypeNode(type))
+    return (
+      literalMembers(type.trueType, name) + literalMembers(type.falseType, name)
+    );
+  return 0;
+}
+
 export function inModuleAugmentation(declaration: ts.Declaration): boolean {
   return !!ts.findAncestor(
     declaration.parent,
@@ -60,11 +85,22 @@ export function declaredSymbol(declaration: ts.Declaration, bundled: boolean) {
         namedOwner = owner;
       }
     } else if (ts.isTypeLiteralNode(owner)) {
-      const parent = owner.parent;
+      // The literal is the alias's (or const's) type, or one operand of it
+      // through intersections, unions, conditional branches and parentheses
+      // (`type Screen = Bound<Q> & { debug(): void }`), where it is the only
+      // literal member of that name: `Screen.debug` names one declaration.
+      let child: ts.Node = owner;
+      let parent = owner.parent;
+      while (isTypeOperand(parent, child)) {
+        child = parent;
+        parent = parent.parent;
+      }
       const prefix =
         (ts.isTypeAliasDeclaration(parent) ||
           (ts.isVariableDeclaration(parent) &&
             parent.parent.flags & ts.NodeFlags.Const)) &&
+        parent.type &&
+        literalMembers(parent.type, name) === 1 &&
         nameOf(parent);
       if (!prefix) return undefined;
       symbol = `${prefix}.${symbol}`;

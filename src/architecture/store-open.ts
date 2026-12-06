@@ -2,16 +2,16 @@
 /** Locating, opening and migrating the planning database file. */
 import { beginImmediate } from "../storage/write-lock.js";
 import { createHash } from "node:crypto";
-import { rmSync } from "node:fs";
+import { createReadStream, rmSync } from "node:fs";
 import {
   chmod,
+  copyFile,
   lstat,
   mkdir,
   mkdtemp,
-  readFile,
+  open,
   realpath,
   stat,
-  writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -57,7 +57,15 @@ export async function prepareStorageFile(
   // Closed WAL-format backups need sidecars even for ordinary read-only opens.
   // Freeze those bytes in our own temporary workspace, never mutate the backup.
   if (readOnly) {
-    const header = await readFile(file);
+    // Byte 18 of the header names the journal format; only it is read, so
+    // opening never holds the database file in memory.
+    const header = Buffer.alloc(100);
+    const handle = await open(file, "r");
+    try {
+      await handle.read(header, 0, 100, 0);
+    } finally {
+      await handle.close();
+    }
     if (header[18] === 2) {
       try {
         if ((await stat(file + "-wal")).size > 0)
@@ -72,7 +80,8 @@ export async function prepareStorageFile(
       );
       const copy = join(snapshotDirectory, "snapshot.sqlite");
       try {
-        await writeFile(copy, header, { mode: 0o600 });
+        await copyFile(file, copy);
+        await chmod(copy, 0o600);
       } catch (error) {
         rmSync(snapshotDirectory, { recursive: true, force: true });
         throw error;
@@ -80,7 +89,7 @@ export async function prepareStorageFile(
       databaseFile = "file:" + copy + "?immutable=1";
       snapshotSource = {
         path: file,
-        hash: createHash("sha256").update(header).digest("hex"),
+        hash: await fileHash(file),
       };
     }
   }
@@ -95,11 +104,7 @@ export async function snapshotChanged(source: SnapshotSource | undefined) {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
-  return (
-    createHash("sha256")
-      .update(await readFile(source.path))
-      .digest("hex") !== source.hash
-  );
+  return (await fileHash(source.path)) !== source.hash;
 }
 
 /** Registers the store's SQL functions and returns the supported storage version. */
@@ -195,4 +200,12 @@ export function migrateSchema(db: Database, version: number | bigint) {
     db.exec("ROLLBACK");
     throw error;
   }
+}
+
+/** SHA-256 of a file, read a chunk at a time. */
+async function fileHash(path: string): Promise<string> {
+  const digest = createHash("sha256");
+  for await (const chunk of createReadStream(path))
+    digest.update(chunk as Buffer);
+  return digest.digest("hex");
 }
