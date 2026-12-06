@@ -125,10 +125,12 @@ export async function planHere(
       ? { connections: [{ kind: input.connect.kind, to: input.connect.to }] }
       : {}),
   };
+  // Studio never indexes on a click: the plan is read and written against
+  // the graph as last indexed, without walking and hashing the project.
   // A project with no planning records yet has no version: start the first.
   const current = await planVersionStatus({
     root,
-    noSync: true,
+    storedGraph: true,
     limit: 1,
   }).catch((error: unknown) => {
     if (error instanceof PlanVersionError && error.code === "no-plan")
@@ -139,13 +141,13 @@ export async function planHere(
   const result = open
     ? await changePlanVersion({
         root,
-        noSync: true,
+        storedGraph: true,
         action: "plan",
         items: [item],
       })
     : await changePlanVersion({
         root,
-        noSync: true,
+        storedGraph: true,
         action: "start",
         // Versions are paged; their total numbers the next one.
         id: `v${current.versionsTotal + 1}`,

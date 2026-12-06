@@ -17,7 +17,7 @@ import {
   removedRecordsInUse,
 } from "../architecture/planning-integrity.js";
 import { prepareAndIndexInWorker } from "../architecture/runner.js";
-import { planSchema } from "../architecture/schema.js";
+import { documentPathProblem, planSchema } from "../architecture/schema.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
@@ -68,6 +68,8 @@ export async function editArchitectureDocument(
   /** Who made the change, shown with the revision. */
   source = "Edited in Studio",
 ) {
+  const problem = documentPathProblem(path);
+  if (problem) throw new StudioError(400, problem);
   return architectureAccess.write(architecture, signal, async (owned) => {
     const store = await architectureAccess.open(architecture, true);
     // A store with no revision yet takes its first document from none ("").
@@ -145,8 +147,7 @@ export async function editArchitectureDocument(
       owned,
     );
     const regression = head
-      ? (planningIntegrityRegression(head, prepared.index) ??
-        removedRecordsInUse(store, head, prepared.index))
+      ? planningIntegrityRegression(head, prepared.index)
       : null;
     if (regression) throw new ArchitectureConflict(regression);
     if (owned.aborted)
@@ -158,7 +159,17 @@ export async function editArchitectureDocument(
       prepared.documents,
       prepared.index,
       head?.id ?? null,
-      inTransaction ? { inTransaction } : {},
+      {
+        // Records the edit deletes are checked after the caller's own writes
+        // in the same transaction (a removal that drops its version entry),
+        // so only what is still in use then is refused.
+        inTransaction: (db, recorded, saved) => {
+          inTransaction?.(db, recorded, saved);
+          const inUse =
+            head && removedRecordsInUse(store, head, prepared.index);
+          if (inUse) throw new ArchitectureConflict(inUse);
+        },
+      },
       owned,
     );
   });

@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: MIT
+/** Built-in declarations every file can use without declaring them.
+ *
+ * `Option<T>` is a generic union, `Some(T) | None`, so matching, variant
+ * construction, contract facts, behaviour and scaffolds all treat it as the
+ * union a planner would otherwise declare. A file that sees its own `Option`
+ * uses that one instead. The prelude is parsed from this constant, never
+ * from a project file, and joins the IR only when a source names `Option`. */
+import { parse } from "../language/parser.js";
+import type { Decl } from "../language/ast.js";
+import type { Snapshot } from "../language/project.js";
+
+export const preludeFile = "pymtheg:prelude.pym";
+const preludeSource = "type Option<T> = Some(T) | None;\n";
+
+/** The prelude declarations a snapshot needs: those it names and does not declare. */
+export function preludeDeclarations(snapshot: Snapshot): Decl[] {
+  const declared = new Set(
+    snapshot.sources.flatMap((s) => s.parsed.declarations.map((d) => d.name)),
+  );
+  const names = (word: string) =>
+    snapshot.sources.some((s) => new RegExp(`\\b${word}\\b`).test(s.text));
+  // Map's get returns the built-in Option, even beside a project's own.
+  return parse(preludeFile, preludeSource).declarations.filter(
+    (d) =>
+      (!declared.has(d.name) && names(d.name)) ||
+      (d.name === "Option" && names("Map")),
+  );
+}

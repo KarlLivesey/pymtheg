@@ -24,6 +24,11 @@ export interface RustProbe {
   /** The rustup toolchain every process is pinned to, when rustup manages it. */
   rustupToolchain?: string;
   configuration: string;
+  /**
+   * No root manifest: each root's own probe, by root folder (its stamp
+   * covers that root's toolchain file). The fields above are the first's.
+   */
+  roots?: Record<string, RustProbe>;
 }
 
 export interface RustInstallation extends RustProbe {

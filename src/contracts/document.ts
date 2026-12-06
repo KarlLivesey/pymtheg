@@ -42,6 +42,8 @@ export type ContractType =
   // A type parameter of the generic declaration that uses it.
   | { kind: "parameter"; name: string }
   | { kind: "list"; element: ContractType }
+  /** Built-in Map with a scalar key. */
+  | { kind: "map"; key: ContractType; value: ContractType }
   | { kind: "result"; ok: ContractType; error: ContractType };
 interface Origin {
   symbolId: string;
@@ -184,6 +186,8 @@ export function contractDocument(
         return { kind: "parameter", name: t.name };
       case "list":
         return { kind: "list", element: type(t.element) };
+      case "map":
+        return { kind: "map", key: type(t.key), value: type(t.value) };
       case "result":
         return { kind: "result", ok: type(t.ok), error: type(t.error) };
     }

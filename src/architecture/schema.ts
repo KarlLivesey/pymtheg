@@ -21,6 +21,34 @@ const projectPath = (message: string) =>
         !s.includes("\0"),
       message,
     );
+/**
+ * Why a document path given as input is not in its one canonical form, or
+ * null: non-empty segments separated by single "/", none of them "." or
+ * "..", no leading or trailing "/", no "\\" and no NUL. Two spellings of
+ * one file ("a/b.md", "a//b.md") would otherwise be two documents written
+ * to the same design file. Stored documents keep the looser rule above, so
+ * a store written before this rule still reads.
+ */
+export function documentPathProblem(path: string): string | null {
+  const segments = path.split("/");
+  return path.length === 0 ||
+    path.length > 4096 ||
+    path.includes("\\") ||
+    path.includes("\0") ||
+    segments.some((s) => s === "" || s === "." || s === "..")
+    ? `Use a relative document path, spelt one way: ${JSON.stringify(path)} has an empty, "." or ".." segment, a leading or trailing "/", a "\\" or a NUL.`
+    : null;
+}
+/** Why the first of these input paths is not canonical, or null. */
+export function nonCanonicalDocumentPath(
+  paths: Iterable<string>,
+): string | null {
+  for (const path of paths) {
+    const problem = documentPathProblem(path);
+    if (problem) return problem;
+  }
+  return null;
+}
 export const documentSchema = z
   .object({
     path: projectPath("Use a relative document path"),
@@ -228,9 +256,36 @@ export const listedRevisionSchema = revisionSchema.extend({
 export const revisionPageSchema = z
   .object({ items: z.array(listedRevisionSchema), total: z.number() })
   .strict();
+/** The overview's counts when it is read without its records (`summary=1`). */
+export const overviewSummarySchema = z
+  .object({
+    /** Records of each kind, owner groups left out. */
+    kinds: z.record(z.string(), z.number()),
+    /** Planning records (`plan:`) of each kind. */
+    planningKinds: z.record(z.string(), z.number()),
+    /** Documents that hold planning records. */
+    planningDocuments: z.array(z.string()),
+    designDocumentCount: z.number(),
+    conflictCount: z.number(),
+    /** Catalogue calls with unrecorded or partial argument bindings. */
+    partialBindings: z.number(),
+    headings: z
+      .object({
+        total: z.number(),
+        first: z.array(
+          z.object({ id: z.string(), name: z.string(), key: z.string() }),
+        ),
+      })
+      .strict(),
+    entityCount: z.number(),
+  })
+  .strict();
+export type OverviewSummary = z.infer<typeof overviewSummarySchema>;
 export const overviewSchema = z
   .object({
     index: indexSchema.nullable(),
+    /** With `summary=1`: the counts, and `index` without records or edges. */
+    summary: overviewSummarySchema.optional(),
     /** The newest revisions plus the current, displayed and parent ones. */
     revisions: z.array(listedRevisionSchema),
     revisionTotal: z.number(),

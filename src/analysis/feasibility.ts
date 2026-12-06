@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: MIT
-import type { Callable, Expr, Param, TypeRef } from "../language/ast.js";
+import type {
+  Callable,
+  Expr,
+  ExprArm,
+  Param,
+  TypeRef,
+} from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
-import type { ProjectIR } from "../semantic/core.js";
+import type { ProjectIR, Type } from "../semantic/core.js";
+import { variants } from "../semantic/core-types.js";
 import { pathKey } from "./facts-core.js";
 import { scalarFields } from "./facts.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
@@ -141,6 +148,21 @@ export function scalarFeasibility(
 
 const scalars = (params: Param[]): Variable[] =>
   params.map((p) => ({ path: p.name, type: p.type }));
+/** The scalars a value of type `t` named `path` offers to a constraint:
+ * itself when scalar, a list's `count` (never negative), and the scalar
+ * fields of a record. */
+function valueVariables(
+  ir: ProjectIR,
+  path: string,
+  t: Type | undefined,
+  ref: TypeRef,
+): Variable[] {
+  if (t?.kind === "primitive")
+    return [{ path, type: { ...ref, name: t.name } }];
+  if (t?.kind === "list")
+    return [{ path: path + ".count", type: { ...ref, name: "Nat", args: [] } }];
+  return scalarFields(ir, path, t);
+}
 /** Scalar parameters and the result, with the scalar fields of record ones. */
 function contractVariables(ir: ProjectIR, d: Callable): Variable[] {
   const values = [
@@ -149,16 +171,57 @@ function contractVariables(ir: ProjectIR, d: Callable): Variable[] {
   ];
   return [
     ...scalars(values),
-    ...values.flatMap((p) =>
-      scalarFields(ir, p.name, ir.types.get(nodeKey(p.type.span))),
-    ),
+    ...values.flatMap((p) => {
+      const t = ir.types.get(nodeKey(p.type.span));
+      return t?.kind === "list"
+        ? valueVariables(ir, p.name, t, p.type)
+        : scalarFields(ir, p.name, t);
+    }),
   ];
 }
+/** An ensures of the form `match result { Tag(x) => ..., _ => ... }`. */
+const resultMatch = (e: Expr): e is Extract<Expr, { kind: "match" }> =>
+  e.kind === "match" && e.expr.kind === "name" && e.expr.name === "result";
+/** Whether one arm of a `match result` postcondition can hold, together with
+ * the operation's other contract conditions. The arm's binding offers its
+ * payload's scalars (a list payload its count). */
+export function armFeasibility(ir: ProjectIR, d: Callable, arm: ExprArm) {
+  const resultType = ir.types.get(nodeKey(d.result.span));
+  const payload =
+    arm.binding && resultType
+      ? (variants(ir, resultType).get(arm.tag) ?? undefined)
+      : undefined;
+  return scalarFeasibility(
+    [
+      ...contractVariables(ir, d),
+      ...(arm.binding && payload
+        ? valueVariables(ir, arm.binding, payload, d.result)
+        : []),
+    ],
+    d.meta.bounds,
+    [
+      ...d.meta.requires,
+      ...d.meta.ensures.filter((e) => !resultMatch(e)),
+      arm.value,
+    ],
+  );
+}
 export function guaranteeFeasibility(ir: ProjectIR, d: Callable) {
-  return scalarFeasibility(contractVariables(ir, d), d.meta.bounds, [
+  const plain = scalarFeasibility(contractVariables(ir, d), d.meta.bounds, [
     ...d.meta.requires,
-    ...d.meta.ensures,
+    ...d.meta.ensures.filter((e) => !resultMatch(e)),
   ]);
+  if (plain.impossible) return plain;
+  // Each `match result` postcondition holds when one of its arms can: the
+  // contract is impossible when every arm of one of them is.
+  let supported = plain.supported;
+  for (const m of d.meta.ensures.filter(resultMatch)) {
+    const arms = m.arms.map((arm) => armFeasibility(ir, d, arm));
+    if (arms.every((a) => a.impossible))
+      return { supported: true, impossible: true, witness: {} };
+    if (!arms.some((a) => a.supported && !a.impossible)) supported = false;
+  }
+  return { ...plain, supported };
 }
 export function feasibility(
   ir: ProjectIR,

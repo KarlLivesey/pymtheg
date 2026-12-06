@@ -112,7 +112,14 @@ export type Stmt = Located & {
   yesSpan?: Span;
   noSpan?: Span;
 } & (
-    | { kind: "let"; name: string; expr: Expr; mutable?: boolean }
+    | {
+        kind: "let";
+        name: string;
+        expr: Expr;
+        mutable?: boolean;
+        /** `let x: T = e;` states the local's type. */
+        type?: TypeRef;
+      }
     /** `name = expr;` replaces the value of a `let mut` local. */
     | { kind: "assign"; name: string; expr: Expr; nameSpan?: Span }
     /** `let name = result?;` binds the Ok payload or passes the error on. */
@@ -146,7 +153,13 @@ export type Stmt = Located & {
     | { kind: "return" | "propagate" | "assert"; expr: Expr }
     /** `parallel { call a() as x; call b() as y; }`: each statement is a
      * branch; the branches run at once and the block ends when all have. */
-    | { kind: "parallel"; body: Stmt[] }
+    | {
+        kind: "parallel";
+        body: Stmt[];
+        /** `parallel for x in xs { call g(x) as r; }`: one call per element
+         * (or index), all at once; r is Ok, or the error of a failing call. */
+        each?: { name: string; count: Expr; nameSpan?: Span };
+      }
     | {
         kind: "own";
         name: string;
@@ -325,6 +338,8 @@ export function expressions(s: Stmt): Expr[] {
       return s.bound ? [s.test, s.bound] : [s.test];
     case "for":
       return [s.count];
+    case "parallel":
+      return s.each ? [s.each.count] : [];
     case "retry":
       return [
         s.count,

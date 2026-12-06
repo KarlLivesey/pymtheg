@@ -478,6 +478,40 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
             break;
           }
           case "parallel": {
+            if (s.each) {
+              // Every iteration runs at once: each owns only its element,
+              // and an outer resource is shared, so only read-borrowed.
+              for (const b of s.body)
+                if (b.kind === "invoke")
+                  for (const a of b.args)
+                    if (
+                      a.expr.kind === "name" &&
+                      a.expr.name !== s.each.name &&
+                      state.has(a.expr.name) &&
+                      a.mode !== "borrow"
+                    )
+                      emit(
+                        "O005",
+                        `${a.expr.name} is used by every iteration of a parallel for while mutably borrowed or transferred`,
+                        a.expr.span,
+                        [state.get(a.expr.name)!.origin],
+                      );
+              // Otherwise ownership is a loop's: elements in turn.
+              current = walk(
+                [
+                  {
+                    kind: "for",
+                    name: s.each.name,
+                    count: s.each.count,
+                    body: s.body,
+                    span: s.span,
+                  },
+                ],
+                state,
+                inCancel,
+              );
+              break;
+            }
             // Branches run at once: a resource two branches use must only
             // be read-borrowed by both. Otherwise the branches act as in
             // sequence, each call checked against the state before it.

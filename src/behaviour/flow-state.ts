@@ -94,6 +94,7 @@ export function resourceIds(value: Value): string[] {
   if (Array.isArray(value)) return value.flatMap(resourceIds);
   if ("resource" in value) return [value.resource];
   if ("tag" in value) return resourceIds(value.value);
+  if ("map" in value) return value.map.flat().flatMap(resourceIds);
   return Object.values(value.fields).flatMap(resourceIds);
 }
 export function materialize(
@@ -169,7 +170,9 @@ export function returned(plan: FlowProgram, s: FlowState, value: Value): void {
     return;
   }
   if (frame.cancelling) {
+    if (frame.stopping && !parent.stoppable) return; // back to the fan-out
     parent.cancelling = true;
+    if (frame.stopping) parent.stopping = true;
     parent.pc = plan.programs.get(parent.flow)!.cancel ?? 0;
     return;
   }

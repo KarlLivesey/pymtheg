@@ -7,9 +7,7 @@ import { importResolutionSchema } from "../architecture/schema.js";
 import { identity, json } from "../shared/identity.js";
 import {
   architectureBundle,
-  bundleLabel,
-  bundleOutcome,
-  bundlePreview,
+  importArchitectureBundleSource,
   importArchitectureFolder,
   type ImportOptions,
 } from "../studio/import-source.js";
@@ -92,22 +90,19 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
   const project = resolve(args[into + 1]!);
   // A design exported from Studio ("Export this revision") is restored as
   // the design it holds, as Studio's own import does, not kept as one file.
-  const bundle = await architectureBundle(args[1]);
+  const bundle = await architectureBundle(args[1], signal);
   if (bundle) {
-    if (previewOnly) {
-      writeImport(bundlePreview(bundle, options).summary);
-      return;
-    }
     const studio = await import("../studio/service.js");
     const service = studio.createStudioService(project);
     try {
-      const index = await studio.importArchitectureBundle(
+      const outcome = await importArchitectureBundleSource(
         service,
-        bundleLabel(bundle, options),
         bundle,
+        options,
         signal,
       );
-      writeImport(bundleOutcome(bundle, options, index).summary);
+      writeImport(outcome.summary);
+      process.exitCode = outcome.exitCode;
     } finally {
       await studio.close(service);
     }
