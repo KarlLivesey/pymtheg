@@ -304,6 +304,7 @@ export async function architectureReadRoutes({
         reason: proposal.reason,
         ref: proposed?.graphId ?? null,
         name: proposed?.identity ?? null,
+        kind: proposed?.kind ?? null,
         path: proposed?.path ?? null,
         line: proposed?.line ?? null,
       },

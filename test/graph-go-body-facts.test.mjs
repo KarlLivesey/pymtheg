@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // OBS-4: the Go module records body facts for every function and method
-// declaration in its parse output, so observation never reparses
-// (docs/changes/OBS-0.md, "Body categories"). They sit in the file's data,
+// declaration in its parse output, so observation never reparses. They sit in the file's data,
 // keyed by symbol key, not in symbol data, which the position-independent
 // surface and implements keys hash.
 import assert from "node:assert/strict";
