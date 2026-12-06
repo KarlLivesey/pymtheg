@@ -37,13 +37,17 @@ export interface PlanningRecords {
 }
 
 function fromRows(db: Database): PlanningRecords {
-  const duplicates = db.prepare(
-    "SELECT COUNT(*) AS n FROM plan_records WHERE id = ?",
+  // IDs defined more than once (rare), read once for the reader.
+  const duplicates = new Set(
+    db
+      .prepare("SELECT id FROM plan_records GROUP BY id HAVING COUNT(*) > 1")
+      .all()
+      .map((r) => String(r.id)),
   );
   const toEntity = (row: Record<string, unknown>) => {
     const item = JSON.parse(String(row.body)) as PlanItem;
     const entity = planEntity(item, String(row.document), Number(row.position));
-    if (Number(duplicates.get(item.id)?.n ?? 0) > 1) {
+    if (duplicates.has(item.id)) {
       entity.conflictOf = entity.id;
       entity.id =
         entity.id +
