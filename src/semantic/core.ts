@@ -46,6 +46,7 @@ const builtinTypeNames = [
   "Bool",
   "String",
   "Unit",
+  "Duration",
   "List",
   "Result",
 ];
