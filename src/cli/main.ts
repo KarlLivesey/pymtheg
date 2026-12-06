@@ -122,10 +122,6 @@ try {
     process.exitCode = await (
       await import("./plan.js")
     ).planCommand(args.slice(1), cancel.signal);
-  } else if (args[0] === "observe") {
-    process.exitCode = await (
-      await import("../implementation/cli.js")
-    ).observeCommand(args.slice(1), cancel.signal);
   } else if (args[0] === "trust") {
     await trustCommand(run);
   } else if (args[0] === "install" || args[0] === "uninstall") {
@@ -140,11 +136,19 @@ try {
     await initCommand(run);
   } else if (args[0] === "import-architecture") {
     await importArchitectureCommand(run);
+  } else if (args[0] === "graph-daemon" && args.length === 2) {
+    // Internal: the shared auto-sync daemon an MCP server or Studio starts.
+    const { runGraphDaemon } = await import("../mcp/graph-daemon.js");
+    await runGraphDaemon(resolve(args[1]!));
   } else if (args[0] === "mcp") {
-    const launch = outputPluginArguments(args.slice(1));
+    // Auto-sync is on unless turned off here or by PYMTHEG_AUTO_SYNC=0.
+    const noAutoSync = args.includes("--no-auto-sync");
+    const launch = outputPluginArguments(
+      args.slice(1).filter((arg) => arg !== "--no-auto-sync"),
+    );
     if (launch.rest.length > 1)
       throw Error(
-        `Use ${identity.cli} mcp [PROJECT_DIRECTORY] [--plugin TARGET=PATH]`,
+        `Use ${identity.cli} mcp [PROJECT_DIRECTORY] [--plugin TARGET=PATH] [--no-auto-sync]`,
       );
     const outputs = await loadOutputRegistry(
       launch.specifications,
@@ -152,7 +156,10 @@ try {
       { timeoutMs: launch.timeoutMs },
     );
     const { runAgentStdio } = await import("../mcp/server.js");
-    await runAgentStdio(launch.rest[0], cancel.signal, outputs);
+    const { autoSyncDisabled } = await import("../graph/auto-sync.js");
+    await runAgentStdio(launch.rest[0], cancel.signal, outputs, {
+      autoSync: !noAutoSync && !autoSyncDisabled(),
+    });
   } else if (args[0] === "scaffold") {
     await scaffoldCommand(run);
   } else if (args[0] === "doctor") {
@@ -196,12 +203,15 @@ try {
     } else process.stdout.write(formatted);
   } else if (args[0] === "studio") {
     const { startStudio } = await import("../studio/server.js");
-    const launch = outputPluginArguments(args.slice(1));
+    const noAutoSync = args.includes("--no-auto-sync");
+    const launch = outputPluginArguments(
+      args.slice(1).filter((arg) => arg !== "--no-auto-sync"),
+    );
     const rest = [...launch.rest];
     const path = rest[0] && !rest[0].startsWith("--") ? rest.shift()! : ".";
     if (rest.length && (rest.length !== 2 || rest[0] !== "--port"))
       throw Error(
-        `Use ${identity.cli} studio PATH [--port PORT] [--plugin TARGET=PATH]`,
+        `Use ${identity.cli} studio PATH [--port PORT] [--plugin TARGET=PATH] [--no-auto-sync]`,
       );
     const port = rest.length ? Number(rest[1]) : 0;
     if (!Number.isInteger(port) || port < 0 || port > 65535)
@@ -215,6 +225,7 @@ try {
       path,
       port,
       outputRegistry,
+      autoSync: !noAutoSync,
     });
     console.log(
       `Pymtheg Studio\nOpen in Firefox: ${app.url}\nPress Ctrl-C to close the workspace.`,

@@ -6,7 +6,7 @@
  */
 import { contractExpression } from "./expression.js";
 import type { Callable, Expr, Machine, Stmt } from "../language/ast.js";
-import { nodeKey } from "../language/ast.js";
+import { nodeKey, wildcard } from "../language/ast.js";
 import {
   callable,
   memberType,
@@ -116,6 +116,8 @@ export type ContractStatement =
       outcome: string;
       /** The wait schedule between attempts, as source text, for a note. */
       backoff?: string;
+      /** The time limit after which no attempt starts, for a note. */
+      within?: string;
       body: ContractStatement[];
     }
   | { kind: "return"; value: ContractExpr }
@@ -342,6 +344,11 @@ export function lowerBody(
         };
       case "unknown":
         return { kind: "unknown", reason: e.reason };
+      case "if":
+      case "match":
+        throw new BodyUnsupported(
+          "Conditional expressions are not emitted yet",
+        );
     }
   };
   const block = (body: Stmt[]): ContractStatement[] => body.map(statement);
@@ -384,12 +391,22 @@ export function lowerBody(
         };
       case "match": {
         const t = typeOf(s.expr),
-          payloads = t ? variants(ir, t) : new Map<string, Type | null>();
+          payloads = t ? variants(ir, t) : new Map<string, Type | null>(),
+          named = new Set(s.arms.map((a) => a.tag));
+        // A wildcard arm becomes one arm per outcome it covers, so emitters
+        // only ever see named outcomes.
+        const arms = s.arms.flatMap((a) =>
+          a.tag === wildcard
+            ? [...payloads.keys()]
+                .filter((tag) => !named.has(tag))
+                .map((tag) => ({ ...a, tag }))
+            : [a],
+        );
         return {
           kind: "match",
           value: expr(s.expr),
           ...(t?.kind === "result" ? { result: true as const } : {}),
-          arms: s.arms.map((a) => {
+          arms: arms.map((a) => {
             const payload = payloads.get(a.tag),
               { unionId, unionArgs } = owner(t, a.tag);
             bind(a.binding, payload);
@@ -422,6 +439,7 @@ export function lowerBody(
           kind: "retry",
           count: expr(s.count),
           outcome: s.outcome,
+          ...(s.within ? { within: contractExpression(s.within.expr) } : {}),
           ...(s.backoff
             ? {
                 backoff: `wait ${contractExpression(s.backoff.base)}${s.backoff.cap ? `, doubling up to ${contractExpression(s.backoff.cap)}` : ", doubling"}, before each later attempt`,

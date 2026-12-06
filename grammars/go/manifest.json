@@ -29,6 +29,16 @@
         "grammar.js",
         "test/corpus/declarations.txt"
       ]
+    },
+    {
+      "file": "patches/0003-own-empty-statement-runs.patch",
+      "origin": "pymtheg",
+      "author": "Pymtheg (not upstream)",
+      "what": "An empty statement is no token in Go, so a `;` run may start a statement list or follow any separator: `func() { ; run() }` and `a(); ; b()` parse (both failed the file before). Each `;` that is not the separator is an `empty_statement` node (`{ ;; }` now has two)",
+      "paths": [
+        "grammar.js",
+        "test/corpus/pymtheg_empty_statements.txt"
+      ]
     }
   ],
   "tools": {
@@ -37,5 +47,5 @@
     "binaryen": "version_132"
   },
   "abi": 15,
-  "sha256": "e4a54cba4869bbfa52d01ff59a01ca3f70efadcffadb405bcfe0fd498e9e5d28"
+  "sha256": "162e227c10abf0edcb2ee5236ce1762d9c58fe78a922a6e83015bc964fab484e"
 }

@@ -283,6 +283,25 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           (e.op === "||" && e.left.kind === "literal" && e.left.value === true))
       )
         return expression(e.left, bindings);
+      if (e.kind === "if" || e.kind === "match") {
+        const test = expression(e.kind === "if" ? e.test : e.expr, bindings);
+        if (
+          e.kind === "if" &&
+          e.test.kind === "literal" &&
+          typeof e.test.value === "boolean"
+        )
+          return add(test, expression(e.test.value ? e.yes : e.no, bindings));
+        upper = true;
+        const branches =
+          e.kind === "if" ? [e.yes, e.no] : e.arms.map((a) => a.value);
+        return add(
+          test,
+          branches.reduce<Cost | null>(
+            (n, b) => join(n, expression(b, bindings)),
+            null,
+          ) ?? zero,
+        );
+      }
       if (e.kind === "binary" && ["&&", "||"].includes(e.op)) {
         upper = true;
         return add(expression(e.left, bindings), expression(e.right, bindings));
@@ -503,12 +522,16 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
               };
             } else {
               const all = join(a.next, a.returned) ?? zero,
-                work = add(
+                attempts = add(
                   multiply(count, all),
                   s.kind === "retry" && s.backoff && metric === "time"
                     ? backoffWaits(count, s.backoff)
                     : zero,
-                );
+                ),
+                work =
+                  s.kind === "retry" && s.within && metric === "time"
+                    ? withinLimit(attempts, size(s.within.expr), all)
+                    : attempts;
               item = {
                 next: work,
                 returned: a.returned === null ? null : work,
@@ -723,4 +746,16 @@ function backoffWaits(
         kind: "unknown",
         reason: "uncapped backoff with a count that is not fixed",
       };
+}
+/**
+ * Time of a retry with `within x`: no attempt starts after x has passed, so
+ * it takes at most x plus one attempt. That bound replaces the count-based
+ * one when it is fixed and smaller, or when the count-based one is not fixed.
+ */
+function withinLimit(attempts: Cost, within: Cost, attempt: Cost): Cost {
+  const limit = add(within, attempt);
+  if (limit.kind !== "constant") return attempts;
+  return attempts.kind === "constant" && attempts.value <= limit.value
+    ? attempts
+    : limit;
 }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { WorkerInventory } from "./graph-worker.js";
 import type { operationError } from "./operation-errors.js";
 import { findProjectRoot } from "../storage/local.js";
 import { Worker } from "node:worker_threads";
@@ -79,6 +80,12 @@ export interface GraphJobsOptions {
    * when the job finishes, with its session: the next job starts a new one.
    */
   restingBytes?: number;
+  /**
+   * Whether a worker that kept `memory` after a job is ended (default: its
+   * live heap exceeds `restingBytes`). Auto-sync keeps its worker, and the
+   * program it holds, unless the machine is short of memory.
+   */
+  retireAfter?: (memory: { liveBytes: number; heapBytes: number }) => boolean;
   /**
    * The code a new worker would run (the package version and build). A
    * worker started under another value is ended before the next job, so an
@@ -169,6 +176,9 @@ export interface GraphJobs {
   readonly clock: () => number;
   readonly idleMs: number;
   readonly restingBytes: number;
+  readonly retireAfter:
+    | ((memory: { liveBytes: number; heapBytes: number }) => boolean)
+    | undefined;
   readonly codeVersion: () => string;
   /** The code version the current worker was started under. */
   workerCode: string | undefined;
@@ -206,6 +216,7 @@ export function createGraphJobs(
     clock: options.clock ?? Date.now,
     idleMs: options.idleMs ?? 10 * 60_000,
     restingBytes: options.restingBytes ?? defaultRestingBytes,
+    retireAfter: options.retireAfter,
     codeVersion: options.codeVersion ?? installedCodeVersion,
     workerCode: undefined,
     worker: undefined,
@@ -223,15 +234,28 @@ export function activeId(jobs: GraphJobs) {
   return jobs.current && !jobs.current.exited ? jobs.current.id : null;
 }
 
-export function start(jobs: GraphJobs, request: Omit<GraphRequest, "root">) {
+export function start(
+  jobs: GraphJobs,
+  request: Omit<GraphRequest, "root">,
+  /** Auto-sync: the tree as the live inventory holds it, in place of a walk. */
+  inventory?: WorkerInventory,
+) {
   if (findProjectRoot(jobs.root) !== jobs.root)
     throw Error(
       "Graph boundary differs from the MCP launch root. Launch at the project root or initialize this directory before indexing; parent projects are never indexed implicitly.",
     );
   if (jobs.closed) throw Error("Graph session closed; reconnect.");
   if (activeId(jobs))
-    throw Error(
-      "A graph job is running. Read or cancel its jobId with graph_result before starting another.",
+    // Retryable: the job ends, and the same request then starts.
+    throw Object.assign(
+      Error(
+        "A graph job is running. Read or cancel its jobId with graph_result before starting another.",
+      ),
+      {
+        code: "busy",
+        retryable: true,
+        action: `Wait for graph job ${activeId(jobs)} with graph_result (wait:true) or cancel it, then retry.`,
+      },
     );
   releaseIfIdle(jobs);
   // A worker started under other code (an upgrade or rebuild on disk) is
@@ -259,6 +283,7 @@ export function start(jobs: GraphJobs, request: Omit<GraphRequest, "root">) {
     kind: "request",
     id: job.id,
     request: { ...request, root: jobs.root, rustSourceFirst: true },
+    ...(inventory ? { inventory } : {}),
   });
   jobs.jobs.set(job.id, job);
   while (jobs.jobs.size > agentLimits.graphJobs)
@@ -323,7 +348,12 @@ function startWorker(jobs: GraphJobs, code: string): Worker {
     if (m.memory) job.memory = m.memory;
     // A worker that keeps more than its bound between jobs is ended now,
     // not when it has been idle: only the next job's start-up is lost.
-    if (m.memory && m.memory.liveBytes > jobs.restingBytes) {
+    if (
+      m.memory &&
+      (jobs.retireAfter
+        ? jobs.retireAfter(m.memory)
+        : m.memory.liveBytes > jobs.restingBytes)
+    ) {
       job.workerEnded = true;
       void retire(jobs);
     }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { Span } from "../shared/identity.js";
-import type { Meta, Stmt } from "./ast.js";
+import { wildcard, type Meta, type Stmt } from "./ast.js";
 import {
   ParseError,
   eat,
@@ -150,9 +150,9 @@ export function stmt(c: Cursor): Stmt {
       const arms: Extract<Stmt, { kind: "match" }>["arms"] = [];
       while (!is(c, "}") && peek(c).kind !== "eof") {
         const start = peek(c).span,
-          tag = id(c);
+          tag = eat(c, wildcard) ? wildcard : id(c);
         let binding: string | null = null;
-        if (eat(c, "(")) {
+        if (tag !== wildcard && eat(c, "(")) {
           binding = id(c);
           need(c, ")");
         }
@@ -201,12 +201,17 @@ export function stmt(c: Cursor): Stmt {
           span: span(c, backoffStart),
         };
       }
+      const withinStart = peek(c).span;
+      const within = eat(c, "within")
+        ? { expr: expr(c), span: span(c, withinStart) }
+        : undefined;
       const body = block(c);
       s = {
         kind: "retry",
         count,
         outcome,
         ...(backoff ? { backoff } : {}),
+        ...(within ? { within } : {}),
         body: body.body,
         bodySpan: body.span,
         span: span(c, t.span),
