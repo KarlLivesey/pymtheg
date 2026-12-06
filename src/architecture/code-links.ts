@@ -15,6 +15,7 @@ import type { GraphSymbol } from "../graph/types.js";
 import { graphView, openGraph } from "./code-links-graph.js";
 import { plannedItems, type PlannedItem } from "./code-links-planned.js";
 import { resolveAll } from "./code-links-resolve.js";
+import { linkReviewHash } from "./plan-entity.js";
 import {
   captureSymbol,
   chooseSymbol,
@@ -183,7 +184,7 @@ export async function createCodeLink(
       refreshed: null,
       note: input.note ?? "",
       ...reviewedTextField(text),
-      reviewedRecordHash: chosen.record.contentHash,
+      reviewedRecordHash: linkReviewHash(chosen.record),
     };
     if (input.writer) value.created = input.writer.now();
     const key = JSON.stringify([

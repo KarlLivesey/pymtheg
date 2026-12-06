@@ -4,6 +4,7 @@ import type { PlanKind } from "./schema.js";
 import { ArchitectureConflict, retryableWhenStale } from "./import-merge.js";
 import { newPlanItem } from "./planning.js";
 import { sha } from "./code-links-fingerprint.js";
+import { linkReviewHash } from "./plan-entity.js";
 import { graphView, openGraph, symbolReference } from "./code-links-graph.js";
 import { recordTwins, resolveAll } from "./code-links-resolve.js";
 import {
@@ -112,8 +113,10 @@ export async function createRequirement(
 
 /** The record's current content hash, recorded as reviewed with the link. */
 const recordHash = (store: ArchitectureStore, record: string) => {
-  const hash = planningRecords(store).get(record)?.contentHash;
-  return hash === undefined ? {} : { reviewedRecordHash: hash };
+  const current = planningRecords(store).get(record);
+  return current === undefined
+    ? {}
+    : { reviewedRecordHash: linkReviewHash(current) };
 };
 
 export interface CodeLinkIdInput extends CodeLinkOptions {
