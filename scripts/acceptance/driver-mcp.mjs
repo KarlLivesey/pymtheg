@@ -2,7 +2,7 @@
 // The MCP server steps and the stdio client they drive it with.
 
 import { spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { BROKEN_CODE, BROKEN_MESSAGE, PROJECT, UNLINKED_PUBLIC, baseEnv } from "./driver-env.mjs";
 import { exit, same } from "./driver-expect.mjs";
@@ -400,6 +400,32 @@ export async function mcpSteps(pym) {
     {
       expect: ok(({ started, status }) =>
         same([started.version?.id, status.version?.id, status.version?.progress?.total, (status.version?.items ?? []).map((i) => i.item)], ["v1", "v1", 1, ["R1"]], "plan version v1 with R1"),
+      ),
+    },
+  );
+  // History archive over MCP: export everything, import it back (nothing new),
+  // then remove the archive so the repository holds only design text.
+  await call(
+    "mcp-design_history",
+    'design_history {action:"export", file}, then {action:"import", file}',
+    ["design_history"],
+    guarded(async () => {
+      const file = "acceptance-history.json";
+      try {
+        const exported = await tool("design_history", { action: "export", file });
+        const imported = await tool("design_history", { action: "import", file });
+        return { exported, imported };
+      } finally {
+        rmSync(join(PROJECT, file), { force: true });
+      }
+    }),
+    {
+      expect: ok(({ exported, imported }) =>
+        same(
+          [exported.planVersions, exported.codeLinks >= 6, exported.checkpoints >= 1, imported.keptCurrent, imported.design?.planVersions, imported.design?.codeLinks],
+          [1, true, true, true, 0, 0],
+          "history export and re-import",
+        ),
       ),
     },
   );
