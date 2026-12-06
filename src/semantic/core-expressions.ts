@@ -14,12 +14,16 @@ import {
   type Env,
 } from "./core-context.js";
 import {
+  bindParams,
   callable,
   compatible,
   errorType,
+  hasParam,
+  memberType,
   primitive,
   resourceCollection,
   resourceResult,
+  substitute,
   typeKey,
   variants,
   type Type,
@@ -195,8 +199,10 @@ export function expression(
           d?.kind === "type"
             ? d.fields?.find((f) => f.name === e.name)
             : undefined;
-        if (f) t = resolve(ctx, f.type, d!);
-        else
+        if (f) {
+          resolve(ctx, f.type, d!);
+          t = memberType(ctx.ir, b, f.type);
+        } else
           add(
             ctx,
             "T005",
@@ -288,7 +294,20 @@ export function expression(
           add(ctx, "T005", `${e.name} is not a record type`, e.span, [d.span]);
         break;
       }
-      t = { kind: "nominal", id: d.id };
+      // A generic record takes its type arguments from the expected type,
+      // or else from its field values in source order.
+      const params = d.typeParams ?? [];
+      const given =
+        expected?.kind === "nominal" && expected.id === d.id
+          ? expected.args
+          : undefined;
+      const inferred = new Map<string, Type>();
+      const known = () =>
+        given ??
+        params.map(
+          (p): Type =>
+            inferred.get(p) ?? { kind: "param", name: p, owner: d.id },
+        );
       const seen = new Set<string>();
       for (const f of e.fields) {
         if (seen.has(f.name))
@@ -297,18 +316,38 @@ export function expression(
         const declared = d.fields.find((x) => x.name === f.name);
         if (!declared)
           add(ctx, "T005", `Unknown field ${f.name}`, f.value.span, [d.span]);
+        const raw = declared ? resolve(ctx, declared.type, d) : undefined;
+        const want = raw && substitute(raw, d.id, params, known());
         const a = expression(
           ctx,
           f.value,
           env,
           owner,
-          declared ? resolve(ctx, declared.type, d) : undefined,
+          want && !hasParam(want) ? want : undefined,
         );
-        if (declared)
-          expect(ctx, a, resolve(ctx, declared.type, d), f.value.span, [
-            declared.span,
-          ]);
+        if (raw) bindParams(raw, a, d.id, inferred);
+        const wanted = raw && substitute(raw, d.id, params, known());
+        // An uninferred parameter is reported once, below.
+        if (declared && wanted && !hasParam(wanted))
+          expect(ctx, a, wanted, f.value.span, [declared.span]);
       }
+      const args = known();
+      const open = params.filter((_, i) => hasParam(args[i]!));
+      if (open.length)
+        add(
+          ctx,
+          "T001",
+          `Cannot infer type argument ${open.join(", ")} of ${d.name} from these fields; give a field value of that type, or pass the record where a ${d.name}<...> is expected`,
+          e.span,
+          [d.span],
+        );
+      t = params.length
+        ? {
+            kind: "nominal",
+            id: d.id,
+            args: args.map((a) => (hasParam(a) ? errorType : a)),
+          }
+        : { kind: "nominal", id: d.id };
       for (const f of d.fields)
         if (!seen.has(f.name))
           add(ctx, "T005", `Missing field ${f.name}`, e.span, [f.span]);

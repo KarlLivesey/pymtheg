@@ -363,7 +363,7 @@ test("Result errors are closed unions and cannot override the success tag", () =
     ),
   );
 });
-test("type aliases are their target type", () => {
+test("type aliases, generic types and tuples", () => {
   for (const [source, code, found] of [
     ["type Id = String; flow f(s: String) -> Id { return s; }", 0, []],
     [
@@ -378,6 +378,27 @@ test("type aliases are their target type", () => {
     ],
     ["type Choice = String | Int;", 1, ["P002"]],
     ["type Key = { id: Nat }; type K = Key;", 0, ["T001"]],
+    [
+      "type Page<T> = { items: List<T>, next: Nat }; type Maybe<T> = Some(T) | Nothing; flow f(p: Page<Nat>) -> Maybe<Nat> { for n in p.items { return Some(n); } return Nothing; } flow g(n: Nat) -> Nat { let p = Page { items: [n], next: 0 }; return p.next; }",
+      0,
+      [],
+    ],
+    [
+      "type Page<T> = { items: List<T> }; flow f(p: Page<String>) -> List<Nat> { return p.items; }",
+      1,
+      ["T002"],
+    ],
+    [
+      "type Page<T> = { items: List<T> }; flow f(p: Page) -> Unit { return unit; }",
+      1,
+      ["T001"],
+    ],
+    [
+      "type Page<T> = { items: List<T> }; flow f() -> Unit { let p = Page { items: [] }; return unit; }",
+      1,
+      ["T001"],
+    ],
+    ["type Pair = (Nat, String);", 1, ["P002"]],
   ]) {
     const r = check(source);
     assert.equal(r.code, code, source);

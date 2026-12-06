@@ -4827,3 +4827,20 @@ arguments. A bare user name (`type A = B;`) stays a one-variant union so
 existing designs keep their meaning; a warning says so when `B` is also a
 declared type. A self-referring alias is a `T001` error.
 **Rules out:** nominal newtypes (a later construct if designs need them).
+
+### Generic types; records instead of tuples
+
+A record or union may take type parameters, `type Page<T> = { items:
+List<T>, next: Nat };`, as in TypeScript, Rust and Go. Every use gives all
+arguments (`Page<Nat>`); field and payload types are the declared ones with
+the arguments substituted, in one shared helper that checking, behaviour and
+Studio all use. A record value takes its arguments from the expected type or
+from its field values in source order, and an argument that cannot be
+inferred is a `T001` error. Scaffolds emit `Page<T>`, `Page[T any]` and
+`Page<T>`; Studio interface editing reports generic types as source-only.
+Operations and flows are not generic yet.
+
+Tuples are not added: a record says what each position means, the scaffolds
+already emit records, and `(A, B)` in a type now gives a located error that
+suggests the record.
+**Rules out:** positional tuple values and generic operations (later, if designs need them).

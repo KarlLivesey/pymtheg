@@ -52,6 +52,8 @@ function hasIntegers(t: ContractType): boolean {
     case "primitive":
       return t.name === "Int" || t.name === "Nat";
     case "named":
+      return (t.args ?? []).some(hasIntegers);
+    case "parameter":
       return false;
     case "list":
       return hasIntegers(t.element);
@@ -97,6 +99,16 @@ function types(
           : [],
   );
 }
+/** `<T, U>` (or `[T any, U any]` for Go) after a generic declaration's name. */
+export function generics(
+  params: readonly string[] | undefined,
+  bound: string,
+  brackets = "<>",
+): string {
+  return params?.length
+    ? brackets[0] + params.map((p) => p + bound).join(", ") + brackets[1]
+    : "";
+}
 const isUnit = (t: ContractType) => t.kind === "primitive" && t.name === "Unit";
 export function emitRust(
   doc: ContractDocument,
@@ -121,10 +133,18 @@ export function emitRust(
           String: "std::string::String",
           Unit: "()",
         }[t.name];
-      case "named":
+      case "named": {
+        const named =
+          names.get(t.symbolId)! +
+          (t.args?.length
+            ? `<${t.args.map((a) => type(a, owner)).join(", ")}>`
+            : "");
         return layout.needsIndirection(owner, t.symbolId)
-          ? `std::boxed::Box<${names.get(t.symbolId)!}>`
-          : names.get(t.symbolId)!;
+          ? `std::boxed::Box<${named}>`
+          : named;
+      }
+      case "parameter":
+        return t.name;
       case "list":
         return `std::vec::Vec<${type(t.element)}>`;
       case "result":
@@ -167,7 +187,7 @@ export function emitRust(
         );
         lines.push(
           "#[derive(Debug, Clone, PartialEq)]",
-          `pub struct ${name} {`,
+          `pub struct ${name}${generics(d.typeParameters, "")} {`,
           ...d.fields.map(
             (f, i) => `    pub ${fields[i]}: ${type(f.type, d.symbolId)},`,
           ),
@@ -182,7 +202,7 @@ export function emitRust(
         );
         lines.push(
           "#[derive(Debug, Clone, PartialEq)]",
-          `pub enum ${name} {`,
+          `pub enum ${name}${generics(d.typeParameters, "")} {`,
           ...d.variants.map(
             (v, i) =>
               `    ${variants[i]}${v.payload ? `(${type(v.payload, d.symbolId)})` : ""},`,
@@ -316,8 +336,13 @@ export function emitGo(
       case "named":
         return (
           (layout.needsIndirection(owner, t.symbolId) ? "*" : "") +
-          names.get(t.symbolId)!
+          names.get(t.symbolId)! +
+          (t.args?.length
+            ? `[${t.args.map((a) => type(a, owner)).join(", ")}]`
+            : "")
         );
+      case "parameter":
+        return t.name;
       case "list":
         return `[]${type(t.element)}`;
       case "result":
@@ -369,7 +394,7 @@ export function emitGo(
           upper,
         );
         lines.push(
-          `type ${name} struct {`,
+          `type ${name}${generics(d.typeParameters, " any", "[]")} struct {`,
           ...d.fields.map(
             (f, i) =>
               `    ${fields[i]} ${type(f.type, d.symbolId)} // source field: ${cleanComment(f.name)}`,
@@ -381,16 +406,20 @@ export function emitGo(
       }
       case "union": {
         const marker = "is" + name,
+          params = generics(d.typeParameters, " any", "[]"),
+          applied = generics(d.typeParameters, "", "[]"),
           error = errors.has(d.symbolId);
         lines.push(
-          `type ${name} interface { ${error ? "error; " : ""}${marker}() }`,
+          `type ${name}${params} interface { ${error ? "error; " : ""}${marker}() }`,
         );
         for (const v of d.variants) {
           const variant = alloc(name + "_" + upper(v.name));
           lines.push(
-            `type ${variant} struct { ${v.payload ? "Value " + type(v.payload) : ""} }`,
-            `func (${variant}) ${marker}() {}`,
-            ...(error ? [errorMethod(variant, `${d.name}.${v.name}`)] : []),
+            `type ${variant}${params} struct { ${v.payload ? "Value " + type(v.payload) : ""} }`,
+            `func (${variant}${applied}) ${marker}() {}`,
+            ...(error
+              ? [errorMethod(variant + applied, `${d.name}.${v.name}`)]
+              : []),
           );
         }
         break;

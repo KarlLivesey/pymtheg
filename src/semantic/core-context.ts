@@ -10,6 +10,7 @@ import {
   compatible,
   errorType,
   primitive,
+  substitute,
   typeKey,
   type Edge,
   type ProjectIR,
@@ -134,7 +135,17 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
   const old = ctx.ir.types.get(nodeKey(t.span));
   if (old) return old;
   let r: Type = errorType;
-  if (["Int", "Nat", "Bool", "String", "Unit"].includes(t.name)) {
+  // Any declaration with type parameters scopes them over its own types.
+  if ("typeParams" in owner && owner.typeParams?.includes(t.name)) {
+    r = { kind: "param", name: t.name, owner: owner.id };
+    if (t.args.length)
+      add(
+        ctx,
+        "T001",
+        `Type parameter ${t.name} takes no type arguments`,
+        t.span,
+      );
+  } else if (["Int", "Nat", "Bool", "String", "Unit"].includes(t.name)) {
     r = primitive(t.name as Extract<Type, { kind: "primitive" }>["name"]);
     if (t.args.length)
       add(ctx, "T001", `${t.name} takes no type arguments`, t.span);
@@ -182,14 +193,34 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
       return r;
     }
     const d = lookup(ctx, t.name, t.span, owner);
+    const params = (d && "typeParams" in d ? d.typeParams : undefined) ?? [];
+    const args = t.args.map((a) => resolve(ctx, a, owner));
+    if (
+      d &&
+      (d.kind === "type" || d.kind === "resource") &&
+      args.length !== params.length
+    )
+      add(
+        ctx,
+        "T001",
+        params.length
+          ? `${t.name} takes ${params.length} type arguments: ${t.name}<${params.join(", ")}>`
+          : `${t.name} takes no type arguments`,
+        t.span,
+        [d.span],
+      );
     if (d?.kind === "type" && d.alias) {
       r = resolveAlias(ctx, d, d.alias);
-      if (t.args.length)
-        add(ctx, "T001", `${t.name} takes no type arguments`, t.span);
-    } else if (d && (d.kind === "type" || d.kind === "resource")) {
-      r = { kind: "nominal", id: d.id };
-      if (t.args.length) add(ctx, "T001", "User types are not generic", t.span);
-    } else if (d) add(ctx, "T001", `${t.name} is not a type`, t.span, [d.span]);
+      if (params.length) r = substitute(r, d.id, params, args);
+    } else if (d && (d.kind === "type" || d.kind === "resource"))
+      r = params.length
+        ? {
+            kind: "nominal",
+            id: d.id,
+            args: params.map((_, i) => args[i] ?? errorType),
+          }
+        : { kind: "nominal", id: d.id };
+    else if (d) add(ctx, "T001", `${t.name} is not a type`, t.span, [d.span]);
   }
   ctx.ir.types.set(nodeKey(t.span), r);
   return r;
@@ -211,7 +242,8 @@ export function resolveAlias(
 }
 export const containsResource = (ctx: CheckContext, t: Type): boolean =>
   t.kind === "nominal"
-    ? ctx.resourceTypes.has(t.id)
+    ? ctx.resourceTypes.has(t.id) ||
+      (t.args ?? []).some((a) => containsResource(ctx, a))
     : t.kind === "list"
       ? containsResource(ctx, t.element)
       : t.kind === "result"
