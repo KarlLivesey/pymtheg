@@ -68,6 +68,17 @@ flow main(n: Nat) -> Result<Unit, Err> deadline ${deadline} {
     timed("11", "1min", "1s..2s", " within 20s").witnessOrDerivation.expression,
     "22s",
   );
+  // A precondition bounds a Duration input as `bound` bounds a Nat one.
+  const paused = check(
+    "op pause(d: Duration) -> Unit cost time exact d; flow main(d: Duration) -> Unit requires d <= 3s deadline 5s { call pause(d); }",
+  ).results.find((r) => r.propertyId.endsWith("#main/cost/time"));
+  assert.equal(paused.outcome, "established");
+  assert.notEqual(
+    check(
+      "op pause(d: Duration) -> Unit cost time exact d; flow main(d: Duration) -> Unit deadline 5s { call pause(d); }",
+    ).results.find((r) => r.propertyId.endsWith("#main/cost/time")).outcome,
+    "established",
+  );
   // A timeout bounds an operation's stated time instead of adding to it; a
   // stated time above the timeout is reported.
   const bounded = (cost) => {

@@ -7,10 +7,14 @@ import {
   diagnosticsBySymbol,
 } from "../semantic/core.js";
 import { feasibility } from "../analysis/feasibility.js";
+import type { Machine } from "../language/ast.js";
+import { checkedMachine } from "../behaviour/machine-data.js";
+import { ExpansionError } from "../behaviour/machine-expand.js";
 import { mayReportEstablished } from "../shared/judgements.js";
 import {
   identity,
   hash,
+  finding,
   type Finding,
   json,
   type Span,
@@ -131,7 +135,14 @@ export function localReport(ir: ProjectIR): Report {
   const results: AnalysisResult[] = [];
   for (const d of ir.declarations)
     if (callable(d) || d.kind === "machine") {
-      const ds = bySymbol.get(d.id) ?? [];
+      const ds = [...(bySymbol.get(d.id) ?? [])];
+      // A machine the checker would refuse to lower (a timer compared past
+      // its bound, a duration that is not whole clock steps, an index chosen
+      // by state, an oversized expansion) is a static fact, reported here.
+      if (d.kind === "machine" && !blocked.has(d.id)) {
+        const refusal = machineRefusal(ir, d);
+        if (refusal) ds.push(refusal);
+      }
       results.push(
         result(ir, d.id + "/types-effects-outcomes", "types-effects-outcomes", {
           outcome: ds.some((x) => x.severity === "error")
@@ -281,3 +292,19 @@ export const emptyReport = (requested: string): Report => ({
   measurements: {},
   artifacts: [],
 });
+function machineRefusal(ir: ProjectIR, d: Machine): Finding | null {
+  try {
+    checkedMachine(ir, d);
+    return null;
+  } catch (error) {
+    if (!(error instanceof ExpansionError)) return null;
+    return finding(
+      "B017",
+      error.reason,
+      error.span,
+      "error",
+      [d.span],
+      [d.name],
+    );
+  }
+}

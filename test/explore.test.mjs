@@ -254,18 +254,18 @@ machine M {
         "clock 1s; timer t upto 5s; state d: Duration in 0s..9s = 0s; event e when true { d = t; }",
         /exact only up to/,
       ],
-      ["timer t upto 5s;", /declare how time passes/],
+      ["timer t upto 5s;", /add a clock to M/],
     ]) {
       const file = join(timeDir, "main.pym");
       writeFileSync(file, `machine M { ${body} invariant i = true; }`);
-      const { ir } = analyseFile(file);
+      const { ir, report } = analyseFile(file);
       const plan = lower(ir, "M");
-      // Refused by lowering, or by the checker before it.
+      // Refused by lowering, and reported by check as a located error.
+      assert.ok(plan.kind !== "supported", body);
       assert.ok(
-        plan.kind !== "supported" &&
-          [...plan.reasons, ...ir.diagnostics.map((d) => d.message)].some((r) =>
-            reason.test(r),
-          ),
+        report.diagnostics.some(
+          (d) => d.severity === "error" && reason.test(d.message),
+        ),
         body,
       );
     }
