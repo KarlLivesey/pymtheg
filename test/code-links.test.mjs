@@ -383,6 +383,8 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       ["M4", "module", "Persistence", "gopkg/persist.go"],
       ["M5", "component", "Go code", "gopkg"],
       ["M6", "component", "Go code, spelt with a slash", "gopkg/"],
+      // A function placed at its folder is found in the folder's files.
+      ["M7", "function", "begin", "ts"],
     ])
       assert.equal(
         (
@@ -418,6 +420,7 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       M4: "proposed file persist.go",
       M5: "present: gopkg is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).",
       M6: "present: gopkg is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).",
+      M7: "proposed function begin",
     });
     assert.equal(
       (await listCodeLinks({ ...options, record: "M1" })).links.length,
