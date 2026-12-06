@@ -205,7 +205,11 @@ async function drift(root: string) {
   );
   const titles: Record<string, string> = {};
   if (named.size) {
-    const { snapshot } = await requirePlanSnapshot({ root, noSync: true, stored: true });
+    const { snapshot } = await requirePlanSnapshot({
+      root,
+      noSync: true,
+      stored: true,
+    });
     for (const record of snapshot.plan.items)
       if (named.has("plan:" + record.id) && record.title)
         titles["plan:" + record.id] = record.title;
