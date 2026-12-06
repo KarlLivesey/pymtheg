@@ -78,6 +78,7 @@ export function ArchitectureViewOverview({
                 ["requirement", "Requirements"],
                 ["decision", "Decisions"],
                 ["risk", "Risks"],
+                ["question", "Questions"],
                 ["component", "Components"],
                 ["milestone", "Milestones"],
                 ["test", "Tests"],
