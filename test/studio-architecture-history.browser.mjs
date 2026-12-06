@@ -56,7 +56,7 @@ try {
     },
   });
   const archive = exportStoreHistory(store);
-  assert.equal(archive.schema, "pymtheg.architecture-history/v3");
+  assert.equal(archive.schema, "pymtheg.architecture-history/v4");
   closeArchitectureStore(store);
   store = null;
   app = await startStudio({ path: target });

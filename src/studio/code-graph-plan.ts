@@ -92,8 +92,7 @@ export async function planLevel(
   try {
     first = await planVersionStatus({
       root,
-      noSync: true,
-      stored: true,
+      storedGraph: true,
       toBuildOnly: true,
       limit: TO_BUILD_LISTED,
       ...(version ? { version } : {}),
@@ -106,8 +105,7 @@ export async function planLevel(
   if (!first.version) return { ...empty(), versions: first.versions };
   const asked = {
     root,
-    noSync: true,
-    stored: true,
+    storedGraph: true,
     version: first.version.id,
   } as const;
   const result = empty();

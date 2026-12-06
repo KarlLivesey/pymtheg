@@ -7,8 +7,6 @@ import {
   type GraphResponse,
 } from "../graph/commands.js";
 import { graphLocations, locate } from "../graph/command-locations.js";
-import { readCheckpoint } from "../graph/command-checkpoint.js";
-import { storedFailures } from "../graph/commands-response.js";
 import { openSqliteGraphStore, SqliteGraphStore } from "../graph/store.js";
 import type { GraphSymbol } from "../graph/types.js";
 import { storagePath } from "../storage/local.js";
@@ -77,7 +75,11 @@ async function pastPendingSignals(): Promise<void> {
   await new Promise(setImmediate);
 }
 
-export async function syncGraph(root: string, options: CodeLinkOptions) {
+export async function syncGraph(
+  root: string,
+  options: CodeLinkOptions,
+): Promise<{ summary: GraphSummary }> {
+  if (options.storedGraph) return storedGraph(root);
   // A path query with a fixed name: the answer is unused; only the sync and
   // failure/stale reports are read.
   const response = await runGraph(
@@ -98,18 +100,35 @@ export async function syncGraph(root: string, options: CodeLinkOptions) {
       .filter((w) => w.code !== "unresolved-coverage")
       .map((w) => `${w.code}: ${w.message}`),
   };
-  return { response, summary };
+  return { summary };
 }
 
-/** The graph as last indexed: the failures it recorded, read from the
- * store without a pass over the project's files (no stale files). */
-export function storedSummary(graph: SqliteGraphStore | null): GraphSummary {
+/** The graph as last indexed, read from the store without walking the
+ * project: its recorded failed files, and no stale-file check. For answers
+ * that only need code links' states from the last index (as Studio shows
+ * them), where hashing every source file would cost more than the answer. */
+export function storedGraph(root: string): { summary: GraphSummary } {
+  const graph = openGraph(root);
+  let failed: GraphSummary["failedFiles"] = [];
+  if (graph)
+    try {
+      failed = graphStore.failedFiles(graph);
+    } finally {
+      graphStore.close(graph);
+    }
   return {
-    complete: !!graph && readCheckpoint(graph) !== null,
-    syncMode: "stored",
-    failedFiles: graph ? storedFailures(graph) : [],
-    staleFiles: [],
-    warnings: [],
+    summary: {
+      // Sync completeness is a property of a check this read does not make;
+      // callers use it right after a completed sync, or for an answer
+      // shown "as of the last index".
+      complete: true,
+      syncMode: "stored",
+      failedFiles: failed,
+      staleFiles: [],
+      warnings: [
+        "Read from the last index; files were not checked for changes.",
+      ],
+    },
   };
 }
 

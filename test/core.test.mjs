@@ -4,19 +4,22 @@ import assert from "node:assert/strict";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
-export function check(source, extra = []) {
+import { analyseFile } from "../dist/analysis/index.js";
+import { exitStatus } from "../dist/reporting/report.js";
+import { json } from "../dist/shared/identity.js";
+/**
+ * What `pymtheg check FILE --format json` reports and exits with: the CLI's
+ * analysis worker runs analyseFile on the file, prints the report with
+ * json() and exits with exitStatus(report). Run in this process, without a
+ * CLI process per check.
+ */
+export function check(source) {
   const dir = mkdtempSync(join(tmpdir(), "pym-test-"));
   try {
     const file = join(dir, "main.pym");
     writeFileSync(file, source);
-    const p = spawnSync(
-      process.execPath,
-      ["dist/cli/main.js", "check", file, "--format", "json", ...extra],
-      { encoding: "utf8" },
-    );
-    assert.equal(p.signal, null, p.stderr);
-    return { code: p.status, report: JSON.parse(p.stdout) };
+    const { report } = analyseFile(file);
+    return { code: exitStatus(report), report: JSON.parse(json(report)) };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -163,6 +166,17 @@ test("file success/error exits and cleanup correction", () => {
       .outcome,
     "established",
   );
+  // `creates result` implies its resource's state effect; callers still declare it.
+  const created = check(
+    resource +
+      "type E = Failed; op open() -> Result<File, E> creates result; flow use() -> Unit { call open() as r; match r { Ok(f) => { transition f -> Closed; } Failed => { } } }",
+  );
+  assert.deepEqual(
+    created.report.diagnostics
+      .filter((d) => d.code === "E002")
+      .map((d) => d.path),
+    [["use", "open"]],
+  );
 });
 test("transfer is not cleanup; failing callee and use after move", () => {
   const src =
@@ -201,6 +215,40 @@ test("borrows cannot mutate, transfer or escape; own per iteration settles", () 
       "flow good() -> Unit effects(state.File) { for i in 3 { own f: File; transition f -> Closed; } } on cancel { transition f -> Closed; }",
   );
   assert.equal(r.code, 0);
+  // borrow mut lends data mutation, never the lifecycle or a read borrow.
+  const seek =
+    resource + "op seek(borrow mut f: File) -> Unit effects(state.File); ";
+  assert.equal(
+    check(
+      seek +
+        "flow ok(take f: File) -> Unit effects(state.File) { call seek(borrow mut f); transition f -> Closed; } on cancel { transition f -> Closed; }",
+    ).code,
+    0,
+  );
+  for (const bad of [
+    "flow bad(borrow f: File) -> Unit effects(state.File) { call seek(borrow mut f); }",
+    "op touch(borrow f: File) -> Unit effects(state.File); flow bad(take f: File) -> Unit effects(state.File) { call touch(borrow f); transition f -> Closed; } on cancel { transition f -> Closed; }",
+  ])
+    assert.ok(codes(check(seek + bad)).includes("O005"), bad);
+  // Outer resources in loops: settled on every exit is established; a
+  // transfer repeated by a later iteration is a counterexample.
+  const loop = (body) =>
+    check(
+      seek +
+        "type E = Failed; op step(borrow mut f: File) -> Result<Unit, E> effects(state.File); op close(take f: File) -> Unit effects(state.File) settles f on (Unit, Cancelled); " +
+        `flow f(take f: File, n: Nat) -> Unit effects(state.File) bound n <= 4 { ${body} } on cancel { transition f -> Closed; }`,
+    );
+  assert.equal(
+    loop(
+      "for i in n { call step(borrow mut f) as r; match r { Ok(u) => { } Failed => { transition f -> Closed; return unit; } } } transition f -> Closed; return unit;",
+    ).code,
+    0,
+  );
+  assert.ok(
+    codes(loop("for i in 2 { call close(take f); } return unit;")).includes(
+      "O003",
+    ),
+  );
 });
 test("cancellation cleanup checked at intermediate resource states", () => {
   const r = check(
@@ -324,11 +372,23 @@ test("nested resource containers cannot silently lose ownership obligations", ()
       ),
     ).includes("O007"),
   );
-  assert.ok(
-    codes(
-      check(resource + "flow bad(files: List<File>) -> Unit { return unit; }"),
-    ).includes("O007"),
+  // An owned List<File> is settled element by element in a for loop over it;
+  // copying it, returning before the loop or skipping an element is not.
+  const r = check(
+    resource +
+      "flow copied(files: List<File>) -> Unit { return unit; } " +
+      "flow closeAll(take files: List<File>) -> Unit effects(state.File) bound files <= 3 { for f in files { transition f -> Closed; } return unit; } on cancel { for f in files { transition f -> Closed; } } " +
+      "flow leak(take files: List<File>) -> Unit effects(state.File) bound files <= 3 { return unit; } on cancel { for f in files { transition f -> Closed; } }",
   );
+  const ownership = (name) =>
+    r.report.results.find(
+      (x) =>
+        x.analysisKind === "ownership-lifecycle" &&
+        x.propertyId.includes("#" + name + "/"),
+    );
+  assert.ok(codes(r).includes("O001"));
+  assert.equal(ownership("closeAll").outcome, "established");
+  assert.equal(ownership("leak").outcome, "counterexample");
 });
 test("identifier spelling cannot access object prototypes in symbolic bounds", () => {
   const r = check(
