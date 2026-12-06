@@ -215,6 +215,12 @@ export interface GraphExecutionOptions {
    * daemon, when one runs (none is started).
    */
   holdSync?: (root: string) => Promise<() => Promise<void>>;
+  /**
+   * A run another run took the store from runs again (commands-retry.ts),
+   * unless false: then the command is one run, and reports the take-over
+   * (C-62's ownership tests watch single runs).
+   */
+  retryTakeOver?: boolean;
 }
 const arity: Record<GraphCommand, number> = {
   index: 0,
@@ -242,6 +248,8 @@ export function executeGraph(
   request: GraphRequest,
   options: GraphExecutionOptions = {},
 ): Promise<GraphResponse> {
+  if (options.retryTakeOver === false)
+    return executeGraphOnce(request, options);
   return retryAfterTakeOver(
     async () =>
       storagePath(

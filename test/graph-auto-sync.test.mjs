@@ -4,7 +4,7 @@
 // cold index as files change, with each answer naming its revision. Every
 // wait is on an answer, never on a time.
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -12,9 +12,12 @@ import {
   rmSync,
   symlinkSync,
   writeFileSync,
+  realpathSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { until } from "./until.mjs";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
@@ -238,8 +241,40 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       );
       assert.equal(cli.status, 0, cli.stdout + cli.stderr);
     }
-    if ((await synced(revision)) === null) return;
+    revision = await synced(revision);
+    if (revision === null) return;
     await equalToCold("explicit indexes");
+    // A holder that dies (killed, crashed) releases its hold with its
+    // connection: auto-sync syncs the edit made while it held.
+    const holder = spawn(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `const daemon = await import(${JSON.stringify(
+          pathToFileURL(resolve("dist/mcp/graph-daemon-client.js")).href,
+        )});
+        const client = await daemon.connectDaemon(process.env.HOLD_ROOT, { start: false });
+        if (!client) process.exit(1);
+        await daemon.holdDaemonSync(client);
+        console.log("held");
+        setInterval(() => {}, 1 << 30);`,
+      ],
+      {
+        env: { ...process.env, HOLD_ROOT: realpathSync(root) },
+        stdio: ["ignore", "pipe", "inherit"],
+      },
+    );
+    const gone = new Promise((done) => holder.once("exit", done));
+    let said = "";
+    holder.stdout.on("data", (chunk) => (said += chunk));
+    await until(() => said.includes("held") || holder.exitCode !== null);
+    assert.equal(said.trim(), "held");
+    write(root, "src/held.ts", "export const held = 1;\n");
+    holder.kill("SIGKILL");
+    await gone;
+    if ((await synced(revision)) === null) return;
+    await equalToCold("after a dead holder");
   } finally {
     await client?.close();
     rmSync(base, { recursive: true, force: true });
