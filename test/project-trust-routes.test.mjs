@@ -130,10 +130,12 @@ test("only this machine's trusted answer turns routes on; committed settings can
   assert.throws(() => graphConfig({ trust: "yes" }), /graph.trust must be/);
 });
 
-test("graph answers report the trust on this machine, and a spy go on PATH starts only when trusted", async () => {
+test("graph answers report the trust on this machine, and a spy go or rustc on PATH starts only when trusted", async () => {
   await scratch(async (root) => {
     const marker = join(root, "go-started.txt");
+    const rustc = join(root, "rustc-started.txt");
     await spy(join(root, "bin", "go"), marker);
+    await spy(join(root, "bin", "rustc"), rustc);
     await withPath(join(root, "bin"), async () => {
       for (const [name, answer] of [
         ["none", null],
@@ -143,6 +145,17 @@ test("graph answers report the trust on this machine, and a spy go on PATH start
       ]) {
         const project = join(root, name);
         cpSync(GO_FIXTURE, project, { recursive: true });
+        // A Rust crate beside the Go module: its analysis asks rustc only
+        // when the toolchain is trusted.
+        await writeFile(
+          join(project, "Cargo.toml"),
+          '[package]\nname = "spy"\nversion = "0.1.0"\nedition = "2021"\n',
+        );
+        mkdirSync(join(project, "src"), { recursive: true });
+        await writeFile(
+          join(project, "src/lib.rs"),
+          "pub fn f() -> Vec<u8> { vec![1] }\n",
+        );
         if (answer !== null)
           await initializeWorkspace(
             project,
@@ -150,8 +163,10 @@ test("graph answers report the trust on this machine, and a spy go on PATH start
             answer ? { trust: answer } : {},
           );
         await rm(marker, { force: true });
+        await rm(rustc, { force: true });
         const response = await index(project);
         assert.equal(existsSync(marker), answer === "trusted", name);
+        assert.equal(existsSync(rustc), answer === "trusted", `${name} rustc`);
         // A project never set up has no answer either, and says how to give one.
         assert.equal(response.trust, answer ?? "unanswered");
         if (answer !== "trusted") assert.equal(response.toolchain, undefined);
