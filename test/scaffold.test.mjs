@@ -87,7 +87,10 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
       ),
       go,
     );
-    assert.ok(rust.includes("std::time::Duration::from_millis(9460800000000)"), rust);
+    assert.ok(
+      rust.includes("std::time::Duration::from_millis(9460800000000)"),
+      rust,
+    );
     assert.ok(
       rust.includes(
         "Design body not emitted: the duration 18446744073709551616ms is beyond Duration::from_millis",
