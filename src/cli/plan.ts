@@ -19,6 +19,7 @@ import {
 } from "../architecture/plan-versions-store.js";
 import { runGraphInWorker } from "./graph-runner.js";
 import { initialiseForCliWrite } from "./main-trust.js";
+import { leftOpenAtFinish, leftOpenText } from "../architecture/plan-finish.js";
 import type { PlanRecordInput } from "../architecture/plan-records.js";
 import {
   planConnectionKinds,
@@ -379,11 +380,18 @@ export async function planCommand(
         ...change,
         source: "Saved by pymtheg plan",
       });
-      data = s;
+      // A finish says what it left open between the plan and the code.
+      const left =
+        change.action === "finish"
+          ? await leftOpenAtFinish({ ...common, noSync: true })
+          : null;
+      const notice = left && leftOpenText(left);
+      data = left ? { ...s, leftOpen: left } : s;
       lines = [
         s.checkpoint
           ? `Saved; plan checkpoint ${s.checkpoint.slice(0, 12)}.`
           : "Saved.",
+        ...(notice ? [notice] : []),
         ...statusText(s),
       ];
     }
