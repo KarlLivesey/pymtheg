@@ -4849,3 +4849,19 @@ Tuples are not added: a record says what each position means, the scaffolds
 already emit records, and `(A, B)` in a type now gives a located error that
 suggests the record.
 **Rules out:** positional tuple values and generic operations (later, if designs need them).
+### Interfaces and implementations
+
+`interface I { op m(...) -> T ...; }` declares required operations with their
+full contracts. `impl I for T { ... }` provides them for a declared record or
+union type; each member is an op named `T.m`. An implementation must provide
+exactly the interface's operations (T008) with the same inputs, modes and
+result, effects within the interface's, and each stated interface cost as an
+upper bound (exact stays exact); requires, ensures, settles, bounds and
+protocols are the interface's alone (T009). A value of an implementing type is
+accepted where `I` is expected. `call recv.m(args)` on an `I`-typed local
+targets the interface member, so every analysis uses the interface contract,
+which holds for any implementation, including ones added later; on a value of
+an implementing type it calls `T.m`. Behaviour checks treat an `I` value as
+one opaque value, since flows reach it only through those contracts.
+Scaffolds omit interfaces, implementations and signatures that use them with
+an explicit unresolved omission until their emission is built.
