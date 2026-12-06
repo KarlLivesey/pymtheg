@@ -512,7 +512,8 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
       // An op that states any cost has stated its cost profile: a metric it
       // leaves out is zero for it. An op that states no cost stays unknown.
       const declaresCosts = d.meta.costs.some((c) => c.kind === "cost");
-      const iface = d.member && ir.symbols.get(d.member.of)?.kind === "interface";
+      const iface =
+        d.member && ir.symbols.get(d.member.of)?.kind === "interface";
       if (iface && !annotations.length) {
         // An interface that states no cost for this metric costs what its
         // costliest implementation in the project declares; with no

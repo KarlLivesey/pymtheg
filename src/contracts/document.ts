@@ -420,6 +420,7 @@ export function contractDocument(
               : {}),
             name: m.member!.name,
             receiver: "borrow",
+            ...(m.kind === "flow" ? { provided: true as const } : {}),
           };
         });
         if (d.kind === "interface")
