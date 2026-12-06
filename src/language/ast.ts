@@ -122,6 +122,11 @@ export interface BaseDecl extends Located {
 }
 export interface TypeDecl extends BaseDecl {
   kind: "type";
+  /** Set for `type Name = Target;`: a transparent alias. Its uses resolve to
+   * the target type, and it has no fields or variants of its own. */
+  alias?: TypeRef;
+  /** Type parameters of a generic declaration, `type Page<T> = ...`. */
+  typeParams?: string[];
   fields: { name: string; type: TypeRef; span: Span }[] | null;
   variants: { name: string; payload: TypeRef | null; span: Span }[];
 }
@@ -165,6 +170,8 @@ export interface Machine extends BaseDecl {
     init: Expr;
     /** `timer t upto 30min`: a Duration that grows as time passes. */
     timer?: true;
+    /** Enum domain (variant names) of a lowered state; never in source. */
+    values?: string[];
     span: Span;
   }[];
   /** `clock 5min [when guard];`: time passes in steps of `step` ms, by an

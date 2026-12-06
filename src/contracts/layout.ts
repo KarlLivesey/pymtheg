@@ -24,6 +24,8 @@ export function recursiveLayout(doc: ContractDocument, target: "rust" | "go") {
         const referenced = declarations.get(type.symbolId);
         if (referenced && (target === "rust" || referenced.kind === "record"))
           edges.add(type.symbolId);
+        // A generic declaration may store its arguments inline.
+        pending.push(...(type.args ?? []));
       } else if (type.kind === "result" && target === "rust")
         pending.push(type.ok, type.error);
     }
