@@ -7,6 +7,7 @@ import {
   type Arg,
   type TypeRef,
   type Param,
+  type PassMode,
 } from "./ast.js";
 import {
   ParseError,
@@ -36,6 +37,11 @@ const precedence: Record<string, number> = {
   "*": 6,
 };
 export function typeRef(c: Cursor): TypeRef {
+  if (is(c, "("))
+    throw new ParseError(
+      peek(c),
+      "Tuples are not built in. Declare a record with named fields, for example type Pair = { first: Nat, second: String }",
+    );
   const start = peek(c).span,
     name = qualified(c),
     args: TypeRef[] = [];
@@ -55,16 +61,23 @@ export function typeRef(c: Cursor): TypeRef {
     );
   return { name, args, span: span(c, start) };
 }
+/** `take`, `borrow`, `borrow mut` or value passing. `mut` is a modifier only
+ * when a name follows it, so a binding called `mut` still parses. */
+function passMode(c: Cursor): PassMode {
+  if (eat(c, "take")) return "take";
+  if (!eat(c, "borrow")) return "value";
+  const next = c.tokens[c.p + 1];
+  if (is(c, "mut") && next?.kind === "id") {
+    eat(c, "mut");
+    return "borrow mut";
+  }
+  return "borrow";
+}
 export function args(c: Cursor): Arg[] {
   need(c, "(");
   const a: Arg[] = [];
   list(c, ")", () => {
-    const mode = eat(c, "take")
-      ? "take"
-      : eat(c, "borrow")
-        ? "borrow"
-        : "value";
-    a.push({ mode, expr: expr(c) });
+    a.push({ mode: passMode(c), expr: expr(c) });
   });
   return a;
 }
@@ -238,7 +251,7 @@ export function params(c: Cursor): Param[] {
   const a: Param[] = [];
   list(c, ")", () => {
     const start = peek(c).span,
-      mode = eat(c, "take") ? "take" : eat(c, "borrow") ? "borrow" : "value",
+      mode = passMode(c),
       name = id(c);
     if (is(c, "?"))
       throw new ParseError(

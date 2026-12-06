@@ -4,6 +4,7 @@ import type {
   ContextFile,
   LanguageModule,
   ModuleNotice,
+  ResolutionContext,
   ResolutionInput,
   ResolutionPage,
 } from "../../types.js";
@@ -11,7 +12,8 @@ import type { Json } from "../../types.js";
 import { rustRoute } from "./toolchain-route.js";
 import { parseRust } from "./parse.js";
 import { count } from "../../work.js";
-import { runRustPhase } from "./phase-runner.js";
+import { runRustPhase, type DecisionGroup } from "./phase-runner.js";
+import { DECISION_PAGE, decisionGroups } from "./decision-groups.js";
 import {
   cargoInputs,
   resolutionInput,
@@ -136,6 +138,9 @@ const rust: LanguageModule = {
   // The full pass's results come back from the worker a page at a time and
   // are handed over as they arrive, never decoded whole on this thread.
   emitsAnalysisResults: true,
+  // Its decisions go back grouped by file, a page of files at a time, so the
+  // main thread's write never holds them all.
+  emitsResolutions: true,
   parse: parseRust,
   async analyze({
     projectId,
@@ -272,7 +277,9 @@ const rust: LanguageModule = {
         };
       }
       count(`analyze.rust.fullPass.${output.reason}`);
-      return output.files;
+      return output.resolution
+        ? { files: output.files, resolution: output.resolution }
+        : output.files;
     }
     const output = signal
       ? await runRustPhase(
@@ -293,7 +300,9 @@ const rust: LanguageModule = {
         decided: output.toolchain.counts,
         disagreements: output.toolchain.disagreements,
       });
-    return output.files;
+    return output.resolution
+      ? { files: output.files, resolution: output.resolution }
+      : output.files;
   },
   async resolve({
     projectId,
@@ -304,9 +313,16 @@ const rust: LanguageModule = {
     signal,
     resolutionFiles,
     input: paged,
+    emitDecisions,
   }) {
     if (paged)
-      return await resolvePaged(projectId, contextFiles, paged, signal);
+      return await resolvePaged(
+        projectId,
+        contextFiles,
+        paged,
+        signal,
+        emitDecisions,
+      );
     if (!links.length) return [];
     const contexts = await rustContexts(contextFiles);
     if (resolutionFiles) {
@@ -395,7 +411,15 @@ async function resolvePaged(
   contextFiles: readonly ContextFile[],
   paged: ResolutionInput,
   signal: AbortSignal | undefined,
+  emitDecisions?: ResolutionContext["emitDecisions"],
 ) {
+  const emitGroups = (groups: DecisionGroup[]) => {
+    for (const group of groups)
+      emitDecisions!(group.file, {
+        resolutions: group.resolutions,
+        links: group.links,
+      });
+  };
   // Pages are taken with `next()`: leaving a `for await` loop early would
   // close the reader, and the pages after the first link would be lost.
   const pages = paged.pages();
@@ -430,9 +454,12 @@ async function resolvePaged(
       {
         phase: "resolve",
         context: { ...base, files: [], symbols: [], links: [] },
+        ...(emitDecisions ? { pagedDecisions: true } : {}),
       },
       signal,
       parts(),
+      undefined,
+      emitDecisions ? emitGroups : undefined,
     );
   else {
     const input = {
@@ -447,6 +474,21 @@ async function resolvePaged(
       for (const link of part.links) input.links.push(link);
     }
     output = rustPhases.resolve(input);
+    // Emitted by file as from a worker, so the main thread's write reads
+    // a page of decisions at a time either way.
+    if (emitDecisions) {
+      const groups = decisionGroups(
+        input.links,
+        output.result.resolutions,
+        output.result.links,
+      );
+      for (let start = 0; start < groups.length; start += DECISION_PAGE)
+        emitGroups(groups.slice(start, start + DECISION_PAGE));
+      output = {
+        ...output,
+        result: { ...output.result, resolutions: [], links: [] },
+      };
+    }
   }
   count("resolve.rust.decisionFiles", files);
   count("resolve.rust.lookupCuts", output.cuts);

@@ -30,7 +30,7 @@ export async function graph(sources, manifests = { "Cargo.toml": pkg("app") }) {
     status: "clean",
     diagnostics: [],
   }));
-  for (const a of await rust.analyze({
+  const analyzed = await rust.analyze({
     projectId: "rust-test",
     // A root outside any checkout: the toolchain's standard macro facts.
     root: tmpdir(),
@@ -38,7 +38,8 @@ export async function graph(sources, manifests = { "Cargo.toml": pkg("app") }) {
     contextFiles,
     changedFiles: files.map((f) => f.path),
     changedContextFiles: [],
-  }))
+  });
+  for (const a of analyzed.files ?? analyzed)
     files.find((f) => f.path === a.path).result = a.result;
   const facts = files.map((f) => fileFacts("rust-test", f));
   const symbols = facts.flatMap((f) => f.symbols);
