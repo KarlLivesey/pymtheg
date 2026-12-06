@@ -160,6 +160,13 @@ if ($Uninstall) {
       $running | Stop-Process -Force -ErrorAction SilentlyContinue
       $running | Wait-Process -ErrorAction SilentlyContinue
     }
+    # Agents started from the entries 'pymtheg install' added would fail once
+    # the program is gone, so those go first. Global entries only.
+    $Installed = Join-Path $Current 'bin\pymtheg.cmd'
+    if (Test-Path -LiteralPath $Installed) {
+      & $Installed uninstall --yes --location global
+      if ($LASTEXITCODE -ne 0) { Write-Host "Could not remove Pymtheg's agent entries; see above. Continuing." }
+    }
   }
   if (-not (Test-OurShim)) { Write-Host "Left ${Shim}: it is not this installer's shim for $InstallDir." }
   elseif (Test-Path -LiteralPath $Shim) { Remove-Item -Force -LiteralPath $Shim }
@@ -181,7 +188,7 @@ if ($Uninstall) {
     }
   }
   Write-Host "Pymtheg uninstalled (removed its files in $InstallDir)."
-  Write-Host "Agent entries made by 'pymtheg install' stay; remove them first with 'pymtheg uninstall'."
+  Write-Host "Kept: your trust answers and caches, each project's .pymtheg\ folder, and entries added to one project with 'pymtheg install --location local'."
   return
 }
 
