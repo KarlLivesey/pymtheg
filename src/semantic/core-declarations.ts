@@ -310,15 +310,18 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
       s.init.span,
       [s.span],
     );
-    if (!value && type.kind !== "error")
+    // Duration state counts time in clock steps (machine-time.ts).
+    const duration = typeKey(type) === "Duration";
+    if (!value && !duration && type.kind !== "error")
       add(
         ctx,
         "B001",
-        "Machine state is Bool, Int, Nat, an enum type or a record of those. For a fixed number of values use indexed state, for example busy[workers]",
+        "Machine state is Bool, Int, Nat, Duration, an enum type or a record of those. For a fixed number of values use indexed state, for example busy[workers]",
         s.span,
       );
     if (
       (value?.kind === "number" ||
+        duration ||
         (value?.kind === "record" &&
           value.fields.some((f) => f.value.kind === "number"))) &&
       (s.min === null || s.max === null)
@@ -333,7 +336,8 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
       s.min !== null &&
       s.max !== null &&
       (s.min > s.max ||
-        (typeKey(resolve(ctx, s.type, d)) === "Nat" && s.min < 0n))
+        (["Nat", "Duration"].includes(typeKey(resolve(ctx, s.type, d))) &&
+          s.min < 0n))
     )
       add(ctx, "B001", "Invalid state domain", s.span);
     if (s.min !== null && s.max !== null && s.min <= s.max) {
@@ -353,7 +357,26 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
       }
     }
   }
-  const seen = new Set<string>();
+  if (d.clock) {
+    if (d.clock.step <= 0n)
+      add(ctx, "B001", "A clock step is longer than zero", d.clock.stepSpan);
+    if (d.clock.guard)
+      expect(
+        ctx,
+        expression(ctx, d.clock.guard, env, d),
+        primitive("Bool"),
+        d.clock.guard.span,
+      );
+  } else
+    for (const s of d.states)
+      if (s.type.name === "Duration")
+        add(
+          ctx,
+          "B001",
+          `${s.name} counts time; declare how time passes, for example clock 1min;`,
+          s.span,
+        );
+  const seen = new Set<string>(d.clock ? ["tick"] : []);
   for (const e of d.events) {
     if (seen.has(e.name)) add(ctx, "N001", `Duplicate event ${e.name}`, e.span);
     seen.add(e.name);

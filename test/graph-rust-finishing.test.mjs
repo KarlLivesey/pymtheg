@@ -173,9 +173,12 @@ test("a path beyond the existing import depth boundary has an explicit reason", 
   assert.match(value.data.uncertainty, /import-lookup-depth-unverified/);
 });
 
+// A full pass resolves in its analysis worker (the analysis hands its
+// resolution over), so both signals stop that worker, held busy until the
+// signal arrives.
 for (const [phase, signal] of [
   ["analyze", "SIGINT"],
-  ["resolve", "SIGTERM"],
+  ["analyze", "SIGTERM"],
 ]) {
   test(`graph index handles ${signal} during a CPU-bound Rust ${phase} worker`, async (t) => {
     const file = "src/lib.rs";
@@ -184,7 +187,7 @@ for (const [phase, signal] of [
       [file]: "fn helper() {}\npub fn entry() { helper(); }\n",
     };
     // The edit also removes a struct: a change outside the name delta, so
-    // the run takes the full pass and starts both Rust workers.
+    // the run takes the full pass, whose worker analyses and resolves.
     const root = await project(t, {
       ...sources,
       [file]:
