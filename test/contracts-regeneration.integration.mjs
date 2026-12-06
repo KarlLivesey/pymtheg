@@ -273,7 +273,7 @@ for (const target of ["typescript", "rust", "go"])
           ? 'import type * as c from "./contracts"; export class Implementation implements c.PymthegContracts { decide(value:c.Input): c.Result<c.Input,c.Failure> {throw new Error("Not implemented");} }'
           : target === "rust"
             ? "mod contracts; struct Implementation; impl contracts::PymthegContracts for Implementation { fn decide(&self, value: contracts::Input) -> Result<contracts::Input, contracts::Failure> {unimplemented!()} }"
-            : 'package contracts\ntype Implementation struct {}\nfunc (Implementation) Decide(value Input) Result[Input, Failure] {panic("Not implemented")}\nvar _ PymthegContracts = Implementation{}\n';
+            : 'package contracts\ntype Implementation struct {}\nfunc (Implementation) Decide(value Input) (Input, error) {panic("Not implemented")}\nvar _ PymthegContracts = Implementation{}\n';
       const userFile = join(
         root,
         target === "typescript"
