@@ -174,7 +174,15 @@ async function toolchainFacts(
   } catch {
     return unavailable(`the project root ${request.root} cannot be read`);
   }
-  const run = await runHelper(root, install, sources, workDir, request.signal);
+  const run = await runHelper(
+    root,
+    install,
+    sources,
+    workDir,
+    request.signal,
+    {},
+    request.toolsDir ? resolve(request.toolsDir, "go") : workDir,
+  );
   if ("unavailable" in run) return unavailable(run.unavailable);
   const facts = parseFacts(
     run.output,
