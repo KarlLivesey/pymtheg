@@ -116,6 +116,8 @@ export type ContractStatement =
       outcome: string;
       /** The wait schedule between attempts, as source text, for a note. */
       backoff?: string;
+      /** The time limit after which no attempt starts, for a note. */
+      within?: string;
       body: ContractStatement[];
     }
   | { kind: "return"; value: ContractExpr }
@@ -437,6 +439,7 @@ export function lowerBody(
           kind: "retry",
           count: expr(s.count),
           outcome: s.outcome,
+          ...(s.within ? { within: contractExpression(s.within.expr) } : {}),
           ...(s.backoff
             ? {
                 backoff: `wait ${contractExpression(s.backoff.base)}${s.backoff.cap ? `, doubling up to ${contractExpression(s.backoff.cap)}` : ", doubling"}, before each later attempt`,

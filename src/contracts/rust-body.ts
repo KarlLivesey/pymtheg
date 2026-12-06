@@ -415,6 +415,10 @@ function statements(
           `${indent}let ${limit} = ${big(f, expression(f, s.count))};`,
           `${indent}let mut ${attempt} = ${BIG}::from(1u8);`,
           `${indent}while ${attempt} <= ${limit} {`,
+          ...(s.backoff ? [`${indent}    // Backoff: ${s.backoff}.`] : []),
+          ...(s.within
+            ? [`${indent}    // Start no attempt once ${s.within} have passed.`]
+            : []),
           ...nested(s.body),
           `${indent}    if last_tag != ${rustString(s.outcome)} {`,
           `${indent}        break;`,

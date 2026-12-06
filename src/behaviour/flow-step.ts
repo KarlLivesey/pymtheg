@@ -120,8 +120,16 @@ export function ordinarySuccessors(
       frame.lastTag === stmt.outcome &&
       loop.index < (loop.values as bigint)
     ) {
+      // With `within`, time may run out before any later attempt, so the
+      // retry may also stop here (time is not part of the flow state).
+      const stopped = stmt.within ? clone(next) : null;
+      if (stopped) stopped.frames.at(-1)!.pc = instruction.next;
       loop.index++;
       frame.pc = instruction.yes!;
+      return [
+        edge(next, "retry"),
+        ...(stopped ? [edge(stopped, "retry time limit")] : []),
+      ];
     } else frame.pc = instruction.next;
     return [edge(next, "retry")];
   }

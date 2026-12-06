@@ -32,7 +32,7 @@ statement = 'let' name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
           | 'if' expr block [ 'else' block ]
           | 'match' expr '{' { name ['(' name ')'] '=>' block } [ '_' '=>' block ] '}'
           | 'for' name 'in' expr block | 'retry' expr 'on' name
-            [ 'backoff' expr [ '..' expr ] ] block
+            [ 'backoff' expr [ '..' expr ] ] [ 'within' expr ] block
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
           | 'own' name ':' name ';' | 'move' name ';'
           | 'transition' name '->' name ';' | 'unknown' string ';' ;
@@ -76,6 +76,8 @@ The `time` metric counts elapsed time in durations (`cost time upper 2s`,
 `retry N on Busy backoff 1s..30s { … }` waits 1s, doubling up to 30s,
 before each later attempt; the waits count in `time` (exactly for a literal
 N, at most N × cap otherwise).
+`within 15min` starts no attempt once 15min have passed: the retry then takes
+at most 15min plus one attempt, and checking explores stopping at any attempt.
 An op with any `cost` line costs 0 in the metrics it does not name. `if` and `match` are also expressions that choose a value; every branch
 has one type and a match expression must handle every outcome. Neither may
 choose or unpack an owned resource (O007); use the statement forms.
