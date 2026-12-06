@@ -141,7 +141,7 @@ function readPackage(
   if (!found || "missing" in found) return found;
   const name = reader.packageName(origin, path);
   if (!name) return { missing: "unreadable" };
-  const files: { result: ParseResult; fact: FileFact }[] = [];
+  const files: { symbols: Draft[]; fact: FileFact }[] = [];
   for (const entry of found.entries.sort()) {
     if (
       !entry.endsWith(".go") ||
@@ -172,12 +172,29 @@ function readPackage(
     const fact = (result.data as { go?: FileFact } | undefined)?.go;
     if (!fact) return { missing: "unreadable" };
     if (fileConstraint(fact)?.k !== "t") continue;
-    files.push({ result, fact });
+    // Only the package-level declarations the table reads: the file's links
+    // and bodies are dropped at once, so memory holds one file's parse.
+    files.push({
+      symbols: result.symbols.filter(
+        (symbol) => KEPT_KINDS.has(symbol.kind) && !dataOf(symbol).local,
+      ),
+      fact,
+    });
   }
   return tableOf(reader, moduleDirectory, path, origin, files);
 }
 
 type Draft = ParseResult["symbols"][number];
+const KEPT_KINDS = new Set([
+  "struct",
+  "interface",
+  "type",
+  "alias",
+  "field",
+  "method",
+  "function",
+  "var",
+]);
 const dataOf = (symbol: Draft) =>
   (symbol.data ?? {}) as Record<string, Json | undefined>;
 
@@ -186,7 +203,7 @@ function tableOf(
   moduleDirectory: string,
   path: string,
   origin: LibraryOrigin,
-  files: { result: ParseResult; fact: FileFact }[],
+  files: { symbols: Draft[]; fact: FileFact }[],
 ): DependencyPackage {
   const pkg: DependencyPackage = {
     path,
@@ -198,15 +215,15 @@ function tableOf(
   // Package-level types first: a member's owner and an unqualified type name.
   const declared = new Set<string>();
   const generic = new Set<string>();
-  for (const { result } of files)
-    for (const symbol of result.symbols) {
+  for (const { symbols } of files)
+    for (const symbol of symbols) {
       if (!["struct", "interface", "type", "alias"].includes(symbol.kind))
         continue;
       if (dataOf(symbol).local) continue;
       declared.add(symbol.name);
       if (dataOf(symbol).generic) generic.add(symbol.name);
     }
-  for (const { result, fact } of files) {
+  for (const { symbols, fact } of files) {
     const imports = qualifiers(reader, moduleDirectory, fact);
     const type = (term: Json | undefined, opaque: boolean): StdType =>
       opaque ? UNKNOWN : termType(term as TypeTerm | undefined);
@@ -286,7 +303,7 @@ function tableOf(
       });
       return data.pointer ? { k: "ptr", e: named } : named;
     };
-    for (const symbol of result.symbols) {
+    for (const symbol of symbols) {
       const data = dataOf(symbol);
       if (data.local) continue;
       const results = (owner: string | undefined) => {

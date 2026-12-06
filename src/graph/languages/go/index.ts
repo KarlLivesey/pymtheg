@@ -46,7 +46,7 @@ const GRAMMAR = fileURLToPath(
 
 type Helper = { parse(text: string): ParseResult };
 let helper: Promise<Helper> | undefined;
-let pending: SourceInput | undefined;
+let pending: (SourceInput & { declarationsOnly?: true }) | undefined;
 
 /**
  * One reusable Tree-sitter parser for the process. The query is minimal; the
@@ -71,6 +71,7 @@ function parser(): Promise<Helper> {
         const failure = syntaxFailure(tree.rootNode, source.text);
         if (failure) return fail(failure);
         const extractor = createGoExtractor(source.path, source.text);
+        if (source.declarationsOnly) extractor.declarationsOnly = true;
         extractGoFile(extractor, tree.rootNode);
         if (extractor.truncated) return fail(extractor.truncated);
         result.status = "clean";
@@ -118,9 +119,9 @@ function addNotes(
 }
 
 /**
- * A synchronous parse of a dependency's file for the resolver
- * (dependency-table.ts), when the snapshot has a go.sum whose modules'
- * source may be read; the parser is loaded here, before resolution.
+ * A synchronous, declarations-only parse of a dependency's file for the
+ * resolver (dependency-table.ts), when the snapshot has a go.sum whose
+ * modules' source may be read; the parser is loaded here, before resolution.
  */
 async function dependencyParser(
   contextFiles: readonly { path: string }[],
@@ -129,7 +130,7 @@ async function dependencyParser(
     return undefined;
   const tags = await parser();
   return (path, text) => {
-    pending = { path, text };
+    pending = { path, text, declarationsOnly: true };
     try {
       return tags.parse(text);
     } finally {
