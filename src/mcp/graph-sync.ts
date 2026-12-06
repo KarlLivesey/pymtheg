@@ -182,6 +182,12 @@ function trace(job: graphJobs.GraphJob, ms: number): void {
         workerEnded: job.workerEnded ?? false,
         memory: job.memory,
         stages,
+        // Which path each module's analysis took (scoped, or full and why).
+        paths: Object.fromEntries(
+          Object.entries(job.work?.counts ?? {}).filter(([name]) =>
+            /fullPass|scoped|handedOver|isomorphic/.test(name),
+          ),
+        ),
       }) + "\n",
     );
   } catch {
