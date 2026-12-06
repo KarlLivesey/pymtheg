@@ -59,7 +59,7 @@ export interface ProgressContext {
  * one version. Records not in the version are judged by the same rules
  * with no baseline. */
 export function progressContext(
-  records: PlanRecords,
+  records: Pick<PlanRecords, "record" | "satisfiersOf" | "partsOf">,
   linksOf: (item: string) => readonly ItemLink[],
   entryOf: (item: string) => PlanVersionEntry | undefined,
 ): ProgressContext {
