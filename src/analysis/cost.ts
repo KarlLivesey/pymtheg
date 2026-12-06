@@ -763,16 +763,27 @@ function backoffWaits(
   if (base.kind !== "constant" || (cap && cap.kind !== "constant"))
     return { kind: "unknown", reason: "backoff durations are not fixed" };
   if (count.kind === "constant") {
+    const waits = count.value > 1n ? count.value - 1n : 0n,
+      limit = 1n << 62n,
+      tooLarge: Cost = {
+        kind: "unknown",
+        reason: "backoff exceeds the exact range",
+      };
+    if (base.value === 0n || waits === 0n) return constant(0n);
+    // Doubling phase: the wait doubles from at least 1, so this runs fewer
+    // than 64 times before it reaches the cap or the total passes the limit.
     let total = 0n,
-      wait = base.value;
-    for (let i = 1n; i < count.value; i++) {
-      const capped = cap && wait > cap.value ? cap.value : wait;
-      total += capped;
-      if (total > 1n << 62n)
-        return { kind: "unknown", reason: "backoff exceeds the exact range" };
-      wait = capped * 2n;
+      wait = base.value,
+      done = 0n;
+    while (done < waits && !(cap && wait >= cap.value)) {
+      total += wait;
+      done++;
+      if (total > limit) return tooLarge;
+      wait *= 2n;
     }
-    return constant(total);
+    // Capped phase: every remaining wait is the cap.
+    if (cap) total += cap.value * (waits - done);
+    return total > limit ? tooLarge : constant(total);
   }
   return cap
     ? multiply(count, cap)
