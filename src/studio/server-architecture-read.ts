@@ -147,6 +147,41 @@ export async function architectureReadRoutes({
         url.searchParams.get("id") ?? "",
       ),
     );
+  if (req.method === "GET" && url.pathname === "/api/architecture/records") {
+    // One page of the record browser, with code items' shown status.
+    const cancel = abortOnClose(res);
+    const param = (name: string) => url.searchParams.get(name) ?? undefined;
+    const count = (name: string, fallback: number, max: number) => {
+      const n = Number(url.searchParams.get(name) ?? fallback);
+      if (!Number.isSafeInteger(n) || n < 0 || n > max)
+        throw new StudioError(400, `${name} must be 0..${max}`);
+      return n;
+    };
+    let statuses: Record<string, string> = {};
+    try {
+      statuses = (
+        await planCodeStatuses({
+          root: service.root,
+          noSync: true,
+          signal: cancel.signal,
+        })
+      ).statuses;
+    } catch (error) {
+      if (!(error instanceof PlanVersionError && error.code === "no-plan"))
+        throw error;
+    }
+    return send(
+      await studio.architectureRecordsPage(service, param("revision"), statuses, {
+        owner: param("owner"),
+        kind: param("kind"),
+        state: param("state"),
+        conflicts: url.searchParams.get("conflicts") === "1",
+        query: param("query"),
+        offset: count("offset", 0, Number.MAX_SAFE_INTEGER),
+        limit: Math.max(1, count("limit", 100, 1000)),
+      }),
+    );
+  }
   if (
     req.method === "GET" &&
     url.pathname === "/api/architecture/code-status"
