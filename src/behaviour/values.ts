@@ -93,16 +93,25 @@ export function expressionValue(
     }
     case "list":
       return e.items.map((item) => expressionValue(ir, item, env, depth + 1));
-    case "record":
+    case "record": {
+      const base = e.base ? expressionValue(ir, e.base, env, depth + 1) : null;
+      if (e.base && !(base && typeof base === "object" && "fields" in base))
+        throw Error("Record update needs a record value");
       return {
         record: e.name,
-        fields: Object.fromEntries(
-          e.fields.map((f) => [
-            f.name,
-            expressionValue(ir, f.value, env, depth + 1),
-          ]),
-        ),
+        fields: {
+          ...(base && typeof base === "object" && "fields" in base
+            ? base.fields
+            : {}),
+          ...Object.fromEntries(
+            e.fields.map((f) => [
+              f.name,
+              expressionValue(ir, f.value, env, depth + 1),
+            ]),
+          ),
+        },
       };
+    }
     case "unary": {
       const v = expressionValue(ir, e.expr, env, depth + 1);
       if (!scalar(v)) throw Error("Unary operand must be scalar");

@@ -547,12 +547,25 @@ export function expression(
         break;
       }
       // A generic record takes its type arguments from the expected type,
-      // or else from its field values in source order.
+      // or its `..base`, or else from its field values in source order.
       const params = d.typeParams ?? [];
-      const given =
+      const record =
         expected?.kind === "nominal" && expected.id === d.id
-          ? expected.args
+          ? expected
           : undefined;
+      const base = e.base
+        ? expression(ctx, e.base, env, owner, record)
+        : undefined;
+      if (e.base && owner.kind === "machine")
+        add(
+          ctx,
+          "T005",
+          "A machine sets every field of a record; ..base is for flows and rules",
+          e.base.span,
+        );
+      const given =
+        record?.args ??
+        (base?.kind === "nominal" && base.id === d.id ? base.args : undefined);
       const inferred = new Map<string, Type>();
       const known = () =>
         given ??
@@ -600,9 +613,12 @@ export function expression(
             args: args.map((a) => (hasParam(a) ? errorType : a)),
           }
         : { kind: "nominal", id: d.id };
-      for (const f of d.fields)
-        if (!seen.has(f.name))
-          add(ctx, "T005", `Missing field ${f.name}`, e.span, [f.span]);
+      // `..base` supplies every field the literal does not set.
+      if (e.base && base) expect(ctx, base, t, e.base.span, [d.span]);
+      else
+        for (const f of d.fields)
+          if (!seen.has(f.name))
+            add(ctx, "T005", `Missing field ${f.name}`, e.span, [f.span]);
       break;
     }
     case "list": {
