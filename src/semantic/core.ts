@@ -19,6 +19,7 @@ import {
   checkMachineHasRules,
 } from "./core-declarations.js";
 import { checkEffects } from "./core-effects.js";
+import { checkInterfaces } from "./core-interfaces.js";
 import {
   callable,
   errorType,
@@ -77,6 +78,7 @@ export function typecheck(snapshot: Snapshot): ProjectIR {
   };
   declareSymbols(ctx, snapshot);
   checkSignatures(ctx);
+  checkInterfaces(ctx);
   for (const d of ir.declarations) {
     if (callable(d)) checkCallable(ctx, d);
     else if (d.kind === "machine") checkMachine(ctx, d);
