@@ -54,10 +54,13 @@ export interface GroupRun {
   readonly captured: ReadonlySet<string>;
   readonly byPath: ReadonlyMap<string, GraphFile>;
   readonly libraries: ReturnType<typeof libraryReader>;
-  /** Delivers one file's result (held back for a tied file). */
-  readonly deliver: (path: string, result: ParseResult) => void;
+  /**
+   * Delivers one file's result (held back for a tied file). `order` places
+   * it among the analysis's events when groups run in parallel.
+   */
+  readonly deliver: (path: string, result: ParseResult, order?: number) => void;
   /** Fails a file the compiler threw on after others read it. */
-  readonly retract: (path: string, message: string) => void;
+  readonly retract: (path: string, message: string, order?: number) => void;
   /** Projects analysed so far: the captured files their programs loaded. */
   readonly loadedBy: Map<ProjectGroup, Set<string>>;
   /** The failed files each project's program asked for (C-38). */
