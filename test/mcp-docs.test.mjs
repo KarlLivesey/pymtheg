@@ -198,8 +198,14 @@ test("every documented MCP call executes as written, including explicit legacy r
           action: "export",
           file: "linked/history.json",
         });
-        assert.match(JSON.stringify(exported.result.content), /outside the project/);
-        assert.deepEqual((await readdir(outside)).sort(), ["design.json", "secret.md"]);
+        assert.match(
+          JSON.stringify(exported.result.content),
+          /outside the project/,
+        );
+        assert.deepEqual((await readdir(outside)).sort(), [
+          "design.json",
+          "secret.md",
+        ]);
         // One spelling per document path: another spelling of a file is
         // refused, never stored as a second document over the same file.
         for (const path of ["a//b.md", "./b.md", "a/./b.md", "a/", "/b.md"])

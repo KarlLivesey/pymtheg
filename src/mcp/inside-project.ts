@@ -3,7 +3,15 @@
 // and nowhere else. The Studio and CLI imports take any folder their user
 // names; an agent is limited to the checkout it was opened in.
 import { realpath } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from "node:path";
 
 const notInProject = (given: string) =>
   Object.assign(Error(`${JSON.stringify(given)} is not in the project.`), {
