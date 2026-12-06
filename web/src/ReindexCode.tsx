@@ -91,15 +91,13 @@ export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
   );
 }
 
-/** The code index as Studio reads it: whether one exists, and whether
- * auto-sync keeps it current (and why not). */
+/** Whether the project's code has been indexed, as Studio reads it. */
 export interface CodeIndexState {
   indexExists: boolean;
-  autoSync?: { mode: string; pending: boolean; reason?: string };
 }
 
-/** Reads the code index state, again on each count of `changes` (a store
- * change made anywhere, an index included). Null until the first answer. */
+/** Reads whether the code is indexed, again on each count of `changes` (a
+ * planning change or a new code index). Null until the first answer. */
 export function useCodeIndex(changes: number): CodeIndexState | null {
   const [state, setState] = useState<CodeIndexState | null>(null);
   useEffect(() => {
@@ -107,11 +105,7 @@ export function useCodeIndex(changes: number): CodeIndexState | null {
     api("code-graph/status")
       .then((value) => {
         const v = value as Partial<CodeIndexState> | null;
-        if (live)
-          setState({
-            indexExists: !!v?.indexExists,
-            ...(v?.autoSync ? { autoSync: v.autoSync } : {}),
-          });
+        if (live) setState({ indexExists: !!v?.indexExists });
       })
       .catch(() => {});
     return () => {
@@ -122,7 +116,7 @@ export function useCodeIndex(changes: number): CodeIndexState | null {
 }
 
 /** Why built states may be behind the code, with a re-index in Studio: no
- * index yet, files changed since the last one, or auto-sync not running. */
+ * index yet, or files changed since the last one. */
 export function CodeIndexNotice({
   index,
   staleFiles,
@@ -132,21 +126,13 @@ export function CodeIndexNotice({
   staleFiles: number;
   onIndexed: () => void;
 }) {
-  const off =
-    index?.indexExists && index.autoSync && index.autoSync.mode === "on-demand"
-      ? index.autoSync
-      : null;
-  if (!index || (index.indexExists && !staleFiles && !off)) return null;
+  if (!index || (index.indexExists && !staleFiles)) return null;
   return (
     <div className="code-index-notice">
       <p role="status">
-        {!index.indexExists
-          ? "The code has not been indexed yet, so nothing can show as built and code links cannot be checked."
-          : staleFiles
-            ? `${staleFiles} file${staleFiles === 1 ? "" : "s"} changed since the last code index, so built states may be out of date.`
-            : ""}
-        {off &&
-          ` Code changes are not picked up automatically${off.reason ? ` (${off.reason})` : ""}; re-index after editing code.`}
+        {index.indexExists
+          ? `${staleFiles} file${staleFiles === 1 ? "" : "s"} changed since the last code index, so built states may be out of date.`
+          : "The code has not been indexed yet, so nothing can show as built and code links cannot be checked."}
       </p>
       <ReindexCode onIndexed={onIndexed} />
     </div>
