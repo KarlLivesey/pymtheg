@@ -124,17 +124,22 @@ export function note(lines: readonly string[]): string | undefined {
   return body.length > NOTE_LIMIT ? body.slice(0, NOTE_LIMIT - 1) + "…" : body;
 }
 
-/** Symbol data without its note: what resolution and change detection compare. */
-export function withoutNote(data: Json | undefined): Json {
+/**
+ * Symbol data as resolution and change detection compare it: without its
+ * note and its token fingerprint (`tokenHash`, which code links compare).
+ * No lookup reads either, so editing them changes no other file.
+ */
+export function resolutionData(data: Json | undefined): Json {
   if (
     !data ||
     typeof data !== "object" ||
     Array.isArray(data) ||
-    !("doc" in data)
+    !("doc" in data || "tokenHash" in data)
   )
     return data ?? null;
   const rest = { ...data };
   delete rest.doc;
   delete rest.docLines;
+  delete rest.tokenHash;
   return rest;
 }

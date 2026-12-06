@@ -28,6 +28,45 @@ import {
   variants,
   type Type,
 } from "./core-types.js";
+import { interfaceMember } from "./core-interfaces.js";
+/** `recv.m(...)` with a local receiver: an interface-typed receiver dispatches
+ * to the interface's member m, whose contract holds for every
+ * implementation; a receiver of an implementing type calls `Type.m`
+ * directly. Undefined when the name is not a method call; null when the
+ * receiver has no such operation (reported). */
+function methodTarget(
+  ctx: CheckContext,
+  name: string,
+  span: Span,
+  env: Env,
+  owner: Decl,
+): Decl | null | undefined {
+  const dot = name.indexOf(".");
+  const receiver = dot > 0 ? env.get(name.slice(0, dot)) : undefined;
+  if (!receiver) return undefined;
+  const method = name.slice(dot + 1),
+    t = receiver.type;
+  if (t.kind === "error") return null;
+  const decl = t.kind === "nominal" ? ctx.ir.symbols.get(t.id) : undefined;
+  const member = interfaceMember(decl, method);
+  if (member) {
+    ctx.ir.edges.push({ from: owner.id, to: member.id, kind: "call" });
+    return member;
+  }
+  const direct =
+    decl?.kind === "type"
+      ? lookup(ctx, `${decl.name}.${method}`, span, owner, "call", true)
+      : undefined;
+  if (direct) return direct;
+  add(
+    ctx,
+    "T003",
+    `${name.slice(0, dot)} has no operation ${method}${decl ? ` (${decl.name})` : ""}`,
+    span,
+    decl ? [decl.span] : [],
+  );
+  return null;
+}
 export function invocation(
   ctx: CheckContext,
   name: string,
@@ -37,7 +76,11 @@ export function invocation(
   owner: Decl,
   pure: boolean,
 ): Type {
-  const d = lookup(ctx, name, span, owner, pure ? "rule" : "call");
+  const method = methodTarget(ctx, name, span, env, owner);
+  const d =
+    method === undefined
+      ? lookup(ctx, name, span, owner, pure ? "rule" : "call")
+      : (method ?? undefined);
   if (!d || !callable(d)) {
     if (d) add(ctx, "T003", `${name} is not callable`, span, [d.span]);
     for (const a of args) expression(ctx, a.expr, env, owner);
@@ -56,18 +99,38 @@ export function invocation(
       span,
       [d.span],
     );
+  // A generic operation's type arguments come from its arguments, in order.
+  const typeParams = d.typeParams ?? [],
+    inferred = new Map<string, Type>();
+  const instance = (t: Type) =>
+    typeParams.length
+      ? substitute(
+          t,
+          d.id,
+          typeParams,
+          typeParams.map(
+            (p): Type =>
+              inferred.get(p) ?? { kind: "param", name: p, owner: d.id },
+          ),
+        )
+      : t;
   for (let i = 0; i < args.length; i++) {
     const a = args[i]!,
       p = d.params[i];
+    const declared = p ? resolve(ctx, p.type, d) : undefined;
+    const want = declared && instance(declared);
     const actual = expression(
       ctx,
       a.expr,
       env,
       owner,
-      p ? resolve(ctx, p.type, d) : undefined,
+      want && !hasParam(want) ? want : undefined,
     );
+    if (declared) bindParams(declared, actual, d.id, inferred);
+    const wanted = declared && instance(declared);
     if (p) {
-      expect(ctx, actual, resolve(ctx, p.type, d), a.expr.span, [p.span]);
+      if (wanted && !hasParam(wanted))
+        expect(ctx, actual, wanted, a.expr.span, [p.span]);
       // The resource a borrowed argument lends: itself or a list's elements.
       const lent = (t: Type) =>
         t.kind === "nominal"
@@ -108,6 +171,32 @@ export function invocation(
         );
     }
   }
+  const open = typeParams.filter((p) => !inferred.has(p));
+  if (open.length)
+    add(
+      ctx,
+      "T001",
+      `Cannot infer type argument ${open.join(", ")} of ${name} from its arguments; each type parameter must appear in a parameter type`,
+      span,
+      [d.span],
+    );
+  // Ownership is tracked only for resources the signature names.
+  for (const [p, t] of inferred)
+    if (containsResource(ctx, t))
+      add(
+        ctx,
+        "T001",
+        `Type argument ${p} of ${name} would hold a resource; pass resources through parameters that name the resource type`,
+        span,
+        [d.span],
+      );
+  const result = instance(resolve(ctx, d.result, d));
+  if (typeParams.length)
+    ctx.ir.info.set(nodeKey(span), {
+      type: hasParam(result) ? errorType : result,
+      target: d.id,
+      local: null,
+    });
   if (pure && d.kind !== "rule")
     add(
       ctx,
@@ -116,7 +205,7 @@ export function invocation(
       span,
       [d.span],
     );
-  return resolve(ctx, d.result, d);
+  return hasParam(result) ? errorType : result;
 }
 export function variantOrigins(ctx: CheckContext, t: Type | undefined): Span[] {
   if (!t) return [];
@@ -139,6 +228,17 @@ export function expression(
     local: string | null = null;
   switch (e.kind) {
     case "literal":
+      if (e.duration) {
+        t = primitive("Duration");
+        if (owner.kind !== "machine")
+          add(
+            ctx,
+            "T005",
+            "Duration literals are available in machines; elsewhere use a Nat count with its unit in the name",
+            e.span,
+          );
+        break;
+      }
       t =
         e.value === null
           ? primitive("Unit")
@@ -264,6 +364,10 @@ export function expression(
       break;
     }
     case "call": {
+      if (owner.kind === "machine" && (e.name === "min" || e.name === "max")) {
+        t = machineExtreme(ctx, e, env, owner);
+        break;
+      }
       const vs = expected
         ? variants(ctx.ir, expected)
         : new Map<string, Type | null>();
@@ -394,6 +498,10 @@ export function expression(
           variantName(e.right) ? a : undefined,
         );
       }
+      if (typeKey(a) === "Duration" || typeKey(b) === "Duration") {
+        t = durationOperation(ctx, e, a, b);
+        break;
+      }
       if (bool) {
         expect(ctx, a, primitive("Bool"), e.left.span);
         expect(ctx, b, primitive("Bool"), e.right.span);
@@ -513,4 +621,57 @@ export function machineState(
     machine.span,
   ]);
   return undefined;
+}
+/** Duration arithmetic: durations add and subtract, scale by a Nat count and
+ * compare with durations. */
+function durationOperation(
+  ctx: CheckContext,
+  e: Extract<Expr, { kind: "binary" }>,
+  a: Type,
+  b: Type,
+): Type {
+  const duration = (t: Type) => typeKey(t) === "Duration" || t.kind === "error";
+  const count = (t: Type) => typeKey(t) === "Nat" || t.kind === "error";
+  const ok = ["+", "-", "==", "!=", "<", "<=", ">", ">="].includes(e.op)
+    ? duration(a) && duration(b)
+    : e.op === "*" && ((duration(a) && count(b)) || (count(a) && duration(b)));
+  if (!ok)
+    add(
+      ctx,
+      "T002",
+      `Durations combine with durations by ${e.op === "*" ? "+ and -" : e.op}, and multiply by a Nat count`,
+      e.span,
+    );
+  return primitive(["+", "-", "*"].includes(e.op) ? "Duration" : "Bool");
+}
+/** `min(a, b)` / `max(a, b)` in a machine: two numbers or durations. */
+function machineExtreme(
+  ctx: CheckContext,
+  e: Extract<Expr, { kind: "call" }>,
+  env: Env,
+  owner: Decl,
+): Type {
+  const types = e.args.map((a) => expression(ctx, a.expr, env, owner));
+  const [a, b] = types;
+  if (
+    e.args.length !== 2 ||
+    e.args.some((x) => x.mode !== "value") ||
+    !a ||
+    !b ||
+    types.some((t) => !["Nat", "Int", "Duration"].includes(typeKey(t))) ||
+    (typeKey(a) === "Duration") !== (typeKey(b) === "Duration")
+  ) {
+    add(
+      ctx,
+      "T004",
+      `${e.name}(a, b) takes two numbers or two durations`,
+      e.span,
+    );
+    return errorType;
+  }
+  return typeKey(a) === "Nat" && typeKey(b) === "Nat"
+    ? primitive("Nat")
+    : typeKey(a) === "Duration"
+      ? primitive("Duration")
+      : primitive("Int");
 }
