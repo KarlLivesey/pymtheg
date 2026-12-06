@@ -636,7 +636,18 @@ export function fileFacts(
     }
   };
   pending = (tree) => {
-    const root = syntaxTree(tree, text);
+    // Facts never read a function body or a constant's value, except for a
+    // `macro_rules!` definition there, found below by type.
+    const root = syntaxTree(
+      tree,
+      text,
+      (node) =>
+        (node.type === "block" ||
+          (node.field === "value" &&
+            (node.parent?.type === "const_item" ||
+              node.parent?.type === "static_item"))) &&
+        !node.text.includes("macro_rules"),
+    );
     facts.failed = root.hasError;
     walk(root, fileModule, directory, false);
     for (const definition of descendantsOfType(root, "macro_definition")) {
