@@ -34,6 +34,14 @@ const lines = readLines();
 export const standardMacrosShaped = (shape: Shape): ReadonlySet<string> =>
   new Set(lines.filter((l) => l[1] === shape).map((l) => l[0]!));
 
+/**
+ * The standard macros the pinned toolchain shows scope-neutral: what a
+ * source-only index assumes, since it runs none of the user's toolchain.
+ */
+export const shippedNeutralMacros: readonly string[] = lines
+  .filter((l) => l.includes("neutral"))
+  .map((l) => l[0]!);
+
 /** Standard macros whose matcher also separates pieces with `;` (`vec!`). */
 export const semicolonPieces: ReadonlySet<string> = new Set(
   lines.filter((l) => l.includes("semi")).map((l) => l[0]!),

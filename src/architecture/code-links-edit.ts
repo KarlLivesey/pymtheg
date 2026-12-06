@@ -4,6 +4,7 @@ import type { PlanKind } from "./schema.js";
 import { ArchitectureConflict, retryableWhenStale } from "./import-merge.js";
 import { newPlanItem } from "./planning.js";
 import { sha } from "./code-links-fingerprint.js";
+import { linkReviewHash } from "./plan-entity.js";
 import { graphView, openGraph, symbolReference } from "./code-links-graph.js";
 import { recordTwins, resolveAll } from "./code-links-resolve.js";
 import {
@@ -112,13 +113,26 @@ export async function createRequirement(
 
 /** The record's current content hash, recorded as reviewed with the link. */
 const recordHash = (store: ArchitectureStore, record: string) => {
-  const hash = planningRecords(store).get(record)?.contentHash;
-  return hash === undefined ? {} : { reviewedRecordHash: hash };
+  const current = planningRecords(store).get(record);
+  return current === undefined
+    ? {}
+    : { reviewedRecordHash: linkReviewHash(current) };
 };
 
 export interface CodeLinkIdInput extends CodeLinkOptions {
   /** Link UUID, or a unique prefix of at least 8 characters. */
   link: string;
+}
+
+/** What a link targets as stored (symbol and fingerprint), so a caller can
+ * say which target it showed; a refresh or retarget changes it. */
+export const linkTargetDigest = (link: StoredCodeLink): string =>
+  sha(JSON.stringify({ symbol: link.symbol, fingerprint: link.fingerprint }));
+
+export interface RemoveCodeLinkInput extends CodeLinkIdInput {
+  /** `linkTargetDigest` as the caller showed the link: the removal is
+   * refused, removing nothing, when the link has changed since. */
+  expectedTarget?: string;
 }
 
 export interface RemoveCodeLinkResult {
@@ -128,11 +142,20 @@ export interface RemoveCodeLinkResult {
 }
 
 export async function removeCodeLink(
-  input: CodeLinkIdInput,
+  input: RemoveCodeLinkInput,
 ): Promise<RemoveCodeLinkResult> {
   const root = await projectRoot(input.root);
+  // Read and removed under the design lock the write holds.
   return withStore(root, true, input.writer, async (store) => {
     const link = findLink(readLinks(store), input.link);
+    if (
+      input.expectedTarget !== undefined &&
+      linkTargetDigest(link) !== input.expectedTarget
+    )
+      throw new CodeLinkError(
+        "link-changed",
+        "The link changed since you opened it; nothing was removed.",
+      );
     const row = storeCodeLinkRows(store!).find((r) => r.id === link.id)!;
     await writeStoreCodeLink(store!, row.key, null);
     return {
@@ -147,6 +170,9 @@ export interface RefreshCodeLinkInput extends CodeLinkIdInput {
   /** Explicitly re-target the link to this selector's symbol (for example after
    * a rename), whatever the link's state. Same link ID and history. */
   to?: string;
+  /** `linkTargetDigest` as the caller showed the link: the refresh is
+   * refused, recording nothing, when the link has changed since. */
+  expectedTarget?: string;
 }
 
 export interface RefreshCodeLinkResult {
@@ -171,6 +197,14 @@ export async function refreshCodeLink(
   const root = await projectRoot(input.root);
   return withStore(root, true, input.writer, async (store) => {
     const link = findLink(readLinks(store), input.link);
+    if (
+      input.expectedTarget !== undefined &&
+      linkTargetDigest(link) !== input.expectedTarget
+    )
+      throw new CodeLinkError(
+        "link-changed",
+        "The link changed since you opened it; nothing was accepted.",
+      );
     const { resolved } = await resolveAll(
       root,
       [link],
@@ -239,6 +273,18 @@ export async function refreshCodeLink(
         matches: [],
         message: "Link is already up to date.",
       };
+    // Confirming a move must not make a second active link from this
+    // record to a symbol another of its links already names.
+    const twin = twinLink(store!, link, before.current.graphId, ref);
+    if (twin)
+      return {
+        schema: codeLinkSchema,
+        status: "refused" as const,
+        before,
+        link,
+        matches: [],
+        message: `${link.record} is already linked to ${ref.identity} by link ${twin.id}. Nothing was changed; remove one of the two links.`,
+      };
     const row = storeCodeLinkRows(store!).find((r) => r.id === link.id)!;
     // Pair a receipt hash with its actual body, not the link selected before
     // the asynchronous graph sync (another writer may have refreshed it).
@@ -267,6 +313,23 @@ export async function refreshCodeLink(
       message: `Link ${link.id} now records ${ref.identity} in ${ref.path} as reviewed.`,
     };
   });
+}
+
+/** Another active link from `link`'s record to the symbol with this graph
+ * ID or stored reference, if there is one. */
+function twinLink(
+  store: ArchitectureStore,
+  link: StoredCodeLink,
+  graphId: string,
+  ref: CodeSymbolRef,
+) {
+  const symbol = JSON.stringify(ref);
+  return readLinks(store).find(
+    (l) =>
+      l.id !== link.id &&
+      l.record === link.record &&
+      (l.hint.graphId === graphId || JSON.stringify(l.symbol) === symbol),
+  );
 }
 
 /** Re-targets one link to the symbol its caller chose. Same row, ID and history. */
@@ -298,12 +361,7 @@ async function relink(
     return refused(
       `File ${symbol.file} is ${captured.fileState}${captured.reason ? ` (${captured.reason})` : ""}; links into code that did not parse cleanly are refused.`,
     );
-  const twin = readLinks(store).find(
-    (l) =>
-      l.id !== link.id &&
-      l.record === link.record &&
-      l.hint.graphId === symbol.id,
-  );
+  const twin = twinLink(store, link, symbol.id, captured.ref);
   if (twin)
     return refused(
       `${link.record} is already linked to ${captured.ref.identity} by link ${twin.id}.`,

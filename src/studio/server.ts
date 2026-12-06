@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import {
   graphSyncStatus,
+  holdGraphSync,
   startGraphSync,
   stopGraphSync,
 } from "../mcp/graph-sync.js";
@@ -76,7 +77,11 @@ export async function startStudio(options: {
     projectRoutes(root),
     authoringRoutes,
     codeGraphRoutes(codeGraph, () => graphSyncStatus(sync)),
-    codeIndexRoutes(index, () => graphSyncStatus(sync)),
+    codeIndexRoutes(
+      index,
+      () => graphSyncStatus(sync),
+      () => holdGraphSync(sync),
+    ),
   ];
   const streams = new Set<ServerResponse>();
   // A planning store change by any process tells open screens the head

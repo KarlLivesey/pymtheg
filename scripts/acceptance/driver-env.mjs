@@ -25,6 +25,8 @@ export const TGZ = join(ACC, "pkg", readdirSync(join(ACC, "pkg")).find((f) => f.
 export const GLOBAL_PREFIX = join(HOME, ".npm-global");
 export const APP = join(HOME, "app");
 export const GO_PROJECT = join(HOME, "goproject");
+/** Every checkout a scenario indexes: no toolchain program may run in or from one untrusted. */
+export const CHECKOUTS = [PROJECT, GO_PROJECT, APP];
 export const GO_TOOLCHAIN_CACHE = join(HOME, ".cache", "pymtheg", "toolchain", createHash("sha256").update(GO_PROJECT).digest("hex").slice(0, 24));
 /** The Go route builds its helper once per machine, here, for every checkout. */
 export const TOOLCHAIN_TOOLS = join(HOME, ".cache", "pymtheg", "toolchain", "tools");

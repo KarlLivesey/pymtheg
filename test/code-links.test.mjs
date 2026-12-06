@@ -23,6 +23,7 @@ import {
   listCodeLinks,
   refreshCodeLink,
   removeCodeLink,
+  linkTargetDigest,
   requirementsFor,
   unlinkedWork,
 } from "../dist/architecture/code-links.js";
@@ -44,6 +45,7 @@ import { startVersion as startVersionRows } from "../dist/architecture/plan-vers
 import {
   closeArchitectureStore,
   openArchitectureStore,
+  storeCodeLinkRows,
   writeStoreCodeLink,
 } from "../dist/architecture/store.js";
 import {
@@ -288,6 +290,7 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       listed.links.map((r) => r.state),
       ["ok", "ok", "ok"],
     );
+    assert.equal((await checkCodeLinks(options)).passed, true);
     assert.equal((await checkCodeLinks(options)).passed, true);
 
     // Body edit → changed.
@@ -544,6 +547,24 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
     assert.equal(relinked.link.id, ts.link.id);
     assert.equal(byIdentity(await listCodeLinks(options), "begin").state, "ok");
 
+    // A removal or an accept naming the target as shown before the relink
+    // is refused.
+    await assert.rejects(
+      refreshCodeLink({
+        ...options,
+        link: ts.link.id,
+        expectedTarget: linkTargetDigest(ts.link),
+      }),
+      { code: "link-changed" },
+    );
+    await assert.rejects(
+      removeCodeLink({
+        ...options,
+        link: ts.link.id,
+        expectedTarget: linkTargetDigest(ts.link),
+      }),
+      { code: "link-changed" },
+    );
     // Remove, then re-add: a new UUID with a previous reference.
     const removed = await removeCodeLink({
       ...options,
@@ -592,6 +613,26 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       selector: "Repo",
     });
     assert.equal(fits.warning, null);
+    // A link whose planning record no longer exists (a damaged or older
+    // store) fails the check, which names the record.
+    const damaged = await openArchitectureStore(root, { writer });
+    const [row] = storeCodeLinkRows(damaged);
+    const orphanKey = JSON.stringify([
+      "plan:GHOST",
+      ...JSON.parse(row.key).slice(1),
+    ]);
+    const orphan = await writeStoreCodeLink(damaged, orphanKey, {
+      ...JSON.parse(row.body),
+      record: "plan:GHOST",
+    });
+    const orphanCheck = await checkCodeLinks(options);
+    assert.equal(orphanCheck.passed, false);
+    assert.ok(orphanCheck.failing.includes(orphan.id));
+    assert.deepEqual(orphanCheck.orphaned, [orphan.id]);
+    assert.match(orphanCheck.message, /plan:GHOST/);
+    await writeStoreCodeLink(damaged, orphanKey, null);
+    closeArchitectureStore(damaged);
+    assert.deepEqual((await checkCodeLinks(options)).orphaned, []);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -1175,12 +1216,40 @@ test("plan versions: built comes from code links; finish needs every item built,
         ["", 0],
       ],
     );
+    // A finish keeps what it records as built, so it reads only a current
+    // graph: with a file changed since the last index (read without a
+    // sync), it is refused and nothing changes.
+    const extra = join(root, "ts", "extra.ts");
+    await writeFile(extra, "export const extra = 1;\n");
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        noSync: true,
+        action: "finish",
+        next: { id: "v2" },
+      }),
+      { code: "graph-not-current" },
+    );
+    assert.equal(
+      (await planVersionStatus({ ...options, noSync: true })).version.id,
+      "v1",
+    );
+    await rm(extra);
+    // A failed file that holds none of the built entries' code does not
+    // stop a finish; the answer still names it.
+    const broken = join(root, "ts", "broken.ts");
+    await writeFile(broken, "export function (\n");
     const v2 = await changePlanVersion({
       ...options,
       action: "finish",
       next: { id: "v2" },
     });
     assert.equal(v2.version.id, "v2");
+    assert.ok(
+      v2.graph.failedFiles.some((file) => file.path === "ts/broken.ts"),
+      JSON.stringify(v2.graph),
+    );
+    await rm(broken);
     assert.deepEqual(states(v2), [["R2", "planned"]]);
     // A refused change saves nothing: the record it would create is absent.
     await assert.rejects(
@@ -1490,6 +1559,14 @@ test("plan versions: built comes from code links; finish needs every item built,
         (await codeLinkHistory(options)).entries,
       );
       assert.deepEqual(await designAt(clone), await designAt(root));
+      // The clone lacks the checkpoint finished v1 ended on; its rows keep
+      // their records' titles.
+      const titles = async (o) =>
+        (
+          await planVersionStatus({ ...o, noSync: true, version: "v1" })
+        ).version.items.map((i) => [i.item, i.title]);
+      assert.deepEqual(await titles(cloned), await titles(options));
+      assert.ok((await titles(cloned)).every(([, title]) => title));
       // A pull that changes a record is loaded by the next command.
       const r2 = join(clone, ".pymtheg/design/plan/records/R2.json");
       const edit = async (title) => {
@@ -1520,12 +1597,62 @@ test("plan versions: built comes from code links; finish needs every item built,
       );
       assert.equal(await titleOf(), "Pulled title");
       await writeFile(r2, merged);
+      // A merge resolved by dropping R2's line from plan/order: refused
+      // naming the file, and R2.json is kept.
+      const order = join(clone, ".pymtheg/design/plan/order");
+      const lines = await readFile(order, "utf8");
+      await writeFile(order, lines.replace(/^R2\n/m, ""));
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /plan\/records\/R2\.json is not in plan\/order/,
+      );
+      assert.equal(await readFile(r2, "utf8"), merged);
+      await writeFile(order, lines);
+      // A file that is not the design's is never read (so never removed);
+      // an invalid value, an oversized file or the loss of the last
+      // document is refused and nothing is loaded.
+      const design = join(clone, ".pymtheg/design");
+      await writeFile(join(design, "notes.md"), "notes\n");
+      assert.ok(!(await readDesignText(clone)).has("notes.md"));
+      const v1 = join(design, "versions/v1/version.json");
+      const header = await readFile(v1, "utf8");
+      await writeFile(
+        v1,
+        header.replace(/"status": "\w+"/, '"status": "opne"'),
+      );
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /invalid status for "v1"/,
+      );
+      await writeFile(v1, header);
+      await mkdir(join(design, "documents"), { recursive: true });
+      const big = join(design, "documents/big.md");
+      await writeFile(big, Buffer.alloc(16 * 1024 * 1024 + 1, 0x78));
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /larger than the 16 MiB limit/,
+      );
+      await rm(big);
+      const aside = ["plan", "documents"].map((p) => [
+        join(design, p),
+        join(clone, p + "-aside"),
+      ]);
+      for (const [from, to] of aside) await rename(from, to);
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /last design document was removed/,
+      );
+      for (const [from, to] of aside) await rename(to, from);
+      assert.equal(await titleOf(), "Pulled title");
       // The database and the folder both changed: refused, nothing changed.
       const direct = await openArchitectureStore(clone, { writer });
       await writeStoreCodeLink(direct, "local-only", { record: "R2" });
       closeArchitectureStore(direct);
       await edit("Pulled again");
-      await assert.rejects(() => codeLinkHistory(cloned), /both changed/);
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /changed outside Pymtheg/,
+      );
       assert.equal(await titleOf(), "Pulled title");
     } finally {
       await rm(clone, { recursive: true, force: true });

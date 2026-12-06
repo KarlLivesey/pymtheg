@@ -231,7 +231,15 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     const rebuilt = await link("check");
     assert.equal(rebuilt.summary.passed, true);
     assert.deepEqual(rebuilt.items.map((i) => i.id).sort(), ids.slice().sort());
-    await link("remove", { link: ids[2] });
+    // A remove names the target the list showed; a changed link is kept.
+    const shown = (await link("list", { file: "a.ts" })).items[0];
+    const stale = await raw("requirement_links", {
+      action: "remove",
+      link: ids[2],
+      expectedTarget: "0".repeat(64),
+    });
+    assert.equal(stale.structuredContent.error.code, "link-changed");
+    await link("remove", { link: ids[2], expectedTarget: shown.target });
     const unlinked = await link("unlinked", { symbols: true });
     assert.ok(unlinked.items.some((i) => i.id === "plan:R3"));
     const syms = await call("link_result", {
@@ -349,7 +357,7 @@ test("MCP impact names candidate callers it did not follow, and does not promote
   }));
 
 test("MCP Go toolchain decisions/state/warnings agree with CLI JSON", async () =>
-  session(async ({ root, call }) => {
+  session(async ({ root, call, link }) => {
     const { execFile } = await import("node:child_process");
     const { promisify } = await import("node:util");
     const run = promisify(execFile);
@@ -445,6 +453,19 @@ test("MCP Go toolchain decisions/state/warnings agree with CLI JSON", async () =
     );
     assert.ok(
       stale.items.some((w) => w.code === "toolchain-inputs-not-rechecked"),
+    );
+    // A link check on this trusted project passes: that warning only informs,
+    // so it is shown without blocking (an incomplete, failed or stale graph
+    // still blocks, as the first test checks).
+    await link("requirement", { id: "R9", title: "Calls Go" });
+    await link("add", { record: "R9", selector: "CallerGo" });
+    const checked = await link("check", { noSync: true });
+    assert.equal(checked.summary.passed, true, JSON.stringify(checked.summary));
+    assert.ok(
+      checked.summary.graph.warnings.some((w) =>
+        w.startsWith("toolchain-inputs-not-rechecked"),
+      ),
+      JSON.stringify(checked.summary.graph),
     );
   }));
 

@@ -69,7 +69,13 @@ export function unlockedRoots(contexts: readonly Context[]): string[] {
 }
 
 /** A dependency problem the index result reports (a failed fetch). */
-export type CargoNotice = { code: string; message: string; files: string[] };
+export type CargoNotice = {
+  code: string;
+  message: string;
+  files: string[];
+  /** Answers may be incomplete because of it (ModuleNotice). */
+  incomplete?: boolean;
+};
 
 /**
  * The contexts with a derived Cargo.lock beside every workspace root that
@@ -102,6 +108,7 @@ export async function withDerivedLocks(
   const failed = (root: string, error: string) =>
     notices.push({
       code: "dependency-fetch-failed",
+      incomplete: true,
       message: `cargo fetch failed for ${root}: ${error.replace(/\.$/, "")}. Links into packages missing from Cargo's cache stay unresolved.`,
       files: [root],
     });

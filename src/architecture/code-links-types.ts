@@ -124,6 +124,8 @@ export interface GraphSummary {
   failedFiles: GraphResponse["failedFiles"];
   staleFiles: string[];
   warnings: string[];
+  /** Some warning says answers may be incomplete (GraphResponse warnings). */
+  warningsIncomplete: boolean;
 }
 
 export interface CodeLinkOptions {
@@ -149,7 +151,8 @@ export type CodeLinkErrorCode =
   | "selector-not-found"
   | "locked"
   | "graph-changed"
-  | "record-conflict";
+  | "record-conflict"
+  | "link-changed";
 export class CodeLinkError extends Error {
   constructor(
     readonly code: CodeLinkErrorCode,

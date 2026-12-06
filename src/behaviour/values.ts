@@ -7,7 +7,7 @@ import {
 } from "../shared/operators.js";
 import { nodeKey, wildcard, type Expr } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
-import { json } from "../shared/identity.js";
+import { valueKey } from "./value-identity.js";
 import { isMap, mapCall } from "./map-values.js";
 export type Value =
   | Scalar
@@ -95,7 +95,7 @@ export function expressionValue(
       if (e.op === "||" && a === true) return true;
       const b = expressionValue(ir, e.right, env, depth + 1);
       if (["==", "!="].includes(e.op) && (!scalar(a) || !scalar(b)))
-        return e.op === "==" ? json(a) === json(b) : json(a) !== json(b);
+        return (valueKey(a) === valueKey(b)) === (e.op === "==");
       if (!scalar(a) || !scalar(b)) throw Error("Invalid binary values");
       try {
         return binary(e.op, a, b);

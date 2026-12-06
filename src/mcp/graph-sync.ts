@@ -7,10 +7,13 @@
  * syncs, so a sync never holds up the process's queries.
  */
 import { appendFileSync } from "node:fs";
+import { setTimeout as pause } from "node:timers/promises";
+import { agentLimits } from "./limits.js";
 import { freemem } from "node:os";
 import {
   autoSyncDisabled,
   autoSyncStatus,
+  holdAutoSync,
   startAutoSync,
   stopAutoSync,
   watchedSource,
@@ -77,7 +80,11 @@ export async function graphSyncStatus(
   sync: GraphSync | undefined,
 ): Promise<AutoSyncStatus> {
   if (!sync) return { mode: "off", pending: false };
-  if (sync.kind === "local") return autoSyncStatus(sync.project.autoSync);
+  if (sync.kind === "local") {
+    // As the daemon answers: file events already waiting are noticed first.
+    await new Promise(setImmediate);
+    return autoSyncStatus(sync.project.autoSync);
+  }
   try {
     return await daemonStatus(sync.client);
   } catch {
@@ -87,6 +94,39 @@ export async function graphSyncStatus(
       reason: "the shared graph daemon is not reachable",
     };
   }
+}
+
+/**
+ * Holds this process's own auto-sync (one that runs here, not in the shared
+ * daemon) while an explicit index runs in this process's graph jobs, so the
+ * two never take the store from each other (C-62). The shared daemon is held
+ * by the command itself while it writes (GraphExecutionOptions.holdSync).
+ * Resolves once no sync is writing, with the release.
+ */
+export async function holdGraphSync(
+  sync: GraphSync | undefined,
+): Promise<() => Promise<void>> {
+  if (sync?.kind !== "local") return () => Promise.resolve();
+  const release = await holdAutoSync(sync.project.autoSync);
+  return () => Promise.resolve(release());
+}
+
+/**
+ * Waits while auto-sync has changes it has noticed and not yet synced, at
+ * most `agentLimits.autoSyncWaitMs` (a backstop: a read after it reports
+ * the files still stale). Returns the status it ended with.
+ */
+export async function autoSyncSettled(
+  sync: GraphSync | undefined,
+  status: AutoSyncStatus,
+  signal: AbortSignal,
+): Promise<AutoSyncStatus> {
+  const until = Date.now() + agentLimits.autoSyncWaitMs;
+  while (status.pending && Date.now() < until) {
+    await pause(100, undefined, { signal });
+    status = await graphSyncStatus(sync);
+  }
+  return status;
 }
 
 /**

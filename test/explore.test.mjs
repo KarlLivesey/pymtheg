@@ -203,6 +203,41 @@ machine M {
     replay(ticking, unsafe.trace).events.map((e) => e.operation),
     ["tick"],
   );
+  // Distinct composed machines that share a name keep separate states.
+  const sameName = mkdtempSync(join(tmpdir(), "pym-explore-"));
+  try {
+    for (const [file, text] of [
+      ["ls.pym", "machine Shared { state x: Bool = false; }"],
+      ["rs.pym", "machine Shared { state x: Bool = true; }"],
+      [
+        "l.pym",
+        'import "ls.pym"; machine L { state y: Bool = false; invariant l = Shared.x == false; }',
+      ],
+      [
+        "r.pym",
+        'import "rs.pym"; machine R { state y: Bool = false; invariant r = Shared.x == true; }',
+      ],
+      [
+        "main.pym",
+        'import "l.pym"; import "r.pym"; machine M { state y: Bool = false; invariant m = !L.y && !R.y; }',
+      ],
+    ])
+      writeFileSync(join(sameName, file), text);
+    const { ir } = analyseFile(join(sameName, "main.pym"));
+    const plan = lower(ir, "M");
+    assert.deepEqual(plan.model.machine.states.map((x) => x.name).sort(), [
+      "L.y",
+      "R.y",
+      "Shared#1.x",
+      "Shared#2.x",
+      "y",
+    ]);
+    assert.ok(
+      explore(plan.model).properties.every((p) => p.verdict === "passed"),
+    );
+  } finally {
+    rmSync(sameName, { recursive: true, force: true });
+  }
   // Time that is not exact is refused, never rounded or guessed.
   const timeDir = mkdtempSync(join(tmpdir(), "pym-explore-"));
   try {

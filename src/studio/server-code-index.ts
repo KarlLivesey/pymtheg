@@ -46,6 +46,9 @@ export function codeIndexRoutes(
   index: CodeIndex,
   autoSync: () => Promise<AutoSyncStatus> = () =>
     Promise.resolve({ mode: "off", pending: false }),
+  /** Holds auto-sync while the index runs (holdGraphSync). */
+  hold: () => Promise<() => Promise<void>> = () =>
+    Promise.resolve(() => Promise.resolve()),
 ) {
   const handle = async ({ req, url, send }: StudioRoute): Promise<boolean> => {
     if (url.pathname !== "/api/code-index") return false;
@@ -54,8 +57,14 @@ export function codeIndexRoutes(
     if (req.method !== "POST") throw new StudioError(405, "Use GET or POST");
     index.jobs ??= graphJobs.createGraphJobs(index.root);
     // One run at a time: a second click shows the run already going.
-    if (!graphJobs.activeId(index.jobs))
-      index.last = graphJobs.start(index.jobs, { command: "index" });
+    if (!graphJobs.activeId(index.jobs)) {
+      const release = await hold();
+      if (graphJobs.activeId(index.jobs)) await release();
+      else {
+        index.last = graphJobs.start(index.jobs, { command: "index" });
+        void index.last.done.finally(release);
+      }
+    }
     return send(view(index.last));
   };
   return (route: StudioRoute): Promise<boolean> => handle(route);

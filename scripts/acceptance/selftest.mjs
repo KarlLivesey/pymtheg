@@ -122,7 +122,7 @@ const SABOTAGES = [
   { id: "wrong-diagnostic-message", what: "the N002 suggestion text changes", expect: ["check-broken", "mcp-check_design-broken"], apply: (d) => patch(d, "dist/semantic/core.js", /did you mean \$\{match\}\?/, "did you mean ${match} instead?") },
   { id: "listed-tool-throws", what: "a listed MCP tool (`design_recipe`) throws", expect: ["mcp-design_recipe"], apply: (d) => toolThrows(d, "design_recipe") },
   { id: "deprecation-warning", what: "a coded DeprecationWarning (DEP0005) on Node 24.22", expect: ["help"], apply: (d) => prelude(d, DEPRECATION) },
-  { id: "deprecation-warning-24.0.0", what: "the same DeprecationWarning on Node 24.0.0", scenarios: "e-node-24.0.0", expect: ["help"], apply: (d) => prelude(d, DEPRECATION) },
+  { id: "deprecation-warning-24.15.0", what: "the same DeprecationWarning on Node 24.15.0", scenarios: "e-node-24.15.0", expect: ["help"], apply: (d) => prelude(d, DEPRECATION) },
   {
     id: "tools-list-error",
     what: "`tools/list` answers with a JSON-RPC error",

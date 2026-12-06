@@ -146,9 +146,13 @@ export async function editArchitectureDocument(
       nextDocuments,
       owned,
     );
-    const regression = head
-      ? planningIntegrityRegression(head, prepared.index)
-      : null;
+    // A first save is checked against an empty design, as any later save
+    // is against its head: duplicate IDs and the other planning rules hold
+    // from the start.
+    const regression = planningIntegrityRegression(
+      head ?? { ...prepared.index, entities: [], edges: [] },
+      prepared.index,
+    );
     if (regression) throw new ArchitectureConflict(regression);
     if (owned.aborted)
       throw new StudioError(409, "Architecture save cancelled");

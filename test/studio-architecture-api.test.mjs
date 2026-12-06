@@ -18,7 +18,10 @@ import {
   closeArchitectureStore,
   openArchitectureStore,
   saveStoreCheckpoint,
+  storeCodeLinkRows,
+  writeStoreCodeLink,
 } from "../dist/architecture/store.js";
+import { planningRecordsReader } from "../dist/architecture/plan-entities.js";
 import { createRequirement } from "../dist/architecture/code-links.js";
 
 async function withStudio(run, prepare = async () => {}) {
@@ -227,6 +230,24 @@ test("invalid requests, missing content and busy stores return actionable errors
 test("plan saves refuse source choices the user did not review and concurrent plan edits", () =>
   withStudio(
     async ({ app, call, ok, root }) => {
+      // The first save is held to the planning rules too: two definitions
+      // of one ID are refused.
+      const duplicate = { ...newPlanItem("DUP"), owner: "team" };
+      const twice = await call("architecture/document", {
+        revision: "",
+        label: "Duplicate IDs",
+        path: "architecture/plan.json",
+        createOnly: true,
+        text: JSON.stringify({
+          schema: "pymtheg.plan/v1",
+          items: [
+            { ...duplicate, title: "One definition" },
+            { ...duplicate, title: "Another" },
+          ],
+        }),
+      });
+      assert.equal(twice.status, 409);
+      assert.match(twice.body.error, /The ID DUP is already used/);
       const viewed = await ok("architecture/source-contracts");
       const target = JSON.stringify(viewed).match(/source:[^"]+#decide/)[0];
       await writeFile(
@@ -286,6 +307,45 @@ test("plan saves refuse source choices the user did not review and concurrent pl
       });
       assert.equal(conflict.status, 409);
       assert.equal(conflict.body.conflictKind, "architecture");
+      // A stale code-graph form never reverts a note saved meanwhile: its
+      // note is refused, its connection alone still applies.
+      await studio.savePlanItem(
+        app.service,
+        await studio.architectureHead(app.service),
+        { ...newPlanItem("R2"), title: "Connection target" },
+        "Add R2",
+        new AbortController().signal,
+      );
+      const noteOf = async () =>
+        (
+          await studio.architectureRecord(
+            app.service,
+            await studio.architectureHead(app.service),
+            "plan:R1",
+          )
+        ).data;
+      const shown = (await noteOf()).detail;
+      await ok("code-graph/plan-edit", {
+        item: "R1",
+        note: "New note from tab A",
+        noteBase: shown,
+      });
+      const staleNote = await call("code-graph/plan-edit", {
+        item: "R1",
+        note: "Note from tab B",
+        noteBase: shown,
+        connect: { kind: "depends-on", to: "R2" },
+      });
+      assert.equal(staleNote.status, 409);
+      assert.match(staleNote.body.error, /changed elsewhere/);
+      assert.ok(!(await noteOf()).links.some((l) => l.target === "plan:R2"));
+      await ok("code-graph/plan-edit", {
+        item: "R1",
+        connect: { kind: "depends-on", to: "R2" },
+      });
+      const after = await noteOf();
+      assert.equal(after.detail, "New note from tab A");
+      assert.ok(after.links.some((l) => l.target === "plan:R2"));
     },
     (root) =>
       writeFile(
@@ -338,6 +398,35 @@ test("a planning record shows its requirement links to code and their state afte
       shown.links.map((l) => [l.name, l.path, l.state, l.recordChanged]),
       [["total", "total.ts", "ok", false]],
     );
+    const linkOfR1 = async () =>
+      (await ok("architecture/code-links?record=plan:R1")).links[0];
+    // Accepting the record changes where it is in its life, not what it
+    // says: its links are not marked for review.
+    const accepting = (await ok("architecture")).index.id;
+    const toAccept = await ok(
+      "architecture/record?revision=" + accepting + "&id=plan:R1",
+    );
+    await ok("architecture/plan", {
+      revision: accepting,
+      label: "Accept",
+      target: { document: toAccept.entity.document, originalId: "R1" },
+      item: { ...toAccept.data, status: "accepted" },
+    });
+    assert.equal((await linkOfR1()).recordChanged, false);
+    // A link recorded before then holds the record's full hash, status
+    // included: it is not marked either.
+    const store = await openArchitectureStore(root);
+    try {
+      const [row] = storeCodeLinkRows(store).filter((r) => !r.removed);
+      await writeStoreCodeLink(store, row.key, {
+        ...JSON.parse(row.body),
+        reviewedRecordHash:
+          planningRecordsReader(store).get("plan:R1").contentHash,
+      });
+    } finally {
+      await closeArchitectureStore(store);
+    }
+    assert.equal((await linkOfR1()).recordChanged, false);
     // Editing the record after linking marks its links for review.
     const head = (await ok("architecture")).index.id;
     const record = await ok(
