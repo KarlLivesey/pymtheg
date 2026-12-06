@@ -7,7 +7,12 @@
  * without syncing on this thread. When the update cannot finish in time, or
  * another job holds the graph, the answer says so and keeps
  * `graph.staleFiles`. */
-import { planKindSchema } from "../architecture/schema.js";
+import {
+  planConnectionKinds,
+  planItemSchema,
+  planKindSchema,
+  planLocationSchema,
+} from "../architecture/schema.js";
 import { z } from "zod";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
 import { agentLimits } from "./limits.js";
@@ -15,6 +20,7 @@ import { operationError } from "./operation-errors.js";
 import type { AgentWorkspace } from "./workspace.js";
 import * as graphJobs from "./graph-jobs.js";
 import * as linkJobs from "./links-jobs.js";
+import * as agentWorkspace from "./workspace.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import {
   changePlanVersion,
@@ -36,6 +42,15 @@ const actions = [
   "finish",
 ] as const;
 const id = z.string().min(1).max(120);
+/** Actions that change plan versions. */
+const changing = new Set([
+  "start",
+  "plan",
+  "drop",
+  "carry",
+  "replan",
+  "finish",
+]);
 /** Actions whose answer depends on built-ness, so they sync the graph first. */
 const syncing = new Set(["status", "item", "drift", "finish"]);
 
@@ -177,7 +192,7 @@ export function registerPlanVersionTools(
     "plan_versions",
     {
       description:
-        "Plan versions: a named set of planned records (requirements, components, …) on top of what is built. status (default) shows the open version (or version), progress per group and toBuild. item shows one record's note, planned connections, code links and version history. drift compares planned connections between records with the code: unplanned (code connects records the plan does not), missing (planned, both built, no code link) and unconfirmed (an unresolved call or failed file could be the link). start opens a version (id, title, note, and optionally items); plan adds items to the open version, each {item, group?, title?, note?, kind?, connections?: [{kind, to}]}: a new record needs a title and is created, a note replaces the record's note, and connections (depends-on, satisfies, tests, implements, supports) are planned links to other records, compared with the code by drift; drop, carry or replan mark one item (reason optional); finish closes the open version (refused while toBuild is not empty) and opens next. Built is read from code links, never claimed: link each item's code with requirement_links add. Versions and items have no count limit: status pages items (offset, limit; toBuildOnly), lists the newest versions with versionsTotal and gives toBuild (first 100) with toBuildTotal; item pages its version history; drift pages each list with totals. status rows are compact (linkIds:true adds code link IDs). status, item, drift and finish first sync changed files into the graph (waiting up to 5s); graphUpdate says whether that finished, and graph.staleFiles lists files still out of date.",
+        "Plan versions: a named set of planned records (requirements, components, …) on top of what is built. status (default) shows the open version (or version), progress per group and toBuild. item shows one record's note, planned connections, code links and version history. drift compares planned connections between records with the code: unplanned (code connects records the plan does not), missing (planned, both built, no code link) and unconfirmed (an unresolved call or failed file could be the link). start opens a version (id, title, note, and optionally items); plan adds items to the open version, each {item, group?, title?, note?, kind?, status?, acceptance?, owner?, parent?, location?, connections?: [{kind, to}], disconnect?: [{kind, to}]}: a new record needs a title and is created; title, kind, note, status, acceptance, owner, parent and location replace the record's own; disconnect removes planned connections; parent is the record it is part of (a tree), location is where it is meant to live in code ({path?, symbol?, signature?}), and connections (depends-on, satisfies, tests, implements, supersedes, supports, calls, uses-type, imports, extends) are planned links to other records, compared with the code by drift; drop, carry or replan mark one item (reason optional); finish closes the open version (refused while toBuild is not empty) and opens next. Built is read, never claimed: a decision, risk, actor or external-system record is done when its status is accepted, implemented or reviewed (set status on the item); a record is built by its code links (requirement_links add), by a built record that satisfies it, or when all its parts (records whose parent is it) are built. Versions and items have no count limit: status pages items (offset, limit; toBuildOnly), lists the newest versions with versionsTotal and gives toBuild (first 100) with toBuildTotal; item pages its version history; drift pages each list with totals. status rows are compact (linkIds:true adds code link IDs). status, item, drift and finish first sync changed files into the graph (waiting up to 5s); graphUpdate says whether that finished, and graph.staleFiles lists files still out of date.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -214,19 +229,38 @@ export function registerPlanVersionTools(
                   kind: planKindSchema
                     .optional()
                     .describe(
-                      "a new record's kind; default requirement. Code kinds (module, type, interface, function, method, field, constant) name what the item will be in code.",
+                      "a new record's kind (default requirement), or a changed kind. Code kinds (module, type, interface, function, method, field, constant) name what the item will be in code; actor, external-system, data-store and event name things around it.",
+                    ),
+                  acceptance: z
+                    .string()
+                    .max(10000)
+                    .optional()
+                    .describe(
+                      "how we will know it is done; replaces the old text",
+                    ),
+                  owner: z.string().min(1).max(120).optional(),
+                  parent: id
+                    .nullable()
+                    .optional()
+                    .describe(
+                      "the record this one is part of (a module's types and functions, a component's modules); null removes it",
+                    ),
+                  location: planLocationSchema
+                    .nullable()
+                    .optional()
+                    .describe(
+                      "where it is meant to live in code: project-relative path (folder or file), intended symbol name, signature; replaces the old one, null removes it",
+                    ),
+                  status: planItemSchema.shape.status
+                    .optional()
+                    .describe(
+                      "the record's status; a decision or risk counts as done when accepted, implemented or reviewed",
                     ),
                   connections: z
                     .array(
                       z
                         .object({
-                          kind: z.enum([
-                            "depends-on",
-                            "satisfies",
-                            "tests",
-                            "implements",
-                            "supports",
-                          ]),
+                          kind: z.enum(planConnectionKinds),
                           to: id,
                         })
                         .strict(),
@@ -234,6 +268,20 @@ export function registerPlanVersionTools(
                     .max(50)
                     .optional()
                     .describe("planned connections from this record, added"),
+                  disconnect: z
+                    .array(
+                      z
+                        .object({
+                          kind: z.enum(planConnectionKinds),
+                          to: id,
+                        })
+                        .strict(),
+                    )
+                    .max(50)
+                    .optional()
+                    .describe(
+                      "planned connections from this record, removed; each must exist",
+                    ),
                 })
                 .strict(),
             )
@@ -269,7 +317,12 @@ export function registerPlanVersionTools(
         .strict(),
     },
     async (a, ctx) => {
+      // Changes run in the connection's planning-write order (item 11).
+      const slot = changing.has(a.action)
+        ? agentWorkspace.reservePlanningWrite(workspace)
+        : null;
       try {
+        await slot?.ready;
         const update = syncing.has(a.action)
           ? await updateGraph(workspace)
           : null;
@@ -377,6 +430,8 @@ export function registerPlanVersionTools(
           },
           true,
         );
+      } finally {
+        slot?.release();
       }
     },
   );

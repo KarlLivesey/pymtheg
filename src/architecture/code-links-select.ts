@@ -130,3 +130,36 @@ export function captureSymbol(
     graphStore.close(codeGraph);
   }
 }
+
+/** Graph symbol kinds (any language) that can carry each planned code kind.
+ * A function may be a method or a function-valued constant or variable. */
+const fitting: Record<string, readonly string[]> = {
+  module: ["module", "package", "file", "namespace"],
+  type: [
+    "struct",
+    "class",
+    "enum",
+    "type",
+    "alias",
+    "union",
+    "interface",
+    "trait",
+  ],
+  interface: ["interface", "trait"],
+  function: ["function", "method", "constant", "const", "variable", "var"],
+  method: ["method", "function", "getter", "setter", "constructor", "property"],
+  field: ["field", "property", "variant", "enum-member"],
+  constant: ["const", "constant", "static", "var", "variable", "enum-member"],
+};
+
+/** A warning (never a refusal) when a planned code item is linked to a
+ * symbol of a kind that cannot carry it, e.g. a planned function to a struct. */
+export function kindWarning(
+  recordId: string,
+  planKind: string | undefined,
+  symbol: Pick<GraphSymbol, "kind" | "identity">,
+): string | null {
+  const kinds = planKind === undefined ? undefined : fitting[planKind];
+  if (!kinds || kinds.includes(symbol.kind)) return null;
+  return `${recordId} is a planned ${planKind} but ${symbol.identity} is a ${symbol.kind}; check that this is the intended symbol.`;
+}

@@ -6,7 +6,7 @@
 // waits on an event. Every case must end equal to a cold index of the tree,
 // with its completion intact, with no further index.
 import assert from "node:assert/strict";
-import { fork, spawn, spawnSync } from "node:child_process";
+import { fork, spawnSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
@@ -260,28 +260,24 @@ for (const language of Object.keys(LANGUAGES)) {
     );
 }
 
-/** B: `graph index` in another process, started now; resolves to its answer. */
-function concurrentIndex(root) {
-  const child = spawn(
-    process.execPath,
-    [resolve("dist/cli/main.js"), "graph", "index", "--root", root, "--json"],
-    { stdio: ["ignore", "pipe", "pipe"] },
-  );
-  let stdout = "";
-  let stderr = "";
-  child.stdout.setEncoding("utf8").on("data", (text) => (stdout += text));
-  child.stderr.setEncoding("utf8").on("data", (text) => (stderr += text));
-  return new Promise((done) =>
-    child.on("close", (code) => {
-      let answer;
-      try {
-        answer = JSON.parse(stdout);
-      } catch {
-        answer = undefined;
-      }
-      done({ code, answer, stderr });
+/**
+ * B: a `graph index` run in another process that waits for the write lock
+ * as a graph worker does (no deadline). `waiting` resolves when it first has
+ * to wait for another writer; `done` with its exit code and answer.
+ */
+function waitingRun(root) {
+  const run = fork(child, [root, "command", "lock-wait"]);
+  let reply;
+  const waiting = new Promise((ready) =>
+    run.on("message", (message) => {
+      if (message.waiting) ready();
+      if (message.reply) reply = message.reply;
     }),
   );
+  const done = new Promise((finished) =>
+    run.once("exit", (code) => finished({ code, reply })),
+  );
+  return { waiting, done };
 }
 
 // The Sol reviewer's window: A has passed its capture check (after its
@@ -302,17 +298,15 @@ for (const language of ["go"])
         write(L.exported, L.removeExport(original));
         const A = await stopped(root, "command", "after-capture");
         write(L.exported, original);
-        // B runs to its end while A is held: it cannot verify the old
-        // completion (the claim removed it), and it cannot write while A
-        // holds the lock, so it ends without answering complete.
-        const b = await concurrentIndex(root);
-        assert.notEqual(
-          b.answer?.sync?.complete,
-          true,
-          `B answered complete over A's held claim: ${b.stderr}`,
-        );
+        // B runs while A is held: it cannot verify the old completion (the
+        // claim removed it), and its first write waits for the lock A
+        // holds. A then finishes, and B writes after it.
+        const B = waitingRun(root);
+        await B.waiting;
         await A.resume();
-        if (b.answer?.sync?.complete === true)
+        const b = await B.done;
+        assert.equal(b.code, 0, JSON.stringify(b.reply));
+        if (b.reply?.complete === true)
           await settled(base, root, "B answered complete");
         else {
           assert.equal(cli(root).sync.complete, true);
