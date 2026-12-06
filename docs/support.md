@@ -237,8 +237,6 @@ Source-only unless the Go toolchain route is on.
   results.
 - **Not extracted:** locals and parameters as symbols; keys of keyed composite
   literals; generic type arguments; cgo; imports into `vendor/`.
-- **Grammar limits:** an empty statement followed by another on the same line
-  (`{; G() }`) fails the file.
 
 ### Rust
 
