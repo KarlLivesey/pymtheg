@@ -24,7 +24,12 @@ export interface Arg {
 }
 export type Expr = Located &
   (
-    | { kind: "literal"; value: bigint | boolean | string | null }
+    | {
+        kind: "literal";
+        value: bigint | boolean | string | null;
+        /** A duration literal such as `30min`; `value` is in milliseconds. */
+        duration?: true;
+      }
     | { kind: "name"; name: string }
     | { kind: "field"; base: Expr; name: string }
     | { kind: "index"; base: Expr; index: Expr }
@@ -134,6 +139,8 @@ export interface Resource extends BaseDecl {
 }
 export interface Callable extends BaseDecl {
   kind: "op" | "flow" | "rule";
+  /** Type parameters of a generic operation, `op first<T>(...)`. */
+  typeParams?: string[];
   params: Param[];
   paramsSpan?: Span;
   result: TypeRef;
@@ -181,10 +188,15 @@ export interface Machine extends BaseDecl {
     minSpan?: Span;
     maxSpan?: Span;
     init: Expr;
+    /** `timer t upto 30min`: a Duration that grows as time passes. */
+    timer?: true;
     /** Enum domain (variant names) of a lowered state; never in source. */
     values?: string[];
     span: Span;
   }[];
+  /** `clock 5min [when guard];`: time passes in steps of `step` ms, by an
+   * implicit fair `tick` event enabled while `guard` holds. */
+  clock?: { step: bigint; stepSpan: Span; guard?: Expr; span: Span };
   events: {
     name: string;
     params?: MachineIndex[];
@@ -280,6 +292,7 @@ export function machineExpressions(m: Machine): Expr[] {
       ...e.updates.flatMap((u) => (u.index ? [u.index, u.expr] : [u.expr])),
     ]),
     ...m.invariants.map((i) => i.expr),
+    ...(m.clock?.guard ? [m.clock.guard] : []),
     ...(m.liveness ?? []).flatMap((l) =>
       l.after ? [l.after, l.expr] : [l.expr],
     ),

@@ -49,7 +49,7 @@ export const builtinTargets = outputTargetIds;
 export const cleanComment = (s: string) =>
   s.replaceAll("*/", "* /").replaceAll("\r", "").replaceAll("\n", " ");
 const tsReserved = new Set(
-  "string boolean bigint number symbol object any unknown never undefined Error Promise eval arguments await yield pymthegEqual pymthegOpen break case catch continue debugger do else finally for if in instanceof switch throw try typeof while with private protected public package implements default class function delete new return var let const export import extends interface type enum static super this void null true false Result ReadonlyArray Parameters PymthegContracts PymthegSameInputs PymthegExactInputs PymthegImplementation".split(
+  "string boolean bigint number symbol object any unknown never undefined Error Promise BigInt Number Array Object eval arguments await yield pymthegEqual pymthegOpen break case catch continue debugger do else finally for if in instanceof switch throw try typeof while with private protected public package implements default class function delete new return var let const export import extends interface type enum static super this void null true false Result ReadonlyArray Parameters PymthegContracts PymthegSameInputs PymthegExactInputs PymthegImplementation".split(
     " ",
   ),
 );
@@ -191,7 +191,7 @@ function emitTypeScript(
         if (contractsOnly) {
           methods.push(
             ...d.notes.map((n) => "  // " + cleanComment(n)),
-            `  ${name}(${ps.join(", ")}): ${resultType};`,
+            `  ${name}${generics(d.typeParameters, "")}(${ps.join(", ")}): ${resultType};`,
           );
           break;
         }
@@ -214,7 +214,7 @@ function emitTypeScript(
           ...(skipped
             ? ["// Design body not emitted: " + cleanComment(skipped)]
             : []),
-          `export ${d.maySuspend ? "async " : ""}function ${name}(${ps.join(", ")}): ${resultType} {`,
+          `export ${d.maySuspend ? "async " : ""}function ${name}${generics(d.typeParameters, "")}(${ps.join(", ")}): ${resultType} {`,
           ...(designed ??
             (body === "fail-fast"
               ? ['  throw new Error("Not implemented");']

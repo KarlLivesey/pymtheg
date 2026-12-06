@@ -50,7 +50,7 @@ export interface StudioService extends StudioWorkspace {
   initializeOnFirstWrite: boolean;
   /**
    * D22: the trust answer the first write's initialisation records, set by
-   * a caller for one write (MCP's observe/link_implementation), so a
+   * a caller for one write (Studio's implementation observe and link), so a
    * project is initialised only once that write proceeds.
    */
   firstWriteTrust: ProjectTrust | undefined;
@@ -463,6 +463,7 @@ export async function editArchitectureDocument(
   signal: AbortSignal,
   createOnly?: boolean,
   inTransaction?: CheckpointOptions["inTransaction"],
+  source?: string,
 ) {
   return edits.editArchitectureDocument(
     service.architecture,
@@ -473,6 +474,7 @@ export async function editArchitectureDocument(
     signal,
     createOnly,
     inTransaction,
+    source,
   );
 }
 
