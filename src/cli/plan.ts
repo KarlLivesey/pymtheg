@@ -156,7 +156,7 @@ function statusText(s: PlanVersionStatus): string[] {
           .map((l) => `\n    -> ${l.identity} ${l.path} (${l.state})`)
           .join("") +
         (i.proposal?.status === "proposed"
-          ? `\n    proposed link: ${i.proposal.symbol.identity} ${i.proposal.symbol.path}${i.proposal.symbol.line === null ? "" : ":" + i.proposal.symbol.line} (accept: pymtheg link add ${i.item} ${i.proposal.symbol.graphId})`
+          ? `\n    proposed link: ${i.proposal.symbol.kind} ${i.proposal.symbol.identity} ${i.proposal.symbol.path}${i.proposal.symbol.line === null ? "" : ":" + i.proposal.symbol.line} (accept: pymtheg link add ${i.item} ${i.proposal.symbol.graphId})`
           : i.proposal
             ? `\n    no link proposed: ${i.proposal.reason}`
             : ""),
@@ -354,7 +354,11 @@ export async function planCommand(
       else throw usage(`Unknown plan subcommand "${sub}".\n${planUsage}`);
       // D22: a first change to a project never set up gets its trust answer.
       await initialiseForCliWrite(values.get("--root"), signal);
-      const s = await changePlanVersion({ ...common, ...change });
+      const s = await changePlanVersion({
+        ...common,
+        ...change,
+        source: "Saved by pymtheg plan",
+      });
       data = s;
       lines = [
         s.checkpoint

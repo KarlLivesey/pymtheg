@@ -144,6 +144,7 @@ function statusView(
                 ? {
                     status: "proposed",
                     ref: i.proposal.symbol.graphId,
+                    kind: i.proposal.symbol.kind,
                     identity: i.proposal.symbol.identity,
                     path: i.proposal.symbol.path,
                     line: i.proposal.symbol.line,
@@ -361,6 +362,7 @@ export function registerPlanVersionTools(
             ...options,
             ...page,
             ...change,
+            source: "Saved over MCP (plan_versions)",
           });
           body = statusView(result, update, a.linkIds, result.checkpoint);
         }
