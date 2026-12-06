@@ -124,6 +124,8 @@ export interface GraphSummary {
   failedFiles: GraphResponse["failedFiles"];
   staleFiles: string[];
   warnings: string[];
+  /** Some warning says answers may be incomplete (GraphResponse warnings). */
+  warningsIncomplete: boolean;
 }
 
 export interface CodeLinkOptions {

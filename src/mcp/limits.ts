@@ -9,6 +9,9 @@ export const agentLimits = {
   linkResponseBytes: 65536,
   graphJobs: 3,
   graphInlineWaitMs: 5000,
+  /** The longest a read waits for auto-sync to sync changes it has noticed;
+   * a read after that reports the files still stale. A backstop only. */
+  autoSyncWaitMs: 60_000,
   graphResultBytes: 8 * 1024 * 1024,
   graphResponseBytes: 65536,
   retainedInventories: 3,

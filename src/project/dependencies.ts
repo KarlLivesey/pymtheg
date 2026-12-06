@@ -91,6 +91,7 @@ export function dependencyWarning(
   code: string;
   message: string;
   files: string[];
+  incomplete: true;
 } {
   const untrusted = "not run, this checkout is not trusted on this machine; ";
   const parts = gaps.map(
@@ -113,5 +114,11 @@ export function dependencyWarning(
     parts.push(
       "To let the project's own commands download them, trust this checkout: pymtheg trust --revoke, then pymtheg init --trust.",
     );
-  return { code: "dependencies-missing", message: parts.join(" "), files: [] };
+  // Links into the missing packages stay unresolved.
+  return {
+    code: "dependencies-missing",
+    message: parts.join(" "),
+    files: [],
+    incomplete: true,
+  };
 }
