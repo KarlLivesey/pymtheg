@@ -4,7 +4,7 @@
 import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { findWorkspace } from "../project/workspace.js";
-import { atomicWrite } from "../reporting/publish.js";
+import { atomicWrite, refuseSourceDestination } from "../reporting/publish.js";
 import {
   defaultScaffoldBodyMode,
   isOutputMode,
@@ -147,9 +147,8 @@ export async function scaffoldCommand(run: CliRun): Promise<void> {
       throw Error(
         "Generate an implementation check from a design without errors, separately from manifest saving/comparison.",
       );
-    const { emitImplementationCheck } = await import(
-      "../contracts/implementation-check.js"
-    );
+    const { emitImplementationCheck } =
+      await import("../contracts/implementation-check.js");
     const check = emitImplementationCheck(generated, {
       target,
       ...(target !== "go" || scaffoldOptions.has("--contracts-module")
@@ -182,16 +181,17 @@ export async function scaffoldCommand(run: CliRun): Promise<void> {
         throw Error(
           "Contract baseline not saved: this design has errors or omitted contracts. Repair the design, or use --allow-incomplete to explicitly save partial coverage. The existing baseline is unchanged.",
         );
-      await atomicWrite(
-        resolve(scaffoldOptions.get("--manifest")!),
-        json(generated.contractManifest),
-        signal,
+      const manifest = resolve(scaffoldOptions.get("--manifest")!);
+      await refuseSourceDestination(
+        manifest,
+        session.snapshot.sources.map((s) => s.file),
+        "Refusing to overwrite a design source with the contract baseline. Choose another --manifest file.",
       );
+      await atomicWrite(manifest, json(generated.contractManifest), signal);
     }
     if (scaffoldOptions.has("--check")) {
-      const { compareContractManifests } = await import(
-        "../contracts/manifest.js"
-      );
+      const { compareContractManifests } =
+        await import("../contracts/manifest.js");
       const file = resolve(scaffoldOptions.get("--check")!);
       const text = await readFile(file, "utf8");
       if (Buffer.byteLength(text) > 16 * 1024 * 1024)
