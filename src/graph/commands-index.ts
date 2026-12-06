@@ -56,6 +56,7 @@ export interface CommandIndexInput {
   checkpointSettings: unknown;
   sourceFilter: SourceFilter;
   toolchainDirectory: string;
+  toolsDirectory: string;
   moduleCall: ModuleCall;
   rustSettingsCurrent: () => boolean;
   fingerprintOf: (
@@ -206,6 +207,7 @@ export async function runCommandIndex(
         ? {
             toolchains,
             toolchainDirectory: input.toolchainDirectory,
+            toolsDirectory: input.toolsDirectory,
             ...(rustManifest === undefined ? {} : { rustManifest }),
             ...(rustInputs && toolchains.rust !== undefined
               ? { rustInputs }

@@ -67,6 +67,13 @@ try {
   await expect(
     dialog.getByLabel("State 1 name", { exact: true }),
   ).toBeFocused();
+  // The form starts from a complete example; this test builds its own.
+  await dialog
+    .getByRole("button", { name: "Remove event 1", exact: true })
+    .click();
+  await dialog
+    .getByRole("button", { name: "Remove safety rule 1", exact: true })
+    .click();
   await dialog.getByRole("button", { name: "Add event", exact: true }).click();
   await expect(
     dialog.getByLabel("Event 1 name", { exact: true }),

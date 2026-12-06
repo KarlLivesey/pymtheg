@@ -337,8 +337,10 @@ function scan(graph, repo, mode) {
       const start = range?.start ?? 0;
       while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (lineStarts[mid] <= start) lo = mid; else hi = mid; }
       const key = JSON.stringify([`${js ? "js" : "ts"}${bundle ? "-minified" : ""}`, kind, outcome, reason, feature]);
-      const bucket = buckets.get(key) ?? { count: 0, samples: [] };
+      const bucket = buckets.get(key) ?? { count: 0, only: 0, samples: [] };
       bucket.count++;
+      // The only blocker: every stored reason is this one (fixing it alone resolves the link).
+      if (new Set(reasons).size <= 1) bucket.only++;
       const rank = hash("sha256", `${repo.id}\0${id}`);
       if (bucket.samples.length < SAMPLES || rank < bucket.samples.at(-1).rank) {
         const sample = { rank, repo: repo.id, file, line: lo + 1, target: excerpt(JSON.parse(row.body).targetName ?? "", 80),
@@ -354,7 +356,7 @@ function scan(graph, repo, mode) {
     db.close();
   }
   return { totals, ambiguous, buckets: [...buckets].map(([key, value]) => [...JSON.parse(key), value.count,
-    value.samples.map(({ rank, ...sample }) => sample)]) };
+    value.samples.map(({ rank, ...sample }) => sample), value.only]) };
 }
 
 const result = { pins: [] };

@@ -16,7 +16,6 @@ import {
 } from "../dist/architecture/store.js";
 import {
   checkCodeLinks,
-  createCodeLink,
   createRequirement,
 } from "../dist/architecture/code-links.js";
 
@@ -340,7 +339,20 @@ test("a planning record shows its requirement links to code and their state afte
       (await ok("architecture/code-links?record=plan:R1")).links,
       [],
     );
-    await createCodeLink({ root, record: "R1", selector: "total" });
+    // Link from Studio: find the declaration in the code graph, link the hit.
+    await checkCodeLinks({ root }); // indexes the code
+    const hit = (await ok("code-graph/search?text=total")).find(
+      (h) => h.name === "total",
+    );
+    assert.equal(
+      (
+        await ok("architecture/code-links/add", {
+          record: "R1",
+          selector: hit.node.id,
+        })
+      ).status,
+      "created",
+    );
     const shown = await ok("architecture/code-links?record=plan:R1");
     assert.deepEqual(
       shown.links.map((l) => [l.name, l.path, l.state]),
@@ -353,6 +365,18 @@ test("a planning record shows its requirement links to code and their state afte
     await checkCodeLinks({ root });
     const after = await ok("architecture/code-links?record=plan:R1");
     assert.equal(after.links[0].state, "changed");
+    const change = await ok(
+      "architecture/code-link-difference?link=" + after.links[0].id,
+    );
+    assert.equal(change.available, true);
+    assert.ok(
+      change.rows.some((r) => r.kind === "added" && /n \+ 2/.test(r.text)),
+    );
+    await ok("architecture/code-links/remove", { link: after.links[0].id });
+    assert.deepEqual(
+      (await ok("architecture/code-links?record=plan:R1")).links,
+      [],
+    );
   }));
 
 test("the overview lists the newest revisions and pages older ones from the store", () =>

@@ -47,11 +47,11 @@ import {
 } from "./std-trait-methods.js";
 import { compilerFloor } from "./core-methods.js";
 import { preludeTraitKeys, standardHome } from "./library-std.js";
-import { mayBeNoStd } from "./resolve-std-probe.js";
+import { inherentReached, mayBeNoStd } from "./resolve-std-probe.js";
 import { stableBy, type StdTraitItem } from "./std-table.js";
 
 /** Standard pointers that dereference to their target (std, alloc). */
-const POINTERS = new Map([
+export const POINTERS = new Map([
   ["Box", ["std::boxed::Box", "alloc::boxed::Box"]],
   ["Rc", ["std::rc::Rc", "alloc::rc::Rc"]],
   ["Arc", ["std::sync::Arc", "alloc::sync::Arc"]],
@@ -122,7 +122,7 @@ function splitBounds(text: string): string[] | undefined {
 }
 
 /** A pointer name that is the standard one where it is written. */
-function standardPointer(
+export function standardPointer(
   st: RustResolver,
   path: string,
   known: string[],
@@ -255,7 +255,7 @@ function inherentOnObject(
  * third-party or standard trait in scope offers the name, and no unread
  * code could.
  */
-function laterStepClear(
+export function laterStepClear(
   st: RustResolver,
   name: string,
   own: Set<GraphSymbol>,
@@ -424,7 +424,7 @@ function libraryObjectTarget(
 export function libraryBoundsTarget(
   st: RustResolver,
   bounds: readonly { path: string; scope: string }[],
-  receiver: Pick<ObjectReceiver, "borrow" | "loc">,
+  receiver: BoundReceiver,
   pointer: string,
   name: string,
 ): LibraryTarget | undefined {
@@ -492,7 +492,7 @@ export function libraryBoundsTarget(
     if (!member.declares) continue;
     // Two bounds with a method of the name is ambiguous (E0034).
     if (target) return undefined;
-    if (pointer || member.form !== receiver.borrow) return undefined;
+    if (pointer || !reached(st, name, member.form, receiver)) return undefined;
     target = {
       ...lib.unit,
       symbol: [...lib.parts, name].join("::"),
@@ -503,18 +503,46 @@ export function libraryBoundsTarget(
 }
 
 /** A std trait method at the first probe step, available where it is called. */
+/**
+ * How a bound's method is reached: at the first step when it takes `self` as
+ * the receiver is held; with `site` (a type parameter's call), also at the
+ * autoref step when no trait method in scope comes first, the probe std
+ * receivers of unknown type use (`inherentReached`).
+ */
+type BoundReceiver = Pick<ObjectReceiver, "borrow" | "loc"> & {
+  site?: { file: string; scope: string };
+};
+
+const reached = (
+  st: RustResolver,
+  name: string,
+  form: string,
+  receiver: BoundReceiver,
+) =>
+  form === receiver.borrow ||
+  (!!receiver.site &&
+    inherentReached(
+      st,
+      name,
+      form,
+      receiver.borrow,
+      undefined,
+      receiver.loc,
+      receiver.site,
+    ));
+
 function stdTarget(
   st: RustResolver,
   item: StdTraitItem,
   name: string,
-  receiver: Pick<ObjectReceiver, "borrow" | "loc">,
+  receiver: BoundReceiver,
   pointer: string,
 ): LibraryTarget | undefined {
   const unit = item.trait.slice(0, item.trait.indexOf("::"));
   const { edition, rustVersionMinor } = receiver.loc.crate;
   if (
     pointer ||
-    item.receiver !== receiver.borrow ||
+    !reached(st, name, item.receiver, receiver) ||
     !edition ||
     !stableBy(item.since, compilerFloor(edition, rustVersionMinor)) ||
     (unit !== "core" && mayBeNoStd(st, receiver.loc))

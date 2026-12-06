@@ -14,6 +14,7 @@ import {
   standardFormatName,
   word,
 } from "./macro-rules-tokens.js";
+import { semicolonPieces } from "./std-macro-table.js";
 
 /** Tokens that make an argument's names or call syntax unreadable without parsing. */
 const ARGUMENT_HAZARDS = new Set([
@@ -83,7 +84,7 @@ export function argumentCalls(invocation: {
     macroNames: string[],
   ) => {
     const std = standardFormatName(name);
-    let ps = pieces(inner(group), std === "vec");
+    let ps = pieces(inner(group), !!std && semicolonPieces.has(std));
     if (std && FIRST_PIECE_ONLY.has(std)) ps = ps.slice(0, 1);
     // Unknown macros are read the same way, but only when every piece is a
     // plain expression list; the resolver marks those links unverified.

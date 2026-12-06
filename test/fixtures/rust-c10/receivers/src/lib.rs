@@ -93,3 +93,39 @@ pub fn configs() -> usize {
     let text = literal.name.clone();
     literal.load() + typed.load() + text.len()
 }
+
+/// Fields reached through `Deref`: a written target, and a parameter.
+pub struct Guard {
+    outer: Outer,
+}
+
+impl std::ops::Deref for Guard {
+    type Target = Outer;
+    fn deref(&self) -> &Outer {
+        &self.outer
+    }
+}
+
+pub struct Shared<T> {
+    value: T,
+}
+
+impl<T> std::ops::Deref for Shared<T> {
+    type Target = T;
+    fn deref(&self) -> &T {
+        &self.value
+    }
+}
+
+pub fn through_deref(g: &Guard, s: &Shared<Outer>) -> usize {
+    g.label.width() + s.label.width()
+}
+
+/// A field reached through a std owner's `Deref`.
+pub struct Holder {
+    shared: std::sync::Arc<Outer>,
+}
+
+pub fn through_arc(h: &Holder) -> usize {
+    h.shared.label.width()
+}
