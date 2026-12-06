@@ -72,6 +72,7 @@ export type ContractDeclaration = Origin &
   );
 interface ContractCallable {
   kind: "callable";
+  typeParameters?: string[];
   parameters: {
     name: string;
     mode: PassMode;
@@ -128,8 +129,7 @@ export interface NotApplicableContractOmission {
   applicability: "not-contract-material";
 }
 export type ContractOmission =
-  | UnresolvedContractOmission
-  | NotApplicableContractOmission;
+  UnresolvedContractOmission | NotApplicableContractOmission;
 /** True only for the explicit marker; anything else is treated as unresolved. */
 export const isNotContractMaterial = (
   omission: ContractOmission,
@@ -165,7 +165,9 @@ export function contractDocument(
       case "error":
         throw Error("Unresolved type");
       case "primitive":
-        return t;
+        // Durations exist only in machines, never in a signature.
+        if (t.name === "Duration") throw Error("Duration is machine-only");
+        return { kind: "primitive", name: t.name };
       case "nominal":
         if (blocked.has(t.id))
           throw Error("Referenced type or resource is unresolved");
@@ -224,6 +226,7 @@ export function contractDocument(
     return {
       ...origin(d),
       kind: "callable",
+      ...(d.typeParams ? { typeParameters: d.typeParams } : {}),
       parameters: d.params.map((p) => {
         const t = ref(p.type),
           bound = d.meta.bounds[p.name];
@@ -391,6 +394,10 @@ export function contractDocument(
           )
             throw Error(
               `Member ${m.name} has an unresolved signature; no contract was invented.`,
+            );
+          if (m.typeParams?.length)
+            throw Error(
+              `Generic member ${m.name} is not emitted yet (Go interface methods cannot take type parameters).`,
             );
           // An implementation keeps its interface's signature, so whether
           // the method may suspend is the interface member's.

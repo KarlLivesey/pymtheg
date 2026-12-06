@@ -130,7 +130,7 @@ export async function runBackend(
   const scopeIssue = scopeIssueResult(ir, model);
   const reason =
     search.completion === "state_budget"
-      ? `State budget stateBudget=${options.stateBudget ?? 1_000_000} exhausted. This property remains unresolved.`
+      ? `State budget stateBudget=${options.stateBudget ?? 1_000_000} exhausted.${model.machine.clock ? " Each timer multiplies the states by its bound in clock steps; a coarser clock step or shorter timer bounds make the model smaller." : ""} This property remains unresolved.`
       : search.completion === "timed_out"
         ? `Time budget timeoutMs=${options.timeoutMs} exhausted. This property remains unresolved.`
         : search.completion === "cancelled"

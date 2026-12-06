@@ -48,13 +48,13 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     await rm(root, { recursive: true, force: true });
   }
 });
-test("generic types and interfaces keep their shape in every target", async () => {
+test("generic types, operations and interfaces keep their shape in every target", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-scaffold-"));
   try {
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; " +
+      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; " +
         "interface Sink { op build(size: Nat) -> String; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; } op open(s: Sink) -> Unit;",
     );
     const { ir } = analyseFile(file);
@@ -64,6 +64,7 @@ test("generic types and interfaces keep their shape in every target", async () =
         [
           "export interface Page<T>",
           "fetch(cursor: bigint): Page<string>",
+          "first<T>(xs: ReadonlyArray<T>): Maybe<T>",
           "export interface Sink",
           "build(size: bigint): string;",
           "DiskAsSink(self: Disk): Sink",
@@ -74,6 +75,7 @@ test("generic types and interfaces keep their shape in every target", async () =
         [
           "type Page[T any] struct",
           "Fetch(cursor *big.Int) Page[string]",
+          "First[T any](xs []T) Maybe[T]",
           "type Sink interface",
           "func (self *Disk) Build(size *big.Int) string",
           "var _ Sink = (*Disk)(nil)",
@@ -84,6 +86,7 @@ test("generic types and interfaces keep their shape in every target", async () =
         [
           "pub struct Page<T>",
           "-> Page<std::string::String>",
+          "first<T>(xs: std::vec::Vec<T>) -> Maybe<T>",
           "pub trait Sink",
           "impl Sink for Disk",
           "s: std::sync::Arc<dyn Sink>",
