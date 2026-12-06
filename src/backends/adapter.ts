@@ -7,14 +7,30 @@ import type { ProjectIR } from "../semantic/core.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import {
   displayTrace,
+  type GeneratedModel,
   replay,
   sourceMappingValid,
+  type TraceState,
 } from "../behaviour/model.js";
 import {
   runExplore,
   type RunExploreOptions,
 } from "../behaviour/explore-runner.js";
 import { lowerInWorker } from "../behaviour/runner.js";
+/**
+ * For a flow's flowCanComplete violation, why the flow is blocked at the
+ * trace's final state (flowGraph's `blocked`), as a finding suffix.
+ */
+function blockedReason(
+  model: GeneratedModel,
+  verdict: { property: string; trace?: TraceState[] },
+): string | undefined {
+  if (verdict.property !== "flowCanComplete" || !verdict.trace?.length)
+    return undefined;
+  const last = Number(verdict.trace.at(-1)!.values.state) - 1;
+  const blocked = model.flow?.graph.blocked?.find((b) => b.state === last);
+  return blocked ? `: ${blocked.message}` : undefined;
+}
 export interface BackendOptions {
   entry: string;
   method?: "exhaustive" | "sample";
@@ -218,7 +234,7 @@ export async function runBackend(
             : [
                 finding(
                   "B010",
-                  `Invariant ${verdict.property} violated${validation!.domainViolations.length ? " in a state outside its declared range. Fix the event's range violation first; do not weaken the invariant to hide it." : ""}`,
+                  `Invariant ${verdict.property} violated${blockedReason(model, verdict) ?? ""}${validation!.domainViolations.length ? " in a state outside its declared range. Fix the event's range violation first; do not weaken the invariant to hide it." : ""}`,
                   property!.span,
                   "error",
                   validation!.events.map((e) => e.span),

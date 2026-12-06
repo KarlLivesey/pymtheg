@@ -120,10 +120,22 @@ export function evaluate(
 }
 const containsUnknown = (c: Cost): boolean =>
   c.kind === "unknown" || ("terms" in c && c.terms.some(containsUnknown));
+/** `a.b.c` for a chain of field reads on a name, else null. */
+function pathOf(e: Expr): string | null {
+  if (e.kind === "name") return e.name;
+  if (e.kind !== "field") return null;
+  const base = pathOf(e.base);
+  return base === null ? null : base + "." + e.name;
+}
 function resolvedSize(e: Expr, bindings: Map<string, Cost>): Cost {
-  if (e.kind === "name") return bindings.get(e.name) ?? size(e);
-  if (e.kind === "field" && e.name === "count" && e.base.kind === "name")
-    return bindings.get(e.base.name) ?? size(e);
+  const path = pathOf(e);
+  if (path !== null && bindings.has(path)) return bindings.get(path)!;
+  if (e.kind === "name") return size(e);
+  if (e.kind === "field" && e.name === "count") {
+    const base = pathOf(e.base);
+    if (base !== null && bindings.has(base)) return bindings.get(base)!;
+    return size(e);
+  }
   if (e.kind === "binary" && e.op === "+")
     return add(resolvedSize(e.left, bindings), resolvedSize(e.right, bindings));
   if (e.kind === "binary" && e.op === "*")
@@ -312,6 +324,52 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
         ),
       );
     }
+    // An `ensures result.count <= E` (or `result.f.count`, with `<`, `==`
+    // or the mirrored form) on the callee bounds the size of what it returns.
+    // Returns the bounded paths relative to `result` ("" for the result).
+    function resultSizes(
+      callee: Callable,
+      args: Expr[],
+      bindings: Map<string, Cost>,
+    ): Map<string, Cost> {
+      const sizes = new Map<string, Cost>();
+      const counted = (e: Expr) => {
+        if (e.kind !== "field" || e.name !== "count") return null;
+        const path = pathOf(e.base);
+        return path === "result"
+          ? ""
+          : path?.startsWith("result.")
+            ? path.slice(6)
+            : null;
+      };
+      const values = new Map<string, Cost>(
+        callee.params.map((p, i) => [
+          p.name,
+          args[i]
+            ? resolvedSize(args[i], bindings)
+            : { kind: "unknown", reason: "missing argument" },
+        ]),
+      );
+      for (const e of callee.meta.ensures) {
+        if (e.kind !== "binary") continue;
+        const left = counted(e.left),
+          right = counted(e.right);
+        const [path, limit] =
+          ["<=", "<", "=="].includes(e.op) && left !== null
+            ? [left, e.right]
+            : [">=", ">", "=="].includes(e.op) && right !== null
+              ? [right, e.left]
+              : [null, null];
+        if (path === null || !limit || sizes.has(path)) continue;
+        const bound = size(limit);
+        if (containsUnknown(bound)) continue;
+        assumptions.add(
+          `Result size of ${callee.id} assumes its declared postcondition`,
+        );
+        sizes.set(path, substitute(bound, values));
+      }
+      return sizes;
+    }
     function walk(
       body: Stmt[],
       bindings: Map<string, Cost> = new Map(),
@@ -337,6 +395,13 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
                   )
                 : { kind: "unknown", reason: `unknown callee ${s.name}` },
             );
+            if (s.binding && callee && callable(callee))
+              for (const [path, bound] of resultSizes(
+                callee,
+                s.args.map((a) => a.expr),
+                bindings,
+              ))
+                bindings.set(s.binding + path, bound);
             break;
           }
           case "let":
@@ -443,9 +508,16 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
     );
     let cost: Cost;
     if (d.kind === "op") {
+      // An op that states any cost has stated its cost profile: a metric it
+      // leaves out is zero for it. An op that states no cost stays unknown.
+      const declaresCosts = d.meta.costs.some((c) => c.kind === "cost");
+      if (!annotations.length && declaresCosts)
+        assumptions.add(`${d.id}: ${metric} exact 0 (not declared)`);
       cost = annotations.length
         ? add(...annotations.map((c) => size(c.expr)))
-        : { kind: "unknown", reason: `no ${metric} summary for ${d.name}` };
+        : declaresCosts
+          ? zero
+          : { kind: "unknown", reason: `no ${metric} summary for ${d.name}` };
       for (const a of annotations)
         assumptions.add(
           `${d.id}: ${metric} ${a.quality} ${show(size(a.expr))}`,

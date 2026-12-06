@@ -97,6 +97,25 @@ test("per-property verdicts, deterministic shortest witness, source replay", () 
   assert.deepEqual(broken.assumptions.slice(1, 2), [
     "Machine parameters fixed at clients = 3",
   ]);
+  // Composition: the pool takes jobs from another machine's state, and the
+  // queue's own rule is checked with the pool's events interleaved.
+  const pool = (guard) =>
+    fixture(`machine Queue { state jobs: Int in -1..2 = 2; event refill when jobs == 0 { jobs = 2; } invariant nonNegative = jobs >= 0; }
+machine M(workers: Nat = 2) {
+  state busy[workers]: Bool = false;
+  event take(w in workers) when !busy[w]${guard} { busy[w] = true; Queue.jobs = Queue.jobs - 1; }
+  event finish(w in workers) when busy[w] { busy[w] = false; }
+  invariant idle = true;
+}`).model;
+  const guarded = pool(" && Queue.jobs > 0");
+  assert.ok(guarded.events.some((e) => e.source === "Queue.refill"));
+  assert.ok(explore(guarded).properties.every((p) => p.verdict === "passed"));
+  const unguarded = pool(""),
+    drained = explore(unguarded).properties.find(
+      (p) => p.property === "Queue.nonNegative",
+    );
+  assert.equal(drained.verdict, "violated");
+  assert.equal(replay(unguarded, drained.trace).valid, true);
   // An index chosen by state is not expanded into case splits.
   const dir = mkdtempSync(join(tmpdir(), "pym-explore-"));
   try {

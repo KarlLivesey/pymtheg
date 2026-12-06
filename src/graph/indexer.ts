@@ -369,6 +369,7 @@ async function indexStaged(
     scopedResolutions,
     modules,
     batched,
+    staging,
   };
   for (const module of registry.modules)
     await resolveModule(resolution, module);
