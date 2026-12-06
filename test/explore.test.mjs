@@ -8,6 +8,7 @@ import { analyseFile } from "../dist/analysis/index.js";
 import { lower, replay } from "../dist/behaviour/model.js";
 import { canonicalState, explore, sample } from "../dist/behaviour/explore.js";
 import { runExplore } from "../dist/behaviour/explore-runner.js";
+import { replayLiveness } from "../dist/behaviour/explore-liveness.js";
 function fixture(source) {
   const dir = mkdtempSync(join(tmpdir(), "pym-explore-"));
   try {
@@ -69,12 +70,12 @@ test("per-property verdicts, deterministic shortest witness, source replay", () 
   );
   // A K-client lock written once: parameters, indexed state, event and
   // invariant binders. Breaking a lock another client holds is the hazard.
-  const lock = (extra) =>
+  const lock = (extra, fair = "") =>
     fixture(`machine M(clients: Nat = 3) {
   state holder: Nat in 0..3 = 0;
   state working[clients]: Bool = false;
   event acquire(c in clients) when holder == 0 { holder = c + 1; working[c] = true; }
-  event release(c in clients) when holder == c + 1 { holder = 0; working[c] = false; }
+  ${fair}event release(c in clients) when holder == c + 1 { holder = 0; working[c] = false; }
   ${extra}
   invariant oneWorker(a in clients, b in clients) = a == b || !(working[a] && working[b]);
 }`).model;
@@ -97,6 +98,51 @@ test("per-property verdicts, deterministic shortest witness, source replay", () 
   assert.deepEqual(broken.assumptions.slice(1, 2), [
     "Machine parameters fixed at clients = 3",
   ]);
+  // Eventually rules, one per client: waiting clients can poll for ever
+  // while the holder keeps the lock, unless release is fair.
+  const poll = `event poll(c in clients) when holder != 0 && holder != c + 1 {}
+  eventually released(c in clients) after working[c] = !working[c];`;
+  const starving = lock(poll),
+    starved = explore(starving).liveness;
+  assert.deepEqual(
+    starved.map((l) => [l.property, l.verdict]),
+    ["released(0)", "released(1)", "released(2)"].map((n) => [n, "violated"]),
+  );
+  const loop = starved[0];
+  assert.equal(
+    replayLiveness(starving, loop.property, loop.trace, loop.loopsTo).valid,
+    true,
+  );
+  assert.equal(
+    replayLiveness(starving, loop.property, loop.trace).valid,
+    false,
+    "a loop is not a stop",
+  );
+  assert.match(starving.assumptions[1], /No event of M is fair/);
+  const fairLock = lock(poll, "fair ");
+  assert.ok(explore(fairLock).liveness.every((l) => l.verdict === "passed"));
+  assert.match(fairLock.assumptions[1], /Weak fairness for release:/);
+  // A run that stops short of the goal, a trigger never reached, sampling.
+  const stuck = fixture(`machine M {
+  state held: Bool = false;
+  state seen: Bool = false;
+  event acquire when !held { held = true; }
+  eventually released after held = !held;
+  eventually noticed after seen = !seen;
+}`).model;
+  const [stops, never] = explore(stuck).liveness;
+  assert.equal(stops.verdict, "violated");
+  assert.equal(stops.loopsTo, undefined);
+  assert.deepEqual(
+    stops.trace.map((t) => t.values.held),
+    [false, true],
+  );
+  assert.equal(never.verdict, "vacuous");
+  assert.ok(
+    sample(stuck, { seed: "1", maxSteps: 3, maxSamples: 2 }).liveness.every(
+      (l) => l.verdict === "incomplete",
+    ),
+  );
   // Composition: the pool takes jobs from another machine's state, and the
   // queue's own rule is checked with the pool's events interleaved.
   const pool = (guard) =>

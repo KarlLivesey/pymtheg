@@ -63,6 +63,7 @@ export function typecheck(snapshot: Snapshot): ProjectIR {
     resourceTypes: new Set(),
     subtractions: new WeakMap(),
     aliasesInProgress: new Set(),
+    floors: new Map(),
   };
   declareSymbols(ctx, snapshot);
   checkSignatures(ctx);

@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: MIT
+// Standalone bundles for install.sh / install.ps1: per platform, the official
+// Node.js runtime (verified against nodejs.org's SHASUMS256.txt), the packed
+// app with its production dependencies, and a bin/pymtheg launcher that runs
+// the bundled Node. Writes pymtheg-<target>.tar.gz (pymtheg-win-x64.zip) and
+// SHA256SUMS to --out. Publishes nothing.
+//
+//   npm pack --pack-destination /tmp/p
+//   node scripts/release/bundle.mjs --pack /tmp/p/pymtheg-<v>.tgz --out DIR
+//     [--node 24.x.y] [--targets linux-x64,...] [--cache DIR]
+//
+// Needs tar, and for the Windows target unzip and zip, on PATH. The app is
+// pure JavaScript (plus wasm grammars), so its dependencies are installed
+// once, from the lockfile, and copied into every bundle.
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+
+const root = resolve(import.meta.dirname, "../..");
+/** Node 24 LTS release the bundles carry unless --node says otherwise. */
+const NODE_VERSION = "24.23.0";
+const TARGETS = {
+  "linux-x64": { node: "linux-x64", ext: "tar.xz" },
+  "linux-arm64": { node: "linux-arm64", ext: "tar.xz" },
+  "darwin-x64": { node: "darwin-x64", ext: "tar.gz" },
+  "darwin-arm64": { node: "darwin-arm64", ext: "tar.gz" },
+  "win-x64": { node: "win-x64", ext: "zip" },
+};
+
+const { values } = parseArgs({
+  options: {
+    pack: { type: "string" },
+    out: { type: "string" },
+    node: { type: "string", default: NODE_VERSION },
+    targets: { type: "string", default: Object.keys(TARGETS).join(",") },
+    cache: { type: "string" },
+  },
+});
+if (!values.pack || !values.out)
+  throw Error("Use: bundle.mjs --pack PYMTHEG.tgz --out DIR [--node VERSION]");
+const pack = resolve(values.pack);
+const out = resolve(values.out);
+const nodeVersion = values.node.replace(/^v/, "");
+const targets = values.targets.split(",").map((t) => t.trim());
+for (const t of targets) if (!TARGETS[t]) throw Error(`Unknown target ${t}`);
+const work = mkdtempSync(join(tmpdir(), "pymtheg-bundle-"));
+const cache = resolve(values.cache ?? join(work, "downloads"));
+mkdirSync(out, { recursive: true });
+mkdirSync(cache, { recursive: true });
+
+function run(command, args, cwd) {
+  const r = spawnSync(command, args, { cwd, stdio: "inherit" });
+  if (r.error) throw r.error;
+  if (r.status !== 0)
+    throw Error(`${command} ${args.join(" ")} exited ${r.status}`);
+}
+const sha256 = (file) =>
+  createHash("sha256").update(readFileSync(file)).digest("hex");
+
+/** Downloads `url` to `file` unless it is already there. */
+async function download(url, file) {
+  if (existsSync(file)) return;
+  const response = await fetch(url);
+  if (!response.ok) throw Error(`${url}: HTTP ${response.status}`);
+  writeFileSync(`${file}.part`, Buffer.from(await response.arrayBuffer()));
+  renameSync(`${file}.part`, file);
+}
+
+try {
+  // 1. The app: the packed package with its production dependencies.
+  const appSource = join(work, "app");
+  mkdirSync(appSource);
+  run("tar", ["-xzf", pack, "-C", appSource]);
+  const app = join(appSource, "package");
+  const version = JSON.parse(
+    readFileSync(join(app, "package.json"), "utf8"),
+  ).version;
+  cpSync(join(root, "package-lock.json"), join(app, "package-lock.json"));
+  run(
+    "npm",
+    ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"],
+    app,
+  );
+
+  // 2. Node's checksums, then each target.
+  const base = `https://nodejs.org/dist/v${nodeVersion}`;
+  const sums = join(cache, `SHASUMS256-v${nodeVersion}.txt`);
+  await download(`${base}/SHASUMS256.txt`, sums);
+  const expected = new Map(
+    readFileSync(sums, "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.split(/\s+/).reverse()),
+  );
+  const archives = [];
+  for (const target of targets) {
+    const { node, ext } = TARGETS[target];
+    const name = `node-v${nodeVersion}-${node}`;
+    const archive = join(cache, `${name}.${ext}`);
+    await download(`${base}/${name}.${ext}`, archive);
+    if (expected.get(`${name}.${ext}`) !== sha256(archive))
+      throw Error(`${name}.${ext} does not match nodejs.org's SHASUMS256.txt`);
+
+    const stage = join(work, "stage", target);
+    const dir = join(stage, `pymtheg-${target}`);
+    mkdirSync(join(dir, "bin"), { recursive: true });
+    mkdirSync(join(dir, "node"), { recursive: true });
+    const unpacked = join(work, "node", target);
+    mkdirSync(unpacked, { recursive: true });
+    if (ext === "zip") run("unzip", ["-q", archive, "-d", unpacked]);
+    else run("tar", ["-xf", archive, "-C", unpacked]);
+    const nodeDir = join(unpacked, name);
+    // Only the runtime and its licence; npm, headers and docs stay out.
+    if (ext === "zip")
+      cpSync(join(nodeDir, "node.exe"), join(dir, "node/node.exe"));
+    else {
+      mkdirSync(join(dir, "node/bin"));
+      cpSync(join(nodeDir, "bin/node"), join(dir, "node/bin/node"));
+    }
+    cpSync(join(nodeDir, "LICENSE"), join(dir, "node/LICENSE"));
+    cpSync(app, join(dir, "app"), { recursive: true });
+
+    // Launcher, installer copy (for `pymtheg upgrade`) and notices.
+    if (ext === "zip") {
+      cpSync(
+        join(root, "scripts/release/pymtheg.cmd"),
+        join(dir, "bin/pymtheg.cmd"),
+      );
+      cpSync(join(root, "install.ps1"), join(dir, "install.ps1"));
+    } else {
+      cpSync(
+        join(root, "scripts/release/pymtheg.sh"),
+        join(dir, "bin/pymtheg"),
+      );
+      chmodSync(join(dir, "bin/pymtheg"), 0o755);
+      cpSync(join(root, "install.sh"), join(dir, "install.sh"));
+    }
+    writeFileSync(
+      join(dir, "THIRD-PARTY-NOTICES"),
+      readFileSync(join(app, "THIRD-PARTY-NOTICES"), "utf8") +
+        "\n" +
+        "=".repeat(78) +
+        `\nNode.js ${nodeVersion}\nShipped as: the runtime in node/ (standalone bundle only)\n` +
+        "Licence: MIT, with the licences of the components Node.js bundles\n" +
+        "Source: https://nodejs.org/\n\n--- LICENSE ---\n" +
+        readFileSync(join(nodeDir, "LICENSE"), "utf8"),
+    );
+    writeFileSync(join(dir, "VERSION"), `${version}\n`);
+
+    const file = `pymtheg-${target}.${ext === "zip" ? "zip" : "tar.gz"}`;
+    rmSync(join(out, file), { force: true });
+    if (ext === "zip")
+      run("zip", ["-qr", join(out, file), `pymtheg-${target}`], stage);
+    else
+      run("tar", ["-czf", join(out, file), "-C", stage, `pymtheg-${target}`]);
+    archives.push(file);
+    console.log(`${file}: Pymtheg ${version}, Node.js ${nodeVersion}`);
+  }
+
+  // 3. Checksums of every archive in --out.
+  const all = readdirSync(out)
+    .filter((f) => /^pymtheg-.*\.(tar\.gz|zip)$/.test(f))
+    .sort();
+  writeFileSync(
+    join(out, "SHA256SUMS"),
+    all.map((f) => `${sha256(join(out, f))}  ${f}\n`).join(""),
+  );
+  console.log(`SHA256SUMS: ${all.length} archives in ${out}`);
+} finally {
+  rmSync(work, { recursive: true, force: true });
+}
