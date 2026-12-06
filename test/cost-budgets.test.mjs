@@ -94,6 +94,15 @@ flow main() -> Result<Unit, Err> deadline 2s { call fetch() as r; propagate r; }
       .witnessOrDerivation.expression;
   assert.equal(metric("time"), "3s");
   assert.equal(metric("calls"), "2");
+  // A fan-out: all calls at once, so one call's time; calls per element.
+  const fan = check(
+    "op a(n: Nat) -> Unit cost calls exact 1 cost time upper 2s; flow main(n: Nat) -> Unit bound n <= 5 { parallel for i in n { call a(i); } }",
+  ).results;
+  const fanned = (m) =>
+    fan.find((r) => r.propertyId.endsWith("#main/cost/" + m))
+      .witnessOrDerivation.expression;
+  assert.equal(fanned("time"), "2s");
+  assert.equal(fanned("calls"), "n");
   assert.ok(
     check("op f() -> Unit timeout 1s;").diagnostics.some(
       (d) => d.code === "T005" && /Timeout outcome/.test(d.message),
@@ -125,6 +134,9 @@ test("a stated result size bounds loops over it, and unnamed metrics of a costed
     "op fetch() -> Batch ensures result.items.count <= 4 cost calls exact 1; flow main() -> Unit budget calls <= 5 { call fetch() as b; for i in b.items { call handle(i); call note(i); } }",
     // A bound on a Result value bounds its Ok payload.
     "type E = Down; op fetch() -> Result<List<Item>, E> bound result <= 4 cost calls exact 1; flow main() -> Unit budget calls <= 5 { call fetch() as r; match r { Ok(got) => { for i in got { call handle(i); call note(i); } } Down => { } } }",
+    // An ensures on the Ok payload sizes it from the inputs: list, then
+    // process each.
+    "type E = Down; op fetch(n: Nat) -> Result<List<Item>, E> ensures match result { Ok(got) => got.count <= n, _ => true } cost calls exact 1; flow main(n: Nat) -> Unit budget calls <= n + 1 { call fetch(n) as r; match r { Ok(got) => { for i in got { call handle(i); call note(i); } } Down => { } } }",
   ]) {
     const result = main(check(items + source));
     assert.equal(result.outcome, "established", result.reason);
@@ -139,4 +151,12 @@ test("a stated result size bounds loops over it, and unnamed metrics of a costed
     ["N002"],
   );
   assert.deepEqual(errors("op f() -> String bound result <= 3;"), ["N002"]);
+  // A Result has no count of its own; the message shows the Ok-payload form.
+  assert.ok(
+    check(
+      "type E = Down; op f() -> Result<List<Nat>, E> ensures result.count <= 3;",
+    ).diagnostics.some(
+      (d) => d.code === "T005" && /ensures match result/.test(d.message),
+    ),
+  );
 });
