@@ -205,7 +205,11 @@ export function emitRust(
             async: !!d.maySuspend,
             params: d.parameters.map((p) => {
               const native = nativeNat(p, rustNat);
-              return { mode: p.mode, type: p.type, ...(native ? { native } : {}) };
+              return {
+                mode: p.mode,
+                type: p.type,
+                ...(native ? { native } : {}),
+              };
             }),
             result: d.result,
           }
@@ -233,7 +237,8 @@ export function emitRust(
           }))
         : [];
     },
-    record: (id) => (declared.get(id)?.kind === "record" ? names.get(id) : undefined),
+    record: (id) =>
+      declared.get(id)?.kind === "record" ? names.get(id) : undefined,
     field: (recordId, name) => {
       const d = declared.get(recordId);
       if (d?.kind !== "record") return undefined;
@@ -357,7 +362,17 @@ export function emitRust(
             ? ["// Design body not emitted: " + cleanComment(skipped)]
             : []),
           designed ? rustBodyAllow : "#[allow(unused_variables)]",
-          `pub ${prefix} ${name}${generics(d.typeParameters, "")}(${params.join(", ")}) -> ${type(d.result)} {`,
+          // A designed body clones and compares its values.
+          `pub ${prefix} ${name}${generics(d.typeParameters, designed ? ": Clone + PartialEq" : "")}(${(designed
+            ? // A designed body may mutably borrow an owned parameter.
+              params.map((p, i) =>
+                d.parameters[i]!.mode === "value" ||
+                d.parameters[i]!.mode === "take"
+                  ? "mut " + p
+                  : p,
+              )
+            : params
+          ).join(", ")}) -> ${type(d.result)} {`,
           ...(designed ??
             (body === "fail-fast"
               ? ['    todo!("Not implemented");']
