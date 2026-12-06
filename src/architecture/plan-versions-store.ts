@@ -12,7 +12,12 @@
 import { proposeLink, type LinkProposal } from "./code-links-planned.js";
 import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
 import { ArchitectureConflict, nativePlanPath } from "./import-merge.js";
-import { lockError, projectRoot, withStore } from "./code-links-store.js";
+import {
+  lockError,
+  planningExists,
+  projectRoot,
+  withStore,
+} from "./code-links-store.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
 import { planSchema, type PlanItem } from "./schema.js";
@@ -103,10 +108,7 @@ export async function withPlan<T>(
   return withStore(root, write, input.writer, withHeadPlan, orEmpty);
   async function withHeadPlan(store: ArchitectureStore | null) {
     if (!store || (!orEmpty && !storeHasDocument(store, nativePlanPath)))
-      throw new PlanVersionError(
-        "no-plan",
-        "This project has no planning records yet. Start a version with items that have titles (they are created), or create a record first.",
-      );
+      throw new PlanVersionError("no-plan", noPlan(!!store));
     let items: readonly PlanItem[] | undefined;
     const plan: PlanReading = {
       revision: storeActiveRevisionId(store) ?? "",
@@ -132,6 +134,18 @@ export async function withPlan<T>(
   }
 }
 
+/** Why there is no plan. With no planning database (and so no committed
+ * `.pymtheg/design/`, which would have been loaded), says where one comes from. */
+function noPlan(hasDatabase: boolean) {
+  return (
+    "This project has no planning records yet. " +
+    (hasDatabase
+      ? ""
+      : "This checkout has no committed design data (.pymtheg/design/) and no local planning database; if the design was made in another checkout, commit its .pymtheg/design/ there and pull. ") +
+    "Start a version with items that have titles (they are created), or create a record first."
+  );
+}
+
 /** The head plan (records and revision), without reading code; refuses
  * when there is none. */
 export async function requirePlanSnapshot(input: CodeLinkOptions) {
@@ -140,10 +154,7 @@ export async function requirePlanSnapshot(input: CodeLinkOptions) {
     readPlanDocument(store),
   );
   if (!snapshot)
-    throw new PlanVersionError(
-      "no-plan",
-      "This project has no planning records yet. Start a version with items that have titles (they are created), or create a record first.",
-    );
+    throw new PlanVersionError("no-plan", noPlan(await planningExists(root)));
   return { root, snapshot };
 }
 

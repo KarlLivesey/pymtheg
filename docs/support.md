@@ -1761,8 +1761,13 @@ indexing. Source: [R1-D](https://github.com/KarlLivesey/pymtheg/blob/main/docs/c
 Every design write (CLI, MCP, Studio) also writes `.pymtheg/design/`: one file
 per planning record, plan version, code link and recorded change, plus the
 other head documents. Commit it to share the design; the database under
-`.pymtheg/shared/` is a local copy. Not yet: rebuilding the database from a
-cloned or pulled folder, and reporting merge conflicts in it.
+`.pymtheg/shared/` is a local copy. The next command after a clone, pull or
+branch switch loads a changed folder into the database (the head documents
+as a new checkpoint, plus versions, links and their history); a write that
+stopped before its files were written is finished; when both the folder and
+the database changed since they last matched, the command is refused and
+nothing changes. A checkout with neither says so. Not yet: reporting Git
+merge-conflict markers in the folder as conflicts.
 
 #### Plan versions
 
