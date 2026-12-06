@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The graph command: checks the request, decides whether the stored graph is
 // current, indexes when it is not, and answers from one store snapshot.
+import { closeStampCache, openStampCache, saveStamps } from "./file-stamps.js";
 import { lstat, realpath } from "node:fs/promises";
 import {
   fingerprint,
@@ -74,6 +75,8 @@ export interface GraphRequest {
   args?: readonly string[];
   root?: string | undefined;
   noSync?: boolean;
+  /** Read and hash every file, reusing no recorded stamp (file-stamps.ts). */
+  verify?: boolean;
   /**
    * A sync that would start the Rust toolchain route publishes source-only
    * Rust answers instead (state `stale`, pending) unless the route's index
@@ -298,6 +301,8 @@ export async function executeGraph(
       if (error instanceof graphStore.GraphIndexUnborn) exists = false;
       else if (!verifyFirst) throw error;
     }
+  // Hashes recorded by stamp: a file whose stamp has not moved is not read.
+  const stamps = openStampCache(root, request.verify === true);
   try {
     const listing: InventoryListing = {
       discovered: 0,
@@ -315,6 +320,7 @@ export async function executeGraph(
           : undefined,
         sourceFilter,
         options.inventory,
+        stamps,
       ),
     );
     // The files the inventory walked are the ones dependency detection
@@ -341,6 +347,7 @@ export async function executeGraph(
             undefined,
             sourceFilter,
             options.inventory,
+            stamps,
           ),
         );
     }
@@ -466,6 +473,7 @@ export async function executeGraph(
         configuration,
         checkpointSettings: recordedSettings,
         sourceFilter,
+        stamps,
         toolchainDirectory: route.toolchainDirectory,
         toolsDirectory: route.toolsDirectory,
         moduleCall,
@@ -524,5 +532,7 @@ export async function executeGraph(
     stageSync("command.sqliteClose", () => {
       if (store) graphStore.close(store);
     });
+    saveStamps(stamps);
+    closeStampCache(stamps);
   }
 }

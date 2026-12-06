@@ -22,6 +22,8 @@ interface Item {
   group: string;
   state: string;
   reason?: string;
+  /** Linked already when planned, and that code has not changed since. */
+  unchangedSincePlanned?: true;
   links: { id: string; state: string; identity: string; path: string }[];
   builtThrough?: {
     item: string;
@@ -61,6 +63,11 @@ interface Drift {
   titles?: Record<string, string>;
 }
 
+/** A question is answered (built) by the decision that satisfies it. */
+const questionLabel: Record<string, string> = {
+  built: "Answered",
+  planned: "Open",
+};
 const stateLabel: Record<string, string> = {
   planned: "To build",
   built: "Built",
@@ -261,8 +268,18 @@ export function PlanVersionsPanel({
                     {i.group ? ` [${i.group}]` : ""}
                   </td>
                   <td>
-                    {stateLabel[i.state] ?? i.state}
+                    {(i.kind === "question"
+                      ? questionLabel[i.state]
+                      : undefined) ??
+                      stateLabel[i.state] ??
+                      i.state}
                     {i.reason ? ` (${i.reason})` : ""}
+                    {i.unchangedSincePlanned && (
+                      <div className="muted">
+                        Its linked code is unchanged since it was planned; it
+                        counts as built once that code changes.
+                      </div>
+                    )}
                   </td>
                   <td>
                     {i.links.length
@@ -274,7 +291,10 @@ export function PlanVersionsPanel({
                       : i.builtThrough?.length
                         ? i.builtThrough.map((t) => (
                             <div key={t.item}>
-                              Built through {shownRecordId(t.item)} {t.title}
+                              {i.kind === "question"
+                                ? "Answered by"
+                                : "Built through"}{" "}
+                              {shownRecordId(t.item)} {t.title}
                               {t.links.map((l) => (
                                 <span key={l.identity + l.path}>
                                   {": "}
@@ -283,7 +303,9 @@ export function PlanVersionsPanel({
                               ))}
                             </div>
                           ))
-                        : "No linked code"}
+                        : i.kind === "question"
+                          ? "No answer yet"
+                          : "No linked code"}
                   </td>
                   {open ? (
                     <td>
@@ -474,7 +496,11 @@ export function PlanVersionsPanel({
           {!drift.unplanned.length &&
           !drift.missing.length &&
           !drift.unconfirmed.length ? (
-            <p>No drift: the code and the plan connect the same items.</p>
+            <p>
+              {drift.compared
+                ? "No drift: the code and the plan connect the same items."
+                : "Nothing to compare yet: drift needs planned connections between built items."}
+            </p>
           ) : (
             <ul aria-label="Drift">
               {drift.unplanned.map((d) => (

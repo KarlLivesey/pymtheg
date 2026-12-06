@@ -14,6 +14,7 @@ import {
   lazyFresh,
   lazyHit,
 } from "./resolve-lazy.js";
+import { standardMacroType } from "./resolve-macro-results.js";
 import { methods } from "./resolve-methods.js";
 import { isLibraryTarget, stdTraitPathTarget } from "./resolve-std-paths.js";
 import { traitPathTarget } from "./resolve-type-paths.js";
@@ -377,6 +378,9 @@ export function typing(
         }
         break;
       }
+      case "mac":
+        result = standardMacroType(st, r, loc, site.file);
+        break;
       case "f": {
         const t = inner();
         result = isGap(st, t)

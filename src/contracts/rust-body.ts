@@ -44,8 +44,8 @@ export interface RustScope {
     name: string,
   ) => { name: string; type: ContractType; boxed: boolean } | undefined;
   reserved: ReadonlySet<string>;
-  /** Set when emitted code uses num-bigint. */
-  usage: { bigint: boolean };
+  /** Set when emitted code uses num-bigint, or the async backoff sleep. */
+  usage: { bigint: boolean; sleep?: boolean };
 }
 export class RustUnsupported extends Error {}
 
@@ -67,6 +67,45 @@ interface Frame {
   tracksTag: boolean;
 }
 const BIG = "num_bigint::BigInt";
+/** The scaffold's runtime-neutral async sleep (see rustSleepHelper). */
+export const SLEEP = "pymtheg_sleep";
+/** An async sleep that assumes no runtime: a helper thread wakes the task
+ * once the duration has passed. Emitted once when an async body backs off. */
+export const rustSleepHelper = [
+  "/// Waits for `duration` without assuming an async runtime: a helper thread",
+  "/// wakes the task when the time has passed.",
+  `async fn ${SLEEP}(duration: std::time::Duration) {`,
+  "    use std::sync::{Arc, Mutex};",
+  "    use std::task::{Poll, Waker};",
+  "    struct Sleep {",
+  "        until: std::time::Instant,",
+  "        waker: Option<Arc<Mutex<Waker>>>,",
+  "    }",
+  "    impl std::future::Future for Sleep {",
+  "        type Output = ();",
+  "        fn poll(mut self: std::pin::Pin<&mut Self>, cx: &mut std::task::Context<'_>) -> Poll<()> {",
+  "            let now = std::time::Instant::now();",
+  "            if now >= self.until {",
+  "                return Poll::Ready(());",
+  "            }",
+  "            match &self.waker {",
+  "                Some(shared) => *shared.lock().unwrap() = cx.waker().clone(),",
+  "                None => {",
+  "                    let shared = Arc::new(Mutex::new(cx.waker().clone()));",
+  "                    let (wait, wake) = (self.until - now, Arc::clone(&shared));",
+  "                    std::thread::spawn(move || {",
+  "                        std::thread::sleep(wait);",
+  "                        wake.lock().unwrap().wake_by_ref();",
+  "                    });",
+  "                    self.waker = Some(shared);",
+  "                }",
+  "            }",
+  "            Poll::Pending",
+  "        }",
+  "    }",
+  "    Sleep { until: std::time::Instant::now() + duration, waker: None }.await",
+  "}",
+];
 const isUnit = (t: ContractType | undefined) =>
   t?.kind === "primitive" && t.name === "Unit";
 export const snake = (name: string) =>
@@ -169,6 +208,38 @@ function variant(
   const made = payload ? `${v.path}(${payload})` : v.path;
   return e.result ? `Err(${made})` : made;
 }
+/** A built-in Map operation on a BTreeMap. insert and remove change a copy,
+ * since a design's map values never change in place. */
+function mapOperation(
+  f: Frame,
+  e: Extract<ContractExpr, { kind: "map" }>,
+): string {
+  const map = e.map;
+  if (!map) throw new RustUnsupported("Untyped map");
+  const [k, v] = e.args,
+    key = k ? value(f, k, map.key) : "";
+  switch (e.op) {
+    case "empty":
+      return "std::collections::BTreeMap::new()";
+    case "size":
+      return big(f, `${place(f, e.receiver!)}.len()`);
+    case "insert":
+      return `{ let mut next = ${expression(f, e.receiver!)}; next.insert(${key}, ${value(f, v!, map.value)}); next }`;
+    case "remove":
+      return `{ let mut next = ${expression(f, e.receiver!)}; next.remove(&${key}); next }`;
+    case "get": {
+      const some = e.option && f.scope.variant(e.option.unionId, "Some"),
+        none = e.option && f.scope.variant(e.option.unionId, "None");
+      if (!some || !none)
+        throw new RustUnsupported("Map lookup needs the built-in Option");
+      const found = some.boxed
+        ? "std::boxed::Box::new(found.clone())"
+        : "found.clone()";
+      // The design's Option shadows std's, so std's is named in full.
+      return `match ${place(f, e.receiver!)}.get(&${key}) { std::option::Option::Some(found) => ${some.path}(${found}), std::option::Option::None => ${none.path} }`;
+    }
+  }
+}
 function expression(f: Frame, e: ContractExpr): string {
   switch (e.kind) {
     case "literal":
@@ -197,8 +268,10 @@ function expression(f: Frame, e: ContractExpr): string {
       return `${place(f, e)}.clone()`;
     }
     case "map":
+      return mapOperation(f, e);
+    case "set":
       throw new RustUnsupported(
-        "Map operations are not emitted in Rust bodies yet",
+        "Set operations are not emitted in Rust bodies yet",
       );
     case "count":
       return big(f, `${place(f, e.base)}.len()`);
@@ -257,6 +330,10 @@ function expression(f: Frame, e: ContractExpr): string {
       if (e.concat) return `format!("{}{}", ${left}, ${right})`;
       return `(${left} ${e.op} ${right})`;
     }
+    case "member":
+      throw new RustUnsupported(
+        "List membership is not emitted in Rust bodies yet",
+      );
     case "quantifier": {
       if (!f.machine) throw new RustUnsupported("Quantifier outside a machine");
       const binder = declare(f, e.binder, {});
@@ -264,7 +341,44 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "unknown":
       return `unimplemented!(${rustString("Open decision: " + e.reason)})`;
+    // `if` and `match` are expressions in Rust; each branch converts its
+    // value to the expression's type.
+    case "if":
+      return `(if ${expression(f, e.test)} { ${value(f, e.yes, e.type)} } else { ${value(f, e.no, e.type)} })`;
+    case "match": {
+      const arms = e.arms.map((arm) => {
+        const { pattern, unbox } = armPattern(f, arm, e.result);
+        return `${pattern} => { ${unbox ? unbox + " " : ""}${value(f, arm.value, e.type)} }`;
+      });
+      return `(match ${expression(f, e.value)} { ${arms.join(" ")} })`;
+    }
   }
+}
+/** A match arm's pattern, binding its payload; a boxed payload is unboxed. */
+function armPattern(
+  f: Frame,
+  arm: {
+    tag: string;
+    binding: string | null;
+    unionId?: string;
+    payload?: ContractType;
+  },
+  result: true | undefined,
+): { pattern: string; unbox?: string } {
+  const binding = arm.binding
+    ? declare(f, arm.binding, { ...(arm.payload ? { type: arm.payload } : {}) })
+    : null;
+  if (arm.tag === "Ok" && !arm.unionId)
+    return { pattern: `Ok(${binding ? "mut " + binding : "_"})` };
+  const v = arm.unionId && f.scope.variant(arm.unionId, arm.tag);
+  if (!v) throw new RustUnsupported(`Unresolved arm ${arm.tag}`);
+  const inside = v.payload ? `(${binding ? "mut " + binding : "_"})` : "";
+  return {
+    pattern: result ? `Err(${v.path}${inside})` : v.path + inside,
+    ...(binding && v.boxed
+      ? { unbox: `let mut ${binding} = *${binding};` }
+      : {}),
+  };
 }
 function callArgs(f: Frame, callee: RustCallee, args: ContractExpr[]): string {
   return args
@@ -448,29 +562,11 @@ function statements(
       case "match": {
         out.push(`${indent}match ${expression(f, s.value)} {`);
         for (const arm of s.arms) {
-          const inner = indent + "        ";
-          let pattern: string;
-          const binding = arm.binding
-            ? declare(f, arm.binding, {
-                ...(arm.payload ? { type: arm.payload } : {}),
-              })
-            : null;
-          const lines: string[] = [];
-          if (arm.tag === "Ok" && !arm.unionId)
-            pattern = `Ok(${binding ? "mut " + binding : "_"})`;
-          else {
-            const v = arm.unionId && f.scope.variant(arm.unionId, arm.tag);
-            if (!v) throw new RustUnsupported(`Unresolved arm ${arm.tag}`);
-            const inside = v.payload
-              ? `(${binding ? "mut " + binding : "_"})`
-              : "";
-            pattern = s.result ? `Err(${v.path}${inside})` : v.path + inside;
-            if (binding && v.boxed)
-              lines.push(`${inner}let mut ${binding} = *${binding};`);
-          }
+          const inner = indent + "        ",
+            { pattern, unbox } = armPattern(f, arm, s.result);
           out.push(
             `${indent}    ${pattern} => {`,
-            ...lines,
+            ...(unbox ? [inner + unbox] : []),
             ...statements(f, arm.body, inner),
             `${indent}    }`,
           );
@@ -507,14 +603,49 @@ function statements(
       }
       case "retry": {
         const limit = unique(f, "attempts"),
-          attempt = unique(f, "attempt");
+          attempt = unique(f, "attempt"),
+          started = s.within ? unique(f, "started") : "",
+          wait = s.backoff ? unique(f, "wait") : "";
+        // A backoff makes its flow suspend (async); it waits on the
+        // scaffold's runtime-neutral sleep.
+        if (s.backoff && !f.async)
+          throw new RustUnsupported("A backoff wait needs an async body");
+        if (s.backoff) f.scope.usage.sleep = true;
+        const between = [
+          ...(s.backoff
+            ? [
+                `${indent}        // Backoff: ${s.backoff.text}.`,
+                `${indent}        ${SLEEP}(${wait}).await;`,
+                s.backoff.cap
+                  ? `${indent}        ${wait} = std::cmp::min(${wait} * 2, ${expression(f, s.backoff.cap)});`
+                  : `${indent}        ${wait} *= 2;`,
+              ]
+            : []),
+          ...(s.within
+            ? [
+                `${indent}        // Start no attempt once ${s.within.text} have passed.`,
+                `${indent}        if ${started}.elapsed() >= ${expression(f, s.within.limit)} {`,
+                `${indent}            break;`,
+                `${indent}        }`,
+              ]
+            : []),
+        ];
         out.push(
           `${indent}let ${limit} = ${big(f, expression(f, s.count))};`,
+          ...(s.within
+            ? [`${indent}let ${started} = std::time::Instant::now();`]
+            : []),
+          ...(s.backoff
+            ? [`${indent}let mut ${wait} = ${expression(f, s.backoff.base)};`]
+            : []),
           `${indent}let mut ${attempt} = ${BIG}::from(1u8);`,
           `${indent}while ${attempt} <= ${limit} {`,
-          ...(s.backoff ? [`${indent}    // Backoff: ${s.backoff}.`] : []),
-          ...(s.within
-            ? [`${indent}    // Start no attempt once ${s.within} have passed.`]
+          ...(between.length
+            ? [
+                `${indent}    if ${attempt} > ${BIG}::from(1u8) {`,
+                ...between,
+                `${indent}    }`,
+              ]
             : []),
           ...nested(s.body),
           `${indent}    if last_tag != ${rustString(s.outcome)} {`,

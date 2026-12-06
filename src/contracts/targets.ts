@@ -11,6 +11,8 @@ import {
   rustBodyAllow,
   rustMachine,
   RustUnsupported,
+  SLEEP,
+  rustSleepHelper,
   snake,
   type RustScope,
 } from "./rust-body.js";
@@ -128,6 +130,8 @@ function hasDuration(t: ContractType): boolean {
       return hasDuration(t.element);
     case "map":
       return hasDuration(t.key) || hasDuration(t.value);
+    case "set":
+      return hasDuration(t.element);
     case "result":
       return hasDuration(t.ok) || hasDuration(t.error);
   }
@@ -144,6 +148,8 @@ function hasIntegers(t: ContractType): boolean {
       return hasIntegers(t.element);
     case "map":
       return hasIntegers(t.key) || hasIntegers(t.value);
+    case "set":
+      return hasIntegers(t.element);
     case "result":
       return hasIntegers(t.ok) || hasIntegers(t.error);
   }
@@ -206,6 +212,10 @@ export function generics(
         brackets[1]
     : "";
 }
+/** A Go map key (keys are String, Int, Nat or Bool): a *big.Int would
+ * compare by pointer, so integer keys are their decimal strings. */
+const goKey = (t: ContractType): string =>
+  t.kind === "primitive" && t.name === "Bool" ? "bool" : "string";
 /** A type parameter named like a reserved word of the target gets a suffix. */
 export const typeParameter =
   (reserved: ReadonlySet<string>) =>
@@ -263,6 +273,8 @@ export function emitRust(
       // Ordered, so iteration and debug output are stable.
       case "map":
         return `std::collections::BTreeMap<${type(t.key)}, ${type(t.value, owner)}>`;
+      case "set":
+        return `std::collections::BTreeSet<${type(t.element)}>`;
       case "result":
         return `std::result::Result<${type(t.ok, owner)}, ${type(t.error, owner)}>`;
     }
@@ -428,7 +440,7 @@ export function emitRust(
             boxed: !!boxed(recordId, d.fields[i]!.type),
           };
     },
-    reserved: new Set([...rustReserved, ...names.values()]),
+    reserved: new Set([...rustReserved, ...names.values(), SLEEP]),
     usage: { bigint: false },
   };
   const lines = [
@@ -625,6 +637,7 @@ export function emitRust(
         "",
       );
     }
+  if (scope.usage.sleep) lines.push(...rustSleepHelper, "");
   const bigints = integers || scope.usage.bigint;
   if (bigints && !integers)
     lines.splice(
@@ -723,10 +736,10 @@ export function emitGo(
         return goParameter(t.name);
       case "list":
         return `[]${type(t.element)}`;
-      // A *big.Int key would compare by pointer, so integer keys are
-      // their decimal strings.
       case "map":
-        return `map[${t.key.kind === "primitive" && (t.key.name === "Int" || t.key.name === "Nat") ? "string" : type(t.key)}]${type(t.value, owner)}`;
+        return `map[${goKey(t.key)}]${type(t.value, owner)}`;
+      case "set":
+        return `map[${goKey(t.element)}]struct{}`;
       case "result":
         return `Result[${type(t.ok)}, ${type(t.error)}]`;
     }

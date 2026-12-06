@@ -193,7 +193,13 @@ export function CodeGraphPanel({
     return (
       <aside className="code-graph-panel" aria-label="Level summary">
         {plan?.version && <PlanProgress plan={plan} onSelect={onSelect} />}
-        {plan?.version && <PlanDrift plan={plan} onSelect={onSelect} />}
+        {plan?.version && (
+          <PlanDrift
+            plan={plan}
+            onSelect={onSelect}
+            onChanged={() => planning.onChanged()}
+          />
+        )}
         <PlanHereForm
           group={planning.group}
           parent={planning.parent}

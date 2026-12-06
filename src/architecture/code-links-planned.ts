@@ -9,7 +9,11 @@
  * record title in its `path` file), otherwise symbols named like the title.
  * `location.signature` is not compared. */
 import type { PlanningRecords } from "./plan-entities.js";
-import type { ArchitectureEntity, PlanLocation } from "./schema.js";
+import {
+  canonicalPlanPath,
+  type ArchitectureEntity,
+  type PlanLocation,
+} from "./schema.js";
 import type { ArchitectureStore } from "./store.js";
 import { planRecord, planRowsFresh } from "./plan-rows.js";
 import { projectRoot, withStore } from "./code-links-store.js";
@@ -151,8 +155,23 @@ export type LinkProposal =
 export function proposeLink(
   graph: SqliteGraphStore,
   view: GraphView,
-  item: { title: string; kind?: string; location?: PlanLocation | undefined },
+  planned: {
+    title: string;
+    kind?: string;
+    location?: PlanLocation | undefined;
+  },
 ): LinkProposal | null {
+  // Records stored before paths were canonicalised at input read the same way.
+  const item =
+    planned.location?.path === undefined
+      ? planned
+      : {
+          ...planned,
+          location: {
+            ...planned.location,
+            path: canonicalPlanPath(planned.location.path),
+          },
+        };
   const where = item.location;
   if (!where || (where.symbol === undefined && where.path === undefined))
     return null;

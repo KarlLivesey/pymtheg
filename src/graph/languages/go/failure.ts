@@ -222,6 +222,42 @@ function offending(
  * Tree-sitter does not say what it expected at an ERROR node, so the message
  * only says what is there.
  */
+/**
+ * The error in a tree whose only error is a missing hidden token. Go
+ * separates list items (statements, fields, specs) with `;` or a newline, so
+ * a missing separator is at the first item of the deepest erroneous node that
+ * follows its predecessor with neither between them. Undefined when there is
+ * no such item: a terminator missing only at the end of the file (no final
+ * newline), which Go accepts.
+ */
+function hiddenError(root: Node, text: string): Diagnostic | undefined {
+  let node = root;
+  for (;;) {
+    const child = node.children.find((item) => item?.hasError);
+    if (!child) break;
+    node = child;
+  }
+  const items = node.children.filter(
+    (child): child is Node => !!child && child.type !== "comment",
+  );
+  const at = items.find((item, index) => {
+    const previous = items[index - 1];
+    return (
+      !!previous &&
+      previous.type !== ";" &&
+      item.type !== ";" &&
+      !/[;\n]/.test(text.slice(previous.endIndex, item.startIndex))
+    );
+  });
+  if (!at) return undefined;
+  // The item's first token is the one Go rejects, on that line.
+  const line = lineOf(text, at.startIndex);
+  return {
+    message: `syntax error in line ${line}: unexpected \`${firstToken(at)}\``,
+    range: lineRange(text, line, line),
+  };
+}
+
 export function syntaxFailure(
   root: Node,
   text: string,
@@ -299,5 +335,8 @@ export function syntaxFailure(
       range: { start: second.startIndex, end: second.endIndex },
     };
   }
-  return undefined;
+  // The tree has an error but no visible error node: a token the grammar
+  // keeps hidden (a newline separator) is missing. Code that does not parse
+  // still fails the file.
+  return root.hasError ? hiddenError(root, text) : undefined;
 }

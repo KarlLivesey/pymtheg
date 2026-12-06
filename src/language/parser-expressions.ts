@@ -33,13 +33,25 @@ const precedence: Record<string, number> = {
   "<=": 4,
   ">": 4,
   ">=": 4,
+  in: 4,
   "+": 5,
   "-": 5,
   "*": 6,
   "/": 6,
   "%": 6,
 };
+/** A type reference, nested no deeper than an expression may be. */
 export function typeRef(c: Cursor): TypeRef {
+  if (c.depth + 1 > 200)
+    throw new ParseError(peek(c), "Type nesting exceeds 200");
+  c.depth++;
+  try {
+    return typeRefAt(c);
+  } finally {
+    c.depth--;
+  }
+}
+function typeRefAt(c: Cursor): TypeRef {
   if (is(c, "("))
     throw new ParseError(
       peek(c),
