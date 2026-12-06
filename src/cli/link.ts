@@ -22,6 +22,7 @@ import {
   useGraphRunner,
 } from "../architecture/code-links.js";
 import { runGraphInWorker } from "./graph-runner.js";
+import { initialiseForCliWrite } from "./main-trust.js";
 
 export const linkUsage = `pymtheg link SUBCOMMAND [--root DIRECTORY] [--json] [--no-sync]
   requirement ID --title TITLE [--text TEXT] [--kind ${planKinds.join("|")}]
@@ -141,6 +142,8 @@ export async function linkCommand(
       const kind = values.get("--kind") as PlanKind | undefined;
       if (kind !== undefined && !planKinds.includes(kind))
         throw usage(`--kind must be one of: ${planKinds.join(", ")}`);
+      // D22: a first record in a project never set up gets its trust answer.
+      await initialiseForCliWrite(values.get("--root"), signal);
       const result = await createRequirement({
         ...common,
         id: positional[0]!,

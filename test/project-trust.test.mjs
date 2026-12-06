@@ -362,7 +362,7 @@ test("Studio setup records the dialog's answer on this machine, or none", async 
     });
 });
 
-test("over MCP, the trust parameter answers an initialised checkout, and a failed first write creates no .pymtheg", async () => {
+test("over MCP, the trust parameter answers a checkout (initialising one never set up), and a failed first write creates no .pymtheg", async () => {
   await scratch(async (root) => {
     await initializeWorkspace(root);
     const workspace = await agentWorkspace.openAgentWorkspace(root);
@@ -374,11 +374,13 @@ test("over MCP, the trust parameter answers an initialised checkout, and a faile
     );
   });
   await scratch(async (root) => {
+    // Trust on any call initialises a project never set up, and records it.
     const workspace = await agentWorkspace.openAgentWorkspace(root);
-    await assert.rejects(
-      agentWorkspace.answerTrust(workspace, "trusted"),
-      /not initialised/,
-    );
+    await agentWorkspace.answerTrust(workspace, "trusted");
+    assert.equal(await checkoutTrust(root), "trusted");
+  });
+  await scratch(async (root) => {
+    const workspace = await agentWorkspace.openAgentWorkspace(root);
     const observe = (files) => () =>
       studioService.observeImplementation(
         workspace.access,

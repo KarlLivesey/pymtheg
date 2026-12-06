@@ -4762,6 +4762,22 @@ a transfer, illegal transition or wrong state in a later iteration is a
 counterexample. A literal positive count leaves the loop only from an
 iteration's end state; any other count may also skip the body.
 
+### Scaffolds keep flow bodies and machines
+
+The contract document now carries each flow and rule body, plus each
+self-contained machine, in lowered form (`src/contracts/body.ts`). Every
+name in it is already classified from the typed IR as a local, variant,
+callable or machine state, so emitters make no semantic choices. TypeScript
+stubs emit these bodies as real control flow: `switch` on the outcome tag,
+loops, `retry` as a bounded loop that repeats while the last call's outcome
+is the named tag, and `await` for suspending calls. Ownership steps become
+comments, and `on cancel` cleanup becomes a commented block. Abstract ops
+stay stubs, and the `fail-fast`/`empty` policy applies only to them. A
+machine becomes a state record plus initial, enabled, step and invariant
+functions. Composed machines and bodies a target cannot express are left
+out with a reason comment. Bodies are implementation, not contract, so they
+do not count as contract drift. Rust and Go bodies follow.
+
 ### Owned collections: `take`/`borrow` `List<R>` parameters
 
 A parameter of type `List<R>`, where `R` is a resource, may be passed by
@@ -4787,3 +4803,29 @@ a folder that no longer has that digest was changed outside Pymtheg and is
 never overwritten. Checkpoint history stays local: Git keeps the history of
 the text. Rebuilding the database from the text (clone, pull, branch
 switch) and reporting merge conflicts in it follow.
+
+### Enum and record machine state
+A machine state may be an enum (variants without data) or a flat record of
+Bool, Int, Nat and enum fields. Checking keeps an enum as its variant name,
+with the variants as its domain, and splits a record into one variable per
+field (`r.a`); numeric fields take the state's single `in` range, so the state
+space stays explicit. Whole-record assignment takes a record literal; record
+equality and nested records are not supported. Lists stay out of machine
+state: indexed state is the bounded form. A protocol machine with enum or
+record state is reported unsupported for flows, because flow values hold
+variants as tagged values.
+
+### Eventually rules and fair events
+A machine states liveness as `eventually name [binders] [after p] = q;`:
+always, p leads to q (without `after`, q from the initial state). Fairness is
+explicit: `verify` assumes only progress (while some event is enabled, one
+happens; a state with none stays as it is) plus weak fairness for events
+written `fair event`. Fairness is opt-in because a fair failure or timeout
+event would force the failure to happen and make a rule pass for the wrong
+reason. The rule is decided on the complete reachable graph: within the
+states where q is false and that a p-state reaches, a stopping state, or a
+strongly connected component that is fair to every fair event, is a
+counterexample, replayed against the source as a run or a loop. A trigger that
+no reachable state satisfies is reported as never exercised, not passed; an
+incomplete search and `simulate` leave the rule unresolved. Strong fairness is
+not offered yet.
