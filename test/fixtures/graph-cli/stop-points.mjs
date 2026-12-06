@@ -9,6 +9,9 @@
 //                     (contextInventory; the indexer's own report reads
 //                     counts, before an earlier checkpoint), so only the
 //                     checkpoint ahead of the completion write remains
+//   after-claim       right after the run's claim commits (before its first
+//                     rows), until the file PYM_TEST_STOP_GO exists; this
+//                     point is not cancelled, the run then goes on
 // With PYM_TEST_STOP_GO as well, the stop also waits, after the flag, until
 // that file exists: the test sends further signals first, so they land
 // while the command still runs.
@@ -36,7 +39,16 @@ if (!isMainThread && point && workerData?.request && workerData?.control) {
       while (!existsSync(go)) Atomics.wait(pause, 0, 0, 5);
     }
   };
-  if (point === "before-post") {
+  if (point === "after-claim") {
+    const claimed = proto.claimCommitted;
+    proto.claimCommitted = function (...args) {
+      claimed(...args);
+      process.stderr.write(`stop point ${point}\n`);
+      const pause = new Int32Array(new SharedArrayBuffer(4));
+      while (!existsSync(process.env.PYM_TEST_STOP_GO))
+        Atomics.wait(pause, 0, 0, 5);
+    };
+  } else if (point === "before-post") {
     const postMessage = parentPort.postMessage.bind(parentPort);
     parentPort.postMessage = (message, ...rest) => {
       if (message?.kind === "result") stop();
