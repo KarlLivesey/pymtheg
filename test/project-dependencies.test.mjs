@@ -174,6 +174,21 @@ test("the question names the packages and each answer; a capital remembers it; n
     /\[y\] yes, run `npm ci` in the project \(writes node_modules\/\)/,
   );
   assert.match(text, /\[n\] no, index without them/);
+  // Install roots sharing a command are one choice, naming each folder.
+  const gap = (directory) => ({
+    language: "go",
+    directory,
+    missing: ["example.com/m"],
+    checked: 1,
+    command: "go mod download",
+    writes: "Go's module cache",
+  });
+  const roots = dependencyQuestion([gap("."), gap("cron"), gap("otel/otlp")]);
+  assert.equal(roots.match(/\[y\]/g).length, 1);
+  assert.match(
+    roots,
+    /\[y\] yes, run `go mod download` in the project, cron\/, otel\/otlp\/ \(writes/,
+  );
   const settings = JSON.parse(
     readFileSync(join(root, ".pymtheg/settings.json"), "utf8"),
   );
