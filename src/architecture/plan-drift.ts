@@ -87,11 +87,12 @@ function paged(result: PlanDrift): PlanDrift {
   };
 }
 
-/** Planned connection kinds that must be shown by a code link of the same
- * kind; any other planned kind (depends-on, satisfies, tests, supersedes,
- * supports) is met by any code connection. `part-of` (a record's parent)
- * is hierarchy: code between a part and its whole is planned, but the code
- * need not connect them, so it is never reported missing. */
+/** How the code meets each planned connection kind:
+ * - calls, uses-type, imports, extends, implements: a code link of that kind;
+ * - part-of (a record's parent): containment (a member of the parent's code)
+ *   or the parent's code using the part's, so any code connection;
+ * - any other kind (depends-on, satisfies, tests, supersedes, supports):
+ *   any code connection. */
 const byCodeKind = new Set([
   "calls",
   "uses-type",
@@ -363,7 +364,6 @@ export async function planDrift(
         // same code as either of them (the same code, whoever owns it).
         const rows = pairsBetween.all(from, from, to, to);
         for (const r of rows) markPlanned.run(String(r.a), String(r.b));
-        if (kind === "part-of") continue;
         const row = rows.length ? rows[0] : undefined;
         const codeKinds = [
           ...new Set(
