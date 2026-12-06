@@ -3,7 +3,12 @@ import type { SignatureInput } from "./interface-data.js";
 import { interfaceTypeSource } from "./interface-syntax.js";
 import { identifierProblem } from "../shared/names.js";
 export type ScalarType =
-  "Nat" | "Int" | "String" | "Bool" | "Unit" | "Duration";
+  | "Nat"
+  | "Int"
+  | "String"
+  | "Bool"
+  | "Unit"
+  | "Duration";
 export type InterfaceType =
   | ScalarType
   | { kind: "unselected" }

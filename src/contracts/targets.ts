@@ -216,7 +216,7 @@ export function emitRust(
   // Values of an interface type are shared trait objects, which have no
   // equality; types holding one (directly or through another) derive less.
   const noEquality = new Set<string>();
-  for (let changed = true; changed;) {
+  for (let changed = true; changed; ) {
     changed = false;
     for (const d of doc.declarations) {
       if (noEquality.has(d.symbolId)) continue;
