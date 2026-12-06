@@ -154,7 +154,7 @@ export function labelled(
  * recognise them; none when no file failed. A digest, not the map: every
  * result is stored on its own, and a map of N failed files in each of M
  * results is N x M in the store (microsoft/TypeScript: 12,473 failed files
- * in 27,190 results, about 52 GB as JSON; docs/changes/C-26.md).
+ * in 27,190 results, about 52 GB as JSON).
  */
 export const failedDigest = (
   entries: readonly (readonly [string, string])[],

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
-// Writes the result section of docs/changes/R1-F.md from the evidence files,
+// Writes the result section of an acceptance note from the evidence files,
 // so no count in the note is restated by hand:
 //
-//   node scripts/acceptance/summarise.mjs [--evidence evidence/r1-f] [--note docs/changes/R1-F.md] [--print]
+//   node scripts/acceptance/summarise.mjs [--evidence evidence/r1-f] (--note NOTE.md | --print)
 //
 // It replaces everything between `<!-- acceptance-results:start -->` and
 // `<!-- acceptance-results:end -->` with tables built from latest.json and
@@ -19,7 +19,7 @@ const opt = (name, fallback) => {
 };
 const REPO = resolve(new URL("../..", import.meta.url).pathname);
 const EVIDENCE = resolve(opt("--evidence", join(REPO, "evidence/r1-f")));
-const NOTE = resolve(opt("--note", join(REPO, "docs/changes/R1-F.md")));
+const NOTE = opt("--note") && resolve(opt("--note"));
 const run = JSON.parse(readFileSync(join(EVIDENCE, "latest.json"), "utf8"));
 const self = JSON.parse(readFileSync(join(EVIDENCE, "selftest.json"), "utf8"));
 const STATUSES = ["pass", "known-gap", "expected-fail", "observed", "fail"];
@@ -80,6 +80,7 @@ for (const o of outcomes) lines.push(`| ${o.id} | ${cell(o.what)} | ${o.scenario
 const block = lines.join("\n");
 
 if (argv.includes("--print")) process.stdout.write(block + "\n");
+else if (!NOTE) throw Error("Give --note NOTE.md or --print");
 else {
   const note = readFileSync(NOTE, "utf8");
   const start = "<!-- acceptance-results:start -->",
