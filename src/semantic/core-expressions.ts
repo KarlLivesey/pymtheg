@@ -436,7 +436,14 @@ export function expression(
             e.span,
             d ? [d.span] : [],
           );
-      } else if (b.kind !== "error")
+      } else if (b.kind === "result" && e.name === "count")
+        add(
+          ctx,
+          "T005",
+          "A Result has no count; size its Ok payload with a match, for example ensures match result { Ok(items) => items.count <= 10, _ => true }",
+          e.span,
+        );
+      else if (b.kind !== "error")
         add(ctx, "T005", `Field ${e.name} on non-record ${typeKey(b)}`, e.span);
       break;
     }
