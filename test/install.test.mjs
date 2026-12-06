@@ -227,9 +227,10 @@ test("pymtheg mcp without a directory serves the client's root, else its working
   }
 });
 
-// install.sh against a local download base, with small stand-in bundles.
+// install.sh against a local download base, with small stand-in bundles that
+// carry the installer, as real bundles do for `pymtheg upgrade`.
 test(
-  "install.sh installs a verified release, refuses a mismatch, keeps one version and uninstalls only its own folder",
+  "install.sh installs a verified release, refuses a mismatch, upgrades with the system shell, keeps one version and uninstalls only its own folder",
   {
     skip:
       process.platform === "win32" && "install.ps1 is the Windows installer",
@@ -248,6 +249,10 @@ test(
         join(stage, `pymtheg-${os}-${arch}`, "bin", "pymtheg"),
         `#!/bin/sh\necho ${version}\n`,
         { mode: 0o755 },
+      );
+      writeFileSync(
+        join(stage, `pymtheg-${os}-${arch}`, "install.sh"),
+        readFileSync("install.sh"),
       );
       const out = join(dir, "dl", tag);
       mkdirSync(out, { recursive: true });
@@ -295,13 +300,45 @@ test(
       assert.equal(r.status, 1);
       assert.match(r.stderr, /does not match SHA256SUMS.*nothing installed/);
       assert.equal(version(), "1.0.0");
+      // Upgrade runs the bundle's installer with the system shell, never a
+      // project's `sh` earlier on PATH.
+      const project = join(dir, "project");
+      mkdirSync(join(project, "bin"), { recursive: true });
+      writeFileSync(join(project, "bin", "sh"), "#!/bin/sh\nexit 73\n", {
+        mode: 0o755,
+      });
+      r = spawnSync(process.execPath, [cli, "upgrade"], {
+        cwd: project,
+        env: {
+          ...env,
+          PATH: `${join(project, "bin")}:${env.PATH}`,
+          PYMTHEG_BUNDLE: join(installed, "versions", "v1.0.0"),
+          PYMTHEG_VERSION: "v1.1.0",
+        },
+        encoding: "utf8",
+      });
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(version(), "1.1.0");
+      // An install from before install records (0.2.0) is adopted.
+      rmSync(join(installed, ".pymtheg-install"));
       r = sh({ PYMTHEG_VERSION: "1.1.0" });
       assert.equal(r.status, 0, r.stderr);
       assert.equal(version(), "1.1.0");
       assert.deepEqual(readdirSync(join(installed, "versions")), ["v1.1.0"]);
-      r = sh({ PYMTHEG_INSTALL_DIR: home }, "--uninstall");
+      // A folder the installer did not make is never removed or pruned.
+      const foreign = join(dir, "foreign");
+      mkdirSync(join(foreign, "versions"), { recursive: true });
+      writeFileSync(join(foreign, "versions", "data"), "");
+      r = sh({ PYMTHEG_INSTALL_DIR: foreign }, "--uninstall");
       assert.equal(r.status, 1);
-      assert.ok(existsSync(installed));
+      assert.ok(existsSync(join(foreign, "versions", "data")));
+      rmSync(join(foreign, "versions"), { recursive: true });
+      mkdirSync(join(dir, "outside"));
+      writeFileSync(join(dir, "outside", "data"), "");
+      symlinkSync(join(dir, "outside"), join(foreign, "versions"));
+      r = sh({ PYMTHEG_INSTALL_DIR: foreign });
+      assert.equal(r.status, 1);
+      assert.ok(existsSync(join(dir, "outside", "data")));
       r = sh({}, "--uninstall");
       assert.equal(r.status, 0, r.stderr);
       assert.ok(!existsSync(link) && !existsSync(installed));
