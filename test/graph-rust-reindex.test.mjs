@@ -13,6 +13,8 @@ import {
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
 import * as graphStore from "../dist/graph/store.js";
+import { resetGraphWork } from "../dist/graph/work.js";
+import { assertScoped } from "./reindex-equality-harness.mjs";
 
 const registry = languageRegistry([rust]);
 
@@ -58,9 +60,11 @@ async function edits(t, files, steps) {
   };
   await put(files);
   await index(warm);
-  for (const [changes, check] of steps) {
+  for (const [changes, check, route] of steps) {
     await put(changes);
+    resetGraphWork();
     const rows = await index(warm);
+    if (route === "scoped") assertScoped(JSON.stringify(changes));
     check(rows);
     const cold = openSqliteGraphStore(":memory:", "reindex");
     try {
@@ -74,6 +78,8 @@ const calls = (rows, name) =>
   rows.links.filter((l) => l.kind === "calls" && l.targetName === name);
 
 test("a Cargo.lock change re-resolves the library version a link names", async (t) => {
+  const lib =
+    '#[cfg(feature="x")]pub mod child;pub fn helper()->u32{11}pub fn run(_:tracing::Level)->u32{helper()}';
   const lock = (version) =>
     `version=4\n[[package]]\nname="app"\nversion="0.0.0"\ndependencies=["tracing"]\n[[package]]\nname="tracing"\nversion="${version}"\nsource="registry+https://github.com/rust-lang/crates.io-index"\n`;
   const names = (version) => (rows) => {
@@ -91,8 +97,7 @@ test("a Cargo.lock change re-resolves the library version a link names", async (
       "Cargo.toml":
         '[package]\nname="app"\nversion="0.0.0"\nedition="2024"\n[dependencies]\ntracing=">=0.1"\n',
       "Cargo.lock": lock("0.1.44"),
-      "src/lib.rs":
-        '#[cfg(feature="x")]pub mod child;pub fn helper()->u32{11}pub fn run(_:tracing::Level)->u32{helper()}',
+      "src/lib.rs": lib,
       "src/child.rs": '#![cfg(feature="x")] pub fn f(){}',
     },
     [
@@ -100,6 +105,9 @@ test("a Cargo.lock change re-resolves the library version a link names", async (
       [{ "Cargo.lock": lock("0.1.41") }, names("0.1.41")],
       // A child file's own gate does not leak into its parent's declaration.
       [{ "src/child.rs": '#![cfg(feature="y")] pub fn f(){}' }, () => {}],
+      // A body edit and an added function change no other file's facts.
+      [{ "src/lib.rs": lib.replace("{11}", "{12}") }, () => {}, "scoped"],
+      [{ "src/lib.rs": lib + "pub fn added()->u32{1}" }, () => {}, "scoped"],
     ],
   );
 });

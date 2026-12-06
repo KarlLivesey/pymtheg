@@ -30,7 +30,13 @@ export function portableContractDocument(
   const type = (value: ContractType): ContractType => {
     switch (value.kind) {
       case "named":
-        return { ...value, symbolId: coordinate(value.symbolId) };
+        return {
+          ...value,
+          symbolId: coordinate(value.symbolId),
+          ...(value.args ? { args: value.args.map(type) } : {}),
+        };
+      case "parameter":
+        return value;
       case "list":
         return { ...value, element: type(value.element) };
       case "result":
@@ -39,9 +45,24 @@ export function portableContractDocument(
         return value;
     }
   };
+  /** Bodies hold symbol ids at any depth; only those are rebased. */
+  const rebased = <T>(value: T): T => {
+    if (Array.isArray(value)) return value.map(rebased) as T;
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [
+        key,
+        ["symbolId", "unionId", "recordId"].includes(key) &&
+        typeof item === "string"
+          ? coordinate(item)
+          : rebased(item),
+      ]),
+    ) as T;
+  };
   return {
     ...doc,
     sourceRoot: ".",
+    ...(doc.machines ? { machines: rebased(doc.machines) } : {}),
     declarations: doc.declarations.map((d) => {
       const origin = {
         ...d,
@@ -70,6 +91,7 @@ export function portableContractDocument(
             kind: d.kind,
             parameters: d.parameters.map((p) => ({ ...p, type: type(p.type) })),
             result: type(d.result),
+            ...(d.body ? { body: rebased(d.body) } : {}),
           };
         case "resource":
           return {

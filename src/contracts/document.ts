@@ -7,17 +7,31 @@ import {
 import { portableContractDocument } from "./portable.js";
 import { contractExpression } from "./expression.js";
 import {
+  BodyUnsupported,
+  lowerBody,
+  lowerMachine,
+  type ContractBody,
+  type ContractMachine,
+} from "./body.js";
+import {
   blockedSymbols,
   diagnosticsBySymbol,
   callable,
   type ProjectIR,
   type Type,
 } from "../semantic/core.js";
-import { nodeKey, type TypeRef } from "../language/ast.js";
+import {
+  nodeKey,
+  type Callable,
+  type PassMode,
+  type TypeRef,
+} from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 export type ContractType =
   | { kind: "primitive"; name: "Bool" | "Int" | "Nat" | "String" | "Unit" }
-  | { kind: "named"; symbolId: string }
+  | { kind: "named"; symbolId: string; args?: ContractType[] }
+  // A type parameter of the generic declaration that uses it.
+  | { kind: "parameter"; name: string }
   | { kind: "list"; element: ContractType }
   | { kind: "result"; ok: ContractType; error: ContractType };
 interface Origin {
@@ -29,9 +43,14 @@ interface Origin {
 }
 export type ContractDeclaration = Origin &
   (
-    | { kind: "record"; fields: { name: string; type: ContractType }[] }
+    | {
+        kind: "record";
+        typeParameters?: string[];
+        fields: { name: string; type: ContractType }[];
+      }
     | {
         kind: "union";
+        typeParameters?: string[];
         variants: { name: string; payload: ContractType | null }[];
       }
     | {
@@ -42,13 +61,20 @@ export type ContractDeclaration = Origin &
       }
     | {
         kind: "callable";
+        typeParameters?: string[];
         parameters: {
           name: string;
-          mode: "value" | "take" | "borrow";
+          mode: PassMode;
           type: ContractType;
+          /** Stated `bound name <= N` of a Nat parameter, as a decimal. */
+          bound?: string;
         }[];
         result: ContractType;
         maySuspend?: boolean;
+        /** Flow and rule bodies; abstract ops have none. */
+        body?: ContractBody;
+        /** Why a flow or rule body was not lowered. */
+        bodyUnsupported?: string;
       }
   );
 export interface ContractDocument {
@@ -58,6 +84,8 @@ export interface ContractDocument {
   outputMode?: OutputMode;
   sourceRoot?: string;
   declarations: ContractDeclaration[];
+  /** Behavioural machines for stub output; not interface contracts. */
+  machines?: ContractMachine[];
   omitted: ContractOmission[];
 }
 /**
@@ -107,6 +135,7 @@ export function contractDocument(
   }
   const blocked = blockedSymbols(ir),
     declarations: ContractDeclaration[] = [],
+    machines: ContractMachine[] = [],
     omitted: ContractDocument["omitted"] = [];
   for (const file of recoveredFiles)
     if (!ir.declarations.some((d) => d.span.file === file))
@@ -123,11 +152,31 @@ export function contractDocument(
       case "nominal":
         if (blocked.has(t.id))
           throw Error("Referenced type or resource is unresolved");
-        return { kind: "named", symbolId: t.id };
+        if (ir.symbols.get(t.id)?.kind === "interface")
+          throw Error("Interface types are not emitted yet");
+        return t.args?.length
+          ? { kind: "named", symbolId: t.id, args: t.args.map(type) }
+          : { kind: "named", symbolId: t.id };
+      case "param":
+        return { kind: "parameter", name: t.name };
       case "list":
         return { kind: "list", element: type(t.element) };
       case "result":
         return { kind: "result", ok: type(t.ok), error: type(t.error) };
+    }
+  };
+  const lowered = (
+    d: Callable,
+  ): { body?: ContractBody; bodyUnsupported?: string } => {
+    try {
+      const body = lowerBody(ir, d, type);
+      return body ? { body } : {};
+    } catch (error) {
+      if (error instanceof BodyUnsupported)
+        return { bodyUnsupported: error.message };
+      if (String(error).includes("Unresolved"))
+        return { bodyUnsupported: String(error) };
+      throw error;
     }
   };
   const ref = (t: TypeRef) => {
@@ -153,6 +202,42 @@ export function contractDocument(
               applicability: "not-contract-material",
             },
       );
+      if (!recoveredFiles.has(d.span.file) && !blocked.has(d.id))
+        try {
+          machines.push(lowerMachine(d));
+        } catch (error) {
+          if (!(error instanceof BodyUnsupported)) throw error;
+          machines.push({
+            symbolId: d.id,
+            name: d.name,
+            unsupported: error.message,
+            states: [],
+            events: [],
+            invariants: [],
+          });
+        }
+      continue;
+    }
+    if (
+      d.kind === "interface" ||
+      d.kind === "impl" ||
+      (callable(d) && d.member)
+    ) {
+      if (d.kind === "interface" || d.kind === "impl")
+        omitted.push({
+          name: d.name,
+          reason:
+            "Interfaces and implementations are not emitted yet; no contract was invented.",
+        });
+      continue;
+    }
+    if (d.kind === "type" && d.alias) {
+      omitted.push({
+        name: d.name,
+        reason:
+          "Type alias; every use is expanded to its target type in the contracts.",
+        applicability: "not-contract-material",
+      });
       continue;
     }
     const headerEnd = callable(d)
@@ -180,11 +265,16 @@ export function contractDocument(
         span: d.span,
         notes: [] as string[],
       };
+      const generic =
+        d.kind === "type" && d.typeParams
+          ? { typeParameters: d.typeParams }
+          : {};
       if (d.kind === "type")
         declarations.push(
           d.fields !== null
             ? {
                 ...base,
+                ...generic,
                 kind: "record",
                 fields: d.fields.map((f) => ({
                   name: f.name,
@@ -193,6 +283,7 @@ export function contractDocument(
               }
             : {
                 ...base,
+                ...generic,
                 kind: "union",
                 variants: d.variants.map((v) => ({
                   name: v.name,
@@ -229,17 +320,28 @@ export function contractDocument(
         declarations.push({
           ...base,
           kind: "callable",
-          parameters: d.params.map((p) => ({
-            name: p.name,
-            mode: p.mode,
-            type: ref(p.type),
-          })),
+          ...(d.typeParams ? { typeParameters: d.typeParams } : {}),
+          parameters: d.params.map((p) => {
+            const t = ref(p.type),
+              bound = d.meta.bounds[p.name];
+            return {
+              name: p.name,
+              mode: p.mode,
+              type: t,
+              ...(bound !== undefined &&
+              t.kind === "primitive" &&
+              t.name === "Nat"
+                ? { bound: String(bound) }
+                : {}),
+            };
+          }),
           result: ref(d.result),
           ...([...(ir.effects.get(d.id) ?? [])].some((effect) =>
             /^(remote|io)\./.test(effect),
           )
             ? { maySuspend: true }
             : {}),
+          ...(blocked.has(d.id) ? {} : lowered(d)),
           implementationNotes,
           notes: [
             ...implementationNotes,
@@ -247,7 +349,7 @@ export function contractDocument(
               .filter((p) => p.mode !== "value")
               .map(
                 (p) =>
-                  `${p.mode} ${p.name}: ${p.mode === "take" ? "ownership is transferred" : "read-only borrow for this call"}`,
+                  `${p.mode} ${p.name}: ${p.mode === "take" ? "ownership is transferred" : p.mode === "borrow mut" ? "mutable borrow for this call; lifecycle state and ownership stay with the caller" : "read-only borrow for this call"}`,
               ),
             ...(d.meta.effects.length
               ? ["Effects: " + d.meta.effects.join(", ")]
@@ -281,6 +383,7 @@ export function contractDocument(
       ...(ir.snapshot.root ? { sourceRoot: ir.snapshot.root } : {}),
       bodyPolicy,
       declarations,
+      ...(machines.length ? { machines } : {}),
       omitted,
     },
     ir.snapshot.sources.map((source) => source.file),

@@ -17,6 +17,56 @@ export type Fact = (
 };
 export type Facts = Map<string, Fact>;
 export const unknown: Fact = { kind: "unknown" };
+/**
+ * The fact key of a named value or a field path on one (`c`, `c.n`, `c.a.b`).
+ * A field path is tracked as its own fact; locals bind once per scope (N001),
+ * so a field fact cannot outlive the value it describes.
+ */
+export function pathKey(e: Expr): string | undefined {
+  if (e.kind === "name") return e.name;
+  if (e.kind !== "field") return undefined;
+  const base = pathKey(e.base);
+  return base === undefined ? undefined : `${base}.${e.name}`;
+}
+/** The expression with each field path on a name read as that path's fact. */
+export function fieldPathsAsNames(e: Expr): Expr {
+  const key = e.kind === "field" ? pathKey(e) : undefined;
+  if (key !== undefined) return { kind: "name", name: key, span: e.span };
+  switch (e.kind) {
+    case "binary":
+      return {
+        ...e,
+        left: fieldPathsAsNames(e.left),
+        right: fieldPathsAsNames(e.right),
+      };
+    case "unary":
+      return { ...e, expr: fieldPathsAsNames(e.expr) };
+    default:
+      return e;
+  }
+}
+/**
+ * A callee's view of its arguments: each parameter's fact, and what is known
+ * of the fields of a named argument, under the parameter's own path.
+ */
+export function argumentFacts(
+  params: { name: string }[],
+  args: (Expr | undefined)[],
+  env: Facts,
+  value: (arg: Expr) => Fact,
+): Facts {
+  const facts: Facts = new Map();
+  params.forEach((p, i) => {
+    const arg = args[i];
+    facts.set(p.name, arg ? value(arg) : unknown);
+    const path = arg && pathKey(arg);
+    if (path !== undefined)
+      for (const [key, known] of env)
+        if (key.startsWith(`${path}.`))
+          facts.set(p.name + key.slice(path.length), known);
+  });
+  return facts;
+}
 /** A local immutable Boolean alias may refine only the exact bindings it captured. */
 export function rememberPredicate(
   value: Fact,

@@ -10,6 +10,7 @@ import {
   openArchitectureStore,
   storeSnapshotChanged,
 } from "../architecture/store.js";
+import { saveDesignText } from "../architecture/design-sync.js";
 import { initializeBeforeWrite } from "../project/workspace.js";
 import type { ProjectTrust } from "../shared/config.js";
 import { storagePath } from "../storage/local.js";
@@ -59,7 +60,12 @@ export async function write<T>(
     cancel = () => abort.abort();
   signal.addEventListener("abort", cancel, { once: true });
   if (signal.aborted) cancel();
-  const done = operation(abort.signal);
+  // The committed design text follows each write before it is answered.
+  const done = operation(abort.signal).then(async (result) => {
+    if (access.architectureStore)
+      await saveDesignText(await access.architectureStore);
+    return result;
+  });
   access.architectureJob = { abort, done };
   try {
     return await done;
