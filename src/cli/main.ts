@@ -128,6 +128,10 @@ try {
     ).observeCommand(args.slice(1), cancel.signal);
   } else if (args[0] === "trust") {
     await trustCommand(run);
+  } else if (args[0] === "install" || args[0] === "uninstall") {
+    process.exitCode = await (
+      await import("./install.js")
+    ).installCommand(args.slice(1), args[0] === "uninstall");
   } else if (args[0] === "init") {
     await initCommand(run);
   } else if (args[0] === "import-architecture") {
@@ -144,7 +148,7 @@ try {
       { timeoutMs: launch.timeoutMs },
     );
     const { runAgentStdio } = await import("../mcp/server.js");
-    await runAgentStdio(launch.rest[0] ?? ".", cancel.signal, outputs);
+    await runAgentStdio(launch.rest[0], cancel.signal, outputs);
   } else if (args[0] === "scaffold") {
     await scaffoldCommand(run);
   } else if (args[0] === "doctor") {
@@ -240,7 +244,7 @@ try {
     process.stderr.write(e.message + "\n");
     process.exitCode = 1;
   } else {
-    if (args[0] === "mcp")
+    if (args[0] === "mcp" || args[0] === "install" || args[0] === "uninstall")
       process.stderr.write(identity.cli + ": " + invocationMessage(e) + "\n");
     else writeReport(run);
     process.exitCode = exitStatus(run.report);
