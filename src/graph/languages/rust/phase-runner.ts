@@ -9,9 +9,15 @@ export type PhaseRequest<P extends Phase = Phase> = {
 }[P] & {
   /** The context's lists arrive after the worker starts, in parts. */
   parts?: true;
+  /**
+   * The result's `files` are sent back a page at a time before it, and the
+   * result arrives without them.
+   */
+  pagedFiles?: true;
 };
 export type PhaseMessage =
   | { kind: "done"; result: ReturnType<Phases[Phase]> }
+  | { kind: "files"; files: unknown[] }
   | { kind: "error"; message: string };
 /**
  * Lists to append to the context's lists of the same names. A request's
@@ -29,6 +35,8 @@ export async function runRustPhase<P extends Phase>(
   request: PhaseRequest<P>,
   signal: AbortSignal,
   parts?: AsyncIterable<PhasePart>,
+  /** With `pagedFiles`: each page of the result's files, in order. */
+  onFiles?: (files: unknown[]) => void,
 ): Promise<ReturnType<Phases[P]>> {
   signal.throwIfAborted();
   const worker = new Worker(new URL("./phase-worker.js", import.meta.url), {
@@ -47,7 +55,13 @@ export async function runRustPhase<P extends Phase>(
       worker.on("message", (message: PhaseMessage) => {
         if (message.kind === "done")
           resolve(message.result as ReturnType<Phases[P]>);
-        else reject(Error(message.message));
+        else if (message.kind === "files") {
+          try {
+            onFiles?.(message.files);
+          } catch (error) {
+            reject(error instanceof Error ? error : Error(String(error)));
+          }
+        } else reject(Error(message.message));
       });
       signal.addEventListener("abort", abort, { once: true });
       if (signal.aborted) abort();

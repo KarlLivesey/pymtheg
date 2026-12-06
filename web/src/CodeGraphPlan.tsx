@@ -189,6 +189,8 @@ interface Drift {
   }[];
   missing: { from: string; to: string; kind: string }[];
   unconfirmed: { from: string; to: string; kind: string; reason: string }[];
+  /** The listed records' titles, by record ID. */
+  titles?: Record<string, string>;
 }
 
 /** Where the code and the plan disagree about what connects to what. */
@@ -212,8 +214,9 @@ export function PlanDrift({
   }, [revision]);
   const drift = read?.revision === revision ? read.drift : null;
   if (!drift) return null;
-  // Titles of the items this level shows; others show their record ID.
+  // Titles from the drift itself, then of the items this level shows.
   const titles = new Map<string, string>([
+    ...Object.entries(drift.titles ?? {}),
     ...plan.toBuild.map((i) => ["plan:" + i.item, i.title] as const),
     ...plan.planned.map((i) => [i.record, i.title || i.item] as const),
     ...Object.values(plan.nodes).flatMap((n) =>
