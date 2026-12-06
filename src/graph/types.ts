@@ -261,6 +261,8 @@ export interface ToolchainRequest {
   rustInputs?: import("../shared/config.js").RustInputs;
   /** A rebuildable directory the module may use (built helpers, caches). */
   workDir: string;
+  /** Where tools built from Pymtheg's own source are kept for every project (default: `workDir`). */
+  toolsDir?: string;
   /** The caller's environment, for locating the user's own toolchain only. */
   environment: Readonly<Record<string, string | undefined>>;
   /**
