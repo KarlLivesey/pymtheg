@@ -4,6 +4,7 @@
 import { compare } from "./identity.js";
 import type { SourceFilter } from "./source-filter.js";
 import { analyzeModule } from "./indexer-analyze.js";
+import type { InventorySnapshot } from "./live-inventory.js";
 import {
   captureSources,
   excludedDirectories,
@@ -103,6 +104,12 @@ export interface IndexOptions {
   keptInputBytes?: number;
   /** C-45: each module's kept state, when the index runs in a session. */
   kept?: (module: LanguageModule) => KeptState | undefined;
+  /**
+   * Auto-sync (live-inventory.ts): the tree as a live inventory captured
+   * it, in place of a walk, and whether it still stands (no change noticed
+   * since). A file whose stored record the run keeps by its hash is not read.
+   */
+  inventory?: { snapshot: InventorySnapshot; current: () => boolean };
 }
 
 export async function indexProject(
@@ -154,6 +161,10 @@ async function indexStaged(
   const paths: string[] = [];
   const excluded = excludedDirectories(options.excludeDirectories);
   const walk = async () => {
+    if (options.inventory) {
+      paths.push(...inventoryPaths(options.inventory.snapshot, excluded, options, report));
+      return;
+    }
     paths.push(
       ...(await walkFiles(root, excluded, {
         excludeFiles: options.excludeFiles,
@@ -183,12 +194,36 @@ async function indexStaged(
   const oldFileByPath = new Map(oldFiles.map((file) => [file.path, file]));
   const oldContexts = await stage("index.previous", () => store.contexts());
   const claims = claimPaths(paths, registry, report);
+  // Auto-sync: a file the live inventory hashes as its stored record, kept
+  // unchanged by this run (parseChanged's first test), is not read again.
+  const inventoryFiles = options.inventory
+    ? new Map(options.inventory.snapshot.files.map((f) => [f.path, f]))
+    : undefined;
+  const unread = (path: string, module: LanguageModule) => {
+    const file = inventoryFiles?.get(path);
+    const summary = oldFileByPath.get(path);
+    const rebuild =
+      !!completed &&
+      module.incrementalAnalysis === true &&
+      completed.get(module.id) !== module.version;
+    return !unfinished &&
+      !rebuild &&
+      file &&
+      !file.reason &&
+      summary?.status !== "failed" &&
+      summary?.module === module.id &&
+      summary.version === module.version &&
+      summary.hash === file.hash
+      ? file.hash
+      : undefined;
+  };
   const { captures, undecodable, contexts } = await captureSources(
     root,
     paths,
     registry,
     claims,
     report,
+    inventoryFiles && unread,
   );
   const dependencies = new Map(
     registry.modules
@@ -273,6 +308,7 @@ async function indexStaged(
       filter: options.sourceFilter,
       excludeFiles: options.excludeFiles,
       paths,
+      ...(options.inventory ? { current: options.inventory.current } : {}),
     },
     heldPaths(staging),
     captures,
@@ -420,4 +456,28 @@ async function finishReport(
     (await store.links()).filter((link) => link.resolution === "library")
       .length;
   return report;
+}
+
+/**
+ * The paths a walk with these exclusions would take of the tree a live
+ * inventory captured, with the links it would report.
+ */
+function inventoryPaths(
+  snapshot: InventorySnapshot,
+  excluded: ReadonlySet<string>,
+  options: IndexOptions,
+  report: IndexReport,
+): string[] {
+  const kept = (path: string, file: boolean) => {
+    const parts = path.split("/");
+    return (
+      parts.slice(0, -1).every((part) => !excluded.has(part)) &&
+      (!file || !options.excludeFiles?.includes(path))
+    );
+  };
+  for (const path of snapshot.ignoredSymlinks)
+    if (kept(path, false)) report.ignoredSymlinks.push(path);
+  return [...snapshot.files.map((file) => file.path), ...snapshot.unclaimed]
+    .filter((path) => kept(path, true))
+    .sort(compare);
 }

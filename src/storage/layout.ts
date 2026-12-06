@@ -6,6 +6,8 @@ export const layout = {
   planning: ".pymtheg/shared/architecture.sqlite",
   drafts: ".pymtheg/shared/drafts.sqlite",
   graph: ".pymtheg/rebuildable/graph.sqlite",
+  /** Which process keeps the graph current (graph/sync-lease.ts). */
+  graphSync: ".pymtheg/rebuildable/graph-sync.lease",
   runs: ".pymtheg/rebuildable/runs.sqlite",
 } as const;
 export type StorageItem = keyof typeof layout;

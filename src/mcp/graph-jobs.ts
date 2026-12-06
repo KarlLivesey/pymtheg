@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { WorkerInventory } from "./graph-worker.js";
 import type { operationError } from "./operation-errors.js";
 import { findProjectRoot } from "../storage/local.js";
 import { Worker } from "node:worker_threads";
@@ -223,7 +224,12 @@ export function activeId(jobs: GraphJobs) {
   return jobs.current && !jobs.current.exited ? jobs.current.id : null;
 }
 
-export function start(jobs: GraphJobs, request: Omit<GraphRequest, "root">) {
+export function start(
+  jobs: GraphJobs,
+  request: Omit<GraphRequest, "root">,
+  /** Auto-sync: the tree as the live inventory holds it, in place of a walk. */
+  inventory?: WorkerInventory,
+) {
   if (findProjectRoot(jobs.root) !== jobs.root)
     throw Error(
       "Graph boundary differs from the MCP launch root. Launch at the project root or initialize this directory before indexing; parent projects are never indexed implicitly.",
@@ -259,6 +265,7 @@ export function start(jobs: GraphJobs, request: Omit<GraphRequest, "root">) {
     kind: "request",
     id: job.id,
     request: { ...request, root: jobs.root, rustSourceFirst: true },
+    ...(inventory ? { inventory } : {}),
   });
   jobs.jobs.set(job.id, job);
   while (jobs.jobs.size > agentLimits.graphJobs)

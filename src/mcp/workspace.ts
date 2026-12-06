@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: MIT
+import { findProjectRoot, storagePath } from "../storage/local.js";
+import { startAutoSync, stopAutoSync, type AutoSync } from "../graph/auto-sync.js";
+import { projectSourceFilter } from "../graph/commands-settings.js";
+import { discoverLanguages } from "../graph/registry.js";
 import { LinkJobs } from "./links-jobs.js";
 import { GraphJobs } from "./graph-jobs.js";
 import {
@@ -61,6 +65,9 @@ export interface AgentRequest {
 export interface AgentWorkspace {
   readonly links: LinkJobs;
   readonly graph: GraphJobs;
+  /** Auto-sync and the worker its syncs run in (startGraphSync). */
+  autoSync: AutoSync | undefined;
+  syncGraph: GraphJobs | undefined;
   readonly runs: Map<string, AgentRun>;
   readonly emissions: EmissionStore;
   readonly inventories: ProjectInventories;
@@ -85,6 +92,8 @@ export function createAgentWorkspace(
   return {
     links: linkJobs.createLinkJobs(root),
     graph: graphJobs.createGraphJobs(root),
+    autoSync: undefined,
+    syncGraph: undefined,
     runs: new Map<string, AgentRun>(),
     emissions: emissionStore.createEmissionStore(),
     inventories: projectInventories.createProjectInventories(),
@@ -588,12 +597,46 @@ export async function waitForIdle(workspace: AgentWorkspace) {
   );
 }
 
+/**
+ * Auto-sync: keeps this project's graph current as files change, syncing
+ * in a worker of its own so that queries never wait for it. Nothing starts
+ * outside a project root (the graph is only ever kept at one).
+ */
+export async function startGraphSync(workspace: AgentWorkspace): Promise<void> {
+  if (workspace.autoSync || findProjectRoot(workspace.root) !== workspace.root)
+    return;
+  const root = workspace.root;
+  const registry = await discoverLanguages();
+  const sync = graphJobs.createGraphJobs(root);
+  workspace.syncGraph = sync;
+  workspace.autoSync = startAutoSync(root, {
+    registry,
+    loadFilter: () => projectSourceFilter(root),
+    leasePath: storagePath(root, "graphSync"),
+    runSync: async (snapshot, counter) => {
+      const job = graphJobs.start(sync, { command: "sync" }, {
+        snapshot,
+        counter,
+      });
+      await job.done;
+      if (job.state !== "complete")
+        throw Error(
+          typeof job.error === "string"
+            ? job.error
+            : (job.error?.message ?? `Auto-sync ended ${job.state}`),
+        );
+    },
+  });
+}
+
 export async function close(workspace: AgentWorkspace) {
   workspace.shutdown.abort();
+  if (workspace.autoSync) stopAutoSync(workspace.autoSync);
   try {
     await Promise.all([
       linkJobs.close(workspace.links),
       graphJobs.close(workspace.graph),
+      ...(workspace.syncGraph ? [graphJobs.close(workspace.syncGraph)] : []),
     ]);
     await closeOutputRegistry(workspace.outputs);
     await workspace.active?.catch(() => {});

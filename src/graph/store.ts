@@ -50,6 +50,7 @@ export { GraphIndexStale, GraphIndexTakenOver } from "./store-errors.js";
 export {
   close,
   commandDataVersion,
+  indexRevision,
   openSqliteGraphStore,
   writeBatch,
   type SqliteGraphStore,

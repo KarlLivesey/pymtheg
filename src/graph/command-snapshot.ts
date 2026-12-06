@@ -49,119 +49,164 @@ export async function captureInventory(
   filter?: SourceFilter,
 ): Promise<CapturedPath[]> {
   const output: CapturedPath[] = [];
-  // One reusable read buffer for the inventory. Each file is still opened
-  // without following symlinks, checked, and read to EOF.
-  const buffer = Buffer.allocUnsafe(64 * 1024);
-  const prefix = Buffer.allocUnsafe(2);
-  async function walk(relative: string, ignored = false) {
-    signal.throwIfAborted();
-    count("inventory.directories");
-    const entries = await stage("inventory.readdir", () =>
-      readdir(join(root, relative), { withFileTypes: true }),
-    );
-    for (const entry of entries.sort((a, b) => compare(a.name, b.name))) {
-      const path = relative ? `${relative}/${entry.name}` : entry.name;
-      if (entry.isSymbolicLink()) {
-        listing?.ignoredSymlinks.push(path);
-        continue;
-      }
-      const decision = walkEntry(
-        filter,
-        path,
-        entry.name,
-        entry.isDirectory(),
-        ignored,
-      );
-      if (decision.skip) continue;
-      if (entry.isDirectory()) {
-        await walk(path, decision.ignored);
-        continue;
-      }
-      if (!entry.isFile()) continue;
-      if (listing) listing.discovered++;
-      let module: string | null = null;
-      let reason: string | null = null;
-      let utf16Source = false;
-      try {
-        const owner = claimLanguage(registry, path);
-        module = owner?.id ?? null;
-        utf16Source = owner?.utf16Source === true;
-      } catch (error) {
-        reason = String(error);
-      }
-      const context = needsContext(registry, path);
-      const utf16 = utf16Source && !context;
-      if (!module && !context && !reason) {
-        listing?.unclaimed.push(path);
-        continue;
-      }
-      let hash = "";
-      try {
-        const file = await open(
-          join(root, path),
-          constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-        );
-        try {
-          count("inventory.stats");
-          if (!(await stage("inventory.stat", () => file.stat())).isFile())
-            throw Error("Expected a regular source file");
-          const digest = createHash("sha256");
-          let decoder = utf16 ? undefined : graphSourceDecoder(prefix, false);
-          let prefixLength = 0;
-          let valid = true;
-          for (;;) {
-            signal.throwIfAborted();
-            const { bytesRead } = await file.read(buffer);
-            signal.throwIfAborted();
-            if (bytesRead === 0) break;
-            const chunk = buffer.subarray(0, bytesRead);
-            digest.update(chunk);
-            count("inventory.bytesHashed", chunk.length);
-            if (valid)
-              try {
-                let offset = 0;
-                if (!decoder) {
-                  offset = chunk.copy(
-                    prefix,
-                    prefixLength,
-                    0,
-                    2 - prefixLength,
-                  );
-                  prefixLength += offset;
-                  if (prefixLength < 2) continue;
-                  decoder = graphSourceDecoder(prefix, true);
-                  decoder.decode(prefix, { stream: true });
-                }
-                decoder.decode(chunk.subarray(offset), { stream: true });
-              } catch {
-                valid = false;
-              }
-          }
-          if (valid)
-            try {
-              if (decoder) decoder.decode();
-              else {
-                const leading = prefix.subarray(0, prefixLength);
-                graphSourceDecoder(leading, utf16).decode(leading);
-              }
-            } catch {
-              valid = false;
-            }
-          hash = digest.digest("hex");
-          if (!valid) reason = sourceEncodingError(utf16);
-        } finally {
-          await file.close();
-        }
-      } catch (error) {
-        signal.throwIfAborted();
-        reason = error instanceof Error ? error.message : String(error);
-      }
-      count("inventory.filesHashed");
-      output.push({ path, hash, module, context, reason });
-    }
-  }
-  await walk("");
+  await captureTree(root, registry, signal, output, "", false, listing, filter);
   return output.sort((a, b) => compare(a.path, b.path));
+}
+
+/**
+ * The inventory entries of the folder `relative` and everything below it,
+ * appended to `output` in walk order; `ignored` says whether a parent folder
+ * is ignored by the filter (auto-sync re-captures one folder this way).
+ */
+export async function captureTree(
+  root: string,
+  registry: LanguageRegistry,
+  signal: AbortSignal,
+  output: CapturedPath[],
+  relative: string,
+  ignored: boolean,
+  listing?: InventoryListing,
+  filter?: SourceFilter,
+  // One reusable read buffer for the walk.
+  buffer: Buffer = Buffer.allocUnsafe(64 * 1024),
+): Promise<void> {
+  signal.throwIfAborted();
+  count("inventory.directories");
+  const entries = await stage("inventory.readdir", () =>
+    readdir(join(root, relative), { withFileTypes: true }),
+  );
+  for (const entry of entries.sort((a, b) => compare(a.name, b.name))) {
+    const path = relative ? `${relative}/${entry.name}` : entry.name;
+    if (entry.isSymbolicLink()) {
+      listing?.ignoredSymlinks.push(path);
+      continue;
+    }
+    const decision = walkEntry(
+      filter,
+      path,
+      entry.name,
+      entry.isDirectory(),
+      ignored,
+    );
+    if (decision.skip) continue;
+    if (entry.isDirectory()) {
+      await captureTree(
+        root,
+        registry,
+        signal,
+        output,
+        path,
+        decision.ignored,
+        listing,
+        filter,
+        buffer,
+      );
+      continue;
+    }
+    if (!entry.isFile()) continue;
+    const captured = await captureFile(
+      root,
+      registry,
+      signal,
+      path,
+      listing,
+      buffer,
+    );
+    if (captured) output.push(captured);
+  }
+}
+
+/** One regular file's inventory entry, or undefined when no module wants it. */
+export async function captureFile(
+  root: string,
+  registry: LanguageRegistry,
+  signal: AbortSignal,
+  path: string,
+  listing?: InventoryListing,
+  buffer: Buffer = Buffer.allocUnsafe(64 * 1024),
+): Promise<CapturedPath | undefined> {
+  // The file is opened without following symlinks, checked, and read to EOF.
+  const prefix = Buffer.allocUnsafe(2);
+  if (listing) listing.discovered++;
+  let module: string | null = null;
+  let reason: string | null = null;
+  let utf16Source = false;
+  try {
+    const owner = claimLanguage(registry, path);
+    module = owner?.id ?? null;
+    utf16Source = owner?.utf16Source === true;
+  } catch (error) {
+    reason = String(error);
+  }
+  const context = needsContext(registry, path);
+  const utf16 = utf16Source && !context;
+  if (!module && !context && !reason) {
+    listing?.unclaimed.push(path);
+    return undefined;
+  }
+  let hash = "";
+  try {
+    const file = await open(
+      join(root, path),
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+    try {
+      count("inventory.stats");
+      if (!(await stage("inventory.stat", () => file.stat())).isFile())
+        throw Error("Expected a regular source file");
+      const digest = createHash("sha256");
+      let decoder = utf16 ? undefined : graphSourceDecoder(prefix, false);
+      let prefixLength = 0;
+      let valid = true;
+      for (;;) {
+        signal.throwIfAborted();
+        const { bytesRead } = await file.read(buffer);
+        signal.throwIfAborted();
+        if (bytesRead === 0) break;
+        const chunk = buffer.subarray(0, bytesRead);
+        digest.update(chunk);
+        count("inventory.bytesHashed", chunk.length);
+        if (valid)
+          try {
+            let offset = 0;
+            if (!decoder) {
+              offset = chunk.copy(
+                prefix,
+                prefixLength,
+                0,
+                2 - prefixLength,
+              );
+              prefixLength += offset;
+              if (prefixLength < 2) continue;
+              decoder = graphSourceDecoder(prefix, true);
+              decoder.decode(prefix, { stream: true });
+            }
+            decoder.decode(chunk.subarray(offset), { stream: true });
+          } catch {
+            valid = false;
+          }
+      }
+      if (valid)
+        try {
+          if (decoder) decoder.decode();
+          else {
+            const leading = prefix.subarray(0, prefixLength);
+            graphSourceDecoder(leading, utf16).decode(leading);
+          }
+        } catch {
+          valid = false;
+        }
+      hash = digest.digest("hex");
+      if (!valid) reason = sourceEncodingError(utf16);
+    } finally {
+      await file.close();
+    }
+  } catch (error) {
+    signal.throwIfAborted();
+    reason = error instanceof Error ? error.message : String(error);
+  }
+  count("inventory.filesHashed");
+  return { path, hash, module, context, reason };
 }
 export function changedFiles(
   current: CapturedPath[],

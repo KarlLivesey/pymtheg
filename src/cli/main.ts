@@ -133,10 +133,14 @@ try {
   } else if (args[0] === "import-architecture") {
     await importArchitectureCommand(run);
   } else if (args[0] === "mcp") {
-    const launch = outputPluginArguments(args.slice(1));
+    // Auto-sync is on unless turned off here or by PYMTHEG_AUTO_SYNC=0.
+    const noAutoSync = args.includes("--no-auto-sync");
+    const launch = outputPluginArguments(
+      args.slice(1).filter((arg) => arg !== "--no-auto-sync"),
+    );
     if (launch.rest.length > 1)
       throw Error(
-        `Use ${identity.cli} mcp [PROJECT_DIRECTORY] [--plugin TARGET=PATH]`,
+        `Use ${identity.cli} mcp [PROJECT_DIRECTORY] [--plugin TARGET=PATH] [--no-auto-sync]`,
       );
     const outputs = await loadOutputRegistry(
       launch.specifications,
@@ -144,7 +148,10 @@ try {
       { timeoutMs: launch.timeoutMs },
     );
     const { runAgentStdio } = await import("../mcp/server.js");
-    await runAgentStdio(launch.rest[0] ?? ".", cancel.signal, outputs);
+    const { autoSyncDisabled } = await import("../graph/auto-sync.js");
+    await runAgentStdio(launch.rest[0] ?? ".", cancel.signal, outputs, {
+      autoSync: !noAutoSync && !autoSyncDisabled(),
+    });
   } else if (args[0] === "scaffold") {
     await scaffoldCommand(run);
   } else if (args[0] === "doctor") {

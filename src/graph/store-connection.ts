@@ -620,6 +620,16 @@ function commitTransaction(store: SqliteGraphStore): void {
  * tests stop a run at this point.
  */
 export function claimCommittedUnhooked(): void {}
+/**
+ * Auto-sync: the store's revision, the sequence every committed change
+ * advances (C-62): equal values mean the same graph, in any process.
+ */
+export function indexRevision(store: SqliteGraphStore): number {
+  const value = store.db
+    .prepare("SELECT value FROM graph_meta WHERE key='index-sequence'")
+    .get()?.value;
+  return value === undefined ? 0 : Number(value);
+}
 /** The store's data version (SQLite's `PRAGMA data_version`). */
 export function commandDataVersion(store: SqliteGraphStore): number {
   return storeHooks.commandDataVersion(store);

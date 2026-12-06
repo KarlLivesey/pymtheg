@@ -1,0 +1,211 @@
+// SPDX-License-Identifier: MIT
+/**
+ * Auto-sync: change notices for a project's tree. On Linux each folder the
+ * index walk would enter gets its own watch (inotify watches one folder), so
+ * ignored and always-excluded folders (node_modules, .git) cost nothing and
+ * a new folder is watched as it appears. Elsewhere one recursive watch
+ * covers the tree, and paths the walk would not take are dropped. The
+ * project's settings file is watched too: it holds `graph.exclude`.
+ *
+ * Watching is refused, with the reason, where change events cannot be
+ * trusted (network and FUSE filesystems) or the system's watch limit is
+ * reached; the caller then syncs on demand. A notice says only that a path
+ * may have changed: the inventory reads it again (live-inventory.ts).
+ */
+import { watch, type FSWatcher } from "node:fs";
+import { readFile, readdir, statfs } from "node:fs/promises";
+import { join } from "node:path";
+import { walkEntry, type SourceFilter } from "./source-filter.js";
+
+export interface ProjectWatch {
+  readonly root: string;
+  /** The rules a notice's path is judged by (they change with the settings). */
+  filter: SourceFilter | undefined;
+  /** Per watched folder ("" is the root), on Linux; one entry elsewhere. */
+  readonly watchers: Map<string, FSWatcher>;
+  readonly changed: (path: string) => void;
+  readonly failed: (reason: string) => void;
+  closed: boolean;
+}
+
+/** Filesystems whose change events are not reliable (statfs magic numbers). */
+const unreliable = new Map<number, string>([
+  [0x6969, "NFS"],
+  [0x517b, "SMB"],
+  [0xff534d42, "CIFS"],
+  [0xfe534d42, "SMB2"],
+  [0x65735546, "FUSE"],
+  [0x01021997, "9P"],
+  [0x5346414f, "AFS"],
+  [0x00c36400, "Ceph"],
+]);
+
+/**
+ * Starts watching `root`, or returns why it cannot: then nothing is watched
+ * and the caller syncs on demand.
+ */
+export async function watchProject(
+  root: string,
+  filter: SourceFilter | undefined,
+  changed: (path: string) => void,
+  failed: (reason: string) => void,
+): Promise<ProjectWatch | { unavailable: string }> {
+  try {
+    const kind = unreliable.get(Number((await statfs(root)).type));
+    if (kind)
+      return {
+        unavailable: `the project is on a ${kind} filesystem, whose change events are not reliable`,
+      };
+  } catch {
+    // No statfs here: the watch itself decides.
+  }
+  const state: ProjectWatch = {
+    root,
+    filter,
+    watchers: new Map(),
+    changed,
+    failed,
+    closed: false,
+  };
+  try {
+    if (process.platform === "linux") await watchTree(state, "", false);
+    else watchRecursive(state);
+    watchSettings(state);
+  } catch (error) {
+    closeWatch(state);
+    return { unavailable: await refusal(error) };
+  }
+  return state;
+}
+
+export function closeWatch(state: ProjectWatch): void {
+  state.closed = true;
+  for (const watcher of state.watchers.values()) watcher.close();
+  state.watchers.clear();
+}
+
+/** Why a watch could not be set, in words a user can act on. */
+async function refusal(error: unknown): Promise<string> {
+  const code = (error as NodeJS.ErrnoException)?.code;
+  if (code === "ENOSPC") {
+    const limit = await readFile("/proc/sys/fs/inotify/max_user_watches", "utf8")
+      .then((text) => ` (fs.inotify.max_user_watches is ${text.trim()})`)
+      .catch(() => "");
+    return `the system's file watch limit was reached${limit}`;
+  }
+  if (code === "EMFILE")
+    return "the system's limit on open watches was reached (fs.inotify.max_user_instances)";
+  return `the project could not be watched: ${error instanceof Error ? error.message : String(error)}`;
+}
+
+/** Stops for good and tells the caller, once. */
+function fail(state: ProjectWatch, error: unknown): void {
+  if (state.closed) return;
+  closeWatch(state);
+  void refusal(error).then(state.failed);
+}
+
+/** Linux: a watch on `folder` and every folder below it the walk enters. */
+async function watchTree(
+  state: ProjectWatch,
+  folder: string,
+  ignored: boolean,
+): Promise<void> {
+  if (state.closed || state.watchers.has(folder)) return;
+  const watcher = watch(join(state.root, folder), (_event, name) => {
+    if (state.closed) return;
+    if (name === null) {
+      // The folder's events were dropped: read all of it again.
+      state.changed(folder);
+      return;
+    }
+    const path = folder ? `${folder}/${name}` : name;
+    state.changed(path);
+    void enter(state, path, String(name), ignored);
+  });
+  watcher.on("error", (error) => {
+    // A deleted folder's watch ends: its parent reported the deletion.
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+      watcher.close();
+      state.watchers.delete(folder);
+    } else fail(state, error);
+  });
+  state.watchers.set(folder, watcher);
+  const entries = await readdir(join(state.root, folder), {
+    withFileTypes: true,
+  }).catch(() => []);
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const path = folder ? `${folder}/${entry.name}` : entry.name;
+    const decision = walkEntry(state.filter, path, entry.name, true, ignored);
+    if (!decision.skip) await watchTree(state, path, decision.ignored);
+  }
+}
+
+/** A folder that has just appeared is watched as the walk would enter it. */
+async function enter(
+  state: ProjectWatch,
+  path: string,
+  name: string,
+  parentIgnored: boolean,
+): Promise<void> {
+  const entries = await readdir(join(state.root, path)).catch(() => undefined);
+  if (!entries || state.watchers.has(path)) return;
+  const decision = walkEntry(state.filter, path, name, true, parentIgnored);
+  if (decision.skip) return;
+  try {
+    await watchTree(state, path, decision.ignored);
+  } catch (error) {
+    fail(state, error);
+  }
+  // Files written before the watch was set are noticed with the folder.
+  state.changed(path);
+}
+
+/** Elsewhere: one recursive watch, dropping paths the walk would not take. */
+function watchRecursive(state: ProjectWatch): void {
+  const watcher = watch(state.root, { recursive: true }, (_event, name) => {
+    if (state.closed) return;
+    if (name === null) {
+      state.changed("");
+      return;
+    }
+    const path = String(name).split("\\").join("/");
+    if (walked(state.filter, path)) state.changed(path);
+  });
+  watcher.on("error", (error) => fail(state, error));
+  state.watchers.set("", watcher);
+}
+
+/** Whether the walk can reach `path` through its folders. */
+function walked(filter: SourceFilter | undefined, path: string): boolean {
+  const parts = path.split("/");
+  let ignored = false;
+  for (let i = 0; i < parts.length - 1; i++) {
+    const decision = walkEntry(
+      filter,
+      parts.slice(0, i + 1).join("/"),
+      parts[i]!,
+      true,
+      ignored,
+    );
+    if (decision.skip) return false;
+    ignored = decision.ignored;
+  }
+  return true;
+}
+
+/** The project's settings (`graph.exclude`), in the folder no walk enters. */
+function watchSettings(state: ProjectWatch): void {
+  try {
+    const watcher = watch(join(state.root, ".pymtheg"), (_event, name) => {
+      if (!state.closed && (name === null || name === "settings.json"))
+        state.changed(".pymtheg/settings.json");
+    });
+    watcher.on("error", () => watcher.close());
+    state.watchers.set(".pymtheg", watcher);
+  } catch {
+    // No settings folder: the defaults apply until one is made, and making
+    // it is a change in the root, which is watched.
+  }
+}

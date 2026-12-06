@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: MIT
+/**
+ * Auto-sync: a long-lived process (an MCP server, Studio) keeps the
+ * project's index current as files change, so a query never walks the tree.
+ *
+ * - Every such process watches the tree (watch.ts) and keeps a live
+ *   inventory (live-inventory.ts), so its queries never walk the tree.
+ * - The process holding the project's sync lease (sync-lease.ts) also
+ *   syncs: once a burst of changes has settled, it runs one index of the
+ *   noticed files through the host's `runSync`, the ordinary incremental
+ *   index. The others read; the lease file carries the holder's state, so
+ *   their answers say whether a sync is pending, and they take the lease
+ *   over when the holder is gone.
+ * - Where the tree cannot be watched (a network or FUSE filesystem, the
+ *   system's watch limit), the mode is `on-demand` with the reason: queries
+ *   sync as before. Auto-sync never goes silently stale.
+ *
+ * Reads never wait for a sync: an answer is the store as it stands, with
+ * its revision and whether changes are pending (`autoSyncStatus`).
+ */
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
+import { hostname } from "node:os";
+import {
+  changesWalkRules,
+  liveInventory,
+  liveSource,
+  noticeChange,
+  registerSource,
+  unregisterSource,
+  type InventorySnapshot,
+  type InventorySource,
+  type LiveInventory,
+} from "./live-inventory.js";
+import type { LanguageRegistry } from "./registry.js";
+import type { SourceFilter } from "./source-filter.js";
+import {
+  acquireLease,
+  leaseRenewMs,
+  releaseLease,
+  renewLease,
+  syncLease,
+  type SyncLease,
+} from "./sync-lease.js";
+import { closeWatch, watchProject, type ProjectWatch } from "./watch.js";
+
+export type AutoSyncMode =
+  /** Not started, or opted out (`PYMTHEG_AUTO_SYNC=0`, `graph.autoSync`). */
+  | "off"
+  /** Watching the tree and syncing every change. */
+  | "watching"
+  /** Another process holds the lease and syncs (`holder`). */
+  | "reading"
+  /** The tree cannot be watched (`reason`): queries sync on demand. */
+  | "on-demand";
+
+/** What an answer reports about auto-sync. */
+export interface AutoSyncStatus {
+  mode: AutoSyncMode;
+  /** Changes noticed and not yet in the index. */
+  pending: boolean;
+  /** Why the tree is not watched (on-demand). */
+  reason?: string;
+  /** The process that syncs, when another one does. */
+  holder?: { pid: number; host: string };
+}
+
+export interface AutoSyncOptions {
+  registry: LanguageRegistry;
+  /** The project's source filter (ignore rules and `graph.exclude`). */
+  loadFilter: () => Promise<SourceFilter>;
+  /** The lease file (in the project's rebuildable storage). */
+  leasePath: string;
+  /**
+   * Indexes the tree as the snapshot holds it, checked against the shared
+   * notice counter (`inventory.counter`): the host runs it in its worker.
+   */
+  runSync: (snapshot: InventorySnapshot, counter: Int32Array) => Promise<void>;
+  /** Told whenever the status changes. */
+  onStatus?: (status: AutoSyncStatus) => void;
+  /** Quiet time after the last notice before a sync starts (ms). */
+  settleMs?: number;
+  /** The longest a notice waits for its sync, however busy the tree (ms). */
+  maxWaitMs?: number;
+  /** How often a reader tries to take the lease over (ms). */
+  retryMs?: number;
+}
+
+export interface AutoSync {
+  readonly root: string;
+  readonly options: AutoSyncOptions;
+  readonly inventory: LiveInventory;
+  /** The inventory as this process's commands read it (registered while watched). */
+  readonly source: InventorySource;
+  readonly lease: SyncLease;
+  watch: ProjectWatch | undefined;
+  mode: AutoSyncMode;
+  reason: string | undefined;
+  /** Changes noticed since the last sync's snapshot. */
+  pending: boolean;
+  /** The sync running now. */
+  syncing: Promise<void> | undefined;
+  /** The settle timer, and when the oldest unsynced notice came. */
+  timer: ReturnType<typeof setTimeout> | undefined;
+  firstNotice: number | undefined;
+  /** Lease renewal (holder) or takeover attempts (reader). */
+  heartbeat: ReturnType<typeof setInterval> | undefined;
+  closed: boolean;
+}
+
+/** Whether auto-sync is opted out by the environment. */
+export const autoSyncDisabled = (
+  environment: Readonly<Record<string, string | undefined>> = process.env,
+): boolean =>
+  ["0", "false", "off", "no"].includes(
+    (environment.PYMTHEG_AUTO_SYNC ?? "").toLowerCase(),
+  );
+
+export function startAutoSync(
+  root: string,
+  options: AutoSyncOptions,
+): AutoSync {
+  const inventory = liveInventory(root, options.registry, options.loadFilter);
+  const sync: AutoSync = {
+    root,
+    options,
+    inventory,
+    source: liveSource(inventory),
+    lease: syncLease(options.leasePath),
+    watch: undefined,
+    mode: "off",
+    reason: undefined,
+    pending: false,
+    syncing: undefined,
+    timer: undefined,
+    firstNotice: undefined,
+    heartbeat: undefined,
+    closed: false,
+  };
+  void claim(sync);
+  sync.heartbeat = setInterval(() => void beat(sync), heartbeatMs(sync));
+  sync.heartbeat.unref?.();
+  return sync;
+}
+
+export function stopAutoSync(sync: AutoSync): void {
+  sync.closed = true;
+  if (sync.timer) clearTimeout(sync.timer);
+  if (sync.heartbeat) clearInterval(sync.heartbeat);
+  if (sync.watch) closeWatch(sync.watch);
+  sync.watch = undefined;
+  unregisterSource(sync.root, sync.source);
+  releaseLease(sync.lease);
+  sync.mode = "off";
+}
+
+/** The inventory source a command reads the tree from, while watched. */
+export function watchedSource(sync: AutoSync | undefined) {
+  return sync && !sync.closed && sync.watch ? sync.source : undefined;
+}
+
+export function autoSyncStatus(sync: AutoSync | undefined): AutoSyncStatus {
+  if (!sync || sync.closed) return { mode: "off", pending: false };
+  if (sync.mode === "reading") {
+    const shared = sharedState(sync.lease.path);
+    return {
+      mode: "reading",
+      pending: shared?.pending ?? false,
+      ...(shared ? { holder: { pid: shared.pid, host: shared.host } } : {}),
+    };
+  }
+  return {
+    mode: sync.mode,
+    pending: sync.pending || !!sync.syncing,
+    ...(sync.reason ? { reason: sync.reason } : {}),
+  };
+}
+
+const heartbeatMs = (sync: AutoSync) =>
+  Math.min(leaseRenewMs, sync.options.retryMs ?? 5_000);
+
+/** The holder renews its lease; a reader tries to take it over. */
+async function beat(sync: AutoSync): Promise<void> {
+  if (sync.closed) return;
+  if (sync.lease.held) {
+    // Taken over (this process was thought gone): read from now on.
+    if (!renewLease(sync.lease) && sync.mode === "watching")
+      setMode(sync, "reading");
+    return;
+  }
+  if (sync.mode === "reading" && acquireLease(sync.lease)) {
+    setMode(sync, "watching");
+    // What the previous holder had not synced is synced now.
+    sync.pending = true;
+    schedule(sync, 0);
+  }
+}
+
+/** Starts watching; syncs if it can take the lease, else reads. */
+async function claim(sync: AutoSync): Promise<void> {
+  if (sync.closed) return;
+  const filter = await sync.options.loadFilter();
+  const watch = await watchProject(
+    sync.root,
+    filter,
+    (path) => notice(sync, path),
+    (reason) => unwatch(sync, reason),
+  );
+  if (sync.closed) {
+    if (!("unavailable" in watch)) closeWatch(watch);
+    return;
+  }
+  if ("unavailable" in watch) {
+    unwatch(sync, watch.unavailable);
+    return;
+  }
+  sync.watch = watch;
+  // The first capture reads the whole tree: changes made while nothing
+  // watched are found by it.
+  sync.inventory.rewalk = true;
+  registerSource(sync.root, sync.source);
+  if (!acquireLease(sync.lease)) {
+    setMode(sync, "reading");
+    return;
+  }
+  setMode(sync, "watching");
+  sync.pending = true;
+  schedule(sync, 0);
+}
+
+/** Watching has stopped: queries sync on demand, and say why. */
+function unwatch(sync: AutoSync, reason: string): void {
+  if (sync.watch) closeWatch(sync.watch);
+  sync.watch = undefined;
+  unregisterSource(sync.root, sync.source);
+  sync.reason = reason;
+  sync.pending = false;
+  releaseLease(sync.lease);
+  setMode(sync, "on-demand");
+}
+
+function notice(sync: AutoSync, path: string): void {
+  if (sync.closed || !sync.watch) return;
+  noticeChange(sync.inventory, path);
+  // New ignore rules change what is watched as well as what is indexed.
+  if (changesWalkRules(path)) void rewatch(sync);
+  if (sync.mode !== "watching") return;
+  if (!sync.pending) {
+    sync.pending = true;
+    publish(sync);
+  }
+  schedule(sync, sync.options.settleMs ?? 150);
+}
+
+/** Starts (or delays) the next sync: after a quiet `settleMs`, at most `maxWaitMs` after the first notice. */
+function schedule(sync: AutoSync, settleMs: number): void {
+  const now = Date.now();
+  sync.firstNotice ??= now;
+  const latest = sync.firstNotice + (sync.options.maxWaitMs ?? 1_000);
+  if (sync.timer) clearTimeout(sync.timer);
+  sync.timer = setTimeout(
+    () => void run(sync),
+    Math.max(0, Math.min(now + settleMs, latest) - now),
+  );
+  sync.timer.unref?.();
+}
+
+async function run(sync: AutoSync): Promise<void> {
+  sync.timer = undefined;
+  if (sync.closed || sync.mode !== "watching") return;
+  if (sync.syncing) {
+    // The running sync is followed by another for what it did not see.
+    await sync.syncing.catch(() => undefined);
+    if (!sync.timer && sync.pending) schedule(sync, 0);
+    return;
+  }
+  sync.firstNotice = undefined;
+  const task = (async () => {
+    const snapshot = await sync.source.capture(
+      new AbortController().signal,
+    );
+    sync.pending = false;
+    await sync.options.runSync(snapshot, sync.inventory.counter);
+    if (Atomics.load(sync.inventory.counter, 0) !== snapshot.notices)
+      sync.pending = true;
+  })();
+  sync.syncing = task;
+  publish(sync);
+  try {
+    await task;
+  } catch {
+    // A failed or refused sync (a change during the run, C-62) is tried
+    // again; the store is left as the index left it.
+    sync.pending = true;
+  } finally {
+    sync.syncing = undefined;
+    publish(sync);
+    if (sync.pending && !sync.timer && sync.mode === "watching")
+      schedule(sync, sync.options.settleMs ?? 150);
+  }
+}
+
+/** Watches again under rules that have changed. */
+async function rewatch(sync: AutoSync): Promise<void> {
+  if (!sync.watch) return;
+  closeWatch(sync.watch);
+  sync.watch = undefined;
+  const filter = await sync.options.loadFilter();
+  const watch = await watchProject(
+    sync.root,
+    filter,
+    (path) => notice(sync, path),
+    (reason) => unwatch(sync, reason),
+  );
+  if ("unavailable" in watch) unwatch(sync, watch.unavailable);
+  else if (sync.closed) closeWatch(watch);
+  else sync.watch = watch;
+}
+
+function setMode(sync: AutoSync, mode: AutoSyncMode): void {
+  if (mode !== "on-demand") sync.reason = undefined;
+  sync.mode = mode;
+  publish(sync);
+}
+
+/** Tells the host, and other processes through the lease file. */
+function publish(sync: AutoSync): void {
+  const status = autoSyncStatus(sync);
+  if (sync.lease.held) writeSharedState(sync.lease.path, status);
+  sync.options.onStatus?.(status);
+}
+
+function writeSharedState(path: string, status: AutoSyncStatus): void {
+  const temporary = `${path}.${process.pid}.tmp`;
+  try {
+    writeFileSync(
+      temporary,
+      JSON.stringify({
+        pid: process.pid,
+        host: hostname(),
+        mode: status.mode,
+        pending: status.pending,
+      }) + "\n",
+      { mode: 0o600 },
+    );
+    renameSync(temporary, path);
+  } catch {
+    // Readers then report the holder without its state.
+  }
+}
+
+function sharedState(
+  path: string,
+): { pid: number; host: string; pending: boolean } | undefined {
+  try {
+    const value = JSON.parse(readFileSync(path, "utf8")) as {
+      pid?: unknown;
+      host?: unknown;
+      pending?: unknown;
+    };
+    return typeof value.pid === "number" && typeof value.host === "string"
+      ? { pid: value.pid, host: value.host, pending: value.pending === true }
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
