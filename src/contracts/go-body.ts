@@ -831,7 +831,9 @@ function fanOut(
   if (!callee) throw new GoUnsupported("Unknown callee");
   const r = callee.result;
   if (!(isUnit(r) || (r.kind === "result" && isUnit(r.ok))))
-    throw new GoUnsupported("A parallel for call returns Unit or Result<Unit, E>");
+    throw new GoUnsupported(
+      "A parallel for call returns Unit or Result<Unit, E>",
+    );
   f.scope.imports.add("sync");
   f.scope.imports.add("context");
   const source = expression(f, each.source),

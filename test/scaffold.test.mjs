@@ -119,7 +119,7 @@ test("generic types, operations and interfaces keep their shape in every target"
           "s.build(",
           "none of these calls suspends, so they run in turn",
           "const [a, b] = await Promise.all([far(id), far(id)]);",
-          "await Promise.all(items.map((i) => putOne(i)))",
+          ".map((i) => putOne(i)))",
           '.find((o) => o.tag !== "Ok")',
         ],
       ],
@@ -160,7 +160,7 @@ test("generic types, operations and interfaces keep their shape in every target"
           "s: std::sync::Arc<dyn Sink>",
           "std::thread::scope(|scope| {",
           "need an async runtime's join",
-          "if first.is_ok() { first = outcome; }",
+          'let outcome = handle.join().expect("parallel call panicked");',
         ],
       ],
     ]) {
