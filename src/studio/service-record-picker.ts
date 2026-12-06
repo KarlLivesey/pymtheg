@@ -104,9 +104,9 @@ export async function recordPickerPage(
   const items: PickerRecord[] = [];
   let total = 0;
   for (const r of records) {
+    if (q.scope !== "targets" && !r.id.startsWith("plan:")) continue;
     if (q.scope === "plan" && r.document !== nativePlanPath) continue;
-    if (q.scope === "planning" && (!r.id.startsWith("plan:") || r.conflict))
-      continue;
+    if (q.scope === "planning" && r.conflict) continue;
     if (leftOut.has(r.id) || !words.every((w) => r.text.includes(w))) continue;
     if (total >= q.offset && items.length < q.limit)
       items.push({
