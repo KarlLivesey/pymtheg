@@ -34,18 +34,25 @@ import type { SyntaxFailure } from "./project-syntax.js";
 
 const MIB = 1024 * 1024;
 /**
- * Worker threads for a parallel analysis: as many heaps as free memory
- * holds, never more than the CPUs, at least one (then the analysis runs
- * in this thread, as before).
+ * The most worker threads a parallel analysis may start: never more than
+ * the CPUs or the groups. 1 runs the analysis in this thread, as before.
+ * How many run is decided as they go (`runAnalysisInWorkers`): half of the
+ * memory free at the start, over the largest heap a worker has reported,
+ * so a laptop runs few and a server many, and neither swaps.
  */
 export function analysisWorkers(groups: number, files: number): number {
   // Each worker builds the model again: worth it only for a larger project.
   if (groups < MIN_GROUPS || files < MIN_FILES) return 1;
-  const byMemory = Math.floor(freemem() / MIB / ANALYSIS_HEAP_MB);
-  return Math.max(1, Math.min(cpus().length, byMemory, groups));
+  // Room for at least two workers of the smallest size seen.
+  if (freemem() / 2 < 2 * MIN_WORKER_BYTES) return 1;
+  return Math.max(1, Math.min(cpus().length, groups));
 }
+/** The smallest heap a worker was measured to need (a small project's model and program). */
+const MIN_WORKER_BYTES = 512 * MIB;
 const MIN_GROUPS = 4;
 const MIN_FILES = 500;
+/** Room above the largest measured heap for each worker. */
+const HEADROOM = 1.25;
 /** Room for every event of one group within its order key. */
 const EVENTS_PER_GROUP = 2 ** 21;
 
@@ -99,68 +106,106 @@ export async function runAnalysisInWorkers(
   const stop = () => {
     for (const thread of threads) void thread.terminate();
   };
+  /** Half of the memory free at the start: the rest is for everything else. */
+  const budget = freemem() / 2;
+  /** The largest heap a worker has reported after a group. */
+  let peak = 0;
+  /** The largest heap of a built model, before any program. */
+  let model0 = 0;
+  /**
+   * Workers this analysis may run: the budget over each worker's need, the
+   * largest measured heap with headroom (until a group is measured, twice
+   * the model's heap).
+   */
+  const wanted = () => {
+    const need = Math.max(peak * HEADROOM, model0 * 2);
+    return need === 0
+      ? 1
+      : Math.max(1, Math.min(workers, Math.floor(budget / need)));
+  };
+  let live = 0;
+  let settle: { resolve: () => void; reject: (error: Error) => void };
+  const finished = new Promise<void>((resolve, reject) => {
+    settle = { resolve, reject };
+  });
+  let failed = false;
+  const fail = (error: Error) => {
+    if (failed) return;
+    failed = true;
+    settle.reject(error);
+    stop();
+  };
+  const merge = (message: Extract<WorkerMessage, { kind: "done" }>) => {
+    for (const [path, failure] of message.syntaxFailures)
+      if (!model.syntaxFailures.has(path))
+        model.syntaxFailures.set(path, failure as SyntaxFailure);
+    if (!dependencies) return;
+    for (const [key, value] of message.used)
+      if (!dependencies.used.has(key))
+        dependencies.used.set(key, value as never);
+    // Every installed path a worker probed is an input of the run.
+    for (const [path, entry] of message.entries)
+      if (!dependencies.entries.has(path))
+        dependencies.entries.set(path, entry as never);
+    if (message.refreshed) dependencies.refreshed = true;
+  };
+  /** Adds workers while the measured heaps fit the budget and groups remain. */
+  const grow = () => {
+    while (
+      !failed &&
+      threads.length < wanted() &&
+      Atomics.load(new Int32Array(counter), 0) < groups.length
+    )
+      spawn();
+  };
+  const spawn = () => {
+    const thread = new Worker(
+      new URL("./analysis-worker.js", import.meta.url),
+      {
+        workerData: workerInput,
+        resourceLimits: { maxOldGenerationSizeMb: ANALYSIS_HEAP_MB },
+      },
+    );
+    threads.push(thread);
+    live++;
+    thread.on("message", (message: WorkerMessage) => {
+      try {
+        if (message.kind === "done") return merge(message);
+        if (message.kind === "ready") {
+          model0 = Math.max(model0, message.heap);
+          grow();
+          return;
+        }
+        peak = Math.max(peak, message.heap);
+        {
+          message.events.forEach((event, at) => {
+            if (emitsAtOnce(event) && "deliver" in event)
+              run.deliver(
+                ...event.deliver,
+                message.index * EVENTS_PER_GROUP + at,
+              );
+          });
+          held.set(message.index, message);
+          applyInOrder();
+          // A group's measured peak decides whether another worker fits.
+          grow();
+        }
+      } catch (error) {
+        fail(error instanceof Error ? error : Error(String(error)));
+      }
+    });
+    thread.on("error", (error: Error) => fail(error));
+    thread.on("exit", (code) => {
+      live--;
+      if (code !== 0)
+        fail(Error(`A TypeScript analysis worker exited with code ${code}`));
+      else if (live === 0) settle.resolve();
+    });
+  };
   signal?.addEventListener("abort", stop, { once: true });
   try {
-    await Promise.all(
-      Array.from({ length: workers }, () => {
-        const thread = new Worker(
-          new URL("./analysis-worker.js", import.meta.url),
-          {
-            workerData: workerInput,
-            resourceLimits: { maxOldGenerationSizeMb: ANALYSIS_HEAP_MB },
-          },
-        );
-        threads.push(thread);
-        return new Promise<void>((resolve, reject) => {
-          thread.on("message", (message: WorkerMessage) => {
-            try {
-              if (message.kind === "done") {
-                for (const [path, failure] of message.syntaxFailures)
-                  if (!model.syntaxFailures.has(path))
-                    model.syntaxFailures.set(path, failure as SyntaxFailure);
-                if (dependencies)
-                  for (const [key, value] of message.used)
-                    if (!dependencies.used.has(key))
-                      dependencies.used.set(key, value as never);
-                if (dependencies) {
-                  // Every installed path a worker probed is an input of the run.
-                  for (const [path, entry] of message.entries)
-                    if (!dependencies.entries.has(path))
-                      dependencies.entries.set(path, entry as never);
-                  if (message.refreshed) dependencies.refreshed = true;
-                }
-                return;
-              }
-              message.events.forEach((event, at) => {
-                if (emitsAtOnce(event) && "deliver" in event)
-                  run.deliver(
-                    ...event.deliver,
-                    message.index * EVENTS_PER_GROUP + at,
-                  );
-              });
-              held.set(message.index, message);
-              applyInOrder();
-            } catch (error) {
-              reject(error instanceof Error ? error : Error(String(error)));
-              stop();
-            }
-          });
-          thread.on("error", (error: Error) => {
-            reject(error);
-            stop();
-          });
-          thread.on("exit", (code) =>
-            code === 0
-              ? resolve()
-              : reject(
-                  Error(
-                    `A TypeScript analysis worker exited with code ${code}`,
-                  ),
-                ),
-          );
-        });
-      }),
-    );
+    spawn();
+    await finished;
   } finally {
     signal?.removeEventListener("abort", stop);
   }
