@@ -295,6 +295,15 @@ test("scaffold --manifest/--check: saves a baseline, reports drift and design er
     const initial = cli("--mode", "contracts", "--manifest", baseline);
     assert.equal(initial.status, 0, initial.stderr);
     assert.match(initial.stdout, /interface PymthegContracts/);
+    // The design itself, also through a symlinked directory, is never the baseline.
+    const { symlinkSync } = await import("node:fs");
+    symlinkSync(root, join(root, "alias"));
+    for (const target of [design, join(root, "alias", "design.pym")]) {
+      const self = cli("--mode", "contracts", "--manifest", target);
+      assert.notEqual(self.status, 0);
+      assert.match(self.stderr, /Refusing to overwrite a design source/);
+      assert.equal(readFileSync(design, "utf8"), original);
+    }
     assert.equal(cli("--check", baseline).status, 0);
     const saved = readFileSync(baseline, "utf8");
     writeFileSync(design, original.replace("-> Bool", "-> String"));

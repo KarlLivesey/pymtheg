@@ -81,6 +81,15 @@ export function resourceResult(
     ? { resource: d, wrapped: t.kind === "result" }
     : null;
 }
+/** The element resource of an owned collection, `List<R>`, or null. */
+export function resourceCollection(
+  ir: ProjectIR,
+  t: Type | undefined,
+): Resource | null {
+  if (t?.kind !== "list" || t.element.kind !== "nominal") return null;
+  const d = ir.symbols.get(t.element.id);
+  return d?.kind === "resource" ? d : null;
+}
 export function variants(ir: ProjectIR, t: Type): Map<string, Type | null> {
   if (t.kind === "result") {
     const v = variants(ir, t.error);
@@ -99,4 +108,46 @@ export function variants(ir: ProjectIR, t: Type): Map<string, Type | null> {
       );
   }
   return new Map();
+}
+/** What a machine state value may be: Bool, Nat or Int; an enum (a union
+ * whose variants carry no data); or a record whose fields are those. */
+export type MachineValue =
+  | { kind: "bool" }
+  | { kind: "number" }
+  | { kind: "enum"; values: string[] }
+  | {
+      kind: "record";
+      fields: {
+        name: string;
+        type: Type;
+        value: Exclude<MachineValue, { kind: "record" }>;
+      }[];
+    };
+export function machineValue(
+  ir: ProjectIR,
+  t: Type,
+  nested = false,
+): MachineValue | null {
+  if (t.kind === "primitive")
+    return t.name === "Bool"
+      ? { kind: "bool" }
+      : t.name === "Nat" || t.name === "Int"
+        ? { kind: "number" }
+        : null;
+  if (t.kind !== "nominal") return null;
+  const d = ir.symbols.get(t.id);
+  if (d?.kind !== "type") return null;
+  if (d.fields === null)
+    return d.variants.length && d.variants.every((v) => !v.payload)
+      ? { kind: "enum", values: d.variants.map((v) => v.name) }
+      : null;
+  if (nested || !d.fields.length) return null;
+  const fields: Extract<MachineValue, { kind: "record" }>["fields"] = [];
+  for (const f of d.fields) {
+    const type = ir.types.get(nodeKey(f.type.span)) ?? errorType,
+      value = machineValue(ir, type, true);
+    if (!value || value.kind === "record") return null;
+    fields.push({ name: f.name, type, value });
+  }
+  return { kind: "record", fields };
 }
