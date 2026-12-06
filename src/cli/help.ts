@@ -52,7 +52,15 @@ const commands = [
   ],
   [
     "install [-t IDS|auto|all|none] [-l global|local] [-y] [-i] [--no-permissions] [--print-config ID] [--refresh]",
-    "Add Pymtheg's MCP server to your coding agents (claude, codex, cursor, gemini, vscode, opencode); it serves whichever project the agent is opened in. uninstall [-y] [-t IDS] [-l global|local] removes only Pymtheg's entries, globally and in this folder, after asking (never .pymtheg/ data).",
+    "Add Pymtheg's MCP server to your coding agents (claude, codex, cursor, gemini, vscode, opencode); it serves whichever project the agent is opened in.",
+  ],
+  [
+    "uninstall [-y] [-t IDS] [-l global|local]",
+    "Remove only Pymtheg's MCP entries from your coding agents, globally and in this folder, after asking once (-y: without asking). Project data (.pymtheg/) is never touched.",
+  ],
+  [
+    "upgrade",
+    "For an install made by install.sh or install.ps1: install the latest release, then refresh the agents it is already added to (install --refresh --yes). An npm install is upgraded with npm.",
   ],
   [
     "mcp [PROJECT_DIRECTORY] [--plugin TARGET=PATH]",

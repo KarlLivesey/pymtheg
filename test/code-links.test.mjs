@@ -52,6 +52,11 @@ import {
   planRowsFresh,
 } from "../dist/architecture/plan-rows.js";
 import { writeLocalTrust } from "../dist/project/local-trust.js";
+import {
+  parseDesignText,
+  readDesignText,
+} from "../dist/architecture/design-text.js";
+import { storeDesignContent } from "../dist/architecture/design-sync.js";
 import { executeGraph } from "../dist/graph/commands.js";
 
 const run = promisify(execFile);
@@ -440,6 +445,43 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       ],
     );
     assert.match(unlinked.planned[0].suggestions[0].graphId, /^symbol:/);
+    // Plan status proposes the link at a planned location only when exactly
+    // one symbol is there; it is never made by itself.
+    assert.equal(
+      (
+        await pym(
+          root,
+          "plan",
+          "add",
+          "M2",
+          "--kind",
+          "method",
+          "--title",
+          "Later",
+          "--symbol",
+          "Repo.Unwritten",
+        )
+      ).code,
+      0,
+    );
+    const proposals = Object.fromEntries(
+      (await planVersionStatus(options)).version.items
+        .filter((i) => i.item.startsWith("M"))
+        .map((i) => [
+          i.item,
+          i.proposal.status === "proposed"
+            ? `proposed ${i.proposal.symbol.identity}`
+            : i.proposal.status,
+        ]),
+    );
+    assert.deepEqual(proposals, {
+      M1: "proposed (*Repo).Load",
+      M2: "missing",
+    });
+    assert.equal(
+      (await listCodeLinks({ ...options, record: "M1" })).links.length,
+      0,
+    );
     const publicNames = unlinked.symbols.map((s) => s.identity);
     assert.ok(publicNames.includes("Repo"), publicNames.join());
     assert.ok(publicNames.includes("begin"));
@@ -587,8 +629,24 @@ const only = async (root, allowMoved = false) => {
   return { check, link: check.links[0] };
 };
 
-test("a genuine file move is moved; check fails until refreshed unless --allow-moved", async () => {
-  const root = await goProject({ "one/a.go": goSave("one") });
+const putter = `package two
+
+type Putter interface{ Put() }
+type A struct{}
+
+func (A) Put() {}
+
+type B struct{}
+
+func (B) Put() {}
+
+func Use(p Putter) { p.Put() }
+`;
+test("a genuine file move is moved; check fails until refreshed unless --allow-moved; errors carry machine-readable codes; impact names callers it did not follow", async () => {
+  const root = await goProject({
+    "one/a.go": goSave("one"),
+    "two/b.go": putter,
+  });
   try {
     const made = await createCodeLink({
       root,
@@ -630,40 +688,34 @@ test("a genuine file move is moved; check fails until refreshed unless --allow-m
     ({ link } = await only(root));
     assert.equal(link.state, "missing");
     assert.match(link.suggestions[0].reason, /different text/);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test("fingerprint: formatting and comments are ignored, literal contents are not", async () => {
-  const root = await goProject({
-    "one/a.go": 'package one\n\nfunc Name() string {\n\treturn "a b"\n}\n',
-  });
-  try {
-    await createCodeLink({ root, writer, record: "R1", selector: "Name" });
-    await writeFile(
-      join(root, "one", "a.go"),
-      'package one\r\n\r\nfunc Name() string {   \r\n\treturn "a b"\t\r\n}\r\n',
+    await assert.rejects(
+      removeCodeLink({ root, writer, link: "00000000-nope" }),
+      (e) => e.code === "link-not-found",
     );
-    assert.equal((await only(root)).link.state, "ok");
-    await writeFile(
-      join(root, "one", "a.go"),
-      'package one\n\nfunc Name() string {\n\treturn "a  b"\n}\n',
+    await assert.rejects(
+      requirementsFor({ root, writer }),
+      (e) => e.code === "invalid-input",
     );
-    let { link } = await only(root);
-    assert.equal(link.state, "changed");
-    assert.deepEqual(link.differs, ["body"]);
-    await writeFile(
-      join(root, "one", "a.go"),
-      'package one\n\nfunc Name() string {\n    return "a b"\n}\n',
+    const removed = await pym(root, "link", "remove", "deadbeef-x", "--json");
+    assert.equal(removed.code, 3);
+    assert.equal(JSON.parse(removed.stdout).error.code, "link-not-found");
+    await assert.rejects(
+      createRequirement({ root, id: "R1", title: "Again" }),
+      (e) => e.code === "record-conflict",
     );
-    ({ link } = await only(root));
-    assert.equal(link.state, "ok"); // reformatting builds nothing
-    await writeFile(
-      join(root, "one", "a.go"),
-      'package one\n\n// Name names.\nfunc Name() string { /* why */ return "a b" }\n',
+    await createCodeLink({ root, writer, record: "R1", selector: "Use" });
+    const impact = await requirementsFor({
+      root,
+      writer,
+      symbol: "(A).Put",
+      impact: true,
+    });
+    assert.equal(impact.impactIncomplete, true);
+    assert.ok(impact.notFollowedCount >= 1, JSON.stringify(impact));
+    assert.ok(
+      impact.notFollowed.some((c) => c.identity === "Use"),
+      JSON.stringify(impact.notFollowed),
     );
-    assert.equal((await only(root)).link.state, "ok"); // comments are notes
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -732,56 +784,6 @@ test("two link writers wait for a held planning lock and both succeed", async ()
   }
 });
 
-test("errors carry machine-readable codes; impact names callers it did not follow", async () => {
-  const root = await goProject({
-    "one/a.go": `package one
-
-type Putter interface{ Put() }
-type A struct{}
-
-func (A) Put() {}
-
-type B struct{}
-
-func (B) Put() {}
-
-func Use(p Putter) { p.Put() }
-`,
-  });
-  try {
-    await assert.rejects(
-      removeCodeLink({ root, writer, link: "00000000-nope" }),
-      (e) => e.code === "link-not-found",
-    );
-    await assert.rejects(
-      requirementsFor({ root, writer }),
-      (e) => e.code === "invalid-input",
-    );
-    const out = await pym(root, "link", "remove", "deadbeef-x", "--json");
-    assert.equal(out.code, 3);
-    assert.equal(JSON.parse(out.stdout).error.code, "link-not-found");
-    await assert.rejects(
-      createRequirement({ root, id: "R1", title: "Again" }),
-      (e) => e.code === "record-conflict",
-    );
-    await createCodeLink({ root, writer, record: "R1", selector: "Use" });
-    const impact = await requirementsFor({
-      root,
-      writer,
-      symbol: "(A).Put",
-      impact: true,
-    });
-    assert.equal(impact.impactIncomplete, true);
-    assert.ok(impact.notFollowedCount >= 1, JSON.stringify(impact));
-    assert.ok(
-      impact.notFollowed.some((c) => c.identity === "Use"),
-      JSON.stringify(impact.notFollowed),
-    );
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
 // ---- round 3 review: attributes and directives above a symbol ----
 
 const rustAttributes = `#[repr(C)]
@@ -832,6 +834,7 @@ pub mod m {
     }
 }
 `;
+const nameSource = 'package two\n\nfunc Name() string {\n\treturn "a b"\n}\n';
 const goDirectiveSource = `package one
 
 // Fast adds one.
@@ -839,15 +842,17 @@ func Fast(x int) int {
 	return x + 1
 }
 `;
-test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc comments are not", async () => {
+test("fingerprint: attributes above a symbol count (Rust #[...], Go //go:), literal contents count; formatting, comments and doc comments do not", async () => {
   const root = await goProject({
     "one/a.go": goDirectiveSource,
+    "two/b.go": nameSource,
     "rs/Cargo.toml":
       '[package]\nname = "attrs"\nversion = "0.1.0"\nedition = "2021"\n',
     "rs/src/lib.rs": rustAttributes,
   });
   const file = join(root, "rs", "src", "lib.rs");
   const goFile = join(root, "one", "a.go");
+  const nameFile = join(root, "two", "b.go");
   const states = async () =>
     Object.fromEntries(
       (await listCodeLinks({ root, writer })).links.map((r) => [
@@ -864,6 +869,7 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
     multi: "ok",
     h: "ok",
     Fast: "ok",
+    Name: "ok",
   };
   const only = (name, value) => ({ ...allOk, [name]: value });
   const edit = async (
@@ -888,6 +894,7 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
       "multi",
       "h",
       "Fast",
+      "Name",
     ]) {
       const made = await createCodeLink({
         root,
@@ -948,6 +955,21 @@ test("attributes above a symbol are fingerprinted (Rust #[...], Go //go:), doc c
       allOk,
       goFile,
       goDirectiveSource,
+    );
+    // Line endings, trailing spaces, indentation and comments build nothing;
+    // a string literal's contents do.
+    const name = (to, expected) =>
+      edit(nameSource, to, expected, nameFile, nameSource);
+    const crlf = nameSource
+      .replace('"a b"\n', '"a b"\t\n')
+      .replace("{", "{   ")
+      .replaceAll("\n", "\r\n");
+    await name(crlf, allOk);
+    await name(nameSource.replace("a b", "a  b"), only("Name", "body"));
+    await name(nameSource.replace("\treturn", "    return"), allOk);
+    await name(
+      'package two\n\n// Name names.\nfunc Name() string { /* why */ return "a b" }\n',
+      allOk,
     );
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -1110,6 +1132,32 @@ test("plan versions: built comes from code links; finish needs every item built,
     });
     assert.equal(v2.version.id, "v2");
     assert.deepEqual(states(v2), [["R2", "planned"]]);
+    // A refused change saves nothing: the record it would create is absent.
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "start",
+        id: "v9",
+        items: [{ item: "R99", title: "Refused" }],
+      }),
+      { code: "version-open" },
+    );
+    await assert.rejects(planItemDetail({ ...options, item: "R99" }), {
+      code: "item-not-found",
+    });
+    // v1 keeps its own shape: a note changed in v2 reads as it was in v1.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R2", note: "Later, in v2." }],
+    });
+    assert.deepEqual(
+      [
+        (await planItemDetail({ ...options, item: "R2", version: "v1" })).note,
+        (await planItemDetail({ ...options, item: "R2" })).note,
+      ],
+      ["", "Later, in v2."],
+    );
     // A built item planned again is built only once its linked code changes.
     await changePlanVersion({
       ...options,
@@ -1226,6 +1274,48 @@ test("plan versions: built comes from code links; finish needs every item built,
       (await planDrift(options)).missing.map((d) => [d.from, d.to]),
       [["plan:R3", "plan:R1"]],
     );
+    // An unresolved link leaves a planned connection unconfirmed only when
+    // it could be that connection: `sink.flush()` cannot reach `start`,
+    // `host.start(1)` can, and the reason names it.
+    await writeFile(
+      join(root, "ts", "report.ts"),
+      "declare const sink: any;\nexport function report() { sink.flush(); }\nexport function relay(host: any) { host.start(1); }\n",
+    );
+    for (const [id, selector] of [
+      ["R8", "report"],
+      ["R9", "relay"],
+    ]) {
+      await createRequirement({ ...options, id, title: id });
+      await createCodeLink({ ...options, record: id, selector });
+    }
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: ["R8", "R9"].map((item) => ({
+        item,
+        connections: [{ kind: "calls", to: "R1" }],
+      })),
+    });
+    const gaps = await planDrift(options);
+    assert.deepEqual(
+      [
+        gaps.missing.map((d) => [d.from, d.to, d.kind]),
+        gaps.unconfirmed.map((d) => [d.from, d.to, d.reason]),
+      ],
+      [
+        [
+          ["plan:R3", "plan:R1", "depends-on"],
+          ["plan:R8", "plan:R1", "calls"],
+        ],
+        [
+          [
+            "plan:R9",
+            "plan:R1",
+            "an unresolved calls to host.start in ts/report.ts",
+          ],
+        ],
+      ],
+    );
     // CLI, as MCP: a decision settled by its status; records that connect
     // to each other created in one step; every version listed.
     const decision = await pym(
@@ -1272,6 +1362,31 @@ test("plan versions: built comes from code links; finish needs every item built,
         ["v1", "finished"],
       ],
     );
+    // Planned code that is deleted shows in the open version, whether or
+    // not its record is in that version (R5 never was).
+    await rm(join(root, "gopkg", "store.go"));
+    const gone = (await planVersionStatus(options)).version;
+    assert.deepEqual(
+      [gone.missingCode.map((m) => m.item), gone.missingCodeTotal],
+      [["R4", "R5"], 2],
+    );
+    // Every write left the committed design text whole: a file per record,
+    // version, link and change, reading back exactly as the store holds it.
+    const text = await readDesignText(root);
+    for (const path of ["plan/records/R1.json", "versions/v1.jsonl"])
+      assert.ok(text.has(path), path);
+    const store = await openArchitectureStore(root, { readOnly: true });
+    try {
+      const held = storeDesignContent(store);
+      assert.ok(held.design.codeLinks.length && held.design.changes.length);
+      assert.equal(
+        [...text.keys()].filter((p) => p.startsWith("links/")).length,
+        held.design.codeLinks.length,
+      );
+      assert.deepEqual(parseDesignText(text), held);
+    } finally {
+      closeArchitectureStore(store);
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
