@@ -129,6 +129,22 @@ export async function planLevel(
       if (offset + PAGE >= page.total) return found;
     }
   };
+  /** A planned item's parts in the version, with no place of their own. */
+  const partsOf = async (item: string) => {
+    const parts: PlanVersionItem[] = [];
+    for (let offset = 0; ; offset += PAGE) {
+      const page = await plannedPartsInVersion({
+        ...asked,
+        item,
+        offset,
+        limit: PAGE,
+      });
+      parts.push(
+        ...page.items.filter((part) => plannedCode(part) && !part.links.length),
+      );
+      if (offset + PAGE >= page.total) return parts;
+    }
+  };
   /** A node's items with code under a path: counts, and the first few. */
   const codeAt = async (node: string, path: string) => {
     const code = await planItemsWithCodeAt({
@@ -149,7 +165,8 @@ export async function planLevel(
       await codeAt(node, path);
       for (const item of await placedAt(path)) {
         tag(node, item);
-        result.nodes[node]!.items++;
+        // Its parts with no place of their own go where it goes.
+        result.nodes[node]!.items += 1 + (await partsOf(item.item)).length;
       }
     }
     // Placed in this folder, or under a folder the code does not have yet.
