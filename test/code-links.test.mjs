@@ -1520,6 +1520,17 @@ test("plan versions: built comes from code links; finish needs every item built,
       );
       assert.equal(await titleOf(), "Pulled title");
       await writeFile(r2, merged);
+      // A merge resolved by dropping R2's line from plan/order: refused
+      // naming the file, and R2.json is kept.
+      const order = join(clone, ".pymtheg/design/plan/order");
+      const lines = await readFile(order, "utf8");
+      await writeFile(order, lines.replace(/^R2\n/m, ""));
+      await assert.rejects(
+        () => codeLinkHistory(cloned),
+        /plan\/records\/R2\.json is not in plan\/order/,
+      );
+      assert.equal(await readFile(r2, "utf8"), merged);
+      await writeFile(order, lines);
       // The database and the folder both changed: refused, nothing changed.
       const direct = await openArchitectureStore(clone, { writer });
       await writeStoreCodeLink(direct, "local-only", { record: "R2" });

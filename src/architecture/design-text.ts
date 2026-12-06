@@ -168,6 +168,45 @@ function splitPlan(text: string) {
   return { document: { ...plan, items: [] }, items };
 }
 
+/** Where `plan/order` and `plan/records/` disagree: a record file the order
+ * does not name (a hand-resolved merge that dropped its line), a name in
+ * the order with no file, or a file holding another record's ID. Each is
+ * a sentence naming the file and how to fix it; none when they agree. */
+export function planFileProblems(files: DesignText): string[] {
+  const records = [...files.keys()]
+    .filter((p) => /^plan\/records\/[^/]+\.json$/.test(p))
+    .map((p) => p.slice("plan/records/".length, -".json".length));
+  const order = (files.get("plan/order") ?? "").split("\n").filter(Boolean);
+  if (!records.length && !files.has("plan/order")) return [];
+  const listed = new Set(order),
+    present = new Set(records);
+  const problems: string[] = [];
+  for (const name of records.sort(compareText)) {
+    if (!listed.has(name))
+      problems.push(
+        `plan/records/${name}.json is not in plan/order (add the line "${name}" to keep the record, or delete the file to drop it)`,
+      );
+    let id: unknown;
+    try {
+      id = (
+        JSON.parse(files.get(`plan/records/${name}.json`)!) as { id?: unknown }
+      ).id;
+    } catch {
+      id = undefined;
+    }
+    if (typeof id === "string" && fileName(id) !== name)
+      problems.push(
+        `plan/records/${name}.json holds record ${JSON.stringify(id)} (rename the file to ${fileName(id)}.json, or fix its id)`,
+      );
+  }
+  for (const name of order)
+    if (!present.has(name))
+      problems.push(
+        `plan/order names ${name} but plan/records/${name}.json is missing (restore the file, or remove the line)`,
+      );
+  return problems;
+}
+
 /** A version entry as stored: its baseline and links as JSON text. */
 const entry = (
   version: string,
