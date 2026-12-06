@@ -170,7 +170,9 @@ export function returned(plan: FlowProgram, s: FlowState, value: Value): void {
     return;
   }
   if (frame.cancelling) {
+    if (frame.stopping && !parent.stoppable) return; // back to the fan-out
     parent.cancelling = true;
+    if (frame.stopping) parent.stopping = true;
     parent.pc = plan.programs.get(parent.flow)!.cancel ?? 0;
     return;
   }

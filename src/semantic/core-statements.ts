@@ -129,6 +129,26 @@ export function statements(
         // Branches start together, so none sees another's result: every
         // branch's arguments read the state before the block.
         const before: Env = new Map(env);
+        if (s.each) {
+          // The list (or count) is read once, before any call starts.
+          const t = expression(ctx, s.each.count, env, owner);
+          if (t.kind !== "list")
+            expect(ctx, t, primitive("Nat"), s.each.count.span);
+          bind(
+            ctx,
+            before,
+            s.each.name,
+            t.kind === "list" ? t.element : primitive("Nat"),
+            s.each.nameSpan ?? s.span,
+          );
+          if (s.body.length !== 1)
+            add(
+              ctx,
+              "C012",
+              "A parallel for runs one call per element, for example call save(j) as r;",
+              s.span,
+            );
+        }
         for (const b of s.body) {
           if (b.kind !== "invoke") {
             add(
@@ -148,6 +168,20 @@ export function statements(
             owner,
             false,
           );
+          // A fan-out keeps no value per element: its calls' outcomes
+          // combine into one, Ok or one failing call's error.
+          const ok = variants(ctx.ir, t).get("Ok");
+          if (
+            s.each &&
+            !(t.kind === "primitive" && t.name === "Unit") &&
+            !(ok?.kind === "primitive" && ok.name === "Unit")
+          )
+            add(
+              ctx,
+              "C012",
+              "Each call of a parallel for returns Unit or Result<Unit, E>: outcomes combine into one, and values per element are not collected",
+              b.span,
+            );
           if (b.binding) {
             bind(ctx, env, b.binding, t, b.span);
             if (variants(ctx.ir, t).size)

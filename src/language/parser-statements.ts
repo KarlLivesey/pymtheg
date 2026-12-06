@@ -186,9 +186,17 @@ export function stmt(c: Cursor): Stmt {
       break;
     }
     case "parallel": {
+      let each: Extract<Stmt, { kind: "parallel" }>["each"];
+      if (eat(c, "for")) {
+        const nameSpan = peek(c).span,
+          name = id(c);
+        need(c, "in");
+        each = { name, count: expr(c), nameSpan };
+      }
       const body = block(c);
       s = {
         kind: "parallel",
+        ...(each ? { each } : {}),
         body: body.body,
         bodySpan: body.span,
         span: span(c, t.span),

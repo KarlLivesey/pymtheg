@@ -421,6 +421,9 @@ export function expression(
       const b = expression(ctx, e.base, env, owner);
       if (b.kind === "list" && e.name === "count") t = primitive("Nat");
       else if (b.kind === "map" && e.name === "size") t = primitive("Nat");
+      // A String's length in Unicode code points.
+      else if (typeKey(b) === "String" && e.name === "length")
+        t = primitive("Nat");
       else if (b.kind === "nominal") {
         const d = ctx.ir.symbols.get(b.id);
         const f =
@@ -438,7 +441,14 @@ export function expression(
             e.span,
             d ? [d.span] : [],
           );
-      } else if (b.kind !== "error")
+      } else if (b.kind === "result" && e.name === "count")
+        add(
+          ctx,
+          "T005",
+          "A Result has no count; size its Ok payload with a match, for example ensures match result { Ok(items) => items.count <= 10, _ => true }",
+          e.span,
+        );
+      else if (b.kind !== "error")
         add(ctx, "T005", `Field ${e.name} on non-record ${typeKey(b)}`, e.span);
       break;
     }
@@ -675,6 +685,15 @@ export function expression(
           owner,
           variantName(e.right) ? a : undefined,
         );
+      }
+      // Strings join with `+` and order by code point.
+      const text =
+        typeKey(a) === "String" &&
+        typeKey(b) === "String" &&
+        ["+", "<", "<=", ">", ">="].includes(e.op);
+      if (text) {
+        t = primitive(e.op === "+" ? "String" : "Bool");
+        break;
       }
       if (typeKey(a) === "Duration" || typeKey(b) === "Duration") {
         t = durationOperation(ctx, e, a, b);

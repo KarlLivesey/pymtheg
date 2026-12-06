@@ -11,6 +11,16 @@ export function unary(op: string, v: Scalar): Scalar {
   if (op === "-" && typeof v === "bigint") return -v;
   throw Error(`Invalid unary operand ${op}`);
 }
+/** Code-point order, as Rust and Go compare strings. */
+export function compareText(a: string, b: string): number {
+  const x = [...a],
+    y = [...b];
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const d = x[i]!.codePointAt(0)! - y[i]!.codePointAt(0)!;
+    if (d !== 0) return d;
+  }
+  return x.length - y.length;
+}
 export function binary(op: string, a: Scalar, b: Scalar): Scalar {
   switch (op) {
     case "==":
@@ -25,6 +35,7 @@ export function binary(op: string, a: Scalar, b: Scalar): Scalar {
       break;
     case "+":
       if (typeof a === "bigint" && typeof b === "bigint") return a + b;
+      if (typeof a === "string" && typeof b === "string") return a + b;
       break;
     case "-":
       if (typeof a === "bigint" && typeof b === "bigint") return a - b;
@@ -43,15 +54,23 @@ export function binary(op: string, a: Scalar, b: Scalar): Scalar {
       break;
     case "<":
       if (typeof a === "bigint" && typeof b === "bigint") return a < b;
+      if (typeof a === "string" && typeof b === "string")
+        return compareText(a, b) < 0;
       break;
     case "<=":
       if (typeof a === "bigint" && typeof b === "bigint") return a <= b;
+      if (typeof a === "string" && typeof b === "string")
+        return compareText(a, b) <= 0;
       break;
     case ">":
       if (typeof a === "bigint" && typeof b === "bigint") return a > b;
+      if (typeof a === "string" && typeof b === "string")
+        return compareText(a, b) > 0;
       break;
     case ">=":
       if (typeof a === "bigint" && typeof b === "bigint") return a >= b;
+      if (typeof a === "string" && typeof b === "string")
+        return compareText(a, b) >= 0;
       break;
   }
   throw Error(`Invalid operands for ${op}`);

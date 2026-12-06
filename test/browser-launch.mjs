@@ -2,6 +2,15 @@
 import { chromium, firefox, webkit } from "@playwright/test";
 import { existsSync } from "node:fs";
 
+// Browser journeys are scripts for scripts/gui-check.mjs, which bounds each
+// one and stops what it leaves behind. Picked up by `node --test` (whose
+// default pattern takes every file under test/), a journey that waits has
+// nothing to stop it, and its browser stays open with it.
+if (process.env.NODE_TEST_CONTEXT)
+  throw Error(
+    "Browser journeys run through `node scripts/gui-check.mjs`, not `node --test`.",
+  );
+
 /** Resolve the browser belonging to the pinned Playwright version. No download or launch. */
 export function browserExecutable(
   engine = process.env.PYM_TEST_ENGINE ?? "chromium",

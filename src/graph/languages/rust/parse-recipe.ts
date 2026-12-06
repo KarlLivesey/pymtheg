@@ -332,7 +332,8 @@ export function createReceiverRecipes(
       case "async_block":
         return gap("control-flow");
       case "scoped_identifier":
-        return gap("path-value");
+        // A path value (`m::CONST`, `crate::A`): typed from its item.
+        return { k: "u", p: compact(n.text), s: sc };
       default:
         return gap(n.type.replace(/_expression$/, ""));
     }
@@ -388,8 +389,17 @@ export function createReceiverRecipes(
         ia: argumentSyntax(impl.node && field(impl.node, "type")),
       };
       i += 2;
-    } else if (i > 0) return gap("path-value");
-    else {
+    } else if (i > 0) {
+      r = {
+        k: "u",
+        p: chain
+          .slice(0, i + 1)
+          .map((n) => compact(n.text))
+          .join(""),
+        s: sc,
+      };
+      i += 1;
+    } else {
       r = recipe(head!, fn, sc, impl, conservative, { nodes: 48 });
       i = 1;
     }

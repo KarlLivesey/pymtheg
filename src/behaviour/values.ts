@@ -59,6 +59,9 @@ export function expressionValue(
       const base = expressionValue(ir, e.base, env, depth + 1);
       if (Array.isArray(base) && e.name === "count") return BigInt(base.length);
       if (isMap(base) && e.name === "size") return BigInt(base.map.length);
+      // A String's length in Unicode code points.
+      if (typeof base === "string" && e.name === "length")
+        return BigInt([...base].length);
       if (
         base &&
         typeof base === "object" &&

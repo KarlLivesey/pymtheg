@@ -106,6 +106,92 @@ export function ordinarySuccessors(
     frame.pc = instruction.next;
     return [edge(next, "for")];
   }
+  if (instruction.op === "parallel" && stmt.kind === "parallel" && stmt.each) {
+    const key = String(f.pc),
+      call = stmt.body[0]!,
+      binding = call.kind === "invoke" ? call.binding : null;
+    let run = frame.fanout?.[key];
+    if (!run) {
+      // The list (or count) is read once, before any call starts. A count
+      // stays a range: its elements are the indices 0..count-1.
+      const source = value(stmt.each.count);
+      if (typeof source !== "bigint" && !Array.isArray(source))
+        throw new FlowUnsupported("Invalid parallel for list");
+      run = {
+        ...(Array.isArray(source)
+          ? { items: source, count: BigInt(source.length) }
+          : { count: source }),
+        started: [],
+        failure: null,
+        running: false,
+      };
+    } else if (run.running) {
+      // A call just finished, or was stopped (no outcome bound).
+      const outcome = binding ? frame.env[binding] : undefined;
+      if (
+        !run.failure &&
+        outcome &&
+        typeof outcome === "object" &&
+        "tag" in outcome &&
+        outcome.tag !== "Ok"
+      )
+        run.failure = outcome;
+      run.running = false;
+      delete frame.stopChild;
+    }
+    const waiting = run.count - BigInt(run.started.length);
+    if (waiting === 0n) {
+      if (frame.fanout) {
+        delete frame.fanout[key];
+        if (!Object.keys(frame.fanout).length) delete frame.fanout;
+      }
+      if (binding)
+        frame.env[binding] = run.failure ?? { tag: "Ok", value: null };
+      frame.pc = instruction.next;
+      return [edge(next, "parallel join")];
+    }
+    // Every waiting call may start next, each a state of its own: more
+    // than the state budget can never be explored, so stop before
+    // building them.
+    const budget = BigInt(plan.scope.maxStates ?? 5000);
+    if (waiting > budget)
+      throw new FlowUnsupported(
+        `parallel for over ${run.count} elements: exploring every order needs more than maxStates=${budget} states; no truncated check was performed`,
+      );
+    const settled = run,
+      started = new Set(settled.started);
+    const choices: FlowEdge[] = [];
+    for (let i = 0n; i < settled.count; i++) {
+      if (started.has(i)) continue;
+      const start = (stopped: boolean) => {
+        const branch = clone(next),
+          current = branch.frames.at(-1)!;
+        (current.fanout ??= {})[key] = {
+          ...settled,
+          started: [...settled.started, i].sort((a, b) =>
+            a < b ? -1 : a > b ? 1 : 0,
+          ),
+          running: !stopped,
+        };
+        if (stopped) {
+          current.pc = f.pc;
+          return edge(branch, "parallel skip");
+        }
+        current.env[stmt.each!.name] = settled.items
+          ? settled.items[Number(i)]!
+          : i;
+        if (binding) delete current.env[binding];
+        // After a failure, the others are cancelled: a call still to run
+        // may be stopped at any point.
+        if (settled.failure) current.stopChild = true;
+        current.pc = instruction.branches![0]!;
+        return edge(branch, "parallel branch");
+      };
+      choices.push(start(false));
+      if (settled.failure) choices.push(start(true));
+    }
+    return choices;
+  }
   if (instruction.op === "parallel" && stmt.kind === "parallel") {
     // Branches share no mutable state (ownership allows only read borrows
     // in common, and protocol calls are refused below), so running whole
@@ -326,7 +412,7 @@ export function ordinarySuccessors(
           return [edge(next, d.name)];
         }
       if (d.meta.protocol) {
-        if (next.frames.some((x) => x.parallel))
+        if (next.frames.some((x) => x.parallel || x.fanout))
           throw new FlowUnsupported(
             `A parallel branch calls ${d.name}, which is linked to a protocol machine; interleaving parallel branches with a protocol machine is not explored yet`,
           );
@@ -354,6 +440,8 @@ export function ordinarySuccessors(
               const r = next.resources[id];
               if (r) r.owner = owner;
             }
+        const stoppable = !!(frame.stopChild || frame.stoppable);
+        delete frame.stopChild;
         next.frames.push({
           owner,
           flow: d.id,
@@ -363,6 +451,7 @@ export function ordinarySuccessors(
           lastTag: null,
           loops: {},
           cancelling: false,
+          ...(stoppable ? { stoppable } : {}),
         });
         return [edge(next, d.name)];
       }

@@ -166,7 +166,8 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
           );
         break;
       case "parallel":
-        b.title = "Run together";
+        b.title = s.each ? `Run for each · ${s.each.name}` : "Run together";
+        if (s.each) f("Elements", s.each.count.span);
         if (s.bodySpan)
           b.sections.push(
             section(id + "/body", "Calls that run at once", s.bodySpan, s.body),

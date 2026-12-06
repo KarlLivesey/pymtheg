@@ -56,6 +56,25 @@ test("tagged outcomes and nested calls share source semantics", () => {
     "a state offers both branches",
   );
   assert.ok(together.edges.some((e) => e.operation === "parallel join"));
+  // A fan-out: after a failure, the other calls are skipped or stopped.
+  const fanned = model(
+    "type E = Failed; op g(n: Nat) -> Result<Unit, E>; flow h(n: Nat) -> Result<Unit, E> { call g(n) as x; propagate x; } flow main() -> Unit { parallel for i in 2 { call h(i) as r; } match r { Ok(v) => { } Failed => { assert false; } } }",
+  );
+  for (const operation of ["parallel skip", "parallel stop", "parallel join"])
+    assert.ok(
+      fanned.edges.some((e) => e.operation === operation),
+      operation,
+    );
+  assert.ok(fanned.states.some((s) => s.status === "violated"));
+  assert.ok(fanned.states.some((s) => s.status === "returned"));
+  // A huge count stays a range: too many orders is reported, not allocated.
+  assert.throws(
+    () =>
+      model(
+        "op work(n: Nat) -> Unit; flow main() -> Unit { parallel for i in 4294967296 { call work(i); } }",
+      ),
+    /exploring every order needs more than maxStates=5000/,
+  );
   assert.ok(together.states.some((s) => s.status === "violated"));
   assert.throws(
     () =>

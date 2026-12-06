@@ -149,11 +149,32 @@ function emitTypeScript(
       d.kind === "callable" ? [[d.symbolId, d] as const] : [],
     ),
   );
+  // Interface and implementation methods, called on their receiver.
+  const methodsById = new Map(
+    doc.declarations.flatMap((d) =>
+      d.kind === "interface" || d.kind === "implementation"
+        ? d.methods.map((m) => [m.symbolId, m] as const)
+        : [],
+    ),
+  );
+  const adapters = new Map(
+    doc.declarations.flatMap((d) =>
+      d.kind === "implementation"
+        ? [[`${d.target}\u0000${d.interface}`, names.get(d.symbolId)!] as const]
+        : [],
+    ),
+  );
   const scope: TypeScriptScope = {
     callee: (id) => {
-      const d = callables.get(id);
-      return d ? { name: names.get(id)!, async: !!d.maySuspend } : undefined;
+      const d = callables.get(id),
+        m = methodsById.get(id);
+      return d
+        ? { name: names.get(id)!, async: !!d.maySuspend }
+        : m
+          ? { name: m.name, async: !!m.maySuspend }
+          : undefined;
     },
+    adapter: (type, iface) => adapters.get(`${type}\u0000${iface}`),
     type,
     reserved: new Set([...tsReserved, ...names.values()]),
     helpers: new Set<TypeScriptHelper>(),
