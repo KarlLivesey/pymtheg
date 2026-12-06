@@ -121,7 +121,8 @@ export function storedVersionOnOpen(db: Database) {
     version !== 4 &&
     version !== 5 &&
     version !== 6 &&
-    version !== 7
+    version !== 7 &&
+    version !== 8
   )
     throw Error("Unsupported architecture storage version");
   return version;
@@ -131,7 +132,7 @@ export function storedVersionOnOpen(db: Database) {
 export function prepareJournal(db: Database) {
   db.exec("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;");
 }
-/** Creates the tables and upgrades older layouts to storage version 7, in one transaction. */
+/** Creates the tables and upgrades older layouts to storage version 8, in one transaction. */
 export function migrateSchema(db: Database, version: number | bigint) {
   beginImmediate(db);
   try {
@@ -195,7 +196,14 @@ export function migrateSchema(db: Database, version: number | bigint) {
     db.exec(
       "CREATE TABLE IF NOT EXISTS code_links (id TEXT PRIMARY KEY,key TEXT NOT NULL,body TEXT NOT NULL,removed INTEGER NOT NULL DEFAULT 0);",
     );
-    db.exec("PRAGMA user_version=7; COMMIT");
+    // Version 8: long document texts are stored as chunks (store-blobs.ts).
+    const blobColumns = db.prepare("PRAGMA table_info(blobs)").all();
+    if (!blobColumns.some((column) => column.name === "parts"))
+      db.exec("ALTER TABLE blobs ADD COLUMN parts TEXT");
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS blob_chunks (hash TEXT PRIMARY KEY,text TEXT NOT NULL);",
+    );
+    db.exec("PRAGMA user_version=8; COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;

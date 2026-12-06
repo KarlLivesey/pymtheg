@@ -16,6 +16,7 @@ import {
 import { ArchitectureConflict } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
 import { checkpointStorageBytes, retainedBytes } from "./store-accounting.js";
+import { blobCost, eachBlob, putBlob } from "./store-blobs.js";
 import { readDraft } from "./store-records.js";
 import {
   legacyAcknowledgement,
@@ -50,13 +51,10 @@ export function exportHistory(db: Database, version: number) {
       snapshot: snapshotHash,
     }),
   );
-  const blobs = db
-    .prepare(
-      version === 1
-        ? "SELECT hash,text FROM documents GROUP BY hash"
-        : "SELECT hash,text FROM blobs ORDER BY hash",
-    )
-    .all();
+  const blobs =
+    version === 1
+      ? db.prepare("SELECT hash,text FROM documents GROUP BY hash").all()
+      : [...eachBlob(db, version)];
   const active = db
     .prepare("SELECT value FROM meta WHERE key='active'")
     .get()?.value;
@@ -191,7 +189,7 @@ export function commitValidatedHistory(
     const additional =
       archive.blobs
         .filter((blob) => !known.has(blob.hash))
-        .reduce((n, blob) => n + Buffer.byteLength(blob.text), 0) +
+        .reduce((n, blob) => n + blobCost(db, version, blob.text), 0) +
       archive.snapshots
         .filter((snapshot) => !knownSnapshots.has(snapshot.id))
         .reduce(
@@ -227,15 +225,15 @@ export function commitValidatedHistory(
       throw Error(
         "History import exceeds the retained-content quota; existing history was preserved.",
       );
-    const putBlob = db.prepare("INSERT OR IGNORE INTO blobs VALUES(?,?)"),
-      putSnapshot = db.prepare(
+    const putSnapshot = db.prepare(
         "INSERT OR IGNORE INTO revisions VALUES(?,?,?,?,?)",
       ),
       putDocument = db.prepare("INSERT OR IGNORE INTO documents VALUES(?,?,?)"),
       putCheckpoint = db.prepare(
         "INSERT OR IGNORE INTO checkpoints VALUES(?,?,?,?,?)",
       );
-    for (const blob of archive.blobs) putBlob.run(blob.hash, blob.text);
+    for (const blob of archive.blobs)
+      putBlob(db, version, blob.hash, blob.text);
     for (const snapshot of archive.snapshots) {
       putSnapshot.run(
         snapshot.id,
