@@ -69,6 +69,20 @@ function localNames(
 ) {
   return outputNames(names, reserved, transform, reservedSuffix);
 }
+function hasDuration(t: ContractType): boolean {
+  switch (t.kind) {
+    case "primitive":
+      return t.name === "Duration";
+    case "named":
+      return (t.args ?? []).some(hasDuration);
+    case "parameter":
+      return false;
+    case "list":
+      return hasDuration(t.element);
+    case "result":
+      return hasDuration(t.ok) || hasDuration(t.error);
+  }
+}
 function hasIntegers(t: ContractType): boolean {
   switch (t.kind) {
     case "primitive":
@@ -177,6 +191,7 @@ export function emitRust(
           Nat: "num_bigint::BigUint",
           String: "std::string::String",
           Unit: "()",
+          Duration: "std::time::Duration",
         }[t.name];
       case "named": {
         if (interfaces.has(t.symbolId))
@@ -201,7 +216,7 @@ export function emitRust(
   // Values of an interface type are shared trait objects, which have no
   // equality; types holding one (directly or through another) derive less.
   const noEquality = new Set<string>();
-  for (let changed = true; changed; ) {
+  for (let changed = true; changed;) {
     changed = false;
     for (const d of doc.declarations) {
       if (noEquality.has(d.symbolId)) continue;
@@ -617,6 +632,7 @@ export function emitGo(
           Nat: "*big.Int",
           String: "string",
           Unit: "struct{}",
+          Duration: "time.Duration",
         }[t.name];
       case "named":
         return (
@@ -737,6 +753,7 @@ export function emitGo(
   const imports = new Set<string>([
     ...(suspends ? ["context"] : []),
     ...(integers ? ["math/big"] : []),
+    ...(types(doc, goNat).some(hasDuration) ? ["time"] : []),
   ]);
   const callables = new Map(
     doc.declarations.flatMap((d) =>
