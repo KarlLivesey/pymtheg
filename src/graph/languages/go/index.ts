@@ -2,7 +2,7 @@
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { docAbove } from "../../doc-comment.js";
+import { docBlockAbove } from "../../doc-comment.js";
 import { synchronousStretch } from "../../sections.js";
 import { createTagsParser } from "../../tree-sitter.js";
 import type {
@@ -112,8 +112,9 @@ function addNotes(
     const data = symbol.data as { [key: string]: Json } | undefined;
     if (data?.scoped) continue;
     const at = symbol.key === "file" ? packageRange?.start : symbol.range.start;
-    const doc = at === undefined ? undefined : docAbove(text, at, GO_DOC);
-    if (doc) symbol.data = { ...data, doc };
+    const found =
+      at === undefined ? undefined : docBlockAbove(text, at, GO_DOC);
+    if (found) symbol.data = { ...data, doc: found.doc, docLines: found.lines };
   }
 }
 
@@ -174,7 +175,15 @@ async function toolchainFacts(
   } catch {
     return unavailable(`the project root ${request.root} cannot be read`);
   }
-  const run = await runHelper(root, install, sources, workDir, request.signal);
+  const run = await runHelper(
+    root,
+    install,
+    sources,
+    workDir,
+    request.signal,
+    {},
+    request.toolsDir ? resolve(request.toolsDir, "go") : workDir,
+  );
   if ("unavailable" in run) return unavailable(run.unavailable);
   const facts = parseFacts(
     run.output,

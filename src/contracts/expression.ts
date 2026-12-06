@@ -28,6 +28,10 @@ export function contractExpression(expr: Expr): string {
         .join(", ")} }`;
     case "list":
       return `[${expr.items.map(contractExpression).join(", ")}]`;
+    case "quantifier":
+      return `${expr.op}(${expr.binder.name} in ${contractExpression(expr.binder.size)}, ${contractExpression(expr.body)})`;
+    case "index":
+      return `${contractExpression(expr.base)}[${contractExpression(expr.index)}]`;
     case "unary":
       return `(${expr.op}${contractExpression(expr.expr)})`;
     case "binary":

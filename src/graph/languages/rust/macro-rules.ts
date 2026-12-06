@@ -10,6 +10,7 @@ import {
 } from "./syntax-tree.js";
 
 import {
+  FIRST_PIECE_ONLY,
   flat,
   inner,
   invocations,
@@ -374,7 +375,7 @@ export function macroProfile(definition: Node): MacroProfile {
           : contents;
         if (std)
           visitSeq(
-            std === "matches" ? pieces(rest, false)[0]! : rest,
+            std && FIRST_PIECE_ONLY.has(std) ? pieces(rest, false)[0]! : rest,
             here,
             false,
             repeated,

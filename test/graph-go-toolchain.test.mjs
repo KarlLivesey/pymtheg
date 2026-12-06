@@ -15,7 +15,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   indexProject,
@@ -34,9 +34,23 @@ const haveGo = (process.env.PATH ?? "")
   .some((dir) => dir && existsSync(join(dir, "go")));
 const needsGo = haveGo ? {} : { skip: "no go on PATH (toolchain route)" };
 
+/**
+ * The toolchain directory of the calls that bring no scratch of their own:
+ * one for the file, so the route builds its helper once (it keeps the
+ * helper there, by its source and Go version) rather than once per test.
+ */
+let sharedToolchain;
+after(
+  () =>
+    sharedToolchain && rm(sharedToolchain, { recursive: true, force: true }),
+);
+
 /** Indexes a fixture; returns a readable dump and the report. */
 async function index(fixture, options = {}, scratch) {
   const own = !scratch;
+  const toolchainDirectory = own
+    ? (sharedToolchain ??= await mkdtemp(join(tmpdir(), "pymtheg-go-shared-")))
+    : join(scratch, "toolchain");
   scratch ??= await mkdtemp(join(tmpdir(), "pymtheg-go-toolchain-"));
   const store = openSqliteGraphStore(join(scratch, "graph.sqlite"), "tc");
   try {
@@ -44,7 +58,7 @@ async function index(fixture, options = {}, scratch) {
       join(FIXTURES, fixture),
       languageRegistry([go]),
       graphStore.graphStorage(store),
-      { toolchainDirectory: join(scratch, "toolchain"), ...options },
+      { toolchainDirectory, ...options },
     );
     const symbols = graphStore.findSymbols(store);
     const name = (id) => {
@@ -147,7 +161,7 @@ test("the setting: only this machine's trusted answer turns Go on; graph.toolcha
   assert.throws(() => graphConfig({ toolchain: { python: true } }), /Unknown/);
 });
 
-test("opt-in off: no toolchain fact anywhere, the same with no, empty or false settings", async () => {
+test("opt-in off: no toolchain fact anywhere, the same with no, empty or false settings; with go missing the index succeeds source-only and the report says why", async () => {
   const plain = await index("basic");
   const empty = await index("basic", { toolchains: {} });
   const off = await index("basic", { toolchains: { go: false } });
@@ -156,103 +170,144 @@ test("opt-in off: no toolchain fact anywhere, the same with no, empty or false s
   assert.deepEqual(off.links, plain.links);
   assert.deepEqual(off.files, plain.files);
   assert.doesNotMatch(JSON.stringify(plain.files), /"tc"|"toolchain"/);
+  const missing = await index("basic", {
+    ...on,
+    environment: { PATH: "/nonexistent-dir" },
+  });
+  assert.deepEqual(missing.report.toolchains, [
+    {
+      module: "go",
+      note: { status: "unavailable", reason: "go was not found on PATH" },
+    },
+  ]);
+  assert.deepEqual(missing.report.analysisErrors, []);
+  assert.deepEqual(missing.links, plain.links);
+  assert.deepEqual(missing.files, plain.files);
+  const bad = await index("basic", {
+    toolchains: { go: "/nonexistent-dir/go" },
+  });
+  assert.match(
+    note(bad.report, "unavailable").reason,
+    /\/nonexistent-dir\/go does not exist/,
+  );
 });
 
-test(
-  "upgrades: inferred types, generics, promotion; interface calls confirmed; verified implements",
-  needsGo,
-  async () => {
-    const off = await index("basic");
-    const dump = await index("basic", on);
-    const available = note(dump.report, "available");
-    assert.ok(available, JSON.stringify(dump.report.toolchains));
-    assert.equal(available.universeClean, true);
-    assert.deepEqual(note(dump.report, "merged").disagreements, []);
-    // A method on a generic function's result, and on a generic method's
-    // result: unresolved source-only, definite with the toolchain.
-    for (const at of ["store.First(files).Write", "b.Get().Write"]) {
-      assert.equal(link(off, "app/app.go", at).target, null, at);
-      const up = link(dump, "app/app.go", at);
-      assert.equal(up.target, "store/store.go:(*File).Write", at);
-      assert.equal(up.data.toolchain.origin, "toolchain");
-      assert.equal(up.data.toolchain.upgrade, "definite");
-      assert.equal(up.data.toolchain.from, "unresolved");
-      assert.match(up.data.toolchain.go, /^go1\./);
-      assert.match(up.data.toolchain.configuration, /cgo off/);
+/** Path, size and content of every file under a directory. */
+function treeHash(dir) {
+  const hash = createHash("sha256");
+  const walk = (d) => {
+    for (const name of readdirSync(d).sort()) {
+      const p = join(d, name);
+      const info = statSync(p);
+      hash.update(`${p} ${info.size}\n`);
+      if (info.isDirectory()) walk(p);
+      else hash.update(readFileSync(p));
     }
-    // Promotion through an embedded pointer: confirmed.
-    assert.equal(
-      link(dump, "app/app.go", "c.Close").target,
-      "store/store.go:(*Base).Close",
-    );
-    // An interface call: the interface method, source-only and confirmed.
-    for (const graph of [off, dump])
-      assert.equal(
-        link(graph, "app/app.go", "w.Write").target,
-        "store/store.go:Writer.Write",
-      );
-    assert.equal(
-      link(dump, "app/app.go", "w.Write").data.toolchain.from,
-      "definite",
-    );
-    // implements: the toolchain's pairs are definite, to the interface, and
-    // the same-count Logger is not one; the generic Pool's source-only link
-    // stands (the toolchain does not instantiate generics).
-    const pairs = dump.links.filter((item) => item.kind === "implements");
-    const verified = pairs
-      .filter((item) => item.data.origin === "toolchain")
-      .map((item) => [item.file, item.at, item.target])
-      .sort();
-    assert.deepEqual(verified, [
-      ["store/store.go", "Writer", "store/store.go:Writer"],
-      ["store/store_test.go", "Pinger", "store/store.go:Pinger"],
-    ]);
-    const writer = pairs.find((item) => item.at === "Writer");
-    assert.equal(writer.data.pointerReceiver, true);
-    // Pool[T]'s Shut() error names no type parameter: every instantiation
-    // implements Shutter, proven from source.
-    const shutter = pairs.find((item) => item.at === "Shutter");
-    assert.equal(shutter.target, "store/store.go:Shutter");
-  },
-);
+  };
+  walk(dir);
+  return hash.digest("hex");
+}
 
 test(
-  "a package with a type error: it and its importers stay source-only; no toolchain implements",
+  "upgrades: inferred types, generics, promotion; interface calls confirmed; verified implements; a package with a type error and its importers stay source-only; the project is never written and no run directory is left behind",
   needsGo,
   async () => {
-    const off = await index("typeerror");
-    const dump = await index("typeerror", on);
-    const available = note(dump.report, "available");
-    assert.equal(available.universeClean, false);
-    assert.equal(available.packages.clean, 1);
-    const status = (path) =>
-      dump.files.find((file) => file.path === path).result.data.toolchain
-        .status;
-    assert.equal(status("good/good.go"), "in-configuration");
-    assert.equal(status("bad/bad.go"), "package-has-errors");
-    assert.equal(status("uses/uses.go"), "package-has-errors");
-    // The importer's link is exactly the source-only one, with no toolchain origin.
-    const before = link(off, "uses/uses.go", "bad.Name");
-    const after = link(dump, "uses/uses.go", "bad.Name");
-    assert.equal(after.target, before.target);
-    assert.equal(after.data.toolchain, undefined);
-    assert.equal(after.data.tc, undefined);
-    // The clean package's own call is confirmed ...
-    assert.equal(
-      link(dump, "good/good.go", "Talk").data.toolchain.origin,
-      "toolchain",
+    const fixtures = treeHash(FIXTURES);
+    {
+      const off = await index("basic");
+      const dump = await index("basic", on);
+      const available = note(dump.report, "available");
+      assert.ok(available, JSON.stringify(dump.report.toolchains));
+      assert.equal(available.universeClean, true);
+      assert.deepEqual(note(dump.report, "merged").disagreements, []);
+      // A method on a generic function's result, and on a generic method's
+      // result: unresolved source-only, definite with the toolchain.
+      for (const at of ["store.First(files).Write", "b.Get().Write"]) {
+        assert.equal(link(off, "app/app.go", at).target, null, at);
+        const up = link(dump, "app/app.go", at);
+        assert.equal(up.target, "store/store.go:(*File).Write", at);
+        assert.equal(up.data.toolchain.origin, "toolchain");
+        assert.equal(up.data.toolchain.upgrade, "definite");
+        assert.equal(up.data.toolchain.from, "unresolved");
+        assert.match(up.data.toolchain.go, /^go1\./);
+        assert.match(up.data.toolchain.configuration, /cgo off/);
+      }
+      // Promotion through an embedded pointer: confirmed.
+      assert.equal(
+        link(dump, "app/app.go", "c.Close").target,
+        "store/store.go:(*Base).Close",
+      );
+      // An interface call: the interface method, source-only and confirmed.
+      for (const graph of [off, dump])
+        assert.equal(
+          link(graph, "app/app.go", "w.Write").target,
+          "store/store.go:Writer.Write",
+        );
+      assert.equal(
+        link(dump, "app/app.go", "w.Write").data.toolchain.from,
+        "definite",
+      );
+      // implements: the toolchain's pairs are definite, to the interface, and
+      // the same-count Logger is not one; the generic Pool's source-only link
+      // stands (the toolchain does not instantiate generics).
+      const pairs = dump.links.filter((item) => item.kind === "implements");
+      const verified = pairs
+        .filter((item) => item.data.origin === "toolchain")
+        .map((item) => [item.file, item.at, item.target])
+        .sort();
+      assert.deepEqual(verified, [
+        ["store/store.go", "Writer", "store/store.go:Writer"],
+        ["store/store_test.go", "Pinger", "store/store.go:Pinger"],
+      ]);
+      const writer = pairs.find((item) => item.at === "Writer");
+      assert.equal(writer.data.pointerReceiver, true);
+      // Pool[T]'s Shut() error names no type parameter: every instantiation
+      // implements Shutter, proven from source.
+      const shutter = pairs.find((item) => item.at === "Shutter");
+      assert.equal(shutter.target, "store/store.go:Shutter");
+    }
+    // A package with a type error: it and its importers stay source-only;
+    // no toolchain implements.
+    {
+      const off = await index("typeerror");
+      const dump = await index("typeerror", on);
+      const available = note(dump.report, "available");
+      assert.equal(available.universeClean, false);
+      assert.equal(available.packages.clean, 1);
+      const status = (path) =>
+        dump.files.find((file) => file.path === path).result.data.toolchain
+          .status;
+      assert.equal(status("good/good.go"), "in-configuration");
+      assert.equal(status("bad/bad.go"), "package-has-errors");
+      assert.equal(status("uses/uses.go"), "package-has-errors");
+      // The importer's link is exactly the source-only one, with no toolchain origin.
+      const before = link(off, "uses/uses.go", "bad.Name");
+      const after = link(dump, "uses/uses.go", "bad.Name");
+      assert.equal(after.target, before.target);
+      assert.equal(after.data.toolchain, undefined);
+      assert.equal(after.data.tc, undefined);
+      // The clean package's own call is confirmed ...
+      assert.equal(
+        link(dump, "good/good.go", "Talk").data.toolchain.origin,
+        "toolchain",
+      );
+      // ... and so is its interface call; implements pairs from the
+      // toolchain need an error-free universe.
+      assert.equal(
+        link(dump, "good/good.go", "s.Speak").target,
+        link(off, "good/good.go", "s.Speak").target,
+      );
+      assert.ok(
+        dump.links
+          .filter((item) => item.kind === "implements")
+          .every((item) => item.data.origin !== "toolchain"),
+      );
+    }
+    assert.equal(treeHash(FIXTURES), fixtures);
+    const left = readdirSync(join(sharedToolchain, "go")).filter((name) =>
+      name.startsWith("run-"),
     );
-    // ... and so is its interface call; implements pairs from the
-    // toolchain need an error-free universe.
-    assert.equal(
-      link(dump, "good/good.go", "s.Speak").target,
-      link(off, "good/good.go", "s.Speak").target,
-    );
-    assert.ok(
-      dump.links
-        .filter((item) => item.kind === "implements")
-        .every((item) => item.data.origin !== "toolchain"),
-    );
+    assert.deepEqual(left, []);
   },
 );
 
@@ -283,66 +338,6 @@ test(
         );
         assert.equal(item.target, before.target, `${path} ${item.at}`);
       }
-    }
-  },
-);
-
-test("go missing: the index succeeds source-only and the report says why", async () => {
-  const off = await index("basic");
-  const missing = await index("basic", {
-    ...on,
-    environment: { PATH: "/nonexistent-dir" },
-  });
-  assert.deepEqual(missing.report.toolchains, [
-    {
-      module: "go",
-      note: { status: "unavailable", reason: "go was not found on PATH" },
-    },
-  ]);
-  assert.deepEqual(missing.report.analysisErrors, []);
-  assert.deepEqual(missing.links, off.links);
-  assert.deepEqual(missing.files, off.files);
-  const bad = await index("basic", {
-    toolchains: { go: "/nonexistent-dir/go" },
-  });
-  assert.match(
-    note(bad.report, "unavailable").reason,
-    /\/nonexistent-dir\/go does not exist/,
-  );
-});
-
-/** Path, size and content of every file under a directory. */
-function treeHash(dir) {
-  const hash = createHash("sha256");
-  const walk = (d) => {
-    for (const name of readdirSync(d).sort()) {
-      const p = join(d, name);
-      const info = statSync(p);
-      hash.update(`${p} ${info.size}\n`);
-      if (info.isDirectory()) walk(p);
-      else hash.update(readFileSync(p));
-    }
-  };
-  walk(dir);
-  return hash.digest("hex");
-}
-
-test(
-  "the project is never written, and no run directory is left behind",
-  needsGo,
-  async () => {
-    const scratch = await mkdtemp(join(tmpdir(), "pymtheg-go-toolchain-"));
-    try {
-      const before = treeHash(FIXTURES);
-      await index("basic", on, scratch);
-      await index("typeerror", on, scratch);
-      assert.equal(treeHash(FIXTURES), before);
-      const left = readdirSync(join(scratch, "toolchain", "go")).filter(
-        (name) => name.startsWith("run-"),
-      );
-      assert.deepEqual(left, []);
-    } finally {
-      await rm(scratch, { recursive: true, force: true });
     }
   },
 );

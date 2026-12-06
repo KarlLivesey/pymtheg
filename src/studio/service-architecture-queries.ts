@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Read-only architecture queries for Studio: revisions and versions, records
 // and documents, search, open work, planning impact, exports and comparison.
+import { codeAttention } from "./code-attention.js";
 import type { ArchitectureStore } from "../architecture/store.js";
 import type { BranchState } from "../architecture/store-revisions.js";
 import { setImmediate as yieldToCoordinator } from "node:timers/promises";
@@ -24,7 +25,9 @@ import {
 import {
   planSchema,
   type ArchitectureDocument,
+  type ArchitectureIndex,
 } from "../architecture/schema.js";
+import { planningRecordsFor } from "../architecture/plan-entities.js";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
 import {
@@ -122,6 +125,15 @@ function overviewRevisions(
 export async function architectureHead(architecture: ArchitectureAccess) {
   const store = await architectureAccess.open(architecture);
   return store ? storeActiveRevisionId(store) : null;
+}
+/** The planning records of the revision `index` shows: the rows when it is
+ * the active revision and they are current. Read them before the next
+ * await, since a changed snapshot reopens the reader. */
+export async function architecturePlanningRecords(
+  architecture: ArchitectureAccess,
+  index: ArchitectureIndex,
+) {
+  return planningRecordsFor(await architectureAccess.open(architecture), index);
 }
 export async function architectureOverview(
   architecture: ArchitectureAccess,
@@ -412,6 +424,9 @@ export async function architectureWork(
   if (sourcePlans.length) {
     issues.push(...(await sourceAttention(sources, sourcePlans, signal)));
   }
+  // Linked code and drift describe today's code: only for the current version.
+  if (index.id === storeActiveRevisionId(store))
+    issues.push(...(await codeAttention(architecture.root)));
   return issues;
 }
 export async function architectureRecord(

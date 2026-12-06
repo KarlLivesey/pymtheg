@@ -61,7 +61,11 @@ import {
   searchPage,
 } from "./store-content.js";
 import { commitValidatedHistory, exportHistory } from "./store-history.js";
-import { planRowsFresh, refreshPlanRows } from "./plan-rows.js";
+import {
+  planRowIndexesCurrent,
+  planRowsFresh,
+  refreshPlanRows,
+} from "./plan-rows.js";
 import {
   migrateSchema,
   prepareJournal,
@@ -223,7 +227,7 @@ async function refreshStorePlanRowsLocked(
   store: ArchitectureStore,
   signal?: AbortSignal,
 ) {
-  if (planRowsFresh(store.db)) return;
+  if (planRowsFresh(store.db) && planRowIndexesCurrent(store.db)) return;
   await withWriteLock(store.db, () => refreshStorePlanRows(store), signal);
 }
 /** Brings the planning-record rows up to the active revision (plan-rows.ts). */
@@ -245,6 +249,23 @@ function refreshStorePlanRows(store: ArchitectureStore) {
     },
     text: (path) => readDocument(store.db, version(store), active!, path).text,
   });
+}
+/** The active revision (or `revision`) has a document at `path` (no
+ * document is read). */
+export function storeHasDocument(
+  store: ArchitectureStore,
+  path: string,
+  revision: string | null = activeRevisionId(store.db),
+): boolean {
+  const snapshot = revision
+    ? snapshotId(store.db, version(store), revision)
+    : null;
+  return (
+    !!snapshot &&
+    !!store.db
+      .prepare("SELECT 1 FROM documents WHERE revision = ? AND path = ?")
+      .get(snapshot, path)
+  );
 }
 export function storeActiveRevisionId(store: ArchitectureStore): string | null {
   return activeRevisionId(store.db);

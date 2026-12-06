@@ -7,7 +7,7 @@
  * answers nothing; a path into the sysroot is answered by the standard
  * library facts.
  */
-import type { Binding } from "./dependency-facts.js";
+import type { Binding, ModuleFacts } from "./dependency-facts.js";
 import { standardTraitNames } from "./std-trait-methods.js";
 import { stdPathItems } from "./std-table.js";
 import {
@@ -133,7 +133,7 @@ function lookup(
   const module = crate && crateModule(crate, place.module);
   if (!crate || !module || module.expanded?.has(name) || depth > MAX_DEPTH)
     return undefined;
-  if (module.open) {
+  if (module.open && !closedFor(reader, place.key, module, name)) {
     // A macro may add names, but not a second type-namespace binding of a
     // name the module binds by its own item or explicit import (E0428,
     // E0252, E0255), which also shadows any glob in that namespace.
@@ -151,8 +151,15 @@ function lookup(
     }
     return out.length ? out : undefined;
   }
+  // An item of the module shadows any glob in the type namespace (E0428,
+  // E0255) and a macro export binds only macros, so a type-only lookup of
+  // it reads neither.
+  const own = (module.names.get(name) ?? []).some((b) =>
+    ["module", "type", "type-value"].includes(b.kind),
+  );
   // `#[macro_export]` macros live at the crate root, from any module.
-  const macros = place.module ? [] : crateMacroExports(crate);
+  const macros =
+    place.module || (typeOnly && own) ? [] : crateMacroExports(crate);
   if (!macros) return undefined;
   const out: Denotation[] = [];
   for (const binding of module.names.get(name) ?? []) {
@@ -163,7 +170,7 @@ function lookup(
   }
   if (macros.includes(name))
     out.push({ atom: "macro_rules", origin: { key: place.key, name } });
-  if (!globs) return out;
+  if (!globs || (typeOnly && own)) return out;
   for (const glob of module.globs) {
     if (external && !glob.public) continue;
     const targets = resolvePath(reader, place, glob.path, depth + 1, typeOnly);
@@ -184,6 +191,56 @@ function lookup(
     }
   }
   return out;
+}
+
+/**
+ * Whether a module opened only by its local `macro_rules!` invocations and
+ * attributes still settles `name`: those macros bind at item level only
+ * identifiers the module's `itemWords` hold, which exclude it, and no
+ * attribute there can be a macro, since no proc-macro crate is reachable
+ * through the crate's locked dependencies (on stable Rust only those
+ * define attribute and derive macros, re-exported or not).
+ */
+function closedFor(
+  reader: DependencyReader,
+  key: string,
+  module: ModuleFacts,
+  name: string,
+): boolean {
+  return !module.itemWords?.has(name) && macrosBounded(reader, key, module);
+}
+
+/** The module is open only by bounded local macros and inert attributes. */
+function macrosBounded(
+  reader: DependencyReader,
+  key: string,
+  module: ModuleFacts,
+): boolean {
+  return (
+    !!module.procWordsOnly &&
+    !module.itemWordsUnbounded &&
+    !module.failed &&
+    noProcMacroReachable(reader, key)
+  );
+}
+
+/**
+ * The crate and every package its locked dependencies reach are read, and
+ * none is a proc-macro crate.
+ */
+function noProcMacroReachable(reader: DependencyReader, key: string): boolean {
+  const seen = new Set<string>();
+  const pending = [key];
+  while (pending.length) {
+    const next = pending.pop()!;
+    if (seen.has(next)) continue;
+    seen.add(next);
+    const crate = crateSource(reader, next);
+    if (!crate || crate.procMacro || reader.sources.partial?.[next])
+      return false;
+    pending.push(...(reader.sources.links[next]?.values() ?? []));
+  }
+  return true;
 }
 
 /** A standard-library path's meanings, from the standard facts. */
@@ -480,6 +537,11 @@ export function sourceTraitMember(
 /** How an inherent method takes `self`, and what its impl must prove. */
 export type InherentMethod = {
   form: string;
+  /** Its written return type (empty for none) and parameters besides `self`. */
+  returns: string;
+  arity: number;
+  /** The type's name as its crate writes it, which `Self` stands for. */
+  owner: string;
   /** A bounded impl: its predicates, its self type's written arguments, and where its paths resolve. */
   proof?: {
     place: Place;
@@ -501,13 +563,50 @@ export function sourceInherentMethod(
   parts: readonly string[],
   name: string,
 ): InherentMethod | undefined {
+  const method = inherentFunction(ref, parts, name);
+  return method && !["none", "unknown"].includes(method.form)
+    ? method
+    : undefined;
+}
+
+/**
+ * Whether a dependency type has an associated function of this name that a
+ * path names (`itoa::Buffer::new`): one public function of the name in an
+ * unbounded inherent impl covering every instance of the type. An inherent
+ * item comes before any trait's for a path, so it is the target.
+ */
+export function sourceAssociatedFunction(
+  ref: SourceRef,
+  parts: readonly string[],
+  name: string,
+): InherentMethod | undefined {
+  const method = inherentFunction(ref, parts, name);
+  return method && !method.proof && method.form !== "unknown"
+    ? method
+    : undefined;
+}
+
+/** The type's one public inherent function of the name, read from source. */
+function inherentFunction(
+  ref: SourceRef,
+  parts: readonly string[],
+  name: string,
+): InherentMethod | undefined {
   const found = parts.length ? meanings(ref, parts) : undefined;
   const types = found?.filter((d) => d.atom === "type");
   const item = types?.length === 1 ? types[0]!.item : undefined;
   if (!item) return undefined;
   const crate = crateSource(ref.reader, item.place.key);
   const module = crate && crateModule(crate, item.place.module);
-  if (!module || module.open || module.failed) return undefined;
+  // A macro there cannot add a second inherent method of a name already
+  // declared for the type (E0592), and with no attribute macro reachable
+  // none rewrites the declared one.
+  if (
+    !module ||
+    module.failed ||
+    (module.open && !macrosBounded(ref.reader, item.place.key, module))
+  )
+    return undefined;
   let method: InherentMethod | undefined;
   for (const impl of module.inherent?.get(item.name) ?? []) {
     if (!impl.methods || impl.hidden.includes(name)) return undefined;
@@ -515,8 +614,13 @@ export function sourceInherentMethod(
     if (declared === undefined) continue;
     if (impl.parameters !== item.params || method) return undefined;
     if (impl.bounded && !impl.predicates) return undefined;
+    const signature = impl.signatures?.[name];
+    if (!signature) return undefined;
     method = {
       form: declared,
+      returns: signature.returns,
+      arity: signature.arity,
+      owner: item.name,
       ...(impl.bounded
         ? {
             proof: {
@@ -528,9 +632,7 @@ export function sourceInherentMethod(
         : {}),
     };
   }
-  return method && !["none", "unknown"].includes(method.form)
-    ? method
-    : undefined;
+  return method;
 }
 
 /**

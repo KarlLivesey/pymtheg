@@ -6,7 +6,11 @@ import {
 import { StudioError } from "./service.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
 import * as studio from "./service.js";
-import { listCodeLinks } from "../architecture/code-links-list.js";
+import {
+  codeLinkDifference,
+  listCodeLinks,
+} from "../architecture/code-links-list.js";
+import { recordLinkProposal } from "../architecture/code-links-planned.js";
 import {
   planCodeStatuses,
   PlanVersionError,
@@ -148,14 +152,15 @@ export async function architectureReadRoutes({
     req.method === "GET" &&
     url.pathname === "/api/architecture/code-status"
   ) {
-    // Code items' shown status, from the last code index (never indexes).
+    // Code items' shown status, from the last code index (never indexes,
+    // never walks the project).
     const cancel = abortOnClose(res);
     try {
       return send(
         (
           await planCodeStatuses({
             root: service.root,
-            noSync: true,
+            storedGraph: true,
             signal: cancel.signal,
           })
         ).statuses,
@@ -166,6 +171,25 @@ export async function architectureReadRoutes({
       throw error;
     }
   }
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/code-link-difference"
+  ) {
+    // Read-only, from the last code index, like the record's linked code.
+    const cancel = abortOnClose(res);
+    const result = await codeLinkDifference({
+      root: service.root,
+      link: url.searchParams.get("link") ?? "",
+      noSync: true,
+      signal: cancel.signal,
+    });
+    return send({
+      available: result.available,
+      reason: result.reason,
+      rows: result.difference?.entries ?? [],
+      complete: result.difference?.complete ?? true,
+    });
+  }
   if (req.method === "GET" && url.pathname === "/api/architecture/code-links") {
     // Read-only, from the last code index: Studio never indexes on a click.
     const cancel = abortOnClose(res);
@@ -175,10 +199,28 @@ export async function architectureReadRoutes({
       noSync: true,
       signal: cancel.signal,
     });
+    const proposal = listed.links.length
+      ? null
+      : await recordLinkProposal({
+          root: service.root,
+          record: url.searchParams.get("record") ?? "",
+          noSync: true,
+          signal: cancel.signal,
+        });
+    const proposed = proposal?.status === "proposed" ? proposal.symbol : null;
     const view: RecordCodeLinks = {
+      proposal: proposal && {
+        status: proposal.status,
+        reason: proposal.reason,
+        ref: proposed?.graphId ?? null,
+        name: proposed?.identity ?? null,
+        path: proposed?.path ?? null,
+        line: proposed?.line ?? null,
+      },
       links: listed.links.map((r) => ({
         id: r.link.id,
         state: r.state,
+        recordChanged: r.recordChanged ?? false,
         name: r.current?.name ?? r.link.symbol.name,
         kind: r.current?.kind ?? r.link.symbol.kind,
         path: r.current?.path ?? r.link.symbol.path,
