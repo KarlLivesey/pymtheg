@@ -154,6 +154,16 @@ function statusText(s: PlanVersionStatus): string[] {
           .map((l) => `\n    -> ${l.identity} ${l.path} (${l.state})`)
           .join(""),
     );
+  if (v.missingCodeTotal) {
+    lines.push(`Planned code no longer there (${v.missingCodeTotal}):`);
+    for (const m of v.missingCode)
+      lines.push(
+        `  MISSING    ${m.item} ${m.title}` +
+          m.links.map((l) => `\n    -> ${l.identity} ${l.path}`).join(""),
+      );
+    if (v.missingCodeTotal > v.missingCode.length)
+      lines.push(`  … ${v.missingCodeTotal - v.missingCode.length} more`);
+  }
   if (s.graph?.staleFiles.length)
     lines.push(
       `Stale files (graph not synced): ${s.graph.staleFiles.join(", ")}`,
@@ -237,7 +247,12 @@ export async function planCommand(
           (c) =>
             `  ${c.direction === "out" ? "->" : "<-"} ${c.kind} ${c.target}`,
         ),
-        ...d.code.map((c) => `  code: ${c.identity} ${c.path} (${c.state})`),
+        ...d.code.flatMap((c) => [
+          `  code: ${c.identity} ${c.path} (${c.state})`,
+          ...(c.doc
+            ? [`    doc: ${c.doc.split("\n").join("\n         ")}`]
+            : []),
+        ]),
         ...d.versions.map(
           (v) =>
             `  ${v.version} (${v.status}): ${v.state}${v.reason ? ` (${v.reason})` : ""}`,

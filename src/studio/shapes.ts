@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { ProjectIR, Type } from "../semantic/core.js";
 import { memberType } from "../semantic/core-types.js";
+import { passModes, type PassMode } from "../language/ast.js";
 export type ValueShape =
   | { kind: "bool" | "int" | "nat" | "string" | "unit"; label: string }
   | { kind: "list"; label: string; item: ValueShape }
@@ -21,7 +22,7 @@ export interface CallableShape {
     shape: ValueShape;
     typeKey?: string;
     bound?: string;
-    mode?: "value" | "take" | "borrow";
+    mode?: PassMode;
   }[];
   result: ValueShape;
   abstract: boolean;
@@ -196,7 +197,7 @@ export function isCallableShape(v: unknown): v is CallableShape {
         isValueShape(p.shape) &&
         (p.mode === undefined ||
           (typeof p.mode === "string" &&
-            ["value", "take", "borrow"].includes(p.mode))) &&
+            (passModes as readonly string[]).includes(p.mode))) &&
         (p.bound === undefined ||
           (typeof p.bound === "string" && /^\d+$/.test(p.bound))),
     ) &&

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { identifierProblem } from "../shared/names.js";
+import { passModes } from "../language/ast.js";
 import type { InterfaceType } from "./interface-builder.js";
 import type { SignatureEdit } from "./interface-data.js";
 export function checkSourceName(value: string, label: string): void {
@@ -21,7 +22,7 @@ export function signatureParts(
       checkSourceName(p.name, "Input");
       if (seen.has(p.name)) throw Error("Each input needs a different name.");
       seen.add(p.name);
-      if (p.mode && !["value", "take", "borrow"].includes(p.mode))
+      if (p.mode && !(passModes as readonly string[]).includes(p.mode))
         throw Error("Unsupported parameter passing mode.");
       return `${p.mode && p.mode !== "value" ? p.mode + " " : ""}${p.name}: ${type(p.type)}`;
     })

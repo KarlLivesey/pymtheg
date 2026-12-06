@@ -212,9 +212,11 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             a.expr.span,
             a.mode === "borrow"
               ? "Borrow this resource for the call; ownership stays with this component."
-              : a.mode === "take"
-                ? "Transfer ownership to the callee. Its cleanup obligations still need checking."
-                : undefined,
+              : a.mode === "borrow mut"
+                ? "Mutably borrow this resource for the call; its lifecycle state and ownership stay with this component."
+                : a.mode === "take"
+                  ? "Transfer ownership to the callee. Its cleanup obligations still need checking."
+                  : undefined,
           );
           const input = b.fields.at(-1)!;
           const reason =

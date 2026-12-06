@@ -13,7 +13,11 @@ import {
   resolveAlias,
   type CheckContext,
 } from "./core-context.js";
-import { checkCallable, checkMachine } from "./core-declarations.js";
+import {
+  checkCallable,
+  checkMachine,
+  checkMachineHasRules,
+} from "./core-declarations.js";
 import { checkInterfaceEffects, checkInterfaces } from "./core-interfaces.js";
 import { checkEffects } from "./core-effects.js";
 import {
@@ -77,6 +81,8 @@ export function typecheck(snapshot: Snapshot): ProjectIR {
     if (callable(d)) checkCallable(ctx, d);
     else if (d.kind === "machine") checkMachine(ctx, d);
   }
+  for (const d of ir.declarations)
+    if (d.kind === "machine") checkMachineHasRules(ctx, d);
   checkEffects(ctx);
   checkInterfaceEffects(ctx);
   // Unresolved syntax affects the module; holes/errors propagate over resolved dependencies.

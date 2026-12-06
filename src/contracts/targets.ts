@@ -66,17 +66,46 @@ function hasIntegers(t: ContractType): boolean {
       return hasIntegers(t.ok) || hasIntegers(t.error);
   }
 }
-function types(doc: ContractDocument): ContractType[] {
+type Parameter = Extract<
+  ContractDocument["declarations"][number],
+  { kind: "callable" }
+>["parameters"][number];
+/** The smallest listed native type that holds a bounded Nat parameter. */
+function nativeNat(
+  p: Parameter,
+  native: readonly (readonly [bigint, string])[],
+): string | undefined {
+  if (p.bound === undefined) return undefined;
+  const bound = BigInt(p.bound);
+  return native.find(([max]) => bound <= max)?.[1];
+}
+const rustNat = [[2n ** 64n - 1n, "u64"]] as const,
+  goNat = [
+    [2n ** 31n - 1n, "int"],
+    [2n ** 63n - 1n, "int64"],
+    [2n ** 64n - 1n, "uint64"],
+  ] as const;
+function types(
+  doc: ContractDocument,
+  native: readonly (readonly [bigint, string])[],
+): ContractType[] {
   return doc.declarations.flatMap((d) =>
     d.kind === "record"
       ? d.fields.map((f) => f.type)
       : d.kind === "union"
         ? d.variants.flatMap((v) => (v.payload ? [v.payload] : []))
         : d.kind === "callable"
-          ? [...d.parameters.map((p) => p.type), d.result]
+          ? [
+              ...d.parameters
+                .filter((p) => !nativeNat(p, native))
+                .map((p) => p.type),
+              d.result,
+            ]
           : d.kind === "interface" || d.kind === "implementation"
             ? d.methods.flatMap((m) => [
-                ...m.parameters.map((p) => p.type),
+                ...m.parameters
+                  .filter((p) => !nativeNat(p, native))
+                  .map((p) => p.type),
                 m.result,
               ])
             : [],
@@ -92,6 +121,7 @@ export function generics(
     ? brackets[0] + params.map((p) => p + bound).join(", ") + brackets[1]
     : "";
 }
+const isUnit = (t: ContractType) => t.kind === "primitive" && t.name === "Unit";
 export function emitRust(
   doc: ContractDocument,
   body: ScaffoldBodyMode,
@@ -105,7 +135,7 @@ export function emitRust(
     }),
     alloc = allocator(names.values()),
     symbols: Emission["symbols"] = [],
-    integers = types(doc).some(hasIntegers),
+    integers = types(doc, rustNat).some(hasIntegers),
     interfaces = new Set(
       doc.declarations
         .filter((d) => d.kind === "interface")
@@ -185,10 +215,24 @@ export function emitRust(
       snake,
       "_value",
     );
-    const self = m.receiver === "take" ? "self" : "&self";
+    const self =
+      m.receiver === "take"
+        ? "self"
+        : m.receiver === "borrow mut"
+          ? "&mut self"
+          : "&self";
     const callable = snake(m.name);
-    return `fn ${rustReserved.has(callable) ? callable + "_contract" : callable}(${[self, ...m.parameters.map((p, i) => `${ps[i]}: ${p.mode === "borrow" ? "&" : ""}${type(p.type)}`)].join(", ")}) -> ${type(m.result)}${m.receiver === "take" ? " where Self: Sized" : ""}`;
+    // A trait with async methods cannot be a trait object, so a suspending
+    // method returns a boxed future, as async-trait expansions do.
+    const result = m.maySuspend
+      ? `std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = ${type(m.result)}> + Send + '_>>`
+      : type(m.result);
+    return `fn ${rustReserved.has(callable) ? callable + "_contract" : callable}(${[self, ...m.parameters.map((p, i) => `${ps[i]}: ${p.mode === "borrow" ? "&" : p.mode === "borrow mut" ? "&mut " : ""}${nativeNat(p, rustNat) ?? type(p.type)}`)].join(", ")}) -> ${result}${m.receiver === "take" ? " where Self: Sized" : ""}`;
   };
+  const methodBody = (m: ContractMethod) =>
+    m.maySuspend && body === "fail-fast"
+      ? 'std::boxed::Box::pin(async move { todo!("Not implemented") })'
+      : stub;
   const contractsOnly = doc.outputMode === "contracts",
     methods: string[] = [];
   const lines = [
@@ -269,7 +313,7 @@ export function emitRust(
           ...d.methods.flatMap((m) => [
             ...m.notes.map((n) => "    // " + cleanComment(n)),
             ...(m.provided
-              ? [`    ${method(m)} {`, `        ${stub}`, "    }"]
+              ? [`    ${method(m)} {`, `        ${methodBody(m)}`, "    }"]
               : [`    ${method(m)};`]),
           ]),
           "}",
@@ -287,7 +331,7 @@ export function emitRust(
           ...d.methods.flatMap((m) => [
             "    #[allow(unused_variables)]",
             `    ${method(m)} {`,
-            `        ${stub}`,
+            `        ${methodBody(m)}`,
             "    }",
           ]),
           "}",
@@ -300,16 +344,21 @@ export function emitRust(
           snake,
           "_value",
         );
+        const params = d.parameters.map(
+            (p, i) =>
+              `${ps[i]}: ${p.mode === "borrow" ? "&" : p.mode === "borrow mut" ? "&mut " : ""}${nativeNat(p, rustNat) ?? type(p.type)}`,
+          ),
+          prefix = d.maySuspend ? "async fn" : "fn";
         if (contractsOnly) {
           methods.push(
             ...d.notes.map((n) => "    // " + cleanComment(n)),
-            `    fn ${name}(&self${d.parameters.length ? ", " : ""}${d.parameters.map((p, i) => `${ps[i]}: ${p.mode === "borrow" ? "&" : ""}${type(p.type)}`).join(", ")}) -> ${type(d.result)};`,
+            `    ${prefix} ${name}(${["&self", ...params].join(", ")}) -> ${type(d.result)};`,
           );
           break;
         }
         lines.push(
           "#[allow(unused_variables)]",
-          `pub fn ${name}(${d.parameters.map((p, i) => `${ps[i]}: ${p.mode === "borrow" ? "&" : ""}${type(p.type)}`).join(", ")}) -> ${type(d.result)} {`,
+          `pub ${prefix} ${name}(${params.join(", ")}) -> ${type(d.result)} {`,
           body === "fail-fast"
             ? '    todo!("Not implemented");'
             : "    // Implementation intentionally left empty.",
@@ -321,14 +370,23 @@ export function emitRust(
     lines.push("");
   }
   if (contractsOnly)
-    lines.push("pub trait PymthegContracts {", ...methods, "}", "");
+    lines.push(
+      ...(doc.declarations.some((d) => d.kind === "callable" && d.maySuspend)
+        ? ["#[allow(async_fn_in_trait)]"]
+        : []),
+      "pub trait PymthegContracts {",
+      ...methods,
+      "}",
+      "",
+    );
   return {
     source: lines.join("\n"),
     symbols,
     dependencies: integers ? ["num-bigint 0.4"] : [],
     notes: [
-      "Rust owns value/take parameters and borrows borrow parameters; domain lifecycle rules still need implementation.",
-      "Arbitrary-precision integers are never silently narrowed to i64 or u64.",
+      "Rust owns value/take parameters, borrows borrow parameters and mutably borrows borrow mut parameters; domain lifecycle rules still need implementation.",
+      "Unbounded integers are never silently narrowed; a Nat parameter with a stated bound uses u64.",
+      "Callables with remote or io effects are async.",
       ...(layout.recursive
         ? [
             "Recursive value storage uses Box; no allocation or construction logic is generated.",
@@ -352,7 +410,42 @@ export function emitGo(
     ),
     alloc = allocator([...names.values(), "Result", "ResultOk", "ResultErr"]),
     symbols: Emission["symbols"] = [],
-    integers = types(doc).some(hasIntegers);
+    integers = types(doc, goNat).some(hasIntegers),
+    suspends = doc.declarations.some((d) =>
+      d.kind === "callable"
+        ? d.maySuspend
+        : d.kind === "interface" || d.kind === "implementation"
+          ? d.methods.some((m) => m.maySuspend)
+          : false,
+    );
+  // A callable's own Result is the idiomatic (value, error) return, so its
+  // error types implement error. Result elsewhere keeps the generic types.
+  const errors = new Set<string>();
+  let nestedResult = false;
+  const scan = (t: ContractType, top = false) => {
+    if (t.kind === "list") scan(t.element);
+    if (t.kind !== "result") return;
+    if (!top) nestedResult = true;
+    if (t.error.kind === "named") errors.add(t.error.symbolId);
+    scan(t.ok);
+    scan(t.error);
+  };
+  for (const d of doc.declarations)
+    if (d.kind === "callable") {
+      scan(d.result, true);
+      d.parameters.forEach((p) => scan(p.type));
+    } else if (d.kind === "interface" || d.kind === "implementation")
+      d.methods.forEach((m) => {
+        scan(m.result, true);
+        m.parameters.forEach((p) => scan(p.type));
+      });
+    else
+      (d.kind === "record"
+        ? d.fields.map((f) => f.type)
+        : d.kind === "union"
+          ? d.variants.flatMap((v) => (v.payload ? [v.payload] : []))
+          : []
+      ).forEach((t) => scan(t));
   const type = (t: ContractType, owner?: string): string => {
     switch (t.kind) {
       case "primitive":
@@ -379,12 +472,44 @@ export function emitGo(
         return `Result[${type(t.ok)}, ${type(t.error)}]`;
     }
   };
-  const signature = (m: ContractMethod) => {
+  // Parameters and returns of a callable or method: a context first when it
+  // may suspend, and a Result becomes the idiomatic (value, error).
+  const shape = (d: {
+    parameters: ContractMethod["parameters"];
+    result: ContractType;
+    maySuspend?: boolean;
+  }) => {
     const ps = localNames(
-      m.parameters.map((p) => p.name),
-      goReserved,
+      d.parameters.map((p) => p.name),
+      d.maySuspend ? new Set([...goReserved, "ctx"]) : goReserved,
     );
-    return `${upper(m.name)}(${m.parameters.map((p, i) => `${ps[i]} ${p.mode === "borrow" ? "*" : ""}${type(p.type)}`).join(", ")})${m.result.kind === "primitive" && m.result.name === "Unit" ? "" : " " + type(m.result)}`;
+    const params = [
+        ...(d.maySuspend ? ["ctx context.Context"] : []),
+        ...d.parameters.map(
+          (p, i) =>
+            `${ps[i]} ${p.mode === "borrow" || p.mode === "borrow mut" ? "*" : ""}${nativeNat(p, goNat) ?? type(p.type)}`,
+        ),
+      ].join(", "),
+      r = d.result,
+      returns =
+        r.kind === "result"
+          ? isUnit(r.ok)
+            ? " error"
+            : ` (${type(r.ok)}, error)`
+          : isUnit(r)
+            ? ""
+            : " " + type(r),
+      errorNote =
+        r.kind === "result"
+          ? [
+              `Errors: ${r.error.kind === "named" ? names.get(r.error.symbolId)! : type(r.error)}`,
+            ]
+          : [];
+    return { params, returns, errorNote };
+  };
+  const signature = (m: ContractMethod) => {
+    const { params, returns } = shape(m);
+    return `${upper(m.name)}(${params})${returns}`;
   };
   const contractsOnly = doc.outputMode === "contracts",
     methods: string[] = [];
@@ -402,14 +527,22 @@ export function emitGo(
       : []),
     "package contracts",
     "",
-    ...(integers ? ['import "math/big"', ""] : []),
-    "type Result[S any, E any] interface { isResult(S, E) }",
-    "type ResultOk[S any, E any] struct { Value S }",
-    "type ResultErr[S any, E any] struct { Value E }",
-    "func (ResultOk[S, E]) isResult(S, E) {}",
-    "func (ResultErr[S, E]) isResult(S, E) {}",
-    "",
+    ...(suspends ? ['import "context"'] : []),
+    ...(integers ? ['import "math/big"'] : []),
+    ...(suspends || integers ? [""] : []),
+    ...(nestedResult
+      ? [
+          "type Result[S any, E any] interface { isResult(S, E) }",
+          "type ResultOk[S any, E any] struct { Value S }",
+          "type ResultErr[S any, E any] struct { Value E }",
+          "func (ResultOk[S, E]) isResult(S, E) {}",
+          "func (ResultErr[S, E]) isResult(S, E) {}",
+          "",
+        ]
+      : []),
   ];
+  const errorMethod = (receiver: string, text: string) =>
+    `func (${receiver}) Error() string { return ${JSON.stringify(text)} }`;
   for (const d of doc.declarations) {
     const name = names.get(d.symbolId)!;
     symbols.push({ name, symbolId: d.symbolId });
@@ -429,19 +562,26 @@ export function emitGo(
               `    ${fields[i]} ${type(f.type, d.symbolId)} // source field: ${cleanComment(f.name)}`,
           ),
           "}",
+          ...(errors.has(d.symbolId) ? [errorMethod(name, d.name)] : []),
         );
         break;
       }
       case "union": {
         const marker = "is" + name,
           params = generics(d.typeParameters, " any", "[]"),
-          applied = generics(d.typeParameters, "", "[]");
-        lines.push(`type ${name}${params} interface { ${marker}() }`);
+          applied = generics(d.typeParameters, "", "[]"),
+          error = errors.has(d.symbolId);
+        lines.push(
+          `type ${name}${params} interface { ${error ? "error; " : ""}${marker}() }`,
+        );
         for (const v of d.variants) {
           const variant = alloc(name + "_" + upper(v.name));
           lines.push(
             `type ${variant}${params} struct { ${v.payload ? "Value " + type(v.payload) : ""} }`,
             `func (${variant}${applied}) ${marker}() {}`,
+            ...(error
+              ? [errorMethod(variant + applied, `${d.name}.${v.name}`)]
+              : []),
           );
         }
         break;
@@ -493,7 +633,7 @@ export function emitGo(
         ];
         for (const m of all)
           lines.push(
-            `func (self ${m.receiver === "borrow" ? "*" : ""}${typeName}) ${signature(m)} {`,
+            `func (self ${m.receiver === "borrow" || m.receiver === "borrow mut" ? "*" : ""}${typeName}) ${signature(m)} {`,
             body === "fail-fast"
               ? '    panic("Not implemented")'
               : "    // Implementation intentionally left empty.",
@@ -503,19 +643,19 @@ export function emitGo(
         break;
       }
       case "callable": {
-        const ps = localNames(
-          d.parameters.map((p) => p.name),
-          goReserved,
-        );
+        const { params, returns, errorNote } = shape(d);
         if (contractsOnly) {
           methods.push(
-            ...d.notes.map((n) => "    // " + cleanComment(n)),
-            `    ${name}(${d.parameters.map((p, i) => `${ps[i]} ${p.mode === "borrow" ? "*" : ""}${type(p.type)}`).join(", ")})${d.result.kind === "primitive" && d.result.name === "Unit" ? "" : " " + type(d.result)}`,
+            ...[...d.notes, ...errorNote].map(
+              (n) => "    // " + cleanComment(n),
+            ),
+            `    ${name}(${params})${returns}`,
           );
           break;
         }
         lines.push(
-          `func ${name}(${d.parameters.map((p, i) => `${ps[i]} ${p.mode === "borrow" ? "*" : ""}${type(p.type)}`).join(", ")})${d.result.kind === "primitive" && d.result.name === "Unit" ? "" : " " + type(d.result)} {`,
+          ...errorNote.map((n) => "// " + n),
+          `func ${name}(${params})${returns} {`,
           body === "fail-fast"
             ? '    panic("Not implemented")'
             : "    // Implementation intentionally left empty.",
@@ -543,6 +683,7 @@ export function emitGo(
     notes: [
       "Go has no affine ownership or immutable slices; take/borrow and nonnegativity remain documented obligations.",
       "Tagged unions use sealed interfaces and empty marker methods; no business implementation is generated.",
+      "A callable's Result is returned as (value, error); its error types implement error. Callables with remote or io effects take ctx context.Context first. A Nat parameter with a stated bound uses int, int64 or uint64.",
       ...(layout.recursive
         ? [
             "Recursive records use pointers for finite layout; nil is not automatically a valid source value.",
