@@ -6,8 +6,8 @@ import type { QueryView } from "./command-queries-view.js";
 import * as graphStore from "./store.js";
 
 /** Symbols a selector names: a symbol id, a name or recorded identity, a
- * `Type::method` path (below), or a `path:line[:column]` place, innermost
- * declarations first. */
+ * `Type::method` path or a Go `T.M` method (below), or a
+ * `path:line[:column]` place, innermost declarations first. */
 export function selectSymbols(
   store: SqliteGraphStore,
   { locations, located, symbol }: QueryView,
@@ -22,6 +22,8 @@ export function selectSymbols(
   if (named.length) return named.map(located);
   const pathed = pathSymbols(store, input, limit);
   if (pathed.length) return pathed.map(located);
+  const methods = receiverMethods(store, input, limit);
+  if (methods.length) return methods.map(located);
   const match = /^(.*?):(\d+)(?::(\d+))?$/.exec(input);
   if (!match) return [];
   const path = match[1]!,
@@ -120,6 +122,33 @@ function pathSymbols(
         wanted.every(
           (part, i) => have[have.length - wanted.length + i] === part,
         )
+      );
+    })
+    .slice(0, limit + 1);
+}
+
+/**
+ * `T.M`, the natural spelling of a Go method, selects the method `M` whose
+ * receiver is `T` or `*T` (recorded as `(T).M` or `(*T).M`; type parameters
+ * on the receiver are ignored). Go allows only one of the two for a name, so
+ * each type gives at most one; several types named `T` stay ambiguous.
+ */
+function receiverMethods(
+  store: SqliteGraphStore,
+  input: string,
+  limit: number,
+): GraphSymbol[] {
+  const match = /^([\p{L}_][\p{L}\p{N}_]*)\.([\p{L}_][\p{L}\p{N}_]*)$/u.exec(
+    input,
+  );
+  if (!match) return [];
+  const [, type, name] = match as unknown as [string, string, string];
+  return graphStore
+    .namedSymbolsWith(store, name, type, 10001)
+    .filter((s) => {
+      const identity = s.identity.replace(/\[[^\]]*\]/g, "");
+      return (
+        identity === `(${type}).${name}` || identity === `(*${type}).${name}`
       );
     })
     .slice(0, limit + 1);

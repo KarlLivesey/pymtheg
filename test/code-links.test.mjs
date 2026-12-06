@@ -440,6 +440,43 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       ],
     );
     assert.match(unlinked.planned[0].suggestions[0].graphId, /^symbol:/);
+    // Plan status proposes the link at a planned location only when exactly
+    // one symbol is there; it is never made by itself.
+    assert.equal(
+      (
+        await pym(
+          root,
+          "plan",
+          "add",
+          "M2",
+          "--kind",
+          "method",
+          "--title",
+          "Later",
+          "--symbol",
+          "Repo.Unwritten",
+        )
+      ).code,
+      0,
+    );
+    const proposals = Object.fromEntries(
+      (await planVersionStatus(options)).version.items
+        .filter((i) => i.item.startsWith("M"))
+        .map((i) => [
+          i.item,
+          i.proposal.status === "proposed"
+            ? `proposed ${i.proposal.symbol.identity}`
+            : i.proposal.status,
+        ]),
+    );
+    assert.deepEqual(proposals, {
+      M1: "proposed (*Repo).Load",
+      M2: "missing",
+    });
+    assert.equal(
+      (await listCodeLinks({ ...options, record: "M1" })).links.length,
+      0,
+    );
     const publicNames = unlinked.symbols.map((s) => s.identity);
     assert.ok(publicNames.includes("Repo"), publicNames.join());
     assert.ok(publicNames.includes("begin"));
@@ -1251,6 +1288,14 @@ test("plan versions: built comes from code links; finish needs every item built,
         ["v2", "finished"],
         ["v1", "finished"],
       ],
+    );
+    // Planned code that is deleted shows in the open version, whether or
+    // not its record is in that version (R5 never was).
+    await rm(join(root, "gopkg", "store.go"));
+    const gone = (await planVersionStatus(options)).version;
+    assert.deepEqual(
+      [gone.missingCode.map((m) => m.item), gone.missingCodeTotal],
+      [["R4", "R5"], 2],
     );
   } finally {
     await rm(root, { recursive: true, force: true });
