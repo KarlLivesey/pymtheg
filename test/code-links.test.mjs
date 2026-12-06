@@ -800,23 +800,28 @@ test("two link writers wait for a held planning lock and both succeed", async ()
         ),
       };
     });
-    // Readiness: both writers have the locked database open.
+    // Readiness: one writer has the locked database open, and the other
+    // has it open too or waits for the design lock that writer holds.
+    const designLock = join(root, ".pymtheg", "shared", "design.lock");
     const opened = async (pid) => {
+      const files = new Set();
       try {
         for (const fd of await readdir(`/proc/${pid}/fd`))
-          if (
-            (await readlink(`/proc/${pid}/fd/${fd}`).catch(() => "")) ===
-            database
-          )
-            return true;
+          files.add(await readlink(`/proc/${pid}/fd/${fd}`).catch(() => ""));
       } catch {
-        return true; // exited already (reported by its result below)
+        return { database: true, lock: true }; // exited (result below)
       }
-      return false;
+      return { database: files.has(database), lock: files.has(designLock) };
     };
-    for (const { child } of adds)
-      while (!(await opened(child.pid)))
-        await new Promise((next) => setImmediate(next));
+    for (;;) {
+      const states = await Promise.all(adds.map((a) => opened(a.child.pid)));
+      if (
+        states.some((s) => s.database) &&
+        states.every((s) => s.database || s.lock)
+      )
+        break;
+      await new Promise((next) => setImmediate(next));
+    }
     holder.stdin.write("go\n");
     const results = await Promise.all(adds.map((a) => a.done));
     for (const { code, out } of results) {
