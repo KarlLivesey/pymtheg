@@ -37,8 +37,11 @@ expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
      | '(' expr ')' | unary expr | expr binary expr | 'unknown' string ;
 machine = 'machine' name [ '(' name ':' 'Nat' '=' integer { ',' ... } ')' ]
           '{' { state | event | invariant } '}' ;
-state = 'state' name [ '[' size ']' ] ':' ('Bool'|'Int'|'Nat')
-        ['in' integer '..' integer] '=' expr ';' ;
+state = 'state' name [ '[' size ']' ] ':' ('Bool'|'Int'|'Nat'|'Duration')
+        ['in' bound '..' bound] '=' expr ';' ;  bound = integer | duration ;
+clock = 'clock' duration [ 'when' expr ] ';' ;
+timer = 'timer' name 'upto' duration [ '=' expr ] ';' ;
+duration = integer ('ms'|'s'|'min'|'h'|'d') ;   (* no space: 30min *)
 event = [ 'fair' ] 'event' name [ binders ] 'when' expr
         '{' { [ name '.' ] name [ '[' expr ']' ] '=' expr ';' } '}' ;
 invariant = 'invariant' name [ binders ] '=' expr ';' ;
@@ -72,6 +75,13 @@ A machine may read and assign another machine's state as `M.s`. Checking it
 composes it with every machine it reaches: their states, events and rules are
 merged (named `M.s`, `M.e`, `M.rule`) and the events interleave. A machine
 that another machine composes needs no rules of its own.
+A machine with `clock 5min;` counts time in whole clock steps (a duration
+that is not a whole number of steps is refused). Time passes by an implicit
+fair `tick` event, enabled while the clock's `when` guard holds, which
+advances every `timer` by one step; events take no time. A timer `upto B`
+stands for "more than B" after B, so it may only be compared with durations
+up to B or reset to one. `Duration` state (for example a backoff delay) takes
+`+`, `-`, `* Nat`, comparisons and `min`/`max`; Duration is machine-only.
 `eventually done after p = q;` says that whenever p holds, q holds then or
 later (without `after`, from the start); with binders it is one rule per
 index. `verify` decides it on the complete state graph, assuming progress

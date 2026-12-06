@@ -79,6 +79,8 @@ function visitShape(
     visitShape(ir, t, ancestors, depth + 1, budget);
   switch (type.kind) {
     case "primitive":
+      if (type.name === "Duration")
+        return { kind: "unsupported", label: "Duration is machine-only" };
       return {
         kind: (
           {
