@@ -17,8 +17,7 @@ Each `grammars/<language>/` directory holds:
 checks; `--write` replaces). It is a maintainer tool: `npm ci`, `npm test` and
 the package install never run it, and no install hook exists.
 `test/grammar-vendored.test.mjs` checks every manifest against its `.wasm`
-(sha256, ABI, licence, patch files). Step-by-step rebuild and update:
-`docs/changes/W2-S.md`.
+(sha256, ABI, licence, patch files).
 
 ## go
 
@@ -75,7 +74,7 @@ not upstream):
    function signature or a static item. `safe` stays an ordinary identifier
    everywhere else, unlike upstream PR #256, which reserves it.
 
-Then six more of our own from C-21 (`docs/changes/C-21.md`), each for valid
+Then six more of our own from C-21, each for valid
 Rust the grammar rejected in the sweep pins; each patch file starts with a
 header naming the Rust reference section and any upstream issue or pull
 request:
@@ -96,7 +95,7 @@ request:
 14. `0014-own-struct-pattern-turbofish.patch`: a turbofish in a struct pattern
     (`let S::<T> { .. } = ..`), the struct-pattern line of upstream PR #301.
 
-Then one from C-112 (`docs/changes/C-112.md`):
+Then one from C-112:
 
 15. `0015-own-tuple-element-attributes.patch`: outer attributes on later
     elements of a tuple expression (`(a, #[cfg(feature = "x")] b,)`, Bevy's

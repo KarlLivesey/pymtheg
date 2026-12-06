@@ -21,8 +21,7 @@
 //
 //   node scripts/reindex/fuzz-order.mjs <dist> <seed> <edits> [out.json]
 //
-// The suite runs a short fixed-seed run (test/graph-rust-fuzz-order.test.mjs);
-// docs/changes/C-36.md records the long runs.
+// The suite runs a short fixed-seed run (test/graph-rust-fuzz-order.test.mjs).
 import "../isolated-home.mjs";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
