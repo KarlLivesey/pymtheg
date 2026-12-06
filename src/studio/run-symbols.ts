@@ -8,6 +8,7 @@ import {
 } from "../semantic/core.js";
 import { nodeKey, type Machine } from "../language/ast.js";
 import { expandMachine } from "../behaviour/machine-expand.js";
+import { composeMachine } from "../behaviour/machine-compose.js";
 import type { SymbolView } from "./protocol.js";
 import { valueShape, guidedShapeLimits } from "./shapes.js";
 
@@ -113,7 +114,7 @@ export async function describeRunSymbols(
       ...(d.kind === "machine"
         ? {
             machineDomains: Object.fromEntries(
-              expandedStates(d).map((s) => [
+              expandedStates(ir, d).map((s) => [
                 s.name,
                 s.type.name === "Bool" ? "Bool" : `${s.min}..${s.max}`,
               ]),
@@ -132,10 +133,10 @@ export async function describeRunSymbols(
   }
   return output;
 }
-/** Scope domains name the checked (expanded) state of a parameterised machine. */
-function expandedStates(d: Machine): Machine["states"] {
+/** Scope domains name the checked state: composed and expanded. */
+function expandedStates(ir: ProjectIR, d: Machine): Machine["states"] {
   try {
-    return expandMachine(d).states;
+    return expandMachine(composeMachine(ir, d)).states;
   } catch {
     return d.states;
   }
