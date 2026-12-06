@@ -4,12 +4,6 @@
 // design editing; this class adds source contracts and architecture and
 // implementation records, each kept in a service-*.ts collaborator, and owns
 // closing them in order.
-import {
-  clearImplementationFileCatalog,
-  createImplementationFileCatalog,
-  implementationFilePage,
-  type ImplementationFileCatalog,
-} from "../implementation/files.js";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import type { SourceSelection } from "../shared/source-contracts.js";
 import {
@@ -31,7 +25,6 @@ import * as records from "./service-architecture-records.js";
 import type { RecordFilters } from "./service-architecture-records.js";
 import * as edits from "./service-architecture-edits.js";
 import type { ArchitectureImports } from "./service-architecture-imports.js";
-import * as implementation from "./service-implementation.js";
 import { savePlanItem as savePlanItemRecord } from "./service-plan-item.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { sourceContractDetail as sourceDetail } from "./service-source-detail.js";
@@ -52,12 +45,11 @@ export interface StudioService extends StudioWorkspace {
   initializeOnFirstWrite: boolean;
   /**
    * D22: the trust answer the first write's initialisation records, set by
-   * a caller for one write (Studio's implementation observe and link), so a
+   * a caller for one write (an MCP write or a requirement link), so a
    * project is initialised only once that write proceeds.
    */
   firstWriteTrust: ProjectTrust | undefined;
   closing: Promise<void> | null;
-  implementationFileCatalog: ImplementationFileCatalog | null;
   readonly sources: SourceCatalogues;
   readonly architecture: ArchitectureAccess;
   readonly imports: ArchitectureImports;
@@ -86,7 +78,6 @@ export function createStudioService(
     initializeOnFirstWrite: false,
     firstWriteTrust: undefined,
     closing: null,
-    implementationFileCatalog: null,
     sources: sourceCatalogues.createSourceCatalogues(root, {
       isClosed,
       project: () => studioWorkspace.project(service),
@@ -97,16 +88,6 @@ export function createStudioService(
     imports: architectureImports.createArchitectureImports(root, architecture),
   });
   return service;
-}
-function implementationContext(
-  service: StudioService,
-): implementation.ImplementationQueryContext {
-  return {
-    architecture: service.architecture,
-    sources: service.sources,
-    isClosed: () => service.closed,
-    track: (abort, done) => studioWorkspace.trackQuery(service, abort, done),
-  };
 }
 async function trackTrial<T>(
   service: StudioService,
@@ -186,20 +167,6 @@ export async function architectureRecordsPage(
     revision,
     codeStatuses,
     filters,
-  );
-}
-
-export async function implementationVersions(
-  service: StudioService,
-  offset?: number,
-  limit?: number,
-  options?: Record<string, unknown>,
-) {
-  return queries.implementationVersions(
-    service.architecture,
-    offset,
-    limit,
-    options,
   );
 }
 
@@ -547,94 +514,12 @@ export async function savePlanItem(
   );
 }
 
-// Implementation records.
-export async function implementationFiles(
-  service: StudioService,
-  raw: unknown,
-  signal: AbortSignal,
-) {
-  if (service.closed) throw new StudioError(503, "Studio is closing");
-  const abort = new AbortController(),
-    combined = AbortSignal.any([signal, abort.signal]);
-  service.implementationFileCatalog ??= createImplementationFileCatalog(
-    service.root,
-  );
-  try {
-    return await studioWorkspace.trackQuery(
-      service,
-      abort,
-      implementationFilePage(service.implementationFileCatalog, raw, combined),
-    );
-  } catch (error) {
-    if (combined.aborted) throw error;
-    throw new StudioError(
-      400,
-      error instanceof Error ? error.message : String(error),
-    );
-  }
-}
-
-export async function implementationGraph(
-  service: StudioService,
-  raw: unknown,
-  signal?: AbortSignal,
-) {
-  return implementation.implementationGraph(
-    implementationContext(service),
-    raw,
-    signal,
-  );
-}
-
-export async function implementationComparison(
-  service: StudioService,
-  raw: unknown,
-  signal?: AbortSignal,
-) {
-  return implementation.implementationComparison(
-    implementationContext(service),
-    raw,
-    signal,
-  );
-}
-
-export async function observeImplementation(
-  service: StudioService,
-  raw: unknown,
-  signal: AbortSignal,
-) {
-  return implementation.observeImplementation(
-    service.architecture,
-    service.root,
-    (runId) => studioRunner.model(service.runner, runId),
-    raw,
-    signal,
-  );
-}
-
-export async function linkImplementation(
-  service: StudioService,
-  raw: unknown,
-  signal: AbortSignal,
-) {
-  return implementation.linkImplementation(service.architecture, raw, signal);
-}
-
-export async function unlinkImplementation(
-  service: StudioService,
-  raw: unknown,
-  signal: AbortSignal,
-) {
-  return implementation.unlinkImplementation(service.architecture, raw, signal);
-}
-
 /**
- * The two Studio API calls whose storage failures a test simulates: the
- * server calls them through this record, and a test may replace an entry.
+ * The Studio API call whose storage failures a test simulates: the server
+ * calls it through this record, and a test may replace it.
  */
 export const storageHooks = {
   exportArchitectureHistory,
-  observeImplementation,
 };
 
 // Shutdown.
@@ -648,8 +533,6 @@ async function closeResources(service: StudioService): Promise<void> {
   await Promise.allSettled(
     [...service.implementationQueries].map((job) => job.done),
   );
-  if (service.implementationFileCatalog)
-    clearImplementationFileCatalog(service.implementationFileCatalog);
   await closeOutputRegistry(service.outputRegistry);
   for (const trial of service.trials) trial.abort.abort();
   await Promise.allSettled([...service.trials].map((job) => job.done));

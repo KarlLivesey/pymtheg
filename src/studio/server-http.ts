@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import { errorMessage } from "../shared/error-message.js";
-import { ObservationInputError } from "../implementation/capture.js";
 import { ZodError } from "zod";
 import { ArchitectureConflict } from "../architecture/import-merge.js";
 import { json } from "../shared/identity.js";
@@ -92,14 +91,12 @@ export function sendError(res: ServerResponse, error: unknown): void {
   res.statusCode =
     error instanceof StudioError || error instanceof ArchitectureConflict
       ? error.status
-      : error instanceof ZodError || error instanceof ObservationInputError
+      : error instanceof ZodError
         ? 400
         : error instanceof Error &&
             /database is locked|SQLITE_BUSY/i.test(error.message)
           ? 503
-          : /Observed source file was not found|Use an offset|Invalid data:/.test(
-                errorMessage(error),
-              )
+          : /Invalid data:/.test(errorMessage(error))
             ? 400
             : /64 MiB archive limit/.test(errorMessage(error))
               ? 413

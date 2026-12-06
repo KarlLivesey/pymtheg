@@ -27,14 +27,13 @@ import {
   type ArchitectureDocument,
   type ArchitectureIndex,
 } from "../architecture/schema.js";
-import { planningRecordsFor } from "../architecture/plan-entities.js";
+import {
+  entitiesInIndexOrder,
+  planningRecordsFor,
+  type PlanningRecords,
+} from "../architecture/plan-entities.js";
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
-import {
-  versionCatalog,
-  VersionCatalogChanged,
-} from "../implementation/versions.js";
-import { versionCatalogQuerySchema } from "../implementation/protocol.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
@@ -56,8 +55,6 @@ import {
   storeRevisionsById,
   storeReviewHistory,
   storeRevisionPage,
-  storeRevisionLabelCount,
-  storeRevisionMetadata,
   storeWithdrawalHistory,
 } from "../architecture/store.js";
 
@@ -122,6 +119,39 @@ function overviewRevisions(
 }
 
 /** The current revision's ID, read without building its index. */
+/** The planning records of `index` that link to a source contract, in
+ * index order, each with its plan item. A plan document is read only when
+ * one of its records has such a link. */
+function* sourceLinkedPlans(
+  store: ArchitectureStore,
+  index: ArchitectureIndex,
+  records: PlanningRecords,
+) {
+  const linked = new Set(
+    index.edges
+      .filter((e) => e.to.startsWith("source:") && e.from.startsWith("plan:"))
+      .map((e) => e.from),
+  );
+  if (!linked.size) return;
+  const documents = new Map<string, ReturnType<typeof planSchema.parse>>();
+  for (const entity of entitiesInIndexOrder(index, records)) {
+    if (!entity.planning || !linked.has(entity.id)) continue;
+    let document = documents.get(entity.document);
+    if (!document) {
+      document = planSchema.parse(
+        JSON.parse(readStoreDocument(store, index.id, entity.document).text),
+      );
+      documents.set(entity.document, document);
+    }
+    const record =
+      typeof entity.pointer[1] === "number"
+        ? document.items[entity.pointer[1]]
+        : undefined;
+    if (record?.links.some((l) => l.target.startsWith("source:")))
+      yield { entity, record };
+  }
+}
+
 export async function architectureHead(architecture: ArchitectureAccess) {
   const store = await architectureAccess.open(architecture);
   return store ? storeActiveRevisionId(store) : null;
@@ -170,33 +200,6 @@ export async function architectureOverview(
         }))
       : [],
   };
-}
-export async function implementationVersions(
-  architecture: ArchitectureAccess,
-  offset = 0,
-  limit = 50,
-  options: Record<string, unknown> = {},
-) {
-  try {
-    const query = versionCatalogQuerySchema.parse({
-      ...options,
-      offset,
-      limit,
-    });
-    const store = await architectureAccess.open(architecture);
-    // One pass over the stored metadata; only the requested page is kept.
-    return versionCatalog(
-      store ? storeRevisionMetadata(store) : [],
-      store ? storeActiveRevisionId(store) : null,
-      query,
-      store ? (label) => storeRevisionLabelCount(store, label) : undefined,
-    );
-  } catch (error) {
-    throw new StudioError(
-      error instanceof VersionCatalogChanged ? 409 : 400,
-      error instanceof Error ? error.message : String(error),
-    );
-  }
 }
 /** One page of stored revisions, newest first, and the named ones that exist. */
 export async function architectureRevisionPage(
@@ -277,33 +280,19 @@ export async function candidatePlanImpact(
   };
   if (!store || !index) return empty;
   const scope = new Set(files);
-  const documents = new Map<string, ReturnType<typeof planSchema.parse>>();
   const provenance = index.documents.some((d) => d.path === sourceRegistryPath)
     ? [readStoreDocument(store, index.id, sourceRegistryPath)]
     : [];
-  const native = authoredDocuments(index, provenance);
+  const records = planningRecordsFor(store, index);
+  const native = authoredDocuments(index, provenance, records);
   const plans: Parameters<typeof sourcePlanningIssues>[0] = [];
   let outside = 0,
     visited = 0;
-  for (const entity of index.entities) {
+  for (const { entity, record } of sourceLinkedPlans(store, index, records)) {
     if (++visited % 64 === 0) {
       await yieldToCoordinator();
       signal.throwIfAborted();
     }
-    if (!entity.planning) continue;
-    let document = documents.get(entity.document);
-    if (!document) {
-      document = planSchema.parse(
-        JSON.parse(readStoreDocument(store, index.id, entity.document).text),
-      );
-      documents.set(entity.document, document);
-    }
-    const record =
-      typeof entity.pointer[1] === "number"
-        ? document.items[entity.pointer[1]]
-        : undefined;
-    if (!record || !record.links.some((l) => l.target.startsWith("source:")))
-      continue;
     const within = (id: string) =>
       scope.has(id.slice("source:".length, id.lastIndexOf("#")));
     const expectations = Object.fromEntries(
@@ -364,22 +353,23 @@ export async function architectureWork(
     string,
     import("../architecture/work.js").EvidenceSnapshot
   >();
-  const plans = new Map(
-    index.entities.map((e) => [
-      e.id,
-      [
-        ...new Set([
-          ...(e.planning?.hasEvidence && e.planning.evidenceRevision
-            ? [e.planning.evidenceRevision]
-            : []),
-          ...(e.planning?.linkReviewRevision || e.planning?.originRevision
-            ? [e.planning.linkReviewRevision || e.planning.originRevision!]
-            : []),
-          ...Object.values(e.planning?.linkBaselines ?? {}),
-        ]),
-      ],
-    ]),
-  );
+  const records = planningRecordsFor(store, index);
+  // The earlier revisions each planning record's evidence and links name.
+  const plans = new Map<string, string[]>();
+  for (const e of records.each()) {
+    const revisions = [
+      ...new Set([
+        ...(e.planning?.hasEvidence && e.planning.evidenceRevision
+          ? [e.planning.evidenceRevision]
+          : []),
+        ...(e.planning?.linkReviewRevision || e.planning?.originRevision
+          ? [e.planning.linkReviewRevision || e.planning.originRevision!]
+          : []),
+        ...Object.values(e.planning?.linkBaselines ?? {}),
+      ]),
+    ];
+    if (revisions.length) plans.set(e.id, revisions);
+  }
   const needed = new Map<string, Set<string>>();
   const provenance = index.documents.some((d) => d.path === sourceRegistryPath)
     ? [readStoreDocument(store, index.id, sourceRegistryPath)]
@@ -397,30 +387,17 @@ export async function architectureWork(
     const previous = await readStoreIndexAsync(store, id);
     if (previous) history.set(id, projectEvidenceSnapshot(previous, targets));
   }
-  const issues = openArchitectureWork(index, history, provenance);
-  const native = authoredDocuments(index, provenance);
-  const documents = new Map<string, ReturnType<typeof planSchema.parse>>();
+  const issues = openArchitectureWork(index, history, provenance, records);
+  const native = authoredDocuments(index, provenance, records);
   const sourcePlans = [];
-  for (const entity of index.entities.filter((e) => e.planning)) {
-    let plan = documents.get(entity.document);
-    if (!plan) {
-      plan = planSchema.parse(
-        JSON.parse(readStoreDocument(store, index.id, entity.document).text),
-      );
-      documents.set(entity.document, plan);
-    }
-    const position = entity.pointer[1];
-    const record =
-      typeof position === "number" ? plan.items[position] : undefined;
-    if (record?.links.some((l) => l.target.startsWith("source:")))
-      sourcePlans.push({
-        entity,
-        record,
-        origin: native.has(entity.document)
-          ? ("authored" as const)
-          : ("imported" as const),
-      });
-  }
+  for (const { entity, record } of sourceLinkedPlans(store, index, records))
+    sourcePlans.push({
+      entity,
+      record,
+      origin: native.has(entity.document)
+        ? ("authored" as const)
+        : ("imported" as const),
+    });
   if (sourcePlans.length) {
     issues.push(...(await sourceAttention(sources, sourcePlans, signal)));
   }

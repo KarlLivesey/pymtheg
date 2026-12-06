@@ -46,7 +46,7 @@ const cli = (...args) => {
 };
 
 test("CLI imports keep separate sources apart and follow a moved source by its ID", () =>
-  inRoot(async (root) => {
+  inRoot(async (root, app) => {
     const into = join(root, "workspace");
     for (const path of ["requirements", "decisions", "workspace"])
       await mkdir(join(root, path));
@@ -84,19 +84,48 @@ test("CLI imports keep separate sources apart and follow a moved source by its I
       refreshed.json().changes.sources.find((s) => s.id === sourceId).label,
       "Service design",
     );
+    // The design text is committed to Git, so a folder outside the project
+    // is recorded with no path: once moved, it is named by its ID each time.
+    assert.match(cli(moved, "--into", into).stderr, /may have moved/);
     assert.equal(
-      cli(moved, "--into", into).json().revision,
+      cli(moved, "--into", into, "--source-id", sourceId).json().revision,
       refreshed.json().revision,
     );
     const store = await openArchitectureStore(into, { readOnly: true });
     try {
+      const index = readStoreIndex(store);
       assert.equal(
-        readStoreDocument(store, readStoreIndex(store).id, "req.md").text,
+        readStoreDocument(store, index.id, "req.md").text,
         "Changed after move",
       );
+      // No stored document (and so no committed design file) names the
+      // machine path of an imported folder.
+      for (const { path } of index.documents)
+        assert.ok(
+          !readStoreDocument(store, index.id, path).text.includes(root),
+          path,
+        );
     } finally {
       closeArchitectureStore(store);
     }
+    // A design exported from Studio imports as the design it holds.
+    const exported = join(root, "design.json");
+    const source = app(into);
+    await writeFile(
+      exported,
+      JSON.stringify(
+        await studioService.exportArchitecture(source, (await head(source)).id),
+      ),
+    );
+    const copy = join(root, "copy");
+    await mkdir(copy);
+    const restored = cli(exported, "--into", copy);
+    assert.equal(restored.status, 0, restored.stderr);
+    const target = app(copy);
+    assert.equal(
+      await textOf(target, (await head(target)).id, "req.md"),
+      "Changed after move",
+    );
   }));
 
 test("CLI refresh keeps native plans and needs consent to break their links", () =>

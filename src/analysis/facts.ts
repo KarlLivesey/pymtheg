@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-import type { Callable } from "../language/ast.js";
+import type { Callable, TypeRef } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
-import type { Type } from "../semantic/core-types.js";
+import { memberType, type Type } from "../semantic/core-types.js";
 import { typeFact, type Facts } from "./facts-core.js";
 import { refine, refineResolved } from "./facts-refine.js";
 export {
@@ -42,15 +42,28 @@ function fieldFacts(
   facts: Facts,
   path: string,
   type: Type | undefined,
-  depth = 0,
 ): void {
+  for (const field of scalarFields(ir, path, type))
+    facts.set(field.path, typeFact(field.type));
+}
+/**
+ * The primitive fields of a record value, nested records included, each with
+ * its path from `path` (`cfg.headerLen`).
+ */
+export function scalarFields(
+  ir: ProjectIR,
+  path: string,
+  type: Type | undefined,
+  depth = 0,
+): { path: string; type: TypeRef }[] {
   const d = type?.kind === "nominal" ? ir.symbols.get(type.id) : undefined;
-  if (d?.kind !== "type" || !d.fields || depth > 3) return;
-  for (const field of d.fields) {
+  if (d?.kind !== "type" || !d.fields || depth > 3) return [];
+  return d.fields.flatMap((field) => {
     const key = `${path}.${field.name}`;
-    const resolved = ir.types.get(nodeKey(field.type.span));
-    if (resolved?.kind === "primitive")
-      facts.set(key, typeFact({ ...field.type, name: resolved.name }));
-    else fieldFacts(ir, facts, key, resolved, depth + 1);
-  }
+    // A generic record's field is read with the value's type arguments.
+    const resolved = memberType(ir, type!, field.type);
+    return resolved?.kind === "primitive"
+      ? [{ path: key, type: { ...field.type, name: resolved.name } }]
+      : scalarFields(ir, key, resolved, depth + 1);
+  });
 }

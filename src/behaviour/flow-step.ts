@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One ordinary execution step of the top flow frame.
 import type { Expr } from "../language/ast.js";
-import { nodeKey } from "../language/ast.js";
+import { nodeKey, wildcard } from "../language/ast.js";
 import { callable, resourceResult } from "../semantic/core.js";
 import { expressionValue } from "./values.js";
 import {
@@ -10,7 +10,7 @@ import {
   type FlowProgram,
   type FlowState,
 } from "./flow-program.js";
-import { domain } from "./flow-domain.js";
+import { domain, someImplementation } from "./flow-domain.js";
 import {
   applyProtocolEvent,
   clone,
@@ -106,6 +106,54 @@ export function ordinarySuccessors(
     frame.pc = instruction.next;
     return [edge(next, "for")];
   }
+  if (instruction.op === "parallel" && stmt.kind === "parallel") {
+    // Branches share no mutable state (ownership allows only read borrows
+    // in common, and protocol calls are refused below), so running whole
+    // branches in every order covers every interleaving.
+    const key = String(f.pc),
+      remaining =
+        frame.parallel?.[key] ?? instruction.branches!.map((_, i) => i);
+    if (!remaining.length) {
+      delete frame.parallel![key];
+      if (!Object.keys(frame.parallel!).length) delete frame.parallel;
+      frame.pc = instruction.next;
+      return [edge(next, "parallel join")];
+    }
+    return remaining.map((i) => {
+      const branch = clone(next),
+        current = branch.frames.at(-1)!;
+      (current.parallel ??= {})[key] = remaining.filter((j) => j !== i);
+      current.pc = instruction.branches![i]!;
+      return edge(branch, "parallel branch");
+    });
+  }
+  if (instruction.op === "while-enter" && stmt.kind === "while") {
+    const bound = stmt.bound ? value(stmt.bound) : null;
+    if (typeof bound !== "bigint")
+      throw new FlowUnsupported("While bound must be Nat");
+    frame.loops[String(instruction.loop)] = { index: 0n, values: bound };
+    frame.pc = instruction.next;
+    return [edge(next, "while")];
+  }
+  if (instruction.op === "while-test" && stmt.kind === "while") {
+    if (value(stmt.test) !== true) frame.pc = instruction.next;
+    else {
+      const loop = frame.loops[String(instruction.loop)],
+        bound = loop?.values as bigint | undefined;
+      if (loop && bound !== undefined && loop.index >= bound)
+        fail(
+          next,
+          "assertion",
+          `While loop needs more than its bound of ${bound} iterations`,
+          stmt.span,
+        );
+      else {
+        if (loop) loop.index++;
+        frame.pc = instruction.yes!;
+      }
+    }
+    return [edge(next, "while")];
+  }
   if (instruction.op === "retry-enter" && stmt.kind === "retry") {
     const count = value(stmt.count);
     if (typeof count !== "bigint")
@@ -120,16 +168,38 @@ export function ordinarySuccessors(
       frame.lastTag === stmt.outcome &&
       loop.index < (loop.values as bigint)
     ) {
+      // With `within`, time may run out before any later attempt, so the
+      // retry may also stop here (time is not part of the flow state).
+      const stopped = stmt.within ? clone(next) : null;
+      if (stopped) stopped.frames.at(-1)!.pc = instruction.next;
       loop.index++;
       frame.pc = instruction.yes!;
+      return [
+        edge(next, "retry"),
+        ...(stopped ? [edge(stopped, "retry time limit")] : []),
+      ];
     } else frame.pc = instruction.next;
     return [edge(next, "retry")];
   }
   frame.pc = instruction.next;
   switch (stmt.kind) {
     case "let":
+    case "assign":
       frame.env[stmt.name] = value(stmt.expr);
       break;
+    case "try": {
+      const outcome = value(stmt.expr);
+      if (
+        !outcome ||
+        typeof outcome !== "object" ||
+        Array.isArray(outcome) ||
+        !("tag" in outcome)
+      )
+        throw new FlowUnsupported("? requires a tagged value");
+      if (outcome.tag === "Ok") frame.env[stmt.name] = outcome.value;
+      else returned(plan, next, outcome);
+      break;
+    }
     case "own": {
       const resource = plan.ir.declarations.find(
         (d) => d.kind === "resource" && d.name === stmt.resource,
@@ -193,7 +263,8 @@ export function ordinarySuccessors(
         !("tag" in outcome)
       )
         throw new FlowUnsupported("Match requires a tagged value");
-      const arm = instruction.arms?.[outcome.tag];
+      const arm =
+        instruction.arms?.[outcome.tag] ?? instruction.arms?.[wildcard];
       if (!arm)
         throw new FlowUnsupported("Unhandled runtime outcome " + outcome.tag);
       if (arm.binding) frame.env[arm.binding] = outcome.value;
@@ -224,6 +295,11 @@ export function ordinarySuccessors(
         return [edge(next, d.name)];
       const args = stmt.args.map((a) => value(a.expr)),
         env = Object.fromEntries(d.params.map((p, i) => [p.name, args[i]!]));
+      // A shared interface default sees its receiver as `self`.
+      const container = d.member ? plan.ir.symbols.get(d.member.of) : null;
+      if (container?.kind === "interface")
+        env.self = (frame.env[stmt.name.slice(0, stmt.name.indexOf("."))] ??
+          someImplementation(container.name)) as (typeof env)[string];
       for (const [name, bound] of Object.entries(d.meta.bounds))
         if (name !== "result") {
           const v = env[name],
@@ -250,6 +326,10 @@ export function ordinarySuccessors(
           return [edge(next, d.name)];
         }
       if (d.meta.protocol) {
+        if (next.frames.some((x) => x.parallel))
+          throw new FlowUnsupported(
+            `A parallel branch calls ${d.name}, which is linked to a protocol machine; interleaving parallel branches with a protocol machine is not explored yet`,
+          );
         const machineId = plan.operationProtocols.get(d.id)!,
           machine = plan.protocols.get(machineId)!.machine;
         const event = machine.events.find(
@@ -366,6 +446,7 @@ export function ordinarySuccessors(
     }
     case "for":
     case "retry":
+    case "while":
       throw new FlowUnsupported("Unexpected structured instruction");
   }
   return [edge(next)];

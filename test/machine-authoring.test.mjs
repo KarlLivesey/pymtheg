@@ -156,7 +156,7 @@ test("created event model preserves source and exposes the actual failing second
   assert.deepEqual(leased.report.diagnostics, []);
   const leasePlan = lower(leased.ir, "Lease");
   assert.equal(leasePlan.kind, "supported");
-  assert.ok(leasePlan.model.events.some((e) => e.source === "tick"));
+  assert.ok(leasePlan.model.events.some((e) => e.source === "clock tick"));
   assert.throws(
     () =>
       machineDefinitionSource({

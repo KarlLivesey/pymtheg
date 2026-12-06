@@ -4,6 +4,7 @@ import {
   storageDirectory,
   findProjectRoot,
 } from "../storage/local.js";
+import { designFolderFiles } from "../storage/layout.js";
 import { randomUUID } from "node:crypto";
 import {
   lstat,
@@ -178,6 +179,15 @@ async function protectLocalStorage(root: string): Promise<string[]> {
     )
   )
     filesCreated.push(".pymtheg/.gitignore");
+  // The committed design folder (written on every design change) starts
+  // with its merge and ignore rules, so init and a first write agree.
+  const design = resolve(storage, "design");
+  await mkdir(design).catch((error) => {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  });
+  for (const [name, text] of Object.entries(designFolderFiles))
+    if (await createOnce(resolve(design, name), text))
+      filesCreated.push(`.pymtheg/design/${name}`);
   return filesCreated;
 }
 export async function initializeWorkspace(
@@ -307,6 +317,18 @@ async function initialize(
     trust: await checkoutTrust(root),
     trustRecorded,
   };
+}
+/**
+ * The project files every planning surface relies on, checked as `init`
+ * checks them: settings that do not parse (for example with merge-conflict
+ * markers) and an invalid project marker are refused with the file named,
+ * never silently ignored. Returns the project identity, if initialised.
+ */
+export async function checkProjectFiles(
+  root: string,
+): Promise<WorkspaceIdentity | null> {
+  await validateInitConfig(root);
+  return readWorkspace(root);
 }
 /**
  * Initialise `root` exactly as `pymtheg init` with no options would, unless it

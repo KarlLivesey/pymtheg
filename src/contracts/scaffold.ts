@@ -16,7 +16,7 @@ import {
   type ContractMethod,
   type ContractType,
 } from "./document.js";
-import { emitRust, emitGo, generics } from "./targets.js";
+import { emitRust, emitGo, generics, typeParameter } from "./targets.js";
 import { portableContractDocument } from "./portable.js";
 import {
   typeScriptBody,
@@ -32,6 +32,8 @@ export interface Emission {
   symbols: { name: string; symbolId: string }[];
   notes: string[];
   dependencies: string[];
+  /** Contract material this target cannot express, beyond the document's. */
+  omitted?: ContractDocument["omitted"];
 }
 export interface Scaffold extends Omit<Emission, "symbols"> {
   symbols: (Emission["symbols"][number] & {
@@ -54,6 +56,7 @@ const tsReserved = new Set(
     " ",
   ),
 );
+const tsParameter = typeParameter(tsReserved);
 export function nameMap(
   doc: ContractDocument,
   reserved: ReadonlySet<string>,
@@ -110,6 +113,8 @@ function emitTypeScript(
           Nat: "bigint",
           String: "string",
           Unit: "void",
+          // Milliseconds, as setTimeout and Date arithmetic use.
+          Duration: "number",
         }[t.name];
       case "named":
         return (
@@ -117,7 +122,7 @@ function emitTypeScript(
           (t.args?.length ? `<${t.args.map(type).join(", ")}>` : "")
         );
       case "parameter":
-        return t.name;
+        return tsParameter(t.name);
       case "list":
         return `ReadonlyArray<${type(t.element)}>`;
       case "result":
@@ -171,7 +176,7 @@ function emitTypeScript(
     switch (d.kind) {
       case "record":
         lines.push(
-          `export interface ${name}${generics(d.typeParameters, "")} {`,
+          `export interface ${name}${generics(d.typeParameters, "", "<>", tsParameter)} {`,
           ...d.fields.map(
             (f) => `  readonly ${JSON.stringify(f.name)}: ${type(f.type)};`,
           ),
@@ -180,7 +185,7 @@ function emitTypeScript(
         break;
       case "union":
         lines.push(
-          `export type ${name}${generics(d.typeParameters, "")} = ${d.variants.map((v) => `{ readonly tag: ${JSON.stringify(v.name)}${v.payload ? `; readonly value: ${type(v.payload)}` : ""} }`).join(" | ")};`,
+          `export type ${name}${generics(d.typeParameters, "", "<>", tsParameter)} = ${d.variants.map((v) => `{ readonly tag: ${JSON.stringify(v.name)}${v.payload ? `; readonly value: ${type(v.payload)}` : ""} }`).join(" | ")};`,
         );
         break;
       case "resource":
@@ -243,7 +248,7 @@ function emitTypeScript(
         if (contractsOnly) {
           methods.push(
             ...d.notes.map((n) => "  // " + cleanComment(n)),
-            `  ${name}${generics(d.typeParameters, "")}(${ps.join(", ")}): ${resultType};`,
+            `  ${name}${generics(d.typeParameters, "", "<>", tsParameter)}(${ps.join(", ")}): ${resultType};`,
           );
           break;
         }
@@ -266,7 +271,7 @@ function emitTypeScript(
           ...(skipped
             ? ["// Design body not emitted: " + cleanComment(skipped)]
             : []),
-          `export ${d.maySuspend ? "async " : ""}function ${name}${generics(d.typeParameters, "")}(${ps.join(", ")}): ${resultType} {`,
+          `export ${d.maySuspend ? "async " : ""}function ${name}${generics(d.typeParameters, "", "<>", tsParameter)}(${ps.join(", ")}): ${resultType} {`,
           ...(designed ??
             (body === "fail-fast"
               ? ['  throw new Error("Not implemented");']
@@ -385,7 +390,7 @@ export function emitDocument(
     mode: doc.outputMode ?? "stubs",
     contractManifest: contractManifest(doc),
     assurance: "builtin_scaffold",
-    omitted: doc.omitted,
+    omitted: [...doc.omitted, ...(emitted.omitted ?? [])],
   };
 }
 export function scaffold(

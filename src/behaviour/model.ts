@@ -2,7 +2,7 @@
 import { evaluateScalar as evaluate } from "../shared/scalar-expression.js";
 export { evaluateScalar as evaluate } from "../shared/scalar-expression.js";
 import { machineScope } from "../shared/config.js";
-import type { Machine, Expr } from "../language/ast.js";
+import type { Callable, Machine, Expr } from "../language/ast.js";
 import { exprChildren } from "../language/ast.js";
 import { blockedSymbols, type ProjectIR } from "../semantic/core.js";
 import { scalarBinaryOperators, type Scalar } from "../shared/operators.js";
@@ -19,7 +19,7 @@ import {
 import { hash, type Span, json } from "../shared/identity.js";
 import { checkedMachine } from "./machine-data.js";
 import { composeMachine, composedParts } from "./machine-compose.js";
-import { formatDuration } from "./machine-time.js";
+import { formatDuration } from "../language/lexer.js";
 export type State = Record<string, Scalar>;
 export interface GeneratedModel {
   flow?: {
@@ -100,13 +100,30 @@ export function step(m: Machine, s: State, eventName: string | null): State {
   for (const u of event.updates) next[u.name] = evaluate(u.expr, s);
   return next;
 }
+/**
+ * The behaviour entry a simulate or verify run selects: the one flow or
+ * machine with `entry` as its declaration ID or name. Declarations of other
+ * kinds (an imported rule of the same name) are not entries. Undefined when
+ * none or several match.
+ */
+export function entryDeclaration(
+  ir: ProjectIR,
+  entry: string,
+): Machine | Callable | undefined {
+  const matches = ir.declarations.filter(
+    (d): d is Machine | Callable =>
+      (d.kind === "flow" || d.kind === "machine") &&
+      (d.id === entry || d.name === entry),
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
 export function lower(
   ir: ProjectIR,
   entry: string,
   scope: unknown = {},
 ): Preflight {
-  const matches = ir.declarations.filter((d) => d.name === entry);
-  if (matches.length !== 1)
+  const d = entryDeclaration(ir, entry);
+  if (!d)
     return {
       kind: "unsupported",
       reasons: [
@@ -118,7 +135,6 @@ export function lower(
         }.`,
       ],
     };
-  const d = matches[0]!;
   if (blockedSymbols(ir).has(d.id))
     return {
       kind: "incomplete",
@@ -126,7 +142,7 @@ export function lower(
     };
   if (d.kind === "flow") {
     try {
-      const plan = compileFlow(ir, entry, scope),
+      const plan = compileFlow(ir, d.id, scope),
         graph = flowGraph(plan),
         machine = graphMachine(plan, graph);
       const adapted: ProjectIR = {
@@ -134,7 +150,7 @@ export function lower(
         declarations: ir.declarations.map((x) => (x.id === d.id ? machine : x)),
         symbols: new Map(ir.symbols).set(d.id, machine),
       };
-      const lowered = lower(adapted, entry);
+      const lowered = lower(adapted, d.id);
       if (lowered.kind !== "supported") return lowered;
       lowered.model.flow = {
         sourceId: d.id,
@@ -157,9 +173,8 @@ export function lower(
       return { kind: "incomplete", reasons: [String(error)] };
     }
   }
-  if (d.kind !== "machine")
-    return { kind: "unsupported", reasons: ["Select a flow or machine entry"] };
-  return lowerMachine(ir, d, scope);
+  // The only other entry kind.
+  return lowerMachine(ir, d as Machine, scope);
 }
 function lowerMachine(
   ir: ProjectIR,
@@ -196,6 +211,16 @@ function lowerMachine(
     };
   }
   const reasons: string[] = [];
+  // Every event of the composed model has its own name: a repeated name
+  // would merge two events in checking and replay.
+  const eventNames = new Set<string>();
+  for (const e of d.events) {
+    if (eventNames.has(e.name))
+      reasons.push(
+        `Event ${e.name} is declared twice in the composed model at ${e.span.start}`,
+      );
+    eventNames.add(e.name);
+  }
   const stateNames = new Set(d.states.map((s) => s.name)),
     enumValues = new Set(d.states.flatMap((s) => s.values ?? []));
   function supported(e: Expr): void {
@@ -286,7 +311,7 @@ function lowerMachine(
           : "Events are atomic simultaneous updates; deadlock stutters; safety only; one finite machine instance",
         ...(d.clock
           ? [
-              `Time passes by tick, one clock step of ${formatDuration(d.clock.step)}${d.clock.guard ? " while the clock guard holds" : ""}; events take no time; durations are counted in steps${
+              `Time passes by the event "clock tick", one clock step of ${formatDuration(d.clock.step)}${d.clock.guard ? " while the clock guard holds" : ""}; events take no time; durations are counted in steps${
                 composed.states.some((s) => s.timer)
                   ? `; a timer at its bound + 1 step stands for "more than its bound" (${composed.states
                       .filter((s) => s.timer)
@@ -415,7 +440,7 @@ export function replay(
       if (!ir) throw Error("Source IR required for flow replay");
       const source = ir.symbols.get(model.flow.sourceId);
       if (source?.kind !== "flow") throw Error("Missing source flow");
-      const plan = compileFlow(ir, source.name, model.flow.scope),
+      const plan = compileFlow(ir, source.id, model.flow.scope),
         graph = model.flow.graph;
       for (let i = 1; i < trace.length; i++) {
         const from = Number(trace[i - 1]!.values.state),
@@ -473,7 +498,7 @@ export function sourceMappingValid(
       return false;
     try {
       const expected = graphMachine(
-        compileFlow(ir, source.name, model.flow.scope),
+        compileFlow(ir, source.id, model.flow.scope),
         model.flow.graph,
       );
       return (

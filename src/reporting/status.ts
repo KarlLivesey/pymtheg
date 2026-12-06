@@ -1,8 +1,19 @@
 // SPDX-License-Identifier: MIT
 import type { Report, AnalysisResult } from "./report.js";
-/** The declaration a result belongs to: its property ID up to the first `/`. */
-const resultOwner = (x: AnalysisResult) =>
-  x.propertyId.slice(x.propertyId.indexOf("#") + 1).split("/")[0];
+/**
+ * The declaration a result belongs to: its property ID up to the first `/`
+ * after the `#` (a file path may hold `/` too). An entry without a `#` (a
+ * name no single declaration matched) compares with the bare name.
+ */
+function ownedBy(x: AnalysisResult, entry: string): boolean {
+  const id = x.propertyId,
+    hash = id.indexOf("#"),
+    end = id.indexOf("/", hash + 1),
+    owner = end < 0 ? id : id.slice(0, end);
+  return entry.includes("#")
+    ? owner === entry
+    : owner.slice(hash + 1) === entry;
+}
 /**
  * The exit status of a run, for the CLI, MCP and Studio alike. For a run with
  * an entry (simulate and verify), only that declaration's results count;
@@ -11,11 +22,10 @@ const resultOwner = (x: AnalysisResult) =>
  */
 export function exitStatus(r: Report): number {
   const entry = r.session.entry;
-  const owner = entry?.slice(entry.indexOf("#") + 1);
   const results =
-    owner === undefined
+    entry === undefined
       ? r.results
-      : r.results.filter((x) => resultOwner(x) === owner);
+      : r.results.filter((x) => ownedBy(x, entry));
   if (
     r.session.state === "Cancelled" ||
     r.results.some((x) => x.completion === "cancelled")
@@ -93,6 +103,7 @@ export function propertyLabel(result: AnalysisResult): string {
       callContractsHold: "Call requirements",
       postconditionsHold: "Result conditions",
       executionSafe: "Supported execution only",
+      arithmeticDefined: "No division by zero",
       flowCanComplete: "Flow can complete",
     };
     return `${owner} · ${names[property] ?? property}`;
@@ -104,6 +115,7 @@ export function propertyLabel(result: AnalysisResult): string {
     feasibility: "Entry conditions",
     contracts: "Result conditions",
     "call-contract": "Call requirements",
+    arithmetic: "Division by zero",
     "scope-validation": "Scenario scope entries",
     cost: "Work count",
     behaviour: "Behaviour",

@@ -49,8 +49,11 @@ test("common type notation mistakes explain the supported replacement", async ()
     ["op read(n: String[]) -> Unit;", /List<String>/],
     ["type Status = | Ready | Done;", /without a leading/],
     ['type Status = "ready" | "done";', /Ready \| Done/],
-    ["op read(n: Option<String>) -> Unit;", /Some\(String\).*None/],
-    ["op read(n: Map<String, Nat>) -> Unit;", /record.*List/i],
+    [
+      "op read(n: Option<String>) -> Unit;",
+      /Option<T> = Some\(T\) \| None.*Option<String>/,
+    ],
+    ["op read(n: Map<String, Nat>) -> Unit;", /Entry<K, V>.*List<Entry</],
   ])
     await fixture(source, (report) => {
       assert.ok(report.diagnostics.length);
@@ -180,12 +183,18 @@ test("an operation in an expression gets call syntax guidance rather than an unr
 
 test("newcomer syntax errors give an actionable first correction without false spelling advice", async () => {
   for (const [source, hint] of [
-    ["type T = { a?: Nat };", /Optional fields.*None.*Some\(Nat\)/],
+    [
+      "type T = { a?: Nat };",
+      /Optional fields.*Some\(T\) \| None.*Option<Nat>/,
+    ],
     [
       "flow f(a?: Nat) -> Bool { return true; }",
-      /Optional inputs.*None.*Some\(Nat\)/,
+      /Optional inputs.*Some\(T\) \| None.*Option<Nat>/,
     ],
-    ["flow f(n: Nat) -> Bool { while n > 0 {} return true; }", /bounded.*for/],
+    [
+      "flow f() -> Unit { let x = 1; x = 2; }",
+      /x is not mutable; declare it with let mut x/,
+    ],
     [
       "flow f(n: Nat) -> Bool { await g(n); return true; }",
       /call.*finite.*event/i,
@@ -256,8 +265,11 @@ const cases = [
     "op g(n: Nat) -> Unit; flow f(n: Nat) -> Unit { g(n); }",
     /call g\(/i,
   ],
-  ["optional result", "flow f() -> Nat? { return 1; }", /None.*Some\(Nat\)/],
-  ["assignment", "flow f() -> Unit { let x = 1; x = 2; }", /immutable.*let/i],
+  [
+    "optional result",
+    "flow f() -> Nat? { return 1; }",
+    /Some\(T\) \| None.*Option<Nat>/,
+  ],
 ];
 for (const [name, source, hint] of cases)
   test(`newcomer ${name} keeps a source-spanned actionable explanation`, () => {

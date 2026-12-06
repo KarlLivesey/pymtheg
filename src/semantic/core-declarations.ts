@@ -54,6 +54,16 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
       d.span,
     );
   const env: Env = new Map();
+  // A shared interface default reaches its receiver as `self`.
+  const container = d.member ? ctx.ir.symbols.get(d.member.of) : undefined;
+  if (container?.kind === "interface" && d.kind === "flow")
+    bind(
+      ctx,
+      env,
+      "self",
+      { kind: "nominal", id: container.id },
+      container.nameSpan ?? container.span,
+    );
   for (const p of d.params)
     bind(ctx, env, p.name, resolve(ctx, p.type, d), p.span);
   if (d.meta.protocol) {
@@ -156,10 +166,11 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
         "Latency/peak memory require different algebras and are unsupported",
         c.span,
       );
+    // The `time` metric counts elapsed time in durations; others count work.
     expect(
       ctx,
       expression(ctx, c.expr, costEnv, d),
-      primitive("Nat"),
+      primitive(c.metric === "time" ? "Duration" : "Nat"),
       c.expr.span,
     );
     if (d.kind !== "op" && c.kind === "cost")
@@ -172,6 +183,7 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
     if (d.kind === "op" && c.kind === "overhead")
       add(ctx, "K001", "Abstract operations use cost summaries", c.span);
   }
+  checkTimeClauses(ctx, d, costEnv);
   for (const e of d.meta.requires)
     expect(ctx, expression(ctx, e, env, d), primitive("Bool"), e.span);
   const postEnv = new Map(env);
@@ -225,6 +237,18 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
               ctx,
               cancelEnv,
               s.binding,
+              { kind: "nominal", id: rr.resource.id },
+              s.span,
+            );
+        }
+        if (s.kind === "try") {
+          const t = ctx.ir.info.get(nodeKey(s.expr.span))?.type,
+            rr = resourceResult(ctx.ir, t);
+          if (rr && !cancelEnv.has(s.name))
+            bind(
+              ctx,
+              cancelEnv,
+              s.name,
               { kind: "nominal", id: rr.resource.id },
               s.span,
             );
@@ -393,7 +417,7 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
           `${s.name} counts time; declare how time passes, for example clock 1min;`,
           s.span,
         );
-  const seen = new Set<string>(d.clock ? ["tick"] : []);
+  const seen = new Set<string>();
   for (const e of d.events) {
     if (seen.has(e.name)) add(ctx, "N001", `Duplicate event ${e.name}`, e.span);
     seen.add(e.name);
@@ -556,5 +580,43 @@ export function checkMachineHasRules(ctx: CheckContext, d: Machine): void {
       "B001",
       "An event model needs at least one state and at least one rule (invariant or eventually) to check",
       d.span,
+    );
+}
+/** `timeout d` bounds an operation's time and makes Timeout one of its
+ * outcomes, so callers handle it; `deadline d` is a flow's time budget. */
+function checkTimeClauses(ctx: CheckContext, d: Callable, env: Env): void {
+  const { timeout, deadline } = d.meta;
+  for (const clause of [timeout, deadline])
+    if (clause)
+      expect(
+        ctx,
+        expression(ctx, clause.expr, env, d),
+        primitive("Duration"),
+        clause.expr.span,
+      );
+  if (timeout && d.kind !== "op")
+    add(
+      ctx,
+      "K001",
+      "A timeout belongs to an abstract operation; a flow states a deadline",
+      timeout.span,
+    );
+  if (
+    timeout &&
+    d.kind === "op" &&
+    !variants(ctx.ir, resolve(ctx, d.result, d)).has("Timeout")
+  )
+    add(
+      ctx,
+      "T005",
+      `${d.name} can time out, so its result needs a Timeout outcome, for example Result<T, E> where E has a Timeout variant`,
+      timeout.span,
+    );
+  if (deadline && d.kind !== "flow")
+    add(
+      ctx,
+      "K001",
+      "A deadline belongs to a flow; an abstract operation states a timeout or a time cost",
+      deadline.span,
     );
 }
