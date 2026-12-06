@@ -9,6 +9,7 @@
  * checkpoint through Studio's revision-checked document edit; the version
  * change itself is one table transaction. Every function returns plain
  * JSON-safe data for CLI, MCP and Studio wrappers. */
+import { proposeLink, type LinkProposal } from "./code-links-planned.js";
 import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
 import { ArchitectureConflict, nativePlanPath } from "./import-merge.js";
 import { lockError, projectRoot, withStore } from "./code-links-store.js";
@@ -29,6 +30,7 @@ import {
   type EntryProgressState,
   type ItemLink,
   type PlanVersion,
+  type PlanVersionEntry,
 } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
 import { progressContext } from "./plan-progress.js";
@@ -40,6 +42,7 @@ import {
 import { recordsWithCodeAt, withPlanCode, type PlanCode } from "./plan-code.js";
 import { planRecordsReader, type PlanRecords } from "./plan-records-read.js";
 import type { ArchitectureStore } from "./store.js";
+import * as graphStore from "../graph/store.js";
 
 export {
   PlanVersionError,
@@ -206,6 +209,9 @@ export interface PlanVersionItem {
   reason?: string;
   /** Active code links now (state from the code-link resolver). */
   links: { id: string; state: string; identity: string; path: string }[];
+  /** No code link yet and a planned location: the link it proposes (only
+   * when exactly one symbol is there), or why none is. Never applied. */
+  proposal?: LinkProposal;
 }
 export interface PlanVersionStatus {
   schema: typeof planVersionsSchema;
@@ -228,6 +234,11 @@ export interface PlanVersionStatus {
     /** Items still to build (planned or unverified): the first 100, and how many. */
     toBuild: string[];
     toBuildTotal: number;
+    /** The open version only: records planned in the current plan whose
+     * linked code is gone (a link resolved `missing`), whether or not they
+     * are in this version: the first 100, and how many. */
+    missingCode: MissingCode[];
+    missingCodeTotal: number;
     /** One page of the version's items (or of those to build, with `toBuildOnly`). */
     items: PlanVersionItem[];
     itemsTotal: number;
@@ -235,6 +246,15 @@ export interface PlanVersionStatus {
     nextOffset: number | null;
   } | null;
   graph: GraphSummary | null;
+}
+
+export interface MissingCode {
+  item: string;
+  record: string;
+  title: string;
+  kind: string;
+  /** The links whose code is gone. */
+  links: { id: string; state: string; identity: string; path: string }[];
 }
 
 export interface StatusPage {
@@ -260,6 +280,7 @@ const emptyCounts = (): ProgressCounts => ({
 });
 const listedGroups = 100;
 const listedToBuild = 100;
+const listedMissing = 100;
 function pageArgument(
   value: number | undefined,
   fallback: number,
@@ -303,6 +324,49 @@ function itemRow(
   };
 }
 
+/** Code planned in the current plan but no longer there: each record with
+ * a link resolved `missing`, in record order. A version is a shape of the
+ * design, so records built in an earlier version count as well; superseded
+ * records and those dropped from the version do not. Without a code graph
+ * nothing can be confirmed gone. */
+function missingCode(
+  records: PlanRecords,
+  code: PlanCode,
+  entryOf: (item: string) => PlanVersionEntry | undefined,
+): { items: MissingCode[]; total: number } {
+  const items: MissingCode[] = [];
+  let total = 0;
+  if (!code.view) return { items, total };
+  for (const { record, links } of code.records()) {
+    if (!record.startsWith("plan:")) continue;
+    const gone = links.filter((l) => l.state === "missing");
+    if (!gone.length) continue;
+    const item = record.slice(5);
+    const found = records.record(item);
+    if (
+      !found ||
+      found.status === "superseded" ||
+      entryOf(item)?.state === "dropped"
+    )
+      continue;
+    total++;
+    if (items.length < listedMissing)
+      items.push({
+        item,
+        record,
+        title: found.title,
+        kind: found.kind,
+        links: gone.map(({ id, state, identity, path }) => ({
+          id,
+          state,
+          identity,
+          path,
+        })),
+      });
+  }
+  return { items, total };
+}
+
 /** One pass over the chosen version's entries: progress, groups, the items
  * still to build and one page of rows. Memory is one page plus the groups. */
 function statusFrom(
@@ -344,8 +408,23 @@ function statusFrom(
       if (page.toBuildOnly && !left) continue;
       const index = matching++;
       if (index < offset || index >= offset + limit) continue;
-      items.push(itemRow(snapshot.records, entry, state, current));
+      const row = itemRow(snapshot.records, entry, state, current);
+      const record = current.length
+        ? undefined
+        : snapshot.records.record(entry.item);
+      const proposal =
+        record && code.graph && code.view
+          ? proposeLink(code.graph, code.view, record)
+          : null;
+      if (proposal) row.proposal = proposal;
+      items.push(row);
     }
+    const missing =
+      chosen.status === "open"
+        ? missingCode(snapshot.records, code, (id) =>
+            table.versionEntry(db, chosen.id, id),
+          )
+        : { items: [], total: 0 };
     version = {
       ...chosen,
       progress,
@@ -355,6 +434,8 @@ function statusFrom(
       groupsTotal: groups.size,
       toBuild,
       toBuildTotal: progress.planned + progress.unverified,
+      missingCode: missing.items,
+      missingCodeTotal: missing.total,
       items,
       itemsTotal: matching,
       offset,
@@ -596,8 +677,17 @@ export interface PlanItemDetail {
   /** Planned connections: this record's links, and records linking to it.
    * part-of is the record's parent (out) and its parts (in). */
   connections: { direction: "out" | "in"; kind: string; target: string }[];
-  /** Active code links now. */
-  code: { id: string; state: string; identity: string; path: string }[];
+  /**
+   * Active code links now; `doc` is the linked declaration's doc comment, to
+   * read beside the item's design note (`note`).
+   */
+  code: {
+    id: string;
+    state: string;
+    identity: string;
+    path: string;
+    doc?: string;
+  }[];
   /** One page of the versions that included the item, oldest first, with its
    * state there, and how many there are. */
   versions: {
@@ -684,12 +774,23 @@ export async function planItemDetail(
           target: c.from,
         })),
       ],
-      code: links.map(({ id, state, identity, path }) => ({
-        id,
-        state,
-        identity,
-        path,
-      })),
+      code: links.map(({ id, state, identity, path, graphId }) => {
+        const doc =
+          code.graph && graphId
+            ? (
+                graphStore.getSymbol(code.graph, graphId)?.data as
+                  | { doc?: unknown }
+                  | undefined
+              )?.doc
+            : undefined;
+        return {
+          id,
+          state,
+          identity,
+          path,
+          ...(typeof doc === "string" ? { doc } : {}),
+        };
+      }),
       versions: history.rows.map(({ version, status, entry }) => ({
         version,
         status,
