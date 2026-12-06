@@ -22,26 +22,105 @@ REPO="KarlLivesey/pymtheg"
 INSTALL_DIR="${PYMTHEG_INSTALL_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/pymtheg}"
 BIN_DIR="${PYMTHEG_BIN_DIR:-$HOME/.local/bin}"
 BASE="${PYMTHEG_DOWNLOAD_BASE:-https://github.com/$REPO/releases/download}"
+# The install record: which folder this installer owns and the versions it made there.
+RECEIPT=".pymtheg-install"
+nl='
+'
 
 say() { printf '%s\n' "$*"; }
 fail() { printf 'pymtheg: %s\n' "$*" >&2; exit 1; }
 
-# A folder this installer made: it holds versions/ and nothing it did not put there.
-ours() { [ -d "$1/versions" ] && [ -z "$(ls -A "$1" | grep -v -x -e versions -e current)" ]; }
+case "$INSTALL_DIR" in /*) ;; *) fail "PYMTHEG_INSTALL_DIR must be an absolute path." ;; esac
+case "$BIN_DIR" in /*) ;; *) fail "PYMTHEG_BIN_DIR must be an absolute path." ;; esac
+case "$INSTALL_DIR$BIN_DIR" in *"$nl"*) fail "install paths must not contain a line break." ;; esac
+
+# A release tag is used as a folder name: one plain path part, never . or ..
+valid_version() {
+  case "$1" in v[0-9]*) ;; *) return 1 ;; esac
+  case "$1" in *[!0-9A-Za-z._-]* | *..*) return 1 ;; esac
+}
+listed() { case "$nl$2$nl" in *"$nl$1$nl"*) return 0 ;; esac; return 1; }
+
+# Sets $root to the install folder with every link resolved.
+resolve_root() {
+  [ -d "$INSTALL_DIR" ] || fail "$INSTALL_DIR is not a folder."
+  root="$(cd "$INSTALL_DIR" && pwd -P)" || fail "cannot open $INSTALL_DIR."
+  [ "$root" != / ] || fail "PYMTHEG_INSTALL_DIR must not be /."
+}
+
+# The one version in a folder made before install records (0.2.0): it holds only
+# versions/ and a current link that resolves to one of its version folders.
+legacy_version() {
+  [ -z "$(ls -A "$root" | grep -v -x -e versions -e current)" ] || return 1
+  [ -d "$root/versions" ] && [ ! -L "$root/versions" ] && [ -L "$root/current" ] || return 1
+  real="$(cd "$root/current" 2>/dev/null && pwd -P)" || return 1
+  valid_version "${real##*/}" && [ "$real" = "$root/versions/${real##*/}" ] || return 1
+  printf '%s\n' "${real##*/}"
+}
+
+# Fails unless this installer owns $root: its record names $root, or it is a
+# 0.2.0 install, or (with "new") the folder is empty. Sets $recorded to the
+# versions the installer made there, one per line.
+claim() {
+  if [ -f "$root/$RECEIPT" ] && [ ! -L "$root/$RECEIPT" ]; then
+    [ "$(sed -n 1p "$root/$RECEIPT")" = "pymtheg-install 1" ] \
+      && [ "$(sed -n 2p "$root/$RECEIPT")" = "root $root" ] \
+      || fail "$INSTALL_DIR/$RECEIPT does not record this folder (was it moved or copied?); nothing changed."
+    recorded="$(sed -n 's/^version //p' "$root/$RECEIPT")"
+    for v in $recorded; do valid_version "$v" || fail "$INSTALL_DIR/$RECEIPT names an unsafe version '$v'; nothing changed."; done
+  elif [ -e "$root/$RECEIPT" ] || [ -L "$root/$RECEIPT" ]; then
+    fail "$INSTALL_DIR/$RECEIPT is not a plain file; nothing changed."
+  elif [ "${1:-}" = new ] && [ -z "$(ls -A "$root")" ]; then
+    recorded=""
+  else
+    recorded="$(legacy_version)" \
+      || fail "$INSTALL_DIR was not made by this installer; nothing changed. For a new install, set PYMTHEG_INSTALL_DIR to an empty or new folder."
+  fi
+  if [ -L "$root/versions" ] || { [ -e "$root/versions" ] && [ ! -d "$root/versions" ]; }; then
+    fail "$INSTALL_DIR/versions is not a plain folder; nothing changed."
+  fi
+  if [ -e "$root/current" ] && [ ! -L "$root/current" ]; then
+    fail "$INSTALL_DIR/current is not a link; nothing changed."
+  fi
+}
+
+# Replaces the record with $root and the given versions.
+write_receipt() {
+  {
+    printf 'pymtheg-install 1\nroot %s\n' "$root"
+    for v in "$@"; do printf 'version %s\n' "$v"; done
+  } > "$root/$RECEIPT.new" && mv -f "$root/$RECEIPT.new" "$root/$RECEIPT" \
+    || fail "cannot write $INSTALL_DIR/$RECEIPT."
+}
+
+# Removes a version folder the installer made; a link put in its place goes, not its target.
+remove_version() {
+  d="$root/versions/$1"
+  if [ -L "$d" ]; then rm -f "$d"; elif [ -d "$d" ]; then rm -rf "$d"; fi
+}
 
 if [ "${1:-}" = "--uninstall" ]; then
+  [ $# -eq 1 ] || fail "--uninstall takes no other arguments."
+  root=""
+  if [ -e "$INSTALL_DIR" ] || [ -L "$INSTALL_DIR" ]; then
+    resolve_root
+    claim
+  fi
   link="$BIN_DIR/pymtheg"
   if [ -L "$link" ]; then
     case "$(readlink "$link")" in
-      "$INSTALL_DIR"/*) rm -f "$link" ;;
+      "$INSTALL_DIR"/* | "${root:-$INSTALL_DIR}"/*) rm -f "$link" ;;
       *) say "Left $link: it does not point into $INSTALL_DIR." ;;
     esac
   fi
-  if [ -d "$INSTALL_DIR" ]; then
-    ours "$INSTALL_DIR" || fail "$INSTALL_DIR does not look like a Pymtheg install; nothing removed."
-    rm -rf "$INSTALL_DIR"
+  if [ -n "$root" ]; then
+    [ ! -L "$root/current" ] || rm -f "$root/current"
+    for v in $recorded; do remove_version "$v"; done
+    rm -f "$root/$RECEIPT" "$root/$RECEIPT.new"
+    rmdir "$root/versions" 2>/dev/null || true
+    rmdir "$root" 2>/dev/null || say "Left $INSTALL_DIR: it holds files this installer did not make."
   fi
-  say "Pymtheg uninstalled (removed $INSTALL_DIR and $link)."
+  say "Pymtheg uninstalled (removed its files in $INSTALL_DIR and $link)."
   say "Agent entries made by 'pymtheg install' stay; remove them first with 'pymtheg uninstall'."
   exit 0
 fi
@@ -87,6 +166,7 @@ if [ -z "$version" ] && [ -z "${PYMTHEG_DOWNLOAD_BASE:-}" ]; then
 fi
 [ -n "$version" ] || fail "could not find the latest release; set PYMTHEG_VERSION (for example PYMTHEG_VERSION=v0.2.0)."
 case "$version" in v*) ;; *) version="v$version" ;; esac
+valid_version "$version" || fail "'$version' is not a release tag."
 
 # 3. Download and verify against the release's SHA256SUMS.
 asset="pymtheg-$target.tar.gz"
@@ -100,35 +180,49 @@ want="$(awk -v f="$asset" '$2 == f { print $1 }' "$tmp/SHA256SUMS")"
 got="$(sha "$tmp/$asset")"
 [ "$got" = "$want" ] || fail "$asset does not match SHA256SUMS ($got, expected $want); nothing installed."
 
-# 4. Unpack beside the versions, then move into place and relink.
-mkdir -p "$INSTALL_DIR/versions"
-ours "$INSTALL_DIR" || fail "$INSTALL_DIR holds other files; set PYMTHEG_INSTALL_DIR to an empty or new folder."
-dest="$INSTALL_DIR/versions/$version"
-unpack="$INSTALL_DIR/versions/.unpack-$$"
-rm -rf "$unpack"
-mkdir -p "$unpack"
-tar -xzf "$tmp/$asset" -C "$unpack" --strip-components=1 || { rm -rf "$unpack"; fail "could not unpack $asset."; }
-rm -rf "$dest"
+# 4. Claim the folder, record the new version before it exists, unpack it
+# beside the others, then move it into place and relink.
+mkdir -p "$INSTALL_DIR" || fail "cannot create $INSTALL_DIR."
+resolve_root
+claim new
+dest="$root/versions/$version"
+if [ -e "$dest" ] || [ -L "$dest" ]; then
+  listed "$version" "$recorded" || fail "$dest was not made by this installer; nothing changed."
+fi
+listed "$version" "$recorded" || recorded="$recorded$nl$version"
+write_receipt $recorded
+mkdir -p "$root/versions"
+unpack="$root/versions/.unpack-$$"
+trap 'rm -rf "$tmp" "$unpack"' EXIT
+mkdir "$unpack" || fail "cannot create $unpack."
+tar -xzf "$tmp/$asset" -C "$unpack" --strip-components=1 || fail "could not unpack $asset."
+remove_version "$version"
 mv "$unpack" "$dest"
 mkdir -p "$BIN_DIR"
-ln -sfn "$dest" "$INSTALL_DIR/current"
-ln -sf "$INSTALL_DIR/current/bin/pymtheg" "$BIN_DIR/pymtheg"
+ln -sfn "$dest" "$root/current"
+ln -sf "$root/current/bin/pymtheg" "$BIN_DIR/pymtheg"
 say "Installed $dest"
 say "Linked    $BIN_DIR/pymtheg"
 
-# 5. Remove older versions. A running process keeps its files until it exits.
+# 5. Remove the older versions this installer made; anything else in versions/
+# stays. A running process keeps its files until it exits.
 pruned=0
-for d in "$INSTALL_DIR/versions"/*; do
-  [ -d "$d" ] && [ "$d" != "$dest" ] || continue
-  rm -rf "$d" && pruned=$((pruned + 1))
+kept="$version"
+for v in $recorded; do
+  [ "$v" != "$version" ] || continue
+  [ -e "$root/versions/$v" ] || [ -L "$root/versions/$v" ] || continue
+  if remove_version "$v"; then pruned=$((pruned + 1)); else kept="$kept$nl$v"; fi
 done
+write_receipt $kept
 [ "$pruned" -eq 0 ] || say "Removed   $pruned older version(s)"
 
 # 6. PATH: is BIN_DIR on it, and does another pymtheg (an npm global copy) come first?
+# `pymtheg upgrade` runs this script with a system PATH and passes the user's
+# PATH as PYMTHEG_USER_PATH; it is only read here, never searched for commands.
 on_path=0
 first=""
 oldifs="$IFS"; IFS=:
-for dir in $PATH; do
+for dir in ${PYMTHEG_USER_PATH:-$PATH}; do
   [ -n "$dir" ] || continue
   [ "$dir" = "$BIN_DIR" ] && on_path=1
   if [ -z "$first" ] && [ -x "$dir/pymtheg" ] && [ ! -d "$dir/pymtheg" ]; then first="$dir/pymtheg"; fi
