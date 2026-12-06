@@ -6,19 +6,38 @@
  * happened. Source-only links stand wherever there is no answer.
  */
 import { mkdir, realpath } from "node:fs/promises";
-import { resolve } from "node:path";
+import { availableParallelism } from "node:os";
+import { posix, resolve } from "node:path";
 import type {
   ContextFile,
   GraphFile,
   Json,
   ToolchainRequest,
 } from "../../types.js";
+import { contentHash } from "../../identity.js";
 import type { JoinOutcome } from "./toolchain-join.js";
+import {
+  combinedKey,
+  joinRoots,
+  rootManifests,
+  rootRequest,
+  rootRuns,
+  underRoot,
+  uninstalledTarget,
+  type RootPart,
+  type RootRun,
+} from "./toolchain-roots.js";
+import type { RustProbe } from "./toolchain-install.js";
+import { gapOf } from "./toolchain-script-gaps.js";
 import {
   allFeaturesPass,
   degraded,
   joinPass,
 } from "./toolchain-all-features.js";
+import {
+  ALL_FEATURES_SETTING,
+  featureGates,
+} from "./toolchain-feature-gates.js";
 import { inputsReport, verifyRustInputs } from "./toolchain-inputs.js";
 import {
   cargoHomeFor,
@@ -55,6 +74,8 @@ export interface RouteAnswers {
   configuration: string;
   /** Files answered by the all-features pass, with its configuration. */
   configurations?: ReadonlyMap<string, string>;
+  /** With the pass off: files a non-default feature compiles, with the gate. */
+  featureGates?: ReadonlyMap<string, string>;
 }
 
 /** Test hooks for the run (controlled clock and limit). */
@@ -102,6 +123,12 @@ export async function rustRoute(
   }
   const known: { key?: string } = {};
   try {
+    if (
+      request.rustManifest === undefined &&
+      !contextFiles.some((file) => file.path === "Cargo.toml") &&
+      files.length
+    )
+      return await rootlessRoute(request, projectId, files, contextFiles);
     return await route(request, projectId, files, contextFiles, known);
   } catch (error) {
     if (request.signal?.aborted) throw error;
@@ -126,6 +153,17 @@ async function route(
   contextFiles: readonly ContextFile[],
   /** The route's key once it is known, for a failure after that point. */
   known: { key?: string },
+  /** One root of a rootless checkout: its run's part, not answers. */
+  sub?: {
+    collect: (part: RootPart) => void;
+    /** A cache miss starts no run (a query's sync). */
+    cacheOnly: boolean;
+    probe: RustProbe | undefined;
+    /** The root's probe, once its installation is known. */
+    onProbe: (probe: RustProbe) => void;
+    /** A cache-only run missed: the root's index is not cached. */
+    onPending: () => void;
+  },
 ): Promise<RouteAnswers | undefined> {
   const previous =
     request.rustRefresh?.mode === "check" ? request.rustRefresh : undefined;
@@ -178,9 +216,12 @@ async function route(
     workDir,
     request.root,
     request.signal,
-    previous?.probe,
+    sub?.probe ?? previous?.probe,
   );
   if ("unavailable" in install) return unavailable(install.unavailable);
+  sub?.onProbe(probeOf(install));
+  const missingTarget = sub && uninstalledTarget(contexts, install);
+  if (missingTarget) return unavailable(missingTarget);
   // The cheap checks, as the warm query's key makes them.
   const cheap = selected ?? prepareRun(root, install, contexts, workDir);
   if ("unavailable" in cheap) return unavailable(cheap.unavailable);
@@ -220,8 +261,12 @@ async function route(
       known.key = key;
     },
     previous?.key,
-    request.rustRefresh?.mode === "source-first",
+    sub?.cacheOnly || request.rustRefresh?.mode === "source-first",
   );
+  if ("pending" in run && sub) {
+    sub.onPending();
+    return unavailable("the root's index is not cached; an index runs it");
+  }
   if ("pending" in run) {
     request.note({
       status: "stale",
@@ -261,6 +306,35 @@ async function route(
   const configuration =
     configurationFor(install, run.target, run.cfgFlags) +
     (binary ? `, manifest ${plan.manifest}, bin ${binary.name}` : "");
+  const probe = probeOf(install);
+  if (sub) {
+    // The files the run's gaps reach give no answers (as joinPass withholds them).
+    const subWithheld = { ...run.withheld };
+    for (const file of rust) {
+      const gap = gapOf(run.scriptGaps, file.path);
+      if (gap)
+        subWithheld[file.path] ??=
+          `build script of ${gap.package} did not finish`;
+    }
+    sub.collect({
+      documents,
+      withheld: subWithheld,
+      partial,
+      facts: run.facts,
+      standardImpls: standardImpls.methods,
+      // As the freshness check resolves it: an uncached run by its base key.
+      key: run.cached || run.cacheIdentity ? run.key : base.key,
+      cached: run.cached,
+      configuration,
+      probe: probe as unknown as Json,
+      rustAnalyzer: install.analyzer,
+      analyzerVersion: install.analyzerVersion,
+      rustc: install.rustcVersion,
+      elapsedMs: run.elapsedMs,
+      ...(run.stages ? { stages: run.stages } : {}),
+    });
+    return undefined;
+  }
   // Files where a proc macro failed to expand give no answers, nor do the
   // files of a package whose build script did not finish.
   const { joined, withheld, scriptWithheld } = joinPass(
@@ -269,8 +343,10 @@ async function route(
     projectId,
     standardImpls.methods,
   );
-  // Rust files the default configuration does not compile (a module behind
-  // a non-default feature): a second pass with every feature on.
+  // Rust files the default configuration does not compile. One behind a
+  // non-default feature is answered by a second pass with every feature on,
+  // when the project opts in (`graph.rustAllFeatures`; it costs a second
+  // rust-analyzer run); otherwise its links say which feature and setting.
   const configurations = new Map<string, string>();
   const unindexed = rust.filter(
     (file) =>
@@ -278,8 +354,12 @@ async function route(
       !indexed.has(file.path) &&
       !(file.path in withheld),
   );
+  const gates =
+    !partial.length && !plan.manifest
+      ? featureGates(unindexed, rust, contexts)
+      : new Map<string, string>();
   const allFeatures =
-    !partial.length && !plan.manifest && unindexed.length
+    request.rustAllFeatures && gates.size
       ? await allFeaturesPass(
           request,
           {
@@ -310,18 +390,7 @@ async function route(
     rustAnalyzer: install.analyzer,
     version: install.analyzerVersion,
     rustc: install.rustcVersion,
-    probe: {
-      stamp: install.stamp,
-      analyzerVersion: install.analyzerVersion,
-      rustcVersion: install.rustcVersion,
-      sysroot: install.sysroot,
-      host: install.host,
-      identity: install.identity,
-      configuration: install.configuration,
-      ...(install.rustupToolchain
-        ? { rustupToolchain: install.rustupToolchain }
-        : {}),
-    },
+    probe: probe as unknown as Json,
     ...(install.rustupToolchain ? { toolchain: install.rustupToolchain } : {}),
     configuration,
     target: run.target,
@@ -337,17 +406,49 @@ async function route(
       ? { degraded: degraded(run), buildScriptWithheld: scriptWithheld }
       : {}),
     ...(allFeatures ? { allFeatures } : {}),
+    ...(gates.size && !allFeatures
+      ? { featureGated: { files: gates.size, setting: ALL_FEATURES_SETTING } }
+      : {}),
     withheld: withheld as unknown as Json,
     join: joined.counts as unknown as Json,
   });
   // A partial index answers no link: a missing build script output or
   // dependency can make rust-analyzer name another item of the same name.
   if (partial.length) return undefined;
-  // D24: a dependency's version is the lockfile's, recorded only when the
-  // root Cargo.lock (a clean context file) lists that package at exactly the
-  // version rust-analyzer resolved; never a standard-library version.
+  return routeAnswers(
+    joined,
+    () => lockedIn(contextFiles, "Cargo.lock"),
+    install.analyzerVersion,
+    configuration,
+    configurations,
+    allFeatures ? new Map() : gates,
+  );
+}
+
+const probeOf = (install: RustProbe): RustProbe => ({
+  stamp: install.stamp,
+  analyzerVersion: install.analyzerVersion,
+  rustcVersion: install.rustcVersion,
+  sysroot: install.sysroot,
+  host: install.host,
+  identity: install.identity,
+  configuration: install.configuration,
+  ...(install.rustupToolchain
+    ? { rustupToolchain: install.rustupToolchain }
+    : {}),
+});
+
+/**
+ * D24: a dependency's version is the lockfile's, recorded only when the
+ * Cargo.lock (a clean context file) lists that package at exactly the
+ * version rust-analyzer resolved; never a standard-library version.
+ */
+function lockedIn(
+  contextFiles: readonly ContextFile[],
+  path: string,
+): Set<string> {
   const lock = contextFiles.find(
-    (file) => file.path === "Cargo.lock" && file.status === "clean",
+    (file) => file.path === path && file.status === "clean",
   )?.text;
   const locked = new Set<string>();
   if (lock)
@@ -356,8 +457,23 @@ async function route(
       const version = /^version = "([^"]+)"/m.exec(block)?.[1];
       if (name && version) locked.add(`${name} ${version}`);
     }
+  return locked;
+}
+
+/** The route's answers; `lockFor` gives the lock that versions a file's library answers. */
+function routeAnswers(
+  joined: JoinOutcome,
+  lockFor: (path: string) => Set<string>,
+  rustAnalyzer: string,
+  configuration: string,
+  /** Files answered by the all-features pass, with its configuration. */
+  configurations: ReadonlyMap<string, string> = new Map(),
+  /** With that pass off: files a non-default feature compiles, with the gate. */
+  gates: ReadonlyMap<string, string> = new Map(),
+): RouteAnswers {
   const libraryAnswers = new Map<string, Map<number, LibraryAnswer>>();
   for (const [path, group] of joined.libraryAnswers) {
+    const locked = lockFor(path);
     const out = new Map<number, LibraryAnswer>();
     for (const [index, key] of group)
       out.set(index, {
@@ -377,10 +493,199 @@ async function route(
     libraryAnswers,
     traces: joined.traces,
     functionTraces: joined.functionTraces,
-    rustAnalyzer: install.analyzerVersion,
+    rustAnalyzer,
     configuration,
     ...(configurations.size ? { configurations } : {}),
+    ...(gates.size ? { featureGates: gates } : {}),
   };
+}
+
+/** Root manifests run at once (each is a rust-analyzer process and its build). */
+const ROOT_WORKERS = Math.max(1, Math.min(4, availableParallelism() >> 2));
+
+/**
+ * A checkout with no root Cargo.toml: one run per root manifest, joined
+ * together (toolchain-roots.ts). A query's sync loads cached indexes only
+ * and is stale when the combined key moved.
+ */
+async function rootlessRoute(
+  request: ToolchainRequest,
+  projectId: string,
+  files: readonly GraphFile[],
+  contextFiles: readonly ContextFile[],
+): Promise<RouteAnswers | undefined> {
+  const plainContexts = contextFiles.map((file) => ({
+    path: file.path,
+    text: file.status === "clean" ? file.text : undefined,
+  }));
+  const roots = rootManifests(plainContexts);
+  const check =
+    request.rustRefresh?.mode === "check" ? request.rustRefresh : undefined;
+  if (!roots.length) {
+    request.note({
+      status: "unavailable",
+      reason: "no Cargo.toml at the project root",
+    });
+    return undefined;
+  }
+  const parts: (RootPart & { dir: string; covers: string[] })[] = [];
+  const failed: { dir: string; reason: string; key?: string }[] = [];
+  const probes: Record<string, RustProbe> = {};
+  // Source first: every run loads its cache only; a miss leaves the route
+  // pending for a later index (as one root's route does).
+  const sourceFirst = request.rustRefresh?.mode === "source-first";
+  let pending = false;
+  // Observations only: each run's wall time, for the slowest in the note.
+  const times: {
+    root: string;
+    ms: number;
+    stages?: Record<string, number>;
+  }[] = [];
+  const started = performance.now();
+  const runRoot = async (run: RootRun) => {
+    const runStarted = performance.now();
+    try {
+      await runOne(run);
+    } finally {
+      const stages = parts.find((part) => part.dir === run.dir)?.stages;
+      times.push({
+        root: run.dir === "" ? `group of ${run.covers.length}` : run.dir,
+        ms: Math.round(performance.now() - runStarted),
+        ...(stages ? { stages } : {}),
+      });
+    }
+  };
+  const runOne = async (run: RootRun) => {
+    request.signal?.throwIfAborted();
+    const fail = (reason: string, key?: string) => {
+      for (const dir of run.covers)
+        failed.push({ dir, reason, ...(key === undefined ? {} : { key }) });
+    };
+    const sub = rootRequest(request, run.dir, (note) => {
+      const n = note as Record<string, unknown>;
+      if (n.status === "unavailable" || n.status === "stale")
+        fail(String(n.reason), typeof n.key === "string" ? n.key : undefined);
+    });
+    const { rustRefresh: _refresh, ...plain } = sub;
+    void _refresh;
+    // A group runs at the checkout root over its members' files, with its
+    // workspace manifest written into the run's copy only.
+    const inGroup = (path: string) =>
+      run.covers.some((dir) => path.startsWith(dir + "/"));
+    const runFiles =
+      "manifest" in run
+        ? files.filter((file) => inGroup(file.path))
+        : underRoot(files, run.dir);
+    const runContexts =
+      "manifest" in run
+        ? [
+            ...contextFiles,
+            {
+              path: "Cargo.toml",
+              text: run.manifest,
+              hash: contentHash(Buffer.from(run.manifest)),
+              status: "clean" as const,
+              diagnostics: [],
+            },
+          ]
+        : underRoot(contextFiles, run.dir);
+    try {
+      await route(
+        plain,
+        projectId,
+        runFiles,
+        runContexts,
+        {},
+        {
+          cacheOnly: check !== undefined || sourceFirst,
+          onPending: () => {
+            pending = true;
+          },
+          // Each root reuses only its own probe: the stamp covers the root's
+          // own toolchain file.
+          probe: check?.probe.roots?.[run.dir],
+          onProbe: (probe) => {
+            probes[run.dir] = probe;
+          },
+          collect: (part) => {
+            parts.push({ ...part, dir: run.dir, covers: run.covers });
+          },
+        },
+      );
+    } catch (error) {
+      if (request.signal?.aborted) throw error;
+      fail(error instanceof Error ? error.message : String(error));
+    }
+  };
+  // ROOT_WORKERS runs at a time.
+  const queue = rootRuns(plainContexts, roots);
+  await Promise.all(
+    Array.from({ length: Math.min(ROOT_WORKERS, queue.length) }, async () => {
+      for (let run = queue.shift(); run !== undefined; run = queue.shift())
+        await runRoot(run);
+    }),
+  );
+  // Joined in root order, whatever order the runs finished in.
+  const order = (part: { covers: string[] }) => roots.indexOf(part.covers[0]!);
+  parts.sort((a, b) => order(a) - order(b));
+  if (sourceFirst && pending) {
+    request.note({
+      status: "stale",
+      pending: true,
+      reason:
+        "Rust toolchain answers are pending: the route runs after this index",
+    });
+    return undefined;
+  }
+  const keyOf = (f: { reason: string; key?: string }) =>
+    f.key ?? `unavailable:${f.reason}`;
+  if (!parts.length) {
+    const key = combinedKey(
+      roots.map((dir) => [
+        dir,
+        keyOf(failed.find((f) => f.dir === dir) ?? { reason: "" }),
+      ]),
+    );
+    if (check) stale(request, "no root's index is cached");
+    else
+      request.note({
+        status: "unavailable",
+        reason: `no root manifest's index could be used: ${failed[0]?.dir || "."}: ${failed[0]?.reason ?? ""}${failed.length > 1 ? ` (and ${failed.length - 1} more)` : ""}`,
+        key,
+        roots: failed
+          .slice(0, 20)
+          .map((f) => ({ root: f.dir, reason: f.reason })) as unknown as Json,
+      });
+    return undefined;
+  }
+  const rust = files.filter(
+    (file) => file.module === "rust" && file.path.endsWith(".rs"),
+  );
+  const { answers, note } = joinRoots(projectId, roots, parts, failed, rust);
+  if (check && (note as { key: string }).key !== check.key) {
+    stale(request, "Rust toolchain inputs changed");
+    return undefined;
+  }
+  request.note({
+    ...(note as Record<string, Json>),
+    probe: {
+      ...(parts[0]!.probe as Record<string, Json>),
+      roots: probes as unknown as Json,
+    },
+    routeMs: Math.round(performance.now() - started),
+    slowest: times.sort((a, b) => b.ms - a.ms).slice(0, 5) as unknown as Json,
+  });
+  return routeAnswers(
+    answers,
+    (path) => {
+      const dir = roots
+        .filter((root) => path.startsWith(root + "/"))
+        .sort((a, b) => b.length - a.length)[0];
+      return lockedIn(contextFiles, posix.join(dir ?? "", "Cargo.lock"));
+    },
+    parts[0]!.analyzerVersion,
+    (note as { configuration: string }).configuration,
+  );
 }
 
 /**

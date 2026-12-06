@@ -1,11 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { browserExecutable } from "./browser-launch.mjs";
-import {
-  chromium,
-  firefox,
-  webkit,
-  expect as baseExpect,
-} from "@playwright/test";
+import { browserExecutable, browserType } from "./browser-launch.mjs";
+import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
@@ -23,7 +18,7 @@ let app, browser;
 try {
   await writeFile(join(root, "main.pym"), source);
   app = await startStudio({ path: root });
-  browser = await { chromium, firefox, webkit }[engine].launch({
+  browser = await browserType(engine).launch({
     headless: true,
     executablePath: browserExecutable(engine),
   });

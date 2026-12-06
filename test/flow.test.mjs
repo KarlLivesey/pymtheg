@@ -44,6 +44,96 @@ test("tagged outcomes and nested calls share source semantics", () => {
   );
   assert.ok(exit.states.some((s) => s.status === "violated"));
   assert.ok(exit.states.some((s) => s.status === "returned"));
+  // Parallel calls run in every order, and their results join afterwards.
+  const together = model(
+    "type E = Failed; op a() -> Result<Unit, E>; op b() -> Result<Unit, E>; flow main() -> Unit { parallel { call a() as x; call b() as y; } match x { Ok(v) => { } Failed => { assert false; } } match y { Ok(v) => { } Failed => { } } }",
+  );
+  const choices = together.edges.filter(
+    (e) => e.operation === "parallel branch",
+  );
+  assert.ok(
+    new Set(choices.map((e) => e.from)).size < choices.length,
+    "a state offers both branches",
+  );
+  assert.ok(together.edges.some((e) => e.operation === "parallel join"));
+  // A fan-out: after a failure, the other calls are skipped or stopped.
+  const fanned = model(
+    "type E = Failed; op g(n: Nat) -> Result<Unit, E>; flow h(n: Nat) -> Result<Unit, E> { call g(n) as x; propagate x; } flow main() -> Unit { parallel for i in 2 { call h(i) as r; } match r { Ok(v) => { } Failed => { assert false; } } }",
+  );
+  for (const operation of ["parallel skip", "parallel stop", "parallel join"])
+    assert.ok(
+      fanned.edges.some((e) => e.operation === operation),
+      operation,
+    );
+  assert.ok(fanned.states.some((s) => s.status === "violated"));
+  assert.ok(fanned.states.some((s) => s.status === "returned"));
+  // A Unit call's binding joins to unit, as it is typed.
+  const units = model(
+    "op work(n: Nat) -> Unit; flow main() -> Unit { parallel for i in 1 { call work(i) as combined; } assert combined == unit; return unit; }",
+  );
+  assert.equal(
+    units.states.some((s) => s.status === "violated"),
+    false,
+  );
+  // A huge count stays a range: too many orders is reported, not allocated.
+  assert.throws(
+    () =>
+      model(
+        "op work(n: Nat) -> Unit; flow main() -> Unit { parallel for i in 4294967296 { call work(i); } }",
+      ),
+    /exploring every order needs more than maxStates=5000/,
+  );
+  assert.ok(together.states.some((s) => s.status === "violated"));
+  assert.throws(
+    () =>
+      model(
+        "machine G { state open: Bool = true; event go when open { open = false; } invariant ok = true; } op ask() -> Unit protocol G { submit go; outcome unit when true; }; op other() -> Unit; flow main() -> Unit { parallel { call ask(); call other(); } return unit; }",
+      ),
+    /linked to a protocol machine/,
+  );
+  const early = model(
+    "type E = Failed; op choose() -> Result<Unit, E>; flow main() -> Result<Unit, E> { call choose() as r; let v = r?; assert false; return Ok(unit); }",
+  );
+  assert.ok(early.states.some((s) => s.status === "violated"));
+  assert.ok(early.states.some((s) => s.status === "returned"));
+});
+test("a mutable accumulator carries its value across iterations", () => {
+  const graph = model(
+    "flow main(N: Nat) -> Unit bound N <= 3 { let mut total = 0; for i in N { total = total + 1; } assert total < 3; }",
+  );
+  assert.ok(graph.states.some((s) => s.status === "violated"));
+  assert.ok(graph.states.some((s) => s.status === "returned"));
+  const capped = model(
+    "flow main(N: Nat) -> Unit bound N <= 3 { let mut n = 0; while n < N bound 2 { n = n + 1; } }",
+  );
+  assert.ok(capped.states.some((s) => s.error?.code === "assertion"));
+  assert.ok(capped.states.some((s) => s.status === "returned"));
+  // A Map accumulator: get, insert, remove and size see the actual entries.
+  const ports = (check) =>
+    model(
+      `type Port = { name: String, port: Nat }; flow main(sinks: List<Port>) -> Unit bound sinks <= 2 { let mut seen: Map<Nat, String> = Map(); let mut clashes = 0; for s in sinks { match seen.get(s.port) { Some(o) => { clashes = clashes + 1; } None => { seen = seen.insert(s.port, s.name); } } } assert ${check}; }`,
+      {
+        inputs: {
+          sinks: [
+            [
+              { name: "a", port: "1" },
+              { name: "b", port: "2" },
+            ],
+            [
+              { name: "a", port: "1" },
+              { name: "b", port: "1" },
+            ],
+          ],
+        },
+      },
+    ).states.some((s) => s.status === "violated");
+  assert.equal(
+    ports(
+      "seen.size + clashes == sinks.count && seen.remove(1).size < seen.size",
+    ),
+    false,
+  );
+  assert.equal(ports("clashes == 0"), true);
 });
 test("bounded loops include zero iterations and short circuiting", () => {
   const graph = model(

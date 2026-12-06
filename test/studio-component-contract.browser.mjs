@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { formatSource } from "../dist/language/format.js";
-import { browserExecutable } from "./browser-launch.mjs";
-import { chromium, webkit, expect as baseExpect } from "@playwright/test";
+import { browserExecutable, browserType } from "./browser-launch.mjs";
+import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -21,7 +21,7 @@ try {
   );
   app = await startStudio({ path: root });
   const engine = process.env.PYM_TEST_ENGINE ?? "chromium";
-  browser = await { chromium, webkit }[engine].launch({
+  browser = await browserType(engine).launch({
     headless: true,
     executablePath: browserExecutable(engine),
   });

@@ -112,7 +112,18 @@ export type Stmt = Located & {
   yesSpan?: Span;
   noSpan?: Span;
 } & (
-    | { kind: "let"; name: string; expr: Expr }
+    | {
+        kind: "let";
+        name: string;
+        expr: Expr;
+        mutable?: boolean;
+        /** `let x: T = e;` states the local's type. */
+        type?: TypeRef;
+      }
+    /** `name = expr;` replaces the value of a `let mut` local. */
+    | { kind: "assign"; name: string; expr: Expr; nameSpan?: Span }
+    /** `let name = result?;` binds the Ok payload or passes the error on. */
+    | { kind: "try"; name: string; expr: Expr }
     | { kind: "invoke"; name: string; args: Arg[]; binding: string | null }
     | { kind: "if"; test: Expr; yes: Stmt[]; no: Stmt[] }
     | {
@@ -127,15 +138,28 @@ export type Stmt = Located & {
         }[];
       }
     | { kind: "for"; name: string; count: Expr; body: Stmt[] }
+    /** Repeats while `test` holds; `bound` caps the iterations it may take. */
+    | { kind: "while"; test: Expr; bound: Expr | null; body: Stmt[] }
     | {
         kind: "retry";
         count: Expr;
         outcome: string;
         /** `backoff 1s..30s`: wait base, doubling up to cap, between attempts. */
         backoff?: { base: Expr; cap?: Expr; span: Span };
+        /** `within 15min`: no attempt starts once this much time has passed. */
+        within?: { expr: Expr; span: Span };
         body: Stmt[];
       }
     | { kind: "return" | "propagate" | "assert"; expr: Expr }
+    /** `parallel { call a() as x; call b() as y; }`: each statement is a
+     * branch; the branches run at once and the block ends when all have. */
+    | {
+        kind: "parallel";
+        body: Stmt[];
+        /** `parallel for x in xs { call g(x) as r; }`: one call per element
+         * (or index), all at once; r is Ok, or the error of a failing call. */
+        each?: { name: string; count: Expr; nameSpan?: Span };
+      }
     | {
         kind: "own";
         name: string;
@@ -299,6 +323,8 @@ export function exprChildren(e: Expr): Expr[] {
 export function expressions(s: Stmt): Expr[] {
   switch (s.kind) {
     case "let":
+    case "assign":
+    case "try":
     case "return":
     case "propagate":
     case "assert":
@@ -308,17 +334,34 @@ export function expressions(s: Stmt): Expr[] {
       return s.args.map((a) => a.expr);
     case "if":
       return [s.test];
+    case "while":
+      return s.bound ? [s.test, s.bound] : [s.test];
     case "for":
       return [s.count];
+    case "parallel":
+      return s.each ? [s.each.count] : [];
     case "retry":
       return [
         s.count,
         ...(s.backoff ? [s.backoff.base] : []),
         ...(s.backoff?.cap ? [s.backoff.cap] : []),
+        ...(s.within ? [s.within.expr] : []),
       ];
     default:
       return [];
   }
+}
+/** Locals that `body` assigns anywhere inside it, nested blocks included. */
+export function assignedNames(body: Stmt[]): Set<string> {
+  const names = new Set<string>();
+  const visit = (statements: Stmt[]): void => {
+    for (const s of statements) {
+      if (s.kind === "assign") names.add(s.name);
+      for (const b of blocks(s)) visit(b);
+    }
+  };
+  visit(body);
+  return names;
 }
 export function blocks(s: Stmt): Stmt[][] {
   switch (s.kind) {
@@ -328,6 +371,8 @@ export function blocks(s: Stmt): Stmt[][] {
       return s.arms.map((a) => a.body);
     case "for":
     case "retry":
+    case "parallel":
+    case "while":
       return [s.body];
     default:
       return [];
@@ -346,4 +391,45 @@ export function machineExpressions(m: Machine): Expr[] {
       l.after ? [l.after, l.expr] : [l.expr],
     ),
   ];
+}
+/** The name of every type a declaration writes: its signatures, fields,
+ * variants, states and `let` annotations, with their type arguments. */
+export function typeNames(d: Decl): Set<string> {
+  const names = new Set<string>();
+  const ref = (t: TypeRef | null | undefined): void => {
+    if (!t) return;
+    names.add(t.name);
+    t.args.forEach(ref);
+  };
+  const body = (statements: Stmt[] | null): void => {
+    for (const s of statements ?? []) {
+      if (s.kind === "let") ref(s.type);
+      blocks(s).forEach(body);
+    }
+  };
+  const callable = (c: Callable): void => {
+    c.params.forEach((p) => ref(p.type));
+    ref(c.result);
+    body(c.body);
+    body(c.cancel);
+  };
+  switch (d.kind) {
+    case "type":
+      ref(d.alias);
+      d.fields?.forEach((f) => ref(f.type));
+      d.variants.forEach((v) => ref(v.payload));
+      break;
+    case "interface":
+    case "impl":
+      d.members.forEach(callable);
+      break;
+    case "machine":
+      d.states.forEach((s) => ref(s.type));
+      break;
+    case "resource":
+      break;
+    default:
+      callable(d);
+  }
+  return names;
 }

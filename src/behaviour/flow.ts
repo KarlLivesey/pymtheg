@@ -95,18 +95,28 @@ export function flowSuccessors(
       ))
   )
     return normal;
-  const cancelled = clone(state),
-    current = cancelled.frames.at(-1)!;
-  current.cancelling = true;
-  delete current.pending;
-  current.pc = program.cancel ?? 0;
+  // Cancellation abandons a parallel block: unstarted branches never run.
+  // An iteration started after a parallel for failed may also be stopped
+  // on its own: it cleans up and the flow that started it carries on.
+  const interrupt = (stopping: boolean): FlowEdge => {
+    const cancelled = clone(state),
+      current = cancelled.frames.at(-1)!;
+    current.cancelling = true;
+    if (stopping) current.stopping = true;
+    delete current.pending;
+    delete current.parallel;
+    delete current.fanout;
+    current.pc = program.cancel ?? 0;
+    return {
+      state: cancelled,
+      operation: stopping ? "parallel stop" : "cancel",
+      span: stmt?.span ?? program.flow.span,
+    };
+  };
   return [
     ...normal,
-    {
-      state: cancelled,
-      operation: "cancel",
-      span: stmt?.span ?? program.flow.span,
-    },
+    interrupt(false),
+    ...(frame.stoppable ? [interrupt(true)] : []),
   ];
 }
 /**

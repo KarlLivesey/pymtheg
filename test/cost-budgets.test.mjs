@@ -40,11 +40,11 @@ test("a pointwise symbolic budget can be proved without a numeric population bou
   assert.equal(main(report).completion, "complete");
   // Time in durations: a timeout, a deadline and the backoff waits between
   // attempts (1s, 2s, 2s for four attempts) add up.
-  const timed = (count, deadline) =>
+  const timed = (count, deadline, backoff = "1s..2s", within = "") =>
     check(`type Err = Busy | Timeout;
 op fetch() -> Result<Unit, Err> timeout 2s;
 flow main(n: Nat) -> Result<Unit, Err> deadline ${deadline} {
-  retry ${count} on Busy backoff 1s..2s {
+  retry ${count} on Busy backoff ${backoff}${within} {
     call fetch() as r;
     match r { Ok(v) => { return Ok(unit); } Busy => { } Timeout => { return Timeout; } }
   }
@@ -55,6 +55,61 @@ flow main(n: Nat) -> Result<Unit, Err> deadline ${deadline} {
   assert.equal(within.witnessOrDerivation.expression, "13s");
   assert.ok(timed("4", "12s").diagnostics.some((d) => d.code === "K002"));
   assert.equal(timed("n", "1min").witnessOrDerivation.expression, "4s * n");
+  // Backoff waits are summed in closed form, never once per attempt: a zero
+  // backoff or a huge count finishes at once.
+  assert.equal(timed("4", "1min", "0s").witnessOrDerivation.expression, "8s");
+  const huge = "1000000000000000000000000000000";
+  assert.ok(
+    timed(huge, "1min", "0s").diagnostics.some((d) => d.code === "K002"),
+  );
+  assert.notEqual(timed(huge, "1min").outcome, "established");
+  // `within 20s`: no attempt starts after 20s, so at most 20s + one attempt.
+  assert.equal(
+    timed("11", "1min", "1s..2s", " within 20s").witnessOrDerivation.expression,
+    "22s",
+  );
+  // A timeout bounds an operation's stated time instead of adding to it; a
+  // stated time above the timeout is reported.
+  const bounded = (cost) => {
+    const report = check(`type Err = Timeout;
+op fetch() -> Result<Unit, Err> ${cost} timeout 2s;
+flow main() -> Result<Unit, Err> deadline 2s { call fetch() as r; propagate r; }`);
+    const time = (name) =>
+      report.results.find((r) => r.propertyId.endsWith(`#${name}/cost/time`));
+    return { main: time("main"), fetch: time("fetch") };
+  };
+  const quick = bounded("cost time exact 1s");
+  assert.equal(quick.main.outcome, "established");
+  assert.equal(quick.main.witnessOrDerivation.expression, "1s");
+  const slow = bounded("cost time exact 3s");
+  assert.equal(slow.main.outcome, "established");
+  assert.equal(slow.main.witnessOrDerivation.expression, "2s");
+  assert.ok(slow.fetch.diagnostics.some((d) => d.code === "K007"));
+  // Parallel branches: time is the longest branch, calls add up.
+  const together = check(
+    "op a() -> Unit cost calls exact 1 cost time upper 2s; op b() -> Unit cost calls exact 1 cost time upper 3s; flow main() -> Unit { parallel { call a(); call b(); } }",
+  ).results;
+  const metric = (m) =>
+    together.find((r) => r.propertyId.endsWith("#main/cost/" + m))
+      .witnessOrDerivation.expression;
+  assert.equal(metric("time"), "3s");
+  assert.equal(metric("calls"), "2");
+  // A fan-out: all calls at once, so one call's time; calls per element.
+  const fan = check(
+    "op a(n: Nat) -> Unit cost calls exact 1 cost time upper 2s; flow main(n: Nat) -> Unit bound n <= 5 { parallel for i in n { call a(i); } }",
+  ).results;
+  const fanned = (m) =>
+    fan.find((r) => r.propertyId.endsWith("#main/cost/" + m))
+      .witnessOrDerivation.expression;
+  assert.equal(fanned("time"), "2s");
+  assert.equal(fanned("calls"), "n");
+  // An empty fan-out makes no call: no time, so a zero deadline holds.
+  assert.equal(
+    check(
+      "op a(n: Nat) -> Unit cost calls exact 1 cost time upper 2s; flow main() -> Unit deadline 0s { parallel for i in 0 { call a(i); } }",
+    ).diagnostics.some((d) => d.code === "K002"),
+    false,
+  );
   assert.ok(
     check("op f() -> Unit timeout 1s;").diagnostics.some(
       (d) => d.code === "T005" && /Timeout outcome/.test(d.message),
@@ -86,6 +141,9 @@ test("a stated result size bounds loops over it, and unnamed metrics of a costed
     "op fetch() -> Batch ensures result.items.count <= 4 cost calls exact 1; flow main() -> Unit budget calls <= 5 { call fetch() as b; for i in b.items { call handle(i); call note(i); } }",
     // A bound on a Result value bounds its Ok payload.
     "type E = Down; op fetch() -> Result<List<Item>, E> bound result <= 4 cost calls exact 1; flow main() -> Unit budget calls <= 5 { call fetch() as r; match r { Ok(got) => { for i in got { call handle(i); call note(i); } } Down => { } } }",
+    // An ensures on the Ok payload sizes it from the inputs: list, then
+    // process each.
+    "type E = Down; op fetch(n: Nat) -> Result<List<Item>, E> ensures match result { Ok(got) => got.count <= n, _ => true } cost calls exact 1; flow main(n: Nat) -> Unit budget calls <= n + 1 { call fetch(n) as r; match r { Ok(got) => { for i in got { call handle(i); call note(i); } } Down => { } } }",
   ]) {
     const result = main(check(items + source));
     assert.equal(result.outcome, "established", result.reason);
@@ -100,4 +158,34 @@ test("a stated result size bounds loops over it, and unnamed metrics of a costed
     ["N002"],
   );
   assert.deepEqual(errors("op f() -> String bound result <= 3;"), ["N002"]);
+  // An impossible Ok arm sizes nothing: a list count is never negative, so
+  // `count < 0` cannot hold. When no arm can hold, the contract is V002.
+  const impossible = (others) => {
+    const report = check(
+      `type E = Down; op handle(i: Nat) -> Unit cost calls exact 1; op fetch() -> Result<List<Nat>, E> ensures match result { Ok(items) => items.count < 0, ${others} } cost calls exact 1; flow main() -> Unit budget calls <= 1 { call fetch() as r; match r { Ok(items) => { for i in items { call handle(i); } } Down => { } } }`,
+    );
+    const contract = report.results.find((r) =>
+      r.propertyId.endsWith("#fetch/postconditions"),
+    );
+    return {
+      v002: contract.diagnostics.some((d) => d.code === "V002"),
+      budget: main(report).outcome,
+    };
+  };
+  assert.deepEqual(impossible("_ => false"), {
+    v002: true,
+    budget: "inconclusive",
+  });
+  assert.deepEqual(impossible("Down => true"), {
+    v002: false,
+    budget: "inconclusive",
+  });
+  // A Result has no count of its own; the message shows the Ok-payload form.
+  assert.ok(
+    check(
+      "type E = Down; op f() -> Result<List<Nat>, E> ensures result.count <= 3;",
+    ).diagnostics.some(
+      (d) => d.code === "T005" && /ensures match result/.test(d.message),
+    ),
+  );
 });

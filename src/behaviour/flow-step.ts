@@ -2,7 +2,7 @@
 // One ordinary execution step of the top flow frame.
 import type { Expr } from "../language/ast.js";
 import { nodeKey, wildcard } from "../language/ast.js";
-import { callable, resourceResult } from "../semantic/core.js";
+import { callable, resourceResult, variants } from "../semantic/core.js";
 import { expressionValue } from "./values.js";
 import {
   FlowUnsupported,
@@ -10,7 +10,7 @@ import {
   type FlowProgram,
   type FlowState,
 } from "./flow-program.js";
-import { domain } from "./flow-domain.js";
+import { domain, someImplementation } from "./flow-domain.js";
 import {
   applyProtocolEvent,
   clone,
@@ -106,6 +106,148 @@ export function ordinarySuccessors(
     frame.pc = instruction.next;
     return [edge(next, "for")];
   }
+  if (instruction.op === "parallel" && stmt.kind === "parallel" && stmt.each) {
+    const key = String(f.pc),
+      call = stmt.body[0]!,
+      binding = call.kind === "invoke" ? call.binding : null;
+    let run = frame.fanout?.[key];
+    if (!run) {
+      // The list (or count) is read once, before any call starts. A count
+      // stays a range: its elements are the indices 0..count-1.
+      const source = value(stmt.each.count);
+      if (typeof source !== "bigint" && !Array.isArray(source))
+        throw new FlowUnsupported("Invalid parallel for list");
+      run = {
+        ...(Array.isArray(source)
+          ? { items: source, count: BigInt(source.length) }
+          : { count: source }),
+        started: [],
+        failure: null,
+        running: false,
+      };
+    } else if (run.running) {
+      // A call just finished, or was stopped (no outcome bound).
+      const outcome = binding ? frame.env[binding] : undefined;
+      if (
+        !run.failure &&
+        outcome &&
+        typeof outcome === "object" &&
+        "tag" in outcome &&
+        outcome.tag !== "Ok"
+      )
+        run.failure = outcome;
+      run.running = false;
+      delete frame.stopChild;
+    }
+    const waiting = run.count - BigInt(run.started.length);
+    if (waiting === 0n) {
+      if (frame.fanout) {
+        delete frame.fanout[key];
+        if (!Object.keys(frame.fanout).length) delete frame.fanout;
+      }
+      if (binding) {
+        // A Result call joins to Ok or the first error; a Unit call to
+        // unit, as its binding is typed.
+        const type = plan.ir.info.get(nodeKey(call.span))?.type;
+        frame.env[binding] =
+          run.failure ??
+          (type && variants(plan.ir, type).size
+            ? { tag: "Ok", value: null }
+            : null);
+      }
+      frame.pc = instruction.next;
+      return [edge(next, "parallel join")];
+    }
+    // Every waiting call may start next, each a state of its own: more
+    // than the state budget can never be explored, so stop before
+    // building them.
+    const budget = BigInt(plan.scope.maxStates ?? 5000);
+    if (waiting > budget)
+      throw new FlowUnsupported(
+        `parallel for over ${run.count} elements: exploring every order needs more than maxStates=${budget} states; no truncated check was performed`,
+      );
+    const settled = run,
+      started = new Set(settled.started);
+    const choices: FlowEdge[] = [];
+    for (let i = 0n; i < settled.count; i++) {
+      if (started.has(i)) continue;
+      const start = (stopped: boolean) => {
+        const branch = clone(next),
+          current = branch.frames.at(-1)!;
+        (current.fanout ??= {})[key] = {
+          ...settled,
+          started: [...settled.started, i].sort((a, b) =>
+            a < b ? -1 : a > b ? 1 : 0,
+          ),
+          running: !stopped,
+        };
+        if (stopped) {
+          current.pc = f.pc;
+          return edge(branch, "parallel skip");
+        }
+        current.env[stmt.each!.name] = settled.items
+          ? settled.items[Number(i)]!
+          : i;
+        if (binding) delete current.env[binding];
+        // After a failure, the others are cancelled: a call still to run
+        // may be stopped at any point.
+        if (settled.failure) current.stopChild = true;
+        current.pc = instruction.branches![0]!;
+        return edge(branch, "parallel branch");
+      };
+      choices.push(start(false));
+      if (settled.failure) choices.push(start(true));
+    }
+    return choices;
+  }
+  if (instruction.op === "parallel" && stmt.kind === "parallel") {
+    // Branches share no mutable state (ownership allows only read borrows
+    // in common, and protocol calls are refused below), so running whole
+    // branches in every order covers every interleaving.
+    const key = String(f.pc),
+      remaining =
+        frame.parallel?.[key] ?? instruction.branches!.map((_, i) => i);
+    if (!remaining.length) {
+      delete frame.parallel![key];
+      if (!Object.keys(frame.parallel!).length) delete frame.parallel;
+      frame.pc = instruction.next;
+      return [edge(next, "parallel join")];
+    }
+    return remaining.map((i) => {
+      const branch = clone(next),
+        current = branch.frames.at(-1)!;
+      (current.parallel ??= {})[key] = remaining.filter((j) => j !== i);
+      current.pc = instruction.branches![i]!;
+      return edge(branch, "parallel branch");
+    });
+  }
+  if (instruction.op === "while-enter" && stmt.kind === "while") {
+    const bound = stmt.bound ? value(stmt.bound) : null;
+    if (typeof bound !== "bigint")
+      throw new FlowUnsupported("While bound must be Nat");
+    frame.loops[String(instruction.loop)] = { index: 0n, values: bound };
+    frame.pc = instruction.next;
+    return [edge(next, "while")];
+  }
+  if (instruction.op === "while-test" && stmt.kind === "while") {
+    if (value(stmt.test) !== true) frame.pc = instruction.next;
+    else {
+      const loop = frame.loops[String(instruction.loop)],
+        bound = loop?.values as bigint | undefined;
+      if (loop && bound !== undefined && loop.index >= bound)
+        fail(
+          next,
+          "assertion",
+          `While loop needs more than its bound of ${bound} iterations`,
+          stmt.span,
+        );
+      else {
+        if (loop) loop.index++;
+        frame.pc = instruction.yes!;
+      }
+    }
+    return [edge(next, "while")];
+  }
   if (instruction.op === "retry-enter" && stmt.kind === "retry") {
     const count = value(stmt.count);
     if (typeof count !== "bigint")
@@ -120,16 +262,38 @@ export function ordinarySuccessors(
       frame.lastTag === stmt.outcome &&
       loop.index < (loop.values as bigint)
     ) {
+      // With `within`, time may run out before any later attempt, so the
+      // retry may also stop here (time is not part of the flow state).
+      const stopped = stmt.within ? clone(next) : null;
+      if (stopped) stopped.frames.at(-1)!.pc = instruction.next;
       loop.index++;
       frame.pc = instruction.yes!;
+      return [
+        edge(next, "retry"),
+        ...(stopped ? [edge(stopped, "retry time limit")] : []),
+      ];
     } else frame.pc = instruction.next;
     return [edge(next, "retry")];
   }
   frame.pc = instruction.next;
   switch (stmt.kind) {
     case "let":
+    case "assign":
       frame.env[stmt.name] = value(stmt.expr);
       break;
+    case "try": {
+      const outcome = value(stmt.expr);
+      if (
+        !outcome ||
+        typeof outcome !== "object" ||
+        Array.isArray(outcome) ||
+        !("tag" in outcome)
+      )
+        throw new FlowUnsupported("? requires a tagged value");
+      if (outcome.tag === "Ok") frame.env[stmt.name] = outcome.value;
+      else returned(plan, next, outcome);
+      break;
+    }
     case "own": {
       const resource = plan.ir.declarations.find(
         (d) => d.kind === "resource" && d.name === stmt.resource,
@@ -225,6 +389,11 @@ export function ordinarySuccessors(
         return [edge(next, d.name)];
       const args = stmt.args.map((a) => value(a.expr)),
         env = Object.fromEntries(d.params.map((p, i) => [p.name, args[i]!]));
+      // A shared interface default sees its receiver as `self`.
+      const container = d.member ? plan.ir.symbols.get(d.member.of) : null;
+      if (container?.kind === "interface")
+        env.self = (frame.env[stmt.name.slice(0, stmt.name.indexOf("."))] ??
+          someImplementation(container.name)) as (typeof env)[string];
       for (const [name, bound] of Object.entries(d.meta.bounds))
         if (name !== "result") {
           const v = env[name],
@@ -251,6 +420,10 @@ export function ordinarySuccessors(
           return [edge(next, d.name)];
         }
       if (d.meta.protocol) {
+        if (next.frames.some((x) => x.parallel || x.fanout))
+          throw new FlowUnsupported(
+            `A parallel branch calls ${d.name}, which is linked to a protocol machine; interleaving parallel branches with a protocol machine is not explored yet`,
+          );
         const machineId = plan.operationProtocols.get(d.id)!,
           machine = plan.protocols.get(machineId)!.machine;
         const event = machine.events.find(
@@ -275,6 +448,8 @@ export function ordinarySuccessors(
               const r = next.resources[id];
               if (r) r.owner = owner;
             }
+        const stoppable = !!(frame.stopChild || frame.stoppable);
+        delete frame.stopChild;
         next.frames.push({
           owner,
           flow: d.id,
@@ -284,6 +459,7 @@ export function ordinarySuccessors(
           lastTag: null,
           loops: {},
           cancelling: false,
+          ...(stoppable ? { stoppable } : {}),
         });
         return [edge(next, d.name)];
       }
@@ -367,6 +543,7 @@ export function ordinarySuccessors(
     }
     case "for":
     case "retry":
+    case "while":
       throw new FlowUnsupported("Unexpected structured instruction");
   }
   return [edge(next)];

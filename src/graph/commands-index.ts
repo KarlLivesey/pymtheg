@@ -87,7 +87,13 @@ export async function runCommandIndex(
   input: CommandIndexInput,
 ): Promise<CommandIndexResult> {
   const { request, options, signal, root, registry, settings } = input;
-  const { toolchains, rustManifest, rustInputs, rustSettingsHash } = settings;
+  const {
+    toolchains,
+    rustManifest,
+    rustAllFeatures,
+    rustInputs,
+    rustSettingsHash,
+  } = settings;
   const toolchainOn = Object.keys(toolchains).length > 0;
   const currentStore = input.store;
   let { inventory, metadata, invalidatedRustKey } = input;
@@ -218,6 +224,7 @@ export async function runCommandIndex(
             toolchainDirectory: input.toolchainDirectory,
             toolsDirectory: input.toolsDirectory,
             ...(rustManifest === undefined ? {} : { rustManifest }),
+            ...(rustAllFeatures ? { rustAllFeatures } : {}),
             ...(rustInputs && toolchains.rust !== undefined
               ? { rustInputs }
               : {}),

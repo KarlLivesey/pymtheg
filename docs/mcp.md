@@ -270,6 +270,30 @@ const architecture = await call("read_architecture", { section: "summary" });
 expect(architecture.available === false);
 ```
 
+**design_documents** adds, replaces or imports design documents; each change is
+a new revision. `put` with the `revision` a document was read at refuses a
+document changed since, keeping both. `import` takes a folder or a design
+exported from Studio inside the project, as `pymtheg import-architecture`
+does; `preview:true` writes nothing.
+
+```js
+// verified-mcp
+const put = await call("design_documents", { action: "put", path: "overview.md", text: "# Overview\n\nOne service.\n" });
+const doc = await call("read_architecture", { section: "document", path: "overview.md" });
+expect(doc.revision === put.revision && doc.text.includes("One service"));
+const edited = await call("design_documents", { action: "put", path: "overview.md", text: "# Overview\n\nTwo services.\n", revision: put.revision });
+await refuse("design_documents", { action: "put", path: "overview.md", text: "# Overview\n\nStale.\n", revision: put.revision });
+await write("design-notes/api.md", "# API\n\nGET /items lists items.\n");
+const importPreview = await call("design_documents", { action: "import", source: "design-notes", preview: true });
+expect(importPreview.committed === false && importPreview.changes.added.includes("api.md"));
+expect((await call("read_architecture", { section: "summary" })).revision === edited.revision);
+const imported = await call("design_documents", { action: "import", source: "design-notes", name: "API notes" });
+expect(imported.committed === true && imported.changes.added.includes("api.md"));
+expect((await call("read_architecture", { section: "document", path: "overview.md" })).text.includes("Two services"));
+// A source outside the project is refused before anything is read.
+await refuse("design_documents", { action: "import", source: "..", preview: true });
+```
+
 Other design/legacy replies share `viewSchema:"pymtheg.agent/v1"`, a 256 KiB
 response guard, 10 retained runs and 3 typed models. `read_run` pages at most 100
 items; source reads at most 200 lines. Large scaffolds use retained emission pages
@@ -419,6 +443,25 @@ if (planEdited.graphUpdate.state === "running") {
   planEdited = await call("plan_versions", {});
 }
 expect(planEdited.version.items[0].state === "built" && planEdited.graph.staleFiles.length === 0);
+```
+
+## Design history
+
+Share a design by committing `.pymtheg/design/` with the code: every design
+change writes it, and a clone or pull loads it. **design_history** moves the
+whole history archive (every checkpoint, plan versions, code links and their
+recorded history) to or from a project file, as Studio's history export and
+import do: `export` refuses an existing file; `import` adds what the project
+lacks and refuses a version, link or checkpoint changed on both sides.
+
+```js
+// verified-mcp
+// design-history
+const exported = await call("design_history", { action: "export", file: "design-history.json" });
+expect(exported.planVersions === 2 && exported.codeLinks >= 1 && exported.checkpoints >= 1);
+expect((await refuse("design_history", { action: "export", file: "design-history.json" })).body.error.message.includes("already exists"));
+const reimported = await call("design_history", { action: "import", file: "design-history.json" });
+expect(reimported.keptCurrent && reimported.design.planVersions === 0 && reimported.design.codeLinks === 0);
 ```
 
 Graph links retain `decidedBy: "toolchain"` when the core records it, beside their

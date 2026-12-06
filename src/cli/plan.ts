@@ -6,6 +6,7 @@ import { z } from "zod";
 import { useGraphRunner } from "../architecture/code-links.js";
 import { plannedItemSchema } from "../architecture/plan-item-input.js";
 import { planDrift } from "../architecture/plan-drift.js";
+import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
   changePlanVersion,
   planItemDetail,
@@ -18,6 +19,7 @@ import {
 } from "../architecture/plan-versions-store.js";
 import { runGraphInWorker } from "./graph-runner.js";
 import { initialiseForCliWrite } from "./main-trust.js";
+import { leftOpenAtFinish, leftOpenText } from "../architecture/plan-finish.js";
 import type { PlanRecordInput } from "../architecture/plan-records.js";
 import {
   planConnectionKinds,
@@ -48,6 +50,9 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
                                          (MCP plan_versions items); connections may name
                                          records the same file creates
   drop|carry|replan RECORD [--reason TEXT]
+  remove RECORD                          delete a record nothing depends on (no connections,
+                                         parts, document references, code links or finished
+                                         version); earlier revisions keep it
   finish NEXT_ID [--title TEXT] [--note TEXT]
                                          exit 1 while items are neither built, dropped nor carried
 `;
@@ -158,7 +163,7 @@ function statusText(s: PlanVersionStatus): string[] {
         (i.proposal?.status === "proposed"
           ? `\n    proposed link: ${i.proposal.symbol.kind} ${i.proposal.symbol.identity} ${i.proposal.symbol.path}${i.proposal.symbol.line === null ? "" : ":" + i.proposal.symbol.line} (accept: pymtheg link add ${i.item} ${i.proposal.symbol.graphId})`
           : i.proposal
-            ? `\n    no link proposed: ${i.proposal.reason}`
+            ? `\n    ${i.proposal.status === "present" ? "planned location present" : "no link proposed"}: ${i.proposal.reason}`
             : ""),
     );
   if (v.missingCodeTotal) {
@@ -250,6 +255,13 @@ export async function planCommand(
         `${d.record} ${d.kind} "${d.title}"`,
         ...(d.note ? [`  note: ${d.note}`] : []),
         ...(d.acceptance ? [`  acceptance: ${d.acceptance}`] : []),
+        ...(d.answeredBy
+          ? [
+              d.answeredBy.length
+                ? `  answered by: ${d.answeredBy.join(", ")}`
+                : "  open: no accepted decision satisfies it yet",
+            ]
+          : []),
         `  owner: ${d.owner} · status: ${d.status}`,
         ...(d.location
           ? [
@@ -308,6 +320,15 @@ export async function planCommand(
           (m) => `UNCONFIRMED ${m.from} ${m.kind} ${m.to}: ${m.reason}`,
         ),
       ];
+    } else if (sub === "remove") {
+      const removed = await removePlanRecord({
+        ...common,
+        item: one("RECORD"),
+      });
+      data = removed;
+      lines = [
+        `Removed ${removed.removed}; plan checkpoint ${removed.checkpoint.slice(0, 12)}.`,
+      ];
     } else {
       let change: PlanVersionChange;
       if (sub === "start")
@@ -359,11 +380,18 @@ export async function planCommand(
         ...change,
         source: "Saved by pymtheg plan",
       });
-      data = s;
+      // A finish says what it left open between the plan and the code.
+      const left =
+        change.action === "finish"
+          ? await leftOpenAtFinish({ ...common, noSync: true })
+          : null;
+      const notice = left && leftOpenText(left);
+      data = left ? { ...s, leftOpen: left } : s;
       lines = [
         s.checkpoint
           ? `Saved; plan checkpoint ${s.checkpoint.slice(0, 12)}.`
           : "Saved.",
+        ...(notice ? [notice] : []),
         ...statusText(s),
       ];
     }

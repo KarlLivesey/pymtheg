@@ -40,11 +40,15 @@ try {
   const overviewRequested = new Promise((resolve) => {
     receivedOverview = resolve;
   });
-  await page.route("**/api/architecture", async (route) => {
-    receivedOverview();
-    await overviewGate;
-    await route.continue();
-  });
+  // The overview request, with or without its query (`summary=1`).
+  await page.route(
+    (url) => url.pathname === "/api/architecture",
+    async (route) => {
+      receivedOverview();
+      await overviewGate;
+      await route.continue();
+    },
+  );
   await page.goto(app.url);
   await overviewRequested;
   await expect(

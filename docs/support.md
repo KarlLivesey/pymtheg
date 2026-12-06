@@ -21,7 +21,7 @@ program.
 | Structured flow call/let/if/match/return/propagate/assert              | implemented                                  | types, effects, costs, ownership                                                                                                | finite source graph; built-in search/sampler; replay                                           |
 | Cardinality and List iteration, bounded retry                          | implemented                                  | work upper bounds; ownership by loop fixpoint                                                                                   | bounded loops/retry execute; initial attempt included                                          |
 | Single-owner resources/take/read and mutable borrow                    | implemented                                  | states, moves, local exits, explicit cancellation                                                                               | creation, transfer, terminal exits, cancellation                                               |
-| Interfaces, impls and `call recv.m()` dispatch                         | implemented                                  | conformance (T008/T009); calls use the interface contract                                                                       | opaque interface value; TS/Go/Rust scaffolds; bodies calling through an interface stay stubs |
+| Interfaces, impls and `call recv.m()` dispatch                         | implemented                                  | conformance (T008/T009); calls use the interface contract                                                                       | opaque interface value; TS/Go/Rust scaffolds emit dispatch and conversions; nested ones stay stubs |
 | Fresh direct/Result resource return                                    | implemented via creates result               | per-outcome ownership through match                                                                                             | supported; owned List<R> parameters settled per element; shared mutation unsupported           |
 | Unknown expression/statement                                           | legal, dependencies retained                 | affected results incomplete; independent claims usable                                                                          | affected entry incomplete                                                                      |
 | Scalar conjunctive entry constraints                                   | implemented                                  | integer interval/Bool witness or contradiction                                                                                  | machine initial state explicit                                                                 |
@@ -121,9 +121,12 @@ Everything Pymtheg stores for a project is under `.pymtheg/`
 `.pymtheg/shared/` holds requirements, links, decisions, history and drafts;
 `.pymtheg/rebuildable/` holds the code graph and run caches and can be deleted.
 Every design write also writes `.pymtheg/design/`, one file per record, plan
-version, code link and change: commit it to share the design. Not yet:
-rebuilding the database from a pulled `.pymtheg/design/`, or reporting merge
-conflicts in it. Storage is local; there is no synchronisation.
+version, code link and change: commit it to share the design. The next
+command after a clone, pull or branch switch loads a changed folder into the
+database; when both the folder and the database changed since they last
+matched, it is refused and nothing changes. A file still holding Git's
+conflict markers is reported by name and nothing is loaded until it is
+resolved.
 
 - **Graph writes.** The graph uses SQLite's write-ahead log, so readers are not
   blocked by an index, only with a SQLite that has the log-reset fix (3.51.3,
@@ -383,7 +386,10 @@ answers to the parsed links. It is offline (`CARGO_NET_OFFLINE`) and uses one
 configuration: the host or configured build target with default features, all
 targets and `cfg(test)`. **Links are per configuration**: a route answer makes
 no claim about other features, targets or cfgs, and each carries
-`selection: "seen"` or `"none-seen"`. Running it runs the project's build
+`selection: "seen"` or `"none-seen"`. A file only a non-default feature
+compiles gets no route answer (`toolchainOutcome: "none:feature-off"`, naming
+the feature); `"rustAllFeatures": true` under `graph` adds a second run with
+every feature on for those files, at the cost of that run. Running it runs the project's build
 scripts and proc macros, as a build would; there is no sandbox. It runs in a
 throwaway copy outside the project. Bounds: `cargo metadata` and `cargo tree`
 ten minutes, `rust-analyzer` one hour each, 256 MiB of output, a 1 GiB index.
@@ -415,9 +421,10 @@ bundles, and safe concurrent first-time graph indexing.
 
 ## Plan versions
 
-Records can be design kinds (requirement, decision, risk, component,
+Records can be design kinds (requirement, decision, risk, question, component,
 milestone, test, evidence) or code kinds (module, type, interface, function,
-method, field, constant). One plan version is open at a time; each item is
+method, field, constant). A question shows `answered` once an accepted decision
+satisfies it (`plan item` names it), and `open` until then. One plan version is open at a time; each item is
 `planned`, `dropped` or `carried`. An item is built when its status says so
 (decisions, risks), when all its parts are built, or when a linked symbol is
 present and new or changed since the item entered the version; a link the
