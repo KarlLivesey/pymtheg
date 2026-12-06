@@ -81,6 +81,8 @@ export type ContractExpr =
       /** Type arguments of a generic record. */
       args?: ContractType[];
       fields: { name: string; value: ContractExpr }[];
+      /** `..base`: the record the unset fields are copied from. */
+      base?: ContractExpr;
     }
   | { kind: "list"; items: ContractExpr[]; type?: ContractType }
   /** `if` used as a value; `type` is the value's type. */
@@ -288,7 +290,10 @@ function integers(e: ContractExpr): string[] {
     case "variant":
       return e.payload ? integers(e.payload) : [];
     case "record":
-      return e.fields.flatMap((f) => integers(f.value));
+      return [
+        ...e.fields.flatMap((f) => integers(f.value)),
+        ...(e.base ? integers(e.base) : []),
+      ];
     case "list":
       return e.items.flatMap(integers);
     case "unary":
@@ -611,6 +616,7 @@ export function lowerBody(
                 : undefined,
             ),
           })),
+          ...(e.base ? { base: expr(e.base) } : {}),
         };
       }
       case "list": {

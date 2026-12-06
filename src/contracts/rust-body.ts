@@ -310,6 +310,7 @@ function expression(f: Frame, e: ContractExpr): string {
         const v = value(f, x.value, field.type);
         return `${field.name}: ${field.boxed ? `std::boxed::Box::new(${v})` : v}`;
       });
+      if (e.base) fields.push(`..${expression(f, e.base)}`);
       return `${path} { ${fields.join(", ")} }`;
     }
     case "list":

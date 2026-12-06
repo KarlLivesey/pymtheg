@@ -254,6 +254,10 @@ function expression(f: Frame, e: ContractExpr): string {
         );
       return variantValue(f, e);
     case "record": {
+      if (e.base)
+        throw new GoUnsupported(
+          "A record update is not emitted in Go bodies yet",
+        );
       const fields = e.fields.map((x) => {
         const name = f.scope.field(e.symbolId, x.name);
         if (!name) throw new GoUnsupported(`Unknown field ${x.name}`);

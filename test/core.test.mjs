@@ -551,6 +551,22 @@ test("type aliases, generic types, tuples and string operations", () => {
       [],
     ],
     ["rule bad(p: Nat, ps: List<String>) -> Bool = p in ps;", 1, ["T002"]],
+    // A record update copies the fields it does not set, generic or not.
+    [
+      "type T = { a: Nat, b: Nat }; type Page<X> = { items: List<X>, next: Nat }; flow bump(t: T) -> T { return T { a: 1, ..t }; } flow turn(p: Page<String>) -> Page<String> { return Page { next: 1, ..p }; }",
+      0,
+      [],
+    ],
+    [
+      "type T = { a: Nat, b: Nat }; type U = { a: Nat, b: Nat }; flow f(u: U) -> T { return T { a: 1, ..u }; }",
+      1,
+      ["T002"],
+    ],
+    [
+      "type Phase = Idle | Held; type Slot = { phase: Phase, open: Bool }; machine M { state s: Slot = Slot { phase: Idle, open: true }; event go when s.phase == Idle { s = Slot { phase: Held, ..s }; } }",
+      1,
+      ["T005", "B001"],
+    ],
     // Built-in Map: lookup gives the built-in Option, updates give new maps.
     [
       "flow f(m: Map<String, Nat>, k: String) -> Nat { match m.get(k) { Some(n) => { return n; } None => { let more = m.insert(k, 1); let less = more.remove(k); return less.size; } } }",
