@@ -64,6 +64,7 @@ export function propertyLabel(result: AnalysisResult): string {
       callContractsHold: "Call requirements",
       postconditionsHold: "Result conditions",
       executionSafe: "Supported execution only",
+      flowCanComplete: "Flow can complete",
     };
     return `${owner} · ${names[property] ?? property}`;
   }
