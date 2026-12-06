@@ -551,6 +551,33 @@ export function sourceInherentMethod(
   parts: readonly string[],
   name: string,
 ): InherentMethod | undefined {
+  const method = inherentFunction(ref, parts, name);
+  return method && !["none", "unknown"].includes(method.form)
+    ? method
+    : undefined;
+}
+
+/**
+ * Whether a dependency type has an associated function of this name that a
+ * path names (`itoa::Buffer::new`): one public function of the name in an
+ * unbounded inherent impl covering every instance of the type. An inherent
+ * item comes before any trait's for a path, so it is the target.
+ */
+export function sourceAssociatedFunction(
+  ref: SourceRef,
+  parts: readonly string[],
+  name: string,
+): boolean {
+  const method = inherentFunction(ref, parts, name);
+  return !!method && !method.proof && method.form !== "unknown";
+}
+
+/** The type's one public inherent function of the name, read from source. */
+function inherentFunction(
+  ref: SourceRef,
+  parts: readonly string[],
+  name: string,
+): InherentMethod | undefined {
   const found = parts.length ? meanings(ref, parts) : undefined;
   const types = found?.filter((d) => d.atom === "type");
   const item = types?.length === 1 ? types[0]!.item : undefined;
@@ -586,9 +613,7 @@ export function sourceInherentMethod(
         : {}),
     };
   }
-  return method && !["none", "unknown"].includes(method.form)
-    ? method
-    : undefined;
+  return method;
 }
 
 /**
