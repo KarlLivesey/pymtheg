@@ -17,6 +17,7 @@ import {
   type FlowScope,
 } from "./flow.js";
 import { hash, type Span, json } from "../shared/identity.js";
+import { expandMachine } from "./machine-expand.js";
 export type State = Record<string, Scalar>;
 export interface GeneratedModel {
   flow?: {
@@ -146,6 +147,22 @@ export function lower(
   }
   if (d.kind !== "machine")
     return { kind: "unsupported", reasons: ["Select a flow or machine entry"] };
+  return lowerMachine(ir, d, scope);
+}
+function lowerMachine(
+  ir: ProjectIR,
+  source: Machine,
+  scope: unknown,
+): Preflight {
+  let d: Machine;
+  try {
+    d = expandMachine(source);
+  } catch (error) {
+    return {
+      kind: "unsupported",
+      reasons: [error instanceof Error ? error.message : String(error)],
+    };
+  }
   const reasons: string[] = [];
   const stateNames = new Set(d.states.map((s) => s.name));
   function supported(e: Expr): void {
@@ -223,6 +240,11 @@ export function lower(
       properties,
       assumptions: [
         "Events are atomic simultaneous updates; deadlock stutters; safety only; one finite machine instance",
+        ...(source.params?.length
+          ? [
+              `Machine parameters fixed at ${source.params.map((p) => `${p.name} = ${p.value}`).join(", ")}`,
+            ]
+          : []),
         ...scopeAssumptions,
       ],
       bounds,
@@ -395,11 +417,17 @@ export function sourceMappingValid(
     }
   }
   if (source?.kind !== "machine") return false;
+  let expanded: Machine;
+  try {
+    expanded = expandMachine(source);
+  } catch {
+    return false;
+  }
   return (
     model.snapshotId === ir.snapshot.id &&
     model.hash === machineModelHash(model.machine) &&
-    hash(json(source)) === hash(json(model.machine)) &&
-    json(mappingFor(source)) ===
+    hash(json(expanded)) === hash(json(model.machine)) &&
+    json(mappingFor(expanded)) ===
       json({
         variables: model.variables,
         events: model.events,

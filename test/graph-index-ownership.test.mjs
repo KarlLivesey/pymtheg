@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { fork, spawnSync } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -17,7 +18,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { afterEach, test } from "node:test";
+import { after, afterEach, test } from "node:test";
 import {
   discoverLanguages,
   indexProject,
@@ -91,17 +92,37 @@ const cli = (root, command = "index", ...args) => {
   assert.ok(result.status <= 2, result.stderr);
   return JSON.parse(result.stdout);
 };
+/**
+ * Each language's tree is indexed once per file; each test gets its own
+ * copy. The store keeps paths relative to the root, so a copy is current
+ * at its new path.
+ */
+const indexed = new Map();
+after(() => {
+  for (const tree of indexed.values())
+    rmSync(dirname(tree), { recursive: true, force: true });
+});
+function indexedTree(language) {
+  if (!indexed.has(language)) {
+    const tree = join(mkdtempSync(join(tmpdir(), `c62-${language}-`)), "tree");
+    for (const [path, text] of Object.entries(LANGUAGES[language].files)) {
+      mkdirSync(dirname(join(tree, path)), { recursive: true });
+      writeFileSync(join(tree, path), text);
+    }
+    assert.equal(cli(tree).sync.complete, true);
+    indexed.set(language, tree);
+  }
+  return indexed.get(language);
+}
 function project(language) {
   const base = mkdtempSync(join(tmpdir(), `c62-${language}-`));
   const root = join(base, "tree");
+  cpSync(indexedTree(language), root, { recursive: true });
   const write = (path, text) => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   };
   const read = (path) => readFileSync(join(root, path), "utf8");
-  for (const [path, text] of Object.entries(LANGUAGES[language].files))
-    write(path, text);
-  assert.equal(cli(root).sync.complete, true);
   return { base, root, write, read };
 }
 /**
