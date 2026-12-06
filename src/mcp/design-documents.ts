@@ -2,7 +2,6 @@
 // MCP design_documents: add or replace one design document, or import a
 // folder or Studio export, through the same paths as Studio's document edit
 // and `pymtheg import-architecture`.
-import { resolve } from "node:path";
 import { z } from "zod";
 import type { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import { importResolutionSchema } from "../architecture/schema.js";
@@ -16,6 +15,7 @@ import {
   type ImportOptions,
 } from "../studio/import-source.js";
 import * as studio from "../studio/service.js";
+import { insideProject } from "./inside-project.js";
 import * as agentWorkspace from "./workspace.js";
 import type { AgentWorkspace } from "./workspace.js";
 
@@ -60,7 +60,7 @@ export function registerDesignDocumentTools(
             .max(4096)
             .optional()
             .describe(
-              "import: a folder, or an exported .json bundle; relative to the project",
+              "import: a folder, or an exported .json bundle, inside the project (relative to it)",
             ),
           preview: z.boolean().default(false),
           name: z
@@ -88,6 +88,12 @@ export function registerDesignDocumentTools(
     async (a, ctx) => {
       const signal = ctx.mcpReq.signal;
       const writes = a.action === "put" || !a.preview;
+      // An import source is refused, outside the project, before anything
+      // else happens (including recording a trust answer).
+      const from =
+        a.action === "import" && a.source !== undefined
+          ? await insideProject(workspace.root, a.source)
+          : undefined;
       if (a.trust) await agentWorkspace.answerTrust(workspace, a.trust);
       else if (writes)
         await agentWorkspace.trustForFirstWrite(workspace, undefined);
@@ -119,8 +125,7 @@ export function registerDesignDocumentTools(
           warnings: index.warnings,
         });
       }
-      if (a.source === undefined) throw Error("import needs source");
-      const from = resolve(workspace.root, a.source);
+      if (from === undefined) throw Error("import needs source");
       const options: ImportOptions = {
         name: a.name,
         sourceId: a.sourceId,
@@ -130,7 +135,7 @@ export function registerDesignDocumentTools(
         preview: a.preview,
         allowBrokenLinks: a.allowBrokenLinks,
       };
-      const bundle = await architectureBundle(from);
+      const bundle = await architectureBundle(from, signal);
       if (bundle && a.preview)
         return output(bundlePreview(bundle, options).summary);
       if (bundle)

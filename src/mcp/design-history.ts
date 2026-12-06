@@ -4,13 +4,15 @@
  * "Export all history" and history import run, with their refusals and
  * results. Sharing a design normally needs neither: `.pymtheg/design/` is
  * committed with the code. */
-import { lstat, readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { architectureLimits } from "../architecture/limits.js";
 import { sharedProjectPath } from "../storage/paths.js";
 import * as studio from "../studio/service.js";
+import { readSourceBytes, SourceReadError } from "../shared/source-read.js";
+import { insideProject } from "./inside-project.js";
 import { operationError } from "./operation-errors.js";
 import { output } from "./server-shared.js";
 import type { AgentWorkspace } from "./workspace.js";
@@ -79,11 +81,24 @@ export function registerDesignHistoryTools(
         }
         if (a.trust) await agentWorkspace.answerTrust(workspace, a.trust);
         else await agentWorkspace.trustForFirstWrite(workspace, undefined);
-        if ((await lstat(file)).size > architectureLimits.archiveBytes)
-          throw Error(
-            "History archive exceeds the 64 MiB archive limit. Nothing was imported.",
+        // Inside the project once links are followed, read as a regular
+        // file and bounded before it is parsed.
+        let bytes: Buffer;
+        try {
+          bytes = await readSourceBytes(
+            await insideProject(workspace.root, relative),
+            ctx.mcpReq.signal,
+            architectureLimits.archiveBytes,
           );
-        const raw: unknown = JSON.parse(await readFile(file, "utf8"));
+        } catch (error) {
+          if (error instanceof SourceReadError && error.kind === "too-large")
+            throw Error(
+              "History archive exceeds the 64 MiB archive limit. Nothing was imported.",
+              { cause: error },
+            );
+          throw error;
+        }
+        const raw: unknown = JSON.parse(bytes.toString("utf8"));
         return output({
           file: relative,
           ...(await studio.importArchitectureHistory(

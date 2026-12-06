@@ -236,7 +236,6 @@ export function ArchitectureView({
     }
   }
   async function saveDocument() {
-    if (!index) return;
     setBusy(true);
     setError("");
     try {
