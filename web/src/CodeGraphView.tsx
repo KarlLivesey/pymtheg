@@ -88,6 +88,7 @@ export function CodeGraphView() {
   } | null>(null);
   const planAsk = useMemo(() => planRequest(level, data), [level, data]);
   const planKey = JSON.stringify([planAsk, planVersion, planTick]);
+  const [planFailed, setPlanFailed] = useState("");
   useEffect(() => {
     // The plan over the nodes on screen (none when the project has no plan).
     if (!planAsk) return;
@@ -98,7 +99,13 @@ export function CodeGraphView() {
       abort.signal,
     )
       .then((p) => setPlanRead({ key: planKey, plan: p as PlanStatus }))
-      .catch(() => {});
+      .catch((e) => {
+        // The graph stands without its plan; the error says why.
+        if (!abort.signal.aborted) {
+          setPlanFailed(planKey);
+          setError(String(e));
+        }
+      });
     return () => abort.abort();
   }, [planAsk, planKey, planVersion]);
 
@@ -349,6 +356,11 @@ export function CodeGraphView() {
           />{" "}
           Show unresolved and library-only counts
         </label>
+        {planAsk && planRead?.key !== planKey && planFailed !== planKey && (
+          <span className="muted" role="status">
+            Reading the plan…
+          </span>
+        )}
         {plan?.version && (
           <>
             <label>

@@ -54,6 +54,34 @@ export function declaration(c: Cursor, file: string): Decl {
       nameSpan: span(c, nameStart),
     };
   switch (start.text) {
+    case "interface":
+      return {
+        ...base,
+        kind: "interface",
+        members: members(c, file, base),
+        span: span(c, start.span),
+      };
+    case "impl": {
+      need(c, "for");
+      const targetStart = peek(c).span,
+        target = id(c),
+        targetSpan = span(c, targetStart),
+        implBase = {
+          ...base,
+          name: `${name} for ${target}`,
+          id: `${file}#${name} for ${target}`,
+        };
+      return {
+        ...implBase,
+        kind: "impl",
+        interface: name,
+        interfaceSpan: base.nameSpan,
+        target,
+        targetSpan,
+        members: members(c, file, implBase, target),
+        span: span(c, start.span),
+      };
+    }
     case "type": {
       const params: string[] = [];
       if (eat(c, "<"))
@@ -361,6 +389,33 @@ export function declaration(c: Cursor, file: string): Decl {
   }
 }
 /** Optional `(w in workers, ...)` binders of a machine event or invariant. */
+/** `{ op m(...) -> T meta; ... }`: member ops named `Owner.m`, where Owner is
+ * the interface, or for an impl the implementing type. */
+function members(
+  c: Cursor,
+  file: string,
+  container: { id: string; name: string },
+  owner = container.name,
+): Callable[] {
+  need(c, "{");
+  const found: Callable[] = [];
+  while (!is(c, "}") && peek(c).kind !== "eof") {
+    if (!is(c, "op"))
+      throw new ParseError(
+        peek(c),
+        "Interface and impl members are operations: op name(inputs) -> Type;",
+      );
+    const d = declaration(c, file) as Callable;
+    found.push({
+      ...d,
+      name: `${owner}.${d.name}`,
+      id: `${file}#${owner}.${d.name}`,
+      member: { of: container.id, name: d.name },
+    });
+  }
+  need(c, "}");
+  return found;
+}
 function indexBinders(c: Cursor): MachineIndex[] | undefined {
   if (!eat(c, "(")) return undefined;
   const binders: MachineIndex[] = [];

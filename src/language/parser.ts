@@ -29,7 +29,14 @@ export function parse(
           path = str(c);
         need(c, ";");
         imports.push({ path, span: span(c, start) });
-      } else declarations.push(declaration(c, file));
+      } else {
+        const d = declaration(c, file);
+        declarations.push(d);
+        // Members are ordinary op declarations named Owner.member, so every
+        // analysis reads their contracts like any other operation.
+        if (d.kind === "interface" || d.kind === "impl")
+          declarations.push(...d.members);
+      }
     } catch (e) {
       if (!(e instanceof ParseError)) throw e;
       diagnostics.push(finding("P002", e.message, e.token.span));
