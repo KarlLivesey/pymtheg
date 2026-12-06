@@ -146,6 +146,12 @@ export interface GraphConfig {
   >;
   toolchain?: { go?: boolean | string; rust?: boolean | string };
   rustManifest?: string;
+  /**
+   * Rust: a second rust-analyzer pass with every Cargo feature on, for
+   * files only a non-default feature compiles (off by default: it costs a
+   * second run).
+   */
+  rustAllFeatures?: boolean;
   /** Paths the graph never reads, in .gitignore syntax, relative to the project root. */
   exclude?: string[];
 }
@@ -164,6 +170,7 @@ export function graphConfig(value: unknown): GraphConfig {
         "toolchain",
         "trust",
         "rustManifest",
+        "rustAllFeatures",
         "exclude",
         "dependencies",
       ].includes(key)
@@ -191,6 +198,9 @@ export function graphConfig(value: unknown): GraphConfig {
     throw Error(
       "graph.rustManifest must be a checkout-relative Cargo.toml path",
     );
+  const rustAllFeatures = value.rustAllFeatures;
+  if (rustAllFeatures !== undefined && typeof rustAllFeatures !== "boolean")
+    throw Error("graph.rustAllFeatures must be true or false");
   const exclude = value.exclude;
   if (
     exclude !== undefined &&
@@ -210,6 +220,7 @@ export function graphConfig(value: unknown): GraphConfig {
           >,
         }),
     ...(rustManifest === undefined ? {} : { rustManifest }),
+    ...(rustAllFeatures === undefined ? {} : { rustAllFeatures }),
     ...(exclude === undefined ? {} : { exclude }),
   };
   if (value.toolchain === undefined) return answered;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { browserExecutable } from "./browser-launch.mjs";
+import { browserExecutable, browserType } from "./browser-launch.mjs";
 import {
   chromium,
   firefox,
@@ -29,7 +29,7 @@ try {
       ? { assets: process.env.PYM_LAYOUT_BASELINE }
       : {}),
   });
-  browser = await engines[engine].launch({
+  browser = await browserType(engine).launch({
     headless: true,
     executablePath:
       process.env.PYM_BROWSER_EXECUTABLE ?? browserExecutable(engine),

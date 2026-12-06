@@ -281,14 +281,15 @@ export async function resolveAll(
       resolved: links.map((link) =>
         withRecord({
           link,
-          state: "missing" as const,
+          // Not indexed yet: the link cannot be checked; the code may be there.
+          state: "unverifiable" as const,
           recordPresent: present.has(link.record),
           current: null,
           differs: [],
           suggestions: [],
           unverifiableFile: null,
           mayBeHiddenBy: [],
-          message: "No code graph exists.",
+          message: "The code has not been indexed yet.",
         }),
       ),
     };
