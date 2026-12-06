@@ -589,8 +589,10 @@ export type ChangePlanVersionInput = CodeLinkOptions &
 const bare = (id: string) => id.replace(/^plan:/, "");
 /** A planned item's entry as the caller showed it (`PlanVersionItem.entry`),
  * or null when it was not in the version. */
-type ShownEntry = { expectedEntry?: string | null };
-const entryInput = (i: { item: string; group?: string } & ShownEntry) => ({
+type ShownEntry = { expectedEntry?: string | null | undefined };
+const entryInput = (
+  i: { item: string; group?: string | undefined } & ShownEntry,
+) => ({
   item: i.item,
   group: i.group,
   ...(i.expectedEntry !== undefined ? { expectedEntry: i.expectedEntry } : {}),
