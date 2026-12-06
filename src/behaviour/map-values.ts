@@ -6,11 +6,13 @@ import type { Value } from "./values.js";
 
 export type MapValue = { map: [Value, Value][] };
 /** A value in the form inputs accept: a map becomes its [key, value]
- * pairs, so an output can be given back as an input. */
+ * pairs and a set its elements, so an output can be given back as an
+ * input. */
 export function inputForm(v: Value): unknown {
   if (Array.isArray(v)) return v.map(inputForm);
   if (!v || typeof v !== "object") return v;
   if ("map" in v) return v.map.map(([k, x]) => [inputForm(k), inputForm(x)]);
+  if ("set" in v) return v.set.map(inputForm);
   if ("tag" in v)
     return { tag: v.tag, value: v.value === null ? null : inputForm(v.value) };
   if ("fields" in v)

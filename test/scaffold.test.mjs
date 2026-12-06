@@ -137,6 +137,7 @@ test("generic types, operations and interfaces keep their shape in every target"
       "type Maybe<T> = Some(T) | Nothing; type Pair<error, errorT, crate, crateT, string, stringT> = { a: error, b: errorT, c: crate, d: crateT, e: string, f: stringT }; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; op find(id: Nat) -> Option<String>; op index(m: Map<String, Nat>) -> Nat; op unique(s: Set<Nat>) -> Nat; " +
         "flow sameMap(a: Map<String, Nat>, b: Map<String, Nat>) -> Bool { return a == b; } " +
         "flow tally(m: Map<String, Nat>, k: String) -> Nat { match m.get(k) { Some(n) => { return n; } None => { let more = m.insert(k, 1); return more.size; } } } " +
+        "flow sameSet(a: Set<Nat>, b: Set<Nat>) -> Bool { return a == b; } " +
         "flow loops() -> Nat { let mut limit = 1; let mut n = 0; while n < 2 bound limit { n = n + 1; limit = 3; } return n; } " +
         "rule pick(m: Maybe<Nat>) -> Nat = match m { Some(n) => if n > 10 { n } else { 10 }, Nothing => 0 }; " +
         "type Refusal = Shut; flow admit(n: Nat) -> Result<Nat, Refusal> { return if n > 10 { Ok(n) } else { Shut }; } " +
@@ -183,6 +184,7 @@ test("generic types, operations and interfaces keep their shape in every target"
           // Two Maps are equal by their entries, not their (empty) own keys.
           "if (a instanceof Map || b instanceof Map) {",
           "unique(s: ReadonlySet<bigint>): bigint",
+          "if (a instanceof Set || b instanceof Set)",
           "export type Option<T>",
         ],
       ],
