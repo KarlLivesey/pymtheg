@@ -45,7 +45,7 @@ interface Drift {
     to: string;
     via: { from: string; to: string }[];
   }[];
-  missing: { from: string; to: string; kind: string }[];
+  missing: { from: string; to: string; kind: string; codeKinds?: string[] }[];
   unconfirmed: { from: string; to: string; kind: string; reason: string }[];
 }
 
@@ -435,6 +435,8 @@ export function PlanVersionsPanel({
               {drift.missing.map((d) => (
                 <li key={"m" + d.from + d.to}>
                   Not in the code: {d.from} {d.kind} {d.to}
+                  {d.codeKinds &&
+                    ` (the code shows: ${d.codeKinds.join(", ") || "other links"})`}
                 </li>
               ))}
               {drift.unconfirmed.map((d) => (
