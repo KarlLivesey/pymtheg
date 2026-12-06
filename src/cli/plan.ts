@@ -155,7 +155,7 @@ function statusText(s: PlanVersionStatus): string[] {
           .map((l) => `\n    -> ${l.identity} ${l.path} (${l.state})`)
           .join("") +
         (i.proposal?.status === "proposed"
-          ? `\n    proposed link: ${i.proposal.symbol.identity} ${i.proposal.symbol.path}${i.proposal.symbol.line === null ? "" : ":" + i.proposal.symbol.line} (accept: pymtheg link add ${i.item} ${i.proposal.symbol.graphId})`
+          ? `\n    proposed link: ${i.proposal.symbol.kind} ${i.proposal.symbol.identity} ${i.proposal.symbol.path}${i.proposal.symbol.line === null ? "" : ":" + i.proposal.symbol.line} (accept: pymtheg link add ${i.item} ${i.proposal.symbol.graphId})`
           : i.proposal
             ? `\n    no link proposed: ${i.proposal.reason}`
             : ""),

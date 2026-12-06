@@ -102,7 +102,8 @@ export function RecordCodeLinks({ record }: { record: string }) {
           </p>
           {links.proposal?.status === "proposed" && links.proposal.ref ? (
             <p>
-              The planned location matches <code>{links.proposal.name}</code> in{" "}
+              The planned location matches the {links.proposal.kind}{" "}
+              <code>{links.proposal.name}</code> in{" "}
               <code>
                 {links.proposal.path}
                 {links.proposal.line ? ":" + links.proposal.line : ""}
@@ -112,7 +113,7 @@ export function RecordCodeLinks({ record }: { record: string }) {
                 type="button"
                 onClick={() => void linkProposed(links.proposal!.ref!)}
               >
-                Link {links.proposal.name}
+                Link {links.proposal.kind} {links.proposal.name}
               </button>
             </p>
           ) : (
