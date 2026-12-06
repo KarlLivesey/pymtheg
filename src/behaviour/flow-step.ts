@@ -137,10 +137,12 @@ export function ordinarySuccessors(
       )
         run.failure = outcome;
       run.running = false;
+      delete run.current;
       delete frame.stopChild;
     }
-    const waiting = run.count - BigInt(run.started.length);
-    if (waiting === 0n) {
+    const waiting = run.count - BigInt(run.started.length),
+      pending = Object.entries(run.pending ?? {});
+    if (waiting === 0n && !pending.length) {
       if (frame.fanout) {
         delete frame.fanout[key];
         if (!Object.keys(frame.fanout).length) delete frame.fanout;
@@ -169,6 +171,21 @@ export function ordinarySuccessors(
     const settled = run,
       started = new Set(settled.started);
     const choices: FlowEdge[] = [];
+    // A protocol call starts with its submit: while the machine does not
+    // allow it, no element is offered to start (one waits for its events).
+    const target = plan.ir.info.get(nodeKey(call.span))?.target,
+      callee = target ? plan.ir.symbols.get(target) : undefined,
+      protocol = callee && callable(callee) ? callee.meta.protocol : undefined;
+    let submittable = true;
+    if (callee && protocol) {
+      const machineId = plan.operationProtocols.get(callee.id)!,
+        event = plan.protocols
+          .get(machineId)!
+          .machine.events.find((e) => e.name === protocol.submit)!;
+      submittable =
+        expressionValue(plan.ir, event.guard, state.protocols[machineId]!) ===
+        true;
+    }
     for (let i = 0n; i < settled.count; i++) {
       if (started.has(i)) continue;
       const start = (stopped: boolean) => {
@@ -180,6 +197,7 @@ export function ordinarySuccessors(
             a < b ? -1 : a > b ? 1 : 0,
           ),
           running: !stopped,
+          ...(stopped ? {} : { current: String(i) }),
         };
         if (stopped) {
           current.pc = f.pc;
@@ -195,8 +213,45 @@ export function ordinarySuccessors(
         current.pc = instruction.branches![0]!;
         return edge(branch, "parallel branch");
       };
-      choices.push(start(false));
+      if (submittable) choices.push(start(false));
       if (settled.failure) choices.push(start(true));
+    }
+    // Each submitted call may be answered with any outcome its guards
+    // allow; after a failure it may also be abandoned (its group is
+    // cancelled), like a stopped call.
+    for (const [j, p] of pending) {
+      const d = plan.ir.symbols.get(p.op);
+      if (!d || !callable(d) || !d.meta.protocol)
+        throw new FlowUnsupported("Invalid pending protocol call");
+      const env = {
+        ...state.protocols[plan.operationProtocols.get(d.id)!]!,
+        ...p.args,
+      };
+      for (const o of d.meta.protocol.outcomes)
+        if (expressionValue(plan.ir, o.guard, env) === true) {
+          const response = clone(next),
+            record = response.frames.at(-1)!.fanout![key]!,
+            output = expressionValue(plan.ir, o.value, env);
+          delete record.pending![j];
+          if (
+            !record.failure &&
+            output &&
+            typeof output === "object" &&
+            "tag" in output &&
+            output.tag !== "Ok"
+          )
+            record.failure = output;
+          choices.push({
+            state: response,
+            operation: d.name + " response",
+            span: o.span,
+          });
+        }
+      if (settled.failure) {
+        const abandoned = clone(next);
+        delete abandoned.frames.at(-1)!.fanout![key]!.pending![j];
+        choices.push(edge(abandoned, "parallel stop"));
+      }
     }
     return choices;
   }
@@ -478,17 +533,17 @@ export function ordinarySuccessors(
       if (d.meta.protocol) {
         // A branch of a parallel block (this call returns to the block)
         // leaves its call pending in the block, so other branches go on.
+        // So does the call of a parallel for, one per element.
         const join = program.code[instruction.next],
           branch =
             join?.op === "parallel" &&
             join.stmt?.kind === "parallel" &&
-            !join.stmt.each &&
             join.branches?.includes(f.pc)
               ? join
               : null;
         if (!branch && next.frames.some((x) => x.parallel || x.fanout))
           throw new FlowUnsupported(
-            `${d.name} is linked to a protocol machine and is called inside a flow that a parallel branch runs, or by a parallel for; only a call written directly in a parallel block interleaves with the machine yet`,
+            `${d.name} is linked to a protocol machine and is called inside a flow that a parallel branch runs; only a call written directly in a parallel block or parallel for interleaves with the machine yet`,
           );
         const machineId = plan.operationProtocols.get(d.id)!,
           machine = plan.protocols.get(machineId)!.machine;
@@ -498,7 +553,14 @@ export function ordinarySuccessors(
         const machineEnv = state.protocols[machineId]!;
         if (expressionValue(plan.ir, event.guard, machineEnv) !== true)
           return [];
-        if (branch) {
+        if (branch?.stmt?.kind === "parallel" && branch.stmt.each) {
+          const record = frame.fanout![String(instruction.next)]!;
+          (record.pending ??= {})[record.current!] = { op: d.id, args: env };
+          record.running = false;
+          delete record.current;
+          delete frame.stopChild;
+          frame.pc = instruction.next;
+        } else if (branch) {
           frame.parallel![String(instruction.next)]!.pending[
             String(branch.branches!.indexOf(f.pc))
           ] = { op: d.id, binding: stmt.binding, args: env };
