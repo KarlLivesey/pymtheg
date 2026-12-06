@@ -92,7 +92,11 @@ export function PlannedNotes({
   /** Editing, where offered: the version's items and what to do once saved. */
   edit?: { items: PlanVersionItem[]; onSaved: () => void };
 }) {
-  const key = items.length ? revision + " " + items.slice(0, 3).join(" ") : "";
+  // Notes as the viewed version shaped them.
+  const asOf = version ? "&version=" + encodeURIComponent(version.id) : "";
+  const key = items.length
+    ? revision + asOf + " " + items.slice(0, 3).join(" ")
+    : "";
   const [read, setRead] = useState<{
     key: string;
     details: (PlanItemDetail & { connectionsTotal?: number })[];
@@ -107,7 +111,7 @@ export function PlannedNotes({
         .slice(1)
         .map((item) =>
           api(
-            "code-graph/plan-item?item=" + encodeURIComponent(item),
+            "code-graph/plan-item?item=" + encodeURIComponent(item) + asOf,
             undefined,
             abort.signal,
           ),
@@ -126,7 +130,7 @@ export function PlannedNotes({
           setRead({ key, details: [], error: String(e) });
       });
     return () => abort.abort();
-  }, [key]);
+  }, [key, asOf]);
   const current = read.key === key ? read : null;
   return (
     <section aria-label="Planned">

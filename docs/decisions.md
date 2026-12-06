@@ -27,11 +27,12 @@ implementation evidence. This ledger refines its contracts. No approval gate.
   is independent. All loop/retry compositions with variable stopping are upper
   bounds; zero loops eliminate unreachable unknown costs. Unbounded recursive
   call SCCs have unknown costs. No arbitrary algebra expansion.
-- Own/take and lexical read borrow only. Resources are explicit automata.
+- Own/take, lexical read borrow and `borrow mut`. Resources are explicit automata.
   All exits, including match alternatives/cancellation, preserve obligations.
   Transfer records a new obligation owner; abstract callees require `settles`
   summaries indexed by each result alternative and Cancelled. Absence leaves
-  an obligation pending. No general aliasing or owned collections.
+  an obligation pending. No general aliasing; owned collections only as
+  `List<R>` parameters.
 - `retry A on Variant { ... }` means at most A total executions. Local accounting
   is a conservative upper bound; retry outcomes must be declared result tags.
   Cancellation is an explicit alternative `on cancel { ... }` on a flow; checks
@@ -238,6 +239,10 @@ specified by the user's machine; Pymtheg supplies no implicit idempotency.
 - Empty property families are not emitted as five superficial safety passes. A
   flow without explicit obligations gets only `executionSafe`, with a visible
   assumption that no business-safety assertion was exercised.
+- A flow that cannot complete never passes. When a running flow state has no
+  step of its own and no path, other than cancellation, reaches a return or a
+  violation (a protocol call that is never submitted or never answered),
+  `flowCanComplete` is violated at that statement with a source-replayed trace.
 - Studio has per-document bounded undo history; changing files or opening a
   historical snapshot cannot apply another file's edits. The original volatile workspace was superseded by transactional draft recovery
   described below. Source saves remain explicit.
@@ -4666,6 +4671,18 @@ else changed (Rust module 85). It is recorded as a dependency input the
 next index run analyses again, while queries still treat the stored graph
 as current.
 
+### Work budgets use stated result sizes and zero for unnamed metrics
+
+An op's `ensures result.count <= E` (also `<`, `==`, the mirrored forms and
+`result.field.count`) bounds the size of the value a flow binds with
+`call op(...) as x`, with the op's parameters replaced by the call's
+arguments, so a later `for` over `x` or `x.field` has a bounded count. The
+postcondition is recorded as an assumption. An op that states at least one
+`cost` has stated its cost profile: every metric it does not name is 0 for
+it, also recorded as an assumption. An op with no `cost` line at all stays
+unknown in every metric. A `Result<List<T>, E>` cannot state its Ok size yet.
+
+
 ### Protocol operations with parameters
 A linked protocol operation may take plain and borrowed parameters. The
 submit event stays parameterless: arguments do not change the machine, so the
@@ -4674,6 +4691,19 @@ the machine state plus the call's arguments, so a handler can return what it
 was given. Bounds and preconditions are checked at the call as for any
 operation. `take` parameters (which need settlement on each response) and
 resource-valued results stay unsupported with a located behaviour finding.
+
+### Idiomatic Go and Rust contract signatures
+
+Generated Go and Rust contracts follow each language's usual form, so that
+code written the usual way can satisfy them. In Go, a callable's own
+`Result<T, E>` returns `(T, error)`, or `error` when T is Unit. Its error
+types get an `Error()` method, and the error type is named in a comment.
+`Result` nested inside other types keeps the generic `Result[S, E]`. A
+callable with a `remote.` or `io.` effect (the same rule that makes
+TypeScript return a Promise) takes `ctx context.Context` first in Go and is
+`async` in Rust. A Nat parameter with a stated `bound` uses the smallest
+native type that holds the bound (Rust `u64`; Go `int` up to 2^31-1, then
+`int64`, then `uint64`). Unbounded Nat and Int stay arbitrary-precision.
 
 ### Parameterised machines
 A machine can take fixed Nat size parameters and hold indexed state
@@ -4688,6 +4718,17 @@ state-dependent index is reported unsupported rather than expanded into case
 splits. Expansion is capped at 4,096 states, event instances and invariant
 terms, and a larger machine is reported unsupported with its size.
 
+
+### History archives carry design data
+A history archive (v4) carries plan versions with their entries, code links
+and the recorded changes of both, as stored rows, beside the checkpoints.
+Import adds what the project lacks. Where both sides hold the same version,
+link or record identity differently, recorded change IDs decide: the side
+holding changes to it that the other lacks is newer and wins; when both sides
+changed it, or neither history explains the difference, the whole import is
+refused and nothing changes. Nothing is dropped or overwritten silently.
+v1–v3 archives import as before, with no design data.
+
 ### Machine composition
 A machine reads or assigns another machine's state as `M.s` (and `M.s[i]`
 for indexed state). Checking a machine composes it with every machine it
@@ -4699,3 +4740,141 @@ a pool and its queue or a client and a server; there are no channels or
 synchronised event names. A machine that only serves as a part needs no rules
 of its own; the composed machine still needs one.
 
+### Mutable borrow: `borrow mut`
+
+A `borrow mut` parameter or argument lends a resource for one call. The
+callee may change the resource's data (a `state.R` effect) but not its
+lifecycle state, and it cannot transfer or settle it, as with a Rust
+`&mut` whose typestate is fixed. A read `borrow` passed to an operation that
+has a `state.R` effect and no `take`/`borrow mut` parameter of `R` is O005.
+A read-borrowed parameter cannot be lent mutably, and a resource passed by
+`take` or `borrow mut` cannot appear twice in one call (O005). Scaffolds
+emit `&mut T` for Rust and `*T` for Go.
+
+### Owned resources in loops: entry-state fixpoint
+
+`for` and `retry` bodies may now change, lend or transfer resources owned
+outside the loop (O008 is no longer reported). The ownership analysis walks
+the body from the join of the loop entry and every state earlier iterations
+leave, until that join stops growing; the lifecycle state sets and transfer
+flags are finite, so it always stops. Findings come from the final walk, so
+a transfer, illegal transition or wrong state in a later iteration is a
+counterexample. A literal positive count leaves the loop only from an
+iteration's end state; any other count may also skip the body.
+
+### Scaffolds keep flow bodies and machines
+
+The contract document now carries each flow and rule body, plus each
+self-contained machine, in lowered form (`src/contracts/body.ts`). Every
+name in it is already classified from the typed IR as a local, variant,
+callable or machine state, so emitters make no semantic choices. TypeScript
+stubs emit these bodies as real control flow: `switch` on the outcome tag,
+loops, `retry` as a bounded loop that repeats while the last call's outcome
+is the named tag, and `await` for suspending calls. Ownership steps become
+comments, and `on cancel` cleanup becomes a commented block. Abstract ops
+stay stubs, and the `fail-fast`/`empty` policy applies only to them. A
+machine becomes a state record plus initial, enabled, step and invariant
+functions. Composed machines and bodies a target cannot express are left
+out with a reason comment. Bodies are implementation, not contract, so they
+do not count as contract drift. Go follows the same rules in its own
+shapes. A Result call splits into `value, err`, and a match on it becomes
+`if err == nil` plus a type switch on the error variants, whose default
+panics. Integers are `*big.Int`: a bounded parameter is converted to big
+when read and back when passed on. Machines use plain `int` state. Rust
+bodies follow.
+
+### Owned collections: `take`/`borrow` `List<R>` parameters
+
+A parameter of type `List<R>`, where `R` is a resource, may be passed by
+`take`, `borrow` or `borrow mut`. Every element starts in `R`'s initial state.
+An owned list is settled by a `for x in list` loop whose body settles `x` on
+every path; the loop consumes the list. Returning before that loop, or from
+inside it, leaves the remaining elements unsettled (O004). A cancellation
+handler settles them with its own loop over the list, which also covers an
+element an interrupted iteration left in another state. The list can be
+transferred whole with `take`. List literals of resources, nested containers,
+aliases and resource lists in results stay O007. Behaviour checks enumerate
+every length up to the list's `bound`, each element a fresh resource.
+
+### Design data is committed text under `.pymtheg/design/`
+The design a team shares is the text in `.pymtheg/design/`, committed with
+the code: the head documents, one file per planning record (with a plan
+order file Git merges as a union), one file per plan version (one entry per
+line), one per code link and one per recorded change. Edits to different
+records, versions or links touch different files, so Git merges them. The
+planning database is a local copy. Every design write (CLI, MCP, Studio)
+writes the changed files before it answers and records the digest it wrote;
+a folder that no longer has that digest was changed outside Pymtheg and is
+never overwritten. Checkpoint history stays local: Git keeps the history of
+the text. Rebuilding the database from the text (clone, pull, branch
+switch) and reporting merge conflicts in it follow.
+
+### Enum and record machine state
+A machine state may be an enum (variants without data) or a flat record of
+Bool, Int, Nat and enum fields. Checking keeps an enum as its variant name,
+with the variants as its domain, and splits a record into one variable per
+field (`r.a`); numeric fields take the state's single `in` range, so the state
+space stays explicit. Whole-record assignment takes a record literal; record
+equality and nested records are not supported. Lists stay out of machine
+state: indexed state is the bounded form. A protocol machine with enum or
+record state is reported unsupported for flows, because flow values hold
+variants as tagged values.
+
+### Eventually rules and fair events
+A machine states liveness as `eventually name [binders] [after p] = q;`:
+always, p leads to q (without `after`, q from the initial state). Fairness is
+explicit: `verify` assumes only progress (while some event is enabled, one
+happens; a state with none stays as it is) plus weak fairness for events
+written `fair event`. Fairness is opt-in because a fair failure or timeout
+event would force the failure to happen and make a rule pass for the wrong
+reason. The rule is decided on the complete reachable graph: within the
+states where q is false and that a p-state reaches, a stopping state, or a
+strongly connected component that is fair to every fair event, is a
+counterexample, replayed against the source as a run or a loop. A trigger that
+no reachable state satisfies is reported as never exercised, not passed; an
+incomplete search and `simulate` leave the rule unresolved. Strong fairness is
+not offered yet.
+
+### Transparent type aliases
+
+`type Id = String;` and `type Bytes = List<Nat>;` declare aliases, as `type`
+does in TypeScript, Rust and Go: a use has exactly the target type, so `Id`
+and `String` are interchangeable and contracts expand the alias. The parser
+treats a right-hand side as an alias when it is a built-in type or has type
+arguments. A bare user name (`type A = B;`) stays a one-variant union so
+existing designs keep their meaning; a warning says so when `B` is also a
+declared type. A self-referring alias is a `T001` error.
+**Rules out:** nominal newtypes (a later construct if designs need them).
+
+### Generic types; records instead of tuples
+
+A record or union may take type parameters, `type Page<T> = { items:
+List<T>, next: Nat };`, as in TypeScript, Rust and Go. Every use gives all
+arguments (`Page<Nat>`); field and payload types are the declared ones with
+the arguments substituted, in one shared helper that checking, behaviour and
+Studio all use. A record value takes its arguments from the expected type or
+from its field values in source order, and an argument that cannot be
+inferred is a `T001` error. Scaffolds emit `Page<T>`, `Page[T any]` and
+`Page<T>`; Studio interface editing reports generic types as source-only.
+Operations and flows are not generic yet.
+
+Tuples are not added: a record says what each position means, the scaffolds
+already emit records, and `(A, B)` in a type now gives a located error that
+suggests the record.
+**Rules out:** positional tuple values and generic operations (later, if designs need them).
+### Interfaces and implementations
+
+`interface I { op m(...) -> T ...; }` declares required operations with their
+full contracts. `impl I for T { ... }` provides them for a declared record or
+union type; each member is an op named `T.m`. An implementation must provide
+exactly the interface's operations (T008) with the same inputs, modes and
+result, effects within the interface's, and each stated interface cost as an
+upper bound (exact stays exact); requires, ensures, settles, bounds and
+protocols are the interface's alone (T009). A value of an implementing type is
+accepted where `I` is expected. `call recv.m(args)` on an `I`-typed local
+targets the interface member, so every analysis uses the interface contract,
+which holds for any implementation, including ones added later; on a value of
+an implementing type it calls `T.m`. Behaviour checks treat an `I` value as
+one opaque value, since flows reach it only through those contracts.
+Scaffolds omit interfaces, implementations and signatures that use them with
+an explicit unresolved omission until their emission is built.

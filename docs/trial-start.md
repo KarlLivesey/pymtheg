@@ -32,9 +32,8 @@ history. It does not turn prose into a verified model.
    counterexample and propose the minimum correction. Save only changes you
    explicitly accept. Review incomplete results as incomplete.
 4. Close and reopen Studio to confirm the saved plan, model and links persist.
-   If implementation review is part of your trial, capture only the relevant
-   TypeScript/JavaScript files in **Plan & code graphs**, link a declaration,
-   then make one known code change and refresh the observation.
+   To check code against the plan, run `pymtheg graph index`, link a record
+   to a declaration, and open **Code graph** to see the plan beside the code.
 
 Record failures that stop the workflow, lose work, crash, or give an incorrect
 result, together with the input and expected/actual behavior. Cosmetic changes
