@@ -6,7 +6,10 @@ import { nodeKey } from "../language/ast.js";
 import type { Snapshot } from "../language/project.js";
 import type { Finding } from "../shared/identity.js";
 export type Type =
-  | { kind: "primitive"; name: "Int" | "Nat" | "Bool" | "String" | "Unit" }
+  | {
+      kind: "primitive";
+      name: "Int" | "Nat" | "Bool" | "String" | "Unit" | "Duration";
+    }
   | { kind: "nominal"; id: string; args?: Type[] }
   // A type parameter of a generic declaration, seen inside that declaration.
   | { kind: "param"; name: string; owner: string }

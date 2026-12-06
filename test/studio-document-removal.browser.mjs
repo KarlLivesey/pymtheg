@@ -51,9 +51,7 @@ try {
   await expect(changes).not.toContainText(".pymtheg-imports");
   await expect(changes).toContainText("docs/design.md");
   await page.screenshot({
-    path: browserEvidence(
-      "evidence/product-audit/document-removal-preview.png",
-    ),
+    path: browserEvidence("product-audit/document-removal-preview.png"),
     fullPage: true,
   });
   // The submit label changes while the request is pending. Its disappearance

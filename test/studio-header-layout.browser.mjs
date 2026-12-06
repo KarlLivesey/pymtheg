@@ -226,7 +226,7 @@ try {
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/header-" + engine + ".png"),
+    path: browserEvidence("product-audit/header-" + engine + ".png"),
     fullPage: true,
   });
   console.log(

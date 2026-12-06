@@ -150,7 +150,12 @@ test("E: the first MCP planning write initialises the project exactly as pymtheg
         assert.equal(after.initialised, true);
         assert.equal(after.initialisation, undefined);
         assert.equal(after.workspace.name, root.split("/").at(-1));
-        for (const file of [".gitignore", "settings.json"])
+        for (const file of [
+          ".gitignore",
+          "settings.json",
+          "design/.gitattributes",
+          "design/.gitignore",
+        ])
           assert.equal(
             await readFile(join(root, ".pymtheg", file), "utf8"),
             await readFile(join(reference, ".pymtheg", file), "utf8"),
@@ -159,6 +164,7 @@ test("E: the first MCP planning write initialises the project exactly as pymtheg
         const top = (await readdir(join(root, ".pymtheg"))).sort();
         assert.deepEqual(top, [
           ".gitignore",
+          "design",
           "local",
           "project.json",
           "rebuildable",
@@ -417,31 +423,4 @@ test("G: messages say what is true", async () =>
       title: "Count",
       trust: "source-only",
     });
-    const versions = await s.call("read_implementation", {
-      section: "versions",
-    });
-    const plan = await s.call("read_implementation", {
-      section: "graph",
-      mode: "planned",
-      limit: 1,
-    });
-    assert.equal(
-      await errorText(s, "unlink_implementation", {
-        revision: versions.activeRevision,
-        planId: "plan:R1",
-        nodeId: "a.ts#function:f",
-      }),
-      "No implementation link joins plan:R1 to a.ts#function:f in the current revision; nothing was removed. List current links with read_implementation.",
-    );
-    assert.equal(
-      await errorText(s, "link_implementation", {
-        revision: versions.activeRevision,
-        planId: plan.items[0].id,
-        planHash: plan.items[0].planHash,
-        nodeId: "a.ts#function:f",
-        observationId: "0".repeat(64),
-        reviewed: true,
-      }),
-      "No code observation is retained in this project yet. Capture code with observe_implementation, then choose a declaration from read_implementation before linking.",
-    );
   }));

@@ -3,8 +3,7 @@ import ts from "typescript";
 import { type Taint } from "./taint.js";
 
 /**
- * The structural judgement (P-E, default-deny; docs/changes/W2-D.md, "The
- * structural rule"): what a receiver's type is, derived from the source,
+ * The structural judgement (P-E, default-deny): what a receiver's type is, derived from the source,
  * never from the route its value took and never from whatever the checker
  * found. It runs when a receiver's chain is tainted at any depth. Every step
  * is trusted only through an EXPLICIT case below; an expression kind, a

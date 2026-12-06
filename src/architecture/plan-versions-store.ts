@@ -167,6 +167,13 @@ export interface PlanVersionItem {
   reason?: string;
   /** Active code links now (state from the code-link resolver). */
   links: { id: string; state: string; identity: string; path: string }[];
+  /** Built with no code link of its own: the built records that satisfy it
+   * or are its parts (at most five), each with some of its linked code. */
+  builtThrough?: {
+    item: string;
+    title: string;
+    links: { identity: string; path: string }[];
+  }[];
   /** No code link yet and a planned location: the link it proposes (only
    * when exactly one symbol is there), or why none is. Never applied. */
   proposal?: LinkProposal;
@@ -349,8 +356,15 @@ function statusFrom(
     );
   let version: PlanVersionStatus["version"] = null;
   if (chosen) {
-    const judge = progressContext(shape.records, code.linksOf, (id) =>
-      table.versionEntry(db, chosen.id, id),
+    // The entry being read and its links, which the judge asks for again.
+    let current: { entry: PlanVersionEntry; links: ItemLink[] } | undefined;
+    const judge = progressContext(
+      shape.records,
+      (id) => (id === current?.entry.item ? current.links : code.linksOf(id)),
+      (id) =>
+        id === current?.entry.item
+          ? current.entry
+          : table.versionEntry(db, chosen.id, id),
     );
     const progress = emptyCounts();
     const groups = new Map<string, ProgressCounts>();
@@ -358,7 +372,7 @@ function statusFrom(
     const items: PlanVersionItem[] = [];
     let matching = 0;
     for (const entry of table.versionEntries(db, chosen.id)) {
-      const current = code.linksOf(entry.item);
+      current = { entry, links: code.linksOf(entry.item) };
       const state = judge.state(entry.item);
       const counts = groups.get(entry.group) ?? emptyCounts();
       for (const c of [progress, counts]) {
@@ -371,8 +385,26 @@ function statusFrom(
       if (page.toBuildOnly && !left) continue;
       const index = matching++;
       if (index < offset || index >= offset + limit) continue;
-      const row = itemRow(shape.records, entry, state, current);
-      const record = current.length
+      const row = itemRow(shape.records, entry, state, current.links);
+      // Built through other records: name them and their code.
+      if (state === "built" && !current.links.length) {
+        const through = [
+          ...shape.records.satisfiersOf(entry.item),
+          ...shape.records.partsOf(entry.item),
+        ]
+          .filter((id) => judge.state(id) === "built")
+          .slice(0, 5);
+        if (through.length)
+          row.builtThrough = through.map((id) => ({
+            item: id,
+            title: shape.records.record(id)?.title ?? "",
+            links: code
+              .linksOf(id)
+              .slice(0, 3)
+              .map(({ identity, path }) => ({ identity, path })),
+          }));
+      }
+      const record = current.links.length
         ? undefined
         : shape.records.record(entry.item);
       const proposal =
@@ -474,6 +506,8 @@ export type ChangePlanVersionInput = CodeLinkOptions &
   PlanVersionChange & {
     /** Studio passes its own service so the write goes through its writer. */
     studio?: StudioService;
+    /** Who made the change, shown with the revision (default: Studio). */
+    source?: string;
   } & Omit<StatusPage, "version">;
 
 const bare = (id: string) => id.replace(/^plan:/, "");
@@ -536,6 +570,7 @@ async function saveRecords(
       input.signal ?? new AbortController().signal,
       false,
       inTransaction,
+      input.source,
     );
     return saved.id;
   } catch (error) {

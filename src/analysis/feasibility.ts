@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: MIT
-import type { Callable, Expr, Param } from "../language/ast.js";
+import type { Callable, Expr, Param, TypeRef } from "../language/ast.js";
+import { nodeKey } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
+import { pathKey } from "./facts-core.js";
+import { scalarFields } from "./facts.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding } from "../shared/identity.js";
 interface Interval {
   lo: bigint | null;
   hi: bigint | null;
 }
+/** A scalar value a constraint can name: a parameter or a field path on one. */
+interface Variable {
+  path: string;
+  type: TypeRef;
+}
 /** Exact only for conjunctive scalar constraints; unsupported expressions never prove feasibility. */
 export function scalarFeasibility(
-  params: Param[],
+  variables: Variable[],
   bounds: Record<string, bigint>,
   constraints: Expr[],
 ): {
@@ -21,11 +29,11 @@ export function scalarFeasibility(
     booleans = new Map<string, boolean>();
   let supported = true,
     impossible = false;
-  for (const p of params) {
-    if (p.type.name === "Int" || p.type.name === "Nat")
-      ranges.set(p.name, {
-        lo: p.type.name === "Nat" ? 0n : null,
-        hi: bounds[p.name] ?? null,
+  for (const v of variables) {
+    if (v.type.name === "Int" || v.type.name === "Nat")
+      ranges.set(v.path, {
+        lo: v.type.name === "Nat" ? 0n : null,
+        hi: bounds[v.path] ?? null,
       });
   }
   const setBool = (name: string, value: boolean): void => {
@@ -43,8 +51,10 @@ export function scalarFeasibility(
         ? -e.expr.value
         : null;
   const boolParams = new Set(
-    params.filter((p) => p.type.name === "Bool").map((p) => p.name),
+    variables.filter((v) => v.type.name === "Bool").map((v) => v.path),
   );
+  // A name or field path the constraints may bound.
+  const path = (e: Expr): string | null => pathKey(e) ?? null;
   function constrain(e: Expr): void {
     if (e.kind === "literal" && typeof e.value === "boolean") {
       if (!e.value) impossible = true;
@@ -55,27 +65,19 @@ export function scalarFeasibility(
       constrain(e.right);
       return;
     }
-    if (e.kind === "name" && boolParams.has(e.name)) {
-      setBool(e.name, true);
+    const flag = path(e);
+    if (flag !== null && boolParams.has(flag)) {
+      setBool(flag, true);
       return;
     }
-    if (
-      e.kind === "unary" &&
-      e.op === "!" &&
-      e.expr.kind === "name" &&
-      boolParams.has(e.expr.name)
-    ) {
-      setBool(e.expr.name, false);
+    const negated = e.kind === "unary" && e.op === "!" ? path(e.expr) : null;
+    if (negated !== null && boolParams.has(negated)) {
+      setBool(negated, false);
       return;
     }
     if (e.kind === "binary") {
       if (e.op === "==" || e.op === "!=") {
-        const name =
-          e.left.kind === "name"
-            ? e.left
-            : e.right.kind === "name"
-              ? e.right
-              : null;
+        const name = path(e.left) ?? path(e.right);
         const literal =
           e.left.kind === "literal"
             ? e.left
@@ -83,23 +85,23 @@ export function scalarFeasibility(
               ? e.right
               : null;
         if (
-          name &&
+          name !== null &&
           literal &&
-          boolParams.has(name.name) &&
+          boolParams.has(name) &&
           typeof literal.value === "boolean"
         ) {
-          setBool(name.name, e.op === "==" ? literal.value : !literal.value);
+          setBool(name, e.op === "==" ? literal.value : !literal.value);
           return;
         }
       }
       let name: string | null = null,
         n: bigint | null = null,
         op = e.op;
-      if (e.left.kind === "name") {
-        name = e.left.name;
+      if (path(e.left) !== null) {
+        name = path(e.left);
         n = int(e.right);
-      } else if (e.right.kind === "name") {
-        name = e.right.name;
+      } else if (path(e.right) !== null) {
+        name = path(e.right);
         n = int(e.left);
         op =
           (
@@ -137,12 +139,14 @@ export function scalarFeasibility(
   return { supported, impossible, witness };
 }
 
+const scalars = (params: Param[]): Variable[] =>
+  params.map((p) => ({ path: p.name, type: p.type }));
 export function guaranteeFeasibility(d: Callable) {
   return scalarFeasibility(
-    [
+    scalars([
       ...d.params,
       { name: "result", type: d.result, span: d.span, mode: "value" },
-    ],
+    ]),
     d.meta.bounds,
     [...d.meta.requires, ...d.meta.ensures],
   );
@@ -154,8 +158,15 @@ export function feasibility(
 ): AnalysisResult[] {
   const results: AnalysisResult[] = [];
   if (d.meta.requires.length) {
+    // Record parameters contribute their scalar fields (`cfg.headerLen`).
+    const variables = [
+      ...scalars(d.params),
+      ...d.params.flatMap((p) =>
+        scalarFields(ir, p.name, ir.types.get(nodeKey(p.type.span))),
+      ),
+    ];
     const { supported, impossible, witness } = scalarFeasibility(
-      d.params,
+      variables,
       d.meta.bounds,
       d.meta.requires,
     );
@@ -191,7 +202,7 @@ export function feasibility(
             ? {
                 entryWitness: witness,
                 scope:
-                  "literal/conjunctive integer intervals and Bool parameters only",
+                  "literal/conjunctive integer intervals and Bool parameters or record fields only",
               }
             : null,
       }),

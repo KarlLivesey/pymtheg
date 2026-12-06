@@ -16,7 +16,7 @@ export function causeAdder(step: () => void) {
    * The fixpoint hands a symbol's whole set to each dependent. Copying it
    * every time made memory grow with symbols times causes: on
    * microsoft/TypeScript, about 12,000 failed files, the walk exhausted the
-   * heap (docs/changes/C-13.md). The contents are the same.
+   * heap. The contents are the same.
    */
   const shared = new WeakSet<Set<string>>();
   const add = (

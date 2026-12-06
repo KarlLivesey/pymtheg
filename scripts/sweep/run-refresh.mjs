@@ -9,7 +9,7 @@ if (!scratch) throw Error("Set PYM_SCRATCH to an empty sweep directory on disk")
 
 // Include all tracked source languages when deciding which pins run alone.
 // The release's inventory is of the same unchanged commits.
-const { repos } = JSON.parse(readFileSync("evidence/sw-1/results.json", "utf8"));
+const { repos } = JSON.parse(readFileSync("scripts/sweep/fixtures/release-sweep-results.json", "utf8"));
 const serial = repos.filter(({ trackedSource }) =>
   Object.values(trackedSource.lines).reduce((total, lines) => total + lines, 0) > 300_000)
   .flatMap(({ id }) => ["--serial-pin", id]);

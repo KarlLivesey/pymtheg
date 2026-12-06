@@ -78,7 +78,7 @@ try {
     original.text,
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/document-browsing.png"),
+    path: browserEvidence("product-audit/document-browsing.png"),
     fullPage: true,
   });
   console.log(

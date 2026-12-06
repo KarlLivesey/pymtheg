@@ -194,7 +194,7 @@ export interface ProjectModel {
  * over 150 million characters does not fit in Node's default heap. A
  * project with more has its largest files left out (failed, with the
  * reason) until the rest fits. A fixed number, so the outcome depends only
- * on the snapshot, never on the machine. See docs/changes/C-13.md.
+ * on the snapshot, never on the machine.
  */
 export const MAX_PROGRAM_SOURCE = 50_000_000;
 

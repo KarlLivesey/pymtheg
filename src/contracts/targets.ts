@@ -1,7 +1,19 @@
 // SPDX-License-Identifier: MIT
 import { recursiveLayout } from "./layout.js";
 import type { ScaffoldBodyMode } from "../shared/outputs.js";
-import type { ContractDocument, ContractType } from "./document.js";
+import type {
+  ContractDocument,
+  ContractMethod,
+  ContractType,
+} from "./document.js";
+import {
+  rustBody,
+  rustBodyAllow,
+  rustMachine,
+  RustUnsupported,
+  snake,
+  type RustScope,
+} from "./rust-body.js";
 import {
   goBody,
   goHelpers,
@@ -12,6 +24,7 @@ import {
   type GoScope,
 } from "./go-body.js";
 import {
+  implementationName,
   nameMap,
   outputNames,
   cleanComment,
@@ -23,9 +36,14 @@ const rustReserved = new Set(
   ),
 );
 const goReserved = new Set(
-  "PymthegContracts panic big _ break default func interface select case defer go map struct chan else goto package switch const fallthrough if range type continue for import return var Result ResultOk ResultErr".split(
-    " ",
-  ),
+  [
+    "PymthegContracts panic big _ break default func interface select case defer go map struct chan else goto package switch const fallthrough if range type continue for import return var Result ResultOk ResultErr",
+    // Predeclared identifiers: a parameter or local of the same name would
+    // shadow the builtin that generated bodies call.
+    "any bool byte comparable complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr true false iota nil append cap clear close complex copy delete imag len make max min new print println real recover",
+  ]
+    .join(" ")
+    .split(" "),
 );
 const upper = (name: string) => {
   const publicName = name.replace(/^_+/, "");
@@ -51,11 +69,6 @@ function localNames(
 ) {
   return outputNames(names, reserved, transform, reservedSuffix);
 }
-const snake = (name: string) =>
-  name
-    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
-    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
-    .toLowerCase();
 function hasIntegers(t: ContractType): boolean {
   switch (t.kind) {
     case "primitive":
@@ -105,7 +118,14 @@ function types(
                 .map((p) => p.type),
               d.result,
             ]
-          : [],
+          : d.kind === "interface" || d.kind === "implementation"
+            ? d.methods.flatMap((m) => [
+                ...m.parameters
+                  .filter((p) => !nativeNat(p, native))
+                  .map((p) => p.type),
+                m.result,
+              ])
+            : [],
   );
 }
 /** `<T, U>` (or `[T any, U any]` for Go) after a generic declaration's name. */
@@ -113,11 +133,21 @@ export function generics(
   params: readonly string[] | undefined,
   bound: string,
   brackets = "<>",
+  rename: (name: string) => string = (name) => name,
 ): string {
   return params?.length
-    ? brackets[0] + params.map((p) => p + bound).join(", ") + brackets[1]
+    ? brackets[0] +
+        params.map((p) => rename(p) + bound).join(", ") +
+        brackets[1]
     : "";
 }
+/** A type parameter named like a reserved word of the target gets a suffix. */
+export const typeParameter =
+  (reserved: ReadonlySet<string>) =>
+  (name: string): string =>
+    reserved.has(name) ? name + "T" : name;
+const rustParameter = typeParameter(rustReserved),
+  goParameter = typeParameter(goReserved);
 const isUnit = (t: ContractType) => t.kind === "primitive" && t.name === "Unit";
 export function emitRust(
   doc: ContractDocument,
@@ -125,13 +155,19 @@ export function emitRust(
 ): Emission {
   const layout = recursiveLayout(doc, "rust");
   const names = nameMap(doc, rustReserved, (name, d) => {
+      if (d.kind === "implementation") return implementationName(name, d);
       if (d.kind !== "callable") return name;
       const callable = snake(name);
       return rustReserved.has(callable) ? callable + "_contract" : callable;
     }),
     alloc = allocator(names.values()),
     symbols: Emission["symbols"] = [],
-    integers = types(doc, rustNat).some(hasIntegers);
+    integers = types(doc, rustNat).some(hasIntegers),
+    interfaces = new Set(
+      doc.declarations
+        .filter((d) => d.kind === "interface")
+        .map((d) => d.symbolId),
+    );
   const type = (t: ContractType, owner?: string): string => {
     switch (t.kind) {
       case "primitive":
@@ -143,6 +179,8 @@ export function emitRust(
           Unit: "()",
         }[t.name];
       case "named": {
+        if (interfaces.has(t.symbolId))
+          return `std::sync::Arc<dyn ${names.get(t.symbolId)!}>`;
         const named =
           names.get(t.symbolId)! +
           (t.args?.length
@@ -153,15 +191,161 @@ export function emitRust(
           : named;
       }
       case "parameter":
-        return t.name;
+        return rustParameter(t.name);
       case "list":
         return `std::vec::Vec<${type(t.element)}>`;
       case "result":
         return `std::result::Result<${type(t.ok, owner)}, ${type(t.error, owner)}>`;
     }
   };
+  // Values of an interface type are shared trait objects, which have no
+  // equality; types holding one (directly or through another) derive less.
+  const noEquality = new Set<string>();
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const d of doc.declarations) {
+      if (noEquality.has(d.symbolId)) continue;
+      const held =
+        d.kind === "record"
+          ? d.fields.map((f) => f.type)
+          : d.kind === "union"
+            ? d.variants.flatMap((v) => (v.payload ? [v.payload] : []))
+            : [];
+      const pending = [...held];
+      let found = false;
+      while (pending.length && !found) {
+        const t = pending.pop()!;
+        if (t.kind === "named") {
+          found = interfaces.has(t.symbolId) || noEquality.has(t.symbolId);
+          pending.push(...(t.args ?? []));
+        } else if (t.kind === "list") pending.push(t.element);
+        else if (t.kind === "result") pending.push(t.ok, t.error);
+      }
+      if (found) {
+        noEquality.add(d.symbolId);
+        changed = true;
+      }
+    }
+  }
+  const derive = (id: string) =>
+    noEquality.has(id)
+      ? "#[derive(Debug, Clone)]"
+      : "#[derive(Debug, Clone, PartialEq)]";
+  const stub =
+    body === "fail-fast"
+      ? 'todo!("Not implemented")'
+      : "// Implementation intentionally left empty.";
+  const method = (m: ContractMethod) => {
+    const ps = localNames(
+      m.parameters.map((p) => p.name),
+      rustReserved,
+      snake,
+      "_value",
+    );
+    const self =
+      m.receiver === "take"
+        ? "self"
+        : m.receiver === "borrow mut"
+          ? "&mut self"
+          : "&self";
+    const callable = snake(m.name);
+    // A trait with async methods cannot be a trait object, so a suspending
+    // method returns a boxed future, as async-trait expansions do.
+    const result = m.maySuspend
+      ? `std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = ${type(m.result)}> + Send + '_>>`
+      : type(m.result);
+    return `fn ${rustReserved.has(callable) ? callable + "_contract" : callable}(${[self, ...m.parameters.map((p, i) => `${ps[i]}: ${p.mode === "borrow" ? "&" : p.mode === "borrow mut" ? "&mut " : ""}${nativeNat(p, rustNat) ?? type(p.type)}`)].join(", ")}) -> ${result}${m.receiver === "take" ? " where Self: Sized" : ""}`;
+  };
+  const methodBody = (m: ContractMethod) =>
+    m.maySuspend && body === "fail-fast"
+      ? 'std::boxed::Box::pin(async move { todo!("Not implemented") })'
+      : stub;
   const contractsOnly = doc.outputMode === "contracts",
     methods: string[] = [];
+  // Variant and field names for bodies, the same names the declarations use.
+  const variantNames = new Map<string, string[]>(),
+    fieldNames = new Map<string, string[]>();
+  for (const d of doc.declarations) {
+    if (d.kind === "union")
+      variantNames.set(
+        d.symbolId,
+        localNames(
+          d.variants.map((v) => v.name),
+          rustReserved,
+        ),
+      );
+    if (d.kind === "record")
+      fieldNames.set(
+        d.symbolId,
+        localNames(
+          d.fields.map((f) => f.name),
+          rustReserved,
+          snake,
+          "_value",
+        ),
+      );
+  }
+  const declared = new Map(doc.declarations.map((d) => [d.symbolId, d]));
+  const boxed = (owner: string, t: ContractType | null | undefined) =>
+    t?.kind === "named" && layout.needsIndirection(owner, t.symbolId);
+  const scope: RustScope = {
+    callee: (id) => {
+      const d = declared.get(id);
+      return d?.kind === "callable"
+        ? {
+            name: names.get(id)!,
+            async: !!d.maySuspend,
+            params: d.parameters.map((p) => {
+              const native = nativeNat(p, rustNat);
+              return {
+                mode: p.mode,
+                type: p.type,
+                ...(native ? { native } : {}),
+              };
+            }),
+            result: d.result,
+          }
+        : undefined;
+    },
+    type: (t) => type(t),
+    variant: (unionId, name) => {
+      const d = declared.get(unionId);
+      if (d?.kind !== "union") return undefined;
+      const i = d.variants.findIndex((v) => v.name === name);
+      if (i < 0) return undefined;
+      const payload = d.variants[i]!.payload;
+      return {
+        path: `${names.get(unionId)!}::${variantNames.get(unionId)![i]!}`,
+        payload,
+        boxed: !!boxed(unionId, payload),
+      };
+    },
+    variants: (unionId) => {
+      const d = declared.get(unionId);
+      return d?.kind === "union"
+        ? d.variants.map((v, i) => ({
+            name: v.name,
+            path: `${names.get(unionId)!}::${variantNames.get(unionId)![i]!}`,
+          }))
+        : [];
+    },
+    record: (id) =>
+      declared.get(id)?.kind === "record" ? names.get(id) : undefined,
+    field: (recordId, name) => {
+      const d = declared.get(recordId);
+      if (d?.kind !== "record") return undefined;
+      const i = d.fields.findIndex((f) => f.name === name);
+      return i < 0
+        ? undefined
+        : {
+            name: fieldNames.get(recordId)![i]!,
+            type: d.fields[i]!.type,
+            boxed: !!boxed(recordId, d.fields[i]!.type),
+          };
+    },
+    reserved: new Set([...rustReserved, ...names.values()]),
+    usage: { bigint: false },
+  };
   const lines = [
     contractsOnly
       ? "// Generated contracts. Implement PymthegContracts separately; regenerate this file safely."
@@ -188,15 +372,10 @@ export function emitRust(
       lines.push(...d.notes.map((n) => "// " + cleanComment(n)));
     switch (d.kind) {
       case "record": {
-        const fields = localNames(
-          d.fields.map((f) => f.name),
-          rustReserved,
-          snake,
-          "_value",
-        );
+        const fields = fieldNames.get(d.symbolId)!;
         lines.push(
-          "#[derive(Debug, Clone, PartialEq)]",
-          `pub struct ${name}${generics(d.typeParameters, "")} {`,
+          derive(d.symbolId),
+          `pub struct ${name}${generics(d.typeParameters, "", "<>", rustParameter)} {`,
           ...d.fields.map(
             (f, i) => `    pub ${fields[i]}: ${type(f.type, d.symbolId)},`,
           ),
@@ -205,13 +384,10 @@ export function emitRust(
         break;
       }
       case "union": {
-        const variants = localNames(
-          d.variants.map((v) => v.name),
-          rustReserved,
-        );
+        const variants = variantNames.get(d.symbolId)!;
         lines.push(
-          "#[derive(Debug, Clone, PartialEq)]",
-          `pub enum ${name}${generics(d.typeParameters, "")} {`,
+          derive(d.symbolId),
+          `pub enum ${name}${generics(d.typeParameters, "", "<>", rustParameter)} {`,
           ...d.variants.map(
             (v, i) =>
               `    ${variants[i]}${v.payload ? `(${type(v.payload, d.symbolId)})` : ""},`,
@@ -234,6 +410,36 @@ export function emitRust(
         );
         break;
       }
+      case "interface":
+        lines.push(
+          `pub trait ${name}: std::fmt::Debug {`,
+          ...d.methods.flatMap((m) => [
+            ...m.notes.map((n) => "    // " + cleanComment(n)),
+            ...(m.provided
+              ? [`    ${method(m)} {`, `        ${methodBody(m)}`, "    }"]
+              : [`    ${method(m)};`]),
+          ]),
+          "}",
+        );
+        break;
+      case "implementation":
+        if (contractsOnly) {
+          lines.push(
+            `// ${names.get(d.target)!} implements ${names.get(d.interface)!}`,
+          );
+          break;
+        }
+        lines.push(
+          `impl ${names.get(d.interface)!} for ${names.get(d.target)!} {`,
+          ...d.methods.flatMap((m) => [
+            "    #[allow(unused_variables)]",
+            `    ${method(m)} {`,
+            `        ${methodBody(m)}`,
+            "    }",
+          ]),
+          "}",
+        );
+        break;
       case "callable": {
         const ps = localNames(
           d.parameters.map((p) => p.name),
@@ -249,16 +455,50 @@ export function emitRust(
         if (contractsOnly) {
           methods.push(
             ...d.notes.map((n) => "    // " + cleanComment(n)),
-            `    ${prefix} ${name}(${["&self", ...params].join(", ")}) -> ${type(d.result)};`,
+            `    ${prefix} ${name}${generics(d.typeParameters, "", "<>", rustParameter)}(${["&self", ...params].join(", ")}) -> ${type(d.result)};`,
           );
           break;
         }
+        let designed: string[] | undefined;
+        let skipped = d.bodyUnsupported;
+        if (d.body)
+          try {
+            designed = rustBody(
+              scope,
+              d.body,
+              d.parameters.map((p, i) => ({
+                name: p.name,
+                rust: ps[i]!,
+                type: p.type,
+                mode: p.mode,
+              })),
+              !!d.maySuspend,
+              d.result,
+            );
+          } catch (error) {
+            if (!(error instanceof RustUnsupported)) throw error;
+            skipped = error.message;
+          }
         lines.push(
-          "#[allow(unused_variables)]",
-          `pub ${prefix} ${name}(${params.join(", ")}) -> ${type(d.result)} {`,
-          body === "fail-fast"
-            ? '    todo!("Not implemented");'
-            : "    // Implementation intentionally left empty.",
+          ...(skipped
+            ? ["// Design body not emitted: " + cleanComment(skipped)]
+            : []),
+          designed ? rustBodyAllow : "#[allow(unused_variables)]",
+          // A designed body clones and compares its values.
+          `pub ${prefix} ${name}${generics(d.typeParameters, designed ? ": Clone + PartialEq" : "", "<>", rustParameter)}(${(designed
+            ? // A designed body may mutably borrow an owned parameter.
+              params.map((p, i) =>
+                d.parameters[i]!.mode === "value" ||
+                d.parameters[i]!.mode === "take"
+                  ? "mut " + p
+                  : p,
+              )
+            : params
+          ).join(", ")}) -> ${type(d.result)} {`,
+          ...(designed ??
+            (body === "fail-fast"
+              ? ['    todo!("Not implemented");']
+              : ["    // Implementation intentionally left empty."])),
           "}",
         );
         break;
@@ -276,10 +516,35 @@ export function emitRust(
       "}",
       "",
     );
+  else
+    for (const m of doc.machines ?? []) {
+      let emitted: string[] | undefined,
+        reason = m.unsupported;
+      if (!reason)
+        try {
+          emitted = rustMachine(scope, m, alloc);
+        } catch (error) {
+          if (!(error instanceof RustUnsupported)) throw error;
+          reason = error.message;
+        }
+      lines.push(
+        ...(emitted ?? [
+          `// Machine ${m.name} not emitted: ${cleanComment(reason ?? "")}`,
+        ]),
+        "",
+      );
+    }
+  const bigints = integers || scope.usage.bigint;
+  if (bigints && !integers)
+    lines.splice(
+      lines.indexOf(""),
+      0,
+      '// Add num-bigint = "0.4" to Cargo.toml for arbitrary-precision integers.',
+    );
   return {
     source: lines.join("\n"),
     symbols,
-    dependencies: integers ? ["num-bigint 0.4"] : [],
+    dependencies: bigints ? ["num-bigint 0.4"] : [],
     notes: [
       "Rust owns value/take parameters, borrows borrow parameters and mutably borrows borrow mut parameters; domain lifecycle rules still need implementation.",
       "Unbounded integers are never silently narrowed; a Nat parameter with a stated bound uses u64.",
@@ -292,8 +557,8 @@ export function emitRust(
       contractsOnly
         ? "Implement PymthegContracts separately; regenerating this file does not rewrite implementation bodies."
         : body === "fail-fast"
-          ? "Every callable fails with Not implemented; no business logic is generated."
-          : "Empty non-unit functions fail return checking until implemented.",
+          ? "Flow and rule bodies follow the design; abstract operations fail with Not implemented. Machines are a state struct with initial, enabled, step and invariant functions."
+          : "Flow and rule bodies follow the design; abstract operation bodies are empty and fail return checking until implemented.",
     ],
   };
 }
@@ -302,12 +567,18 @@ export function emitGo(
   body: ScaffoldBodyMode,
 ): Emission {
   const layout = recursiveLayout(doc, "go");
-  const names = nameMap(doc, goReserved, upper),
+  const names = nameMap(doc, goReserved, (name, d) =>
+      upper(implementationName(name, d)),
+    ),
     alloc = allocator([...names.values(), "Result", "ResultOk", "ResultErr"]),
     symbols: Emission["symbols"] = [],
     integers = types(doc, goNat).some(hasIntegers),
-    suspends = doc.declarations.some(
-      (d) => d.kind === "callable" && d.maySuspend,
+    suspends = doc.declarations.some((d) =>
+      d.kind === "callable"
+        ? d.maySuspend
+        : d.kind === "interface" || d.kind === "implementation"
+          ? d.methods.some((m) => m.maySuspend)
+          : false,
     );
   // A callable's own Result is the idiomatic (value, error) return, so its
   // error types implement error. Result elsewhere keeps the generic types.
@@ -325,7 +596,12 @@ export function emitGo(
     if (d.kind === "callable") {
       scan(d.result, true);
       d.parameters.forEach((p) => scan(p.type));
-    } else
+    } else if (d.kind === "interface" || d.kind === "implementation")
+      d.methods.forEach((m) => {
+        scan(m.result, true);
+        m.parameters.forEach((p) => scan(p.type));
+      });
+    else
       (d.kind === "record"
         ? d.fields.map((f) => f.type)
         : d.kind === "union"
@@ -351,12 +627,51 @@ export function emitGo(
             : "")
         );
       case "parameter":
-        return t.name;
+        return goParameter(t.name);
       case "list":
         return `[]${type(t.element)}`;
       case "result":
         return `Result[${type(t.ok)}, ${type(t.error)}]`;
     }
+  };
+  // Parameters and returns of a callable or method: a context first when it
+  // may suspend, and a Result becomes the idiomatic (value, error).
+  const shape = (d: {
+    parameters: ContractMethod["parameters"];
+    result: ContractType;
+    maySuspend?: boolean;
+  }) => {
+    const ps = localNames(
+      d.parameters.map((p) => p.name),
+      d.maySuspend ? new Set([...goReserved, "ctx"]) : goReserved,
+    );
+    const params = [
+        ...(d.maySuspend ? ["ctx context.Context"] : []),
+        ...d.parameters.map(
+          (p, i) =>
+            `${ps[i]} ${p.mode === "borrow" || p.mode === "borrow mut" ? "*" : ""}${nativeNat(p, goNat) ?? type(p.type)}`,
+        ),
+      ].join(", "),
+      r = d.result,
+      returns =
+        r.kind === "result"
+          ? isUnit(r.ok)
+            ? " error"
+            : ` (${type(r.ok)}, error)`
+          : isUnit(r)
+            ? ""
+            : " " + type(r),
+      errorNote =
+        r.kind === "result"
+          ? [
+              `Errors: ${r.error.kind === "named" ? names.get(r.error.symbolId)! : type(r.error)}`,
+            ]
+          : [];
+    return { ps, params, returns, errorNote };
+  };
+  const signature = (m: ContractMethod) => {
+    const { params, returns } = shape(m);
+    return `${upper(m.name)}(${params})${returns}`;
   };
   const contractsOnly = doc.outputMode === "contracts",
     methods: string[] = [];
@@ -459,6 +774,7 @@ export function emitGo(
       "context",
       "big",
       "reflect",
+      ...Object.keys(goHelpers),
     ]),
     imports,
     helpers: new Set<GoHelper>(),
@@ -472,7 +788,7 @@ export function emitGo(
       case "record": {
         const fields = fieldNames.get(d.symbolId)!;
         lines.push(
-          `type ${name}${generics(d.typeParameters, " any", "[]")} struct {`,
+          `type ${name}${generics(d.typeParameters, " any", "[]", goParameter)} struct {`,
           ...d.fields.map(
             (f, i) =>
               `    ${fields[i]} ${type(f.type, d.symbolId)} // source field: ${cleanComment(f.name)}`,
@@ -484,8 +800,8 @@ export function emitGo(
       }
       case "union": {
         const marker = "is" + name,
-          params = generics(d.typeParameters, " any", "[]"),
-          applied = generics(d.typeParameters, "", "[]"),
+          params = generics(d.typeParameters, " any", "[]", goParameter),
+          applied = generics(d.typeParameters, "", "[]", goParameter),
           error = errors.has(d.symbolId);
         lines.push(
           `type ${name}${params} interface { ${error ? "error; " : ""}${marker}() }`,
@@ -515,39 +831,59 @@ export function emitGo(
         );
         break;
       }
-      case "callable": {
-        const ps = localNames(
-          d.parameters.map((p) => p.name),
-          d.maySuspend ? new Set([...goReserved, "ctx"]) : goReserved,
+      case "interface":
+        lines.push(
+          `type ${name} interface {`,
+          ...d.methods.flatMap((m) => [
+            ...m.notes.map((n) => "    // " + cleanComment(n)),
+            `    ${signature(m)}`,
+          ]),
+          "}",
         );
-        const params = [
-            ...(d.maySuspend ? ["ctx context.Context"] : []),
-            ...d.parameters.map(
-              (p, i) =>
-                `${ps[i]} ${p.mode === "borrow" || p.mode === "borrow mut" ? "*" : ""}${nativeNat(p, goNat) ?? type(p.type)}`,
-            ),
-          ].join(", "),
-          r = d.result,
-          returns =
-            r.kind === "result"
-              ? isUnit(r.ok)
-                ? " error"
-                : ` (${type(r.ok)}, error)`
-              : isUnit(r)
-                ? ""
-                : " " + type(r),
-          errorNote =
-            r.kind === "result"
-              ? [
-                  `Errors: ${r.error.kind === "named" ? names.get(r.error.symbolId)! : type(r.error)}`,
-                ]
-              : [];
+        break;
+      case "implementation": {
+        const target = doc.declarations.find((x) => x.symbolId === d.target),
+          iface = doc.declarations.find((x) => x.symbolId === d.interface),
+          typeName = names.get(d.target)!;
+        lines.push(`// ${typeName} implements ${names.get(d.interface)!}`);
+        if (contractsOnly) break;
+        if (target?.kind === "union") {
+          lines.push(
+            "// Go cannot attach methods to a sealed union interface; implement them on each variant.",
+          );
+          break;
+        }
+        // Go has no default methods: an interface default is emitted too.
+        const all = [
+          ...d.methods,
+          ...(iface?.kind === "interface"
+            ? iface.methods.filter(
+                (m) => !d.methods.some((own) => own.name === m.name),
+              )
+            : []),
+        ];
+        for (const m of all)
+          lines.push(
+            `func (self ${m.receiver === "borrow" || m.receiver === "borrow mut" ? "*" : ""}${typeName}) ${signature(m)} {`,
+            body === "fail-fast"
+              ? '    panic("Not implemented")'
+              : "    // Implementation intentionally left empty.",
+            "}",
+          );
+        lines.push(`var _ ${names.get(d.interface)!} = (*${typeName})(nil)`);
+        break;
+      }
+      case "callable": {
+        const { ps, params, returns, errorNote } = shape(d);
         if (contractsOnly) {
+          // Go interface methods cannot take type parameters.
           methods.push(
             ...[...d.notes, ...errorNote].map(
               (n) => "    // " + cleanComment(n),
             ),
-            `    ${name}(${params})${returns}`,
+            d.typeParameters?.length
+              ? `    // ${name} is generic; Go interface methods cannot take type parameters, so implement func ${name}${generics(d.typeParameters, " any", "[]", goParameter)}(${params})${returns} separately.`
+              : `    ${name}(${params})${returns}`,
           );
           break;
         }
@@ -576,7 +912,7 @@ export function emitGo(
           ...(skipped
             ? ["// Design body not emitted: " + cleanComment(skipped)]
             : []),
-          `func ${name}(${params})${returns} {`,
+          `func ${name}${generics(d.typeParameters, " any", "[]", goParameter)}(${params})${returns} {`,
           ...(designed ??
             (body === "fail-fast"
               ? ['    panic("Not implemented")']
