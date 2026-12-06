@@ -4,4 +4,5 @@ machine M {
   event shortcut when n == 0 { n = 3; }
   invariant safe = n < 4;
   invariant bounded = n <= 4;
+  eventually settles = n == 4;
 }

@@ -156,11 +156,11 @@ function lowerMachine(
   scope: unknown,
 ): Preflight {
   const composed = composeMachine(ir, source);
-  if (!composed.invariants.length)
+  if (!composed.invariants.length && !composed.liveness?.length)
     return {
       kind: "unsupported",
       reasons: [
-        `${source.name} and the machines it composes have no safety rule (invariant) to check`,
+        `${source.name} and the machines it composes have no rule (invariant or eventually) to check`,
       ],
     };
   let d: Machine;
@@ -214,6 +214,10 @@ function lowerMachine(
     for (const u of e.updates) supported(u.expr);
   }
   for (const p of d.invariants) supported(p.expr);
+  for (const l of d.liveness ?? []) {
+    if (l.after) supported(l.after);
+    supported(l.expr);
+  }
   if (reasons.length)
     return { kind: "unsupported", reasons: [...new Set(reasons)] };
   try {
@@ -248,7 +252,10 @@ function lowerMachine(
       events,
       properties,
       assumptions: [
-        "Events are atomic simultaneous updates; deadlock stutters; safety only; one finite machine instance",
+        d.liveness?.length
+          ? "Events are atomic simultaneous updates; deadlock stutters; one finite machine instance"
+          : "Events are atomic simultaneous updates; deadlock stutters; safety only; one finite machine instance",
+        ...(d.liveness?.length ? [fairness(source, d)] : []),
         ...(composed.params?.length
           ? [
               `Machine parameters fixed at ${composed.params.map((p) => `${p.name} = ${p.value}`).join(", ")}`,
@@ -264,6 +271,19 @@ function lowerMachine(
       bounds,
     },
   };
+}
+/** The fairness that eventually rules rely on, stated with every result. */
+function fairness(source: Machine, d: Machine): string {
+  const fair = [
+    ...new Set(
+      d.events.filter((e) => e.fair).map((e) => e.name.replace(/\(.*$/, "")),
+    ),
+  ];
+  return `Eventually rules assume progress: while some event is enabled, one of them happens; a state with no enabled event stays as it is. ${
+    fair.length
+      ? `Weak fairness for ${fair.join(", ")}: one that stays enabled happens eventually`
+      : `No event of ${source.name} is fair`
+  }; any other event may be postponed for ever.`;
 }
 export interface TraceState {
   values: State;

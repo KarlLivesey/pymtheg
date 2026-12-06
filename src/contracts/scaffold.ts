@@ -17,6 +17,14 @@ import {
 } from "./document.js";
 import { emitRust, emitGo, generics } from "./targets.js";
 import { portableContractDocument } from "./portable.js";
+import {
+  typeScriptBody,
+  typeScriptHelpers,
+  typeScriptMachine,
+  TypeScriptUnsupported,
+  type TypeScriptHelper,
+  type TypeScriptScope,
+} from "./typescript-body.js";
 
 export interface Emission {
   source: string;
@@ -41,7 +49,7 @@ export const builtinTargets = outputTargetIds;
 export const cleanComment = (s: string) =>
   s.replaceAll("*/", "* /").replaceAll("\r", "").replaceAll("\n", " ");
 const tsReserved = new Set(
-  "string boolean bigint number symbol object any unknown never undefined Error Promise eval arguments await yield break case catch continue debugger do else finally for if in instanceof switch throw try typeof while with private protected public package implements default class function delete new return var let const export import extends interface type enum static super this void null true false Result ReadonlyArray Parameters PymthegContracts PymthegSameInputs PymthegExactInputs PymthegImplementation".split(
+  "string boolean bigint number symbol object any unknown never undefined Error Promise eval arguments await yield pymthegEqual pymthegOpen break case catch continue debugger do else finally for if in instanceof switch throw try typeof while with private protected public package implements default class function delete new return var let const export import extends interface type enum static super this void null true false Result ReadonlyArray Parameters PymthegContracts PymthegSameInputs PymthegExactInputs PymthegImplementation".split(
     " ",
   ),
 );
@@ -117,6 +125,20 @@ function emitTypeScript(
   };
   const methods: string[] = [];
   const contractsOnly = doc.outputMode === "contracts";
+  const callables = new Map(
+    doc.declarations.flatMap((d) =>
+      d.kind === "callable" ? [[d.symbolId, d] as const] : [],
+    ),
+  );
+  const scope: TypeScriptScope = {
+    callee: (id) => {
+      const d = callables.get(id);
+      return d ? { name: names.get(id)!, async: !!d.maySuspend } : undefined;
+    },
+    type,
+    reserved: new Set([...tsReserved, ...names.values()]),
+    helpers: new Set<TypeScriptHelper>(),
+  };
   const lines = [
     contractsOnly
       ? "// Generated contracts. Implement PymthegContracts in a separate file; safe to regenerate this file."
@@ -128,6 +150,7 @@ function emitTypeScript(
     'export type Result<Success, Failure> = { readonly tag: "Ok"; readonly value: Success } | Failure;',
     "",
   ];
+  const helpersAt = lines.length;
   for (const d of doc.declarations) {
     const name = names.get(d.symbolId)!;
     symbols.push({ name, symbolId: d.symbolId });
@@ -172,17 +195,69 @@ function emitTypeScript(
           );
           break;
         }
+        let designed: string[] | undefined;
+        let skipped = d.bodyUnsupported;
+        if (d.body)
+          try {
+            designed = typeScriptBody(
+              scope,
+              d.body,
+              d.parameters.map((p, i) => [p.name, names[i]!]),
+              !!d.maySuspend,
+              d.result.kind === "primitive" && d.result.name === "Unit",
+            );
+          } catch (error) {
+            if (!(error instanceof TypeScriptUnsupported)) throw error;
+            skipped = error.message;
+          }
         lines.push(
+          ...(skipped
+            ? ["// Design body not emitted: " + cleanComment(skipped)]
+            : []),
           `export ${d.maySuspend ? "async " : ""}function ${name}(${ps.join(", ")}): ${resultType} {`,
-          body === "fail-fast"
-            ? '  throw new Error("Not implemented");'
-            : "  // Implementation intentionally left empty.",
+          ...(designed ??
+            (body === "fail-fast"
+              ? ['  throw new Error("Not implemented");']
+              : ["  // Implementation intentionally left empty."])),
           "}",
         );
         break;
       }
     }
     lines.push("");
+  }
+  if (!contractsOnly) {
+    const used = new Set([...tsReserved, ...names.values()]);
+    const allocate = (raw: string) => {
+      let name = raw;
+      for (let n = 2; used.has(name); n++) name = raw + n;
+      used.add(name);
+      return name;
+    };
+    for (const m of doc.machines ?? []) {
+      let emitted: string[] | undefined,
+        reason = m.unsupported;
+      if (!reason)
+        try {
+          emitted = typeScriptMachine(scope, m, allocate);
+        } catch (error) {
+          if (!(error instanceof TypeScriptUnsupported)) throw error;
+          reason = error.message;
+        }
+      lines.push(
+        ...(emitted ?? [
+          `// Machine ${m.name} not emitted: ${cleanComment(reason ?? "")}`,
+        ]),
+        "",
+      );
+    }
+    const helpers = [...scope.helpers].sort();
+    if (helpers.length)
+      lines.splice(
+        helpersAt,
+        0,
+        ...helpers.flatMap((h) => [...typeScriptHelpers[h], ""]),
+      );
   }
   if (contractsOnly)
     lines.push(
@@ -208,8 +283,13 @@ function emitTypeScript(
       contractsOnly
         ? "Implement PymthegContracts in a separate file and add export type ContractCheck = PymthegImplementation<YourImplementation> to enforce exact input lists. Regenerate this contract file after design changes."
         : body === "fail-fast"
-          ? "Every callable fails with Not implemented; no business logic is generated."
-          : "Function bodies are empty; return checking may fail until implemented.",
+          ? "Flow and rule bodies follow the design; abstract operations fail with Not implemented."
+          : "Flow and rule bodies follow the design; abstract operation bodies are empty and may fail return checking until implemented.",
+      ...(contractsOnly
+        ? []
+        : [
+            "Machines are a state record with initial, enabled, step and invariant functions.",
+          ]),
       "A checked model does not establish that handwritten code follows its contracts.",
     ],
   };

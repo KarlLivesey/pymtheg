@@ -221,6 +221,11 @@ function fromItems(items: readonly PlanItem[]): PlanRecords {
   };
 }
 
+/** The records of a plan read in full (an earlier revision's). */
+export function planRecordsOf(items: readonly PlanItem[]): PlanRecords {
+  return fromItems(items);
+}
+
 /** The records from the rows when they are current, else from `items`
  * (the parsed native plan, read only when needed). */
 export function planRecordsReader(
