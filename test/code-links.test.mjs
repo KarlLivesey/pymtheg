@@ -1176,10 +1176,11 @@ test("plan versions: built comes from code links; finish needs every item built,
     };
     await removeRefused("R1", /used by plan:R3/);
     await removeRefused("R3", /finished version v1/);
-    const typo = await pym(root, "plan", "add", "R5", "--title", "Typo");
-    assert.equal(typo.code, 0, typo.stdout + typo.stderr);
-    const removed = await pym(root, "plan", "remove", "R5");
-    assert.equal(removed.code, 0, removed.stdout + removed.stderr);
+    assert.equal(
+      (await pym(root, "plan", "add", "R5", "--title", "Typo")).code,
+      0,
+    );
+    assert.equal((await pym(root, "plan", "remove", "R5")).code, 0);
     await assert.rejects(planItemDetail({ ...options, item: "R5" }), {
       code: "item-not-found",
     });
