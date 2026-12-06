@@ -62,6 +62,15 @@ test("example execution preserves large integers and refuses to choose external 
       const echoed = tryFlow(ir, "echo", { m: [["1", "one"]] }).output;
       assert.deepEqual(echoed, [["1", "one"]]);
       assert.deepEqual(tryFlow(ir, "echo", { m: echoed }).output, echoed);
+      // Keys compare decoded: 1 and "1" are one Nat key, refused, not dropped.
+      const twice = tryFlow(ir, "echo", {
+        m: [
+          [1, "a"],
+          ["1", "b"],
+        ],
+      });
+      assert.equal(twice.completion, "unsupported");
+      assert.match(twice.message, /keys 1 and "1" are the same key/);
       assert.equal(
         tryFlow(ir, "same", { a: [["left", "1"]], b: [["right", "2"]] }).output,
         false,

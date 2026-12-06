@@ -380,6 +380,8 @@ export interface ModuleNotice {
   code: string;
   message: string;
   files: string[];
+  /** Answers may be incomplete because of it (see GraphResponse warnings). */
+  incomplete?: boolean;
 }
 /**
  * The analysis path a module took for one index (C-38A), shown in the index

@@ -26,6 +26,7 @@ export {
   CAUSE_CAP,
   markTaintExhausted,
   taintExhausted,
+  taintFinished,
   taintStatistics,
   taintUnknown,
   UNKNOWN_CAUSE,

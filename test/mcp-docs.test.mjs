@@ -192,6 +192,20 @@ test("every documented MCP call executes as written, including explicit legacy r
           preview: true,
         });
         assert.match(JSON.stringify(huge.result.content), /64 MiB/);
+        // An export is created only inside the project: a linked parent
+        // folder leading outside is refused and nothing is written there.
+        const exported = await refuse("design_history", {
+          action: "export",
+          file: "linked/history.json",
+        });
+        assert.match(
+          JSON.stringify(exported.result.content),
+          /outside the project/,
+        );
+        assert.deepEqual((await readdir(outside)).sort(), [
+          "design.json",
+          "secret.md",
+        ]);
         // One spelling per document path: another spelling of a file is
         // refused, never stored as a second document over the same file.
         for (const path of ["a//b.md", "./b.md", "a/./b.md", "a/", "/b.md"])

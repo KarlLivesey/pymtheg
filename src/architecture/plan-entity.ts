@@ -19,6 +19,38 @@ export const reviewBookkeeping = new Set([
   "sourceReviewSelection",
 ]);
 
+/** Plan fields that say where a record is in its life, not what it says.
+ * A code link reviews what its record says, so its reviewed hash leaves them
+ * out: accepting a decision does not ask for its links to be reviewed. */
+export const lifecycleFields = new Set(["status"]);
+
+/** A record's hash over everything it says (the entity's `contentHash`). */
+export const contentHash = (item: PlanItem): string =>
+  hash(JSON.stringify(item));
+
+/** A record's hash as a code link reviews it (see lifecycleFields). */
+export const reviewHash = (item: PlanItem): string =>
+  hash(
+    JSON.stringify(
+      Object.fromEntries(
+        Object.entries(item).filter(([key]) => !lifecycleFields.has(key)),
+      ),
+    ),
+  );
+
+/** The hash a code link records as reviewed for a record. */
+export const linkReviewHash = (record: ArchitectureEntity): string =>
+  record.reviewHash ?? record.contentHash;
+
+/** Whether a link's reviewed hash still matches its record: the review hash,
+ * or the full content hash that links recorded before lifecycle fields were
+ * left out (a link is not flagged by an upgrade). */
+export const reviewStillHolds = (
+  reviewed: string,
+  record: ArchitectureEntity,
+): boolean =>
+  reviewed === linkReviewHash(record) || reviewed === record.contentHash;
+
 /** The entity of one planning record at `items[position]` of `path`. */
 export function planEntity(
   item: PlanItem,
@@ -46,7 +78,8 @@ export function planEntity(
         ? { linkBaselines: { ...item.linkBaselines } }
         : {}),
     },
-    contentHash: hash(JSON.stringify(item)),
+    contentHash: contentHash(item),
+    reviewHash: reviewHash(item),
     // Link change detection ignores review and baseline bookkeeping.
     relationshipHash: hash(
       JSON.stringify(

@@ -26,6 +26,7 @@ import {
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
 import { planSchema, type PlanItem } from "./schema.js";
+import { fileNameProblem } from "./design-text.js";
 import {
   readStoreDocument,
   storeActiveRevisionId,
@@ -49,6 +50,7 @@ import {
 } from "./plan-status.js";
 import { recordsWithCodeAt, withPlanCode, type PlanCode } from "./plan-code.js";
 import { planRecordsReader, type PlanRecords } from "./plan-records-read.js";
+import type { DatabaseSync as Database } from "node:sqlite";
 import type { ArchitectureStore } from "./store.js";
 import type { CheckpointOptions } from "./store-content.js";
 import { versionShape, type PlanReading } from "./plan-version-shape.js";
@@ -553,6 +555,9 @@ export type ChangePlanVersionInput = CodeLinkOptions &
     studio?: StudioService;
     /** Who made the change, shown with the revision (default: Studio). */
     source?: string;
+    /** The version the caller showed as open: a change to the open version
+     * is refused, changing nothing, when another version is open now. */
+    expectedVersion?: string;
   } & Omit<StatusPage, "version">;
 
 const bare = (id: string) => id.replace(/^plan:/, "");
@@ -665,6 +670,18 @@ async function recordsLabel(
   return `Plan version ${name}: ${count} item${count === 1 ? "" : "s"}`;
 }
 
+/** Refuses a change made for `expected` when it is no longer the open
+ * version (another client finished it, say); read inside the change's write. */
+function requireExpectedOpen(db: Database, expected: string | undefined) {
+  if (expected === undefined) return;
+  const open = table.openVersion(db)?.id;
+  if (open !== expected)
+    throw new PlanVersionError(
+      "conflict",
+      `Version ${expected} is no longer the open version${open ? ` (${open} is)` : ""}; nothing was changed. Read the versions again and retry.`,
+    );
+}
+
 /** Applies one change and returns the status of the version changed (or
  * started). A change that edits records saves them and the version change
  * as one checkpoint transaction, so a refused or interrupted change saves
@@ -672,6 +689,16 @@ async function recordsLabel(
 export async function changePlanVersion(
   input: ChangePlanVersionInput,
 ): Promise<PlanVersionStatus & { checkpoint: string | null }> {
+  // A new version names a design folder: refused before any transaction.
+  const newId =
+    input.action === "start"
+      ? input.id
+      : input.action === "finish"
+        ? input.next.id
+        : undefined;
+  const nameProblem =
+    newId !== undefined && fileNameProblem(newId, "The version name");
+  if (nameProblem) throw new PlanVersionError("invalid-input", nameProblem);
   const items =
     input.action === "start" || input.action === "plan"
       ? (input.items ?? []).map((i) => ({ ...i, item: bare(i.item) }))
@@ -696,6 +723,8 @@ export async function changePlanVersion(
         next,
         await recordsLabel(input, root, items.length),
         (db, recorded, saved) => {
+          if (action.action === "plan")
+            requireExpectedOpen(db, input.expectedVersion);
           const target = { db, recorded };
           changed =
             action.action === "start"
@@ -727,6 +756,8 @@ export async function changePlanVersion(
         `No planning record ${unknown.join(", ")}. Give a title to create it.`,
         unknown,
       );
+    if (input.action !== "start")
+      requireExpectedOpen(store.db, input.expectedVersion);
     const entries = items.map((i) => ({ item: i.item, group: i.group }));
     let changed: PlanVersion;
     switch (input.action) {
@@ -753,7 +784,20 @@ export async function changePlanVersion(
           input.reason,
         );
         break;
-      case "finish":
+      case "finish": {
+        // What a finish records as built is kept for good: it is read only
+        // from a graph current for every file, and no entry it records as
+        // built may have a link the graph could not verify. Failed files
+        // elsewhere in the project do not stop it.
+        if (code.summary?.staleFiles.length)
+          throw new PlanVersionError(
+            "graph-not-current",
+            "Files changed since the code was last indexed, so finish cannot tell what is built; nothing was changed. Index the code, then finish again.",
+            code.summary.staleFiles.slice(0, 20),
+          );
+        const failed = new Set(
+          code.summary?.failedFiles.map((file) => file.path) ?? [],
+        );
         changed = table.finishVersion(
           store,
           code.linksOf,
@@ -765,8 +809,10 @@ export async function changePlanVersion(
             ...input.next,
             startedFrom: snapshot.revision,
           },
+          (link) => link.state === "unverifiable" || failed.has(link.path),
         );
         break;
+      }
     }
     return {
       ...statusFrom(store, snapshot, code, { ...input, version: changed.id }),

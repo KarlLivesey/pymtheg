@@ -29,6 +29,7 @@ import {
 } from "../architecture/planning-integrity.js";
 import { prepareAndIndexInWorker } from "../architecture/runner.js";
 import {
+  documentPathProblem,
   documentSchema,
   planItemSchema,
   planSchema,
@@ -60,6 +61,9 @@ export async function savePlanItem(
   },
 ) {
   const item = planItemSchema.parse(raw);
+  // One spelling per document, refused before the transaction starts.
+  const pathProblem = target && documentPathProblem(target.document);
+  if (pathProblem) throw new StudioError(400, pathProblem);
   return architectureAccess.write(architecture, signal, async (owned) => {
     const store = (await architectureAccess.open(architecture, true))!,
       head = await readStoreIndexAsync(store);
@@ -395,10 +399,15 @@ export async function savePlanItem(
       next,
       owned,
     );
+    // A first record is checked against an empty design, as later saves
+    // are against their head.
     const regression = head
       ? (planningIntegrityRegression(head, prepared.index) ??
         removedRecordsInUse(store, head, prepared.index))
-      : null;
+      : planningIntegrityRegression(
+          { ...prepared.index, entities: [], edges: [] },
+          prepared.index,
+        );
     if (regression) throw new ArchitectureConflict(regression);
     if (owned.aborted)
       throw new StudioError(409, "Architecture save cancelled");

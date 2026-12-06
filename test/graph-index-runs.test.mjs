@@ -20,7 +20,6 @@ import { compareRows, storeRows } from "../scripts/reindex/dump.mjs";
 import * as graphStore from "../dist/graph/store.js";
 
 const production = await discoverLanguages();
-const taken = /Another graph index run started on this store and took it over/;
 
 /** A gate: `wait()` blocks until `open()`; `reached` resolves on arrival. */
 function gate() {
@@ -93,7 +92,7 @@ async function cold(base, root, projectId) {
   return storeRows(path);
 }
 
-test("graph index launched twice at once from the command path: one completes, the other ends with a clear message", async () => {
+test("graph index launched twice at once from the command path: one run is taken over, and its command runs again and completes", async () => {
   const { base, root } = project();
   try {
     // Two cold indexes of a project with no graph yet, as two CLI or MCP
@@ -112,12 +111,13 @@ test("graph index launched twice at once from the command path: one completes, t
     await heldB.reached;
     heldA.open();
     heldB.open();
-    const [first, second] = await Promise.allSettled([runA, runB]);
-    const outcomes = [first, second].map((item) => item.status).sort();
-    assert.deepEqual(outcomes, ["fulfilled", "rejected"]);
-    const loser = [first, second].find((item) => item.status === "rejected");
-    assert.match(loser.reason.message, taken);
-    assert.doesNotMatch(loser.reason.message, /UNIQUE|constraint/i);
+    // Each command ends complete: the run taken over runs again once the
+    // other has finished (commands-retry.ts).
+    const answers = await Promise.all([runA, runB]);
+    assert.deepEqual(
+      answers.map((answer) => answer.sync.complete),
+      [true, true],
+    );
     // The next command reports a complete graph equal to a cold index.
     const next = await executeGraph({ command: "index", root });
     assert.equal(next.sync.complete, true);

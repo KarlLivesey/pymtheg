@@ -17,6 +17,8 @@ import type { AutoSyncStatus } from "../graph/auto-sync.js";
 import { abortOnClose, body, type StudioRoute } from "./server-http.js";
 
 const name = z.string().min(1).max(60);
+// The open version the page showed: a change is refused when it is not open now.
+const expectedVersion = name.optional();
 const text = (max: number) => z.string().max(max).optional();
 const changeSchema = z.discriminatedUnion("action", [
   z
@@ -38,6 +40,7 @@ const changeSchema = z.discriminatedUnion("action", [
         )
         .min(1)
         .max(200),
+      expectedVersion,
     })
     .strict(),
   z
@@ -45,6 +48,7 @@ const changeSchema = z.discriminatedUnion("action", [
       action: z.enum(["drop", "carry", "replan"]),
       item: z.string().min(1).max(120),
       reason: text(4000),
+      expectedVersion,
     })
     .strict(),
   z
@@ -53,6 +57,7 @@ const changeSchema = z.discriminatedUnion("action", [
       next: z
         .object({ id: name, title: text(240), note: text(10000) })
         .strict(),
+      expectedVersion,
     })
     .strict(),
 ]);
@@ -67,6 +72,7 @@ function studioError(error: unknown): unknown {
     "version-exists",
     "no-open-version",
     "record-in-use",
+    "graph-not-current",
   ].includes(error.code);
   return new StudioError(
     error.code === "no-plan" ? 404 : conflict ? 409 : 400,
@@ -129,7 +135,11 @@ export function planVersionRoutes(
         url.pathname === "/api/plan-versions/remove-record"
       ) {
         const parsed = z
-          .object({ item: z.string().min(1).max(120) })
+          .object({
+            item: z.string().min(1).max(120),
+            // The record's content hash as the page showed it.
+            expectedHash: z.string().min(1).max(128).optional(),
+          })
           .strict()
           .safeParse(await body(req));
         if (!parsed.success)
@@ -138,6 +148,9 @@ export function planVersionRoutes(
           await removePlanRecord({
             ...options,
             item: parsed.data.item,
+            ...(parsed.data.expectedHash
+              ? { expectedHash: parsed.data.expectedHash }
+              : {}),
             studio: service,
           }),
         );

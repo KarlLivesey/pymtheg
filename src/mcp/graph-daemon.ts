@@ -23,7 +23,11 @@
  */
 import { unlinkSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
-import { autoSyncStatus, watchedSource } from "../graph/auto-sync.js";
+import {
+  autoSyncStatus,
+  holdAutoSync,
+  watchedSource,
+} from "../graph/auto-sync.js";
 import { installedCodeVersion } from "./graph-jobs.js";
 import { startProjectSync, stopProjectSync } from "./graph-sync.js";
 import {
@@ -45,6 +49,12 @@ export async function runGraphDaemon(root: string): Promise<void> {
   const sync = await startProjectSync(root);
   if (!sync) return;
   const clients = new Set<Socket>();
+  /** Each client's holds on the syncs, released when it closes. */
+  const holds = new Map<Socket, (() => void)[]>();
+  const releaseAll = (socket: Socket) => {
+    for (const release of holds.get(socket) ?? []) release();
+    holds.delete(socket);
+  };
   /** Clients that left and wait for the daemon to stop. */
   const leaving = new Set<Socket>();
   let linger: ReturnType<typeof setTimeout> | undefined;
@@ -106,25 +116,27 @@ export async function runGraphDaemon(root: string): Promise<void> {
       ) {
         const line = buffered.slice(0, end);
         buffered = buffered.slice(end + 1);
-        void answer(line).then((reply) => {
+        void answer(line, socket).then((reply) => {
           if (!socket.destroyed) socket.write(JSON.stringify(reply) + "\n");
         });
       }
     });
     socket.on("end", () => {
+      releaseAll(socket);
       clients.delete(socket);
       if (clients.size || lingerMs > 0) socket.end();
       else leaving.add(socket);
       idle();
     });
     socket.on("close", () => {
+      releaseAll(socket);
       clients.delete(socket);
       leaving.delete(socket);
       idle();
     });
     socket.on("error", () => socket.destroy());
   });
-  async function answer(line: string): Promise<unknown> {
+  async function answer(line: string, socket: Socket): Promise<unknown> {
     let request: DaemonRequest;
     try {
       request = JSON.parse(line) as DaemonRequest;
@@ -132,8 +144,24 @@ export async function runGraphDaemon(root: string): Promise<void> {
       return { error: "Malformed request" };
     }
     try {
-      if (request.op === "status")
+      if (request.op === "status") {
+        // File events already waiting in this turn of the event loop are
+        // noticed first: an edit made before the request was sent shows as
+        // pending.
+        await new Promise(setImmediate);
         return { id: request.id, status: autoSyncStatus(sync!.autoSync) };
+      }
+      if (request.op === "hold") {
+        const release = await holdAutoSync(sync!.autoSync);
+        // The client left while it waited: nothing holds.
+        if (socket.destroyed || !clients.has(socket)) release();
+        else holds.set(socket, [...(holds.get(socket) ?? []), release]);
+        return { id: request.id, held: true };
+      }
+      if (request.op === "release") {
+        holds.get(socket)?.pop()?.();
+        return { id: request.id, released: true };
+      }
       if (request.op === "snapshot") {
         if (!watchedSource(sync!.autoSync))
           return { id: request.id, error: "The project is not watched" };

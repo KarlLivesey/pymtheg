@@ -197,14 +197,22 @@ export function ArchitectureViewDetail({
               >
                 Edit planning record
               </button>{" "}
-              {detail.entity.document === "architecture/plan.json" && (
+              {detail.entity.document === "architecture/plan.json" &&
+              detail.entity.conflictOf ? (
+                // Delete works by ID, which names every duplicate definition.
+                <p className="muted">
+                  This ID has more than one definition. Edit one of them to a
+                  new ID to resolve the duplicate; then either can be deleted.
+                </p>
+              ) : detail.entity.document === "architecture/plan.json" ? (
                 <RemovePlanRecord
                   key={detail.entity.id}
                   id={planItemSchema.parse(detail.data).id}
+                  contentHash={detail.entity.contentHash}
                   disabled={planBlocked}
                   onRemoved={onRecordRemoved}
                 />
-              )}
+              ) : null}
             </>
           ) : detail.entity.id.startsWith("source:") ? (
             <>

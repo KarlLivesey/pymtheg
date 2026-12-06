@@ -40,13 +40,15 @@ test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => 
   mkdirSync(env.PATH, { recursive: true });
   writeFileSync(join(env.PATH, "pymtheg"), "");
   let cwd = home;
-  const run = (...args) => {
-    const r = spawnSync(process.execPath, [cli, ...args], {
+  const attempt = (...args) =>
+    spawnSync(process.execPath, [cli, ...args], {
       cwd,
       env,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });
+  const run = (...args) => {
+    const r = attempt(...args);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     return r.stdout;
   };
@@ -87,11 +89,25 @@ test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => 
     assert.doesNotMatch(again, /✓/);
     assert.match(again, /= Claude Code: already present/);
 
-    // --refresh: only agents already configured, never new ones.
+    // --refresh: only agents already configured, never new ones; only
+    // command and args change, and the user's own keys and tables stay.
     mkdirSync(join(home, ".cursor"));
     const refreshed = run("install", "--refresh", "-l", "global");
     assert.match(refreshed, /= Codex CLI: already present/);
     assert.doesNotMatch(refreshed, /Cursor/);
+    const mine =
+      '\nstartup_timeout_sec = 30\n\n[mcp_servers.pymtheg.env]\nKEEP = "yes"\n';
+    writeFileSync(
+      join(home, ".codex/config.toml"),
+      read(".codex/config.toml").replace(/command = "npx"/, 'command = "old"') +
+        mine,
+    );
+    assert.match(
+      run("install", "--refresh", "-t", "codex", "-l", "global"),
+      /✓ Codex CLI: updated in/,
+    );
+    assert.match(read(".codex/config.toml"), /command = "npx"/);
+    assert.ok(read(".codex/config.toml").endsWith(mine));
 
     // --print-config writes nothing.
     assert.match(
@@ -122,9 +138,36 @@ test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => 
       [],
     );
 
-    // A project's own file reached through a link out of the project.
+    // A file Claude Code's install or uninstall cannot edit stops it before
+    // it writes either file; each of Pymtheg's entries goes on its own.
     cwd = join(home, "project");
-    mkdirSync(cwd);
+    mkdirSync(join(cwd, ".claude"), { recursive: true });
+    const settings = join(cwd, ".claude/settings.json");
+    const mcp = join(cwd, ".mcp.json");
+    writeFileSync(settings, "{ not json }\n");
+    let partial = attempt("install", "-t", "claude", "-l", "local");
+    assert.equal(partial.status, 3, partial.stdout + partial.stderr);
+    assert.ok(!existsSync(mcp));
+    const server = '{ "mcpServers": { "pymtheg": { "command": "x" } } }\n';
+    writeFileSync(mcp, server);
+    partial = attempt("uninstall", "-t", "claude", "-l", "local", "--yes");
+    assert.equal(partial.status, 3, partial.stdout + partial.stderr);
+    assert.equal(readFileSync(mcp, "utf8"), server);
+    writeFileSync(
+      settings,
+      '{ "permissions": { "allow": ["mcp__pymtheg__*"] } }',
+    );
+    writeFileSync(mcp, '{ "mcpServers": {} }\n');
+    assert.match(
+      run("uninstall", "-t", "claude", "-l", "local", "--yes"),
+      /✓ Claude Code: removed from .*settings\.json/,
+    );
+    assert.deepEqual(
+      JSON.parse(readFileSync(settings, "utf8")).permissions.allow,
+      [],
+    );
+
+    // A project's own file reached through a link out of the project.
     symlinkSync(join(home, ".cursor"), join(cwd, ".cursor"));
     const local = spawnSync(
       process.execPath,

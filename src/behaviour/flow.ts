@@ -3,7 +3,7 @@
 // environment's protocol events and cancellation, and the bounded graph.
 // Compilation, value domains, state helpers, one execution step and the
 // machine rendering live beside this file in flow-*.ts.
-import { json } from "../shared/identity.js";
+import { valueKey } from "./value-identity.js";
 import { EvaluationViolation, expressionValue } from "./values.js";
 import {
   FlowUnsupported,
@@ -162,7 +162,7 @@ export function flowGraph(plan: FlowProgram): FlowGraph {
     edges: FlowGraph["edges"] = [],
     limit = plan.scope.maxStates ?? 5000;
   const put = (s: FlowState): number => {
-    const key = json(s),
+    const key = valueKey(s),
       existing = ids.get(key);
     if (existing !== undefined) return existing;
     if (states.length >= limit)

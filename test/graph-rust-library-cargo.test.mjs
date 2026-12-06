@@ -708,9 +708,12 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
   t.after(() => rm(bin, { recursive: true, force: true }));
   await writeFile(
     join(bin, "cargo"),
-    `#!/bin/sh\necho "$PWD|$*" >> "$PYM_TEST_CARGO_LOG"\n[ "$1" = fetch ] || exit 101\nif [ "$PYM_TEST_CARGO_FAIL" = stale ]; then [ "$2" = --locked ] && { echo "error: cannot update the lock file Cargo.lock because --locked was passed to prevent this" >&2; exit 101; }\nelif [ -n "$PYM_TEST_CARGO_FAIL" ]; then echo "error: failed to download ext" >&2; exit 101; fi\ncp -R '${fetched}/registry' "$CARGO_HOME/"\n`,
+    `#!/bin/sh\necho "$PWD|$*" >> "$PYM_TEST_CARGO_LOG"\nwhile [ "$1" = --config ]; do shift 2; done\n[ "$1" = fetch ] || exit 101\nif [ "$PYM_TEST_CARGO_FAIL" = stale ]; then [ "$2" = --locked ] && { echo "error: cannot update the lock file Cargo.lock because --locked was passed to prevent this" >&2; exit 101; }\nelif [ -n "$PYM_TEST_CARGO_FAIL" ]; then echo "error: failed to download ext" >&2; exit 101; fi\ncp -R '${fetched}/registry' "$CARGO_HOME/"\n`,
   );
   await chmod(join(bin, "cargo"), 0o755);
+  // The user's rustc beside it, which Cargo needs to fetch.
+  await writeFile(join(bin, "rustc"), "#!/bin/sh\nexit 0\n");
+  await chmod(join(bin, "rustc"), 0o755);
   const files = {
     "Cargo.toml": manifest("2021", '[dependencies]\next="1"\n'),
     "Cargo.lock": pin(macroLock([["ext", "1.0.0"]], "0.1.0")),
@@ -778,7 +781,9 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
         .slice(-fetches.length)
         .map((line) => line.split("|"));
       calls.forEach(([cwd, args], i) => {
-        assert.ok(args.startsWith(fetches[i] + " "), args);
+        // Untrusted, Cargo runs no credential provider.
+        const own = "--config registry.global-credential-providers=[] ";
+        assert.ok(args.startsWith(own + fetches[i] + " "), args);
         assert.ok(!cwd.startsWith(root) && !args.includes(root), args);
       });
       assert.deepEqual((await readdir(root, { recursive: true })).sort(), [

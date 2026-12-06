@@ -10,11 +10,22 @@
 // infers in the project. One copy serves many calls, one at a time: each
 // call's lockfiles are removed when it ends.
 import { execFile } from "node:child_process";
-import { existsSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, posix } from "node:path";
-import { toolOnPath } from "../../../project/local-trust.js";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, isAbsolute, join, posix } from "node:path";
+import {
+  insideCheckout,
+  toolInsideCheckout,
+  toolOnPath,
+} from "../../../project/local-trust.js";
 import { string } from "./cargo-manifest.js";
 import { readToml, table } from "./toml.js";
 
@@ -22,6 +33,10 @@ import { readToml, table } from "./toml.js";
 export type HostCargo = {
   path: string;
   env: Readonly<Record<string, string | undefined>>;
+  /** Cargo options before every call's own (`--config ...`). */
+  args?: readonly string[];
+  /** Why Cargo cannot fetch here (it has no rustc); a lock still derives. */
+  noFetch?: string;
   /** The checkout, whose inferred target files the copy mirrors. */
   checkout?: string;
 };
@@ -51,12 +66,133 @@ export async function removeManifestCopy(copy: ManifestCopy): Promise<void> {
   delete copy.dir;
 }
 
-/** The user's cargo on PATH, unless it resolves inside the checkout. */
-export async function hostCargo(root: string): Promise<HostCargo | undefined> {
-  const path = await toolOnPath("cargo", root);
-  return path === undefined
-    ? undefined
-    : { path, env: process.env, checkout: root };
+/**
+ * The rustc of a call without one: a path under the Node executable, a
+ * file, so it can never exist or run. Cargo resolves a lock without the
+ * rustc it asks for its version; a fetch needs one and is not made.
+ */
+const NO_RUSTC = join(process.execPath, "rustc");
+const exe = (name: string) =>
+  process.platform === "win32" ? `${name}.exe` : name;
+
+/**
+ * Whether a tool is a rustup proxy: the rustup executable itself (by real
+ * path, or the same file as a `rustup` beside it, as a hard link is).
+ */
+function rustupProxy(tool: string): boolean {
+  try {
+    if (basename(realpathSync(tool)) === exe("rustup")) return true;
+    const own = statSync(tool);
+    const rustup = statSync(join(dirname(tool), exe("rustup")));
+    return own.dev === rustup.dev && own.ino === rustup.ino;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The folder of the user's own rustup toolchain, read from rustup's files
+ * without running it: `RUSTUP_TOOLCHAIN` from the user's environment, else
+ * `default_toolchain` in RUSTUP_HOME's settings.toml (its per-folder
+ * overrides are never read). The name matches one toolchain folder exactly
+ * or as the only one with a target triple after it; otherwise none.
+ */
+function userToolchain(
+  env: Readonly<Record<string, string | undefined>>,
+): string | undefined {
+  const home =
+    env.RUSTUP_HOME && isAbsolute(env.RUSTUP_HOME)
+      ? env.RUSTUP_HOME
+      : join(homedir(), ".rustup");
+  try {
+    const name =
+      env.RUSTUP_TOOLCHAIN ||
+      string(
+        readToml(readFileSync(join(home, "settings.toml"), "utf8"))
+          ?.default_toolchain,
+      );
+    if (!name || /[/\\]/.test(name)) return undefined;
+    const folders = readdirSync(join(home, "toolchains"));
+    const found = folders.includes(name)
+      ? [name]
+      : folders.filter((folder) => folder.startsWith(`${name}-`));
+    return found.length === 1 ? join(home, "toolchains", found[0]!) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A toolchain program on the user's PATH outside the checkout (by real
+ * path), as the toolchain's own binary: a rustup proxy stands for the
+ * user's toolchain's program of that name, which must lie outside the
+ * checkout too. Undefined when there is none or the toolchain is unclear.
+ */
+async function toolchainBinary(
+  name: string,
+  root: string,
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<string | undefined> {
+  const path = await toolOnPath(name, root);
+  if (path === undefined || !rustupProxy(path)) return path;
+  const toolchain = userToolchain(env);
+  const real = toolchain && join(toolchain, "bin", exe(name));
+  if (!real) return undefined;
+  try {
+    if (!statSync(real).isFile() || rustupProxy(real)) return undefined;
+  } catch {
+    return undefined;
+  }
+  return (await toolInsideCheckout(real, root)) ? undefined : real;
+}
+
+/** Cargo's environment settings that choose a compiler, a wrapper or a credential provider. */
+const CARGO_HOOKS =
+  /^CARGO_BUILD_RUSTC|^CARGO_REGISTRY_(?:GLOBAL_)?CREDENTIAL_PROVIDERS?$|^CARGO_REGISTRIES_.+_CREDENTIAL_PROVIDER$/;
+
+/**
+ * The user's cargo and the environment its calls run with. Nothing of the
+ * repository's chooses a program:
+ * - cargo and rustc are the toolchain's own binaries outside the checkout
+ *   (by real path), never rustup proxies (which would read a toolchain
+ *   file); rustup installs nothing;
+ * - Cargo runs in a copy under the temporary folder (inCopy), which holds
+ *   no `.cargo/config` and has no folder of the checkout above it;
+ * - no compiler wrapper runs, nor a credential provider without trust;
+ * - without such a rustc, Cargo is given none: it still resolves a lock
+ *   offline, and no fetch is made (`noFetch`).
+ */
+export async function hostCargo(
+  root: string,
+  trusted = false,
+): Promise<HostCargo | undefined> {
+  const path = await toolchainBinary("cargo", root, process.env);
+  if (path === undefined) return undefined;
+  const env: Record<string, string | undefined> = { ...process.env };
+  for (const name of Object.keys(env))
+    if (CARGO_HOOKS.test(name)) delete env[name];
+  const rustc = await toolchainBinary("rustc", root, process.env);
+  env.RUSTC = rustc ?? NO_RUSTC;
+  // Empty disables a wrapper from any Cargo configuration too.
+  env.RUSTC_WRAPPER = "";
+  env.RUSTC_WORKSPACE_WRAPPER = "";
+  env.RUSTUP_AUTO_INSTALL = "0";
+  // Build output would land in the copy: no call here builds (see runCargo).
+  delete env.CARGO_TARGET_DIR;
+  return {
+    path,
+    env,
+    checkout: root,
+    ...(trusted
+      ? {}
+      : { args: ["--config", "registry.global-credential-providers=[]"] }),
+    ...(rustc
+      ? {}
+      : {
+          noFetch:
+            "no rustc of the user's toolchain outside the checkout, which Cargo needs to fetch",
+        }),
+  };
 }
 
 /**
@@ -106,6 +242,7 @@ export async function fetchDependencies(
   signal?: AbortSignal,
   update = false,
 ): Promise<Written | { error: string }> {
+  if (cargo.noFetch) return { error: cargo.noFetch };
   try {
     return await inCopy(root, copy, lock, async (dir, manifest) => {
       const run = await runCargo(
@@ -177,6 +314,10 @@ async function writeCopy(
 ): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "pymtheg-cargo-"));
   try {
+    // Cargo reads configuration from every folder above the copy: none of
+    // them may be the checkout's (a temporary folder set inside it).
+    if (checkout !== undefined && (await insideCheckout(dir, checkout)))
+      throw Error("the temporary folder is inside the checkout");
     for (const [path, text] of manifests) {
       await mkdir(join(dir, posix.dirname(path)), { recursive: true });
       await writeFile(join(dir, path), text!);
@@ -253,7 +394,7 @@ function runCargo(
   return new Promise((resolve) =>
     execFile(
       cargo.path,
-      args,
+      [...(cargo.args ?? []), ...args],
       {
         cwd: dir,
         env: { ...cargo.env, ...env },
@@ -264,7 +405,11 @@ function runCargo(
         resolve(
           error
             ? { ok: false, error: cargoError(String(stderr), dir, error) }
-            : { ok: true },
+            : // Resolving and fetching build nothing: build output (a build
+              // script's, a proc macro's) in the copy fails the call.
+              existsSync(join(dir, "target"))
+              ? { ok: false, error: "Cargo built in the manifest copy" }
+              : { ok: true },
         ),
     ),
   );

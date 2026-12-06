@@ -48,6 +48,7 @@ export type PlanVersionErrorCode =
   | "not-in-version"
   | "unfinished-items"
   | "record-in-use"
+  | "graph-not-current"
   | "conflict";
 export class PlanVersionError extends Error {
   constructor(

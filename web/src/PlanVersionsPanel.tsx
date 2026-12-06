@@ -2,7 +2,7 @@
 /** Plan versions: what each version planned, what is built (from code links),
  * the open version's actions, and drift between planned and code connections. */
 import { useEffect, useState } from "react";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { CodeIndexNotice, useCodeIndex } from "./ReindexCode";
 import { RecordPicker, type PickedRecord } from "./RecordPicker";
 
@@ -137,13 +137,22 @@ export function PlanVersionsPanel({
   const change = async (data: Record<string, unknown>, done = () => {}) => {
     setBusy(true);
     setError("");
+    // A change to the open version names the version shown, so a stale
+    // page is refused rather than changing a version opened since.
+    const shown = status?.version;
+    const expected =
+      data.action !== "start" && shown?.status === "open"
+        ? { expectedVersion: shown.id }
+        : {};
     try {
-      await api("plan-versions", data);
+      await api("plan-versions", { ...data, ...expected });
       done();
       setReads((n) => n + 1);
       onChanged();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+      // A conflict means the page is stale: read the versions again.
+      if (e instanceof ApiError && e.status === 409) setReads((n) => n + 1);
     } finally {
       setBusy(false);
     }

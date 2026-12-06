@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import {
+  CodeLinkError,
   createCodeLink,
   refreshCodeLink,
   removeCodeLink,
@@ -7,6 +8,13 @@ import {
 import { StudioError } from "./service.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
 import * as studio from "./service.js";
+/** A link changed since the page showed it is a conflict (409). */
+function linkChanged(error: unknown): never {
+  if (error instanceof CodeLinkError && error.code === "link-changed")
+    throw new StudioError(409, error.message);
+  throw error;
+}
+
 // Architecture POST routes: drafts, imports, history, reviews, plans and documents.
 export async function architectureWriteRoutes({
   req,
@@ -34,20 +42,41 @@ export async function architectureWriteRoutes({
       return send({ status: result.status, message: result.message });
     }
     if (url.pathname === "/api/architecture/code-links/remove") {
-      if (!object(data) || typeof data.link !== "string")
+      if (
+        !object(data) ||
+        typeof data.link !== "string" ||
+        (data.expectedTarget !== undefined &&
+          typeof data.expectedTarget !== "string")
+      )
         throw new StudioError(400, "Choose the link to remove.");
-      await removeCodeLink({ root: service.root, link: data.link });
+      // The link's target as the page showed it: a changed link is kept.
+      await removeCodeLink({
+        root: service.root,
+        link: data.link,
+        ...(data.expectedTarget !== undefined
+          ? { expectedTarget: data.expectedTarget }
+          : {}),
+      }).catch(linkChanged);
       return send({ status: "removed" });
     }
     if (url.pathname === "/api/architecture/code-links/refresh") {
       // Accept the current code (and record) of a link after review.
-      if (!object(data) || typeof data.link !== "string")
+      if (
+        !object(data) ||
+        typeof data.link !== "string" ||
+        (data.expectedTarget !== undefined &&
+          typeof data.expectedTarget !== "string")
+      )
         throw new StudioError(400, "Choose the link to accept.");
+      // The link's target as the page showed it: a changed link is kept.
       const result = await refreshCodeLink({
         root: service.root,
         link: data.link,
         noSync: true,
-      });
+        ...(data.expectedTarget !== undefined
+          ? { expectedTarget: data.expectedTarget }
+          : {}),
+      }).catch(linkChanged);
       return send({ status: result.status, message: result.message });
     }
     if (url.pathname === "/api/architecture/draft") {
