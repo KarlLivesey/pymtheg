@@ -113,6 +113,11 @@ export interface RustStdTable {
   functions: Map<string, StdFunction>;
   /** `enum|variant` -> the variant's field types (named ones as `name: type`). */
   variants: Map<string, { tuple: boolean; fields: string[] }>;
+  /**
+   * struct -> its public fields as `name: type` (a tuple field by index);
+   * one not listed is not accessible outside std.
+   */
+  structFields: Map<string, { shape: string; fields: string[] }>;
   uncertain: Set<string>;
 }
 
@@ -157,6 +162,7 @@ export function parseRustStdTable(text: string): RustStdTable {
     types: new Map(),
     functions: new Map(),
     variants: new Map(),
+    structFields: new Map(),
     uncertain: new Set(),
   };
   for (const line of text.split("\n")) {
@@ -236,6 +242,12 @@ export function parseRustStdTable(text: string): RustStdTable {
         table.variants.set(`${f[1]}|${f[2]}`, {
           tuple: f[3] === "tuple",
           fields: paramsOf(f[4]),
+        });
+        break;
+      case "G":
+        table.structFields.set(f[1]!, {
+          shape: f[2] ?? "",
+          fields: paramsOf(f[3]),
         });
         break;
       case "?":

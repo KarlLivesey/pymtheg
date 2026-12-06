@@ -25,6 +25,9 @@
 //   I  owner  trait  impl  bindings  since    a trait implementation
 //   F  key  unit  arity  return  generics  params   a free function
 //   W  enum  variant  tuple|struct  fields     an enum variant's field types
+//   G  struct  plain|tuple|unit  fields       a struct's public fields (`name: type`,
+//                                             a tuple field by its index); a field not
+//                                             listed is not accessible outside std
 //   Y  key  kind  generics  flags             a type or trait
 //   ?  record  owner-or-unit  name-or-path    an uncertain fact
 //
@@ -243,12 +246,24 @@ function facts(docs) {
           walk(unit, path, crate, item, depth + 1, later(via, since(item)));
         }
         return;
-      case "struct":
+      case "struct": {
         types.set(key, target);
+        // rustdoc keeps only the fields other crates can name (hidden ones
+        // included); a private field is stripped (`null` in a tuple).
+        const sk = item.inner.struct.kind;
+        const shape = sk === "unit" ? "unit" : sk.tuple ? "tuple" : "plain";
+        const fields = (sk === "unit" ? [] : (sk.tuple ?? sk.plain?.fields ?? []))
+          .map((f, i) => {
+            const field = f === null ? undefined : docs[crate].index[f];
+            if (f === null) return undefined;
+            if (!field) return `${shape === "tuple" ? i : "?"}: ?`;
+            return `${shape === "tuple" ? i : field.name}: ${ty(crate, field.inner.struct_field)}`;
+          })
+          .filter((f) => f !== undefined);
+        lines.add(["G", key, shape, fields.join(" | ")].join("\t"));
         // A tuple struct's constructor is importable only when every field is public.
-        return record(
-          item.inner.struct.kind === "unit" || item.inner.struct.kind.tuple?.every((f) => f !== null) ? "S" : "s",
-        );
+        return record(sk === "unit" || sk.tuple?.every((f) => f !== null) ? "S" : "s");
+      }
       case "enum":
         types.set(key, target);
         record("e");
@@ -509,5 +524,5 @@ const text = `${header}\n${body.join("\n")}\n`;
 writeFileSync(out, gzipSync(text, { level: 9 }));
 const count = (p) => body.filter((l) => l.startsWith(p)).length;
 process.stderr.write(
-  `${version}, ${targets.length} targets: paths ${count("P\t")}, methods ${count("M\t")}, trait items ${count("R\t")}, functions ${count("F\t")}, impls ${count("I\t")}, types ${count("Y\t")}, uncertain ${count("?\t")}; ${text.length} bytes, ${gzipSync(text, { level: 9 }).length} gzip\n`,
+  `${version}, ${targets.length} targets: paths ${count("P\t")}, methods ${count("M\t")}, trait items ${count("R\t")}, functions ${count("F\t")}, impls ${count("I\t")}, types ${count("Y\t")}, struct fields ${count("G\t")}, uncertain ${count("?\t")}; ${text.length} bytes, ${gzipSync(text, { level: 9 }).length} gzip\n`,
 );
