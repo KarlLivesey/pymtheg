@@ -52,7 +52,7 @@ try {
   await expect(changes).toContainText("docs/design.md");
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/document-removal-preview.png",
+      "product-audit/document-removal-preview.png",
     ),
     fullPage: true,
   });

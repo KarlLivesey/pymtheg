@@ -104,7 +104,7 @@ try {
   );
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/declaration-import-preview.png",
+      "product-audit/declaration-import-preview.png",
     ),
     fullPage: true,
   });

@@ -131,7 +131,7 @@ try {
   );
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/import-conflict-tracking.png",
+      "product-audit/import-conflict-tracking.png",
     ),
     fullPage: true,
   });

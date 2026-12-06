@@ -186,7 +186,7 @@ export function openWriteAheadLog(
   const mode = switchJournal(db, "WAL");
   // A checkpoint syncs the log and the database. Every 10,000 pages (40 MB
   // of log) instead of SQLite's 1,000 took a cold restic index from 73 s to
-  // 52 s, the same as with no sync at all (evidence/c-6). C-37: a checkpoint
+  // 52 s, the same as with no sync at all. C-37: a checkpoint
   // also copies every page changed since the last one into the database,
   // and with batched commits fewer checkpoints copy hot pages fewer times: a
   // cold cli/cli on disk spent 54 s in commits at 10,000 pages, 44 s at

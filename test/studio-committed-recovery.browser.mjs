@@ -91,7 +91,7 @@ try {
   );
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/integrated-recovery-confirmed.png",
+      "product-audit/integrated-recovery-confirmed.png",
     ),
     fullPage: true,
   });

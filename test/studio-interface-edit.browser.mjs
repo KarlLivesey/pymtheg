@@ -116,7 +116,7 @@ try {
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/continuing-interface-edit.png",
+      "product-audit/continuing-interface-edit.png",
     ),
     fullPage: true,
   });

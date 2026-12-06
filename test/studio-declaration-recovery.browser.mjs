@@ -89,7 +89,7 @@ try {
   ).toContainText("terminal Released;");
   console.log("Resource preview returned");
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/declaration-resource.png"),
+    path: browserEvidence("product-audit/declaration-resource.png"),
     fullPage: true,
   });
   await dialog
@@ -201,7 +201,7 @@ try {
   );
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/declaration-component-narrow.png",
+      "product-audit/declaration-component-narrow.png",
     ),
     fullPage: true,
   });
@@ -224,7 +224,7 @@ try {
   await page
     ?.screenshot({
       path: browserEvidence(
-        "evidence/product-audit/declaration-recovery-failure.png",
+        "product-audit/declaration-recovery-failure.png",
       ),
       fullPage: true,
     })

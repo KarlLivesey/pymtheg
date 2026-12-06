@@ -110,7 +110,7 @@ try {
   await expect(work).toContainText("API review");
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/planning-needs-attention.png",
+      "product-audit/planning-needs-attention.png",
     ),
     fullPage: true,
   });

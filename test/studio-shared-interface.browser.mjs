@@ -86,7 +86,7 @@ try {
   await expect(changes).toContainText("Potentially affected");
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/shared-interface-preview.png",
+      "product-audit/shared-interface-preview.png",
     ),
     fullPage: true,
   });

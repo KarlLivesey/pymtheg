@@ -68,7 +68,7 @@ try {
     graph.locator(".code-graph-node.type-symbol", { hasText: "main" }),
   ).toBeVisible();
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/code-graph-focus.png"),
+    path: browserEvidence("product-audit/code-graph-focus.png"),
     fullPage: true,
   });
   // Plan from the graph: a planned item appears as its own node.
@@ -86,7 +86,7 @@ try {
   ).toBeVisible();
   await expect(panel).toContainText("Refund once, in full.");
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/code-graph-planned.png"),
+    path: browserEvidence("product-audit/code-graph-planned.png"),
     fullPage: true,
   });
   // Planned where you are: an item planned in a folder lives there.
@@ -177,7 +177,7 @@ try {
   await expect(planned).toContainText("Sum the lines, then the tax.");
   await expect(planned).toContainText("built in");
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/code-graph-finished.png"),
+    path: browserEvidence("product-audit/code-graph-finished.png"),
     fullPage: true,
   });
   // And on the folder that holds it.

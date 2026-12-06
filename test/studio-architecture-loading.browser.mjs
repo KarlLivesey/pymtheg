@@ -80,7 +80,7 @@ try {
   ).toBeVisible();
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/architecture-loading-click.png",
+      "product-audit/architecture-loading-click.png",
     ),
     fullPage: true,
   });

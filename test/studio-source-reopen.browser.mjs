@@ -56,7 +56,7 @@ try {
   await expect(editor).toContainText("return 9;");
   await expect(editor).not.toContainText("my unsaved work");
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/source-reopen.png"),
+    path: browserEvidence("product-audit/source-reopen.png"),
     fullPage: true,
   });
   console.log(

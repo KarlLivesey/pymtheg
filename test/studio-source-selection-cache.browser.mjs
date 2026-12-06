@@ -59,7 +59,7 @@ try {
   ).toBeVisible();
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/source-selection-survives-cache.png",
+      "product-audit/source-selection-survives-cache.png",
     ),
     fullPage: true,
   });

@@ -34,9 +34,9 @@ try {
   await expect(page.locator(".finding-details")).toContainText(
     "Compare the argument",
   );
-  await mkdir(browserEvidence("evidence/rework"), { recursive: true });
+  await mkdir(browserEvidence("rework"), { recursive: true });
   await page.screenshot({
-    path: browserEvidence("evidence/rework/finding-explanation.png"),
+    path: browserEvidence("rework/finding-explanation.png"),
     fullPage: true,
   });
   await page
@@ -73,9 +73,9 @@ try {
   await expect(page.getByRole("dialog")).toContainText("mcpServers");
   await expect(page.getByRole("dialog")).toContainText(root);
   await page.getByRole("button", { name: "Close", exact: true }).click();
-  await mkdir(browserEvidence("evidence/rework"), { recursive: true });
+  await mkdir(browserEvidence("rework"), { recursive: true });
   await page.screenshot({
-    path: browserEvidence("evidence/rework/checked-design.png"),
+    path: browserEvidence("rework/checked-design.png"),
     fullPage: true,
   });
   console.log(

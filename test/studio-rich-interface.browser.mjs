@@ -109,7 +109,7 @@ try {
   }
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/rich-interface-return-step.png",
+      "product-audit/rich-interface-return-step.png",
     ),
     fullPage: true,
   });
@@ -131,7 +131,7 @@ try {
     .analyze();
   assert.deepEqual(accessibility.violations, []);
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/rich-interface-builder.png"),
+    path: browserEvidence("product-audit/rich-interface-builder.png"),
     fullPage: true,
   });
   await page

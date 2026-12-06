@@ -184,7 +184,7 @@ for (const width of [1440, 768, 390]) {
     );
     await page.screenshot({
       path: browserEvidence(
-        "evidence/product-audit/post-eighth/contract-drift.png",
+        "product-audit/post-eighth/contract-drift.png",
       ),
       fullPage: true,
     });

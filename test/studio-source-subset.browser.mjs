@@ -102,7 +102,7 @@ try {
   );
   await page.screenshot({
     path: browserEvidence(
-      "evidence/product-audit/historical-source-subset.png",
+      "product-audit/historical-source-subset.png",
     ),
     fullPage: true,
   });
