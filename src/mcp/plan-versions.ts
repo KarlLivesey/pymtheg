@@ -142,6 +142,22 @@ function statusView(
         path: l.path,
         state: l.state,
       })),
+      ...(i.proposal
+        ? {
+            proposedLink:
+              i.proposal.status === "proposed"
+                ? {
+                    status: "proposed",
+                    ref: i.proposal.symbol.graphId,
+                    identity: i.proposal.symbol.identity,
+                    path: i.proposal.symbol.path,
+                    line: i.proposal.symbol.line,
+                    reason: i.proposal.reason,
+                    accept: `requirement_links add with record plan:${i.item} and selector ${i.proposal.symbol.graphId}`,
+                  }
+                : { status: i.proposal.status, reason: i.proposal.reason },
+          }
+        : {}),
     })) ?? [];
   const stale = status.graph?.staleFiles ?? [];
   return {

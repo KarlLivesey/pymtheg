@@ -48,6 +48,8 @@ export interface AgentRun {
   ir: ProjectIR | null;
   overlays: string[];
   inputBuffers?: Record<string, string>;
+  /** What the run analysed, so an evicted typed model can be derived again. */
+  analysed?: { kind: string; checkScope?: AgentRequest["checkScope"] };
   planImpact?: Awaited<ReturnType<typeof studio.candidatePlanImpact>> | null;
   planImpactError?: string;
 }
@@ -73,7 +75,7 @@ export interface AgentWorkspace {
   readonly inventories: ProjectInventories;
   readonly access: StudioService;
   shutdown: AbortController;
-  active: Promise<AgentRun> | null;
+  active: Promise<unknown> | null;
   activeSignal: AbortSignal | null;
   busy: boolean;
   readonly root: string;
@@ -329,6 +331,17 @@ export async function run(
   signal: AbortSignal,
   onProgress?: (phase: string) => void,
 ): Promise<AgentRun> {
+  return exclusive(workspace, signal, (runSignal) =>
+    execute(workspace, request, runSignal, onProgress),
+  );
+}
+
+/** Runs one analysis at a time; a cancelled one is awaited, not overlapped. */
+async function exclusive<T>(
+  workspace: AgentWorkspace,
+  signal: AbortSignal,
+  work: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
   if (workspace.shutdown.signal.aborted) throw Error("Workspace is closed");
   if (workspace.busy && workspace.activeSignal?.aborted && workspace.active)
     await workspace.active.catch(() => {});
@@ -340,7 +353,7 @@ export async function run(
     );
   workspace.busy = true;
   const runSignal = AbortSignal.any([signal, workspace.shutdown.signal]);
-  const task = execute(workspace, request, runSignal, onProgress);
+  const task = work(runSignal);
   workspace.active = task;
   workspace.activeSignal = runSignal;
   try {
@@ -378,21 +391,12 @@ async function execute(
   const { ir, report, sourceCatalogue } = await workspace.analyse({
     file,
     signal,
-    workerData: {
-      root: workspace.root,
-      sourceContracts: kind === "check",
+    workerData: await analysisSettings(
+      workspace,
+      kind,
+      request.checkScope,
       buffers,
-      projectWide: kind === "check" && request.checkScope === "project",
-      related:
-        kind === "check" &&
-        request.checkScope !== "entry" &&
-        request.checkScope !== "project",
-      sourcePolicy: (
-        await import("../project/config.js").then((m) =>
-          m.loadConfig(workspace.root),
-        )
-      ).config.sources,
-    },
+    ),
     onProgress: (event) => onProgress?.(event.kind),
   });
   if (ir && !signal.aborted && kind !== "check") {
@@ -438,6 +442,10 @@ async function execute(
     ir,
     overlays: Object.keys(buffers),
     ...(ir ? { inputBuffers: buffers } : {}),
+    analysed: {
+      kind,
+      ...(request.checkScope ? { checkScope: request.checkScope } : {}),
+    },
   };
   if (kind === "check" && !signal.aborted) {
     if (sourceCatalogue) {
@@ -457,14 +465,72 @@ async function execute(
   }
   if (signal.aborted) report.session.state = "Cancelled";
   workspace.runs.set(run.id, run);
-  const typed = [...workspace.runs.values()].filter((r) => r.ir);
-  for (const old of typed.slice(0, -3)) {
-    old.ir = null;
-    delete old.inputBuffers;
-  }
+  retainNewest(workspace);
   while (workspace.runs.size > 10)
     workspace.runs.delete(workspace.runs.keys().next().value!);
   return run;
+}
+
+/** The analysis worker settings of one run kind and check scope. */
+async function analysisSettings(
+  workspace: AgentWorkspace,
+  kind: string,
+  checkScope: AgentRequest["checkScope"],
+  buffers: Record<string, string>,
+) {
+  return {
+    root: workspace.root,
+    sourceContracts: kind === "check",
+    buffers,
+    projectWide: kind === "check" && checkScope === "project",
+    related:
+      kind === "check" && checkScope !== "entry" && checkScope !== "project",
+    sourcePolicy: (
+      await import("../project/config.js").then((m) =>
+        m.loadConfig(workspace.root),
+      )
+    ).config.sources,
+  };
+}
+
+/** Only the three most recently used runs keep their typed model in memory. */
+function retainNewest(workspace: AgentWorkspace) {
+  const typed = [...workspace.runs.values()].filter((r) => r.ir);
+  for (const old of typed.slice(0, -3)) old.ir = null;
+}
+
+/**
+ * A run's typed model. One evicted from memory is derived again from the
+ * run's own file, buffers and settings, and used only when that gives the
+ * identical source snapshot; otherwise (the source changed, or the run had
+ * none) null.
+ */
+export async function typedModel(
+  workspace: AgentWorkspace,
+  run: AgentRun,
+  signal: AbortSignal,
+): Promise<ProjectIR | null> {
+  if (run.ir) return run.ir;
+  const { analysed, inputBuffers } = run;
+  if (!analysed || !inputBuffers) return null;
+  const { ir } = await exclusive(workspace, signal, async (runSignal) =>
+    workspace.analyse({
+      file: run.file,
+      signal: runSignal,
+      workerData: await analysisSettings(
+        workspace,
+        analysed.kind,
+        analysed.checkScope,
+        inputBuffers,
+      ),
+    }),
+  );
+  if (!ir || ir.snapshot.id !== run.report.snapshot.id) return null;
+  run.ir = ir;
+  workspace.runs.delete(run.id);
+  workspace.runs.set(run.id, run);
+  retainNewest(workspace);
+  return ir;
 }
 
 export async function get(
