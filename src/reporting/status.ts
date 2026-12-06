@@ -1,6 +1,19 @@
 // SPDX-License-Identifier: MIT
 import type { Report, AnalysisResult } from "./report.js";
-export function exitStatus(r: Report): number {
+/** The declaration a result belongs to: its property ID up to the first `/`. */
+const resultOwner = (x: AnalysisResult) =>
+  x.propertyId.slice(x.propertyId.indexOf("#") + 1).split("/")[0];
+/**
+ * The process exit status. With `entry` (simulate and verify), only the
+ * results of that declaration count; design errors, stale sources and a
+ * failed or cancelled run count whatever they belong to.
+ */
+export function exitStatus(r: Report, entry?: string): number {
+  const owner = entry?.slice(entry.indexOf("#") + 1);
+  const results =
+    owner === undefined
+      ? r.results
+      : r.results.filter((x) => resultOwner(x) === owner);
   if (
     r.session.state === "Cancelled" ||
     r.results.some((x) => x.completion === "cancelled")
@@ -13,12 +26,12 @@ export function exitStatus(r: Report): number {
     return 3;
   if (
     r.diagnostics.some((d) => d.severity === "error") ||
-    r.results.some((x) => x.outcome === "counterexample")
+    results.some((x) => x.outcome === "counterexample")
   )
     return 1;
   if (
     r.session.staleFiles.length ||
-    r.results.some((x) => x.completion !== "complete")
+    results.some((x) => x.completion !== "complete")
   )
     return 2;
   return 0;
@@ -64,6 +77,7 @@ export function propertyLabel(result: AnalysisResult): string {
       callContractsHold: "Call requirements",
       postconditionsHold: "Result conditions",
       executionSafe: "Supported execution only",
+      flowCanComplete: "Flow can complete",
     };
     return `${owner} · ${names[property] ?? property}`;
   }
