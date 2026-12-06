@@ -6,7 +6,12 @@
  */
 import type { Callable, Expr, Machine, Stmt } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
-import { callable, type ProjectIR, type Type } from "../semantic/core.js";
+import {
+  callable,
+  variants,
+  type ProjectIR,
+  type Type,
+} from "../semantic/core.js";
 import type { ContractType } from "./document.js";
 
 export type ContractExpr =
@@ -62,7 +67,11 @@ export type ContractStatement =
   | {
       kind: "match";
       value: ContractExpr;
-      arms: { tag: string; binding: string | null; body: ContractStatement[] }[];
+      arms: {
+        tag: string;
+        binding: string | null;
+        body: ContractStatement[];
+      }[];
     }
   | {
       kind: "for";
@@ -90,6 +99,8 @@ export interface ContractBody {
 export interface ContractMachine {
   symbolId: string;
   name: string;
+  /** Why the machine is not emitted; its lists are then empty. */
+  unsupported?: string;
   states: {
     name: string;
     type: "Bool" | "Int" | "Nat";
@@ -111,9 +122,6 @@ export interface ContractMachine {
 }
 export class BodyUnsupported extends Error {}
 
-const tagged = (t: Type | undefined) =>
-  t?.kind === "result" || (t?.kind === "nominal" && t.variants !== undefined);
-
 /** Lower a flow body or rule expression; throws BodyUnsupported. */
 export function lowerBody(
   ir: ProjectIR,
@@ -121,6 +129,30 @@ export function lowerBody(
   type: (t: Type) => ContractType,
 ): ContractBody | undefined {
   const info = (e: { span: Expr["span"] }) => ir.info.get(nodeKey(e.span));
+  // Local types. A dotted chain shares one span, so `ir.info` holds only the
+  // outermost link's type; inner links are typed from record declarations.
+  const locals = new Map<string, Type>(
+    d.params.flatMap((p) => {
+      const t = ir.types.get(nodeKey(p.type.span));
+      return t ? [[p.name, t] as const] : [];
+    }),
+  );
+  const typeOf = (e: Expr): Type | undefined => {
+    if (e.kind === "name") return locals.get(e.name) ?? info(e)?.type;
+    if (e.kind !== "field") return info(e)?.type;
+    const base = typeOf(e.base);
+    if (base?.kind === "list" && e.name === "count")
+      return { kind: "primitive", name: "Nat" };
+    const record = base?.kind === "nominal" ? ir.symbols.get(base.id) : null;
+    const field =
+      record?.kind === "type"
+        ? record.fields?.find((f) => f.name === e.name)
+        : undefined;
+    return field ? ir.types.get(nodeKey(field.type.span)) : info(e)?.type;
+  };
+  const bind = (name: string | null, t: Type | null | undefined) => {
+    if (name && t) locals.set(name, t);
+  };
   const expr = (e: Expr): ContractExpr => {
     switch (e.kind) {
       case "literal":
@@ -132,7 +164,7 @@ export function lowerBody(
           ? { kind: "local", name: e.name }
           : { kind: "variant", name: e.name, payload: null };
       case "field":
-        return e.name === "count" && info(e.base)?.type.kind === "list"
+        return e.name === "count" && typeOf(e.base)?.kind === "list"
           ? { kind: "count", base: expr(e.base) }
           : { kind: "field", base: expr(e.base), name: e.name };
       case "index":
@@ -169,7 +201,7 @@ export function lowerBody(
       case "unary":
         return { kind: "unary", op: e.op as "!" | "-", expr: expr(e.expr) };
       case "binary": {
-        const operand = info(e.left)?.type;
+        const operand = typeOf(e.left);
         return {
           kind: "binary",
           op: e.op,
@@ -196,21 +228,26 @@ export function lowerBody(
   const statement = (s: Stmt): ContractStatement => {
     switch (s.kind) {
       case "let": {
-        const t = info(s.expr)?.type;
+        const t = typeOf(s.expr);
         if (!t) throw new BodyUnsupported(`Untyped local ${s.name}`);
-        return { kind: "let", name: s.name, type: type(t), value: expr(s.expr) };
+        const value = expr(s.expr);
+        bind(s.name, t);
+        return { kind: "let", name: s.name, type: type(t), value };
       }
       case "invoke": {
         const target = info(s)?.target,
           callee = target ? ir.symbols.get(target) : undefined;
         if (!callee || !callable(callee))
           throw new BodyUnsupported(`Unresolved call ${s.name}`);
+        const t = info(s)?.type,
+          args = s.args.map((a) => expr(a.expr));
+        bind(s.binding, t);
         return {
           kind: "call",
           symbolId: callee.id,
-          args: s.args.map((a) => expr(a.expr)),
+          args,
           binding: s.binding,
-          tagged: tagged(info(s)?.type),
+          tagged: !!t && variants(ir, t).size > 0,
         };
       }
       case "if":
@@ -220,24 +257,29 @@ export function lowerBody(
           yes: block(s.yes),
           no: block(s.no),
         };
-      case "match":
+      case "match": {
+        const t = typeOf(s.expr),
+          payloads = t ? variants(ir, t) : new Map<string, Type | null>();
         return {
           kind: "match",
           value: expr(s.expr),
-          arms: s.arms.map((a) => ({
-            tag: a.tag,
-            binding: a.binding,
-            body: block(a.body),
-          })),
+          arms: s.arms.map((a) => {
+            bind(a.binding, payloads.get(a.tag));
+            return { tag: a.tag, binding: a.binding, body: block(a.body) };
+          }),
         };
-      case "for":
+      }
+      case "for": {
+        const t = typeOf(s.count);
+        bind(s.name, t?.kind === "list" ? t.element : t);
         return {
           kind: "for",
           name: s.name,
-          over: info(s.count)?.type.kind === "list" ? "list" : "count",
+          over: t?.kind === "list" ? "list" : "count",
           source: expr(s.count),
           body: block(s.body),
         };
+      }
       case "retry":
         return {
           kind: "retry",
@@ -307,7 +349,11 @@ export function lowerMachine(m: Machine): ContractMachine {
           body: expr(e.body, new Set([...locals, e.binder.name])),
         };
       case "unary":
-        return { kind: "unary", op: e.op as "!" | "-", expr: expr(e.expr, locals) };
+        return {
+          kind: "unary",
+          op: e.op as "!" | "-",
+          expr: expr(e.expr, locals),
+        };
       case "binary":
         return {
           kind: "binary",
@@ -331,7 +377,9 @@ export function lowerMachine(m: Machine): ContractMachine {
     name: m.name,
     states: m.states.map((s) => {
       if (!["Bool", "Int", "Nat"].includes(s.type.name))
-        throw new BodyUnsupported(`Unsupported machine state type ${s.type.name}`);
+        throw new BodyUnsupported(
+          `Unsupported machine state type ${s.type.name}`,
+        );
       return {
         name: s.name,
         type: s.type.name as "Bool" | "Int" | "Nat",
