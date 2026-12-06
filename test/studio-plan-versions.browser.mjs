@@ -44,7 +44,10 @@ try {
     items: [{ item: "R1", group: "core" }, { item: "R2" }],
   });
   // R2 is planned again after its link, so it is to build until its code changes.
-  app = await startStudio({ path: root });
+  // Auto-sync keeps the code index current (its daemon leaves with Studio).
+  process.env.PYMTHEG_AUTO_SYNC = "1";
+  process.env.PYMTHEG_GRAPH_DAEMON_LINGER_MS = "0";
+  app = await startStudio({ path: root, autoSync: true });
   browser = await browserType().launch({
     headless: true,
     executablePath: browserExecutable(),
@@ -138,6 +141,9 @@ try {
   await page
     .getByRole("button", { name: "Plan versions", exact: true })
     .click();
+  await page
+    .getByRole("button", { name: "Plan versions", exact: true })
+    .click();
   await panel.getByRole("button", { name: "v1 (finished)" }).click();
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 1 dropped, 1 carried",
@@ -148,6 +154,24 @@ try {
   const shot = browserEvidence("plan-versions/studio-panel.png");
   await mkdir(join(shot, ".."), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });
+  // Auto-sync: an edit on disk reaches the open record's links with no click,
+  // and no re-index button is offered while the index keeps itself current.
+  await page
+    .getByRole("button", { name: "Design records", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: /^Total/ })
+    .first()
+    .click();
+  await expect(linked).toContainText("start (function)");
+  await expect(linked).toContainText("kept current as files change");
+  await expect(linked.getByRole("button", { name: "Re-index code" })).toHaveCount(0);
+  await expect(linked).not.toContainText("code changed");
+  await writeFile(
+    join(root, "app.ts"),
+    "export function start(n: number) { return n + 2; }\nexport function total() { return start(1); }\n",
+  );
+  await expect(linked).toContainText("code changed");
   console.log("plan versions panel: ok");
 } finally {
   await browser?.close();

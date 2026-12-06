@@ -335,6 +335,10 @@ function App() {
     observeExternal: recovery.observeExternal,
     observePlanning: (revision) =>
       setPlanningChange((old) => ({ count: old.count + 1, revision })),
+    // A new code index reads code links and graph views again, as a
+    // planning change does.
+    observeCode: () =>
+      setPlanningChange((old) => ({ ...old, count: old.count + 1 })),
   });
   // Edits, not file switches or unfreezing, start an automatic check.
   const editNeedsCheck = useEffectEvent(
