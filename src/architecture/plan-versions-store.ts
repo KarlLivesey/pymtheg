@@ -205,6 +205,13 @@ export interface PlanVersionItem {
   reason?: string;
   /** Active code links now (state from the code-link resolver). */
   links: { id: string; state: string; identity: string; path: string }[];
+  /** Built with no code link of its own: the built records that satisfy it
+   * or are its parts (at most five), each with some of its linked code. */
+  builtThrough?: {
+    item: string;
+    title: string;
+    links: { identity: string; path: string }[];
+  }[];
   /** No code link yet and a planned location: the link it proposes (only
    * when exactly one symbol is there), or why none is. Never applied. */
   proposal?: LinkProposal;
@@ -410,6 +417,24 @@ function statusFrom(
       const index = matching++;
       if (index < offset || index >= offset + limit) continue;
       const row = itemRow(shape.records, entry, state, current);
+      // Built through other records: name them and their code.
+      if (state === "built" && !current.length) {
+        const through = [
+          ...shape.records.satisfiersOf(entry.item),
+          ...shape.records.partsOf(entry.item),
+        ]
+          .filter((id) => judge.state(id) === "built")
+          .slice(0, 5);
+        if (through.length)
+          row.builtThrough = through.map((id) => ({
+            item: id,
+            title: shape.records.record(id)?.title ?? "",
+            links: code
+              .linksOf(id)
+              .slice(0, 3)
+              .map(({ identity, path }) => ({ identity, path })),
+          }));
+      }
       const record = current.length
         ? undefined
         : shape.records.record(entry.item);
