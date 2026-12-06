@@ -28,6 +28,13 @@ function Test-Ours {
 }
 
 if ($Uninstall) {
+  # Agents started from the entries 'pymtheg install' added would fail once
+  # the program is gone, so those go first. Global entries only.
+  $Installed = Join-Path $Current 'bin\pymtheg.cmd'
+  if (Test-Path $Installed) {
+    & $Installed uninstall --yes --location global
+    if ($LASTEXITCODE -ne 0) { Write-Host "Could not remove Pymtheg's agent entries; see above. Continuing." }
+  }
   if (Test-Path $Shim) { Remove-Item -Force $Shim }
   if (Test-Path $InstallDir) {
     if (-not (Test-Ours)) { throw "$InstallDir does not look like a Pymtheg install; nothing removed." }
@@ -35,7 +42,7 @@ if ($Uninstall) {
     Remove-Item -Recurse -Force $InstallDir
   }
   Write-Host "Pymtheg uninstalled (removed $InstallDir)."
-  Write-Host "Agent entries made by 'pymtheg install' stay; remove them first with 'pymtheg uninstall'."
+  Write-Host "Kept: your trust answers and caches, each project's .pymtheg\ folder, and entries added to one project with 'pymtheg install --location local'."
   return
 }
 
