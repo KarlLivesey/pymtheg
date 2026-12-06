@@ -11,8 +11,9 @@
  * - `unplanned`: the code connects two records the plan does not.
  * - `missing`: the plan connects two records that both have code, and no
  *   graph link joins them while both sides' links are fully resolved.
- * - `unconfirmed`: as missing, but an unresolved graph link or a failed file
- *   on either side could be the connection, so absence is not claimed.
+ * - `unconfirmed`: as missing, but an unresolved graph link that could be
+ *   the connection (`plan-drift-open.ts`), or a failed file, is in either
+ *   side's code, so absence is not claimed. The reason names that link.
  * Records without current code are not drift: they are not built yet.
  *
  * Code links are streamed in key order twice (see `plan-code.ts`); symbol
@@ -23,6 +24,13 @@ import { withPlan } from "./plan-versions-store.js";
 import { planVersionsSchema, PlanVersionError } from "./plan-versions.js";
 import * as graphStore from "../graph/store.js";
 import { ownedSymbols } from "./plan-ownership.js";
+import {
+  couldReach,
+  openLink,
+  type OpenLink,
+  type RecordCode,
+  recordCode,
+} from "./plan-drift-open.js";
 import { codeKinds as codeRecordKinds } from "./plan-status.js";
 import type { GraphLink, GraphSymbol } from "../graph/types.js";
 
@@ -176,6 +184,8 @@ export async function planDrift(
       "CREATE TEMP TABLE drift_owner (symbol TEXT NOT NULL, record TEXT NOT NULL, rank INTEGER NOT NULL, PRIMARY KEY (symbol, record));" +
         "CREATE INDEX temp.drift_owner_record ON drift_owner (record, symbol);" +
         "CREATE TEMP TABLE drift_record (record TEXT PRIMARY KEY, uncertain TEXT);" +
+        "CREATE TEMP TABLE drift_open (record TEXT NOT NULL, body TEXT NOT NULL);" +
+        "CREATE INDEX temp.drift_open_record ON drift_open (record);" +
         "CREATE TEMP TABLE drift_gap (list TEXT NOT NULL, body TEXT NOT NULL);" +
         "CREATE TEMP TABLE drift_seen (a TEXT NOT NULL, b TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY (a, b, kind));" +
         "CREATE TEMP TABLE drift_pair (a TEXT NOT NULL, b TEXT NOT NULL, origin TEXT NOT NULL, other TEXT NOT NULL, via TEXT NOT NULL, kinds TEXT NOT NULL, planned INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (a, b));",
@@ -239,16 +249,16 @@ export async function planDrift(
       const setPair = db.prepare(
         "UPDATE drift_pair SET via = ?, kinds = ? WHERE a = ? AND b = ?",
       );
+      // Unresolved links are kept per record; each planned connection asks
+      // whether one of them could be it.
+      const addOpen = db.prepare("INSERT INTO drift_open VALUES (?, ?)");
       for (const { record, links } of code.records())
         for (const symbol of symbolsOf(links))
           for (const source of ownedSymbols(graph, symbol)) {
             if (!ownersOf(source.id).includes(record)) continue;
             for (const link of graphStore.outgoing(graph, source.id)) {
               if (link.resolution === "unresolved")
-                markUncertain.run(
-                  `an unresolved ${link.kind} to ${link.targetName} in ${link.file}`,
-                  record,
-                );
+                addOpen.run(record, JSON.stringify(openLink(link)));
               for (const target of targets(link))
                 for (const other of ownersOf(target)) {
                   if (other === record) continue;
@@ -305,6 +315,40 @@ export async function planDrift(
       const firstSeen = db.prepare(
         "INSERT INTO drift_seen VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
       );
+      const openOf = db.prepare(
+        "SELECT body FROM drift_open WHERE record = ? ORDER BY rowid",
+      );
+      const ownedBy = db.prepare(
+        "SELECT symbol FROM drift_owner WHERE record = ?",
+      );
+      // The code of the records in the latest planned connections.
+      const codes = new Map<string, RecordCode>();
+      const codeOf = (record: string) => {
+        let found = codes.get(record);
+        if (!found) {
+          found = recordCode(
+            ownedBy
+              .all(record)
+              .flatMap(
+                (r) => graphStore.getSymbol(graph, String(r.symbol)) ?? [],
+              ),
+          );
+          if (codes.size >= 16) codes.delete(codes.keys().next().value!);
+          codes.set(record, found);
+        }
+        return found;
+      };
+      /** The first unresolved link in `source`'s code that could be a
+       * planned `kind` connection to `target`'s code, as a reason. */
+      const blocking = (source: string, target: string, kind: string) => {
+        const planned = byCodeKind.has(kind) ? kind : "general";
+        for (const row of openOf.iterate(source)) {
+          const link = JSON.parse(String(row.body)) as OpenLink;
+          if (couldReach(link, planned, codeOf(target)))
+            return `an unresolved ${link.kind} to ${link.targetName} in ${link.file}`;
+        }
+        return undefined;
+      };
       // Every planned connection, a record's parent as "part-of", streamed
       // from the plan's rows (or its document when they are behind).
       for (const { from, to, kind } of snapshot.records.planned()) {
@@ -330,9 +374,10 @@ export async function planDrift(
           continue;
         // Records linked to the same code are connected in any planned way.
         if (shareCode.get(from, to)) continue;
-        const reason = (fromCode.uncertain ?? toCode.uncertain) as
-          | string
-          | null;
+        const reason =
+          ((fromCode.uncertain ?? toCode.uncertain) as string | null) ??
+          blocking(from, to, kind) ??
+          blocking(to, from, kind);
         const shown = row ? { codeKinds } : {};
         addGap.run(
           reason ? "unconfirmed" : "missing",
@@ -389,7 +434,7 @@ export async function planDrift(
       };
     } finally {
       db.exec(
-        "DROP TABLE IF EXISTS temp.drift_owner; DROP TABLE IF EXISTS temp.drift_record; DROP TABLE IF EXISTS temp.drift_pair; DROP TABLE IF EXISTS temp.drift_seen; DROP TABLE IF EXISTS temp.drift_gap;",
+        "DROP TABLE IF EXISTS temp.drift_owner; DROP TABLE IF EXISTS temp.drift_record; DROP TABLE IF EXISTS temp.drift_open; DROP TABLE IF EXISTS temp.drift_pair; DROP TABLE IF EXISTS temp.drift_seen; DROP TABLE IF EXISTS temp.drift_gap;",
       );
     }
   });
