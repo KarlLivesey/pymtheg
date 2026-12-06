@@ -231,13 +231,6 @@ export function expression(
     case "literal":
       if (e.duration) {
         t = primitive("Duration");
-        if (owner.kind !== "machine")
-          add(
-            ctx,
-            "T005",
-            "Duration literals are available in machines; elsewhere use a Nat count with its unit in the name",
-            e.span,
-          );
         break;
       }
       t =

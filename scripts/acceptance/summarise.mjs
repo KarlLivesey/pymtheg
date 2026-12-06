@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
-// Writes the result section of an acceptance note from the evidence files,
+// Writes the result section of an acceptance note from the run.mjs and
+// selftest.mjs results in DIR (default as their --out),
 // so no count in the note is restated by hand:
 //
-//   node scripts/acceptance/summarise.mjs [--evidence evidence/r1-f] (--note NOTE.md | --print)
+//   node scripts/acceptance/summarise.mjs [--evidence DIR] (--note NOTE.md | --print)
 //
 // It replaces everything between `<!-- acceptance-results:start -->` and
 // `<!-- acceptance-results:end -->` with tables built from latest.json and
@@ -11,14 +12,14 @@
 // PR description).
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { tmpdir } from "node:os";
 
 const argv = process.argv.slice(2);
 const opt = (name, fallback) => {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : fallback;
 };
-const REPO = resolve(new URL("../..", import.meta.url).pathname);
-const EVIDENCE = resolve(opt("--evidence", join(REPO, "evidence/r1-f")));
+const EVIDENCE = resolve(opt("--evidence", join(process.env.PYM_SCRATCH ?? tmpdir(), "pymtheg-acceptance")));
 const NOTE = opt("--note") && resolve(opt("--note"));
 const run = JSON.parse(readFileSync(join(EVIDENCE, "latest.json"), "utf8"));
 const self = JSON.parse(readFileSync(join(EVIDENCE, "selftest.json"), "utf8"));
@@ -31,7 +32,7 @@ const lines = [];
 lines.push(
   `Harness run on commit ${run.commit} (${run.generatedAt.slice(0, 10)}): verdict **${run.verdict}**, ` +
     STATUSES.map((s) => `**${count(run.results, s)} ${s}**`).join(", ") +
-    ` (${run.results.length} rows; \`evidence/r1-f/latest.json\`).`,
+    ` (${run.results.length} rows; \`latest.json\`).`,
   "",
   `| Scenario | ${STATUSES.join(" | ")} |`,
   `|---|${STATUSES.map(() => "---:").join("|")}|`,
@@ -71,7 +72,7 @@ lines.push(
   "",
   `Self-test on commit ${self.commit} (${self.generatedAt.slice(0, 10)}): **${self.passed ? "passed" : "FAILED"}**. ` +
     `Wording matcher ${self.matcher.cases - self.matcher.failures.length}/${self.matcher.cases}; ` +
-    `control ${control?.verdict} (exit ${control?.exitCode}); **${caught}/${sabotages.length} sabotages caught** (\`evidence/r1-f/selftest.json\`).`,
+    `control ${control?.verdict} (exit ${control?.exitCode}); **${caught}/${sabotages.length} sabotages caught** (\`selftest.json\`).`,
   "",
   "| Case | Break | Scenario | Named step(s), each must be `fail` | Exit | Verdict |",
   "|---|---|---|---|---|---|",

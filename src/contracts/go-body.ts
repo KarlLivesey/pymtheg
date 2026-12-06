@@ -213,7 +213,14 @@ function expression(f: Frame, e: ContractExpr): string {
         return `${e.op === "!=" ? "!" : ""}reflect.DeepEqual(${left}, ${right})`;
       }
       if (e.numeric && !f.machine) {
-        const method = { "+": "Add", "-": "Sub", "*": "Mul" }[e.op];
+        // big.Int's Quo and Rem truncate toward zero, as `/` and `%` do.
+        const method = {
+          "+": "Add",
+          "-": "Sub",
+          "*": "Mul",
+          "/": "Quo",
+          "%": "Rem",
+        }[e.op];
         if (method) return `new(big.Int).${method}(${left}, ${right})`;
         return `(${left}.Cmp(${right}) ${e.op} 0)`;
       }
@@ -395,6 +402,7 @@ function statements(
         const attempt = unique(f, "attempt");
         out.push(
           `${indent}for ${attempt} := big.NewInt(1); ${attempt}.Cmp(${expression(f, s.count)}) <= 0; ${attempt} = new(big.Int).Add(${attempt}, big.NewInt(1)) {`,
+          ...(s.backoff ? [`${indent}    // Backoff: ${s.backoff}.`] : []),
           ...nested(s.body),
           `${indent}    if lastTag != ${JSON.stringify(s.outcome)} {`,
           `${indent}        break`,

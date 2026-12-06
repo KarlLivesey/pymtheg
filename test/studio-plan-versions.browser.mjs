@@ -154,7 +154,7 @@ try {
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
     "Carried to next (needs the totals API)",
   );
-  const shot = browserEvidence("evidence/plan-versions/studio-panel.png");
+  const shot = browserEvidence("plan-versions/studio-panel.png");
   await mkdir(join(shot, ".."), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });
   console.log("plan versions panel: ok");
