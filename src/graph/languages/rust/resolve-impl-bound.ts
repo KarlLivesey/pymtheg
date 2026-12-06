@@ -9,7 +9,11 @@
 import type { GraphLink, GraphSymbol } from "../../types.js";
 import type { LibraryPath } from "./library.js";
 import { crateSource } from "./dependency-source.js";
-import { sourceMacros, type SourceRef } from "./library-registry.js";
+import {
+  sourceMacros,
+  sourceMacrosAt,
+  type SourceRef,
+} from "./library-registry.js";
 import { isScopeNeutralMacro } from "./macro-scope.js";
 import { libraryOpaque, qualified } from "./resolve-layout.js";
 import { definiteMacro, profileOf } from "./resolve-macro-safety.js";
@@ -134,13 +138,15 @@ function dependencyMayWrite(
   names: ReadonlySet<string>,
   seen: Set<string>,
   depth: number,
+  inside = false,
 ): boolean {
   if (depth > MAX_DEPTH) return true;
-  const macros = sourceMacros(ref, parts);
+  // A `$crate::` path is read from inside its crate.
+  const macros = inside ? sourceMacrosAt(ref, parts) : sourceMacros(ref, parts);
   if (!macros) return true;
   for (const m of macros) {
     if (m.kind === "std") {
-      if (!isScopeNeutralMacro(m.path)) return true;
+      if (!isScopeNeutralMacro(m.path.split("::").at(-1)!)) return true;
       continue;
     }
     const id = `${m.key}!${m.name}`;
@@ -167,6 +173,7 @@ function dependencyMayWrite(
               names,
               seen,
               depth + 1,
+              true,
             )
           )
             return true;

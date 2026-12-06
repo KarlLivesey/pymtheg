@@ -445,6 +445,40 @@ export function sourceMacros(
   return origins;
 }
 
+/**
+ * The same for a `$crate::` path written inside the crate: resolved from its
+ * root, through re-exports of a standard crate too.
+ */
+export function sourceMacrosAt(
+  ref: SourceRef,
+  parts: readonly string[],
+): MacroOrigin[] | undefined {
+  const found = parts.length
+    ? resolvePath(
+        ref.reader,
+        { key: ref.key, module: "" },
+        ["crate", ...parts],
+        0,
+      )
+    : undefined;
+  const macros = found?.filter(
+    (meaning) => !["module", "type", "value"].includes(meaning.atom),
+  );
+  if (!macros?.length) return undefined;
+  const origins: MacroOrigin[] = [];
+  for (const meaning of macros)
+    if (meaning.atom === "macro_rules" && meaning.origin)
+      origins.push({ kind: "rules", ...meaning.origin });
+    else if (meaning.atom === "std-macro" && meaning.std)
+      origins.push({
+        kind: "std",
+        unit: meaning.std.unit,
+        path: meaning.std.parts.join("::"),
+      });
+    else return undefined;
+  return origins;
+}
+
 const traitNameCache = new WeakMap<
   DependencyReader,
   Map<string, Set<string> | null>
