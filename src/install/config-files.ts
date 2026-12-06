@@ -1,0 +1,210 @@
+// SPDX-License-Identifier: MIT
+// Adding and removing one named MCP server entry in an agent's configuration
+// file, leaving everything else as it was: other servers and settings are
+// kept, JSON keeps its indentation and key order, and Codex's TOML is edited
+// as text, so only Pymtheg's own table changes. A file is backed up before
+// its first change. Writing the same entry again changes nothing.
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { atomicWrite } from "../reporting/publish.js";
+import type { Launch } from "./targets.js";
+
+export type Change = "created" | "updated" | "unchanged" | "removed" | "absent";
+
+/** A file this cannot edit safely (comments, not an object), with why. */
+export class ConfigError extends Error {}
+
+const SERVER = "pymtheg";
+
+type Json = Record<string, unknown>;
+const isObject = (v: unknown): v is Json =>
+  !!v && typeof v === "object" && !Array.isArray(v);
+
+function readJson(path: string): { text: string; value: Json } | null {
+  if (!existsSync(path)) return null;
+  const text = readFileSync(path, "utf8");
+  if (!text.trim()) return { text, value: {} };
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new ConfigError(
+      `${path} is not plain JSON (it may hold comments), so it was left as it is`,
+    );
+  }
+  if (!isObject(value))
+    throw new ConfigError(`${path} does not hold a JSON object`);
+  return { text, value };
+}
+
+/** The file's own indentation, else two spaces. */
+const indentOf = (text: string) => /^([ \t]+)"/m.exec(text)?.[1] ?? "  ";
+
+async function write(path: string, before: string | null, text: string) {
+  mkdirSync(dirname(path), { recursive: true });
+  // The file as it was, once, before Pymtheg changes it.
+  if (before !== null && !existsSync(path + ".pymtheg-backup"))
+    copyFileSync(path, path + ".pymtheg-backup");
+  await atomicWrite(path, text);
+}
+
+/** The object at `key` (created when `create`), walking down from `root`. */
+function objectAt(root: Json, key: readonly string[], create: boolean) {
+  let here: Json | undefined = root;
+  for (const part of key) {
+    if (!here) return undefined;
+    if (!isObject(here[part])) {
+      if (!create) return undefined;
+      here[part] = {};
+    }
+    here = here[part] as Json;
+  }
+  return here;
+}
+
+export function jsonEntry(path: string, key: readonly string[]): unknown {
+  const read = readJson(path);
+  return read ? objectAt(read.value, key, false)?.[SERVER] : undefined;
+}
+
+export async function putJson(
+  path: string,
+  key: readonly string[],
+  entry: object,
+  extra: Json = {},
+): Promise<Change> {
+  const read = readJson(path);
+  const value = read?.value ?? { ...extra };
+  const servers = objectAt(value, key, true)!;
+  if (JSON.stringify(servers[SERVER]) === JSON.stringify(entry))
+    return "unchanged";
+  const had = SERVER in servers;
+  servers[SERVER] = entry;
+  const indent = read ? indentOf(read.text) : "  ";
+  await write(
+    path,
+    read?.text ?? null,
+    JSON.stringify(value, null, indent) + "\n",
+  );
+  return read && had ? "updated" : "created";
+}
+
+export async function dropJson(
+  path: string,
+  key: readonly string[],
+): Promise<Change> {
+  const read = readJson(path);
+  const servers = read && objectAt(read.value, key, false);
+  if (!read || !servers || !(SERVER in servers)) return "absent";
+  delete servers[SERVER];
+  await write(
+    path,
+    read.text,
+    JSON.stringify(read.value, null, indentOf(read.text)) + "\n",
+  );
+  return "removed";
+}
+
+/** Claude Code's auto-allow rule for every Pymtheg tool, in its settings. */
+const ALLOW = `mcp__${SERVER}__*`;
+export async function putAllow(path: string): Promise<Change> {
+  const read = readJson(path);
+  const value = read?.value ?? {};
+  const permissions = objectAt(value, ["permissions"], true)!;
+  const allow: unknown[] = Array.isArray(permissions.allow)
+    ? (permissions.allow as unknown[])
+    : [];
+  if (allow.includes(ALLOW)) return "unchanged";
+  permissions.allow = [...allow, ALLOW];
+  const indent = read ? indentOf(read.text) : "  ";
+  await write(
+    path,
+    read?.text ?? null,
+    JSON.stringify(value, null, indent) + "\n",
+  );
+  return read ? "updated" : "created";
+}
+export async function dropAllow(path: string): Promise<Change> {
+  const read = readJson(path);
+  const permissions = read && objectAt(read.value, ["permissions"], false);
+  const allow = permissions?.allow;
+  if (!read || !Array.isArray(allow) || !allow.includes(ALLOW)) return "absent";
+  permissions!.allow = allow.filter((rule) => rule !== ALLOW);
+  await write(
+    path,
+    read.text,
+    JSON.stringify(read.value, null, indentOf(read.text)) + "\n",
+  );
+  return "removed";
+}
+
+// Codex: `[mcp_servers.pymtheg]` and its sub-tables, edited as text.
+const HEADER =
+  /^\s*\[\s*mcp_servers\s*\.\s*(?:pymtheg|"pymtheg")\s*(?:\.[^\]]*)?\]\s*(?:#.*)?$/;
+const ANY_HEADER = /^\s*\[/;
+
+/** The lines before, of, and after Pymtheg's tables. */
+function tomlParts(text: string) {
+  const lines = text.split("\n");
+  const start = lines.findIndex((line) => HEADER.test(line));
+  if (start < 0) return null;
+  let end = start + 1;
+  while (
+    end < lines.length &&
+    (!ANY_HEADER.test(lines[end]!) || HEADER.test(lines[end]!))
+  )
+    end++;
+  return {
+    before: lines.slice(0, start),
+    table: lines.slice(start, end),
+    after: lines.slice(end),
+  };
+}
+
+const tomlTable = (launch: Launch) =>
+  [
+    `[mcp_servers.${SERVER}]`,
+    `command = ${JSON.stringify(launch.command)}`,
+    `args = [${launch.args.map((a) => JSON.stringify(a)).join(", ")}]`,
+  ].join("\n");
+
+export function tomlEntry(path: string): string | undefined {
+  if (!existsSync(path)) return undefined;
+  return tomlParts(readFileSync(path, "utf8"))?.table.join("\n");
+}
+
+export async function putToml(path: string, launch: Launch): Promise<Change> {
+  const before = existsSync(path) ? readFileSync(path, "utf8") : null;
+  const table = tomlTable(launch);
+  const parts = before === null ? null : tomlParts(before);
+  if (parts && parts.table.join("\n").trimEnd() === table) return "unchanged";
+  let text: string;
+  if (parts) {
+    // Keep a blank line between the table and what follows.
+    const tail = parts.after.length ? ["", ...parts.after] : [];
+    text = [...parts.before, table, ...tail].join("\n");
+  } else {
+    const base = (before ?? "").replace(/\n*$/, "");
+    text = (base ? base + "\n\n" : "") + table + "\n";
+  }
+  await write(path, before, text);
+  return parts ? "updated" : "created";
+}
+
+export async function dropToml(path: string): Promise<Change> {
+  if (!existsSync(path)) return "absent";
+  const before = readFileSync(path, "utf8");
+  const parts = tomlParts(before);
+  if (!parts) return "absent";
+  // Remove the table and the blank lines that separated it.
+  while (parts.before.length && !parts.before.at(-1)!.trim())
+    parts.before.pop();
+  while (parts.after.length && !parts.after[0]!.trim()) parts.after.shift();
+  const text = [
+    ...parts.before,
+    ...(parts.before.length && parts.after.length ? [""] : []),
+    ...parts.after,
+  ].join("\n");
+  await write(path, before, text.endsWith("\n") || !text ? text : text + "\n");
+  return "removed";
+}

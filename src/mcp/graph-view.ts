@@ -99,6 +99,10 @@ export function createGraphView(response: GraphResponse): GraphView {
         language: s.module,
         status: s.status,
         ...location(view, s),
+        // The declaration's doc comment, as its language module records it.
+        ...(typeof record(s.data).doc === "string"
+          ? { doc: record(s.data).doc }
+          : {}),
       };
       view.symbols.set(s.id, row);
       view.tables.symbols!.push(row);

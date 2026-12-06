@@ -40,6 +40,7 @@ import {
 import { recordsWithCodeAt, withPlanCode, type PlanCode } from "./plan-code.js";
 import { planRecordsReader, type PlanRecords } from "./plan-records-read.js";
 import type { ArchitectureStore } from "./store.js";
+import * as graphStore from "../graph/store.js";
 
 export {
   PlanVersionError,
@@ -376,6 +377,24 @@ function statusFrom(
   };
 }
 
+/** A page of every version, newest first, with each one's item count (the
+ * rows `status` lists), and how many there are. Reads no code. */
+export async function planVersionsPage(
+  input: CodeLinkOptions,
+  offset: number,
+  limit: number,
+): Promise<Pick<PlanVersionStatus, "versions" | "versionsTotal">> {
+  const root = await projectRoot(input.root);
+  return withStore(root, false, input.writer, (store) =>
+    store
+      ? {
+          versions: table.versionsPage(store.db, offset, limit),
+          versionsTotal: table.versionCount(store.db),
+        }
+      : { versions: [], versionsTotal: 0 },
+  );
+}
+
 export type PlanVersionStatusInput = CodeLinkOptions & StatusPage;
 /** A version's items with their state now, and progress per version and group. */
 export async function planVersionStatus(
@@ -578,8 +597,17 @@ export interface PlanItemDetail {
   /** Planned connections: this record's links, and records linking to it.
    * part-of is the record's parent (out) and its parts (in). */
   connections: { direction: "out" | "in"; kind: string; target: string }[];
-  /** Active code links now. */
-  code: { id: string; state: string; identity: string; path: string }[];
+  /**
+   * Active code links now; `doc` is the linked declaration's doc comment, to
+   * read beside the item's design note (`note`).
+   */
+  code: {
+    id: string;
+    state: string;
+    identity: string;
+    path: string;
+    doc?: string;
+  }[];
   /** One page of the versions that included the item, oldest first, with its
    * state there, and how many there are. */
   versions: {
@@ -666,12 +694,23 @@ export async function planItemDetail(
           target: c.from,
         })),
       ],
-      code: links.map(({ id, state, identity, path }) => ({
-        id,
-        state,
-        identity,
-        path,
-      })),
+      code: links.map(({ id, state, identity, path, graphId }) => {
+        const doc =
+          code.graph && graphId
+            ? (
+                graphStore.getSymbol(code.graph, graphId)?.data as
+                  | { doc?: unknown }
+                  | undefined
+              )?.doc
+            : undefined;
+        return {
+          id,
+          state,
+          identity,
+          path,
+          ...(typeof doc === "string" ? { doc } : {}),
+        };
+      }),
       versions: history.rows.map(({ version, status, entry }) => ({
         version,
         status,
@@ -919,6 +958,33 @@ export async function planItemsWithCodeAtPaths(
     for (const path of new Set(input.paths))
       byPath[path] = codeAtAnswer(store, plan, code, version, path, 0, limit);
     return { version: version?.id ?? null, byPath };
+  });
+}
+
+/** One page of the records, in any version or none, with an active code
+ * link recorded in a file and, given `symbol` (a graph declaration id),
+ * resolving to that declaration now: code built in a finished version keeps
+ * its planned item and notes beside it. */
+export async function recordsLinkedAt(
+  input: PlanPageInput & { path: string; symbol?: string },
+): Promise<{ total: number; items: string[] }> {
+  const { offset, limit } = pageOf(input);
+  return withPlan(input, false, (store, plan, code) => {
+    let total = 0;
+    const items: string[] = [];
+    for (const record of recordsWithCodeAt(store.db, input.path)) {
+      const id = bare(record);
+      if (
+        id === record ||
+        !plan.records.record(id) ||
+        (input.symbol !== undefined &&
+          !code.linksOf(id).some((link) => link.graphId === input.symbol))
+      )
+        continue;
+      if (total >= offset && items.length < limit) items.push(id);
+      total++;
+    }
+    return { total, items };
   });
 }
 

@@ -84,4 +84,6 @@
   Tests read private values from an ignored file and report only file and line.
 - Never use Karl's own browser. Agents may run their own headless browser
   (Playwright on the dev server) for Studio browser tests and checks.
-- Use CodeGraph first if a .codegraph directory exists; do not create an index.
+- Use CodeGraph first. If a checkout or worktree has no .codegraph/ index,
+  build one with `codegraph init --yes` (it is git-ignored and stays local),
+  then query it with `codegraph explore` before grep or reading files.
