@@ -10,8 +10,9 @@ import {
 import {
   architectureDraftSchema,
   architectureDraftViewSchema,
+  draftTooLarge,
+  draftWithinLimit,
 } from "./draft.js";
-import { architectureLimits } from "./limits.js";
 
 export function activeRevisionId(db: Database): string | null {
   const active = db
@@ -56,8 +57,8 @@ export function saveDraft(
       draft.target.document,
     );
   const text = JSON.stringify(draft);
-  if (Buffer.byteLength(text) > architectureLimits.documentBytes)
-    throw Error("Architecture draft exceeds 16 MiB");
+  // Path normalization may change the text the schema measured.
+  if (!draftWithinLimit(text)) throw Error(draftTooLarge);
   beginImmediate(db);
   try {
     const current = readDraft(db);
