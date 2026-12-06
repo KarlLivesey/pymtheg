@@ -348,9 +348,12 @@ export function registerLinkTools(
         const auto = workspace.sync
           ? await graphSyncStatus(workspace.sync)
           : undefined;
+        const watched = auto?.mode === "watching" || auto?.mode === "reading";
+        // A link added while nothing is pending is added to the code as the
+        // watched index holds it, which is the code on disk.
         if (
-          readActions.has(a.action) &&
-          (auto?.mode === "watching" || auto?.mode === "reading")
+          watched &&
+          (readActions.has(a.action) || (a.action === "add" && !auto?.pending))
         ) {
           input.noSync = true;
           // An edit auto-sync has noticed but not synced would be read as
