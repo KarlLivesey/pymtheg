@@ -163,6 +163,17 @@ test("file success/error exits and cleanup correction", () => {
       .outcome,
     "established",
   );
+  // `creates result` implies its resource's state effect; callers still declare it.
+  const created = check(
+    resource +
+      "type E = Failed; op open() -> Result<File, E> creates result; flow use() -> Unit { call open() as r; match r { Ok(f) => { transition f -> Closed; } Failed => { } } }",
+  );
+  assert.deepEqual(
+    created.report.diagnostics
+      .filter((d) => d.code === "E002")
+      .map((d) => d.path),
+    [["use", "open"]],
+  );
 });
 test("transfer is not cleanup; failing callee and use after move", () => {
   const src =
