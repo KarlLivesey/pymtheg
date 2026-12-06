@@ -116,7 +116,7 @@ test("every command accepts help before validating its missing arguments", () =>
       /--resolutions/,
       /mcp \[PROJECT_DIRECTORY\] \[--plugin TARGET=PATH\]/,
       /^Then: .*; pymtheg mcp$/m,
-      /Run pymtheg mcp from the project directory/,
+      /serves the project the agent is opened in/,
     ])
       assert.match(result.stdout, expected);
   }
