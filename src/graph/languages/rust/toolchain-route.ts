@@ -600,6 +600,9 @@ async function rootlessRoute(
         status: "unavailable",
         reason: `no root manifest's index could be used: ${failed[0]?.dir || "."}: ${failed[0]?.reason ?? ""}${failed.length > 1 ? ` (and ${failed.length - 1} more)` : ""}`,
         key,
+        roots: failed
+          .slice(0, 20)
+          .map((f) => ({ root: f.dir, reason: f.reason })) as unknown as Json,
       });
     return undefined;
   }
