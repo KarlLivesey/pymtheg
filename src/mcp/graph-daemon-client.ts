@@ -99,8 +99,7 @@ export const daemonSource = (client: DaemonClient): InventorySource => ({
       op: "snapshot",
       ...(client.snapshot ? { since: client.snapshot.notices } : {}),
     });
-    if (!reply.unchanged)
-      client.snapshot = reply.snapshot as InventorySnapshot;
+    if (!reply.unchanged) client.snapshot = reply.snapshot as InventorySnapshot;
     if (!client.snapshot) throw Error("The graph daemon sent no inventory");
     return client.snapshot;
   },
@@ -122,7 +121,10 @@ function open(path: string): Promise<Socket | undefined> {
 }
 
 /** Reads the daemon's first line; a client only for a daemon of this code. */
-function greet(root: string, socket: Socket): Promise<DaemonClient | undefined> {
+function greet(
+  root: string,
+  socket: Socket,
+): Promise<DaemonClient | undefined> {
   socket.setEncoding("utf8");
   return new Promise((resolve) => {
     let buffered = "";
