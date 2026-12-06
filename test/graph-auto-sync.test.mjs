@@ -4,7 +4,7 @@
 // cold index as files change, with each answer naming its revision. Every
 // wait is on an answer, never on a time.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
@@ -119,10 +119,10 @@ test("a running MCP server keeps the graph equal to a cold index as files change
         stderr: "pipe",
       }),
     );
-    const status = async () => {
+    const graphCall = async (action) => {
       let reply = await client.callTool({
         name: "code_graph",
-        arguments: { action: "status", wait: true },
+        arguments: { action, wait: true },
       });
       reply = reply.structuredContent ?? JSON.parse(reply.content[0].text);
       while (reply.state === "running") {
@@ -133,8 +133,9 @@ test("a running MCP server keeps the graph equal to a cold index as files change
         reply = next.structuredContent ?? JSON.parse(next.content[0].text);
       }
       assert.ok(reply.summary, JSON.stringify(reply));
-      return reply.summary.sync;
+      return reply;
     };
+    const status = async () => (await graphCall("status")).summary.sync;
     /** The revision once a newer one than `after` shows with nothing pending. */
     const synced = async (after) => {
       for (;;) {
@@ -201,8 +202,44 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       'import { c } from "./b.js";\nexport const d = c;\n',
     );
     rmSync(join(root, "src/a.ts"));
-    if ((await synced(revision)) === null) return;
+    revision = await synced(revision);
+    if (revision === null) return;
     await equalToCold("add and delete");
+    // An explicit index right after an edit, while auto-sync syncs the same
+    // edit, ends complete: auto-sync holds while it runs, so neither takes
+    // the store from the other. Over MCP and from the CLI.
+    for (let round = 0; round < 5; round++) {
+      const edit = (n) =>
+        write(
+          root,
+          "src/b.ts",
+          `export function b() {\n  return ${n};\n}\nexport const c = 3;\n`,
+        );
+      edit(10 + round);
+      const indexed = await graphCall("index");
+      assert.equal(indexed.state, "complete", JSON.stringify(indexed));
+      assert.equal(
+        indexed.summary.sync.complete,
+        true,
+        JSON.stringify(indexed),
+      );
+      edit(20 + round);
+      const cli = spawnSync(
+        process.execPath,
+        [
+          resolve("dist/cli/main.js"),
+          "graph",
+          "index",
+          "--root",
+          root,
+          "--json",
+        ],
+        { encoding: "utf8" },
+      );
+      assert.equal(cli.status, 0, cli.stdout + cli.stderr);
+    }
+    if ((await synced(revision)) === null) return;
+    await equalToCold("explicit indexes");
   } finally {
     await client?.close();
     rmSync(base, { recursive: true, force: true });
