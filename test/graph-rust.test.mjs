@@ -436,6 +436,14 @@ test("Rust items carry their doc comment as a note, and the file its inner doc",
     "// A plain comment.",
     "fn bare() {}",
     "",
+    "/// Batches events.",
+    "// NOTE: ordinary comments between a doc comment and its item are whitespace.",
+    "#[derive(Clone)]",
+    "pub struct Batch;",
+    "",
+    "//// Four slashes: an ordinary comment.",
+    "fn four() {}",
+    "",
   ].join("\n");
   const result = await rust.parse({ path: "src/lib.rs", text });
   const notes = Object.fromEntries(
@@ -445,4 +453,6 @@ test("Rust items carry their doc comment as a note, and the file its inner doc",
   assert.equal(notes["struct Cart"], "A cart.\n\nNot thread-safe.");
   assert.equal(notes["function total"], "Adds the items.");
   assert.equal(notes["function bare"], undefined);
+  assert.equal(notes["struct Batch"], "Batches events.");
+  assert.equal(notes["function four"], undefined);
 });
