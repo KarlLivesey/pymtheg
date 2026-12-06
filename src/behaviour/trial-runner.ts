@@ -2,22 +2,24 @@
 import { Worker } from "node:worker_threads";
 import type { ProjectIR } from "../semantic/core.js";
 import { asError } from "../shared/error-message.js";
-import { trialSchema, type TrialResult } from "./trial.js";
+import { trialSchema, type TrialResult, type TrialScope } from "./trial.js";
 /** The data the coordinator hands to trial-worker.ts. */
 export interface TrialRequest {
   ir: ProjectIR;
   entry: string;
   inputs: Record<string, unknown>;
+  scope?: TrialScope | undefined;
 }
 export function tryFlowInWorker(
   ir: ProjectIR,
   entry: string,
   inputs: Record<string, unknown>,
   signal: AbortSignal,
+  scope?: TrialScope,
 ): Promise<TrialResult> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./trial-worker.js", import.meta.url), {
-      workerData: { ir, entry, inputs } satisfies TrialRequest,
+      workerData: { ir, entry, inputs, scope } satisfies TrialRequest,
       resourceLimits: { maxOldGenerationSizeMb: 512 },
     });
     let done = false;

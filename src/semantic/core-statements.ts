@@ -10,6 +10,7 @@ import {
   expect,
   lookup,
   resolve,
+  withFloors,
   type CheckContext,
   type Env,
 } from "./core-context.js";
@@ -85,7 +86,9 @@ export function statements(
           primitive("Bool"),
           s.test.span,
         );
-        const a = statements(ctx, s.yes, new Map(env), owner, s.yesSpan),
+        const a = withFloors(ctx, [s.test], () =>
+            statements(ctx, s.yes, new Map(env), owner, s.yesSpan),
+          ),
           b = statements(ctx, s.no, new Map(env), owner, s.noSpan);
         terminated = a && b;
         break;

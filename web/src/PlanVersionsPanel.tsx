@@ -31,6 +31,9 @@ interface Status {
     status: "open" | "finished";
     progress: Counts;
     groups: { group: string; progress: Counts }[];
+    /** Open version: records in the current plan whose linked code is gone. */
+    missingCode: Omit<Item, "group" | "state" | "reason">[];
+    missingCodeTotal: number;
     items: Item[];
   } | null;
   graph: { staleFiles: string[]; complete: boolean } | null;
@@ -68,13 +71,16 @@ interface PlanRecord {
 
 /** Plan versions panel. `records` are the plan's records, to add to the open
  * version; `onChanged` refreshes the surrounding architecture view after a
- * change saves a new plan checkpoint. */
+ * change saves a new plan checkpoint; each count of `changes` (a planning
+ * store change made anywhere) reads the versions again. */
 export function PlanVersionsPanel({
   records,
   onChanged,
+  changes = 0,
 }: {
   records: readonly PlanRecord[];
   onChanged: () => void;
+  changes?: number;
 }) {
   const [selected, setSelected] = useState("");
   const [status, setStatus] = useState<Status | null>(null);
@@ -115,7 +121,7 @@ export function PlanVersionsPanel({
     return () => {
       live = false;
     };
-  }, [selected, reads]);
+  }, [selected, reads, changes]);
 
   const change = async (data: Record<string, unknown>) => {
     setBusy(true);
@@ -197,6 +203,26 @@ export function PlanVersionsPanel({
                 ))}
               </tbody>
             </table>
+          ) : null}
+          {v.missingCodeTotal ? (
+            <section aria-label="Planned code no longer there">
+              <h4>Planned code no longer there ({v.missingCodeTotal})</h4>
+              <ul>
+                {v.missingCode.map((m) => (
+                  <li key={m.item}>
+                    {m.item} {m.title}:{" "}
+                    {m.links.map((l) => (
+                      <span key={l.id}>
+                        <code>{l.identity}</code> in {l.path}{" "}
+                      </span>
+                    ))}
+                  </li>
+                ))}
+                {v.missingCodeTotal > v.missingCode.length ? (
+                  <li>… {v.missingCodeTotal - v.missingCode.length} more</li>
+                ) : null}
+              </ul>
+            </section>
           ) : null}
           <table className="data-table" aria-label="Planned items">
             <thead>
