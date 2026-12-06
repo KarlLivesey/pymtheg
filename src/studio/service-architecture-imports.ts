@@ -361,6 +361,10 @@ export async function previewArchitectureHistory(
         token,
         revisions: archive.revisions.length,
         documents: archive.blobs.length,
+        // What else the archive restores: plan versions and active code links.
+        versions: archive.design.planVersions.length,
+        codeLinks: archive.design.codeLinks.filter((link) => !link.removed)
+          .length,
         hasDraft: !!archive.draft,
         keepsCurrent: head !== null,
       };
