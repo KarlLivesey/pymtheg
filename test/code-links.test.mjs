@@ -1446,7 +1446,7 @@ test("plan versions: built comes from code links; finish needs every item built,
     // Every write left the committed design text whole: a file per record,
     // version, link and change, reading back exactly as the store holds it.
     const text = await readDesignText(root);
-    for (const path of ["plan/records/R1.json", "versions/v1.jsonl"])
+    for (const path of ["plan/records/R1.json", "versions/v1/version.json"])
       assert.ok(text.has(path), path);
     const store = await openArchitectureStore(root, { readOnly: true });
     try {
