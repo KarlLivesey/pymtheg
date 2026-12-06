@@ -80,7 +80,7 @@ try {
   );
   // Drift: total calls start, and the plan has no R2–R1 connection.
   await expect(panel.getByRole("list", { name: "Drift" })).toContainText(
-    "Not in the plan: plan:R2 – plan:R1",
+    "Not in the plan: Total – Start (calls: total → start)",
   );
   // Carry and drop ask for a reason, stored as the CLI and MCP store it.
   const mark = async (row, action, reason) => {
