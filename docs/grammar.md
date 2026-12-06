@@ -2,7 +2,7 @@
 
 Identifiers are ASCII, comments `//` through newline, strings JSON quoted,
 integers arbitrary precision. Whitespace insignificant. Semicolons required.
-Expression precedence: ||, &&, == !=, < <= > >=, + -, * / %, unary ! -, postfix.
+Expression precedence: ||, &&, == !=, < <= > >=, + -, \* / %, unary ! -, postfix.
 `Option<T>` is built in as the union `Some(T) | None`; a file that declares
 its own `Option` uses that one.
 `Map<K, V>` is built in, with a String, Int, Nat or Bool key. `Map()` is the
@@ -13,6 +13,8 @@ and `m.size` is a Nat that `bound m <= N` limits.
 a divisor not shown to be nonzero is a checked finding (C010, C011).
 Strings: `s.length` is a Nat counting Unicode code points, `a + b` joins
 two Strings, and `<` `<=` `>` `>=` order Strings by code point.
+`x in xs` tests list membership. `all(x in xs, p)` and `any(x in xs, p)`
+quantify over a list's elements, or over the indices below a Nat.
 
 ```ebnf
 project = { import | type | resource | op | rule | flow | machine | interface | impl } ;
