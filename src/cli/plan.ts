@@ -250,6 +250,13 @@ export async function planCommand(
         `${d.record} ${d.kind} "${d.title}"`,
         ...(d.note ? [`  note: ${d.note}`] : []),
         ...(d.acceptance ? [`  acceptance: ${d.acceptance}`] : []),
+        ...(d.answeredBy
+          ? [
+              d.answeredBy.length
+                ? `  answered by: ${d.answeredBy.join(", ")}`
+                : "  open: no accepted decision satisfies it yet",
+            ]
+          : []),
         `  owner: ${d.owner} · status: ${d.status}`,
         ...(d.location
           ? [

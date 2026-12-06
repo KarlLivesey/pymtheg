@@ -10,7 +10,10 @@
  *
  * A component is built through its parts (records whose parent it is). Its
  * own status keeps what was recorded until the parts are built, and then
- * shows built, so it never contradicts plan versions. */
+ * shows built, so it never contradicts plan versions.
+ *
+ * A question is answered by a settled record that satisfies it (a decision,
+ * once accepted), by the same rule: it shows answered, or open until then. */
 import { progressContext } from "./plan-progress.js";
 import type { ItemLink } from "./plan-versions.js";
 import type { PlanRecords } from "./plan-records-read.js";
@@ -28,7 +31,7 @@ export const codeKinds: ReadonlySet<string> = new Set<PlanKind>([
 /** Kinds whose shown status can come from code: code items always, and
  * components once their parts are built. */
 export const statusFromCode = (kind: string) =>
-  codeKinds.has(kind) || kind === "component";
+  codeKinds.has(kind) || kind === "component" || kind === "question";
 /** Statuses a code item keeps itself; the rest are progress claims. */
 export const keptCodeStatuses: ReadonlySet<string> = new Set([
   "proposed",
@@ -37,7 +40,13 @@ export const keptCodeStatuses: ReadonlySet<string> = new Set([
 ]);
 /** A code item's status as shown: a superseded item stays superseded;
  * otherwise built, planned or unverified from its code links. */
-export type CodeItemStatus = "built" | "planned" | "unverified" | "superseded";
+export type CodeItemStatus =
+  | "built"
+  | "planned"
+  | "unverified"
+  | "superseded"
+  | "answered"
+  | "open";
 
 /** Each code item's shown status among `items`, from its links and the
  * plan's satisfies and parent connections (read through `records`), one at
@@ -59,7 +68,16 @@ export function* codeItemStatuses(
             ? state
             : "planned",
       ];
-    } else if (
+    } else if (r.kind === "question")
+      yield [
+        r.id,
+        r.status === "superseded"
+          ? "superseded"
+          : progress.state(r.id) === "built"
+            ? "answered"
+            : "open",
+      ];
+    else if (
       r.kind === "component" &&
       r.status !== "superseded" &&
       progress.state(r.id) === "built"
