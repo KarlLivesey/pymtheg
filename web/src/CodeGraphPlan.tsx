@@ -73,12 +73,15 @@ export function PlanProgress({
 /** The planned notes of up to three items, read one by one. */
 export function PlannedNotes({
   items,
+  total = items.length,
   pending = false,
   version,
   revision,
   edit,
 }: {
   items: string[];
+  /** How many there are, when `items` is a first page. */
+  total?: number;
   /** More items may yet be found: no "nothing links here" until then. */
   pending?: boolean;
   /** The version viewed and the versions' titles: an item outside it says
@@ -178,8 +181,8 @@ export function PlannedNotes({
           )}
         </article>
       ))}
-      {items.length > 3 && (
-        <p className="muted">and {items.length - 3} more planned items.</p>
+      {total > 3 && (
+        <p className="muted">and {total - 3} more planned items.</p>
       )}
     </section>
   );
