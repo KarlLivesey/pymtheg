@@ -133,7 +133,10 @@ export function RecordCodeLinks({
               <button
                 type="button"
                 onClick={() =>
-                  void linkProposed(links.proposal!.ref!, links.proposal!.name)
+                  void linkProposed(
+                    links.proposal!.ref!,
+                    links.proposal!.name ?? links.proposal!.ref!,
+                  )
                 }
               >
                 Link {links.proposal.kind} {links.proposal.name}
