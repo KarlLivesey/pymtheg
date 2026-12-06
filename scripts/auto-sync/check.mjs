@@ -50,7 +50,7 @@ const client = new Client({ name: "auto-sync-check", version: "1" });
 const transport = new StdioClientTransport({
   command: process.execPath,
   args: [join(dist, "cli/main.js"), "mcp", root],
-  env: process.env,
+  env: { ...process.env, PYMTHEG_AUTO_SYNC_TRACE: join(work, "syncs.jsonl") },
   stderr: "inherit",
 });
 await client.connect(transport);
@@ -92,7 +92,7 @@ const equal = () => {
   const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
   const db = new DatabaseSync(graphPath, { readOnly: true });
   const projectId = db
-    .prepare("SELECT value FROM graph_meta WHERE key='project-id'")
+    .prepare("SELECT value FROM graph_meta WHERE key='project'")
     .get()?.value;
   db.close();
   const cold = join(work, `cold-${coldRuns++}.sqlite`);

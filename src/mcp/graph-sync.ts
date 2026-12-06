@@ -4,6 +4,7 @@
  * (graph/auto-sync.ts) with a graph worker of its own for its syncs, so a
  * sync never holds up the process's queries.
  */
+import { appendFileSync } from "node:fs";
 import {
   autoSyncDisabled,
   startAutoSync,
@@ -37,7 +38,9 @@ export async function startProjectSync(
         { command: "sync" },
         { snapshot, counter },
       );
+      const started = performance.now();
       await job.done;
+      trace(job, performance.now() - started);
       if (job.state !== "complete")
         throw Error(
           typeof job.error === "string"
@@ -52,4 +55,33 @@ export async function startProjectSync(
 export async function stopProjectSync(sync: ProjectSync): Promise<void> {
   stopAutoSync(sync.autoSync);
   await graphJobs.close(sync.jobs);
+}
+
+/**
+ * Each sync's time, memory and slowest stages, appended to the file named
+ * by PYMTHEG_AUTO_SYNC_TRACE (an observation for measurements, off by default).
+ */
+function trace(job: graphJobs.GraphJob, ms: number): void {
+  const path = process.env.PYMTHEG_AUTO_SYNC_TRACE;
+  if (!path) return;
+  const stages = Object.entries(
+    (job.work?.stages ?? {}) as Record<string, { wallMs?: number }>,
+  )
+    .map(([name, stage]) => [name, Math.round(stage.wallMs ?? 0)] as const)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 8);
+  try {
+    appendFileSync(
+      path,
+      JSON.stringify({
+        ms: Math.round(ms),
+        state: job.state,
+        workerEnded: job.workerEnded ?? false,
+        memory: job.memory,
+        stages,
+      }) + "\n",
+    );
+  } catch {
+    // An observation only.
+  }
 }
