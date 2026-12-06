@@ -70,7 +70,7 @@ export async function startGraphSync(
 export async function stopGraphSync(sync: GraphSync): Promise<void> {
   if (sync.kind === "local") return stopProjectSync(sync.project);
   unregisterSource(sync.root, sync.source);
-  closeDaemonClient(sync.client);
+  await closeDaemonClient(sync.client);
 }
 
 export async function graphSyncStatus(

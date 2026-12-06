@@ -16,6 +16,10 @@
  *   exits. A socket file no process listens on is removed and bound again.
  * - It counts connected clients and exits `lingerMs` after the last leaves
  *   (or after starting, if none connects), releasing its lease.
+ * - A client leaves by ending its side of the socket and waits for the
+ *   daemon to close it: at once while the daemon stays, or, when it was the
+ *   last and the daemon does not linger, once the daemon has stopped writing
+ *   to the project. Closing a client then leaves nothing writing there.
  */
 import { unlinkSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
@@ -41,12 +45,19 @@ export async function runGraphDaemon(root: string): Promise<void> {
   const sync = await startProjectSync(root);
   if (!sync) return;
   const clients = new Set<Socket>();
+  /** Clients that left and wait for the daemon to stop. */
+  const leaving = new Set<Socket>();
   let linger: ReturnType<typeof setTimeout> | undefined;
+  let stopping = false;
   let done!: () => void;
   const finished = new Promise<void>((resolve) => (done = resolve));
+  // Stops writing first; only then are the clients' sockets closed, so a
+  // closed socket tells a client the daemon has finished with the project.
   const shutdown = () => {
+    if (stopping) return;
+    stopping = true;
+    if (linger) clearTimeout(linger);
     server.close();
-    for (const client of clients) client.destroy();
     void stopProjectSync(sync).finally(() => {
       if (process.platform !== "win32")
         try {
@@ -54,6 +65,7 @@ export async function runGraphDaemon(root: string): Promise<void> {
         } catch {
           // Another daemon's socket now, or already gone.
         }
+      for (const client of [...clients, ...leaving]) client.destroy();
       done();
     });
   };
@@ -61,6 +73,7 @@ export async function runGraphDaemon(root: string): Promise<void> {
   // `firstClientMs` for one.
   let connected = false;
   const idle = () => {
+    if (stopping) return;
     if (linger) clearTimeout(linger);
     linger = clients.size
       ? undefined
@@ -74,9 +87,12 @@ export async function runGraphDaemon(root: string): Promise<void> {
     code: installedCodeVersion(),
     pid: process.pid,
   };
-  const server = createServer((socket) => {
+  const server = createServer({ allowHalfOpen: true }, (socket) => {
     clients.add(socket);
     connected = true;
+    // A new client keeps the daemon: those leaving need not wait for it.
+    for (const left of leaving) left.end();
+    leaving.clear();
     idle();
     socket.setEncoding("utf8");
     socket.write(JSON.stringify(hello) + "\n");
@@ -95,8 +111,15 @@ export async function runGraphDaemon(root: string): Promise<void> {
         });
       }
     });
+    socket.on("end", () => {
+      clients.delete(socket);
+      if (clients.size || lingerMs > 0) socket.end();
+      else leaving.add(socket);
+      idle();
+    });
     socket.on("close", () => {
       clients.delete(socket);
+      leaving.delete(socket);
       idle();
     });
     socket.on("error", () => socket.destroy());
