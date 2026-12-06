@@ -7,7 +7,11 @@
  * BigInt and converts to the target type where the value is used. Machines
  * use plain i64 and bool state.
  */
-import { machineFields, machineIdentifier } from "./body.js";
+import {
+  machineFields,
+  machineIdentifier,
+  machineInt64Problem,
+} from "./body.js";
 import type {
   ContractBody,
   ContractExpr,
@@ -522,6 +526,9 @@ export function rustMachine(
     element = (t: string) =>
       t === "Bool" ? "bool" : t === "Enum" ? "&'static str" : "i64";
   const stateFields = machineFields(m.states, snake, scope.reserved);
+  // Machine integers are i64; a wider range or literal is not narrowed.
+  const wide = machineInt64Problem(m);
+  if (wide) throw new RustUnsupported(wide);
   const frame = (): Frame => ({
     scope,
     locals: new Map(),
