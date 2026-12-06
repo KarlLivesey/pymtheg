@@ -65,7 +65,7 @@ Undo works across Text and Blocks. Edits stay unsaved until Save, and the same
 draft recovery applies. Exact source remains accessible on each card. Rich data
 type/event-machine cards now edit existing field/payload types, state values,
 event conditions/updates and invariants. Structural additions/removals and finite
-state bounds still use Text. The [block-editor scope](https://github.com/KarlLivesey/pymtheg/blob/main/docs/block-editor-map.md) lists current limits.
+state bounds still use Text.
 
 ## See the code as a graph
 

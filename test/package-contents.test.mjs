@@ -41,18 +41,6 @@ test("the package ships only user documentation from docs/", () => {
     .filter((f) => f.startsWith("docs/"))
     .sort();
   assert.deepEqual(shipped, userDocs);
-  for (const internal of [
-    "docs/build-plan.md",
-    "docs/decisions.md",
-    "docs/trial-start.md",
-    "docs/progress.md",
-    "docs/runtime-map.md",
-  ])
-    assert.ok(!files().includes(internal), `${internal} must not ship`);
-  assert.ok(
-    !files().some((f) => f.startsWith("docs/changes/")),
-    "docs/changes must not ship",
-  );
   // Pymtheg's own licence ships (npm always packs LICENSE).
   assert.ok(files().includes("LICENSE"), "LICENSE must ship");
   // The product reads these at run time.
