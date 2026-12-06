@@ -28,7 +28,7 @@ import {
   splitReference,
 } from "./resolve-typing-steps.js";
 import { typing } from "./resolve-typing.js";
-import { stdPathItems } from "./std-table.js";
+import { rustStdTable, stdPathItems } from "./std-table.js";
 
 /**
  * A receiver of a std type: the table key (`core::option::Option`, `str`,
@@ -181,8 +181,8 @@ export function coreReceiver(
   );
   if (target?.ecosystem !== "rust-std" || !target.symbol) return;
   const items = stdPathItems(target.unit, target.symbol);
-  if (items.length !== 1 || !["s", "S", "e", "u"].includes(items[0]!.kind))
-    return;
+  const kind = items.length === 1 ? items[0]!.kind : undefined;
+  if (!kind || !["s", "S", "e", "u", "a"].includes(kind)) return;
   // Arguments only fill in results; lifetimes would read as quotes here,
   // and arguments that cannot be split stay unknown.
   const plain = withoutLifetimes(written);
@@ -191,7 +191,13 @@ export function coreReceiver(
       ? splitArguments(st, plain.slice(plain.indexOf("<")))
       : []) ?? [];
   const key = items[0]!.key;
-  return { key, args, borrow, self: stdText(key, args) };
+  if (kind !== "a") return { key, args, borrow, self: stdText(key, args) };
+  // A std type alias (`io::Result<T>`): the type it names, from the table.
+  if (!followAlias) return;
+  const named = parseStdText(st, stdText(key, args));
+  const type = named && rustStdTable().types.get(named.key);
+  if (!named || !type || !["s", "e", "u"].includes(type.kind)) return;
+  return { ...named, borrow, self: stdText(named.key, named.args) };
 }
 
 export function coreMethodFor(
