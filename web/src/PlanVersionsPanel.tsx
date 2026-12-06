@@ -60,8 +60,15 @@ const progressText = (c: Counts) =>
   (c.planned + c.unverified ? `, ${c.planned + c.unverified} to build` : "");
 
 /** Plan versions panel. `onChanged` refreshes the surrounding architecture view
- * after a change saves a new plan checkpoint. */
-export function PlanVersionsPanel({ onChanged }: { onChanged: () => void }) {
+ * after a change saves a new plan checkpoint; each count of `changes` (a
+ * planning store change made anywhere) reads the versions again. */
+export function PlanVersionsPanel({
+  onChanged,
+  changes = 0,
+}: {
+  onChanged: () => void;
+  changes?: number;
+}) {
   const [selected, setSelected] = useState("");
   const [status, setStatus] = useState<Status | null>(null);
   const [drift, setDrift] = useState<Drift | null>(null);
@@ -93,7 +100,7 @@ export function PlanVersionsPanel({ onChanged }: { onChanged: () => void }) {
     return () => {
       live = false;
     };
-  }, [selected, reads]);
+  }, [selected, reads, changes]);
 
   const change = async (data: Record<string, unknown>) => {
     setBusy(true);
