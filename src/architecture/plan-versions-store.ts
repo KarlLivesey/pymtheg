@@ -34,7 +34,7 @@ import * as table from "./plan-versions-table.js";
 import { progressContext } from "./plan-progress.js";
 import {
   codeItemStatuses,
-  codeKinds,
+  statusFromCode,
   type CodeItemStatus,
 } from "./plan-status.js";
 import { recordsWithCodeAt, withPlanCode, type PlanCode } from "./plan-code.js";
@@ -86,9 +86,11 @@ function readPlanDocument(
 }
 
 /** Runs `use` with the planning store open and the head plan read; refuses
- * when the project has no plan. */
+ * when the project has no plan. With `orEmpty`, a project with no records
+ * yet reads as an empty plan, and a write creates the planning store, so a
+ * version can be started before its first record. */
 export async function withPlan<T>(
-  input: CodeLinkOptions,
+  input: CodeLinkOptions & { orEmpty?: boolean },
   write: boolean,
   use: (
     store: ArchitectureStore,
@@ -98,8 +100,10 @@ export async function withPlan<T>(
   ) => T,
 ): Promise<T> {
   const root = await projectRoot(input.root);
-  return withStore(root, write, input.writer, async (store) => {
-    if (!store || !storeHasDocument(store, nativePlanPath))
+  const orEmpty = input.orEmpty ?? false;
+  return withStore(root, write, input.writer, withHeadPlan, orEmpty);
+  async function withHeadPlan(store: ArchitectureStore | null) {
+    if (!store || (!orEmpty && !storeHasDocument(store, nativePlanPath)))
       throw new PlanVersionError(
         "no-plan",
         "This project has no planning records yet. Start a version with items that have titles (they are created), or create a record first.",
@@ -126,7 +130,7 @@ export async function withPlan<T>(
     } finally {
       if (write) releaseWriteLock(store.db);
     }
-  });
+  }
 }
 
 /** The head plan (records and revision), without reading code; refuses
@@ -377,7 +381,7 @@ export type PlanVersionStatusInput = CodeLinkOptions & StatusPage;
 export async function planVersionStatus(
   input: PlanVersionStatusInput = {},
 ): Promise<PlanVersionStatus> {
-  return withPlan(input, false, (store, snapshot, code) =>
+  return withPlan({ ...input, orEmpty: true }, false, (store, snapshot, code) =>
     statusFrom(store, snapshot, code, input),
   );
 }
@@ -473,7 +477,9 @@ export async function changePlanVersion(
     if (written.revision !== before.snapshot.revision)
       checkpoint = written.revision;
   }
-  return withPlan(input, true, (store, snapshot, code) => {
+  // A version can start before the project has its first record.
+  const orEmpty = input.action === "start";
+  return withPlan({ ...input, orEmpty }, true, (store, snapshot, code) => {
     const unknown = items
       .filter((i) => !snapshot.records.record(i.item))
       .map((i) => i.item);
@@ -611,7 +617,7 @@ export async function planItemDetail(
       title: record.title,
       kind: record.kind,
       owner: record.owner,
-      status: codeKinds.has(record.kind)
+      status: statusFromCode(record.kind)
         ? (new Map(
             codeItemStatuses(snapshot.records, code.linksOf, [record]),
           ).get(id) ?? record.status)
