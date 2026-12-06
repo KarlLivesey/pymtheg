@@ -123,7 +123,14 @@ export function countStatements(
 }
 
 /** The schema this build writes (see createGraphSchema for older ones). */
-export const GRAPH_SCHEMA = "5";
+export const GRAPH_SCHEMA = "6";
+/**
+ * Schema 6 stores a link's body without what its row holds (store-link-body.ts).
+ * A schema 5 body still reads as the same link, so a schema 5 store is
+ * read as it is and needs no rewrite.
+ */
+export const readableSchema = (schema: unknown): boolean =>
+  schema === GRAPH_SCHEMA || schema === "5";
 /** The schema version a graph records, if it records one. */
 export const graphSchema = (db: DatabaseSync): unknown =>
   db.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()?.value;
@@ -161,14 +168,20 @@ export function createGraphSchema(
     `INSERT OR IGNORE INTO graph_meta VALUES ('schema','${GRAPH_SCHEMA}')`,
   ).run();
   const schema = graphSchema(db);
-  if (schema !== "3" && schema !== "4" && schema !== GRAPH_SCHEMA)
+  if (schema !== "3" && schema !== "4" && !readableSchema(schema))
     throw Error("Unsupported graph schema; rebuild the index");
   // Schemas 3 (0.1.0, no library-target table) and 4 stored a third state,
   // a set of possible targets ('ambiguous'). Schema 5 has two: a resolved
   // link has its complete target set, one or several. The old sets cannot
   // be told apart, so they are dropped (unresolved), and the module
   // versions that changed with this schema re-analyse every link.
-  if (schema !== GRAPH_SCHEMA)
+  if (schema === "5")
+    migrate(() =>
+      db.exec(
+        `UPDATE graph_meta SET value='${GRAPH_SCHEMA}' WHERE key='schema'`,
+      ),
+    );
+  else if (schema !== GRAPH_SCHEMA)
     migrate(() => {
       db.exec(`DROP TRIGGER IF EXISTS graph_target_changed;
               DROP TRIGGER IF EXISTS graph_candidate_added;
