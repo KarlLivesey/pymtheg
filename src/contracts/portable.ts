@@ -39,6 +39,8 @@ export function portableContractDocument(
         return value;
       case "list":
         return { ...value, element: type(value.element) };
+      case "map":
+        return { ...value, key: type(value.key), value: type(value.value) };
       case "result":
         return { ...value, ok: type(value.ok), error: type(value.error) };
       case "primitive":

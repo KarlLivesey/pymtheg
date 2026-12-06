@@ -49,7 +49,10 @@ test("common type notation mistakes explain the supported replacement", async ()
     ["op read(n: String[]) -> Unit;", /List<String>/],
     ["type Status = | Ready | Done;", /without a leading/],
     ['type Status = "ready" | "done";', /Ready \| Done/],
-    ["op read(n: Map<String, Nat>) -> Unit;", /Entry<K, V>.*List<Entry</],
+    [
+      "type Key = { id: Nat }; op read(n: Map<Key, Nat>) -> Unit;",
+      /Map keys are String, Int, Nat or Bool/,
+    ],
   ])
     await fixture(source, (report) => {
       assert.ok(report.diagnostics.length);

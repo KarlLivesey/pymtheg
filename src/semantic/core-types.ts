@@ -14,6 +14,8 @@ export type Type =
   // A type parameter of a generic declaration, seen inside that declaration.
   | { kind: "param"; name: string; owner: string }
   | { kind: "list"; element: Type }
+  /** Built-in `Map<K, V>`: a finite key/value map with scalar keys. */
+  | { kind: "map"; key: Type; value: Type }
   | { kind: "result"; ok: Type; error: Type }
   | { kind: "error" };
 export const errorType: Type = { kind: "error" };
@@ -32,6 +34,8 @@ export const typeKey = (t: Type): string => {
       return `${t.owner}::${t.name}`;
     case "list":
       return `List<${typeKey(t.element)}>`;
+    case "map":
+      return `Map<${typeKey(t.key)},${typeKey(t.value)}>`;
     case "result":
       return `Result<${typeKey(t.ok)},${typeKey(t.error)}>`;
     case "error":

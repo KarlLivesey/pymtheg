@@ -100,6 +100,32 @@ test("a mutable accumulator carries its value across iterations", () => {
   );
   assert.ok(capped.states.some((s) => s.error?.code === "assertion"));
   assert.ok(capped.states.some((s) => s.status === "returned"));
+  // A Map accumulator: get, insert, remove and size see the actual entries.
+  const ports = (check) =>
+    model(
+      `type Port = { name: String, port: Nat }; flow main(sinks: List<Port>) -> Unit bound sinks <= 2 { let mut seen: Map<Nat, String> = Map(); let mut clashes = 0; for s in sinks { match seen.get(s.port) { Some(o) => { clashes = clashes + 1; } None => { seen = seen.insert(s.port, s.name); } } } assert ${check}; }`,
+      {
+        inputs: {
+          sinks: [
+            [
+              { name: "a", port: "1" },
+              { name: "b", port: "2" },
+            ],
+            [
+              { name: "a", port: "1" },
+              { name: "b", port: "1" },
+            ],
+          ],
+        },
+      },
+    ).states.some((s) => s.status === "violated");
+  assert.equal(
+    ports(
+      "seen.size + clashes == sinks.count && seen.remove(1).size < seen.size",
+    ),
+    false,
+  );
+  assert.equal(ports("clashes == 0"), true);
 });
 test("bounded loops include zero iterations and short circuiting", () => {
   const graph = model(

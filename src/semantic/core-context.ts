@@ -213,17 +213,29 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
     r = { kind: "result", ok: resolve(ctx, t.args[0]!, owner), error };
   } else if (["List", "Result"].includes(t.name))
     add(ctx, "T001", `Invalid type argument count for ${t.name}`, t.span);
-  else {
-    if (!ctx.visible.get(t.span.file)?.has(t.name) && t.name === "Map") {
-      add(
-        ctx,
-        "T001",
-        "Map is not built in. For bounded key/value data, declare type Entry<K, V> = { key: K, value: V }; and use List<Entry<String, Nat>>; dictionary operations need explicit contracts",
-        t.span,
-      );
-      ctx.ir.types.set(nodeKey(t.span), r);
-      return r;
+  else if (!ctx.visible.get(t.span.file)?.has(t.name) && t.name === "Map") {
+    // Built-in Map<K, V>; keys are scalar so every target can hash and
+    // order them the same way.
+    if (t.args.length !== 2)
+      add(ctx, "T001", "Map takes a key and a value type: Map<K, V>", t.span);
+    else {
+      const key = resolve(ctx, t.args[0]!, owner);
+      if (
+        key.kind !== "error" &&
+        !(
+          key.kind === "primitive" &&
+          ["String", "Int", "Nat", "Bool"].includes(key.name)
+        )
+      )
+        add(
+          ctx,
+          "T001",
+          "Map keys are String, Int, Nat or Bool",
+          t.args[0]!.span,
+        );
+      else r = { kind: "map", key, value: resolve(ctx, t.args[1]!, owner) };
     }
+  } else {
     const d = lookup(ctx, t.name, t.span, owner);
     const params = (d && "typeParams" in d ? d.typeParams : undefined) ?? [];
     const args = t.args.map((a) => resolve(ctx, a, owner));
@@ -281,9 +293,11 @@ export const containsResource = (ctx: CheckContext, t: Type): boolean =>
       (t.args ?? []).some((a) => containsResource(ctx, a))
     : t.kind === "list"
       ? containsResource(ctx, t.element)
-      : t.kind === "result"
-        ? containsResource(ctx, t.ok) || containsResource(ctx, t.error)
-        : false;
+      : t.kind === "map"
+        ? containsResource(ctx, t.value)
+        : t.kind === "result"
+          ? containsResource(ctx, t.ok) || containsResource(ctx, t.error)
+          : false;
 export function expect(
   ctx: CheckContext,
   a: Type,
