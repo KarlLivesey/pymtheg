@@ -4671,15 +4671,6 @@ else changed (Rust module 85). It is recorded as a dependency input the
 next index run analyses again, while queries still treat the stored graph
 as current.
 
-### Code versions retire in favour of the code graph
-
-**Decided (manager, 6 December 2026):** the observed-code store (captured
-TS/JS code versions) is retired in favour of the code graph; requirement links
-are the one record-to-code store. The five MCP implementation tools (read,
-observe, link, compare and unlink implementation) are removed: use
-`code_graph`, `requirement_links` (`add`, `remove`, `check`, `difference`)
-and `plan_versions`.
-
 ### Work budgets use stated result sizes and zero for unnamed metrics
 
 An op's `ensures result.count <= E` (also `<`, `==`, the mirrored forms and
