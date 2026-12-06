@@ -3,7 +3,7 @@
 // Pymtheg configuration, where trust answers live (D22, C-44), goes to a
 // fresh temporary folder, so no test reads or writes the real one. Child
 // processes inherit it, MCP test servers included.
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
@@ -11,18 +11,16 @@ import { DEFAULT_INHERITED_ENV_VARS } from "@modelcontextprotocol/client/stdio";
 
 process.env.PYMTHEG_TEST = "1";
 if (!process.env.PYMTHEG_CACHE_HOME) {
-  const home = mkdtempSync(join(tmpdir(), "pym-cache-"));
-  process.env.PYMTHEG_CACHE_HOME = home;
-  process.on("exit", () => rmSync(home, { recursive: true, force: true }));
-  // The toolchain's standard macro facts are the same for every file of one
-  // run: the test runner gives the run a folder for them (removed when the
-  // run ends), so rustc is asked once per run. A file run on its own keeps
-  // them in its own cache folder.
-  const run = process.env.PYM_TEST_RUN_CACHE;
-  if (run) {
-    mkdirSync(join(run, "rust-std-macros"), { recursive: true });
-    symlinkSync(join(run, "rust-std-macros"), join(home, "rust-std-macros"));
-  }
+  process.env.PYMTHEG_CACHE_HOME = mkdtempSync(join(tmpdir(), "pym-cache-"));
+  // The toolchain's standard macro facts are the same for every test file:
+  // one shared folder, so rustc is asked once per test run, not per file.
+  const shared = join(tmpdir(), "pym-test-rust-std-macros");
+  mkdirSync(shared, { recursive: true });
+  symlinkSync(
+    shared,
+    join(process.env.PYMTHEG_CACHE_HOME, "rust-std-macros"),
+    "dir",
+  );
 }
 // A Cargo cache of the test's own: a project without Cargo.lock derives its
 // dependency versions from it, which must not depend on the machine.
