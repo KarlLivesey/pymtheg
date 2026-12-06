@@ -106,6 +106,22 @@ export function codeLinkRows(db: Database): {
     }));
 }
 
+/** How many active code links a record (`plan:R1`) has; a link's key
+ * starts with its record. */
+export function activeCodeLinkCount(db: Database, record: string): number {
+  if (
+    !db.prepare("SELECT name FROM sqlite_master WHERE name='code_links'").get()
+  )
+    return 0;
+  return Number(
+    db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM code_links WHERE removed = 0 AND json_extract(key, '$[0]') = ?",
+      )
+      .get(record)?.n ?? 0,
+  );
+}
+
 /** Adds, updates (value) or removes (null) the active code link under `key`, with a
  * recorded change in the same transaction. Re-adding a removed key gets a new
  * UUID with a `previous` reference (recorded-history rule). `onlyIfAbsent`

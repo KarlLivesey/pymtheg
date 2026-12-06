@@ -388,6 +388,9 @@ export function createGraphView(response: GraphResponse): GraphView {
     sync: {
       mode: response.sync.mode,
       complete: response.sync.complete,
+      ...(response.sync.revision !== null
+        ? { revision: response.sync.revision }
+        : {}),
       ...(response.sync.report
         ? { reportRef: detail(view, "sync-report", response.sync.report) }
         : {}),

@@ -173,8 +173,11 @@ function statements(
     switch (s.kind) {
       case "let":
         out.push(
-          `${indent}const ${local(f, s.name)}: ${f.scope.type(s.type)} = ${expression(f, s.value)};`,
+          `${indent}${s.mutable ? "let" : "const"} ${local(f, s.name)}: ${f.scope.type(s.type)} = ${expression(f, s.value)};`,
         );
+        break;
+      case "assign":
+        out.push(`${indent}${local(f, s.name)} = ${expression(f, s.value)};`);
         break;
       case "call": {
         const callee = f.scope.callee(s.symbolId);
@@ -238,11 +241,29 @@ function statements(
         );
         break;
       }
+      case "while": {
+        const iterations = s.bound ? fresh(f, "iterations") : null;
+        out.push(
+          ...(iterations ? [`${indent}let ${iterations} = 0n;`] : []),
+          `${indent}while (${expression(f, s.test)}) {`,
+          ...(iterations && s.bound
+            ? [
+                `${indent}  if (${iterations}++ >= ${expression(f, s.bound)}) throw new Error("While loop exceeded its bound");`,
+              ]
+            : []),
+          ...nested(s.body),
+          `${indent}}`,
+        );
+        break;
+      }
       case "retry": {
         const attempt = fresh(f, "attempt");
         out.push(
           `${indent}for (let ${attempt} = 1n; ${attempt} <= ${expression(f, s.count)}; ${attempt}++) {`,
           ...(s.backoff ? [`${indent}  // Backoff: ${s.backoff}.`] : []),
+          ...(s.within
+            ? [`${indent}  // Start no attempt once ${s.within} have passed.`]
+            : []),
           ...nested(s.body),
           `${indent}  if (lastTag !== ${JSON.stringify(s.outcome)}) break;`,
           `${indent}}`,
@@ -278,7 +299,7 @@ const hasRetry = (body: ContractStatement[]): boolean =>
       s.kind === "retry" ||
       (s.kind === "if" && (hasRetry(s.yes) || hasRetry(s.no))) ||
       (s.kind === "match" && s.arms.some((a) => hasRetry(a.body))) ||
-      (s.kind === "for" && hasRetry(s.body)),
+      ((s.kind === "for" || s.kind === "while") && hasRetry(s.body)),
   );
 
 /** Function body lines for a lowered flow or rule; throws TypeScriptUnsupported. */

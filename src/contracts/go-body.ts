@@ -6,7 +6,12 @@
  * parameter is native and converted at the boundary), Unit is struct{}.
  * Machines use plain int state.
  */
-import { machineFields, machineIdentifier } from "./body.js";
+import {
+  fitsInt64,
+  machineFields,
+  machineIdentifier,
+  machineInt64Problem,
+} from "./body.js";
 import type {
   ContractBody,
   ContractExpr,
@@ -137,14 +142,8 @@ function native(code: string, rep: GoRep): string {
         ? `${code}.Uint64()`
         : code;
 }
-const fitsInt64 = (value: string) =>
-  BigInt(value) < 2n ** 63n && BigInt(value) >= -(2n ** 63n);
 function integer(f: Frame, value: string): string {
-  if (f.machine) {
-    if (!fitsInt64(value))
-      throw new GoUnsupported(`machine literal ${value} exceeds int64`);
-    return value;
-  }
+  if (f.machine) return value;
   f.scope.imports.add("math/big");
   if (fitsInt64(value)) return `big.NewInt(${value})`;
   f.scope.helpers.add("pymthegBig");
@@ -332,6 +331,11 @@ function statements(
         use(go);
         break;
       }
+      case "assign": {
+        const value = expression(f, s.value);
+        out.push(`${indent}${lookup(f, s.name).go} = ${value}`);
+        break;
+      }
       case "call": {
         const callee = f.scope.callee(s.symbolId);
         if (!callee) throw new GoUnsupported("Unknown callee");
@@ -401,12 +405,34 @@ function statements(
         );
         break;
       }
+      case "while": {
+        const iterations = s.bound ? unique(f, "iterations") : null;
+        if (iterations) f.scope.imports.add("math/big");
+        out.push(
+          ...(iterations ? [`${indent}${iterations} := big.NewInt(0)`] : []),
+          `${indent}for ${expression(f, s.test)} {`,
+          ...(iterations && s.bound
+            ? [
+                `${indent}    if ${iterations}.Cmp(${expression(f, s.bound)}) >= 0 {`,
+                `${indent}        panic("while loop exceeded its bound")`,
+                `${indent}    }`,
+                `${indent}    ${iterations} = new(big.Int).Add(${iterations}, big.NewInt(1))`,
+              ]
+            : []),
+          ...nested(s.body),
+          `${indent}}`,
+        );
+        break;
+      }
       case "retry": {
         f.scope.imports.add("math/big");
         const attempt = unique(f, "attempt");
         out.push(
           `${indent}for ${attempt} := big.NewInt(1); ${attempt}.Cmp(${expression(f, s.count)}) <= 0; ${attempt} = new(big.Int).Add(${attempt}, big.NewInt(1)) {`,
           ...(s.backoff ? [`${indent}    // Backoff: ${s.backoff}.`] : []),
+          ...(s.within
+            ? [`${indent}    // Start no attempt once ${s.within} have passed.`]
+            : []),
           ...nested(s.body),
           `${indent}    if lastTag != ${JSON.stringify(s.outcome)} {`,
           `${indent}        break`,
@@ -535,7 +561,7 @@ const hasRetry = (body: ContractStatement[]): boolean =>
       s.kind === "retry" ||
       (s.kind === "if" && (hasRetry(s.yes) || hasRetry(s.no))) ||
       (s.kind === "match" && s.arms.some((a) => hasRetry(a.body))) ||
-      (s.kind === "for" && hasRetry(s.body)),
+      ((s.kind === "for" || s.kind === "while") && hasRetry(s.body)),
   );
 
 /** Function body lines for a lowered flow or rule; throws GoUnsupported. */
@@ -593,10 +619,9 @@ export function goMachine(
   // `X` need distinct fields, as record fields do.
   const stateFields = machineFields(m.states, upper);
   const field = (name: string) => stateFields.get(name)!;
-  // Machine integers are Go ints; a wider declared range is not narrowed.
-  for (const s of m.states)
-    if ([s.min, s.max].some((v) => v !== undefined && !fitsInt64(v)))
-      throw new GoUnsupported(`machine state ${s.name} range exceeds int64`);
+  // Machine integers are Go ints; a wider range or literal is not narrowed.
+  const wide = machineInt64Problem(m);
+  if (wide) throw new GoUnsupported(wide);
   const frame = (): Frame => ({
     scope,
     locals: new Map(),

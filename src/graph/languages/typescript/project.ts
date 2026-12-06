@@ -126,6 +126,8 @@ export interface ProjectModel {
   renames: Map<string, Renamed>;
   /** The program-wide fresh names used by every rename. */
   fresh: FreshNames;
+  /** Files whose names cannot be renamed in place, with the cause. */
+  renameErrors: Map<string, string>;
   /** Files the compiler's parser could not parse, with the cause. */
   parseFailures: Map<string, string>;
   /**
@@ -207,6 +209,13 @@ export interface HostVariant {
   plainWorkspaceEntries?: boolean;
 }
 
+/** The renames of one project model, handed to another model of the same files. */
+export interface ProjectRenames {
+  fresh: FreshNames;
+  renames: Map<string, Renamed>;
+  renameErrors: Map<string, string>;
+}
+
 /**
  * Builds the project model. A broken config or package manifest fails only the
  * files it could own (see `failures`); the model throws (a module-wide analysis
@@ -219,6 +228,11 @@ export function projectModel(
   dependencies?: DependencyInputs,
   /** The program budget (MAX_PROGRAM_SOURCE; tests pass a small one). */
   budgetCharacters: number = MAX_PROGRAM_SOURCE,
+  /**
+   * The renames a model of these same files already made (a parallel
+   * analysis worker gets its coordinator's), used instead of renaming again.
+   */
+  renamed?: ProjectRenames,
 ): ProjectModel {
   const programBudget = { characters: budgetCharacters };
   const fs = createVirtualFileSystem();
@@ -282,9 +296,9 @@ export function projectModel(
   // JS files reach the compiler with locally bound require/module/exports
   // renamed (same length), so it never misreads them as CommonJS. Fresh names
   // are chosen once for the whole program, from every captured text.
-  const fresh = freshNames(files.map((file) => file.text));
-  const renames = new Map<string, Renamed>();
-  const renameErrors = new Map<string, string>();
+  const fresh = renamed?.fresh ?? freshNames(files.map((file) => file.text));
+  const renames = new Map(renamed?.renames);
+  const renameErrors = new Map(renamed?.renameErrors);
   const typeOf = (path: string) => {
     const manifest = manifests
       .filter((m) => underDirectory(path, posix.dirname(m.path)))
@@ -295,22 +309,27 @@ export function projectModel(
     return manifest?.json.type;
   };
   for (const file of files) {
+    if (renamed) {
+      // A file with no rename kept its text.
+      addVirtualFile(fs, file.path, renames.get(file.path)?.text ?? file.text);
+      continue;
+    }
     const esm =
       file.path.endsWith(".mjs") ||
       ((file.path.endsWith(".js") || file.path.endsWith(".jsx")) &&
         typeOf(file.path) === "module")
         ? true
         : undefined;
-    const renamed = renameShadowed(
+    const result = renameShadowed(
       file.path,
       file.text,
       fresh,
       esm ? { esm } : {},
     );
-    if (renamed.error) renameErrors.set(file.path, renamed.error);
-    else if (renamed.renamed.length || renamed.assumed.length)
-      renames.set(file.path, renamed);
-    addVirtualFile(fs, file.path, renamed.error ? file.text : renamed.text);
+    if (result.error) renameErrors.set(file.path, result.error);
+    else if (result.renamed.length || result.assumed.length)
+      renames.set(file.path, result);
+    addVirtualFile(fs, file.path, result.error ? file.text : result.text);
   }
   const workspace = workspaceLinks(manifests, contexts, [
     ...brokenManifests.keys(),
@@ -555,6 +574,7 @@ export function projectModel(
     failures,
     renames,
     fresh,
+    renameErrors,
     parseFailures,
     syntaxFailures,
     requested: (host) => asked.get(host) ?? new Set(),

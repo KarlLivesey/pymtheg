@@ -1,4 +1,9 @@
 // SPDX-License-Identifier: MIT
+import {
+  startGraphSync as startSync,
+  stopGraphSync,
+  type GraphSync,
+} from "./graph-sync.js";
 import { LinkJobs } from "./links-jobs.js";
 import { GraphJobs } from "./graph-jobs.js";
 import {
@@ -36,7 +41,7 @@ import {
   type SparePool,
 } from "../shared/spare-workers.js";
 import { analyseInWorker } from "../cli/coordinator.js";
-import { runBackend } from "../backends/adapter.js";
+import { runBackend, sessionEntry } from "../backends/adapter.js";
 import { staleSourcesAsync } from "../language/project.js";
 import { type Report, exitStatus } from "../reporting/report.js";
 import type { ProjectIR } from "../semantic/core.js";
@@ -73,6 +78,8 @@ export interface AgentRequest {
 export interface AgentWorkspace {
   readonly links: LinkJobs;
   readonly graph: GraphJobs;
+  /** Auto-sync and the worker its syncs run in (startGraphSync). */
+  sync: GraphSync | undefined;
   readonly runs: Map<string, AgentRun>;
   readonly emissions: EmissionStore;
   readonly inventories: ProjectInventories;
@@ -99,6 +106,7 @@ export function createAgentWorkspace(
   return {
     links: linkJobs.createLinkJobs(root),
     graph: graphJobs.createGraphJobs(root),
+    sync: undefined,
     runs: new Map<string, AgentRun>(),
     emissions: emissionStore.createEmissionStore(),
     inventories: projectInventories.createProjectInventories(),
@@ -419,7 +427,8 @@ async function execute(
     report.diagnostics.push(...results.flatMap((r) => r.diagnostics));
   }
   report.session.requested = kind;
-  if (kind !== "check" && request.entry) report.session.entry = request.entry;
+  if (kind !== "check" && request.entry)
+    report.session.entry = ir ? sessionEntry(ir, request.entry) : request.entry;
   if (signal.aborted) report.session.state = "Cancelled";
   if (ir && !signal.aborted) {
     try {
@@ -663,6 +672,18 @@ export async function waitForIdle(workspace: AgentWorkspace) {
   );
 }
 
+/**
+ * Auto-sync: keeps this project's graph current as files change, syncing
+ * in a worker of its own so that queries never wait for it.
+ */
+export async function startGraphSync(workspace: AgentWorkspace): Promise<void> {
+  if (workspace.sync) return;
+  const sync = await startSync(workspace.root);
+  // Closed meanwhile: nothing keeps it.
+  if (sync && workspace.shutdown.signal.aborted) await stopGraphSync(sync);
+  else workspace.sync = sync;
+}
+
 export async function close(workspace: AgentWorkspace) {
   workspace.shutdown.abort();
   closeSparePool(workspace.spares);
@@ -670,6 +691,7 @@ export async function close(workspace: AgentWorkspace) {
     await Promise.all([
       linkJobs.close(workspace.links),
       graphJobs.close(workspace.graph),
+      ...(workspace.sync ? [stopGraphSync(workspace.sync)] : []),
     ]);
     await closeOutputRegistry(workspace.outputs);
     await workspace.active?.catch(() => {});
