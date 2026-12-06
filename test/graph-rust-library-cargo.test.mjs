@@ -16,7 +16,7 @@ import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import {
   indexProject,
-  LanguageRegistry,
+  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { graph as index, indexed, rust } from "./rust-graph-harness.mjs";
@@ -138,8 +138,17 @@ test("library paths, imports, preludes, Cargo aliases and version sources", asyn
       versionSource: "Cargo.lock",
     },
   ]);
-  // A registry crate's item namespace is unknown without its source.
-  assert.deepEqual(lookup("imports", "regex_automata::meta::Regex"), [null]);
+  // A registry crate's item namespace is unknown without its source: the
+  // crate alone, since its source is not downloaded.
+  assert.deepEqual(lookup("imports", "regex_automata::meta::Regex"), [
+    {
+      ecosystem: "cargo",
+      unit: "regex-automata",
+      version: "0.4.14",
+      versionSource: "Cargo.lock",
+      evidence: "import-path",
+    },
+  ]);
   const serde = (symbol) => ({
     ecosystem: "cargo",
     unit: "serde",
@@ -450,7 +459,10 @@ test("Cargo vendor uses the locked Git source and selector", async (t) => {
   assert.equal(links.get("unlocked::Type").resolution, "unresolved");
 });
 
-test("an independent type reference is credited without claiming its unproven associated member", async () => {
+test("an independent type reference is credited without claiming its unproven associated member", async (t) => {
+  // An empty Cargo cache of the test's own: `serde_test` is not downloaded,
+  // whatever the machine's cache holds.
+  await registrySource(t, []);
   const lookup = await graph(
     {
       "src/lib.rs":
@@ -466,7 +478,10 @@ test("an independent type reference is credited without claiming its unproven as
       evidence: "import-binding",
     },
   ]);
-  assert.deepEqual(lookup("calls", "Token::Str"), [null]);
+  // The crate, never the unproven member: its source is not downloaded.
+  assert.deepEqual(lookup("calls", "Token::Str"), [
+    { ecosystem: "cargo", unit: "serde_test", evidence: "import-binding" },
+  ]);
 });
 
 test("workspace overrides only withhold the named dependency", async () => {
@@ -516,8 +531,11 @@ test("a third-party trait in scope competes only for the methods its source decl
           '[package]\nname="ext"\nversion="1.0.0"\nedition="2021"\n',
         "src/lib.rs":
           "pub trait Helper { fn help(&self) -> u8; }\npub trait Sub: Helper { fn extra(&self); }\npub struct Thing;\npub trait Encode { fn encode(self) -> u8; fn peek(&self) -> u8; }\n" +
+          "pub trait Paths { fn path(self) -> u8; }\npub struct Temp<F = u8>(F);\nimpl<F> Temp<F> { pub fn path(&self) -> u8 { 0 } pub fn take(self) -> u8 { 0 } }\nimpl Temp<u8> { pub fn new() -> Temp<u8> { Temp(0) } }\npub struct Bounded<R>(R);\nimpl<R: Helper> Bounded<R> { pub fn path(&self) -> u8 { 0 } }\npub type Result<T, E = Thing> = core::result::Result<T, E>;\n" +
           // A macro call may add names here, but not a second `Open`.
-          "pub mod open { other::make!(); pub trait Open { fn open(&self); } #[other::wrap] pub trait Wrapped { fn w(&self); } }\n",
+          "pub mod open { other::make!(); pub trait Open { fn open(&self); } #[other::wrap] pub trait Wrapped { fn w(&self); } }\n" +
+          // Its expansion binds no name but what its input holds.
+          "#[macro_export] macro_rules! note { ($($t:tt)*) => {{ let _ = format!($($t)*); }}; }\n",
       },
     ],
   ]);
@@ -541,10 +559,23 @@ mod wrapped {
   use ext::open::Wrapped;
   fn f(s: String) { s.as_str(); }
 }
+mod noted {
+  pub fn f(n: u8) -> u8 { ext::note!("x"); let kept = n; kept }
+}
 mod objects {
   use ext::Encode;
   fn g(h: &dyn Encode, b: Box<dyn Encode>, i: impl Encode, s: &dyn ext::Sub) { h.peek(); b.peek(); i.encode(); s.help(); }
   fn std(e: &dyn std::error::Error, it: &mut dyn Iterator<Item = u8>, d: &dyn std::fmt::Display) { e.source(); it.next(); d.to_string(); }
+}
+mod inherent {
+  fn f(t: ext::Temp, b: ext::Bounded<u8>) { t.path(); t.take(); b.path(); make().path(); }
+  fn make() -> ext::Temp { ext::Temp::new() }
+  fn r(x: ext::Result<u8>) { x.is_ok(); }
+  fn g<P: ext::Helper, Q: Clone>(c: ext::Bounded<P>, e: ext::Bounded<Q>) { c.path(); e.path(); }
+  mod competing {
+    use ext::Paths;
+    fn f(u: ext::Temp) { u.path(); }
+  }
 }`,
     },
     {
@@ -569,6 +600,8 @@ mod objects {
   );
   // An attribute macro on the trait itself may rewrite it.
   assert.deepEqual(lookup("calls", "s.as_str"), [null]);
+  // A local after a dependency's statement macro that cannot bind it.
+  assert.notDeepEqual(lookup("values", "kept"), [null]);
   // A dependency trait object's method, taking `self` as the value is held.
   assert.equal(lookup("calls", "h.peek")[0]?.symbol, "Encode::peek");
   assert.equal(lookup("calls", "i.encode")[0]?.symbol, "Encode::encode");
@@ -580,9 +613,21 @@ mod objects {
   assert.equal(lookup("calls", "e.source")[0]?.symbol, "error::Error::source");
   assert.equal(lookup("calls", "it.next")[0]?.symbol, "iter::Iterator::next");
   assert.deepEqual(lookup("calls", "d.to_string"), [null]);
+  // A dependency type's inherent method, from an impl for every instance.
+  assert.equal(lookup("calls", "t.path")[0]?.symbol, "Temp::path");
+  assert.equal(lookup("calls", "t.take")[0]?.symbol, "Temp::take");
+  assert.equal(lookup("calls", "make().path")[0]?.symbol, "Temp::path");
+  // A dependency's alias of a std type has the std type's methods.
+  assert.equal(lookup("calls", "x.is_ok")[0]?.symbol, "result::Result::is_ok");
+  // A bounded impl's predicates proved by the caller's own bounds.
+  assert.equal(lookup("calls", "c.path")[0]?.symbol, "Bounded::path");
+  // Bounds unproved, or a trait in scope taking `self` first: withheld.
+  assert.deepEqual(lookup("calls", "b.path"), [null]);
+  assert.deepEqual(lookup("calls", "e.path"), [null]);
+  assert.deepEqual(lookup("calls", "u.path"), [null]);
 });
 
-test("without Cargo.lock, dependency versions come from the local cache", async (t) => {
+test("without Cargo.lock, no dependency version is chosen without Cargo's resolution", async (t) => {
   await registrySource(t, [
     [
       "ext",
@@ -602,12 +647,12 @@ fn f(s: String) { s.len(); }`,
     },
     { "Cargo.toml": manifest("2021", '[dependencies]\next="1"\n') },
   );
-  const [thing] = lookup("imports", "ext::Thing");
-  // The version is the cache's, not one the checkout states.
-  assert.equal(thing?.unit, "ext");
-  assert.equal(thing?.version, undefined);
-  // The source read through the derived lock shows `Helper` has no `len`.
-  assert.equal(lookup("calls", "s.len")[0]?.symbol, "string::String::len");
+  // A cached `ext` is not Cargo's answer for `ext = "1"`: its source is
+  // not read, so no version is chosen and no symbol in it is claimed.
+  for (const target of lookup("imports", "ext::Thing")) {
+    assert.equal(target?.version, undefined);
+    assert.equal(target?.symbol, undefined);
+  }
 });
 
 test("missing packages are fetched on a copy of the manifests; a failed fetch is reported and retried", async (t) => {
@@ -628,7 +673,7 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
   t.after(() => rm(bin, { recursive: true, force: true }));
   await writeFile(
     join(bin, "cargo"),
-    `#!/bin/sh\necho "$PWD|$*" >> "$PYM_TEST_CARGO_LOG"\n[ "$1" = fetch ] || exit 101\nif [ -n "$PYM_TEST_CARGO_FAIL" ]; then echo "error: failed to download ext" >&2; exit 101; fi\ncp -R '${fetched}/registry' "$CARGO_HOME/"\n`,
+    `#!/bin/sh\necho "$PWD|$*" >> "$PYM_TEST_CARGO_LOG"\n[ "$1" = fetch ] || exit 101\nif [ "$PYM_TEST_CARGO_FAIL" = stale ]; then [ "$2" = --locked ] && { echo "error: cannot update the lock file Cargo.lock because --locked was passed to prevent this" >&2; exit 101; }\nelif [ -n "$PYM_TEST_CARGO_FAIL" ]; then echo "error: failed to download ext" >&2; exit 101; fi\ncp -R '${fetched}/registry' "$CARGO_HOME/"\n`,
   );
   await chmod(join(bin, "cargo"), 0o755);
   const files = {
@@ -652,11 +697,26 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
       await writeFile(join(root, path), text);
     }
     // A failed fetch is reported; the next run, with nothing changed,
-    // retries it, and the fetched source is read.
-    for (const [fail, uses, notices] of [
-      ["1", [], ["dependency-fetch-failed"]],
-      ["", ["imports"], undefined],
+    // retries it, and the fetched source is read. A lock that no longer
+    // matches its manifest (Cargo refuses --locked) is brought up to date
+    // on the copy, as a build would, and the fetched source is read.
+    for (const [fail, uses, notices, fetches] of [
+      ["1", [], ["dependency-fetch-failed"], ["fetch --locked"]],
+      ["", ["imports"], undefined, ["fetch --locked"]],
+      [
+        "stale",
+        ["imports"],
+        undefined,
+        ["fetch --locked", "fetch --manifest-path"],
+      ],
     ]) {
+      if (fail === "stale") {
+        await rm(join(home, "registry"), { recursive: true, force: true });
+        await writeFile(
+          join(root, "Cargo.toml"),
+          files["Cargo.toml"] + "# changed\n",
+        );
+      }
       Object.assign(process.env, {
         CARGO_HOME: home,
         PATH: `${bin}${delimiter}${saved[1]}`,
@@ -665,7 +725,7 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
       });
       const report = await indexProject(
         root,
-        new LanguageRegistry([rust]),
+        languageRegistry([rust]),
         graphStore.graphStorage(store),
       );
       assert.deepEqual(
@@ -677,13 +737,15 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
         uses,
       );
       // Cargo ran on a copy with the project's lock; the checkout is as it was.
-      const [cwd, args] = (await readFile(join(bin, "log"), "utf8"))
+      const calls = (await readFile(join(bin, "log"), "utf8"))
         .trim()
         .split("\n")
-        .at(-1)
-        .split("|");
-      assert.match(args, /^fetch --locked --manifest-path /);
-      assert.ok(!cwd.startsWith(root) && !args.includes(root), args);
+        .slice(-fetches.length)
+        .map((line) => line.split("|"));
+      calls.forEach(([cwd, args], i) => {
+        assert.ok(args.startsWith(fetches[i] + " "), args);
+        assert.ok(!cwd.startsWith(root) && !args.includes(root), args);
+      });
       assert.deepEqual((await readdir(root, { recursive: true })).sort(), [
         "Cargo.lock",
         "Cargo.toml",

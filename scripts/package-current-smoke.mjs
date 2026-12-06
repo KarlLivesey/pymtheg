@@ -141,7 +141,7 @@ try {
       ],
     }),
   };
-  saveStoreCheckpoint(store, "Packaged plan", "installed-package", [document]);
+  await saveStoreCheckpoint(store, "Packaged plan", "installed-package", [document]);
   closeArchitectureStore(store);
   client = new Client({ name: "current-package-smoke", version: "1" });
   const transport = new StdioClientTransport({

@@ -1,6 +1,6 @@
 {
   "name": "pymtheg",
-  "version": "0.1.0",
+  "version": "0.2.0-trial.1",
   "description": "A local tool for planning and checking software designs and for answering questions about existing code.",
   "keywords": [
     "architecture",
@@ -38,7 +38,7 @@
     "test:backend": "npm run build && node --import ./test/isolated-config.mjs --test --test-concurrency=1 test/*.integration.mjs",
     "format": "prettier --write \"src/**/*.ts\" \"test/*.mjs\" \"web/src/**/*.{ts,tsx,css}\" eslint.config.mjs package.json tsconfig.json docs/report.schema.json",
     "format:check": "prettier --check \"src/**/*.ts\" \"test/*.mjs\" \"web/src/**/*.{ts,tsx,css}\" eslint.config.mjs package.json tsconfig.json docs/report.schema.json",
-    "lint": "eslint .",
+    "lint": "eslint . && node scripts/lint-corpus-names.mjs",
     "capture": "npm run build && node test/capture.mjs",
     "build:core": "tsc && node scripts/module-hashes.mjs",
     "studio": "node dist/cli/main.js studio",
@@ -90,6 +90,7 @@
     "src/graph/languages/go/toolchain/golinks.go",
     "src/graph/languages/go/stdlib/table.txt.gz",
     "src/graph/languages/rust/std/table.txt.gz",
+    "src/graph/languages/rust/std/macros.txt",
     "dist-web/",
     "docs/agent-workflow.md",
     "docs/code-guide.md",
@@ -106,6 +107,7 @@
     "examples/self/",
     "pymtheg",
     "README.md",
+    "CHANGELOG.md",
     "THIRD-PARTY-NOTICES",
     "examples/workbench/",
     "examples/plugins/",

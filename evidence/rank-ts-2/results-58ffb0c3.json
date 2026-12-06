@@ -1,0 +1,2507 @@
+{
+ "total": {
+  "links": 4075289,
+  "level2": 3688541,
+  "js": 807642,
+  "jsLevel2": 655359,
+  "bundleLinks": 135536,
+  "bundleLevel2": 101652,
+  "percent": 90.51,
+  "percentWithoutBundles": 91.04,
+  "uncovered": 386748
+ },
+ "pins": [
+  {
+   "id": "microsoft/TypeScript",
+   "bare": "pending",
+   "installed": "pending",
+   "scored": null
+  },
+  {
+   "id": "pingdotgg/t3code",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 98.64,
+   "links": 172237,
+   "level2": 169899
+  },
+  {
+   "id": "withastro/astro",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 95.93,
+   "links": 158186,
+   "level2": 151752
+  },
+  {
+   "id": "nestjs/nest",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 94.44,
+   "links": 172567,
+   "level2": 162970
+  },
+  {
+   "id": "excalidraw/excalidraw",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 92.93,
+   "links": 107893,
+   "level2": 100270
+  },
+  {
+   "id": "vitest-dev/vitest",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 91.98,
+   "links": 121254,
+   "level2": 111533
+  },
+  {
+   "id": "mermaid-js/mermaid",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 91.56,
+   "links": 129570,
+   "level2": 118639
+  },
+  {
+   "id": "trpc/trpc",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 95.4,
+   "links": 111463,
+   "level2": 106332
+  },
+  {
+   "id": "puppeteer/puppeteer",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 95.34,
+   "links": 59488,
+   "level2": 56718
+  },
+  {
+   "id": "colinhacks/zod",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 98.7,
+   "links": 83352,
+   "level2": 82271
+  },
+  {
+   "id": "vitejs/vite",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 94.06,
+   "links": 58338,
+   "level2": 54874
+  },
+  {
+   "id": "reduxjs/redux-toolkit",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 89.63,
+   "links": 60165,
+   "level2": 53924
+  },
+  {
+   "id": "honojs/hono",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 98.3,
+   "links": 75115,
+   "level2": 73836
+  },
+  {
+   "id": "react-hook-form/react-hook-form",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 89.89,
+   "links": 52857,
+   "level2": 47512
+  },
+  {
+   "id": "vercel/turborepo",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 86.44,
+   "links": 57290,
+   "level2": 49521
+  },
+  {
+   "id": "dexie/Dexie.js",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 72.04,
+   "links": 43211,
+   "level2": 31129
+  },
+  {
+   "id": "changesets/changesets",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 90.89,
+   "links": 12847,
+   "level2": 11676
+  },
+  {
+   "id": "oclif/core",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 98.89,
+   "links": 14378,
+   "level2": 14218
+  },
+  {
+   "id": "pmndrs/zustand",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 94.49,
+   "links": 7655,
+   "level2": 7233
+  },
+  {
+   "id": "yargs/yargs",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 58.77,
+   "links": 12871,
+   "level2": 7564
+  },
+  {
+   "id": "remix-run/react-router",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 94.1,
+   "links": 101024,
+   "level2": 95060
+  },
+  {
+   "id": "sveltejs/svelte",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 97.35,
+   "links": 81288,
+   "level2": 79136
+  },
+  {
+   "id": "vuejs/core",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 97.38,
+   "links": 95207,
+   "level2": 92717
+  },
+  {
+   "id": "nuxt/nuxt",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 94.86,
+   "links": 141602,
+   "level2": 134326
+  },
+  {
+   "id": "denoland/fresh",
+   "bare": "finished",
+   "installed": "install-unavailable",
+   "scored": "bare",
+   "bareLevel2": 50.98,
+   "links": 19997,
+   "level2": 10195
+  },
+  {
+   "id": "ionic-team/ionic-framework",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 78,
+   "links": 122028,
+   "level2": 95184
+  },
+  {
+   "id": "babel/babel",
+   "bare": "pending",
+   "installed": "wall-limit",
+   "scored": null
+  },
+  {
+   "id": "rollup/rollup",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 78.15,
+   "links": 149968,
+   "level2": 117202
+  },
+  {
+   "id": "storybookjs/storybook",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 91.85,
+   "links": 520861,
+   "level2": 478420
+  },
+  {
+   "id": "drizzle-team/drizzle-orm",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 71.88,
+   "links": 195948,
+   "level2": 140848
+  },
+  {
+   "id": "TanStack/query",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 93.73,
+   "links": 153692,
+   "level2": 144060
+  },
+  {
+   "id": "mui/material-ui",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 90.25,
+   "links": 490367,
+   "level2": 442578
+  },
+  {
+   "id": "radix-ui/primitives",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 96.65,
+   "links": 47354,
+   "level2": 45768
+  },
+  {
+   "id": "floating-ui/floating-ui",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 81.78,
+   "links": 25268,
+   "level2": 20663
+  },
+  {
+   "id": "date-fns/date-fns",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 98.65,
+   "links": 58510,
+   "level2": 57722
+  },
+  {
+   "id": "effect-ts/effect",
+   "bare": "pending",
+   "installed": "wall-limit",
+   "scored": null
+  },
+  {
+   "id": "typescript-eslint/typescript-eslint",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 92.51,
+   "links": 65737,
+   "level2": 60811
+  },
+  {
+   "id": "unjs/nitro",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 89.91,
+   "links": 48457,
+   "level2": 43567
+  },
+  {
+   "id": "pnpm/pnpm",
+   "bare": "pending",
+   "installed": "wall-limit",
+   "scored": null
+  },
+  {
+   "id": "directus/directus",
+   "bare": "pending",
+   "installed": "finished",
+   "scored": "installed",
+   "installedLevel2": 88.34,
+   "links": 247244,
+   "level2": 218413
+  }
+ ],
+ "ambiguous": {
+  "links": 0,
+  "closedNamed": 0,
+  "byReason": {}
+ },
+ "hardCodingCost": {
+  "assumes": {
+   "ts-unbuilt-entry-is-compiler-emit": 9558,
+   "bundler-require": 28,
+   "no-unseen-declarations": 150062
+  },
+  "libraryEvidence": {
+   "import-path": 105572,
+   "import-binding": 574068,
+   "declaring-owner": 742096,
+   "declared-builtin es": 104598,
+   "declared-builtin dom": 11565,
+   "reference-directive": 8,
+   "declared-builtin globals": 17,
+   "declared-builtin eol": 1,
+   "declared-builtin @cloudflare/workers-types": 82,
+   "declared-builtin mocha": 4548,
+   "declared-builtin svelte": 40,
+   "declared-builtin handlebars": 6,
+   "declared-builtin jest": 32078,
+   "declared-builtin less": 4,
+   "declared-builtin memoizerific": 39,
+   "declared-builtin gtag.js": 15,
+   "declared-builtin react-native": 2,
+   "declared-builtin bytes-iec": 2
+  }
+ },
+ "ranked": [
+  {
+   "rank": 1,
+   "feature": "name from a package whose declarations are not available",
+   "route": "declaration files",
+   "count": 79418,
+   "onlyBlocker": 79418,
+   "percentOfLinks": 1.949,
+   "cumulativeLevel2": 92.46,
+   "repos": 33,
+   "topRepos": "drizzle-team/drizzle-orm 29510, mui/material-ui 23945, ionic-team/ionic-framework 11832",
+   "langs": {
+    "ts": 47957,
+    "js": 31461
+   },
+   "kinds": "calls 58661, imports 15770, references 4031, exports 682",
+   "outcomes": "unresolved 79418",
+   "reasons": "external-package 79418",
+   "features": "bare call of variable from member value 21498, bare call of imported binding (package or alias) 19548, import of bare package 13871, call through result of a call (fluent/chained) 8576, tagged template 4065",
+   "samples": [
+    {
+     "repo": "pingdotgg/t3code",
+     "file": "apps/web/src/vite-env.d.ts",
+     "line": 1,
+     "target": "vite/client",
+     "code": "/// <reference types=\"vite/client\" />",
+     "reasons": [
+      "external-package"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "withastro/astro",
+     "file": "packages/integrations/markdoc/test/fixtures/render-with-indented-components/src/content.config.ts",
+     "line": 1,
+     "target": "astro:content",
+     "code": "import { defineCollection } from 'astro:content';",
+     "reasons": [
+      "external-package"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "packages/common/test/package-exports.spec.ts",
+     "line": 15,
+     "target": "(expression).filter",
+     "code": ".filter(entry => entry.isDirectory())",
+     "reasons": [
+      "external-package"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 2,
+   "feature": "sibling workspace package used through an unbuilt entry",
+   "route": "package source",
+   "count": 38105,
+   "onlyBlocker": 38105,
+   "percentOfLinks": 0.935,
+   "cumulativeLevel2": 93.39,
+   "repos": 23,
+   "topRepos": "directus/directus 15717, vitest-dev/vitest 6865, TanStack/query 3135",
+   "langs": {
+    "js": 4517,
+    "ts": 33588
+   },
+   "kinds": "imports 15877, calls 15382, references 6691, exports 101",
+   "outcomes": "unresolved 38105",
+   "reasons": "workspace-entry-unavailable 26019, workspace-build-output-missing 12086",
+   "features": "import of bare package 15700, bare call of imported binding (package or alias) 9073, type reference 6595, call through result of a call (fluent/chained) 2452, call through imported binding (package or alias) 1529",
+   "samples": [
+    {
+     "repo": "withastro/astro",
+     "file": "packages/astro/test/fixtures/astro-markdown/astro.config.mjs",
+     "line": 1,
+     "target": "defineConfig",
+     "code": "import { defineConfig } from \"astro/config\";",
+     "reasons": [
+      "workspace-build-output-missing"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "sample/09-babel-example/src/app.module.js",
+     "line": 1,
+     "target": "@nestjs/common",
+     "code": "import { Module } from '@nestjs/common';",
+     "reasons": [
+      "workspace-entry-unavailable"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "excalidraw/excalidraw",
+     "file": "dev-docs/src/theme/ReactLiveScope/index.js",
+     "line": 6,
+     "target": "@excalidraw/excalidraw/index.css",
+     "code": "import \"@excalidraw/excalidraw/index.css\";",
+     "reasons": [
+      "workspace-entry-unavailable"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 3,
+   "feature": "file in the bundle scope (minified bundle)",
+   "route": "scope (scoreboard)",
+   "count": 33884,
+   "onlyBlocker": 33884,
+   "percentOfLinks": 0.831,
+   "cumulativeLevel2": 94.23,
+   "repos": 7,
+   "topRepos": "storybookjs/storybook 31328, vercel/turborepo 1456, dexie/Dexie.js 731",
+   "langs": {
+    "js-minified": 33884
+   },
+   "kinds": "calls 33622, imports 221, extends 41",
+   "outcomes": "unresolved 33884",
+   "reasons": "any-receiver 14122, local 12695, no-symbol 5026, receiver-unverified 935, external-package 363, index-signature 316",
+   "features": "bare call of local function 8308, call through unannotated parameter (JavaScript) 3738, call through this in class 2381, call through variable from call result 1691, call through variable from no initializer 1638",
+   "samples": [
+    {
+     "repo": "vitest-dev/vitest",
+     "file": "test/e2e/fixtures/inspect/vitest.config.ts.timestamp-1713887058308-b154731a64b17.mjs",
+     "line": 2,
+     "target": "file://[path]",
+     "code": "import { defineConfig } from \"file://[path]\";",
+     "reasons": [
+      "external-package"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "puppeteer/puppeteer",
+     "file": "test/assets/modernizr.js",
+     "line": 3,
+     "target": "n.name.toLowerCase",
+     "code": "!function(e,n,t){function o(e,n){return typeof e===n}function s(){var e,n,t,s,a,i,r;for(var l in c)if(c.hasOwnProperty(l)){if(e=[],n=c[l],n.name&&(e.push(n.name.toLowerCase()),n.options&&n.options.ali",
+     "reasons": [
+      "any-receiver"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "vercel/turborepo",
+     "file": "crates/turborepo-trace-testkit/fixtures/next-build/lab/dot-next/server/chunks/ssr/[root-of-the-server]__123q7vl9_5vfx._.js",
+     "line": 1,
+     "target": "a.i",
+     "code": "module.exports=[54799,(a,b,c)=>{b.exports=a.x(\"crypto\",()=>require(\"crypto\"))},70406,(a,b,c)=>{b.exports=a.x(\"next/dist/compiled/@opentelemetry/api\",()=>require(\"next/dist/compiled/@opentelemetry/api\"",
+     "reasons": [
+      "any-receiver"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 4,
+   "feature": "member of a value typed any",
+   "route": "TS semantics",
+   "count": 30341,
+   "onlyBlocker": 30341,
+   "percentOfLinks": 0.745,
+   "cumulativeLevel2": 94.97,
+   "repos": 36,
+   "topRepos": "mermaid-js/mermaid 3603, directus/directus 3309, ionic-team/ionic-framework 2826",
+   "langs": {
+    "js": 12615,
+    "ts": 17726
+   },
+   "kinds": "calls 30341",
+   "outcomes": "unresolved 30341",
+   "reasons": "any-receiver 30341",
+   "features": "call through result of a call (fluent/chained) 7063, call through callback parameter (no annotation) 5072, call through variable from call result 3423, call through unannotated parameter (JavaScript) 3065, call through nested member of variable from call result 1535",
+   "samples": [
+    {
+     "repo": "pingdotgg/t3code",
+     "file": "apps/desktop/scripts/smoke-test.mjs",
+     "line": 23,
+     "target": "chunk.toString",
+     "code": "output += chunk.toString();",
+     "reasons": [
+      "any-receiver"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "withastro/astro",
+     "file": ".github/scripts/close-duplicate-prs.mjs",
+     "line": 159,
+     "target": "fixes.map",
+     "code": "const mergedNumbers = [...new Set(fixes.map((fix) => fix.merged))];",
+     "reasons": [
+      "any-receiver"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "packages/core/test/helpers/cookies/cookie-signer.spec.ts",
+     "line": 34,
+     "target": "cookieSignature.sign",
+     "code": "const signed = cookieSignature.sign('user-42', 'secret');",
+     "reasons": [
+      "any-receiver"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 5,
+   "feature": "compiler returns no symbol, on a callee that is an expression (f(a)(b), obj[key](), IIFE)",
+   "route": "TS semantics",
+   "count": 21831,
+   "onlyBlocker": 21831,
+   "percentOfLinks": 0.536,
+   "cumulativeLevel2": 95.51,
+   "repos": 36,
+   "topRepos": "mui/material-ui 12026, storybookjs/storybook 1380, pingdotgg/t3code 1270",
+   "langs": {
+    "ts": 9637,
+    "js": 12194
+   },
+   "kinds": "calls 21749, extends 82",
+   "outcomes": "unresolved 21831",
+   "reasons": "no-symbol 21831",
+   "features": "call of a conditional/logical expression 10832, call of a function returned by a call (f(a)(b)) 9605, computed member call (obj[key]()) 1302, expression callee (ClassExpression) 31, expression callee (AwaitExpression) 28",
+   "samples": [
+    {
+     "repo": "pingdotgg/t3code",
+     "file": "apps/desktop/src/settings/DesktopClientSettings.ts",
+     "line": 34,
+     "target": "(expression)",
+     "code": "export class DesktopClientSettingsWriteError extends Data.TaggedError(",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "extends",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "withastro/astro",
+     "file": ".github/scripts/bundle-size.mjs",
+     "line": 58,
+     "target": "(expression)",
+     "code": "await github.rest.issues[method]({",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "packages/core/test/nest-application-context.spec.ts",
+     "line": 289,
+     "target": "(expression)",
+     "code": "await applicationContext['shutdownCleanupRefs'].get(signal)!(signal);",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 6,
+   "feature": "compiler returns no symbol, on the result of another call (fluent chain)",
+   "route": "TS semantics",
+   "count": 20945,
+   "onlyBlocker": 20945,
+   "percentOfLinks": 0.514,
+   "cumulativeLevel2": 96.02,
+   "repos": 34,
+   "topRepos": "drizzle-team/drizzle-orm 9625, yargs/yargs 2575, dexie/Dexie.js 2121",
+   "langs": {
+    "js": 6035,
+    "ts": 14910
+   },
+   "kinds": "calls 20945",
+   "outcomes": "unresolved 20945",
+   "reasons": "no-symbol 20945",
+   "features": "call through result of a call (fluent/chained) 20544, call through nested member of call result 340, call through awaited value 47, member through result of a call (fluent/chained) 14",
+   "samples": [
+    {
+     "repo": "pingdotgg/t3code",
+     "file": "apps/web/public/mockServiceWorker.js",
+     "line": 197,
+     "target": "(expression).find",
+     "code": ".find((client) => {",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "withastro/astro",
+     "file": "packages/astro/test/fixtures/content-layer/src/pages/collections.json.js",
+     "line": 78,
+     "target": "(expression).sort",
+     "code": "spacecraft: spacecraft.map(({id}) => id).sort((a, b) => a.localeCompare(b)),",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "sample/27-scheduling/e2e/app/app.e2e-spec.ts",
+     "line": 29,
+     "target": "(expression).toBeDefined",
+     "code": "expect(tasksService).toBeDefined();",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 7,
+   "feature": "global whose type package is not installed",
+   "route": "declaration files",
+   "count": 19138,
+   "onlyBlocker": 19138,
+   "percentOfLinks": 0.47,
+   "cumulativeLevel2": 96.49,
+   "repos": 22,
+   "topRepos": "excalidraw/excalidraw 6288, nestjs/nest 4194, denoland/fresh 3009",
+   "langs": {
+    "ts": 18767,
+    "js": 371
+   },
+   "kinds": "calls 16062, references 2963, imports 84, extends 29",
+   "outcomes": "unresolved 19138",
+   "reasons": "missing-global-types 19138",
+   "features": "bare call of undeclared global 4065, call through undeclared global 2979, type reference 2956, new of undeclared global 1588, call through variable from call result 1333",
+   "samples": [
+    {
+     "repo": "pingdotgg/t3code",
+     "file": "apps/server/scripts/acp-mock-agent.ts",
+     "line": 32,
+     "target": "Set",
+     "code": "const cancelledSessions = new Set<string>();",
+     "reasons": [
+      "missing-global-types"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "packages/common/test/pipes/parse-array.pipe.spec.ts",
+     "line": 166,
+     "target": "expect",
+     "code": "expect(err.getResponse().message).toEqual([",
+     "reasons": [
+      "missing-global-types"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "excalidraw/excalidraw",
+     "file": "packages/excalidraw/actions/actionBoundText.tsx",
+     "line": 305,
+     "target": "updatedElements.findIndex",
+     "code": "const textElementIndex = updatedElements.findIndex(",
+     "reasons": [
+      "missing-global-types"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 8,
+   "feature": "compiler returns no symbol, on this",
+   "route": "TS semantics",
+   "count": 18925,
+   "onlyBlocker": 18925,
+   "percentOfLinks": 0.464,
+   "cumulativeLevel2": 96.95,
+   "repos": 21,
+   "topRepos": "rollup/rollup 17952, drizzle-team/drizzle-orm 425, ionic-team/ionic-framework 304",
+   "langs": {
+    "ts": 922,
+    "js": 18003
+   },
+   "kinds": "calls 18925",
+   "outcomes": "unresolved 18925",
+   "reasons": "no-symbol 18925",
+   "features": "call through nested member of this 9603, call through this in class 9220, call through this in object literal 70, call through this in plain function 27, member through this in class 2",
+   "samples": [
+    {
+     "repo": "nestjs/nest",
+     "file": "sample/07-sequelize/src/users/users.service.ts",
+     "line": 21,
+     "target": "this.userModel.findAll",
+     "code": "return this.userModel.findAll();",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "vitest-dev/vitest",
+     "file": "packages/browser/src/node/cdp.ts",
+     "line": 15,
+     "target": "this.session.send",
+     "code": "return this.session.send(method as any, params)",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "mermaid-js/mermaid",
+     "file": "e2e/platform/viewer.js",
+     "line": 294,
+     "target": "this.console.log",
+     "code": "this.console.log('Using api');",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 9,
+   "feature": "declaration outside the checkout whose library unit is not identified",
+   "route": "declaration files",
+   "count": 17010,
+   "onlyBlocker": 17010,
+   "percentOfLinks": 0.417,
+   "cumulativeLevel2": 97.37,
+   "repos": 36,
+   "topRepos": "typescript-eslint/typescript-eslint 3870, storybookjs/storybook 2274, TanStack/query 1414",
+   "langs": {
+    "ts": 15300,
+    "js": 1710
+   },
+   "kinds": "calls 7947, imports 4903, references 4064, exports 92",
+   "outcomes": "unresolved 17010",
+   "reasons": "external 17010",
+   "features": "import of bare package 4011, name reference to imported binding (package or alias) 2427, call through variable from call result 2049, call through undeclared global 1456, type reference 739",
+   "samples": [
+    {
+     "repo": "pingdotgg/t3code",
+     "file": "packages/contracts/src/git.ts",
+     "line": 1,
+     "target": "effect/Schema",
+     "code": "import * as Schema from \"effect/Schema\";",
+     "reasons": [
+      "external"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "withastro/astro",
+     "file": "eslint.config.js",
+     "line": 5,
+     "target": "default",
+     "code": "import tseslint from 'typescript-eslint';",
+     "reasons": [
+      "external"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "packages/platform-express/test/adapters/utils/get-media-type-version.util.spec.ts",
+     "line": 4,
+     "target": "it.each",
+     "code": "it.each([",
+     "reasons": [
+      "external"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 10,
+   "feature": "library member named only by its package (mapped-type member or untyped package)",
+   "route": "declaration files",
+   "count": 15782,
+   "onlyBlocker": 15782,
+   "percentOfLinks": 0.387,
+   "cumulativeLevel2": 97.76,
+   "repos": 33,
+   "topRepos": "mui/material-ui 3320, react-hook-form/react-hook-form 3088, floating-ui/floating-ui 1261",
+   "langs": {
+    "ts": 11946,
+    "js": 3836
+   },
+   "kinds": "calls 15260, references 482, extends 30, exports 10",
+   "outcomes": "library 15782",
+   "reasons": "(unit only) 15782",
+   "features": "call through imported binding (package or alias) 13748, bare call of imported binding (package or alias) 928, name reference to imported binding (package or alias) 507, call through parameter with named type 306, call through nested member of this 127",
+   "samples": [
+    {
+     "repo": "pingdotgg/t3code",
+     "file": "packages/contracts/src/providerInstance.test.ts",
+     "line": 26,
+     "target": "it.each",
+     "code": "it.each([\"codex\", \"codex_personal\", \"codex-work\", \"claudeAgent\", \"x\", \"abc123\", \"ollama\"])(",
+     "reasons": [],
+     "kind": "calls",
+     "outcome": "library"
+    },
+    {
+     "repo": "withastro/astro",
+     "file": "scripts/cmd/build.js",
+     "line": 227,
+     "target": "colors.green",
+     "code": "console.info(colors.dim(`[${dt.format(new Date())}] `) + colors.green('√ updated'));",
+     "reasons": [],
+     "kind": "calls",
+     "outcome": "library"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "sample/35-zod-validation/src/cats/dto/create-cat.dto.ts",
+     "line": 5,
+     "target": "z.number",
+     "code": "age: z.number().int(),",
+     "reasons": [],
+     "kind": "calls",
+     "outcome": "library"
+    }
+   ]
+  },
+  {
+   "rank": 11,
+   "feature": "compiler returns no symbol, on a global",
+   "route": "TS semantics",
+   "count": 14622,
+   "onlyBlocker": 14622,
+   "percentOfLinks": 0.359,
+   "cumulativeLevel2": 98.12,
+   "repos": 30,
+   "topRepos": "rollup/rollup 5521, ionic-team/ionic-framework 4097, nuxt/nuxt 1777",
+   "langs": {
+    "js": 10161,
+    "ts": 4461
+   },
+   "kinds": "calls 14598, references 10, exports 8, extends 4",
+   "outcomes": "unresolved 14622",
+   "reasons": "no-symbol 14622",
+   "features": "call through undeclared global 7492, bare call of undeclared global 6288, call through nested member of undeclared global 485, member through undeclared global 323, name reference to undeclared global 32",
+   "samples": [
+    {
+     "repo": "pingdotgg/t3code",
+     "file": "apps/web/public/mockServiceWorker.js",
+     "line": 16,
+     "target": "self.skipWaiting",
+     "code": "self.skipWaiting()",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "withastro/astro",
+     "file": "packages/astro/dev-only.d.ts",
+     "line": 63,
+     "target": "default",
+     "code": "export default any;",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "exports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "packages/common/test/file-stream/streamable-file.spec.ts",
+     "line": 292,
+     "target": "Buffer.alloc",
+     "code": "const second = new StreamableFile(Buffer.alloc(20), options);",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 12,
+   "feature": "compiler returns no symbol, elsewhere",
+   "route": "TS semantics",
+   "count": 13227,
+   "onlyBlocker": 13227,
+   "percentOfLinks": 0.325,
+   "cumulativeLevel2": 98.44,
+   "repos": 32,
+   "topRepos": "drizzle-team/drizzle-orm 9154, dexie/Dexie.js 557, nestjs/nest 536",
+   "langs": {
+    "ts": 11963,
+    "js": 1264
+   },
+   "kinds": "calls 13212, extends 13, references 2",
+   "outcomes": "unresolved 13227",
+   "reasons": "no-symbol 13227",
+   "features": "call through variable with declared type 5031, call through destructured from member value 3439, call through destructured from alias of another name 841, call through other expression 511, call through variable from member value 504",
+   "samples": [
+    {
+     "repo": "withastro/astro",
+     "file": "packages/integrations/react/test/react-component.test.ts",
+     "line": 207,
+     "target": "imports.filter",
+     "code": "const jsxRuntime = imports.filter((i: any) => i.specifier.includes('jsx-runtime'));",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "integration/injector/e2e/inherited-optional.spec.ts",
+     "line": 46,
+     "target": "(expression)",
+     "code": "class InheritedFooService extends Foo() {}",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "extends",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "excalidraw/excalidraw",
+     "file": "dev-docs/src/theme/ReactLiveScope/index.js",
+     "line": 19,
+     "target": "ExcalidrawComp.Excalidraw",
+     "code": "return <ExcalidrawComp.Excalidraw theme={colorMode} {...props} ref={ref} />;",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 13,
+   "feature": "import of a module missing from the checkout (generated, unresolved alias or script file)",
+   "route": "package source",
+   "count": 13016,
+   "onlyBlocker": 13016,
+   "percentOfLinks": 0.319,
+   "cumulativeLevel2": 98.76,
+   "repos": 34,
+   "topRepos": "floating-ui/floating-ui 2509, mui/material-ui 1967, directus/directus 1360",
+   "langs": {
+    "ts": 8766,
+    "js": 4250
+   },
+   "kinds": "imports 7993, calls 3505, references 1039, exports 471",
+   "outcomes": "unresolved 13016",
+   "reasons": "missing-module 7896, unresolved-alias 5090, directory-import-not-allowed-in-esm 19, not-a-module 11",
+   "features": "import of relative path 4670, import of bare package 1862, bare call of imported binding (package or alias) 1521, type reference 844, import of path alias 828",
+   "samples": [
+    {
+     "repo": "pingdotgg/t3code",
+     "file": "apps/web/src/vscode-icons.ts",
+     "line": 2,
+     "target": "default",
+     "code": "import languageAssociationsData from \"./vscode-icons-language-associations.json\";",
+     "reasons": [
+      "missing-module"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "withastro/astro",
+     "file": "packages/astro/test/fixtures/core-image-ssg/src/client/client-image.ts",
+     "line": 1,
+     "target": "default",
+     "code": "import light_walrus from \"../assets/light_walrus.avif\";",
+     "reasons": [
+      "missing-module"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "sample/22-graphql-prisma/src/posts/posts.service.ts",
+     "line": 2,
+     "target": "../generated/prisma/client.js",
+     "code": "import { Post } from '../generated/prisma/client.js';",
+     "reasons": [
+      "missing-module"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 14,
+   "feature": "checkout declaration with no graph symbol (local function value, parameter or local type)",
+   "route": "TS semantics",
+   "count": 11460,
+   "onlyBlocker": 11460,
+   "percentOfLinks": 0.281,
+   "cumulativeLevel2": 99.04,
+   "repos": 36,
+   "topRepos": "remix-run/react-router 1528, mui/material-ui 1342, storybookjs/storybook 963",
+   "langs": {
+    "ts": 8657,
+    "js": 2803
+   },
+   "kinds": "calls 9108, references 1455, imports 566, exports 327",
+   "outcomes": "unresolved 11460",
+   "reasons": "local 11460",
+   "features": "call through variable from call result 3006, type reference 1025, JSX element tag 651, call through nested member of variable from call result 509, call through unannotated parameter (JavaScript) 453",
+   "samples": [
+    {
+     "repo": "pingdotgg/t3code",
+     "file": "apps/desktop/src/app/DesktopLifecycle.ts",
+     "line": 87,
+     "target": "eventTarget.removeListener",
+     "code": "eventTarget.removeListener(eventName, untypedListener);",
+     "reasons": [
+      "local"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "withastro/astro",
+     "file": "packages/astro/test/units/render/html-primitives.test.ts",
+     "line": 511,
+     "target": "resolveAsync",
+     "code": "resolveAsync!();",
+     "reasons": [
+      "local"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "packages/core/nest-application.ts",
+     "line": 431,
+     "target": "(expression).disable",
+     "code": "(this.httpAdapter as { disable?(setting: string): unknown }).disable?.(",
+     "reasons": [
+      "local"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 15,
+   "feature": "member whose object producer is not verified",
+   "route": "TS semantics",
+   "count": 11378,
+   "onlyBlocker": 11378,
+   "percentOfLinks": 0.279,
+   "cumulativeLevel2": 99.32,
+   "repos": 34,
+   "topRepos": "reduxjs/redux-toolkit 2112, trpc/trpc 1931, remix-run/react-router 1121",
+   "langs": {
+    "ts": 11095,
+    "js": 283
+   },
+   "kinds": "calls 11342, references 19, imports 16, exports 1",
+   "outcomes": "unresolved 11378",
+   "reasons": "receiver-unverified 9988, object-producer-unverified 1390",
+   "features": "call through nested member of variable from call result 3508, call through destructured from call result 1875, call through variable from call result 1487, call through nested member of destructured from call result 619, call through result of a call (fluent/chained) 615",
+   "samples": [
+    {
+     "repo": "pingdotgg/t3code",
+     "file": "apps/server/integration/providerService.integration.test.ts",
+     "line": 297,
+     "target": "fixture.harness.getRollbackCalls",
+     "code": "const rollbackCalls = fixture.harness.getRollbackCalls(session.threadId);",
+     "reasons": [
+      "receiver-unverified"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "withastro/astro",
+     "file": "packages/astro/src/core/dev/restart.ts",
+     "line": 248,
+     "target": "globalContentLayer.init",
+     "code": "const contentLayer = globalContentLayer.init({",
+     "reasons": [
+      "object-producer-unverified"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "packages/websockets/gateway-metadata-explorer.ts",
+     "line": 65,
+     "target": "this.contextUtils.reflectCallbackMetadata",
+     "code": "this.contextUtils.reflectCallbackMetadata<ParamsMetadata>(",
+     "reasons": [
+      "receiver-unverified"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 16,
+   "feature": "compiler returns no symbol, on a value returned by a call",
+   "route": "TS semantics",
+   "count": 9888,
+   "onlyBlocker": 9888,
+   "percentOfLinks": 0.243,
+   "cumulativeLevel2": 99.56,
+   "repos": 34,
+   "topRepos": "drizzle-team/drizzle-orm 1914, directus/directus 1702, mermaid-js/mermaid 1006",
+   "langs": {
+    "js": 2589,
+    "ts": 7299
+   },
+   "kinds": "calls 9826, references 49, extends 8, exports 5",
+   "outcomes": "unresolved 9888",
+   "reasons": "no-symbol 9888",
+   "features": "call through variable from call result 7004, call through nested member of variable from call result 2018, call through destructured from call result 592, call through nested member of destructured from call result 165, name reference to variable from call result 62",
+   "samples": [
+    {
+     "repo": "pingdotgg/t3code",
+     "file": "apps/web/public/mockServiceWorker.js",
+     "line": 193,
+     "target": "allClients.filter",
+     "code": ".filter((client) => {",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "withastro/astro",
+     "file": "benchmark/index.js",
+     "line": 54,
+     "target": "benchMod.run",
+     "code": "await benchMod.run(projectDir, outputFile);",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "packages/common/test/file-stream/streamable-file.spec.ts",
+     "line": 135,
+     "target": "stream.once",
+     "code": "await new Promise(resolve => stream.once('end', resolve));",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 17,
+   "feature": "compiler returns no symbol, on a constructed instance",
+   "route": "TS semantics",
+   "count": 4270,
+   "onlyBlocker": 4270,
+   "percentOfLinks": 0.105,
+   "cumulativeLevel2": 99.67,
+   "repos": 26,
+   "topRepos": "dexie/Dexie.js 1897, rollup/rollup 1552, directus/directus 332",
+   "langs": {
+    "ts": 1004,
+    "js": 3266
+   },
+   "kinds": "calls 4270",
+   "outcomes": "unresolved 4270",
+   "reasons": "no-symbol 4270",
+   "features": "new of undeclared global 1574, call through nested member of variable from new instance 1220, call through variable from new instance 1062, call through new expression 388, member through nested member of variable from new instance 8",
+   "samples": [
+    {
+     "repo": "withastro/astro",
+     "file": "packages/language-tools/language-server/test/check/check.test.ts",
+     "line": 130,
+     "target": "checker.lint",
+     "code": "const result = await checker.lint({});",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "packages/platform-fastify/test/adapters/fastify-adapter.spec.ts",
+     "line": 1089,
+     "target": "adapter.get",
+     "code": "adapter.get('/cats', () => 'cats');",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "excalidraw/excalidraw",
+     "file": ".lintstagedrc.js",
+     "line": 10,
+     "target": "cli.isPathIgnored",
+     "code": "\"eslint --max-warnings=0 --fix \" + files.filter(file => !cli.isPathIgnored(file)).join(\" \")",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 18,
+   "feature": "other (deno-import-unverified)",
+   "route": "TS semantics",
+   "count": 3363,
+   "onlyBlocker": 3363,
+   "percentOfLinks": 0.083,
+   "cumulativeLevel2": 99.75,
+   "repos": 8,
+   "topRepos": "denoland/fresh 3260, yargs/yargs 38, trpc/trpc 25",
+   "langs": {
+    "ts": 3333,
+    "js": 30
+   },
+   "kinds": "calls 2642, imports 647, references 67, extends 4",
+   "outcomes": "unresolved 3363",
+   "reasons": "deno-import-unverified 3363",
+   "features": "bare call of imported binding (package or alias) 1206, call through result of a call (fluent/chained) 965, import of bare package 586, call through imported binding (package or alias) 195, JSX element tag 170",
+   "samples": [
+    {
+     "repo": "vitest-dev/vitest",
+     "file": "test/e2e/fixtures/network-imports/basic.test.ts",
+     "line": 4,
+     "target": "http://[host]/[email]",
+     "code": "import slash from 'http://[host]/[email]'",
+     "reasons": [
+      "deno-import-unverified"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "trpc/trpc",
+     "file": "examples/deno-deploy/src/client.ts",
+     "line": 2,
+     "target": "delay",
+     "code": "import { delay } from 'std/async/delay.ts';",
+     "reasons": [
+      "deno-import-unverified"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "vitejs/vite",
+     "file": "playground/dynamic-import/nested/index.js",
+     "line": 87,
+     "target": "https://[host]",
+     "code": "import(/*@vite-ignore*/ `https://[host]`).catch((mod) => {",
+     "reasons": [
+      "deno-import-unverified"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 19,
+   "feature": "compiler returns no symbol, on an imported binding",
+   "route": "TS semantics",
+   "count": 1952,
+   "onlyBlocker": 1952,
+   "percentOfLinks": 0.048,
+   "cumulativeLevel2": 99.8,
+   "repos": 20,
+   "topRepos": "mermaid-js/mermaid 971, pingdotgg/t3code 208, directus/directus 179",
+   "langs": {
+    "ts": 1054,
+    "js": 898
+   },
+   "kinds": "calls 1695, extends 224, references 33",
+   "outcomes": "unresolved 1952",
+   "reasons": "no-symbol 1952",
+   "features": "call through nested member of imported binding (relative module) 1049, call through imported binding (relative module) 428, name reference to imported binding (package or alias) 219, call through imported binding (package or alias) 133, call through nested member of imported binding (package or alias) 63",
+   "samples": [
+    {
+     "repo": "pingdotgg/t3code",
+     "file": "apps/server/src/diagnostics/ProcessResourceMonitor.ts",
+     "line": 50,
+     "target": "(expression)",
+     "code": "export class ProcessResourceMonitor extends Context.Service<",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "extends",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "integration/inspector/src/users/dto/update-user.dto.ts",
+     "line": 4,
+     "target": "(expression)",
+     "code": "export class UpdateUserDto extends PartialType(CreateUserDto) {}",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "extends",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "vitest-dev/vitest",
+     "file": "test/browser/test/utils.test.ts",
+     "line": 18,
+     "target": "commands.stripVTControlCharacters",
+     "code": "expect(await commands.stripVTControlCharacters(utils.prettyDOM())).toMatchSnapshot()",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 20,
+   "feature": "compiler returns no symbol, on a parameter",
+   "route": "TS semantics",
+   "count": 1744,
+   "onlyBlocker": 1744,
+   "percentOfLinks": 0.043,
+   "cumulativeLevel2": 99.84,
+   "repos": 31,
+   "topRepos": "denoland/fresh 438, unjs/nitro 292, directus/directus 244",
+   "langs": {
+    "ts": 1741,
+    "js": 3
+   },
+   "kinds": "calls 1738, references 6",
+   "outcomes": "unresolved 1744",
+   "reasons": "no-symbol 1744",
+   "features": "call through nested member of parameter with named type 676, call through parameter with named type 494, call through parameter with structural type 412, call through nested member of parameter with structural type 48, call through unannotated parameter (contextual or implicit any) 38",
+   "samples": [
+    {
+     "repo": "withastro/astro",
+     "file": "packages/integrations/node/test/fixtures/headers/src/pages/endpoints/astro-response-cookie-multi.ts",
+     "line": 9,
+     "target": "cookies.set",
+     "code": "cookies.set('from4', 'astro2');",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "sample/38-webhooks/src/orders/orders.service.ts",
+     "line": 142,
+     "target": "tx.select",
+     "code": ".select()",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "excalidraw/excalidraw",
+     "file": "packages/excalidraw/i18n.ts",
+     "line": 139,
+     "target": "path.split",
+     "code": "const parts = path.split(\".\");",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 21,
+   "feature": "file outside any readable project configuration",
+   "route": "project configuration",
+   "count": 1377,
+   "onlyBlocker": 342,
+   "percentOfLinks": 0.034,
+   "cumulativeLevel2": 99.88,
+   "repos": 6,
+   "topRepos": "reduxjs/redux-toolkit 1181, unjs/nitro 95, vercel/turborepo 51",
+   "langs": {
+    "ts": 1377
+   },
+   "kinds": "calls 684, imports 561, references 117, exports 11",
+   "outcomes": "unresolved 1377",
+   "reasons": "incomplete-config 1377",
+   "features": "import of bare package 333, import of relative path 219, JSX element tag 162, bare call of undeclared global 84, bare call of imported binding (package or alias) 79",
+   "samples": [
+    {
+     "repo": "excalidraw/excalidraw",
+     "file": "dev-docs/src/pages/index.tsx",
+     "line": 5,
+     "target": "clsx",
+     "code": "import clsx from \"clsx\";",
+     "reasons": [
+      "incomplete-config",
+      "external"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "vitejs/vite",
+     "file": "packages/create-vite/template-svelte-ts/src/main.ts",
+     "line": 1,
+     "target": "svelte",
+     "code": "import { mount } from 'svelte'",
+     "reasons": [
+      "incomplete-config",
+      "external-package"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "reduxjs/redux-toolkit",
+     "file": "examples/publish-ci/expo/metro.base.config.ts",
+     "line": 2,
+     "target": "@expo/metro-config",
+     "code": "import { getDefaultConfig } from '@expo/metro-config'",
+     "reasons": [
+      "incomplete-config",
+      "external-package"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 22,
+   "feature": "compiler returns no symbol, on a callback parameter",
+   "route": "TS semantics",
+   "count": 1159,
+   "onlyBlocker": 1159,
+   "percentOfLinks": 0.028,
+   "cumulativeLevel2": 99.9,
+   "repos": 24,
+   "topRepos": "denoland/fresh 631, vitejs/vite 115, mui/material-ui 115",
+   "langs": {
+    "js": 217,
+    "ts": 942
+   },
+   "kinds": "calls 1158, references 1",
+   "outcomes": "unresolved 1159",
+   "reasons": "no-symbol 1159",
+   "features": "call through callback parameter (no annotation) 890, call through nested member of callback parameter (no annotation) 268, name reference to callback parameter (no annotation) 1",
+   "samples": [
+    {
+     "repo": "pingdotgg/t3code",
+     "file": "apps/web/public/mockServiceWorker.js",
+     "line": 20,
+     "target": "event.waitUntil",
+     "code": "event.waitUntil(self.clients.claim())",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "withastro/astro",
+     "file": "packages/astro/src/core/create-vite.ts",
+     "line": 352,
+     "target": "p.apply",
+     "code": "return p.apply(applyArgs[0], applyArgs[1]);",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "vitest-dev/vitest",
+     "file": "test/browser/specs/runner.test.ts",
+     "line": 180,
+     "target": "t.name.includes",
+     "code": "const actionsTest = passedTests.find((t) => t.name.includes('/actions.ts'))",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 23,
+   "feature": "computed module specifier",
+   "route": "TS semantics",
+   "count": 858,
+   "onlyBlocker": 858,
+   "percentOfLinks": 0.021,
+   "cumulativeLevel2": 99.93,
+   "repos": 29,
+   "topRepos": "vercel/turborepo 220, rollup/rollup 170, unjs/nitro 81",
+   "langs": {
+    "js": 459,
+    "ts": 399
+   },
+   "kinds": "imports 858",
+   "outcomes": "unresolved 858",
+   "reasons": "computed-specifier 858",
+   "features": "call of a function returned by a call (f(a)(b)) 846, dynamic import() of computed specifier 6, require() of computed specifier 6",
+   "samples": [
+    {
+     "repo": "withastro/astro",
+     "file": "benchmark/bench/rendering-perf.bench.js",
+     "line": 39,
+     "target": "(dynamic import)",
+     "code": "const { createApp } = await import(entry);",
+     "reasons": [
+      "computed-specifier"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "packages/common/utils/load-package.util.ts",
+     "line": 116,
+     "target": "(dynamic import)",
+     "code": "const pkg = loaderFn ? await loaderFn() : await import(packageName);",
+     "reasons": [
+      "computed-specifier"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "excalidraw/excalidraw",
+     "file": "packages/excalidraw/i18n.ts",
+     "line": 101,
+     "target": "(dynamic import)",
+     "code": "currentLangData = await import(`./locales/${currentLang.code}.json`);",
+     "reasons": [
+      "computed-specifier"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 24,
+   "feature": "written member of a library object",
+   "route": "declaration files",
+   "count": 699,
+   "onlyBlocker": 699,
+   "percentOfLinks": 0.017,
+   "cumulativeLevel2": 99.94,
+   "repos": 35,
+   "topRepos": "mermaid-js/mermaid 96, drizzle-team/drizzle-orm 60, excalidraw/excalidraw 47",
+   "langs": {
+    "ts": 613,
+    "js": 86
+   },
+   "kinds": "calls 646, references 53",
+   "outcomes": "unresolved 699",
+   "reasons": "library-member-written 699",
+   "features": "call through variable from call result 154, call through variable with declared type 140, call through variable from array literal 101, call through undeclared global 71, call through parameter with named type 44",
+   "samples": [
+    {
+     "repo": "pingdotgg/t3code",
+     "file": "packages/shared/src/qrCode.ts",
+     "line": 585,
+     "target": "result.push",
+     "code": "result.push(1); // Start off with the monomial x^0",
+     "reasons": [
+      "library-member-written"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "withastro/astro",
+     "file": "packages/astro/e2e/fixtures/csp-server-islands/src/lorem.ts",
+     "line": 8,
+     "target": "arr.join",
+     "code": "return arr.join('\\n');",
+     "reasons": [
+      "library-member-written"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "packages/core/errors/messages.ts",
+     "line": 135,
+     "target": "dependenciesName.join",
+     "code": "message += dependenciesName.join(', ');",
+     "reasons": [
+      "library-member-written"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 25,
+   "feature": "property read through an index signature",
+   "route": "TS semantics",
+   "count": 635,
+   "onlyBlocker": 635,
+   "percentOfLinks": 0.016,
+   "cumulativeLevel2": 99.96,
+   "repos": 19,
+   "topRepos": "nuxt/nuxt 177, sveltejs/svelte 130, storybookjs/storybook 116",
+   "langs": {
+    "ts": 465,
+    "js": 170
+   },
+   "kinds": "calls 635",
+   "outcomes": "unresolved 635",
+   "reasons": "index-signature 635",
+   "features": "call through unannotated parameter (JavaScript) 156, call through imported binding (relative module) 101, call through nested member of call result 84, computed member call (obj[key]()) 78, call through variable from call result 77",
+   "samples": [
+    {
+     "repo": "withastro/astro",
+     "file": "packages/astro/test/units/actions/actions-proxy.test.ts",
+     "line": 40,
+     "target": "proxy.subscribe",
+     "code": "await proxy.subscribe({ channel: 'test' });",
+     "reasons": [
+      "index-signature"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "packages/microservices/client/client-nats.ts",
+     "line": 68,
+     "target": "natsClient?.close",
+     "code": "await natsClient?.close();",
+     "reasons": [
+      "index-signature"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "trpc/trpc",
+     "file": "packages/react-query/src/internals/getQueryKey.ts",
+     "line": 127,
+     "target": "procedureOrRouter._def",
+     "code": "const path = procedureOrRouter._def().path as string[];",
+     "reasons": [
+      "index-signature"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 26,
+   "feature": "compiler returns no symbol, in JSX",
+   "route": "TS semantics",
+   "count": 441,
+   "onlyBlocker": 441,
+   "percentOfLinks": 0.011,
+   "cumulativeLevel2": 99.97,
+   "repos": 6,
+   "topRepos": "mui/material-ui 407, typescript-eslint/typescript-eslint 11, vercel/turborepo 9",
+   "langs": {
+    "ts": 24,
+    "js": 417
+   },
+   "kinds": "calls 441",
+   "outcomes": "unresolved 441",
+   "reasons": "no-symbol 441",
+   "features": "JSX element tag 441",
+   "samples": [
+    {
+     "repo": "react-hook-form/react-hook-form",
+     "file": "examples/V6/basicValidation.tsx",
+     "line": 75,
+     "target": "Form",
+     "code": "ReactDOM.render(<Form />, rootElement);",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "vercel/turborepo",
+     "file": "crates/turborepo-trace-testkit/fixtures/js/extract/component.jsx",
+     "line": 12,
+     "target": "Admin",
+     "code": "{user.admin ? <Admin /> : null}",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nuxt/nuxt",
+     "file": "test/fixtures/basic/app/components/Tsx.tsx",
+     "line": 7,
+     "target": "Counter",
+     "code": "<Counter multiplier={2} />",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 27,
+   "feature": "compiler returns no symbol, on an untyped JavaScript parameter",
+   "route": "TS semantics",
+   "count": 293,
+   "onlyBlocker": 293,
+   "percentOfLinks": 0.007,
+   "cumulativeLevel2": 99.98,
+   "repos": 9,
+   "topRepos": "TanStack/query 110, mui/material-ui 79, dexie/Dexie.js 61",
+   "langs": {
+    "js": 293
+   },
+   "kinds": "calls 284, extends 9",
+   "outcomes": "unresolved 293",
+   "reasons": "no-symbol 293",
+   "features": "call through unannotated parameter (JavaScript) 177, call through nested member of unannotated parameter (JavaScript) 107, name reference to unannotated parameter (JavaScript) 9",
+   "samples": [
+    {
+     "repo": "pingdotgg/t3code",
+     "file": "apps/web/public/mockServiceWorker.js",
+     "line": 214,
+     "target": "event.request.clone",
+     "code": "const requestClone = event.request.clone()",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "mermaid-js/mermaid",
+     "file": "packages/mermaid/src/diagrams/class/svgDraw.js",
+     "line": 377,
+     "target": "member.getDisplayDetails",
+     "code": "const { displayText, cssStyle } = member.getDisplayDetails();",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "react-hook-form/react-hook-form",
+     "file": "scripts/apiExtractor.js",
+     "line": 125,
+     "target": "message.join",
+     "code": "console.log(`${red('FAILURE REASON')} ${message.join(' ')}`);",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 28,
+   "feature": "other ((no reason))",
+   "route": "TS semantics",
+   "count": 278,
+   "onlyBlocker": 278,
+   "percentOfLinks": 0.007,
+   "cumulativeLevel2": 99.98,
+   "repos": 8,
+   "topRepos": "mui/material-ui 224, honojs/hono 31, withastro/astro 7",
+   "langs": {
+    "js": 239,
+    "ts": 39
+   },
+   "kinds": "calls 267, imports 11",
+   "outcomes": "unresolved 278",
+   "reasons": "(no reason) 278",
+   "features": "call through undeclared global 211, call through variable from call result 17, call through nested member of variable from call result 15, call through variable from require() result 5, call of a conditional/logical expression 4",
+   "samples": [
+    {
+     "repo": "withastro/astro",
+     "file": "packages/astro/test/fixtures/0-css/svelte.config.mjs",
+     "line": 1,
+     "target": "vitePreprocess",
+     "code": "import { vitePreprocess } from '@astrojs/svelte';",
+     "reasons": [],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "vitest-dev/vitest",
+     "file": "test/unit/src/wasm/wasm-bindgen-no-cyclic/index_bg.js",
+     "line": 45,
+     "target": "(expression)",
+     "code": "const lTextEncoder = typeof TextEncoder === 'undefined' ? (0, module.require)('util').TextEncoder : TextEncoder;",
+     "reasons": [],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "mermaid-js/mermaid",
+     "file": "packages/mermaid/src/diagrams/railroad/parser/pegParser.ts",
+     "line": 144,
+     "target": "langiumParser.parse",
+     "code": "const result = langiumParser.parse<RailroadPeg>(input);",
+     "reasons": [],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 29,
+   "feature": "untyped require() result",
+   "route": "package source",
+   "count": 261,
+   "onlyBlocker": 261,
+   "percentOfLinks": 0.006,
+   "cumulativeLevel2": 99.99,
+   "repos": 5,
+   "topRepos": "nestjs/nest 223, vercel/turborepo 21, rollup/rollup 12",
+   "langs": {
+    "ts": 249,
+    "js": 12
+   },
+   "kinds": "calls 149, imports 71, references 37, exports 3",
+   "outcomes": "unresolved 261",
+   "reasons": "untyped-require 261",
+   "features": "new of imported binding (relative module) 121, import of relative path 56, type reference 37, bare call of imported binding (relative module) 18, import of computed specifier 12",
+   "samples": [
+    {
+     "repo": "pingdotgg/t3code",
+     "file": "apps/web/vitest.browser.config.ts",
+     "line": 5,
+     "target": "default",
+     "code": "import viteConfig from \"./vite.config\";",
+     "reasons": [
+      "untyped-require"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "nestjs/nest",
+     "file": "packages/microservices/test/context/rpc-context-creator.spec.ts",
+     "line": 20,
+     "target": "Payload",
+     "code": "import { Payload } from '../../decorators/payload.decorator';",
+     "reasons": [
+      "untyped-require"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "mermaid-js/mermaid",
+     "file": ".esbuild/dev-explorer/diagram-viewer.ts",
+     "line": 28,
+     "target": "LogEntry",
+     "code": "import type { LogEntry, LogLevel } from './console-panel';",
+     "reasons": [
+      "untyped-require"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 30,
+   "feature": "member of a value typed unknown",
+   "route": "TS semantics",
+   "count": 196,
+   "onlyBlocker": 196,
+   "percentOfLinks": 0.005,
+   "cumulativeLevel2": 99.99,
+   "repos": 17,
+   "topRepos": "storybookjs/storybook 121, directus/directus 15, nestjs/nest 12",
+   "langs": {
+    "ts": 69,
+    "js": 127
+   },
+   "kinds": "calls 196",
+   "outcomes": "unresolved 196",
+   "reasons": "unknown-receiver 196",
+   "features": "call through destructured from call result 114, call through callback parameter (no annotation) 18, call through variable from call result 12, call through for-of element 12, call through nested member of this 9",
+   "samples": [
+    {
+     "repo": "nestjs/nest",
+     "file": "packages/common/test/pipes/validation.pipe.spec.ts",
+     "line": 255,
+     "target": "exception.getResponse",
+     "code": "expect(exception.getResponse().message.at(-1)).toBe(omitted);",
+     "reasons": [
+      "unknown-receiver"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "vitest-dev/vitest",
+     "file": "test/browser/specs/runner.test.ts",
+     "line": 82,
+     "target": "f.endsWith",
+     "code": "const runtimeTestFiles = testFiles.filter((f) => !f.endsWith('.test-d.ts'))",
+     "reasons": [
+      "unknown-receiver"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "trpc/trpc",
+     "file": "examples/tanstack-start-sse-chat/src/routes/index.tsx",
+     "line": 163,
+     "target": "channelsQuery.data.map",
+     "code": "{channelsQuery.data.map((channel) => (",
+     "reasons": [
+      "unknown-receiver"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 31,
+   "feature": "compiler returns no symbol, in a type position",
+   "route": "TS semantics",
+   "count": 120,
+   "onlyBlocker": 120,
+   "percentOfLinks": 0.003,
+   "cumulativeLevel2": 100,
+   "repos": 8,
+   "topRepos": "nuxt/nuxt 55, typescript-eslint/typescript-eslint 45, vuejs/core 7",
+   "langs": {
+    "ts": 115,
+    "js": 5
+   },
+   "kinds": "references 69, extends 41, implements 10",
+   "outcomes": "unresolved 120",
+   "reasons": "no-symbol 120",
+   "features": "type reference 69, extends/implements clause 51",
+   "samples": [
+    {
+     "repo": "vercel/turborepo",
+     "file": "crates/turborepo-trace-testkit/fixtures/js/extract/generics.tsx",
+     "line": 25,
+     "target": "Grid",
+     "code": "{...(props as Parameters<typeof Grid<Row, K>>[0])}",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "references",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "remix-run/react-router",
+     "file": "integration/helpers/vite-plugin-cloudflare-template/app/cloudflare.ts",
+     "line": 4,
+     "target": "Env",
+     "code": "interface CloudflareEnvironment extends Env {}",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "extends",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "vuejs/core",
+     "file": "packages/runtime-core/types/scriptSetupHelpers.d.ts",
+     "line": 8,
+     "target": "defineModel",
+     "code": "type _defineModel = typeof defineModel",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "references",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 32,
+   "feature": "other (dynamic-scope)",
+   "route": "TS semantics",
+   "count": 68,
+   "onlyBlocker": 68,
+   "percentOfLinks": 0.002,
+   "cumulativeLevel2": 100,
+   "repos": 3,
+   "topRepos": "rollup/rollup 54, ionic-team/ionic-framework 10, vercel/turborepo 4",
+   "langs": {
+    "js": 68
+   },
+   "kinds": "calls 50, imports 18",
+   "outcomes": "unresolved 68",
+   "reasons": "dynamic-scope 68",
+   "features": "call through variable from require() result 25, bare call of undeclared global 19, require() of bare package 9, require() of scheme specifier 5, require() of relative path 4",
+   "samples": [
+    {
+     "repo": "vercel/turborepo",
+     "file": "crates/turborepo-trace-testkit/fixtures/js/extract/loaders.js",
+     "line": 2,
+     "target": "module",
+     "code": "const { createRequire } = require('module');",
+     "reasons": [
+      "dynamic-scope"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "ionic-team/ionic-framework",
+     "file": "packages/vue/scripts/build-web-types.js",
+     "line": 2,
+     "target": "@ionic/core/dist/docs.json",
+     "code": "const docs = require(\"@ionic/core/dist/docs.json\");",
+     "reasons": [
+      "dynamic-scope"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "rollup/rollup",
+     "file": "test/form/samples/no-rename-unrelated-exports-parameter/_expected/system.js",
+     "line": 6,
+     "target": "exports",
+     "code": "var modules = exports(\"default\", {",
+     "reasons": [
+      "dynamic-scope"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 33,
+   "feature": "other (multiple-object-producers)",
+   "route": "TS semantics",
+   "count": 20,
+   "onlyBlocker": 20,
+   "percentOfLinks": 0,
+   "cumulativeLevel2": 100,
+   "repos": 9,
+   "topRepos": "remix-run/react-router 5, dexie/Dexie.js 4, rollup/rollup 3",
+   "langs": {
+    "ts": 17,
+    "js": 3
+   },
+   "kinds": "calls 16, references 4",
+   "outcomes": "unresolved 20",
+   "reasons": "multiple-object-producers 20",
+   "features": "call through variable from call result 8, call through imported binding (relative module) 4, name reference to variable from call result 4, call through variable from object literal 2, call through for-of element 1",
+   "samples": [
+    {
+     "repo": "vitest-dev/vitest",
+     "file": "packages/ui/client/composables/explorer/state.ts",
+     "line": 68,
+     "target": "filter.matcher",
+     "code": "matcher: (task: Task) => filter.matcher(task.tags || []),",
+     "reasons": [
+      "multiple-object-producers"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "trpc/trpc",
+     "file": "scripts/verify-packed.ts",
+     "line": 282,
+     "target": "scenario.skipEntry",
+     "code": "!scenario.skipEntry(name, subpath),",
+     "reasons": [
+      "multiple-object-producers"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "vitejs/vite",
+     "file": "playground/glob-import/__tests__/glob-import.spec.ts",
+     "line": 203,
+     "target": "response.status",
+     "code": "expect(response.status()).toBe(-1)",
+     "reasons": [
+      "multiple-object-producers"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 34,
+   "feature": "compiler returns no symbol, in an import",
+   "route": "TS semantics",
+   "count": 15,
+   "onlyBlocker": 15,
+   "percentOfLinks": 0,
+   "cumulativeLevel2": 100,
+   "repos": 2,
+   "topRepos": "typescript-eslint/typescript-eslint 13, rollup/rollup 2",
+   "langs": {
+    "js": 2,
+    "ts": 13
+   },
+   "kinds": "exports 15",
+   "outcomes": "unresolved 15",
+   "reasons": "no-symbol 15",
+   "features": "re-export of computed specifier 15",
+   "samples": [
+    {
+     "repo": "rollup/rollup",
+     "file": "test/function/samples/missing-entry-export/main.js",
+     "line": 1,
+     "target": "doesNotExist",
+     "code": "export { doesNotExist };",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "exports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "typescript-eslint/typescript-eslint",
+     "file": "packages/ast-spec/src/declaration/ExportNamedDeclaration/fixtures/_error_/braced-string-literal-aliased-to-string-literal-without-source/fixture.ts",
+     "line": 1,
+     "target": "a a",
+     "code": "export { 'a a' as 'b b' };",
+     "reasons": [
+      "no-symbol"
+     ],
+     "kind": "exports",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 35,
+   "feature": "file in several project configurations with different answers",
+   "route": "project configuration",
+   "count": 13,
+   "onlyBlocker": 13,
+   "percentOfLinks": 0,
+   "cumulativeLevel2": 100,
+   "repos": 3,
+   "topRepos": "vitejs/vite 7, honojs/hono 5, remix-run/react-router 1",
+   "langs": {
+    "ts": 13
+   },
+   "kinds": "imports 7, calls 5, references 1",
+   "outcomes": "unresolved 13",
+   "reasons": "ambiguous-project 13",
+   "features": "import of bare package 6, call through nested member of variable from call result 5, re-export of bare package 1, name reference to undeclared global 1",
+   "samples": [
+    {
+     "repo": "vitejs/vite",
+     "file": "packages/vite/types/internal/esbuildOptions.d.ts",
+     "line": 4,
+     "target": "default",
+     "code": "import type esbuild from 'esbuild'",
+     "reasons": [
+      "ambiguous-project"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "honojs/hono",
+     "file": "src/middleware/timing/timing.ts",
+     "line": 176,
+     "target": "metrics.headers.push",
+     "code": "metrics.headers.push(metric)",
+     "reasons": [
+      "ambiguous-project"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "remix-run/react-router",
+     "file": "playground/middleware/app/root.tsx",
+     "line": 31,
+     "target": "React.ReactNode",
+     "code": "export function Layout({ children }: { children: React.ReactNode }) {",
+     "reasons": [
+      "ambiguous-project"
+     ],
+     "kind": "references",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 36,
+   "feature": "other (createrequire-base)",
+   "route": "TS semantics",
+   "count": 11,
+   "onlyBlocker": 11,
+   "percentOfLinks": 0,
+   "cumulativeLevel2": 100,
+   "repos": 2,
+   "topRepos": "vercel/turborepo 9, storybookjs/storybook 2",
+   "langs": {
+    "js": 11
+   },
+   "kinds": "calls 6, imports 5",
+   "outcomes": "unresolved 11",
+   "reasons": "createrequire-base 11",
+   "features": "bare call of variable from call result 5, require() of bare package 3, require() of relative path 2, call through variable from require() result 1",
+   "samples": [
+    {
+     "repo": "vercel/turborepo",
+     "file": "crates/turborepo-trace-lang-js/tests/flow_oracle/cases/located.cjs",
+     "line": 35,
+     "target": "./x.js",
+     "code": "function scoped() { const require = createRequire(path.join(__dirname, '../../other/noop.js')); return require('./x.js'); }",
+     "reasons": [
+      "createrequire-base"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    },
+    {
+     "repo": "storybookjs/storybook",
+     "file": "code/core/src/csf-tools/__corpus__/record.mjs",
+     "line": 31,
+     "target": "@babel/traverse",
+     "code": "const traverse = require('@babel/traverse').default;",
+     "reasons": [
+      "createrequire-base"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 37,
+   "feature": "unreadable or failed code",
+   "route": "TS semantics",
+   "count": 2,
+   "onlyBlocker": 2,
+   "percentOfLinks": 0,
+   "cumulativeLevel2": 100,
+   "repos": 1,
+   "topRepos": "vitejs/vite 2",
+   "langs": {
+    "js": 1,
+    "ts": 1
+   },
+   "kinds": "imports 2",
+   "outcomes": "unresolved 2",
+   "reasons": "invalid-code 2",
+   "features": "import of relative path 2",
+   "samples": [
+    {
+     "repo": "vitejs/vite",
+     "file": "packages/vite/src/node/ssr/__tests__/fixtures/errors/syntax-error-dep.js",
+     "line": 1,
+     "target": "./syntax-error.js",
+     "code": "import './syntax-error.js'",
+     "reasons": [
+      "invalid-code"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 38,
+   "feature": "declaration the compiler names but the graph cannot read",
+   "route": "TS semantics",
+   "count": 2,
+   "onlyBlocker": 2,
+   "percentOfLinks": 0,
+   "cumulativeLevel2": 100,
+   "repos": 1,
+   "topRepos": "vitejs/vite 2",
+   "langs": {
+    "ts": 2
+   },
+   "kinds": "imports 2",
+   "outcomes": "unresolved 2",
+   "reasons": "target-unavailable 2",
+   "features": "import of bare package 1, import of relative path 1",
+   "samples": [
+    {
+     "repo": "vitejs/vite",
+     "file": "playground/test-utils.ts",
+     "line": 11,
+     "target": "default",
+     "code": "import colors from 'css-color-names'",
+     "reasons": [
+      "target-unavailable"
+     ],
+     "kind": "imports",
+     "outcome": "unresolved"
+    }
+   ]
+  },
+  {
+   "rank": 39,
+   "feature": "other (reduced-receiver)",
+   "route": "TS semantics",
+   "count": 1,
+   "onlyBlocker": 1,
+   "percentOfLinks": 0,
+   "cumulativeLevel2": 100,
+   "repos": 1,
+   "topRepos": "unjs/nitro 1",
+   "langs": {
+    "ts": 1
+   },
+   "kinds": "calls 1",
+   "outcomes": "unresolved 1",
+   "reasons": "reduced-receiver 1",
+   "features": "call through variable from call result 1",
+   "samples": [
+    {
+     "repo": "unjs/nitro",
+     "file": "src/build/bun/_hooks.ts",
+     "line": 145,
+     "target": "glob.match",
+     "code": "return glob.match(id);",
+     "reasons": [
+      "reduced-receiver"
+     ],
+     "kind": "calls",
+     "outcome": "unresolved"
+    }
+   ]
+  }
+ ]
+}

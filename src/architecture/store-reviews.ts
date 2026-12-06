@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Checkpoint listing and branch acknowledgements (reviews and withdrawals). */
+import { beginImmediate } from "../storage/write-lock.js";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { hash } from "../shared/identity.js";
@@ -13,11 +14,10 @@ import {
   withdrawalEvents,
   type Acknowledgement,
 } from "./acknowledgements.js";
-import { branchReview } from "./branches.js";
 import { ArchitectureConflict } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
-import { revisionSchema as importRevisionSchema } from "./schema.js";
 import { retainedBytes } from "./store-accounting.js";
+import { branchOf } from "./store-revisions.js";
 
 export const legacyAcknowledgement = (
   tip: string,
@@ -26,72 +26,6 @@ export const legacyAcknowledgement = (
   id: hash("legacy-review:" + tip + ":" + against),
   against,
 });
-
-export function listRevisions(
-  db: Database,
-  version: number,
-  includeRecords = true,
-) {
-  const rows = db
-    .prepare(
-      version >= 5
-        ? "SELECT c.id,c.label,c.created,c.source,c.snapshot AS snapshotHash,p.checkpoint AS lineageKnown,p.parent AS parentId FROM checkpoints c JOIN checkpoint_log l ON l.checkpoint=c.id LEFT JOIN checkpoint_parents p ON p.checkpoint=c.id ORDER BY l.ordinal DESC"
-        : version >= 4
-          ? "SELECT c.id,c.label,c.created,c.source,c.snapshot AS snapshotHash FROM checkpoints c JOIN checkpoint_log l ON l.checkpoint=c.id ORDER BY l.ordinal DESC"
-          : version >= 3
-            ? "SELECT id,label,created,source,snapshot AS snapshotHash FROM checkpoints ORDER BY rowid DESC"
-            : "SELECT id,label,created,source,id AS snapshotHash FROM revisions ORDER BY created DESC,id",
-    )
-    .all();
-  const reviews = new Map<string, string[]>();
-  if (version >= 6)
-    for (const row of db
-      .prepare(
-        "SELECT checkpoint,against FROM checkpoint_reviews ORDER BY checkpoint,against",
-      )
-      .all()) {
-      const list = reviews.get(String(row.checkpoint)) ?? [];
-      list.push(String(row.against));
-      reviews.set(String(row.checkpoint), list);
-    }
-  const records = new Map<string, Acknowledgement[]>();
-  if (version >= 7 && includeRecords)
-    for (const row of db
-      .prepare(
-        "SELECT checkpoint,record FROM acknowledgement_records ORDER BY id",
-      )
-      .all()) {
-      const list = records.get(String(row.checkpoint)) ?? [];
-      list.push(acknowledgementSchema.parse(JSON.parse(String(row.record))));
-      records.set(String(row.checkpoint), list);
-    }
-  const recordCounts = new Map<string, number>();
-  if (version >= 7 && !includeRecords)
-    for (const row of db
-      .prepare(
-        "SELECT checkpoint,count(*) AS n FROM acknowledgement_records WHERE json_extract(record,'$.compatibilityOnly') IS NOT 1 GROUP BY checkpoint",
-      )
-      .all())
-      recordCounts.set(String(row.checkpoint), Number(row.n));
-  if (version === 6 && !includeRecords)
-    for (const [checkpoint, pairs] of reviews)
-      recordCounts.set(checkpoint, pairs.length);
-  return rows.map(({ lineageKnown, parentId, ...row }) =>
-    importRevisionSchema.parse({
-      ...row,
-      ...(lineageKnown ? { parentId } : {}),
-      ...(!includeRecords
-        ? { reviewRecordCount: recordCounts.get(String(row.id)) ?? 0 }
-        : {}),
-      ...(version >= 7 && includeRecords
-        ? { reviewRecords: records.get(String(row.id)) ?? [] }
-        : {}),
-      ...(reviews.has(String(row.id))
-        ? { reviewedAgainst: reviews.get(String(row.id))! }
-        : {}),
-    }),
-  );
-}
 
 export function reviewHistory(
   db: Database,
@@ -206,7 +140,7 @@ export function reviewBranch(
   expectedActive: string,
   metadata: { reviewer?: string; reason?: string } = {},
 ) {
-  db.exec("BEGIN IMMEDIATE");
+  beginImmediate(db);
   try {
     const active = db
       .prepare("SELECT value FROM meta WHERE key='active'")
@@ -215,24 +149,11 @@ export function reviewBranch(
       throw new ArchitectureConflict(
         "The current version changed. Review this branch against the new version.",
       );
-    const candidates = branchReview(
-      listRevisions(db, version, false).map((row) =>
-        importRevisionSchema.parse(row),
-      ),
-      expectedActive,
-    );
-    const branch = candidates.find((branch) => branch.id === tip);
+    const branch = branchOf(db, version, expectedActive, tip);
     if (!branch || branch.lineage !== "recorded")
       throw new ArchitectureConflict(
         "Choose a separate branch with recorded lineage. Unknown history cannot be classified as a conflicting branch.",
       );
-    if (
-      Number(
-        db.prepare("SELECT count(*) AS n FROM checkpoint_reviews").get()?.n,
-      ) >= 10000 &&
-      !branch.reviewed
-    )
-      throw Error("Branch review limit (10000) exceeded");
     if (retainedBytes(db, version) + 128 > architectureLimits.retainedBytes)
       throw Error("Retained-content quota exceeded");
     if (!branch.reviewed) {
@@ -242,13 +163,6 @@ export function reviewBranch(
         ...metadata,
         created: recordedNow(recorded),
       });
-      if (
-        Number(
-          db.prepare("SELECT count(*) AS n FROM acknowledgement_records").get()
-            ?.n,
-        ) >= 10000
-      )
-        throw Error("Branch review record limit (10000) exceeded");
       if (
         retainedBytes(db, version) + Buffer.byteLength(JSON.stringify(record)) >
         architectureLimits.retainedBytes
@@ -288,7 +202,7 @@ export function withdrawBranchReview(
   expectedActive: string,
   metadata: { reviewer?: string; reason?: string } = {},
 ) {
-  db.exec("BEGIN IMMEDIATE");
+  beginImmediate(db);
   try {
     if (
       db.prepare("SELECT value FROM meta WHERE key='active'").get()?.value !==
@@ -345,13 +259,6 @@ export function withdrawBranchReview(
       }
       syncAcknowledgements(db);
     }
-    if (
-      Number(
-        db.prepare("SELECT count(*) AS n FROM acknowledgement_records").get()
-          ?.n,
-      ) > 10000
-    )
-      throw Error("Branch review record limit (10000) exceeded");
     if (retainedBytes(db, version) > architectureLimits.retainedBytes)
       throw Error("Retained-content quota exceeded");
     db.exec("COMMIT");
@@ -364,15 +271,12 @@ export function withdrawBranchReview(
 
 /** Rebuilds the reviewed pairs from the acknowledgement records that are not withdrawn. */
 export function syncAcknowledgements(db: Database) {
-  let withdrawals = 0;
   db.exec("DELETE FROM checkpoint_reviews");
+  // One record at a time: any number of records and withdrawals.
   for (const row of db
     .prepare("SELECT checkpoint,against,record FROM acknowledgement_records")
-    .all()) {
+    .iterate()) {
     const record = acknowledgementSchema.parse(JSON.parse(String(row.record)));
-    withdrawals += withdrawalEvents(record).length;
-    if (withdrawals > 10000)
-      throw Error("Branch withdrawal limit (10000) exceeded");
     if (!record.withdrawal)
       db.prepare("INSERT OR IGNORE INTO checkpoint_reviews VALUES(?,?)").run(
         String(row.checkpoint),

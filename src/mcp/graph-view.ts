@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { createHash } from "node:crypto";
 import type { GraphResponse } from "../graph/commands.js";
+import type { ToolchainModuleState } from "../graph/command-toolchain.js";
 import {
   macroScopeAssumption,
   macroScopeAssumptionText,
@@ -347,39 +348,22 @@ export function createGraphView(response: GraphResponse): GraphView {
       symbols: list(record(data.possiblePath).symbols).map(symbol),
       links: list(record(data.possiblePath).links).map((l) => record(l).id),
     };
+  // The route's state and what it did, not its cache keys, binary paths or
+  // compiler probe: those are in section detail (ref "toolchain") and doctor.
   const toolchain = response.toolchain;
-  const toolchainClipped =
-    toolchain && Buffer.byteLength(JSON.stringify(toolchain)) > 4096;
-  const toolchainView = toolchainClipped
+  const toolchainView = toolchain
     ? {
         setting: toolchain.setting,
-        ...(toolchain.go
-          ? {
-              go: {
-                state: toolchain.go.state,
-                reason: clip(toolchain.go.reason, 400),
-                errorCount: toolchain.go.errors?.length ?? 0,
-              },
-            }
-          : {}),
-        ...(toolchain.rust
-          ? {
-              rust: {
-                state: toolchain.rust.state,
-                reason: clip(toolchain.rust.reason, 400),
-                partialCount: toolchain.rust.partial?.length ?? 0,
-              },
-            }
-          : {}),
+        ...(toolchain.go ? { go: toolchainSummary(toolchain.go) } : {}),
+        ...(toolchain.rust ? { rust: toolchainSummary(toolchain.rust) } : {}),
         detailRef: detail(view, "toolchain", toolchain),
       }
-    : (toolchain ?? null);
+    : null;
   view.summary = {
     command: response.command,
     // Defaults (no toolchain, nothing clipped, no sync report, empty
     // sections) are left out, so each reply carries only what is true of it.
     ...(toolchainView ? { toolchain: toolchainView } : {}),
-    ...(toolchainClipped ? { toolchainTruncated: true } : {}),
     // D22: the trust that applies on this machine, and how to answer it.
     ...(response.trust ? { trust: response.trust } : {}),
     ...(response.trustAnswer ? { trustAnswer: response.trustAnswer } : {}),
@@ -440,6 +424,34 @@ function nextSteps(response: GraphResponse): string[] {
       "Truncated: narrow the selector, depth or file, or raise limit; later pages cannot recover what the query left out.",
     );
   return steps;
+}
+
+/** One language route's state, version and link counts. */
+function toolchainSummary(state: ToolchainModuleState) {
+  const kept: Record<string, unknown> = { state: state.state };
+  if (state.reason !== undefined) kept.reason = clip(state.reason, 400);
+  for (const key of [
+    "pending",
+    "go",
+    "version",
+    "configuration",
+    "upgradedLinks",
+    "upgradedSeen",
+    "upgradedNoneSeen",
+    "confirmedLinks",
+    "disagreements",
+    "withheld",
+    "libraryAnswers",
+    "libraryOffered",
+  ] as const)
+    if (state[key] !== undefined) kept[key] = state[key];
+  for (const [key, items] of [
+    ["errorCount", state.errors],
+    ["partialCount", state.partial],
+    ["degradedCount", state.degraded],
+  ] as const)
+    if (items?.length) kept[key] = items.length;
+  return kept;
 }
 
 /** A library target: unit and symbol outside this project, clipped. */

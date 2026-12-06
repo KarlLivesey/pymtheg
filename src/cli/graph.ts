@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import { resolve } from "node:path";
 import {
   type GraphCommand,
   type GraphProgress,
@@ -7,6 +6,8 @@ import {
   type GraphResponse,
 } from "../graph/commands.js";
 import { runGraphInWorker } from "./graph-runner.js";
+import { graphActionNames } from "./help.js";
+import { identity } from "../shared/identity.js";
 import type { Located } from "../graph/command-locations.js";
 import type { GraphLibrary, GraphLink, GraphSymbol } from "../graph/types.js";
 const quote = (value: unknown) => JSON.stringify(value);
@@ -317,30 +318,10 @@ export async function graphCommand(
         throw Error("Unknown graph option " + arg);
       else positional.push(arg);
     }
-    // Packages that aren't downloaded: asked on a terminal, before the
-    // index, whose run then knows the answers.
-    let dependencyAnswers: GraphRequest["dependencyAnswers"];
-    if (positional[0] === "index") {
-      const { settleDependencies, askDependencies } = await import(
-        "../project/dependency-answers.js"
+    if (!graphActionNames.includes(positional[0] ?? ""))
+      throw Error(
+        `${positional.length ? `Unknown graph action ${quote(positional[0])}` : "No graph action"}. Actions: ${graphActionNames.join(", ")}. See ${identity.cli} graph --help.`,
       );
-      const { findProjectRoot } = await import("../storage/local.js");
-      const interactive = process.stdin.isTTY && process.stderr.isTTY;
-      // A root that cannot be read is the index's error to report.
-      dependencyAnswers = await settleDependencies(
-        findProjectRoot(resolve(values.get("--root") ?? ".")),
-        {
-          ...(interactive && {
-            ask: (gaps) =>
-              askDependencies(gaps, process.stdin, process.stderr, signal),
-          }),
-          write: (text) => process.stderr.write(text),
-          signal,
-        },
-      )
-        .then(({ answers }) => answers)
-        .catch(() => undefined);
-    }
     // C-50: the command runs in a worker. An abort terminates it only inside
     // a module section; elsewhere the worker is asked to cancel.
     const request: GraphRequest = {
@@ -352,7 +333,6 @@ export async function graphCommand(
       includePossible: flags.has("--include-possible"),
       depth: values.has("--depth") ? Number(values.get("--depth")) : undefined,
       limit: values.has("--limit") ? Number(values.get("--limit")) : undefined,
-      ...(dependencyAnswers && { dependencyAnswers }),
     };
     const run = (next: GraphRequest) =>
       runGraphInWorker(next, {
@@ -413,7 +393,32 @@ async function sourceFirstIndex(
 ): Promise<GraphResponse> {
   const pending = (response: GraphResponse) =>
     response.toolchain?.rust?.state === "stale";
-  const before = await run({ ...request, command: "status" });
+  const before = await run({
+    ...request,
+    command: "status",
+    dependencyCheck: true,
+  });
+  // Packages that aren't downloaded (from the status run's own walk): asked
+  // on a terminal, before the index, whose run then knows the answers.
+  if (before.dependencies?.length) {
+    const { settleDependencies, askDependencies } = await import(
+      "../project/dependency-answers.js"
+    );
+    const interactive = process.stdin.isTTY && process.stderr.isTTY;
+    const { answers } = await settleDependencies(before.root, {
+      gaps: before.dependencies,
+      ...(interactive && {
+        ask: (gaps) =>
+          askDependencies(gaps, process.stdin, process.stderr, signal),
+      }),
+      write: (text) => process.stderr.write(text),
+      signal,
+    });
+    request = { ...request, dependencyAnswers: answers };
+    // Something was downloaded: the status run no longer describes the tree.
+    if (Object.values(answers).some((answer) => answer !== "no"))
+      before.sync.complete = false;
+  }
   const first =
     pending(before) && before.sync.complete && !before.staleFiles.length
       ? before

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // A crate-level `register_tool` registration paired with its feature gate,
 // proved token by token rather than through the recovering meta scanner.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 
 // Strict and reserved Rust 2024 keywords. Weak keywords can be identifiers.

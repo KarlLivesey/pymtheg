@@ -2,7 +2,7 @@
 // The attribute context every symbol and link carries: its source cfg gates,
 // the shadowable and implicitly conditional attributes around it (interned as
 // one table per file), and the unknown attributes present on it.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "./syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import {
   attributeRules,

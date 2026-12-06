@@ -4,15 +4,24 @@ import { useChanged } from "./useChanged";
 import { api } from "./api";
 import { BranchWithdrawals } from "./BranchWithdrawals";
 import { acknowledgementPageSchema } from "../../src/architecture/acknowledgements";
-import type { branchReview } from "../../src/architecture/branches";
 import type {
-  revisionSchema,
+  branchSchema,
+  listedRevisionSchema,
+  overviewSchema,
   ArchitectureIndex,
 } from "../../src/architecture/schema";
 import type { Detail, OpenedDocument } from "./ArchitectureViewData";
 
-type Revision = import("zod").infer<typeof revisionSchema>;
-type Branch = ReturnType<typeof branchReview>[number];
+type Revision = import("zod").infer<typeof listedRevisionSchema>;
+type Branch = import("zod").infer<typeof branchSchema>;
+type RevisionSummary = Pick<
+  import("zod").infer<typeof overviewSchema>,
+  | "revisionTotal"
+  | "revisionNextOffset"
+  | "branches"
+  | "displayedBranch"
+  | "childCount"
+>;
 type ReviewPage = import("zod").infer<typeof acknowledgementPageSchema>;
 
 /** Loads the review history of the branch on display. */
@@ -53,7 +62,8 @@ export function ArchitectureViewRevisions({
   revisions,
   activeRevision,
   selectedRevision,
-  branchCandidates,
+  revisionSummary,
+  loadOlderRevisions,
   otherBranches,
   unknownHistory,
   displayedBranch,
@@ -72,7 +82,8 @@ export function ArchitectureViewRevisions({
   revisions: Revision[];
   activeRevision: string;
   selectedRevision: Revision | undefined;
-  branchCandidates: Branch[];
+  revisionSummary: RevisionSummary;
+  loadOlderRevisions: () => Promise<void>;
   otherBranches: Branch[];
   unknownHistory: Branch[];
   displayedBranch: Branch | undefined;
@@ -108,29 +119,43 @@ export function ArchitectureViewRevisions({
               <option key={r.id} value={r.id}>
                 {r.id === activeRevision
                   ? "Current · "
-                  : otherBranches.some((b) => b.id === r.id)
-                    ? "Separate branch · "
-                    : branchCandidates.some((b) => b.id === r.id && b.reviewed)
+                  : r.branch?.lineage === "unknown"
+                    ? "Unknown lineage · "
+                    : r.branch?.reviewed
                       ? "Reviewed branch · "
-                      : unknownHistory.some((b) => b.id === r.id)
-                        ? "Unknown lineage · "
+                      : r.branch
+                        ? "Separate branch · "
                         : ""}
                 {r.label}
               </option>
             ))}
           </select>
         </label>
+        {revisionSummary.revisionNextOffset !== null && (
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() =>
+              void loadOlderRevisions().catch((e: unknown) =>
+                setError(String(e)),
+              )
+            }
+          >
+            Show older revisions ({revisions.length} of{" "}
+            {revisionSummary.revisionTotal} listed)
+          </button>
+        )}
         <div className="architecture-revision-context">
           <strong>{revisions.find((r) => r.id === index.id)?.label}</strong>
           <div>
             {index.id === activeRevision
               ? "Current saved version"
-              : otherBranches.some((b) => b.id === index.id)
-                ? "Separate saved branch — review before using"
+              : revisionSummary.displayedBranch?.lineage === "unknown"
+                ? "Earlier version — lineage was not recorded"
                 : displayedBranch?.reviewed
                   ? "Separate branch — reviewed; current design retained"
-                  : unknownHistory.some((b) => b.id === index.id)
-                    ? "Earlier version — lineage was not recorded"
+                  : displayedBranch
+                    ? "Separate saved branch — review before using"
                     : "Historical version"}{" "}
             ·{" "}
             {new Date(
@@ -151,7 +176,7 @@ export function ArchitectureViewRevisions({
               </>
             )}
           </div>
-          {revisions.filter((r) => r.parentId === index.id).length > 1 && (
+          {revisionSummary.childCount > 1 && (
             <div>
               Separate branches continue from this version. Import order does
               not imply a single edit sequence.
@@ -159,14 +184,16 @@ export function ArchitectureViewRevisions({
           )}
         </div>
       </div>
-      {!!otherBranches.length && (
+      {!!revisionSummary.branches.counts.unreviewed && (
         <section
           className="message notice-message"
           aria-label="Branches needing review"
         >
           <h3>
-            {otherBranches.length} separate saved{" "}
-            {otherBranches.length === 1 ? "branch needs" : "branches need"}{" "}
+            {revisionSummary.branches.counts.unreviewed} separate saved{" "}
+            {revisionSummary.branches.counts.unreviewed === 1
+              ? "branch needs"
+              : "branches need"}{" "}
             review
           </h3>
           <p>
@@ -312,10 +339,14 @@ export function ArchitectureViewRevisions({
           </details>
         </section>
       )}
-      {!!unknownHistory.length && (
+      {!!revisionSummary.branches.counts.unknown && (
         <details>
           <summary>
-            {unknownHistory.length} earlier versions have unknown lineage
+            {revisionSummary.branches.counts.unknown} earlier versions have
+            unknown lineage
+            {revisionSummary.branches.counts.unknown > unknownHistory.length
+              ? ` (the newest ${unknownHistory.length} are listed)`
+              : ""}
           </summary>
           <p>
             These legacy versions may belong to the same edit history. They are

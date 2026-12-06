@@ -36,6 +36,13 @@ try {
   await dialog.getByRole("button", { name: /^Event model/ }).click();
   await dialog.getByLabel("Event model name", { exact: true }).fill("Counter");
   await dialog.getByLabel("State 1 maximum", { exact: true }).fill("2");
+  // The form starts from a complete example; this test builds its own.
+  await dialog
+    .getByRole("button", { name: "Remove event 1", exact: true })
+    .click();
+  await dialog
+    .getByRole("button", { name: "Remove safety rule 1", exact: true })
+    .click();
   await dialog.getByRole("button", { name: "Add event", exact: true }).click();
   await dialog.getByLabel("Event 1 name", { exact: true }).fill("inc");
   await dialog
