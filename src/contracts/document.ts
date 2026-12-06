@@ -125,6 +125,8 @@ export function contractDocument(
       case "nominal":
         if (blocked.has(t.id))
           throw Error("Referenced type or resource is unresolved");
+        if (ir.symbols.get(t.id)?.kind === "interface")
+          throw Error("Interface types are not emitted yet");
         return { kind: "named", symbolId: t.id };
       case "list":
         return { kind: "list", element: type(t.element) };
@@ -155,6 +157,19 @@ export function contractDocument(
               applicability: "not-contract-material",
             },
       );
+      continue;
+    }
+    if (
+      d.kind === "interface" ||
+      d.kind === "impl" ||
+      (callable(d) && d.member)
+    ) {
+      if (d.kind === "interface" || d.kind === "impl")
+        omitted.push({
+          name: d.name,
+          reason:
+            "Interfaces and implementations are not emitted yet; no contract was invented.",
+        });
       continue;
     }
     const headerEnd = callable(d)

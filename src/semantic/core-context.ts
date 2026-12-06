@@ -8,6 +8,7 @@ import type { Snapshot } from "../language/project.js";
 import { finding, type Finding, type Span } from "../shared/identity.js";
 import {
   compatible,
+  implementsInterface,
   errorType,
   primitive,
   typeKey,
@@ -137,7 +138,10 @@ export function resolve(ctx: CheckContext, t: TypeRef, owner: Decl): Type {
       return r;
     }
     const d = lookup(ctx, t.name, t.span, owner);
-    if (d && (d.kind === "type" || d.kind === "resource")) {
+    if (
+      d &&
+      (d.kind === "type" || d.kind === "resource" || d.kind === "interface")
+    ) {
       r = { kind: "nominal", id: d.id };
       if (t.args.length) add(ctx, "T001", "User types are not generic", t.span);
     } else if (d) add(ctx, "T001", `${t.name} is not a type`, t.span, [d.span]);
@@ -161,7 +165,7 @@ export function expect(
   related: Span[] = [],
   natHint = "If the value can go below zero, change Nat to Int in its declaration. For machine state, keep a finite range, for example `state count: Int in 0..3 = 0;`.",
 ): void {
-  if (!compatible(a, b)) {
+  if (!compatible(a, b) && !implementsInterface(ctx.ir, a, b)) {
     const subtraction =
       typeKey(a) === "Int" && typeKey(b) === "Nat"
         ? ctx.subtractions.get(span)

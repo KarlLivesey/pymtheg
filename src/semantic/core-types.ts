@@ -66,6 +66,8 @@ export interface ProjectIR {
   holes: Set<string>;
   effects: Map<string, Set<string>>;
   measurements: Record<string, number>;
+  /** Interface id -> implementing type id -> impl id. */
+  implementations?: Map<string, Map<string, string>>;
 }
 export const callable = (d: Decl): d is Callable =>
   ["rule", "op", "flow"].includes(d.kind);
@@ -81,6 +83,19 @@ export function resourceResult(
     ? { resource: d, wrapped: t.kind === "result" }
     : null;
 }
+/** True when `actual` is a type with an `impl` of the interface `expected`. */
+export function implementsInterface(
+  ir: ProjectIR,
+  actual: Type,
+  expected: Type,
+): boolean {
+  return (
+    actual.kind === "nominal" &&
+    expected.kind === "nominal" &&
+    ir.implementations?.get(expected.id)?.has(actual.id) === true
+  );
+}
+
 /** The element resource of an owned collection, `List<R>`, or null. */
 export function resourceCollection(
   ir: ProjectIR,
