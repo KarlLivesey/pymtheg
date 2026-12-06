@@ -60,6 +60,16 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
           resolve(ctx, state.type, machine),
           state.span,
         );
+      // Outcomes may also read the call's arguments; a parameter cannot
+      // share a name with a machine state variable.
+      for (const param of d.params)
+        bind(
+          ctx,
+          protocolEnv,
+          param.name,
+          env.get(param.name)!.type,
+          param.span,
+        );
       const seen = new Set<string>();
       for (const outcome of p.outcomes) {
         expect(
