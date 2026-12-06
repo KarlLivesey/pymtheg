@@ -11,7 +11,8 @@
  * transaction. */
 import type { DatabaseSync as Database } from "node:sqlite";
 import type { DesignData } from "./history.js";
-import { ArchitectureConflict } from "./import-merge.js";
+import { hash as contentHash } from "../shared/identity.js";
+import { ArchitectureConflict, nativePlanPath } from "./import-merge.js";
 import {
   ensurePlanVersionTables,
   hasPlanVersionTables,
@@ -263,4 +264,62 @@ export function replaceDesignData(db: Database, design: DesignData) {
   const dropChange = db.prepare("DELETE FROM recorded_changes WHERE id=?");
   for (const change of current.changes) dropChange.run(change.id);
   mergeDesignData(db, design);
+}
+
+/** JSON with object keys sorted, so two orderings of one value compare equal. */
+const sortedJson = (value: unknown): string =>
+  JSON.stringify(value, (_, v: unknown) =>
+    v && typeof v === "object" && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+        )
+      : v,
+  );
+
+/** Whether every fact in `folder` is one this store has held: its recorded
+ * changes, links and versions, its document texts, and each planning
+ * record as some stored checkpoint had it. Such a folder is an older state
+ * of this store's own design, not someone else's work. */
+export function heldBefore(
+  db: Database,
+  folder: { documents: { path: string; text: string }[]; design: DesignData },
+) {
+  const held = exportDesignData(db);
+  const has = <T>(rows: T[], key: (row: T) => string) => {
+    const keys = new Set(rows.map(key));
+    return (row: T) => keys.has(key(row));
+  };
+  const knownChange = has(held.changes, (c) => c.id),
+    knownLink = has(held.codeLinks, (l) => l.id),
+    knownVersion = has(held.planVersions, (v) => v.id);
+  if (
+    !folder.design.changes.every(knownChange) ||
+    !folder.design.codeLinks.every(knownLink) ||
+    !folder.design.planVersions.every(knownVersion)
+  )
+    return false;
+  const blob = db.prepare("SELECT 1 FROM blobs WHERE hash=?");
+  const plan = folder.documents.find((d) => d.path === nativePlanPath);
+  if (
+    folder.documents.some((d) => d !== plan && !blob.get(contentHash(d.text)))
+  )
+    return false;
+  if (!plan) return true;
+  // Every record as some stored plan had it, one stored plan at a time.
+  const seen = new Set<string>();
+  for (const row of db
+    .prepare(
+      "SELECT b.text FROM blobs b WHERE b.hash IN (SELECT DISTINCT hash FROM documents WHERE path=?)",
+    )
+    .iterate(nativePlanPath)) {
+    try {
+      const stored = JSON.parse(String(row.text)) as { items?: unknown[] };
+      for (const item of stored.items ?? [])
+        seen.add(contentHash(sortedJson(item)));
+    } catch {
+      // A stored plan that does not parse holds no records to compare.
+    }
+  }
+  const items = (JSON.parse(plan.text) as { items: unknown[] }).items;
+  return items.every((item) => seen.has(contentHash(sortedJson(item))));
 }
