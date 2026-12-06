@@ -115,6 +115,13 @@ export type ContractStatement =
       body: ContractStatement[];
       element?: ContractType;
     }
+  /** Repeats while `test` holds; past `bound` iterations it fails. */
+  | {
+      kind: "while";
+      test: ContractExpr;
+      bound?: ContractExpr;
+      body: ContractStatement[];
+    }
   /** Up to `count` attempts; another while the last call's tag is `outcome`. */
   | {
       kind: "retry";
@@ -433,6 +440,13 @@ export function lowerBody(
           body: block(s.body),
         };
       }
+      case "while":
+        return {
+          kind: "while",
+          test: expr(s.test),
+          ...(s.bound ? { bound: expr(s.bound) } : {}),
+          body: block(s.body),
+        };
       case "retry":
         return {
           kind: "retry",

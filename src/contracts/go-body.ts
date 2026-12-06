@@ -403,6 +403,25 @@ function statements(
         );
         break;
       }
+      case "while": {
+        const iterations = s.bound ? unique(f, "iterations") : null;
+        if (iterations) f.scope.imports.add("math/big");
+        out.push(
+          ...(iterations ? [`${indent}${iterations} := big.NewInt(0)`] : []),
+          `${indent}for ${expression(f, s.test)} {`,
+          ...(iterations && s.bound
+            ? [
+                `${indent}    if ${iterations}.Cmp(${expression(f, s.bound)}) >= 0 {`,
+                `${indent}        panic("while loop exceeded its bound")`,
+                `${indent}    }`,
+                `${indent}    ${iterations} = new(big.Int).Add(${iterations}, big.NewInt(1))`,
+              ]
+            : []),
+          ...nested(s.body),
+          `${indent}}`,
+        );
+        break;
+      }
       case "retry": {
         f.scope.imports.add("math/big");
         const attempt = unique(f, "attempt");
@@ -537,7 +556,7 @@ const hasRetry = (body: ContractStatement[]): boolean =>
       s.kind === "retry" ||
       (s.kind === "if" && (hasRetry(s.yes) || hasRetry(s.no))) ||
       (s.kind === "match" && s.arms.some((a) => hasRetry(a.body))) ||
-      (s.kind === "for" && hasRetry(s.body)),
+      ((s.kind === "for" || s.kind === "while") && hasRetry(s.body)),
   );
 
 /** Function body lines for a lowered flow or rule; throws GoUnsupported. */
