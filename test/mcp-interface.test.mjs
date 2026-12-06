@@ -102,14 +102,19 @@ test("one MCP session: a recipe's actual returned value; virtual files and impor
     {
       const main =
         'import "types.pym"; flow create() -> Request { return Request { id: 1 }; }';
+      // Interfaces and implementations sit beside the shared types.
+      const types =
+        "type Request = { id: Nat }; interface Sized { op size() -> Nat; } impl Sized for Request { op size() -> Nat; }";
       const checked = await call(client, "check_design", {
         file: "main.pym",
-        buffers: {
-          "main.pym": main,
-          "types.pym": "type Request = { id: Nat };",
-        },
+        buffers: { "main.pym": main, "types.pym": types },
       });
+      assert.equal(checked.session.state, "Completed");
       assert.equal(checked.findings.errors, 0);
+      await call(client, "emit_scaffold", {
+        runId: checked.runId,
+        target: "typescript",
+      });
       const type = await call(client, "design_interface", {
         action: "type",
         runId: checked.runId,
