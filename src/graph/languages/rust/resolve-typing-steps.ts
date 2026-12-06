@@ -306,7 +306,35 @@ export function fieldOf(
     syntax: "",
   };
   const gap = shapeGap(st, ref.text, generics);
-  if (gap) return shapeTyping(gap === "generic" ? "generic-field" : gap, typed);
+  if (gap === "generic") {
+    // A field typed by one of the struct's own parameters has the owner's
+    // written argument for it, read where the owner is written.
+    const params = ((data(s).typeGenerics ?? []) as string[]).filter(
+      (g) => !g.startsWith("'"),
+    );
+    const owner = withoutLifetimes(ex.text);
+    const args = owner.includes("<")
+      ? splitArguments(st, owner.slice(owner.indexOf("<")))
+      : null;
+    const index = params.indexOf(compact(ref.text));
+    const arg = index >= 0 && args?.length === params.length ? args[index] : "";
+    if (!arg) return { gap: "generic-field" };
+    const argument: Typed = {
+      ...typed,
+      text: arg.trim(),
+      loc: ex.loc,
+      scope: ex.scope,
+      generics: t.generics,
+    };
+    const inner = shapeGap(st, argument.text, argument.generics);
+    if (inner)
+      return shapeTyping(
+        inner === "generic" ? "generic-field" : inner,
+        argument,
+      );
+    return argument;
+  }
+  if (gap) return shapeTyping(gap, typed);
   return typed;
 }
 

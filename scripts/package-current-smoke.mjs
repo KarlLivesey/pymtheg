@@ -255,6 +255,8 @@ try {
   });
   assert.equal(eventForm.template.schema, "pymtheg.declaration-template/v1");
   eventForm.template.edit.name = "PackagedEvents";
+  // The form starts from an example with a safety rule; this model has none.
+  eventForm.template.edit.invariants = [];
   eventForm.template.edit.events.push({
     name: "advance",
     guard: "",

@@ -73,7 +73,9 @@ export function ArchitectureViewDetail({
       {detail ? (
         <>
           <span className="eyebrow">
-            STORED DESIGN · STATUS IS A RECORDED CLAIM
+            {shown(detail.entity) === detail.entity.status
+              ? "STORED DESIGN · STATUS IS A RECORDED CLAIM"
+              : "STORED DESIGN · STATUS FROM LINKED CODE"}
           </span>
           <h2>{detail.entity.key}</h2>
           {detail.entity.conflictOf && (
