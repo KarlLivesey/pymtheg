@@ -102,7 +102,7 @@ export function RecordPicker({
       />
       {error && <p role="alert">{error}</p>}
       {open && page && (
-        <div id={list} role="group" aria-label={label + " matches"}>
+        <div id={list} role="group" aria-label="Search results">
           <p className="muted">
             {page.total} {page.total === 1 ? "match" : "matches"}
           </p>
