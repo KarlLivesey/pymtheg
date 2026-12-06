@@ -241,9 +241,8 @@ on read-only access; no stronger filesystem byte-identity guarantee is claimed.
 **read_architecture** pages unverified planning records, documents and source
 contracts. Code questions use `code_graph`; links from records to code use
 `requirement_links` (`add`, `remove`, `check`, `difference`); planned versus
-built uses `plan_versions`. The earlier TS/JS implementation tools
-(`read_implementation`, `observe_implementation`, `link_implementation`,
-`compare_implementation`, `unlink_implementation`) were retired in favour of
+built uses `plan_versions`. The earlier TS/JS implementation tools (read,
+observe, link, compare and unlink implementation) were retired in favour of
 these.
 
 ```js

@@ -4670,7 +4670,7 @@ as current.
 
 **Decided (manager, 6 December 2026):** the observed-code store (captured
 TS/JS code versions) is retired in favour of the code graph; requirement links
-are the one record-to-code store. The MCP tools `read_implementation`,
-`observe_implementation`, `link_implementation`, `compare_implementation` and
-`unlink_implementation` are removed: use `code_graph`, `requirement_links`
-(`add`, `remove`, `check`, `difference`) and `plan_versions`.
+are the one record-to-code store. The five MCP implementation tools (read,
+observe, link, compare and unlink implementation) are removed: use
+`code_graph`, `requirement_links` (`add`, `remove`, `check`, `difference`)
+and `plan_versions`.
