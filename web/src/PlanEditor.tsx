@@ -4,6 +4,7 @@ import {
   resolveArchitectureTarget,
 } from "../../src/architecture/planning";
 import { useState, useEffect, useEffectEvent, useRef } from "react";
+import { RecordPicker } from "./RecordPicker";
 import { LinkedTargetComparison } from "./LinkedTargetComparison";
 import { SourcePlanLinks } from "./SourcePlanLinks";
 import { ArchitectureConflictReview } from "./ArchitectureConflictReview";
@@ -20,7 +21,6 @@ import {
   planItemSchema,
   planKinds,
   planConnectionKinds,
-  indexSchema,
   type PlanItem,
   type ArchitectureEntity,
 } from "../../src/architecture/schema";
@@ -224,7 +224,12 @@ export function PlanEditor({
           />
         </label>
       </div>
-      <PlanStructureFields item={item} entities={entities} onChange={setItem} />
+      <PlanStructureFields
+        item={item}
+        entities={entities}
+        revision={revision}
+        onChange={setItem}
+      />
       <label>
         What and why
         <textarea
@@ -261,23 +266,15 @@ export function PlanEditor({
             </option>
           ))}
         </select>
-        <input
-          className="text-input"
-          aria-label="Planning record or document"
-          list="architecture-record-targets"
+        <RecordPicker
+          label="Planning record or document"
+          scope="targets"
+          revision={revision}
           value={target}
-          onChange={(e) => setTarget(e.target.value)}
+          onChange={setTarget}
+          onPick={(r) => setTarget(r.id)}
           placeholder="Find a planning record or document"
         />
-        <datalist id="architecture-record-targets">
-          {entities
-            .filter((e) => e.kind !== "owner" && !e.id.startsWith("source:"))
-            .map((e) => (
-              <option key={e.id} value={e.id}>
-                {e.name}
-              </option>
-            ))}
-        </datalist>
         <button
           className="button secondary"
           disabled={!target.trim()}
@@ -532,22 +529,9 @@ export function PlanEditor({
             target: targetRecord,
             item: planItemSchema.parse(item),
             label: (editing ? "Update: " : "Add: ") + item.title.slice(0, 140),
+            answer: "saved",
           })
-            .then((raw) => {
-              const saved = indexSchema.parse(raw),
-                entity = saved.entities.find(
-                  (e) =>
-                    (e.id === "plan:" + item.id ||
-                      e.conflictOf === "plan:" + item.id) &&
-                    e.document ===
-                      (targetRecord?.document ?? "architecture/plan.json"),
-                );
-              if (!entity)
-                throw Error(
-                  "Saved record is not present in the returned revision",
-                );
-              return onSaved(entity.id);
-            })
+            .then((raw) => onSaved((raw as { record: string }).record))
             .catch((e) => {
               setError(String(e));
               if (
