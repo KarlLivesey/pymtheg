@@ -12,7 +12,7 @@ variant = name [ '(' typeRef ')' ] ;
 typeRef = name [ '<' typeRef { ',' typeRef } '>' ] ;
 resource = 'resource' name '{' 'states' names ';' 'initial' name ';'
            'terminal' names ';' { name '->' name ';' } '}' ;
-params = '(' [ [ 'take' | 'borrow' ] name ':' typeRef { ',' ... } ] ')' ;
+params = '(' [ [ 'take' | 'borrow' [ 'mut' ] ] name ':' typeRef { ',' ... } ] ')' ;
 op = 'op' name params '->' typeRef metadata ';' ;
 rule = 'rule' name params '->' typeRef metadata '=' expr ';' ;
 flow = 'flow' name params '->' typeRef metadata block [ 'on' 'cancel' block ] ;
@@ -31,7 +31,7 @@ statement = 'let' name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
           | 'own' name ':' name ';' | 'move' name ';'
           | 'transition' name '->' name ';' | 'unknown' string ';' ;
-args = [ ['take'|'borrow'] expr { ',' ... } ] ;
+args = [ ['take'|'borrow' ['mut']] expr { ',' ... } ] ;
 expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
      | name '(' args ')' | name '{' fieldsValues '}' | '[' [args] ']'
      | '(' expr ')' | unary expr | expr binary expr | 'unknown' string ;
@@ -48,7 +48,9 @@ machineExpr = ... | name '[' expr ']' | ('all'|'any') '(' name 'in' size ',' exp
 
 `for i in N` is a cardinality loop, not list iteration; `for i in list`
 uses the list bound. Integer cardinality loops bind a Nat index; list loops bind an element. Bounded collection types and symbolic Nat
-parameters use `bound parameter <= integer`. Result errors are a named union;
+parameters use `bound parameter <= integer`. A callee's `ensures result.count <= E`
+(or `result.field.count`) bounds loops over the value bound by `call … as x`.
+An op with any `cost` line costs 0 in the metrics it does not name. Result errors are a named union;
 Ok carries its success payload. Unit is `unit`. No implicit exceptions.
 Effects are qualified service tokens such as `remote.Payments` or `state.file`.
 Resource parameters use `take f: File`; initial state is the resource's initial

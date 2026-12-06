@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { sourceFileName } from "../shared/identity-values.js";
+import type { PassMode } from "../language/ast.js";
 import { readSignatureEdit } from "./interface-data.js";
 import {
   buildInterface,
@@ -18,7 +19,7 @@ export interface RecipeOptions {
   inputs: {
     name: string;
     type: InterfaceType;
-    mode?: "value" | "take" | "borrow";
+    mode?: PassMode;
   }[];
   output: InterfaceType;
   effects?: { kind: string; target: string }[];

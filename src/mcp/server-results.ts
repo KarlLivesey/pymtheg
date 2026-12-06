@@ -43,11 +43,16 @@ export function registerResultTools(
         a.runId,
         ctx.mcpReq.signal,
       );
-      if (!run.ir)
+      const ir = await agentWorkspace.typedModel(
+        workspace,
+        run,
+        ctx.mcpReq.signal,
+      );
+      if (!ir)
         throw Error(
           run.report.diagnostics.some((d) => d.severity === "error")
             ? "This run has error findings and no typed model. Fix the design, check it again and use the new runId."
-            : "The typed model for this run is no longer retained (only the three newest are kept). Check the design again and use the new runId.",
+            : "The typed model for this run cannot be derived again because its source changed. Check the design again and use the new runId.",
         );
       const errors = run.report.diagnostics.filter(
         (d) => d.severity === "error",
@@ -58,7 +63,7 @@ export function registerResultTools(
         );
       const contracts = await emitOutput(
         workspace.outputs,
-        contractDocument(run.ir),
+        contractDocument(ir),
         a.target,
         "fail-fast",
         ctx.mcpReq.signal,
@@ -91,13 +96,18 @@ export function registerResultTools(
         a.runId,
         ctx.mcpReq.signal,
       );
-      if (!run.ir)
+      const ir = await agentWorkspace.typedModel(
+        workspace,
+        run,
+        ctx.mcpReq.signal,
+      );
+      if (!ir)
         throw Error(
           "No typed model is available for this run. Re-run check_design, then use the new run ID.",
         );
       const emitted = await emitOutput(
         workspace.outputs,
-        contractDocument(run.ir, a.body),
+        contractDocument(ir, a.body),
         a.target,
         a.body,
         ctx.mcpReq.signal,

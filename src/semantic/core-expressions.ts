@@ -65,8 +65,18 @@ export function invocation(
       expect(ctx, actual, resolve(ctx, p.type, d), a.expr.span, [p.span]);
       if (a.mode === "borrow" && actual.kind === "nominal") {
         const resource = ctx.ir.symbols.get(actual.id);
+        // A state effect on R is attributed to a parameter of R passed by
+        // take or borrow mut; only without one does it mutate a read borrow.
         if (
           resource?.kind === "resource" &&
+          !d.params.some((q) => {
+            const qt = resolve(ctx, q.type, d);
+            return (
+              (q.mode === "take" || q.mode === "borrow mut") &&
+              qt.kind === "nominal" &&
+              qt.id === actual.id
+            );
+          }) &&
           [...(ctx.ir.effects.get(d.id) ?? new Set(d.meta.effects))].some(
             (effect) =>
               effect === "state." + resource.name ||
@@ -76,7 +86,7 @@ export function invocation(
           add(
             ctx,
             "O005",
-            "Borrowed resource passed to a mutating operation",
+            "Borrowed resource passed to a mutating operation; use borrow mut",
             a.expr.span,
             [p.span],
           );
