@@ -24,6 +24,7 @@ const files = () => {
   return JSON.parse(pack.stdout)[0].files.map((f) => f.path);
 };
 const userDocs = [
+  "docs/README.md",
   "docs/agent-workflow.md",
   "docs/code-guide.md",
   "docs/grammar.md",
