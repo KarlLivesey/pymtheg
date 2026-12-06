@@ -180,6 +180,11 @@ try {
     path: browserEvidence("evidence/product-audit/code-graph-finished.png"),
     fullPage: true,
   });
+  // And on the folder that holds it.
+  await crumbs.getByRole("button", { name: "Project" }).click();
+  await node("service").focus();
+  await page.keyboard.press(" ");
+  await expect(planned).toContainText("Compute the total");
   console.log(
     "The code graph opens folders, files and declarations with their source, focuses on what touches a declaration, and plans items from the graph where they will live and as parts of a planned item.",
   );

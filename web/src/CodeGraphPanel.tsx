@@ -18,7 +18,8 @@ import { short, type DrawnEdge, type DrawnNode } from "./CodeGraphCanvas";
 export type PanelNode =
   | { type: "symbol"; id: string }
   | { type: "file"; path: string }
-  | { type: "group"; node: DrawnNode; fan: FanCount[] }
+  /** A folder's group has its path. */
+  | { type: "group"; node: DrawnNode; fan: FanCount[]; path?: string }
   | { type: "plan"; item: string };
 
 export interface FocusTarget {
@@ -117,7 +118,9 @@ export function CodeGraphPanel({
       ? selected.path
       : selected?.type === "symbol"
         ? detail?.file
-        : undefined;
+        : selected?.type === "group"
+          ? selected.path
+          : undefined;
   const linkedKey = codePath
     ? planning.revision +
       " path=" +
@@ -126,10 +129,11 @@ export function CodeGraphPanel({
         ? "&id=" + encodeURIComponent(selected.id)
         : "")
     : "";
-  const [linked, setLinked] = useState<{ key: string; items: string[] }>({
-    key: "",
-    items: [],
-  });
+  const [linked, setLinked] = useState<{
+    key: string;
+    items: string[];
+    total: number;
+  }>({ key: "", items: [], total: 0 });
   useEffect(() => {
     if (!linkedKey) return;
     const abort = new AbortController();
@@ -141,26 +145,32 @@ export function CodeGraphPanel({
       .then((answer) =>
         setLinked({
           key: linkedKey,
-          items: (answer as { items: string[] }).items,
+          ...(answer as { items: string[]; total: number }),
         }),
       )
       .catch(() => {
         // The version's own items still show; the panel's reads report errors.
-        if (!abort.signal.aborted) setLinked({ key: linkedKey, items: [] });
+        if (!abort.signal.aborted)
+          setLinked({ key: linkedKey, items: [], total: 0 });
       });
     return () => abort.abort();
   }, [linkedKey]);
   // Until the lookup answers, "nothing links here" would be a guess.
   const linkedPending =
-    (selected?.type === "symbol" || selected?.type === "file") &&
+    (selected?.type === "symbol" ||
+      selected?.type === "file" ||
+      (selected?.type === "group" && selected.path !== undefined)) &&
     !error &&
     (codePath === undefined || (!!codePath && linked.key !== linkedKey));
+  const linkedNow = linked.key === linkedKey ? linked : { items: [], total: 0 };
   const plannedHere = [
-    ...new Set([
-      ...planItems.map((i) => i.item),
-      ...(linked.key === linkedKey ? linked.items : []),
-    ]),
+    ...new Set([...planItems.map((i) => i.item), ...linkedNow.items]),
   ];
+  // The lookup sends a first page: its total counts the rest.
+  const plannedTotal = Math.max(
+    plannedHere.length,
+    plannedHere.length - linkedNow.items.length + linkedNow.total,
+  );
   if (!selected) {
     const degree = new Map<string, number>();
     // Code links only: planned connections are not links in the code.
@@ -333,6 +343,7 @@ export function CodeGraphPanel({
         {(plan?.version || plannedHere.length > 0) && (
           <PlannedNotes
             items={plannedHere}
+            total={plannedTotal}
             pending={linkedPending}
             version={
               plan?.version
