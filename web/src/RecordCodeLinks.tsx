@@ -137,7 +137,12 @@ export function RecordCodeLinks({
             </p>
           ) : (
             links.proposal && (
-              <p className="muted">No link proposed: {links.proposal.reason}</p>
+              <p className="muted">
+                {links.proposal.status === "present"
+                  ? "Planned location present: "
+                  : "No link proposed: "}
+                {links.proposal.reason}
+              </p>
             )
           )}
         </>
