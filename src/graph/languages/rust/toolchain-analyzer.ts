@@ -61,6 +61,17 @@ export async function analyzerIndex(
   await writeFile(join(run, "analyzer.json"), JSON.stringify(config));
   const output = join(run, "index.scip");
   const started = performance.now();
+  // The index and the diagnostics scan are two independent analyses of the
+  // same copy: they run at once (Cargo's lock on the shared target folder
+  // orders their builds), and a failed index stops the scan.
+  const stopScan = new AbortController();
+  const scanOptions = options(limitMs);
+  const scan = runProcess(analyzer, ["diagnostics", "."], {
+    ...scanOptions,
+    signal: scanOptions.signal
+      ? AbortSignal.any([scanOptions.signal, stopScan.signal])
+      : stopScan.signal,
+  });
   const result = await runProcess(
     analyzer,
     [
@@ -73,11 +84,17 @@ export async function analyzerIndex(
     ],
     options(limitMs),
   );
+  if (result.kind !== "exited" || result.code !== 0) {
+    stopScan.abort();
+    await scan;
+  }
   cancelled(result);
   if (result.kind !== "exited" || result.code !== 0)
     return {
       unavailable: `rust-analyzer ${result.kind === "exited" ? `exited ${result.code}` : result.kind}: ${result.stderr.trim().split("\n").slice(-3).join(" ")}`,
     };
+  // The build outputs are read once both analyses have finished building.
+  const diagnostics = await scan;
   let size: number;
   try {
     size = (await stat(output)).size;
@@ -95,13 +112,7 @@ export async function analyzerIndex(
     partial.push(
       ...missing.macros.map((name) => `proc macro ${name} was not built`),
     );
-  // Proc macros that failed to expand, per file. The same target folder,
-  // so build scripts and proc macros are not built again.
-  const diagnostics = await runProcess(
-    analyzer,
-    ["diagnostics", "."],
-    options(limitMs),
-  );
+  // Proc macros that failed to expand, per file.
   cancelled(diagnostics);
   const failures = procMacroFailures(diagnostics.stdout, cwd);
   const inactive = inactiveRanges(diagnostics.stdout, cwd);
