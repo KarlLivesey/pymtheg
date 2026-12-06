@@ -252,3 +252,37 @@ async function fileHash(path: string): Promise<string> {
     digest.update(chunk as Buffer);
   return digest.digest("hex");
 }
+
+/**
+ * A planning store remembers the project identity it was first written under
+ * (`.pymtheg/project.json`). A marker naming another project (a different id
+ * after a merge, a copy or a re-init) is refused, so one project's designs
+ * are never read or written as another's. True when the store has no
+ * identity yet; its first writable open records it (`recordStoreProject`).
+ */
+export function checkStoreProject(db: Database, project: string): boolean {
+  const hasMeta = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta'")
+    .get();
+  const stored = hasMeta
+    ? db.prepare("SELECT value FROM meta WHERE key='project'").get()?.value
+    : undefined;
+  if (stored === undefined) return true;
+  if (stored !== project)
+    throw Error(
+      `The planning store belongs to project ${String(stored)}, but .pymtheg/project.json names project ${project}. Restore the project marker (for example from Git) so the identities match; nothing was changed.`,
+    );
+  return false;
+}
+/** Records the project identity in a store that has none, then checks it. */
+export function recordStoreProject(db: Database, project: string) {
+  beginImmediate(db);
+  try {
+    db.prepare("INSERT OR IGNORE INTO meta VALUES('project',?)").run(project);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  checkStoreProject(db, project);
+}
