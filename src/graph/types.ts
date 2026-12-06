@@ -574,6 +574,11 @@ export interface GraphStorage {
     module: string,
     paths: ReadonlySet<string>,
   ): StorageResult<GraphLink[]>;
+  /**
+   * Optional: write transactions this connection began with the rollback
+   * journal because another connection refused it the write-ahead log.
+   */
+  writesWithoutLog?(): number;
   /** Optional row counts; the indexer otherwise counts decoded reads. */
   counts?(): StorageResult<{
     symbols: number;

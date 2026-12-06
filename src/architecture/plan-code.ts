@@ -37,7 +37,10 @@ const hasTable = (db: Database) =>
 
 export function ensureCodeLinkIndex(db: Database) {
   if (hasTable(db))
-    db.exec("CREATE INDEX IF NOT EXISTS code_links_key ON code_links (key)");
+    db.exec(
+      "CREATE INDEX IF NOT EXISTS code_links_key ON code_links (key);" +
+        "CREATE INDEX IF NOT EXISTS code_links_path ON code_links (json_extract(body, '$.symbol.path'));",
+    );
 }
 
 const toLink = (row: Record<string, unknown>): StoredCodeLink => ({
@@ -162,4 +165,21 @@ export async function withPlanCode<T>(
   } finally {
     graphStore.close(graph);
   }
+}
+
+/** The records (`plan:R1`) with an active code link recorded in a file, or
+ * under a folder, one at a time in record order. The path is the one the
+ * link recorded (a moved link keeps it until refreshed). */
+export function* recordsWithCodeAt(
+  db: Database,
+  path: string,
+): Generator<string> {
+  if (!hasTable(db)) return;
+  const prefix = path.replace(/\/+$/, "") + "/";
+  for (const row of db
+    .prepare(
+      "SELECT DISTINCT json_extract(body, '$.record') AS record FROM code_links WHERE removed = 0 AND (json_extract(body, '$.symbol.path') = ? OR (json_extract(body, '$.symbol.path') >= ? AND json_extract(body, '$.symbol.path') < ?)) ORDER BY record",
+    )
+    .iterate(path, prefix, prefix + "\uffff"))
+    yield String(row.record);
 }

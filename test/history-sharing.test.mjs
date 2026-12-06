@@ -147,12 +147,14 @@ test("checkpoints keep their save order through equal or backward clocks, reopen
       ].entries()) {
         Date.prototype.toISOString = () => time;
         ids.push(
-          (await saveStoreCheckpoint(
-            source,
-            `save ${i}`,
-            "clock",
-            design(String(i % 2)),
-          )).id,
+          (
+            await saveStoreCheckpoint(
+              source,
+              `save ${i}`,
+              "clock",
+              design(String(i % 2)),
+            )
+          ).id,
         );
       }
     } finally {
@@ -186,7 +188,10 @@ test("checkpoints keep their save order through equal or backward clocks, reopen
     await assert.rejects(() => importStoreHistory(empty, corrupt), /cycle/);
     const missing = exportStoreHistory(source);
     missing.revisions[0].parentId = "f".repeat(64);
-    await assert.rejects(() => importStoreHistory(empty, missing), /missing parent/);
+    await assert.rejects(
+      () => importStoreHistory(empty, missing),
+      /missing parent/,
+    );
     assert.equal(readStoreIndex(empty), null);
   }));
 
@@ -202,7 +207,12 @@ test("record identities survive edits and reopen; removed and re-added records g
       entity(exportStoreRecordedHistory(store).records, "R1").id,
       requirement.id,
     );
-    await saveStoreCheckpoint(store, "unlinked", "local", plan("Edited", false));
+    await saveStoreCheckpoint(
+      store,
+      "unlinked",
+      "local",
+      plan("Edited", false),
+    );
     closeArchitectureStore(store);
     store = await open("", { writer: writer("machine-B", "Bob") });
     await saveStoreCheckpoint(store, "linked again", "local", plan());
@@ -226,7 +236,12 @@ test("record identities survive edits and reopen; removed and re-added records g
         text: JSON.stringify({ schema: "pymtheg.plan/v1", items: [] }),
       })),
     );
-    await saveStoreCheckpoint(store, "back", "local", plan("Another requirement"));
+    await saveStoreCheckpoint(
+      store,
+      "back",
+      "local",
+      plan("Another requirement"),
+    );
     const back = entity(exportStoreRecordedHistory(store).records, "R1");
     assert.notEqual(back.id, requirement.id);
     assert.equal(back.previous, requirement.id);
@@ -383,7 +398,12 @@ test("the recorded author comes from the account, then USER or LOGNAME, and a sa
 test("history from before recorded changes is read without migration", () =>
   withRoot(async (root, open) => {
     let store = await open("", { writer: writer("machine-A") });
-    const revision = await saveStoreCheckpoint(store, "legacy", "old source", plan());
+    const revision = await saveStoreCheckpoint(
+      store,
+      "legacy",
+      "old source",
+      plan(),
+    );
     const legacyExport = exportStoreHistory(store);
     closeArchitectureStore(store);
     const db = openDatabase(storagePath(root, "planning"));
@@ -404,8 +424,18 @@ test("branch reviews and withdrawals travel with history, are attributed, and ne
     const c = await open("c");
     await saveStoreCheckpoint(a, "Base", "test", design("base"));
     await importStoreHistory(b, exportStoreHistory(a));
-    const local = await saveStoreCheckpoint(a, "Local", "test", design("local"));
-    const remote = await saveStoreCheckpoint(b, "Remote", "test", design("remote"));
+    const local = await saveStoreCheckpoint(
+      a,
+      "Local",
+      "test",
+      design("local"),
+    );
+    const remote = await saveStoreCheckpoint(
+      b,
+      "Remote",
+      "test",
+      design("remote"),
+    );
     await importStoreHistory(a, exportStoreHistory(b));
     const reviewed = (store) =>
       branchReview(storeRevisions(store), local.id).find(
