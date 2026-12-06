@@ -107,6 +107,12 @@ export async function createRequirement(
   }
 }
 
+/** The record's current content hash, recorded as reviewed with the link. */
+const recordHash = (store: ArchitectureStore, record: string) => {
+  const hash = planningRecords(store).get(record)?.contentHash;
+  return hash === undefined ? {} : { reviewedRecordHash: hash };
+};
+
 export interface CodeLinkIdInput extends CodeLinkOptions {
   /** Link UUID, or a unique prefix of at least 8 characters. */
   link: string;
@@ -218,7 +224,9 @@ export async function refreshCodeLink(
       JSON.stringify(fingerprint) === JSON.stringify(link.fingerprint) &&
       JSON.stringify(ref) === JSON.stringify(link.symbol) &&
       JSON.stringify(twins) === JSON.stringify(link.twins) &&
-      link.reviewedText === reviewedTextField(text).reviewedText
+      link.reviewedText === reviewedTextField(text).reviewedText &&
+      !before.recordChanged &&
+      link.reviewedRecordHash !== undefined
     )
       return {
         schema: codeLinkSchema,
@@ -243,6 +251,7 @@ export async function refreshCodeLink(
       twins,
       reviewedText: undefined,
       ...reviewedTextField(text),
+      ...recordHash(store!, link.record),
       hint: { line: before.current.line ?? 0, graphId: before.current.graphId },
       refreshed: input.writer ? input.writer.now() : new Date().toISOString(),
     });
@@ -306,6 +315,7 @@ async function relink(
     twins: captured.twins,
     reviewedText: undefined,
     ...reviewedTextField(captured.text),
+    ...recordHash(store, link.record),
     hint: { line: symbol.line ?? 0, graphId: symbol.id },
     refreshed: options.writer ? options.writer.now() : new Date().toISOString(),
   });

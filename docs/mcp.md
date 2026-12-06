@@ -1,8 +1,14 @@
 # Pymtheg for coding agents
 
-Start a local stdio server with `pymtheg mcp` from the project directory.
-If your MCP client starts it from elsewhere, set the client's working directory
-to the project or use `pymtheg mcp /absolute/project`. To launch a built checkout,
+```sh
+npm install --global pymtheg
+pymtheg install                    # once: adds `pymtheg mcp` to your coding agents
+cd your-project && pymtheg init
+```
+
+Without a directory, `pymtheg mcp` serves the project the agent is opened in:
+the client's first root when it offers roots, else its working folder.
+`pymtheg mcp /absolute/project` fixes the project. To launch a built checkout,
 use `node /absolute/checkout/dist/cli/main.js mcp` from the project directory.
 For checkout builds use `npm ci --ignore-scripts` then `npm run build:core`;
 contributors run these through `pymtheg-dev`, as AGENTS.md requires.
