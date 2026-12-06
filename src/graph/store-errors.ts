@@ -9,6 +9,9 @@ export class GraphIndexTakenOver extends Error {
   readonly retryable = true;
   readonly action: string =
     "Wait for the other graph index run to finish, then retry if its result is not complete. No complete answer is claimed.";
+  /** The message for an MCP client, which runs no CLI command. */
+  mcpMessage =
+    "Another graph index run (another server, the background Rust toolchain route, or a CLI) took this store over, or the store changed while this run read it; this run stopped without writing more.";
   constructor() {
     super(
       "Another graph index run started on this store and took it over (or the store changed while this run was reading it); this run stopped without writing more. Run `pymtheg graph index` again if the other run did not finish.",
@@ -30,6 +33,19 @@ export class GraphIndexStale extends GraphIndexTakenOver {
     super();
     this.message =
       "The project changed after this graph index run read it. The run stopped before writing graph rows. Run `pymtheg graph index` again.";
+    this.mcpMessage =
+      "The project changed after this graph index run read it; the run stopped before writing graph rows.";
     this.name = "GraphIndexStale";
+  }
+}
+
+/**
+ * Auto-sync: a store another process is creating has no schema or
+ * identity yet. A reader answers as if there were no index, and says so.
+ */
+export class GraphIndexUnborn extends Error {
+  constructor() {
+    super("The graph index is still being created.");
+    this.name = "GraphIndexUnborn";
   }
 }

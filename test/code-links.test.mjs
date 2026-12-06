@@ -44,6 +44,7 @@ import { startVersion as startVersionRows } from "../dist/architecture/plan-vers
 import {
   closeArchitectureStore,
   openArchitectureStore,
+  writeStoreCodeLink,
 } from "../dist/architecture/store.js";
 import {
   connectionsInto,
@@ -1428,6 +1429,59 @@ test("plan versions: built comes from code links; finish needs every item built,
     } finally {
       closeArchitectureStore(store);
     }
+    // A clone has the folder but no database: its first command loads it,
+    // with the same versions, links and link history.
+    const clone = await mkdtemp(join(tmpdir(), "pym-code-links-clone-"));
+    const local = [".pymtheg/shared", ".pymtheg/rebuildable"].map((p) =>
+      join(root, p),
+    );
+    await cp(root, clone, {
+      recursive: true,
+      filter: (path) => !local.some((p) => path.startsWith(p)),
+    });
+    const cloned = { root: clone, writer };
+    const designAt = async (at) => {
+      const s = await openArchitectureStore(at, { readOnly: true });
+      try {
+        return storeDesignContent(s);
+      } finally {
+        closeArchitectureStore(s);
+      }
+    };
+    try {
+      assert.deepEqual(
+        (await codeLinkHistory(cloned)).entries,
+        (await codeLinkHistory(options)).entries,
+      );
+      assert.deepEqual(await designAt(clone), await designAt(root));
+      // A pull that changes a record is loaded by the next command.
+      const r2 = join(clone, ".pymtheg/design/plan/records/R2.json");
+      const edit = async (title) => {
+        const record = JSON.parse(await readFile(r2, "utf8"));
+        await writeFile(
+          r2,
+          JSON.stringify({ ...record, title }, null, 2) + "\n",
+        );
+      };
+      await edit("Pulled title");
+      await codeLinkHistory(cloned);
+      const titleOf = async () =>
+        JSON.parse(
+          (await designAt(clone)).documents.find(
+            (d) => d.path === "architecture/plan.json",
+          ).text,
+        ).items.find((i) => i.id === "R2").title;
+      assert.equal(await titleOf(), "Pulled title");
+      // The database and the folder both changed: refused, nothing changed.
+      const direct = await openArchitectureStore(clone, { writer });
+      await writeStoreCodeLink(direct, "local-only", { record: "R2" });
+      closeArchitectureStore(direct);
+      await edit("Pulled again");
+      await assert.rejects(() => codeLinkHistory(cloned), /both changed/);
+      assert.equal(await titleOf(), "Pulled title");
+    } finally {
+      await rm(clone, { recursive: true, force: true });
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -1749,7 +1803,11 @@ test("drift compares planned connections by kind, and a record's parent with the
           item: "S",
           title: "Save",
           kind: "function",
-          connections: [{ kind: "satisfies", to: "Q" }],
+          // Planned the reverse of the code (Load calls Save).
+          connections: [
+            { kind: "satisfies", to: "Q" },
+            { kind: "calls", to: "L" },
+          ],
         },
         // A requirement linked to the same code as the function that
         // satisfies it; and an item with no place yet.
@@ -1766,14 +1824,18 @@ test("drift compares planned connections by kind, and a record's parent with the
       await createCodeLink({ ...options, record, selector });
     const drift = await planDrift(options);
     // Load's receiver is Repo (part-of met) and Load calls Save (calls met);
-    // nothing in the code uses Save as a type. S and Q share Save, so S
+    // nothing in the code uses Save as a type, and Save does not call Load
+    // (a call is met only the planned way). S and Q share Save, so S
     // satisfies Q holds, and Save's connections are S's, not Q's.
     assert.deepEqual(
       drift.missing.map((d) => [d.from, d.to, d.kind, d.codeKinds]),
-      [["plan:L", "plan:S", "uses-type", ["calls"]]],
+      [
+        ["plan:L", "plan:S", "uses-type", ["calls"]],
+        ["plan:S", "plan:L", "calls", ["calls"]],
+      ],
     );
     assert.deepEqual(drift.unplanned, []);
-    assert.equal(drift.compared, 4);
+    assert.equal(drift.compared, 5);
     assert.deepEqual(
       (await plannedUnplaced(options)).items.map((i) => [
         i.item,

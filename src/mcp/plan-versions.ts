@@ -7,6 +7,7 @@
  * without syncing on this thread. When the update cannot finish in time, or
  * another job holds the graph, the answer says so and keeps
  * `graph.staleFiles`. */
+import { graphSyncStatus } from "./graph-sync.js";
 import { plannedItemSchema } from "../architecture/plan-item-input.js";
 import { z } from "zod";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
@@ -53,12 +54,16 @@ const changing = new Set([
 const syncing = new Set(["status", "item", "drift", "finish"]);
 
 interface GraphUpdate {
-  state: "updated" | "running" | "failed" | "busy";
+  /** `current` and `pending`: auto-sync keeps the index (nothing waited for). */
+  state: "updated" | "running" | "failed" | "busy" | "current" | "pending";
   jobId?: string;
 }
 /** Syncs stale files with the existing graph job (an incremental re-index of
  * changed files), waiting at most the inline bound. Never refuses the call. */
 async function updateGraph(workspace: AgentWorkspace): Promise<GraphUpdate> {
+  const auto = await graphSyncStatus(workspace.sync);
+  if (auto.mode === "watching" || auto.mode === "reading")
+    return { state: auto.pending ? "pending" : "current" };
   const running = graphJobs.activeId(workspace.graph);
   if (running) return { state: "busy", jobId: running };
   if (linkJobs.activeId(workspace.links)) return { state: "busy" };

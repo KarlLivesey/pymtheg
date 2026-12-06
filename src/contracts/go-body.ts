@@ -157,6 +157,9 @@ function expression(f: Frame, e: ContractExpr): string {
       return e.value === null ? "struct{}{}" : JSON.stringify(e.value);
     case "integer":
       return integer(f, e.value);
+    case "duration":
+      f.scope.imports.add("time");
+      return `${e.ms} * time.Millisecond`;
     case "local": {
       const local = lookup(f, e.name);
       if (local.split)
@@ -404,6 +407,9 @@ function statements(
         out.push(
           `${indent}for ${attempt} := big.NewInt(1); ${attempt}.Cmp(${expression(f, s.count)}) <= 0; ${attempt} = new(big.Int).Add(${attempt}, big.NewInt(1)) {`,
           ...(s.backoff ? [`${indent}    // Backoff: ${s.backoff}.`] : []),
+          ...(s.within
+            ? [`${indent}    // Start no attempt once ${s.within} have passed.`]
+            : []),
           ...nested(s.body),
           `${indent}    if lastTag != ${JSON.stringify(s.outcome)} {`,
           `${indent}        break`,

@@ -135,6 +135,15 @@ try {
   await createRequirement({ ...options, id: "R4", title: "Report" });
   await expect(page.getByRole("button", { name: /^Report/ })).toBeVisible();
   await expect(linked).toContainText("start (function)");
+  // Removing a link asks first; keeping it changes nothing.
+  await linked.getByRole("button", { name: "Remove link to start" }).click();
+  const confirm = linked.getByRole("group", { name: "Remove link to start?" });
+  await confirm.getByRole("button", { name: "Keep link" }).click();
+  await expect(linked).toContainText("start (function)");
+  await linked.getByRole("button", { name: "Remove link to start" }).click();
+  await confirm.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(linked).not.toContainText("start (function)");
+  await expect(linked).toContainText("total (function)");
   // Deleting a record asks first, and is refused while code links to it.
   const detail = page.getByRole("main");
   await detail.getByRole("button", { name: "Delete planning record" }).click();

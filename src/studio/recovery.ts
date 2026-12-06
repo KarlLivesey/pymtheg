@@ -24,7 +24,6 @@ import { json } from "../shared/identity.js";
 import { atomicWrite } from "../reporting/publish.js";
 import { isCallableShape } from "./shapes.js";
 import type { StudioRun } from "./protocol.js";
-import { implementationDraftsSchema } from "./implementation-draft.js";
 import { rangeDraftsSchema } from "./range-data.js";
 import { operationDraftSchema } from "./operation-data.js";
 import { declarationDraftSchema } from "./declaration-data.js";
@@ -77,7 +76,8 @@ const contextSchema = z
       }, "Invalid unfinished interface form")
       .nullable()
       .optional(),
-    implementationDrafts: implementationDraftsSchema.optional(),
+    /** Link drafts of the retired code-version view: accepted, then dropped. */
+    implementationDrafts: z.unknown().optional(),
     rangeDrafts: rangeDraftsSchema.optional(),
     declarationDraft: declarationDraftSchema.nullable().optional(),
     operationDraft: operationDraftSchema.nullable().optional(),

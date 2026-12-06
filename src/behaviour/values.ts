@@ -5,7 +5,7 @@ import {
   unary,
   type Scalar,
 } from "../shared/operators.js";
-import { nodeKey, type Expr } from "../language/ast.js";
+import { nodeKey, wildcard, type Expr } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { json } from "../shared/identity.js";
 export type Value =
@@ -96,6 +96,24 @@ export function expressionValue(
         if (!(error instanceof DivisionByZero)) throw error;
         throw new EvaluationViolation("arithmetic", error.message, e.span);
       }
+    }
+    case "if": {
+      const test = expressionValue(ir, e.test, env, depth + 1);
+      if (typeof test !== "boolean") throw Error("Condition must be Bool");
+      return expressionValue(ir, test ? e.yes : e.no, env, depth + 1);
+    }
+    case "match": {
+      const subject = expressionValue(ir, e.expr, env, depth + 1);
+      if (!subject || typeof subject !== "object" || !("tag" in subject))
+        throw Error("Match requires a tagged value");
+      const arm =
+        e.arms.find((a) => a.tag === subject.tag) ??
+        e.arms.find((a) => a.tag === wildcard);
+      if (!arm) throw Error("Unhandled outcome " + subject.tag);
+      const scope = arm.binding
+        ? { ...env, [arm.binding]: subject.value }
+        : env;
+      return expressionValue(ir, arm.value, scope, depth + 1);
     }
     case "call": {
       const target = ir.info.get(nodeKey(e.span))?.target,

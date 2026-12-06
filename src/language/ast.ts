@@ -45,7 +45,15 @@ export type Expr = Located &
     | { kind: "unary"; op: string; expr: Expr }
     | { kind: "binary"; op: string; left: Expr; right: Expr }
     | { kind: "unknown"; reason: string }
+    | { kind: "if"; test: Expr; yes: Expr; no: Expr }
+    | { kind: "match"; expr: Expr; arms: ExprArm[] }
   );
+/** One `tag(binding) => value` arm of a match expression. */
+export interface ExprArm extends Located {
+  tag: string;
+  binding: string | null;
+  value: Expr;
+}
 export interface Param extends Located {
   name: string;
   type: TypeRef;
@@ -125,6 +133,8 @@ export type Stmt = Located & {
         outcome: string;
         /** `backoff 1s..30s`: wait base, doubling up to cap, between attempts. */
         backoff?: { base: Expr; cap?: Expr; span: Span };
+        /** `within 15min`: no attempt starts once this much time has passed. */
+        within?: { expr: Expr; span: Span };
         body: Stmt[];
       }
     | { kind: "return" | "propagate" | "assert"; expr: Expr }
@@ -257,6 +267,8 @@ export interface Parsed {
   declarations: Decl[];
   imports: { path: string; span: Span }[];
 }
+/** The match arm tag that covers every outcome no other arm names. */
+export const wildcard = "_";
 export const nodeKey = (s: Span): string => `${s.file}:${s.start}:${s.end}`;
 export function exprChildren(e: Expr): Expr[] {
   switch (e.kind) {
@@ -280,6 +292,10 @@ export function exprChildren(e: Expr): Expr[] {
       return [e.expr];
     case "binary":
       return [e.left, e.right];
+    case "if":
+      return [e.test, e.yes, e.no];
+    case "match":
+      return [e.expr, ...e.arms.map((a) => a.value)];
   }
 }
 export function expressions(s: Stmt): Expr[] {
@@ -301,6 +317,7 @@ export function expressions(s: Stmt): Expr[] {
         s.count,
         ...(s.backoff ? [s.backoff.base] : []),
         ...(s.backoff?.cap ? [s.backoff.cap] : []),
+        ...(s.within ? [s.within.expr] : []),
       ];
     default:
       return [];

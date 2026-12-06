@@ -96,9 +96,7 @@ export function sendError(res: ServerResponse, error: unknown): void {
         : error instanceof Error &&
             /database is locked|SQLITE_BUSY/i.test(error.message)
           ? 503
-          : /Invalid data:/.test(
-                errorMessage(error),
-              )
+          : /Invalid data:/.test(errorMessage(error))
             ? 400
             : /64 MiB archive limit/.test(errorMessage(error))
               ? 413

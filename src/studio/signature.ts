@@ -25,8 +25,6 @@ function describeType(ir: ProjectIR, type: Type | undefined): InterfaceType {
     );
   switch (type.kind) {
     case "primitive":
-      // Durations exist only in machines, never in a signature.
-      if (type.name === "Duration") throw Error("Duration is machine-only");
       return type.name;
     case "list":
       return { kind: "list", element: describeType(ir, type.element) };

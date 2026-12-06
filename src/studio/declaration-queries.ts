@@ -5,7 +5,7 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { ProjectIR } from "../semantic/core.js";
 import { hash } from "../shared/identity.js";
 import { loadConfig } from "../project/config.js";
-import { queryDeclarationTypes } from "../implementation/query-runner.js";
+import { queryDeclarationTypes } from "./declaration-type-runner.js";
 import {
   declarationTypeQuerySchema,
   type DeclarationTypeInventory,

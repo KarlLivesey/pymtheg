@@ -105,6 +105,8 @@ function expression(f: Frame, e: ContractExpr): string {
       return e.value === null ? "undefined" : JSON.stringify(e.value);
     case "integer":
       return e.value + "n";
+    case "duration":
+      return e.ms;
     case "local":
       return local(f, e.name);
     case "state":
@@ -241,6 +243,9 @@ function statements(
         out.push(
           `${indent}for (let ${attempt} = 1n; ${attempt} <= ${expression(f, s.count)}; ${attempt}++) {`,
           ...(s.backoff ? [`${indent}  // Backoff: ${s.backoff}.`] : []),
+          ...(s.within
+            ? [`${indent}  // Start no attempt once ${s.within} have passed.`]
+            : []),
           ...nested(s.body),
           `${indent}  if (lastTag !== ${JSON.stringify(s.outcome)}) break;`,
           `${indent}}`,
