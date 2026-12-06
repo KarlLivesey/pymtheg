@@ -34,6 +34,20 @@ const lines = readLines();
 export const standardMacrosShaped = (shape: Shape): ReadonlySet<string> =>
   new Set(lines.filter((l) => l[1] === shape).map((l) => l[0]!));
 
+/**
+ * The type head a standard macro's expression has whatever its input: a
+ * primitive (`u32`, `&str`) or a standard library table key, behind at most
+ * one reference (std-macro-results.ts).
+ */
+const results = new Map(
+  lines.flatMap((l) => {
+    const result = l.find((c) => c.startsWith("result="));
+    return result ? [[l[0]!, result.slice(7)] as const] : [];
+  }),
+);
+export const standardMacroResult = (name: string): string | undefined =>
+  results.get(name);
+
 /** Standard macros whose matcher also separates pieces with `;` (`vec!`). */
 export const semicolonPieces: ReadonlySet<string> = new Set(
   lines.filter((l) => l.includes("semi")).map((l) => l[0]!),
