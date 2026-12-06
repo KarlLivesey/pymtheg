@@ -172,6 +172,11 @@ try {
   const planned = panel.getByRole("region", { name: "Planned" });
   await expect(planned).toContainText("Compute the total");
   await expect(planned).toContainText("Sum the lines, then the tax.");
+  // The next version is still empty, so the plan shown is the latest one
+  // with items; choosing the open one says where the item was built.
+  const legend = graph.locator(".code-graph-legend");
+  await expect(legend).toContainText("Plan v1");
+  await legend.getByLabel("As of").selectOption("v2");
   await expect(planned).toContainText("built in");
   await page.screenshot({
     path: browserEvidence("evidence/product-audit/code-graph-finished.png"),
@@ -182,6 +187,11 @@ try {
   await node("service").focus();
   await page.keyboard.press(" ");
   await expect(planned).toContainText("Compute the total");
+  // The planned item opens as its record in the architecture view.
+  await planned.getByRole("button", { name: "Open record TOTAL" }).click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Compute the total" }),
+  ).toBeVisible();
   // Editing the built function shows its status from code, read-only,
   // beside the design status the form records.
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
