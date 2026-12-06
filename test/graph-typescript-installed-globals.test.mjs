@@ -440,4 +440,23 @@ test("Node expected but left out of the program: its installed declarations say 
       "missing-global-types",
     );
   });
+  // Another declared type package is absent: Node's declarations say nothing
+  // about what it declares, so `Math.max` is withheld too.
+  const other = await project();
+  for (const [path, text] of Object.entries({
+    "package.json": JSON.stringify({
+      devDependencies: { "@types/node": "*", "@types/absent": "*" },
+    }),
+    "tsconfig.json": config({ target: "es2022", lib: ["es2022"] }),
+    "src/main.ts": "Math.max(1, 2);\n",
+    ...typesPackage("@types/node", "declare var process: {};"),
+  }))
+    await other.write(path, text);
+  await other.request("index");
+  other.read((store) =>
+    assert.equal(
+      linkAt(store, "Math.max").data.reason,
+      "missing-global-types",
+    ),
+  );
 });
