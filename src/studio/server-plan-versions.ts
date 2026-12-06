@@ -4,6 +4,7 @@
  * answer names stale files so the page can say built-ness may be behind. */
 import { z } from "zod";
 import { planDrift } from "../architecture/plan-drift.js";
+import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
   changePlanVersion,
   planVersionStatus,
@@ -63,6 +64,7 @@ function studioError(error: unknown): unknown {
     "version-open",
     "version-exists",
     "no-open-version",
+    "record-in-use",
   ].includes(error.code);
   return new StudioError(
     error.code === "no-plan" ? 404 : conflict ? 409 : 400,
@@ -96,6 +98,24 @@ export async function planVersionRoutes({
       );
     if (req.method === "GET" && url.pathname === "/api/plan-versions/drift")
       return send(await planDrift(options));
+    if (
+      req.method === "POST" &&
+      url.pathname === "/api/plan-versions/remove-record"
+    ) {
+      const parsed = z
+        .object({ item: z.string().min(1).max(120) })
+        .strict()
+        .safeParse(await body(req));
+      if (!parsed.success)
+        throw new StudioError(400, "Choose a planning record to remove.");
+      return send(
+        await removePlanRecord({
+          ...options,
+          item: parsed.data.item,
+          studio: service,
+        }),
+      );
+    }
     if (req.method === "POST" && url.pathname === "/api/plan-versions") {
       const parsed = changeSchema.safeParse(await body(req));
       if (!parsed.success)

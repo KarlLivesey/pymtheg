@@ -417,9 +417,10 @@ bundles, and safe concurrent first-time graph indexing.
 
 ## Plan versions
 
-Records can be design kinds (requirement, decision, risk, component,
+Records can be design kinds (requirement, decision, risk, question, component,
 milestone, test, evidence) or code kinds (module, type, interface, function,
-method, field, constant). One plan version is open at a time; each item is
+method, field, constant). A question shows `answered` once an accepted decision
+satisfies it (`plan item` names it), and `open` until then. One plan version is open at a time; each item is
 `planned`, `dropped` or `carried`. An item is built when its status says so
 (decisions, risks), when all its parts are built, or when a linked symbol is
 present and new or changed since the item entered the version; a link the

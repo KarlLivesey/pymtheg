@@ -10,7 +10,7 @@ import {
   type FlowProgram,
   type FlowState,
 } from "./flow-program.js";
-import { domain } from "./flow-domain.js";
+import { domain, someImplementation } from "./flow-domain.js";
 import {
   applyProtocolEvent,
   clone,
@@ -138,6 +138,19 @@ export function ordinarySuccessors(
     case "let":
       frame.env[stmt.name] = value(stmt.expr);
       break;
+    case "try": {
+      const outcome = value(stmt.expr);
+      if (
+        !outcome ||
+        typeof outcome !== "object" ||
+        Array.isArray(outcome) ||
+        !("tag" in outcome)
+      )
+        throw new FlowUnsupported("? requires a tagged value");
+      if (outcome.tag === "Ok") frame.env[stmt.name] = outcome.value;
+      else returned(plan, next, outcome);
+      break;
+    }
     case "own": {
       const resource = plan.ir.declarations.find(
         (d) => d.kind === "resource" && d.name === stmt.resource,
@@ -233,6 +246,11 @@ export function ordinarySuccessors(
         return [edge(next, d.name)];
       const args = stmt.args.map((a) => value(a.expr)),
         env = Object.fromEntries(d.params.map((p, i) => [p.name, args[i]!]));
+      // A shared interface default sees its receiver as `self`.
+      const container = d.member ? plan.ir.symbols.get(d.member.of) : null;
+      if (container?.kind === "interface")
+        env.self = (frame.env[stmt.name.slice(0, stmt.name.indexOf("."))] ??
+          someImplementation(container.name)) as (typeof env)[string];
       for (const [name, bound] of Object.entries(d.meta.bounds))
         if (name !== "result") {
           const v = env[name],

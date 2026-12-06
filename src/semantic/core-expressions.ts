@@ -230,7 +230,7 @@ export function matchArms<A extends ArmShape>(
   subject: Span,
   arms: readonly A[],
   env: Env,
-  each: (arm: A, local: Env) => void,
+  each: (arm: A, local: Env, covers: string[]) => void,
 ): { variants: Map<string, Type | null>; handled: Set<string> } {
   const vs = variants(ctx.ir, t),
     seen = new Set<string>();
@@ -240,6 +240,7 @@ export function matchArms<A extends ArmShape>(
     if (seen.has(arm.tag))
       add(ctx, "C002", `Duplicate handler ${arm.tag}`, arm.span);
     seen.add(arm.tag);
+    let covers = [arm.tag];
     if (arm.tag === wildcard) {
       if (index !== arms.length - 1)
         add(ctx, "C002", "The wildcard arm must be last", arm.span);
@@ -261,7 +262,8 @@ export function matchArms<A extends ArmShape>(
             `Wildcard arm cannot discard the owned resource in ${v}; give ${v} its own arm`,
             arm.span,
           );
-      for (const [v] of rest) seen.add(v);
+      covers = rest.map(([v]) => v);
+      for (const v of covers) seen.add(v);
     } else if (t.kind !== "error" && !vs.has(arm.tag))
       add(
         ctx,
@@ -283,7 +285,7 @@ export function matchArms<A extends ArmShape>(
         `Variant ${arm.tag} requires a payload binding`,
         arm.span,
       );
-    each(arm, local);
+    each(arm, local, covers);
   }
   return { variants: vs, handled: seen };
 }
@@ -291,6 +293,50 @@ interface ArmShape {
   tag: string;
   binding: string | null;
   span: Span;
+}
+/**
+ * Check that `actual` may leave a flow whose result is `expected`: the same
+ * success type (unless the value is known to be an error) and every error
+ * outcome present in the flow's error union with a compatible payload.
+ */
+export function passOn(
+  ctx: CheckContext,
+  actual: Type,
+  expected: Type,
+  span: Span,
+  related: Span[],
+  errorsOnly = false,
+): void {
+  if (actual.kind !== "result" || expected.kind !== "result") {
+    expect(ctx, actual, expected, span, related);
+    return;
+  }
+  if (!errorsOnly) expect(ctx, actual.ok, expected.ok, span, related);
+  const into = variants(ctx.ir, expected.error);
+  for (const [tag, payload] of variants(ctx.ir, actual.error)) {
+    if (!into.has(tag))
+      add(
+        ctx,
+        "T002",
+        `Error ${tag} is not an outcome of the flow's result`,
+        span,
+        [...related, ...variantOrigins(ctx, expected.error)],
+      );
+    else {
+      const target = into.get(tag) ?? null;
+      if (
+        (payload === null) !== (target === null) ||
+        (payload && target && !compatible(payload, target))
+      )
+        add(
+          ctx,
+          "T002",
+          `Error ${tag} carries a different payload in the flow's result`,
+          span,
+          [...related, ...variantOrigins(ctx, expected.error)],
+        );
+    }
+  }
 }
 /** The type both branch values fit, or an error type after reporting T002. */
 function branchType(ctx: CheckContext, types: Type[], span: Span): Type {
