@@ -384,7 +384,9 @@ export function emitRust(
   ];
   for (const d of doc.declarations) {
     const name = names.get(d.symbolId)!;
-    symbols.push({ name, symbolId: d.symbolId });
+    // An implementation is methods on its target, not a symbol of its own.
+    if (d.kind !== "implementation")
+      symbols.push({ name, symbolId: d.symbolId });
     if (!(contractsOnly && d.kind === "callable"))
       lines.push(...d.notes.map((n) => "// " + cleanComment(n)));
     switch (d.kind) {
@@ -803,7 +805,9 @@ export function emitGo(
   };
   for (const d of doc.declarations) {
     const name = names.get(d.symbolId)!;
-    symbols.push({ name, symbolId: d.symbolId });
+    // An implementation is methods on its target, not a symbol of its own.
+    if (d.kind !== "implementation")
+      symbols.push({ name, symbolId: d.symbolId });
     if (!(contractsOnly && d.kind === "callable"))
       lines.push(...d.notes.map((n) => "// " + cleanComment(n)));
     switch (d.kind) {
@@ -825,8 +829,17 @@ export function emitGo(
           params = generics(d.typeParameters, " any", "[]"),
           applied = generics(d.typeParameters, "", "[]"),
           error = errors.has(d.symbolId);
+        // A union implementing an interface embeds it: every variant
+        // provides its methods, so a value of the union is one.
+        const implemented = doc.declarations.flatMap((x) =>
+          x.kind === "implementation" &&
+          x.target === d.symbolId &&
+          !d.typeParameters?.length
+            ? [names.get(x.interface)! + "; "]
+            : [],
+        );
         lines.push(
-          `type ${name}${params} interface { ${error ? "error; " : ""}${marker}() }`,
+          `type ${name}${params} interface { ${error ? "error; " : ""}${implemented.join("")}${marker}() }`,
         );
         for (const [i, v] of d.variants.entries()) {
           const variant = variantNames.get(d.symbolId)![i]!.type;
@@ -869,9 +882,15 @@ export function emitGo(
           typeName = names.get(d.target)!;
         lines.push(`// ${typeName} implements ${names.get(d.interface)!}`);
         if (contractsOnly) break;
-        if (target?.kind === "union") {
+        const receivers =
+          target?.kind === "union"
+            ? target.typeParameters?.length
+              ? null
+              : variantNames.get(target.symbolId)!.map((v) => v.type)
+            : [`*${typeName}`];
+        if (!receivers) {
           lines.push(
-            "// Go cannot attach methods to a sealed union interface; implement them on each variant.",
+            "// A generic union's variants cannot implement an interface here yet.",
           );
           break;
         }
@@ -884,15 +903,20 @@ export function emitGo(
               )
             : []),
         ];
-        for (const m of all)
-          lines.push(
-            `func (self ${m.receiver === "borrow" || m.receiver === "borrow mut" ? "*" : ""}${typeName}) ${signature(m, d.interface)} {`,
-            body === "fail-fast"
-              ? '    panic("Not implemented")'
-              : "    // Implementation intentionally left empty.",
-            "}",
-          );
-        lines.push(`var _ ${names.get(d.interface)!} = (*${typeName})(nil)`);
+        // A record's methods take a pointer receiver; a union's variants are
+        // values held in the union interface, so theirs take the value.
+        for (const receiver of receivers)
+          for (const m of all)
+            lines.push(
+              `func (self ${receiver}) ${signature(m, d.interface)} {`,
+              body === "fail-fast"
+                ? '    panic("Not implemented")'
+                : "    // Implementation intentionally left empty.",
+              "}",
+            );
+        lines.push(
+          `var _ ${names.get(d.interface)!} = (${target?.kind === "union" ? typeName : `*${typeName}`})(nil)`,
+        );
         break;
       }
       case "callable": {
