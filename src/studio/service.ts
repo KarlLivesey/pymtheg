@@ -23,6 +23,7 @@ import type {
   ArchitectureIndex,
 } from "../architecture/schema.js";
 import type { ProjectView } from "./protocol.js";
+import type { CheckpointOptions } from "../architecture/store-content.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as queries from "./service-architecture-queries.js";
@@ -461,6 +462,7 @@ export async function editArchitectureDocument(
   label: string,
   signal: AbortSignal,
   createOnly?: boolean,
+  inTransaction?: CheckpointOptions["inTransaction"],
 ) {
   return edits.editArchitectureDocument(
     service.architecture,
@@ -470,6 +472,7 @@ export async function editArchitectureDocument(
     label,
     signal,
     createOnly,
+    inTransaction,
   );
 }
 
