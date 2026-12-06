@@ -558,6 +558,12 @@ test("type aliases, generic types, tuples and string operations", () => {
       1,
       ["T003"],
     ],
+    // Type parameters inside a Map are inferred and substituted.
+    [
+      "op first<T>(m: Map<String, T>) -> T; op singleton<T>(value: T) -> Map<String, T>; flow f(m: Map<String, Nat>) -> Map<String, Nat> { call first(m) as n; call singleton(n) as one; return one; }",
+      0,
+      [],
+    ],
   ]) {
     const r = check(source);
     assert.equal(r.code, code, source);
