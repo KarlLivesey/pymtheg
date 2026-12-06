@@ -110,6 +110,8 @@ function emitTypeScript(
           Nat: "bigint",
           String: "string",
           Unit: "void",
+          // Milliseconds, as setTimeout and Date arithmetic use.
+          Duration: "number",
         }[t.name];
       case "named":
         return (

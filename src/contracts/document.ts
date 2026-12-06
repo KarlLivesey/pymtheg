@@ -30,7 +30,11 @@ import {
 } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 export type ContractType =
-  | { kind: "primitive"; name: "Bool" | "Int" | "Nat" | "String" | "Unit" }
+  | {
+      kind: "primitive";
+      /** Duration: a length of time, a whole number of milliseconds. */
+      name: "Bool" | "Int" | "Nat" | "String" | "Unit" | "Duration";
+    }
   | { kind: "named"; symbolId: string; args?: ContractType[] }
   // A type parameter of the generic declaration that uses it.
   | { kind: "parameter"; name: string }
@@ -129,8 +133,7 @@ export interface NotApplicableContractOmission {
   applicability: "not-contract-material";
 }
 export type ContractOmission =
-  | UnresolvedContractOmission
-  | NotApplicableContractOmission;
+  UnresolvedContractOmission | NotApplicableContractOmission;
 /** True only for the explicit marker; anything else is treated as unresolved. */
 export const isNotContractMaterial = (
   omission: ContractOmission,
@@ -166,8 +169,6 @@ export function contractDocument(
       case "error":
         throw Error("Unresolved type");
       case "primitive":
-        // Durations exist only in machines, never in a signature.
-        if (t.name === "Duration") throw Error("Duration is machine-only");
         return { kind: "primitive", name: t.name };
       case "nominal":
         if (blocked.has(t.id))
