@@ -101,6 +101,7 @@ test("generic types, operations and interfaces keep their shape in every target"
       "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; op find(id: Nat) -> Option<String>; op index(m: Map<String, Nat>) -> Nat; op unique(s: Set<Nat>) -> Nat; " +
         "flow loops() -> Nat { let mut limit = 1; let mut n = 0; while n < 2 bound limit { n = n + 1; limit = 3; } return n; } " +
         "rule pick(m: Maybe<Nat>) -> Nat = match m { Some(n) => if n > 10 { n } else { 10 }, Nothing => 0 }; " +
+        "type Refusal = Shut; flow admit(n: Nat) -> Result<Nat, Refusal> { return if n > 10 { Ok(n) } else { Shut }; } " +
         "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
         "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; } " +
         // Using a concrete value as its interface needs a conversion.
@@ -212,6 +213,12 @@ test("generic types, operations and interfaces keep their shape in every target"
           rust: /\(match m\.clone\(\) \{ Maybe::Some\(mut n\) => \{ /,
         }[target],
       );
+      // A Result chosen by a conditional: Go returns (value, error) per branch.
+      if (target === "go")
+        assert.match(
+          result.source,
+          /return n, nil\n\s*\} else \{\n\s*return \*new\(\*big\.Int\), Refusal_Shut\{\}/,
+        );
     }
     // A Go interface cannot hold a generic operation, so contracts are incomplete.
     assert.deepEqual(
