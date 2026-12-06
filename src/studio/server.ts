@@ -70,7 +70,7 @@ export async function startStudio(options: {
   const routes = [
     designRoutes,
     implementationRoutes,
-    planVersionRoutes,
+    planVersionRoutes(() => graphSyncStatus(sync)),
     architectureReadRoutes,
     architectureWriteRoutes,
     projectRoutes(root),
