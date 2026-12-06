@@ -8,7 +8,7 @@ import { lowerInWorker } from "../behaviour/runner.js";
 import { staleSourcesAsync } from "../language/project.js";
 import { findConfig } from "../project/config.js";
 import { uncheckedBehaviourNotice } from "../reporting/explain.js";
-import { atomicWrite } from "../reporting/publish.js";
+import { atomicWrite, refuseSourceDestination } from "../reporting/publish.js";
 import { exitStatus, result } from "../reporting/report.js";
 import { scopeIssueResult } from "../reporting/scope-issues.js";
 import { finding, identity, json } from "../shared/identity.js";
@@ -208,8 +208,11 @@ export async function sourceCommand(run: CliRun): Promise<void> {
         report.diagnostics.push(...scopeIssue.diagnostics);
       } else if (plan.kind === "supported") {
         const output = resolve(options.get("--out")!);
-        if (project.snapshot.sources.some((s) => s.file === output))
-          throw Error("Refusing to overwrite source with generated model");
+        await refuseSourceDestination(
+          output,
+          project.snapshot.sources.map((s) => s.file),
+          "Refusing to overwrite source with generated model",
+        );
         await atomicWrite(output, modelDocument(project, plan.model), signal);
         report.artifacts.push(output);
       } else
@@ -232,13 +235,18 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   }
   if (signal.aborted) report.session.state = "Cancelled";
   report.measurements.coordinatorMs = performance.now() - started;
+  let published = false;
   if (options.has("--out") && command !== "emit") {
     try {
       const destination = resolve(options.get("--out")!);
-      if (run.snapshot.sources.some((s) => s.file === destination))
-        throw Error("Refusing to overwrite a source file");
+      await refuseSourceDestination(
+        destination,
+        run.snapshot.sources.map((s) => s.file),
+        "Refusing to overwrite a source file",
+      );
       await atomicWrite(destination, json(report), signal);
       report.artifacts.push(destination);
+      published = true;
     } catch (e) {
       report.session.state = signal.aborted ? "Cancelled" : "Failed";
       report.diagnostics.push(
@@ -250,7 +258,8 @@ export async function sourceCommand(run: CliRun): Promise<void> {
       );
     }
   }
-  writeReport(run);
+  // A JSON report written to --out is not printed again; text findings are.
+  if (!(wantsJson && published)) writeReport(run);
   if (command === "check" && ir && !wantsJson && !signal.aborted)
     process.stdout.write(
       uncheckedBehaviourNotice(ir, report, {
