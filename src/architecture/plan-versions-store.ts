@@ -53,6 +53,7 @@ import { planRecordsReader, type PlanRecords } from "./plan-records-read.js";
 import type { ArchitectureStore } from "./store.js";
 import type { CheckpointOptions } from "./store-content.js";
 import { versionShape, type PlanReading } from "./plan-version-shape.js";
+import { recordHistory } from "./plan-rows.js";
 import * as graphStore from "../graph/store.js";
 
 export {
@@ -787,6 +788,15 @@ export interface PlanItemDetail {
     reason?: string;
   }[];
   versionsTotal: number;
+  /** The record's latest changes (up to 20), newest first, each with the
+   * checkpoint that saved it, and how many there are. */
+  changes: {
+    checkpoint: string;
+    label: string;
+    created: string;
+    change: string;
+  }[];
+  changesTotal: number;
   graph: GraphSummary | null;
 }
 export interface PlanItemDetailInput extends CodeLinkOptions {
@@ -810,6 +820,20 @@ export async function planCodeStatuses(
       codeItemStatuses(snapshot.records, code.linksOf, snapshot.records.all()),
     ),
   }));
+}
+
+/** A record's latest changes, for its detail. */
+function recordChangesPage(store: ArchitectureStore, id: string) {
+  const page = recordHistory(store.db, id, 0, 20);
+  return {
+    changes: page.items.map(({ checkpoint, label, created, change }) => ({
+      checkpoint,
+      label,
+      created,
+      change,
+    })),
+    changesTotal: page.total,
+  };
 }
 
 /** One planned item: its note, planned and code connections, and version history. */
@@ -916,6 +940,7 @@ export async function planItemDetail(
         ...(entry.reason ? { reason: entry.reason } : {}),
       })),
       versionsTotal: history.total,
+      ...recordChangesPage(store, id),
       graph: code.summary,
     };
   });
