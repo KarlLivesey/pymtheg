@@ -53,6 +53,7 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
     case "nominal": {
       const d = plan.ir.symbols.get(type.id);
       if (d?.kind === "resource") return { resource: "@new:" + d.id };
+      if (d?.kind === "interface") return someImplementation(d.name);
       if (d?.kind === "type") {
         if (
           d.fields !== null &&
@@ -105,6 +106,13 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
     `Value ${JSON.stringify(raw)} is outside its declared type`,
   );
 }
+/** A value of an interface type: flows reach it only through the interface's
+ * operations, whose contracts hold for every implementation, so one opaque
+ * value stands for all of them. */
+const someImplementation = (name: string): Value => ({
+  record: name,
+  fields: Object.create(null) as Record<string, Value>,
+});
 export function product(parts: Value[][]): Value[][] {
   let rows: Value[][] = [[]];
   for (const values of parts) {
@@ -189,6 +197,7 @@ export function domain(
     case "nominal": {
       const d = plan.ir.symbols.get(type.id);
       if (d?.kind === "resource") return [{ resource: "@new:" + d.id }];
+      if (d?.kind === "interface") return [someImplementation(d.name)];
       if (d?.kind === "type") {
         if (d.fields !== null)
           return product(

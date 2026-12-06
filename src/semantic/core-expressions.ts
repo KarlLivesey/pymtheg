@@ -24,6 +24,45 @@ import {
   variants,
   type Type,
 } from "./core-types.js";
+import { interfaceMember } from "./core-interfaces.js";
+/** `recv.m(...)` with a local receiver: an interface-typed receiver dispatches
+ * to the interface's member m, whose contract holds for every
+ * implementation; a receiver of an implementing type calls `Type.m`
+ * directly. Undefined when the name is not a method call; null when the
+ * receiver has no such operation (reported). */
+function methodTarget(
+  ctx: CheckContext,
+  name: string,
+  span: Span,
+  env: Env,
+  owner: Decl,
+): Decl | null | undefined {
+  const dot = name.indexOf(".");
+  const receiver = dot > 0 ? env.get(name.slice(0, dot)) : undefined;
+  if (!receiver) return undefined;
+  const method = name.slice(dot + 1),
+    t = receiver.type;
+  if (t.kind === "error") return null;
+  const decl = t.kind === "nominal" ? ctx.ir.symbols.get(t.id) : undefined;
+  const member = interfaceMember(decl, method);
+  if (member) {
+    ctx.ir.edges.push({ from: owner.id, to: member.id, kind: "call" });
+    return member;
+  }
+  const direct =
+    decl?.kind === "type"
+      ? lookup(ctx, `${decl.name}.${method}`, span, owner, "call", true)
+      : undefined;
+  if (direct) return direct;
+  add(
+    ctx,
+    "T003",
+    `${name.slice(0, dot)} has no operation ${method}${decl ? ` (${decl.name})` : ""}`,
+    span,
+    decl ? [decl.span] : [],
+  );
+  return null;
+}
 export function invocation(
   ctx: CheckContext,
   name: string,
@@ -33,7 +72,11 @@ export function invocation(
   owner: Decl,
   pure: boolean,
 ): Type {
-  const d = lookup(ctx, name, span, owner, pure ? "rule" : "call");
+  const method = methodTarget(ctx, name, span, env, owner);
+  const d =
+    method === undefined
+      ? lookup(ctx, name, span, owner, pure ? "rule" : "call")
+      : (method ?? undefined);
   if (!d || !callable(d)) {
     if (d) add(ctx, "T003", `${name} is not callable`, span, [d.span]);
     for (const a of args) expression(ctx, a.expr, env, owner);

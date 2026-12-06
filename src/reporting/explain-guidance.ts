@@ -16,6 +16,18 @@ export const guidance: Record<
     nextStep:
       "Correct the highlighted syntax using the grammar guide, starting with the first parser error.",
   },
+  T008: {
+    title: "An implementation does not match the interface's operations",
+    why: "Every implementation must provide exactly the operations its interface requires, so a call through the interface reaches one of them.",
+    nextStep:
+      "Add the missing operation with the interface's signature, or remove the operation the interface does not declare.",
+  },
+  T009: {
+    title: "An implementation operation does not conform to its interface",
+    why: "Calls through the interface rely on its contract for every implementation; an implementation may only narrow effects and cost.",
+    nextStep:
+      "Use the interface's inputs and result, keep effects and cost within the interface's, and leave requires/ensures/settles to the interface.",
+  },
   N001: {
     title: "A name is declared more than once",
     why: "Two declarations would make references ambiguous.",
