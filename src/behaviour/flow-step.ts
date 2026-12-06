@@ -201,26 +201,82 @@ export function ordinarySuccessors(
     return choices;
   }
   if (instruction.op === "parallel" && stmt.kind === "parallel") {
-    // Branches share no mutable state (ownership allows only read borrows
-    // in common, and protocol calls are refused below), so running whole
-    // branches in every order covers every interleaving.
+    // Branches share no mutable state other than protocol machines
+    // (ownership allows only read borrows in common), so a branch without a
+    // protocol call runs whole, in every order. A branch's protocol call
+    // takes its submit and its response as separate steps, interleaved with
+    // the other branches and the machine's own events.
     const key = String(f.pc),
-      remaining =
-        frame.parallel?.[key] ?? instruction.branches!.map((_, i) => i);
-    if (!remaining.length) {
-      delete frame.parallel![key];
-      if (!Object.keys(frame.parallel!).length) delete frame.parallel;
+      block = frame.parallel?.[key] ?? {
+        remaining: instruction.branches!.map((_, i) => i),
+        pending: {},
+      };
+    if (!block.remaining.length && !Object.keys(block.pending).length) {
+      if (frame.parallel) {
+        delete frame.parallel[key];
+        if (!Object.keys(frame.parallel).length) delete frame.parallel;
+      }
       frame.pc = instruction.next;
       return [edge(next, "parallel join")];
     }
-    return remaining.map((i) => {
+    const edges: FlowEdge[] = [];
+    for (const i of block.remaining) {
+      const call = stmt.body[i]!,
+        target = plan.ir.info.get(nodeKey(call.span))?.target,
+        d = target ? plan.ir.symbols.get(target) : undefined;
+      // A submit that is not possible now waits; the branch is not chosen.
+      if (d && callable(d) && d.meta.protocol) {
+        const machineId = plan.operationProtocols.get(d.id)!,
+          event = plan.protocols
+            .get(machineId)!
+            .machine.events.find((e) => e.name === d.meta.protocol!.submit)!;
+        if (
+          expressionValue(plan.ir, event.guard, state.protocols[machineId]!) !==
+          true
+        )
+          continue;
+      }
       const branch = clone(next),
         current = branch.frames.at(-1)!;
-      (current.parallel ??= {})[key] = remaining.filter((j) => j !== i);
+      (current.parallel ??= {})[key] = {
+        remaining: block.remaining.filter((j) => j !== i),
+        pending: block.pending,
+      };
       current.pc = instruction.branches![i]!;
-      return edge(branch, "parallel branch");
-    });
+      edges.push(edge(branch, "parallel branch"));
+    }
+    for (const [i, call] of Object.entries(block.pending)) {
+      const d = plan.ir.symbols.get(call.op);
+      if (!d || !callable(d) || !d.meta.protocol)
+        throw new FlowUnsupported("Invalid pending protocol call");
+      // Outcome guards and values read the machine state and the call's
+      // arguments.
+      const env = {
+        ...state.protocols[plan.operationProtocols.get(d.id)!]!,
+        ...call.args,
+      };
+      for (const o of d.meta.protocol.outcomes)
+        if (expressionValue(plan.ir, o.guard, env) === true) {
+          const response = clone(next),
+            current = response.frames.at(-1)!,
+            answered = current.parallel![key] ?? {
+              remaining: block.remaining,
+              pending: { ...block.pending },
+            };
+          if (call.binding)
+            current.env[call.binding] = expressionValue(plan.ir, o.value, env);
+          delete answered.pending[i];
+          (current.parallel ??= {})[key] = answered;
+          edges.push({
+            state: response,
+            operation: d.name + " response",
+            span: o.span,
+          });
+        }
+    }
+    return edges;
   }
+
   if (instruction.op === "while-enter" && stmt.kind === "while") {
     const bound = stmt.bound ? value(stmt.bound) : null;
     if (typeof bound !== "bigint")
@@ -420,9 +476,19 @@ export function ordinarySuccessors(
           return [edge(next, d.name)];
         }
       if (d.meta.protocol) {
-        if (next.frames.some((x) => x.parallel || x.fanout))
+        // A branch of a parallel block (this call returns to the block)
+        // leaves its call pending in the block, so other branches go on.
+        const join = program.code[instruction.next],
+          branch =
+            join?.op === "parallel" &&
+            join.stmt?.kind === "parallel" &&
+            !join.stmt.each &&
+            join.branches?.includes(f.pc)
+              ? join
+              : null;
+        if (!branch && next.frames.some((x) => x.parallel || x.fanout))
           throw new FlowUnsupported(
-            `A parallel branch calls ${d.name}, which is linked to a protocol machine; interleaving parallel branches with a protocol machine is not explored yet`,
+            `${d.name} is linked to a protocol machine and is called inside a flow that a parallel branch runs, or by a parallel for; only a call written directly in a parallel block interleaves with the machine yet`,
           );
         const machineId = plan.operationProtocols.get(d.id)!,
           machine = plan.protocols.get(machineId)!.machine;
@@ -432,8 +498,15 @@ export function ordinarySuccessors(
         const machineEnv = state.protocols[machineId]!;
         if (expressionValue(plan.ir, event.guard, machineEnv) !== true)
           return [];
-        frame.pc = f.pc;
-        frame.pending = { op: d.id, binding: stmt.binding, args: env };
+        if (branch) {
+          frame.parallel![String(instruction.next)]!.pending[
+            String(branch.branches!.indexOf(f.pc))
+          ] = { op: d.id, binding: stmt.binding, args: env };
+          frame.pc = instruction.next;
+        } else {
+          frame.pc = f.pc;
+          frame.pending = { op: d.id, binding: stmt.binding, args: env };
+        }
         applyProtocolEvent(plan, next, machine, event);
         return [edge(next, d.name + " submit")];
       }

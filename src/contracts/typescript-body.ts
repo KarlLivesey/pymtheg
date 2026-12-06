@@ -142,6 +142,17 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "length":
       return `BigInt([...${expression(f, e.base)}].length)`;
+    case "set": {
+      const set = e.receiver ? expression(f, e.receiver) : "",
+        [x] = e.args.map((a) => expression(f, a));
+      return {
+        empty: "new Set()",
+        size: `BigInt(${set}.size)`,
+        has: `${set}.has(${x})`,
+        insert: `new Set(${set}).add(${x})`,
+        remove: `new Set([...${set}].filter((item) => item !== ${x}))`,
+      }[e.op];
+    }
     case "index":
       return `${expression(f, e.base)}[Number(${expression(f, e.index)})]`;
     case "call": {
@@ -189,6 +200,24 @@ function expression(f: Frame, e: ContractExpr): string {
     case "unknown":
       f.scope.helpers.add("pymthegOpen");
       return `pymthegOpen(${JSON.stringify(e.reason)})`;
+    case "if":
+      return `(${expression(f, e.test)} ? ${expression(f, e.yes)} : ${expression(f, e.no)})`;
+    case "match": {
+      // An immediately called arrow whose switch returns the arm's value.
+      const awaited = f.awaits;
+      f.awaits = false;
+      const subject = fresh(f, "matched"),
+        arms = e.arms.map(
+          (a) =>
+            `case ${JSON.stringify(a.tag)}: { ${a.binding ? `const ${local(f, a.binding)} = ${subject}.value; ` : ""}return ${expression(f, a.value)}; }`,
+        );
+      if (f.awaits)
+        throw new TypeScriptUnsupported(
+          "A suspending call inside a match expression",
+        );
+      f.awaits = awaited;
+      return `((${subject}): ${f.scope.type(e.type)} => { switch (${subject}.tag) { ${arms.join(" ")} } throw new Error("Unreachable: every outcome is matched"); })(${expression(f, e.value)})`;
+    }
   }
 }
 const returns = (body: ContractStatement[]) => {

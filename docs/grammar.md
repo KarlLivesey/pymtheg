@@ -91,8 +91,9 @@ N, at most N × cap otherwise).
 `parallel { call a() as x; call b() as y; }` runs its calls at once and ends
 when all have; results are used after the block, and no branch sees another's.
 Branches may share a resource only by read borrow. `verify` explores every
-order of the branches (a branch reaching a protocol machine is refused for
-now); `time` is the longest branch, other metrics add up.
+order of the branches; a protocol call written in a branch takes its submit
+and its answer as separate steps, interleaved with the other branches and the
+machine (one inside a called flow is refused for now); `time` is the longest branch, other metrics add up.
 `parallel for x in xs { call g(x) as r; }` calls g once per element (or index),
 all at once; the list is read once, before any call. g returns Unit or
 `Result<Unit, E>`, and r is Ok or the error of one failing call, after which

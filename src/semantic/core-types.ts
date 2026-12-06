@@ -16,6 +16,8 @@ export type Type =
   | { kind: "list"; element: Type }
   /** Built-in `Map<K, V>`: a finite key/value map with scalar keys. */
   | { kind: "map"; key: Type; value: Type }
+  /** Built-in `Set<T>`: a finite set of scalar elements. */
+  | { kind: "set"; element: Type }
   | { kind: "result"; ok: Type; error: Type }
   | { kind: "error" };
 export const errorType: Type = { kind: "error" };
@@ -36,6 +38,8 @@ export const typeKey = (t: Type): string => {
       return `List<${typeKey(t.element)}>`;
     case "map":
       return `Map<${typeKey(t.key)},${typeKey(t.value)}>`;
+    case "set":
+      return `Set<${typeKey(t.element)}>`;
     case "result":
       return `Result<${typeKey(t.ok)},${typeKey(t.error)}>`;
     case "error":

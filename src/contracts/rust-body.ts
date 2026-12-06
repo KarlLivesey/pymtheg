@@ -197,8 +197,9 @@ function expression(f: Frame, e: ContractExpr): string {
       return `${place(f, e)}.clone()`;
     }
     case "map":
+    case "set":
       throw new RustUnsupported(
-        "Map operations are not emitted in Rust bodies yet",
+        `${e.kind === "map" ? "Map" : "Set"} operations are not emitted in Rust bodies yet`,
       );
     case "count":
       return big(f, `${place(f, e.base)}.len()`);
@@ -264,7 +265,44 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "unknown":
       return `unimplemented!(${rustString("Open decision: " + e.reason)})`;
+    // `if` and `match` are expressions in Rust; each branch converts its
+    // value to the expression's type.
+    case "if":
+      return `(if ${expression(f, e.test)} { ${value(f, e.yes, e.type)} } else { ${value(f, e.no, e.type)} })`;
+    case "match": {
+      const arms = e.arms.map((arm) => {
+        const { pattern, unbox } = armPattern(f, arm, e.result);
+        return `${pattern} => { ${unbox ? unbox + " " : ""}${value(f, arm.value, e.type)} }`;
+      });
+      return `(match ${expression(f, e.value)} { ${arms.join(" ")} })`;
+    }
   }
+}
+/** A match arm's pattern, binding its payload; a boxed payload is unboxed. */
+function armPattern(
+  f: Frame,
+  arm: {
+    tag: string;
+    binding: string | null;
+    unionId?: string;
+    payload?: ContractType;
+  },
+  result: true | undefined,
+): { pattern: string; unbox?: string } {
+  const binding = arm.binding
+    ? declare(f, arm.binding, { ...(arm.payload ? { type: arm.payload } : {}) })
+    : null;
+  if (arm.tag === "Ok" && !arm.unionId)
+    return { pattern: `Ok(${binding ? "mut " + binding : "_"})` };
+  const v = arm.unionId && f.scope.variant(arm.unionId, arm.tag);
+  if (!v) throw new RustUnsupported(`Unresolved arm ${arm.tag}`);
+  const inside = v.payload ? `(${binding ? "mut " + binding : "_"})` : "";
+  return {
+    pattern: result ? `Err(${v.path}${inside})` : v.path + inside,
+    ...(binding && v.boxed
+      ? { unbox: `let mut ${binding} = *${binding};` }
+      : {}),
+  };
 }
 function callArgs(f: Frame, callee: RustCallee, args: ContractExpr[]): string {
   return args
@@ -448,29 +486,11 @@ function statements(
       case "match": {
         out.push(`${indent}match ${expression(f, s.value)} {`);
         for (const arm of s.arms) {
-          const inner = indent + "        ";
-          let pattern: string;
-          const binding = arm.binding
-            ? declare(f, arm.binding, {
-                ...(arm.payload ? { type: arm.payload } : {}),
-              })
-            : null;
-          const lines: string[] = [];
-          if (arm.tag === "Ok" && !arm.unionId)
-            pattern = `Ok(${binding ? "mut " + binding : "_"})`;
-          else {
-            const v = arm.unionId && f.scope.variant(arm.unionId, arm.tag);
-            if (!v) throw new RustUnsupported(`Unresolved arm ${arm.tag}`);
-            const inside = v.payload
-              ? `(${binding ? "mut " + binding : "_"})`
-              : "";
-            pattern = s.result ? `Err(${v.path}${inside})` : v.path + inside;
-            if (binding && v.boxed)
-              lines.push(`${inner}let mut ${binding} = *${binding};`);
-          }
+          const inner = indent + "        ",
+            { pattern, unbox } = armPattern(f, arm, s.result);
           out.push(
             `${indent}    ${pattern} => {`,
-            ...lines,
+            ...(unbox ? [inner + unbox] : []),
             ...statements(f, arm.body, inner),
             `${indent}    }`,
           );

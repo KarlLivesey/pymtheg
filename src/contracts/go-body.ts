@@ -188,8 +188,9 @@ function expression(f: Frame, e: ContractExpr): string {
       return `${expression(f, e.base)}.${name}`;
     }
     case "map":
+    case "set":
       throw new GoUnsupported(
-        "Map operations are not emitted in Go bodies yet",
+        `${e.kind === "map" ? "Map" : "Set"} operations are not emitted in Go bodies yet`,
       );
     case "count":
       f.scope.imports.add("math/big");
@@ -263,6 +264,52 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "unknown":
       throw new GoUnsupported("An open decision inside an expression");
+    case "if":
+    case "match":
+      return conditional(f, e);
+  }
+}
+/**
+ * `if` or `match` used as a value: an immediately called function literal
+ * whose branches return the chosen value (Go has no conditional expression).
+ */
+function conditional(
+  f: Frame,
+  e: Extract<ContractExpr, { kind: "if" | "match" }>,
+): string {
+  if (f.machine)
+    throw new GoUnsupported("A conditional expression inside a machine");
+  if (e.type.kind === "result" || isUnit(e.type))
+    throw new GoUnsupported(
+      "A Result or Unit chosen by a conditional expression is not emitted in Go",
+    );
+  const outer = f.result;
+  f.result = e.type;
+  try {
+    const lines =
+      e.kind === "if"
+        ? [
+            `if ${expression(f, e.test)} {`,
+            `    ${returnStatement(f, e.yes)}`,
+            "}",
+            returnStatement(f, e.no),
+          ]
+        : match(
+            f,
+            {
+              kind: "match",
+              value: e.value,
+              ...(e.result ? { result: e.result } : {}),
+              arms: e.arms.map(({ value, ...arm }) => ({
+                ...arm,
+                body: [{ kind: "return", value }],
+              })),
+            },
+            "",
+          );
+    return `func() ${f.scope.type(e.type)} {\n${lines.join("\n")}\n}()`;
+  } finally {
+    f.result = outer;
   }
 }
 /** `[A, B]` naming a generic union's variant type with its arguments. */

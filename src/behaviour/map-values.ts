@@ -8,7 +8,8 @@ export type MapValue = { map: [Value, Value][] };
 export const isMap = (v: Value): v is MapValue =>
   !!v && typeof v === "object" && !Array.isArray(v) && "map" in v;
 
-const keyOrder = (a: Value, b: Value): number =>
+/** Key order: integers numerically, other scalars by their JSON text. */
+export const keyOrder = (a: Value, b: Value): number =>
   typeof a === "bigint" && typeof b === "bigint"
     ? a < b
       ? -1
