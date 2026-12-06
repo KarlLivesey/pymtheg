@@ -3,6 +3,7 @@ import type { Expr, Callable, Stmt } from "../language/ast.js";
 import { costClauses, nodeKey, exprChildren } from "../language/ast.js";
 import { formatDuration } from "../language/lexer.js";
 import { callable, blockedSymbols, type ProjectIR } from "../semantic/core.js";
+import { implementationsOf } from "../semantic/core-interfaces.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/identity.js";
 import { compareBudget, budgetLimits } from "./budget.js";
@@ -560,18 +561,45 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
         c.metric === metric &&
         c.kind === (d.kind === "op" ? "cost" : "overhead"),
     );
-    let cost: Cost;
+    let cost: Cost = zero;
     if (d.kind === "op") {
       // An op that states any cost has stated its cost profile: a metric it
       // leaves out is zero for it. An op that states no cost stays unknown.
       const declaresCosts = costClauses(d.meta).some((c) => c.kind === "cost");
-      if (!annotations.length && declaresCosts)
+      const iface =
+        d.member && ir.symbols.get(d.member.of)?.kind === "interface";
+      if (iface && !annotations.length) {
+        // An interface that states no cost for this metric costs what its
+        // costliest implementation in the project declares; with no
+        // implementation, or one without the operation, it is unknown.
+        const impls = implementationsOf(ir, d);
+        if (!impls?.length) {
+          cost = {
+            kind: "unknown",
+            reason: impls
+              ? `no implementation of ${d.name} states ${metric}`
+              : `an implementation does not provide ${d.name}`,
+          };
+        } else {
+          const each = impls.map((m) => infer(m, metric));
+          cost = maximum(...each.map((s) => s.cost));
+          upper ||= impls.length > 1 || each.some((s) => s.upper);
+          for (const s of each) {
+            for (const a of s.assumptions) assumptions.add(a);
+            path.push(...s.path);
+          }
+          assumptions.add(
+            `${d.id}: ${metric} is the maximum over its ${impls.length} implementation(s) in this project`,
+          );
+        }
+      } else if (!annotations.length && declaresCosts)
         assumptions.add(`${d.id}: ${metric} exact 0 (not declared)`);
-      cost = annotations.length
-        ? add(...annotations.map((c) => size(c.expr)))
-        : declaresCosts
-          ? zero
-          : { kind: "unknown", reason: `no ${metric} summary for ${d.name}` };
+      if (!iface || annotations.length)
+        cost = annotations.length
+          ? add(...annotations.map((c) => size(c.expr)))
+          : declaresCosts
+            ? zero
+            : { kind: "unknown", reason: `no ${metric} summary for ${d.name}` };
       for (const a of annotations)
         assumptions.add(
           `${d.id}: ${metric} ${a.quality} ${metric === "time" ? show(size(a.expr), formatDuration) : show(size(a.expr))}`,
