@@ -55,7 +55,7 @@ test("generic types, operations and interfaces keep their shape in every target"
     await writeFile(
       file,
       "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; " +
-        "interface Sink { op build(size: Nat) -> String; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; } op open(s: Sink) -> Unit;",
+        "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit;",
     );
     const { ir } = analyseFile(file);
     for (const [target, expected] of [
@@ -77,7 +77,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "Fetch(cursor *big.Int) Page[string]",
           "First[T any](xs []T) Maybe[T]",
           "type Sink interface",
-          "func (self *Disk) Build(size *big.Int) string",
+          "func (self *Disk) Build2(size *big.Int) string",
+          "func (self *Disk) Build() bool",
           "var _ Sink = (*Disk)(nil)",
         ],
       ],
@@ -89,6 +90,7 @@ test("generic types, operations and interfaces keep their shape in every target"
           "first<T>(xs: std::vec::Vec<T>) -> Maybe<T>",
           "pub trait Sink",
           "impl Sink for Disk",
+          "fn build2(&self) -> bool",
           "s: std::sync::Arc<dyn Sink>",
         ],
       ],
