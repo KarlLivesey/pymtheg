@@ -151,8 +151,15 @@ function lookup(
     }
     return out.length ? out : undefined;
   }
+  // An item of the module shadows any glob in the type namespace (E0428,
+  // E0255) and a macro export binds only macros, so a type-only lookup of
+  // it reads neither.
+  const own = (module.names.get(name) ?? []).some((b) =>
+    ["module", "type", "type-value"].includes(b.kind),
+  );
   // `#[macro_export]` macros live at the crate root, from any module.
-  const macros = place.module ? [] : crateMacroExports(crate);
+  const macros =
+    place.module || (typeOnly && own) ? [] : crateMacroExports(crate);
   if (!macros) return undefined;
   const out: Denotation[] = [];
   for (const binding of module.names.get(name) ?? []) {
@@ -163,7 +170,7 @@ function lookup(
   }
   if (macros.includes(name))
     out.push({ atom: "macro_rules", origin: { key: place.key, name } });
-  if (!globs) return out;
+  if (!globs || (typeOnly && own)) return out;
   for (const glob of module.globs) {
     if (external && !glob.public) continue;
     const targets = resolvePath(reader, place, glob.path, depth + 1, typeOnly);
