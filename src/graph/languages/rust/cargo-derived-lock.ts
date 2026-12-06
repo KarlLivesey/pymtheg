@@ -3,8 +3,9 @@
 // A locked workspace whose packages are missing from the local cache has
 // them fetched (`cargo fetch --locked`). A workspace without Cargo.lock (most
 // libraries do not commit one) gets its versions from Cargo's resolver
-// offline, or, when the cache cannot satisfy it, from `cargo fetch`, which
-// resolves and downloads. All of it runs on a copy of the manifests outside
+// offline, then the packages that lock names but the cache lacks are
+// fetched as for a committed lock; when the cache cannot satisfy the
+// resolver, `cargo fetch` resolves and downloads. All of it runs on a copy of the manifests outside
 // the checkout (cargo-run.ts); Cargo's own offline setting applies. When
 // Cargo is missing (or found inside the checkout) or cannot resolve, no
 // versions are chosen: the dependencies are not read and links into them
@@ -107,7 +108,7 @@ export async function withDerivedLocks(
   // Roots are asked a few at a time, each concurrent call on its own copy.
   const CONCURRENT = 4;
   const copies = Array.from({ length: CONCURRENT }, () =>
-    manifestCopy(manifests),
+    manifestCopy(manifests, cargo?.checkout),
   );
   const fetchLocked = async (lock: Context, copy: ManifestCopy) => {
     const root = posix.join(posix.dirname(lock.path), "Cargo.toml");
@@ -159,6 +160,27 @@ export async function withDerivedLocks(
     // Cargo counts the package as a member of an enclosing workspace.
     if (offline && "member" in offline) return undefined;
     let text = offline?.lock ?? null;
+    // Cargo resolved from its index alone: the packages that lock names
+    // but the cache lacks are fetched as a committed lock's are.
+    if (text && cargo && fetch) {
+      const lockPath = posix.join(posix.dirname(root), "Cargo.lock");
+      const { missing } = missingDependencySources(
+        [{ path: lockPath, status: "clean", text }],
+        home,
+        false,
+      );
+      if (missing) {
+        const result = await fetchDependencies(
+          root,
+          copy,
+          text,
+          home,
+          cargo,
+          signal,
+        );
+        if ("error" in result) failed(root, result.error);
+      }
+    }
     if (!text && cargo && fetch) {
       const result = await fetchDependencies(
         root,

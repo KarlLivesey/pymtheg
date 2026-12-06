@@ -32,6 +32,11 @@ export interface RunControls {
    * product, which always runs one recorded configuration.
    */
   noDefaultFeatures?: boolean;
+  /**
+   * The route's second pass: every feature on, for the files the default
+   * configuration does not compile (toolchain-route).
+   */
+  allFeatures?: boolean;
 }
 
 /**
@@ -224,19 +229,37 @@ export async function resolvedKey(
   }
 }
 
-/** Keeps the newest KEEP cached indexes. */
+/**
+ * Keeps the newest KEEP cached indexes. Records written in the same clock
+ * tick (likelier on a fast machine) are ordered by name, so which index is
+ * kept never depends on how the tie fell.
+ */
 async function prune(workDir: string, keep: string): Promise<void> {
-  const entries: { stem: string; time: number }[] = [];
+  // Each pass (default features, all features) keeps its own newest.
+  const suffix = keep.endsWith("-allfeatures") ? "-allfeatures" : "";
+  const kind = new RegExp(`^scip-[0-9a-f]{32}${suffix}\\.json$`);
+  const entries: { stem: string; time: bigint }[] = [];
   for (const name of await readdir(workDir)) {
-    if (!/^scip-[0-9a-f]{32}\.json$/.test(name)) continue;
+    if (!kind.test(name)) continue;
     const stem = join(workDir, name.slice(0, -5));
     try {
-      entries.push({ stem, time: (await stat(join(workDir, name))).mtimeMs });
+      const { mtimeNs } = await stat(join(workDir, name), { bigint: true });
+      entries.push({ stem, time: mtimeNs });
     } catch {
       /* gone */
     }
   }
-  entries.sort((a, b) => b.time - a.time);
+  entries.sort((a, b) =>
+    a.time === b.time
+      ? a.stem < b.stem
+        ? -1
+        : a.stem > b.stem
+          ? 1
+          : 0
+      : a.time > b.time
+        ? -1
+        : 1,
+  );
   for (const entry of entries.slice(KEEP)) {
     if (entry.stem === keep) continue;
     await rm(`${entry.stem}.json`, { force: true });

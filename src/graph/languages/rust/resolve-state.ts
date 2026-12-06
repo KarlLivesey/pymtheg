@@ -370,6 +370,12 @@ export class RustResolver {
 
   scopeEffectsReady = false;
 
+  /** The modes decisions began with; set when bounds become lazy. */
+  decisionModes: Record<string, unknown> | undefined;
+
+  /** Opaque scopes whose bound has been computed (ensureScopeBound). */
+  readonly boundScopes = new Set<string>();
+
   preparingScopes = false;
 
   readonly foldedMacroNames = new Map<string, string>();
@@ -423,6 +429,10 @@ export class RustResolver {
   readonly riskCache = new Map<string, TraitRisk>();
 
   checkoutTraitMethodNames: Set<string> | undefined;
+  /** Checkout traits by `file|scope` of their declaration. */
+  traitsByScope: Map<string, GraphSymbol[]> | undefined;
+  /** An impl's one checkout trait, "std", or null (trait-risk). */
+  readonly implTraits = new Map<string, GraphSymbol | "std" | null>();
 
   /**
    * The traits a type implements outside the checkout's own traits: written

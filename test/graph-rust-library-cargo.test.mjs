@@ -811,3 +811,53 @@ test("a package pinned by two lockfiles reads its dependencies through the impor
   );
   assert.equal(lookup("imports", "ext::Thing")[0]?.unit, "ext");
 });
+
+test("a dependency module its own impl macros open still names what it declares, unless a proc macro is reachable", async (t) => {
+  // An impl-generating local macro, a feature-gated attribute, and a type
+  // whose name also appears inside the macro's impl body.
+  const crate = (name) => ({
+    "Cargo.toml": `[package]\nname="${name}"\nversion="1.0.0"\nedition="2021"\n`,
+    "src/lib.rs":
+      "pub trait Helper { type Out; }\npub struct Out;\nimpl Out { pub fn make(&self) -> u8 { 0 } }\n" +
+      "macro_rules! helper { ($t:ident) => { impl Helper for $t { type Out = u8; } }; }\nhelper!(u8);\n" +
+      "macro_rules! made { ($t:ident) => { pub struct $t; }; }\nmade!(Made);\n" +
+      '#[cfg_attr(feature = "tag", tagged_impl::tag)]\npub fn tagged() {}\n',
+  });
+  const { pin } = await registrySource(t, [
+    ["plain", "1.0.0", crate("plain")],
+    ["tagged", "1.0.0", crate("tagged")],
+    [
+      "tagged-impl",
+      "1.0.0",
+      {
+        "Cargo.toml":
+          '[package]\nname="tagged-impl"\nversion="1.0.0"\nedition="2021"\n[lib]\nproc-macro=true\n',
+        "src/lib.rs": "",
+      },
+    ],
+  ]);
+  const lookup = await graph(
+    {
+      "src/lib.rs": `mod a { use plain::{Made, Out}; fn f(o: &Out) -> u8 { o.make() } }
+mod b { use tagged::Out; fn f(o: &Out) -> u8 { o.make() } }`,
+    },
+    {
+      "Cargo.toml": manifest("2021", '[dependencies]\nplain="1"\ntagged="1"\n'),
+      "Cargo.lock": pin(
+        macroLock([
+          ["plain", "1.0.0"],
+          ["tagged", "1.0.0", ["tagged-impl", "1.0.0"]],
+        ]),
+      ),
+    },
+  );
+  const symbols = (kind, name) =>
+    lookup(kind, name).map((target) => target?.symbol ?? null);
+  // `Out` inside the macro's impl body binds no module name.
+  assert.deepEqual(symbols("imports", "plain::Out"), ["Out"]);
+  assert.deepEqual(symbols("calls", "o.make"), ["Out::make", null]);
+  // A name the macro emits at item level stays unsettled.
+  assert.deepEqual(symbols("imports", "plain::Made"), [null]);
+  // With a proc-macro crate reachable, an attribute there may be a macro.
+  assert.deepEqual(symbols("imports", "tagged::Out"), [null]);
+});

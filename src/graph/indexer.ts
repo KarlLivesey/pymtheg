@@ -66,6 +66,12 @@ export interface IndexReport {
   toolchains?: { module: string; note: Json }[];
   /** Per module that reported one: the analysis path and why (C-38A). */
   analysisPaths?: ({ module: string } & AnalysisPath)[];
+  /**
+   * Write transactions the run began without the write-ahead log, because
+   * another connection was reading the store: each committed on its own,
+   * with a full sync (slower, never different). Absent when none.
+   */
+  writesWithoutLog?: number;
   /** Problems modules went on past; absent when none was reported. */
   notices?: ({ module: string } & ModuleNotice)[];
 }
@@ -86,6 +92,8 @@ export interface IndexOptions {
   rustInputs?: import("../shared/config.js").RustInputs;
   /** Rebuildable directory for toolchain routes (default <root>/.pymtheg/rebuildable/toolchain). */
   toolchainDirectory?: string;
+  /** Tools a route builds from Pymtheg's own source, shared by every project (default: in `toolchainDirectory`). */
+  toolsDirectory?: string;
   /** The environment a toolchain is located from (default process.env). */
   environment?: Readonly<Record<string, string | undefined>>;
   signal?: AbortSignal;
@@ -119,6 +127,7 @@ async function indexStaged(
   staging: ParseStaging,
 ): Promise<IndexReport> {
   const kept = keptAccess(store, options);
+  const withoutLogBefore = store.writesWithoutLog?.() ?? 0;
   const report: IndexReport = {
     discovered: 0,
     claimed: 0,
@@ -380,6 +389,8 @@ async function indexStaged(
       ),
     ),
   );
+  const withoutLog = (store.writesWithoutLog?.() ?? 0) - withoutLogBefore;
+  if (withoutLog > 0) report.writesWithoutLog = withoutLog;
   return await stage("index.report", () =>
     finishReport(store, report, contexts),
   );

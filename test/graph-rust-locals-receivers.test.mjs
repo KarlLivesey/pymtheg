@@ -4,6 +4,7 @@
 // under fixtures/rust-c10 pass `cargo check --all-targets` with and without
 // their features; each negative case is one where rustc selects a different
 // method, or the source does not prove one target.
+import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -62,6 +63,8 @@ async function graph(name) {
   ];
   for (const a of await rust.analyze({
     projectId: "c10",
+    // A root outside any checkout: the toolchain's standard macro facts.
+    root: tmpdir(),
     files,
     contextFiles,
     changedFiles: files.map((f) => f.path),
@@ -319,6 +322,12 @@ test("method calls on checkout types: proved receivers are definite; calls whose
         method,
         "src/builder.rs",
       );
+    // A field reached through the owner's `Deref` impl.
+    definite("src/lib.rs", "g.label.width()", "width", "src/lib.rs");
+    definite("src/lib.rs", "s.label.width()", "width", "src/lib.rs");
+    definite("src/lib.rs", "h.shared.label.width()", "width", "src/lib.rs");
+    // A field typed by the owner's parameter: the owner's argument.
+    definite("src/lib.rs", "p.first.label.width()", "width", "src/lib.rs");
     // redb tests/integration_tests.rs:5008 shape: `?` through a Result alias.
     definite("src/db.rs", "db.begin_write()", "begin_write", "src/db.rs");
     definite(

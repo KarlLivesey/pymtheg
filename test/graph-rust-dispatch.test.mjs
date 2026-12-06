@@ -449,6 +449,19 @@ test("first probes alone prove dot calls; trait and cfg choices never close", as
   );
   // C-10: the autoref step is definite when no trait candidate can precede it.
   later.one("a.f", "impl A::f");
+  // A checkout trait's method competes only where the trait is in scope.
+  const scoped = await graph(
+    lib(
+      `struct A;impl A{fn f(&self){}}mod t{pub trait Tr{fn f(self);}}impl t::Tr for A{fn f(self){}}fn r(a:A){a.f();}mod u{use super::t::Tr;fn r(b:super::A){b.f();}}`,
+    ),
+  );
+  scoped.one("a.f", "impl A::f");
+  assert.ok(
+    !scoped
+      .targets("b.f")
+      .flat()
+      .some((s) => s.identity === "impl A::f"),
+  );
   const trait = await graph(
     lib(`struct A;trait Tr{fn f(&self){}}impl Tr for A{}fn r(a:&A){a.f();}`),
   );
@@ -486,12 +499,18 @@ test("first probes alone prove dot calls; trait and cfg choices never close", as
   // The same for std bound traits, beside a checkout `clone` in scope.
   const std = await graph(
     lib(
-      `struct X;impl Clone for X{fn clone(&self)->X{X}}fn c<T:Copy>(t:&T)->T{t.clone()}fn i<S:Into<String>>(s:S)->String{s.into()}fn o<T:Clone>(t:T)->T{t.clone()}`,
+      `struct X;impl Clone for X{fn clone(&self)->X{X}}fn c<T:Copy>(t:&T)->T{t.clone()}fn i<S:Into<String>>(s:S)->String{s.into()}fn o<T:Clone>(t:T)->T{t.clone()}fn a<T:AsRef<str>>(t:T)->usize{t.as_ref().len()}`,
     ),
   );
   assert.deepEqual(
     ["t.clone", "s.into"].map((n) => std.library("calls", n)[0]?.symbol),
     ["clone::Clone::clone", "convert::Into::into"],
+  );
+  // An owned `T` reaches `&self` at the autoref step: no trait method in
+  // scope takes `T` by value first.
+  assert.equal(
+    std.library("calls", "t.as_ref")[0]?.symbol,
+    "convert::AsRef::as_ref",
   );
 });
 
