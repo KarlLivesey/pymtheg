@@ -34,10 +34,14 @@ function describeType(ir: ProjectIR, type: Type | undefined): InterfaceType {
         ok: describeType(ir, type.ok),
         error: describeType(ir, type.error),
       };
+    case "param":
+      throw Error("Generic type parameters are edited in the source.");
     case "nominal": {
       const declaration = ir.symbols.get(type.id);
       if (!declaration)
         throw Error("The signature refers to a missing declaration.");
+      if (type.args?.length)
+        throw Error("Generic type arguments are edited in the source.");
       return {
         kind: "named",
         name: declaration.name,

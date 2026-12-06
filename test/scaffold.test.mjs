@@ -43,6 +43,35 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     await rm(root, { recursive: true, force: true });
   }
 });
+test("generic types keep their parameters in every target", async () => {
+  const root = await mkdtemp(join(tmpdir(), "pym-scaffold-"));
+  try {
+    const file = join(root, "source.pym");
+    await writeFile(
+      file,
+      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>;",
+    );
+    const { ir } = analyseFile(file);
+    for (const [target, expected] of [
+      [
+        "typescript",
+        ["export interface Page<T>", "fetch(cursor: bigint): Page<string>"],
+      ],
+      [
+        "go",
+        ["type Page[T any] struct", "Fetch(cursor *big.Int) Page[string]"],
+      ],
+      ["rust", ["pub struct Page<T>", "-> Page<std::string::String>"]],
+    ]) {
+      const result = scaffold(ir, target, "empty");
+      assert.deepEqual(result.omitted, []);
+      for (const text of expected)
+        assert.ok(result.source.includes(text), text);
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 test("a missing body decision preserves a declared signature and its open obligation", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-scaffold-"));
   try {
