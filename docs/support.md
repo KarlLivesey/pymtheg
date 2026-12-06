@@ -121,9 +121,11 @@ Everything Pymtheg stores for a project is under `.pymtheg/`
 `.pymtheg/shared/` holds requirements, links, decisions, history and drafts;
 `.pymtheg/rebuildable/` holds the code graph and run caches and can be deleted.
 Every design write also writes `.pymtheg/design/`, one file per record, plan
-version, code link and change: commit it to share the design. Not yet:
-rebuilding the database from a pulled `.pymtheg/design/`, or reporting merge
-conflicts in it. Storage is local; there is no synchronisation.
+version, code link and change: commit it to share the design. The next
+command after a clone, pull or branch switch loads a changed folder into the
+database; when both the folder and the database changed since they last
+matched, it is refused and nothing changes. Not yet: reporting Git merge
+conflict markers in the folder as conflicts.
 
 - **Graph writes.** The graph uses SQLite's write-ahead log, so readers are not
   blocked by an index, only with a SQLite that has the log-reset fix (3.51.3,
