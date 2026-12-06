@@ -6,7 +6,7 @@
 // (latency from save to visible), then the server's store is compared row
 // for row with a cold index of the same tree (dump.mjs). Then idle CPU over
 // a quiet minute, and resident memory through an edit loop.
-//   node scripts/auto-sync/check.mjs <dist> <root> <work dir> <ts|rs> [soak minutes]
+//   node scripts/auto-sync/check.mjs <dist> <root> <work dir> <ts|go|rs> [soak minutes]
 import "../isolated-home.mjs";
 import { execFileSync } from "node:child_process";
 import {
@@ -25,7 +25,7 @@ import { compareRows, storeRows } from "../reindex/dump.mjs";
 const [distArg, rootArg, workArg, language, soakArg] = process.argv.slice(2);
 if (!language)
   throw Error(
-    "usage: check.mjs <dist> <root> <work dir> <ts|rs> [soak minutes]",
+    "usage: check.mjs <dist> <root> <work dir> <ts|go|rs> [soak minutes]",
   );
 const dist = resolve(distArg),
   root = resolve(rootArg),
@@ -34,11 +34,18 @@ mkdirSync(work, { recursive: true });
 const here = new URL(".", import.meta.url).pathname;
 const git = (...args) =>
   execFileSync("git", ["-C", root, ...args], { encoding: "utf8" }).trim();
-const ext = language === "ts" ? ".ts" : ".rs";
+const ext = { ts: ".ts", go: ".go", rs: ".rs" }[language];
 const probe = (n) =>
   language === "ts"
     ? `\nexport function autoSyncProbe${n}(): number {\n  return ${n};\n}\n`
-    : `\npub fn auto_sync_probe_${n}() -> u32 {\n    ${n}\n}\n`;
+    : language === "go"
+      ? `\nfunc AutoSyncProbe${n}() int {\n\treturn ${n}\n}\n`
+      : `\npub fn auto_sync_probe_${n}() -> u32 {\n    ${n}\n}\n`;
+/** A new file's text: a Go file names its folder's package. */
+const fresh = (beside, n) =>
+  language === "go"
+    ? `${/^package \w+/m.exec(readFileSync(join(root, beside), "utf8"))[0]}\n${probe(n)}`
+    : probe(n);
 const sources = git("ls-files", `*${ext}`)
   .split("\n")
   .filter(
@@ -131,7 +138,7 @@ const added = join(
   sources[0].split("/").slice(0, -1).join("/") || ".",
   `auto_sync_probe${ext}`,
 );
-await step("add", () => writeFileSync(join(root, added), probe(2)));
+await step("add", () => writeFileSync(join(root, added), fresh(sources[0], 2)));
 await step("rename", () =>
   renameSync(
     join(root, added),
@@ -147,7 +154,10 @@ git("checkout", "-q", "-b", "auto-sync-check");
 for (const path of sources.slice(1, 21))
   appendFileSync(join(root, path), probe(3));
 for (const path of sources.slice(21, 23)) rmSync(join(root, path));
-writeFileSync(join(root, `auto_sync_branch${ext}`), probe(4));
+writeFileSync(
+  join(root, sources[0].split("/").slice(0, -1).join("/") || ".", `auto_sync_branch${ext}`),
+  fresh(sources[0], 4),
+);
 git("add", "-A");
 git(
   "-c",

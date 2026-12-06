@@ -81,6 +81,12 @@ export interface GraphJobsOptions {
    */
   restingBytes?: number;
   /**
+   * Whether a worker that kept `memory` after a job is ended (default: its
+   * live heap exceeds `restingBytes`). Auto-sync keeps its worker, and the
+   * program it holds, unless the machine is short of memory.
+   */
+  retireAfter?: (memory: { liveBytes: number; heapBytes: number }) => boolean;
+  /**
    * The code a new worker would run (the package version and build). A
    * worker started under another value is ended before the next job, so an
    * upgrade on disk is never served by old module code. Tests supply one.
@@ -170,6 +176,9 @@ export interface GraphJobs {
   readonly clock: () => number;
   readonly idleMs: number;
   readonly restingBytes: number;
+  readonly retireAfter:
+    | ((memory: { liveBytes: number; heapBytes: number }) => boolean)
+    | undefined;
   readonly codeVersion: () => string;
   /** The code version the current worker was started under. */
   workerCode: string | undefined;
@@ -207,6 +216,7 @@ export function createGraphJobs(
     clock: options.clock ?? Date.now,
     idleMs: options.idleMs ?? 10 * 60_000,
     restingBytes: options.restingBytes ?? defaultRestingBytes,
+    retireAfter: options.retireAfter,
     codeVersion: options.codeVersion ?? installedCodeVersion,
     workerCode: undefined,
     worker: undefined,
@@ -330,7 +340,12 @@ function startWorker(jobs: GraphJobs, code: string): Worker {
     if (m.memory) job.memory = m.memory;
     // A worker that keeps more than its bound between jobs is ended now,
     // not when it has been idle: only the next job's start-up is lost.
-    if (m.memory && m.memory.liveBytes > jobs.restingBytes) {
+    if (
+      m.memory &&
+      (jobs.retireAfter
+        ? jobs.retireAfter(m.memory)
+        : m.memory.liveBytes > jobs.restingBytes)
+    ) {
       job.workerEnded = true;
       void retire(jobs);
     }

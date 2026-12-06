@@ -5,6 +5,7 @@
  * sync never holds up the process's queries.
  */
 import { appendFileSync } from "node:fs";
+import { freemem } from "node:os";
 import {
   autoSyncDisabled,
   startAutoSync,
@@ -27,7 +28,14 @@ export async function startProjectSync(
 ): Promise<ProjectSync | undefined> {
   if (autoSyncDisabled() || findProjectRoot(root) !== root) return undefined;
   const registry = await discoverLanguages();
-  const jobs = graphJobs.createGraphJobs(root);
+  // The sync worker keeps its index session (a TypeScript program, Rust
+  // setup) from one sync to the next, idle or not: it is ended only when
+  // the machine is short of memory, which the next sync then rebuilds.
+  const jobs = graphJobs.createGraphJobs(root, {
+    idleMs: 2 ** 31 - 1,
+    retireAfter: (memory) =>
+      freemem() < Math.max(1024 * 1024 * 1024, memory.liveBytes),
+  });
   const autoSync = startAutoSync(root, {
     registry,
     loadFilter: () => projectSourceFilter(root),
