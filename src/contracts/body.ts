@@ -186,10 +186,11 @@ export type ContractStatement =
       kind: "retry";
       count: ContractExpr;
       outcome: string;
-      /** The wait schedule between attempts, as source text, for a note. */
-      backoff?: string;
-      /** The time limit after which no attempt starts, for a note. */
-      within?: string;
+      /** The wait before each later attempt: `base`, doubling, at most
+       * `cap`; `text` describes it for a note. */
+      backoff?: { base: ContractExpr; cap?: ContractExpr; text: string };
+      /** No attempt starts once `limit` has passed since the first. */
+      within?: { limit: ContractExpr; text: string };
       body: ContractStatement[];
     }
   /** Calls that run at once; their bindings are used after all finish. */
@@ -793,10 +794,21 @@ export function lowerBody(
           kind: "retry",
           count: expr(s.count),
           outcome: s.outcome,
-          ...(s.within ? { within: contractExpression(s.within.expr) } : {}),
+          ...(s.within
+            ? {
+                within: {
+                  limit: expr(s.within.expr),
+                  text: contractExpression(s.within.expr),
+                },
+              }
+            : {}),
           ...(s.backoff
             ? {
-                backoff: `wait ${contractExpression(s.backoff.base)}${s.backoff.cap ? `, doubling up to ${contractExpression(s.backoff.cap)}` : ", doubling"}, before each later attempt`,
+                backoff: {
+                  base: expr(s.backoff.base),
+                  ...(s.backoff.cap ? { cap: expr(s.backoff.cap) } : {}),
+                  text: `wait ${contractExpression(s.backoff.base)}${s.backoff.cap ? `, doubling up to ${contractExpression(s.backoff.cap)}` : ", doubling"}, before each later attempt`,
+                },
               }
             : {}),
           body: block(s.body),
