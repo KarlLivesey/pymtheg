@@ -18,7 +18,6 @@ import type { StudioService } from "../studio/service.js";
 import { planSchema, type PlanItem } from "./schema.js";
 import {
   readStoreDocument,
-  readStoreIndex,
   storeActiveRevisionId,
   storeHasDocument,
 } from "./store.js";
@@ -59,16 +58,18 @@ export interface PlanSnapshot {
 }
 export type { PlanReading };
 
-/** The head plan from an open store; null when there is none. Code links
- * are read separately, a record at a time (`plan-code.ts`). */
+/** The head plan from an open store; null when there is none. Only the
+ * plan document is read (its stored hash checked); the head's other
+ * documents are not indexed. Code links are read separately, a record at a
+ * time (`plan-code.ts`). */
 function readPlanDocument(
   store: ArchitectureStore | null,
 ): PlanSnapshot | null {
-  const index = store ? readStoreIndex(store) : null;
-  if (!store || !index?.documents.some((d) => d.path === nativePlanPath))
+  const revision = store ? storeActiveRevisionId(store) : null;
+  if (!store || !revision || !storeHasDocument(store, nativePlanPath, revision))
     return null;
   const parsed = planSchema.safeParse(
-    JSON.parse(readStoreDocument(store, index.id, nativePlanPath).text),
+    JSON.parse(readStoreDocument(store, revision, nativePlanPath).text),
   );
   if (!parsed.success)
     throw new PlanVersionError(
@@ -81,7 +82,7 @@ function readPlanDocument(
     versions?: unknown;
   };
   delete plan.versions;
-  return { revision: index.id, plan };
+  return { revision, plan };
 }
 
 /** Runs `use` with the planning store open and the head plan read; refuses

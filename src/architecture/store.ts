@@ -233,21 +233,25 @@ async function refreshStorePlanRowsLocked(
 function refreshStorePlanRows(store: ArchitectureStore) {
   const active = activeRevisionId(store.db);
   refreshPlanRows(store.db, {
-    paths: () => {
-      const snapshot = active
-        ? snapshotId(store.db, version(store), active)
-        : null;
-      return snapshot
-        ? store.db
-            .prepare(
-              "SELECT path FROM documents WHERE revision = ? ORDER BY path",
-            )
-            .all(snapshot)
-            .map((r) => String(r.path))
-        : [];
-    },
+    paths: () => storeDocumentPaths(store, active),
     text: (path) => readDocument(store.db, version(store), active!, path).text,
   });
+}
+/** The paths of the active revision's (or `revision`'s) documents, in
+ * path order, as its index lists them (no document is read). */
+export function storeDocumentPaths(
+  store: ArchitectureStore,
+  revision: string | null = activeRevisionId(store.db),
+): string[] {
+  const snapshot = revision
+    ? snapshotId(store.db, version(store), revision)
+    : null;
+  return snapshot
+    ? store.db
+        .prepare("SELECT path FROM documents WHERE revision = ? ORDER BY path")
+        .all(snapshot)
+        .map((r) => String(r.path))
+    : [];
 }
 /** The active revision (or `revision`) has a document at `path` (no
  * document is read). */
