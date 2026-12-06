@@ -351,7 +351,7 @@ test("near matches: a selector that selects nothing suggests, never selects; a R
   ));
 
 test("G: messages say what is true", async () =>
-  project({ "d.pym": machine }, async (s) => {
+  project({ "d.pym": machine }, async (s, root) => {
     const run = await s.call("check_design", { file: "d.pym" });
     assert.equal(run.exitStatus, 0);
     const trial = await s.call("try_inputs", {
@@ -378,14 +378,25 @@ test("G: messages say what is true", async () =>
       scaffold.baseline.meaning,
       "Partial contract baseline: 1 declaration is omitted from it (Counter: Behavioural machines are specifications, not callable implementation contracts.). Keep this limitation when comparing later versions.",
     );
-    for (let i = 0; i < 3; i++) await s.call("check_design", { file: "d.pym" });
+    const evict = async () => {
+      for (let i = 0; i < 3; i++)
+        await s.call("check_design", { file: "d.pym" });
+    };
+    await evict();
+    assert.deepEqual(
+      (await s.call("emit_scaffold", { runId: run.runId, target: "go" }))
+        .baseline,
+      scaffold.baseline,
+    );
+    await writeFile(join(root, "d.pym"), `${machine}\n// changed\n`);
+    await evict();
     assert.equal(
       await errorText(s, "emit_implementation_check", {
         runId: run.runId,
         target: "go",
         implementationType: "Impl",
       }),
-      "The typed model for this run is no longer retained (only the three newest are kept). Check the design again and use the new runId.",
+      "The typed model for this run cannot be derived again because its source changed. Check the design again and use the new runId.",
     );
     await links(s, "requirement", {
       id: "R1",
