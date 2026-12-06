@@ -151,6 +151,28 @@ test("a stated result size bounds loops over it, and unnamed metrics of a costed
     ["N002"],
   );
   assert.deepEqual(errors("op f() -> String bound result <= 3;"), ["N002"]);
+  // An impossible Ok arm sizes nothing: a list count is never negative, so
+  // `count < 0` cannot hold. When no arm can hold, the contract is V002.
+  const impossible = (others) => {
+    const report = check(
+      `type E = Down; op handle(i: Nat) -> Unit cost calls exact 1; op fetch() -> Result<List<Nat>, E> ensures match result { Ok(items) => items.count < 0, ${others} } cost calls exact 1; flow main() -> Unit budget calls <= 1 { call fetch() as r; match r { Ok(items) => { for i in items { call handle(i); } } Down => { } } }`,
+    );
+    const contract = report.results.find((r) =>
+      r.propertyId.endsWith("#fetch/postconditions"),
+    );
+    return {
+      v002: contract.diagnostics.some((d) => d.code === "V002"),
+      budget: main(report).outcome,
+    };
+  };
+  assert.deepEqual(impossible("_ => false"), {
+    v002: true,
+    budget: "inconclusive",
+  });
+  assert.deepEqual(impossible("Down => true"), {
+    v002: false,
+    budget: "inconclusive",
+  });
   // A Result has no count of its own; the message shows the Ok-payload form.
   assert.ok(
     check(
