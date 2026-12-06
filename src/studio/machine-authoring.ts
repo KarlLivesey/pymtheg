@@ -79,7 +79,7 @@ export function machineDefinitionSource(value: unknown): string {
         throw Error(
           `Event ${event.name}: ${update.state} holds one value; remove the index.`,
         );
-      const key = update.state + (update.index?.trim() ?? "");
+      const key = JSON.stringify([update.state, update.index?.trim() ?? ""]);
       if (assigned.has(key))
         throw Error(`Event ${event.name}: assign ${update.state} only once.`);
       assigned.add(key);
