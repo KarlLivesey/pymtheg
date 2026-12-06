@@ -312,8 +312,7 @@ export function parseDesignText(files: DesignText): DesignContent {
   for (const change of design.changes)
     for (const d of change.changes)
       if (derived.has(d.record))
-        for (const r of design.records)
-          if (r.id === d.record) r.hash = d.after;
+        for (const r of design.records) if (r.id === d.record) r.hash = d.after;
   const first = new Map<string, number>();
   design.changes.forEach((change, i) => {
     for (const d of change.changes)
