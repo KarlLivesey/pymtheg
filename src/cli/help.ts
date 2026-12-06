@@ -52,7 +52,7 @@ const commands = [
   ],
   [
     "install [-t IDS|auto|all|none] [-l global|local] [-y] [-i] [--no-permissions] [--print-config ID] [--refresh]",
-    "Add Pymtheg's MCP server to your coding agents (claude, codex, cursor, gemini, vscode, opencode); it serves whichever project the agent is opened in. uninstall [-t IDS] [-l global|local] removes only Pymtheg's entries.",
+    "Add Pymtheg's MCP server to your coding agents (claude, codex, cursor, gemini, vscode, opencode); it serves whichever project the agent is opened in. uninstall [-y] [-t IDS] [-l global|local] removes only Pymtheg's entries, globally and in this folder, after asking (never .pymtheg/ data).",
   ],
   [
     "mcp [PROJECT_DIRECTORY] [--plugin TARGET=PATH]",

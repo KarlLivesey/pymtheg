@@ -32,14 +32,19 @@ echo "--- ~/.claude.json"; cat "$HOME/.claude.json"
 step pymtheg install --refresh -l global
 step pymtheg install --print-config codex
 step pymtheg install --print-config opencode
+# A scratch project the agent is opened in, initialised, with one local entry too.
+P="$S/project" && rm -rf "$P" && mkdir -p "$P" && printf 'type Id = Nat;\n' > "$P/main.pym"
+(cd "$P" && step pymtheg init . --name scratch --source-only && step pymtheg install -t claude -l local)
+# Claude Code checks a server's health only in a folder it trusts (scratch HOME only).
+python3 -c 'import json,sys; f=sys.argv[1]; d=json.load(open(f)); d.setdefault("projects",{})[sys.argv[2]]={"hasTrustDialogAccepted":True}; json.dump(d,open(f,"w"),indent=4)' "$HOME/.claude.json" "$P"
 for a in $agents; do
   case $a in
-    claude) step claude mcp list ;;
+    claude) (cd "$P" && step claude mcp list && step claude mcp get pymtheg) ;;
     codex) step codex mcp list ;;
-    gemini) step gemini mcp list ;;
+    gemini) (cd "$P" && step gemini mcp list) ;;
   esac
 done
-step pymtheg uninstall -l global
+(cd "$P" && step pymtheg uninstall && step pymtheg uninstall --yes && ls -a "$P" | tr '\n' ' ' && echo && cat "$P/.mcp.json")
 cmp "$HOME/.codex/config.toml" "$S/codex-before.toml" && echo "codex config back to the original bytes"
 python3 -c 'import json,sys; print("claude servers after uninstall:", list(json.load(open(sys.argv[1]))["mcpServers"]))' "$HOME/.claude.json"
 echo "agent CLIs on PATH: ${agents:-none}"
