@@ -51,7 +51,7 @@ import { mayBeNoStd } from "./resolve-std-probe.js";
 import { stableBy, type StdTraitItem } from "./std-table.js";
 
 /** Standard pointers that dereference to their target (std, alloc). */
-const POINTERS = new Map([
+export const POINTERS = new Map([
   ["Box", ["std::boxed::Box", "alloc::boxed::Box"]],
   ["Rc", ["std::rc::Rc", "alloc::rc::Rc"]],
   ["Arc", ["std::sync::Arc", "alloc::sync::Arc"]],
@@ -122,7 +122,7 @@ function splitBounds(text: string): string[] | undefined {
 }
 
 /** A pointer name that is the standard one where it is written. */
-function standardPointer(
+export function standardPointer(
   st: RustResolver,
   path: string,
   known: string[],
@@ -255,7 +255,7 @@ function inherentOnObject(
  * third-party or standard trait in scope offers the name, and no unread
  * code could.
  */
-function laterStepClear(
+export function laterStepClear(
   st: RustResolver,
   name: string,
   own: Set<GraphSymbol>,
