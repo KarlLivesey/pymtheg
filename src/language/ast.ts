@@ -158,6 +158,8 @@ export interface Machine extends BaseDecl {
     minSpan?: Span;
     maxSpan?: Span;
     init: Expr;
+    /** Enum domain (variant names) of a lowered state; never in source. */
+    values?: string[];
     span: Span;
   }[];
   events: {

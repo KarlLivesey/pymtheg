@@ -4791,6 +4791,17 @@ transferred whole with `take`. List literals of resources, nested containers,
 aliases and resource lists in results stay O007. Behaviour checks enumerate
 every length up to the list's `bound`, each element a fresh resource.
 
+### Enum and record machine state
+A machine state may be an enum (variants without data) or a flat record of
+Bool, Int, Nat and enum fields. Checking keeps an enum as its variant name,
+with the variants as its domain, and splits a record into one variable per
+field (`r.a`); numeric fields take the state's single `in` range, so the state
+space stays explicit. Whole-record assignment takes a record literal; record
+equality and nested records are not supported. Lists stay out of machine
+state: indexed state is the bounded form. A protocol machine with enum or
+record state is reported unsupported for flows, because flow values hold
+variants as tagged values.
+
 ### Eventually rules and fair events
 A machine states liveness as `eventually name [binders] [after p] = q;`:
 always, p leads to q (without `after`, q from the initial state). Fairness is
