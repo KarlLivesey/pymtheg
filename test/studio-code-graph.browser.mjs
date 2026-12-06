@@ -155,6 +155,40 @@ try {
   ).toBeVisible();
   await open("plan:PRICING");
   await expect(crumbs).toContainText("inside planned Pricing");
+  // Drift: a connection the code has and the plan does not is taken into
+  // the plan, and one the plan has and the code does not is taken out.
+  await changePlanVersion({
+    root,
+    writer,
+    action: "plan",
+    items: [{ item: "MAIN", title: "Start the service", kind: "function" }],
+  });
+  await createCodeLink({
+    root,
+    writer,
+    record: "MAIN",
+    selector: "service/main.go:9",
+  });
+  await crumbs.getByRole("button", { name: "Project" }).click();
+  const drift = page.getByRole("region", { name: "Plan and code drift" });
+  await drift
+    .getByRole("button", {
+      name: "Plan Start the service calls Compute the total",
+    })
+    .click();
+  await expect(drift).toContainText("The code matches the 1 planned");
+  await changePlanVersion({
+    root,
+    writer,
+    action: "plan",
+    items: [{ item: "TOTAL", connections: [{ kind: "calls", to: "MAIN" }] }],
+  });
+  await drift
+    .getByRole("button", {
+      name: "Take Compute the total calls Start the service out of the plan",
+    })
+    .click();
+  await expect(drift).toContainText("The code matches the 1 planned");
   // Once its version finishes, built code keeps its planned item and note
   // beside it under the next version.
   await changePlanVersion({
