@@ -49,7 +49,7 @@ state = 'state' name [ '[' size ']' ] ':'
         ('Bool'|'Int'|'Nat'|'Duration'|enum|record)
         ['in' bound '..' bound] '=' expr ';' ;  bound = integer | duration ;
 clock = 'clock' duration [ 'when' expr ] ';' ;
-timer = 'timer' name 'upto' duration [ '=' expr ] ';' ;
+timer = 'timer' name [ '[' size ']' ] 'upto' duration [ '=' expr ] ';' ;
 duration = integer ('ms'|'s'|'min'|'h'|'d') ;   (* no space: 30min *)
 event = [ 'fair' ] 'event' name [ binders ] 'when' expr
         '{' { [ name '.' ] name [ '[' expr ']' ] '=' expr ';' } '}' ;
