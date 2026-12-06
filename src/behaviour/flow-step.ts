@@ -41,7 +41,11 @@ export function ordinarySuccessors(
       d = plan.ir.symbols.get(pending.op);
     if (!d || !callable(d) || !d.meta.protocol)
       throw new FlowUnsupported("Invalid pending protocol call");
-    const env = state.protocols[plan.operationProtocols.get(d.id)!]!;
+    // Outcome guards and values read the machine state and the call's arguments.
+    const env = {
+      ...state.protocols[plan.operationProtocols.get(d.id)!]!,
+      ...pending.args,
+    };
     return d.meta.protocol.outcomes
       .filter((o) => expressionValue(plan.ir, o.guard, env) === true)
       .map((o) => {
@@ -251,10 +255,11 @@ export function ordinarySuccessors(
         const event = machine.events.find(
           (e) => e.name === d.meta.protocol!.submit,
         )!;
-        const env = state.protocols[machineId]!;
-        if (expressionValue(plan.ir, event.guard, env) !== true) return [];
+        const machineEnv = state.protocols[machineId]!;
+        if (expressionValue(plan.ir, event.guard, machineEnv) !== true)
+          return [];
         frame.pc = f.pc;
-        frame.pending = { op: d.id, binding: stmt.binding };
+        frame.pending = { op: d.id, binding: stmt.binding, args: env };
         applyProtocolEvent(plan, next, machine, event);
         return [edge(next, d.name + " submit")];
       }
@@ -286,10 +291,11 @@ export function ordinarySuccessors(
         if (stmt.binding) frame.env[stmt.binding] = result;
         return [edge(next, d.name)];
       }
-      if (
-        resourceResult(plan.ir, plan.ir.types.get(nodeKey(d.result.span))) &&
-        !d.meta.creates
-      )
+      // A generic operation's call records its instantiated result type.
+      const resultType =
+        plan.ir.info.get(nodeKey(stmt.span))?.type ??
+        plan.ir.types.get(nodeKey(d.result.span))!;
+      if (resourceResult(plan.ir, resultType) && !d.meta.creates)
         throw new FlowUnsupported(`${d.name} must declare creates result`);
       plan.assumptions.add(
         `Abstract outcomes/effects of ${d.id} are environment contracts${d.meta.atomic ? "; atomic boundary explicitly assumed in source" : ""}`,
@@ -300,7 +306,7 @@ export function ordinarySuccessors(
         );
       const outputs = domain(
         plan,
-        plan.ir.types.get(nodeKey(d.result.span))!,
+        resultType,
         d.name,
         d.meta.bounds.result,
       ).filter((output) =>

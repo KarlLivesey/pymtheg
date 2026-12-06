@@ -265,7 +265,7 @@ export async function bindImplementation(
   const plan = state.index.entities.filter((e) => e.id === request.planId);
   if (!plan.length)
     throw new ArchitectureConflict(
-      `No current planned record has ID ${request.planId}. Choose its exact ID from read_implementation before linking.`,
+      `No current planned record has ID ${request.planId}. Choose its exact ID from the current plan before linking.`,
     );
   if (plan.length !== 1)
     throw new ArchitectureConflict(
@@ -278,7 +278,7 @@ export async function bindImplementation(
   const graph = state.graph;
   if (!graph)
     throw new ArchitectureConflict(
-      "No code observation is retained in this project yet. Capture code with observe_implementation, then choose a declaration from read_implementation before linking.",
+      "No code observation is retained in this project yet. Capture code first, then choose an observed declaration before linking.",
     );
   if (graph.snapshotId !== request.observationId)
     throw new ArchitectureConflict(
@@ -287,7 +287,7 @@ export async function bindImplementation(
   const node = graph.nodes.find((n) => n.id === request.nodeId);
   if (!node)
     throw new ArchitectureConflict(
-      `No observed declaration has ID ${request.nodeId}. Choose its exact ID from read_implementation before linking.`,
+      `No observed declaration has ID ${request.nodeId}. Choose its exact ID from the current plan before linking.`,
     );
   const dependencyHash = dependencyHashes(graph).get(node.id);
   const previous = state.bindings.find(
@@ -362,7 +362,7 @@ export async function unlinkImplementation(
   );
   if (bindings.length === state.bindings.length)
     throw new ArchitectureConflict(
-      `No implementation link joins ${request.planId} to ${request.nodeId} in the current revision; nothing was removed. List current links with read_implementation.`,
+      `No implementation link joins ${request.planId} to ${request.nodeId} in the current revision; nothing was removed. List the current links first.`,
     );
   return commit(
     store,

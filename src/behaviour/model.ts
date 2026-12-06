@@ -17,6 +17,9 @@ import {
   type FlowScope,
 } from "./flow.js";
 import { hash, type Span, json } from "../shared/identity.js";
+import { checkedMachine } from "./machine-data.js";
+import { composeMachine, composedParts } from "./machine-compose.js";
+import { formatDuration } from "./machine-time.js";
 export type State = Record<string, Scalar>;
 export interface GeneratedModel {
   flow?: {
@@ -63,15 +66,25 @@ export function initial(m: Machine): State {
     m.states.map((s) => [s.name, evaluate(s.init, {})]),
   );
 }
+/** The checked domain of a state: Bool, `A|B|C` for an enum, or `min..max`. */
+export function stateDomain(s: Machine["states"][number]): string {
+  return s.values
+    ? s.values.join("|")
+    : s.type.name === "Bool"
+      ? "Bool"
+      : `${s.min}..${s.max}`;
+}
 export function domainValid(m: Machine, s: State): boolean {
   return m.states.every((v) =>
-    v.type.name === "Bool"
-      ? typeof s[v.name] === "boolean"
-      : typeof s[v.name] === "bigint" &&
-        v.min !== null &&
-        v.max !== null &&
-        (s[v.name] as bigint) >= v.min &&
-        (s[v.name] as bigint) <= v.max,
+    v.values
+      ? typeof s[v.name] === "string" && v.values.includes(s[v.name] as string)
+      : v.type.name === "Bool"
+        ? typeof s[v.name] === "boolean"
+        : typeof s[v.name] === "bigint" &&
+          v.min !== null &&
+          v.max !== null &&
+          (s[v.name] as bigint) >= v.min &&
+          (s[v.name] as bigint) <= v.max,
   );
 }
 export function step(m: Machine, s: State, eventName: string | null): State {
@@ -146,8 +159,45 @@ export function lower(
   }
   if (d.kind !== "machine")
     return { kind: "unsupported", reasons: ["Select a flow or machine entry"] };
+  return lowerMachine(ir, d, scope);
+}
+function lowerMachine(
+  ir: ProjectIR,
+  source: Machine,
+  scope: unknown,
+): Preflight {
+  const steps = new Set(
+    composedParts(ir, source).flatMap((m) =>
+      m.clock ? [formatDuration(m.clock.step)] : [],
+    ),
+  );
+  if (steps.size > 1)
+    return {
+      kind: "unsupported",
+      reasons: [
+        `${source.name} composes machines with different clock steps (${[...steps].join(", ")}); give them one clock step`,
+      ],
+    };
+  const composed = composeMachine(ir, source);
+  if (!composed.invariants.length && !composed.liveness?.length)
+    return {
+      kind: "unsupported",
+      reasons: [
+        `${source.name} and the machines it composes have no rule (invariant or eventually) to check`,
+      ],
+    };
+  let d: Machine;
+  try {
+    d = checkedMachine(ir, source);
+  } catch (error) {
+    return {
+      kind: "unsupported",
+      reasons: [error instanceof Error ? error.message : String(error)],
+    };
+  }
   const reasons: string[] = [];
-  const stateNames = new Set(d.states.map((s) => s.name));
+  const stateNames = new Set(d.states.map((s) => s.name)),
+    enumValues = new Set(d.states.flatMap((s) => s.values ?? []));
   function supported(e: Expr): void {
     if (e.kind === "name" && !stateNames.has(e.name))
       reasons.push(`Unknown state ${e.name} at ${e.span.start}`);
@@ -158,10 +208,18 @@ export function lower(
     if (
       e.kind === "literal" &&
       typeof e.value !== "bigint" &&
-      typeof e.value !== "boolean"
+      typeof e.value !== "boolean" &&
+      !(typeof e.value === "string" && enumValues.has(e.value))
     )
-      reasons.push("Behavioural literals support Bool and Int/Nat only");
-    if (!["literal", "name", "unary", "binary"].includes(e.kind))
+      reasons.push(
+        "Behavioural literals support Bool, Int/Nat and enum variants only",
+      );
+    if (
+      e.kind === "call" &&
+      !(["min", "max"].includes(e.name) && e.args.length === 2)
+    )
+      reasons.push(`Unsupported call ${e.name} at ${e.span.start}`);
+    if (!["literal", "name", "unary", "binary", "call"].includes(e.kind))
       reasons.push(`Unsupported expression ${e.kind} at ${e.span.start}`);
     if (
       e.kind === "literal" &&
@@ -188,6 +246,10 @@ export function lower(
     for (const u of e.updates) supported(u.expr);
   }
   for (const p of d.invariants) supported(p.expr);
+  for (const l of d.liveness ?? []) {
+    if (l.after) supported(l.after);
+    supported(l.expr);
+  }
   if (reasons.length)
     return { kind: "unsupported", reasons: [...new Set(reasons)] };
   try {
@@ -201,10 +263,7 @@ export function lower(
   }
   const { variables, events, properties } = mappingFor(d);
   const bounds = Object.fromEntries(
-    d.states.map((s) => [
-      s.name,
-      s.type.name === "Bool" ? "Bool" : `${s.min}..${s.max}`,
-    ]),
+    d.states.map((s) => [s.name, stateDomain(s)]),
   );
   let scopeAssumptions: string[];
   try {
@@ -222,12 +281,50 @@ export function lower(
       events,
       properties,
       assumptions: [
-        "Events are atomic simultaneous updates; deadlock stutters; safety only; one finite machine instance",
+        d.liveness?.length
+          ? "Events are atomic simultaneous updates; deadlock stutters; one finite machine instance"
+          : "Events are atomic simultaneous updates; deadlock stutters; safety only; one finite machine instance",
+        ...(d.clock
+          ? [
+              `Time passes by tick, one clock step of ${formatDuration(d.clock.step)}${d.clock.guard ? " while the clock guard holds" : ""}; events take no time; durations are counted in steps${
+                composed.states.some((s) => s.timer)
+                  ? `; a timer at its bound + 1 step stands for "more than its bound" (${composed.states
+                      .filter((s) => s.timer)
+                      .map((s) => `${s.name} upto ${formatDuration(s.max!)}`)
+                      .join(", ")})`
+                  : ""
+              }`,
+            ]
+          : []),
+        ...(d.liveness?.length ? [fairness(source, d)] : []),
+        ...(composed.params?.length
+          ? [
+              `Machine parameters fixed at ${composed.params.map((p) => `${p.name} = ${p.value}`).join(", ")}`,
+            ]
+          : []),
+        ...(composed.states.length > source.states.length
+          ? [
+              `Composed with ${[...new Set(composed.states.flatMap((s) => (s.name.includes(".") ? [s.name.split(".")[0]!] : [])))].join(", ")}; their events interleave with ${source.name}'s`,
+            ]
+          : []),
         ...scopeAssumptions,
       ],
       bounds,
     },
   };
+}
+/** The fairness that eventually rules rely on, stated with every result. */
+function fairness(source: Machine, d: Machine): string {
+  const fair = [
+    ...new Set(
+      d.events.filter((e) => e.fair).map((e) => e.name.replace(/\(.*$/, "")),
+    ),
+  ];
+  return `Eventually rules assume progress: while some event is enabled, one of them happens; a state with no enabled event stays as it is. ${
+    fair.length
+      ? `Weak fairness for ${fair.join(", ")}: one that stays enabled happens eventually`
+      : `No event of ${source.name} is fair`
+  }; any other event may be postponed for ever.`;
 }
 export interface TraceState {
   values: State;
@@ -291,7 +388,7 @@ export function replay(
         if (!sourceEvent) throw Error("Domain violation has no source event");
         for (const state of model.machine.states) {
           const value = t.values[state.name];
-          if (state.type.name === "Bool") continue;
+          if (state.type.name === "Bool" || state.values) continue;
           if (
             typeof value !== "bigint" ||
             state.min === null ||
@@ -395,11 +492,17 @@ export function sourceMappingValid(
     }
   }
   if (source?.kind !== "machine") return false;
+  let expanded: Machine;
+  try {
+    expanded = checkedMachine(ir, source);
+  } catch {
+    return false;
+  }
   return (
     model.snapshotId === ir.snapshot.id &&
     model.hash === machineModelHash(model.machine) &&
-    hash(json(source)) === hash(json(model.machine)) &&
-    json(mappingFor(source)) ===
+    hash(json(expanded)) === hash(json(model.machine)) &&
+    json(mappingFor(expanded)) ===
       json({
         variables: model.variables,
         events: model.events,

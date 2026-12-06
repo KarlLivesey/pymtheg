@@ -10,6 +10,8 @@ export const declarationStarts = [
   "rule",
   "flow",
   "machine",
+  "interface",
+  "impl",
 ];
 const semicolonBoundaries = new Set([
   ...declarationStarts,
@@ -29,6 +31,10 @@ const semicolonBoundaries = new Set([
   "state",
   "event",
   "invariant",
+  "eventually",
+  "fair",
+  "clock",
+  "timer",
   "initial",
   "terminal",
   "}",

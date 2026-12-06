@@ -10,11 +10,13 @@ import {
   codeLinkDifference,
   listCodeLinks,
 } from "../architecture/code-links-list.js";
+import { recordLinkProposal } from "../architecture/code-links-planned.js";
 import {
   planCodeStatuses,
   PlanVersionError,
 } from "../architecture/plan-versions-store.js";
 import type { RecordCodeLinks } from "../shared/record-code-links.js";
+import { recordPickerPage } from "./service-record-picker.js";
 // Architecture reads and source-contract queries. Runs before architectureWriteRoutes, which claims every other POST under /api/architecture/.
 export async function architectureReadRoutes({
   req,
@@ -139,6 +141,23 @@ export async function architectureReadRoutes({
         Number(url.searchParams.get("limit") ?? 100),
       ),
     );
+  if (req.method === "GET" && url.pathname === "/api/architecture/records") {
+    const scope = url.searchParams.get("scope") ?? "targets";
+    if (scope !== "plan" && scope !== "planning" && scope !== "targets")
+      throw new StudioError(400, "Choose the plan, planning or targets scope");
+    const notInVersion = url.searchParams.get("notInVersion");
+    return send(
+      await recordPickerPage(service.architecture, {
+        revision: url.searchParams.get("revision") ?? "",
+        query: url.searchParams.get("q") ?? "",
+        scope,
+        ...(notInVersion ? { notInVersion } : {}),
+        exclude: url.searchParams.getAll("exclude"),
+        offset: Number(url.searchParams.get("offset") ?? 0),
+        limit: Number(url.searchParams.get("limit") ?? 20),
+      }),
+    );
+  }
   if (req.method === "GET" && url.pathname === "/api/architecture/record")
     return send(
       await studio.architectureRecord(
@@ -186,14 +205,15 @@ export async function architectureReadRoutes({
     req.method === "GET" &&
     url.pathname === "/api/architecture/code-status"
   ) {
-    // Code items' shown status, from the last code index (never indexes).
+    // Code items' shown status, from the last code index (never indexes,
+    // never walks the project).
     const cancel = abortOnClose(res);
     try {
       return send(
         (
           await planCodeStatuses({
             root: service.root,
-            noSync: true,
+            storedGraph: true,
             signal: cancel.signal,
           })
         ).statuses,
@@ -232,10 +252,28 @@ export async function architectureReadRoutes({
       noSync: true,
       signal: cancel.signal,
     });
+    const proposal = listed.links.length
+      ? null
+      : await recordLinkProposal({
+          root: service.root,
+          record: url.searchParams.get("record") ?? "",
+          noSync: true,
+          signal: cancel.signal,
+        });
+    const proposed = proposal?.status === "proposed" ? proposal.symbol : null;
     const view: RecordCodeLinks = {
+      proposal: proposal && {
+        status: proposal.status,
+        reason: proposal.reason,
+        ref: proposed?.graphId ?? null,
+        name: proposed?.identity ?? null,
+        path: proposed?.path ?? null,
+        line: proposed?.line ?? null,
+      },
       links: listed.links.map((r) => ({
         id: r.link.id,
         state: r.state,
+        recordChanged: r.recordChanged ?? false,
         name: r.current?.name ?? r.link.symbol.name,
         kind: r.current?.kind ?? r.link.symbol.kind,
         path: r.current?.path ?? r.link.symbol.path,

@@ -76,7 +76,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
       response.trust === "trusted"
         ? "Trust: trusted on this machine (build tools may run on this project)"
         : response.trust === "source-only"
-          ? "Trust: source only (Pymtheg starts no program on its behalf; it only reads the repository's files and writes its own .pymtheg/ files)"
+          ? "Trust: source only (none of the repository's code or Git runs; its declared dependencies may be fetched into the package cache, as your download answer allows)"
           : `Trust: unanswered. ${response.trustAnswer ?? ""}`,
     );
   // Which analysis path each module took (C-38A).
@@ -141,9 +141,14 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
     );
   }
   const data = response.data;
-  const showSymbols = (items: unknown) => {
-    for (const symbol of (items ?? []) as DisplaySymbol[])
+  /** Symbol lines; `withDoc` adds each one's doc comment under it. */
+  const showSymbols = (items: unknown, withDoc = false) => {
+    for (const symbol of (items ?? []) as DisplaySymbol[]) {
       lines.push(`  ${symbolLine(symbol)}`);
+      const doc = (symbol.data as { doc?: unknown } | undefined)?.doc;
+      if (withDoc && typeof doc === "string")
+        lines.push(`    Doc: ${doc.split("\n").join("\n         ")}`);
+    }
   };
   const showLinks = (items: unknown) => {
     for (const link of (items ?? []) as (Omit<GraphLink, "candidates"> & {
@@ -182,7 +187,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
         nearMatches?: DisplaySymbol[];
       }[]) {
         lines.push(`Matches for ${quote(input.input)}:`);
-        showSymbols(input.matches);
+        showSymbols(input.matches, true);
         if (input.nearMatches?.length) {
           lines.push("  None. Near matches (not selected):");
           showSymbols(input.nearMatches);
