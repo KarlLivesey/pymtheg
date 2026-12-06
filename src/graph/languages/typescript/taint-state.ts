@@ -84,6 +84,9 @@ export const exhaustedFor = new WeakSet<ts.TypeChecker>();
 /** Whether this checker's taint walk stopped at the budget (its taint is unknown). */
 export const taintExhausted = (checker: ts.TypeChecker) =>
   exhaustedFor.has(checker);
+/** Whether this checker's walk ran and finished within its budget. */
+export const taintFinished = (checker: ts.TypeChecker) =>
+  memo.has(checker) && !exhaustedFor.has(checker);
 /** Taints of walks that stopped at the budget (see `taintUnknown`). */
 export const unknownTaints = new WeakSet<Taint>();
 /**
