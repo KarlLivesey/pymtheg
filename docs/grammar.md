@@ -12,7 +12,7 @@ variant = name [ '(' typeRef ')' ] ;
 typeRef = name [ '<' typeRef { ',' typeRef } '>' ] ;
 resource = 'resource' name '{' 'states' names ';' 'initial' name ';'
            'terminal' names ';' { name '->' name ';' } '}' ;
-params = '(' [ [ 'take' | 'borrow' ] name ':' typeRef { ',' ... } ] ')' ;
+params = '(' [ [ 'take' | 'borrow' [ 'mut' ] ] name ':' typeRef { ',' ... } ] ')' ;
 op = 'op' name params '->' typeRef metadata ';' ;
 rule = 'rule' name params '->' typeRef metadata '=' expr ';' ;
 flow = 'flow' name params '->' typeRef metadata block [ 'on' 'cancel' block ] ;
@@ -31,7 +31,7 @@ statement = 'let' name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
           | 'own' name ':' name ';' | 'move' name ';'
           | 'transition' name '->' name ';' | 'unknown' string ';' ;
-args = [ ['take'|'borrow'] expr { ',' ... } ] ;
+args = [ ['take'|'borrow' ['mut']] expr { ',' ... } ] ;
 expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
      | name '(' args ')' | name '{' fieldsValues '}' | '[' [args] ']'
      | '(' expr ')' | unary expr | expr binary expr | 'unknown' string ;

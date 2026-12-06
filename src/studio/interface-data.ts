@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { passModes, type PassMode } from "../language/ast.js";
 import {
   validateInterfaceType,
   type InterfaceType,
@@ -6,7 +7,7 @@ import {
 export interface SignatureInput {
   name: string;
   type: InterfaceType;
-  mode?: "value" | "take" | "borrow";
+  mode?: PassMode;
 }
 export interface SignatureEdit {
   name: string;
@@ -54,7 +55,7 @@ export function readSignatureEdit(
       input.name.length > 120 ||
       (input.mode !== undefined &&
         (typeof input.mode !== "string" ||
-          !["value", "take", "borrow"].includes(input.mode)))
+          !(passModes as readonly string[]).includes(input.mode)))
     )
       throw Error("Invalid interface input.");
     validateInterfaceType(input.type, {
@@ -64,9 +65,7 @@ export function readSignatureEdit(
     return {
       name: input.name,
       type: input.type,
-      ...(input.mode === undefined
-        ? {}
-        : { mode: input.mode as "value" | "take" | "borrow" }),
+      ...(input.mode === undefined ? {} : { mode: input.mode as PassMode }),
     };
   });
   validateInterfaceType(value.output, { draft, label: "Output" });

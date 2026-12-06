@@ -187,13 +187,13 @@ export function emitRust(
         if (contractsOnly) {
           methods.push(
             ...d.notes.map((n) => "    // " + cleanComment(n)),
-            `    fn ${name}(&self${d.parameters.length ? ", " : ""}${d.parameters.map((p, i) => `${ps[i]}: ${p.mode === "borrow" ? "&" : ""}${type(p.type)}`).join(", ")}) -> ${type(d.result)};`,
+            `    fn ${name}(&self${d.parameters.length ? ", " : ""}${d.parameters.map((p, i) => `${ps[i]}: ${p.mode === "borrow" ? "&" : p.mode === "borrow mut" ? "&mut " : ""}${type(p.type)}`).join(", ")}) -> ${type(d.result)};`,
           );
           break;
         }
         lines.push(
           "#[allow(unused_variables)]",
-          `pub fn ${name}(${d.parameters.map((p, i) => `${ps[i]}: ${p.mode === "borrow" ? "&" : ""}${type(p.type)}`).join(", ")}) -> ${type(d.result)} {`,
+          `pub fn ${name}(${d.parameters.map((p, i) => `${ps[i]}: ${p.mode === "borrow" ? "&" : p.mode === "borrow mut" ? "&mut " : ""}${type(p.type)}`).join(", ")}) -> ${type(d.result)} {`,
           body === "fail-fast"
             ? '    todo!("Not implemented");'
             : "    // Implementation intentionally left empty.",
@@ -211,7 +211,7 @@ export function emitRust(
     symbols,
     dependencies: integers ? ["num-bigint 0.4"] : [],
     notes: [
-      "Rust owns value/take parameters and borrows borrow parameters; domain lifecycle rules still need implementation.",
+      "Rust owns value/take parameters, borrows borrow parameters and mutably borrows borrow mut parameters; domain lifecycle rules still need implementation.",
       "Arbitrary-precision integers are never silently narrowed to i64 or u64.",
       ...(layout.recursive
         ? [
@@ -336,12 +336,12 @@ export function emitGo(
         if (contractsOnly) {
           methods.push(
             ...d.notes.map((n) => "    // " + cleanComment(n)),
-            `    ${name}(${d.parameters.map((p, i) => `${ps[i]} ${p.mode === "borrow" ? "*" : ""}${type(p.type)}`).join(", ")})${d.result.kind === "primitive" && d.result.name === "Unit" ? "" : " " + type(d.result)}`,
+            `    ${name}(${d.parameters.map((p, i) => `${ps[i]} ${p.mode === "borrow" || p.mode === "borrow mut" ? "*" : ""}${type(p.type)}`).join(", ")})${d.result.kind === "primitive" && d.result.name === "Unit" ? "" : " " + type(d.result)}`,
           );
           break;
         }
         lines.push(
-          `func ${name}(${d.parameters.map((p, i) => `${ps[i]} ${p.mode === "borrow" ? "*" : ""}${type(p.type)}`).join(", ")})${d.result.kind === "primitive" && d.result.name === "Unit" ? "" : " " + type(d.result)} {`,
+          `func ${name}(${d.parameters.map((p, i) => `${ps[i]} ${p.mode === "borrow" || p.mode === "borrow mut" ? "*" : ""}${type(p.type)}`).join(", ")})${d.result.kind === "primitive" && d.result.name === "Unit" ? "" : " " + type(d.result)} {`,
           body === "fail-fast"
             ? '    panic("Not implemented")'
             : "    // Implementation intentionally left empty.",
