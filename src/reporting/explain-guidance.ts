@@ -197,10 +197,10 @@ export const guidance: Record<
       "Correct the conflicting guarantees or caller conditions, then check again. Operation guarantees describe assumptions, not verified implementation behaviour.",
   },
   B001: {
-    title: "This behaviour cannot be lowered as requested",
-    why: "The selected model is outside the supported finite behavioural subset.",
+    title: "This part can't be turned into a checkable model yet",
+    why: "Behaviour checks explore a small, finite model of the design. The message says what this part is missing or uses that the checker cannot explore.",
     nextStep:
-      "Read the stated capability reason and adjust the model or explicit scope. Unsupported behaviour is not a passed check.",
+      "Add or change what the message names (for example a safety rule, or a smallest and largest value for a number), then check again. A part that cannot be checked is not a passed check.",
   },
   B010: {
     title: "The provider protocol does not match the call",
@@ -225,6 +225,18 @@ export const guidance: Record<
     why: "The source failed before every supplied scenario value could constrain execution. The unused entries do not invalidate a separately replayed counterexample.",
     nextStep:
       "Inspect the counterexample, then correct or remove the listed scope entries before relying on any remaining property result.",
+  },
+  B015: {
+    title: "Something that should eventually happen can be put off for ever",
+    why: "The source-replayed run reaches the rule's trigger and then either stops, or loops for ever, without the rule's goal holding. A loop is shown only when it is fair to every fair event.",
+    nextStep:
+      "Follow the run to where it stops or loops. Add the missing event, or mark an event fair if the real system guarantees that it happens once it stays possible.",
+  },
+  B016: {
+    title: "An eventually rule was never exercised",
+    why: "No reachable state satisfies the rule's trigger, so the check says nothing about it. This is not a pass.",
+    nextStep:
+      "Check the trigger expression and the events that should reach it.",
   },
   B101: {
     title: "The checker could not be prepared",

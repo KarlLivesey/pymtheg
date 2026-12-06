@@ -234,6 +234,9 @@ export async function analyzeModule(
               ? { rustInputs: options.rustInputs }
               : {}),
             workDir: options.toolchainDirectory ?? toolchainWorkDirectory(root),
+            ...(options.toolsDirectory
+              ? { toolsDir: options.toolsDirectory }
+              : {}),
             environment: options.environment ?? process.env,
             ...(options.signal ? { signal: options.signal } : {}),
             note: (note) =>

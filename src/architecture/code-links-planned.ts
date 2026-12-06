@@ -8,11 +8,22 @@
  * `symbol` name or qualified identity, in its `path` file when given; or the
  * record title in its `path` file), otherwise symbols named like the title.
  * `location.signature` is not compared. */
+import type { PlanningRecords } from "./plan-entities.js";
 import type { ArchitectureEntity, PlanLocation } from "./schema.js";
 import type { ArchitectureStore } from "./store.js";
 import { planRecord, planRowsFresh } from "./plan-rows.js";
-import { graphView, openGraph, syncGraph } from "./code-links-graph.js";
-import { scoped } from "./code-links-graph.js";
+import { projectRoot, withStore } from "./code-links-store.js";
+import {
+  graphView,
+  openGraph,
+  scoped,
+  syncGraph,
+  type GraphView,
+} from "./code-links-graph.js";
+import { selectSymbols } from "../graph/command-queries-select.js";
+import { queryView } from "../graph/command-queries-view.js";
+import type { SqliteGraphStore } from "../graph/store.js";
+import type { GraphSymbol } from "../graph/types.js";
 import type {
   CodeLinkOptions,
   GraphSummary,
@@ -46,14 +57,14 @@ export interface PlannedItem {
 
 export async function plannedItems(
   root: string,
-  records: ArchitectureEntity[],
+  records: PlanningRecords,
   linked: ReadonlySet<string>,
   options: CodeLinkOptions,
   store: ArchitectureStore | null,
 ): Promise<{ planned: PlannedItem[]; graph: GraphSummary | null }> {
-  const unlinked = records.filter(
-    (r) => codeKinds.has(r.kind) && !linked.has(r.id) && !r.conflictOf,
-  );
+  const unlinked: ArchitectureEntity[] = [];
+  for (const r of records.each(codeKinds))
+    if (!linked.has(r.id) && !r.conflictOf) unlinked.push(r);
   if (!unlinked.length) return { planned: [], graph: null };
   const { summary } = await syncGraph(root, options);
   const graph = openGraph(root);
@@ -79,18 +90,9 @@ export async function plannedItems(
       const view = graphView(graph, summary.failedFiles);
       for (const item of planned) {
         const where = item.location;
-        const name = where?.symbol ?? item.title.trim();
-        const found = graphStore
-          .namedSymbols(graph, name, suggestionBound * 5 + 1)
-          .filter(
-            (s) =>
-              !scoped(s) &&
-              (where?.path === undefined || s.file === where.path),
-          )
-          .sort(
-            (a, b) =>
-              Number(b.kind === item.kind) - Number(a.kind === item.kind),
-          );
+        const found = locationCandidates(graph, item, suggestionBound * 5).sort(
+          (a, b) => Number(b.kind === item.kind) - Number(a.kind === item.kind),
+        );
         item.suggestionsTruncated = found.length > suggestionBound;
         item.suggestions = found
           .slice(0, suggestionBound)
@@ -109,4 +111,106 @@ export async function plannedItems(
     graphStore.close(graph);
   }
   return { planned, graph: summary };
+}
+
+/** Symbols at a planned item's location: its `location.symbol` (else its
+ * title) read as `graph symbol` reads a selector (a name, a qualified
+ * identity, `Type::method`, Go `T.M`), only in `location.path` when given;
+ * block-local symbols are left out. */
+export function locationCandidates(
+  graph: SqliteGraphStore,
+  item: { title: string; location?: PlanLocation | undefined },
+  limit: number,
+): GraphSymbol[] {
+  const where = item.location;
+  const selector = (where?.symbol ?? item.title).trim();
+  let found: GraphSymbol[];
+  try {
+    found = selectSymbols(graph, queryView(graph, limit), selector, limit);
+  } catch {
+    found = []; // not a selector (e.g. a malformed path:line)
+  }
+  return found.filter(
+    (s) => !scoped(s) && (where?.path === undefined || s.file === where.path),
+  );
+}
+
+/** A link the plan's own location proposes for an unlinked record. Never
+ * applied: accepting it is an explicit `link add` with the symbol's ref. */
+export type LinkProposal =
+  | { status: "proposed"; symbol: SymbolSummary; reason: string }
+  | { status: "ambiguous"; candidates: SymbolSummary[]; reason: string }
+  | { status: "missing" | "unverifiable"; reason: string };
+
+/** The link a record's planned location proposes: proposed only when exactly
+ * one symbol is there; null when the record has no symbol or path planned. */
+export function proposeLink(
+  graph: SqliteGraphStore,
+  view: GraphView,
+  item: { title: string; location?: PlanLocation | undefined },
+): LinkProposal | null {
+  const where = item.location;
+  if (!where || (where.symbol === undefined && where.path === undefined))
+    return null;
+  const at = [where.symbol ?? item.title, where.path && `in ${where.path}`]
+    .filter(Boolean)
+    .join(" ");
+  const file = where.path === undefined ? null : view.fileStatus(where.path);
+  if (file?.status === "failed")
+    return {
+      status: "unverifiable",
+      reason: `${where.path} failed to parse (${file.reason}); the planned location (${at}) cannot be checked.`,
+    };
+  const found = locationCandidates(graph, item, 21);
+  if (found.length === 1)
+    return {
+      status: "proposed",
+      symbol: view.summarize(found[0]!),
+      reason: `The only symbol at the planned location (${at}).`,
+    };
+  if (found.length)
+    return {
+      status: "ambiguous",
+      candidates: found.slice(0, 5).map((s) => view.summarize(s)),
+      reason: `${found.length > 20 ? "More than 20" : found.length} symbols match the planned location (${at}); link the intended one explicitly.`,
+    };
+  if (file?.status === "partial")
+    return {
+      status: "unverifiable",
+      reason: `${where.path} parsed only partially (${file.reason}); the planned location (${at}) cannot be checked.`,
+    };
+  return {
+    status: "missing",
+    reason:
+      where.path !== undefined && file === null
+        ? `${where.path} is not in the code yet (planned: ${at}).`
+        : `No symbol at the planned location (${at}) yet.`,
+  };
+}
+
+/** The link one record's planned location proposes, read from the last
+ * code index (`noSync`) or after a sync; null when the record has no link-free
+ * planned location to read (it has no location, or the plan rows are behind
+ * the active revision). */
+export async function recordLinkProposal(
+  input: CodeLinkOptions & { record: string },
+): Promise<LinkProposal | null> {
+  const root = await projectRoot(input.root);
+  return withStore(root, false, input.writer, async (store) => {
+    const rows = store && planRowsFresh(store.db) ? store.db : null;
+    const item = rows
+      ? planRecord(rows, input.record.replace(/^plan:/, ""))
+      : null;
+    if (!item?.location) return null;
+    const { summary } = await syncGraph(root, input);
+    const graph = openGraph(root);
+    if (!graph) return null;
+    try {
+      return graphStore.readCommandSnapshot(graph, () =>
+        proposeLink(graph, graphView(graph, summary.failedFiles), item),
+      );
+    } finally {
+      graphStore.close(graph);
+    }
+  });
 }

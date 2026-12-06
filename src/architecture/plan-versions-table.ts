@@ -28,7 +28,7 @@ export function hasPlanVersionTables(db: Database): boolean {
     .get();
 }
 
-function ensureTables(db: Database) {
+export function ensurePlanVersionTables(db: Database) {
   ensureCodeLinkIndex(db);
   db.exec(
     "CREATE TABLE IF NOT EXISTS plan_versions (ordinal INTEGER PRIMARY KEY AUTOINCREMENT, id TEXT NOT NULL UNIQUE, title TEXT NOT NULL, note TEXT NOT NULL, status TEXT NOT NULL, started_from TEXT NOT NULL);" +
@@ -94,6 +94,17 @@ export function chooseVersion(db: Database, id?: string): PlanVersion | null {
         .prepare("SELECT * FROM plan_versions ORDER BY ordinal DESC LIMIT 1")
         .get());
   return row ? toVersion(row) : null;
+}
+/** The plan revision a finished version ended on: the one the next version
+ * started from, since finishing starts it. Null for the open version. */
+export function shapeRevision(db: Database, version: string): string | null {
+  if (!hasPlanVersionTables(db)) return null;
+  const row = db
+    .prepare(
+      "SELECT n.started_from AS revision FROM plan_versions v JOIN plan_versions n ON n.ordinal > v.ordinal WHERE v.id = ? AND v.status = 'finished' ORDER BY n.ordinal LIMIT 1",
+    )
+    .get(version);
+  return typeof row?.revision === "string" ? row.revision : null;
 }
 /** One item's entry in a version, if it is in it. */
 export function versionEntry(
@@ -167,7 +178,7 @@ function write<T>(store: ArchitectureStore, change: (w: Write) => T): T {
       "The planning store is open read-only.",
     );
   const db = store.db;
-  ensureTables(db);
+  ensurePlanVersionTables(db);
   beginImmediate(db);
   try {
     const w: Write = { store, db, touched: new Map() };
@@ -270,10 +281,12 @@ function requireOpen(db: Database): PlanVersion {
   return toVersion(row);
 }
 
-/** Plans items into `version` (inside a write). An item already in it is
- * planned again; its group defaults to the one it had there or, failing
- * that, in its latest earlier version. Its current code links are its
- * baseline: they count towards built only once they change. */
+/** Plans items into `version` (inside a write). A new item's group
+ * defaults to the one it had in its latest earlier version, and its current
+ * code links are its baseline: they count towards built only once they
+ * change. An item already in the version keeps the baseline it entered with
+ * (planning it again, as an edit of the record does, is not new work); a
+ * dropped or carried one is planned again, and a group given moves it. */
 function planInto(
   w: Write,
   version: string,
@@ -283,7 +296,20 @@ function planInto(
   const latestGroup = w.db.prepare(
     "SELECT e.grp FROM plan_version_entries e JOIN plan_versions v ON v.id = e.version WHERE e.item = ? ORDER BY (e.version = ?) DESC, v.ordinal DESC LIMIT 1",
   );
+  const existing = w.db.prepare(
+    "SELECT * FROM plan_version_entries WHERE version = ? AND item = ?",
+  );
   for (const { item, group } of items) {
+    const row = existing.get(version, item);
+    if (row) {
+      const entry = toEntry(row);
+      if (entry.state === "dropped" || entry.state === "carried") {
+        entry.state = "planned";
+        delete entry.reason;
+      }
+      putEntry(w, version, { ...entry, group: group ?? entry.group });
+      continue;
+    }
     const baseline = Object.fromEntries(
       linksOf(item).map((l) => [l.id, l.fingerprint]),
     );

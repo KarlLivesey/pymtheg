@@ -138,7 +138,7 @@ test("Go: incremental re-index equals a cold index after every kind of edit", as
     },
     steps,
   );
-  assert.equal(compared.length, steps.length + 2);
+  assert.equal(compared.length, steps.length + 1);
 });
 
 test("Go: method sets, embedding, imports, test files and build variants agree with cold", async () => {

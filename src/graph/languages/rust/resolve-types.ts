@@ -162,6 +162,8 @@ export type TraitRisk = {
   standard: Set<string>;
   standardGlob: boolean;
   glob: boolean;
+  /** Checkout traits declared or imported in a scope the walk reached. */
+  checkoutTraits: Set<GraphSymbol>;
 };
 
 export type Typed = {

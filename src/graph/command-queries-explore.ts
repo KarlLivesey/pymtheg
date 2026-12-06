@@ -53,10 +53,14 @@ export function exploreQuery(
   };
   const symbols = [...chosen.values()].map((symbol) => {
     const text = lines(symbol.file);
-    const last = Math.min(
-      symbol.endLine,
-      symbol.line + EXPLORE_SOURCE_LINES - 1,
-    );
+    // From the declaration's doc comment, when its module recorded one.
+    const docLines = (symbol.data as { docLines?: unknown } | undefined)
+      ?.docLines;
+    const first =
+      typeof docLines === "number" && docLines > 0
+        ? Math.max(1, symbol.line - docLines)
+        : symbol.line;
+    const last = Math.min(symbol.endLine, first + EXPLORE_SOURCE_LINES - 1);
     const callers = graphStore.callLinks(
       store,
       symbol.id,
@@ -75,10 +79,10 @@ export function exploreQuery(
       symbol,
       source: text
         ? {
-            startLine: symbol.line,
+            startLine: first,
             endLine: last,
             lines: text
-              .slice(symbol.line - 1, last)
+              .slice(first - 1, last)
               .map((line) => line.replace(/\r$/, "")),
             truncated: last < symbol.endLine,
           }
