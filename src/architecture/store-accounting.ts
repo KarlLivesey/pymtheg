@@ -5,6 +5,7 @@ import type { DatabaseSync as Database } from "node:sqlite";
 import { hash } from "../shared/identity.js";
 import { recordedHistoryBytes } from "../storage/recorded-history.js";
 import type { ArchitectureDocument } from "./model.js";
+import { blobBytes, blobCost } from "./store-blobs.js";
 
 export const checkpointStorageBytes = (
   label: string,
@@ -41,13 +42,7 @@ export function snapshotId(
 export function retainedBytes(db: Database, version: number) {
   return (
     recordedHistoryBytes(db) +
-    Number(
-      db
-        .prepare(
-          "SELECT coalesce(sum(length(CAST(text AS BLOB))),0) AS n FROM blobs",
-        )
-        .get()?.n ?? 0,
-    ) +
+    blobBytes(db, version) +
     Number(
       db
         .prepare(
@@ -98,6 +93,7 @@ export function retainedBytes(db: Database, version: number) {
 /** Read-only byte accounting using the same blob identity as save. */
 export function contentStorage(
   db: Database,
+  version: number,
   documents: readonly ArchitectureDocument[],
 ) {
   const exists = db.prepare("SELECT hash FROM blobs WHERE hash=?");
@@ -107,12 +103,11 @@ export function contentStorage(
     newParts = 0,
     reusedParts = 0;
   for (const [key, text] of unique) {
-    const bytes = Buffer.byteLength(text);
     if (exists.get(key)) {
-      reusedBytes += bytes;
+      reusedBytes += Buffer.byteLength(text);
       reusedParts++;
     } else {
-      newBytes += bytes;
+      newBytes += blobCost(db, version, text);
       newParts++;
     }
   }
@@ -143,14 +138,14 @@ export function storageStats(db: Database, version: number) {
         )
         .get()?.n ?? 0,
     ),
-    uniqueBytes: Number(
-      db
-        .prepare(
-          legacy
-            ? "SELECT coalesce(sum(length(CAST(text AS BLOB))),0) AS n FROM (SELECT hash,text FROM documents GROUP BY hash)"
-            : "SELECT coalesce(sum(length(CAST(text AS BLOB))),0) AS n FROM blobs",
+    uniqueBytes: legacy
+      ? Number(
+          db
+            .prepare(
+              "SELECT coalesce(sum(length(CAST(text AS BLOB))),0) AS n FROM (SELECT hash,text FROM documents GROUP BY hash)",
+            )
+            .get()?.n ?? 0,
         )
-        .get()?.n ?? 0,
-    ),
+      : blobBytes(db, version),
   };
 }

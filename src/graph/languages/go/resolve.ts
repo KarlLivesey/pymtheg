@@ -17,6 +17,7 @@ import {
 } from "./gomod.js";
 import type { Formula } from "./constraints.js";
 import type { PackageName } from "./dependency-names.js";
+import type { DependencyReader } from "./dependency-table.js";
 import {
   AMBIGUOUS_IMPORT,
   CANDIDATE_LIMIT,
@@ -47,6 +48,7 @@ import { denote, select } from "./resolve-denote.js";
 import { implementsLinks } from "./resolve-implements.js";
 import { compareText, index } from "./resolve-index.js";
 import {
+  dependencyName,
   libraryMember,
   libraryOf,
   toolchainLibrary,
@@ -88,8 +90,9 @@ const SELECTION_CACHE_CAPACITY = 65_536;
 export function resolveGo(
   moduleId: string,
   context: ResolutionContext,
+  parse?: DependencyReader["parse"],
 ): ResolutionResult {
-  return runGoResolver(createGoResolver(moduleId, context));
+  return runGoResolver(createGoResolver(moduleId, context, false, parse));
 }
 
 /**
@@ -171,6 +174,8 @@ export interface GoResolver extends HopBudget {
   dependencySums?: { cache: string | undefined; sums: Map<string, string> };
   /** Unproven qualifier links that a not-downloaded module's source would decide. */
   notDownloaded: Set<string>;
+  /** Dependency packages' APIs from their own source (dependency-table.ts). */
+  dependencies: DependencyReader;
   importMemo: Map<string, ImportTargets>;
   buildableMemo: Map<string, boolean>;
   variantMemo: Map<string, GraphSymbol[] | undefined>;
@@ -191,12 +196,15 @@ export function createGoResolver(
   moduleId: string,
   context: ResolutionContext,
   ignoreLossy = false,
+  parse?: DependencyReader["parse"],
 ): GoResolver {
   // One fixed order, whatever order the store supplies. (C-67: lookup
   // answers no longer depend on the order; this keeps the output's.)
   const fixed = ordered(context);
   const symbolsById = new Map<string, GraphSymbol>();
-  return {
+  const layout = readLayout(context.contextFiles);
+  const vendorRoots = new Set<string>();
+  const r: GoResolver = {
     moduleId,
     context: fixed,
     ignoreLossy,
@@ -209,7 +217,7 @@ export function createGoResolver(
     locals: new Set(),
     toolchain: new Map(),
     failedFiles: new Map(),
-    layout: readLayout(context.contextFiles),
+    layout,
     files: new Map(),
     pkgs: new Map(),
     symbolsById,
@@ -227,7 +235,7 @@ export function createGoResolver(
     complete: new Set(),
     memo: createFileMemo(),
     values: createFileMemo(),
-    vendorRoots: new Set(),
+    vendorRoots,
     fileDirectories: new Set(),
     uncertainMethodSets: new Set(),
     aliasesFollowed: new Set(),
@@ -251,7 +259,19 @@ export function createGoResolver(
       lookupProbe.selectionCapacity ?? SELECTION_CACHE_CAPACITY,
     ),
     toolchainRoute: createToolchainRoute(symbolsById, fixed.files, moduleId),
+    dependencies: {
+      layout,
+      vendored: (directory) => vendorRoots.has(directory),
+      contextFiles: context.contextFiles,
+      ...(parse ? { parse } : {}),
+      packages: new Map(),
+      packageName: (origin, path) => {
+        const found = dependencyName(r, origin, path);
+        return found && "name" in found ? found.name : undefined;
+      },
+    },
   };
+  return r;
 }
 
 function beginDecisionFile(r: GoResolver, path: string): void {
@@ -354,6 +374,7 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
       }
     }
     const { ids, definite, limit = CANDIDATE_LIMIT, open, dispatch } = decision;
+    let member: ReturnType<typeof libraryMember>;
     let distinct = unique(ids).sort();
     // Build-constraint variants of one declaration: only those that are the
     // declaration in some build of the referencing file are its targets
@@ -428,8 +449,10 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
     else if (decision === AMBIGUOUS_IMPORT)
       // Several modules provide the package: unresolved, with the reason.
       r.open.set(link.id, ["import-destination-uncertain"]);
-    else if (!distinct.length && libraryMember(r, link))
-      r.libraryMembers.add(link.id);
+    else if (!distinct.length && (member = libraryMember(r, link)))
+      if (member === "not-downloaded")
+        r.open.set(link.id, ["dependency-not-downloaded"]);
+      else r.libraryMembers.add(link.id);
     else if (
       !distinct.length &&
       (link.data as { localParameter?: unknown } | undefined)?.localParameter
@@ -502,7 +525,12 @@ function openReasons(
 function shadow(r: GoResolver, path: string): GoResolver {
   if (!r.shadowResolver) {
     count("go.shadowResolvers");
-    r.shadowResolver = createGoResolver(r.moduleId, r.context, true);
+    r.shadowResolver = createGoResolver(
+      r.moduleId,
+      r.context,
+      true,
+      r.dependencies.parse,
+    );
     indexGlobalFacts(r.shadowResolver, []);
   }
   beginDecisionFile(r.shadowResolver, path);
