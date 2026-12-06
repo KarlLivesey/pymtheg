@@ -18,6 +18,7 @@ import {
 } from "./flow.js";
 import { hash, type Span, json } from "../shared/identity.js";
 import { expandMachine } from "./machine-expand.js";
+import { composeMachine } from "./machine-compose.js";
 export type State = Record<string, Scalar>;
 export interface GeneratedModel {
   flow?: {
@@ -154,9 +155,17 @@ function lowerMachine(
   source: Machine,
   scope: unknown,
 ): Preflight {
+  const composed = composeMachine(ir, source);
+  if (!composed.invariants.length)
+    return {
+      kind: "unsupported",
+      reasons: [
+        `${source.name} and the machines it composes have no safety rule (invariant) to check`,
+      ],
+    };
   let d: Machine;
   try {
-    d = expandMachine(source);
+    d = expandMachine(composed);
   } catch (error) {
     return {
       kind: "unsupported",
@@ -240,9 +249,14 @@ function lowerMachine(
       properties,
       assumptions: [
         "Events are atomic simultaneous updates; deadlock stutters; safety only; one finite machine instance",
-        ...(source.params?.length
+        ...(composed.params?.length
           ? [
-              `Machine parameters fixed at ${source.params.map((p) => `${p.name} = ${p.value}`).join(", ")}`,
+              `Machine parameters fixed at ${composed.params.map((p) => `${p.name} = ${p.value}`).join(", ")}`,
+            ]
+          : []),
+        ...(composed.states.length > source.states.length
+          ? [
+              `Composed with ${[...new Set(composed.states.flatMap((s) => (s.name.includes(".") ? [s.name.split(".")[0]!] : [])))].join(", ")}; their events interleave with ${source.name}'s`,
             ]
           : []),
         ...scopeAssumptions,
@@ -419,7 +433,7 @@ export function sourceMappingValid(
   if (source?.kind !== "machine") return false;
   let expanded: Machine;
   try {
-    expanded = expandMachine(source);
+    expanded = expandMachine(composeMachine(ir, source));
   } catch {
     return false;
   }
