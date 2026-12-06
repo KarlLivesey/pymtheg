@@ -43,6 +43,15 @@ function aliasStart(c: Cursor): boolean {
     (builtinTypes.has(t.text) || c.tokens[c.p + 1]?.text === "<")
   );
 }
+/** `<T, U>` after a declaration's name, or none. */
+function typeParameterList(c: Cursor): string[] {
+  const params: string[] = [];
+  if (eat(c, "<"))
+    list(c, ">", () => {
+      params.push(id(c));
+    });
+  return params;
+}
 export function declaration(c: Cursor, file: string): Decl {
   const start = take(c),
     nameStart = peek(c).span,
@@ -83,11 +92,7 @@ export function declaration(c: Cursor, file: string): Decl {
       };
     }
     case "type": {
-      const params: string[] = [];
-      if (eat(c, "<"))
-        list(c, ">", () => {
-          params.push(id(c));
-        });
+      const params = typeParameterList(c);
       const generic = params.length ? { typeParams: params } : {};
       need(c, "=");
       const variants: Extract<Decl, { kind: "type" }>["variants"] = [];
@@ -190,6 +195,7 @@ export function declaration(c: Cursor, file: string): Decl {
     case "op":
     case "flow":
     case "rule": {
+      const typeParams = typeParameterList(c);
       const paramsStart = peek(c).span,
         ps = params(c),
         paramsSpan = span(c, paramsStart);
@@ -219,6 +225,7 @@ export function declaration(c: Cursor, file: string): Decl {
       return {
         ...base,
         kind: start.text,
+        ...(typeParams.length ? { typeParams } : {}),
         params: ps,
         paramsSpan,
         result,

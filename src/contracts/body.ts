@@ -8,6 +8,7 @@ import type { Callable, Expr, Machine, Stmt } from "../language/ast.js";
 import { nodeKey, wildcard } from "../language/ast.js";
 import {
   callable,
+  memberType,
   variants,
   type ProjectIR,
   type Type,
@@ -34,11 +35,15 @@ export type ContractExpr =
       name: string;
       payload: ContractExpr | null;
       unionId?: string;
+      /** Type arguments of a generic union. */
+      unionArgs?: ContractType[];
       result?: true;
     }
   | {
       kind: "record";
       symbolId: string;
+      /** Type arguments of a generic record. */
+      args?: ContractType[];
       fields: { name: string; value: ContractExpr }[];
     }
   | { kind: "list"; items: ContractExpr[]; type?: ContractType }
@@ -88,6 +93,8 @@ export type ContractStatement =
         body: ContractStatement[];
         /** The union declaring the arm's variant (absent for `Ok`). */
         unionId?: string;
+        /** Type arguments of a generic union. */
+        unionArgs?: ContractType[];
         payload?: ContractType;
       }[];
     }
@@ -167,7 +174,7 @@ export function lowerBody(
       record?.kind === "type"
         ? record.fields?.find((f) => f.name === e.name)
         : undefined;
-    return field ? ir.types.get(nodeKey(field.type.span)) : info(e)?.type;
+    return field && base ? memberType(ir, base, field.type) : info(e)?.type;
   };
   const bind = (name: string | null, t: Type | null | undefined) => {
     if (name && t) locals.set(name, t);
@@ -177,6 +184,9 @@ export function lowerBody(
     const union = t?.kind === "result" ? (name === "Ok" ? null : t.error) : t;
     return {
       ...(union?.kind === "nominal" ? { unionId: union.id } : {}),
+      ...(union?.kind === "nominal" && union.args?.length
+        ? { unionArgs: union.args.map(type) }
+        : {}),
       ...(t?.kind === "result" ? { result: true as const } : {}),
     };
   };
@@ -237,6 +247,7 @@ export function lowerBody(
         return {
           kind: "record",
           symbolId: t.id,
+          ...(t.args?.length ? { args: t.args.map(type) } : {}),
           fields: e.fields.map((f) => ({ name: f.name, value: expr(f.value) })),
         };
       }
@@ -326,12 +337,13 @@ export function lowerBody(
           ...(t?.kind === "result" ? { result: true as const } : {}),
           arms: arms.map((a) => {
             const payload = payloads.get(a.tag),
-              unionId = owner(t, a.tag).unionId;
+              { unionId, unionArgs } = owner(t, a.tag);
             bind(a.binding, payload);
             return {
               tag: a.tag,
               binding: a.binding,
               ...(unionId ? { unionId } : {}),
+              ...(unionArgs ? { unionArgs } : {}),
               ...(payload ? { payload: type(payload) } : {}),
               body: block(a.body),
             };
