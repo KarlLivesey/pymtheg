@@ -16,7 +16,6 @@ import {
 } from "../dist/architecture/store.js";
 import {
   checkCodeLinks,
-  createCodeLink,
   createRequirement,
 } from "../dist/architecture/code-links.js";
 
@@ -340,11 +339,40 @@ test("a planning record shows its requirement links to code and their state afte
       (await ok("architecture/code-links?record=plan:R1")).links,
       [],
     );
-    await createCodeLink({ root, record: "R1", selector: "total" });
+    // Link from Studio: find the declaration in the code graph, link the hit.
+    await checkCodeLinks({ root }); // indexes the code
+    const hit = (await ok("code-graph/search?text=total")).find(
+      (h) => h.name === "total",
+    );
+    assert.equal(
+      (
+        await ok("architecture/code-links/add", {
+          record: "R1",
+          selector: hit.node.id,
+        })
+      ).status,
+      "created",
+    );
     const shown = await ok("architecture/code-links?record=plan:R1");
     assert.deepEqual(
-      shown.links.map((l) => [l.name, l.path, l.state]),
-      [["total", "total.ts", "ok"]],
+      shown.links.map((l) => [l.name, l.path, l.state, l.recordChanged]),
+      [["total", "total.ts", "ok", false]],
+    );
+    // Editing the record after linking marks its links for review.
+    const head = (await ok("architecture")).index.id;
+    const record = await ok(
+      "architecture/record?revision=" + head + "&id=plan:R1",
+    );
+    await ok("architecture/plan", {
+      revision: head,
+      label: "Retitle",
+      target: { document: record.entity.document, originalId: "R1" },
+      item: { ...record.data, title: "Totals are shown" },
+    });
+    assert.equal(
+      (await ok("architecture/code-links?record=plan:R1")).links[0]
+        .recordChanged,
+      true,
     );
     await writeFile(
       file,
@@ -353,6 +381,30 @@ test("a planning record shows its requirement links to code and their state afte
     await checkCodeLinks({ root });
     const after = await ok("architecture/code-links?record=plan:R1");
     assert.equal(after.links[0].state, "changed");
+    const attention = await ok(
+      "architecture/work?revision=" + (await ok("architecture")).index.id,
+    );
+    assert.ok(
+      attention.some((i) => i.kind === "linked-code" && i.id === "plan:R1"),
+      JSON.stringify(attention),
+    );
+    const change = await ok(
+      "architecture/code-link-difference?link=" + after.links[0].id,
+    );
+    assert.equal(change.available, true);
+    assert.ok(
+      change.rows.some((r) => r.kind === "added" && /n \+ 2/.test(r.text)),
+    );
+    // Accepting the change after review is the CLI/MCP refresh.
+    await ok("architecture/code-links/refresh", { link: after.links[0].id });
+    const accepted = (await ok("architecture/code-links?record=plan:R1"))
+      .links[0];
+    assert.deepEqual([accepted.state, accepted.recordChanged], ["ok", false]);
+    await ok("architecture/code-links/remove", { link: after.links[0].id });
+    assert.deepEqual(
+      (await ok("architecture/code-links?record=plan:R1")).links,
+      [],
+    );
   }));
 
 test("the overview lists the newest revisions and pages older ones from the store", () =>

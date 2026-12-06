@@ -4,6 +4,7 @@
 import { planKinds, type PlanKind } from "../architecture/schema.js";
 import {
   checkCodeLinks,
+  codeLinkDifference,
   CodeLinkError,
   codeLinkHistory,
   codeLinkSchema,
@@ -21,6 +22,7 @@ import {
   useGraphRunner,
 } from "../architecture/code-links.js";
 import { runGraphInWorker } from "./graph-runner.js";
+import { initialiseForCliWrite } from "./main-trust.js";
 
 export const linkUsage = `pymtheg link SUBCOMMAND [--root DIRECTORY] [--json] [--no-sync]
   requirement ID --title TITLE [--text TEXT] [--kind ${planKinds.join("|")}]
@@ -28,6 +30,7 @@ export const linkUsage = `pymtheg link SUBCOMMAND [--root DIRECTORY] [--json] [-
   remove LINK_ID                         LINK_ID or a unique prefix of 8+ characters
   refresh LINK_ID [--to SELECTOR]        accept the current symbol of a changed/moved link;
                                          --to relinks it to another symbol (after a rename)
+  difference LINK_ID                     what changed in the linked code since it was linked or refreshed
   list [--record RECORD] [--symbol SELECTOR] [--file PATH]
   check [--allow-moved]                  exit 1 if a link is missing, changed, ambiguous, unverifiable or moved
   touched SELECTOR | --file PATH [--impact] [--depth 5]
@@ -57,7 +60,7 @@ function graphLines(graph: GraphSummary | null): string[] {
 function linkLines(r: ResolvedCodeLink): string[] {
   const s = r.link.symbol;
   const lines = [
-    `${r.state.toUpperCase().padEnd(12)} ${r.link.id.slice(0, 8)} ${r.link.record}${r.recordPresent ? "" : " (record no longer exists)"} -> ${s.language} ${s.kind} ${s.identity} ${s.path}`,
+    `${r.state.toUpperCase().padEnd(12)} ${r.link.id.slice(0, 8)} ${r.link.record}${r.recordPresent ? "" : " (record no longer exists)"}${r.recordChanged ? " (record changed since review)" : ""} -> ${s.language} ${s.kind} ${s.identity} ${s.path}`,
   ];
   if (r.state !== "ok") lines.push(`  ${r.message}`);
   if (r.current && r.state !== "ok")
@@ -139,6 +142,8 @@ export async function linkCommand(
       const kind = values.get("--kind") as PlanKind | undefined;
       if (kind !== undefined && !planKinds.includes(kind))
         throw usage(`--kind must be one of: ${planKinds.join(", ")}`);
+      // D22: a first record in a project never set up gets its trust answer.
+      await initialiseForCliWrite(values.get("--root"), signal);
       const result = await createRequirement({
         ...common,
         id: positional[0]!,
@@ -196,6 +201,31 @@ export async function linkCommand(
         exitCode: result.status === "refused" ? 1 : 0,
         data: result,
         text: [result.message],
+      };
+    } else if (sub === "difference") {
+      arity(1);
+      const result = await codeLinkDifference({
+        ...common,
+        link: positional[0]!,
+      });
+      out = {
+        exitCode: result.available ? 0 : 1,
+        data: result,
+        text: result.difference
+          ? [
+              ...result.difference.entries.map(
+                (row) =>
+                  (row.kind === "added"
+                    ? "+ "
+                    : row.kind === "removed"
+                      ? "- "
+                      : "  ") + row.text,
+              ),
+              ...(result.difference.complete
+                ? []
+                : ["(the change is longer than shown)"]),
+            ]
+          : [result.reason],
       };
     } else if (sub === "list" || sub === "check") {
       arity(0);

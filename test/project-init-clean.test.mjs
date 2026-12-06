@@ -404,7 +404,7 @@ test("help and no-argument first run direct users to init", () =>
     for (const args of [[], ["--help"]])
       assert.match(
         ok(cli(root, ...args)).stdout,
-        /Start here: pymtheg init \./,
+        /Start here: pymtheg install .*then in a project: pymtheg init/,
       );
   }));
 

@@ -2,9 +2,12 @@
 /** Read-only link reports: list, check, requirements touched and link history. */
 import type { GraphSymbol } from "../graph/types.js";
 import { sha } from "./code-links-fingerprint.js";
-import { runGraph } from "./code-links-graph.js";
+import { graphView, openGraph, runGraph } from "./code-links-graph.js";
+import { codeDifference } from "../shared/code-difference.js";
+import * as graphStore from "../graph/store.js";
 import { resolveAll } from "./code-links-resolve.js";
 import {
+  findLink,
   planningRecords,
   projectRoot,
   readLinks,
@@ -130,6 +133,7 @@ export const failsCheck = (r: ResolvedCodeLink, allowMoved = false) =>
   r.state === "missing" ||
   r.state === "changed" ||
   r.state === "unverifiable" ||
+  r.recordChanged ||
   (r.state === "moved" && !allowMoved);
 export async function checkCodeLinks(
   input: CheckCodeLinksInput = {},
@@ -207,7 +211,7 @@ export async function requirementsFor(
   const root = await projectRoot(input.root);
   return withStore(root, false, input.writer, async (store) => {
     const records = planningRecords(store);
-    const titles = new Map(records.map((r) => [r.id, r.name]));
+    const titles = { get: (id: string) => records.get(id)?.name };
     const { resolved, graph } = await resolveAll(
       root,
       readLinks(store),
@@ -435,5 +439,66 @@ export async function codeLinkHistory(
         });
       }
     return { schema: codeLinkSchema, entries };
+  });
+}
+
+export interface CodeLinkDifferenceInput extends CodeLinkOptions {
+  /** Link UUID, or a unique prefix of at least 8 characters. */
+  link: string;
+}
+export interface CodeLinkDifferenceResult {
+  schema: typeof codeLinkSchema;
+  linkId: string;
+  state: CodeLinkState;
+  /** False when no baseline or no current code can be compared; `reason` says why. */
+  available: boolean;
+  reason: string;
+  /** Bounded display diff from the reviewed text to the current code. */
+  difference: ReturnType<typeof codeDifference> | null;
+  graph: GraphSummary;
+}
+/** What changed in a link's code since it was linked or last refreshed. */
+export async function codeLinkDifference(
+  input: CodeLinkDifferenceInput,
+): Promise<CodeLinkDifferenceResult> {
+  const root = await projectRoot(input.root);
+  return withStore(root, false, input.writer, async (store) => {
+    const link = findLink(readLinks(store), input.link);
+    const { resolved, graph } = await resolveAll(
+      root,
+      [link],
+      planningRecords(store),
+      input,
+    );
+    const r = resolved[0]!;
+    const result = (available: boolean, reason: string, current = "") => ({
+      schema: codeLinkSchema,
+      linkId: link.id,
+      state: r.state,
+      available,
+      reason,
+      difference: available
+        ? codeDifference(link.reviewedText ?? "", current)
+        : null,
+      graph,
+    });
+    if (link.reviewedText === undefined)
+      return result(
+        false,
+        "This link keeps no reviewed code to compare with: it was made before Pymtheg kept it, or its symbol is very long. Review the current code and refresh the link to keep a baseline.",
+      );
+    const codeGraph = r.current ? openGraph(root) : null;
+    if (!r.current || !codeGraph) return result(false, r.message);
+    try {
+      const current = graphStore.readCommandSnapshot(codeGraph, () => {
+        const symbol = graphStore.getSymbol(codeGraph, r.current!.graphId);
+        return symbol ? graphView(codeGraph, []).text(symbol) : null;
+      });
+      return current === null
+        ? result(false, "Graph changed while reading the code; retry.")
+        : result(true, r.message, current);
+    } finally {
+      graphStore.close(codeGraph);
+    }
   });
 }

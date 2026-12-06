@@ -7,8 +7,19 @@ export interface TypeRef extends Located {
   name: string;
   args: TypeRef[];
 }
+/** Passing mode. `borrow` reads the resource; `borrow mut` may also change
+ * its data (state effects) but never its lifecycle state or ownership. */
+export type PassMode = "value" | "take" | "borrow" | "borrow mut";
+export const passModes: readonly PassMode[] = [
+  "value",
+  "take",
+  "borrow",
+  "borrow mut",
+];
+export const isBorrow = (mode: PassMode): boolean =>
+  mode === "borrow" || mode === "borrow mut";
 export interface Arg {
-  mode: "value" | "take" | "borrow";
+  mode: PassMode;
   expr: Expr;
 }
 export type Expr = Located &
@@ -16,6 +27,13 @@ export type Expr = Located &
     | { kind: "literal"; value: bigint | boolean | string | null }
     | { kind: "name"; name: string }
     | { kind: "field"; base: Expr; name: string }
+    | { kind: "index"; base: Expr; index: Expr }
+    | {
+        kind: "quantifier";
+        op: "all" | "any";
+        binder: MachineIndex;
+        body: Expr;
+      }
     | { kind: "call"; name: string; args: Arg[] }
     | { kind: "record"; name: string; fields: { name: string; value: Expr }[] }
     | { kind: "list"; items: Expr[] }
@@ -99,6 +117,11 @@ export interface BaseDecl extends Located {
 }
 export interface TypeDecl extends BaseDecl {
   kind: "type";
+  /** Set for `type Name = Target;`: a transparent alias. Its uses resolve to
+   * the target type, and it has no fields or variants of its own. */
+  alias?: TypeRef;
+  /** Type parameters of a generic declaration, `type Page<T> = ...`. */
+  typeParams?: string[];
   fields: { name: string; type: TypeRef; span: Span }[] | null;
   variants: { name: string; payload: TypeRef | null; span: Span }[];
 }
@@ -121,25 +144,53 @@ export interface Callable extends BaseDecl {
   cancel: Stmt[] | null;
   cancelSpan?: Span;
 }
+/** An index binder `w in workers`: w ranges over 0..size-1. */
+export interface MachineIndex extends Located {
+  name: string;
+  size: Expr;
+}
 export interface Machine extends BaseDecl {
   kind: "machine";
+  /** Scope parameters `machine Pool(workers: Nat = 3)`: fixed per check. */
+  params?: { name: string; value: bigint; span: Span }[];
   states: {
     name: string;
+    /** `state busy[workers]: Bool`: one element per index 0..size-1. */
+    size?: Expr;
     type: TypeRef;
     min: bigint | null;
     max: bigint | null;
     minSpan?: Span;
     maxSpan?: Span;
     init: Expr;
+    /** Enum domain (variant names) of a lowered state; never in source. */
+    values?: string[];
     span: Span;
   }[];
   events: {
     name: string;
+    params?: MachineIndex[];
+    /** `fair event`: weakly fair, so if it stays enabled it eventually happens. */
+    fair?: boolean;
     guard: Expr;
-    updates: { name: string; expr: Expr; span: Span }[];
+    updates: { name: string; index?: Expr; expr: Expr; span: Span }[];
     span: Span;
   }[];
-  invariants: { name: string; expr: Expr; span: Span }[];
+  invariants: {
+    name: string;
+    params?: MachineIndex[];
+    expr: Expr;
+    span: Span;
+  }[];
+  /** `eventually name [after p] = q;`: whenever p holds (or from the start
+   * without `after`), q holds then or in a later state. */
+  liveness?: {
+    name: string;
+    params?: MachineIndex[];
+    after?: Expr;
+    expr: Expr;
+    span: Span;
+  }[];
 }
 export type Decl = TypeDecl | Resource | Callable | Machine;
 export interface Parsed {
@@ -155,6 +206,10 @@ export function exprChildren(e: Expr): Expr[] {
       return [];
     case "field":
       return [e.base];
+    case "index":
+      return [e.base, e.index];
+    case "quantifier":
+      return [e.body];
     case "call":
       return e.args.map((a) => a.expr);
     case "record":
@@ -198,4 +253,17 @@ export function blocks(s: Stmt): Stmt[][] {
     default:
       return [];
   }
+}
+/** Every guard, update, rule and index expression of a machine. */
+export function machineExpressions(m: Machine): Expr[] {
+  return [
+    ...m.events.flatMap((e) => [
+      e.guard,
+      ...e.updates.flatMap((u) => (u.index ? [u.index, u.expr] : [u.expr])),
+    ]),
+    ...m.invariants.map((i) => i.expr),
+    ...(m.liveness ?? []).flatMap((l) =>
+      l.after ? [l.after, l.expr] : [l.expr],
+    ),
+  ];
 }

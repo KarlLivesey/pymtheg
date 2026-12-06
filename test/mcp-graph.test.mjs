@@ -119,6 +119,16 @@ test("stdio mixed init-free graph: every action, certainty classes, failures, pa
     assert.match(explore, /^10 {2}func TopGo\(\) \{ MidGo\(\) \}$/m);
     // A call through an interface value: the interface method.
     assert.match(explore, /go\/code\.go:11 → Runner\.Run .*\[definite\]/);
+    // A declaration's doc comment: on its symbol row, and its source from it.
+    const tail = await s.graph("explore", "TailGo");
+    assert.equal(
+      (await tail.page("symbols")).items.find((r) => r.name === "TailGo").doc,
+      "TailGo is documented.\nIt ends the fixture.",
+    );
+    assert.match(
+      tail.answer.explore.text,
+      /^14 {2}\/\/ TailGo is documented\.$/m,
+    );
     const file = await s.graph("file", "go/code.go", { limit: 1 });
     assert.equal(file.answer.summary.truncated, true);
     await writeFile(
