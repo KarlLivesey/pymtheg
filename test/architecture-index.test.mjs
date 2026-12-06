@@ -383,12 +383,34 @@ test("open work reports missing criteria, unscoped evidence and one reminder per
       reviewed,
       { ...newPlanItem("R2"), title: "Incomplete", owner: "a" },
       { ...reviewed, id: "unscoped", links: [] },
+      // Open until an accepted decision satisfies it.
+      {
+        ...newPlanItem("Q1"),
+        kind: "question",
+        title: "Which store?",
+        owner: "a",
+      },
+      {
+        ...newPlanItem("Q2"),
+        kind: "question",
+        title: "Which format?",
+        owner: "a",
+      },
+      {
+        ...newPlanItem("D2"),
+        kind: "decision",
+        title: "JSON",
+        owner: "a",
+        status: "accepted",
+        links: [{ kind: "satisfies", target: "plan:Q2" }],
+      },
     ]),
   ]);
   const issues = openArchitectureWork(changed, history)
     .filter((i) => i.id.startsWith("plan:"))
     .map((i) => `${i.id} ${i.kind}`);
   assert.deepEqual(issues.sort(), [
+    "plan:Q1 open-question",
     "plan:R2 missing-criteria",
     "plan:Review stale-evidence",
     "plan:unscoped unscoped-evidence",

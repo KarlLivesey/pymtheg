@@ -47,6 +47,33 @@ export function RecordCodeLinks({ record }: { record: string }) {
       live = false;
     };
   }, [record, version]);
+  const [notice, setNotice] = useState("");
+  // Accept a changed link after review (the CLI and MCP refresh).
+  const accept = (link: string) =>
+    api("architecture/code-links/refresh", { link })
+      .then((value) => {
+        setNotice((value as { message: string }).message);
+        setVersion((v) => v + 1);
+      })
+      .catch((e: unknown) =>
+        setLoaded({
+          record,
+          error: e instanceof Error ? e.message : String(e),
+        }),
+      );
+  // Accept the link the record's planned location proposes (never automatic).
+  const linkProposed = (ref: string) =>
+    api("architecture/code-links/add", { record, selector: ref })
+      .then((value) => {
+        setNotice((value as { message: string }).message);
+        setVersion((v) => v + 1);
+      })
+      .catch((e: unknown) =>
+        setLoaded({
+          record,
+          error: e instanceof Error ? e.message : String(e),
+        }),
+      );
   const remove = (link: string) =>
     api("architecture/code-links/remove", { link })
       .then(() => setVersion((v) => v + 1))
@@ -67,11 +94,33 @@ export function RecordCodeLinks({ record }: { record: string }) {
       ) : !links ? (
         <p role="status">Reading linked code…</p>
       ) : !links.links.length ? (
-        <p className="muted">
-          No code is linked to this record yet. Link it below, with{" "}
-          <code>pymtheg link add</code> or with the MCP tool{" "}
-          <code>requirement_links</code>.
-        </p>
+        <>
+          <p className="muted">
+            No code is linked to this record yet. Link it below, with{" "}
+            <code>pymtheg link add</code> or with the MCP tool{" "}
+            <code>requirement_links</code>.
+          </p>
+          {links.proposal?.status === "proposed" && links.proposal.ref ? (
+            <p>
+              The planned location matches <code>{links.proposal.name}</code> in{" "}
+              <code>
+                {links.proposal.path}
+                {links.proposal.line ? ":" + links.proposal.line : ""}
+              </code>
+              .{" "}
+              <button
+                type="button"
+                onClick={() => void linkProposed(links.proposal!.ref!)}
+              >
+                Link {links.proposal.name}
+              </button>
+            </p>
+          ) : (
+            links.proposal && (
+              <p className="muted">No link proposed: {links.proposal.reason}</p>
+            )
+          )}
+        </>
       ) : (
         <>
           <ul>
@@ -83,7 +132,10 @@ export function RecordCodeLinks({ record }: { record: string }) {
                   {link.line ? ":" + link.line : ""}
                 </code>{" "}
                 — <strong>{stateLabel[link.state] ?? link.state}</strong>
-                {link.state !== "ok" && <> · {link.message}</>}{" "}
+                {link.state !== "ok" && <> · {link.message}</>}
+                {link.recordChanged && (
+                  <> · this record changed since the link was reviewed</>
+                )}{" "}
                 <button
                   type="button"
                   className="text-link"
@@ -91,6 +143,20 @@ export function RecordCodeLinks({ record }: { record: string }) {
                 >
                   Remove link to {link.name}
                 </button>
+                {(link.state === "changed" ||
+                  link.state === "moved" ||
+                  link.recordChanged) && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => void accept(link.id)}
+                    >
+                      Accept change to {link.name}
+                    </button>
+                  </>
+                )}
                 {link.state === "changed" && (
                   <LinkedCodeDifference link={link.id} />
                 )}
@@ -104,6 +170,7 @@ export function RecordCodeLinks({ record }: { record: string }) {
           </p>
         </>
       )}
+      {notice && <p role="status">{notice}</p>}
       {links && (
         <LinkCodeSearch
           record={record}

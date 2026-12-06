@@ -73,7 +73,7 @@ const language = StreamLanguage.define({
     if (stream.match(/\b\d+\b/)) return "number";
     if (
       stream.match(
-        /\b(?:flow|rule|op|type|resource|machine|state|event|invariant|when|return|call|let|match|if|else|for|in|retry|on|cancel|take|borrow|own|move|transition|effects|cost|overhead|budget|bound|requires|ensures|settles|stable|atomic|protocol|submit|outcome|assert|creates|unknown|import|initial|terminal|states)\b/,
+        /\b(?:flow|rule|op|type|resource|machine|state|event|invariant|when|return|call|let|match|if|else|for|in|retry|on|cancel|take|borrow|mut|own|move|transition|effects|cost|overhead|budget|bound|requires|ensures|settles|stable|atomic|protocol|submit|outcome|assert|creates|unknown|import|initial|terminal|states)\b/,
       )
     )
       return "keyword";

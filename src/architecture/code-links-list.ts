@@ -133,6 +133,7 @@ export const failsCheck = (r: ResolvedCodeLink, allowMoved = false) =>
   r.state === "missing" ||
   r.state === "changed" ||
   r.state === "unverifiable" ||
+  r.recordChanged ||
   (r.state === "moved" && !allowMoved);
 export async function checkCodeLinks(
   input: CheckCodeLinksInput = {},
@@ -210,7 +211,7 @@ export async function requirementsFor(
   const root = await projectRoot(input.root);
   return withStore(root, false, input.writer, async (store) => {
     const records = planningRecords(store);
-    const titles = new Map(records.map((r) => [r.id, r.name]));
+    const titles = { get: (id: string) => records.get(id)?.name };
     const { resolved, graph } = await resolveAll(
       root,
       readLinks(store),
