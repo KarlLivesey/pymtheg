@@ -421,6 +421,25 @@ if (planEdited.graphUpdate.state === "running") {
 expect(planEdited.version.items[0].state === "built" && planEdited.graph.staleFiles.length === 0);
 ```
 
+## Design history
+
+Share a design by committing `.pymtheg/design/` with the code: every design
+change writes it, and a clone or pull loads it. **design_history** moves the
+whole history archive (every checkpoint, plan versions, code links and their
+recorded history) to or from a project file, as Studio's history export and
+import do: `export` refuses an existing file; `import` adds what the project
+lacks and refuses a version, link or checkpoint changed on both sides.
+
+```js
+// verified-mcp
+// design-history
+const exported = await call("design_history", { action: "export", file: "design-history.json" });
+expect(exported.planVersions === 2 && exported.codeLinks >= 1 && exported.checkpoints >= 1);
+expect((await refuse("design_history", { action: "export", file: "design-history.json" })).body.error.message.includes("already exists"));
+const reimported = await call("design_history", { action: "import", file: "design-history.json" });
+expect(reimported.keptCurrent && reimported.design.planVersions === 0 && reimported.design.codeLinks === 0);
+```
+
 Graph links retain `decidedBy: "toolchain"` when the core records it, beside their
 certainty. `summary.toolchain` carries each route's state, version and link
 counts; its cache key, tool paths and compiler probe are in section `detail`
