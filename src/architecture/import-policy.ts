@@ -237,7 +237,9 @@ export function withImportInventory(
   ];
 }
 
-/** A browser folder name cannot relocate a previously recorded absolute source. */
+/** A browser folder name cannot relocate a previously recorded project
+ * location. A recorded machine path (from an import before locations were
+ * kept relative) is not kept: the design text is committed to Git. */
 export function preserveInventoryLocation(
   current: readonly ArchitectureDocument[],
   incoming: ArchitectureDocument[],
@@ -261,8 +263,9 @@ export function preserveInventoryLocation(
       typeof fresh.source !== "string"
     )
       return incoming;
-    const preserveSource =
-      !fresh.source.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(fresh.source);
+    const absolute = (path: string) =>
+      path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path);
+    const preserveSource = !absolute(fresh.source) && !absolute(old.source);
     const strings = (value: unknown): value is string[] =>
       Array.isArray(value) && value.every((entry) => typeof entry === "string");
     const normalizedFresh = {

@@ -121,6 +121,7 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
   const store = await openArchitectureStore(project);
   try {
     const outcome = await importArchitectureFolder(
+      project,
       store,
       folder,
       options,
