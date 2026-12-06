@@ -150,6 +150,11 @@ export function CodeGraphPanel({
       });
     return () => abort.abort();
   }, [linkedKey]);
+  // Until the lookup answers, "nothing links here" would be a guess.
+  const linkedPending =
+    (selected?.type === "symbol" || selected?.type === "file") &&
+    !error &&
+    (codePath === undefined || (!!codePath && linked.key !== linkedKey));
   const plannedHere = [
     ...new Set([
       ...planItems.map((i) => i.item),
@@ -328,6 +333,7 @@ export function CodeGraphPanel({
         {(plan?.version || plannedHere.length > 0) && (
           <PlannedNotes
             items={plannedHere}
+            pending={linkedPending}
             version={
               plan?.version
                 ? {
