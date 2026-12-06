@@ -196,6 +196,10 @@ function expression(f: Frame, e: ContractExpr): string {
       if (field?.boxed) return `(*${place(f, e)}).clone()`;
       return `${place(f, e)}.clone()`;
     }
+    case "map":
+      throw new RustUnsupported(
+        "Map operations are not emitted in Rust bodies yet",
+      );
     case "count":
       return big(f, `${place(f, e.base)}.len()`);
     case "length":
@@ -212,6 +216,9 @@ function expression(f: Frame, e: ContractExpr): string {
         throw new RustUnsupported("A suspending call inside an expression");
       return `${callee.name}(${callArgs(f, callee, e.args)})`;
     }
+    case "implementation":
+      // A shared trait object of the implementing value.
+      return `(std::sync::Arc::new(${value(f, e.value, { kind: "named", symbolId: e.typeId })}) as ${f.scope.type({ kind: "named", symbolId: e.interfaceId })})`;
     case "variant":
       return variant(f, e, undefined);
     case "record": {
@@ -363,7 +370,10 @@ function statements(
           throw new RustUnsupported(
             "The body awaits a suspending call but its own signature is synchronous",
           );
-        const call = `${callee.name}(${callArgs(f, callee, s.args)})${callee.async ? ".await" : ""}`;
+        const target = s.receiver
+          ? `${s.receiver.kind === "local" ? place(f, s.receiver) : `(${expression(f, s.receiver)})`}.${callee.name}`
+          : callee.name;
+        const call = `${target}(${callArgs(f, callee, s.args)})${callee.async ? ".await" : ""}`;
         const tagged = f.tracksTag && s.tagged;
         const name = s.binding
           ? declare(f, s.binding, { type: callee.result })
@@ -391,6 +401,10 @@ function statements(
           throw new RustUnsupported(
             "A parallel block inside a retry is not emitted yet",
           );
+        if (s.each) {
+          out.push(...fanOut(f, s, s.each, indent));
+          break;
+        }
         // Scoped threads run the calls at once and may borrow locals.
         const branches = s.calls.map((c) => {
           const callee = f.scope.callee(c.symbolId);
@@ -690,4 +704,63 @@ export function rustMachine(
       ]),
     );
   return lines;
+}
+/**
+ * `parallel for` on scoped threads: the list is read once, every call runs
+ * at once, and the first error is the result. Synchronous calls cannot be
+ * interrupted, so the others run to their end, which the design allows.
+ */
+function fanOut(
+  f: Frame,
+  s: Extract<ContractStatement, { kind: "parallel" }>,
+  each: NonNullable<Extract<ContractStatement, { kind: "parallel" }>["each"]>,
+  indent: string,
+): string[] {
+  const c = s.calls[0]!,
+    callee = f.scope.callee(c.symbolId);
+  if (!callee) throw new RustUnsupported("Unknown callee");
+  if (callee.async)
+    throw new RustUnsupported(
+      "Parallel calls to suspending operations need an async runtime's join, which the scaffold does not choose",
+    );
+  const items = unique(f, "items"),
+    handles = unique(f, "handles"),
+    first = unique(f, "first");
+  const source =
+    each.over === "list"
+      ? expression(f, each.source)
+      : (() => {
+          const limit = big(f, expression(f, each.source));
+          return `{ let limit = ${limit}; let mut items = Vec::new(); let mut index = ${BIG}::from(0u8); while index < limit { items.push(index.clone()); index += 1u8; } items }`;
+        })();
+  const element = declare(f, each.name, {
+    ...(each.element && each.over === "list"
+      ? { type: each.element }
+      : { type: { kind: "primitive", name: "Int" } }),
+  });
+  const call = `${callee.name}(${callArgs(f, callee, c.args)})`;
+  const result = isUnit(callee.result);
+  const out = [
+    `${indent}let ${items} = ${source};`,
+    `${indent}let ${result ? "_" : first} = std::thread::scope(|scope| {`,
+    `${indent}    let ${handles}: Vec<_> = ${items}.iter().map(|${element}| scope.spawn(move || { let mut ${element} = ${element}.clone(); ${call} })).collect();`,
+    ...(result
+      ? [
+          `${indent}    for handle in ${handles} { handle.join().expect("parallel call panicked"); }`,
+        ]
+      : [
+          `${indent}    let mut ${first} = Ok(());`,
+          `${indent}    for handle in ${handles} {`,
+          `${indent}        let outcome = handle.join().expect("parallel call panicked");`,
+          `${indent}        if ${first}.is_ok() { ${first} = outcome; }`,
+          `${indent}    }`,
+          `${indent}    ${first}`,
+        ]),
+    `${indent}});`,
+  ];
+  if (c.binding) {
+    const name = declare(f, c.binding, { type: callee.result });
+    out.push(`${indent}let mut ${name} = ${result ? "()" : first};`);
+  }
+  return out;
 }

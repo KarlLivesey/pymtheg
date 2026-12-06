@@ -544,7 +544,7 @@ test("build scripts: an unfinished one withholds only the answers in or through 
   }
 });
 
-test("a module behind a non-default feature is answered by an all-features pass, which each answer records", async () => {
+test("a module behind a non-default feature: off by default its links name the feature and setting; opted in, an all-features pass answers it and each answer records its configuration", async () => {
   await scratch(async (root) => {
     const project = join(root, "project");
     const extra = "use crate::a;\n\npub fn extra() {\n    a::helper();\n}\n";
@@ -571,18 +571,39 @@ test("a module behind a non-default feature is answered by an all-features pass,
       scipAll,
       metadata: metadata(),
     });
+    // Off by default: the default pass alone, and the link says why.
+    const off = await index(project, root, {
+      environment: environment(tools),
+      toolchainDirectory: "off",
+    });
+    assert.deepEqual(off.state.featureGated, {
+      files: 1,
+      setting: "graph.rustAllFeatures",
+    });
+    assert.equal(off.state.allFeatures, undefined);
+    assert.equal(runs(tools), 1);
+    const [gated] = off.links.filter(
+      (l) => l.file === "src/x.rs" && l.targetName === "a::helper",
+    );
+    assert.equal(gated.data.toolchainOutcome, "none:feature-off");
+    assert.equal(
+      gated.data.featureGate,
+      'feature="x"; set graph.rustAllFeatures to answer it',
+    );
     const dump = await index(project, root, {
       environment: environment(tools),
+      rustAllFeatures: true,
     });
     assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
     assert.deepEqual(dump.state.allFeatures, { files: 1, state: "used" });
     // Both passes are kept: unchanged inputs run rust-analyzer no more.
-    assert.equal(runs(tools), 2);
+    assert.equal(runs(tools), 3);
     const again = await index(project, root, {
       environment: environment(tools),
+      rustAllFeatures: true,
     });
     assert.equal(again.state.cached, true);
-    assert.equal(runs(tools), 2);
+    assert.equal(runs(tools), 3);
     const [inX] = dump.links.filter(
       (l) => l.file === "src/x.rs" && l.targetName === "a::helper",
     );
@@ -591,6 +612,28 @@ test("a module behind a non-default feature is answered by an all-features pass,
       (l) => l.file === "src/lib.rs" && l.targetName === "a::helper",
     );
     assert.match(inLib.data.toolchain.configuration, /, default features,/);
+  });
+  // A skipped file no feature gates (test data no target compiles) does
+  // not cost a second run: the pass would not index it either.
+  await scratch(async (root) => {
+    const project = join(root, "project");
+    writeProject(project, {
+      ...GATES,
+      "tests/ui/case.rs": "use gates::a;\n\nfn main() {\n    a::helper();\n}\n",
+    });
+    const scip = join(root, "answer.scip");
+    writeFileSync(scip, gateScip());
+    const tools = fakeToolchain(join(root, "tools"), {
+      scip,
+      scipAll: scip,
+      metadata: metadata(),
+    });
+    const dump = await index(project, root, {
+      environment: environment(tools),
+    });
+    assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+    assert.equal(dump.state.allFeatures, undefined);
+    assert.equal(runs(tools), 1);
   });
 });
 

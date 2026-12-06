@@ -14,6 +14,14 @@ import {
   type RustProbe,
 } from "./languages/rust/toolchain.js";
 import { resolvedRustRouteKey } from "./languages/rust/toolchain-route.js";
+import {
+  combinedKey,
+  rootManifests,
+  rootRuns,
+  rootWorkDir,
+  underRoot,
+  uninstalledTarget,
+} from "./languages/rust/toolchain-roots.js";
 import { verifyRustInputs } from "./languages/rust/toolchain-inputs.js";
 import type { RustInputs } from "../shared/config.js";
 import { matchesPattern } from "./registry.js";
@@ -50,6 +58,8 @@ export interface ToolchainModuleState {
   errors?: string[];
   /** Rust: why the index is partial. */
   partial?: string[];
+  /** Rust, no root manifest: the root manifests whose index gave no answers, and why. */
+  roots?: { root: string; reason: string }[];
   /**
    * Rust: build scripts that did not finish; answers in or through their
    * packages are withheld, the rest are used.
@@ -65,6 +75,11 @@ export interface ToolchainModuleState {
     reason?: string;
     degraded?: string[];
   };
+  /**
+   * Rust, with the all-features pass off: how many skipped files only a
+   * non-default feature compiles, and the setting that answers them.
+   */
+  featureGated?: { files: number; setting: string };
   /**
    * C-109: the declared compiler inputs the route verified and used: each
    * Git link's path, commit, tree and content digest, the native digest and
@@ -197,6 +212,17 @@ function rustState(
     cached: available.cached === true,
     libraryAnswers: join["library"] ?? 0,
     ...(available.inputs ? { inputs: available.inputs as Json } : {}),
+    ...(Array.isArray(available.roots)
+      ? { roots: available.roots as { root: string; reason: string }[] }
+      : {}),
+    ...(available.featureGated && typeof available.featureGated === "object"
+      ? {
+          featureGated: available.featureGated as {
+            files: number;
+            setting: string;
+          },
+        }
+      : {}),
     ...(available.allFeatures && typeof available.allFeatures === "object"
       ? {
           allFeatures: (({ files, state, reason, degraded }) => ({
@@ -347,6 +373,10 @@ export async function rustToolchainKey(
   rustManifest?: string,
   rustInputs?: RustInputs,
   expectedCacheIdentity?: string,
+  /** A group of roots run as one workspace (toolchain-roots.ts `rootRuns`). */
+  group?: { covers: readonly string[]; manifest: string },
+  /** A root of a checkout with no root manifest (a run of `rootRuns`). */
+  recordedRoot = false,
 ): Promise<string | null> {
   try {
     const contexts: { path: string; text: string }[] = [];
@@ -364,8 +394,43 @@ export async function rustToolchainKey(
         text: new TextDecoder("utf-8", { fatal: true }).decode(bytes),
       });
     }
-    if (!inventory.some((file) => file.module === "rust"))
+    if (group) contexts.push({ path: "Cargo.toml", text: group.manifest });
+    const inGroup = (path: string) =>
+      !group || group.covers.some((dir) => path.startsWith(dir + "/"));
+    if (!inventory.some((file) => file.module === "rust" && inGroup(file.path)))
       return "unavailable:no Rust files";
+    // No root manifest: one key per run, combined per root as the route
+    // combines them (toolchain-roots.ts).
+    if (
+      rustManifest === undefined &&
+      !contexts.some((file) => file.path === "Cargo.toml")
+    ) {
+      const roots = rootManifests(contexts);
+      if (roots.length) {
+        const keys = new Map<string, string>();
+        for (const run of rootRuns(contexts, roots)) {
+          const key = await rustToolchainKey(
+            "manifest" in run ? root : join(root, run.dir),
+            setting,
+            "manifest" in run ? inventory : underRoot(inventory, run.dir),
+            contextPatterns,
+            rootWorkDir(workDir, run.dir),
+            signal,
+            recordedProbe?.roots?.[run.dir],
+            undefined,
+            undefined,
+            undefined,
+            "manifest" in run
+              ? { covers: run.covers, manifest: run.manifest }
+              : undefined,
+            true,
+          );
+          if (key === null) return null;
+          for (const dir of run.covers) keys.set(dir, key);
+        }
+        return combinedKey(roots.map((dir) => [dir, keys.get(dir)!]));
+      }
+    }
     const real = await realpath(root);
     const plan = rustManifestPlan(real, contexts, rustManifest);
     if ("unavailable" in plan) return `unavailable:${plan.unavailable}`;
@@ -390,9 +455,17 @@ export async function rustToolchainKey(
       recordedProbe,
     );
     if ("unavailable" in install) return `unavailable:${install.unavailable}`;
+    // A root of a checkout with no root manifest stops here as the route does.
+    const missingTarget = recordedRoot && uninstalledTarget(contexts, install);
+    if (missingTarget) return `unavailable:${missingTarget}`;
     const sources: { path: string; hash: string }[] = [];
     for (const file of inventory) {
-      if (file.module !== "rust" || !file.path.endsWith(".rs")) continue;
+      if (
+        file.module !== "rust" ||
+        !file.path.endsWith(".rs") ||
+        !inGroup(file.path)
+      )
+        continue;
       if (file.reason) return null;
       sources.push({ path: file.path, hash: file.hash });
     }

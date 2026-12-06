@@ -59,6 +59,27 @@ export interface Frame {
   pending?: { op: string; binding: string | null; args: Environment };
   /** Per parallel block (by instruction), the branches not yet run. */
   parallel?: Record<string, number[]>;
+  /** Per parallel for (by instruction): the list read at entry, elements
+   * not yet run, the first failing outcome, and the element running. */
+  fanout?: Record<
+    string,
+    {
+      /** The list's elements; absent for a count, whose elements are the
+       * indices below `count`. */
+      items?: Value[];
+      count: bigint;
+      /** Indices already started, in order: a compact remaining set. */
+      started: bigint[];
+      failure: Value | null;
+      running: boolean;
+    }
+  >;
+  /** The next flow call is an iteration started after a failure: it may be
+   * stopped at any point, running its own cancellation cleanup. */
+  stopChild?: boolean;
+  /** This frame belongs to such an iteration; `stopping` once stopped. */
+  stoppable?: boolean;
+  stopping?: boolean;
 }
 export interface RuntimeResource {
   type: string;

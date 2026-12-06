@@ -47,6 +47,8 @@ export type TypeScriptHelper = keyof typeof typeScriptHelpers;
 export interface TypeScriptScope {
   /** Output name and async-ness of a callable symbol. */
   callee: (symbolId: string) => { name: string; async: boolean } | undefined;
+  /** The adapter making a value of `type` its interface `iface`. */
+  adapter: (type: string, iface: string) => string | undefined;
   type: (t: ContractType) => string;
   /** Names a local must not take: reserved words and top-level names. */
   reserved: ReadonlySet<string>;
@@ -127,6 +129,17 @@ function expression(f: Frame, e: ContractExpr): string {
       return `${expression(f, e.base)}.${e.name}`;
     case "count":
       return `BigInt(${expression(f, e.base)}.length)`;
+    case "map": {
+      const m = e.receiver ? expression(f, e.receiver) : "",
+        [k, v] = e.args.map((a) => expression(f, a));
+      return {
+        empty: "new Map()",
+        size: `BigInt(${m}.size)`,
+        get: `(${m}.has(${k}) ? { tag: "Some" as const, value: ${m}.get(${k})! } : { tag: "None" as const })`,
+        insert: `new Map(${m}).set(${k}, ${v})`,
+        remove: `new Map([...${m}].filter(([key]) => key !== ${k}))`,
+      }[e.op];
+    }
     case "length":
       return `BigInt([...${expression(f, e.base)}].length)`;
     case "index":
@@ -138,6 +151,11 @@ function expression(f: Frame, e: ContractExpr): string {
       if (!callee.async) return call;
       f.awaits = true;
       return `(await ${call})`;
+    }
+    case "implementation": {
+      const adapter = f.scope.adapter(e.typeId, e.interfaceId);
+      if (!adapter) throw new TypeScriptUnsupported("Unknown implementation");
+      return `${adapter}(${expression(f, e.value)})`;
     }
     case "variant":
       return e.payload
@@ -200,7 +218,10 @@ function statements(
         const callee = f.scope.callee(s.symbolId);
         if (!callee) throw new TypeScriptUnsupported("Unknown callee");
         if (callee.async) f.awaits = true;
-        const call = `${callee.async ? "await " : ""}${callee.name}(${s.args.map((a) => expression(f, a)).join(", ")})`;
+        const target = s.receiver
+          ? `${expression(f, s.receiver)}.${callee.name}`
+          : callee.name;
+        const call = `${callee.async ? "await " : ""}${target}(${s.args.map((a) => expression(f, a)).join(", ")})`;
         const name = s.binding
           ? local(f, s.binding)
           : f.tracksTag && s.tagged
@@ -220,6 +241,10 @@ function statements(
           throw new TypeScriptUnsupported(
             "A parallel block inside a retry is not emitted yet",
           );
+        if (s.each) {
+          out.push(...fanOut(f, s, s.each, indent));
+          break;
+        }
         // Arguments are evaluated before any result is bound.
         const branches = s.calls.map((c) => {
           const callee = f.scope.callee(c.symbolId);
@@ -500,4 +525,47 @@ export function typeScriptMachine(
       ]),
     );
   return lines;
+}
+/**
+ * `parallel for`: the list is read once and every call starts at once. The
+ * first failing outcome is the result. Scaffold signatures carry no abort
+ * signal, so calls still running are not stopped; the design allows that
+ * (it lets the remaining calls be stopped, not requires it).
+ */
+function fanOut(
+  f: Frame,
+  s: Extract<ContractStatement, { kind: "parallel" }>,
+  each: NonNullable<Extract<ContractStatement, { kind: "parallel" }>["each"]>,
+  indent: string,
+): string[] {
+  const c = s.calls[0]!,
+    callee = f.scope.callee(c.symbolId);
+  if (!callee) throw new TypeScriptUnsupported("Unknown callee");
+  const items = fresh(f, "items"),
+    source = expression(f, each.source),
+    element = local(f, each.name),
+    call = `${callee.name}(${c.args.map((a) => expression(f, a)).join(", ")})`;
+  if (callee.async) f.awaits = true;
+  const all = callee.async
+    ? `await Promise.all(${items}.map((${element}) => ${call}))`
+    : `${items}.map((${element}) => ${call})`;
+  const out = [
+    `${indent}const ${items} = ${each.over === "list" ? source : `Array.from({ length: Number(${source}) }, (_, index) => BigInt(index))`};`,
+    `${indent}// Every call starts at once; calls still running when one fails are not stopped (no abort signal in these signatures).`,
+  ];
+  // A Unit call's binding is unit once every call has finished.
+  if (!c.binding || !c.tagged)
+    return [
+      ...out,
+      `${indent}${all};`,
+      ...(c.binding
+        ? [`${indent}const ${local(f, c.binding)} = undefined;`]
+        : []),
+    ];
+  const outcomes = fresh(f, "outcomes");
+  return [
+    ...out,
+    `${indent}const ${outcomes} = ${all};`,
+    `${indent}const ${local(f, c.binding)} = ${outcomes}.find((o) => o.tag !== "Ok") ?? { tag: "Ok" as const, value: undefined };`,
+  ];
 }

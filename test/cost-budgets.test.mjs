@@ -94,6 +94,22 @@ flow main() -> Result<Unit, Err> deadline 2s { call fetch() as r; propagate r; }
       .witnessOrDerivation.expression;
   assert.equal(metric("time"), "3s");
   assert.equal(metric("calls"), "2");
+  // A fan-out: all calls at once, so one call's time; calls per element.
+  const fan = check(
+    "op a(n: Nat) -> Unit cost calls exact 1 cost time upper 2s; flow main(n: Nat) -> Unit bound n <= 5 { parallel for i in n { call a(i); } }",
+  ).results;
+  const fanned = (m) =>
+    fan.find((r) => r.propertyId.endsWith("#main/cost/" + m))
+      .witnessOrDerivation.expression;
+  assert.equal(fanned("time"), "2s");
+  assert.equal(fanned("calls"), "n");
+  // An empty fan-out makes no call: no time, so a zero deadline holds.
+  assert.equal(
+    check(
+      "op a(n: Nat) -> Unit cost calls exact 1 cost time upper 2s; flow main() -> Unit deadline 0s { parallel for i in 0 { call a(i); } }",
+    ).diagnostics.some((d) => d.code === "K002"),
+    false,
+  );
   assert.ok(
     check("op f() -> Unit timeout 1s;").diagnostics.some(
       (d) => d.code === "T005" && /Timeout outcome/.test(d.message),
@@ -142,6 +158,28 @@ test("a stated result size bounds loops over it, and unnamed metrics of a costed
     ["N002"],
   );
   assert.deepEqual(errors("op f() -> String bound result <= 3;"), ["N002"]);
+  // An impossible Ok arm sizes nothing: a list count is never negative, so
+  // `count < 0` cannot hold. When no arm can hold, the contract is V002.
+  const impossible = (others) => {
+    const report = check(
+      `type E = Down; op handle(i: Nat) -> Unit cost calls exact 1; op fetch() -> Result<List<Nat>, E> ensures match result { Ok(items) => items.count < 0, ${others} } cost calls exact 1; flow main() -> Unit budget calls <= 1 { call fetch() as r; match r { Ok(items) => { for i in items { call handle(i); } } Down => { } } }`,
+    );
+    const contract = report.results.find((r) =>
+      r.propertyId.endsWith("#fetch/postconditions"),
+    );
+    return {
+      v002: contract.diagnostics.some((d) => d.code === "V002"),
+      budget: main(report).outcome,
+    };
+  };
+  assert.deepEqual(impossible("_ => false"), {
+    v002: true,
+    budget: "inconclusive",
+  });
+  assert.deepEqual(impossible("Down => true"), {
+    v002: false,
+    budget: "inconclusive",
+  });
   // A Result has no count of its own; the message shows the Ok-payload form.
   assert.ok(
     check(

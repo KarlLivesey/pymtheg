@@ -88,6 +88,26 @@ function methodNames(
     byInterface.get(iface)?.get(m.name) ??
     outputNames([m.name], reserved, transform, reservedSuffix)[0]!;
 }
+/** Each interface or implementation method by its symbol, with the interface
+ * whose method names it uses; calls through either reach it on a receiver. */
+function methodsBySymbol(doc: ContractDocument) {
+  return new Map(
+    doc.declarations.flatMap((d) =>
+      d.kind === "interface" || d.kind === "implementation"
+        ? d.methods.map(
+            (m) =>
+              [
+                m.symbolId,
+                {
+                  method: m,
+                  iface: d.kind === "interface" ? d.symbolId : d.interface,
+                },
+              ] as const,
+          )
+        : [],
+    ),
+  );
+}
 function localNames(
   names: string[],
   reserved: ReadonlySet<string>,
@@ -106,6 +126,8 @@ function hasDuration(t: ContractType): boolean {
       return false;
     case "list":
       return hasDuration(t.element);
+    case "map":
+      return hasDuration(t.key) || hasDuration(t.value);
     case "result":
       return hasDuration(t.ok) || hasDuration(t.error);
   }
@@ -120,6 +142,8 @@ function hasIntegers(t: ContractType): boolean {
       return false;
     case "list":
       return hasIntegers(t.element);
+    case "map":
+      return hasIntegers(t.key) || hasIntegers(t.value);
     case "result":
       return hasIntegers(t.ok) || hasIntegers(t.error);
   }
@@ -236,6 +260,9 @@ export function emitRust(
         return rustParameter(t.name);
       case "list":
         return `std::vec::Vec<${type(t.element)}>`;
+      // Ordered, so iteration and debug output are stable.
+      case "map":
+        return `std::collections::BTreeMap<${type(t.key)}, ${type(t.value, owner)}>`;
       case "result":
         return `std::result::Result<${type(t.ok, owner)}, ${type(t.error, owner)}>`;
     }
@@ -330,8 +357,24 @@ export function emitRust(
   const declared = new Map(doc.declarations.map((d) => [d.symbolId, d]));
   const boxed = (owner: string, t: ContractType | null | undefined) =>
     t?.kind === "named" && layout.needsIndirection(owner, t.symbolId);
+  const methodSymbols = methodsBySymbol(doc);
   const scope: RustScope = {
     callee: (id) => {
+      const found = methodSymbols.get(id);
+      if (found)
+        return {
+          name: methodName(found.iface, found.method),
+          async: !!found.method.maySuspend,
+          params: found.method.parameters.map((p) => {
+            const native = nativeNat(p, rustNat);
+            return {
+              mode: p.mode,
+              type: p.type,
+              ...(native ? { native } : {}),
+            };
+          }),
+          result: found.method.result,
+        };
       const d = declared.get(id);
       return d?.kind === "callable"
         ? {
@@ -680,6 +723,10 @@ export function emitGo(
         return goParameter(t.name);
       case "list":
         return `[]${type(t.element)}`;
+      // A *big.Int key would compare by pointer, so integer keys are
+      // their decimal strings.
+      case "map":
+        return `map[${t.key.kind === "primitive" && (t.key.name === "Int" || t.key.name === "Nat") ? "string" : type(t.key)}]${type(t.value, owner)}`;
       case "result":
         return `Result[${type(t.ok)}, ${type(t.error)}]`;
     }
@@ -802,8 +849,20 @@ export function emitGo(
       d.kind === "callable" ? [[d.symbolId, d] as const] : [],
     ),
   );
+  const methodSymbols = methodsBySymbol(doc);
   const scope: GoScope = {
     callee: (id) => {
+      const found = methodSymbols.get(id);
+      if (found)
+        return {
+          name: methodName(found.iface, found.method),
+          context: !!found.method.maySuspend,
+          params: found.method.parameters.map((p) => ({
+            mode: p.mode,
+            rep: (nativeNat(p, goNat) as GoRep | undefined) ?? "value",
+          })),
+          result: found.method.result,
+        };
       const d = callables.get(id);
       return d
         ? {
@@ -821,6 +880,22 @@ export function emitGo(
     variant: (unionId, name) =>
       variantNames.get(unionId)?.find((v) => v.name === name)?.type,
     variants: (unionId) => variantNames.get(unionId) ?? [],
+    implementation: (type, iface) => {
+      const impl = doc.declarations.some(
+        (x) =>
+          x.kind === "implementation" &&
+          x.target === type &&
+          x.interface === iface,
+      );
+      const target = doc.declarations.find((x) => x.symbolId === type);
+      return !impl
+        ? undefined
+        : target?.kind === "union"
+          ? target.typeParameters?.length
+            ? undefined
+            : "value"
+          : "pointer";
+    },
     field: (recordId, name) => {
       const d = doc.declarations.find((x) => x.symbolId === recordId);
       const i =
