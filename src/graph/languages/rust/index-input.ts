@@ -35,6 +35,8 @@ export type RustAnalysisInput = {
     configuration: string;
     /** Design B: each enclosing function's trace (see toolchain-join.ts). */
     functionTraces?: Record<string, { entries: Json[]; at: number[] }>;
+    /** Files the all-features pass answered, with its configuration. */
+    configurations?: Record<string, string>;
   };
   /** C-36: annotate only these files; every file still supplies facts. */
   scope?: readonly string[];

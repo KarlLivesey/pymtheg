@@ -60,7 +60,17 @@ export interface StoredCodeLink {
   refreshed: string | null;
   note: string;
   removed: boolean;
+  /** The symbol's source when linked or last refreshed, the baseline a
+   * changed link is compared with. Absent on older links and on symbols
+   * over `reviewedTextLimit` characters. */
+  reviewedText?: string;
 }
+
+/** Symbols longer than this keep no reviewed text (a diff then says why). */
+export const reviewedTextLimit = 1024 * 1024;
+/** The stored baseline for a symbol's text, or nothing when it is too long. */
+export const reviewedTextField = (text: string): { reviewedText?: string } =>
+  text.length <= reviewedTextLimit ? { reviewedText: text } : {};
 
 export type CodeLinkState =
   | "ok"
