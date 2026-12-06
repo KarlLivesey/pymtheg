@@ -9,7 +9,11 @@
  * record title in its `path` file), otherwise symbols named like the title.
  * `location.signature` is not compared. */
 import type { PlanningRecords } from "./plan-entities.js";
-import type { ArchitectureEntity, PlanLocation } from "./schema.js";
+import {
+  canonicalPlanPath,
+  type ArchitectureEntity,
+  type PlanLocation,
+} from "./schema.js";
 import type { ArchitectureStore } from "./store.js";
 import { planRecord, planRowsFresh } from "./plan-rows.js";
 import { projectRoot, withStore } from "./code-links-store.js";
@@ -151,8 +155,23 @@ export type LinkProposal =
 export function proposeLink(
   graph: SqliteGraphStore,
   view: GraphView,
-  item: { title: string; kind?: string; location?: PlanLocation | undefined },
+  planned: {
+    title: string;
+    kind?: string;
+    location?: PlanLocation | undefined;
+  },
 ): LinkProposal | null {
+  // Records stored before paths were canonicalised at input read the same way.
+  const item =
+    planned.location?.path === undefined
+      ? planned
+      : {
+          ...planned,
+          location: {
+            ...planned.location,
+            path: canonicalPlanPath(planned.location.path),
+          },
+        };
   const where = item.location;
   if (!where || (where.symbol === undefined && where.path === undefined))
     return null;
@@ -173,17 +192,16 @@ export function proposeLink(
   // TypeScript module), when its kind can carry the record.
   let whole = false;
   if (!found.length && file && where.symbol === undefined) {
-    const length = (
-      graphStore.fileSnapshot(graph, where.path!)?.text ?? ""
-    ).trimEnd().length;
-    const own = graphStore
-      .findSymbols(graph, { file: where.path! })
-      .filter(
-        (s) =>
-          s.range.start === 0 &&
-          s.range.end >= length &&
-          kindFits(item.kind, s.kind),
-      );
+    // The symbol whose range holds every other symbol in the file (a
+    // leading comment may sit outside it).
+    const all = graphStore.findSymbols(graph, { file: where.path! });
+    const own = all.filter(
+      (s) =>
+        kindFits(item.kind, s.kind) &&
+        all.every(
+          (o) => o.range.start >= s.range.start && o.range.end <= s.range.end,
+        ),
+    );
     if (own.length === 1) {
       found = own;
       whole = true;
