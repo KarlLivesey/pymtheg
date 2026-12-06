@@ -176,6 +176,10 @@ function expression(f: Frame, e: ContractExpr): string {
     case "count":
       f.scope.imports.add("math/big");
       return `big.NewInt(int64(len(${expression(f, e.base)})))`;
+    case "length":
+      f.scope.imports.add("math/big");
+      f.scope.imports.add("unicode/utf8");
+      return `big.NewInt(int64(utf8.RuneCountInString(${expression(f, e.base)})))`;
     case "index":
       return `${expression(f, e.base)}[${f.machine ? expression(f, e.index) : `${expression(f, e.index)}.Int64()`}]`;
     case "call": {

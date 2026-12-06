@@ -24,6 +24,8 @@ export type ContractExpr =
   /** `recordId`: the record declaring the field, when it is a record. */
   | { kind: "field"; base: ContractExpr; name: string; recordId?: string }
   | { kind: "count"; base: ContractExpr }
+  /** A String's length in Unicode code points. */
+  | { kind: "length"; base: ContractExpr }
   | { kind: "index"; base: ContractExpr; index: ContractExpr }
   | { kind: "call"; symbolId: string; args: ContractExpr[] }
   /**
@@ -57,6 +59,8 @@ export type ContractExpr =
       structural?: true;
       /** Integer operands (Int or Nat). */
       numeric?: true;
+      /** String operands of an ordering, compared by code point. */
+      text?: true;
     }
   | {
       kind: "quantifier";
@@ -209,6 +213,8 @@ export function lowerBody(
       ...(t?.kind === "result" ? { result: true as const } : {}),
     };
   };
+  const isText = (t: Type | undefined) =>
+    t?.kind === "primitive" && t.name === "String";
   const numeric = (t: Type | undefined) =>
     t?.kind === "primitive" && (t.name === "Int" || t.name === "Nat");
   const record = (e: Extract<Expr, { kind: "field" }>) => {
@@ -238,7 +244,9 @@ export function lowerBody(
       case "field":
         return e.name === "count" && typeOf(e.base)?.kind === "list"
           ? { kind: "count", base: expr(e.base) }
-          : { kind: "field", base: expr(e.base), name: e.name, ...record(e) };
+          : e.name === "length" && isText(typeOf(e.base))
+            ? { kind: "length", base: expr(e.base) }
+            : { kind: "field", base: expr(e.base), name: e.name, ...record(e) };
       case "index":
         return { kind: "index", base: expr(e.base), index: expr(e.index) };
       case "call": {
@@ -286,6 +294,9 @@ export function lowerBody(
             ? { structural: true as const }
             : {}),
           ...(numeric(operand) ? { numeric: true as const } : {}),
+          ...(isText(operand) && ["<", "<=", ">", ">="].includes(e.op)
+            ? { text: true as const }
+            : {}),
         };
       }
       case "quantifier":

@@ -294,6 +294,9 @@ export function expression(
       }
       const b = expression(ctx, e.base, env, owner);
       if (b.kind === "list" && e.name === "count") t = primitive("Nat");
+      // A String's length in Unicode code points.
+      else if (typeKey(b) === "String" && e.name === "length")
+        t = primitive("Nat");
       else if (b.kind === "nominal") {
         const d = ctx.ir.symbols.get(b.id);
         const f =
@@ -498,6 +501,15 @@ export function expression(
           owner,
           variantName(e.right) ? a : undefined,
         );
+      }
+      // Strings join with `+` and order by code point.
+      const text =
+        typeKey(a) === "String" &&
+        typeKey(b) === "String" &&
+        ["+", "<", "<=", ">", ">="].includes(e.op);
+      if (text) {
+        t = primitive(e.op === "+" ? "String" : "Bool");
+        break;
       }
       if (typeKey(a) === "Duration" || typeKey(b) === "Duration") {
         t = durationOperation(ctx, e, a, b);

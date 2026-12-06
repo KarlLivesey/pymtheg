@@ -3,6 +3,8 @@
 Identifiers are ASCII, comments `//` through newline, strings JSON quoted,
 integers arbitrary precision. Whitespace insignificant. Semicolons required.
 Expression precedence: ||, &&, == !=, < <= > >=, + -, *, unary ! -, postfix.
+Strings: `s.length` is a Nat counting Unicode code points, `a + b` joins
+two Strings, and `<` `<=` `>` `>=` order Strings by code point.
 
 ```ebnf
 project = { import | type | resource | op | rule | flow | machine | interface | impl } ;
