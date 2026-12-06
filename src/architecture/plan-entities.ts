@@ -95,10 +95,17 @@ function fromEntities(
   entities: readonly ArchitectureEntity[],
 ): PlanningRecords {
   const planning = entities.filter((e) => e.planning);
+  let byId: Map<string, ArchitectureEntity> | undefined;
   return {
     documents: () => [...new Set(planning.map((e) => e.document))].sort(),
     ofDocument: (path) => planning.filter((e) => e.document === path),
-    get: (id) => planning.find((e) => e.id === id),
+    get: (id) => {
+      if (!byId) {
+        byId = new Map();
+        for (const e of planning) if (!byId.has(e.id)) byId.set(e.id, e);
+      }
+      return byId.get(id);
+    },
     byTitle: (title) => planning.filter((e) => e.key === title),
     each: (kinds) =>
       kinds?.size ? planning.filter((e) => kinds.has(e.kind)) : planning,
@@ -151,12 +158,15 @@ export function* entitiesInIndexOrder(
   while (next < plans.length) yield* records.ofDocument(plans[next++]!);
 }
 
-/** The planning records of the revision `index` shows: the rows when it is
- * the active revision and they are current, its own entities otherwise. */
+/** The planning records of the revision `index` shows: its own entities
+ * while the index holds them (they are already read), else the rows when it
+ * is the active revision and they are current. */
 export function planningRecordsFor(
   store: ArchitectureStore | null,
   index: ArchitectureIndex,
 ): PlanningRecords {
+  if (index.entities.some((e) => e.planning))
+    return fromEntities(index.entities);
   return store &&
     storeActiveRevisionId(store) === index.id &&
     planRowsFresh(store.db)
