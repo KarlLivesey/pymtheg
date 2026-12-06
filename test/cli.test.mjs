@@ -116,7 +116,7 @@ test("every command accepts help before validating its missing arguments", () =>
       /--resolutions/,
       /mcp \[PROJECT_DIRECTORY\] \[--plugin TARGET=PATH\]/,
       /^Then: .*; pymtheg mcp$/m,
-      /Run pymtheg mcp from the project directory/,
+      /serves the project the agent is opened in/,
     ])
       assert.match(result.stdout, expected);
   }
@@ -177,6 +177,23 @@ test("an out-of-range starting value is a located design error that blocks explo
     false,
   );
   assert.notEqual(exitStatus(unknown.report), 0);
+});
+
+test("verify's exit status answers for its entry; another declaration's open result does not decide it", () => {
+  const root = mkdtempSync(join(tmpdir(), "pym-entry-exit-"));
+  try {
+    const file = join(root, "main.pym");
+    writeFileSync(
+      file,
+      counter("1") + 'rule later(n: Nat) -> Bool = unknown "decide later";\n',
+    );
+    const checked = run(["check", file]);
+    assert.equal(checked.status, 2, checked.stdout + checked.stderr);
+    const verified = run(["verify", file, "--entry", "Counter"]);
+    assert.equal(verified.status, 0, verified.stdout + verified.stderr);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test("CLI and MCP report the same located design errors and pending obligations", async () => {

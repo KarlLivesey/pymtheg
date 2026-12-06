@@ -244,7 +244,12 @@ export async function planCommand(
           (c) =>
             `  ${c.direction === "out" ? "->" : "<-"} ${c.kind} ${c.target}`,
         ),
-        ...d.code.map((c) => `  code: ${c.identity} ${c.path} (${c.state})`),
+        ...d.code.flatMap((c) => [
+          `  code: ${c.identity} ${c.path} (${c.state})`,
+          ...(c.doc
+            ? [`    doc: ${c.doc.split("\n").join("\n         ")}`]
+            : []),
+        ]),
         ...d.versions.map(
           (v) =>
             `  ${v.version} (${v.status}): ${v.state}${v.reason ? ` (${v.reason})` : ""}`,
