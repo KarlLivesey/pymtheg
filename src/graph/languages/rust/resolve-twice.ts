@@ -70,7 +70,7 @@ export function resolveRustTwice(...args: Parameters<typeof resolveRust>): {
   for (const [link, conditions] of gates) {
     plain.set(link, link.data);
     // Assigned over the existing key, as the analysis writes it.
-    (link as { data?: Json }).data = {
+    (link as { data?: Json | undefined }).data = {
       ...(link.data as Record<string, Json>),
       conditions,
     };
@@ -82,7 +82,8 @@ export function resolveRustTwice(...args: Parameters<typeof resolveRust>): {
     libraryTraitImplMethods(st, decided, passes.derived);
     resolved = [...decided];
   } finally {
-    for (const [link, data] of plain) (link as { data?: Json }).data = data;
+    for (const [link, data] of plain)
+      (link as { data?: Json | undefined }).data = data;
   }
   restoreState(st, saved);
   Object.assign(passes, analysis, { derived: undefined });
