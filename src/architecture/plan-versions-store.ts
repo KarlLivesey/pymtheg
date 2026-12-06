@@ -26,6 +26,7 @@ import {
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
 import { planSchema, type PlanItem } from "./schema.js";
+import { fileNameProblem } from "./design-text.js";
 import {
   readStoreDocument,
   storeActiveRevisionId,
@@ -704,6 +705,16 @@ function requireExpectedOpen(db: Database, expected: string | undefined) {
 export async function changePlanVersion(
   input: ChangePlanVersionInput,
 ): Promise<PlanVersionStatus & { checkpoint: string | null }> {
+  // A new version names a design folder: refused before any transaction.
+  const newId =
+    input.action === "start"
+      ? input.id
+      : input.action === "finish"
+        ? input.next.id
+        : undefined;
+  const nameProblem =
+    newId !== undefined && fileNameProblem(newId, "The version name");
+  if (nameProblem) throw new PlanVersionError("invalid-input", nameProblem);
   const items =
     input.action === "start" || input.action === "plan"
       ? (input.items ?? []).map((i) => ({ ...i, item: bare(i.item) }))

@@ -17,24 +17,100 @@ $ProgressPreference = 'SilentlyContinue'
 
 $Repo = 'KarlLivesey/pymtheg'
 $InstallDir = if ($env:PYMTHEG_INSTALL_DIR) { $env:PYMTHEG_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA 'pymtheg' }
+if (-not [System.IO.Path]::IsPathRooted($InstallDir)) { throw 'PYMTHEG_INSTALL_DIR must be an absolute path.' }
+$InstallDir = [System.IO.Path]::GetFullPath($InstallDir)
+if ($InstallDir -eq [System.IO.Path]::GetPathRoot($InstallDir)) { throw 'PYMTHEG_INSTALL_DIR must not be a drive root.' }
+$InstallDir = $InstallDir.TrimEnd('\', '/')
 $BinDir = if ($env:PYMTHEG_BIN_DIR) { $env:PYMTHEG_BIN_DIR } else { Join-Path $InstallDir 'bin' }
 $Base = if ($env:PYMTHEG_DOWNLOAD_BASE) { $env:PYMTHEG_DOWNLOAD_BASE.TrimEnd('/') } else { "https://github.com/$Repo/releases/download" }
 $Versions = Join-Path $InstallDir 'versions'
 $Current = Join-Path $InstallDir 'current'
 $Shim = Join-Path $BinDir 'pymtheg.cmd'
+# The install record: which folder this installer owns and the versions it made there.
+$Receipt = Join-Path $InstallDir '.pymtheg-install'
 
-function Test-Ours {
-  (Test-Path $Versions) -and -not (Get-ChildItem -Force $InstallDir | Where-Object { $_.Name -notin 'versions', 'current', 'bin' })
+# A release tag is used as a folder name: one plain path part, never . or ..
+function Test-Version($v) { ($v -cmatch '^v[0-9][0-9A-Za-z._-]*$') -and ($v -notmatch '\.\.') }
+function Test-Link($path) {
+  $item = Get-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue
+  [bool]($item -and ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint))
+}
+
+# The one version in a folder made before install records (0.2.0): it holds only
+# versions, current and bin, and current is a junction to one of its version folders.
+function Get-LegacyVersion {
+  if (Get-ChildItem -LiteralPath $InstallDir -Force | Where-Object { $_.Name -notin 'versions', 'current', 'bin' }) { return $null }
+  if (-not (Test-Path -LiteralPath $Versions -PathType Container) -or (Test-Link $Versions) -or -not (Test-Link $Current)) { return $null }
+  try {
+    $target = @((Get-Item -LiteralPath $Current -Force).Target)[0] -replace '^\\(\?\?|\\\?)\\', ''
+    $target = [System.IO.Path]::GetFullPath($target).TrimEnd('\')
+  } catch { return $null }
+  $v = Split-Path -Leaf $target
+  if ((Test-Version $v) -and $target -eq (Join-Path $Versions $v)) { return $v }
+  return $null
+}
+
+# Throws unless this installer owns $InstallDir: its record names the folder, or it
+# is a 0.2.0 install, or (with -New) the folder is empty. Returns the versions it made.
+function Get-Owned([switch]$New) {
+  if (Test-Path -LiteralPath $Receipt -PathType Leaf) {
+    if (Test-Link $Receipt) { throw "$Receipt is not a plain file; nothing changed." }
+    $lines = @(Get-Content -LiteralPath $Receipt)
+    if ($lines.Count -lt 2 -or $lines[0] -cne 'pymtheg-install 1' -or $lines[1] -ne "root $InstallDir") {
+      throw "$Receipt does not record this folder (was it moved or copied?); nothing changed."
+    }
+    $recorded = @($lines | Select-Object -Skip 2 | Where-Object { $_.StartsWith('version ') } | ForEach-Object { $_.Substring(8) })
+    foreach ($v in $recorded) { if (-not (Test-Version $v)) { throw "$Receipt names an unsafe version '$v'; nothing changed." } }
+  } elseif (Test-Path -LiteralPath $Receipt) {
+    throw "$Receipt is not a plain file; nothing changed."
+  } elseif ($New -and -not (Get-ChildItem -LiteralPath $InstallDir -Force)) {
+    $recorded = @()
+  } else {
+    $legacy = Get-LegacyVersion
+    if (-not $legacy) { throw "$InstallDir was not made by this installer; nothing changed. For a new install, set PYMTHEG_INSTALL_DIR to an empty or new folder." }
+    $recorded = @($legacy)
+  }
+  if ((Test-Link $Versions) -or ((Test-Path -LiteralPath $Versions) -and -not (Test-Path -LiteralPath $Versions -PathType Container))) {
+    throw "$Versions is not a plain folder; nothing changed."
+  }
+  if ((Test-Path -LiteralPath $Current) -and -not (Test-Link $Current)) { throw "$Current is not a junction; nothing changed." }
+  return , $recorded
+}
+
+function Write-Receipt($versions) {
+  $text = @('pymtheg-install 1', "root $InstallDir") + @($versions | ForEach-Object { "version $_" })
+  Set-Content -Encoding ASCII -LiteralPath "$Receipt.new" $text
+  Move-Item -Force -LiteralPath "$Receipt.new" $Receipt
+}
+
+# Removes a version folder the installer made; a junction put in its place goes, not its target.
+function Remove-Version($v) {
+  $d = Join-Path $Versions $v
+  if (Test-Link $d) { (Get-Item -LiteralPath $d -Force).Delete() }
+  elseif (Test-Path -LiteralPath $d -PathType Container) { [System.IO.Directory]::Delete($d, $true) }
 }
 
 if ($Uninstall) {
-  if (Test-Path $Shim) { Remove-Item -Force $Shim }
-  if (Test-Path $InstallDir) {
-    if (-not (Test-Ours)) { throw "$InstallDir does not look like a Pymtheg install; nothing removed." }
-    if (Test-Path $Current) { (Get-Item $Current).Delete() }
-    Remove-Item -Recurse -Force $InstallDir
+  $recorded = $null
+  if (Test-Path -LiteralPath $InstallDir) { $recorded = Get-Owned }
+  if (Test-Path -LiteralPath $Shim) { Remove-Item -Force -LiteralPath $Shim }
+  if ($null -ne $recorded) {
+    if (Test-Link $Current) { (Get-Item -LiteralPath $Current -Force).Delete() }
+    foreach ($v in $recorded) { Remove-Version $v }
+    Remove-Item -Force -LiteralPath "$Receipt.new" -ErrorAction SilentlyContinue
+    foreach ($dir in $Versions, (Join-Path $InstallDir 'bin')) {
+      if ((Test-Path -LiteralPath $dir -PathType Container) -and -not (Get-ChildItem -LiteralPath $dir -Force)) { Remove-Item -LiteralPath $dir }
+    }
+    # The record goes last, so a folder left behind can still be uninstalled later.
+    if (-not (Get-ChildItem -LiteralPath $InstallDir -Force | Where-Object { $_.Name -ne '.pymtheg-install' })) {
+      Remove-Item -Force -LiteralPath $Receipt -ErrorAction SilentlyContinue
+      Remove-Item -LiteralPath $InstallDir
+    } else {
+      Write-Receipt @()
+      Write-Host "Left ${InstallDir}: it holds files this installer did not make."
+    }
   }
-  Write-Host "Pymtheg uninstalled (removed $InstallDir)."
+  Write-Host "Pymtheg uninstalled (removed its files in $InstallDir)."
   Write-Host "Agent entries made by 'pymtheg install' stay; remove them first with 'pymtheg uninstall'."
   return
 }
@@ -55,6 +131,7 @@ if (-not $version) {
 }
 if (-not $version) { throw 'Could not find the latest release; set PYMTHEG_VERSION (for example v0.2.0).' }
 if (-not $version.StartsWith('v')) { $version = "v$version" }
+if (-not (Test-Version $version)) { throw "'$version' is not a release tag." }
 
 $asset = "pymtheg-$target.zip"
 Write-Host "Installing Pymtheg $version ($target)..."
@@ -69,34 +146,46 @@ try {
   $got = (Get-FileHash -Algorithm SHA256 (Join-Path $tmp $asset)).Hash.ToLower()
   if ($got -ne $want) { throw "$asset does not match SHA256SUMS ($got, expected $want); nothing installed." }
 
-  New-Item -ItemType Directory -Force $Versions | Out-Null
-  if (-not (Test-Ours)) { throw "$InstallDir holds other files; set PYMTHEG_INSTALL_DIR to an empty or new folder." }
+  # Claim the folder and record the new version before it exists.
+  New-Item -ItemType Directory -Force $InstallDir | Out-Null
+  $recorded = Get-Owned -New
   $dest = Join-Path $Versions $version
+  if ((Test-Path -LiteralPath $dest) -and $version -cnotin $recorded) { throw "$dest was not made by this installer; nothing changed." }
+  if ($version -cnotin $recorded) { $recorded += $version }
+  Write-Receipt $recorded
+  New-Item -ItemType Directory -Force $Versions | Out-Null
   $unpack = Join-Path $tmp 'unpack'
   Expand-Archive (Join-Path $tmp $asset) -DestinationPath $unpack
-  if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+  Remove-Version $version
   Move-Item (Join-Path $unpack "pymtheg-$target") $dest
 } finally {
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 }
 
-if (Test-Path $Current) { (Get-Item $Current).Delete() }
+if (Test-Link $Current) { (Get-Item -LiteralPath $Current -Force).Delete() }
 New-Item -ItemType Junction -Path $Current -Target $dest | Out-Null
 New-Item -ItemType Directory -Force $BinDir | Out-Null
 Set-Content -Encoding ASCII $Shim "@`"$Current\bin\pymtheg.cmd`" %*"
 Write-Host "Installed $dest"
 Write-Host "Linked    $Shim"
 
-# Older versions; one still in use is left for the next run.
-Get-ChildItem $Versions -Directory | Where-Object { $_.FullName -ne $dest } | ForEach-Object {
-  try { Remove-Item -Recurse -Force $_.FullName; Write-Host "Removed   $($_.Name)" } catch { }
+# Older versions this installer made; one still in use is left for the next run,
+# and anything else in versions stays.
+$kept = @($version)
+foreach ($v in $recorded) {
+  if ($v -ceq $version -or -not (Test-Path -LiteralPath (Join-Path $Versions $v))) { continue }
+  try { Remove-Version $v; Write-Host "Removed   $v" } catch { $kept += $v }
 }
+Write-Receipt $kept
 
 $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
 if (-not (($userPath -split ';') -contains $BinDir)) {
   [Environment]::SetEnvironmentVariable('Path', (@($BinDir) + ($userPath -split ';' | Where-Object { $_ })) -join ';', 'User')
   Write-Host "Added $BinDir to your user PATH; open a new terminal to use it."
 }
+# `pymtheg upgrade` runs this script with a system PATH and passes the user's
+# PATH as PYMTHEG_USER_PATH; it is only used to look for another pymtheg.
+if ($env:PYMTHEG_USER_PATH) { $env:Path = $env:PYMTHEG_USER_PATH }
 $first = Get-Command pymtheg -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($first -and $first.Source -ne $Shim -and (($env:Path -split ';') -contains $BinDir)) {
   Write-Host ''

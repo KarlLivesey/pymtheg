@@ -55,6 +55,12 @@ test("invalid markers and metadata symlinks are refused without replacing data",
     assert.deepEqual(await readdir(outside), []);
     await rm(join(root, ".pymtheg"));
     await mkdir(join(root, ".pymtheg"));
+    // A linked design folder is refused before any file is written.
+    await symlink(outside, join(root, ".pymtheg/design"));
+    await assert.rejects(initializeWorkspace(root), /symbolic link/);
+    assert.deepEqual(await readdir(outside), []);
+    assert.deepEqual(await readdir(join(root, ".pymtheg")), ["design"]);
+    await rm(join(root, ".pymtheg/design"));
     await writeFile(join(root, ".pymtheg/project.json"), "broken");
     await assert.rejects(initializeWorkspace(root), /Invalid project marker/);
     assert.equal(
