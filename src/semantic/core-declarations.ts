@@ -24,7 +24,7 @@ import {
   type CheckContext,
   type Env,
 } from "./core-context.js";
-import { expression } from "./core-expressions.js";
+import { expression, machineState } from "./core-expressions.js";
 import { statements } from "./core-statements.js";
 import { primitive, resourceResult, typeKey, variants } from "./core-types.js";
 export function checkCallable(ctx: CheckContext, d: Callable): void {
@@ -348,9 +348,40 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
       if (!u.index && assigned.has(u.name))
         add(ctx, "N001", `Duplicate assignment ${u.name}`, u.span);
       assigned.add(u.name);
-      const state = d.states.find((s) => s.name === u.name);
-      const target = state ? env.get(u.name) : undefined;
-      if (!target)
+      // `M.s = ...` assigns another machine's state in the same step.
+      const dot = u.name.indexOf(".");
+      const other =
+        dot > 0
+          ? machineState(
+              ctx,
+              d,
+              u.name.slice(0, dot),
+              u.name.slice(dot + 1),
+              u.span,
+            )
+          : undefined;
+      const state =
+        dot > 0
+          ? (other?.state ?? undefined)
+          : d.states.find((s) => s.name === u.name);
+      const target =
+        dot > 0
+          ? state && other
+            ? { type: other.type, span: state.span }
+            : undefined
+          : state
+            ? env.get(u.name)
+            : undefined;
+      if (dot > 0 && other && !other.state)
+        add(
+          ctx,
+          "N002",
+          `Machine parameter ${u.name} is fixed and cannot be assigned`,
+          u.span,
+        );
+      else if (dot > 0) {
+        // Reported by machineState.
+      } else if (!target)
         add(
           ctx,
           "N002",
@@ -402,7 +433,18 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
       i.span,
     );
   }
-  if (!d.states.length || !d.invariants.length)
+}
+/** A machine needs states, and safety rules unless another machine
+ * composes it (its rules may then live in the composing machine). */
+export function checkMachineHasRules(ctx: CheckContext, d: Machine): void {
+  const composed = ctx.ir.edges.some(
+    (e) =>
+      e.to === d.id &&
+      e.from !== d.id &&
+      e.kind === "assumption" &&
+      ctx.ir.symbols.get(e.from)?.kind === "machine",
+  );
+  if (!d.states.length || (!d.invariants.length && !composed))
     add(
       ctx,
       "B001",
