@@ -354,7 +354,9 @@ export function registerPlanVersionTools(
           !["drop", "carry", "replan"].includes(a.action)
         )
           throw Object.assign(
-            Error(`expectedEntry is not accepted by ${a.action}; only drop, carry and replan take it.`),
+            Error(
+              `expectedEntry is not accepted by ${a.action}; only drop, carry and replan take it.`,
+            ),
             { code: "invalid-input" },
           );
         const need = (value: unknown, name: string) => {
