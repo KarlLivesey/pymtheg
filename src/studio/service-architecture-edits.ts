@@ -23,6 +23,7 @@ import {
   reviewStoreBranch,
   saveStoreCheckpoint,
   storeActiveRevisionId,
+  storeDocumentHashes,
   withdrawStoreBranchReview,
 } from "../architecture/store.js";
 import type { CheckpointOptions } from "../architecture/store-content.js";
@@ -68,17 +69,21 @@ export async function editArchitectureDocument(
     const store = await architectureAccess.open(architecture, true);
     // A store with no revision yet takes its first document from none ("").
     const first = !!store && !revision && !storeActiveRevisionId(store);
-    const index =
-      store && !first ? await readStoreIndexAsync(store, revision) : undefined;
-    if (!store || (!index && !first))
+    const atRevision =
+      store && !first ? storeDocumentHashes(store, revision) : null;
+    if (!store || (!atRevision && !first))
       throw new StudioError(404, "Architecture revision not found");
-    const head = first ? null : (await readStoreIndexAsync(store))!;
-    const headDocuments = head?.documents ?? [];
+    const headId = first ? null : storeActiveRevisionId(store)!;
+    // The head's documents come from its rows; its index, needed only to
+    // compare with the edited one, is built while the edit's own is.
+    const headIndex = headId ? readStoreIndexAsync(store, headId) : null;
+    headIndex?.catch(() => {}); // Awaited below unless a check refuses first.
+    const headDocuments = headId ? storeDocumentHashes(store, headId)! : [];
     if (createOnly && headDocuments.some((d) => d.path === path))
       throw new ArchitectureConflict(
         "A document already exists at this path. Choose a new path; the existing document was preserved.",
       );
-    const before = index?.documents.find((d) => d.path === path);
+    const before = atRevision?.find((d) => d.path === path);
     const now = headDocuments.find((d) => d.path === path);
     if (before?.hash !== now?.hash && now?.hash !== hash(text))
       throw new ArchitectureConflict(
@@ -88,7 +93,7 @@ export async function editArchitectureDocument(
       );
     const documents = headDocuments
       .filter((d) => d.path !== path)
-      .map((d) => readStoreDocument(store, head!.id, d.path));
+      .map((d) => readStoreDocument(store, headId!, d.path));
     if (
       path === sourceRegistryPath ||
       path === headingRegistryPath ||
@@ -104,7 +109,7 @@ export async function editArchitectureDocument(
         storedPlan =
           (
             JSON.parse(
-              readStoreDocument(store, head!.id, path).text.replace(
+              readStoreDocument(store, headId!, path).text.replace(
                 /^\uFEFF/,
                 "",
               ),
@@ -133,11 +138,14 @@ export async function editArchitectureDocument(
       imported || now?.hash === hash(text)
         ? documents
         : withNativeDocuments(documents, [path]);
-    const prepared = await prepareAndIndexInWorker(
-      headDocuments.map((d) => readStoreDocument(store, head!.id, d.path)),
-      nextDocuments,
-      owned,
-    );
+    const [head, prepared] = await Promise.all([
+      headIndex,
+      prepareAndIndexInWorker(
+        headDocuments.map((d) => readStoreDocument(store, headId!, d.path)),
+        nextDocuments,
+        owned,
+      ),
+    ]);
     const regression = head
       ? planningIntegrityRegression(head, prepared.index)
       : null;
@@ -150,7 +158,7 @@ export async function editArchitectureDocument(
       source,
       prepared.documents,
       prepared.index,
-      head?.id ?? null,
+      headId,
       inTransaction ? { inTransaction } : {},
       owned,
     );
