@@ -64,8 +64,12 @@ export interface Frame {
   fanout?: Record<
     string,
     {
-      items: Value[];
-      remaining: number[];
+      /** The list's elements; absent for a count, whose elements are the
+       * indices below `count`. */
+      items?: Value[];
+      count: bigint;
+      /** Indices already started, in order: a compact remaining set. */
+      started: bigint[];
       failure: Value | null;
       running: boolean;
     }

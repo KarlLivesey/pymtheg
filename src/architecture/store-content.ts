@@ -11,6 +11,7 @@ import {
   type RecordedHistory,
 } from "../storage/recorded-history.js";
 import { documentSetHash } from "./history.js";
+import { writePlanRowsInSave } from "./plan-rows.js";
 import { blobCost, blobText, chunkedStorage, putBlob } from "./store-blobs.js";
 import { ArchitectureConflict } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
@@ -163,6 +164,8 @@ export function saveCheckpoint(
     db.prepare(
       "INSERT INTO meta VALUES('active',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
     ).run(id);
+    // The planning rows follow the checkpoint in its own transaction.
+    writePlanRowsInSave(db, snapshotId, documents, (path) => hashes.get(path)!);
     options.inTransaction?.(db, recorded, id);
     captureIndex(recorded, index, id, created);
     db.exec("COMMIT");

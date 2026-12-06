@@ -87,7 +87,7 @@ test("generic types, operations and interfaces keep their shape in every target"
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; " +
+      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; op find(id: Nat) -> Option<String>; op index(m: Map<String, Nat>) -> Nat; " +
         "flow loops() -> Nat { let mut limit = 1; let mut n = 0; while n < 2 bound limit { n = n + 1; limit = 3; } return n; } " +
         "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
         "type Mode = Fast | Slow; impl Sink for Mode { op build(size: Nat) -> String; op Build() -> Bool; } " +
@@ -122,6 +122,10 @@ test("generic types, operations and interfaces keep their shape in every target"
           "const [a, b] = await Promise.all([far(id), far(id)]);",
           ".map((i) => putOne(i)))",
           '.find((o) => o.tag !== "Ok")',
+          // The built-in Option is emitted where the design uses it.
+          "find(id: bigint): Option<string>",
+          "index(m: ReadonlyMap<string, bigint>): bigint",
+          "export type Option<T>",
         ],
       ],
       [
@@ -145,6 +149,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "a = Far(ctx, id)",
           "groupCtx, cancel := context.WithCancel(ctx)",
           "if err := PutOne(ctx, i); err != nil {",
+          "Find(id *big.Int) Option[string]",
+          "Index(m map[string]*big.Int) *big.Int",
         ],
       ],
       [
@@ -162,6 +168,8 @@ test("generic types, operations and interfaces keep their shape in every target"
           "std::thread::scope(|scope| {",
           "need an async runtime's join",
           'let outcome = handle.join().expect("parallel call panicked");',
+          "-> Option<std::string::String>",
+          "m: std::collections::BTreeMap<std::string::String, num_bigint::BigUint>",
         ],
       ],
     ]) {

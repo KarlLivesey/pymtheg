@@ -91,7 +91,8 @@ export function RecordPicker({
       <input
         className="text-input"
         aria-label={label}
-        aria-controls={list}
+        // Only while the matches are shown: a reference to no element is invalid.
+        aria-controls={open && page ? list : undefined}
         value={text}
         placeholder={placeholder ?? "Search records by ID or title"}
         onFocus={() => setOpen(true)}

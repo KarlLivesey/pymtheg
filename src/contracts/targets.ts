@@ -126,6 +126,8 @@ function hasDuration(t: ContractType): boolean {
       return false;
     case "list":
       return hasDuration(t.element);
+    case "map":
+      return hasDuration(t.key) || hasDuration(t.value);
     case "result":
       return hasDuration(t.ok) || hasDuration(t.error);
   }
@@ -140,6 +142,8 @@ function hasIntegers(t: ContractType): boolean {
       return false;
     case "list":
       return hasIntegers(t.element);
+    case "map":
+      return hasIntegers(t.key) || hasIntegers(t.value);
     case "result":
       return hasIntegers(t.ok) || hasIntegers(t.error);
   }
@@ -256,6 +260,9 @@ export function emitRust(
         return rustParameter(t.name);
       case "list":
         return `std::vec::Vec<${type(t.element)}>`;
+      // Ordered, so iteration and debug output are stable.
+      case "map":
+        return `std::collections::BTreeMap<${type(t.key)}, ${type(t.value, owner)}>`;
       case "result":
         return `std::result::Result<${type(t.ok, owner)}, ${type(t.error, owner)}>`;
     }
@@ -716,6 +723,10 @@ export function emitGo(
         return goParameter(t.name);
       case "list":
         return `[]${type(t.element)}`;
+      // A *big.Int key would compare by pointer, so integer keys are
+      // their decimal strings.
+      case "map":
+        return `map[${t.key.kind === "primitive" && (t.key.name === "Int" || t.key.name === "Nat") ? "string" : type(t.key)}]${type(t.value, owner)}`;
       case "result":
         return `Result[${type(t.ok)}, ${type(t.error)}]`;
     }

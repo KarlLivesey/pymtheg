@@ -8,11 +8,14 @@ import {
 import { nodeKey, wildcard, type Expr } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { json } from "../shared/identity.js";
+import { isMap, mapCall } from "./map-values.js";
 export type Value =
   | Scalar
   | Value[]
   | { tag: string; value: Value | null }
   | { record: string; fields: Record<string, Value> }
+  /** Built-in Map: entries sorted by key (see map-values.ts). */
+  | { map: [Value, Value][] }
   | { resource: string };
 export class EvaluationViolation extends Error {
   constructor(
@@ -55,6 +58,7 @@ export function expressionValue(
     case "field": {
       const base = expressionValue(ir, e.base, env, depth + 1);
       if (Array.isArray(base) && e.name === "count") return BigInt(base.length);
+      if (isMap(base) && e.name === "size") return BigInt(base.map.length);
       // A String's length in Unicode code points.
       if (typeof base === "string" && e.name === "length")
         return BigInt([...base].length);
@@ -121,6 +125,16 @@ export function expressionValue(
     case "call": {
       const target = ir.info.get(nodeKey(e.span))?.target,
         d = target ? ir.symbols.get(target) : undefined;
+      if (target?.startsWith("builtin:Map")) {
+        const dot = e.name.indexOf("."),
+          receiver = dot > 0 ? env[e.name.slice(0, dot)] : undefined;
+        const result = mapCall(
+          target,
+          receiver,
+          e.args.map((a) => expressionValue(ir, a.expr, env, depth + 1)),
+        );
+        if (result !== undefined) return result;
+      }
       if (d?.kind === "rule" && d.expr) {
         const scope: Environment = Object.create(null) as Environment;
         d.params.forEach((p, i) => {

@@ -72,7 +72,12 @@ export function statements(
     }
     switch (s.kind) {
       case "let": {
-        const t = expression(ctx, s.expr, env, owner);
+        const declared = s.type ? resolve(ctx, s.type, owner) : undefined;
+        let t = expression(ctx, s.expr, env, owner, declared);
+        if (declared) {
+          expect(ctx, t, declared, s.expr.span, [s.type!.span]);
+          t = declared;
+        }
         bind(ctx, env, s.name, t, s.span);
         if (s.mutable)
           env.set(s.name, { type: t, span: s.span, mutable: true });
