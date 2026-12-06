@@ -30,6 +30,9 @@ export function composeMachine(ir: ProjectIR, entry: Machine): Machine {
     states: renamed.flatMap((m) => m.states),
     events: renamed.flatMap((m) => m.events),
     invariants: renamed.flatMap((m) => m.invariants),
+    ...(renamed.some((m) => m.liveness?.length)
+      ? { liveness: renamed.flatMap((m) => m.liveness ?? []) }
+      : {}),
   };
 }
 /** Machine `m` with its own members prefixed and `X.s` resolved to `X`'s
@@ -107,5 +110,16 @@ function rename(
       ...(i.params ? { params: i.params.map(binder) } : {}),
       expr: expr(i.expr),
     })),
+    ...(m.liveness
+      ? {
+          liveness: m.liveness.map((l) => ({
+            ...l,
+            name: prefix + l.name,
+            ...(l.params ? { params: l.params.map(binder) } : {}),
+            ...(l.after ? { after: expr(l.after) } : {}),
+            expr: expr(l.expr),
+          })),
+        }
+      : {}),
   };
 }
