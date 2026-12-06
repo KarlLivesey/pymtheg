@@ -586,7 +586,10 @@ test("a module behind a non-default feature: off by default its links name the f
       (l) => l.file === "src/x.rs" && l.targetName === "a::helper",
     );
     assert.equal(gated.data.toolchainOutcome, "none:feature-off");
-    assert.match(gated.data.featureGate, /feature = "x".*graph\.rustAllFeatures/);
+    assert.match(
+      gated.data.featureGate,
+      /feature = "x".*graph\.rustAllFeatures/,
+    );
     const dump = await index(project, root, {
       environment: environment(tools),
       rustAllFeatures: true,

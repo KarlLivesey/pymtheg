@@ -421,6 +421,7 @@ async function route(
     install.analyzerVersion,
     configuration,
     configurations,
+    allFeatures ? new Map() : gates,
   );
 }
 
@@ -467,6 +468,8 @@ function routeAnswers(
   configuration: string,
   /** Files answered by the all-features pass, with its configuration. */
   configurations: ReadonlyMap<string, string> = new Map(),
+  /** With that pass off: files a non-default feature compiles, with the gate. */
+  gates: ReadonlyMap<string, string> = new Map(),
 ): RouteAnswers {
   const libraryAnswers = new Map<string, Map<number, LibraryAnswer>>();
   for (const [path, group] of joined.libraryAnswers) {
@@ -493,7 +496,7 @@ function routeAnswers(
     rustAnalyzer,
     configuration,
     ...(configurations.size ? { configurations } : {}),
-    ...(gates.size && !allFeatures ? { featureGates: gates } : {}),
+    ...(gates.size ? { featureGates: gates } : {}),
   };
 }
 
