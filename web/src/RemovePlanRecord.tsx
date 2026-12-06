@@ -7,11 +7,15 @@ import { api } from "./api";
 
 export function RemovePlanRecord({
   id,
+  contentHash,
   disabled,
   onRemoved,
 }: {
   /** The record ID without `plan:`. */
   id: string;
+  /** The record's content hash as shown: a record changed since is not
+   * deleted (the view reloads with the change). */
+  contentHash: string;
   disabled: boolean;
   onRemoved: (id: string) => void;
 }) {
@@ -21,7 +25,7 @@ export function RemovePlanRecord({
   const remove = () => {
     setBusy(true);
     setError("");
-    api("plan-versions/remove-record", { item: id })
+    api("plan-versions/remove-record", { item: id, expectedHash: contentHash })
       .then(() => onRemoved(id))
       .catch((e: unknown) => {
         setError(e instanceof Error ? e.message : String(e));

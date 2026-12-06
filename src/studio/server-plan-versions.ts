@@ -135,7 +135,11 @@ export function planVersionRoutes(
         url.pathname === "/api/plan-versions/remove-record"
       ) {
         const parsed = z
-          .object({ item: z.string().min(1).max(120) })
+          .object({
+            item: z.string().min(1).max(120),
+            // The record's content hash as the page showed it.
+            expectedHash: z.string().min(1).max(128).optional(),
+          })
           .strict()
           .safeParse(await body(req));
         if (!parsed.success)
@@ -144,6 +148,9 @@ export function planVersionRoutes(
           await removePlanRecord({
             ...options,
             item: parsed.data.item,
+            ...(parsed.data.expectedHash
+              ? { expectedHash: parsed.data.expectedHash }
+              : {}),
             studio: service,
           }),
         );

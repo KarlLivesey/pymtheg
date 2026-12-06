@@ -183,6 +183,20 @@ try {
     .getByRole("button", { name: "Delete", exact: true })
     .click();
   await expect(detail.getByText(/^R2 has \d+ code links?\./)).toBeVisible();
+  // A delete for R4 as a page showed it before a change is refused; the
+  // page's own delete below names the record as it is.
+  const staleDelete = await fetch(
+    new URL("/api/plan-versions/remove-record", app.url),
+    {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${app.token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ item: "R4", expectedHash: "an older R4" }),
+    },
+  );
+  assert.equal(staleDelete.status, 409, await staleDelete.text());
   await page.getByRole("button", { name: /^Report/ }).click();
   await detail.getByRole("button", { name: "Delete planning record" }).click();
   await detail
