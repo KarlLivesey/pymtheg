@@ -2,9 +2,14 @@
 // Studio's HTTP architecture API: results and actionable errors.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { until } from "./until.mjs";
+import * as graphStore from "../dist/graph/store.js";
+import { storagePath } from "../dist/storage/local.js";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
@@ -290,7 +295,7 @@ test("plan saves refuse source choices the user did not review and concurrent pl
   ));
 
 test("a planning record shows its requirement links to code and their state after a re-index", () =>
-  withStudio(async ({ ok, root }) => {
+  withStudio(async ({ app, ok, root }) => {
     const file = join(root, "total.ts");
     await writeFile(
       file,
@@ -375,6 +380,81 @@ test("a planning record shows its requirement links to code and their state afte
     const accepted = (await ok("architecture/code-links?record=plan:R1"))
       .links[0];
     assert.deepEqual([accepted.state, accepted.recordChanged], ["ok", false]);
+    // An index run from outside Studio that cannot publish a completion (an
+    // unreadable file) tells open screens when it has finished, not only when
+    // it started writing: held after its claim it is announced once, and
+    // again, with the same revision, once it has finished.
+    const locked = join(root, "locked.ts");
+    await writeFile(locked, "export const locked = 1;\n");
+    await chmod(locked, 0);
+    await writeFile(
+      file,
+      "export function total(n: number) { return n + 3; }\n",
+    );
+    const listening = new AbortController();
+    const stream = await fetch(new URL("/api/events", app.url), {
+      headers: { Authorization: "Bearer " + app.token },
+      signal: listening.signal,
+    });
+    const announced = [];
+    void (async () => {
+      let text = "";
+      for await (const chunk of stream.body.pipeThrough(
+        new TextDecoderStream(),
+      )) {
+        text += chunk;
+        for (let end; (end = text.indexOf("\n")) >= 0; ) {
+          const event = JSON.parse(text.slice(0, end));
+          text = text.slice(end + 1);
+          if (event.kind === "code") announced.push(event.revision);
+        }
+      }
+    })().catch(() => {});
+    const go = root + ".go";
+    const index = spawn(
+      process.execPath,
+      [
+        "--import",
+        new URL("./fixtures/graph-cli/stop-points.mjs", import.meta.url).href,
+        fileURLToPath(new URL("../dist/cli/main.js", import.meta.url)),
+        ...["graph", "index", "--root", root, "--json"],
+      ],
+      {
+        env: {
+          ...process.env,
+          PYM_TEST_STOP_POINT: "after-claim",
+          PYM_TEST_STOP_GO: go,
+        },
+        stdio: ["ignore", "ignore", "pipe"],
+      },
+    );
+    let said = "";
+    index.stderr.on("data", (chunk) => (said += chunk));
+    const exited = new Promise((resolve) => index.once("exit", resolve));
+    try {
+      await until(() => said.includes("stop point after-claim"));
+      const store = graphStore.openSqliteGraphStore(
+        storagePath(root, "graph"),
+        undefined,
+        { readOnly: true },
+      );
+      const claimed = graphStore.indexRevision(store);
+      graphStore.close(store);
+      const times = () => announced.filter((r) => r === claimed).length;
+      await until(() => times() === 1);
+      await writeFile(go, "");
+      await exited;
+      await until(() => times() === 2);
+    } finally {
+      listening.abort();
+      index.kill();
+      await rm(go, { force: true });
+      await chmod(locked, 0o600);
+    }
+    assert.equal(
+      (await ok("architecture/code-links?record=plan:R1")).links[0].state,
+      "changed",
+    );
     await ok("architecture/code-links/remove", { link: after.links[0].id });
     assert.deepEqual(
       (await ok("architecture/code-links?record=plan:R1")).links,

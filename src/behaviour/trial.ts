@@ -8,6 +8,7 @@ import {
   flowSuccessors,
 } from "./flow.js";
 import { json } from "../shared/identity.js";
+import { inputForm } from "./map-values.js";
 import { type TrialResult } from "./trial-schema.js";
 export * from "./trial-schema.js";
 /**
@@ -112,7 +113,7 @@ export function tryFlow(
         return result(
           "complete",
           steps,
-          JSON.parse(json(current.result)) as unknown,
+          JSON.parse(json(inputForm(current.result))) as unknown,
           "Returned value for these inputs.",
         );
       if (current.status === "violated") {

@@ -174,6 +174,15 @@ test("the question names the packages and each answer; a capital remembers it; n
     /\[y\] yes, run `npm ci` in the project \(writes node_modules\/\)/,
   );
   assert.match(text, /\[n\] no, index without them/);
+  // Enter takes what an index without a terminal does: the temp copy where
+  // there is one, else no.
+  const enter = (gaps) =>
+    askDependencies(gaps, Readable.from(["\n"]), new PassThrough());
+  assert.deepEqual(await enter(asked[0]), { answer: "no", always: false });
+  assert.deepEqual(
+    await enter([{ ...asked[0][0], tempCopy: "Go's module cache" }]),
+    { answer: "temp", always: false },
+  );
   // Install roots sharing a command are one choice, naming each folder.
   const gap = (directory) => ({
     language: "go",

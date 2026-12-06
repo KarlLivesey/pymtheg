@@ -86,7 +86,9 @@ export function dependencyQuestion(gaps: readonly DependencyGap[]): string {
   ].join("\n");
 }
 
-/** Asks once; input that ends without an answer is undefined. */
+/** Asks once; input that ends without an answer is undefined. Enter takes
+ * what an index without a terminal does: the temp copy where there is one,
+ * else no (both leave the project unchanged). */
 export async function askDependencies(
   gaps: readonly DependencyGap[],
   input: Readable,
@@ -94,7 +96,8 @@ export async function askDependencies(
   signal?: AbortSignal,
 ): Promise<{ answer: DependencyAnswer; always: boolean } | undefined> {
   const temp = !!gaps[0]?.tempCopy;
-  const ask = `Download? [y/${temp ? "t/" : ""}n] `;
+  const enter: DependencyAnswer = temp ? "temp" : "no";
+  const ask = `Download? [y/${temp ? "t/" : ""}n, Enter: ${temp ? "t" : "n"}] `;
   // Lines are read as they come, so typed-ahead or piped answers count.
   const prompt = createInterface({ input, terminal: false });
   const close = () => prompt.close();
@@ -103,6 +106,7 @@ export async function askDependencies(
     output.write(`${dependencyQuestion(gaps)}\n${ask}`);
     for await (const line of prompt) {
       const key = line.trim();
+      if (!key) return { answer: enter, always: false };
       const answer = (
         { y: "yes", t: "temp", n: "no" } as Record<string, DependencyAnswer>
       )[key.toLowerCase()];

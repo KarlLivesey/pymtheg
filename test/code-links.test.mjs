@@ -483,6 +483,29 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       ).code,
       0,
     );
+    // A module planned at a file is proposed the file itself; a component
+    // planned at a folder is reported present (a folder has no symbol).
+    for (const [id, kind, title, path] of [
+      ["M4", "module", "Persistence", "gopkg/persist.go"],
+      ["M5", "component", "Go code", "gopkg"],
+    ])
+      assert.equal(
+        (
+          await pym(
+            root,
+            "plan",
+            "add",
+            id,
+            "--kind",
+            kind,
+            "--title",
+            title,
+            "--path",
+            path,
+          )
+        ).code,
+        0,
+      );
     const proposals = Object.fromEntries(
       (await planVersionStatus(options)).version.items
         .filter((i) => i.item.startsWith("M"))
@@ -497,6 +520,8 @@ test("requirement ↔ Go/Rust/TypeScript links: states, rebuild, removal and his
       M1: "proposed method (*Repo).Load",
       M2: "missing: No symbol",
       M3: "missing: No compatible symbol",
+      M4: "proposed file persist.go",
+      M5: "present: gopkg is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).",
     });
     assert.equal(
       (await listCodeLinks({ ...options, record: "M1" })).links.length,
@@ -775,23 +800,28 @@ test("two link writers wait for a held planning lock and both succeed", async ()
         ),
       };
     });
-    // Readiness: both writers have the locked database open.
+    // Readiness: one writer has the locked database open, and the other
+    // has it open too or waits for the design lock that writer holds.
+    const designLock = join(root, ".pymtheg", "shared", "design.lock");
     const opened = async (pid) => {
+      const files = new Set();
       try {
         for (const fd of await readdir(`/proc/${pid}/fd`))
-          if (
-            (await readlink(`/proc/${pid}/fd/${fd}`).catch(() => "")) ===
-            database
-          )
-            return true;
+          files.add(await readlink(`/proc/${pid}/fd/${fd}`).catch(() => ""));
       } catch {
-        return true; // exited already (reported by its result below)
+        return { database: true, lock: true }; // exited (result below)
       }
-      return false;
+      return { database: files.has(database), lock: files.has(designLock) };
     };
-    for (const { child } of adds)
-      while (!(await opened(child.pid)))
-        await new Promise((next) => setImmediate(next));
+    for (;;) {
+      const states = await Promise.all(adds.map((a) => opened(a.child.pid)));
+      if (
+        states.some((s) => s.database) &&
+        states.every((s) => s.database || s.lock)
+      )
+        break;
+      await new Promise((next) => setImmediate(next));
+    }
     holder.stdin.write("go\n");
     const results = await Promise.all(adds.map((a) => a.done));
     for (const { code, out } of results) {
@@ -1421,7 +1451,7 @@ test("plan versions: built comes from code links; finish needs every item built,
     // Every write left the committed design text whole: a file per record,
     // version, link and change, reading back exactly as the store holds it.
     const text = await readDesignText(root);
-    for (const path of ["plan/records/R1.json", "versions/v1.jsonl"])
+    for (const path of ["plan/records/R1.json", "versions/v1/version.json"])
       assert.ok(text.has(path), path);
     const store = await openArchitectureStore(root, { readOnly: true });
     try {
