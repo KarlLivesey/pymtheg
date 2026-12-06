@@ -21,6 +21,7 @@ import {
   expect,
   lookup,
   resolve,
+  withFloors,
   type CheckContext,
   type Env,
 } from "./core-context.js";
@@ -161,14 +162,19 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
     const expected = resolve(ctx, d.result, d);
     expect(
       ctx,
-      expression(ctx, d.expr, env, d, expected),
+      withFloors(ctx, d.meta.requires, () =>
+        expression(ctx, d.expr!, env, d, expected),
+      ),
       expected,
       d.expr.span,
       [d.result.span],
     );
   }
   if (d.body) {
-    const returns = statements(ctx, d.body, new Map(env), d, d.bodySpan);
+    const body = d.body;
+    const returns = withFloors(ctx, d.meta.requires, () =>
+      statements(ctx, body, new Map(env), d, d.bodySpan),
+    );
     if (!returns && typeKey(resolve(ctx, d.result, d)) !== "Unit")
       add(
         ctx,
@@ -408,7 +414,9 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
         );
       const elementType =
         target?.type.kind === "list" ? target.type.element : target?.type;
-      const t = expression(ctx, u.expr, eventEnv, d, elementType);
+      const t = withFloors(ctx, [e.guard], () =>
+        expression(ctx, u.expr, eventEnv, d, elementType),
+      );
       if (target && elementType)
         expect(
           ctx,
