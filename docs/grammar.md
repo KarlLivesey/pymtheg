@@ -37,7 +37,7 @@ expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
      | '(' expr ')' | unary expr | expr binary expr | 'unknown' string ;
 machine = 'machine' name [ '(' name ':' 'Nat' '=' integer { ',' ... } ')' ]
           '{' { state | event | invariant } '}' ;
-state = 'state' name [ '[' size ']' ] ':' ('Bool'|'Int'|'Nat')
+state = 'state' name [ '[' size ']' ] ':' ('Bool'|'Int'|'Nat'|enum|record)
         ['in' integer '..' integer] '=' expr ';' ;
 event = 'event' name [ binders ] 'when' expr
         '{' { [ name '.' ] name [ '[' expr ']' ] '=' expr ';' } '}' ;
@@ -71,6 +71,11 @@ A machine may read and assign another machine's state as `M.s`. Checking it
 composes it with every machine it reaches: their states, events and rules are
 merged (named `M.s`, `M.e`, `M.rule`) and the events interleave. A machine
 that another machine composes needs no rules of its own.
+Machine state may also be an enum (a union whose variants carry no data,
+compared and assigned by variant name) or a record whose fields are Bool,
+Int, Nat or enums; its numeric fields share the state's `in` range. Read a
+field as `r.a`, assign one as `r.a = e;` or the whole record with a record
+literal. Records are compared field by field. Lists are not machine state.
 
 `creates result` marks fresh direct/Result-wrapped owned resources from an abstract
 operation. A protocol links an abstract operation to an ordinary finite machine.

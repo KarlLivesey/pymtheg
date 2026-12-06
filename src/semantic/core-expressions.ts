@@ -334,8 +334,27 @@ export function expression(
     case "binary": {
       const bool = ["&&", "||"].includes(e.op),
         cmp = ["==", "!=", "<", "<=", ">", ">="].includes(e.op);
-      const a = expression(ctx, e.left, env, owner),
+      // In a machine, `phase == Held` names an enum variant by the other
+      // side's type.
+      const variantName = (x: Expr) =>
+        owner.kind === "machine" &&
+        ["==", "!="].includes(e.op) &&
+        x.kind === "name" &&
+        !env.has(x.name);
+      let a: Type, b: Type;
+      if (variantName(e.left)) {
         b = expression(ctx, e.right, env, owner);
+        a = expression(ctx, e.left, env, owner, b);
+      } else {
+        a = expression(ctx, e.left, env, owner);
+        b = expression(
+          ctx,
+          e.right,
+          env,
+          owner,
+          variantName(e.right) ? a : undefined,
+        );
+      }
       if (bool) {
         expect(ctx, a, primitive("Bool"), e.left.span);
         expect(ctx, b, primitive("Bool"), e.right.span);

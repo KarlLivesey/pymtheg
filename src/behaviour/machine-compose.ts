@@ -48,6 +48,8 @@ function rename(
   const qualified = (name: string): string => {
     const dot = name.indexOf(".");
     if (dot < 0) return local(name);
+    // `r.a`: a field of this machine's own record state.
+    if (own.has(name.slice(0, dot))) return prefix + name;
     const other = prefixes.get(name.slice(0, dot));
     return other === undefined ? name : other + name.slice(dot + 1);
   };
@@ -67,6 +69,11 @@ function rename(
         return { ...e, base: expr(e.base), index: expr(e.index) };
       case "quantifier":
         return { ...e, binder: binder(e.binder), body: expr(e.body) };
+      case "record":
+        return {
+          ...e,
+          fields: e.fields.map((f) => ({ ...f, value: expr(f.value) })),
+        };
       case "unary":
         return { ...e, expr: expr(e.expr) };
       case "binary":
