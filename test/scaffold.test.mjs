@@ -18,7 +18,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s; rule under(a: Duration, b: Duration) -> Bool = a - b < 1s; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t;",
+      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; op wait(d: Duration) -> Unit; rule longer(a: Duration) -> Bool = a > 5s; rule under(a: Duration, b: Duration) -> Bool = a - b < 1s; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t; rule horizon(a: Duration) -> Bool = a < 109500d; rule beyond(a: Duration) -> Bool = a < 18446744073709551616ms;",
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir, "typescript", "empty");
@@ -31,8 +31,8 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     );
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
-    // Main's six, plus label and the code-point comparison helper.
-    assert.equal(functions.length, 8);
+    // Main's six, plus label, horizon, beyond and the code-point helper.
+    assert.equal(functions.length, 10);
     // The empty policy applies to abstract operations; rules keep their design.
     const body = (name) =>
       functions.find((fn) => fn.name.text === name).body.getText(tree);
@@ -73,6 +73,30 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
       ),
       rust,
     );
+    // A duration literal the target cannot hold exactly withholds the body:
+    // Go's time.Duration ends near 292 years, a number is exact to 2^53 - 1
+    // and from_millis takes a u64.
+    assert.match(body("horizon"), /return \(a < 9460800000000\);/);
+    assert.match(
+      result.source,
+      /Design body not emitted: the duration 18446744073709551616ms is beyond a TypeScript number/,
+    );
+    assert.ok(
+      go.includes(
+        "Design body not emitted: the duration 109500d is beyond Go's time.Duration",
+      ),
+      go,
+    );
+    assert.ok(
+      rust.includes("std::time::Duration::from_millis(9460800000000)"),
+      rust,
+    );
+    assert.ok(
+      rust.includes(
+        "Design body not emitted: the duration 18446744073709551616ms is beyond Duration::from_millis",
+      ),
+      rust,
+    );
     assert.match(result.source, /amount: bigint/);
     assert.match(result.source, /readonly "id": string/);
     assert.match(result.source, /Effects: remote.Payment/);
@@ -87,7 +111,7 @@ test("generic types, operations and interfaces keep their shape in every target"
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; op find(id: Nat) -> Option<String>; op index(m: Map<String, Nat>) -> Nat; " +
+      "type Maybe<T> = Some(T) | Nothing; type Pair<error, errorT, crate, crateT, string, stringT> = { a: error, b: errorT, c: crate, d: crateT, e: string, f: stringT }; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; op keep<T>(T: T) -> T; op find(id: Nat) -> Option<String>; op index(m: Map<String, Nat>) -> Nat; " +
         "flow sameMap(a: Map<String, Nat>, b: Map<String, Nat>) -> Bool { return a == b; } " +
         "flow loops() -> Nat { let mut limit = 1; let mut n = 0; while n < 2 bound limit { n = n + 1; limit = 3; } return n; } " +
         "interface Sink { op build(size: Nat) -> String; op Build() -> Bool; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; op Build() -> Bool; } op open(s: Sink) -> Unit; " +
@@ -113,6 +137,8 @@ test("generic types, operations and interfaces keep their shape in every target"
       [
         "typescript",
         [
+          // Renaming a reserved word never collapses two type parameters.
+          "export interface Pair<error, errorT, crate, crateT, stringT2, stringT>",
           "export interface Page<T>",
           "fetch(cursor: bigint): Page<string>",
           "first<T>(xs: ReadonlyArray<T>): Maybe<T>",
@@ -136,6 +162,7 @@ test("generic types, operations and interfaces keep their shape in every target"
       [
         "go",
         [
+          "type Pair[errorT2 any, errorT any, crate any, crateT any, stringT2 any, stringT any] struct",
           "type Page[T any] struct",
           "Fetch(cursor *big.Int) Page[string]",
           "First[T any](xs []T) Maybe[T]",
@@ -161,6 +188,7 @@ test("generic types, operations and interfaces keep their shape in every target"
       [
         "rust",
         [
+          "pub struct Pair<error, errorT, crateT2, crateT, string, stringT>",
           "pub struct Page<T>",
           "-> Page<std::string::String>",
           "first<T>(xs: std::vec::Vec<T>) -> Maybe<T>",
