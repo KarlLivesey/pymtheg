@@ -179,6 +179,23 @@ test("an out-of-range starting value is a located design error that blocks explo
   assert.notEqual(exitStatus(unknown.report), 0);
 });
 
+test("verify's exit status answers for its entry; another declaration's open result does not decide it", () => {
+  const root = mkdtempSync(join(tmpdir(), "pym-entry-exit-"));
+  try {
+    const file = join(root, "main.pym");
+    writeFileSync(
+      file,
+      counter("1") + 'rule later(n: Nat) -> Bool = unknown "decide later";\n',
+    );
+    const checked = run(["check", file]);
+    assert.equal(checked.status, 2, checked.stdout + checked.stderr);
+    const verified = run(["verify", file, "--entry", "Counter"]);
+    assert.equal(verified.status, 0, verified.stdout + verified.stderr);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("CLI and MCP report the same located design errors and pending obligations", async () => {
   const root = mkdtempSync(join(tmpdir(), "pym-init-domain-"));
   const file = join(root, "main.pym");
