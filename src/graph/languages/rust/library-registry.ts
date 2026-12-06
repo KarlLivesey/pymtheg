@@ -151,9 +151,8 @@ function lookup(
     }
     return out.length ? out : undefined;
   }
-  // `#[macro_export]` macros live at the crate root, from any module, and
-  // only in the macro namespace: a type-only lookup does not need them.
-  const macros = place.module || typeOnly ? [] : crateMacroExports(crate);
+  // `#[macro_export]` macros live at the crate root, from any module.
+  const macros = place.module ? [] : crateMacroExports(crate);
   if (!macros) return undefined;
   const out: Denotation[] = [];
   for (const binding of module.names.get(name) ?? []) {
@@ -507,7 +506,7 @@ export function sourceInherentMethod(
   parts: readonly string[],
   name: string,
 ): InherentMethod | undefined {
-  const found = parts.length ? meanings(ref, parts, true) : undefined;
+  const found = parts.length ? meanings(ref, parts) : undefined;
   const types = found?.filter((d) => d.atom === "type");
   const item = types?.length === 1 ? types[0]!.item : undefined;
   if (!item) return undefined;
@@ -549,7 +548,7 @@ export function sourceAliasStd(
   ref: SourceRef,
   parts: readonly string[],
 ): { unit: string; parts: string[]; text: string } | undefined {
-  const found = parts.length ? meanings(ref, parts, true) : undefined;
+  const found = parts.length ? meanings(ref, parts) : undefined;
   const types = found?.filter((d) => d.atom === "type");
   const alias = types?.length === 1 ? types[0]!.alias : undefined;
   if (!alias) return undefined;
@@ -573,7 +572,7 @@ export function sourceTraitIdentity(
 ): string | undefined {
   const found =
     "parts" in path
-      ? meanings(ref, path.parts, true)
+      ? meanings(ref, path.parts)
       : resolvePath(ref.reader, path.at, splitWrittenPath(path.written), 0);
   const types = found?.filter((d) => d.atom === "type");
   const t = types?.length === 1 ? types[0]!.trait : undefined;
