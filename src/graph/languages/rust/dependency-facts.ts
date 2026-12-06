@@ -234,6 +234,21 @@ function standardDerive(path: string, module: ModuleFacts): boolean {
     );
   return !module.names.has(name) && !module.globs.length;
 }
+/**
+ * An item under `cfg(test)` or `cfg(doctest)` (alone or required by
+ * `all(…)`): Cargo sets them only when that crate itself is tested, never
+ * when it is built as a dependency, so a dependent never sees the item.
+ */
+function testOnly(attrs: readonly Meta[]): boolean {
+  const off = (m: Meta): boolean =>
+    m.name === "test" ||
+    m.name === "doctest" ||
+    (m.name === "all" && !!m.args && payloads(m.args).some(off));
+  return attrs.some((m) => {
+    const inner = m.name === "cfg" && m.args ? payloads(m.args) : [];
+    return inner.length === 1 && off(inner[0]!);
+  });
+}
 function visibility(item: Node): boolean {
   const v = item.namedChildren.find((c) => c.type === "visibility_modifier");
   return compact(v?.text ?? "") === "pub";
@@ -373,6 +388,7 @@ export function fileFacts(
       }
       if (/comment$|^attribute_item$/.test(item.type)) continue;
       const attrs = attributesBefore(item);
+      if (testOnly(attrs)) continue;
       if (attrs.some((m) => attributeMayAddNames(m, module)))
         attributeOpen = true;
       // A derive only adds items; any other macro attribute takes the item.
