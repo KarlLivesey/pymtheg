@@ -55,10 +55,7 @@ export async function removePlanRecord(
       `${item} is used by ${[...users].slice(0, 20).join(", ")}${users.size > 20 ? ` and ${users.size - 20} more` : ""}. Remove those connections first, or mark ${item} superseded.`,
       [...users],
     );
-  // A removal is not prepared again on a moved plan: that is reported as a
-  // conflict to read and repeat.
   const checkpoint = await saveRecords(
-    Infinity,
     input,
     root,
     snapshot,

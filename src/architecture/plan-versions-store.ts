@@ -603,14 +603,13 @@ const touchedRecords = (
 /** Saves the plan with `items` as one checkpoint, with `inTransaction`
  * written in the same transaction: a refusal there saves neither. */
 export async function saveRecords(
-  attempt: number,
   input: RecordWriteInput,
   root: string,
   snapshot: PlanSnapshot,
   items: PlanItem[],
   label: string,
   inTransaction: NonNullable<CheckpointOptions["inTransaction"]>,
-): Promise<string | null> {
+): Promise<string> {
   const studio = await import("../studio/service.js");
   const service = input.studio ?? studio.createStudioService(root);
   try {
@@ -629,12 +628,14 @@ export async function saveRecords(
   } catch (error) {
     const mapped = lockError(error);
     if (mapped !== error) throw mapped;
-    // Null: the plan moved on; the caller prepares the change again.
-    if (headMoved(error) && attempt < planRebaseAttempts) return null;
+    // The plan moved on before this save: a caller may prepare it again.
     if (headMoved(error))
-      throw new PlanVersionError(
-        "conflict",
-        "The plan kept changing while these records were prepared; nothing was saved. Read the version again and retry.",
+      throw Object.assign(
+        new PlanVersionError(
+          "conflict",
+          "The plan changed while these records were prepared; nothing was saved. Read the version again and retry.",
+        ),
+        { headMoved: true },
       );
     if (error instanceof ArchitectureConflict)
       throw new PlanVersionError("invalid-input", error.message);
@@ -704,8 +705,9 @@ export async function changePlanVersion(
       const entries = items.map((i) => ({ item: i.item, group: i.group }));
       const action = input;
       let changed: PlanVersion | undefined;
-      const checkpoint = await saveRecords(
-        attempt,
+      let checkpoint: string;
+      try {
+        checkpoint = await saveRecords(
         input,
         root,
         snapshot,
@@ -724,7 +726,11 @@ export async function changePlanVersion(
               : table.planItemsIn(target, entries, linksOf);
         },
       );
-      if (checkpoint === null) continue;
+      } catch (error) {
+        const moved = (error as { headMoved?: boolean }).headMoved === true;
+        if (moved && attempt < planRebaseAttempts) continue;
+        throw error;
+      }
       return {
         ...(await planVersionStatus({ ...input, version: changed!.id })),
         checkpoint,
