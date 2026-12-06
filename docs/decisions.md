@@ -4749,3 +4749,13 @@ flags are finite, so it always stops. Findings come from the final walk, so
 a transfer, illegal transition or wrong state in a later iteration is a
 counterexample. A literal positive count leaves the loop only from an
 iteration's end state; any other count may also skip the body.
+
+### Integer division and remainder
+
+`a / b` and `a % b` truncate toward zero and the remainder takes the
+dividend's sign, as Rust, Go and TypeScript integer code do. Nat with Nat is
+Nat, otherwise Int. Every division is a checked obligation `b != 0` from the
+path facts: a divisor that is 0 is C010 (an error, or a warning when the
+path's reachability is not validated), one not shown nonzero is C011, and
+running a flow that divides by zero is an `arithmeticDefined` violation.
+Machines do not lower `/` or `%` yet and report the operator as unsupported.

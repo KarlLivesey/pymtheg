@@ -27,6 +27,8 @@ const precedence: Record<string, number> = {
   "+": 5,
   "-": 5,
   "*": 6,
+  "/": 6,
+  "%": 6,
 };
 export function typeRef(c: Cursor): TypeRef {
   const start = peek(c).span,
