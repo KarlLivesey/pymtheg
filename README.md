@@ -145,7 +145,7 @@ Connect your coding agents (Claude Code, Codex CLI, Cursor, Gemini CLI, VS Code
 with GitHub Copilot, opencode):
 
 ```sh
-npm install --global pymtheg
+curl -fsSL https://raw.githubusercontent.com/KarlLivesey/pymtheg/main/install.sh | sh   # no Node needed; or: npm install --global pymtheg
 pymtheg install                    # once: adds Pymtheg's MCP server to your agents
 cd your-project && pymtheg init
 ```
