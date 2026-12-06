@@ -5,6 +5,8 @@ import type { ProjectIR } from "../semantic/core.js";
 import {
   unknown,
   expressionAssumptions,
+  argumentFacts,
+  pathKey,
   type Fact,
   type Facts,
 } from "./facts-core.js";
@@ -29,7 +31,10 @@ function evaluateFact(ir: ProjectIR, e: Expr, env: Facts, depth = 0): Fact {
           ? { kind: "boolean", value: e.value }
           : unknown;
     case "name":
-      return env.get(e.name) ?? unknown;
+    case "field": {
+      const key = pathKey(e);
+      return (key !== undefined && env.get(key)) || unknown;
+    }
     case "unary": {
       const a = fact(ir, e.expr, env, depth + 1);
       if (e.op === "!" && a.kind === "boolean")
@@ -241,11 +246,11 @@ function evaluateFact(ir: ProjectIR, e: Expr, env: Facts, depth = 0): Fact {
       const target = ir.info.get(nodeKey(e.span))?.target,
         d = target ? ir.symbols.get(target) : undefined;
       if (d?.kind !== "rule" || !d.expr) return unknown;
-      const args = new Map(
-        d.params.map((p, i) => [
-          p.name,
-          e.args[i] ? fact(ir, e.args[i].expr, env, depth + 1) : unknown,
-        ]),
+      const args = argumentFacts(
+        d.params,
+        e.args.map((a) => a.expr),
+        env,
+        (arg) => fact(ir, arg, env, depth + 1),
       );
       // A rule's body is usable only under its own established caller conditions.
       // Otherwise evaluating it could justify a later call on an invalid path.
