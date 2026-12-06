@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: MIT
+/** Records looked up by ID from Studio, for a view that shows their names:
+ * the overview carries counts, not every record. Each ID is asked once per
+ * revision, in batches of up to 200. */
+import { useCallback, useRef, useState } from "react";
+import type { ArchitectureEntity } from "../../src/architecture/schema";
+import { api } from "./api";
+
+export interface EntityLookup {
+  /** The records looked up so far, and those that claim their identities. */
+  byId: Map<string, ArchitectureEntity>;
+  /** Asks for these records (those not asked before). */
+  need: (ids: Iterable<string | undefined>) => void;
+}
+
+const none = new Map<string, ArchitectureEntity>();
+
+export function useEntityLookup(revision: string | undefined): EntityLookup {
+  const [found, setFound] = useState<{
+    revision: string | undefined;
+    byId: Map<string, ArchitectureEntity>;
+  }>({ revision, byId: none });
+  const asked = useRef<{ revision: string | undefined; ids: Set<string> }>({
+    revision: undefined,
+    ids: new Set(),
+  });
+  const need = useCallback(
+    (ids: Iterable<string | undefined>) => {
+      if (!revision) return;
+      if (asked.current.revision !== revision)
+        asked.current = { revision, ids: new Set() };
+      const known = asked.current.ids;
+      const missing = [...new Set(ids)].filter(
+        (id): id is string => !!id && !known.has(id),
+      );
+      for (const id of missing) known.add(id);
+      for (let i = 0; i < missing.length; i += 200) {
+        const query = new URLSearchParams({ revision });
+        for (const id of missing.slice(i, i + 200)) query.append("id", id);
+        api("architecture/entities?" + query.toString())
+          .then((raw) => {
+            const answer = raw as {
+              revision: string;
+              entities: ArchitectureEntity[];
+            };
+            if (answer.revision !== revision) return;
+            setFound((old) => {
+              const next = new Map(old.revision === revision ? old.byId : none);
+              for (const e of answer.entities) next.set(e.id, e);
+              return { revision, byId: next };
+            });
+          })
+          .catch(() => {
+            // A failed lookup leaves the IDs shown as they are.
+          });
+      }
+    },
+    [revision],
+  );
+  return { byId: found.revision === revision ? found.byId : none, need };
+}

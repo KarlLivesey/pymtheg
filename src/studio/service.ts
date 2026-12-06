@@ -27,6 +27,8 @@ import type { CheckpointOptions } from "../architecture/store-content.js";
 import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as queries from "./service-architecture-queries.js";
+import * as records from "./service-architecture-records.js";
+import type { RecordFilters } from "./service-architecture-records.js";
 import * as edits from "./service-architecture-edits.js";
 import type { ArchitectureImports } from "./service-architecture-imports.js";
 import * as implementation from "./service-implementation.js";
@@ -171,6 +173,20 @@ export async function architecturePlanningRecords(
   index: ArchitectureIndex,
 ) {
   return queries.architecturePlanningRecords(service.architecture, index);
+}
+
+export async function architectureRecordsPage(
+  service: StudioService,
+  revision: string | undefined,
+  codeStatuses: Record<string, string>,
+  filters: RecordFilters,
+) {
+  return records.architectureRecordsPage(
+    service.architecture,
+    revision,
+    codeStatuses,
+    filters,
+  );
 }
 
 export async function implementationVersions(

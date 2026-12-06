@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: MIT
-import type { ArchitectureIndex } from "../../src/architecture/schema";
+import type {
+  ArchitectureIndex,
+  OverviewSummary,
+} from "../../src/architecture/schema";
 
 /** What the stored design holds: counts, planning categories and imports. */
 export function ArchitectureViewOverview({
   index,
+  summary,
   designDocumentCount,
   kind,
   view,
@@ -13,6 +17,8 @@ export function ArchitectureViewOverview({
   inspect,
 }: {
   index: ArchitectureIndex;
+  /** The overview's counts (records are not loaded with it). */
+  summary: OverviewSummary | null;
   designDocumentCount: number;
   kind: string;
   view: string;
@@ -21,13 +27,11 @@ export function ArchitectureViewOverview({
   setView: (view: string) => void;
   inspect: (id: string) => Promise<void>;
 }) {
-  const planningEntities = index.entities.filter((e) =>
-    e.id.startsWith("plan:"),
-  );
-  const importedSections = index.entities.filter((e) => e.kind === "heading");
-  const hasContracts = index.entities.some(
-    (e) => e.kind === "function" || e.kind === "type",
-  );
+  const kinds = summary?.kinds ?? {};
+  const planningKinds = summary?.planningKinds ?? {};
+  const planningCount = Object.values(planningKinds).reduce((a, b) => a + b, 0);
+  const sections = summary?.headings ?? { total: 0, first: [] };
+  const hasContracts = !!kinds.function || !!kinds.type;
   return (
     <>
       {hasContracts && (
@@ -36,37 +40,24 @@ export function ArchitectureViewOverview({
             <strong>{designDocumentCount}</strong> source documents
           </span>
           <span>
-            <strong>
-              {index.entities.filter((e) => e.kind === "function").length}
-            </strong>{" "}
-            function contracts
+            <strong>{kinds.function ?? 0}</strong> function contracts
           </span>
           <span>
-            <strong>
-              {index.entities.filter((e) => e.kind === "type").length}
-            </strong>{" "}
-            type contracts
+            <strong>{kinds.type ?? 0}</strong> type contracts
           </span>
           <span>
-            <strong>
-              {
-                index.edges.filter(
-                  (e) => e.binding === "missing" || e.binding === "partial",
-                ).length
-              }
-            </strong>{" "}
-            catalogue call relationships with unrecorded or partial argument
-            bindings
+            <strong>{summary?.partialBindings ?? 0}</strong> catalogue call
+            relationships with unrecorded or partial argument bindings
           </span>
         </div>
       )}
-      {planningEntities.length > 0 && (
+      {planningCount > 0 && (
         <section className="planning-overview" aria-label="Planning overview">
           <div>
             <h2>Planning overview</h2>
             <p>
-              {planningEntities.length} planning{" "}
-              {planningEntities.length === 1 ? "record" : "records"} alongside{" "}
+              {planningCount} planning{" "}
+              {planningCount === 1 ? "record" : "records"} alongside{" "}
               {designDocumentCount} design{" "}
               {designDocumentCount === 1 ? "document" : "documents"}. Select a
               category to see the work it describes.
@@ -96,9 +87,7 @@ export function ArchitectureViewOverview({
                 ["event", "Events"],
               ] as const
             ).map(([id, label]) => {
-              const count = planningEntities.filter(
-                (e) => e.kind === id,
-              ).length;
+              const count = planningKinds[id] ?? 0;
               return (
                 count > 0 && (
                   <button
@@ -121,20 +110,20 @@ export function ArchitectureViewOverview({
           </div>
         </section>
       )}
-      {importedSections.length > 0 && (
+      {sections.total > 0 && (
         <section
           className="planning-overview"
           aria-label="Imported design context"
         >
           <h2>Imported design context</h2>
           <p>
-            {importedSections.length} document{" "}
-            {importedSections.length === 1 ? "section" : "sections"} retained,
-            including requirements and decisions where recorded. These are
-            imported claims, not checked native plans.
+            {sections.total} document{" "}
+            {sections.total === 1 ? "section" : "sections"} retained, including
+            requirements and decisions where recorded. These are imported
+            claims, not checked native plans.
           </p>
           <div className="planning-counts">
-            {importedSections.slice(0, 4).map((section) => (
+            {sections.first.map((section) => (
               <button
                 key={section.id}
                 onClick={() => {
