@@ -180,7 +180,20 @@ export function standardTraitNames(
 ): ReadonlySet<string> | undefined {
   const items = stdPathItems(unit, parts.join("::"));
   if (!items.length) return undefined;
-  const traits = items.filter((p) => p.kind === "r");
+  const names = new Set<string>();
+  for (const trait of items.filter((p) => p.kind === "r")) {
+    const own = standardKeyNames(trait.key);
+    if (!own) return undefined;
+    for (const name of own) names.add(name);
+  }
+  return names;
+}
+
+/**
+ * Every method name of a std trait by its table key, supertraits included;
+ * undefined when the table cannot say.
+ */
+export function standardKeyNames(key: string): ReadonlySet<string> | undefined {
   const names = new Set<string>();
   const seen = new Set<string>();
   const visit = (key: string): boolean => {
@@ -195,7 +208,7 @@ export function standardTraitNames(
       "";
     return (supers.match(keyPattern) ?? []).every(visit);
   };
-  return traits.every((t) => visit(t.key)) ? names : undefined;
+  return visit(key) ? names : undefined;
 }
 
 /**
