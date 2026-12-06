@@ -19,6 +19,7 @@ import { ensureCodeLinkIndex } from "./plan-code.js";
 import type { ArchitectureStore } from "./store.js";
 import type { ProgressContext } from "./plan-progress.js";
 import {
+  entryDigest,
   PlanVersionError,
   type ItemLink,
   type PlanVersion,
@@ -407,6 +408,8 @@ export function setEntryState(
   item: string,
   state: "planned" | "dropped" | "carried",
   reason = "",
+  /** `entryDigest` of the entry as the caller showed it. */
+  expectedEntry?: string,
 ): PlanVersion {
   return write(store, (w) => {
     const db = w.db;
@@ -423,6 +426,12 @@ export function setEntryState(
         [item],
       );
     const entry = toEntry(row);
+    if (expectedEntry !== undefined && entryDigest(entry) !== expectedEntry)
+      throw new PlanVersionError(
+        "conflict",
+        `${item} changed in version ${open.id} since it was shown; nothing was changed. Read the version again and retry.`,
+        [item],
+      );
     entry.state = state;
     if (reason) entry.reason = reason;
     else delete entry.reason;
