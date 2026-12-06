@@ -140,7 +140,7 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
             ...(parameter(url, "version")
               ? { version: parameter(url, "version") }
               : {}),
-            noSync: true,
+            storedGraph: true,
             limit: 20,
           }),
         ),
@@ -161,7 +161,8 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
 
 /**
  * The plan version the graph overlays: its items, their state now and the
- * code they link to. It never indexes (`noSync`); a project without
+ * code they link to. It never indexes or walks the project (it reads the
+ * graph as last indexed); a project without
  * planning records has no version.
  */
 /** Where plan and code disagree about connections; none without a plan. */
@@ -173,7 +174,7 @@ async function plannedFor(root: string, path: string, symbol?: string) {
       root,
       path,
       ...(symbol === undefined ? {} : { symbol }),
-      noSync: true,
+      storedGraph: true,
       limit: LINKED_LISTED,
     });
   } catch (error) {
@@ -186,7 +187,7 @@ async function plannedFor(root: string, path: string, symbol?: string) {
 async function drift(root: string) {
   let found;
   try {
-    found = await planDrift({ root, noSync: true });
+    found = await planDrift({ root, storedGraph: true });
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
       found = { compared: 0, unplanned: [], missing: [], unconfirmed: [] };

@@ -154,7 +154,7 @@ export function registerDesignTools(
     "try_inputs",
     {
       description:
-        "Evaluate one deterministic input example. Supply file (and optional buffers) to check and try in one call, or runId to use a retained checked structured flow. Preserves arbitrary precision values and refuses to guess nondeterministic outcomes. Not a universal proof.",
+        "Evaluate one deterministic input example. Supply file (and optional buffers) to check and try in one call, or runId to use a retained checked structured flow. Abstract operations that return String, Int, Nat or List need one value each in scope.results. Preserves arbitrary precision values and refuses to guess nondeterministic outcomes. Not a universal proof.",
       annotations,
       inputSchema: z
         .object({
@@ -163,6 +163,15 @@ export function registerDesignTools(
           buffers,
           entry: z.string(),
           inputs: z.record(z.string(), z.unknown()),
+          scope: z
+            .object({
+              results: z.record(z.string(), z.array(z.unknown())).optional(),
+            })
+            .strict()
+            .optional()
+            .describe(
+              'Values for abstract operation results, as in a verify scope: {"results": {"op": [value]}} or {"results": {"op.Ok": [payload]}}. One value each keeps the example deterministic.',
+            ),
         })
         .strict()
         .refine(
@@ -200,6 +209,7 @@ export function registerDesignTools(
         )?.id ?? a.entry,
         a.inputs,
         ctx.mcpReq.signal,
+        a.scope,
       );
       return output({
         runId: run.id,
