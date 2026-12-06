@@ -23,6 +23,7 @@ import {
   word,
 } from "./macro-rules-tokens.js";
 import { attributeRules } from "./parse-attribute-rules.js";
+import { attributeWritesNoCode } from "./macro-rules-scope.js";
 import {
   implSequence,
   inspectScope,
@@ -98,6 +99,9 @@ export type MacroProfile = {
    * macro, either of which could write any name.
    */
   implWords: string[] | null;
+  /** A transcriber writes attributes taken from its input (`#[$attrs]`):
+   * the input's attributes must then be ones that write no code either. */
+  implInputAttributes?: true;
   /** Names that a `use` anywhere in the transcribers binds (`*`: unknown).
    * A macro invoked inside this expansion, at any depth, whose name starts
    * with one of them may be the imported one, not the one it looks like. */
@@ -462,46 +466,33 @@ export function macroProfile(definition: Node): MacroProfile {
     macroHeads: [...macroHeads].sort(),
     calls,
     bodyMacros,
-    implWords: readable ? transcriberWords(rules) : null,
+    ...implBound(readable, rules),
   };
 }
 
-const standardDerives = new Set([
-  "Clone",
-  "Copy",
-  "Debug",
-  "Default",
-  "Eq",
-  "PartialEq",
-  "Ord",
-  "PartialOrd",
-  "Hash",
-]);
-
-/** The identifiers of the arms' transcribers, or null as for `implWords`. */
-function transcriberWords(rules: readonly Node[]): string[] | null {
+function implBound(
+  readable: boolean,
+  rules: readonly Node[],
+): Pick<MacroProfile, "implWords" | "implInputAttributes"> {
+  if (!readable) return { implWords: null };
   const words = new Set<string>();
+  let fromInput = false;
   for (const rule of rules) {
     const body = rule.namedChildren.at(-1);
-    if (!body) return null;
+    if (!body) return { implWords: null };
     const text = body.text;
     // A macro named by a metavariable can be any macro.
-    if (/\$\s*[_\p{ID_Start}][_\p{ID_Continue}]*\s*!/u.test(text)) return null;
-    // An attribute is inert, a standard derive, or may write anything.
-    for (const m of text.matchAll(/#\s*!?\s*\[\s*([^\]]*)/g)) {
-      const head =
-        m[1]!.match(/^[_\p{ID_Start}][_\p{ID_Continue}]*/u)?.[0] ?? "";
-      if (head === "derive") {
-        const names = m[1]!
-          .slice(m[1]!.indexOf("(") + 1)
-          .split(/[,)]/)
-          .map((x) => x.trim())
-          .filter(Boolean);
-        if (!names.every((n) => standardDerives.has(n))) return null;
-      } else if (attributeRules.get(head)?.effect !== "inert") return null;
+    if (/\$\s*[_\p{ID_Start}][_\p{ID_Continue}]*\s*!/u.test(text))
+      return { implWords: null };
+    for (const m of text.matchAll(/#\s*!?\s*\[\s*(\$?)([^\]]*)/gu)) {
+      if (m[1]) fromInput = true;
+      else if (!attributeWritesNoCode(m[2]!)) return { implWords: null };
     }
     for (const w of text.match(/[_\p{ID_Start}][_\p{ID_Continue}]*/gu) ?? [])
       words.add(w);
   }
-  return [...words].sort();
+  return {
+    implWords: [...words].sort(),
+    ...(fromInput ? { implInputAttributes: true } : {}),
+  };
 }

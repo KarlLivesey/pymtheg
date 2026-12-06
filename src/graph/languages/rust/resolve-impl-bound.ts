@@ -110,6 +110,8 @@ function checkoutMayWrite(
   const words = profile?.implWords;
   if (!profile?.readable || !words || words.some((w) => names.has(w)))
     return true;
+  if (profile.implInputAttributes && origin.input?.attributesMayWrite)
+    return true;
   for (const call of nestedCalls(profile.nested, profile.bodyMacros)) {
     if (standardScopeMacro(st, call, site, origin.loc, origin.scope)) continue;
     const inner = definiteMacro(st, call, site, origin.loc, origin.scope, s);
@@ -150,6 +152,8 @@ function dependencyMayWrite(
     if (!definitions?.length) return true;
     for (const d of definitions) {
       if (!d.implWords || d.implWords.some((w) => names.has(w))) return true;
+      if (d.implInputAttributes && origin.input?.attributesMayWrite)
+        return true;
       for (const call of nestedCalls(d.nested, d.bodyMacros ?? [])) {
         const segments = call.replace(/^::/, "").split("::");
         if (segments[0] === "$crate") {

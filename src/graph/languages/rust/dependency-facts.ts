@@ -40,6 +40,8 @@ export type DependencyMacro = {
   implWords?: string[] | null;
   /** Macros invoked anywhere in its transcribers' code. */
   bodyMacros?: string[];
+  /** It writes attributes taken from its input; see macroProfile. */
+  implInputAttributes?: true;
 };
 
 /** The namespaces one binding occupies; `use` is resolved at query time. */
@@ -667,6 +669,9 @@ export function fileFacts(
               : { ...profile.scope, opaque: true },
             nested: profile.nested,
             implWords: profile.implWords,
+            ...(profile.implInputAttributes
+              ? { implInputAttributes: true as const }
+              : {}),
             bodyMacros: [...new Set(profile.bodyMacros.map((m) => m.name))],
           },
         ]);

@@ -7,6 +7,7 @@ import {
   type SyntaxNode as Node,
 } from "./syntax-tree.js";
 import { compact } from "./parse-syntax.js";
+import { attributeRules } from "./parse-attribute-rules.js";
 import {
   inner,
   invocations,
@@ -22,6 +23,8 @@ export type MacroInput = {
   identifierList?: true;
   hasItemIdentifier?: true;
   hasAttributes?: true;
+  /** An attribute in the input may be a macro (see attributeWritesNoCode). */
+  attributesMayWrite?: true;
   itemNames?: string[];
   mayIntroduceUnknownNames?: true;
 };
@@ -109,6 +112,14 @@ export function macroInput(
       : {}),
     ...(itemNames.size ? { itemNames: [...itemNames].sort() } : {}),
     ...(hasAttributes ? { hasAttributes: true } : {}),
+    ...(hasAttributes &&
+    nodes.some((node) =>
+      [...node.text.matchAll(/#\s*!?\s*\[\s*(\$?)([^\]]*)/gu)].some(
+        (m) => !!m[1] || !attributeWritesNoCode(m[2]!),
+      ),
+    )
+      ? { attributesMayWrite: true }
+      : {}),
     ...(mayIntroduceUnknownNames ? { mayIntroduceUnknownNames: true } : {}),
   };
 }
@@ -295,4 +306,62 @@ export function inspectScope(
     else if (!next || !["_", "("].includes(next.type)) opaque = true;
   }
   return { inputCanBind, opaque, keywordFromInput };
+}
+
+const standardDerives = new Set([
+  "Clone",
+  "Copy",
+  "Debug",
+  "Default",
+  "Eq",
+  "PartialEq",
+  "Ord",
+  "PartialOrd",
+  "Hash",
+]);
+
+/**
+ * An attribute (its text after `#[`) that writes no code: a built-in inert
+ * or conditional one, a `cfg_attr` of such, or a derive of standard traits.
+ */
+export function attributeWritesNoCode(attribute: string): boolean {
+  const head =
+    attribute.match(/^[_\p{ID_Start}][_\p{ID_Continue}]*/u)?.[0] ?? "";
+  // Arguments cut short (a `]` inside them) are not read.
+  if (attribute.includes("(") && !attribute.includes(")")) return false;
+  const args = attribute.includes("(")
+    ? attribute.slice(attribute.indexOf("(") + 1, attribute.lastIndexOf(")"))
+    : "";
+  if (head === "derive")
+    return args
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .every((n) => standardDerives.has(n));
+  if (head === "cfg_attr") {
+    const parts = topLevel(args);
+    return parts.length > 1 && parts.slice(1).every(attributeWritesNoCode);
+  }
+  const effect = attributeRules.get(head)?.effect;
+  return (
+    head !== "cfg_attr" && (effect === "inert" || effect === "conditional")
+  );
+}
+
+/** Comma-separated parts at bracket depth zero. */
+function topLevel(text: string): string[] {
+  const parts: string[] = [];
+  let depth = 0,
+    start = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]!;
+    if ("([{".includes(c)) depth++;
+    else if (")]}".includes(c)) depth--;
+    else if (c === "," && depth === 0) {
+      parts.push(text.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(text.slice(start).trim());
+  return parts.filter(Boolean);
 }

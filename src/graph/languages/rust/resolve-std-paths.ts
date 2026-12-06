@@ -370,12 +370,36 @@ function foreignTraitElsewhere(
 }
 
 const renamed = new WeakMap<RustResolver, ReadonlySet<string>>();
-/** The names an inherent impl of `t` can write: its own, or an alias. */
+/**
+ * The names an inherent impl of `t` can write: its own, and every import or
+ * type alias whose target's last segment is one of these names (a path's
+ * last segment is the item it names, so no other alias can mean `t`).
+ */
 export function implNames(
   st: RustResolver,
   t: GraphSymbol,
 ): ReadonlySet<string> {
-  return new Set([t.name, ...aliasNames(st)]);
+  const names = new Set([t.name]);
+  const last = (path: string) =>
+    lastSegment(
+      withoutLifetimes(path)
+        .replace(/<[\s\S]*$/, "")
+        .trim(),
+    );
+  for (let changed = true; changed; ) {
+    changed = false;
+    const add = (alias: string, target: string) => {
+      if (alias && !names.has(alias) && names.has(last(target))) {
+        names.add(alias);
+        changed = true;
+      }
+    };
+    for (const l of st.ctx.links)
+      if (l.kind === "imports") add(str(data(l).alias), l.targetName);
+    for (const s of st.symbols)
+      if (s.kind === "type") add(s.name, str(data(s).aliasType));
+  }
+  return names;
 }
 
 /**
