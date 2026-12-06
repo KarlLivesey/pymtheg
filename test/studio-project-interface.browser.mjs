@@ -64,9 +64,7 @@ try {
   ).toBeVisible();
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
   await page.screenshot({
-    path: browserEvidence(
-      "evidence/product-audit/post-eighth/project-caller.png",
-    ),
+    path: browserEvidence("product-audit/post-eighth/project-caller.png"),
     fullPage: true,
   });
   console.log(

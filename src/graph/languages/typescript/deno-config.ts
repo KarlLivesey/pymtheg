@@ -61,7 +61,7 @@ function mappings(input: unknown, base: string): Mapping[] | undefined {
 /**
  * The path segments an `exclude` entry may use: `**`, or names of ASCII
  * letters, digits and `._@+~-` with `*` and `?` wildcards. Deno 2.9.8 was
- * checked on every form this module reads (evidence/c-69): it rejects a
+ * checked on every form this module reads: it rejects a
  * list with `**` inside a segment, rejects `https://`, and treats spaces,
  * colons, brackets, braces, escapes, empty segments and `.` or `..`
  * segments in ways this module does not model.

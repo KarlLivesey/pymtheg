@@ -13,9 +13,10 @@ import type { ProjectIR } from "../semantic/core.js";
 import {
   contractDocument,
   type ContractDocument,
+  type ContractMethod,
   type ContractType,
 } from "./document.js";
-import { emitRust, emitGo, generics } from "./targets.js";
+import { emitRust, emitGo, generics, typeParameter } from "./targets.js";
 import { portableContractDocument } from "./portable.js";
 import {
   typeScriptBody,
@@ -53,6 +54,7 @@ const tsReserved = new Set(
     " ",
   ),
 );
+const tsParameter = typeParameter(tsReserved);
 export function nameMap(
   doc: ContractDocument,
   reserved: ReadonlySet<string>,
@@ -98,7 +100,7 @@ function emitTypeScript(
   doc: ContractDocument,
   body: ScaffoldBodyMode,
 ): Emission {
-  const names = nameMap(doc, tsReserved),
+  const names = nameMap(doc, tsReserved, implementationName),
     symbols: Emission["symbols"] = [];
   const type = (t: ContractType): string => {
     switch (t.kind) {
@@ -116,12 +118,23 @@ function emitTypeScript(
           (t.args?.length ? `<${t.args.map(type).join(", ")}>` : "")
         );
       case "parameter":
-        return t.name;
+        return tsParameter(t.name);
       case "list":
         return `ReadonlyArray<${type(t.element)}>`;
       case "result":
         return `Result<${type(t.ok)}, ${type(t.error)}>`;
     }
+  };
+  const signature = (m: ContractMethod) => {
+    const ps = outputNames(
+      m.parameters.map((p) => p.name),
+      tsReserved,
+    );
+    const result = type(m.result);
+    const key = /^[A-Za-z_$][\w$]*$/.test(m.name)
+      ? m.name
+      : JSON.stringify(m.name);
+    return `${key}(${m.parameters.map((p, i) => `${ps[i]}: ${type(p.type)}`).join(", ")}): ${m.maySuspend ? `Promise<${result}>` : result}`;
   };
   const methods: string[] = [];
   const contractsOnly = doc.outputMode === "contracts";
@@ -159,7 +172,7 @@ function emitTypeScript(
     switch (d.kind) {
       case "record":
         lines.push(
-          `export interface ${name}${generics(d.typeParameters, "")} {`,
+          `export interface ${name}${generics(d.typeParameters, "", "<>", tsParameter)} {`,
           ...d.fields.map(
             (f) => `  readonly ${JSON.stringify(f.name)}: ${type(f.type)};`,
           ),
@@ -168,7 +181,7 @@ function emitTypeScript(
         break;
       case "union":
         lines.push(
-          `export type ${name}${generics(d.typeParameters, "")} = ${d.variants.map((v) => `{ readonly tag: ${JSON.stringify(v.name)}${v.payload ? `; readonly value: ${type(v.payload)}` : ""} }`).join(" | ")};`,
+          `export type ${name}${generics(d.typeParameters, "", "<>", tsParameter)} = ${d.variants.map((v) => `{ readonly tag: ${JSON.stringify(v.name)}${v.payload ? `; readonly value: ${type(v.payload)}` : ""} }`).join(" | ")};`,
         );
         break;
       case "resource":
@@ -179,6 +192,46 @@ function emitTypeScript(
           "}",
         );
         break;
+      case "interface":
+        lines.push(
+          `export interface ${name} {`,
+          ...d.methods.flatMap((m) => [
+            ...m.notes.map((n) => "  // " + cleanComment(n)),
+            `  ${signature(m)};`,
+          ]),
+          "}",
+        );
+        break;
+      case "implementation": {
+        lines.push(
+          `// ${names.get(d.target)!} implements ${names.get(d.interface)!}`,
+        );
+        if (contractsOnly) break;
+        const iface = doc.declarations.find((x) => x.symbolId === d.interface);
+        const methods = [
+          ...d.methods,
+          ...(iface?.kind === "interface"
+            ? iface.methods.filter(
+                (m) => !d.methods.some((own) => own.name === m.name),
+              )
+            : []),
+        ];
+        lines.push(
+          `export function ${name}(self: ${names.get(d.target)!}): ${names.get(d.interface)!} {`,
+          "  void self;",
+          "  return {",
+          ...methods.flatMap((m) => [
+            `    ${signature(m)} {`,
+            body === "fail-fast"
+              ? '      throw new Error("Not implemented");'
+              : "      // Implementation intentionally left empty.",
+            "    },",
+          ]),
+          "  };",
+          "}",
+        );
+        break;
+      }
       case "callable": {
         const names = outputNames(
           d.parameters.map((p) => p.name),
@@ -191,7 +244,7 @@ function emitTypeScript(
         if (contractsOnly) {
           methods.push(
             ...d.notes.map((n) => "  // " + cleanComment(n)),
-            `  ${name}${generics(d.typeParameters, "")}(${ps.join(", ")}): ${resultType};`,
+            `  ${name}${generics(d.typeParameters, "", "<>", tsParameter)}(${ps.join(", ")}): ${resultType};`,
           );
           break;
         }
@@ -214,7 +267,7 @@ function emitTypeScript(
           ...(skipped
             ? ["// Design body not emitted: " + cleanComment(skipped)]
             : []),
-          `export ${d.maySuspend ? "async " : ""}function ${name}${generics(d.typeParameters, "")}(${ps.join(", ")}): ${resultType} {`,
+          `export ${d.maySuspend ? "async " : ""}function ${name}${generics(d.typeParameters, "", "<>", tsParameter)}(${ps.join(", ")}): ${resultType} {`,
           ...(designed ??
             (body === "fail-fast"
               ? ['  throw new Error("Not implemented");']
@@ -294,6 +347,16 @@ function emitTypeScript(
     ],
   };
 }
+/** An implementation is emitted under `<Target>As<Interface>`. */
+export const implementationName = (
+  name: string,
+  d: ContractDocument["declarations"][number],
+) => {
+  if (d.kind !== "implementation") return name;
+  const [iface, target] = name.split(" for ");
+  const local = (n = "") => n.slice(n.lastIndexOf(".") + 1);
+  return `${local(target)}As${local(iface)}`;
+};
 export function emitDocument(
   doc: ContractDocument,
   target: BuiltinTarget = "typescript",

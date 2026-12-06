@@ -2,7 +2,9 @@
 
 Identifiers are ASCII, comments `//` through newline, strings JSON quoted,
 integers arbitrary precision. Whitespace insignificant. Semicolons required.
-Expression precedence: ||, &&, == !=, < <= > >=, + -, *, unary ! -, postfix.
+Expression precedence: ||, &&, == !=, < <= > >=, + -, * / %, unary ! -, postfix.
+`/` and `%` are integer division and remainder (truncating, as in Rust and Go);
+a divisor not shown to be nonzero is a checked finding (C010, C011).
 Strings: `s.length` is a Nat counting Unicode code points, `a + b` joins
 two Strings, and `<` `<=` `>` `>=` order Strings by code point.
 
@@ -23,14 +25,16 @@ metadata = { 'effects' '(' [ names ] ')' | 'cost' metric ('exact'|'upper') expr
            | 'overhead' metric ('exact'|'upper') expr | 'budget' metric '<=' expr
            | 'bound' name '<=' integer | 'requires' expr
            | 'ensures' expr | 'settles' name 'on' '(' names ')' | 'stable'
-           | 'creates' 'result' | 'atomic' | protocol } ;
+           | 'creates' 'result' | 'atomic' | 'timeout' expr | 'deadline' expr
+           | protocol } ;
 protocol = 'protocol' name '{' 'submit' name ';'
            { 'outcome' expr 'when' expr ';' } '}' ;
 block = '{' { statement } '}' ;
 statement = 'let' name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
           | 'if' expr block [ 'else' block ]
           | 'match' expr '{' { name ['(' name ')'] '=>' block } '}'
-          | 'for' name 'in' expr block | 'retry' expr 'on' name block
+          | 'for' name 'in' expr block | 'retry' expr 'on' name
+            [ 'backoff' expr [ '..' expr ] ] block
           | 'return' expr ';' | 'propagate' expr ';' | 'assert' expr ';'
           | 'own' name ':' name ';' | 'move' name ';'
           | 'transition' name '->' name ';' | 'unknown' string ';' ;
@@ -61,6 +65,16 @@ machineExpr = ... | name '[' expr ']' | ('all'|'any') '(' name 'in' size ',' exp
 uses the list bound. Integer cardinality loops bind a Nat index; list loops bind an element. Bounded collection types and symbolic Nat
 parameters use `bound parameter <= integer`. A callee's `ensures result.count <= E`
 (or `result.field.count`) bounds loops over the value bound by `call … as x`.
+An abstract op's `bound result <= N` sizes its List or Nat result; on a
+`Result` it sizes the Ok payload, so `match x { Ok(items) => … }` bounds loops
+over `items`.
+The `time` metric counts elapsed time in durations (`cost time upper 2s`,
+`budget time <= 30s`); flows run their calls in sequence, so times add.
+`timeout 5s` on an op is `cost time upper 5s` and its result must have a
+`Timeout` outcome; `deadline 30s` on a flow is `budget time <= 30s`.
+`retry N on Busy backoff 1s..30s { … }` waits 1s, doubling up to 30s,
+before each later attempt; the waits count in `time` (exactly for a literal
+N, at most N × cap otherwise).
 An op with any `cost` line costs 0 in the metrics it does not name. Result errors are a named union;
 Ok carries its success payload. Unit is `unit`. No implicit exceptions.
 `type Id = String;` and `type Bytes = List<Nat>;` are transparent aliases: every
@@ -100,7 +114,7 @@ literal. Records are compared field by field. Lists are not machine state.
 
 A machine with `clock 5min;` counts time in whole clock steps (a duration
 that is not a whole number of steps is refused). Time passes by an implicit
-fair `tick` event, enabled while the clock's `when` guard holds, which
+fair `clock tick` event, enabled while the clock's `when` guard holds, which
 advances every `timer` by one step; events take no time. A timer `upto B`
 stands for "more than B" after B, so it may only be compared with durations
 up to B or reset to one. `Duration` state (for example a backoff delay) takes

@@ -144,10 +144,10 @@ test("invalid requests, missing content and busy stores return actionable errors
       );
     for (const [path, data, status, error] of [
       [
-        "implementation/observe",
-        { files: ["a.ts"], label: "x" },
+        "implementation-check",
+        { id: "x", options: { target: "cobol" } },
         400,
-        /Invalid request:.*expectedRevision/,
+        /Invalid request:.*target/,
       ],
       [
         "architecture/history-preview",
@@ -155,25 +155,6 @@ test("invalid requests, missing content and busy stores return actionable errors
         400,
         /Nothing was imported/,
       ],
-      [
-        "implementation/observe",
-        { files: ["absent.ts"], label: "x", expectedRevision: null },
-        400,
-        /not found/,
-      ],
-      [
-        "implementation/observe",
-        { files: ["."], label: "x", expectedRevision: null },
-        400,
-        /Choose source files/,
-      ],
-      [
-        "implementation/observe",
-        { files: ["../outside.ts"], label: "x", expectedRevision: null },
-        400,
-        /outside the project root/,
-      ],
-      ["implementation/versions?limit=-5", undefined, 400, /./],
     ]) {
       const r = await call(path, data);
       assert.equal(r.status, status, path + JSON.stringify(r.body));
@@ -216,16 +197,6 @@ test("invalid requests, missing content and busy stores return actionable errors
         JSON.stringify(params),
       );
     assert.equal((await read("search-page", {})).status, 200);
-    for (const query of [
-      { planRevision: "missing" },
-      { planRevision: saved.id, codeRevision: "missing" },
-    ])
-      assert.equal(
-        (await call("implementation", query)).status,
-        404,
-        JSON.stringify(query),
-      );
-
     const hooks = studio.storageHooks,
       original = { ...hooks };
     try {
@@ -237,10 +208,10 @@ test("invalid requests, missing content and busy stores return actionable errors
       const quota = await call("architecture/history");
       assert.equal(quota.status, 413);
       assert.match(quota.body.error, /individual revision/);
-      hooks.observeImplementation = async () => {
+      hooks.exportArchitectureHistory = async () => {
         throw Error("database is locked");
       };
-      const busy = await call("implementation/observe", {});
+      const busy = await call("architecture/history");
       assert.equal(busy.status, 503);
       assert.match(busy.body.error, /another writer.*Retry/);
     } finally {

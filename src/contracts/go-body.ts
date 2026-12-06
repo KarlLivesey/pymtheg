@@ -6,6 +6,7 @@
  * parameter is native and converted at the boundary), Unit is struct{}.
  * Machines use plain int state.
  */
+import { machineFields, machineIdentifier } from "./body.js";
 import type {
   ContractBody,
   ContractExpr,
@@ -217,7 +218,14 @@ function expression(f: Frame, e: ContractExpr): string {
         return `${e.op === "!=" ? "!" : ""}reflect.DeepEqual(${left}, ${right})`;
       }
       if (e.numeric && !f.machine) {
-        const method = { "+": "Add", "-": "Sub", "*": "Mul" }[e.op];
+        // big.Int's Quo and Rem truncate toward zero, as `/` and `%` do.
+        const method = {
+          "+": "Add",
+          "-": "Sub",
+          "*": "Mul",
+          "/": "Quo",
+          "%": "Rem",
+        }[e.op];
         if (method) return `new(big.Int).${method}(${left}, ${right})`;
         return `(${left}.Cmp(${right}) ${e.op} 0)`;
       }
@@ -399,6 +407,7 @@ function statements(
         const attempt = unique(f, "attempt");
         out.push(
           `${indent}for ${attempt} := big.NewInt(1); ${attempt}.Cmp(${expression(f, s.count)}) <= 0; ${attempt} = new(big.Int).Add(${attempt}, big.NewInt(1)) {`,
+          ...(s.backoff ? [`${indent}    // Backoff: ${s.backoff}.`] : []),
           ...nested(s.body),
           `${indent}    if lastTag != ${JSON.stringify(s.outcome)} {`,
           `${indent}        break`,
@@ -578,17 +587,12 @@ export function goMachine(
 ): string[] {
   const stateType = allocate(upper(m.name) + "State"),
     base = upper(m.name),
-    element = (t: string) => (t === "Bool" ? "bool" : "int");
+    member = (name: string) => upper(machineIdentifier(name)),
+    element = (t: string) =>
+      t === "Bool" ? "bool" : t === "Enum" ? "string" : "int";
   // Exported field names differ only by case from their states, so `x` and
   // `X` need distinct fields, as record fields do.
-  const taken = new Set<string>(),
-    stateFields = new Map<string, string>();
-  for (const s of m.states) {
-    let field = upper(s.name);
-    for (let n = 2; taken.has(field); n++) field = upper(s.name) + n;
-    taken.add(field);
-    stateFields.set(s.name, field);
-  }
+  const stateFields = machineFields(m.states, upper);
   const field = (name: string) => stateFields.get(name)!;
   // Machine integers are Go ints; a wider declared range is not narrowed.
   for (const s of m.states)
@@ -639,12 +643,12 @@ export function goMachine(
     "}",
   ];
   for (const e of m.events) {
-    const enabled = allocate(base + upper(e.name) + "Enabled");
+    const enabled = allocate(base + member(e.name) + "Enabled");
     lines.push(
       ...fn(enabled, e.params, "bool", (f) => [
         `    return ${expression(f, e.guard)}`,
       ]),
-      ...fn(allocate(base + upper(e.name)), e.params, stateType, (f) => {
+      ...fn(allocate(base + member(e.name)), e.params, stateType, (f) => {
         const state = f.machine!,
           args = [state, ...e.params.map((p) => lookup(f, p.name).go)],
           next = unique(f, "next");
@@ -671,7 +675,7 @@ export function goMachine(
   }
   for (const i of m.invariants)
     lines.push(
-      ...fn(allocate(base + upper(i.name)), i.params, "bool", (f) => [
+      ...fn(allocate(base + member(i.name)), i.params, "bool", (f) => [
         `    return ${expression(f, i.value)}`,
       ]),
     );

@@ -4,7 +4,7 @@ import { CheckerInstantiationLimit } from "./checker-bound.js";
 
 /**
  * Taint: a failure with a failed-file cause is a value that passes through
- * every lookup that depends on it (docs/changes/W2-D.md, "Failed files").
+ * every lookup that depends on it.
  * Computed once per checker, after binding, over the declarations of the
  * program's valid captured files, with the compiler's own symbol and alias
  * resolution:

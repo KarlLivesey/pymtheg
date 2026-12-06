@@ -18,7 +18,7 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t;",
+      "type Receipt = { id: String }; type Error = Declined; op pay(amount: Nat) -> Result<Receipt, Error> effects(remote.Payment); rule positive(n: Nat) -> Bool = n > 0; rule half(n: Nat) -> Nat requires n > 0 = n / 2 + n % 3; rule label(s: String, t: String) -> Bool = (s + t).length <= 160 && s < t;",
     );
     const { ir } = analyseFile(file);
     const result = scaffold(ir, "typescript", "empty");
@@ -31,8 +31,8 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     );
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
-    // pay, positive, label and the code-point comparison helper.
-    assert.equal(functions.length, 4);
+    // pay, positive, half, label and the code-point comparison helper.
+    assert.equal(functions.length, 5);
     // The empty policy applies to abstract operations; rules keep their design.
     const body = (name) =>
       functions.find((fn) => fn.name.text === name).body.getText(tree);
@@ -41,10 +41,14 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
       0,
     );
     assert.match(body("positive"), /return \(n > 0n\);/);
-    // String length and order are by code point in both targets.
+    // Division and remainder truncate in both targets (bigint, big.Int);
+    // string length and order are by code point.
+    assert.match(body("half"), /return \(\(n \/ 2n\) \+ \(n % 3n\)\);/);
     assert.match(body("label"), /BigInt\(\[\.\.\.\(s \+ t\)\]\.length\)/);
     assert.match(body("label"), /pymthegCompareText\(s, t\) < 0/);
     const go = scaffold(ir, "go", "empty").source;
+    assert.ok(go.includes("new(big.Int).Quo(n, big.NewInt(2))"), go);
+    assert.ok(go.includes("new(big.Int).Rem(n, big.NewInt(3))"), go);
     assert.ok(go.includes("utf8.RuneCountInString("), go);
     assert.match(result.source, /amount: bigint/);
     assert.match(result.source, /readonly "id": string/);
@@ -54,13 +58,14 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     await rm(root, { recursive: true, force: true });
   }
 });
-test("generic types and operations keep their parameters in every target", async () => {
+test("generic types, operations and interfaces keep their shape in every target", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-scaffold-"));
   try {
     const file = join(root, "source.pym");
     await writeFile(
       file,
-      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>;",
+      "type Maybe<T> = Some(T) | Nothing; type Page<T> = { items: List<T>, next: Maybe<Nat> }; op fetch(cursor: Nat) -> Page<String>; op first<T>(xs: List<T>) -> Maybe<T>; " +
+        "interface Sink { op build(size: Nat) -> String; } type Disk = { root: String }; impl Sink for Disk { op build(size: Nat) -> String; } op open(s: Sink) -> Unit;",
     );
     const { ir } = analyseFile(file);
     for (const [target, expected] of [
@@ -70,6 +75,9 @@ test("generic types and operations keep their parameters in every target", async
           "export interface Page<T>",
           "fetch(cursor: bigint): Page<string>",
           "first<T>(xs: ReadonlyArray<T>): Maybe<T>",
+          "export interface Sink",
+          "build(size: bigint): string;",
+          "DiskAsSink(self: Disk): Sink",
         ],
       ],
       [
@@ -78,6 +86,9 @@ test("generic types and operations keep their parameters in every target", async
           "type Page[T any] struct",
           "Fetch(cursor *big.Int) Page[string]",
           "First[T any](xs []T) Maybe[T]",
+          "type Sink interface",
+          "func (self *Disk) Build(size *big.Int) string",
+          "var _ Sink = (*Disk)(nil)",
         ],
       ],
       [
@@ -86,6 +97,9 @@ test("generic types and operations keep their parameters in every target", async
           "pub struct Page<T>",
           "-> Page<std::string::String>",
           "first<T>(xs: std::vec::Vec<T>) -> Maybe<T>",
+          "pub trait Sink",
+          "impl Sink for Disk",
+          "s: std::sync::Arc<dyn Sink>",
         ],
       ],
     ]) {

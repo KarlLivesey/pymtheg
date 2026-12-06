@@ -73,6 +73,7 @@ export function PlanProgress({
 /** The planned notes of up to three items, read one by one. */
 export function PlannedNotes({
   items,
+  onOpen,
   total = items.length,
   pending = false,
   version,
@@ -80,6 +81,8 @@ export function PlannedNotes({
   edit,
 }: {
   items: string[];
+  /** Opens an item's planning record, where offered. */
+  onOpen?: ((item: string) => void) | undefined;
   /** How many there are, when `items` is a first page. */
   total?: number;
   /** More items may yet be found: no "nothing links here" until then. */
@@ -147,6 +150,11 @@ export function PlannedNotes({
       {current?.details.map((d) => (
         <article key={d.item} className="code-graph-planned">
           <strong>{d.title || d.item}</strong>{" "}
+          {onOpen && (
+            <button className="text-link" onClick={() => onOpen(d.item)}>
+              Open record {d.item}
+            </button>
+          )}{" "}
           <span className="muted">
             {d.kind} · {d.status}
             {outside(d, version)}
@@ -217,7 +225,7 @@ interface Drift {
     to: string;
     via: { path: string; kind: string }[];
   }[];
-  missing: { from: string; to: string; kind: string }[];
+  missing: { from: string; to: string; kind: string; codeKinds?: string[] }[];
   unconfirmed: { from: string; to: string; kind: string; reason: string }[];
   /** The listed records' titles, by record ID. */
   titles?: Record<string, string>;
@@ -297,6 +305,8 @@ export function PlanDrift({
             {drift.missing.map((d, i) => (
               <li key={i}>
                 {item(d.from)} {d.kind} {item(d.to)}
+                {d.codeKinds &&
+                  ` (the code shows: ${d.codeKinds.join(", ") || "other links"})`}
               </li>
             ))}
             {(drift.totals?.missing ?? 0) > drift.missing.length && (
