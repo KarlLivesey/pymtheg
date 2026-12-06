@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { useEffect } from "react";
 import { proposeContractChange } from "../../src/architecture/planning";
 import {
   planItemSchema,
@@ -28,6 +29,7 @@ export function ArchitectureViewDetail({
   detail,
   openedDocument,
   byId,
+  need,
   impactCount,
   setImpactCount,
   inspect,
@@ -44,6 +46,8 @@ export function ArchitectureViewDetail({
   detail: Detail | null;
   openedDocument: OpenedDocument | null;
   byId: Map<string, ArchitectureEntity>;
+  /** Looks up the records the detail names. */
+  need: (ids: Iterable<string | undefined>) => void;
   impactCount: number;
   setImpactCount: React.Dispatch<React.SetStateAction<number>>;
   inspect: (id: string) => Promise<void>;
@@ -68,9 +72,19 @@ export function ArchitectureViewDetail({
 }) {
   const shown = useCodeStatus(index.id);
   const data = detail && object(detail.data) ? detail.data : {};
-  const calls = detail
-    ? index.edges.filter((e) => e.from === detail.entity.id)
-    : [];
+  const calls = detail?.edges ?? [];
+  useEffect(() => {
+    if (!detail) return;
+    const parent = object(detail.data) ? detail.data.parent : undefined;
+    need([
+      ...detail.edges.map((e) => e.to),
+      ...detail.parts,
+      ...(typeof parent === "string" ? [parent] : []),
+      ...(["direct", "transitive", "planning"] as const).flatMap((kind) =>
+        detail.impact[kind].slice(0, impactCount),
+      ),
+    ]);
+  }, [detail, impactCount, need]);
   return (
     <div className="architecture-detail">
       {detail ? (
@@ -143,9 +157,8 @@ export function ArchitectureViewDetail({
                   </p>
                 )}
               <PlanStructureSummary
-                id={detail.entity.id}
                 item={data}
-                edges={index.edges}
+                parts={detail.parts}
                 byId={byId}
                 inspect={inspect}
               />

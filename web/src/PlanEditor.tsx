@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 import {
   newPlanItem,
-  resolveArchitectureTarget,
 } from "../../src/architecture/planning";
 import { useState, useEffect, useEffectEvent, useRef } from "react";
 import { RecordPicker } from "./RecordPicker";
+import type { EntityLookup } from "./useEntityLookup";
 import { LinkedTargetComparison } from "./LinkedTargetComparison";
 import { SourcePlanLinks } from "./SourcePlanLinks";
 import { ArchitectureConflictReview } from "./ArchitectureConflictReview";
@@ -29,7 +29,7 @@ export function PlanEditor({
   revision,
   entitiesRevision,
   revisions,
-  entities,
+  lookup,
   initial,
   targetRecord,
   onSaved,
@@ -41,7 +41,8 @@ export function PlanEditor({
   revision: string;
   entitiesRevision: string;
   revisions: { id: string; label: string; created: string }[];
-  entities: ArchitectureEntity[];
+  /** Records looked up by ID: the overview carries no records. */
+  lookup: EntityLookup;
   initial?: PlanItem | undefined;
   targetRecord?:
     | { document: string; originalId: string; itemIndex?: number | undefined }
@@ -103,11 +104,28 @@ export function PlanEditor({
     reportDraft(item);
   }, [item, revision, targetRecord]);
   const editing = !!targetRecord;
+  const { byId, need } = lookup;
+  useEffect(() => {
+    need([
+      ...(editing ? [] : ["plan:" + item.id]),
+      item.parent,
+      ...item.links.map((link) => link.target),
+    ]);
+  }, [editing, item.id, item.parent, item.links, need]);
   const idConflict =
     !editing &&
-    entities.some(
+    [...byId.values()].some(
       (e) => e.id === "plan:" + item.id || e.conflictOf === "plan:" + item.id,
     );
+  /** A typed target resolved by Studio as an exact ID, or the one record
+   * with that key or name. */
+  const resolveTarget = async (text: string) =>
+    (await api(
+      "architecture/resolve?revision=" +
+        encodeURIComponent(entitiesRevision) +
+        "&target=" +
+        encodeURIComponent(text),
+    )) as { ok: true; id: string } | { ok: false; message: string };
   const change = (field: keyof PlanItem, value: unknown) =>
     setItem((old) => ({ ...old, [field]: value }));
   return (
@@ -226,7 +244,7 @@ export function PlanEditor({
       </div>
       <PlanStructureFields
         item={item}
-        entities={entities}
+        byId={byId}
         revision={revision}
         onChange={setItem}
       />
@@ -278,14 +296,14 @@ export function PlanEditor({
         <button
           className="button secondary"
           disabled={!target.trim()}
-          onClick={() => {
+          onClick={async () => {
             if (target.trim().startsWith("source:")) {
               setError(
                 "Use Connect to a checked component below to select current source.",
               );
               return;
             }
-            const resolved = resolveArchitectureTarget(entities, target);
+            const resolved = await resolveTarget(target);
             if (!resolved.ok) {
               setError(resolved.message);
               return;
@@ -332,7 +350,7 @@ export function PlanEditor({
             <p>
               {link.kind} ·{" "}
               {(() => {
-                const target = entities.find((e) => e.id === link.target);
+                const target = byId.get(link.target);
                 if (link.target.startsWith("source:")) {
                   const separator = link.target.lastIndexOf("#");
                   return `${link.target.slice(separator + 1)} · ${link.target.slice(7, separator)}`;
@@ -376,9 +394,8 @@ export function PlanEditor({
                 <button
                   className="button secondary"
                   disabled={!replacementTargets[i]?.trim()}
-                  onClick={() => {
-                    const resolved = resolveArchitectureTarget(
-                      entities,
+                  onClick={async () => {
+                    const resolved = await resolveTarget(
                       replacementTargets[i]!,
                     );
                     if (!resolved.ok) {
