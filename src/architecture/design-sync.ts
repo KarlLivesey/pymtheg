@@ -172,23 +172,37 @@ async function storeExists(root: string) {
   }
 }
 
-/** Whether the store's marks say it already holds `digest` (a quick read). */
-async function storeHolds(root: string, digest: string) {
-  if (!(await storeExists(root))) return false;
+/** The store's design-text marks (a quick read), or null with no store. */
+async function storeMarks(root: string) {
+  if (!(await storeExists(root))) return null;
   try {
     const db = openDatabase(storagePath(root, "planning"), { readOnly: true });
     try {
       const rows = db
         .prepare("SELECT key,value FROM meta WHERE key IN (?,?,?,?)")
         .all(written, dirty, loading, writing);
-      const marks = new Map(rows.map((r) => [String(r.key), String(r.value)]));
-      return marks.get(written) === digest && marks.size === 1;
+      return new Map(rows.map((r) => [String(r.key), String(r.value)]));
     } finally {
       db.close();
     }
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** Whether the store's marks say it already holds `digest`. */
+async function storeHolds(root: string, digest: string) {
+  const marks = await storeMarks(root);
+  return marks?.get(written) === digest && marks.size === 1;
+}
+
+/** A folder with nothing to load: none, or blank (as init leaves it) while
+ * this store never wrote a design there. A blank folder the store did
+ * write is a deletion, loaded like any other change. */
+async function nothingToLoad(root: string, text: DesignText | null) {
+  if (!text) return true;
+  if (!blank(text)) return false;
+  return (await storeMarks(root))?.get(written) === undefined;
 }
 
 function olderOwnState(store: ArchitectureStore, text: DesignText) {
@@ -230,14 +244,14 @@ export async function loadDesignText(
   // The quick check needs no lock: the store says it holds this folder and
   // no write or load is under way. Otherwise look again under the lock.
   const quick = await readDesignText(root);
-  if (!quick || blank(quick)) return "none";
-  if (await storeHolds(root, designTextHash(quick))) return "current";
+  if (await nothingToLoad(root, quick)) return "none";
+  if (await storeHolds(root, designTextHash(quick!))) return "current";
   return withDesignLock(root, async () => {
     const text = await readDesignText(root);
     // No folder, or the folder as init leaves it: nothing to load (a store
     // with design data fills the folder at its next write).
-    if (!text || blank(text)) return "none";
-    return loadUnderLock(root, text, writer);
+    if (await nothingToLoad(root, text)) return "none";
+    return loadUnderLock(root, text!, writer);
   });
 }
 
@@ -305,6 +319,13 @@ async function reconcile(
   // The folder is newer: load it. Marked first, so a stop part way through
   // loads it again on the next command.
   const content = parseDesignText(text);
+  // A design has at least one document per revision, so a folder whose
+  // last document went cannot be loaded; writing over it would bring the
+  // document back.
+  if (!content.documents.length && storeActiveRevisionId(store))
+    throw new ArchitectureConflict(
+      "The last design document was removed from .pymtheg/design/ (a pull, checkout or edit), and a design keeps at least one document. Nothing was changed. Restore it (git checkout -- .pymtheg/design) or replace it with another document, or move .pymtheg/shared/architecture.sqlite aside to start this checkout's design from the folder.",
+    );
   await setMeta(store, { [loading]: digest });
   if (content.documents.length)
     await saveStoreCheckpoint(
