@@ -30,6 +30,8 @@ import {
   planItemsWithCodeAt,
   plannedAtPath,
   plannedParts,
+  plannedAtPaths,
+  planItemsWithCodeAtPaths,
   plannedPartsInVersion,
   plannedUnplaced,
   planVersionConnections,
@@ -1317,6 +1319,31 @@ test("planning records are rows that follow the active revision, filled for an o
       partsInVersion: (
         await plannedPartsInVersion({ ...options, item: "M1" })
       ).items.map((i) => [i.item, i.state, i.inVersion]),
+      atFolderBuilt: (await plannedAtPath({ ...options, path: "src/pricing" }))
+        .counts.built,
+      exact: [
+        (await plannedAtPath({ ...options, path: "src/pricing", exact: true }))
+          .total,
+        (
+          await plannedAtPath({
+            ...options,
+            path: "src/pricing/total.ts",
+            exact: true,
+          })
+        ).total,
+      ],
+      batchedPaths: Object.entries(
+        (await plannedAtPaths({ ...options, paths: ["src/pricing", "src"] }))
+          .byPath,
+      ).map(([path, answer]) => [path, answer.total, answer.counts.built]),
+      batchedCode: Object.entries(
+        (await planItemsWithCodeAtPaths({ ...options, paths: ["ts", "rs"] }))
+          .byPath,
+      ).map(([path, answer]) => [path, answer.total]),
+      unplacedParts: (await plannedUnplaced(options)).items.map((i) => [
+        i.item,
+        i.parts,
+      ]),
     });
     const read = async (use) => {
       const store = await openArchitectureStore(root, { readOnly: true });
@@ -1367,6 +1394,17 @@ test("planning records are rows that follow the active revision, filled for an o
       ],
       codeAt: [["F1", "built"]],
       partsInVersion: [["F1", "built", true]],
+      atFolderBuilt: 1,
+      exact: [0, 1],
+      batchedPaths: [
+        ["src/pricing", 1, 1],
+        ["src", 1, 1],
+      ],
+      batchedCode: [
+        ["ts", 1],
+        ["rs", 0],
+      ],
+      unplacedParts: [["M1", 1]],
     });
     // A later checkpoint moves the rows with it.
     await changePlanVersion({
