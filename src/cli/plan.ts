@@ -311,6 +311,10 @@ export async function planCommand(
           (v) =>
             `  ${v.version} (${v.status}): ${v.state}${v.reason ? ` (${v.reason})` : ""}`,
         ),
+        ...d.changes.map((c) => `  ${c.change} ${c.created} "${c.label}"`),
+        ...(d.changesTotal > d.changes.length
+          ? [`  … ${d.changesTotal - d.changes.length} earlier changes`]
+          : []),
       ];
     } else if (sub === "versions") {
       if (positional.length) throw usage("plan versions takes no arguments");
