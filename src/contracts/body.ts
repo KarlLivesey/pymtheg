@@ -473,6 +473,8 @@ export function lowerBody(
   const statement = (s: Stmt): ContractStatement => {
     switch (s.kind) {
       case "parallel":
+        if (s.each)
+          throw new BodyUnsupported("A parallel for is not emitted yet");
         return {
           kind: "parallel",
           calls: s.body.map((b) => {
