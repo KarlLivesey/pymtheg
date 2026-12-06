@@ -36,7 +36,9 @@ export function InterfaceHint({
                       ? "; this call takes ownership"
                       : p.mode === "borrow"
                         ? "; this call only borrows it"
-                        : ""}
+                        : p.mode === "borrow mut"
+                          ? "; this call borrows it and may change its data"
+                          : ""}
                     {p.bound ? `; declared limit ${p.bound}` : ""}
                   </dd>
                 </div>

@@ -29,6 +29,7 @@ import {
   type EntryProgressState,
   type ItemLink,
   type PlanVersion,
+  type PlanVersionEntry,
 } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
 import { progressContext } from "./plan-progress.js";
@@ -40,6 +41,7 @@ import {
 import { recordsWithCodeAt, withPlanCode, type PlanCode } from "./plan-code.js";
 import { planRecordsReader, type PlanRecords } from "./plan-records-read.js";
 import type { ArchitectureStore } from "./store.js";
+import * as graphStore from "../graph/store.js";
 
 export {
   PlanVersionError,
@@ -228,6 +230,11 @@ export interface PlanVersionStatus {
     /** Items still to build (planned or unverified): the first 100, and how many. */
     toBuild: string[];
     toBuildTotal: number;
+    /** The open version only: records planned in the current plan whose
+     * linked code is gone (a link resolved `missing`), whether or not they
+     * are in this version: the first 100, and how many. */
+    missingCode: MissingCode[];
+    missingCodeTotal: number;
     /** One page of the version's items (or of those to build, with `toBuildOnly`). */
     items: PlanVersionItem[];
     itemsTotal: number;
@@ -235,6 +242,15 @@ export interface PlanVersionStatus {
     nextOffset: number | null;
   } | null;
   graph: GraphSummary | null;
+}
+
+export interface MissingCode {
+  item: string;
+  record: string;
+  title: string;
+  kind: string;
+  /** The links whose code is gone. */
+  links: { id: string; state: string; identity: string; path: string }[];
 }
 
 export interface StatusPage {
@@ -260,6 +276,7 @@ const emptyCounts = (): ProgressCounts => ({
 });
 const listedGroups = 100;
 const listedToBuild = 100;
+const listedMissing = 100;
 function pageArgument(
   value: number | undefined,
   fallback: number,
@@ -301,6 +318,49 @@ function itemRow(
       path,
     })),
   };
+}
+
+/** Code planned in the current plan but no longer there: each record with
+ * a link resolved `missing`, in record order. A version is a shape of the
+ * design, so records built in an earlier version count as well; superseded
+ * records and those dropped from the version do not. Without a code graph
+ * nothing can be confirmed gone. */
+function missingCode(
+  records: PlanRecords,
+  code: PlanCode,
+  entryOf: (item: string) => PlanVersionEntry | undefined,
+): { items: MissingCode[]; total: number } {
+  const items: MissingCode[] = [];
+  let total = 0;
+  if (!code.view) return { items, total };
+  for (const { record, links } of code.records()) {
+    if (!record.startsWith("plan:")) continue;
+    const gone = links.filter((l) => l.state === "missing");
+    if (!gone.length) continue;
+    const item = record.slice(5);
+    const found = records.record(item);
+    if (
+      !found ||
+      found.status === "superseded" ||
+      entryOf(item)?.state === "dropped"
+    )
+      continue;
+    total++;
+    if (items.length < listedMissing)
+      items.push({
+        item,
+        record,
+        title: found.title,
+        kind: found.kind,
+        links: gone.map(({ id, state, identity, path }) => ({
+          id,
+          state,
+          identity,
+          path,
+        })),
+      });
+  }
+  return { items, total };
 }
 
 /** One pass over the chosen version's entries: progress, groups, the items
@@ -346,6 +406,12 @@ function statusFrom(
       if (index < offset || index >= offset + limit) continue;
       items.push(itemRow(snapshot.records, entry, state, current));
     }
+    const missing =
+      chosen.status === "open"
+        ? missingCode(snapshot.records, code, (id) =>
+            table.versionEntry(db, chosen.id, id),
+          )
+        : { items: [], total: 0 };
     version = {
       ...chosen,
       progress,
@@ -355,6 +421,8 @@ function statusFrom(
       groupsTotal: groups.size,
       toBuild,
       toBuildTotal: progress.planned + progress.unverified,
+      missingCode: missing.items,
+      missingCodeTotal: missing.total,
       items,
       itemsTotal: matching,
       offset,
@@ -596,8 +664,17 @@ export interface PlanItemDetail {
   /** Planned connections: this record's links, and records linking to it.
    * part-of is the record's parent (out) and its parts (in). */
   connections: { direction: "out" | "in"; kind: string; target: string }[];
-  /** Active code links now. */
-  code: { id: string; state: string; identity: string; path: string }[];
+  /**
+   * Active code links now; `doc` is the linked declaration's doc comment, to
+   * read beside the item's design note (`note`).
+   */
+  code: {
+    id: string;
+    state: string;
+    identity: string;
+    path: string;
+    doc?: string;
+  }[];
   /** One page of the versions that included the item, oldest first, with its
    * state there, and how many there are. */
   versions: {
@@ -684,12 +761,23 @@ export async function planItemDetail(
           target: c.from,
         })),
       ],
-      code: links.map(({ id, state, identity, path }) => ({
-        id,
-        state,
-        identity,
-        path,
-      })),
+      code: links.map(({ id, state, identity, path, graphId }) => {
+        const doc =
+          code.graph && graphId
+            ? (
+                graphStore.getSymbol(code.graph, graphId)?.data as
+                  | { doc?: unknown }
+                  | undefined
+              )?.doc
+            : undefined;
+        return {
+          id,
+          state,
+          identity,
+          path,
+          ...(typeof doc === "string" ? { doc } : {}),
+        };
+      }),
       versions: history.rows.map(({ version, status, entry }) => ({
         version,
         status,
@@ -937,6 +1025,33 @@ export async function planItemsWithCodeAtPaths(
     for (const path of new Set(input.paths))
       byPath[path] = codeAtAnswer(store, plan, code, version, path, 0, limit);
     return { version: version?.id ?? null, byPath };
+  });
+}
+
+/** One page of the records, in any version or none, with an active code
+ * link recorded in a file and, given `symbol` (a graph declaration id),
+ * resolving to that declaration now: code built in a finished version keeps
+ * its planned item and notes beside it. */
+export async function recordsLinkedAt(
+  input: PlanPageInput & { path: string; symbol?: string },
+): Promise<{ total: number; items: string[] }> {
+  const { offset, limit } = pageOf(input);
+  return withPlan(input, false, (store, plan, code) => {
+    let total = 0;
+    const items: string[] = [];
+    for (const record of recordsWithCodeAt(store.db, input.path)) {
+      const id = bare(record);
+      if (
+        id === record ||
+        !plan.records.record(id) ||
+        (input.symbol !== undefined &&
+          !code.linksOf(id).some((link) => link.graphId === input.symbol))
+      )
+        continue;
+      if (total >= offset && items.length < limit) items.push(id);
+      total++;
+    }
+    return { total, items };
   });
 }
 

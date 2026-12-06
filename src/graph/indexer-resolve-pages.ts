@@ -3,6 +3,11 @@
 // at a time: no step holds every link of the module.
 import { referencedSymbols, resolutionFacts } from "./analysis.js";
 import { filesAt, read } from "./indexer-common.js";
+import {
+  stagedDecisionsAt,
+  stagedDecisionTotals,
+  type ParseStaging,
+} from "./indexer-staging.js";
 import type {
   AddedLink,
   GraphFile,
@@ -23,6 +28,10 @@ const WRITE_PAGE = 256;
  * no link or file of the module fails after the pages, with the message the
  * whole check gives. On any failure the caller writes the empty result, as
  * it does for a whole check, so the store ends as it would have.
+ *
+ * With `staging`, the decisions and added links a resolver emitted by file
+ * (`emitDecisions`) join the result's: each page reads those of its own
+ * files. A link decided twice, emitted or returned, fails as a duplicate.
  */
 export async function validateAndWritePages(
   store: GraphStorage,
@@ -31,7 +40,11 @@ export async function validateAndWritePages(
   result: ResolutionResult,
   versionSource: (path: string) => boolean,
   batched: <T>(action: () => Promise<T>) => Promise<T>,
+  staging?: ParseStaging,
 ): Promise<void> {
+  const emitted = staging
+    ? stagedDecisionTotals(staging)
+    : { resolutions: 0, links: 0 };
   const decisions = new Map<string, LinkResolution>();
   for (const decision of result.resolutions) {
     if (decisions.has(decision.linkId))
@@ -52,16 +65,33 @@ export async function validateAndWritePages(
       const current = await stage(`resolve.${module}.validationInput`, () =>
         read(() => store.analysisLinksAt!(module, new Set(page))),
       );
+      const staged = staging
+        ? stagedDecisionsAt(staging, page)
+        : { resolutions: [], links: [] };
+      const pageDecisions = new Map<string, LinkResolution>();
+      for (const decision of staged.resolutions) {
+        if (
+          pageDecisions.has(decision.linkId) ||
+          decisions.has(decision.linkId)
+        )
+          throw Error("Invalid, duplicate or foreign link resolution");
+        pageDecisions.set(decision.linkId, decision);
+      }
       const resolutions: LinkResolution[] = [];
       for (const link of current) {
         const decision =
-          link.origin === "parse" ? decisions.get(link.id) : undefined;
+          link.origin === "parse"
+            ? (pageDecisions.get(link.id) ?? decisions.get(link.id))
+            : undefined;
         if (decision) resolutions.push(decision);
       }
       const pageResult: ResolutionResult = {
         ...result,
         resolutions,
-        links: page.flatMap((path) => addedByFile.get(path) ?? []),
+        links: [
+          ...page.flatMap((path) => addedByFile.get(path) ?? []),
+          ...staged.links,
+        ],
       };
       decided += pageResult.resolutions.length;
       added += pageResult.links.length;
@@ -92,8 +122,8 @@ export async function validateAndWritePages(
       );
     }
   });
-  if (decided !== decisions.size)
+  if (decided !== decisions.size + emitted.resolutions)
     throw Error("Invalid, duplicate or foreign link resolution");
-  if (added !== result.links.length)
+  if (added !== result.links.length + emitted.links)
     throw Error("Invalid or duplicate added link origin/key");
 }
