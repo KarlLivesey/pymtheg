@@ -12,19 +12,18 @@ import {
   requirePlanSnapshot,
 } from "../architecture/plan-versions-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
-import { planKindSchema, type PlanItem } from "../architecture/schema.js";
+import {
+  planConnectionKinds,
+  planKindSchema,
+  type PlanItem,
+} from "../architecture/schema.js";
 import { StudioError, type StudioService } from "./service.js";
 import * as studio from "./service.js";
 
 type Kind = PlanItem["kind"];
 type Connection = PlanItem["links"][number];
-const CONNECTIONS: readonly Connection["kind"][] = [
-  "depends-on",
-  "supports",
-  "implements",
-  "satisfies",
-  "tests",
-];
+/** Every planned connection kind, as the plan's schema has them. */
+const CONNECTIONS: readonly string[] = planConnectionKinds;
 
 export interface PlanHere {
   title: string;
@@ -64,7 +63,7 @@ const connection = (value: unknown) => {
   if (value === undefined || value === null) return undefined;
   const v = value as { kind?: unknown; to?: unknown };
   if (
-    !CONNECTIONS.includes(v.kind as Connection["kind"]) ||
+    !CONNECTIONS.includes(v.kind as string) ||
     typeof v.to !== "string" ||
     !/^R?[\w.-]{1,120}$/.test(v.to)
   )
