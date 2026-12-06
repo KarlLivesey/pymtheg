@@ -13,16 +13,22 @@ export class SourceReadError extends Error {
 }
 const flags =
   constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0);
-function check(status: { isFile(): boolean; size: number }) {
+function check(
+  status: { isFile(): boolean; size: number },
+  limit = sourceFileByteLimit,
+) {
   if (!status.isFile())
     throw new SourceReadError("not-regular", "Source must be a regular file");
-  if (status.size > sourceFileByteLimit) tooLarge();
+  if (status.size > limit) tooLarge(limit);
 }
-function tooLarge(): never {
-  throw new SourceReadError("too-large", "File size limit (2 MiB) exceeded");
+function tooLarge(limit = sourceFileByteLimit): never {
+  throw new SourceReadError(
+    "too-large",
+    `File size limit (${limit / (1024 * 1024)} MiB) exceeded`,
+  );
 }
-function chunk(size: number) {
-  return Buffer.allocUnsafe(Math.min(65536, sourceFileByteLimit + 1 - size));
+function chunk(size: number, limit = sourceFileByteLimit) {
+  return Buffer.allocUnsafe(Math.min(65536, limit + 1 - size));
 }
 
 /** Worker-side source reads enforce the limit during reading, not only at stat. */
@@ -45,26 +51,29 @@ export function readSourceBytesSync(path: string): Buffer {
   }
 }
 
-/** Coordinator-side equivalent; cancellation is observed between bounded reads. */
+/** Coordinator-side equivalent; cancellation is observed between bounded
+ * reads. `limit` (default the source file limit) bounds other files read
+ * whole, such as archives. */
 export async function readSourceBytes(
   path: string,
   signal: AbortSignal,
+  limit = sourceFileByteLimit,
 ): Promise<Buffer> {
   signal.throwIfAborted();
   const handle = await open(path, flags);
   try {
     signal.throwIfAborted();
-    check(await handle.stat());
+    check(await handle.stat(), limit);
     const chunks: Buffer[] = [];
     let size = 0;
     for (;;) {
       signal.throwIfAborted();
-      const buffer = chunk(size),
+      const buffer = chunk(size, limit),
         { bytesRead } = await handle.read(buffer, 0, buffer.length, size);
       signal.throwIfAborted();
       if (!bytesRead) return Buffer.concat(chunks, size);
       size += bytesRead;
-      if (size > sourceFileByteLimit) tooLarge();
+      if (size > limit) tooLarge(limit);
       chunks.push(buffer.subarray(0, bytesRead));
     }
   } finally {
