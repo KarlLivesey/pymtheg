@@ -419,6 +419,7 @@ async function writeRecords(
   root: string,
   snapshot: PlanSnapshot,
   items: readonly PlannedItem[],
+  label: string,
 ) {
   const next = planRecords(snapshot.plan.items, items, snapshot.revision);
   if (JSON.stringify(next) === JSON.stringify(snapshot.plan.items))
@@ -432,7 +433,7 @@ async function writeRecords(
       snapshot.revision,
       nativePlanPath,
       JSON.stringify(plan, null, 2),
-      `Plan ${items.map((i) => bare(i.item)).join(", ")}`,
+      label,
       input.signal ?? new AbortController().signal,
     );
     return { plan, revision: saved.id };
@@ -448,6 +449,28 @@ async function writeRecords(
   } finally {
     if (!input.studio) await studio.close(service);
   }
+}
+
+/** The checkpoint name for records planned into a version: the version and
+ * how many items, never the items themselves (a checkpoint name has at
+ * most 160 characters). */
+async function recordsLabel(
+  input: ChangePlanVersionInput,
+  root: string,
+  count: number,
+) {
+  const version =
+    input.action === "start"
+      ? input.id
+      : await withStore(root, false, input.writer, (store) =>
+          store ? table.openVersion(store.db)?.id : undefined,
+        );
+  const name = !version
+    ? "(none open)"
+    : version.length > 60
+      ? version.slice(0, 59) + "…"
+      : version;
+  return `Plan version ${name}: ${count} item${count === 1 ? "" : "s"}`;
 }
 
 /** Applies one change: records first (a plan checkpoint, when any change),
@@ -469,6 +492,7 @@ export async function changePlanVersion(
       before.root,
       before.snapshot,
       items,
+      await recordsLabel(input, before.root, items.length),
     );
     if (written.revision !== before.snapshot.revision)
       checkpoint = written.revision;
