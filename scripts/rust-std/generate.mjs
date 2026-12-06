@@ -422,10 +422,28 @@ function facts(docs) {
     if (written.length !== own.length || names.length !== [...params.keys()].length) return undefined;
     return `${bounded ? "B" : "U"}:${names.join(",")}`;
   }
+  // The inherent primitive methods each crate's own documentation lists.
+  const ownPrimitive = new Set();
   for (const c of crates)
     for (const item of Object.values(docs[c].index)) {
-      if (item.crate_id !== 0 || kindOf(item) !== "impl") continue;
+      const impl = item.crate_id === 0 && kindOf(item) === "impl" ? item.inner.impl : undefined;
+      if (!impl || impl.trait || !impl.for?.primitive) continue;
+      for (const m of impl.items)
+        if (docs[c].index[m]) ownPrimitive.add(`${c}|${impl.for.primitive}|${docs[c].index[m].name}`);
+    }
+  for (const c of crates)
+    for (const item of Object.values(docs[c].index)) {
+      if (kindOf(item) !== "impl") continue;
       const impl = item.inner.impl;
+      // A crate's own impls; and an inherent impl another of the three
+      // crates writes for a primitive (alloc's `impl str`), which rustdoc
+      // lists only where the primitive is documented, under its own crate.
+      const unit = item.crate_id === 0 ? c : docs[c].external_crates[item.crate_id]?.name;
+      if (
+        item.crate_id !== 0 &&
+        !(crates.includes(unit) && !impl.trait && impl.for?.primitive)
+      )
+        continue;
       if (impl.is_synthetic || impl.blanket_impl || impl.is_negative) continue;
       const owner = ownerOf(c, impl.for);
       // Only owners a public path reaches (or primitives and blanket impls).
@@ -436,8 +454,9 @@ function facts(docs) {
         for (const m of impl.items) {
           const fn = docs[c].index[m];
           if (!fn || kindOf(fn) !== "function" || fn.visibility !== "public") continue;
+          if (item.crate_id !== 0 && ownPrimitive.has(`${unit}|${impl.for.primitive}|${fn.name}`)) continue;
           const s = signature(c, fn);
-          lines.add(["M", owner.key, fn.name, c, s.receiver, s.arity, since(fn), implText, s.ret, s.generics, s.params].join("\t"));
+          lines.add(["M", owner.key, fn.name, unit, s.receiver, s.arity, since(fn), implText, s.ret, s.generics, s.params].join("\t"));
         }
         continue;
       }
