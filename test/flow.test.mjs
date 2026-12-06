@@ -67,6 +67,14 @@ test("tagged outcomes and nested calls share source semantics", () => {
     );
   assert.ok(fanned.states.some((s) => s.status === "violated"));
   assert.ok(fanned.states.some((s) => s.status === "returned"));
+  // A huge count stays a range: too many orders is reported, not allocated.
+  assert.throws(
+    () =>
+      model(
+        "op work(n: Nat) -> Unit; flow main() -> Unit { parallel for i in 4294967296 { call work(i); } }",
+      ),
+    /exploring every order needs more than maxStates=5000/,
+  );
   assert.ok(together.states.some((s) => s.status === "violated"));
   assert.throws(
     () =>
