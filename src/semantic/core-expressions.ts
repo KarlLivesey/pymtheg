@@ -31,6 +31,7 @@ import {
   type Type,
 } from "./core-types.js";
 import { interfaceMember } from "./core-interfaces.js";
+import { mapCall } from "./core-maps.js";
 /** `recv.m(...)` with a local receiver: an interface-typed receiver dispatches
  * to the interface's member m, whose contract holds for every
  * implementation; a receiver of an implementing type calls `Type.m`
@@ -373,6 +374,7 @@ export function expression(
       }
       const b = expression(ctx, e.base, env, owner);
       if (b.kind === "list" && e.name === "count") t = primitive("Nat");
+      else if (b.kind === "map" && e.name === "size") t = primitive("Nat");
       else if (b.kind === "nominal") {
         const d = ctx.ir.symbols.get(b.id);
         const f =
@@ -446,6 +448,14 @@ export function expression(
     case "call": {
       if (owner.kind === "machine" && (e.name === "min" || e.name === "max")) {
         t = machineExtreme(ctx, e, env, owner);
+        break;
+      }
+      const viaMap = mapCall(ctx, e, env, owner, expected, (x, scope, want) =>
+        expression(ctx, x, scope, owner, want),
+      );
+      if (viaMap) {
+        t = viaMap;
+        target = ctx.ir.info.get(nodeKey(e.span))?.target ?? null;
         break;
       }
       const vs = expected
