@@ -91,11 +91,27 @@ async function setMeta(
 const empty = ({ documents, design }: DesignContent) =>
   !documents.length && Object.values(design).every((rows) => !rows.length);
 
+<<<<<<< HEAD
 /** Marks a design write as started: until its text is written, the next
  * command compares the store with the folder. */
 export async function markDesignWrite(store: ArchitectureStore) {
   if (meta(store, dirty) === undefined) await setMeta(store, { [dirty]: "1" });
 }
+
+/** Digest of the design folder with no design in it, as init makes it. */
+const blankDesignText = () =>
+  designTextHash(
+    designText({
+      documents: [],
+      design: {
+        planVersions: [],
+        planVersionEntries: [],
+        codeLinks: [],
+        records: [],
+        changes: [],
+      },
+    }),
+  );
 
 /** Writes the store's design to the text form after a write. Returns
  * "written", "unchanged", or "changed-outside" when the folder was changed
@@ -115,8 +131,10 @@ export async function saveDesignText(store: ArchitectureStore) {
       await setMeta(store, { [written]: digest, [dirty]: null });
       return "unchanged" as const;
     }
-    // Text this store never wrote, or changed since it did, is kept.
-    if (held !== meta(store, written)) return "changed-outside" as const;
+    // Text this store never wrote, or changed since it did, is kept; the
+    // folder as init leaves it holds no design yet.
+    if (held !== meta(store, written) && held !== blankDesignText())
+      return "changed-outside" as const;
   }
   await writeDesignText(store.projectRoot, next, current);
   await setMeta(store, { [written]: digest, [dirty]: null });
@@ -158,8 +176,10 @@ export async function loadDesignText(
   writer?: HistoryWriter,
 ): Promise<"none" | "current" | "rebuilt" | "written"> {
   const text = await readDesignText(root);
-  if (!text) return "none";
-  const digest = designTextHash(text);
+  // No folder, or the folder as init leaves it: nothing to load (a store
+  // with design data fills the folder at its next write).
+  const digest = text && designTextHash(text);
+  if (!text || !digest || digest === blankDesignText()) return "none";
   if (await storeHolds(root, digest)) return "current";
   const store = await openArchitectureStore(root, writer ? { writer } : {});
   try {

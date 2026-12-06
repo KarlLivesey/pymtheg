@@ -1,7 +1,8 @@
 # Pymtheg working rules
 
-- Read README.md and the relevant docs/runtime-map.md, docs/support.md and
-  docs/decisions.md sections before changing semantic boundaries.
+- Read README.md, docs/support.md and the relevant internal notes (decision
+  ledger, runtime map, build plan) before changing semantic boundaries. The
+  internal notes live outside Git; the manager gives their location.
 - Keep loops small: one observable hypothesis, a narrow change, a fast meaningful
   check, and inspected output. Aim for 2–5 minutes. Do not weaken acceptance criteria
   to make a loop look successful.
@@ -41,8 +42,8 @@
 - Explain why the responsibilities of a large or substantially growing file
   belong together. Judge size by cohesion, coupling and testability. Extract
   independently verifiable responsibilities when doing so simplifies the code.
-- Build work follows docs/build-plan.md. Builders work in their own worktrees on
-  one assigned chunk and push each coherent, public-safe checkpoint to a topic
+- Build work follows the build plan in the internal notes. Builders work in
+  their own worktrees on one assigned chunk and push each coherent, public-safe checkpoint to a topic
   branch as soon as it is committed, including while checks are running. Use a
   draft pull request for work under verification. Preserve published history
   with follow-up commits. Reviewers review one pull request and do not change

@@ -81,6 +81,8 @@ export interface Report {
   session: {
     state: "Completed" | "Cancelled" | "Failed";
     requested: string;
+    /** The simulate/verify entry: only its results decide the exit status. */
+    entry?: string;
     staleFiles: string[];
   };
   diagnostics: Finding[];

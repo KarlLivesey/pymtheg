@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Dependency source as an index input (docs/decisions.md, "Rust dependency
-// source"). A registry package that Cargo.lock pins by version and checksum
+// Dependency source as an index input. A registry package that Cargo.lock pins by version and checksum
 // has fixed source. It is read from Cargo's registry checkout under
 // CARGO_HOME, and only when the cached archive there has that checksum, so the
 // text is the lock entry's and never changes for it. A package whose source

@@ -4,6 +4,7 @@ import type {
   PlanItem,
   PlanLocation,
 } from "../../src/architecture/schema";
+import { RecordPicker } from "./RecordPicker";
 
 /** Kinds that name code, or a store of data, usually say where they will live. */
 const placedKinds = new Set([
@@ -21,10 +22,12 @@ const placedKinds = new Set([
 export function PlanStructureFields({
   item,
   entities,
+  revision,
   onChange,
 }: {
   item: PlanItem;
   entities: ArchitectureEntity[];
+  revision: string;
   onChange: (next: (old: PlanItem) => PlanItem) => void;
 }) {
   // Clearing a field removes it: optional record fields are absent, never undefined.
@@ -37,9 +40,9 @@ export function PlanStructureFields({
       return next;
     };
   const self = "plan:" + item.id;
-  const parents = entities
-    .filter((e) => e.id.startsWith("plan:") && !e.conflictOf && e.id !== self)
-    .sort((a, b) => a.name.localeCompare(b.name));
+  const parent = item.parent
+    ? entities.find((e) => e.id === item.parent && !e.conflictOf)
+    : undefined;
   const location = item.location ?? {};
   const setLocation = (key: keyof PlanLocation, value: string) => {
     const next: Record<string, string> = {};
@@ -56,24 +59,33 @@ export function PlanStructureFields({
   };
   return (
     <>
-      <label>
-        Part of
-        <select
-          aria-label="Part of"
-          value={item.parent ?? ""}
-          onChange={(e) => onChange(set("parent", e.target.value || undefined))}
-        >
-          <option value="">Not part of another record</option>
-          {item.parent && !parents.some((p) => p.id === item.parent) && (
-            <option value={item.parent}>{item.parent} (not found)</option>
+      <fieldset className="plan-parent">
+        <legend>Part of</legend>
+        <p>
+          {item.parent
+            ? parent
+              ? `${parent.name} (${parent.kind.replaceAll("-", " ")})`
+              : `${item.parent} (not found)`
+            : "Not part of another record"}{" "}
+          {item.parent && (
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => onChange(set("parent", undefined))}
+            >
+              Not part of another record
+            </button>
           )}
-          {parents.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name} ({p.kind.replaceAll("-", " ")})
-            </option>
-          ))}
-        </select>
-      </label>
+        </p>
+        <RecordPicker
+          label="Part of"
+          scope="planning"
+          revision={revision}
+          exclude={[self]}
+          placeholder="Search for the record this one is part of"
+          onPick={(r) => onChange(set("parent", r.id))}
+        />
+      </fieldset>
       <details
         className="plan-location"
         open={placedKinds.has(item.kind) || !!item.location}

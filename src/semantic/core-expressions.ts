@@ -7,6 +7,7 @@ import {
   add,
   containsResource,
   expect,
+  floorKey,
   hint,
   lookup,
   resolve,
@@ -228,6 +229,17 @@ export function expression(
     local: string | null = null;
   switch (e.kind) {
     case "literal":
+      if (e.duration) {
+        t = primitive("Duration");
+        if (owner.kind !== "machine")
+          add(
+            ctx,
+            "T005",
+            "Duration literals are available in machines; elsewhere use a Nat count with its unit in the name",
+            e.span,
+          );
+        break;
+      }
       t =
         e.value === null
           ? primitive("Unit")
@@ -353,6 +365,10 @@ export function expression(
       break;
     }
     case "call": {
+      if (owner.kind === "machine" && (e.name === "min" || e.name === "max")) {
+        t = machineExtreme(ctx, e, env, owner);
+        break;
+      }
       const vs = expected
         ? variants(ctx.ir, expected)
         : new Map<string, Type | null>();
@@ -483,6 +499,10 @@ export function expression(
           variantName(e.right) ? a : undefined,
         );
       }
+      if (typeKey(a) === "Duration" || typeKey(b) === "Duration") {
+        t = durationOperation(ctx, e, a, b);
+        break;
+      }
       if (bool) {
         expect(ctx, a, primitive("Bool"), e.left.span);
         expect(ctx, b, primitive("Bool"), e.right.span);
@@ -494,13 +514,14 @@ export function expression(
         expect(ctx, b, primitive("Int"), e.right.span);
       }
       // `n - k` stays Nat where the enclosing conditions bound n by at least k.
+      const guarded = floorKey(e.left);
       const guardedNat =
         e.op === "-" &&
         typeKey(a) === "Nat" &&
-        e.left.kind === "name" &&
+        guarded !== undefined &&
         e.right.kind === "literal" &&
         typeof e.right.value === "bigint" &&
-        (ctx.floors.get(e.left.name) ?? 0n) >= e.right.value;
+        (ctx.floors.get(guarded) ?? 0n) >= e.right.value;
       t =
         bool || cmp
           ? primitive("Bool")
@@ -602,4 +623,57 @@ export function machineState(
     machine.span,
   ]);
   return undefined;
+}
+/** Duration arithmetic: durations add and subtract, scale by a Nat count and
+ * compare with durations. */
+function durationOperation(
+  ctx: CheckContext,
+  e: Extract<Expr, { kind: "binary" }>,
+  a: Type,
+  b: Type,
+): Type {
+  const duration = (t: Type) => typeKey(t) === "Duration" || t.kind === "error";
+  const count = (t: Type) => typeKey(t) === "Nat" || t.kind === "error";
+  const ok = ["+", "-", "==", "!=", "<", "<=", ">", ">="].includes(e.op)
+    ? duration(a) && duration(b)
+    : e.op === "*" && ((duration(a) && count(b)) || (count(a) && duration(b)));
+  if (!ok)
+    add(
+      ctx,
+      "T002",
+      `Durations combine with durations by ${e.op === "*" ? "+ and -" : e.op}, and multiply by a Nat count`,
+      e.span,
+    );
+  return primitive(["+", "-", "*"].includes(e.op) ? "Duration" : "Bool");
+}
+/** `min(a, b)` / `max(a, b)` in a machine: two numbers or durations. */
+function machineExtreme(
+  ctx: CheckContext,
+  e: Extract<Expr, { kind: "call" }>,
+  env: Env,
+  owner: Decl,
+): Type {
+  const types = e.args.map((a) => expression(ctx, a.expr, env, owner));
+  const [a, b] = types;
+  if (
+    e.args.length !== 2 ||
+    e.args.some((x) => x.mode !== "value") ||
+    !a ||
+    !b ||
+    types.some((t) => !["Nat", "Int", "Duration"].includes(typeKey(t))) ||
+    (typeKey(a) === "Duration") !== (typeKey(b) === "Duration")
+  ) {
+    add(
+      ctx,
+      "T004",
+      `${e.name}(a, b) takes two numbers or two durations`,
+      e.span,
+    );
+    return errorType;
+  }
+  return typeKey(a) === "Nat" && typeKey(b) === "Nat"
+    ? primitive("Nat")
+    : typeKey(a) === "Duration"
+      ? primitive("Duration")
+      : primitive("Int");
 }
