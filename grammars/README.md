@@ -17,8 +17,7 @@ Each `grammars/<language>/` directory holds:
 checks; `--write` replaces). It is a maintainer tool: `npm ci`, `npm test` and
 the package install never run it, and no install hook exists.
 `test/grammar-vendored.test.mjs` checks every manifest against its `.wasm`
-(sha256, ABI, licence, patch files). Step-by-step rebuild and update:
-`docs/changes/W2-S.md`.
+(sha256, ABI, licence, patch files).
 
 ## go
 
@@ -35,7 +34,7 @@ MIT) plus:
 
 Not taken: PR #190, which changes the tree of 1,785 files that already parse
 (W2-P). Built with tree-sitter CLI 0.27.2, wasi-sdk 34.0 and binaryen
-version_132. Three builds from these inputs gave the same bytes: W2-P's scratch build, this chunk's `--write` build and the verify run in `evidence/w2-s/build-verify.txt`.
+version_132. Three builds from these inputs gave the same bytes.
 
 ## rust
 
@@ -75,7 +74,7 @@ not upstream):
    function signature or a static item. `safe` stays an ordinary identifier
    everywhere else, unlike upstream PR #256, which reserves it.
 
-Then six more of our own from C-21 (`docs/changes/C-21.md`), each for valid
+Then six more of our own from C-21, each for valid
 Rust the grammar rejected in the sweep pins; each patch file starts with a
 header naming the Rust reference section and any upstream issue or pull
 request:
@@ -96,7 +95,7 @@ request:
 14. `0014-own-struct-pattern-turbofish.patch`: a turbofish in a struct pattern
     (`let S::<T> { .. } = ..`), the struct-pattern line of upstream PR #301.
 
-Then one from C-112 (`docs/changes/C-112.md`):
+Then one from C-112:
 
 15. `0015-own-tuple-element-attributes.patch`: outer attributes on later
     elements of a tuple expression (`(a, #[cfg(feature = "x")] b,)`, Bevy's
@@ -121,8 +120,8 @@ upstream's in the build. v0.24.2 itself already reads `&raw` on a variable named
 and 29 registry files that use `safe` as a parameter, field or macro name
 break) and PR #297 (it breaks `macro_rules` used as an identifier; W2-P).
 Built with the same tools as Go. W2-V's three builds of patches 0001–0008 gave
-the same bytes (`evidence/w2-v/build-verify.txt`). With 0009–0014 the
-`--write` build and the verify run gave the same bytes, sha256 `421c975a…`
-(`evidence/c-21/build-verify.txt`); the corpus scans used that file.
+the same bytes. With 0009–0014 the
+`--write` build and the verify run gave the same bytes, sha256 `421c975a…`;
+the corpus scans used that file.
 With 0015 (C-112) three builds gave sha256 `2cd71c12…`, and the base
-manifest still gave `421c975a…` (`evidence/c-112/production-receipts.json`).
+manifest still gave `421c975a…`.

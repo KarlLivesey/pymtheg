@@ -6,13 +6,21 @@ import { initializeBeforeWrite } from "../project/workspace.js";
 import type { HistoryWriter } from "../storage/recorded-history.js";
 import type { ArchitectureEntity } from "./schema.js";
 import {
+  planningRecordsReader,
+  type PlanningRecords,
+} from "./plan-entities.js";
+import {
   type ArchitectureStore,
   closeArchitectureStore,
   openArchitectureStore,
-  readStoreIndex,
   storeCodeLinkRows,
 } from "./store.js";
 import { CodeLinkError, type StoredCodeLink } from "./code-links-types.js";
+import {
+  loadDesignText,
+  markDesignWrite,
+  saveDesignText,
+} from "./design-sync.js";
 
 /** SQLite busy/locked after the store's bounded writer wait → `locked`. */
 export function lockError(error: unknown): unknown {
@@ -57,6 +65,13 @@ export async function withStore<T>(
   /** Create the planning store for a write that needs none to exist yet. */
   create = false,
 ): Promise<T> {
+  // The committed design text first: a clone, pull or branch switch is
+  // loaded into this checkout's store before the command reads it.
+  try {
+    await loadDesignText(root, writer);
+  } catch (error) {
+    throw lockError(error);
+  }
   // A write that needs existing records or links (add, remove, refresh)
   // cannot succeed without a planning store: it reports that and writes
   // nothing, so a failed first write never initialises the project.
@@ -72,7 +87,10 @@ export async function withStore<T>(
     throw lockError(error);
   }
   try {
-    return await use(store);
+    if (write) await markDesignWrite(store);
+    const result = await use(store);
+    if (write) await saveDesignText(store);
+    return result;
   } catch (error) {
     throw lockError(error);
   } finally {
@@ -80,22 +98,27 @@ export async function withStore<T>(
   }
 }
 
-export function planningRecords(store: ArchitectureStore | null) {
-  return ((store ? readStoreIndex(store) : undefined)?.entities ?? []).filter(
-    (e) => e.planning,
-  );
+/** The planning records, looked up and streamed from the rows when they
+ * are current (`plan-entities.ts`), never all held at once. */
+export function planningRecords(
+  store: ArchitectureStore | null,
+): PlanningRecords {
+  return planningRecordsReader(store);
 }
 
 export function selectRecord(
-  records: ArchitectureEntity[],
+  records: PlanningRecords,
   input: string,
 ):
   | { ok: true; record: ArchitectureEntity }
   | { ok: false; matches: ArchitectureEntity[] } {
   const value = input.trim();
   const id = value.startsWith("plan:") ? value : "plan:" + value;
-  let matches = records.filter((e) => e.id === id || e.id === value);
-  if (!matches.length) matches = records.filter((e) => e.key === value);
+  let matches = [
+    records.get(id),
+    id === value ? undefined : records.get(value),
+  ].filter((e): e is ArchitectureEntity => !!e);
+  if (!matches.length) matches = records.byTitle(value);
   return matches.length === 1
     ? { ok: true, record: matches[0]! }
     : { ok: false, matches };

@@ -87,11 +87,20 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
         action: "start",
         id: "v0",
         title: "First",
-        items: [{ item: "R0" }],
+        items: [{ item: "R0" }, { item: "N0", title: "Planned over MCP" }],
       }),
     ]);
     assert.equal(created.items[0].id, "plan:R0");
     assert.equal(version.error, undefined, JSON.stringify(version.error));
+    // The revision says where it was made.
+    const summary = await call("read_architecture", { section: "summary" });
+    assert.equal(summary.revisions[0].source, "Saved over MCP (plan_versions)");
+    // remove deletes a record nothing depends on, as the CLI does.
+    const removed = await call("plan_versions", {
+      action: "remove",
+      item: "N0",
+    });
+    assert.equal(removed.removed, "N0", JSON.stringify(removed));
     const ids = [];
     for (const [i, path, selector] of [
       [1, "a.go", "SaveGo"],
@@ -239,71 +248,102 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     assert.equal(conflict.structuredContent.error.code, "record-conflict");
   }));
 
-test("MCP impact names candidate callers it did not follow, and does not promote them", async () =>
-  session(async ({ root, link, call }) => {
-    await writeFile(
-      join(root, "a.go"),
-      "package p\ntype Putter interface{ Put() }\ntype A struct{}\nfunc (A) Put() {}\ntype B struct{}\nfunc (B) Put() {}\nfunc Use(p Putter) { p.Put() }\n",
-    );
-    await link("requirement", { id: "CALLER", title: "Caller requirement" });
-    await link("add", { record: "CALLER", selector: "Use" });
-    const impact = await link("requirements_for", {
-      symbol: "(A).Put",
-      impact: true,
-    });
-    assert.equal(impact.summary.impactIncomplete, true);
-    assert.ok(impact.summary.notFollowedCount >= 1);
-    assert.ok(!impact.items.some((r) => r.record === "plan:CALLER"));
-    const skipped = await call("link_result", {
-      jobId: impact.jobId,
-      section: "not_followed",
-    });
-    assert.ok(
-      skipped.items.some(
-        (s) =>
-          s.identity === "Use" &&
-          ["candidate", "possible"].includes(s.certainty),
-      ),
-    );
-  }));
-
-test("check_design first response includes bounded actionable findings, with read_run continuation", async () =>
-  session(async ({ root, call, raw }) => {
-    await writeFile(
-      join(root, "bad.pym"),
-      Array.from(
-        { length: 35 },
-        (_, i) => `flow broken${i}(n: Nat) -> Nat { return n - 1; }`,
-      ).join("\n"),
-    );
-    const reply = await raw("check_design", { file: "bad.pym" });
-    assert.equal(reply.isError, undefined);
-    assert.ok(Buffer.byteLength(JSON.stringify(reply)) <= 262144);
-    const first = reply.structuredContent;
-    assert.ok(first.findings.errors > 0);
-    assert.ok(
-      first.findings.items.length > 0 && first.findings.items.length <= 10,
-    );
-    assert.ok(first.findings.total > first.findings.items.length);
-    assert.equal(first.findings.truncated, true);
-    assert.equal(first.findings.nextOffset, first.findings.items.length);
-    assert.ok(
-      first.findings.items.some(
-        (f) =>
-          f.code === "T002" &&
-          f.message &&
-          f.why &&
-          f.nextStep &&
-          f.location.file === "bad.pym",
-      ),
-    );
-    const more = await call("read_run", {
-      runId: first.runId,
-      section: "findings",
-      offset: first.findings.nextOffset,
-      limit: 10,
-    });
-    assert.ok(more.items.length > 0);
+test("MCP impact names candidate callers it did not follow, and does not promote them; check_design's first response has bounded actionable findings with a read_run continuation; graph and requirement-link selectors and file queries preview the requested failed file first", async () =>
+  session(async ({ root, link, call, raw }) => {
+    {
+      await writeFile(
+        join(root, "a.go"),
+        "package p\ntype Putter interface{ Put() }\ntype A struct{}\nfunc (A) Put() {}\ntype B struct{}\nfunc (B) Put() {}\nfunc Use(p Putter) { p.Put() }\n",
+      );
+      await link("requirement", { id: "CALLER", title: "Caller requirement" });
+      await link("add", { record: "CALLER", selector: "Use" });
+      const impact = await link("requirements_for", {
+        symbol: "(A).Put",
+        impact: true,
+      });
+      assert.equal(impact.summary.impactIncomplete, true);
+      assert.ok(impact.summary.notFollowedCount >= 1);
+      assert.ok(!impact.items.some((r) => r.record === "plan:CALLER"));
+      const skipped = await call("link_result", {
+        jobId: impact.jobId,
+        section: "not_followed",
+      });
+      assert.ok(
+        skipped.items.some(
+          (s) =>
+            s.identity === "Use" &&
+            ["candidate", "possible"].includes(s.certainty),
+        ),
+      );
+    }
+    // check_design's first response includes bounded actionable findings.
+    {
+      await writeFile(
+        join(root, "bad.pym"),
+        Array.from(
+          { length: 35 },
+          (_, i) => `flow broken${i}(n: Nat) -> Nat { return n - 1; }`,
+        ).join("\n"),
+      );
+      const reply = await raw("check_design", { file: "bad.pym" });
+      assert.equal(reply.isError, undefined);
+      assert.ok(Buffer.byteLength(JSON.stringify(reply)) <= 262144);
+      const first = reply.structuredContent;
+      assert.ok(first.findings.errors > 0);
+      assert.ok(
+        first.findings.items.length > 0 && first.findings.items.length <= 10,
+      );
+      assert.ok(first.findings.total > first.findings.items.length);
+      assert.equal(first.findings.truncated, true);
+      assert.equal(first.findings.nextOffset, first.findings.items.length);
+      assert.ok(
+        first.findings.items.some(
+          (f) =>
+            f.code === "T002" &&
+            f.message &&
+            f.why &&
+            f.nextStep &&
+            f.location.file === "bad.pym",
+        ),
+      );
+      const more = await call("read_run", {
+        runId: first.runId,
+        section: "findings",
+        offset: first.findings.nextOffset,
+        limit: 10,
+      });
+      assert.ok(more.items.length > 0);
+    }
+    // Selectors and file queries preview the requested failed file first.
+    {
+      for (const file of ["a-broken.go", "z-broken.go"])
+        await writeFile(join(root, file), "package p\nfunc broken( {\n");
+      for (const [action, query] of [
+        ["file", "z-broken.go"],
+        ["symbol", "z-broken.go:2"],
+        ["callers", "z-broken.go:2"],
+      ]) {
+        const first = await call("code_graph", { action, query });
+        const answer =
+          first.state === "running"
+            ? await call("graph_result", { jobId: first.jobId, wait: true })
+            : first;
+        assert.equal(answer.failedFiles.total, 2);
+        assert.equal(answer.failedFiles.items[0].path, "z-broken.go");
+      }
+      await link("requirement", {
+        id: "BROKEN",
+        title: "Must name targeted broken file",
+      });
+      const refused = await link("add", {
+        record: "BROKEN",
+        selector: "z-broken.go:2",
+      });
+      assert.notEqual(refused.summary.status, "created");
+      assert.equal(refused.failedFiles.items[0].path, "z-broken.go");
+      const filtered = await link("list", { file: "z-broken.go" });
+      assert.equal(filtered.failedFiles.items[0].path, "z-broken.go");
+    }
   }));
 
 test("MCP Go toolchain decisions/state/warnings agree with CLI JSON", async () =>
@@ -404,37 +444,6 @@ test("MCP Go toolchain decisions/state/warnings agree with CLI JSON", async () =
     assert.ok(
       stale.items.some((w) => w.code === "toolchain-inputs-not-rechecked"),
     );
-  }));
-
-test("graph and requirement-link selectors/file queries preview the requested failed file first", async () =>
-  session(async ({ root, link, call }) => {
-    for (const file of ["a-broken.go", "z-broken.go"])
-      await writeFile(join(root, file), "package p\nfunc broken( {\n");
-    for (const [action, query] of [
-      ["file", "z-broken.go"],
-      ["symbol", "z-broken.go:2"],
-      ["callers", "z-broken.go:2"],
-    ]) {
-      const first = await call("code_graph", { action, query });
-      const answer =
-        first.state === "running"
-          ? await call("graph_result", { jobId: first.jobId, wait: true })
-          : first;
-      assert.equal(answer.failedFiles.total, 2);
-      assert.equal(answer.failedFiles.items[0].path, "z-broken.go");
-    }
-    await link("requirement", {
-      id: "BROKEN",
-      title: "Must name targeted broken file",
-    });
-    const refused = await link("add", {
-      record: "BROKEN",
-      selector: "z-broken.go:2",
-    });
-    assert.notEqual(refused.summary.status, "created");
-    assert.equal(refused.failedFiles.items[0].path, "z-broken.go");
-    const filtered = await link("list", { file: "z-broken.go" });
-    assert.equal(filtered.failedFiles.items[0].path, "z-broken.go");
   }));
 
 test("two stdio servers indexing the same project return completion or actionable retry, then recover", async () =>

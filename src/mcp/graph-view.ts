@@ -99,6 +99,10 @@ export function createGraphView(response: GraphResponse): GraphView {
         language: s.module,
         status: s.status,
         ...location(view, s),
+        // The declaration's doc comment, as its language module records it.
+        ...(typeof record(s.data).doc === "string"
+          ? { doc: record(s.data).doc }
+          : {}),
       };
       view.symbols.set(s.id, row);
       view.tables.symbols!.push(row);
@@ -384,6 +388,9 @@ export function createGraphView(response: GraphResponse): GraphView {
     sync: {
       mode: response.sync.mode,
       complete: response.sync.complete,
+      ...(response.sync.revision !== null
+        ? { revision: response.sync.revision }
+        : {}),
       ...(response.sync.report
         ? { reportRef: detail(view, "sync-report", response.sync.report) }
         : {}),

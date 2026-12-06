@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Studio's code graph reads over HTTP: the stored graph one level at a time.
-import { planItemDetail } from "../architecture/plan-versions-store.js";
+import type { AutoSyncStatus } from "../graph/auto-sync.js";
+import {
+  planItemDetail,
+  recordsLinkedAt,
+  requirePlanSnapshot,
+} from "../architecture/plan-versions-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import { planLevel, type PlanLevelRequest } from "./code-graph-plan.js";
@@ -21,7 +26,8 @@ import {
 const LIMIT = 4096;
 /** How many of each drift list, and of an item's connections, are sent. */
 const DRIFT_LISTED = 8,
-  CONNECTIONS_LISTED = 20;
+  CONNECTIONS_LISTED = 20,
+  LINKED_LISTED = 20;
 
 /** An item's detail with its first connections and how many it has. */
 function listedConnections<T extends { connections: unknown[] }>(detail: T) {
@@ -80,7 +86,12 @@ function request(url: URL): CodeGraphRequest | null {
   }
 }
 
-export function codeGraphRoutes(jobs: CodeGraphJobs) {
+export function codeGraphRoutes(
+  jobs: CodeGraphJobs,
+  /** Auto-sync as it stands, for the status answer. */
+  autoSync: () => Promise<AutoSyncStatus> = () =>
+    Promise.resolve({ mode: "off", pending: false }),
+) {
   return async ({
     req,
     res,
@@ -118,13 +129,24 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
     if (req.method !== "GET") return false;
     if (url.pathname === "/api/code-graph/drift")
       return send(await drift(jobs.root));
+    if (url.pathname === "/api/code-graph/planned-for")
+      return send(
+        await plannedFor(
+          jobs.root,
+          parameter(url, "path"),
+          parameter(url, "id") || undefined,
+        ),
+      );
     if (url.pathname === "/api/code-graph/plan-item")
       return send(
         listedConnections(
           await planItemDetail({
             root: jobs.root,
             item: parameter(url, "item"),
-            noSync: true,
+            ...(parameter(url, "version")
+              ? { version: parameter(url, "version") }
+              : {}),
+            storedGraph: true,
             limit: 20,
           }),
         ),
@@ -132,7 +154,12 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
     const read = request(url);
     if (!read) return false;
     try {
-      return send(await readCodeGraph(jobs, read));
+      const answer = await readCodeGraph(jobs, read);
+      return send(
+        read.op === "status" && answer && typeof answer === "object"
+          ? { ...answer, autoSync: await autoSync() }
+          : answer,
+      );
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new StudioError(
@@ -145,25 +172,61 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
 
 /**
  * The plan version the graph overlays: its items, their state now and the
- * code they link to. It never indexes (`noSync`); a project without
+ * code they link to. It never indexes or walks the project (it reads the
+ * graph as last indexed); a project without
  * planning records has no version.
  */
 /** Where plan and code disagree about connections; none without a plan. */
+/** The records linked to a file's code, or to one declaration in it, in
+ * any version: none without a plan. */
+async function plannedFor(root: string, path: string, symbol?: string) {
+  try {
+    return await recordsLinkedAt({
+      root,
+      path,
+      ...(symbol === undefined ? {} : { symbol }),
+      storedGraph: true,
+      limit: LINKED_LISTED,
+    });
+  } catch (error) {
+    if (error instanceof PlanVersionError && error.code === "no-plan")
+      return { total: 0, items: [] };
+    throw error;
+  }
+}
+
 async function drift(root: string) {
   let found;
   try {
-    found = await planDrift({ root, noSync: true });
+    found = await planDrift({ root, storedGraph: true });
   } catch (error) {
     if (error instanceof PlanVersionError && error.code === "no-plan")
       found = { compared: 0, unplanned: [], missing: [], unconfirmed: [] };
     else throw error;
   }
   // The panel lists the first few of each; the totals say how many there are.
-  return {
-    compared: found.compared,
+  const listed = {
     unplanned: found.unplanned.slice(0, DRIFT_LISTED),
     missing: found.missing.slice(0, DRIFT_LISTED),
     unconfirmed: found.unconfirmed.slice(0, DRIFT_LISTED),
+  };
+  // The listed records' titles, so a row names records the level does not show.
+  const named = new Set(
+    [...listed.unplanned, ...listed.missing, ...listed.unconfirmed].flatMap(
+      (row) => [row.from, row.to],
+    ),
+  );
+  const titles: Record<string, string> = {};
+  if (named.size) {
+    const { snapshot } = await requirePlanSnapshot({ root, noSync: true });
+    for (const record of snapshot.plan.items)
+      if (named.has("plan:" + record.id) && record.title)
+        titles["plan:" + record.id] = record.title;
+  }
+  return {
+    compared: found.compared,
+    ...listed,
+    titles,
     totals: {
       unplanned: found.unplanned.length,
       missing: found.missing.length,

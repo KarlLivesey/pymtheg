@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Flow state helpers: initial states, resource materialisation, returns
 // and linked protocol machines.
-import type { Machine } from "../language/ast.js";
-import { nodeKey } from "../language/ast.js";
+import type { Callable, Machine } from "../language/ast.js";
+import { isBorrow, nodeKey } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 import { expressionValue, type Value } from "./values.js";
 import {
@@ -10,7 +10,7 @@ import {
   type FlowProgram,
   type FlowState,
 } from "./flow-program.js";
-import { domain, product } from "./flow-domain.js";
+import { domain, product, someImplementation } from "./flow-domain.js";
 export function initialFlowStates(plan: FlowProgram): FlowState[] {
   const entry = plan.entry,
     p = plan.programs.get(entry.id)!;
@@ -45,9 +45,10 @@ export function initialFlowStates(plan: FlowProgram): FlowState[] {
         owner: 0,
         flow: entry.id,
         pc: p.entry,
-        env: Object.fromEntries(
-          entry.params.map((param, i) => [param.name, values[i]!]),
-        ),
+        env: Object.fromEntries([
+          ...entry.params.map((param, i) => [param.name, values[i]!] as const),
+          ...selfOf(plan, entry),
+        ]),
         binding: null,
         lastTag: null,
         loops: {},
@@ -64,7 +65,7 @@ export function initialFlowStates(plan: FlowProgram): FlowState[] {
         plan,
         state,
         state.frames[0]!.env[param.name]!,
-        param.mode === "borrow" ? -1 : 0,
+        isBorrow(param.mode) ? -1 : 0,
       );
   const feasible = states.filter((s) =>
     entry.meta.requires.every(
@@ -218,4 +219,14 @@ export function applyProtocolEvent(
   );
   state.protocols[machine.id] = { ...old, ...updates };
   checkProtocols(plan, state);
+}
+/** A shared interface default checked on its own: `self` is any
+ * implementation, reached only through the interface's operations. */
+function selfOf(plan: FlowProgram, entry: Callable): [string, Value][] {
+  const container = entry.member
+    ? plan.ir.symbols.get(entry.member.of)
+    : undefined;
+  return container?.kind === "interface"
+    ? [["self", someImplementation(container.name)]]
+    : [];
 }

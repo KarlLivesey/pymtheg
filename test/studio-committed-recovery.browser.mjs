@@ -90,9 +90,7 @@ try {
     "Other session draft",
   );
   await page.screenshot({
-    path: browserEvidence(
-      "evidence/product-audit/integrated-recovery-confirmed.png",
-    ),
+    path: browserEvidence("product-audit/integrated-recovery-confirmed.png"),
     fullPage: true,
   });
   console.log(

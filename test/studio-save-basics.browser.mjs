@@ -156,7 +156,7 @@ try {
   const box = await discard.boundingBox();
   assert.ok(box && box.x >= 0 && box.x + box.width <= 390, JSON.stringify(box));
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/save-basics-narrow.png"),
+    path: browserEvidence("product-audit/save-basics-narrow.png"),
     fullPage: true,
   });
   await banner

@@ -128,6 +128,11 @@ export async function runAnalysisInWorkers(
     contexts: [...contexts],
     root: dependencies?.paths.root,
     counter,
+    renamed: {
+      fresh: model.fresh,
+      renames: model.renames,
+      renameErrors: model.renameErrors,
+    },
   };
   const threads: Worker[] = [];
   const stop = () => {

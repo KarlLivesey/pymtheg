@@ -26,8 +26,16 @@ export type SyntaxNode = {
   index: number;
 };
 
-/** The plain tree under `root`, whose text is `text`. */
-export function syntaxTree(root: Node, text: string): SyntaxNode {
+/**
+ * The plain tree under `root`, whose text is `text`. A node `skip` accepts
+ * is read without its children, for a caller that never reads them; its
+ * `hasError` is still the parser's.
+ */
+export function syntaxTree(
+  root: Node,
+  text: string,
+  skip?: (node: SyntaxNode) => boolean,
+): SyntaxNode {
   const cursor = root.walk();
   try {
     let next = 0;
@@ -62,7 +70,9 @@ export function syntaxTree(root: Node, text: string): SyntaxNode {
     const stack = [top];
     let node = top;
     for (;;) {
-      if (cursor.gotoFirstChild()) {
+      const skipped = skip?.(node) === true;
+      if (skipped) node.hasError = cursor.currentNode.hasError;
+      if (!skipped && cursor.gotoFirstChild()) {
         const child = read(node, 0, cursor.currentFieldName ?? undefined);
         node.children.push(child);
         stack.push(child);

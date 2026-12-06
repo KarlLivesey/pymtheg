@@ -57,9 +57,10 @@ export async function previewProjectDocumentation(
       service,
       "Project documentation",
       {
+        // The project itself; its machine path never reaches the design.
         documents: withImportInventory(
           found.documents,
-          found.root,
+          ".",
           found.excluded,
           source.id,
           found.excludedOmitted,

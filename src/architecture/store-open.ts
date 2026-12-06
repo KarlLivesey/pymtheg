@@ -16,7 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { DatabaseSync as Database } from "node:sqlite";
-import { storageDirectory } from "../storage/local.js";
+import { openDatabase, storageDirectory } from "../storage/local.js";
 import { initializeRecordedHistory } from "../storage/recorded-history.js";
 import { legacyAcknowledgement } from "./store-reviews.js";
 
@@ -66,7 +66,8 @@ export async function prepareStorageFile(
     } finally {
       await handle.close();
     }
-    if (header[18] === 2) {
+    if (header[18] !== 2) await recoverHotJournal(file);
+    else {
       try {
         if ((await stat(file + "-wal")).size > 0)
           throw Error(
@@ -96,6 +97,37 @@ export async function prepareStorageFile(
   return { file, databaseFile, snapshotDirectory, snapshotSource };
 }
 
+/**
+ * A writer killed inside a transaction leaves a hot rollback journal, which
+ * only a writable connection can roll back; a read-only open then fails with
+ * "attempt to write a readonly database" until a writer comes along. When a
+ * journal is present, one writable connection reads the schema: SQLite rolls
+ * the journal back only if it is hot (no live writer holds its lock), so a
+ * running writer's transaction is waited out, never undone. A file this
+ * process cannot write is left as it is.
+ */
+async function recoverHotJournal(file: string) {
+  try {
+    if ((await stat(file + "-journal")).size === 0) return;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+  let db: Database;
+  try {
+    db = openDatabase(file);
+  } catch {
+    return;
+  }
+  try {
+    db.prepare("SELECT count(*) FROM sqlite_master").get();
+  } catch {
+    // Not writable here: the read-only open reports the store's state.
+  } finally {
+    db.close();
+  }
+}
+
 /** True when the backup a read-only snapshot was copied from has changed. */
 export async function snapshotChanged(source: SnapshotSource | undefined) {
   if (!source) return false;
@@ -121,7 +153,8 @@ export function storedVersionOnOpen(db: Database) {
     version !== 4 &&
     version !== 5 &&
     version !== 6 &&
-    version !== 7
+    version !== 7 &&
+    version !== 8
   )
     throw Error("Unsupported architecture storage version");
   return version;
@@ -131,7 +164,7 @@ export function storedVersionOnOpen(db: Database) {
 export function prepareJournal(db: Database) {
   db.exec("PRAGMA journal_mode=DELETE; PRAGMA synchronous=FULL;");
 }
-/** Creates the tables and upgrades older layouts to storage version 7, in one transaction. */
+/** Creates the tables and upgrades older layouts to storage version 8, in one transaction. */
 export function migrateSchema(db: Database, version: number | bigint) {
   beginImmediate(db);
   try {
@@ -195,7 +228,17 @@ export function migrateSchema(db: Database, version: number | bigint) {
     db.exec(
       "CREATE TABLE IF NOT EXISTS code_links (id TEXT PRIMARY KEY,key TEXT NOT NULL,body TEXT NOT NULL,removed INTEGER NOT NULL DEFAULT 0);",
     );
-    db.exec("PRAGMA user_version=7; COMMIT");
+    // Version 8: long document texts are stored as chunks (store-blobs.ts).
+    const blobColumns = db.prepare("PRAGMA table_info(blobs)").all();
+    if (!blobColumns.some((column) => column.name === "parts"))
+      db.exec("ALTER TABLE blobs ADD COLUMN parts TEXT");
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS blob_chunks (hash TEXT PRIMARY KEY,text TEXT NOT NULL);",
+    );
+    // A store already at version 8 has nothing to write: setting the version
+    // again would make every open commit a changed header with a full sync.
+    if (Number(version) !== 8) db.exec("PRAGMA user_version=8");
+    db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
@@ -208,4 +251,38 @@ async function fileHash(path: string): Promise<string> {
   for await (const chunk of createReadStream(path))
     digest.update(chunk as Buffer);
   return digest.digest("hex");
+}
+
+/**
+ * A planning store remembers the project identity it was first written under
+ * (`.pymtheg/project.json`). A marker naming another project (a different id
+ * after a merge, a copy or a re-init) is refused, so one project's designs
+ * are never read or written as another's. True when the store has no
+ * identity yet; its first writable open records it (`recordStoreProject`).
+ */
+export function checkStoreProject(db: Database, project: string): boolean {
+  const hasMeta = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta'")
+    .get();
+  const stored = hasMeta
+    ? db.prepare("SELECT value FROM meta WHERE key='project'").get()?.value
+    : undefined;
+  if (stored === undefined) return true;
+  if (stored !== project)
+    throw Error(
+      `The planning store belongs to project ${String(stored)}, but .pymtheg/project.json names project ${project}. Restore the project marker (for example from Git) so the identities match; nothing was changed.`,
+    );
+  return false;
+}
+/** Records the project identity in a store that has none, then checks it. */
+export function recordStoreProject(db: Database, project: string) {
+  beginImmediate(db);
+  try {
+    db.prepare("INSERT OR IGNORE INTO meta VALUES('project',?)").run(project);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  checkStoreProject(db, project);
 }

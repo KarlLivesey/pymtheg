@@ -49,7 +49,7 @@ export function registerInterfaceTool(
     "design_interface",
     {
       description:
-        "Page callable IDs (symbols) or visible type metadata (types) using query/offset/limit, inspect one type or callable interface, preview signature or standalone type edits that preserve handwritten bodies, edit an existing resource lifecycle (resource/preview_resource) or operation rules and symbolic costs (operation/preview_operation), and create new component/operation/type/resource/machine declarations. Machines use finite Bool/Nat/Int states, events and safety invariants; blank expressions stay unknown. Use creation for the target sourceHash. creation_types searches project type metadata; retain file, symbolId and sourceHash in typeSelections when calling create with a structured edit. refresh rebuilds the type list; pages require inventoryId. Preview checks selected imports and refuses changed sources. Preview only: returns source changes and affected consumers; never saves files.",
+        "Page callable IDs (symbols) or visible type metadata (types) using query/offset/limit, inspect one type or callable interface, preview signature or standalone type edits that preserve handwritten bodies, edit an existing resource lifecycle (resource/preview_resource) or operation rules and symbolic costs (operation/preview_operation), and create new component/operation/type/resource/machine declarations. Machines use finite Bool/Nat/Int/Duration states, timers and a clock, events (fair ones happen once they stay possible), safety invariants and eventually rules; blank expressions stay unknown. Use creation for the target sourceHash. creation_types searches project type metadata; retain file, symbolId and sourceHash in typeSelections when calling create with a structured edit. refresh rebuilds the type list; pages require inventoryId. Preview checks selected imports and refuses changed sources. Preview only: returns source changes and affected consumers; never saves files.",
       annotations,
       inputSchema: z
         .object({
@@ -98,10 +98,10 @@ export function registerInterfaceTool(
           a.runId,
           ctx.mcpReq.signal,
         ),
-        ir = run.ir;
+        ir = await agentWorkspace.typedModel(workspace, run, ctx.mcpReq.signal);
       if (!ir)
         throw Error(
-          "This run’s typed model is no longer retained (only the three newest are kept). Check the source again and use the new runId.",
+          "The typed model for this run cannot be derived again because its source changed. Check the design again and use the new runId.",
         );
       if (a.action === "symbols" || a.action === "types") {
         const file = a.file
@@ -116,7 +116,9 @@ export function registerInterfaceTool(
           a.action === "types"
             ? describeInterfaceTypes(ir, file)
             : ir.declarations
-                .filter((d) => ["flow", "op", "rule"].includes(d.kind))
+                .filter((d) =>
+                  ["flow", "op", "rule", "interface", "impl"].includes(d.kind),
+                )
                 .filter((d) => !a.file || d.span.file === file)
                 .map((d) => ({
                   symbolId: d.id,

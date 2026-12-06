@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   recordCodeLinksSchema,
   type RecordCodeLinks as Links,
@@ -7,6 +7,7 @@ import {
 import { api } from "./api";
 import { LinkedCodeDifference } from "./LinkedCodeDifference";
 import { LinkCodeSearch } from "./LinkCodeSearch";
+import { ReindexCode } from "./ReindexCode";
 
 const stateLabel: Record<string, string> = {
   ok: "unchanged",
@@ -18,12 +19,21 @@ const stateLabel: Record<string, string> = {
 };
 
 /** A planning record's requirement links to code (made with `pymtheg link` or MCP). */
-export function RecordCodeLinks({ record }: { record: string }) {
-  // Keyed by record, so a newly selected record shows "Reading" until its answer arrives.
+export function RecordCodeLinks({
+  record,
+  changes = 0,
+}: {
+  record: string;
+  /** Counts planning store changes made anywhere; each one reads again. */
+  changes?: number;
+}) {
   // Bumped after linking or removing, to read the record's links again.
   const [version, setVersion] = useState(0);
+  // Keyed by record and read. While a newer read runs, the record's last
+  // links stay shown (marked as updating), but never an older "No code".
+  const key = `${record}\n${version}\n${changes}`;
   const [loaded, setLoaded] = useState<{
-    record: string;
+    key: string;
     links?: Links;
     error?: string;
   } | null>(null);
@@ -32,32 +42,67 @@ export function RecordCodeLinks({ record }: { record: string }) {
     api("architecture/code-links?record=" + encodeURIComponent(record))
       .then(
         (value) =>
-          live &&
-          setLoaded({ record, links: recordCodeLinksSchema.parse(value) }),
+          live && setLoaded({ key, links: recordCodeLinksSchema.parse(value) }),
       )
       .catch(
         (e: unknown) =>
           live &&
           setLoaded({
-            record,
+            key,
             error: e instanceof Error ? e.message : String(e),
           }),
       );
     return () => {
       live = false;
     };
-  }, [record, version]);
-  const remove = (link: string) =>
-    api("architecture/code-links/remove", { link })
-      .then(() => setVersion((v) => v + 1))
+  }, [record, key]);
+  const [notice, setNotice] = useState("");
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  // Accept a changed link after review (the CLI and MCP refresh).
+  const accept = (link: string) =>
+    api("architecture/code-links/refresh", { link })
+      .then((value) => {
+        setNotice((value as { message: string }).message);
+        setVersion((v) => v + 1);
+      })
       .catch((e: unknown) =>
         setLoaded({
-          record,
+          key,
           error: e instanceof Error ? e.message : String(e),
         }),
       );
-  const current = loaded?.record === record ? loaded : null,
-    links = current?.links ?? null,
+  // Accept the link the record's planned location proposes (never automatic).
+  const linkProposed = (ref: string) =>
+    api("architecture/code-links/add", { record, selector: ref })
+      .then((value) => {
+        setNotice((value as { message: string }).message);
+        setVersion((v) => v + 1);
+      })
+      .catch((e: unknown) =>
+        setLoaded({
+          key,
+          error: e instanceof Error ? e.message : String(e),
+        }),
+      );
+  // Removing asks first: the link whose removal is being confirmed.
+  const [confirming, setConfirming] = useState("");
+  const remove = (link: string) =>
+    api("architecture/code-links/remove", { link })
+      .then(() => {
+        setConfirming("");
+        setVersion((v) => v + 1);
+      })
+      .catch((e: unknown) =>
+        setLoaded({
+          key,
+          error: e instanceof Error ? e.message : String(e),
+        }),
+      );
+  const current = loaded?.key === key ? loaded : null,
+    previous = loaded?.key.startsWith(record + "\n") ? loaded : null,
+    reading = !current,
+    shownLinks = (current ?? previous)?.links ?? null,
+    links = reading && !shownLinks?.links.length ? null : shownLinks,
     error = current?.error ?? "";
   return (
     <section aria-labelledby="record-code-links">
@@ -67,11 +112,34 @@ export function RecordCodeLinks({ record }: { record: string }) {
       ) : !links ? (
         <p role="status">Reading linked code…</p>
       ) : !links.links.length ? (
-        <p className="muted">
-          No code is linked to this record yet. Link it below, with{" "}
-          <code>pymtheg link add</code> or with the MCP tool{" "}
-          <code>requirement_links</code>.
-        </p>
+        <>
+          <p className="muted">
+            No code is linked to this record yet. Link it below, with{" "}
+            <code>pymtheg link add</code> or with the MCP tool{" "}
+            <code>requirement_links</code>.
+          </p>
+          {links.proposal?.status === "proposed" && links.proposal.ref ? (
+            <p>
+              The planned location matches the {links.proposal.kind}{" "}
+              <code>{links.proposal.name}</code> in{" "}
+              <code>
+                {links.proposal.path}
+                {links.proposal.line ? ":" + links.proposal.line : ""}
+              </code>
+              .{" "}
+              <button
+                type="button"
+                onClick={() => void linkProposed(links.proposal!.ref!)}
+              >
+                Link {links.proposal.kind} {links.proposal.name}
+              </button>
+            </p>
+          ) : (
+            links.proposal && (
+              <p className="muted">No link proposed: {links.proposal.reason}</p>
+            )
+          )}
+        </>
       ) : (
         <>
           <ul>
@@ -83,28 +151,71 @@ export function RecordCodeLinks({ record }: { record: string }) {
                   {link.line ? ":" + link.line : ""}
                 </code>{" "}
                 — <strong>{stateLabel[link.state] ?? link.state}</strong>
-                {link.state !== "ok" && <> · {link.message}</>}{" "}
-                <button
-                  type="button"
-                  className="text-link"
-                  onClick={() => void remove(link.id)}
-                >
-                  Remove link to {link.name}
-                </button>
+                {link.state !== "ok" && <> · {link.message}</>}
+                {link.recordChanged && (
+                  <> · this record changed since the link was reviewed</>
+                )}{" "}
+                {confirming === link.id ? (
+                  <span
+                    role="group"
+                    aria-label={`Remove link to ${link.name}?`}
+                  >
+                    Remove this link? Its history is kept.{" "}
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => void remove(link.id)}
+                    >
+                      Remove
+                    </button>{" "}
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => setConfirming("")}
+                    >
+                      Keep link
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="text-link"
+                    onClick={() => setConfirming(link.id)}
+                  >
+                    Remove link to {link.name}
+                  </button>
+                )}
+                {(link.state === "changed" ||
+                  link.state === "moved" ||
+                  link.recordChanged) && (
+                  <>
+                    {" "}
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => void accept(link.id)}
+                    >
+                      Accept change to {link.name}
+                    </button>
+                  </>
+                )}
                 {link.state === "changed" && (
                   <LinkedCodeDifference link={link.id} />
                 )}
               </li>
             ))}
           </ul>
+          {reading && <p role="status">Updating linked code…</p>}
           <p className="muted">
             {links.staleFiles
-              ? `${links.staleFiles} source files changed since the last code index; run pymtheg link check to update these states.`
-              : "States are from the last code index; pymtheg link check re-indexes and checks."}
+              ? `${links.staleFiles} source files changed since the last code index; re-index to update these states.`
+              : "States are from the last code index."}
           </p>
         </>
       )}
-      {links && (
+      {notice && <p role="status">{notice}</p>}
+      <ReindexCode onIndexed={reload} />
+      {previous && (
         <LinkCodeSearch
           record={record}
           onLinked={() => setVersion((v) => v + 1)}

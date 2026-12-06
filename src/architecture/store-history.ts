@@ -16,12 +16,14 @@ import {
 import { ArchitectureConflict } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
 import { checkpointStorageBytes, retainedBytes } from "./store-accounting.js";
+import { blobCost, eachBlob, putBlob } from "./store-blobs.js";
 import { readDraft } from "./store-records.js";
 import {
   legacyAcknowledgement,
   syncAcknowledgements,
 } from "./store-reviews.js";
 import { listRevisions } from "./store-revisions.js";
+import { exportDesignData, mergeDesignData } from "./store-design.js";
 
 export function exportHistory(db: Database, version: number) {
   const snapshots = db
@@ -50,23 +52,21 @@ export function exportHistory(db: Database, version: number) {
       snapshot: snapshotHash,
     }),
   );
-  const blobs = db
-    .prepare(
-      version === 1
-        ? "SELECT hash,text FROM documents GROUP BY hash"
-        : "SELECT hash,text FROM blobs ORDER BY hash",
-    )
-    .all();
+  const blobs =
+    version === 1
+      ? db.prepare("SELECT hash,text FROM documents GROUP BY hash").all()
+      : [...eachBlob(db, version)];
   const active = db
     .prepare("SELECT value FROM meta WHERE key='active'")
     .get()?.value;
   return validateHistory({
-    schema: "pymtheg.architecture-history/v3",
+    schema: "pymtheg.architecture-history/v4",
     active,
     snapshots,
     revisions,
     blobs,
     draft: readDraft(db).draft,
+    design: exportDesignData(db),
   });
 }
 
@@ -191,7 +191,7 @@ export function commitValidatedHistory(
     const additional =
       archive.blobs
         .filter((blob) => !known.has(blob.hash))
-        .reduce((n, blob) => n + Buffer.byteLength(blob.text), 0) +
+        .reduce((n, blob) => n + blobCost(db, version, blob.text), 0) +
       archive.snapshots
         .filter((snapshot) => !knownSnapshots.has(snapshot.id))
         .reduce(
@@ -227,15 +227,15 @@ export function commitValidatedHistory(
       throw Error(
         "History import exceeds the retained-content quota; existing history was preserved.",
       );
-    const putBlob = db.prepare("INSERT OR IGNORE INTO blobs VALUES(?,?)"),
-      putSnapshot = db.prepare(
+    const putSnapshot = db.prepare(
         "INSERT OR IGNORE INTO revisions VALUES(?,?,?,?,?)",
       ),
       putDocument = db.prepare("INSERT OR IGNORE INTO documents VALUES(?,?,?)"),
       putCheckpoint = db.prepare(
         "INSERT OR IGNORE INTO checkpoints VALUES(?,?,?,?,?)",
       );
-    for (const blob of archive.blobs) putBlob.run(blob.hash, blob.text);
+    for (const blob of archive.blobs)
+      putBlob(db, version, blob.hash, blob.text);
     for (const snapshot of archive.snapshots) {
       putSnapshot.run(
         snapshot.id,
@@ -297,6 +297,7 @@ export function commitValidatedHistory(
       }
     }
     syncAcknowledgements(db);
+    const design = mergeDesignData(db, archive.design);
     if (retainedBytes(db, version) > architectureLimits.retainedBytes)
       throw Error("Retained-content quota exceeded");
     if (!current)
@@ -311,6 +312,7 @@ export function commitValidatedHistory(
       active: current ?? archive.active,
       keptCurrent: !!current,
       recoveryDraftRetained: !!archive.draft,
+      design,
     };
   } catch (error) {
     db.exec("ROLLBACK");

@@ -21,13 +21,14 @@ const sources = (directory) =>
           : [],
   );
 
-/** Every module a `new Worker(new URL("./x.js", import.meta.url))` starts. */
+/** Every module a `new Worker(new URL("./x.js", import.meta.url))` or a
+ * spare-pool `startWorker(pool, new URL(...))` starts. */
 function workerEntries() {
   const entries = new Set();
   for (const file of sources("src")) {
     const text = readFileSync(join(root, file), "utf8");
     for (const match of text.matchAll(
-      /new Worker\(\s*(?:[\w.]+ \?\?\s*)?new URL\(\s*"(\.\.?\/[^"]+)\.js"/g,
+      /(?:new Worker|startWorker)\(\s*(?:[\w.]+,\s*)?(?:[\w.]+ \?\?\s*)?new URL\(\s*"(\.\.?\/[^"]+)\.js"/g,
     ))
       entries.add(join(dirname(file), `${match[1]}.ts`));
   }

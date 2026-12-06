@@ -143,7 +143,7 @@ export async function createCodeLink(
         records: chosen.matches.map((r) => ({ id: r.id, title: r.name })),
         message: chosen.matches.length
           ? `“${input.record}” names several planning records; use a record ID. Nothing was linked.`
-          : `No planning record “${input.record}”. Create it with “link requirement”. Nothing was linked.`,
+          : `No planning record “${input.record}”. Create it with “plan add ${input.record} --title TEXT” (MCP: plan_versions, action plan). Nothing was linked.`,
       };
     const choice = await chooseSymbol(root, input.selector, input);
     const graph = choice.graph;
@@ -183,6 +183,7 @@ export async function createCodeLink(
       refreshed: null,
       note: input.note ?? "",
       ...reviewedTextField(text),
+      reviewedRecordHash: chosen.record.contentHash,
     };
     if (input.writer) value.created = input.writer.now();
     const key = JSON.stringify([
@@ -265,11 +266,11 @@ export async function unlinkedWork(
     const records = planningRecords(store);
     const links = readLinks(store);
     const linked = new Set(links.map((l) => l.record));
-    const requirements = records
-      .filter(
-        (r) => r.kind === "requirement" && !linked.has(r.id) && !r.conflictOf,
-      )
-      .map((r) => ({ id: r.id, title: r.name }));
+    // Requirement records streamed by kind (the rows, when current).
+    const requirements: { id: string; title: string }[] = [];
+    for (const r of records.each(new Set(["requirement"])))
+      if (!linked.has(r.id) && !r.conflictOf)
+        requirements.push({ id: r.id, title: r.name });
     const fromPlan = await plannedItems(root, records, linked, input, store);
     const publicRule =
       "Go: name starts with an upper-case letter (methods included); Rust: recorded visibility starts with `pub` (methods in `impl` blocks included); TypeScript/JavaScript: declaration text starts with `export`, plus methods of such an exported class in the same file whose text does not start with `private`, `protected` or `#`. Kinds: " +

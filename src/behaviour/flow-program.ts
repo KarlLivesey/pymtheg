@@ -11,6 +11,9 @@ import {
 } from "../semantic/core.js";
 import type { Span } from "../shared/identity.js";
 import type { Value, Environment } from "./values.js";
+import { expandMachine } from "./machine-expand.js";
+import { composeMachine } from "./machine-compose.js";
+import { lowerMachineData } from "./machine-data.js";
 export class FlowUnsupported extends Error {}
 export interface FlowScope {
   inputs?: Record<string, unknown[]>;
@@ -25,6 +28,9 @@ interface Instruction {
     | "for-next"
     | "retry-enter"
     | "retry-test"
+    | "parallel"
+    | "while-enter"
+    | "while-test"
     | "end";
   stmt: Stmt | null;
   next: number;
@@ -32,6 +38,8 @@ interface Instruction {
   no?: number;
   arms?: Record<string, { target: number; binding: string | null }>;
   loop?: number;
+  /** A parallel block's branch entries, one per branch call. */
+  branches?: number[];
 }
 interface Program {
   flow: Callable;
@@ -48,7 +56,9 @@ export interface Frame {
   lastTag: string | null;
   loops: Record<string, { index: bigint; values: Value[] | bigint }>;
   cancelling: boolean;
-  pending?: { op: string; binding: string | null };
+  pending?: { op: string; binding: string | null; args: Environment };
+  /** Per parallel block (by instruction), the branches not yet run. */
+  parallel?: Record<string, number[]>;
 }
 export interface RuntimeResource {
   type: string;
@@ -88,6 +98,11 @@ export interface FlowGraph {
   edges: { from: number; to: number; operation: string; span: Span }[];
   assumptions: string[];
   entryId: string;
+  /**
+   * States where the flow can take no step and no path reaches a finished
+   * state: it cannot complete (a call that is never submitted or answered).
+   */
+  blocked?: { state: number; message: string; span: Span }[];
 }
 function program(flow: Callable): Program {
   const code: Instruction[] = [];
@@ -122,6 +137,16 @@ function program(flow: Callable): Program {
         code[test]!.yes = bodyEntry;
         code[test]!.loop = test;
         next = add({ op: "for-enter", stmt, next: test, loop: test });
+      } else if (stmt.kind === "while") {
+        // The body returns to the test. A bounded loop counts iterations;
+        // an unbounded one keeps no counter, so repeated states still close.
+        const test = add({ op: "while-test", stmt, next }),
+          bodyEntry = block(stmt.body, test);
+        code[test]!.yes = bodyEntry;
+        code[test]!.loop = test;
+        next = stmt.bound
+          ? add({ op: "while-enter", stmt, next: test, loop: test })
+          : test;
       } else if (stmt.kind === "retry") {
         const test = add({ op: "retry-test", stmt, next }),
           bodyEntry = block(stmt.body, test);
@@ -134,6 +159,14 @@ function program(flow: Callable): Program {
           no: next,
           loop: test,
         });
+      } else if (stmt.kind === "parallel") {
+        // One instruction both starts and joins the block; each branch call
+        // returns to it.
+        const join = add({ op: "parallel", stmt, next });
+        code[join]!.branches = stmt.body.map((b) =>
+          add({ op: "statement", stmt: b, next: join }),
+        );
+        next = join;
       } else next = add({ op: "statement", stmt, next });
     }
     return next;
@@ -231,18 +264,25 @@ export function compileFlow(
       if (machine?.kind !== "machine")
         throw new FlowUnsupported("Unresolved operation protocol");
       if (
-        d.params.length ||
+        machine.events.find((e) => e.name === d.meta.protocol!.submit)?.params
+          ?.length
+      )
+        throw new FlowUnsupported(
+          "A protocol submit event cannot take index binders yet",
+        );
+      if (
+        d.params.some((p) => p.mode === "take") ||
         resourceResult(ir, ir.types.get(nodeKey(d.result.span)))
       )
         throw new FlowUnsupported(
-          "Linked protocol operations currently require no parameters and no resource-valued result",
+          "Linked protocol operations currently cannot take resources or return a resource-valued result",
         );
       if (scope.results?.[d.name])
         throw new FlowUnsupported(
           "Linked protocol outcomes cannot be replaced by a result scope",
         );
       const instance = protocols.get(machine.id) ?? {
-        machine,
+        machine: expandProtocol(ir, machine),
         submits: new Set<string>(),
       };
       instance.submits.add(d.meta.protocol.submit);
@@ -261,4 +301,18 @@ export function compileFlow(
       "Sequential structured flow semantics; abstract operation outcomes are contract assumptions; safety only",
     ]),
   };
+}
+function expandProtocol(ir: ProjectIR, machine: Machine): Machine {
+  try {
+    const expanded = expandMachine(composeMachine(ir, machine));
+    // Outcome guards are evaluated with flow values, where an enum variant
+    // is a tagged value, not the checked machine's variant name.
+    if (lowerMachineData(ir, expanded) !== expanded)
+      throw new FlowUnsupported(
+        "Protocol machines with enum or record state are not linked yet",
+      );
+    return expanded;
+  } catch (error) {
+    throw new FlowUnsupported(String(error));
+  }
 }

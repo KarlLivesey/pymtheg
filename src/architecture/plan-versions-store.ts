@@ -9,9 +9,15 @@
  * checkpoint through Studio's revision-checked document edit; the version
  * change itself is one table transaction. Every function returns plain
  * JSON-safe data for CLI, MCP and Studio wrappers. */
+import { proposeLink, type LinkProposal } from "./code-links-planned.js";
 import { releaseWriteLock, takeWriteLock } from "../storage/write-lock.js";
 import { ArchitectureConflict, nativePlanPath } from "./import-merge.js";
-import { lockError, projectRoot, withStore } from "./code-links-store.js";
+import {
+  lockError,
+  planningExists,
+  projectRoot,
+  withStore,
+} from "./code-links-store.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
 import { planSchema, type PlanItem } from "./schema.js";
@@ -22,16 +28,16 @@ import {
   storeHasDocument,
 } from "./store.js";
 import { planRecords, type PlanRecordInput } from "./plan-records.js";
-import { newPlanItem } from "./planning.js";
 import {
   planVersionsSchema,
   PlanVersionError,
   type EntryProgressState,
   type ItemLink,
   type PlanVersion,
+  type PlanVersionEntry,
 } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
-import { progressContext } from "./plan-progress.js";
+import { progressContext, settledStatuses } from "./plan-progress.js";
 import {
   codeItemStatuses,
   statusFromCode,
@@ -40,6 +46,9 @@ import {
 import { recordsWithCodeAt, withPlanCode, type PlanCode } from "./plan-code.js";
 import { planRecordsReader, type PlanRecords } from "./plan-records-read.js";
 import type { ArchitectureStore } from "./store.js";
+import type { CheckpointOptions } from "./store-content.js";
+import { versionShape, type PlanReading } from "./plan-version-shape.js";
+import * as graphStore from "../graph/store.js";
 
 export {
   PlanVersionError,
@@ -53,12 +62,7 @@ export interface PlanSnapshot {
   revision: string;
   plan: { items: PlanItem[] } & Record<string, unknown>;
 }
-/** What a plan-version read needs: the revision and the records, read from
- * the rows when they are current (`plan-records-read.ts`). */
-export interface PlanReading {
-  revision: string;
-  records: PlanRecords;
-}
+export type { PlanReading };
 
 /** The head plan from an open store; null when there is none. Code links
  * are read separately, a record at a time (`plan-code.ts`). */
@@ -104,10 +108,7 @@ export async function withPlan<T>(
   return withStore(root, write, input.writer, withHeadPlan, orEmpty);
   async function withHeadPlan(store: ArchitectureStore | null) {
     if (!store || (!orEmpty && !storeHasDocument(store, nativePlanPath)))
-      throw new PlanVersionError(
-        "no-plan",
-        "This project has no planning records yet. Start a version with items that have titles (they are created), or create a record first.",
-      );
+      throw new PlanVersionError("no-plan", noPlan(!!store));
     let items: readonly PlanItem[] | undefined;
     const plan: PlanReading = {
       revision: storeActiveRevisionId(store) ?? "",
@@ -133,6 +134,18 @@ export async function withPlan<T>(
   }
 }
 
+/** Why there is no plan. With no planning database (and so no committed
+ * `.pymtheg/design/`, which would have been loaded), says where one comes from. */
+function noPlan(hasDatabase: boolean) {
+  return (
+    "This project has no planning records yet. " +
+    (hasDatabase
+      ? ""
+      : "This checkout has no committed design data (.pymtheg/design/) and no local planning database; if the design was made in another checkout, commit its .pymtheg/design/ there and pull. ") +
+    "Start a version with items that have titles (they are created), or create a record first."
+  );
+}
+
 /** The head plan (records and revision), without reading code; refuses
  * when there is none. */
 export async function requirePlanSnapshot(input: CodeLinkOptions) {
@@ -141,49 +154,8 @@ export async function requirePlanSnapshot(input: CodeLinkOptions) {
     readPlanDocument(store),
   );
   if (!snapshot)
-    throw new PlanVersionError(
-      "no-plan",
-      "This project has no planning records yet. Start a version with items that have titles (they are created), or create a record first.",
-    );
+    throw new PlanVersionError("no-plan", noPlan(await planningExists(root)));
   return { root, snapshot };
-}
-
-/** Creates the plan with the change's first new record when the project has
- * none: that record is saved the way `link requirement` saves one (which also
- * creates the planning store), and the change then applies to it like any
- * other record. */
-async function firstRecordIfNoPlan(input: ChangePlanVersionInput) {
-  const root = await projectRoot(input.root);
-  const hasPlan = await withStore(root, false, input.writer, (store) => {
-    const index = store ? readStoreIndex(store) : null;
-    return !!index?.documents.some((d) => d.path === nativePlanPath);
-  });
-  if (hasPlan) return;
-  const first =
-    input.action === "start" || input.action === "plan"
-      ? input.items?.find((i) => i.title?.trim())
-      : undefined;
-  if (!first) return;
-  const studio = await import("../studio/service.js");
-  const service = input.studio ?? studio.createStudioService(root);
-  try {
-    const head = (await studio.architectureHead(service)) ?? "";
-    const id = first.item.replace(/^plan:/, "");
-    await studio.savePlanItem(
-      service,
-      head,
-      {
-        ...newPlanItem(id),
-        kind: first.kind ?? "requirement",
-        title: first.title!.trim(),
-        detail: first.note ?? "",
-      },
-      `Add ${first.kind ?? "requirement"} ${id}`,
-      input.signal ?? new AbortController().signal,
-    );
-  } finally {
-    if (!input.studio) await studio.close(service);
-  }
 }
 
 export interface ProgressCounts {
@@ -206,6 +178,16 @@ export interface PlanVersionItem {
   reason?: string;
   /** Active code links now (state from the code-link resolver). */
   links: { id: string; state: string; identity: string; path: string }[];
+  /** Built with no code link of its own: the built records that satisfy it
+   * or are its parts (at most five), each with some of its linked code. */
+  builtThrough?: {
+    item: string;
+    title: string;
+    links: { identity: string; path: string }[];
+  }[];
+  /** No code link yet and a planned location: the link it proposes (only
+   * when exactly one symbol is there), or why none is. Never applied. */
+  proposal?: LinkProposal;
 }
 export interface PlanVersionStatus {
   schema: typeof planVersionsSchema;
@@ -228,6 +210,11 @@ export interface PlanVersionStatus {
     /** Items still to build (planned or unverified): the first 100, and how many. */
     toBuild: string[];
     toBuildTotal: number;
+    /** The open version only: records planned in the current plan whose
+     * linked code is gone (a link resolved `missing`), whether or not they
+     * are in this version: the first 100, and how many. */
+    missingCode: MissingCode[];
+    missingCodeTotal: number;
     /** One page of the version's items (or of those to build, with `toBuildOnly`). */
     items: PlanVersionItem[];
     itemsTotal: number;
@@ -235,6 +222,15 @@ export interface PlanVersionStatus {
     nextOffset: number | null;
   } | null;
   graph: GraphSummary | null;
+}
+
+export interface MissingCode {
+  item: string;
+  record: string;
+  title: string;
+  kind: string;
+  /** The links whose code is gone. */
+  links: { id: string; state: string; identity: string; path: string }[];
 }
 
 export interface StatusPage {
@@ -260,6 +256,7 @@ const emptyCounts = (): ProgressCounts => ({
 });
 const listedGroups = 100;
 const listedToBuild = 100;
+const listedMissing = 100;
 function pageArgument(
   value: number | undefined,
   fallback: number,
@@ -303,6 +300,49 @@ function itemRow(
   };
 }
 
+/** Code planned in the current plan but no longer there: each record with
+ * a link resolved `missing`, in record order. A version is a shape of the
+ * design, so records built in an earlier version count as well; superseded
+ * records and those dropped from the version do not. Without a code graph
+ * nothing can be confirmed gone. */
+function missingCode(
+  records: PlanRecords,
+  code: PlanCode,
+  entryOf: (item: string) => PlanVersionEntry | undefined,
+): { items: MissingCode[]; total: number } {
+  const items: MissingCode[] = [];
+  let total = 0;
+  if (!code.view) return { items, total };
+  for (const { record, links } of code.records()) {
+    if (!record.startsWith("plan:")) continue;
+    const gone = links.filter((l) => l.state === "missing");
+    if (!gone.length) continue;
+    const item = record.slice(5);
+    const found = records.record(item);
+    if (
+      !found ||
+      found.status === "superseded" ||
+      entryOf(item)?.state === "dropped"
+    )
+      continue;
+    total++;
+    if (items.length < listedMissing)
+      items.push({
+        item,
+        record,
+        title: found.title,
+        kind: found.kind,
+        links: gone.map(({ id, state, identity, path }) => ({
+          id,
+          state,
+          identity,
+          path,
+        })),
+      });
+  }
+  return { items, total };
+}
+
 /** One pass over the chosen version's entries: progress, groups, the items
  * still to build and one page of rows. Memory is one page plus the groups. */
 function statusFrom(
@@ -314,7 +354,12 @@ function statusFrom(
   const db = store.db;
   const offset = pageArgument(page.offset, 0, Number.MAX_SAFE_INTEGER);
   const limit = Math.max(1, pageArgument(page.limit, 100, 1000));
-  const chosen = table.chooseVersion(db, page.version);
+  // A finished version is shown in its own shape (`plan-version-shape.ts`).
+  const { version: chosen, plan: shape } = versionShape(
+    store,
+    snapshot,
+    page.version,
+  );
   if (page.version && !chosen)
     throw new PlanVersionError(
       "invalid-input",
@@ -322,8 +367,15 @@ function statusFrom(
     );
   let version: PlanVersionStatus["version"] = null;
   if (chosen) {
-    const judge = progressContext(snapshot.records, code.linksOf, (id) =>
-      table.versionEntry(db, chosen.id, id),
+    // The entry being read and its links, which the judge asks for again.
+    let current: { entry: PlanVersionEntry; links: ItemLink[] } | undefined;
+    const judge = progressContext(
+      shape.records,
+      (id) => (id === current?.entry.item ? current.links : code.linksOf(id)),
+      (id) =>
+        id === current?.entry.item
+          ? current.entry
+          : table.versionEntry(db, chosen.id, id),
     );
     const progress = emptyCounts();
     const groups = new Map<string, ProgressCounts>();
@@ -331,7 +383,7 @@ function statusFrom(
     const items: PlanVersionItem[] = [];
     let matching = 0;
     for (const entry of table.versionEntries(db, chosen.id)) {
-      const current = code.linksOf(entry.item);
+      current = { entry, links: code.linksOf(entry.item) };
       const state = judge.state(entry.item);
       const counts = groups.get(entry.group) ?? emptyCounts();
       for (const c of [progress, counts]) {
@@ -344,8 +396,41 @@ function statusFrom(
       if (page.toBuildOnly && !left) continue;
       const index = matching++;
       if (index < offset || index >= offset + limit) continue;
-      items.push(itemRow(snapshot.records, entry, state, current));
+      const row = itemRow(shape.records, entry, state, current.links);
+      // Built through other records: name them and their code.
+      if (state === "built" && !current.links.length) {
+        const through = [
+          ...shape.records.satisfiersOf(entry.item),
+          ...shape.records.partsOf(entry.item),
+        ]
+          .filter((id) => judge.state(id) === "built")
+          .slice(0, 5);
+        if (through.length)
+          row.builtThrough = through.map((id) => ({
+            item: id,
+            title: shape.records.record(id)?.title ?? "",
+            links: code
+              .linksOf(id)
+              .slice(0, 3)
+              .map(({ identity, path }) => ({ identity, path })),
+          }));
+      }
+      const record = current.links.length
+        ? undefined
+        : shape.records.record(entry.item);
+      const proposal =
+        record && code.graph && code.view
+          ? proposeLink(code.graph, code.view, record)
+          : null;
+      if (proposal) row.proposal = proposal;
+      items.push(row);
     }
+    const missing =
+      chosen.status === "open"
+        ? missingCode(snapshot.records, code, (id) =>
+            table.versionEntry(db, chosen.id, id),
+          )
+        : { items: [], total: 0 };
     version = {
       ...chosen,
       progress,
@@ -355,6 +440,8 @@ function statusFrom(
       groupsTotal: groups.size,
       toBuild,
       toBuildTotal: progress.planned + progress.unverified,
+      missingCode: missing.items,
+      missingCodeTotal: missing.total,
       items,
       itemsTotal: matching,
       offset,
@@ -374,6 +461,24 @@ function statusFrom(
     version,
     graph: code.summary,
   };
+}
+
+/** A page of every version, newest first, with each one's item count (the
+ * rows `status` lists), and how many there are. Reads no code. */
+export async function planVersionsPage(
+  input: CodeLinkOptions,
+  offset: number,
+  limit: number,
+): Promise<Pick<PlanVersionStatus, "versions" | "versionsTotal">> {
+  const root = await projectRoot(input.root);
+  return withStore(root, false, input.writer, (store) =>
+    store
+      ? {
+          versions: table.versionsPage(store.db, offset, limit),
+          versionsTotal: table.versionCount(store.db),
+        }
+      : { versions: [], versionsTotal: 0 },
+  );
 }
 
 export type PlanVersionStatusInput = CodeLinkOptions & StatusPage;
@@ -412,23 +517,64 @@ export type ChangePlanVersionInput = CodeLinkOptions &
   PlanVersionChange & {
     /** Studio passes its own service so the write goes through its writer. */
     studio?: StudioService;
+    /** Who made the change, shown with the revision (default: Studio). */
+    source?: string;
   } & Omit<StatusPage, "version">;
 
 const bare = (id: string) => id.replace(/^plan:/, "");
 
+/** What a write of the plan's records uses from its caller. */
+export type RecordWriteInput = CodeLinkOptions & {
+  studio?: StudioService;
+  source?: string;
+};
+
 /** Writes records changed by `items` as a plan checkpoint (only when they
  * change), returning the plan revision to use afterwards. */
-async function writeRecords(
-  input: ChangePlanVersionInput,
+/** The plan a change starts from: the head plan, or an empty one when the
+ * project has no records yet (its first change creates the plan). */
+export async function planToChange(input: RecordWriteInput) {
+  const root = await projectRoot(input.root);
+  const snapshot = await withStore(
+    root,
+    false,
+    input.writer,
+    (store): PlanSnapshot =>
+      readPlanDocument(store) ?? {
+        revision: (store && storeActiveRevisionId(store)) ?? "",
+        plan: { schema: "pymtheg.plan/v1", items: [] },
+      },
+  );
+  return { root, snapshot };
+}
+
+/** Each item's code links now, for the baselines of items a change plans
+ * (none before the project has a plan). */
+async function linksNow(input: ChangePlanVersionInput, items: string[]) {
+  try {
+    return await withPlan(
+      { ...input, orEmpty: true },
+      false,
+      (_s, _p, code) =>
+        new Map(items.map((item) => [item, code.linksOf(item)])),
+    );
+  } catch (error) {
+    if (error instanceof PlanVersionError && error.code === "no-plan")
+      return new Map<string, ItemLink[]>();
+    throw error;
+  }
+}
+
+/** Saves the plan with `items` as one checkpoint, with `inTransaction`
+ * written in the same transaction: a refusal there saves neither. */
+export async function saveRecords(
+  input: RecordWriteInput,
   root: string,
   snapshot: PlanSnapshot,
-  items: readonly PlannedItem[],
+  items: PlanItem[],
   label: string,
-) {
-  const next = planRecords(snapshot.plan.items, items, snapshot.revision);
-  if (JSON.stringify(next) === JSON.stringify(snapshot.plan.items))
-    return { plan: snapshot.plan, revision: snapshot.revision };
-  const plan = { ...snapshot.plan, items: next };
+  inTransaction: NonNullable<CheckpointOptions["inTransaction"]>,
+): Promise<string> {
   const studio = await import("../studio/service.js");
   const service = input.studio ?? studio.createStudioService(root);
   try {
@@ -436,11 +582,14 @@ async function writeRecords(
       service,
       snapshot.revision,
       nativePlanPath,
-      JSON.stringify(plan, null, 2),
+      JSON.stringify({ ...snapshot.plan, items }, null, 2),
       label,
       input.signal ?? new AbortController().signal,
+      false,
+      inTransaction,
+      input.source,
     );
-    return { plan, revision: saved.id };
+    return saved.id;
   } catch (error) {
     const mapped = lockError(error);
     if (mapped !== error) throw mapped;
@@ -477,30 +626,56 @@ async function recordsLabel(
   return `Plan version ${name}: ${count} item${count === 1 ? "" : "s"}`;
 }
 
-/** Applies one change: records first (a plan checkpoint, when any change),
- * then the version change in one table transaction; returns the status of
- * the version changed (or started). */
+/** Applies one change and returns the status of the version changed (or
+ * started). A change that edits records saves them and the version change
+ * as one checkpoint transaction, so a refused or interrupted change saves
+ * nothing; any other change is one table transaction. */
 export async function changePlanVersion(
   input: ChangePlanVersionInput,
 ): Promise<PlanVersionStatus & { checkpoint: string | null }> {
-  await firstRecordIfNoPlan(input);
   const items =
     input.action === "start" || input.action === "plan"
       ? (input.items ?? []).map((i) => ({ ...i, item: bare(i.item) }))
       : [];
-  let checkpoint: string | null = null;
-  if (items.length) {
-    const before = await requirePlanSnapshot(input);
-    const written = await writeRecords(
-      input,
-      before.root,
-      before.snapshot,
-      items,
-      await recordsLabel(input, before.root, items.length),
-    );
-    if (written.revision !== before.snapshot.revision)
-      checkpoint = written.revision;
+  if (items.length && (input.action === "start" || input.action === "plan")) {
+    const { root, snapshot } = await planToChange(input);
+    // Refuses an unknown record with no title before anything is written.
+    const next = planRecords(snapshot.plan.items, items, snapshot.revision);
+    if (JSON.stringify(next) !== JSON.stringify(snapshot.plan.items)) {
+      const links = await linksNow(
+        input,
+        items.map((i) => i.item),
+      );
+      const linksOf = (item: string) => links.get(item) ?? [];
+      const entries = items.map((i) => ({ item: i.item, group: i.group }));
+      const action = input;
+      let changed: PlanVersion | undefined;
+      const checkpoint = await saveRecords(
+        input,
+        root,
+        snapshot,
+        next,
+        await recordsLabel(input, root, items.length),
+        (db, recorded, saved) => {
+          const target = { db, recorded };
+          changed =
+            action.action === "start"
+              ? table.startVersionIn(
+                  target,
+                  { ...action, startedFrom: saved },
+                  entries,
+                  linksOf,
+                )
+              : table.planItemsIn(target, entries, linksOf);
+        },
+      );
+      return {
+        ...(await planVersionStatus({ ...input, version: changed!.id })),
+        checkpoint,
+      };
+    }
   }
+  const checkpoint: string | null = null;
   // A version can start before the project has its first record.
   const orEmpty = input.action === "start";
   return withPlan({ ...input, orEmpty }, true, (store, snapshot, code) => {
@@ -575,11 +750,23 @@ export interface PlanItemDetail {
   acceptance: string;
   /** Where the item is meant to live in code, when the plan says. */
   location?: PlanItem["location"];
+  /** A question's answer: the settled records (an accepted decision) that
+   * satisfy it. Empty while it is open; absent for other kinds. */
+  answeredBy?: string[];
   /** Planned connections: this record's links, and records linking to it.
    * part-of is the record's parent (out) and its parts (in). */
   connections: { direction: "out" | "in"; kind: string; target: string }[];
-  /** Active code links now. */
-  code: { id: string; state: string; identity: string; path: string }[];
+  /**
+   * Active code links now; `doc` is the linked declaration's doc comment, to
+   * read beside the item's design note (`note`).
+   */
+  code: {
+    id: string;
+    state: string;
+    identity: string;
+    path: string;
+    doc?: string;
+  }[];
   /** One page of the versions that included the item, oldest first, with its
    * state there, and how many there are. */
   versions: {
@@ -595,6 +782,8 @@ export interface PlanItemDetail {
 export interface PlanItemDetailInput extends CodeLinkOptions {
   /** Record ID: `R1` or `plan:R1`. */
   item: string;
+  /** Read the record as this version shaped it (default: the current plan). */
+  version?: string;
   /** Version history page (default 0 and 100). */
   offset?: number;
   limit?: number;
@@ -617,13 +806,22 @@ export async function planCodeStatuses(
 export async function planItemDetail(
   input: PlanItemDetailInput,
 ): Promise<PlanItemDetail> {
-  return withPlan(input, false, (store, snapshot, code) => {
+  return withPlan(input, false, (store, current, code) => {
     const id = bare(input.item);
+    const shaped = input.version
+      ? versionShape(store, current, input.version)
+      : { version: null, plan: current };
+    if (input.version && !shaped.version)
+      throw new PlanVersionError(
+        "invalid-input",
+        `No plan version ${input.version}.`,
+      );
+    const snapshot = shaped.plan;
     const record = snapshot.records.record(id);
     if (!record)
       throw new PlanVersionError(
         "item-not-found",
-        `No planning record ${id}.`,
+        `No planning record ${id}${input.version ? ` in version ${input.version}` : ""}.`,
         [id],
       );
     const links = code.linksOf(id);
@@ -649,6 +847,21 @@ export async function planItemDetail(
       note: record.detail,
       acceptance: record.acceptance,
       ...(record.location ? { location: record.location } : {}),
+      ...(record.kind === "question"
+        ? {
+            answeredBy: snapshot.records
+              .connectionsInto(id)
+              .filter(
+                (c) =>
+                  c.kind === "satisfies" &&
+                  settledStatuses.has(
+                    snapshot.records.record(c.from.replace(/^plan:/, ""))
+                      ?.status ?? "",
+                  ),
+              )
+              .map((c) => c.from),
+          }
+        : {}),
       connections: [
         ...partOf(record).map((target) => ({
           direction: "out" as const,
@@ -666,17 +879,28 @@ export async function planItemDetail(
           target: c.from,
         })),
       ],
-      code: links.map(({ id, state, identity, path }) => ({
-        id,
-        state,
-        identity,
-        path,
-      })),
+      code: links.map(({ id, state, identity, path, graphId }) => {
+        const doc =
+          code.graph && graphId
+            ? (
+                graphStore.getSymbol(code.graph, graphId)?.data as
+                  | { doc?: unknown }
+                  | undefined
+              )?.doc
+            : undefined;
+        return {
+          id,
+          state,
+          identity,
+          path,
+          ...(typeof doc === "string" ? { doc } : {}),
+        };
+      }),
       versions: history.rows.map(({ version, status, entry }) => ({
         version,
         status,
         group: entry.group,
-        state: progressContext(snapshot.records, code.linksOf, (item) =>
+        state: progressContext(current.records, code.linksOf, (item) =>
           table.versionEntry(store.db, version, item),
         ).state(id),
         ...(entry.reason ? { reason: entry.reason } : {}),
@@ -706,8 +930,8 @@ export async function planVersionConnections(
   items: { from: string; to: string; kind: string }[];
 }> {
   const { offset, limit } = pageOf(input);
-  return withPlan(input, false, (store, plan) => {
-    const version = table.chooseVersion(store.db, input.version);
+  return withPlan(input, false, (store, current) => {
+    const { version, plan } = versionShape(store, current, input.version);
     if (!version) return { total: 0, items: [] };
     const inVersion = (id: string) =>
       !!table.versionEntry(store.db, version.id, bare(id));
@@ -735,11 +959,12 @@ function atPathAnswer(
   exact: boolean,
   offset: number,
   limit: number,
+  withCounts = true,
 ) {
   const page = plan.records.atPath(path, offset, limit, exact);
   const rows = inVersionRows(store, plan, code, versionId, page.items);
   const counts = emptyCounts();
-  if (rows.version) {
+  if (rows.version && withCounts) {
     const versionName = rows.version;
     const judge = progressContext(plan.records, code.linksOf, (id) =>
       table.versionEntry(store.db, versionName, id),
@@ -758,24 +983,40 @@ export type AtPathAnswer = {
   total: number;
   /** By version state, over every match in the version (not only the page). */
   counts: ProgressCounts;
-  items: (PlanVersionItem & { inVersion: boolean; parts: number })[];
+  items: PlannedRow[];
+};
+/** A record as a status row, with whether the version holds it, how many
+ * parts it has, where it is planned to live and what it is part of. */
+export type PlannedRow = PlanVersionItem & {
+  inVersion: boolean;
+  parts: number;
+  path?: string;
+  /** The record it is part of (`R1`). */
+  parent?: string;
 };
 /** One page of the records planned at a project path, or under a folder
- * (only at the path with `exact`), with counts by version state. */
+ * (only at the path with `exact`), with counts by version state (zero with
+ * `counts: false`, which reads only the page and its total). */
 export async function plannedAtPath(
-  input: PlanPageInput & { path: string; version?: string; exact?: boolean },
+  input: PlanPageInput & {
+    path: string;
+    version?: string;
+    exact?: boolean;
+    counts?: boolean;
+  },
 ): Promise<{ version: string | null } & AtPathAnswer> {
   const { offset, limit } = pageOf(input);
-  return withPlan(input, false, (store, plan, code) =>
+  return withPlan(input, false, (store, current, code) =>
     atPathAnswer(
       store,
-      plan,
+      versionShape(store, current, input.version).plan,
       code,
       input.version,
       input.path,
       !!input.exact,
       offset,
       limit,
+      input.counts ?? true,
     ),
   );
 }
@@ -789,7 +1030,8 @@ export async function plannedAtPaths(
   },
 ): Promise<{ version: string | null; byPath: Record<string, AtPathAnswer> }> {
   const { limit } = pageOf(input);
-  return withPlan(input, false, (store, plan, code) => {
+  return withPlan(input, false, (store, current, code) => {
+    const { plan } = versionShape(store, current, input.version);
     const byPath: Record<string, AtPathAnswer> = {};
     let version: string | null = null;
     for (const path of new Set(input.paths)) {
@@ -841,6 +1083,8 @@ function inVersionRows(
         ),
         inVersion: !!entry,
         parts: plan.records.partsCount(record.id),
+        ...(record.location?.path ? { path: record.location.path } : {}),
+        ...(record.parent ? { parent: bare(record.parent) } : {}),
       };
     }),
   };
@@ -899,8 +1143,8 @@ export async function planItemsWithCodeAt(
   input: PlanPageInput & { path: string; version?: string },
 ): Promise<{ version: string | null } & CodeAtAnswer> {
   const { offset, limit } = pageOf(input);
-  return withPlan(input, false, (store, plan, code) => {
-    const version = table.chooseVersion(store.db, input.version);
+  return withPlan(input, false, (store, current, code) => {
+    const { version, plan } = versionShape(store, current, input.version);
     return {
       version: version?.id ?? null,
       ...codeAtAnswer(store, plan, code, version, input.path, offset, limit),
@@ -913,12 +1157,39 @@ export async function planItemsWithCodeAtPaths(
   input: PlanPageInput & { paths: string[]; version?: string },
 ): Promise<{ version: string | null; byPath: Record<string, CodeAtAnswer> }> {
   const { limit } = pageOf(input);
-  return withPlan(input, false, (store, plan, code) => {
-    const version = table.chooseVersion(store.db, input.version);
+  return withPlan(input, false, (store, current, code) => {
+    const { version, plan } = versionShape(store, current, input.version);
     const byPath: Record<string, CodeAtAnswer> = {};
     for (const path of new Set(input.paths))
       byPath[path] = codeAtAnswer(store, plan, code, version, path, 0, limit);
     return { version: version?.id ?? null, byPath };
+  });
+}
+
+/** One page of the records, in any version or none, with an active code
+ * link recorded in a file and, given `symbol` (a graph declaration id),
+ * resolving to that declaration now: code built in a finished version keeps
+ * its planned item and notes beside it. */
+export async function recordsLinkedAt(
+  input: PlanPageInput & { path: string; symbol?: string },
+): Promise<{ total: number; items: string[] }> {
+  const { offset, limit } = pageOf(input);
+  return withPlan(input, false, (store, plan, code) => {
+    let total = 0;
+    const items: string[] = [];
+    for (const record of recordsWithCodeAt(store.db, input.path)) {
+      const id = bare(record);
+      if (
+        id === record ||
+        !plan.records.record(id) ||
+        (input.symbol !== undefined &&
+          !code.linksOf(id).some((link) => link.graphId === input.symbol))
+      )
+        continue;
+      if (total >= offset && items.length < limit) items.push(id);
+      total++;
+    }
+    return { total, items };
   });
 }
 
@@ -933,7 +1204,8 @@ export async function plannedPartsInVersion(
   items: (PlanVersionItem & { inVersion: boolean; parts: number })[];
 }> {
   const { offset, limit } = pageOf(input);
-  return withPlan(input, false, (store, plan, code) => {
+  return withPlan(input, false, (store, current, code) => {
+    const { plan } = versionShape(store, current, input.version);
     const parts = plan.records.parts(input.item, offset, limit);
     return {
       ...inVersionRows(store, plan, code, input.version, parts.items),
@@ -953,8 +1225,8 @@ export async function plannedUnplaced(
   items: (PlanVersionItem & { inVersion: boolean; parts: number })[];
 }> {
   const { offset, limit } = pageOf(input);
-  return withPlan(input, false, (store, plan, code) => {
-    const version = table.chooseVersion(store.db, input.version);
+  return withPlan(input, false, (store, current, code) => {
+    const { version, plan } = versionShape(store, current, input.version);
     if (!version) return { version: null, total: 0, items: [] };
     let total = 0;
     const page: PlanItem[] = [];

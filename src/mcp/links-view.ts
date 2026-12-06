@@ -124,6 +124,7 @@ interface SymbolSource {
   name?: string;
   line?: number | null | undefined;
   reason?: string;
+  doc?: string;
 }
 
 export function makeLinkView(
@@ -156,6 +157,7 @@ export function makeLinkView(
     name: preview(s.name),
     line: s.line ?? null,
     ...(s.reason ? { reason: preview(s.reason) } : {}),
+    ...(s.doc ? { doc: s.doc } : {}),
   });
   const stored = (s: StoredCodeLink) => ({
     id: s.id,
@@ -171,6 +173,7 @@ export function makeLinkView(
     ...stored(r.link),
     state: r.state,
     recordPresent: r.recordPresent,
+    recordChanged: r.recordChanged ?? false,
     current: r.current ? symbol(r.current) : null,
     differs: r.differs,
     suggestions: r.suggestions.map(symbol),
@@ -179,8 +182,9 @@ export function makeLinkView(
     mayBeHiddenBy: r.mayBeHiddenBy.slice(0, 20),
     hiddenFileCount: r.mayBeHiddenBy.length,
     message: preview(r.message),
-    next:
-      r.state === "ok"
+    next: r.recordChanged
+      ? "The planning record changed since this link was reviewed: review the record and the code, then refresh the link."
+      : r.state === "ok"
         ? "No refresh needed."
         : r.state === "moved" || r.state === "changed"
           ? "Review current code, then explicitly refresh this link if accepted."
@@ -215,7 +219,10 @@ export function makeLinkView(
     libraryPassed: result.passed ?? null,
     allowMoved: result.allowMoved ?? false,
     failingCount: result.failing?.length ?? 0,
-    orphanedCount: result.orphaned?.length ?? 0,
+    orphanedCount:
+      result.orphaned?.length ??
+      result.links?.filter((l) => !l.recordPresent).length ??
+      0,
     verificationComplete,
     graph: graph
       ? {

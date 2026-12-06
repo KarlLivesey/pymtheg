@@ -19,7 +19,7 @@ export function witnessInputs(
   owner: Callable,
   call: Span,
   condition: Expr,
-  mode: "precondition" | "postcondition",
+  mode: "precondition" | "postcondition" | "arithmetic",
 ) {
   type Fact = {
     inputs: Set<string>;
@@ -302,7 +302,7 @@ export function witnessInputs(
   function body(statements: Stmt[], inherited: Map<string, Fact>) {
     const env = new Map(inherited);
     for (const s of statements) {
-      if (s.kind === "let") {
+      if (s.kind === "let" || s.kind === "assign") {
         env.set(s.name, fact(s.expr, env));
         continue;
       }
@@ -323,6 +323,14 @@ export function witnessInputs(
         )
           target(f);
         if (mode === "postcondition" && s.kind === "return") target(f);
+        // A division: the statement whose expression holds it.
+        if (
+          mode === "arithmetic" &&
+          e.span.file === call.file &&
+          e.span.start <= call.start &&
+          call.end <= e.span.end
+        )
+          target(f);
       }
       if (s.kind === "for") {
         const nested = new Map(env);

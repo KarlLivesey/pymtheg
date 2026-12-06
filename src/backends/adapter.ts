@@ -7,14 +7,32 @@ import type { ProjectIR } from "../semantic/core.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import {
   displayTrace,
+  entryDeclaration,
+  type GeneratedModel,
   replay,
   sourceMappingValid,
+  type TraceState,
 } from "../behaviour/model.js";
 import {
   runExplore,
   type RunExploreOptions,
 } from "../behaviour/explore-runner.js";
 import { lowerInWorker } from "../behaviour/runner.js";
+import { replayLiveness } from "../behaviour/explore-liveness.js";
+/**
+ * For a flow's flowCanComplete violation, why the flow is blocked at the
+ * trace's final state (flowGraph's `blocked`), as a finding suffix.
+ */
+function blockedReason(
+  model: GeneratedModel,
+  verdict: { property: string; trace?: TraceState[] },
+): string | undefined {
+  if (verdict.property !== "flowCanComplete" || !verdict.trace?.length)
+    return undefined;
+  const last = Number(verdict.trace.at(-1)!.values.state) - 1;
+  const blocked = model.flow?.graph.blocked?.find((b) => b.state === last);
+  return blocked ? `: ${blocked.message}` : undefined;
+}
 export interface BackendOptions {
   entry: string;
   method?: "exhaustive" | "sample";
@@ -32,6 +50,14 @@ async function readJson(file: string): Promise<unknown> {
     throw Error("Scope file exceeds 16 MiB limit");
   return JSON.parse(await readFile(file, "utf8")) as unknown;
 }
+/**
+ * The entry a report session records: the selected flow or machine's
+ * declaration ID, so that only its results decide the exit status; the name
+ * as given when no single entry matches.
+ */
+export function sessionEntry(ir: ProjectIR, entry: string): string {
+  return entryDeclaration(ir, entry)?.id ?? entry;
+}
 /** Runs `verify` (exhaustive) or `simulate` (sample) on the built-in engines. */
 export async function runBackend(
   ir: ProjectIR,
@@ -39,8 +65,8 @@ export async function runBackend(
   signal: AbortSignal,
   exploreOptions: RunExploreOptions = {},
 ): Promise<AnalysisResult[]> {
-  const d = ir.declarations.find((d) => d.name === options.entry),
-    id = d?.id ?? options.entry,
+  const d = entryDeclaration(ir, options.entry),
+    id = sessionEntry(ir, options.entry),
     span = d?.span ?? { file: ir.snapshot.sources[0]!.file, start: 0, end: 0 };
   const failed = (
     category: string,
@@ -72,7 +98,13 @@ export async function runBackend(
   } catch (e) {
     return failed("B101", String(e));
   }
-  const plan = await lowerInWorker(ir, options.entry, scopeData ?? {}, signal);
+  const plan = await lowerInWorker(
+    ir,
+    options.entry,
+    scopeData ?? {},
+    signal,
+    exploreOptions.spares,
+  );
   if (signal.aborted) return failed("B130", "User cancelled", "cancelled");
   if (plan.kind !== "supported")
     return failed(
@@ -113,7 +145,7 @@ export async function runBackend(
   const scopeIssue = scopeIssueResult(ir, model);
   const reason =
     search.completion === "state_budget"
-      ? `State budget stateBudget=${options.stateBudget ?? 1_000_000} exhausted. This property remains unresolved.`
+      ? `State budget stateBudget=${options.stateBudget ?? 1_000_000} exhausted.${model.machine.clock ? " Each timer multiplies the states by its bound in clock steps; a coarser clock step or shorter timer bounds make the model smaller." : ""} This property remains unresolved.`
       : search.completion === "timed_out"
         ? `Time budget timeoutMs=${options.timeoutMs} exhausted. This property remains unresolved.`
         : search.completion === "cancelled"
@@ -121,6 +153,55 @@ export async function runBackend(
           : search.completion === "engine_error"
             ? `Built-in worker/engine error: ${search.error}. This property remains unresolved.`
             : "Search reached a source domain boundary. This property remains unresolved.";
+  const scope = {
+    snapshotHash: ir.snapshot.id,
+    modelHash: model.hash,
+    configurationHash: hash(json({ options, scope: scopeData })),
+    bounds: {
+      ...model.bounds,
+      ...(method === "sample"
+        ? {
+            maxSteps: String(options.maxSteps),
+            maxSamples: String(options.maxSamples),
+          }
+        : { stateBudget: String(options.stateBudget ?? 1_000_000) }),
+    },
+    ...(method === "sample" ? { seed: options.seed } : {}),
+  };
+  const toolVersions = {
+    pymtheg: packageVersion,
+    engine: "builtin",
+    node: process.versions.node,
+  };
+  const measurements = {
+    backendMs: elapsedMs,
+    ...(search.measurements
+      ? {
+          ...search.measurements,
+          distinctStates: search.measurements.statesVisited,
+        }
+      : {}),
+  };
+  const engine =
+    method === "sample"
+      ? "Built-in seeded sampler"
+      : "Built-in exhaustive breadth-first search";
+  const unresolvedCompletion = (): AnalysisResult["completion"] =>
+    search.completion === "cancelled"
+      ? "cancelled"
+      : search.completion === "timed_out"
+        ? "timed_out"
+        : search.completion === "engine_error"
+          ? "failed"
+          : "incomplete";
+  const unresolvedCode =
+    search.completion === "cancelled"
+      ? "B130"
+      : search.completion === "timed_out"
+        ? "B124"
+        : search.completion === "engine_error"
+          ? "B104"
+          : "B108";
   const records = [...search.properties, search.domain].map((verdict) => {
     const domain = verdict === search.domain;
     const property = model.properties.find(
@@ -132,13 +213,7 @@ export async function runBackend(
     const validation = verdict.trace ? replay(model, verdict.trace, ir) : null;
     const completion: AnalysisResult["completion"] = !unresolved
       ? "complete"
-      : search.completion === "cancelled"
-        ? "cancelled"
-        : search.completion === "timed_out"
-          ? "timed_out"
-          : search.completion === "engine_error"
-            ? "failed"
-            : "incomplete";
+      : unresolvedCompletion();
     const message =
       verdict.verdict === "incomplete"
         ? reason
@@ -165,29 +240,12 @@ export async function runBackend(
         completion,
         method: method === "sample" ? "simulation" : "finite_model_check",
         exhaustive: method === "exhaustive" && search.completion === "complete",
-        scope: {
-          snapshotHash: ir.snapshot.id,
-          modelHash: model.hash,
-          configurationHash: hash(json({ options, scope: scopeData })),
-          bounds: {
-            ...model.bounds,
-            ...(method === "sample"
-              ? {
-                  maxSteps: String(options.maxSteps),
-                  maxSamples: String(options.maxSamples),
-                }
-              : { stateBudget: String(options.stateBudget ?? 1_000_000) }),
-          },
-          ...(method === "sample" ? { seed: options.seed } : {}),
-        },
+        scope,
         assumptions: model.assumptions,
         outstandingObligations: unresolved ? [message] : [],
         witnessValidation: violation ? "source_replayed" : "not_applicable",
         witnessOrDerivation: {
-          engine:
-            method === "sample"
-              ? "Built-in seeded sampler"
-              : "Built-in exhaustive breadth-first search",
+          engine,
           verdict: verdict.verdict,
           searchCompletion: search.completion,
           distinctStates: search.measurements?.statesVisited ?? null,
@@ -218,7 +276,7 @@ export async function runBackend(
             : [
                 finding(
                   "B010",
-                  `Invariant ${verdict.property} violated${validation!.domainViolations.length ? " in a state outside its declared range. Fix the event's range violation first; do not weaken the invariant to hide it." : ""}`,
+                  `Invariant ${verdict.property} violated${blockedReason(model, verdict) ?? ""}${validation!.domainViolations.length ? " in a state outside its declared range. Fix the event's range violation first; do not weaken the invariant to hide it." : ""}`,
                   property!.span,
                   "error",
                   validation!.events.map((e) => e.span),
@@ -228,35 +286,102 @@ export async function runBackend(
           : unresolved
             ? [
                 finding(
-                  search.completion === "cancelled"
-                    ? "B130"
-                    : search.completion === "timed_out"
-                      ? "B124"
-                      : search.completion === "engine_error"
-                        ? "B104"
-                        : "B108",
+                  unresolvedCode,
                   message,
                   property?.span ?? model.machine.span,
                   search.completion === "engine_error" ? "error" : "warning",
                 ),
               ]
             : [],
-        toolVersions: {
-          pymtheg: packageVersion,
-          engine: "builtin",
-          node: process.versions.node,
-        },
-        measurements: {
-          backendMs: elapsedMs,
-          ...(search.measurements
-            ? {
-                ...search.measurements,
-                distinctStates: search.measurements.statesVisited,
-              }
-            : {}),
-        },
+        toolVersions,
+        measurements,
       },
     );
   });
-  return scopeIssue ? [...records, scopeIssue] : records;
+  const liveness = (search.liveness ?? []).map((verdict) => {
+    const rule = model.machine.liveness!.find(
+      (l) => l.name === verdict.property,
+    )!;
+    const violation = verdict.verdict === "violated";
+    const vacuous = verdict.verdict === "vacuous";
+    const unresolved =
+      verdict.verdict === "incomplete" || (!!scopeIssue && !violation);
+    const validation = violation
+      ? replayLiveness(model, rule.name, verdict.trace!, verdict.loopsTo)
+      : null;
+    const message = vacuous
+      ? `The trigger of ${rule.name} never holds in a reachable state, so the rule was never exercised. Check the trigger, or the events that should reach it.`
+      : verdict.verdict !== "incomplete"
+        ? "Resolve the unused scope entries before treating this property as checked"
+        : method === "sample"
+          ? "Sampling cannot show that something eventually happens; run verify for an exhaustive check. This property remains unresolved."
+          : reason;
+    return result(ir, id + "/eventually/" + rule.name, "behaviour", {
+      propertyHash: hash(json(rule)),
+      outcome: violation
+        ? "counterexample"
+        : unresolved || vacuous
+          ? "inconclusive"
+          : "no_counterexample",
+      completion: vacuous
+        ? "incomplete"
+        : !unresolved
+          ? "complete"
+          : method === "sample" && search.completion === "complete"
+            ? "incomplete"
+            : unresolvedCompletion(),
+      method: method === "sample" ? "simulation" : "finite_model_check",
+      exhaustive: method === "exhaustive" && search.completion === "complete",
+      scope,
+      assumptions: model.assumptions,
+      outstandingObligations: unresolved || vacuous ? [message] : [],
+      witnessValidation: violation ? "source_replayed" : "not_applicable",
+      witnessOrDerivation: {
+        engine,
+        verdict: verdict.verdict,
+        searchCompletion: search.completion,
+        distinctStates: search.measurements?.statesVisited ?? null,
+        ...(violation
+          ? {
+              events: validation!.events,
+              states: displayTrace(model, verdict.trace!),
+              ...(verdict.loopsTo === undefined
+                ? { stops: true }
+                : { loopsTo: verdict.loopsTo }),
+              sourceReplay: validation!.valid,
+            }
+          : {}),
+      },
+      diagnostics: violation
+        ? [
+            finding(
+              "B015",
+              verdict.loopsTo === undefined
+                ? `Eventually rule ${rule.name} fails: the run stops in a state where it does not hold`
+                : `Eventually rule ${rule.name} fails: after its trigger the run repeats its last ${verdict.trace!.length - 1 - verdict.loopsTo} step(s) for ever without it holding, and that loop starves no fair event`,
+              rule.span,
+              "error",
+              validation!.events.map((e) => e.span),
+              validation!.events.map((e) => e.operation),
+            ),
+          ]
+        : unresolved || vacuous
+          ? [
+              finding(
+                vacuous
+                  ? "B016"
+                  : method === "sample" && search.completion === "complete"
+                    ? "B108"
+                    : unresolvedCode,
+                message,
+                rule.span,
+                search.completion === "engine_error" ? "error" : "warning",
+              ),
+            ]
+          : [],
+      toolVersions,
+      measurements,
+    });
+  });
+  return [...records, ...liveness, ...(scopeIssue ? [scopeIssue] : [])];
 }

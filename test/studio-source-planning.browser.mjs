@@ -78,6 +78,10 @@ try {
   });
   await expect(work).toContainText("pay.pym#Order changed");
   console.log("Found source drift in Needs attention");
+  // The planning overview's categories are on the records view.
+  await page
+    .getByRole("button", { name: "Design records", exact: true })
+    .click();
   await page
     .getByRole("button", { name: /1 Requirement/, exact: true })
     .click();
@@ -109,7 +113,7 @@ try {
     .click();
   await expect(link.locator("details pre").last()).toContainText("flow charge");
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/source-linked-plan.png"),
+    path: browserEvidence("product-audit/source-linked-plan.png"),
     fullPage: true,
   });
   await form
@@ -136,6 +140,9 @@ try {
     "has changed since this plan reviewed it",
   );
   await expect(work).not.toContainText("Source contract");
+  await page
+    .getByRole("button", { name: "Design records", exact: true })
+    .click();
   await page
     .getByRole("button", { name: /1 Requirement/, exact: true })
     .click();

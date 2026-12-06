@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
-// Studio plan versions panel: progress, built from code links, carry, finish
-// and drift, through the real server and a headless browser. Ordering comes
+// Studio plan versions panel: progress, built from code links, carry and drop
+// with a reason, finish, adding an existing record, and drift, through the
+// real server and a headless browser. Ordering comes
 // from visible page state, never from sleeps.
 import { browserExecutable, browserType } from "./browser-launch.mjs";
 import { browserEvidence } from "./browser-evidence.mjs";
 import { expect as baseExpect } from "@playwright/test";
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -49,7 +51,7 @@ try {
     executablePath: browserExecutable(),
   });
   const page = await (
-    await browser.newContext({ viewport: { width: 1400, height: 1000 } })
+    await browser.newContext({ viewport: { width: 1920, height: 1080 } })
   ).newPage();
   await page.goto(app.url);
   await page.getByRole("button", { name: "Architecture", exact: true }).click();
@@ -64,23 +66,39 @@ try {
   await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
     "start in app.ts (ok)",
   );
+  // At 1080p the first item is on the first screen, under the tabs, not
+  // pushed below it by the planning overview and revision picker.
+  const first = await items
+    .getByRole("row", { name: /R1 Start/ })
+    .boundingBox();
+  assert.ok(
+    first && first.y + first.height <= 1080,
+    `The first planned item ends at ${first ? first.y + first.height : "?"} px`,
+  );
   // Drift: total calls start, and the plan has no R2–R1 connection.
   await expect(panel.getByRole("list", { name: "Drift" })).toContainText(
     "Not in the plan: plan:R2 – plan:R1",
   );
-  await items
-    .getByRole("row", { name: /R2 Total/ })
-    .getByRole("button", { name: "Carry" })
-    .click();
+  // Carry and drop ask for a reason, stored as the CLI and MCP store it.
+  const mark = async (row, action, reason) => {
+    await items
+      .getByRole("row", { name: row })
+      .getByRole("button", { name: action })
+      .click();
+    const form = items.getByRole("form", { name: new RegExp(`^${action} `) });
+    await form.getByLabel("Reason").fill(reason);
+    await form.getByRole("button", { name: action }).click();
+  };
+  await mark(/R2 Total/, "Carry", "needs the totals API");
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 1 carried, 1 to build",
   );
-  await items
-    .getByRole("row", { name: /R1 Start/ })
-    .getByRole("button", { name: "Drop" })
-    .click();
+  await mark(/R1 Start/, "Drop", "start is fixed at one");
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 1 dropped, 1 carried",
+  );
+  await expect(items.getByRole("row", { name: /R1 Start/ })).toContainText(
+    "Dropped (start is fixed at one)",
   );
   const finish = panel.getByRole("form", { name: "Finish version" });
   await finish.getByLabel("Next version name").fill("v2");
@@ -91,11 +109,78 @@ try {
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
     "To build",
   );
+  // R1, dropped from v1, is an existing record: add it to v2 from here.
+  const add = panel.getByRole("form", { name: "Add records to this version" });
+  // A searched page from the server: R2, already in v2, is not offered.
+  await add.getByLabel("Add a record").fill("R");
+  await expect(add.getByText("1 match", { exact: true })).toBeVisible();
+  await add.getByRole("button", { name: "R1 Start (requirement)" }).click();
+  await add.getByLabel("Group").fill("core");
+  await add.getByRole("button", { name: "Add to v2" }).click();
+  await expect(
+    items.getByRole("row", { name: /R1 Start \[core\]/ }),
+  ).toContainText("To build");
+  await expect(panel.getByLabel("Version progress")).toHaveText(
+    "0 of 2 built, 2 to build",
+  );
+  // Writes made elsewhere (the CLI or MCP) show without navigating.
+  await createRequirement({ ...options, id: "R3", title: "Refund" });
+  await changePlanVersion({
+    ...options,
+    action: "plan",
+    items: [{ item: "R3" }],
+  });
+  await expect(items.getByRole("row", { name: /R3 Refund/ })).toBeVisible();
+  await page
+    .getByRole("button", { name: "Design records", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: /^Total/ })
+    .first()
+    .click();
+  const linked = page.getByRole("region", { name: "Linked code" });
+  await expect(linked).toContainText("total (function)");
+  await createCodeLink({ ...options, record: "R2", selector: "start" });
+  await expect(linked).toContainText("start (function)");
+  await createRequirement({ ...options, id: "R4", title: "Report" });
+  await expect(page.getByRole("button", { name: /^Report/ })).toBeVisible();
+  await expect(linked).toContainText("start (function)");
+  // Removing a link asks first; keeping it changes nothing.
+  await linked.getByRole("button", { name: "Remove link to start" }).click();
+  const confirm = linked.getByRole("group", { name: "Remove link to start?" });
+  await confirm.getByRole("button", { name: "Keep link" }).click();
+  await expect(linked).toContainText("start (function)");
+  await linked.getByRole("button", { name: "Remove link to start" }).click();
+  await confirm.getByRole("button", { name: "Remove", exact: true }).click();
+  await expect(linked).not.toContainText("start (function)");
+  await expect(linked).toContainText("total (function)");
+  // Deleting a record asks first, and is refused while code links to it.
+  const detail = page.getByRole("main");
+  await detail.getByRole("button", { name: "Delete planning record" }).click();
+  await detail
+    .getByRole("group", { name: "Delete R2?" })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(detail.getByText(/^R2 has \d+ code links?\./)).toBeVisible();
+  await page.getByRole("button", { name: /^Report/ }).click();
+  await detail.getByRole("button", { name: "Delete planning record" }).click();
+  await detail
+    .getByRole("group", { name: "Delete R4?" })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(page.getByText("Deleted planning record R4")).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Report/ })).toHaveCount(0);
+  await page
+    .getByRole("button", { name: "Plan versions", exact: true })
+    .click();
   await panel.getByRole("button", { name: "v1 (finished)" }).click();
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 1 dropped, 1 carried",
   );
-  const shot = browserEvidence("evidence/plan-versions/studio-panel.png");
+  await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
+    "Carried to next (needs the totals API)",
+  );
+  const shot = browserEvidence("plan-versions/studio-panel.png");
   await mkdir(join(shot, ".."), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });
   console.log("plan versions panel: ok");

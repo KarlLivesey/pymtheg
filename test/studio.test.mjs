@@ -86,115 +86,113 @@ async function finishedRun(service, start, onRun = () => {}) {
   return done;
 }
 
-test("the local API needs the token, refuses other origins and keeps saves inside the project", () =>
-  fixture(async (app, dir) => {
-    assert.equal((await fetch(new URL("/api/project", app.url))).status, 401);
-    assert.equal(
-      (
-        await api(app, "/api/project", undefined, {
-          Origin: "https://evil.invalid",
-        })
-      ).status,
-      403,
-    );
-    const project = await (await api(app, "/api/project")).json();
-    assert.equal(project.files[0].text, source);
-    await symlink("/tmp", join(dir, "escape"));
-    for (const path of ["../outside.pym", "escape/outside.pym"])
-      assert.equal(
-        (await api(app, "/api/save", { path, text: "bad", expectedHash: null }))
-          .status,
-        403,
-        path,
-      );
-
-    await writeFile(join(dir, "main.pym"), "external edit");
-    const stale = await api(app, "/api/save", {
-      path: "main.pym",
-      text: "my edit",
-      expectedHash: project.files[0].hash,
-    });
-    assert.equal(stale.status, 409);
-    assert.equal(
-      await readFile(join(dir, "main.pym"), "utf8"),
-      "external edit",
-    );
-
-    await assert.rejects(
-      studio.save(app.service, "main.pym", "", null),
-      /already exists/,
-    );
-    await studio.save(app.service, "missing/new.pym", "", null);
-    assert.equal(await readFile(join(dir, "missing/new.pym"), "utf8"), "");
-    await mkdir(join(dir, "dist"));
-    await assert.rejects(
-      studio.save(app.service, "dist/new.pym", "", null),
-      /excluded/,
-    );
-  }));
-
-test("checks use unsaved editor text, and named scenarios refuse configuration conflicts", () =>
-  fixture(async (app, dir) => {
-    const buffers = {
-      "main.pym": source.replace("call read();", "call read(); call read();"),
-    };
-    const run = await finishedRun(app.service, async () =>
-      assert.equal(
-        (await api(app, "/api/run", check({ revision: 2, buffers }))).status,
-        202,
-      ),
-    );
-    assert.equal(run.status, "completed");
-    assert.equal(run.request.revision, 2);
-    assert.equal(
-      run.report.results.find((r) => r.propertyId.includes("#f/cost/"))
-        .witnessOrDerivation.maximum,
-      "2",
-    );
-
-    const original = await studio.project(app.service);
-    const saved = await studio.saveScenario(
-      app.service,
-      "small",
-      { file: "main.pym", entry: "f", scope: {} },
-      original.configHash,
-    );
-    assert.equal(saved.config.scenarios.small.entry, "f");
-    const external = {
-      version: 1,
-      scenarios: { other: { file: "main.pym", entry: "f" } },
-    };
-    await mkdir(join(dir, ".pymtheg"), { recursive: true });
-    await writeFile(
-      join(dir, ".pymtheg/settings.json"),
-      JSON.stringify(external),
-    );
-    await assert.rejects(
-      studio.saveScenario(
-        app.service,
-        "small",
-        { file: "main.pym", entry: "f" },
-        saved.hash,
-      ),
-      /changed on disk/,
-    );
-    assert.deepEqual(
-      JSON.parse(await readFile(join(dir, ".pymtheg/settings.json"), "utf8")),
-      external,
-    );
-  }));
-
 const damaged = "not a sqlite database";
-test("a corrupt recovery database is reported without blocking checks or being altered", () =>
+test("the local API needs the token, refuses other origins and keeps saves inside the project; checks use unsaved editor text beside a corrupt recovery database, which is reported and never altered; named scenarios refuse configuration conflicts", () =>
   fixture(
     async (app, dir) => {
-      const project = await studio.project(app.service);
-      assert.equal(project.recovery.enabled, false);
-      assert.match(project.recovery.error, /Recovery unavailable/);
-      const run = await finishedRun(app.service, () =>
-        studio.start(app.service, check()),
+      const recovery = (await studio.project(app.service)).recovery;
+      assert.equal(recovery.enabled, false);
+      assert.match(recovery.error, /Recovery unavailable/);
+      const buffers = {
+        "main.pym": source.replace("call read();", "call read(); call read();"),
+      };
+      const run = await finishedRun(app.service, async () =>
+        assert.equal(
+          (await api(app, "/api/run", check({ revision: 2, buffers }))).status,
+          202,
+        ),
       );
+      assert.equal(run.status, "completed");
       assert.ok(run.report.results.some((r) => r.completion === "complete"));
+      assert.equal(run.request.revision, 2);
+      assert.equal(
+        run.report.results.find((r) => r.propertyId.includes("#f/cost/"))
+          .witnessOrDerivation.maximum,
+        "2",
+      );
+
+      const original = await studio.project(app.service);
+      const saved = await studio.saveScenario(
+        app.service,
+        "small",
+        { file: "main.pym", entry: "f", scope: {} },
+        original.configHash,
+      );
+      assert.equal(saved.config.scenarios.small.entry, "f");
+      const external = {
+        version: 1,
+        scenarios: { other: { file: "main.pym", entry: "f" } },
+      };
+      await mkdir(join(dir, ".pymtheg"), { recursive: true });
+      await writeFile(
+        join(dir, ".pymtheg/settings.json"),
+        JSON.stringify(external),
+      );
+      await assert.rejects(
+        studio.saveScenario(
+          app.service,
+          "small",
+          { file: "main.pym", entry: "f" },
+          saved.hash,
+        ),
+        /changed on disk/,
+      );
+      assert.deepEqual(
+        JSON.parse(await readFile(join(dir, ".pymtheg/settings.json"), "utf8")),
+        external,
+      );
+      assert.equal((await fetch(new URL("/api/project", app.url))).status, 401);
+      // A missing asset is a plain 404 that names no filesystem path.
+      const missing = await fetch(new URL("/assets/missing.js", app.url));
+      assert.equal(missing.status, 404);
+      assert.deepEqual(await missing.json(), { error: "Not found" });
+      assert.equal(
+        (
+          await api(app, "/api/project", undefined, {
+            Origin: "https://evil.invalid",
+          })
+        ).status,
+        403,
+      );
+      const project = await (await api(app, "/api/project")).json();
+      assert.equal(project.files[0].text, source);
+      await symlink("/tmp", join(dir, "escape"));
+      for (const path of ["../outside.pym", "escape/outside.pym"])
+        assert.equal(
+          (
+            await api(app, "/api/save", {
+              path,
+              text: "bad",
+              expectedHash: null,
+            })
+          ).status,
+          403,
+          path,
+        );
+
+      await writeFile(join(dir, "main.pym"), "external edit");
+      const stale = await api(app, "/api/save", {
+        path: "main.pym",
+        text: "my edit",
+        expectedHash: project.files[0].hash,
+      });
+      assert.equal(stale.status, 409);
+      assert.equal(
+        await readFile(join(dir, "main.pym"), "utf8"),
+        "external edit",
+      );
+
+      await assert.rejects(
+        studio.save(app.service, "main.pym", "", null),
+        /already exists/,
+      );
+      await studio.save(app.service, "missing/new.pym", "", null);
+      assert.equal(await readFile(join(dir, "missing/new.pym"), "utf8"), "");
+      await mkdir(join(dir, "dist"));
+      await assert.rejects(
+        studio.save(app.service, "dist/new.pym", "", null),
+        /excluded/,
+      );
       assert.equal(
         await readFile(join(dir, ".pymtheg/shared/drafts.sqlite"), "utf8"),
         damaged,
@@ -550,6 +548,18 @@ test("the code graph shows a folder's children with their links counted, a file'
     assert.deepEqual(r2.connections, [
       { direction: "out", kind: "depends-on", target: "plan:R3" },
     ]);
+    // Planned where no code is yet: drawn at the level that would hold it.
+    await post("plan-here", {
+      title: "Billing",
+      kind: "module",
+      group: "",
+      path: "billing",
+    });
+    const ahead = await level({ type: "folder", dir: "", nodes: ["service"] });
+    assert.deepEqual(
+      ahead.planned.map((i) => i.title),
+      ["Billing"],
+    );
   } finally {
     await app?.close();
     await rm(dir, { recursive: true, force: true });

@@ -4,6 +4,7 @@
 // indexes from a shared counter, analyses each group as the serial loop
 // would, and posts what the group delivered, retracted and loaded. The
 // coordinator applies those in group order.
+import "../../../shared/quiet-warnings.js";
 import { parentPort, workerData } from "node:worker_threads";
 import { createDependencyInputs } from "../../dependency-inputs.js";
 import type { ContextFile, GraphFile, ParseResult } from "../../types.js";
@@ -11,7 +12,11 @@ import { groupName } from "./analysis-common.js";
 import { analyzeGroup, type GroupRun } from "./analysis-group.js";
 import { ALLOWED_WORKERS, NEXT_GROUP } from "./analysis-parallel.js";
 import { libraryReader } from "./library.js";
-import { projectModel, type ProjectGroup } from "./project.js";
+import {
+  projectModel,
+  type ProjectGroup,
+  type ProjectRenames,
+} from "./project.js";
 import { releaseLibraryFiles } from "./project-paths.js";
 
 /** What the coordinator hands each worker. */
@@ -28,6 +33,8 @@ export interface WorkerInput {
   readonly counter: SharedArrayBuffer;
   /** This worker's place among the workers started, from 0. */
   readonly id: number;
+  /** The coordinator's renames of these files, so no worker renames again. */
+  readonly renamed: ProjectRenames;
 }
 
 /** One event of a group, in the order the serial loop would see it. */
@@ -64,7 +71,13 @@ const dependencies =
   input.root === undefined
     ? undefined
     : createDependencyInputs(input.root, "typescript");
-const model = projectModel(input.files, input.contexts, dependencies);
+const model = projectModel(
+  input.files,
+  input.contexts,
+  dependencies,
+  undefined,
+  input.renamed,
+);
 const byPath = new Map(input.files.map((file) => [file.path, file]));
 const loadedBy = new Map<ProjectGroup, Set<string>>();
 const askedBy = new Map<ProjectGroup, ReadonlySet<string>>();
