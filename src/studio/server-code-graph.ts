@@ -137,6 +137,9 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
           await planItemDetail({
             root: jobs.root,
             item: parameter(url, "item"),
+            ...(parameter(url, "version")
+              ? { version: parameter(url, "version") }
+              : {}),
             noSync: true,
             limit: 20,
           }),
