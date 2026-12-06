@@ -17,6 +17,8 @@ import {
   type FlowScope,
 } from "./flow.js";
 import { hash, type Span, json } from "../shared/identity.js";
+import { expandMachine } from "./machine-expand.js";
+import { composeMachine } from "./machine-compose.js";
 export type State = Record<string, Scalar>;
 export interface GeneratedModel {
   flow?: {
@@ -146,6 +148,30 @@ export function lower(
   }
   if (d.kind !== "machine")
     return { kind: "unsupported", reasons: ["Select a flow or machine entry"] };
+  return lowerMachine(ir, d, scope);
+}
+function lowerMachine(
+  ir: ProjectIR,
+  source: Machine,
+  scope: unknown,
+): Preflight {
+  const composed = composeMachine(ir, source);
+  if (!composed.invariants.length)
+    return {
+      kind: "unsupported",
+      reasons: [
+        `${source.name} and the machines it composes have no safety rule (invariant) to check`,
+      ],
+    };
+  let d: Machine;
+  try {
+    d = expandMachine(composed);
+  } catch (error) {
+    return {
+      kind: "unsupported",
+      reasons: [error instanceof Error ? error.message : String(error)],
+    };
+  }
   const reasons: string[] = [];
   const stateNames = new Set(d.states.map((s) => s.name));
   function supported(e: Expr): void {
@@ -223,6 +249,16 @@ export function lower(
       properties,
       assumptions: [
         "Events are atomic simultaneous updates; deadlock stutters; safety only; one finite machine instance",
+        ...(composed.params?.length
+          ? [
+              `Machine parameters fixed at ${composed.params.map((p) => `${p.name} = ${p.value}`).join(", ")}`,
+            ]
+          : []),
+        ...(composed.states.length > source.states.length
+          ? [
+              `Composed with ${[...new Set(composed.states.flatMap((s) => (s.name.includes(".") ? [s.name.split(".")[0]!] : [])))].join(", ")}; their events interleave with ${source.name}'s`,
+            ]
+          : []),
         ...scopeAssumptions,
       ],
       bounds,
@@ -395,11 +431,17 @@ export function sourceMappingValid(
     }
   }
   if (source?.kind !== "machine") return false;
+  let expanded: Machine;
+  try {
+    expanded = expandMachine(composeMachine(ir, source));
+  } catch {
+    return false;
+  }
   return (
     model.snapshotId === ir.snapshot.id &&
     model.hash === machineModelHash(model.machine) &&
-    hash(json(source)) === hash(json(model.machine)) &&
-    json(mappingFor(source)) ===
+    hash(json(expanded)) === hash(json(model.machine)) &&
+    json(mappingFor(expanded)) ===
       json({
         variables: model.variables,
         events: model.events,
