@@ -9,6 +9,8 @@ import {
   readFile,
   mkdir,
   readdir,
+  symlink,
+  truncate,
 } from "node:fs/promises";
 import { join, dirname, resolve } from "node:path";
 import { tmpdir } from "node:os";
@@ -154,10 +156,46 @@ test("every documented MCP call executes as written, including explicit legacy r
       blocks.join("\n"),
     )(
       s.call,
-      (file, text) => writeFile(join(root, file), text),
+      async (file, text) => {
+        await mkdir(dirname(join(root, file)), { recursive: true });
+        await writeFile(join(root, file), text);
+      },
       (condition) => assert.ok(condition),
       refuse,
     );
+    {
+      // An import source is inside the project once links are followed;
+      // a refusal names no machine path. A bundle is bounded before parsing.
+      const outside = await mkdtemp(join(tmpdir(), "pym-outside-"));
+      try {
+        await writeFile(join(outside, "secret.md"), "# Outside\n");
+        await writeFile(join(outside, "design.json"), "{}");
+        await symlink(outside, join(root, "linked"));
+        await symlink(join(outside, "design.json"), join(root, "linked.json"));
+        // Sparse: refused by its size before a byte is read.
+        await writeFile(join(root, "huge.json"), "");
+        await truncate(join(root, "huge.json"), 65 * 1024 * 1024);
+        for (const source of ["..", outside, "linked", "linked.json"]) {
+          const r = await refuse("design_documents", {
+            action: "import",
+            source,
+            preview: true,
+          });
+          const text = JSON.stringify(r.result.content);
+          assert.match(text, /outside the project/, source);
+          // Only the path the agent gave is named, never a resolved one.
+          if (source !== outside) assert.ok(!text.includes(tmpdir()), source);
+        }
+        const huge = await refuse("design_documents", {
+          action: "import",
+          source: "huge.json",
+          preview: true,
+        });
+        assert.match(JSON.stringify(huge.result.content), /64 MiB/);
+      } finally {
+        await rm(outside, { recursive: true, force: true });
+      }
+    }
     const tools = (await s.client.listTools()).tools.map((t) => t.name);
     const exercised = new Set(s.log.map((e) => e.name));
     assert.deepEqual(

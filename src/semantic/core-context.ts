@@ -17,8 +17,14 @@ import {
   type ProjectIR,
   type Type,
 } from "./core-types.js";
-/** A local's type; `errorsOnly` marks a Result known not to be Ok here. */
-export type Env = Map<string, { type: Type; span: Span; errorsOnly?: boolean }>;
+/**
+ * A local's type; `errorsOnly` marks a Result known not to be Ok here and
+ * `mutable` a `let mut` local that assignment may replace.
+ */
+export type Env = Map<
+  string,
+  { type: Type; span: Span; errorsOnly?: boolean; mutable?: boolean }
+>;
 export interface CheckContext {
   ir: ProjectIR;
   sourcesByFile: Map<string, Snapshot["sources"][number]>;
@@ -318,6 +324,12 @@ export function bind(
   span: Span,
 ): void {
   if (env.has(name))
-    add(ctx, "N001", `Duplicate local ${name}`, span, [env.get(name)!.span]);
+    add(
+      ctx,
+      "N001",
+      `Duplicate local ${name}; to change its value, declare it with let mut and assign ${name} = ...;`,
+      span,
+      [env.get(name)!.span],
+    );
   env.set(name, { type, span });
 }

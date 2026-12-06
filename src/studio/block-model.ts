@@ -165,6 +165,14 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
             section(id + "/body", "For each repetition", s.bodySpan, s.body),
           );
         break;
+      case "parallel":
+        b.title = s.each ? `Run for each · ${s.each.name}` : "Run together";
+        if (s.each) f("Elements", s.each.count.span);
+        if (s.bodySpan)
+          b.sections.push(
+            section(id + "/body", "Calls that run at once", s.bodySpan, s.body),
+          );
+        break;
       case "retry":
         b.title = `Retry on ${s.outcome}`;
         f("Maximum attempts", s.count.span);
@@ -262,6 +270,17 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
       case "let":
         b.title = `Keep a value · ${s.name}`;
         f("Value", s.expr.span);
+        break;
+      case "while":
+        b.title = "Repeat while this holds";
+        f("Condition", s.test.span);
+        if (s.bound) f("At most", s.bound.span);
+        if (s.bodySpan)
+          b.sections.push(section(id + "/body", "Repeat", s.bodySpan, s.body));
+        break;
+      case "assign":
+        b.title = `Change a value · ${s.name}`;
+        f("New value", s.expr.span);
         break;
       case "try":
         b.title = `Keep the success value or pass on the error · ${s.name}`;

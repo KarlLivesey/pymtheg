@@ -39,12 +39,21 @@ test("chosen inputs return actual decisions and reject invalid arguments", () =>
     );
   }));
 test("example execution preserves large integers and refuses to choose external outcomes", async () => {
-  await withSource("flow main(value: Int) -> Int { return value; }", (ir) => {
-    assert.equal(
-      tryFlow(ir, "main", { value: "9007199254740993" }).output,
-      "9007199254740993",
-    );
-  });
+  await withSource(
+    'flow main(value: Int) -> Int { return value; } flow size(s: String) -> Nat { return (s + "e").length; } flow before(a: String, b: String) -> Bool { return a < b; }',
+    (ir) => {
+      assert.equal(
+        tryFlow(ir, "main", { value: "9007199254740993" }).output,
+        "9007199254740993",
+      );
+      // Strings count and order by code point, not UTF-16 unit.
+      assert.equal(tryFlow(ir, "size", { s: "\u{1F600}" }).output, "2");
+      assert.equal(
+        tryFlow(ir, "before", { a: "\uFFFF", b: "\u{1F600}" }).output,
+        true,
+      );
+    },
+  );
   await withSource(
     "type E = Bad; op read() -> Result<Unit,E> effects(remote.Store) atomic; flow main() -> Result<Unit,E> effects(remote.Store) { call read() as result; return result; }",
     (ir) => {

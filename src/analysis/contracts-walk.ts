@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import {
+  assignedNames,
   nodeKey,
   expressions,
   exprChildren,
@@ -182,6 +183,11 @@ export function walk(
       if (!cancel) checkReturn(scope, env, s.expr);
       env.set(s.name, { ...unknown, bindingId: nodeKey(s.span) });
     }
+    if (s.kind === "assign")
+      env.set(s.name, {
+        ...rememberPredicate(fact(ir, s.expr, env), s.expr, env),
+        bindingId: nodeKey(s.span),
+      });
     if (s.kind === "let")
       env.set(s.name, {
         ...rememberPredicate(fact(ir, s.expr, env), s.expr, env),
@@ -215,8 +221,22 @@ export function walk(
       const surviving = all.filter((facts): facts is Facts => facts !== null);
       if (all.length && !surviving.length) return null;
       if (surviving.length) env = joinFacts(surviving);
+    } else if (s.kind === "while") {
+      // Any iteration sees unknown values for what the body assigns; the
+      // loop continues only where its test is false.
+      env.set(conditionalPath, unknown);
+      for (const name of assignedNames(s.body)) env.set(name, unknown);
+      const valid = truth(ir, s.test, env),
+        body = new Map(env);
+      refineResolved(ir, body, s.test, true);
+      if (valid !== false && feasible(body)) walk(scope, s.body, body, cancel);
+      if (valid === true) return null;
+      refineResolved(ir, env, s.test, false);
+      if (!feasible(env)) return null;
     } else if (s.kind === "for" || s.kind === "retry") {
       env.set(conditionalPath, unknown);
+      // A local the body assigns may hold any value on any iteration.
+      for (const name of assignedNames(s.body)) env.set(name, unknown);
       const child = new Map(env);
       if (s.kind === "for") {
         const type = ir.info.get(nodeKey(s.count.span))?.type;

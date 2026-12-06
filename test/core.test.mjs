@@ -65,6 +65,17 @@ test("outcome addition breaks consumer and valid propagation remains valid", () 
   assert.ok(
     codes(check(src.replace("propagate r;", "return Bogus;"))).includes("N002"),
   );
+  // A fan-out keeps no value per element.
+  assert.ok(
+    codes(
+      check(
+        src.replace(
+          "call pay() as r;",
+          "parallel for i in 2 { call pay() as r; }",
+        ),
+      ),
+    ).includes("C012"),
+  );
 });
 test("pure rule cannot hide an operation call", () =>
   assert.ok(
@@ -106,6 +117,28 @@ test("cost zero, exclusive branch, early return, bounded retry and nested scan",
   assert.equal(cost(r, "retrying").maximum, "3");
   assert.equal(cost(r, "scan").maximum, "400");
   assert.equal(cost(r, "scan").expression, "N * N");
+});
+test("let mut locals accumulate, and a size reassigned in a loop is not reused", () => {
+  const r = check(
+    work +
+      "flow sum(xs: List<Nat>) -> Nat bound xs <= 3 { let mut total = 0; for x in xs { total = total + x; } return total; } flow grow(xs: List<Nat>) -> Unit bound xs <= 3 { let mut n = 0; for x in xs { n = n + 1; } for i in n { call tick(); } }",
+  );
+  assert.deepEqual(
+    r.report.diagnostics.filter((d) => d.severity === "error"),
+    [],
+  );
+  assert.equal(cost(r, "grow").classification, "unknown");
+  const loops = check(
+    work +
+      "op more() -> Bool cost calls exact 1; flow open() -> Unit { let mut go = true; while go { call more() as m; go = m; } } flow capped() -> Unit { let mut go = true; while go bound 4 { call more() as m; go = m; } }",
+  );
+  assert.equal(cost(loops, "open").classification, "unknown");
+  assert.equal(cost(loops, "capped").maximum, "4");
+  assert.ok(
+    codes(check("flow f() -> Nat { let n = 0; n = 1; return n; }")).includes(
+      "N001",
+    ),
+  );
 });
 test("unknown costs and recursive costs never become zero", () => {
   const r = check(
@@ -225,9 +258,19 @@ test("borrows cannot mutate, transfer or escape; own per iteration settles", () 
     ).code,
     0,
   );
+  assert.equal(
+    check(
+      seek +
+        "op peek(borrow f: File) -> Unit; flow ok(take f: File) -> Unit effects(state.File) { parallel { call peek(borrow f); call peek(borrow f); } transition f -> Closed; } on cancel { transition f -> Closed; }",
+    ).code,
+    0,
+  );
   for (const bad of [
     "flow bad(borrow f: File) -> Unit effects(state.File) { call seek(borrow mut f); }",
     "op touch(borrow f: File) -> Unit effects(state.File); flow bad(take f: File) -> Unit effects(state.File) { call touch(borrow f); transition f -> Closed; } on cancel { transition f -> Closed; }",
+    // Parallel branches may share only read borrows.
+    "flow bad(take f: File) -> Unit effects(state.File) { parallel { call seek(borrow mut f); call seek(borrow mut f); } transition f -> Closed; } on cancel { transition f -> Closed; }",
+    "flow bad(take f: File) -> Unit effects(state.File) { parallel for i in 2 { call seek(borrow mut f); } transition f -> Closed; } on cancel { transition f -> Closed; }",
   ])
     assert.ok(codes(check(seek + bad)).includes("O005"), bad);
   // Outer resources in loops: settled on every exit is established; a
@@ -427,8 +470,14 @@ test("Result errors are closed unions and cannot override the success tag", () =
     ),
   );
 });
-test("type aliases, generic types and tuples", () => {
+test("type aliases, generic types, tuples and string operations", () => {
   for (const [source, code, found] of [
+    [
+      'rule short(s: String) -> Bool = s.length <= 160; rule greet(n: String) -> String = "hi " + n; rule before(a: String, b: String) -> Bool = a < b;',
+      0,
+      [],
+    ],
+    ["rule mixed(s: String, n: Nat) -> Nat = s + n;", 1, ["T002", "T002"]],
     ["type Id = String; flow f(s: String) -> Id { return s; }", 0, []],
     [
       "type Bytes = List<Nat>; rule n(b: Bytes) -> Nat = b.count; flow f(b: List<Nat>) -> Nat { return n(b); }",
@@ -528,6 +577,8 @@ test("interface calls use the interface contract for every implementation", () =
       "type Partial = { y: Nat }; impl Sink for Partial { } " +
       // Generic members conform with their own type parameter names.
       "interface Id { op apply<T>(v: T) -> T; } impl Id for Http { op apply<U>(v: U) -> U; } " +
+      // Interface values have no shared equality.
+      "rule same(a: Sink, b: Sink) -> Bool = a == b; " +
       "flow run(sink: Sink) -> Result<Nat, E> effects(io.A, io.B) budget calls <= 2 { call sink.build(1) as r; propagate r; } " +
       'flow concrete() -> Result<Nat, E> effects(io.A, io.B) { call run(Http { url: "u" }) as r; propagate r; } ' +
       // A shared default calls through self; with no stated cost a call costs
@@ -549,6 +600,12 @@ test("interface calls use the interface contract for every implementation", () =
       (x) => x.analysisKind === kind && x.propertyId.includes("#" + name + "/"),
     );
   assert.equal(result("run", "types-effects-outcomes").outcome, "established");
+  assert.ok(
+    r.report.diagnostics.some(
+      (d) =>
+        d.code === "T002" && /interface cannot be compared/.test(d.message),
+    ),
+  );
   assert.equal(
     result("concrete", "types-effects-outcomes").outcome,
     "established",

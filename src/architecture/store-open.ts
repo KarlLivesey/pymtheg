@@ -139,6 +139,9 @@ export async function snapshotChanged(source: SnapshotSource | undefined) {
   return (await fileHash(source.path)) !== source.hash;
 }
 
+/** The planning store layout this version writes. A store with a higher
+ * version comes from a newer Pymtheg and is never read or written. */
+export const storageVersion = 8;
 /** Registers the store's SQL functions and returns the supported storage version. */
 export function storedVersionOnOpen(db: Database) {
   db.function("pym_lower", { deterministic: true }, (value) =>
@@ -146,17 +149,16 @@ export function storedVersionOnOpen(db: Database) {
   );
   const version = db.prepare("PRAGMA user_version").get()?.user_version;
   if (
-    version !== 0 &&
-    version !== 1 &&
-    version !== 2 &&
-    version !== 3 &&
-    version !== 4 &&
-    version !== 5 &&
-    version !== 6 &&
-    version !== 7 &&
-    version !== 8
+    typeof version !== "number" ||
+    !Number.isInteger(version) ||
+    version < 0 ||
+    version > storageVersion
   )
-    throw Error("Unsupported architecture storage version");
+    throw Error(
+      typeof version === "number" && version > storageVersion
+        ? `Unsupported architecture storage version ${version}: this planning store was written by a newer Pymtheg, and this one reads versions up to ${storageVersion}. Upgrade Pymtheg to use it; nothing was changed.`
+        : "Unsupported architecture storage version",
+    );
   return version;
 }
 
@@ -237,7 +239,8 @@ export function migrateSchema(db: Database, version: number | bigint) {
     );
     // A store already at version 8 has nothing to write: setting the version
     // again would make every open commit a changed header with a full sync.
-    if (Number(version) !== 8) db.exec("PRAGMA user_version=8");
+    if (Number(version) !== storageVersion)
+      db.exec(`PRAGMA user_version=${storageVersion}`);
     db.exec("COMMIT");
   } catch (error) {
     db.exec("ROLLBACK");
@@ -251,4 +254,38 @@ async function fileHash(path: string): Promise<string> {
   for await (const chunk of createReadStream(path))
     digest.update(chunk as Buffer);
   return digest.digest("hex");
+}
+
+/**
+ * A planning store remembers the project identity it was first written under
+ * (`.pymtheg/project.json`). A marker naming another project (a different id
+ * after a merge, a copy or a re-init) is refused, so one project's designs
+ * are never read or written as another's. True when the store has no
+ * identity yet; its first writable open records it (`recordStoreProject`).
+ */
+export function checkStoreProject(db: Database, project: string): boolean {
+  const hasMeta = db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta'")
+    .get();
+  const stored = hasMeta
+    ? db.prepare("SELECT value FROM meta WHERE key='project'").get()?.value
+    : undefined;
+  if (stored === undefined) return true;
+  if (stored !== project)
+    throw Error(
+      `The planning store belongs to project ${String(stored)}, but .pymtheg/project.json names project ${project}. Restore the project marker (for example from Git) so the identities match; nothing was changed.`,
+    );
+  return false;
+}
+/** Records the project identity in a store that has none, then checks it. */
+export function recordStoreProject(db: Database, project: string) {
+  beginImmediate(db);
+  try {
+    db.prepare("INSERT OR IGNORE INTO meta VALUES('project',?)").run(project);
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+  checkStoreProject(db, project);
 }

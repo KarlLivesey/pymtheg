@@ -87,6 +87,36 @@ export function shapeGap(
   return undefined;
 }
 
+/**
+ * A module-level const or static used as a value: its written type. A
+ * static is a place that is mutable only when written `static mut`; a const
+ * is a fresh temporary at each use. Associated consts (types that may name
+ * `Self` or a parameter) are not typed this way.
+ */
+export function itemValueOf(st: RustResolver, s: GraphSymbol): Typing {
+  const written = str(data(s).valueType);
+  const place = declarationPlace(st, s);
+  if (!written || st.memberOwners.has(s.id) || itemPresence(st, s).length)
+    return { gap: "non-local-value" };
+  if (!place) return { gap: "declaration-placement" };
+  const ref = splitReference(st, written);
+  if (!ref) return { gap: "reference-to-reference" };
+  const typed: Typed = {
+    text: ref.text,
+    loc: place,
+    scope: str(data(s).scope),
+    generics: "",
+    borrow: ref.borrow,
+    mutable:
+      ref.borrow === "mutable" ||
+      (ref.borrow === "owned" &&
+        (s.kind === "const" || data(s).staticMutable === true)),
+    syntax: "",
+  };
+  const gap = shapeGap(st, ref.text, "");
+  return gap ? shapeTyping(gap, typed) : typed;
+}
+
 export function declarationPlace(
   st: RustResolver,
   s: GraphSymbol,
