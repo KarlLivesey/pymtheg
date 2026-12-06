@@ -13,6 +13,7 @@ import { implementationsOf } from "../semantic/core-interfaces.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/identity.js";
 import { compareBudget, budgetLimits } from "./budget.js";
+import { armFeasibility, guaranteeFeasibility } from "./feasibility.js";
 export type Cost =
   | { kind: "constant"; value: bigint }
   | { kind: "variable"; name: string }
@@ -421,14 +422,20 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
         );
         sizes.set(path, substitute(bound, values));
       };
-      for (const e of callee.meta.ensures) {
+      // An impossible contract sizes nothing: no result satisfies it.
+      const possible = !guaranteeFeasibility(ir, callee).impossible;
+      for (const e of possible ? callee.meta.ensures : []) {
         sizeClauses(e, counter("result"));
         // `match result { Ok(items) => items.count <= E, _ => true }`: the
         // Ok arm sizes the Ok payload, which a match on the bound value
         // hands to its Ok binding.
         if (e.kind === "match" && pathOf(e.expr) === "result")
           for (const arm of e.arms)
-            if (arm.tag === "Ok" && arm.binding)
+            if (
+              arm.tag === "Ok" &&
+              arm.binding &&
+              !armFeasibility(ir, callee, arm).impossible
+            )
               sizeClauses(arm.value, counter(arm.binding));
       }
       // `bound result <= N`: the result's size, or its Ok payload's.
