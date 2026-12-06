@@ -67,6 +67,24 @@ export function fileNameProblem(id: string, what: string, suffix = "") {
     ? `${what} is too long to name a design file: encoded, it takes ${bytes} bytes and the limit is 255. Choose a shorter name; letters, digits, "-" and "_" take one byte each, other characters three to twelve.`
     : null;
 }
+/** Why a native plan record of this index cannot name its design file
+ * (`plan/records/<ID>.json`), or null. */
+export function planRecordNameProblem(
+  entities: readonly { id: string; conflictOf?: string; document: string }[],
+): string | null {
+  for (const entity of entities) {
+    const id = entity.conflictOf ?? entity.id;
+    if (entity.document !== nativePlanPath || !id.startsWith("plan:")) continue;
+    const record = id.slice("plan:".length);
+    const problem = fileNameProblem(
+      record,
+      `The record ID ${JSON.stringify(record)}`,
+      ".json",
+    );
+    if (problem) return problem;
+  }
+  return null;
+}
 const pretty = (value: unknown) => JSON.stringify(value, null, 2) + "\n";
 const line = (value: unknown) => JSON.stringify(value) + "\n";
 const parseJson = (value: string | null) =>
