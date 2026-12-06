@@ -4,7 +4,12 @@
 import type { Callable, CostAnnotation, Decl, Impl } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import { add, lookup, resolve, type CheckContext } from "./core-context.js";
-import { typeKey, type ProjectIR } from "./core-types.js";
+import {
+  substitute,
+  typeKey,
+  type ProjectIR,
+  type Type,
+} from "./core-types.js";
 
 /** Records every implementation, then checks each one's members. */
 export function checkInterfaces(ctx: CheckContext): void {
@@ -84,8 +89,21 @@ function checkImpl(
  * signature and contract is the interface's. */
 function conform(ctx: CheckContext, m: Callable, required: Callable): void {
   const problems: string[] = [];
+  // The implementation's own type parameters stand for the interface's, by
+  // position, so `op apply<U>(v: U) -> U` conforms to `op apply<T>(v: T) -> T`.
+  const own = m.typeParams ?? [],
+    theirs = required.typeParams ?? [];
+  if (own.length !== theirs.length)
+    problems.push(`takes ${theirs.length} type parameters`);
+  const renamed = theirs.map(
+    (name): Type => ({ kind: "param", name, owner: required.id }),
+  );
   const type = (t: Callable["result"], owner: Callable): string =>
-    typeKey(resolve(ctx, t, owner));
+    typeKey(
+      owner === m
+        ? substitute(resolve(ctx, t, owner), m.id, own, renamed)
+        : resolve(ctx, t, owner),
+    );
   if (m.params.length !== required.params.length)
     problems.push(`takes ${required.params.length} inputs`);
   else

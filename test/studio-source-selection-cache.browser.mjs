@@ -58,9 +58,7 @@ try {
     page.getByRole("button", { name: "Edit planning record", exact: true }),
   ).toBeVisible();
   await page.screenshot({
-    path: browserEvidence(
-      "evidence/product-audit/source-selection-survives-cache.png",
-    ),
+    path: browserEvidence("product-audit/source-selection-survives-cache.png"),
     fullPage: true,
   });
   console.log(

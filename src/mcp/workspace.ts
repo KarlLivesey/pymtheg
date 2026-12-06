@@ -30,6 +30,11 @@ import { extname, relative } from "node:path";
 import { identity } from "../shared/identity.js";
 import { randomUUID } from "node:crypto";
 import { StudioService } from "../studio/service.js";
+import {
+  closeSparePool,
+  createSparePool,
+  type SparePool,
+} from "../shared/spare-workers.js";
 import { analyseInWorker } from "../cli/coordinator.js";
 import { runBackend } from "../backends/adapter.js";
 import { staleSourcesAsync } from "../language/project.js";
@@ -78,6 +83,8 @@ export interface AgentWorkspace {
   busy: boolean;
   readonly root: string;
   analyse: typeof analyseInWorker;
+  /** Pre-started analysis, lowering and exploration workers. */
+  readonly spares: SparePool;
   readonly outputs: OutputRegistry;
   /** Settles when the last planning write started on this connection has finished. */
   planningWrites: Promise<void>;
@@ -103,6 +110,7 @@ export function createAgentWorkspace(
     busy: false,
     root,
     analyse,
+    spares: createSparePool(),
     outputs,
   };
 }
@@ -380,6 +388,7 @@ async function execute(
   const { ir, report, sourceCatalogue } = await workspace.analyse({
     file,
     signal,
+    spares: workspace.spares,
     workerData: await analysisSettings(
       workspace,
       kind,
@@ -404,11 +413,13 @@ async function execute(
         scope: request.scope ?? {},
       },
       signal,
+      { spares: workspace.spares },
     );
     report.results.push(...results);
     report.diagnostics.push(...results.flatMap((r) => r.diagnostics));
   }
   report.session.requested = kind;
+  if (kind !== "check" && request.entry) report.session.entry = request.entry;
   if (signal.aborted) report.session.state = "Cancelled";
   if (ir && !signal.aborted) {
     try {
@@ -506,6 +517,7 @@ export async function typedModel(
     workspace.analyse({
       file: run.file,
       signal: runSignal,
+      spares: workspace.spares,
       workerData: await analysisSettings(
         workspace,
         analysed.kind,
@@ -653,6 +665,7 @@ export async function waitForIdle(workspace: AgentWorkspace) {
 
 export async function close(workspace: AgentWorkspace) {
   workspace.shutdown.abort();
+  closeSparePool(workspace.spares);
   try {
     await Promise.all([
       linkJobs.close(workspace.links),

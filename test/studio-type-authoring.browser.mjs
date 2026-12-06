@@ -171,7 +171,7 @@ try {
     [],
   );
   await page.screenshot({
-    path: browserEvidence("evidence/product-audit/type-authoring-preview.png"),
+    path: browserEvidence("product-audit/type-authoring-preview.png"),
     fullPage: true,
   });
   await dialog

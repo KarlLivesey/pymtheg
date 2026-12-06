@@ -356,8 +356,15 @@ function statusFrom(
     );
   let version: PlanVersionStatus["version"] = null;
   if (chosen) {
-    const judge = progressContext(shape.records, code.linksOf, (id) =>
-      table.versionEntry(db, chosen.id, id),
+    // The entry being read and its links, which the judge asks for again.
+    let current: { entry: PlanVersionEntry; links: ItemLink[] } | undefined;
+    const judge = progressContext(
+      shape.records,
+      (id) => (id === current?.entry.item ? current.links : code.linksOf(id)),
+      (id) =>
+        id === current?.entry.item
+          ? current.entry
+          : table.versionEntry(db, chosen.id, id),
     );
     const progress = emptyCounts();
     const groups = new Map<string, ProgressCounts>();
@@ -365,7 +372,7 @@ function statusFrom(
     const items: PlanVersionItem[] = [];
     let matching = 0;
     for (const entry of table.versionEntries(db, chosen.id)) {
-      const current = code.linksOf(entry.item);
+      current = { entry, links: code.linksOf(entry.item) };
       const state = judge.state(entry.item);
       const counts = groups.get(entry.group) ?? emptyCounts();
       for (const c of [progress, counts]) {
@@ -378,9 +385,9 @@ function statusFrom(
       if (page.toBuildOnly && !left) continue;
       const index = matching++;
       if (index < offset || index >= offset + limit) continue;
-      const row = itemRow(shape.records, entry, state, current);
+      const row = itemRow(shape.records, entry, state, current.links);
       // Built through other records: name them and their code.
-      if (state === "built" && !current.length) {
+      if (state === "built" && !current.links.length) {
         const through = [
           ...shape.records.satisfiersOf(entry.item),
           ...shape.records.partsOf(entry.item),
@@ -397,7 +404,7 @@ function statusFrom(
               .map(({ identity, path }) => ({ identity, path })),
           }));
       }
-      const record = current.length
+      const record = current.links.length
         ? undefined
         : shape.records.record(entry.item);
       const proposal =

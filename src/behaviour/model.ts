@@ -19,7 +19,7 @@ import {
 import { hash, type Span, json } from "../shared/identity.js";
 import { checkedMachine } from "./machine-data.js";
 import { composeMachine, composedParts } from "./machine-compose.js";
-import { formatDuration } from "./machine-time.js";
+import { formatDuration } from "../language/lexer.js";
 export type State = Record<string, Scalar>;
 export interface GeneratedModel {
   flow?: {
@@ -196,6 +196,16 @@ function lowerMachine(
     };
   }
   const reasons: string[] = [];
+  // Every event of the composed model has its own name: a repeated name
+  // would merge two events in checking and replay.
+  const eventNames = new Set<string>();
+  for (const e of d.events) {
+    if (eventNames.has(e.name))
+      reasons.push(
+        `Event ${e.name} is declared twice in the composed model at ${e.span.start}`,
+      );
+    eventNames.add(e.name);
+  }
   const stateNames = new Set(d.states.map((s) => s.name)),
     enumValues = new Set(d.states.flatMap((s) => s.values ?? []));
   function supported(e: Expr): void {
@@ -286,7 +296,7 @@ function lowerMachine(
           : "Events are atomic simultaneous updates; deadlock stutters; safety only; one finite machine instance",
         ...(d.clock
           ? [
-              `Time passes by tick, one clock step of ${formatDuration(d.clock.step)}${d.clock.guard ? " while the clock guard holds" : ""}; events take no time; durations are counted in steps${
+              `Time passes by the event "clock tick", one clock step of ${formatDuration(d.clock.step)}${d.clock.guard ? " while the clock guard holds" : ""}; events take no time; durations are counted in steps${
                 composed.states.some((s) => s.timer)
                   ? `; a timer at its bound + 1 step stands for "more than its bound" (${composed.states
                       .filter((s) => s.timer)

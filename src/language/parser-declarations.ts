@@ -32,6 +32,7 @@ const builtinTypes = new Set([
   "Bool",
   "String",
   "Unit",
+  "Duration",
   "List",
   "Result",
 ]);
@@ -107,7 +108,7 @@ export function declaration(c: Cursor, file: string): Decl {
           if (is(c, "?"))
             throw new ParseError(
               peek(c),
-              "Optional fields use an explicit outcome type, for example type MaybeValue = None | Some(Nat); then value: MaybeValue. The '?' shorthand is not supported.",
+              "Optional fields use an explicit outcome type: declare type Option<T> = Some(T) | None; then value: Option<Nat>. The '?' shorthand is not supported.",
             );
           need(c, ":");
           f.push({ name, type: typeRef(c), span: span(c, s) });
@@ -295,6 +296,12 @@ export function declaration(c: Cursor, file: string): Decl {
         }
         const n = id(c);
         if (t.text === "timer") {
+          // `timer age[clients] upto 30min;`: one timer per index.
+          let size: Expr | undefined;
+          if (eat(c, "[")) {
+            size = expr(c);
+            need(c, "]");
+          }
           need(c, "upto");
           const bound = take(c);
           if (bound.kind !== "duration")
@@ -308,6 +315,7 @@ export function declaration(c: Cursor, file: string): Decl {
           need(c, ";");
           states.push({
             name: n,
+            ...(size ? { size } : {}),
             type: { name: "Duration", args: [], span: bound.span },
             min: 0n,
             max: durationMs(bound.text),

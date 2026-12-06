@@ -15,7 +15,7 @@
 //    `fail`, never `pass`, `expected-fail` or `known-gap`.
 // A sabotage whose anchor is not found exactly once is reported NOT APPLIED
 // (a failure): a break that did not happen proves nothing.
-// Writes selftest.json and selftest.md to --out (default evidence/r1-f).
+// Writes selftest.json and selftest.md to --out (default $PYM_SCRATCH/pymtheg-acceptance, or a temporary folder).
 import "../isolated-home.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -29,7 +29,7 @@ const opt = (name, fallback) => {
   return i >= 0 ? argv[i + 1] : fallback;
 };
 const REPO = resolve(new URL("../..", import.meta.url).pathname);
-const OUT = resolve(opt("--out", join(REPO, "evidence/r1-f")));
+const OUT = resolve(opt("--out", join(process.env.PYM_SCRATCH ?? tmpdir(), "pymtheg-acceptance")));
 const PARALLEL = Number(opt("--parallel", "6"));
 const WORK = mkdtempSync(join(process.env.PYM_SCRATCH ?? tmpdir(), "acc-selftest-"));
 const log = (...a) => console.log(`[selftest ${new Date().toISOString().slice(11, 19)}]`, ...a);

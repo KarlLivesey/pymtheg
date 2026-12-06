@@ -150,7 +150,12 @@ test("E: the first MCP planning write initialises the project exactly as pymtheg
         assert.equal(after.initialised, true);
         assert.equal(after.initialisation, undefined);
         assert.equal(after.workspace.name, root.split("/").at(-1));
-        for (const file of [".gitignore", "settings.json"])
+        for (const file of [
+          ".gitignore",
+          "settings.json",
+          "design/.gitattributes",
+          "design/.gitignore",
+        ])
           assert.equal(
             await readFile(join(root, ".pymtheg", file), "utf8"),
             await readFile(join(reference, ".pymtheg", file), "utf8"),
@@ -159,6 +164,7 @@ test("E: the first MCP planning write initialises the project exactly as pymtheg
         const top = (await readdir(join(root, ".pymtheg"))).sort();
         assert.deepEqual(top, [
           ".gitignore",
+          "design",
           "local",
           "project.json",
           "rebuildable",
