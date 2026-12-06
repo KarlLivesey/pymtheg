@@ -265,6 +265,25 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
           (e.op === "||" && e.left.kind === "literal" && e.left.value === true))
       )
         return expression(e.left, bindings);
+      if (e.kind === "if" || e.kind === "match") {
+        const test = expression(e.kind === "if" ? e.test : e.expr, bindings);
+        if (
+          e.kind === "if" &&
+          e.test.kind === "literal" &&
+          typeof e.test.value === "boolean"
+        )
+          return add(test, expression(e.test.value ? e.yes : e.no, bindings));
+        upper = true;
+        const branches =
+          e.kind === "if" ? [e.yes, e.no] : e.arms.map((a) => a.value);
+        return add(
+          test,
+          branches.reduce<Cost | null>(
+            (n, b) => join(n, expression(b, bindings)),
+            null,
+          ) ?? zero,
+        );
+      }
       if (e.kind === "binary" && ["&&", "||"].includes(e.op)) {
         upper = true;
         return add(expression(e.left, bindings), expression(e.right, bindings));

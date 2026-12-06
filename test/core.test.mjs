@@ -315,15 +315,26 @@ test("a last wildcard arm handles every outcome no other arm names", () => {
     [],
   );
   assert.ok(
-    codes(check(src("_ => { return 2; } A => { return 1; }"))).includes(
-      "C002",
-    ),
+    codes(check(src("_ => { return 2; } A => { return 1; }"))).includes("C002"),
   );
   const discard = check(
     resource +
       "type E = A; op open() -> Result<File, E> effects(state.File) creates result; flow f() -> Unit effects(state.File) { call open() as r; match r { A => { return unit; } _ => { return unit; } } }",
   );
   assert.ok(codes(discard).includes("T006"));
+});
+test("if and match expressions choose a value and stay exhaustive", () => {
+  const src =
+    "type E = Missing | Locked | Broken(Nat); rule code(e: E, quiet: Bool) -> Nat ensures result <= 12 = match e { Missing => 10, Locked => if quiet { 0 } else { 11 }, _ => 12 };";
+  const ok = check(src);
+  assert.deepEqual(codes(ok), []);
+  assert.equal(ok.code, 0);
+  assert.ok(codes(check(src.replace(", _ => 12", ""))).includes("C002"));
+  assert.ok(
+    codes(
+      check('rule r(b: Bool) -> Nat = if b { 1 } else { "two" };'),
+    ).includes("T002"),
+  );
 });
 test("Result errors are closed unions and cannot override the success tag", () => {
   assert.ok(codes(check("op bad() -> Result<Int, Int>;")).includes("T001"));

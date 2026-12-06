@@ -34,7 +34,10 @@ statement = 'let' name '=' expr ';' | 'call' name '(' args ')' ['as' name] ';'
 args = [ ['take'|'borrow'] expr { ',' ... } ] ;
 expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
      | name '(' args ')' | name '{' fieldsValues '}' | '[' [args] ']'
-     | '(' expr ')' | unary expr | expr binary expr | 'unknown' string ;
+     | '(' expr ')' | unary expr | expr binary expr | 'unknown' string
+     | 'if' expr '{' expr '}' 'else' ( '{' expr '}' | ifExpr )
+     | 'match' expr '{' arm { ',' arm } [','] '}' ;
+arm = ( name ['(' name ')'] | '_' ) '=>' expr ;
 machine = 'machine' name '{' { state | event | invariant } '}' ;
 state = 'state' name ':' ('Bool'|'Int'|'Nat') ['in' integer '..' integer]
         '=' expr ';' ;
@@ -44,7 +47,10 @@ invariant = 'invariant' name '=' expr ';' ;
 
 `for i in N` is a cardinality loop, not list iteration; `for i in list`
 uses the list bound. Integer cardinality loops bind a Nat index; list loops bind an element. Bounded collection types and symbolic Nat
-parameters use `bound parameter <= integer`. A last `_ =>` arm handles every outcome no other arm names; it binds
+parameters use `bound parameter <= integer`. `if` and `match` are also expressions that choose a value; every branch
+has one type and a match expression must handle every outcome. Neither may
+choose or unpack an owned resource (O007); use the statement forms.
+A last `_ =>` arm handles every outcome no other arm names; it binds
 nothing, so it cannot cover a variant carrying an owned resource.
 Result errors are a named union;
 Ok carries its success payload. Unit is `unit`. No implicit exceptions.

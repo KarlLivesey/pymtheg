@@ -83,6 +83,12 @@ export function repeatedWork(ir: ProjectIR): AnalysisResult[] {
             ir.info.get(nodeKey(e.span))?.type,
             e.fields.map((f) => [f.name, canonical(f.value)]),
           ];
+        case "match":
+          return [
+            e.kind,
+            canonical(e.expr),
+            e.arms.map((a) => [a.tag, a.binding, canonical(a.value)]),
+          ];
         default:
           return [e.kind, ...exprChildren(e).map(canonical)];
       }
