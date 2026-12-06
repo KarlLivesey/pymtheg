@@ -243,7 +243,15 @@ export function libraryOf(
     qualifier = data.t.q;
     name = data.t.n;
   } else if (data.expr) {
-    const expr = data.expr.k === "inst" ? data.expr.x : data.expr;
+    // `(*p.T)(x)`: the conversion names `p.T` as `p.T(x)` does.
+    const written =
+      link.kind === "calls" &&
+      data.expr.k === "unknown" &&
+      data.expr.p !== undefined &&
+      data.expr.m?.length === 1
+        ? data.expr.m[0]!
+        : data.expr;
+    const expr = written.k === "inst" ? written.x : written;
     if (expr.k !== "sel" || expr.x.k !== "name") return undefined;
     qualifier = expr.x.n;
     name = expr.n;
