@@ -6,7 +6,6 @@
 import {
   entitiesInIndexOrder,
   planningRecordsFor,
-  type PlanningRecords,
 } from "../architecture/plan-entities.js";
 import type {
   ArchitectureEntity,
@@ -52,11 +51,12 @@ export interface RecordsPage {
   statuses: string[];
 }
 
-/** One page of `index`'s records (owner groups left out) matching
- * `filters`; `shown` gives a record's status as shown. */
+/** One page of a revision's records (`entities`, in index order; owner
+ * groups left out) matching `filters`; `shown` gives a record's status as
+ * shown. */
 export function recordsPage(
-  index: ArchitectureIndex,
-  records: PlanningRecords,
+  revision: string,
+  entities: Iterable<ArchitectureEntity>,
   shown: (e: ArchitectureEntity) => string,
   filters: RecordFilters,
 ): RecordsPage {
@@ -66,7 +66,7 @@ export function recordsPage(
   const statuses = new Set<string>();
   const items: RecordRow[] = [];
   let total = 0;
-  for (const e of entitiesInIndexOrder(index, records)) {
+  for (const e of entities) {
     if (e.kind === "owner") continue;
     owners.set(e.owner, (owners.get(e.owner) ?? 0) + 1);
     const status = shown(e);
@@ -95,7 +95,7 @@ export function recordsPage(
     }
   }
   return {
-    revision: index.id,
+    revision,
     total,
     offset,
     items,
@@ -119,8 +119,33 @@ export async function architectureRecordsPage(
   const shown = (e: ArchitectureEntity) =>
     (e.id.startsWith("plan:") ? codeStatuses[e.id.slice(5)] : undefined) ??
     e.status;
+  return recordsPage(
+    index.id,
+    await orderedRecords(architecture, index),
+    shown,
+    filters,
+  );
+}
+
+/** A revision's records in index order, its planning records read from the
+ * rows (`planningRecordsFor`): kept per Studio for the last revision read,
+ * since a revision never changes, so a page or a search reads no store. */
+const ordered = new WeakMap<
+  ArchitectureAccess,
+  { revision: string; entities: ArchitectureEntity[] }
+>();
+async function orderedRecords(
+  architecture: ArchitectureAccess,
+  index: ArchitectureIndex,
+) {
+  const kept = ordered.get(architecture);
+  if (kept?.revision === index.id) return kept.entities;
   // Read the rows straight after the await: a changed snapshot reopens the
   // reader.
   const reader = await architectureAccess.open(architecture);
-  return recordsPage(index, planningRecordsFor(reader, index), shown, filters);
+  const entities = [
+    ...entitiesInIndexOrder(index, planningRecordsFor(reader, index)),
+  ];
+  ordered.set(architecture, { revision: index.id, entities });
+  return entities;
 }
