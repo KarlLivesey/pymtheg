@@ -67,6 +67,8 @@ export type Stmt = Located & {
   noSpan?: Span;
 } & (
     | { kind: "let"; name: string; expr: Expr }
+    /** `let name = result?;` binds the Ok payload or passes the error on. */
+    | { kind: "try"; name: string; expr: Expr }
     | { kind: "invoke"; name: string; args: Arg[]; binding: string | null }
     | { kind: "if"; test: Expr; yes: Stmt[]; no: Stmt[] }
     | {
@@ -184,6 +186,7 @@ export function exprChildren(e: Expr): Expr[] {
 export function expressions(s: Stmt): Expr[] {
   switch (s.kind) {
     case "let":
+    case "try":
     case "return":
     case "propagate":
     case "assert":

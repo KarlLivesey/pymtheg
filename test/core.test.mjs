@@ -336,6 +336,32 @@ test("if and match expressions choose a value and stay exhaustive", () => {
     ).includes("T002"),
   );
 });
+test("? and propagate pass an error on into a wider error union", () => {
+  const head =
+    resource +
+    "type Small = A | B(Nat); type Wide = A | B(Nat) | C; op get() -> Result<Nat, Small>; op open() -> Result<File, Wide> effects(state.File) creates result; ";
+  const ok = check(
+    head +
+      "flow f() -> Result<Nat, Wide> { call get() as r; let v = r?; return Ok(v + 1); } flow g() -> Result<Unit, Wide> effects(state.File) { call open() as o; let file = o?; call get() as r; match r { Ok(n) => { transition file -> Closed; return Ok(unit); } _ => { transition file -> Closed; propagate r; } } } on cancel { transition file -> Closed; }",
+  );
+  assert.deepEqual(codes(ok), []);
+  assert.ok(
+    codes(
+      check(
+        head +
+          "flow f() -> Result<Nat, Small> { call open() as o; let x = o?; return Ok(1); }",
+      ),
+    ).includes("T002"),
+  );
+  assert.ok(
+    codes(
+      check(
+        head +
+          "flow g() -> Result<Unit, Wide> effects(state.File) { call open() as o; let file = o?; call get() as r; let n = r?; transition file -> Closed; return Ok(unit); } on cancel { transition file -> Closed; }",
+      ),
+    ).includes("O004"),
+  );
+});
 test("Result errors are closed unions and cannot override the success tag", () => {
   assert.ok(codes(check("op bad() -> Result<Int, Int>;")).includes("T001"));
   assert.ok(

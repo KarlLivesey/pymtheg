@@ -67,6 +67,8 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
           for (const arm of s.arms)
             if (arm.tag === "Ok" && arm.binding)
               aliases.set(s.expr.name, arm.binding);
+        if (s.kind === "try" && s.expr.kind === "name")
+          aliases.set(s.expr.name, s.name);
         for (const b of blocks(s)) collectAliases(b);
       }
     };
@@ -461,6 +463,23 @@ export function analyseOwnership(ir: ProjectIR): AnalysisResult[] {
                 if (!outer.has(name)) after.delete(name);
             }
             current = join(state, after);
+            break;
+          }
+          case "try": {
+            // Like match r { Ok(name) => continue, _ => propagate r }: the
+            // error path leaves the flow with everything else still owned.
+            const result = s.expr.kind === "name" ? s.expr.name : null,
+              failed = clone(state);
+            for (const [key, r] of [...failed])
+              if (r.guard && r.guard.result === result) failed.delete(key);
+            exit(failed, s.span, inCancel ? "Cancellation return" : "Return");
+            for (const [key, r] of [...state])
+              if (r.guard && r.guard.result === result) {
+                state.delete(key);
+                const copy = { ...r };
+                delete copy.guard;
+                state.set(s.name, copy);
+              }
             break;
           }
           case "return":

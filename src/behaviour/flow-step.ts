@@ -126,6 +126,19 @@ export function ordinarySuccessors(
     case "let":
       frame.env[stmt.name] = value(stmt.expr);
       break;
+    case "try": {
+      const outcome = value(stmt.expr);
+      if (
+        !outcome ||
+        typeof outcome !== "object" ||
+        Array.isArray(outcome) ||
+        !("tag" in outcome)
+      )
+        throw new FlowUnsupported("? requires a tagged value");
+      if (outcome.tag === "Ok") frame.env[stmt.name] = outcome.value;
+      else returned(plan, next, outcome);
+      break;
+    }
     case "own": {
       const resource = plan.ir.declarations.find(
         (d) => d.kind === "resource" && d.name === stmt.resource,

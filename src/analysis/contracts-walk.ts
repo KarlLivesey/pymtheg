@@ -173,6 +173,12 @@ export function walk(
       }
       env.set(conditionalPath, unknown);
     }
+    if (s.kind === "try") {
+      // The error leaves the flow here; the Ok payload is an unknown value.
+      env.set(conditionalPath, unknown);
+      if (!cancel) checkReturn(scope, env, s.expr);
+      env.set(s.name, { ...unknown, bindingId: nodeKey(s.span) });
+    }
     if (s.kind === "let")
       env.set(s.name, {
         ...rememberPredicate(fact(ir, s.expr, env), s.expr, env),
