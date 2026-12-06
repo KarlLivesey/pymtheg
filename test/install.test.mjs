@@ -40,13 +40,15 @@ test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => 
   mkdirSync(env.PATH, { recursive: true });
   writeFileSync(join(env.PATH, "pymtheg"), "");
   let cwd = home;
-  const run = (...args) => {
-    const r = spawnSync(process.execPath, [cli, ...args], {
+  const attempt = (...args) =>
+    spawnSync(process.execPath, [cli, ...args], {
       cwd,
       env,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"],
     });
+  const run = (...args) => {
+    const r = attempt(...args);
     assert.equal(r.status, 0, r.stdout + r.stderr);
     return r.stdout;
   };
@@ -87,11 +89,25 @@ test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => 
     assert.doesNotMatch(again, /✓/);
     assert.match(again, /= Claude Code: already present/);
 
-    // --refresh: only agents already configured, never new ones.
+    // --refresh: only agents already configured, never new ones; only
+    // command and args change, and the user's own keys and tables stay.
     mkdirSync(join(home, ".cursor"));
     const refreshed = run("install", "--refresh", "-l", "global");
     assert.match(refreshed, /= Codex CLI: already present/);
     assert.doesNotMatch(refreshed, /Cursor/);
+    const mine =
+      '\nstartup_timeout_sec = 30\n\n[mcp_servers.pymtheg.env]\nKEEP = "yes"\n';
+    writeFileSync(
+      join(home, ".codex/config.toml"),
+      read(".codex/config.toml").replace(/command = "npx"/, 'command = "old"') +
+        mine,
+    );
+    assert.match(
+      run("install", "--refresh", "-t", "codex", "-l", "global"),
+      /✓ Codex CLI: updated in/,
+    );
+    assert.match(read(".codex/config.toml"), /command = "npx"/);
+    assert.ok(read(".codex/config.toml").endsWith(mine));
 
     // --print-config writes nothing.
     assert.match(
@@ -122,9 +138,36 @@ test("install adds, keeps, refreshes and removes only Pymtheg's entries", () => 
       [],
     );
 
-    // A project's own file reached through a link out of the project.
+    // A file Claude Code's install or uninstall cannot edit stops it before
+    // it writes either file; each of Pymtheg's entries goes on its own.
     cwd = join(home, "project");
-    mkdirSync(cwd);
+    mkdirSync(join(cwd, ".claude"), { recursive: true });
+    const settings = join(cwd, ".claude/settings.json");
+    const mcp = join(cwd, ".mcp.json");
+    writeFileSync(settings, "{ not json }\n");
+    let partial = attempt("install", "-t", "claude", "-l", "local");
+    assert.equal(partial.status, 3, partial.stdout + partial.stderr);
+    assert.ok(!existsSync(mcp));
+    const server = '{ "mcpServers": { "pymtheg": { "command": "x" } } }\n';
+    writeFileSync(mcp, server);
+    partial = attempt("uninstall", "-t", "claude", "-l", "local", "--yes");
+    assert.equal(partial.status, 3, partial.stdout + partial.stderr);
+    assert.equal(readFileSync(mcp, "utf8"), server);
+    writeFileSync(
+      settings,
+      '{ "permissions": { "allow": ["mcp__pymtheg__*"] } }',
+    );
+    writeFileSync(mcp, '{ "mcpServers": {} }\n');
+    assert.match(
+      run("uninstall", "-t", "claude", "-l", "local", "--yes"),
+      /✓ Claude Code: removed from .*settings\.json/,
+    );
+    assert.deepEqual(
+      JSON.parse(readFileSync(settings, "utf8")).permissions.allow,
+      [],
+    );
+
+    // A project's own file reached through a link out of the project.
     symlinkSync(join(home, ".cursor"), join(cwd, ".cursor"));
     const local = spawnSync(
       process.execPath,
@@ -184,9 +227,10 @@ test("pymtheg mcp without a directory serves the client's root, else its working
   }
 });
 
-// install.sh against a local download base, with small stand-in bundles.
+// install.sh against a local download base, with small stand-in bundles that
+// carry the installer, as real bundles do for `pymtheg upgrade`.
 test(
-  "install.sh installs a verified release, refuses a mismatch, keeps one version and uninstalls only its own folder",
+  "install.sh installs a verified release, refuses a mismatch, upgrades with the system shell, keeps one version and uninstalls only its own folder",
   {
     skip:
       process.platform === "win32" && "install.ps1 is the Windows installer",
@@ -205,6 +249,10 @@ test(
         join(stage, `pymtheg-${os}-${arch}`, "bin", "pymtheg"),
         `#!/bin/sh\necho ${version}\n`,
         { mode: 0o755 },
+      );
+      writeFileSync(
+        join(stage, `pymtheg-${os}-${arch}`, "install.sh"),
+        readFileSync("install.sh"),
       );
       const out = join(dir, "dl", tag);
       mkdirSync(out, { recursive: true });
@@ -252,13 +300,51 @@ test(
       assert.equal(r.status, 1);
       assert.match(r.stderr, /does not match SHA256SUMS.*nothing installed/);
       assert.equal(version(), "1.0.0");
+      // Upgrade runs the bundle's installer with the system shell, never a
+      // project's `sh` earlier on PATH.
+      const project = join(dir, "project");
+      mkdirSync(join(project, "bin"), { recursive: true });
+      writeFileSync(join(project, "bin", "sh"), "#!/bin/sh\nexit 73\n", {
+        mode: 0o755,
+      });
+      r = spawnSync(process.execPath, [cli, "upgrade"], {
+        cwd: project,
+        env: {
+          ...env,
+          PATH: `${join(project, "bin")}:${env.PATH}`,
+          PYMTHEG_BUNDLE: join(installed, "versions", "v1.0.0"),
+          PYMTHEG_VERSION: "v1.1.0",
+        },
+        encoding: "utf8",
+      });
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(version(), "1.1.0");
+      // An install from before install records (0.2.0) is adopted.
+      rmSync(join(installed, ".pymtheg-install"));
       r = sh({ PYMTHEG_VERSION: "1.1.0" });
       assert.equal(r.status, 0, r.stderr);
       assert.equal(version(), "1.1.0");
       assert.deepEqual(readdirSync(join(installed, "versions")), ["v1.1.0"]);
-      r = sh({ PYMTHEG_INSTALL_DIR: home }, "--uninstall");
+      // A folder the installer did not make is never removed or pruned.
+      const foreign = join(dir, "foreign");
+      mkdirSync(join(foreign, "versions"), { recursive: true });
+      writeFileSync(join(foreign, "versions", "data"), "");
+      r = sh({ PYMTHEG_INSTALL_DIR: foreign }, "--uninstall");
       assert.equal(r.status, 1);
-      assert.ok(existsSync(installed));
+      assert.ok(existsSync(join(foreign, "versions", "data")));
+      rmSync(join(foreign, "versions"), { recursive: true });
+      mkdirSync(join(dir, "outside"));
+      writeFileSync(join(dir, "outside", "data"), "");
+      symlinkSync(join(dir, "outside"), join(foreign, "versions"));
+      r = sh({ PYMTHEG_INSTALL_DIR: foreign });
+      assert.equal(r.status, 1);
+      assert.ok(existsSync(join(dir, "outside", "data")));
+      // A second install folder never takes over another install's link.
+      r = sh({ PYMTHEG_INSTALL_DIR: join(dir, "second") });
+      assert.equal(r.status, 1);
+      assert.match(r.stderr, /is not a link into .*nothing changed/);
+      assert.ok(!existsSync(join(dir, "second")));
+      assert.equal(version(), "1.1.0");
       r = sh({}, "--uninstall");
       assert.equal(r.status, 0, r.stderr);
       assert.ok(!existsSync(link) && !existsSync(installed));

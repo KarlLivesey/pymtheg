@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { linkTargetDigest } from "../architecture/code-links.js";
 import type { CodeLinkDifferenceResult } from "../architecture/code-links.js";
 import type { PlannedItem } from "../architecture/code-links-planned.js";
 import type {
@@ -161,6 +162,8 @@ export function makeLinkView(
   });
   const stored = (s: StoredCodeLink) => ({
     id: s.id,
+    // Sent back as expectedTarget with a remove or refresh.
+    target: linkTargetDigest(s),
     record: s.record,
     symbol: symbol({
       ...s.symbol,

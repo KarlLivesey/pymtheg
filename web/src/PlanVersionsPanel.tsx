@@ -21,6 +21,8 @@ interface Item {
   group: string;
   state: string;
   reason?: string;
+  /** The stored entry as shown; sent back with a drop, carry or replan. */
+  entry?: string;
   links: { id: string; state: string; identity: string; path: string }[];
   builtThrough?: {
     item: string;
@@ -299,7 +301,11 @@ export function PlanVersionsPanel({
                         <button
                           disabled={busy}
                           onClick={() =>
-                            void change({ action: "replan", item: i.item })
+                            void change({
+                              action: "replan",
+                              item: i.item,
+                              expectedEntry: i.entry,
+                            })
                           }
                         >
                           Plan again
@@ -313,6 +319,7 @@ export function PlanVersionsPanel({
                               {
                                 action: marking.action,
                                 item: i.item,
+                                expectedEntry: i.entry,
                                 ...(reason.trim()
                                   ? { reason: reason.trim() }
                                   : {}),
