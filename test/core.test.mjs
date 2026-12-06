@@ -315,9 +315,7 @@ test("a last wildcard arm handles every outcome no other arm names", () => {
     [],
   );
   assert.ok(
-    codes(check(src("_ => { return 2; } A => { return 1; }"))).includes(
-      "C002",
-    ),
+    codes(check(src("_ => { return 2; } A => { return 1; }"))).includes("C002"),
   );
   const discard = check(
     resource +
