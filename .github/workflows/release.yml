@@ -1,0 +1,65 @@
+# Publishes a release when a version tag (v0.2.0) is pushed: the npm package
+# through npm trusted publishing (OIDC, no stored token, with provenance) and
+# the standalone bundles install.sh and install.ps1 download, as a GitHub
+# release. The tag must match package.json's version.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # create the GitHub release
+  id-token: write # npm trusted publishing
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      # Trusted publishing needs npm 11.5.1 or newer.
+      - run: npm install --global npm@^11.5.1
+
+      - name: Check the tag matches the package version
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "Tag $GITHUB_REF_NAME does not match package.json version $version"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - run: npm ci
+      - run: npm run build
+      - run: ./pymtheg --version
+
+      - name: Pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack"
+          npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP/pack"
+
+      # No --cache: every run checks Node downloads against a freshly fetched
+      # SHASUMS256.txt.
+      - name: Build the standalone bundles
+        run: node scripts/release/bundle.mjs --pack "$RUNNER_TEMP/pack/pymtheg-$VERSION.tgz" --out "$RUNNER_TEMP/bundles"
+
+      - name: Publish to npm
+        run: |
+          case "$VERSION" in
+            *-*) tag=next ;;
+            *) tag=latest ;;
+          esac
+          npm publish "$RUNNER_TEMP/pack/pymtheg-$VERSION.tgz" --access public --tag "$tag"
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v v="$VERSION" '$0 ~ "^## " v "( |$)" {on=1; next} /^## / && on {exit} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          prerelease=""
+          case "$VERSION" in *-*) prerelease="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP"/bundles/* \
+            --title "Pymtheg $VERSION" --notes-file "$RUNNER_TEMP/notes.md" $prerelease
