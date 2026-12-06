@@ -5,7 +5,7 @@ integers arbitrary precision. Whitespace insignificant. Semicolons required.
 Expression precedence: ||, &&, == !=, < <= > >=, + -, *, unary ! -, postfix.
 
 ```ebnf
-project = { import | type | resource | op | rule | flow | machine } ;
+project = { import | type | resource | op | rule | flow | machine | interface | impl } ;
 import = 'import' string ';' ;
 type = 'type' name [ '<' name { ',' name } '>' ] '=' ( '{' fields '}' | alias | variant { '|' variant } ) ';' ;
 alias = builtinTypeRef | name '<' typeRef { ',' typeRef } '>' ;
@@ -36,6 +36,9 @@ args = [ ['take'|'borrow' ['mut']] expr { ',' ... } ] ;
 expr = integer | string | 'true' | 'false' | 'unit' | name | expr '.' name
      | name '(' args ')' | name '{' fieldsValues '}' | '[' [args] ']'
      | '(' expr ')' | unary expr | expr binary expr | 'unknown' string ;
+interface = 'interface' name '{' { 'op' name params '->' typeRef metadata ';' } '}' ;
+impl = 'impl' name 'for' name '{' { 'op' name params '->' typeRef metadata ';' } '}' ;
+(* call recv.m(args): dispatch through recv's interface, or Type.m for a value of an implementing type *)
 machine = 'machine' name [ '(' name ':' 'Nat' '=' integer { ',' ... } ')' ]
           '{' { state | event | invariant } '}' ;
 state = 'state' name [ '[' size ']' ] ':'
