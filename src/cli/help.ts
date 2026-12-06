@@ -14,9 +14,6 @@ const commands = [
     "Plan work in versions; built comes from requirement links to code, and finish starts the next version.",
   ],
   [
-    "Capture an immutable graph of existing TypeScript/JavaScript code; does not execute it.",
-  ],
-  [
     "init [DIRECTORY] [--name NAME] [--trust | --source-only] [--import-docs] [--resolutions FILE] [--allow-broken-links] [--format text|json]",
     "Start here: create .pymtheg/ without overwriting existing work; old layouts are unused. Asks once whether you trust the repository (--trust or --source-only answers it).",
   ],
