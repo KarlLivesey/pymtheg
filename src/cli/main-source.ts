@@ -235,6 +235,7 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   }
   if (signal.aborted) report.session.state = "Cancelled";
   report.measurements.coordinatorMs = performance.now() - started;
+  let published = false;
   if (options.has("--out") && command !== "emit") {
     try {
       const destination = resolve(options.get("--out")!);
@@ -245,6 +246,7 @@ export async function sourceCommand(run: CliRun): Promise<void> {
       );
       await atomicWrite(destination, json(report), signal);
       report.artifacts.push(destination);
+      published = true;
     } catch (e) {
       report.session.state = signal.aborted ? "Cancelled" : "Failed";
       report.diagnostics.push(
@@ -256,7 +258,8 @@ export async function sourceCommand(run: CliRun): Promise<void> {
       );
     }
   }
-  writeReport(run);
+  // A JSON report written to --out is not printed again; text findings are.
+  if (!(wantsJson && published)) writeReport(run);
   if (command === "check" && ir && !wantsJson && !signal.aborted)
     process.stdout.write(
       uncheckedBehaviourNotice(ir, report, {
