@@ -19,6 +19,7 @@ import { fileURLToPath } from "node:url";
 import { identity } from "../shared/identity.js";
 import { packageVersion } from "../shared/package-version.js";
 import { rustRouteCheck } from "./doctor-rust-route.js";
+import { checkDesignText } from "../architecture/design-sync.js";
 import { analyseFile } from "../analysis/index.js";
 import { runBackend, type BackendOptions } from "../backends/adapter.js";
 import { discoverLanguages } from "../graph/registry.js";
@@ -195,6 +196,30 @@ async function planningStore(root: string): Promise<Check | undefined> {
     if (store) closeArchitectureStore(store);
   }
 }
+/**
+ * The project's design folder: readable, and loadable as a command loads
+ * it (no merge conflicts, a consistent plan, whole records). Absent while
+ * the folder holds no design.
+ */
+async function designFolder(root: string): Promise<Check | undefined> {
+  const name = "Project design";
+  try {
+    const files = await checkDesignText(root);
+    return files
+      ? {
+          name,
+          status: "ready",
+          detail: `.pymtheg/design loads (${files} file${files === 1 ? "" : "s"})`,
+        }
+      : undefined;
+  } catch (error) {
+    return {
+      name,
+      status: "failed",
+      detail: `.pymtheg/design cannot be loaded: ${errorMessage(error)}`,
+    };
+  }
+}
 /** One small source per production language module; each must index clean. */
 const graphProbes: Record<
   string,
@@ -344,6 +369,8 @@ export async function doctor(
   checks.push(storage());
   const project = await planningStore(findProjectRoot(process.cwd()));
   if (project) checks.push(project);
+  const design = await designFolder(findProjectRoot(process.cwd()));
+  if (design) checks.push(design);
   checks.push(...(await codeGraph()));
   const dependencySource = await rustDependencySource();
   if (dependencySource) checks.push(dependencySource);

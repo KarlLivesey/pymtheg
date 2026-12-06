@@ -273,6 +273,18 @@ export async function refreshCodeLink(
         matches: [],
         message: "Link is already up to date.",
       };
+    // Confirming a move must not make a second active link from this
+    // record to a symbol another of its links already names.
+    const twin = twinLink(store!, link, before.current.graphId, ref);
+    if (twin)
+      return {
+        schema: codeLinkSchema,
+        status: "refused" as const,
+        before,
+        link,
+        matches: [],
+        message: `${link.record} is already linked to ${ref.identity} by link ${twin.id}. Nothing was changed; remove one of the two links.`,
+      };
     const row = storeCodeLinkRows(store!).find((r) => r.id === link.id)!;
     // Pair a receipt hash with its actual body, not the link selected before
     // the asynchronous graph sync (another writer may have refreshed it).
@@ -301,6 +313,23 @@ export async function refreshCodeLink(
       message: `Link ${link.id} now records ${ref.identity} in ${ref.path} as reviewed.`,
     };
   });
+}
+
+/** Another active link from `link`'s record to the symbol with this graph
+ * ID or stored reference, if there is one. */
+function twinLink(
+  store: ArchitectureStore,
+  link: StoredCodeLink,
+  graphId: string,
+  ref: CodeSymbolRef,
+) {
+  const symbol = JSON.stringify(ref);
+  return readLinks(store).find(
+    (l) =>
+      l.id !== link.id &&
+      l.record === link.record &&
+      (l.hint.graphId === graphId || JSON.stringify(l.symbol) === symbol),
+  );
 }
 
 /** Re-targets one link to the symbol its caller chose. Same row, ID and history. */
@@ -332,12 +361,7 @@ async function relink(
     return refused(
       `File ${symbol.file} is ${captured.fileState}${captured.reason ? ` (${captured.reason})` : ""}; links into code that did not parse cleanly are refused.`,
     );
-  const twin = readLinks(store).find(
-    (l) =>
-      l.id !== link.id &&
-      l.record === link.record &&
-      l.hint.graphId === symbol.id,
-  );
+  const twin = twinLink(store, link, symbol.id, captured.ref);
   if (twin)
     return refused(
       `${link.record} is already linked to ${captured.ref.identity} by link ${twin.id}.`,

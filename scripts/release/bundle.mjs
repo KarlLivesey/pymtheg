@@ -9,6 +9,9 @@
 //   node scripts/release/bundle.mjs --pack /tmp/p/pymtheg-<v>.tgz --out DIR
 //     [--node 24.x.y] [--targets linux-x64,...] [--cache DIR]
 //
+// SHASUMS256.txt is fetched from nodejs.org on every run; --cache keeps only
+// Node archives, and each is checked against those sums before it is used.
+//
 // Needs tar, and for the Windows target unzip and zip, on PATH. The app is
 // pure JavaScript (plus wasm grammars), so its dependencies are installed
 // once, from the lockfile, and copied into every bundle.
@@ -55,6 +58,8 @@ if (!values.pack || !values.out)
 const pack = resolve(values.pack);
 const out = resolve(values.out);
 const nodeVersion = values.node.replace(/^v/, "");
+if (!/^\d+\.\d+\.\d+$/.test(nodeVersion))
+  throw Error(`--node ${values.node} is not a Node.js version such as 24.1.0`);
 const targets = values.targets.split(",").map((t) => t.trim());
 for (const t of targets) if (!TARGETS[t]) throw Error(`Unknown target ${t}`);
 const work = mkdtempSync(join(tmpdir(), "pymtheg-bundle-"));
@@ -71,13 +76,21 @@ function run(command, args, cwd) {
 const sha256 = (file) =>
   createHash("sha256").update(readFileSync(file)).digest("hex");
 
-/** Downloads `url` to `file` unless it is already there. */
-async function download(url, file) {
-  if (existsSync(file)) return;
+async function fetchBytes(url) {
   const response = await fetch(url);
   if (!response.ok) throw Error(`${url}: HTTP ${response.status}`);
-  writeFileSync(`${file}.part`, Buffer.from(await response.arrayBuffer()));
+  if (!response.url.startsWith("https://nodejs.org/"))
+    throw Error(`${url} was redirected to ${response.url}`);
+  return Buffer.from(await response.arrayBuffer());
+}
+
+/** `file` if its SHA-256 is `want`, else downloaded afresh and checked again. */
+async function verifiedDownload(url, file, want) {
+  if (existsSync(file) && sha256(file) === want) return;
+  writeFileSync(`${file}.part`, await fetchBytes(url));
   renameSync(`${file}.part`, file);
+  if (sha256(file) !== want)
+    throw Error(`${url} does not match nodejs.org's SHASUMS256.txt`);
 }
 
 try {
@@ -96,12 +109,11 @@ try {
     app,
   );
 
-  // 2. Node's checksums, then each target.
+  // 2. Node's checksums, fresh from nodejs.org, then each target.
   const base = `https://nodejs.org/dist/v${nodeVersion}`;
-  const sums = join(cache, `SHASUMS256-v${nodeVersion}.txt`);
-  await download(`${base}/SHASUMS256.txt`, sums);
   const expected = new Map(
-    readFileSync(sums, "utf8")
+    (await fetchBytes(`${base}/SHASUMS256.txt`))
+      .toString("utf8")
       .split("\n")
       .filter(Boolean)
       .map((line) => line.split(/\s+/).reverse()),
@@ -111,9 +123,10 @@ try {
     const { node, ext } = TARGETS[target];
     const name = `node-v${nodeVersion}-${node}`;
     const archive = join(cache, `${name}.${ext}`);
-    await download(`${base}/${name}.${ext}`, archive);
-    if (expected.get(`${name}.${ext}`) !== sha256(archive))
-      throw Error(`${name}.${ext} does not match nodejs.org's SHASUMS256.txt`);
+    const want = expected.get(`${name}.${ext}`);
+    if (!want)
+      throw Error(`nodejs.org's SHASUMS256.txt lists no ${name}.${ext}`);
+    await verifiedDownload(`${base}/${name}.${ext}`, archive, want);
 
     const stage = join(work, "stage", target);
     const dir = join(stage, `pymtheg-${target}`);
