@@ -61,6 +61,7 @@ test("Go: incremental re-index equals a cold index after every kind of edit", as
     },
     {
       name: "body-only edit",
+      route: "scoped",
       edit: (t) =>
         t.write(
           "a/a.go",
@@ -69,6 +70,7 @@ test("Go: incremental re-index equals a cold index after every kind of edit", as
     },
     {
       name: "new export in a widely imported file",
+      route: "scoped",
       edit: (t) => t.write("a/a.go", goA + "\nfunc Extra() int { return 2 }\n"),
       check: (store) =>
         assert.equal(targetFile(store, "b/b.go", "a.Extra"), "a/a.go"),

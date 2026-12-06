@@ -324,7 +324,7 @@ async function indexStaged(
       report.removed++;
     }
   const resolutionScopes = new Map<string, ReadonlySet<string>>();
-  const scopedResolutions = new Map<string, ResolutionResult>();
+  const handedResolutions = new Map<string, ResolutionResult>();
   const analysis = {
     root,
     store,
@@ -345,7 +345,7 @@ async function indexStaged(
     unreadable,
     cacheableFailures,
     resolutionScopes,
-    scopedResolutions,
+    handedResolutions,
     writeParsed,
     batched,
   };
@@ -366,9 +366,10 @@ async function indexStaged(
     contexts,
     dependencies,
     resolutionScopes,
-    scopedResolutions,
+    handedResolutions,
     modules,
     batched,
+    staging,
   };
   for (const module of registry.modules)
     await resolveModule(resolution, module);

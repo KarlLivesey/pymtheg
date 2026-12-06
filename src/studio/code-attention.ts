@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: MIT
+/** Needs attention for the code side (each issue opens its record) of the design: requirement links whose
+ * code or record changed since review, and planned connections the code
+ * contradicts. Read from the last code index; Studio never indexes here. */
+import { checkCodeLinks } from "../architecture/code-links.js";
+import { planDrift } from "../architecture/plan-drift.js";
+import type { z } from "zod";
+import type { workIssueSchema } from "../architecture/schema.js";
+
+type WorkIssue = z.infer<typeof workIssueSchema>;
+const stateWords: Record<string, string> = {
+  changed: "its code changed",
+  moved: "its code moved",
+  ambiguous: "its code can no longer be told apart",
+  missing: "its code is no longer found",
+  unverifiable: "its code cannot be checked",
+};
+
+export async function codeAttention(root: string): Promise<WorkIssue[]> {
+  const issues: WorkIssue[] = [];
+  const links = await checkCodeLinks({ root, noSync: true });
+  for (const r of links.links) {
+    const reasons = [
+      ...(stateWords[r.state] ? [stateWords[r.state]!] : []),
+      ...(r.recordChanged ? ["the record changed"] : []),
+    ];
+    if (!reasons.length) continue;
+    issues.push({
+      id: r.link.record,
+      kind: "linked-code",
+      message: `Link to ${r.link.symbol.name} in ${r.link.symbol.path}: ${reasons.join(" and ")} since it was reviewed. Review it, then accept or remove the link.`,
+      origin: "authored",
+      target: r.link.symbol.path,
+    });
+  }
+  // Drift needs plan versions; a project without them has none to report.
+  const drift = await planDrift({ root, noSync: true }).catch(() => null);
+  for (const d of drift?.missing ?? [])
+    issues.push({
+      id: d.from,
+      kind: "plan-drift",
+      message: `The plan says ${d.from} ${d.kind} ${d.to}, but the code does not show it.`,
+      origin: "authored",
+      target: d.to,
+    });
+  for (const d of drift?.unplanned ?? [])
+    issues.push({
+      id: d.from,
+      kind: "plan-drift",
+      message: `The code connects ${d.from} to ${d.to}${d.kinds.length ? ` (${d.kinds.join(", ")})` : ""}, which the plan does not.`,
+      origin: "authored",
+      target: d.to,
+    });
+  return issues;
+}
