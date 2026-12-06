@@ -123,7 +123,6 @@ function App() {
     operationDraft,
     rangeDrafts,
     setRangeDrafts,
-    implementationDrafts,
   } = drafts;
   const [clientId] = useState(() => crypto.randomUUID());
   const lastLocalRequest = useRef("");
@@ -199,7 +198,6 @@ function App() {
       typeDraft,
       declarationDraft,
       operationDraft,
-      implementationDrafts,
       rangeDrafts,
       newDesign,
     },

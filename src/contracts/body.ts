@@ -19,6 +19,8 @@ import type { ContractType } from "./document.js";
 export type ContractExpr =
   | { kind: "literal"; value: boolean | string | null }
   | { kind: "integer"; value: string }
+  /** A duration literal, in whole milliseconds. */
+  | { kind: "duration"; ms: string }
   | { kind: "local"; name: string }
   /** A machine's own state variable, read from the current state. */
   | { kind: "state"; name: string }
@@ -252,6 +254,8 @@ export function lowerBody(
   const expr = (e: Expr): ContractExpr => {
     switch (e.kind) {
       case "literal":
+        if (e.duration && typeof e.value === "bigint")
+          return { kind: "duration", ms: String(e.value) };
         return typeof e.value === "bigint"
           ? { kind: "integer", value: String(e.value) }
           : { kind: "literal", value: e.value };
@@ -306,6 +310,17 @@ export function lowerBody(
         return { kind: "unary", op: e.op as "!" | "-", expr: expr(e.expr) };
       case "binary": {
         const operand = typeOf(e.left);
+        // Durations add, subtract and compare in every target; scaling one
+        // by an arbitrary-precision count has no common form yet.
+        if (
+          e.op === "*" &&
+          [operand, typeOf(e.right)].some(
+            (t) => t?.kind === "primitive" && t.name === "Duration",
+          )
+        )
+          throw new BodyUnsupported(
+            "Multiplying a duration by a count is not emitted yet",
+          );
         return {
           kind: "binary",
           op: e.op,

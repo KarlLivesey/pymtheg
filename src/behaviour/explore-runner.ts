@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { Worker } from "node:worker_threads";
+import type { Worker } from "node:worker_threads";
+import { startWorker, type SparePool } from "../shared/spare-workers.js";
 import type { ProjectIR } from "../semantic/core.js";
 import type { GeneratedModel } from "./model.js";
 import {
@@ -26,6 +27,8 @@ export interface RunExploreOptions {
   signal?: AbortSignal;
   clock?: ExploreClock;
   onReady?: () => void;
+  /** Pre-started workers of a long-lived process (the MCP server). */
+  spares?: SparePool;
 }
 const realClock: ExploreClock = {
   now: () => performance.now(),
@@ -58,9 +61,12 @@ export async function runExplore(
     };
   let worker: Worker;
   try {
-    worker = new Worker(new URL("./explore-worker.js", import.meta.url), {
-      workerData: request,
-    });
+    worker = startWorker(
+      options.spares,
+      new URL("./explore-worker.js", import.meta.url),
+      {},
+      request,
+    );
   } catch (error) {
     return {
       result: failure("engine_error", String(error)),
