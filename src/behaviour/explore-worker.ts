@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
 import "../shared/quiet-warnings.js";
-import { parentPort, workerData } from "node:worker_threads";
+import { parentPort } from "node:worker_threads";
+import { workerJob } from "../shared/worker-job.js";
 import { explore, sample } from "./explore.js";
 import type { ExploreRequest } from "./explore-runner.js";
-const data = workerData as ExploreRequest;
+const data = await workerJob<ExploreRequest>();
 // Wait for the coordinator's acknowledgement: onReady may cancel synchronously.
 parentPort!.once("message", () => {
   const result =

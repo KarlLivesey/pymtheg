@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { Worker } from "node:worker_threads";
+import { startWorker, type SparePool } from "../shared/spare-workers.js";
 import type { ProjectIR } from "../semantic/core.js";
 import type { Preflight } from "./model.js";
 export async function lowerInWorker(
@@ -7,12 +7,15 @@ export async function lowerInWorker(
   entry: string,
   scope: unknown,
   signal: AbortSignal,
+  spares?: SparePool,
 ): Promise<Preflight> {
   return await new Promise((resolve) => {
-    const worker = new Worker(new URL("./lower-worker.js", import.meta.url), {
-      workerData: { ir, entry, scope },
-      resourceLimits: { maxOldGenerationSizeMb: 512 },
-    });
+    const worker = startWorker(
+      spares,
+      new URL("./lower-worker.js", import.meta.url),
+      { resourceLimits: { maxOldGenerationSizeMb: 512 } },
+      { ir, entry, scope },
+    );
     let settled = false;
     const finish = (result: Preflight): void => {
       if (settled) return;
