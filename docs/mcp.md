@@ -369,7 +369,8 @@ expect(reqRemoved.summary.status === "removed");
 
 Use **plan_versions** to plan work in versions and follow it to built code. A
 version is a named set of planning records. `status` (the default) shows the
-open version, progress per group and `toBuild`; `item` shows one record's note,
+open version, progress per group, `toBuild` and `missingCode` (records whose
+linked code is gone, built in any version); `item` shows one record's note,
 planned connections, code links and version history; `drift` lists code
 connections the plan lacks and planned ones the code lacks. `start`, `plan`, `drop`,
 `carry`, `replan` and `finish` change it. Built is read from code links, never
