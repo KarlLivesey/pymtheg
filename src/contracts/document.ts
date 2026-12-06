@@ -61,6 +61,7 @@ export type ContractDeclaration = Origin &
       }
     | {
         kind: "callable";
+        typeParameters?: string[];
         parameters: {
           name: string;
           mode: PassMode;
@@ -151,6 +152,8 @@ export function contractDocument(
       case "nominal":
         if (blocked.has(t.id))
           throw Error("Referenced type or resource is unresolved");
+        if (ir.symbols.get(t.id)?.kind === "interface")
+          throw Error("Interface types are not emitted yet");
         return t.args?.length
           ? { kind: "named", symbolId: t.id, args: t.args.map(type) }
           : { kind: "named", symbolId: t.id };
@@ -213,6 +216,19 @@ export function contractDocument(
             invariants: [],
           });
         }
+      continue;
+    }
+    if (
+      d.kind === "interface" ||
+      d.kind === "impl" ||
+      (callable(d) && d.member)
+    ) {
+      if (d.kind === "interface" || d.kind === "impl")
+        omitted.push({
+          name: d.name,
+          reason:
+            "Interfaces and implementations are not emitted yet; no contract was invented.",
+        });
       continue;
     }
     if (d.kind === "type" && d.alias) {
@@ -304,6 +320,7 @@ export function contractDocument(
         declarations.push({
           ...base,
           kind: "callable",
+          ...(d.typeParams ? { typeParameters: d.typeParams } : {}),
           parameters: d.params.map((p) => {
             const t = ref(p.type),
               bound = d.meta.bounds[p.name];

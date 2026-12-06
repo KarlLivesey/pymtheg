@@ -174,7 +174,7 @@ async function protectLocalStorage(root: string): Promise<string[]> {
   if (
     await createOnce(
       resolve(storage, ".gitignore"),
-      "# Local databases and rebuildable state. Share exported history.\nshared/\nrebuildable/\n*.tmp\n",
+      "# Local databases and rebuildable state. Design data in design/ is shared.\nshared/\nrebuildable/\n*.tmp\n",
     )
   )
     filesCreated.push(".pymtheg/.gitignore");

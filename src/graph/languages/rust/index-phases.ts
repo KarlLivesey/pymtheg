@@ -5,11 +5,11 @@ import type {
   AnalyzedFile,
   GraphFile,
   Json,
-  LibraryTarget,
-  LinkResolution,
+  ResolutionResult,
 } from "../../types.js";
 import { fileFacts } from "../../identity.js";
 import { resolveRust, type RustDecisionScope } from "./resolve.js";
+import { resolveRustTwice } from "./resolve-twice.js";
 import { macroScopeAssumption } from "./macro-scope.js";
 import { rustFingerprint } from "./incremental.js";
 import { nameDeltaScope, surfaceNameDelta } from "./name-delta.js";
@@ -26,6 +26,7 @@ import {
   type ToolchainDecisions,
 } from "./index-input.js";
 import { decideToolchain } from "./index-toolchain.js";
+import { withToolchainAnswers } from "./index-answers.js";
 import {
   openDependencySources,
   type DependencyReader,
@@ -195,6 +196,8 @@ export const rustPhases = {
   analyze(encoded: RustAnalysisInput): {
     files: AnalyzedFile[];
     toolchain?: ToolchainDecisions;
+    /** The whole project's resolution, when this pass is the resolve phase's too. */
+    resolution?: ResolutionResult;
     cuts: number;
     decisionCuts: number;
   } {
@@ -243,7 +246,13 @@ export const rustPhases = {
     // Design B: every symbol's module-chain conditions (`test` included).
     const moduleChain = new Map<string, string[]>();
     const decide: RustDecisionScope = inScope ? { files: inScope } : {};
-    const resolutions = resolveRust(
+    // Over the whole project and without the toolchain route, this pass
+    // also makes the resolve phase's decisions, from the same setup and
+    // decision loop (resolve-twice.ts), and hands them over with the derived
+    // links: the resolver runs once.
+    const handOver = !inScope && !toolchain;
+    const answered: { id: string; data?: Json | undefined }[] = [];
+    const args: Parameters<typeof resolveRust> = [
       {
         projectId,
         files: updated,
@@ -293,7 +302,9 @@ export const rustPhases = {
       },
       undefined,
       decide,
-    );
+    ];
+    const twice = handOver ? resolveRustTwice(...args) : undefined;
+    const resolutions = twice ? twice.analysis : resolveRust(...args);
     for (let i = 0; i < updated.length; i++) {
       const f = updated[i]!,
         a = inScope && !inScope.has(f.path) ? undefined : byPath.get(f.path);
@@ -346,6 +357,7 @@ export const rustPhases = {
                 assumes: [macroScopeAssumption],
               },
             };
+          if (twice) answered.push({ id, data: l.data });
           return u
             ? {
                 ...l,
@@ -367,6 +379,15 @@ export const rustPhases = {
     }
     return {
       files: inScope ? analyzed.filter((a) => inScope.has(a.path)) : analyzed,
+      ...(twice
+        ? {
+            resolution: {
+              resolutions: withToolchainAnswers(answered, twice.resolved),
+              links: twice.derived,
+              missingLinkReason: "analysis-resolution-disagreement",
+            },
+          }
+        : {}),
       cuts: decide.runCuts ?? 0,
       decisionCuts: decide.decisionCuts ?? 0,
       ...(toolchain
@@ -442,7 +463,7 @@ export const rustPhases = {
     const decide: RustDecisionScope = ctx.scope
       ? { files: new Set(ctx.scope) }
       : {};
-    let resolutions = resolveRust(
+    const decided = resolveRust(
       ctx,
       undefined,
       undefined,
@@ -454,63 +475,7 @@ export const rustPhases = {
       undefined,
       decide,
     );
-    // C-43: the toolchain's answer, where the source-only one is still open:
-    // a checkout target, or (D24) a library target.
-    const upgraded = new Map<string, LinkResolution>();
-    for (const link of ctx.links) {
-      const record = (link.data as { toolchain?: Record<string, Json> })
-        ?.toolchain;
-      if (record?.origin !== "toolchain" || record.from === "definite")
-        continue;
-      if (typeof record.target === "string")
-        upgraded.set(link.id, { linkId: link.id, targetId: record.target });
-    }
-    // D24: library answers the analysis offered, applied where the final
-    // source-only answer is open: unresolved, or a candidate set that already
-    // holds the identical library target. A source-only checkout or library
-    // target stays. The stored target's evidence records the decision.
-    const offered = new Map<string, LibraryTarget>();
-    for (const link of ctx.links) {
-      const offer = (
-        link.data as {
-          toolchainLibrary?: { library?: Omit<LibraryTarget, "evidence"> };
-        }
-      )?.toolchainLibrary?.library;
-      if (offer)
-        offered.set(link.id, {
-          ...offer,
-          evidence: "toolchain-declaring-path",
-        });
-    }
-    if (offered.size) {
-      const keyOf = (t: { ecosystem: string; unit: string; symbol?: string }) =>
-        `${t.ecosystem}\u0000${t.unit}\u0000${t.symbol ?? ""}`;
-      const seen = new Set<string>();
-      resolutions = resolutions.map((r) => {
-        const library = offered.get(r.linkId);
-        if (!library) return r;
-        seen.add(r.linkId);
-        if (r.targetId || r.library) return r;
-        if (r.candidateIds)
-          return (r.libraries ?? []).some((t) => keyOf(t) === keyOf(library))
-            ? { linkId: r.linkId, library }
-            : r;
-        return { linkId: r.linkId, library };
-      });
-      for (const [linkId, library] of offered)
-        if (!seen.has(linkId)) resolutions.push({ linkId, library });
-    }
-    if (upgraded.size) {
-      const seen = new Set<string>();
-      resolutions = resolutions.map((r) => {
-        const answer = upgraded.get(r.linkId);
-        if (answer === undefined) return r;
-        seen.add(r.linkId);
-        return r.candidateIds || (!r.targetId && !r.library) ? answer : r;
-      });
-      for (const [linkId, answer] of upgraded)
-        if (!seen.has(linkId)) resolutions.push(answer);
-    }
+    const resolutions = withToolchainAnswers(ctx.links, decided);
     return {
       result: {
         resolutions,

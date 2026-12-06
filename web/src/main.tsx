@@ -119,7 +119,6 @@ function App() {
     rangeDrafts,
     setRangeDrafts,
     implementationDrafts,
-    setImplementationDrafts,
   } = drafts;
   const [clientId] = useState(() => crypto.randomUUID());
   const lastLocalRequest = useRef("");
@@ -495,14 +494,8 @@ function App() {
         {(architectureVisited || architectureOpen) && (
           <div hidden={!architectureOpen || codeGraphOpen}>
             <ArchitectureView
-              implementationDrafts={implementationDrafts}
-              onImplementationDrafts={setImplementationDrafts}
-              recoverySaved={recovery.currentAcknowledged}
               refresh={architectureRefresh}
               planningChange={planningChange}
-              checkedRunId={
-                current?.status === "completed" ? current.id : undefined
-              }
               onOpenSource={(file) => {
                 void openFile(file);
                 setArchitectureOpen(false);

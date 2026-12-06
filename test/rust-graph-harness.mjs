@@ -58,7 +58,8 @@ export async function graph(
     status: "clean",
     diagnostics: [],
   }));
-  for (const a of await rust.analyze({
+  // A whole-project analysis also returns its resolution ({ files, resolution }).
+  const analyzed = await rust.analyze({
     projectId: "review",
     files,
     // A root outside any checkout: the toolchain's standard macro facts.
@@ -66,7 +67,8 @@ export async function graph(
     contextFiles,
     changedFiles: files.map((f) => f.path),
     changedContextFiles: [],
-  }))
+  });
+  for (const a of analyzed.files ?? analyzed)
     files.find((f) => f.path === a.path).result = a.result;
   const facts = files.map((f) => fileFacts("review", f));
   const symbols = facts.flatMap((f) => f.symbols);
