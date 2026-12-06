@@ -4,8 +4,16 @@
 // kept, JSON keeps its indentation and key order, and Codex's TOML is edited
 // as text, so only Pymtheg's own table changes. A file is backed up before
 // its first change. Writing the same entry again changes nothing.
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
-import { dirname } from "node:path";
+import {
+  constants,
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+} from "node:fs";
+import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { atomicWrite } from "../reporting/publish.js";
 import type { Launch } from "./targets.js";
 
@@ -40,11 +48,53 @@ function readJson(path: string): { text: string; value: Json } | null {
 /** The file's own indentation, else two spaces. */
 const indentOf = (text: string) => /^([ \t]+)"/m.exec(text)?.[1] ?? "  ";
 
+const present = (path: string) => {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * The file to edit. A project's own file (`project` given) must lie inside
+ * the project with no symbolic link on the way, so a repository cannot send
+ * a local install elsewhere. A user's own file may be a link (dotfiles kept
+ * elsewhere): its target is edited and the link stays.
+ */
+export function editablePath(file: string, project?: string): string {
+  if (project === undefined) {
+    if (!present(file) || !lstatSync(file).isSymbolicLink()) return file;
+    try {
+      return realpathSync(file);
+    } catch {
+      throw new ConfigError(`${file} is a link to a missing file`);
+    }
+  }
+  const root = realpathSync(project);
+  const inside = relative(project, file);
+  if (!inside || inside.startsWith("..") || isAbsolute(inside))
+    throw new ConfigError(`${file} is outside the project`);
+  let here = root;
+  for (const part of inside.split(sep)) {
+    here = join(here, part);
+    if (!present(here)) break;
+    if (lstatSync(here).isSymbolicLink())
+      throw new ConfigError(
+        `${here} is a symbolic link; a project's files are edited only inside the project, so it was left as it is`,
+      );
+  }
+  return join(root, inside);
+}
+
 async function write(path: string, before: string | null, text: string) {
   mkdirSync(dirname(path), { recursive: true });
-  // The file as it was, once, before Pymtheg changes it.
-  if (before !== null && !existsSync(path + ".pymtheg-backup"))
-    copyFileSync(path, path + ".pymtheg-backup");
+  // The file as it was, once, before Pymtheg changes it. An existing name
+  // there (even a link) is kept, and a copy never follows one.
+  const backup = path + ".pymtheg-backup";
+  if (before !== null && !present(backup))
+    copyFileSync(path, backup, constants.COPYFILE_EXCL);
   await atomicWrite(path, text);
 }
 
