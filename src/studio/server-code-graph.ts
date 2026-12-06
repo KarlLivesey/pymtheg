@@ -2,6 +2,7 @@
 // Studio's code graph reads over HTTP: the stored graph one level at a time.
 import {
   planItemDetail,
+  recordsLinkedAt,
   requirePlanSnapshot,
 } from "../architecture/plan-versions-store.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
@@ -24,7 +25,8 @@ import {
 const LIMIT = 4096;
 /** How many of each drift list, and of an item's connections, are sent. */
 const DRIFT_LISTED = 8,
-  CONNECTIONS_LISTED = 20;
+  CONNECTIONS_LISTED = 20,
+  LINKED_LISTED = 20;
 
 /** An item's detail with its first connections and how many it has. */
 function listedConnections<T extends { connections: unknown[] }>(detail: T) {
@@ -121,6 +123,14 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
     if (req.method !== "GET") return false;
     if (url.pathname === "/api/code-graph/drift")
       return send(await drift(jobs.root));
+    if (url.pathname === "/api/code-graph/planned-for")
+      return send(
+        await plannedFor(
+          jobs.root,
+          parameter(url, "path"),
+          parameter(url, "id") || undefined,
+        ),
+      );
     if (url.pathname === "/api/code-graph/plan-item")
       return send(
         listedConnections(
@@ -152,6 +162,24 @@ export function codeGraphRoutes(jobs: CodeGraphJobs) {
  * planning records has no version.
  */
 /** Where plan and code disagree about connections; none without a plan. */
+/** The records linked to a file's code, or to one declaration in it, in
+ * any version: none without a plan. */
+async function plannedFor(root: string, path: string, symbol?: string) {
+  try {
+    return await recordsLinkedAt({
+      root,
+      path,
+      ...(symbol === undefined ? {} : { symbol }),
+      noSync: true,
+      limit: LINKED_LISTED,
+    });
+  } catch (error) {
+    if (error instanceof PlanVersionError && error.code === "no-plan")
+      return { total: 0, items: [] };
+    throw error;
+  }
+}
+
 async function drift(root: string) {
   let found;
   try {

@@ -4,6 +4,7 @@
 // indexes from a shared counter, analyses each group as the serial loop
 // would, and posts what the group delivered, retracted and loaded. The
 // coordinator applies those in group order.
+import "../../../shared/quiet-warnings.js";
 import { parentPort, workerData } from "node:worker_threads";
 import { createDependencyInputs } from "../../dependency-inputs.js";
 import type { ContextFile, GraphFile, ParseResult } from "../../types.js";

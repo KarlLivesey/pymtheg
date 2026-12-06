@@ -202,6 +202,7 @@ export async function architectureReadRoutes({
       links: listed.links.map((r) => ({
         id: r.link.id,
         state: r.state,
+        recordChanged: r.recordChanged ?? false,
         name: r.current?.name ?? r.link.symbol.name,
         kind: r.current?.kind ?? r.link.symbol.kind,
         path: r.current?.path ?? r.link.symbol.path,

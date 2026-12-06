@@ -106,6 +106,24 @@ fn run(small: u8, wide: u16, _t: Thing) { let _ = Cfg::default(); let _ = W::def
     ["default::Default::default"],
   );
   g.one("W::default", "impl Default for W::default");
+  // An impl of a foreign trait in another crate has a self type local to
+  // that crate (E0117), even when a macro makes it unknown.
+  const crates = await graph(
+    {
+      "src/lib.rs": `#[derive(Default)] pub struct Req; pub fn run() { let _ = Req::default(); }`,
+      "files/src/lib.rs": `macro_rules! make { ($n:ident) => { pub struct $n; }; } make!(Flags); impl Default for Flags { fn default() -> Self { Flags } }`,
+    },
+    {
+      "Cargo.toml":
+        '[package]\nname="app"\nversion="0.1.0"\nedition="2021"\n[dependencies]\nfiles={path="files"}\n[workspace]\nmembers=["files"]\n',
+      "files/Cargo.toml":
+        '[package]\nname="files"\nversion="0.1.0"\nedition="2021"\n',
+    },
+  );
+  assert.deepEqual(
+    crates.library("calls", "Req::default").map((t) => t?.symbol),
+    ["default::Default::default"],
+  );
   assert.deepEqual(
     g.targets("One::from").map((ts) => ts.map((t) => t.identity)),
     [["impl From<u8> for One::from"], ["impl From<&str> for One::from"], []],
