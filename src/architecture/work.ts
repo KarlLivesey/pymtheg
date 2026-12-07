@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { settledStatuses } from "./plan-progress.js";
+import { settledByStatus } from "./plan-progress.js";
 import { codeKinds } from "./plan-status.js";
 import {
   sourceRegistry,
@@ -112,7 +112,9 @@ export function openArchitectureWork(
       .filter(
         (e) =>
           e.kind === "satisfies" &&
-          settledStatuses.has(current.get(e.from)?.status ?? ""),
+          // Here a record counts by its status only when its status settles
+          // it (an accepted decision); built code is not read here.
+          settledByStatus(current.get(e.from) ?? { kind: "", status: "" }),
       )
       .map((e) => e.to),
   );
