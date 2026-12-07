@@ -5,7 +5,7 @@ import "./isolated-config.mjs";
 import assert from "node:assert/strict";
 import { cpSync, existsSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { test } from "node:test";
+import { describe, test as nodeTest } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   index,
@@ -15,6 +15,11 @@ import {
   treeContents,
   writeProject,
 } from "./rust-toolchain-harness.mjs";
+
+// Each test has its own project, tools and Cargo cache, passed to the index
+// it runs (nothing is set for the whole process), so the tests run at once.
+const cases = [];
+const test = (...args) => cases.push(args);
 
 const FIXTURE = fileURLToPath(
   new URL("./fixtures/graph-rust-toolchain/basic", import.meta.url),
@@ -34,12 +39,12 @@ test(
   "real rust-analyzer: a workspace with a proc macro and a build script is used, upgrades links and writes nothing to the project",
   needsAnalyzer,
   async (t) => {
-    await ownCargoHome(t);
+    const environment = await ownCargoHome(t);
     await scratch(async (root) => {
       const project = join(root, "basic");
       cpSync(FIXTURE, project, { recursive: true });
       const before = treeContents(project);
-      const dump = await index(project, root, { environment: process.env });
+      const dump = await index(project, root, { environment });
       if (
         dump.state.state === "unavailable" &&
         /rust-src/.test(dump.state.reason)
@@ -212,11 +217,11 @@ test(
   "real rust-analyzer: a cfg-selected name is decided for the active configuration and labelled seen; a warm re-index stores the cold index's rows",
   needsAnalyzer,
   async (t) => {
-    await ownCargoHome(t);
+    const environment = await ownCargoHome(t);
     await scratch(async (root) => {
       const project = join(root, "sel");
       writeProject(project, SEL_CRATE);
-      const options = { environment: process.env, store: "warm.sqlite" };
+      const options = { environment, store: "warm.sqlite" };
       const dump = await index(project, root, options);
       if (
         dump.state.state === "unavailable" &&
@@ -257,7 +262,7 @@ test(
       );
       const warm = await index(project, root, options);
       const cold = await index(project, root, {
-        environment: process.env,
+        environment,
         store: "cold.sqlite",
       });
       assert.equal(warm.state.state, "used");
@@ -265,3 +270,7 @@ test(
     });
   },
 );
+
+describe("real Rust toolchain", { concurrency: true }, () => {
+  for (const args of cases) nodeTest(...args);
+});

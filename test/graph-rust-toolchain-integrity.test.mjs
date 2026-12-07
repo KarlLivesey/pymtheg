@@ -3,7 +3,7 @@
 // warm index reuses only a verified compiler cache.
 import "./isolated-config.mjs";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   appendFileSync,
@@ -17,10 +17,16 @@ import {
 } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { test } from "node:test";
+import { join, resolve } from "node:path";
+import { describe, test as nodeTest } from "node:test";
+import { promisify } from "node:util";
 import { installation } from "../dist/graph/languages/rust/toolchain.js";
-import { ownCargoHome } from "./rust-toolchain-harness.mjs";
+
+const run = promisify(execFile);
+// The tests share nothing process-wide (each passes its tools' PATH to the
+// code or child it runs), so they run at once.
+const cases = [];
+const test = (...args) => cases.push(args);
 
 async function scratch(use) {
   const dir = await mkdtemp(join(tmpdir(), "pym-rust-integrity-"));
@@ -121,24 +127,27 @@ test("default indexing and queries never spawn tools from inside the checkout", 
     const { initializeWorkspace } = await import(
       "../dist/project/workspace.js"
     );
-    const { executeGraph } = await import("../dist/graph/commands.js");
     await initializeWorkspace(root, undefined, { trust: "trusted" });
-    const previous = process.env.PATH;
-    process.env.PATH = env.PATH;
-    try {
-      for (const command of ["index", "search", "search"]) {
-        const answer = await executeGraph({
+    // The CLI with the checkout's tools first on its PATH (this child's
+    // only), as a user's shell would have them.
+    for (const command of ["index", "search", "search"]) {
+      const { stdout } = await run(
+        process.execPath,
+        [
+          resolve("dist/cli/main.js"),
+          "graph",
           command,
+          ...(command === "search" ? ["sample"] : []),
+          "--root",
           root,
-          args: command === "search" ? ["sample"] : [],
-        });
-        assert.equal(answer.toolchain.rust.state, "unavailable");
-        assert.match(answer.toolchain.rust.reason, /inside the checkout/);
-        assert.equal(existsSync(join(env.PATH, "spawned")), false);
-      }
-    } finally {
-      if (previous === undefined) delete process.env.PATH;
-      else process.env.PATH = previous;
+          "--json",
+        ],
+        { env: { ...process.env, PATH: env.PATH } },
+      );
+      const answer = JSON.parse(stdout);
+      assert.equal(answer.toolchain.rust.state, "unavailable");
+      assert.match(answer.toolchain.rust.reason, /inside the checkout/);
+      assert.equal(existsSync(join(env.PATH, "spawned")), false);
     }
   });
 });
@@ -151,8 +160,9 @@ const haveTools = ["rustc", "cargo", "rust-analyzer"].every(
 test(
   "with real tools: a warm index reuses only the verified graph and exact compiler cache",
   { skip: !haveTools },
-  async (t) => {
-    await ownCargoHome(t);
+  async () => {
+    // This file's own Cargo cache (isolated-config.mjs): the only test here
+    // that runs real tools.
     await scratch(async (root) => {
       const { executeGraph } = await import("../dist/graph/commands.js");
       const { initializeWorkspace } = await import(
@@ -218,3 +228,7 @@ test(
     });
   },
 );
+
+describe("Rust toolchain integrity", { concurrency: true }, () => {
+  for (const args of cases) nodeTest(...args);
+});

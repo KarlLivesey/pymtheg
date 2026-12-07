@@ -6,7 +6,7 @@ import "./isolated-config.mjs";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { test } from "node:test";
+import { describe, test as nodeTest } from "node:test";
 import { formatGraph } from "../dist/cli/graph.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { trustFile } from "../dist/project/local-trust.js";
@@ -32,6 +32,11 @@ import {
   writeProject,
 } from "./rust-toolchain-harness.mjs";
 import * as graphView from "../dist/mcp/graph-view.js";
+
+// Each test has its own project, tools and Cargo cache, passed to the index
+// it runs (nothing is set for the whole process), so the tests run at once.
+const cases = [];
+const test = (...args) => cases.push(args);
 
 test("settings: this machine's trusted answer runs the Rust route; committed settings only turn it off; tool paths are local", () => {
   // C-44: only the local answer grants trust (D22).
@@ -665,4 +670,8 @@ test("graph answers report the Rust route's state beside Go's", async () => {
       /none\/rust-analyzer does not exist$/,
     );
   });
+});
+
+describe("Rust toolchain route", { concurrency: true }, () => {
+  for (const args of cases) nodeTest(...args);
 });
