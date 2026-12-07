@@ -89,7 +89,27 @@ test("conflicting catalogues, exact numbers, a BOM and invalid plans stay visibl
       .length,
     4,
   );
-  assert.ok(conflicts.warnings.some((w) => w.includes("Conflicting identity")));
+  // Revisions keeping their stable IDs: one summary warning, and each
+  // revision's calls and type references resolve within that revision.
+  assert.ok(
+    !conflicts.warnings.some((w) => w.includes("Conflicting identity")),
+  );
+  assert.ok(
+    conflicts.warnings.some((w) =>
+      w.includes("defined once in each of several documents"),
+    ),
+  );
+  const byId = new Map(conflicts.entities.map((e) => [e.id, e]));
+  const inside = conflicts.edges.filter((e) => e.kind !== "contains");
+  assert.ok(inside.some((e) => e.kind === "await"));
+  for (const edge of inside.filter(
+    (e) => byId.get(e.from)?.kind === "function",
+  ))
+    assert.equal(
+      byId.get(edge.to)?.document,
+      byId.get(edge.from).document,
+      JSON.stringify(edge),
+    );
 
   const numeric = {
     path: "numeric.json",

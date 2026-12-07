@@ -35,6 +35,7 @@ const functions = {
   check: library.checkCodeLinks,
   requirements_for: library.requirementsFor,
   unlinked: library.unlinkedWork,
+  candidates: library.linkCandidates,
   history: library.codeLinkHistory,
   difference: library.codeLinkDifference,
 } as const;

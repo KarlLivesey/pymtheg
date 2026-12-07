@@ -1,5 +1,17 @@
 // SPDX-License-Identifier: MIT
 /** Presentation of operational failures shared by owned MCP workers. Never retries writes. */
+
+/** What to do after a refusal because what the caller read is out of date:
+ * read it again, then repeat the change against what is there now. */
+const staleAdvice: Record<string, string> = {
+  "link-changed":
+    "The link changed since you listed it; list it again (requirement_links list) and retry with its current target as expectedTarget.",
+  "version-changed":
+    "The open version changed since you read it; read plan_versions status again and retry against the open version.",
+  "entry-changed":
+    "The item changed since you read it; read plan_versions status again and retry with its current entry as expectedEntry.",
+};
+
 export function operationError(error: unknown, fallback = "error") {
   const e = error as {
     code?: string;
@@ -53,6 +65,7 @@ export function operationError(error: unknown, fallback = "error") {
         code === "concurrent-update"),
     action:
       e?.action ??
+      staleAdvice[code] ??
       "Correct the input, finish active jobs, or narrow the query. Reconcile interrupted mutations before retrying. No complete answer is claimed.",
   };
 }
