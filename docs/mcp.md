@@ -143,7 +143,7 @@ lists every stored link to one symbol, of any kind, with `kindCounts`;
 `implementations` lists the types implementing or extending it and, for a
 member, those types' same-named members (`override` rows, as certain as the
 link between the types). Both list unresolved links that may name the symbol
-in `possible_callers`, never as definite. `explore` takes
+in the `possible_callers` section, never as definite. `explore` takes
 up to 8 selectors in `query` and answers in one text (`explore`): each
 symbol's numbered source from its doc comment, its direct callers and callees,
 and the call routes among them. Symbol rows carry `doc`, the declaration's doc
