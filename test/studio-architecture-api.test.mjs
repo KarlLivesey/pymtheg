@@ -84,12 +84,15 @@ test("imported records, documents, versions, search and plans round-trip through
     );
     assert.equal(record.data.unknownFutureField.keep, true);
     assert.equal(record.entity.status, "specified_not_implemented");
+    // Studio asks for only the new revision, not the whole index.
     const next = await ok("architecture/document", {
       revision: first.id,
       path: "decisions.md",
       text: "# A decision\nStill proposed.",
       label: "Decision added",
+      answer: "saved",
     });
+    assert.deepEqual(Object.keys(next), ["id"]);
     const old = await ok("architecture/export?revision=" + first.id);
     assert.deepEqual(visible(old), [
       { ...visible(old)[0], path: doc.path, text: doc.text },
