@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: MIT
 import { resolutionData } from "../../doc-comment.js";
-import { contentHash } from "../../identity.js";
-import type { Json, ParseResult } from "../../types.js";
+import { compare, contentHash } from "../../identity.js";
+import type {
+  AddedLink,
+  Json,
+  LinkResolution,
+  ParseResult,
+} from "../../types.js";
 import { linkOrder, symbolOrder } from "./order.js";
 
 /**
@@ -66,57 +71,15 @@ export function fingerprintText(
   const symbols = symbolOrder(
     result.symbols.map((symbol) => ({ ...symbol, file: "" })),
   );
-  const data = record(result.data);
-  const offsets = new Set<number>();
-  const keep = (value: unknown) => {
-    if (typeof value === "number") offsets.add(value);
-  };
-  const keepSpan = (value: unknown) => {
-    keep(record(value).start);
-    keep(record(value).end);
-  };
-  // The file symbol always spans the whole text, from 0 to its length, and
-  // serves only as the file's own scope. Ranking its range with the items
-  // would tie its start to a first item at offset 0 until a leading comment
-  // moves that item.
-  const whole = (symbol: { key: string }) => symbol.key === "file";
-  for (const symbol of symbols) {
-    if (whole(symbol)) continue;
-    keepSpan(symbol.range);
-    keep(itemOffset(symbol.key));
-  }
-  for (const { link } of links) {
-    const facts = record(link.data);
-    keepSpan(link.range);
-    keep(itemOffset(link.sourceKey));
-    keep(itemOffset(facts.key));
-    keep(facts.libraryAttributeStart);
-    keepSpan(facts.localBinding);
-    keepSpan(facts.typeParameter);
-    keep(itemOffset(facts.typeParameterOwner));
-    keep(itemOffset(facts.implKey));
-    if (Array.isArray(facts.macroArguments))
-      for (const start of facts.macroArguments) keep(start);
-    for (const name of ["receiverExpr", "argumentExpr"]) {
-      let recipe: unknown = facts[name];
-      while (recipe !== undefined) {
-        keep(itemOffset(record(recipe).ik));
-        recipe = record(recipe).e;
-      }
-    }
-  }
-  const starts = (name: string) =>
-    Array.isArray(data[name])
-      ? data[name].map((entry) => record(entry).start)
-      : [];
-  for (const start of [
-    ...starts("opaqueAttributes"),
-    ...starts("standardMacroScopes"),
-  ])
-    keep(start);
-  const ranks = new Map(
-    [...offsets].sort((a, b) => a - b).map((offset, rank) => [offset, rank]),
+  // The digest of the file's own decisions is no fact another file reads.
+  const data = { ...record(result.data) };
+  delete data.decisions;
+  const ranks = offsetRanks(
+    symbols,
+    links.map(({ link }) => link),
+    data,
   );
+  const whole = (symbol: { key: string }) => symbol.key === "file";
   const rank = (value: unknown) =>
     typeof value === "number" ? ["@", ranks.get(value)!] : value;
   const rankKey = (key: unknown) => {
@@ -190,4 +153,96 @@ export function fingerprintText(
       rankLinkData(link.data),
     ]),
   ]);
+}
+
+/** Each offset the file's facts hold, by its rank among them (see rustFingerprint). */
+function offsetRanks(
+  symbols: readonly { key: string; range: unknown }[],
+  links: readonly {
+    sourceKey: string | null;
+    range: unknown;
+    data?: Json | undefined;
+  }[],
+  data: Fields,
+): Map<number, number> {
+  const offsets = new Set<number>();
+  const keep = (value: unknown) => {
+    if (typeof value === "number") offsets.add(value);
+  };
+  const keepSpan = (value: unknown) => {
+    keep(record(value).start);
+    keep(record(value).end);
+  };
+  // The file symbol always spans the whole text, from 0 to its length, and
+  // serves only as the file's own scope. Ranking its range with the items
+  // would tie its start to a first item at offset 0 until a leading comment
+  // moves that item.
+  const whole = (symbol: { key: string }) => symbol.key === "file";
+  for (const symbol of symbols) {
+    if (whole(symbol)) continue;
+    keepSpan(symbol.range);
+    keep(itemOffset(symbol.key));
+  }
+  for (const link of links) {
+    const facts = record(link.data);
+    keepSpan(link.range);
+    keep(itemOffset(link.sourceKey));
+    keep(itemOffset(facts.key));
+    keep(facts.libraryAttributeStart);
+    keepSpan(facts.localBinding);
+    keepSpan(facts.typeParameter);
+    keep(itemOffset(facts.typeParameterOwner));
+    keep(itemOffset(facts.implKey));
+    if (Array.isArray(facts.macroArguments))
+      for (const start of facts.macroArguments) keep(start);
+    for (const name of ["receiverExpr", "argumentExpr"]) {
+      let recipe: unknown = facts[name];
+      while (recipe !== undefined) {
+        keep(itemOffset(record(recipe).ik));
+        recipe = record(recipe).e;
+      }
+    }
+  }
+  const starts = (name: string) =>
+    Array.isArray(data[name])
+      ? data[name].map((entry) => record(entry).start)
+      : [];
+  for (const start of [
+    ...starts("opaqueAttributes"),
+    ...starts("standardMacroScopes"),
+  ])
+    keep(start);
+  return new Map(
+    [...offsets].sort((a, b) => a - b).map((offset, rank) => [offset, rank]),
+  );
+}
+
+/**
+ * C-36: a digest of one file's decisions, the resolve phase's resolutions
+ * of its links and the links it derived in the file, with every offset of
+ * those links that the file's facts hold replaced by its rank, as
+ * rustFingerprint ranks them. Link and symbol ids are ordinals, not
+ * offsets. An edit that only moves the file's facts gives the same digest
+ * for the same decisions; any other offset is hashed as written.
+ */
+export function decisionDigest(
+  result: ParseResult,
+  resolutions: readonly LinkResolution[],
+  derived: readonly AddedLink[],
+): string {
+  const ranks = offsetRanks(result.symbols, result.links, record(result.data));
+  const rank = (value: number) =>
+    ranks.has(value) ? ["@", ranks.get(value)!] : value;
+  return contentHash(
+    JSON.stringify([
+      [...resolutions].sort((a, b) => compare(a.linkId, b.linkId)),
+      derived
+        .map((link) => ({
+          ...link,
+          range: { start: rank(link.range.start), end: rank(link.range.end) },
+        }))
+        .map((link) => JSON.stringify(link))
+        .sort(compare),
+    ]),
+  );
 }
