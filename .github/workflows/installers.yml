@@ -1,0 +1,43 @@
+# The standalone installers on the platforms the Linux test tier does not
+# cover: install.sh on macOS and install.ps1 on Windows, through a local
+# file:// release of two bundles built from this tree
+# (scripts/release/installer-smoke.mjs).
+name: Installers
+
+on:
+  pull_request:
+    paths:
+      - install.sh
+      - install.ps1
+      - scripts/release/**
+      - src/cli/upgrade.ts
+      - src/cli/version-in-use.ts
+      - .github/workflows/installers.yml
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  smoke:
+    name: Installer smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/release/installer-smoke.mjs
