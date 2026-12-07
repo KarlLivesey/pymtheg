@@ -392,6 +392,7 @@ export async function planCommand(
           ? `Saved; plan checkpoint ${s.checkpoint.slice(0, 12)}.`
           : "Saved.",
         ...(notice ? [notice] : []),
+        ...(s.privateConflicts ?? []).map((c) => "Conflict: " + c),
         ...statusText(s),
       ];
     }
