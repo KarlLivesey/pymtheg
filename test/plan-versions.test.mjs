@@ -1026,10 +1026,10 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       assert.equal(JSON.parse(run.stdout).committed, true, run.stderr);
     };
     // Q1 exists already: it is adopted (linked), and keeps its own fields.
-    const q1 = "\n## Q1 The document's words for Q1\n\nNot the record's.\n";
+    const q1Heading = "\n## Q1 The document's words for Q1\n\nNot the record's.\n";
     await design(
       "# Design\n\n## R10 Back up files\n\nReads the paths.\n\n## D10 Decision: One store\n\nOne file.\n" +
-        q1,
+        q1Heading,
     );
     await imported();
     const fromDocument = async () =>
@@ -1058,7 +1058,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     );
     assert.deepEqual((await fromDocument()).unchanged, ["R10", "D10", "Q1"]);
     await design(
-      "# Design\n\n## R10 Risk: Back up files\n\nReads every path.\n" + q1,
+      "# Design\n\n## R10 Risk: Back up files\n\nReads every path.\n" + q1Heading,
     );
     await imported("--allow-broken-links");
     const again = await fromDocument();
