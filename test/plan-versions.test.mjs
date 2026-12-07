@@ -32,6 +32,7 @@ import {
   planVersionStatus,
 } from "../dist/architecture/plan-versions-store.js";
 import { planDrift } from "../dist/architecture/plan-drift.js";
+import { planBuildOrder } from "../dist/architecture/plan-next.js";
 import { startVersion as startVersionRows } from "../dist/architecture/plan-versions-table.js";
 import {
   closeArchitectureStore,
@@ -755,6 +756,31 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       C1: "planned",
       F1: "planned",
     });
+    // What to build next: a record after those it waits for (an answer
+    // before its question, a part before its whole), else version order.
+    const order = await planBuildOrder(options);
+    assert.deepEqual(
+      [
+        order.ready,
+        order.items.map((i) => [
+          i.item,
+          i.ready,
+          i.waitsFor.map((w) => `${w.item} ${w.because}`),
+        ]),
+      ],
+      [
+        4,
+        [
+          ["D1", true, []],
+          ["Q1", false, ["D1 satisfied by"]],
+          ["K1", true, []],
+          ["A1", true, []],
+          ["F1", true, []],
+          ["R1", false, ["F1 satisfied by"]],
+          ["C1", false, ["F1 part"]],
+        ],
+      ],
+    );
     const q1 = async () => {
       const d = await planItemDetail({ ...options, item: "Q1" });
       return [d.status, d.answeredBy];
@@ -805,6 +831,38 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       next: { id: "v2" },
     });
     assert.equal(next.version.id, "v2");
+    // Records waiting for each other are a cycle, reported, never hidden;
+    // one waiting behind the cycle is not part of it.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        { item: "X1", title: "X1", connections: [{ kind: "calls", to: "X2" }] },
+        { item: "X2", title: "X2", connections: [{ kind: "calls", to: "X1" }] },
+        {
+          item: "X3",
+          title: "X3",
+          connections: [{ kind: "depends-on", to: "X1" }],
+        },
+      ],
+    });
+    const stuck = await planBuildOrder(options);
+    assert.deepEqual(
+      [
+        stuck.ready,
+        stuck.items.map((i) => [i.item, i.cycle ?? null]),
+        stuck.cycles,
+      ],
+      [
+        0,
+        [
+          ["X1", ["X1", "X2"]],
+          ["X2", ["X1", "X2"]],
+          ["X3", null],
+        ],
+        [["X1", "X2"]],
+      ],
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

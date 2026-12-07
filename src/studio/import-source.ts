@@ -244,6 +244,7 @@ export async function importArchitectureFolder(
       ? await projectDocumentation(sourceRoot, signal)
       : await readArchitectureFolder(sourceRoot, {
           signal,
+          attachLarge: true,
           ...(include?.length ? { include } : {}),
           ...(exclude?.length ? { exclude } : {}),
         });
@@ -287,6 +288,7 @@ export async function importArchitectureFolder(
     loaded.excluded,
     source.id,
     loaded.excludedOmitted,
+    loaded.attachments,
   );
   const merged = mergeArchitectureImport(
     current,
@@ -322,6 +324,7 @@ export async function importArchitectureFolder(
             }
           : {}),
         changes: merged.summary,
+        attachments: loaded.attachments,
         conflicts: merged.conflicts,
         warnings: inUse
           ? [...prepared.index.warnings, inUse]
@@ -359,6 +362,7 @@ export async function importArchitectureFolder(
       changes: merged.summary,
       excluded: loaded.excluded,
       excludedOmitted: loaded.excludedOmitted,
+      attachments: loaded.attachments,
       warnings: index.warnings,
       measurements: index.measurements,
     },

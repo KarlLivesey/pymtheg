@@ -17,6 +17,10 @@ import { z } from "zod";
 import type { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import type { AgentWorkspace } from "./workspace.js";
 import * as studio from "../studio/service.js";
+import {
+  readAttachmentPage,
+  revisionAttachments,
+} from "../architecture/attachments.js";
 
 /** Search text is an index detail, not part of a record's public shape. */
 function withoutSearchText<T extends { searchText?: string | undefined }>(
@@ -74,7 +78,7 @@ export function registerArchitectureTools(
     "read_architecture",
     {
       description:
-        "Read the retained architecture, including planning records and complete source documents. Imported and authored claims remain unverified. Start with summary, then page records or documents; follow stable record IDs and dependencies. compare (path, toPath) lists what one revision of a catalogue adds, removes and changes against another, by stable function and type ID, with the changed fields and relationships, paged. Never writes the project.",
+        "Read the retained architecture, including planning records and complete source documents. Imported and authored claims remain unverified. Start with summary, then page records or documents; follow stable record IDs and dependencies. compare (path, toPath) lists what one revision of a catalogue adds, removes and changes against another, by stable function and type ID, with the changed fields and relationships, paged. attachments lists the large files a folder import kept by path, size and SHA-256 (not stored or parsed); attachment (path, byteOffset) reads one from its source folder in pages, only while the file still matches its hash (state changed or missing otherwise). Never writes the project.",
       annotations: {
         readOnlyHint: true,
         destructiveHint: false,
@@ -89,6 +93,8 @@ export function registerArchitectureTools(
               "record",
               "documents",
               "document",
+              "attachments",
+              "attachment",
               "search",
               "changes",
               "work",
@@ -142,6 +148,12 @@ export function registerArchitectureTools(
           offset: z.number().int().min(0).default(0),
           limit: z.number().int().min(1).max(50).default(20),
           characterOffset: z.number().int().min(0).default(0),
+          byteOffset: z
+            .number()
+            .int()
+            .min(0)
+            .default(0)
+            .describe("attachment: where the page starts, in bytes"),
         })
         .strict(),
     },
@@ -338,6 +350,31 @@ export function registerArchitectureTools(
         }
         case "documents":
           return output(paged(index.documents));
+        case "attachments":
+        case "attachment": {
+          // Large files a folder import kept by path, size and hash: listed
+          // from the revision's import inventories, read from the source
+          // folder a page at a time while they still match.
+          const inventories = await Promise.all(
+            index.documents
+              .filter((d) => d.path.startsWith(".pymtheg-imports/"))
+              .map((d) =>
+                studio.architectureDocument(workspace.access, index.id, d.path),
+              ),
+          );
+          const attachments = revisionAttachments(inventories);
+          if (a.section === "attachments") return output(paged(attachments));
+          const attachment = attachments.find((x) => x.path === a.path);
+          if (!attachment) throw Error("Choose a recorded attachment path");
+          return output({
+            ...common,
+            ...(await readAttachmentPage(
+              workspace.root,
+              attachment,
+              a.byteOffset,
+            )),
+          });
+        }
         case "record": {
           if (!a.id) throw Error("Choose a record ID");
           const record = await studio.architectureRecord(
