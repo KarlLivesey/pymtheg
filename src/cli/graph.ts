@@ -229,7 +229,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
         lines.push(
           query.countBound === undefined
             ? `Call classes (returned): ${quote(data.classCounts)}`
-            : `Call classes (totals${data.countsTruncated ? `; possible callers counted up to ${query.countBound}, so unresolved is at least that` : ""}): ${quote(data.classCounts)}`,
+            : `${calls ? "Call" : "Link"} classes (totals${data.countsTruncated ? `; possible ${calls ? "callers" : "links"} counted up to ${query.countBound}, so unresolved is at least that` : ""}): ${quote(data.classCounts)}`,
         );
       const possible = (data.possibleCallers ?? []) as {
         symbol?: DisplaySymbol;
