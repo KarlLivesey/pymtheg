@@ -413,7 +413,8 @@ export function registerPlanVersionTools(
           id: "the new version's name, such as “0.2”",
           next: "the version to start after it, such as {“id”: “0.3”}",
           item: "the item's record ID, as status lists it",
-          items: "a list of items, such as [{“item”: “checkout”, “title”: “Checkout”}]",
+          items:
+            "a list of items, such as [{“item”: “checkout”, “title”: “Checkout”}]",
         };
         const need = (value: unknown, name: string) => {
           if (value === undefined)
