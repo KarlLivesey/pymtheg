@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { constants } from "node:fs";
+import { constants, lstatSync } from "node:fs";
 import { open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -13,6 +13,7 @@ import {
 } from "./registry.js";
 import type { CommandMetadata } from "./command-checkpoint.js";
 import { walkEntry, type SourceFilter } from "./source-filter.js";
+import { settledKey, statKey } from "../shared/file-stat.js";
 
 export interface CapturedPath {
   path: string;
@@ -31,6 +32,22 @@ export interface StaleFile {
     | "context"
     | "unreadable";
 }
+/** What a capture took from a file it read: kept for a later capture,
+ * which takes the file unread while its stat key is the same. */
+export interface KnownFile {
+  /** The stat key when read ("" when racy: read again next time). */
+  stat: string;
+  hash: string;
+  /** Whether the bytes were checked as UTF-16 (a module's source). */
+  utf16: boolean;
+  /** The bytes did not decode. */
+  undecodable: boolean;
+}
+/** Known files from an earlier capture, and the ones this capture records. */
+export interface StatCache {
+  known: ReadonlyMap<string, KnownFile>;
+  next: Map<string, KnownFile>;
+}
 export interface InventoryListing {
   discovered: number;
   unclaimed: string[];
@@ -40,16 +57,30 @@ export const needsContext = (registry: LanguageRegistry, path: string) =>
   registry.modules.some((m) =>
     m.contextFiles?.some((pattern) => matchesPattern(path, pattern)),
   );
-/** Hash original bytes, never rely on mtimes. Stream files and refuse symlinks/FIFOs. */
+/** Hash original bytes. Stream files and refuse symlinks/FIFOs. With a
+ * stat cache (a live inventory's warm start), a file whose stat key is the
+ * one it had when read is taken unread (shared/file-stat.ts). */
 export async function captureInventory(
   root: string,
   registry: LanguageRegistry,
   signal: AbortSignal,
   listing?: InventoryListing,
   filter?: SourceFilter,
+  cache?: StatCache,
 ): Promise<CapturedPath[]> {
   const output: CapturedPath[] = [];
-  await captureTree(root, registry, signal, output, "", false, listing, filter);
+  await captureTree(
+    root,
+    registry,
+    signal,
+    output,
+    "",
+    false,
+    listing,
+    filter,
+    undefined,
+    cache,
+  );
   return output.sort((a, b) => compare(a.path, b.path));
 }
 
@@ -69,6 +100,7 @@ export async function captureTree(
   filter?: SourceFilter,
   // One reusable read buffer for the walk.
   buffer: Buffer = Buffer.allocUnsafe(64 * 1024),
+  cache?: StatCache,
 ): Promise<void> {
   signal.throwIfAborted();
   count("inventory.directories");
@@ -100,6 +132,7 @@ export async function captureTree(
         listing,
         filter,
         buffer,
+        cache,
       );
       continue;
     }
@@ -111,6 +144,7 @@ export async function captureTree(
       path,
       listing,
       buffer,
+      cache,
     );
     if (captured) output.push(captured);
   }
@@ -124,6 +158,7 @@ export async function captureFile(
   path: string,
   listing?: InventoryListing,
   buffer: Buffer = Buffer.allocUnsafe(64 * 1024),
+  cache?: StatCache,
 ): Promise<CapturedPath | undefined> {
   // The file is opened without following symlinks, checked, and read to EOF.
   const prefix = Buffer.allocUnsafe(2);
@@ -144,6 +179,24 @@ export async function captureFile(
     listing?.unclaimed.push(path);
     return undefined;
   }
+  // A file read before is checked by its stat key alone: one lstat, not
+  // an open. A link or a changed key falls through to the read below.
+  const known = cache?.known.get(path);
+  if (known?.stat && known.utf16 === utf16) {
+    count("inventory.stats");
+    let info;
+    try {
+      info = lstatSync(join(root, path), { bigint: true });
+    } catch {
+      // Gone or unreadable: the read below names why.
+    }
+    if (info?.isFile() && statKey(info) === known.stat) {
+      count("inventory.filesTrusted");
+      cache!.next.set(path, known);
+      if (known.undecodable) reason = sourceEncodingError(utf16);
+      return { path, hash: known.hash, module, context, reason };
+    }
+  }
   let hash = "";
   try {
     const file = await open(
@@ -152,8 +205,11 @@ export async function captureFile(
     );
     try {
       count("inventory.stats");
-      if (!(await stage("inventory.stat", () => file.stat())).isFile())
-        throw Error("Expected a regular source file");
+      const info = await stage("inventory.stat", () =>
+        file.stat({ bigint: true }),
+      );
+      if (!info.isFile()) throw Error("Expected a regular source file");
+      const key = statKey(info);
       const digest = createHash("sha256");
       let decoder = utf16 ? undefined : graphSourceDecoder(prefix, false);
       let prefixLength = 0;
@@ -193,6 +249,12 @@ export async function captureFile(
         }
       hash = digest.digest("hex");
       if (!valid) reason = sourceEncodingError(utf16);
+      cache?.next.set(path, {
+        stat: settledKey(key, info.mtimeNs),
+        hash,
+        utf16,
+        undecodable: !valid,
+      });
     } finally {
       await file.close();
     }

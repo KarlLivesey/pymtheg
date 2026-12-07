@@ -133,10 +133,13 @@ export function planRecords(
     const record = next.find((i) => i.id === bare(input.item))!;
     for (const c of input.connections ?? []) {
       const target = "plan:" + bare(c.to);
-      if (
-        target === "plan:" + record.id ||
-        record.links.some((l) => l.kind === c.kind && l.target === target)
-      )
+      if (target === "plan:" + record.id)
+        throw new PlanVersionError(
+          "invalid-input",
+          `${record.id} cannot have a ${c.kind} connection to itself; nothing was saved. Connect it to another record.`,
+          [record.id],
+        );
+      if (record.links.some((l) => l.kind === c.kind && l.target === target))
         continue;
       record.links.push({ kind: c.kind, target });
       if (before.has(bare(c.to)) && headRevision)

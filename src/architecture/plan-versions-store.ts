@@ -47,7 +47,7 @@ import {
   type PlanVersionEntry,
 } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
-import { progressContext, settledStatuses } from "./plan-progress.js";
+import { progressContext } from "./plan-progress.js";
 import {
   codeItemStatuses,
   statusFromCode,
@@ -126,7 +126,14 @@ export async function withPlan<T>(
 ): Promise<T> {
   const root = await projectRoot(input.root);
   const orEmpty = input.orEmpty ?? false;
-  return withStore(root, write, input.writer, withHeadPlan, orEmpty);
+  return withStore(
+    root,
+    write,
+    input.writer,
+    withHeadPlan,
+    orEmpty,
+    input.designLoaded,
+  );
   async function withHeadPlan(store: ArchitectureStore | null) {
     if (!store || (!orEmpty && !storeHasDocument(store, nativePlanPath)))
       throw new PlanVersionError("no-plan", noPlan(!!store));
@@ -1099,17 +1106,23 @@ export async function planItemDetail(
       ...(record.location ? { location: record.location } : {}),
       ...(record.kind === "question"
         ? {
-            answeredBy: snapshot.records
-              .connectionsInto(id)
-              .filter(
-                (c) =>
-                  c.kind === "satisfies" &&
-                  settledStatuses.has(
-                    snapshot.records.record(c.from.replace(/^plan:/, ""))
-                      ?.status ?? "",
-                  ),
-              )
-              .map((c) => c.from),
+            // Exactly the satisfiers that are built by the rule the
+            // question's status reads (codeItemStatuses): the two agree.
+            answeredBy: (() => {
+              const progress = progressContext(
+                snapshot.records,
+                code.linksOf,
+                () => undefined,
+              );
+              return snapshot.records
+                .connectionsInto(id)
+                .filter(
+                  (c) =>
+                    c.kind === "satisfies" &&
+                    progress.state(c.from.replace(/^plan:/, "")) === "built",
+                )
+                .map((c) => c.from);
+            })(),
           }
         : {}),
       connections: [

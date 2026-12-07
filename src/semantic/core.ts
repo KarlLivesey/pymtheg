@@ -41,16 +41,8 @@ export {
 } from "./core-types.js";
 export type { Edge, ExprInfo, ProjectIR, Type } from "./core-types.js";
 import { preludeDeclarations, preludeFile } from "./prelude.js";
-const builtinTypeNames = [
-  "Int",
-  "Nat",
-  "Bool",
-  "String",
-  "Unit",
-  "Duration",
-  "List",
-  "Result",
-];
+import { builtinTypeNames } from "./builtin-names.js";
+export { builtinTypeNames, primitiveTypeNames } from "./builtin-names.js";
 export function typecheck(snapshot: Snapshot): ProjectIR {
   const ir: ProjectIR = {
     schemaVersion: "1",

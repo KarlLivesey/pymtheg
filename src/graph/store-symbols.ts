@@ -66,18 +66,34 @@ export function searchSymbols(
     ? "json_extract(body,'$.identity')"
     : "lower(json_extract(body,'$.identity'))";
   const needle = caseSensitive ? "?" : "lower(?)";
-  return db
-    .prepare(
-      `SELECT body FROM graph_symbols
-      WHERE instr(${name},${needle})>0 OR instr(${identity},${needle})>0
-      ORDER BY CASE WHEN json_extract(body,'$.data.anonymous') THEN 1 ELSE 0 END,
+  const order = `ORDER BY CASE WHEN json_extract(body,'$.data.anonymous') THEN 1 ELSE 0 END,
         CASE WHEN ${name}=${needle} OR ${identity}=${needle} THEN 0
         WHEN instr(${name},${needle})=1 OR instr(${identity},${needle})=1 THEN 1 ELSE 2 END,
         COALESCE(json_extract(body,'$.data.scoped'),0),
-        ${name},name,file,kind,id LIMIT ?`,
-    )
-    .all(text, text, text, text, text, text, limit)
-    .map((row) => JSON.parse(row.body as string) as GraphSymbol);
+        ${name},name,file,kind,id LIMIT ?`;
+  // The matching ids come from scans of the name and identity indexes,
+  // which hold both values: no symbol's JSON is read to decide a match,
+  // only to order and return the matches. The same rows as the scan of the
+  // table below, so the same order and pages; that scan answers a store
+  // without the indexes.
+  const run = (sql: string) =>
+    db
+      .prepare(sql)
+      .all(text, text, text, text, text, text, limit)
+      .map((row) => JSON.parse(row.body as string) as GraphSymbol);
+  try {
+    return run(`SELECT body FROM graph_symbols WHERE id IN (
+        SELECT id FROM graph_symbols INDEXED BY graph_symbol_name
+          WHERE instr(${name},${needle})>0
+        UNION SELECT id FROM graph_symbols INDEXED BY graph_symbol_identity
+          WHERE instr(${identity},${needle})>0)
+      ${order}`);
+  } catch (error) {
+    if (!/no such index/.test(String(error))) throw error;
+    return run(`SELECT body FROM graph_symbols
+      WHERE instr(${name},${needle})>0 OR instr(${identity},${needle})>0
+      ${order}`);
+  }
 }
 /** Each declaration's words, one row at a time: its name, kind, file and
  * documentation comment. Generated and block-local symbols are left out. */

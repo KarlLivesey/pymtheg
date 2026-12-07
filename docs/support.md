@@ -172,6 +172,11 @@ design it holds. Unknown fields stay in the original documents. Imports do not t
 prose into a checked model and do not establish correctness. Refreshes offer
 per-document conflict review (keep current, use incoming, keep both); there is
 no automatic semantic merge. Dotfile documents are skipped in folder imports.
+A folder import keeps a file over the 16 MiB document limit, or any file
+matching `--attach` (MCP `attach`) patterns, as an attachment (up to 1 GiB):
+its path, size and SHA-256 are recorded in the import inventory, while its
+content stays in the source folder and is never stored or parsed. Studio's
+documents view lists attachments and reads them a page at a time.
 `--include` and `--exclude` (MCP: `include`, `exclude`) select a folder's files
 with relative patterns (`*`, `**`, `?`); the source keeps them for refreshes.
 

@@ -82,6 +82,15 @@ test("cache: unchanged inputs reuse the index; an edit to a Rust file, a manifes
     writeFileSync(join(project, "data.txt"), "include_str! input");
     await index(project, root, env);
     assert.equal(runs(tools), 3);
+    // The three runs shared one warm folder, which keeps no project copy.
+    const warmFolders = readdirSync(join(root, "toolchain", "rust")).filter(
+      (n) => /^warm-[0-9a-f]{32}$/.test(n),
+    );
+    assert.equal(warmFolders.length, 1);
+    assert.equal(
+      existsSync(join(root, "toolchain", "rust", warmFolders[0], "project")),
+      false,
+    );
     writeFileSync(
       join(project, "Cargo.toml"),
       GATES["Cargo.toml"] + "\n[features]\nextra = []\n",

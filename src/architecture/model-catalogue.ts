@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { z } from "zod";
 import { hash } from "../shared/identity.js";
+import { sortedJson } from "../shared/order.js";
 import type { ArchitectureEdge } from "./schema.js";
 import {
+  edgeTargetKind,
   addEntity,
   addTypeName,
   chooseDefinition,
@@ -35,6 +37,13 @@ export const catalogueSchema = z
   })
   .passthrough();
 
+/**
+ * The catalogue fields whose key order is content: a function's `args` are
+ * its parameters in order (`build.parameters`). Any other object's key
+ * order carries no meaning, so it is not content.
+ */
+export const orderedFunctionFields = ["args"] as const;
+
 /** A function/type catalogue: its functions and types become entities. */
 export function indexCatalogue(
   build: ArchitectureBuild,
@@ -64,7 +73,7 @@ export function indexCatalogue(
       owner: f.owner,
       status: f.status ?? "unspecified",
       summary: f.description ?? "",
-      contentHash: hash(JSON.stringify(f)),
+      contentHash: hash(sortedJson(f, orderedFunctionFields)),
       searchText: recordText([f, Object.keys(f.args ?? {})], visit),
       document: path,
       pointer: ["functions", i],
@@ -91,7 +100,7 @@ export function indexCatalogue(
       owner,
       status: "imported-contract",
       summary: record(t) && typeof t.rule === "string" ? t.rule : "",
-      contentHash: hash(JSON.stringify(t)),
+      contentHash: hash(sortedJson(t)),
       searchText: recordText(t, visit),
       document: path,
       pointer: ["types", name],
@@ -134,7 +143,8 @@ export function indexForeignEntities(build: ArchitectureBuild): void {
               : typeof value === "string"
                 ? value
                 : "Imported " + kind,
-          contentHash: hash(text),
+          // Key order is not content: two orders of one record are one.
+          contentHash: hash(sortedJson(value)),
           document: catalogue.path,
           pointer,
           identity: "declared",
@@ -148,16 +158,31 @@ export function indexForeignEntities(build: ArchitectureBuild): void {
           if (Array.isArray(value[field]))
             for (const target of value[field])
               if (typeof target === "string")
-                foreignLinks.push({ owner: entity, target, kind: relation });
+                foreignLinks.push({
+                  owner: entity,
+                  target,
+                  kind: relation,
+                  // A route's callees are functions; a review's targets
+                  // may be any named record.
+                  ...(relation === "calls"
+                    ? { needs: edgeTargetKind(relation) }
+                    : {}),
+                });
         if (typeof value.evaluator === "string")
           foreignLinks.push({
             owner: entity,
             target: value.evaluator,
             kind: "evaluated-by",
+            needs: edgeTargetKind("evaluated-by"),
           });
       }
       if (kind === "command")
-        foreignLinks.push({ owner: entity, target: key, kind: "invokes" });
+        foreignLinks.push({
+          owner: entity,
+          target: key,
+          kind: "invokes",
+          needs: edgeTargetKind("invokes"),
+        });
     };
     for (const field of [
       "publicRoutes",

@@ -70,7 +70,7 @@ const SHAPES = [
   {
     name: "a type-only import",
     file: "src/f.ts",
-    bodyScoped: false,
+    // g.ts walks a receiver, but not into f.ts: a body edit is scoped.
     files: {
       "src/f.ts": "export interface T {\n  a(): void;\n}\n" + TOUCH,
       "src/g.ts":
@@ -104,9 +104,9 @@ const SHAPES = [
     name: "a workspace package with an unbuilt declared entry",
     file: "packages/lib/src/index.ts",
     include: ["src", "packages"],
-    // The program assumes the entry is the compiler's emit: a comment is
-    // scoped, a body edit is not.
-    bodyScoped: false,
+    // The program assumes the entry is the compiler's emit. A body edit of
+    // its source is scoped when no walk read it: the program without the
+    // route sees the same declarations.
     files: {
       "package.json": JSON.stringify({
         name: "fixture",
@@ -125,7 +125,7 @@ const SHAPES = [
       "packages/lib/src/index.ts":
         'export function helper(): string {\n  return "h";\n}\n' + TOUCH,
       "src/g.ts":
-        'import { helper } from "@fixture/lib";\nhelper().toUpperCase();\n',
+        'import { helper } from "@fixture/lib";\nexport const value: string = helper();\nvalue.toUpperCase();\n',
     },
     edit: "export function helper(): number {\n  return 1;\n}\n" + TOUCH,
   },

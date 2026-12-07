@@ -4,12 +4,17 @@
 import { lstat, realpath } from "node:fs/promises";
 import {
   fingerprint,
-  readCheckpoint,
   readMetadata,
   type CommandCheckpoint,
   type CommandMetadata,
 } from "./command-checkpoint.js";
 import { findProjectRoot, storagePath } from "../storage/local.js";
+import {
+  completionKey,
+  keptCheckpoint,
+  keptFilter,
+  keptFingerprint,
+} from "./query-floor.js";
 import { discoverLanguages, type LanguageRegistry } from "./registry.js";
 import { openSqliteGraphStore, SqliteGraphStore } from "./store.js";
 import type { IndexReport } from "./indexer.js";
@@ -372,7 +377,12 @@ async function executeGraphOnce(
       unclaimed: [],
       ignoredSymlinks: [],
     };
-    const sourceFilter = await projectSourceFilter(root);
+    // An auto-sync snapshot names its tree: what was derived from it for
+    // the previous query here is kept until a notice gives a new one.
+    const snapshotKey = options.inventory?.key?.();
+    const sourceFilter = await keptFilter(root, snapshotKey, () =>
+      projectSourceFilter(root),
+    );
     let inventory = await stage("command.inventory", () =>
       inventoryOf(
         root,
@@ -413,7 +423,7 @@ async function executeGraphOnce(
         );
     }
     const previousState = stageSync("command.checkpointRead", () =>
-      readCheckpoint(store),
+      keptCheckpoint(store),
     );
     let metadata =
       previousState ?? stageSync("command.metadata", () => readMetadata(store));
@@ -440,17 +450,26 @@ async function executeGraphOnce(
       patterns: m.patterns ?? [],
       contextFiles: m.contextFiles ?? [],
     }));
+    // The snapshot's tree against the stored record, kept while both last.
+    const queried = inventory;
+    const keptUnder = snapshotKey && completionKey(store);
     const fingerprintOf = (
       projectId: string | undefined,
       inventory: CapturedPath[],
       metadata: CommandMetadata,
     ) =>
-      fingerprint(
-        projectId,
-        configuration,
-        recordedSettings,
-        inventory,
-        metadata,
+      keptFingerprint(
+        keptUnder && inventory === queried && metadata === previousState
+          ? `${keptUnder}\u0000${snapshotKey}\u0000${projectId}\u0000${JSON.stringify([configuration, recordedSettings])}`
+          : undefined,
+        () =>
+          fingerprint(
+            projectId,
+            configuration,
+            recordedSettings,
+            inventory,
+            metadata,
+          ),
       );
     const complete =
       previousState?.fingerprint ===
@@ -472,8 +491,6 @@ async function executeGraphOnce(
     if (
       verifyFirst &&
       store &&
-      (!toolchainOn ||
-        (toolchains.rust !== undefined && toolchains.go === undefined)) &&
       complete &&
       !retryable &&
       !restamped &&

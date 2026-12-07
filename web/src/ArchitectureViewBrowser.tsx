@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { planKinds } from "../../src/architecture/schema";
+import { AttachmentsPanel } from "./AttachmentsPanel";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useChanged } from "./useChanged";
 import { api } from "./api";
@@ -12,12 +13,16 @@ import { useRecordsPage } from "./useRecordsPage";
 import { status, type Detail } from "./ArchitectureViewData";
 
 /** A record's status as shown: a code item's comes from its code links
- * (built, planned, unverified, superseded), read once per revision. */
+ * (built, planned, unverified, superseded) at the head revision, read once
+ * per revision; an earlier revision shows the status it stored. */
 export function useCodeStatus(revision: string) {
   const [statuses, setStatuses] = useState<Record<string, string>>({});
   useEffect(() => {
     let live = true;
-    api("architecture/code-status")
+    api(
+      "architecture/code-status" +
+        (revision ? "?revision=" + encodeURIComponent(revision) : ""),
+    )
       .then(
         (value) => live && setStatuses((value ?? {}) as Record<string, string>),
       )
@@ -363,6 +368,9 @@ export function ArchitectureViewBrowser({
                 ? "Show more documents"
                 : "Show next 100 records"}
           </button>
+        )}
+        {view === "documents" && (
+          <AttachmentsPanel key={index.id} revision={index.id} />
         )}
         {view === "documents" && workspaceFiles.length > 0 && (
           <details>

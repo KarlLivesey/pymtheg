@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // One import of a folder of design documents, or of a design exported from
+import { recordImportLocation } from "../architecture/import-locations.js";
 // Studio, into a project's architecture history: `pymtheg
 // import-architecture` and MCP `design_documents` both run it. A preview
 // reads the store (or none) and writes nothing.
@@ -50,6 +51,9 @@ export interface ImportOptions {
    * Given patterns replace a refreshed source's; omitted ones keep them. */
   include?: readonly string[] | undefined;
   exclude?: readonly string[] | undefined;
+  /** Folder files kept as attachments whatever their size (path, size and
+   * SHA-256 only); kept with the source like include and exclude. */
+  attach?: readonly string[] | undefined;
 }
 /** What an import did, as the CLI prints it, and its exit code: 2 when it
  * stopped at conflicts or newly broken links. */
@@ -234,8 +238,12 @@ export async function importArchitectureFolder(
           })
         : undefined);
   const include = options.include ?? existing?.include,
-    exclude = options.exclude ?? existing?.exclude;
-  if (existing?.selection === "project-documents" && (include || exclude))
+    exclude = options.exclude ?? existing?.exclude,
+    attach = options.attach ?? existing?.attach;
+  if (
+    existing?.selection === "project-documents" &&
+    (include || exclude || attach)
+  )
     throw Error(
       "The project's own documentation source has its own selection; include and exclude patterns apply to other folders.",
     );
@@ -244,8 +252,10 @@ export async function importArchitectureFolder(
       ? await projectDocumentation(sourceRoot, signal)
       : await readArchitectureFolder(sourceRoot, {
           signal,
+          attachLarge: true,
           ...(include?.length ? { include } : {}),
           ...(exclude?.length ? { exclude } : {}),
+          ...(attach?.length ? { attach } : {}),
         });
   if (selectedId && options.newSource)
     throw Error(
@@ -280,6 +290,7 @@ export async function importArchitectureFolder(
     ...(existing?.selection ? { selection: existing.selection } : {}),
     ...(include?.length ? { include: [...include] } : {}),
     ...(exclude?.length ? { exclude: [...exclude] } : {}),
+    ...(attach?.length ? { attach: [...attach] } : {}),
   };
   const documents = withImportInventory(
     loaded.documents,
@@ -287,6 +298,7 @@ export async function importArchitectureFolder(
     loaded.excluded,
     source.id,
     loaded.excludedOmitted,
+    loaded.attachments,
   );
   const merged = mergeArchitectureImport(
     current,
@@ -322,6 +334,7 @@ export async function importArchitectureFolder(
             }
           : {}),
         changes: merged.summary,
+        attachments: loaded.attachments,
         conflicts: merged.conflicts,
         warnings: inUse
           ? [...prepared.index.warnings, inUse]
@@ -346,6 +359,10 @@ export async function importArchitectureFolder(
     { skipUnchanged: options.name === undefined },
     signal,
   );
+  // A source outside the project is shared by a label only; this machine
+  // keeps where it is, so it can still read the source's attachments.
+  if (sharedRoot === externalSourceLabel)
+    await recordImportLocation(project, source.id, sourceRoot);
   return {
     summary: {
       committed: index.id !== head?.id,
@@ -359,6 +376,7 @@ export async function importArchitectureFolder(
       changes: merged.summary,
       excluded: loaded.excluded,
       excludedOmitted: loaded.excludedOmitted,
+      attachments: loaded.attachments,
       warnings: index.warnings,
       measurements: index.measurements,
     },

@@ -7,11 +7,13 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   renameSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
   realpathSync,
 } from "node:fs";
@@ -29,6 +31,7 @@ import {
 } from "../dist/graph/index.js";
 import * as graphStore from "../dist/graph/store.js";
 import { captureInventory } from "../dist/graph/command-snapshot.js";
+import { graphWork } from "../dist/graph/work.js";
 import { projectSourceFilter } from "../dist/graph/commands-settings.js";
 import {
   captureLive,
@@ -97,6 +100,28 @@ test("a live inventory fed change notices captures what a full walk does", async
     write(root, ".gitignore", "");
     noticeChange(live, ".gitignore");
     await same("ignore rules changed");
+    // A warm start takes a file read before unread while its stat key is
+    // the same; one edited meanwhile is read. Times set in the past keep
+    // the keys out of the same-tick window.
+    const knownPath = join(mkdtempSync(join(tmpdir(), "pym-known-")), "k.json");
+    const filter = () => projectSourceFilter(root);
+    const past = new Date("2001-01-01T00:00:00Z");
+    const files = (await captureLive(live, signal)).files.map((f) => f.path);
+    for (const path of files) utimesSync(join(root, path), past, past);
+    await captureLive(liveInventory(root, registry, filter, knownPath), signal);
+    writeFileSync(join(root, files[0]), "export const edited = 1;\n");
+    const warm = liveInventory(root, registry, filter, knownPath);
+    const trusted = graphWork.counts["inventory.filesTrusted"] ?? 0;
+    const listing = { discovered: 0, unclaimed: [], ignoredSymlinks: [] };
+    assert.deepEqual(
+      (await captureLive(warm, signal)).files,
+      await captureInventory(root, registry, signal, listing, await filter()),
+    );
+    assert.equal(
+      (graphWork.counts["inventory.filesTrusted"] ?? 0) - trusted,
+      files.length - 1,
+    );
+    rmSync(join(knownPath, ".."), { recursive: true, force: true });
     // Another process reading this auto-sync sees its first sync pending
     // until it has run (here it is held, so it has not): "watching" is
     // never published before the pending sync.
@@ -205,20 +230,26 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       'import { b } from "./b.js";\nexport const a = () => b();\n',
     );
     write(root, "src/b.ts", "export function b() {\n  return 1;\n}\n");
-    client = new Client({ name: "auto-sync", version: "1" });
-    await client.connect(
-      new StdioClientTransport({
-        command: process.execPath,
-        args: [resolve("dist/cli/main.js"), "mcp", root],
-        // The shared daemon leaves with its last client.
-        env: {
-          ...process.env,
-          PYMTHEG_AUTO_SYNC: "1",
-          PYMTHEG_GRAPH_DAEMON_LINGER_MS: "0",
-        },
-        stderr: "pipe",
-      }),
-    );
+    const session = async () => {
+      const opened = new Client({ name: "auto-sync", version: "1" });
+      await opened.connect(
+        new StdioClientTransport({
+          command: process.execPath,
+          args: [resolve("dist/cli/main.js"), "mcp", root],
+          // Started in the project, as an agent starts it: so is the daemon.
+          cwd: root,
+          // The shared daemon leaves with its last client.
+          env: {
+            ...process.env,
+            PYMTHEG_AUTO_SYNC: "1",
+            PYMTHEG_GRAPH_DAEMON_LINGER_MS: "0",
+          },
+          stderr: "pipe",
+        }),
+      );
+      return opened;
+    };
+    client = await session();
     const graphCall = async (action) => {
       let reply = await client.callTool({
         name: "code_graph",
@@ -418,8 +449,29 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     write(root, "src/held.ts", "export const held = 1;\n");
     holder.kill("SIGKILL");
     await gone;
-    if ((await synced(revision)) === null) return;
+    revision = await synced(revision);
+    if (revision === null) return;
     await equalToCold("after a dead holder");
+    // The folder deleted and made again at its path while its daemon runs
+    // (here moved aside and copied back), with a new file: a new session's
+    // daemon serves the new folder, never the old one.
+    const aside = join(base, "aside");
+    renameSync(root, aside);
+    cpSync(aside, root, { recursive: true });
+    rmSync(aside, { recursive: true, force: true });
+    write(root, "src/fresh.ts", "export const fresh = 1;\n");
+    // Rust's parse reads the working directory, which the old daemon lost.
+    write(
+      root,
+      "Cargo.toml",
+      '[package]\nname = "p"\nversion = "0.1.0"\nedition = "2021"\n',
+    );
+    write(root, "src/lib.rs", "pub fn fresh() -> u32 {\n    1\n}\n");
+    const first = client;
+    client = await session();
+    await first.close();
+    if ((await synced(revision)) === null) return;
+    await equalToCold("after the folder was made again");
   } finally {
     await client?.close();
     rmSync(base, { recursive: true, force: true });

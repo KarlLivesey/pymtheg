@@ -22,6 +22,7 @@ import {
   type RustRecord,
 } from "./index-input.js";
 import { rustPhases } from "./index-phases.js";
+import { movedOffsets } from "./incremental.js";
 import { movedRecord, sameDecisions, storedDecisions } from "./moved-facts.js";
 import { cargoHome, dependencySources } from "./dependency-source.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
@@ -32,8 +33,10 @@ import { standardMacroFacts } from "./std-macro-facts.js";
 import { shippedNeutralMacros } from "./std-macro-table.js";
 import {
   type DependencyInputs,
+  derivedInput,
   retryNextRun,
 } from "../../dependency-inputs.js";
+import { contentHash } from "../../identity.js";
 import { moduleVersion } from "../module-version.js";
 
 export {
@@ -59,6 +62,8 @@ async function rustContexts(
     signal?: AbortSignal | undefined;
     notice?: ((notice: ModuleNotice) => void) | undefined;
     fetch?: boolean | undefined;
+    /** A sync: reuse the derived locks of unchanged Cargo files. */
+    reuse?: boolean | undefined;
     inputs?: DependencyInputs | undefined;
     /**
      * The project's toolchain is trusted: only then is rustc asked for the
@@ -70,7 +75,8 @@ async function rustContexts(
   const base = cargoInputs(contextFiles);
   const key = JSON.stringify(base.map((c) => [c.path, c.status, c.text]));
   // Resolve reads what this run's analysis derived; nothing outlives a run.
-  if (!analysis && current?.key === key) return current.contexts;
+  if (!analysis && current?.key === key)
+    return { contexts: current.contexts, resolutionChanged: false };
   const { contexts, notices } = await withDerivedLocks(
     base,
     cargoHome(process.env),
@@ -78,6 +84,7 @@ async function rustContexts(
       ? {
           cargo: await hostCargo(analysis.root, analysis.trusted),
           fetch: analysis.fetch !== false,
+          reuse: analysis.reuse === true,
           signal: analysis.signal,
         }
       : {},
@@ -92,6 +99,18 @@ async function rustContexts(
       for (const file of notice.files)
         retryNextRun(analysis.inputs, `${file}#cargo-fetch`);
   }
+  // The Cargo resolution the analysis reads: a lock derived from the
+  // registry cache can change while no Cargo file does, and then the stored
+  // analysis no longer holds (no previous record: unknown, so changed).
+  const resolutionChanged = analysis?.inputs
+    ? derivedInput(
+        analysis.inputs,
+        "#cargo-resolution",
+        contentHash(
+          JSON.stringify(contexts.map((c) => [c.path, c.status, c.text])),
+        ),
+      )
+    : true;
   // The installed toolchain's standard macro facts, asked with the checkout
   // root (a rustc outside it) and read by this run's later phases. Only a
   // trusted toolchain runs: a source-only index starts no rustc and reads
@@ -104,7 +123,7 @@ async function rustContexts(
       ? current.standardMacros
       : undefined;
   current = { key, contexts, ...(standardMacros ? { standardMacros } : {}) };
-  return contexts;
+  return { contexts, resolutionChanged };
 }
 let current:
   | {
@@ -177,6 +196,7 @@ const rust: LanguageModule = {
     toolchain,
     notice,
     fetchDependencies,
+    refreshDependencies,
     dependencyInputs,
     emit,
   }) {
@@ -193,7 +213,7 @@ const rust: LanguageModule = {
       ? await rustRoute(toolchain, projectId, files, contextFiles)
       : undefined;
     const checkout = root ?? toolchain?.root;
-    const contexts = await rustContexts(
+    const { contexts, resolutionChanged } = await rustContexts(
       contextFiles,
       checkout === undefined
         ? undefined
@@ -202,10 +222,15 @@ const rust: LanguageModule = {
             signal,
             notice,
             fetch: fetchDependencies,
+            reuse: refreshDependencies === false,
             inputs: dependencyInputs,
             trusted: toolchain !== undefined,
           },
     );
+    // A changed manifest, lock or Cargo configuration, or a different Cargo
+    // resolution of the same files (a lock derived from a changed registry
+    // cache), leaves no stored analysis standing.
+    const contextsChanged = changedContextFiles.length > 0 || resolutionChanged;
     // C-36: one edited file whose facts only moved keeps its stored
     // analysis and decisions, moved with it (moved-facts.ts).
     const [path] = changedFiles;
@@ -216,18 +241,21 @@ const rust: LanguageModule = {
       previousLinks &&
       changedFiles.length === 1 &&
       previousFiles?.size === 1 &&
-      !changedContextFiles.length
+      !contextsChanged
     ) {
       const parsed = (
         input ? await input.read([path!]) : given.filter((f) => f.path === path)
       )[0];
       const record = parsed && movedRecord(previous.result, parsed.result);
       const decisions = record
-        ? storedDecisions(await previousLinks(new Set([path!])))
+        ? storedDecisions(
+            await previousLinks(new Set([path!])),
+            movedOffsets(previous.result, record),
+          )
         : undefined;
       const declined = !record
         ? "record"
-        : decisions?.length !== record.links.length
+        : decisions?.resolutions.length !== record.links.length
           ? "stored-links"
           : !sameDecisions(record, decisions)
             ? "decisions"
@@ -239,8 +267,8 @@ const rust: LanguageModule = {
           files: [{ path: path!, result: record! }],
           resolutionFiles: [path!],
           resolution: {
-            resolutions: decisions!,
-            links: [],
+            resolutions: decisions!.resolutions,
+            links: decisions!.derived,
             missingLinkReason: "analysis-resolution-disagreement",
           },
         };
@@ -315,12 +343,12 @@ const rust: LanguageModule = {
           }
         : {}),
     };
-    // A changed manifest, lockfile or Cargo configuration, and any edit the
-    // indexer cannot compare with a previous record, use the full pass. So
-    // does the toolchain route (C-27, C-43): its answers come from a full
-    // rust-analyzer run of the snapshot.
+    // A changed manifest, lockfile, Cargo configuration or Cargo resolution,
+    // and any edit the indexer cannot compare with a previous record, use
+    // the full pass. So does the toolchain route (C-27, C-43): its answers
+    // come from a full rust-analyzer run of the snapshot.
     count("analyze.rust.previousFiles", previousFiles?.size ?? 0);
-    if (!toolchain && previousFiles?.size && !changedContextFiles.length) {
+    if (!toolchain && previousFiles?.size && !contextsChanged) {
       const request = {
         ...context,
         scope: [...previousFiles.keys()],
@@ -392,7 +420,7 @@ const rust: LanguageModule = {
         emitDecisions,
       );
     if (!links.length) return [];
-    const contexts = await rustContexts(contextFiles);
+    const { contexts } = await rustContexts(contextFiles);
     if (resolutionFiles) {
       // The scoped analysis proved these decisions with this exact input:
       // every stored record's links and symbols, ordered by the phase.
@@ -501,7 +529,7 @@ async function resolvePaged(
     if (next.value.links.length) break;
   }
   if (!held.some((page) => page.links.length)) return [];
-  const contexts = await rustContexts(contextFiles);
+  const { contexts } = await rustContexts(contextFiles);
   const base = {
     projectId,
     contextFiles: contexts,

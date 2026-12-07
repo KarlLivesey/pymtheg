@@ -30,6 +30,7 @@ import {
   connectDaemon,
   daemonSource,
   daemonStatus,
+  rootIdentity,
   type DaemonClient,
 } from "./graph-daemon-client.js";
 import type { WorkerInventory } from "./graph-worker.js";
@@ -160,8 +161,13 @@ export async function workerInventory(
 /** Runs auto-sync in this process (the daemon's, or a fallback). */
 export async function startProjectSync(
   root: string,
+  /** Called when the root was deleted and made again at its path. */
+  replaced?: () => void,
 ): Promise<ProjectSync | undefined> {
   if (autoSyncDisabled() || findProjectRoot(root) !== root) return undefined;
+  // A root deleted and made again at its path is another project: this
+  // process (its working directory gone) syncs it no more.
+  const identity = rootIdentity(root);
   const registry = await discoverLanguages();
   // The sync worker keeps its index session (a TypeScript program, Rust
   // setup) from one sync to the next, idle or not: it is ended only when
@@ -175,10 +181,17 @@ export async function startProjectSync(
     registry,
     loadFilter: () => projectSourceFilter(root),
     leasePath: storagePath(root, "graphSync"),
+    knownPath: storagePath(root, "knownFiles"),
     // The Rust toolchain route indexes the whole tree in its own process
     // after a sync left it pending: the next sync follows it.
     busy: () => (jobs.upgrade.child ? jobs.upgrade.exited : undefined),
     runSync: async (snapshot, counter) => {
+      if (rootIdentity(root) !== identity) {
+        if (replaced) setImmediate(replaced);
+        throw Error(
+          "The project folder was deleted and made again at its path: this process no longer syncs it. Start a new session.",
+        );
+      }
       const job = graphJobs.start(
         jobs,
         { command: "sync" },
