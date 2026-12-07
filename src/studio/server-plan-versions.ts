@@ -6,6 +6,7 @@ import { z } from "zod";
 import { planDrift } from "../architecture/plan-drift.js";
 import { planBuildOrder } from "../architecture/plan-next.js";
 import { driftTitles } from "./drift-titles.js";
+import { reviewStatus } from "../architecture/review-gate-store.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
   changePlanVersion,
@@ -143,6 +144,9 @@ export function planVersionRoutes(
               : {}),
           }),
         );
+      // Design review gates: each one's targets and how many are accepted.
+      if (req.method === "GET" && url.pathname === "/api/plan-versions/reviews")
+        return send(await reviewStatus(options));
       if (req.method === "GET" && url.pathname === "/api/plan-versions/drift") {
         const drift = await planDrift(options);
         return send({
