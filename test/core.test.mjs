@@ -355,6 +355,21 @@ test("conjunctive integer/Bool feasibility exposes contradiction and witnesses",
     ).code,
     0,
   );
+  // A parameter compared with a field: feasible, a caller's rule
+  // establishes the callee's, and a contradiction is a counterexample.
+  const related = check(
+    "type C = { max: Nat }; op cut(n: Nat, c: C) -> Nat requires n <= c.max bound result <= 5; flow f(n: Nat, c: C) -> Nat requires n <= c.max { call cut(n, c) as r; return r; }",
+  );
+  assert.deepEqual(
+    [related.code, related.report.diagnostics.map((d) => d.code)],
+    [0, []],
+  );
+  assert.equal(
+    check(
+      "type C = { max: Nat }; flow g(n: Nat, c: C) -> Nat requires n <= c.max requires c.max < n { return n; }",
+    ).code,
+    1,
+  );
 });
 test("repeated work remains a candidate until a stability contract exists", () => {
   const src =
