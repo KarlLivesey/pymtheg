@@ -40,7 +40,7 @@ test("chosen inputs return actual decisions and reject invalid arguments", () =>
   }));
 test("example execution preserves large integers and refuses to choose external outcomes", async () => {
   await withSource(
-    'flow main(value: Int) -> Int { return value; } flow size(s: String) -> Nat { return (s + "e").length; } flow before(a: String, b: String) -> Bool { return a < b; } flow first(o: Option<Nat>) -> Nat { match o { Some(n) => { return n; } None => { return 0; } } } flow echo(m: Map<Nat, String>) -> Map<Nat, String> bound m <= 2 { return m; } flow same(a: Map<String, Nat>, b: Map<String, Nat>) -> Bool { return a == b; } flow member(s: Set<Nat>, n: Nat) -> Bool { return s.has(n); } flow keep(s: Set<Nat>) -> Set<Nat> { return s; } flow cut(s: String, a: Nat, b: Nat) -> String { return s.slice(a, b); } flow under(p: String, d: String) -> Bool { return p.startsWith(d + "/"); }',
+    'flow main(value: Int) -> Int { return value; } flow size(s: String) -> Nat { return (s + "e").length; } flow before(a: String, b: String) -> Bool { return a < b; } flow first(o: Option<Nat>) -> Nat { match o { Some(n) => { return n; } None => { return 0; } } } flow echo(m: Map<Nat, String>) -> Map<Nat, String> bound m <= 2 { return m; } flow same(a: Map<String, Nat>, b: Map<String, Nat>) -> Bool { return a == b; } flow member(s: Set<Nat>, n: Nat) -> Bool { return s.has(n); } flow keep(s: Set<Nat>) -> Set<Nat> { return s; } flow cut(s: String, a: Nat, b: Nat) -> String { return s.slice(a, b); } flow under(p: String, d: String) -> Bool { return p.startsWith(d + "/"); } flow hold<T>(x: T) -> T { return x; } flow held(n: Nat) -> Nat { call hold(n) as h; return h; }',
     (ir) => {
       assert.equal(
         tryFlow(ir, "main", { value: "9007199254740993" }).output,
@@ -48,6 +48,11 @@ test("example execution preserves large integers and refuses to choose external 
       );
       // Strings count, order and slice by code point, not UTF-16 unit.
       assert.equal(tryFlow(ir, "size", { s: "\u{1F600}" }).output, "2");
+      // A generic flow runs as a call that fixes its type arguments.
+      assert.equal(tryFlow(ir, "held", { n: "5" }).output, "5");
+      const generic = tryFlow(ir, "hold", { x: "5" });
+      assert.equal(generic.completion, "unsupported");
+      assert.match(generic.message, /type parameter T/);
       const cut = (a, b) =>
         tryFlow(ir, "cut", { s: "a\u{1F600}bc", a, b }).output;
       assert.equal(cut("1", "3"), "\u{1F600}b");

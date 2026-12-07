@@ -166,7 +166,11 @@ union; every use names its arguments (`Page<Nat>`). A record value takes its
 arguments from the expected type or from its fields. An abstract operation may
 be generic, `op first<T>(xs: List<T>) -> Maybe<T>;`: each call infers its type
 arguments from its arguments, and a type argument cannot hold a resource.
-Flows and rules are not generic yet. Tuples are not built in: use a record with named fields.
+Flows and rules take type parameters as operations do (`flow keep<T>(x: T) -> T`);
+each call infers them from its arguments. Inside, a type parameter's values
+can be passed, returned, kept in lists and records and compared with `==`,
+nothing more; a generic flow is tried or verified through a flow that calls
+it. Tuples are not built in: use a record with named fields.
 Effects are qualified service tokens such as `remote.Payments` or `state.file`.
 Resource parameters use `take f: File`; initial state is the resource's initial
 state. `settles f on (Ok, ParseError, Cancelled)` is a trusted abstract contract.
