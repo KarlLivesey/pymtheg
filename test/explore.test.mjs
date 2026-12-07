@@ -363,6 +363,43 @@ machine M(clients: Nat = 2) {
     cursor("selected < 3 && ", 3).every((p) => p.verdict === "passed"),
     "guarded",
   );
+  // Integer / and %: a divisor the state may make zero must not be zero
+  // where it is reached; a guard that excludes zero is that proof.
+  const stripe = (guard, update = "lane = pos % width;") =>
+    explore(
+      fixture(`machine M {
+  state width: Nat in 0..4 = 2;
+  state pos: Nat in 0..7 = 5;
+  state lane: Nat in 0..3 = 0;
+  state slot[4]: Nat in 0..1 = 0;
+  event narrow when width > 0 { width = width - 1; }
+  event place when ${guard} { ${update} }
+  event halve when pos / 2 > 0 { pos = pos / 2; }
+  invariant lane_in_width = lane <= 3;
+}`).model,
+    ).properties.map((p) => [p.property, p.verdict]);
+  assert.deepEqual(stripe("width > 0"), [
+    ["lane_in_width", "passed"],
+    ["width != 0 (place)", "passed"],
+  ]);
+  assert.deepEqual(stripe("true"), [
+    ["lane_in_width", "passed"],
+    ["width != 0 (place)", "violated"],
+  ]);
+  // A division in an if test or an index is a choice: decided only where
+  // its divisor is nonzero.
+  assert.deepEqual(
+    stripe("width > 0", "lane = if pos % width == 0 { 1 } else { 2 };"),
+    [
+      ["lane_in_width", "passed"],
+      ["width != 0 (place)", "passed"],
+    ],
+  );
+  assert.deepEqual(stripe("true", "slot[pos % width] = 1;"), [
+    ["lane_in_width", "passed"],
+    ["slot[pos % width] in range (place, write)", "passed"],
+    ["width != 0 (place)", "violated"],
+  ]);
   // An enum-valued if in an update is one atomic update per branch.
   const release = (extra) =>
     explore(

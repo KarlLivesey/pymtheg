@@ -86,6 +86,8 @@ export const scalarBinaryOperators: ReadonlySet<string> = new Set([
   "+",
   "-",
   "*",
+  "/",
+  "%",
   "==",
   "!=",
   "<",

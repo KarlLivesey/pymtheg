@@ -2,6 +2,7 @@
 // MCP design_documents: add or replace one design document, or import a
 // folder or Studio export, through the same paths as Studio's document edit
 // and `pymtheg import-architecture`.
+import { designFilesReport } from "../architecture/design-sync.js";
 import { z } from "zod";
 import type { McpServer, CallToolResult } from "@modelcontextprotocol/server";
 import { importResolutionSchema } from "../architecture/schema.js";
@@ -205,11 +206,12 @@ export function registerDesignDocumentTools(
             )
           ).summary,
           ...(a.preview ? {} : await conflicts()),
+          ...(await designFilesReport(workspace.root)),
         });
       const access = workspace.access.architecture;
       if (a.preview)
-        return output(
-          (
+        return output({
+          ...(
             await importArchitectureFolder(
               workspace.root,
               await architectureAccess.open(access),
@@ -218,7 +220,8 @@ export function registerDesignDocumentTools(
               signal,
             )
           ).summary,
-        );
+          ...(await designFilesReport(workspace.root)),
+        });
       const outcome = await agentWorkspace.orderedPlanningWrite(workspace, () =>
         architectureAccess.write(access, signal, async (owned) =>
           importArchitectureFolder(
@@ -230,7 +233,11 @@ export function registerDesignDocumentTools(
           ),
         ),
       );
-      return output({ ...outcome.summary, ...(await conflicts()) });
+      return output({
+        ...outcome.summary,
+        ...(await conflicts()),
+        ...(await designFilesReport(workspace.root)),
+      });
     },
   );
 }
