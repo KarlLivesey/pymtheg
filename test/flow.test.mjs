@@ -161,11 +161,13 @@ test("a mutable accumulator carries its value across iterations", () => {
     ).states.some((s) => s.status === "violated");
   assert.equal(
     ports(
-      "seen.size + clashes == sinks.count && seen.remove(1).size < seen.size && ports.size == seen.size && ports.has(1) && ports.remove(1).size < ports.size",
+      "seen.size + clashes == sinks.count && seen.remove(1).size < seen.size && ports.size == seen.size && ports.has(1) && ports.remove(1).size < ports.size && seen.get(1) == Some(\"a\") && None != seen.get(1) && seen.get(3) == None",
     ),
     false,
   );
   assert.equal(ports("clashes == 0"), true);
+  // A lookup compared with a variant sees the actual entry.
+  assert.equal(ports('seen.get(2) == Some("b")'), true);
   // Membership and quantifiers evaluate over the actual list.
   const violated = (check) =>
     model(

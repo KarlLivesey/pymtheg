@@ -114,7 +114,7 @@ for (const target of ["typescript", "rust", "go"])
       const file = join(root, "design.pym");
       await writeFile(
         file,
-        `type Input = { enabled: Bool, name: String${target === "go" ? ", count: Nat" : ""} }; type Failure = Missing | Rejected(Input); type Mode = Idle | Busy; type Slot = { ready: Bool, busy: Bool }; op use(input: Input) -> Unit; op record(input: Input) -> Input; op result(input: Input) -> Result<Input, Failure>; op flag() -> Bool; flow check(input: Input) -> Result<Input, Failure> { call result(input) as r; match r { Ok(v) => { if v.enabled { return Ok(v); } return Missing; } Missing => { return Missing; } Rejected(x) => { return Rejected(x); } } } machine Gate(n: Nat = 2) { state open[n]: Bool = false; state Open: Bool = false; state mode: Mode = Idle; state slots[n]: Slot = Slot { ready: false, busy: false }; event toggle(i in n) when mode == Idle { open[i] = !open[i]; mode = Busy; } event reset when true { slots[0] = Slot { ready: true, busy: false }; slots[1] = Slot { ready: false, busy: true }; } invariant fine = true; } machine Wide { state n: Nat in 0..9223372036854775808 = 0; event top when true { n = 9223372036854775808; } invariant bounded = n <= 9223372036854775808; }`,
+        `type Input = { enabled: Bool, name: String${target === "go" ? ", count: Nat" : ""} }; type Failure = Missing | Rejected(Input); type Mode = Idle | Busy; type Slot = { ready: Bool, busy: Bool }; op use(input: Input) -> Unit; op record(input: Input) -> Input; op result(input: Input) -> Result<Input, Failure>; op flag() -> Bool; flow check(input: Input) -> Result<Input, Failure> { call result(input) as r; match r { Ok(v) => { if v.enabled { return Ok(v); } return Missing; } Missing => { return Missing; } Rejected(x) => { return Rejected(x); } } } machine Gate(n: Nat = 2) { state open[n]: Bool = false; state Open: Bool = false; state mode: Mode = Idle; state slots[n]: Slot = Slot { ready: false, busy: false }; event toggle(i in n) when mode == Idle { open[i] = !open[i]; mode = Busy; } event reset when true { slots[0] = Slot { ready: true, busy: false }; slots[1] = Slot { ready: false, busy: true }; } invariant fine = true; } machine Wide { state n: Nat in 0..9223372036854775808 = 0; event top when true { n = 9223372036854775808; } invariant bounded = n <= 9223372036854775808; } rule compared(m: Mode, f: Failure, i: Input, k: Map<String, Bool>) -> Bool = m != Idle && Missing != f && f == Rejected(i) && k.get("a") == Some(true) && None != k.get("b"); flow busy(m: Mode) -> Bool { if m == Busy { return true; } return false; }`,
       );
       const { ir, report } = analyseFile(file);
       assert.equal(
@@ -140,6 +140,8 @@ for (const target of ["typescript", "rust", "go"])
         assert.match(source, /switch \(r\.tag\)/);
         assert.match(source, /export function gateToggle\(/);
         assert.match(source, /mode: "Idle" \| "Busy";/);
+        // A value compared with a variant uses the design's equality.
+        assert.match(source, /pymthegEqual\(m, \{ tag: "Busy" \}\)/);
       }
       if (target === "go") {
         assert.match(source, /if rErr == nil \{/);
