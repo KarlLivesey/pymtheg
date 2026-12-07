@@ -30,6 +30,8 @@ export interface Detail {
   edges: import("zod").infer<typeof edgeSchema>[];
   /** Records whose parent is this one. */
   parts: string[];
+  /** A question's answers: the satisfiers that make it answered. */
+  answeredBy?: string[];
 }
 /** The stored planning record an edit replaces. */
 export type PlanTarget = {
@@ -214,6 +216,13 @@ export function useArchitectureOverview({
         parts: Array.isArray(raw.parts)
           ? raw.parts.filter((p): p is string => typeof p === "string")
           : [],
+        ...(Array.isArray(raw.answeredBy)
+          ? {
+              answeredBy: raw.answeredBy.filter(
+                (a): a is string => typeof a === "string",
+              ),
+            }
+          : {}),
       });
       setDocument(null);
     } catch (e) {

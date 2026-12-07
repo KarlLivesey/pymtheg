@@ -25,8 +25,14 @@ export interface EvidenceSnapshot {
     name?: string;
     document?: string;
     relationshipHash?: string;
+    /** What the target's own relationships resolved to then. */
+    resolution?: string;
   })[];
 }
+/** What a record's outgoing relationships resolve to, by kind and target:
+ * a callee removed changes it while the record's own text stays the same. */
+const resolutionOf = (edges: readonly ArchitectureIndex["edges"][number][]) =>
+  JSON.stringify(edges.map((e) => `${e.kind} ${e.to}`).sort());
 /** Extra retained targets needed to review links into a local import fork. */
 export function forkReviewTargets(
   index: ArchitectureIndex,
@@ -63,6 +69,13 @@ export function projectEvidenceSnapshot(
   index: ArchitectureIndex,
   targets: ReadonlySet<string>,
 ): EvidenceSnapshot {
+  const outgoing = new Map<string, ArchitectureIndex["edges"][number][]>();
+  for (const edge of index.edges)
+    if (targets.has(edge.from)) {
+      const list = outgoing.get(edge.from) ?? [];
+      list.push(edge);
+      outgoing.set(edge.from, list);
+    }
   return {
     id: index.id,
     entities: index.entities
@@ -73,6 +86,7 @@ export function projectEvidenceSnapshot(
         name,
         document,
         ...(relationshipHash ? { relationshipHash } : {}),
+        resolution: resolutionOf(outgoing.get(id) ?? []),
       })),
   };
 }
@@ -302,8 +316,19 @@ export function openArchitectureWork(
       continue;
     }
     const before = previousEntities.get(previous.id)!;
+    // Changed: the target's own text, or what its relationships resolve to
+    // (a callee removed changes what was reviewed, the text unchanged).
+    const changed = (target: string) => {
+      const was = before.get(target),
+        now = current.get(target);
+      return !was || !now
+        ? was !== now
+        : was.contentHash !== now.contentHash ||
+            (was.resolution !== undefined &&
+              was.resolution !== resolutionOf(outgoing.get(target) ?? []));
+    };
     for (const target of new Set(links.map((link) => link.to)))
-      if (before.get(target)?.contentHash !== current.get(target)?.contentHash)
+      if (changed(target))
         add(
           "stale-evidence",
           `Linked target “${current.get(target)?.name ?? target}” changed or disappeared since the evidence revision. Review its evidence again.`,
