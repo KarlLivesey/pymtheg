@@ -304,7 +304,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       .candidates[0];
     assert.deepEqual(
       [named.identity, named.named, named.reason],
-      ["CallerGo", true, "the record names it"],
+      ["CallerGo", true, "the record names it; name has caller"],
     );
     // A record that calls a linked one is near that code's callers, even
     // with no word in common.
