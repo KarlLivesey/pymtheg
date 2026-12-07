@@ -54,6 +54,8 @@ export type ContractExpr =
       op: "empty" | "has" | "insert" | "remove" | "size";
       receiver?: ContractExpr;
       args: ContractExpr[];
+      /** The set's element type, when known (targets key sets by it). */
+      element?: ContractType;
     }
   /** A built-in String operation: startsWith, endsWith, contains (Bools)
    * or slice(from, to), on code points, failing outside the String. */
@@ -163,6 +165,8 @@ export type ContractExpr =
       over: "list" | "count";
       size: ContractExpr;
       body: ContractExpr;
+      /** The list's element type (`over: "list"`). */
+      element?: ContractType;
     }
   /** `item in list`; `structural` when elements compare as values. */
   | {
@@ -542,6 +546,7 @@ export function lowerBody(
   };
   /** A map operation's map type and, for `get`, the Option it builds. */
   const mapFacts = (t: Type | undefined, option: Type | undefined) => {
+    if (t?.kind === "set") return { element: type(t.element) };
     if (t?.kind !== "map") return {};
     const union = option ? owner(option, "Some") : undefined;
     return {
@@ -629,7 +634,7 @@ export function lowerBody(
                 ? { receiver: { kind: "local", name: local } }
                 : {}),
             args: e.args.map((a) => expr(a.expr)),
-            ...(builtin.kind === "map"
+            ...(builtin.kind === "map" || builtin.kind === "set"
               ? mapFacts(
                   e.receiver
                     ? typeOf(e.receiver)
@@ -732,15 +737,18 @@ export function lowerBody(
             : {}),
         };
       }
-      case "quantifier":
+      case "quantifier": {
+        const over = typeOf(e.binder.size);
         return {
           kind: "quantifier",
           op: e.op,
           binder: e.binder.name,
-          over: typeOf(e.binder.size)?.kind === "list" ? "list" : "count",
+          over: over?.kind === "list" ? "list" : "count",
           size: expr(e.binder.size),
           body: expr(e.body),
+          ...(over?.kind === "list" ? { element: type(over.element) } : {}),
         };
+      }
       case "unknown":
         return { kind: "unknown", reason: e.reason };
       case "if": {

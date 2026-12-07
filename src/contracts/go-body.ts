@@ -58,6 +58,12 @@ export const goHelpers = {
     "    return out",
     "}",
   ],
+  pymthegSetHas: [
+    "func pymthegSetHas[K comparable](s map[K]struct{}, k K) bool {",
+    "    _, found := s[k]",
+    "    return found",
+    "}",
+  ],
   pymthegMapRemove: [
     "func pymthegMapRemove[K comparable, V any](m map[K]V, k K) map[K]V {",
     "    out := make(map[K]V, len(m))",
@@ -255,9 +261,7 @@ function expression(f: Frame, e: ContractExpr): string {
     case "map":
       return mapOperation(f, e);
     case "set":
-      throw new GoUnsupported(
-        "Set operations are not emitted in Go bodies yet",
-      );
+      return setOperation(f, e);
     case "text": {
       const s = e.receiver ? expression(f, e.receiver) : "",
         [a, b] = e.args.map((x) => expression(f, x));
@@ -368,7 +372,7 @@ function expression(f: Frame, e: ContractExpr): string {
         "List membership is not emitted in Go bodies yet",
       );
     case "quantifier": {
-      if (!f.machine) throw new GoUnsupported("Quantifier outside a machine");
+      if (!f.machine) return quantifier(f, e);
       f.scope.helpers.add(e.op === "all" ? "pymthegAll" : "pymthegAny");
       const binder = declare(f, e.binder, { rep: "int" });
       return `${e.op === "all" ? "pymthegAll" : "pymthegAny"}(${expression(f, e.size)}, func(${binder} int) bool { return ${expression(f, e.body)} })`;
@@ -465,6 +469,72 @@ function mapOperation(
       return `func() ${result} { if found, ok := ${m}[${key}]; ok { return ${some}${args}{Value: found} }; return ${none}${args}{} }()`;
     }
   }
+}
+/**
+ * A Set operation. A Go set is a map to struct{}, keyed as Map keys are:
+ * a Nat or Int by its decimal text, a Bool as itself. Insert and remove make
+ * new sets, as the design's operations do.
+ */
+function setOperation(
+  f: Frame,
+  e: Extract<ContractExpr, { kind: "set" }>,
+): string {
+  if (!e.element) throw new GoUnsupported("Untyped set");
+  const s = e.receiver ? expression(f, e.receiver) : "",
+    [x] = e.args.map((a) => expression(f, a)),
+    key = x && isInteger(e.element) ? `${x}.String()` : x;
+  switch (e.op) {
+    case "empty":
+      return `${f.scope.type({ kind: "set", element: e.element })}{}`;
+    case "size":
+      f.scope.imports.add("math/big");
+      return `big.NewInt(int64(len(${s})))`;
+    case "has":
+      f.scope.helpers.add("pymthegSetHas");
+      return `pymthegSetHas(${s}, ${key})`;
+    case "insert":
+      f.scope.helpers.add("pymthegMapInsert");
+      return `pymthegMapInsert(${s}, ${key}, struct{}{})`;
+    case "remove":
+      f.scope.helpers.add("pymthegMapRemove");
+      return `pymthegMapRemove(${s}, ${key})`;
+  }
+}
+/**
+ * `all`/`any` in a flow or rule: over a list's elements, or over the indices
+ * below a Nat. A function literal that stops at the first element deciding
+ * it; `all` of nothing is true and `any` of nothing false, as checking has it.
+ */
+function quantifier(
+  f: Frame,
+  e: Extract<ContractExpr, { kind: "quantifier" }>,
+): string {
+  const all = e.op === "all",
+    source = expression(f, e.size),
+    decided = all ? "false" : "true",
+    outer = f.locals.get(e.binder);
+  let head: string[];
+  if (e.over === "list") {
+    const binder = declare(f, e.binder, {
+      rep: isInteger(e.element) ? "big" : "value",
+      ...(e.element ? { type: e.element } : {}),
+    });
+    head = [`for _, ${binder} := range ${source} {`];
+  } else {
+    f.scope.imports.add("math/big");
+    const limit = unique(f, "limit"),
+      binder = declare(f, e.binder, { rep: "big" });
+    head = [
+      `${limit} := ${source}`,
+      `for ${binder} := big.NewInt(0); ${binder}.Cmp(${limit}) < 0; ${binder} = new(big.Int).Add(${binder}, big.NewInt(1)) {`,
+    ];
+  }
+  const binder = f.locals.get(e.binder)!.go,
+    test = expression(f, e.body);
+  // The binder is visible only in the body.
+  if (outer) f.locals.set(e.binder, outer);
+  else f.locals.delete(e.binder);
+  return `func() bool { ${head.join(" ")} _ = ${binder}; if ${all ? `!(${test})` : test} { return ${decided} } }; return ${all ? "true" : "false"} }()`;
 }
 /** `[A, B]` naming a generic union's variant type with its arguments. */
 const instance = (f: Frame, args: ContractType[] | undefined) =>
