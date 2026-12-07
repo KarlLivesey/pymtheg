@@ -152,7 +152,7 @@ test("let mut locals accumulate, and a loop's additions bound a size after it", 
   assert.equal(cost(lists, "reset").classification, "unknown");
   assert.ok(
     codes(
-      check('rule r(a: List<Nat>, b: List<String>) -> List<Nat> = a + b;'),
+      check("rule r(a: List<Nat>, b: List<String>) -> List<Nat> = a + b;"),
     ).includes("T002"),
   );
   assert.ok(

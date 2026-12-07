@@ -182,11 +182,7 @@ function joinGrowth(
       const sides = blocks(s).map((b) => joinGrowth(b, name, bindings));
       if (sides.some((x) => x === null)) return null;
       step = maximum(...(sides as Cost[]));
-    } else if (
-      s.kind === "for" ||
-      s.kind === "retry" ||
-      s.kind === "while"
-    ) {
+    } else if (s.kind === "for" || s.kind === "retry" || s.kind === "while") {
       const inner = joinGrowth(s.body, name, bindings);
       if (inner === null) return null;
       const count: Cost =

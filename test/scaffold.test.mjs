@@ -118,7 +118,10 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
       go,
     );
     // Lists join: the left's elements, then the right's.
-    assert.ok(body("joined").includes("[...[...a, ...[1n]], ...b]"), body("joined"));
+    assert.ok(
+      body("joined").includes("[...[...a, ...[1n]], ...b]"),
+      body("joined"),
+    );
     assert.ok(go.includes("slices.Concat(slices.Concat(a, "), go);
     assert.ok(rust.includes("].concat()"), rust);
     // A record update copies the base, then sets the named fields.
