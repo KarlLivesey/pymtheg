@@ -41,21 +41,8 @@ export {
 } from "./core-types.js";
 export type { Edge, ExprInfo, ProjectIR, Type } from "./core-types.js";
 import { preludeDeclarations, preludeFile } from "./prelude.js";
-/** The scalar built-in types, usable by name alone. */
-export const primitiveTypeNames = [
-  "Int",
-  "Nat",
-  "Bool",
-  "String",
-  "Unit",
-  "Duration",
-] as const;
-/** Every built-in type name: no declaration may take one. */
-export const builtinTypeNames: readonly string[] = [
-  ...primitiveTypeNames,
-  "List",
-  "Result",
-];
+import { builtinTypeNames } from "./builtin-names.js";
+export { builtinTypeNames, primitiveTypeNames } from "./builtin-names.js";
 export function typecheck(snapshot: Snapshot): ProjectIR {
   const ir: ProjectIR = {
     schemaVersion: "1",
