@@ -22,6 +22,7 @@ import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as queries from "./service-architecture-queries.js";
 import * as catalogues from "./service-catalogue-compare.js";
+import * as recordModels from "./service-record-model.js";
 import * as records from "./service-architecture-records.js";
 import type { RecordFilters } from "./service-architecture-records.js";
 import * as edits from "./service-architecture-edits.js";
@@ -294,6 +295,14 @@ export async function architectureRecord(
   return queries.architectureRecord(service.architecture, revision, id);
 }
 
+/** A checkable model of a catalogue function record and its callees. */
+export async function recordModel(
+  service: StudioService,
+  revision: string,
+  id: string,
+) {
+  return recordModels.recordModel(service.architecture, revision, id);
+}
 /** Two revisions of one catalogue compared by stable ID (paged). */
 export async function compareCatalogues(
   service: StudioService,
