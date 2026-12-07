@@ -19,19 +19,20 @@ export interface SyntaxFailure {
  * byte-order mark), the compiler's message, and the offending text when the
  * diagnostic has a span (one line, at most 40 characters).
  */
+/** A text parsed alone, as the syntax check reads it. */
+export const syntaxSource = (path: string, text: string): ts.SourceFile =>
+  ts.createSourceFile(toVirtual(path), text, ts.ScriptTarget.Latest, true);
+
 export function syntaxFailure(
   path: string,
   text: string,
   extra: readonly ts.Diagnostic[] = [],
+  /** The text (without a byte-order mark) already parsed as `syntaxSource` does. */
+  parsed?: ts.SourceFile,
 ): SyntaxFailure | undefined {
   const bom = text.startsWith("\uFEFF") ? 1 : 0;
   const plain = text.slice(bom);
-  const source = ts.createSourceFile(
-    toVirtual(path),
-    plain,
-    ts.ScriptTarget.Latest,
-    true,
-  ) as ts.SourceFile & {
+  const source = (parsed ?? syntaxSource(path, plain)) as ts.SourceFile & {
     parseDiagnostics?: readonly ts.Diagnostic[];
     externalModuleIndicator?: unknown;
     commonJsModuleIndicator?: unknown;
