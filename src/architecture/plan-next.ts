@@ -7,8 +7,10 @@
  * implements, tests), a requirement for the records that satisfy it, and a
  * whole for its parts. Records waiting for nothing are ready. Among records
  * free to come next, the version's own order decides. Records in a cycle of
- * waiting cannot be ordered: they come last, each naming its cycle, and the
- * cycles are listed, never hidden. Progress is the version's own (as status
+ * waiting (a strongly connected group) cannot be ordered within it: they
+ * come last with the records waiting for them, each group after the groups
+ * it waits for, and each member names its cycle; a record that only waits
+ * for a cycle is not in it. The cycles are listed, never hidden. Progress is the version's own (as status
  * judges it); the list is paged. */
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { progressContext } from "./plan-progress.js";
@@ -142,52 +144,96 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
         if (!waiting) free.push(position.get(who)!);
       }
     }
-    // What is left waits in a cycle, or for one. Peeled from the waiting
-    // end (records nothing left waits for), what remains is the cycles;
-    // each connected group of it is reported as one.
+    // What is left waits in a cycle, or for one. The cycles are its
+    // strongly connected parts with more than one record (Tarjan, without
+    // recursion); a record outside them waits, it is not in a cycle.
     const left = order
       .map((o) => o.item)
       .filter((item) => blocking.get(item)! > 0);
-    const core = new Set(left);
-    const waitedOn = new Map<string, number>(left.map((item) => [item, 0]));
+    const inLeft = new Set(left);
+    const componentOf = new Map<string, number>();
+    const components: string[][] = [];
+    {
+      const index = new Map<string, number>();
+      const low = new Map<string, number>();
+      const stack: string[] = [];
+      const onStack = new Set<string>();
+      let counter = 0;
+      for (const root of left) {
+        if (index.has(root)) continue;
+        const frames: { item: string; next: string[]; at: number }[] = [];
+        const enter = (item: string) => {
+          index.set(item, counter);
+          low.set(item, counter++);
+          stack.push(item);
+          onStack.add(item);
+          frames.push({
+            item,
+            next: [...waits.get(item)!.keys()].filter((w) => inLeft.has(w)),
+            at: 0,
+          });
+        };
+        enter(root);
+        while (frames.length) {
+          const frame = frames.at(-1)!;
+          if (frame.at < frame.next.length) {
+            const w = frame.next[frame.at++]!;
+            if (!index.has(w)) enter(w);
+            else if (onStack.has(w))
+              low.set(frame.item, Math.min(low.get(frame.item)!, index.get(w)!));
+            continue;
+          }
+          frames.pop();
+          const parent = frames.at(-1);
+          if (parent)
+            low.set(
+              parent.item,
+              Math.min(low.get(parent.item)!, low.get(frame.item)!),
+            );
+          if (low.get(frame.item) === index.get(frame.item)) {
+            const part: string[] = [];
+            let w: string;
+            do {
+              w = stack.pop()!;
+              onStack.delete(w);
+              part.push(w);
+              componentOf.set(w, components.length);
+            } while (w !== frame.item);
+            part.sort((x, y) => position.get(x)! - position.get(y)!);
+            components.push(part);
+          }
+        }
+      }
+    }
+    // The parts in an order where each comes after the parts it waits for,
+    // the first record's plan position breaking ties.
+    const partWaits = components.map(() => new Set<number>());
+    const partDependents = components.map(() => new Set<number>());
     for (const who of left)
       for (const on of waits.get(who)!.keys())
-        if (core.has(on)) waitedOn.set(on, waitedOn.get(on)! + 1);
-    const peel = left.filter((item) => !waitedOn.get(item));
-    while (peel.length) {
-      const item = peel.pop()!;
-      core.delete(item);
-      for (const on of waits.get(item)!.keys())
-        if (core.has(on)) {
-          const n = waitedOn.get(on)! - 1;
-          waitedOn.set(on, n);
-          if (!n) peel.push(on);
+        if (inLeft.has(on) && componentOf.get(on) !== componentOf.get(who)) {
+          partWaits[componentOf.get(who)!]!.add(componentOf.get(on)!);
+          partDependents[componentOf.get(on)!]!.add(componentOf.get(who)!);
         }
+    const first = (part: number) => position.get(components[part]![0]!)!;
+    const freeParts = components
+      .map((_, part) => part)
+      .filter((part) => !partWaits[part]!.size);
+    const remaining = partWaits.map((w) => w.size);
+    const leftOrder: string[] = [];
+    while (freeParts.length) {
+      freeParts.sort((x, y) => first(x) - first(y));
+      const part = freeParts.shift()!;
+      leftOrder.push(...components[part]!);
+      for (const dependent of partDependents[part]!)
+        if (!--remaining[dependent]!) freeParts.push(dependent);
     }
     const cycleOf = new Map<string, string[]>();
-    const cycles: string[][] = [];
-    for (const start of left) {
-      if (!core.has(start) || cycleOf.has(start)) continue;
-      const group: string[] = [];
-      const queue = [start];
-      cycleOf.set(start, group);
-      while (queue.length) {
-        const item = queue.pop()!;
-        group.push(item);
-        const neighbours = [
-          ...waits.get(item)!.keys(),
-          ...(dependents.get(item) ?? []),
-        ];
-        for (const other of neighbours)
-          if (core.has(other) && !cycleOf.has(other)) {
-            cycleOf.set(other, group);
-            queue.push(other);
-          }
-      }
-      group.sort((x, y) => position.get(x)! - position.get(y)!);
-      cycles.push(group);
-    }
-    const sequence = [...placed, ...left];
+    const cycles = components
+      .filter((part) => part.length > 1)
+      .sort((x, y) => position.get(x[0]!)! - position.get(y[0]!)!);
+    for (const part of cycles) for (const item of part) cycleOf.set(item, part);
+    const sequence = [...placed, ...leftOrder];
     const title = (item: string) => plan.records.record(item)?.title ?? "";
     const items = sequence.slice(offset, offset + limit).map((item) => {
       const record = plan.records.record(item);
