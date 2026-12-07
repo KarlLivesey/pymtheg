@@ -136,6 +136,10 @@ test("agents search every part of long records in a read-only store without chan
             ["svc.caller", "F7", { calls: ["svc.gone"] }],
             // Calls a function no revision defines; only v1 has a type Foo.
             ["svc.cross", "F8", { calls: ["Foo"] }],
+            // The same record as in v2, its keys in another order.
+            ["svc.order", "F9", { retries: 3, mode: "fast" }],
+            // Its parameters reordered in v2: a change.
+            ["svc.params", "F10", { args: { a: "Nat", b: "Nat" } }],
           ],
           {
             Shared: { number: 1, owner: "svc" },
@@ -152,6 +156,8 @@ test("agents search every part of long records in a read-only store without chan
             // The same text as in v1; what it calls is gone here.
             ["svc.caller", "F7", { calls: ["svc.gone"] }],
             ["svc.cross", "F8", { calls: ["Foo"] }],
+            ["svc.order", "F9", { mode: "fast", retries: 3 }],
+            ["svc.params", "F10", { args: { b: "Nat", a: "Nat" } }],
           ],
           { Shared: { number: 1, owner: "svc" } },
         ],
@@ -332,13 +338,16 @@ test("agents search every part of long records in a read-only store without chan
       assert.deepEqual(compared.totals, {
         added: 1,
         removed: 4,
-        changed: 3,
-        unchanged: 2,
+        // F10's arguments are reordered: changed. F9 differs from v1 only
+        // in its other keys' order: unchanged.
+        changed: 4,
+        unchanged: 3,
       });
       assert.deepEqual(
         compared.items.map((i) => [i.stableId, i.change, i.changedIn ?? null]),
         [
           ["function:F1", "changed", "content"],
+          ["function:F10", "changed", "content"],
           ["function:F2", "changed", "both"],
           ["function:F3", "removed", null],
           ["function:F4", "added", null],
@@ -358,7 +367,13 @@ test("agents search every part of long records in a read-only store without chan
           ["call svc.gone (unresolved: only in catalogue/v1.json)"],
         ],
       );
-      const [renamed, run] = compared.items;
+      const item = (id) => compared.items.find((i) => i.stableId === id);
+      const [renamed, run] = [item("function:F1"), item("function:F2")];
+      // An argument reorder is shown as the order of the arguments.
+      assert.deepEqual(
+        item("function:F10").fields.map((f) => [f.path, f.before, f.after]),
+        [["/args (order)", "a, b", "b, a"]],
+      );
       assert.deepEqual(
         [renamed.renamed, renamed.from.name, renamed.to.name],
         [true, "svc.keep", "svc.renamed"],
@@ -500,7 +515,7 @@ test("agents search every part of long records in a read-only store without chan
       });
       assert.deepEqual(
         [second.items.map((i) => i.stableId), second.nextOffset],
-        [["function:F3", "function:F4"], 4],
+        [["function:F2", "function:F3"], 4],
       );
       const unrelated = await raw({
         section: "compare",
