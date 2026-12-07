@@ -84,27 +84,39 @@ const parseJson = (value: string | null) =>
   value === null ? undefined : (JSON.parse(value) as unknown);
 
 export function designText({ documents, design }: DesignContent): DesignText {
+  const files: DesignText = new Map(Object.entries(designFolderFiles));
+  for (const document of documents)
+    for (const [path, text] of documentText(document)) files.set(path, text);
+  for (const [path, text] of designDataText(design)) files.set(path, text);
+  return files;
+}
+
+/** The files of one head document: the native plan split into its record
+ * files when its text is canonical, any other document verbatim. */
+export function documentText(document: ArchitectureDocument): DesignText {
   const files: DesignText = new Map();
-  for (const [path, text] of Object.entries(designFolderFiles))
-    files.set(path, text);
-  for (const document of documents) {
-    const plan =
-      document.path === nativePlanPath ? splitPlan(document.text) : null;
-    if (!plan) {
-      files.set("documents/" + document.path, document.text);
-      continue;
-    }
-    files.set("plan/document.json", pretty(plan.document));
-    files.set(
-      "plan/order",
-      plan.items.map((i) => fileName(i.id) + "\n").join(""),
-    );
-    for (const item of plan.items)
-      files.set(
-        `plan/records/${fileName(item.id)}.json`,
-        pretty(canonicalPlanItem(item)),
-      );
+  const plan =
+    document.path === nativePlanPath ? splitPlan(document.text) : null;
+  if (!plan) {
+    files.set("documents/" + document.path, document.text);
+    return files;
   }
+  files.set("plan/document.json", pretty(plan.document));
+  files.set(
+    "plan/order",
+    plan.items.map((i) => fileName(i.id) + "\n").join(""),
+  );
+  for (const item of plan.items)
+    files.set(
+      `plan/records/${fileName(item.id)}.json`,
+      pretty(canonicalPlanItem(item)),
+    );
+  return files;
+}
+
+/** The files of the design data: plan versions, code links and history. */
+export function designDataText(design: DesignData): DesignText {
+  const files: DesignText = new Map();
   const records = new Map(design.records.map((r) => [r.id, r]));
   for (const version of design.planVersions) {
     const record = design.records.find(
@@ -437,13 +449,13 @@ export const designTextHash = (files: DesignText) =>
 /** The design folder's files, or null when there is none. Symbolic links are refused. */
 export const readDesignText = readFolderText;
 
-/** Writes the files whose digest differs from `current` (path → digest of
- * the folder as it is), each atomically, and removes the ones that went.
- * Returns the paths written. */
+/** Writes the files of `next` (path → digest) whose digest differs from
+ * `current` (the folder's, path → digest), each atomically with its text
+ * from `textOf`, and removes the ones that went. Returns the paths written. */
 export async function writeDesignText(
   root: string,
-  next: DesignText,
-  nextDigests: ReadonlyMap<string, string>,
+  next: ReadonlyMap<string, string>,
+  textOf: (path: string) => string,
   current: ReadonlyMap<string, string> | null,
 ): Promise<string[]> {
   const top = join(root, designFolder);
@@ -460,12 +472,12 @@ export async function writeDesignText(
     targets.set(file, path);
   }
   const written: string[] = [];
-  for (const [path, text] of next) {
-    if (current?.get(path) === nextDigests.get(path)) continue;
+  for (const [path, digest] of next) {
+    if (current?.get(path) === digest) continue;
     const file = join(top, path);
     await mkdir(dirname(file), { recursive: true });
     const staged = join(dirname(file), `.${randomUUID()}.tmp`);
-    await writeFile(staged, text, { flag: "wx" });
+    await writeFile(staged, textOf(path), { flag: "wx" });
     await rename(staged, file);
     written.push(path);
   }
