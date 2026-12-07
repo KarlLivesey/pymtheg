@@ -452,6 +452,11 @@ export interface GateStatus {
   missingInputs: string[];
   /** What a reviewer scores each target on, each with its most points. */
   criteria: ReviewGate["criteria"];
+  /** The rest of the definition, as `define` takes it. */
+  threshold: number;
+  targetThresholds?: Record<string, number>;
+  reviewers: number;
+  inputs: string[];
   targets: number;
   accepted: number;
   counts: Record<TargetState, number>;
@@ -492,6 +497,12 @@ export function gateStatus(
     inputCurrent,
     missingInputs,
     criteria: gate.criteria,
+    threshold: gate.threshold,
+    ...(gate.targetThresholds
+      ? { targetThresholds: gate.targetThresholds }
+      : {}),
+    reviewers: gate.reviewers,
+    inputs: gate.inputs,
     targets: items.length,
     accepted,
     counts,

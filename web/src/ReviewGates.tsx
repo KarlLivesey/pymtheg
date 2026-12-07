@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
+import { ReviewGateForm, type GateDefinition } from "./ReviewGateForm";
 
 type State =
   | "missing"
@@ -16,6 +17,10 @@ interface Gate {
   inputCurrent: boolean;
   missingInputs: string[];
   criteria: { id: string; title: string; max: number }[];
+  threshold: number;
+  targetThresholds?: Record<string, number>;
+  reviewers: number;
+  inputs: string[];
   targets: number;
   accepted: number;
   items: {
@@ -42,7 +47,9 @@ const stateText: Record<State, string> = {
  * The design review gates (plan_versions review): per gate, how many of its
  * targets are accepted by independent review of the frozen design, and
  * each target's state. A reviewer scores a target on the gate's criteria,
- * and a gate whose design changed since its freeze starts a new round. Read
+ * and a gate whose design changed since its freeze starts a new round. A
+ * gate is added, edited (while its round has no scores) and removed here as
+ * over MCP; each is a design document, so it travels with the design. Read
  * again whenever the panel reads (`reads`) and after each change here.
  */
 export function ReviewGates({ reads }: { reads: number }) {
@@ -50,6 +57,11 @@ export function ReviewGates({ reads }: { reads: number }) {
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(0);
   const [busy, setBusy] = useState(false);
+  // The gate being added (null) or edited, and the gate asked to be removed.
+  const [defining, setDefining] = useState<{
+    gate: GateDefinition | null;
+  } | null>(null);
+  const [removing, setRemoving] = useState("");
   // The target being scored: its gate, and the form's values.
   const [scoring, setScoring] = useState<{
     gate: string;
@@ -100,17 +112,76 @@ export function ReviewGates({ reads }: { reads: number }) {
       () => setScoring(null),
     );
   };
-  if (!gates?.length) return error ? <p role="alert">{error}</p> : null;
+  const definition = (g: Gate): GateDefinition => ({
+    id: g.id,
+    title: g.title,
+    targets: g.items.map((t) => t.target),
+    criteria: g.criteria,
+    threshold: g.threshold,
+    ...(g.targetThresholds ? { targetThresholds: g.targetThresholds } : {}),
+    reviewers: g.reviewers,
+    inputs: g.inputs,
+  });
+  if (!gates) return error ? <p role="alert">{error}</p> : null;
   return (
     <section aria-labelledby="review-gates-heading">
       <h3 id="review-gates-heading">Review gates</h3>
       {error && <p role="alert">{error}</p>}
+      {defining ? (
+        <ReviewGateForm
+          gate={defining.gate}
+          busy={busy}
+          onSave={({ id, ...rest }) =>
+            void change({ op: "define", gate: id, ...rest }, () =>
+              setDefining(null),
+            )
+          }
+          onCancel={() => setDefining(null)}
+        />
+      ) : (
+        <button
+          className="button secondary"
+          disabled={busy}
+          onClick={() => setDefining({ gate: null })}
+        >
+          New review gate
+        </button>
+      )}
       {gates.map((g) => (
         <section key={g.id} aria-label={"Review gate " + g.id}>
           <h4>
             {g.title || g.id}: {g.accepted} of {g.targets} accepted
             <small> · round {g.round}</small>
           </h4>
+          {removing === g.id ? (
+            <p role="group" aria-label={"Remove review gate " + g.id}>
+              Remove gate {g.id}? Its rounds and scores stay in the design
+              history.{" "}
+              <button
+                disabled={busy}
+                onClick={() =>
+                  void change({ op: "remove", gate: g.id }, () =>
+                    setRemoving(""),
+                  )
+                }
+              >
+                Remove
+              </button>{" "}
+              <button onClick={() => setRemoving("")}>Keep</button>
+            </p>
+          ) : (
+            <p>
+              <button
+                disabled={busy || !!defining}
+                onClick={() => setDefining({ gate: definition(g) })}
+              >
+                Edit gate
+              </button>{" "}
+              <button disabled={busy} onClick={() => setRemoving(g.id)}>
+                Remove gate
+              </button>
+            </p>
+          )}
           {!g.inputCurrent && (
             <p role="status" className="message notice-message">
               The design under review changed since this round was frozen, so

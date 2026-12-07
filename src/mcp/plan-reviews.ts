@@ -4,6 +4,7 @@
 import { z } from "zod";
 import {
   changeReview,
+  removeReview,
   reviewStatus,
 } from "../architecture/review-gate-store.js";
 import type { GateStatus } from "../architecture/review-gate.js";
@@ -40,6 +41,7 @@ export const reviewInputSchema = z
       })
       .strict(),
     z.object({ op: z.literal("freeze"), gate }).strict(),
+    z.object({ op: z.literal("remove"), gate }).strict(),
     z
       .object({
         op: z.literal("score"),
@@ -62,7 +64,7 @@ export const reviewInputSchema = z
       .strict(),
   ])
   .describe(
-    "review: {op: status, gate?} | {op: define, gate, targets, criteria: [{id, title, max}], threshold, targetThresholds?, reviewers, inputs, title?} | {op: freeze, gate} | {op: score, gate, target, reviewer, points: {criterion: n}, evidence?} | {op: reconcile, gate, target, total, reason, by}",
+    "review: {op: status, gate?} | {op: define, gate, targets, criteria: [{id, title, max}], threshold, targetThresholds?, reviewers, inputs, title?} | {op: freeze, gate} | {op: remove, gate} | {op: score, gate, target, reviewer, points: {criterion: n}, evidence?} | {op: reconcile, gate, target, total, reason, by}",
   );
 export type ReviewInput = z.infer<typeof reviewInputSchema>;
 
@@ -92,10 +94,16 @@ export async function reviewAnswer(
         : "No review gates yet: define one (review op define) with its targets, criteria, threshold, reviewers and the documents under review.",
     };
   }
+  const source = "Saved over MCP (plan_versions)";
+  if (review.op === "remove")
+    return {
+      ...(await removeReview({ ...options, source, id: review.gate })),
+      next: "The gate is removed; its rounds and scores stay in the design history.",
+    };
   const { gate: id, ...rest } = review;
   const status = await changeReview({
     ...options,
-    source: "Saved over MCP (plan_versions)",
+    source,
     change: { ...rest, id },
   });
   return { gate: paged(status, page.offset, page.limit), next: status.next };

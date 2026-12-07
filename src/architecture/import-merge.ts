@@ -124,6 +124,22 @@ export function withNativeDocuments(
     registryDocument(registry),
   ];
 }
+/** `documents` without the native document at `path`, which the registry
+ * no longer lists either. */
+export function withoutNativeDocument(
+  documents: ArchitectureDocument[],
+  path: string,
+) {
+  const kept = documents.filter((d) => d.path !== path);
+  const registry = sourceRegistry(kept);
+  registry.nativeDocuments = registry.nativeDocuments.filter(
+    (p) => p !== path,
+  );
+  return [
+    ...kept.filter((d) => d.path !== sourceRegistryPath),
+    registryDocument(registry),
+  ];
+}
 export function mergeArchitectureImport(
   current: readonly ArchitectureDocument[],
   incoming: readonly ArchitectureDocument[],

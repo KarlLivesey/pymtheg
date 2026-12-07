@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: MIT
+import { useState, type FormEvent } from "react";
+
+/** A gate's definition as `define` takes it (plan_versions review). */
+export interface GateDefinition {
+  id: string;
+  title: string;
+  targets: string[];
+  criteria: { id: string; title: string; max: number }[];
+  threshold: number;
+  targetThresholds?: Record<string, number>;
+  reviewers: number;
+  inputs: string[];
+}
+
+const list = (text: string) =>
+  text
+    .split(/[\n,]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+/**
+ * Adds a review gate, or edits one (`gate`): its name, the planning records
+ * it reviews, the criteria a reviewer scores each on, the points a target
+ * needs, how many independent reviewers it needs and the design documents
+ * under review. Saved as the `define` review change, as MCP saves it; the
+ * server refuses an edit while the current round has scores.
+ */
+export function ReviewGateForm({
+  gate,
+  busy,
+  onSave,
+  onCancel,
+}: {
+  gate: GateDefinition | null;
+  busy: boolean;
+  onSave: (definition: GateDefinition) => void;
+  onCancel: () => void;
+}) {
+  const [id, setId] = useState(gate?.id ?? ""),
+    [title, setTitle] = useState(gate?.title ?? ""),
+    [targets, setTargets] = useState(gate?.targets.join(", ") ?? ""),
+    [criteria, setCriteria] = useState(
+      (gate?.criteria ?? [{ id: "", title: "", max: 5 }]).map((c) => ({
+        ...c,
+        max: String(c.max),
+      })),
+    ),
+    [threshold, setThreshold] = useState(String(gate?.threshold ?? "")),
+    [reviewers, setReviewers] = useState(String(gate?.reviewers ?? 1)),
+    [inputs, setInputs] = useState(gate?.inputs.join(", ") ?? "");
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    onSave({
+      id: id.trim(),
+      title: title.trim(),
+      targets: list(targets),
+      criteria: criteria.map((c) => ({
+        id: c.id.trim(),
+        title: c.title.trim(),
+        max: Number(c.max),
+      })),
+      threshold: Number(threshold),
+      // Kept as they are: per-target thresholds are set over MCP.
+      ...(gate?.targetThresholds
+        ? { targetThresholds: gate.targetThresholds }
+        : {}),
+      reviewers: Number(reviewers),
+      inputs: list(inputs),
+    });
+  };
+  const setCriterion = (i: number, field: "id" | "title" | "max", v: string) =>
+    setCriteria(criteria.map((c, j) => (j === i ? { ...c, [field]: v } : c)));
+  return (
+    <form
+      aria-label={gate ? `Edit review gate ${gate.id}` : "Add review gate"}
+      className="review-gate-form"
+      onSubmit={submit}
+    >
+      <label>
+        Gate name{" "}
+        <input
+          required
+          maxLength={60}
+          disabled={!!gate}
+          value={id}
+          onChange={(e) => setId(e.target.value)}
+        />
+      </label>{" "}
+      <label>
+        Title{" "}
+        <input
+          maxLength={240}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+      </label>
+      <label>
+        Planning records reviewed (IDs, comma-separated){" "}
+        <input
+          required
+          value={targets}
+          onChange={(e) => setTargets(e.target.value)}
+        />
+      </label>
+      <fieldset>
+        <legend>Criteria</legend>
+        {criteria.map((c, i) => (
+          <div key={i}>
+            <label>
+              Criterion ID{" "}
+              <input
+                required
+                maxLength={60}
+                value={c.id}
+                onChange={(e) => setCriterion(i, "id", e.target.value)}
+              />
+            </label>{" "}
+            <label>
+              Criterion title{" "}
+              <input
+                required
+                maxLength={240}
+                value={c.title}
+                onChange={(e) => setCriterion(i, "title", e.target.value)}
+              />
+            </label>{" "}
+            <label>
+              Most points{" "}
+              <input
+                type="number"
+                required
+                min={1}
+                max={1000}
+                step={1}
+                value={c.max}
+                onChange={(e) => setCriterion(i, "max", e.target.value)}
+              />
+            </label>{" "}
+            {criteria.length > 1 && (
+              <button
+                type="button"
+                onClick={() => setCriteria(criteria.filter((_, j) => j !== i))}
+              >
+                Remove criterion
+              </button>
+            )}
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={() =>
+            setCriteria([...criteria, { id: "", title: "", max: "5" }])
+          }
+        >
+          Add criterion
+        </button>
+      </fieldset>
+      <label>
+        Points a target needs{" "}
+        <input
+          type="number"
+          required
+          min={0}
+          step={1}
+          value={threshold}
+          onChange={(e) => setThreshold(e.target.value)}
+        />
+      </label>{" "}
+      <label>
+        Independent reviewers{" "}
+        <input
+          type="number"
+          required
+          min={1}
+          max={20}
+          step={1}
+          value={reviewers}
+          onChange={(e) => setReviewers(e.target.value)}
+        />
+      </label>
+      <label>
+        Design documents under review (paths, comma-separated){" "}
+        <input
+          required
+          value={inputs}
+          onChange={(e) => setInputs(e.target.value)}
+        />
+      </label>
+      <button type="submit" className="button primary" disabled={busy}>
+        {gate ? "Save review gate" : "Add review gate"}
+      </button>{" "}
+      <button type="button" className="button secondary" onClick={onCancel}>
+        Cancel
+      </button>
+    </form>
+  );
+}

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Studio plan versions panel: progress, built from code links, carry and drop
-// with a reason, finish, adding an existing record, drift, and scoring a
-// review gate's target and freezing its next round, through the
+// with a reason, finish, adding an existing record, drift, and a review
+// gate added, edited, scored, frozen again and removed, through the
 // real server and a headless browser. Ordering comes
 // from visible page state, never from sleeps.
 import { browserExecutable, browserType } from "./browser-launch.mjs";
@@ -11,7 +11,7 @@ import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
@@ -22,7 +22,7 @@ import {
   createRequirement,
 } from "../dist/architecture/code-links.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
-import { changeReview } from "../dist/architecture/review-gate-store.js";
+import { reviewAnswer } from "../dist/mcp/plan-reviews.js";
 
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-plan-versions-ui-"));
@@ -307,18 +307,6 @@ try {
     ]);
   };
   await document("# Design\n\nStart counting.\n");
-  await changeReview({
-    ...options,
-    change: {
-      op: "define",
-      id: "design",
-      targets: ["R1"],
-      criteria: [{ id: "C1", title: "Complete", max: 5 }],
-      threshold: 4,
-      reviewers: 1,
-      inputs: ["requirements.md"],
-    },
-  });
   // Closing and opening the panel reads it again.
   const reopen = async () => {
     for (let i = 0; i < 2; i++)
@@ -327,7 +315,51 @@ try {
         .click();
   };
   await reopen();
+  // A gate is added and edited in Studio; it is a design document, so the
+  // design folder holds it, and MCP reads the gate Studio shows.
+  const gateFile = join(root, ".pymtheg/design/architecture/reviews/design.json");
+  const inFolder = async () =>
+    existsSync(gateFile) ? JSON.parse(await readFile(gateFile, "utf8")) : null;
+  await panel.getByRole("button", { name: "New review gate" }).click();
+  const adding = panel.getByRole("form", { name: "Add review gate" });
+  await adding.getByLabel("Gate name").fill("design");
+  await adding.getByLabel("Planning records reviewed").fill("R1");
+  await adding.getByLabel("Criterion ID").fill("C1");
+  await adding.getByLabel("Criterion title").fill("Complete");
+  await adding.getByLabel("Most points").fill("5");
+  await adding.getByLabel("Points a target needs").fill("4");
+  await adding.getByLabel("Design documents under review").fill(
+    "requirements.md",
+  );
+  await adding.getByRole("button", { name: "Add review gate" }).click();
   const gate = panel.getByRole("region", { name: "Review gate design" });
+  await expect(gate.getByRole("heading")).toHaveText(
+    "design: 0 of 1 accepted · round 1",
+  );
+  assert.deepEqual((await inFolder())?.criteria, [
+    { id: "C1", title: "Complete", max: 5 },
+  ]);
+  await gate.getByRole("button", { name: "Edit gate" }).click();
+  const editing = panel.getByRole("form", { name: "Edit review gate design" });
+  await expect(editing.getByLabel("Gate name")).toBeDisabled();
+  await expect(editing.getByLabel("Planning records reviewed")).toHaveValue(
+    "R1",
+  );
+  await editing.getByLabel("Title").fill("Design review");
+  await editing.getByRole("button", { name: "Save review gate" }).click();
+  await expect(gate.getByRole("heading")).toHaveText(
+    "Design review: 0 of 1 accepted · round 1",
+  );
+  const folderGate = await inFolder();
+  assert.equal(folderGate?.title, "Design review");
+  assert.equal(folderGate?.threshold, 4);
+  const overMcp = await reviewAnswer(
+    options,
+    { op: "status", gate: "design" },
+    { offset: 0, limit: 10 },
+  );
+  assert.equal(overMcp.gates[0].title, "Design review");
+  assert.deepEqual(overMcp.gates[0].inputs, ["requirements.md"]);
   await gate.getByRole("button", { name: "Score" }).click();
   const scoring = gate.getByRole("form", { name: "Score R1" });
   await scoring.getByLabel("Reviewer").fill("bob");
@@ -336,15 +368,28 @@ try {
   await expect(gate.getByRole("listitem")).toContainText("R1 accepted");
   await expect(gate.getByRole("listitem")).toContainText("bob 5");
   await expect(gate.getByRole("heading")).toHaveText(
-    "design: 1 of 1 accepted · round 1",
+    "Design review: 1 of 1 accepted · round 1",
   );
   await document("# Design\n\nStart counting, then stop.\n");
   await reopen();
   await gate.getByRole("button", { name: "Freeze a new round" }).click();
   await expect(gate.getByRole("heading")).toHaveText(
-    "design: 0 of 1 accepted · round 2",
+    "Design review: 0 of 1 accepted · round 2",
   );
   await expect(gate.getByRole("button", { name: "Score" })).toHaveCount(1);
+  // Removed after a confirmation: gone from Studio, the folder and MCP.
+  await gate.getByRole("button", { name: "Remove gate" }).click();
+  await gate
+    .getByRole("group", { name: "Remove review gate design" })
+    .getByRole("button", { name: "Remove", exact: true })
+    .click();
+  await expect(gate).toHaveCount(0);
+  assert.equal(await inFolder(), null);
+  assert.deepEqual(
+    (await reviewAnswer(options, { op: "status" }, { offset: 0, limit: 10 }))
+      .gates,
+    [],
+  );
   const shot = browserEvidence("plan-versions/studio-panel.png");
   await mkdir(join(shot, ".."), { recursive: true });
   await page.screenshot({ path: shot, fullPage: true });

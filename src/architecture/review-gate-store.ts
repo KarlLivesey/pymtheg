@@ -12,6 +12,7 @@ import {
   nativePlanPath,
   rebaseWhenStale,
   StaleRevision,
+  withoutNativeDocument,
 } from "./import-merge.js";
 import { documentSetHash } from "./manifest.js";
 import type { RecordWriteInput } from "./plan-versions-store.js";
@@ -30,7 +31,7 @@ import {
   type GateStatus,
   type ReviewGate,
 } from "./review-gate.js";
-import { planSchema } from "./schema.js";
+import { planSchema, type ArchitectureDocument } from "./schema.js";
 import {
   readStoreDocument,
   storeActiveRevisionId,
@@ -140,7 +141,7 @@ export async function changeReview(
         root,
         prepared.revision,
         path,
-        prepared.gate,
+        gateText(prepared.gate),
         `Review ${change.op} ${change.id}`,
       );
     } catch (error) {
@@ -160,6 +161,58 @@ export async function changeReview(
   });
   const status = await reviewStatus({ ...input, gate: change.id });
   return { ...status.gates[0]!, checkpoint };
+}
+
+/** Removes a gate: a checkpoint without its document. Its rounds and scores
+ * stay in the design's history. */
+export async function removeReview(
+  input: RecordWriteInput & { id: string },
+): Promise<{ removed: string; checkpoint: string }> {
+  const nameProblem = fileNameProblem(input.id, "The gate name");
+  if (nameProblem) throw new PlanVersionError("invalid-input", nameProblem);
+  const root = await projectRoot(input.root);
+  const path = reviewGatePath(input.id);
+  const checkpoint = await rebaseWhenStale(async () => {
+    const head = await withStore(root, false, input.writer, (store) => {
+      const found = store && headReview(store);
+      if (!found?.gates.some((g) => g.path === path))
+        throw new PlanVersionError(
+          "invalid-input",
+          `No review gate ${input.id}.`,
+        );
+      return {
+        revision: found.revision,
+        // The stored text as it is, so the save changes nothing but the
+        // gate's removal.
+        text: readStoreDocument(store!, found.revision, path).text,
+      };
+    });
+    try {
+      return await saveGate(
+        input,
+        root,
+        head.revision,
+        path,
+        head.text,
+        `Review remove ${input.id}`,
+        (documents) => withoutNativeDocument(documents, path),
+      );
+    } catch (error) {
+      throw error instanceof DocumentChanged
+        ? new StaleRevision(error.message)
+        : error;
+    }
+  }).catch((error: unknown) => {
+    const mapped = lockError(error);
+    if (mapped !== error) throw mapped;
+    if (error instanceof ArchitectureConflict)
+      throw new PlanVersionError(
+        "conflict",
+        `Gate ${input.id} kept changing while it was being removed, so nothing was saved: ${error.message} Read the gate again (review) and retry.`,
+      );
+    throw error;
+  });
+  return { removed: input.id, checkpoint };
 }
 
 /** The gate after the change, prepared from the head as it is now. */
@@ -254,8 +307,9 @@ async function saveGate(
   root: string,
   revision: string,
   path: string,
-  gate: ReviewGate,
+  text: string,
   label: string,
+  related?: (documents: ArchitectureDocument[]) => ArchitectureDocument[],
 ) {
   const studio = await import("../studio/service.js");
   const service = input.studio ?? studio.createStudioService(root);
@@ -264,12 +318,13 @@ async function saveGate(
       service,
       revision,
       path,
-      gateText(gate),
+      text,
       label,
       input.signal ?? new AbortController().signal,
       false,
       undefined,
       input.source,
+      related,
     );
     return saved.id;
   } finally {
