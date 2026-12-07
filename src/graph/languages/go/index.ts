@@ -542,29 +542,36 @@ async function analyze(
     });
   }
   if (facts && toolchain) {
+    // Over every file as stored after this run: decided again here, or kept.
     const counts: Record<string, number> = {};
     const disagreements: Json[] = [];
     let outside = 0;
-    for (const [path, group] of notes)
-      for (const [index, note] of group) {
-        if (!note.toolchain) continue;
-        const key = `${note.toolchain.upgrade}:${note.toolchain.from}`;
-        counts[key] = (counts[key] ?? 0) + 1;
-        if (note.toolchain.sourceOnly) {
-          const link = next.get(path)!.links[index]!;
-          disagreements.push({
-            file: path,
-            range: [link.range.start, link.range.end],
-            kind: link.kind,
-            name: link.targetName,
-            sourceOnly: note.toolchain.sourceOnly,
-          });
-        }
-      }
-    for (const [, result] of next) {
+    for (const file of files) {
+      if (file.result.status === "failed") continue;
+      const result = next.get(file.path) ?? file.result;
       const status = (result.data as { toolchain?: { status?: string } })
         .toolchain?.status;
       if (status !== "in-configuration") outside += result.links.length;
+      for (const link of result.links) {
+        const decided = (
+          link.data as
+            | {
+                toolchain?: { upgrade: string; from: string; sourceOnly?: Json };
+              }
+            | undefined
+        )?.toolchain;
+        if (!decided) continue;
+        const key = `${decided.upgrade}:${decided.from}`;
+        counts[key] = (counts[key] ?? 0) + 1;
+        if (decided.sourceOnly)
+          disagreements.push({
+            file: file.path,
+            range: [link.range.start, link.range.end],
+            kind: link.kind,
+            name: link.targetName,
+            sourceOnly: decided.sourceOnly,
+          });
+      }
     }
     toolchain.note({
       status: "merged",
