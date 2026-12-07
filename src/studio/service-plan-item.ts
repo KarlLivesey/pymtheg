@@ -3,6 +3,7 @@
 // its starting revision, verifies reviewed source selections against a fresh
 // capture, records server-owned source and link baselines, and refuses a
 // planning-integrity regression.
+import { renameInGates } from "../architecture/review-gate.js";
 import { hash, json } from "../shared/identity.js";
 import {
   sourceContractsPath,
@@ -399,10 +400,17 @@ export async function savePlanItem(
     if (position < 0) current.items.push(item);
     else current.items[position] = item;
     const read = head ? storeDocumentReader(store, head.id) : null;
-    const documents = documentsWith(
-      (head?.documents ?? []).map((d) => d.path),
-      (path) => read!(path),
-      { path, text: JSON.stringify(current, null, 2) },
+    // A renamed record's review gates follow it in the same checkpoint, as
+    // a rename over MCP or the CLI carries them.
+    const documents = renameInGates(
+      documentsWith(
+        (head?.documents ?? []).map((d) => d.path),
+        (path) => read!(path),
+        { path, text: JSON.stringify(current, null, 2) },
+      ),
+      target && item.id !== originalId
+        ? [{ from: originalId, to: item.id }]
+        : [],
     );
     if (captured) {
       const oldDocument = documents.find((d) => d.path === sourceContractsPath);

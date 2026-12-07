@@ -285,7 +285,20 @@ export function addScore(
   score: z.infer<typeof scoreSchema>,
   owner: string | undefined,
   input: string,
+  /** The round the reviewer scored (as their read of the gate showed it). */
+  scoredRound: number,
 ): ReviewGate {
+  if (scoredRound !== gate.rounds.length)
+    throw new PlanVersionError(
+      "conflict",
+      `This score was made in round ${scoredRound} of gate ${gate.id}, which is now in round ${gate.rounds.length}: the design under review was frozen again since. Read the gate again (review) and score the current round.`,
+      [score.target],
+    );
+  if (!reviewerKey(score.reviewer))
+    throw new PlanVersionError(
+      "invalid-input",
+      "Name the reviewer: a blank name is not a reviewer.",
+    );
   if (!gate.targets.includes(score.target))
     throw new PlanVersionError(
       "invalid-input",
@@ -344,6 +357,11 @@ export function reconcile(
   gate: ReviewGate,
   reconciliation: z.infer<typeof reconciliationSchema>,
 ): ReviewGate {
+  if (!reviewerKey(reconciliation.by))
+    throw new PlanVersionError(
+      "invalid-input",
+      "Name who reconciled: a blank name is not a person.",
+    );
   const status = targetStatus(gate, reconciliation.target, undefined);
   if (status.state !== "disputed" && status.state !== "reconciled")
     throw new PlanVersionError(
@@ -376,7 +394,15 @@ const withRound = (gate: ReviewGate, round: GateRound): ReviewGate => ({
 
 export type TargetState =
   /** The plan no longer holds the record: it is never accepted. */
-  "missing" | "pending" | "accepted" | "rejected" | "disputed" | "reconciled";
+  | "missing"
+  | "pending"
+  | "accepted"
+  | "rejected"
+  | "disputed"
+  | "reconciled"
+  /** Scored in a round whose input has changed since: it counts for
+   * nothing until a new round is frozen and scored. */
+  | "stale";
 export interface TargetStatus {
   target: string;
   state: TargetState;
@@ -474,9 +500,17 @@ export function gateStatus(
   owners: (target: string) => string | undefined,
   present: (target: string) => boolean = () => true,
 ): GateStatus {
-  const items = gate.targets.map((t) =>
-    targetStatus(gate, t, owners(t), present(t)),
-  );
+  const inputCurrent = current(gate).input === input && !missingInputs.length;
+  // Scores of a round whose input changed since its freeze decide nothing:
+  // a scored target is stale until a new round is frozen and scored.
+  const items = gate.targets.map((t) => {
+    const status = targetStatus(gate, t, owners(t), present(t));
+    return !inputCurrent &&
+      status.state !== "missing" &&
+      (status.totals.length || status.reconciled !== undefined)
+      ? { ...status, state: "stale" as const }
+      : status;
+  });
   const counts: Record<TargetState, number> = {
     missing: 0,
     pending: 0,
@@ -484,10 +518,10 @@ export function gateStatus(
     rejected: 0,
     disputed: 0,
     reconciled: 0,
+    stale: 0,
   };
   for (const i of items) counts[i.state]++;
-  const inputCurrent = current(gate).input === input && !missingInputs.length;
-  const accepted = inputCurrent ? counts.accepted + counts.reconciled : 0;
+  const accepted = counts.accepted + counts.reconciled;
   return {
     id: gate.id,
     title: gate.title,

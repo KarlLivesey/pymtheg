@@ -7,6 +7,7 @@ import {
   mkdtemp,
   mkdir,
   readFile,
+  readdir,
   rename,
   rm,
   writeFile,
@@ -38,6 +39,8 @@ import {
   reviewStatus,
 } from "../dist/architecture/review-gate-store.js";
 import { reviewAnswer } from "../dist/mcp/plan-reviews.js";
+import { newPlanItem } from "../dist/architecture/planning.js";
+import * as studio from "../dist/studio/service.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { planBuildOrder } from "../dist/architecture/plan-next.js";
 import { startVersion as startVersionRows } from "../dist/architecture/plan-versions-table.js";
@@ -1260,13 +1263,14 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       reviewers: 2,
       inputs: ["requirements.md"],
     });
-    const score = (target, reviewer, n) =>
+    const score = (target, reviewer, n, round = 1) =>
       review({
         op: "score",
         id: "design",
         target,
         reviewer,
         points: { C1: n },
+        round,
       });
     await score("Q1", "bob", 5);
     await score("Q1", "carol", 4);
@@ -1275,14 +1279,34 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     await design("# Design\n\n## R14 Keep data {#keep-data}\n\nChanged.\n");
     await imported("--allow-broken-links");
     const [after] = (await reviewStatus({ ...options, gate: "design" })).gates;
+    // Before a new round is frozen, the scored targets are stale, and the
+    // counts say so as the total does.
     assert.deepEqual(
       [
         gated.accepted,
         gated.counts.disputed,
         after.inputCurrent,
         after.accepted,
+        after.counts.accepted,
+        after.counts.stale,
+        after.items.map((i) => i.state),
       ],
-      [1, 1, false, 0],
+      [1, 1, false, 0, 0, 2, ["stale", "stale"]],
+    );
+    // A score made in round 1 is refused once round 2 is frozen, and a
+    // blank reviewer is no reviewer.
+    await review({ op: "freeze", id: "design" });
+    const refused = (change) =>
+      change.then(
+        () => "saved",
+        (e) => e.code,
+      );
+    assert.deepEqual(
+      [
+        await refused(score("Q1", "bob", 5)),
+        await refused(score("Q1", "   ", 5, 2)),
+      ],
+      ["conflict", "invalid-input"],
     );
     // One reviewer however spelled; a record rename renames the gate's
     // target, and a record the plan no longer holds is not scored.
@@ -1295,8 +1319,15 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       reviewers: 2,
       inputs: ["requirements.md"],
     });
-    const scoreIds = (target, reviewer) =>
-      review({ op: "score", id: "ids", target, reviewer, points: { C1: 5 } });
+    const scoreIds = (target, reviewer, round = 1) =>
+      review({
+        op: "score",
+        id: "ids",
+        target,
+        reviewer,
+        points: { C1: 5 },
+        round,
+      });
     await scoreIds("R14", "Bob");
     const casing = await scoreIds("R14", " bob");
     await design("# Design\n\n## R15 Keep data {#keep-data}\n\nChanged.\n");
@@ -1321,8 +1352,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     // the other saved the gate first.
     await review({ op: "freeze", id: "ids" });
     const both = await Promise.all([
-      scoreIds("R15", "eve"),
-      scoreIds("R15", "fay"),
+      scoreIds("R15", "eve", 2),
+      scoreIds("R15", "fay", 2),
     ]);
     const [scored] = (await reviewStatus({ ...options, gate: "ids" })).gates;
     assert.deepEqual(
@@ -1348,6 +1379,108 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       ),
       /No review gate ids/,
     );
+    // A record of another plan document is a target, its owner no
+    // reviewer of it; renamed through Studio's planning form, its gate
+    // follows it in the same checkpoint.
+    const app = studio.createStudioService(root);
+    try {
+      const head = () => studio.architectureHead(app);
+      await studio.editArchitectureDocument(
+        app,
+        await head(),
+        "additional-plan.json",
+        JSON.stringify({
+          schema: "pymtheg.plan/v1",
+          items: [{ ...newPlanItem("R3"), title: "Extra", owner: "dana" }],
+        }),
+        "Add R3",
+        new AbortController().signal,
+      );
+      await review({
+        op: "define",
+        id: "extra",
+        targets: ["R3"],
+        criteria: [{ id: "C1", title: "Complete", max: 5 }],
+        threshold: 4,
+        reviewers: 1,
+        inputs: ["requirements.md"],
+      });
+      await assert.rejects(
+        review({
+          op: "score",
+          id: "extra",
+          target: "R3",
+          reviewer: "Dana",
+          points: { C1: 5 },
+          round: 1,
+        }),
+        /owns R3/,
+      );
+      const r3 = await studio.architectureRecord(app, await head(), "plan:R3");
+      await studio.savePlanItem(
+        app,
+        await head(),
+        { ...r3.data, id: "R4" },
+        "Rename R3",
+        new AbortController().signal,
+        { document: "additional-plan.json", originalId: "R3" },
+      );
+      const [extra] = (await reviewStatus({ ...options, gate: "extra" })).gates;
+      assert.deepEqual(
+        extra.items.map((i) => [i.target, i.state]),
+        [["R4", "pending"]],
+      );
+    } finally {
+      await studio.close(app);
+    }
+    // A private source's document is never a gate input, so its name stays
+    // out of the design folder and of a history export.
+    const notes = await mkdtemp(join(tmpdir(), "pym-private-notes-"));
+    try {
+      await writeFile(join(notes, "secret-intent-notes.md"), "# Notes\n");
+      const kept = await pym(
+        root,
+        "import-architecture",
+        notes,
+        "--into",
+        ".",
+        "--private",
+        "--format",
+        "json",
+      );
+      assert.equal(kept.code, 0, kept.stdout + kept.stderr);
+      await assert.rejects(
+        review({
+          op: "define",
+          id: "private",
+          targets: ["R4"],
+          criteria: [{ id: "C1", title: "Complete", max: 5 }],
+          threshold: 4,
+          reviewers: 1,
+          inputs: ["secret-intent-notes.md"],
+        }),
+        /private source/,
+      );
+      const archive = join(notes, "history.json");
+      assert.equal((await pym(root, "history", "export", archive)).code, 0);
+      assert.ok(
+        !(await readFile(archive, "utf8")).includes("secret-intent-notes"),
+      );
+      const shared = join(root, ".pymtheg/design");
+      for (const entry of await readdir(shared, {
+        recursive: true,
+        withFileTypes: true,
+      }))
+        if (entry.isFile())
+          assert.ok(
+            !(
+              await readFile(join(entry.parentPath, entry.name), "utf8")
+            ).includes("secret-intent-notes"),
+            entry.name,
+          );
+    } finally {
+      await rm(notes, { recursive: true, force: true });
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }
