@@ -16,9 +16,12 @@ import {
   DocumentChanged,
   nativePlanPath,
   retryableWhenStale,
+  sourceRegistry,
+  sourceRegistryPath,
   staleAttempts,
   StaleRevision,
 } from "./import-merge.js";
+import { localPaths } from "./design-local.js";
 import {
   lockError,
   planningExists,
@@ -986,7 +989,7 @@ async function documentRecords(input: ChangePlanVersionInput, path: string) {
         );
       const index = readStoreIndex(store, head)!;
       const ids = new Set(index.entities.map((e) => e.id));
-      return documentRecordInputs(
+      const found = documentRecordInputs(
         readStoreDocument(store, head, path),
         storeHasDocument(store, headingRegistryPath, head)
           ? readStoreDocument(store, head, headingRegistryPath)
@@ -994,6 +997,20 @@ async function documentRecords(input: ChangePlanVersionInput, path: string) {
         readPlanDocument(store)?.plan.items ?? [],
         (id) => ids.has(id),
       );
+      // Planning a private source's document is the user's own act; the
+      // reply says the records it makes are shared and carry its text.
+      const local = localPaths(
+        sourceRegistry(
+          storeHasDocument(store, sourceRegistryPath, head)
+            ? [readStoreDocument(store, head, sourceRegistryPath)]
+            : [],
+        ),
+        [path],
+      );
+      const carried = [...found.report.created, ...found.report.updated];
+      if (local.has(path) && carried.length)
+        found.report.privateText = `${path} is a document of a private source, which stays on this machine, but the records planned from it (${carried.slice(0, 5).join(", ")}${carried.length > 5 ? ", …" : ""}) are shared: they carry its headings and text into the design folder and its exports.`;
+      return found;
     },
   );
 }

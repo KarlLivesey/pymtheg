@@ -1649,6 +1649,42 @@ test("plan versions: a decision or risk is done when settled; a requirement when
           assert.ok(!text.includes("secret-intent-notes"), entry.name);
           assert.ok(!text.includes("handoff-notes"), entry.name);
         }
+      // Planning a private document's headings is the user's own act: it is
+      // done, and the reply warns that the records are shared and carry its
+      // text.
+      const intent = join(notes, "intent");
+      await mkdir(intent);
+      await writeFile(
+        join(intent, "private-plan.md"),
+        "# Plan\n\n## RP1 Private plan\n\nKept here.\n",
+      );
+      assert.equal(
+        (
+          await pym(
+            root,
+            "import-architecture",
+            intent,
+            "--into",
+            ".",
+            "--private",
+            "--name",
+            "intent",
+          )
+        ).code,
+        0,
+      );
+      const planned = await pym(
+        root,
+        "plan",
+        "add",
+        "--from-document",
+        "private-plan.md",
+      );
+      assert.equal(planned.code, 0, planned.stdout + planned.stderr);
+      assert.match(
+        planned.stdout,
+        /Warning: private-plan\.md is a document of a private source.*\(RP1\) are shared/,
+      );
     } finally {
       await rm(notes, { recursive: true, force: true });
     }
