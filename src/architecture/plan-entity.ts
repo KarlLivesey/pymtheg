@@ -17,6 +17,7 @@ export const reviewBookkeeping = new Set([
   "sourceSelectionSnapshot",
   "sourceSelections",
   "sourceReviewSelection",
+  "fromHeading",
 ]);
 
 /** Plan fields that say where a record is in its life, not what it says.

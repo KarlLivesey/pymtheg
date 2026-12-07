@@ -34,8 +34,10 @@ Then:
   `import` with `source`), then `plan_versions` `start` with
   `fromDocument: "<its path>"`: each heading with an ID of its own
   (`## R1 Title`) becomes record R1, linked to its heading, without retyping
-  it. Run it again after editing the document: only changed headings are
-  written, and records whose heading is gone are listed under `removed`.
+  it. Run it again after editing the document: only records made from a
+  changed heading are rewritten (kind, title, note); a record that existed
+  before keeps its own, and records whose heading is gone are listed under
+  `removed`.
 
 `start` and `plan` answer with each item's progress and link states, so do
 not follow them with `status`, `list` or `check`. `add` answers with each

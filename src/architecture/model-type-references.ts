@@ -133,6 +133,8 @@ const closerOf: Record<string, string> = {
  * - `a::b::C` and `a.b.C` are one qualified name;
  * - a name after `.` or `::` that follows a closing bracket is qualified by
  *   an expression, not a name path: it is listed apart, never a name;
+ * - directly inside `(…)` or `{…}`, a name followed by `:` or `?:` is a
+ *   parameter or property label, not a type; `...` marks a rest part;
  * - brackets (`(`, `[`, `{`, `<`; `=>` and `->` are arrows) must balance.
  * An unbalanced bracket or quote makes the text `unsupported`: it names
  * nothing.
@@ -158,6 +160,30 @@ function namePathEnd(text: string, start: number): number {
     if (!separator || !nameStart.test(text[end + separator] ?? "")) return end;
     end += separator;
   }
+}
+/** `:` or `?:` (not `::`), after optional spaces. */
+const labelColon = /\s*\??\s*:(?!:)/y;
+/**
+ * Whether the plain name at `start`..`end` labels a parameter or property
+ * (`(user: T)`, `{ name?: T }`) rather than naming a type: directly inside
+ * `(…)` or `{…}`, followed by `:` or `?:` but not `::`, and not a
+ * conditional's branch (`? A : B`). The type after the colon is read as
+ * usual.
+ */
+function isLabel(
+  text: string,
+  start: number,
+  end: number,
+  open: readonly string[],
+): boolean {
+  const inside = open.at(-1);
+  if (inside !== ")" && inside !== "}") return false;
+  if (/[.:]/.test(text.slice(start, end))) return false;
+  labelColon.lastIndex = end;
+  if (!labelColon.test(text)) return false;
+  let before = start - 1;
+  while (before >= 0 && /\s/.test(text[before]!)) before--;
+  return text[before] !== "?";
 }
 /** Where the `'…'` or `"…"` literal opened at `start` closes, or -1. */
 function closingQuote(text: string, start: number): number {
@@ -188,6 +214,13 @@ function readTypeText(
       i++;
       continue;
     }
+    // `...` marks a rest or variadic part (`...args: T[]`, `...T`), never
+    // a qualifier.
+    if (text.startsWith("...", i)) {
+      i += 3;
+      afterClosing = false;
+      continue;
+    }
     const separator = c === "." ? 1 : c === ":" && text[i + 1] === ":" ? 2 : 0;
     if (nameStart.test(c) || separator) {
       const at = i + separator;
@@ -200,7 +233,8 @@ function readTypeText(
       // `import("x").T`: the qualifier is an expression, not a name path.
       if (separator && afterClosing)
         qualifiedByExpression.push(text.slice(at, end));
-      else names.push(text.slice(at, end));
+      else if (separator || !isLabel(text, at, end, open))
+        names.push(text.slice(at, end));
       i = end;
       afterClosing = false;
       continue;

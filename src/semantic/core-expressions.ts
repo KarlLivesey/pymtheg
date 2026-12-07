@@ -32,6 +32,7 @@ import {
 } from "./core-types.js";
 import { holdsInterface, interfaceMember } from "./core-interfaces.js";
 import { mapCall } from "./core-maps.js";
+import { setCall } from "./core-sets.js";
 /** `recv.m(...)` with a local receiver: an interface-typed receiver dispatches
  * to the interface's member m, whose contract holds for every
  * implementation; a receiver of an implementing type calls `Type.m`
@@ -420,7 +421,8 @@ export function expression(
       }
       const b = expression(ctx, e.base, env, owner);
       if (b.kind === "list" && e.name === "count") t = primitive("Nat");
-      else if (b.kind === "map" && e.name === "size") t = primitive("Nat");
+      else if ((b.kind === "map" || b.kind === "set") && e.name === "size")
+        t = primitive("Nat");
       // A String's length in Unicode code points.
       else if (typeKey(b) === "String" && e.name === "length")
         t = primitive("Nat");
@@ -504,9 +506,11 @@ export function expression(
         t = machineExtreme(ctx, e, env, owner);
         break;
       }
-      const viaMap = mapCall(ctx, e, env, owner, expected, (x, scope, want) =>
-        expression(ctx, x, scope, owner, want),
-      );
+      const typer = (x: Expr, scope: Env, want?: Type) =>
+        expression(ctx, x, scope, owner, want);
+      const viaMap =
+        mapCall(ctx, e, env, owner, expected, typer) ??
+        setCall(ctx, e, env, owner, expected, typer);
       if (viaMap) {
         t = viaMap;
         target = ctx.ir.info.get(nodeKey(e.span))?.target ?? null;
@@ -543,12 +547,25 @@ export function expression(
         break;
       }
       // A generic record takes its type arguments from the expected type,
-      // or else from its field values in source order.
+      // or its `..base`, or else from its field values in source order.
       const params = d.typeParams ?? [];
-      const given =
+      const record =
         expected?.kind === "nominal" && expected.id === d.id
-          ? expected.args
+          ? expected
           : undefined;
+      const base = e.base
+        ? expression(ctx, e.base, env, owner, record)
+        : undefined;
+      if (e.base && owner.kind === "machine")
+        add(
+          ctx,
+          "T005",
+          "A machine sets every field of a record; ..base is for flows and rules",
+          e.base.span,
+        );
+      const given =
+        record?.args ??
+        (base?.kind === "nominal" && base.id === d.id ? base.args : undefined);
       const inferred = new Map<string, Type>();
       const known = () =>
         given ??
@@ -596,9 +613,12 @@ export function expression(
             args: args.map((a) => (hasParam(a) ? errorType : a)),
           }
         : { kind: "nominal", id: d.id };
-      for (const f of d.fields)
-        if (!seen.has(f.name))
-          add(ctx, "T005", `Missing field ${f.name}`, e.span, [f.span]);
+      // `..base` supplies every field the literal does not set.
+      if (e.base && base) expect(ctx, base, t, e.base.span, [d.span]);
+      else
+        for (const f of d.fields)
+          if (!seen.has(f.name))
+            add(ctx, "T005", `Missing field ${f.name}`, e.span, [f.span]);
       break;
     }
     case "list": {

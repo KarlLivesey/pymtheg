@@ -247,3 +247,6 @@ contain remote or IO work. The TypeScript emitter returns `Promise<T>` and emits
 async fail-fast stubs for them; the JavaScript example follows the same policy.
 Pure/local callables remain synchronous. Plugins should map this field to their
 target's native calling convention without inventing implementation logic.
+Every member of a recursive call cycle suspends when any member does; such a
+member carries `cycle` (one value for the whole cycle), which a target whose
+recursive async calls need indirection can use (the Rust emitter boxes them).

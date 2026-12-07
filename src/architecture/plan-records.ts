@@ -36,6 +36,8 @@ export interface PlanRecordInput {
   /** The heading this record is planned from (its identity, `heading:…`):
    * a `supports` link to it (plan-from-document.ts). */
   heading?: string | undefined;
+  /** A record made from that heading: what it last gave the record. */
+  fromHeading?: PlanItem["fromHeading"] | undefined;
 }
 
 const bare = (id: string) => id.replace(/^plan:/, "");
@@ -73,6 +75,7 @@ export function planRecords(
     if (input.note !== undefined) record.detail = input.note;
     if (input.acceptance !== undefined) record.acceptance = input.acceptance;
     if (input.owner?.trim()) record.owner = input.owner.trim();
+    if (input.fromHeading) record.fromHeading = input.fromHeading;
     for (const gone of input.disconnect ?? []) {
       const target = "plan:" + bare(gone.to);
       const at = record.links.findIndex(

@@ -24,6 +24,8 @@ import type { ContractType } from "./document.js";
 export interface RustCallee {
   name: string;
   async: boolean;
+  /** The recursive call cycle it is on (`ContractCallable.cycle`). */
+  cycle?: string;
   params: { mode: string; type: ContractType; native?: string }[];
   result: ContractType;
 }
@@ -61,6 +63,8 @@ interface Frame {
   locals: Map<string, Local>;
   used: Set<string>;
   async: boolean;
+  /** The recursive call cycle the function is on, if any. */
+  cycle?: string;
   result: ContractType;
   /** Machine functions: integers are i64 and state is this variable. */
   machine?: string;
@@ -278,6 +282,10 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "map":
       return mapOperation(f, e);
+    case "set":
+      throw new RustUnsupported(
+        "Set operations are not emitted in Rust bodies yet",
+      );
     case "count":
       return big(f, `${place(f, e.base)}.len()`);
     case "length":
@@ -308,6 +316,7 @@ function expression(f: Frame, e: ContractExpr): string {
         const v = value(f, x.value, field.type);
         return `${field.name}: ${field.boxed ? `std::boxed::Box::new(${v})` : v}`;
       });
+      if (e.base) fields.push(`..${expression(f, e.base)}`);
       return `${path} { ${fields.join(", ")} }`;
     }
     case "list":
@@ -492,7 +501,14 @@ function statements(
         const target = s.receiver
           ? `${s.receiver.kind === "local" ? place(f, s.receiver) : `(${expression(f, s.receiver)})`}.${callee.name}`
           : callee.name;
-        const call = `${target}(${callArgs(f, callee, s.args)})${callee.async ? ".await" : ""}`;
+        // An async call back round the function's own recursive cycle is
+        // boxed: a recursive async fn's future needs indirection (E0733).
+        const invoked = `${target}(${callArgs(f, callee, s.args)})`;
+        const call = !callee.async
+          ? invoked
+          : f.cycle !== undefined && callee.cycle === f.cycle
+            ? `Box::pin(${invoked}).await`
+            : `${invoked}.await`;
         const tagged = f.tracksTag && s.tagged;
         const name = s.binding
           ? declare(f, s.binding, { type: callee.result })
@@ -710,6 +726,8 @@ export function rustBody(
   params: { name: string; rust: string; type: ContractType; mode: string }[],
   async: boolean,
   result: ContractType,
+  /** The recursive call cycle the function is on, if any. */
+  cycle?: string,
 ): string[] {
   const f: Frame = {
     scope,
@@ -733,6 +751,7 @@ export function rustBody(
       ...params.map((p) => p.rust),
     ]),
     async,
+    ...(cycle === undefined ? {} : { cycle }),
     result,
     tracksTag: hasRetry(body.statements),
   };
