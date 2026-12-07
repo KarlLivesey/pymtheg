@@ -47,9 +47,13 @@ export interface DocumentRecords {
   linked: string[];
   /** Headings with no ID of their own, or repeating one: not records. */
   skipped: number;
-  /** Records linked to a heading that is no longer in the design: kept as
-   * they are, for you to drop, replan or relink. */
+  /** Records linked to a heading that is no longer in the design, or made
+   * from a heading that no longer declares their ID: kept as they are, for
+   * you to drop, replan or relink. */
   removed: { item: string; heading: string }[];
+  /** Records made from a heading whose ID changed (its anchor kept):
+   * renamed with their version entries and code links. */
+  renamed: { from: string; to: string }[];
 }
 
 /** The record's title and kind from its heading: `R1 Title`, or `D1
@@ -90,6 +94,15 @@ export function documentRecordInputs(
       registry ? [document, registry] : [document],
     ).headings.get(document.path) ?? [];
   const byId = new Map(items.map((i) => [i.id, i]));
+  // The record each heading made, and every record linked to a heading.
+  const madeFrom = new Map<string, PlanItem>();
+  const linkedTo = new Map<string, PlanItem[]>();
+  for (const item of items) {
+    if (item.fromHeading) madeFrom.set(item.fromHeading.heading, item);
+    for (const l of item.links)
+      if (l.kind === headingConnection)
+        linkedTo.set(l.target, [...(linkedTo.get(l.target) ?? []), item]);
+  }
   const report: DocumentRecords = {
     document: document.path,
     created: [],
@@ -98,6 +111,7 @@ export function documentRecordInputs(
     linked: [],
     skipped: 0,
     removed: [],
+    renamed: [],
   };
   const inputs: PlanRecordInput[] = [];
   const seen = new Set<string>();
@@ -105,6 +119,10 @@ export function documentRecordInputs(
     const id = headingIdentifier(heading.title);
     if (!id || seen.has(id)) {
       report.skipped++;
+      // A heading that no longer declares the ID of the record it made.
+      const made = madeFrom.get(heading.id);
+      if (!id && made)
+        report.removed.push({ item: made.id, heading: heading.id });
       continue;
     }
     seen.add(id);
@@ -120,14 +138,33 @@ export function documentRecordInputs(
     )
       start++;
     const note = section.slice(start).join("\n").trim().slice(0, 100000);
-    const record = byId.get(id);
+    // The heading's ID changed while it kept its identity (an anchor): the
+    // record it made follows the new ID; never a second record for it.
+    const made = madeFrom.get(heading.id);
+    const other = (linkedTo.get(heading.id) ?? []).find((i) => i.id !== id);
+    if (!byId.has(id) && other) {
+      if (made !== other)
+        throw new PlanVersionError(
+          "invalid-input",
+          `The heading now named ${id} is the one record ${other.id} is linked to, and ${other.id} was not made from it; nothing was saved. Rename ${other.id} to ${id} yourself, or give the heading back its ID.`,
+          [other.id, id],
+        );
+      report.renamed.push({ from: other.id, to: id });
+    } else if (made && made.id !== id && byId.has(id))
+      throw new PlanVersionError(
+        "invalid-input",
+        `The heading that made ${made.id} now names ${id}, and ${id} is already a record; nothing was saved. Choose another ID for the heading, or remove ${id}.`,
+        [made.id, id],
+      );
+    const renamedFrom = report.renamed.find((r) => r.to === id)?.from;
+    const record = byId.get(renamedFrom ?? id);
     const given = { kind: kind ?? "requirement", title, note };
     // What the heading gives its record, to tell later whether it changed.
     const fromHeading = {
       heading: heading.id,
       hash: hash(JSON.stringify([given.kind, title, note])),
     };
-    const link = { heading: heading.id };
+    const link = { heading: heading.id, ...(renamedFrom ? { renameFrom: renamedFrom } : {}) };
     if (!record) {
       inputs.push({ item: id, ...given, ...link, fromHeading });
       report.created.push(id);
@@ -147,8 +184,8 @@ export function documentRecordInputs(
       inputs.push({ item: id, ...given, ...link, fromHeading });
       report.updated.push(id);
     } else {
-      inputs.push({ item: id });
-      report.unchanged.push(id);
+      inputs.push({ item: id, ...(renamedFrom ? { renameFrom: renamedFrom } : {}) });
+      if (!renamedFrom) report.unchanged.push(id);
     }
   }
   for (const item of items)

@@ -38,6 +38,33 @@ export interface PlanRecordInput {
   heading?: string | undefined;
   /** A record made from that heading: what it last gave the record. */
   fromHeading?: PlanItem["fromHeading"] | undefined;
+  /** The record's ID before this change (`R1`): it is renamed to `item`,
+   * and connections and parents naming it follow. */
+  renameFrom?: string | undefined;
+}
+
+/** `items` with record `from` renamed to `to`: the record, and every
+ * connection, parent and link baseline that names it. */
+function renameRecord(items: PlanItem[], from: string, to: string) {
+  const record = items.find((i) => i.id === from);
+  if (!record || items.some((i) => i.id === to))
+    throw new PlanVersionError(
+      "invalid-input",
+      record
+        ? `Cannot rename ${from} to ${to}: ${to} is already a record; nothing was saved.`
+        : `Cannot rename ${from} to ${to}: there is no record ${from}; nothing was saved.`,
+      [from, to],
+    );
+  record.id = to;
+  const [old, now] = ["plan:" + from, "plan:" + to];
+  for (const item of items) {
+    for (const link of item.links) if (link.target === old) link.target = now;
+    if (item.parent === old) item.parent = now;
+    if (item.linkBaselines?.[old] !== undefined) {
+      const { [old]: baseline, ...rest } = item.linkBaselines;
+      item.linkBaselines = { ...rest, [now]: baseline! };
+    }
+  }
 }
 
 const bare = (id: string) => id.replace(/^plan:/, "");
@@ -53,7 +80,9 @@ export function planRecords(
   headRevision: string,
 ): PlanItem[] {
   const next = structuredClone(items) as PlanItem[];
-  const before = new Set(items.map((i) => i.id));
+  for (const input of inputs)
+    if (input.renameFrom) renameRecord(next, bare(input.renameFrom), bare(input.item));
+  const before = new Set(next.map((i) => i.id));
   const missingTitle = inputs
     .filter((i) => !before.has(bare(i.item)) && !i.title?.trim())
     .map((i) => bare(i.item));
