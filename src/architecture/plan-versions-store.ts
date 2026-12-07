@@ -29,6 +29,7 @@ import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
 import { planSchema, type PlanItem } from "./schema.js";
 import { fileNameProblem } from "./design-text.js";
+import { storePrivateConflicts } from "./design-next.js";
 import {
   readStoreDocument,
   storeActiveRevisionId,
@@ -824,11 +825,31 @@ async function recordCode(
   return ready;
 }
 
+/** Applies one change (`applyPlanVersionChange`); the reply also names
+ * any path the shared design and a private source both hold
+ * (design-local.ts), which the change kept shared. */
+export async function changePlanVersion(
+  input: ChangePlanVersionInput,
+): Promise<
+  PlanVersionStatus & { checkpoint: string | null; privateConflicts?: string[] }
+> {
+  const result = await applyPlanVersionChange(input);
+  const conflicts = await withStore(
+    await projectRoot(input.root),
+    false,
+    input.writer,
+    (store) => (store ? storePrivateConflicts(store) : []),
+    false,
+    true,
+  );
+  return conflicts.length ? { ...result, privateConflicts: conflicts } : result;
+}
+
 /** Applies one change and returns the status of the version changed (or
  * started). A change that edits records saves them and the version change
  * as one checkpoint transaction, so a refused or interrupted change saves
  * nothing; any other change is one table transaction. */
-export async function changePlanVersion(
+async function applyPlanVersionChange(
   input: ChangePlanVersionInput,
 ): Promise<PlanVersionStatus & { checkpoint: string | null }> {
   // A new version names a design folder: refused before any transaction.
