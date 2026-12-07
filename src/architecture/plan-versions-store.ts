@@ -76,7 +76,7 @@ import type { DatabaseSync as Database } from "node:sqlite";
 import type { ArchitectureStore } from "./store.js";
 import type { CheckpointOptions } from "./store-content.js";
 import { versionShape, type PlanReading } from "./plan-version-shape.js";
-import { recordHistory } from "./plan-rows.js";
+import { planRowsFresh, recordHistory } from "./plan-rows.js";
 import * as graphStore from "../graph/store.js";
 import { prepareRecordCode } from "./code-links.js";
 import { contentHash, planEntity, reviewHash } from "./plan-entity.js";
@@ -149,7 +149,16 @@ export async function withPlan<T>(
     input.designLoaded,
   );
   async function withHeadPlan(store: ArchitectureStore | null) {
-    if (!store || (!orEmpty && !storeHasDocument(store, nativePlanPath)))
+    // An imported plan document's records are a plan too (plan-records-read.ts).
+    if (
+      !store ||
+      (!orEmpty &&
+        !storeHasDocument(store, nativePlanPath) &&
+        !(
+          planRowsFresh(store.db) &&
+          store.db.prepare("SELECT 1 FROM plan_records LIMIT 1").get()
+        ))
+    )
       throw new PlanVersionError("no-plan", noPlan(!!store));
     let items: readonly PlanItem[] | undefined;
     const plan: PlanReading = {
@@ -229,6 +238,9 @@ export interface PlanVersionItem {
   record: string;
   title: string;
   kind: string;
+  /** The imported plan document the record is defined in, when it is not
+   * the native plan. */
+  document?: string;
   group: string;
   state: EntryProgressState;
   reason?: string;
@@ -357,11 +369,14 @@ function itemRow(
     ? current.filter((l) => entry.links!.includes(l.id))
     : current;
   const record = records.record(entry.item);
+  const document = record && records.documentOf(entry.item);
   return {
     item: entry.item,
     record: "plan:" + entry.item,
     title: record?.title ?? "",
     kind: record?.kind ?? "",
+    // Provenance: an imported plan document's record names that document.
+    ...(document && document !== nativePlanPath ? { document } : {}),
     group: entry.group,
     state,
     ...(entry.reason ? { reason: entry.reason } : {}),
@@ -677,19 +692,53 @@ export type RecordWriteInput = CodeLinkOptions & {
  * change), returning the plan revision to use afterwards. */
 /** The plan a change starts from: the head plan, or an empty one when the
  * project has no records yet (its first change creates the plan). */
-export async function planToChange(input: RecordWriteInput) {
+/** A record an imported plan document defines alone, where it is. */
+export interface ImportedRecord {
+  item: PlanItem;
+  document: string;
+  position: number;
+}
+
+/** The head plan to change, and for the IDs `named` that it does not hold,
+ * the imported plan documents that define each (`elsewhere`) and the record
+ * where exactly one does (`imported`). */
+export async function planToChange(
+  input: RecordWriteInput,
+  named: readonly string[] = [],
+) {
   const root = await projectRoot(input.root);
+  const elsewhere = new Map<string, string[]>();
+  const imported = new Map<string, ImportedRecord>();
   const snapshot = await withStore(
     root,
     false,
     input.writer,
-    (store): PlanSnapshot =>
-      readPlanDocument(store) ?? {
+    (store): PlanSnapshot => {
+      const snapshot = readPlanDocument(store) ?? {
         revision: (store && storeActiveRevisionId(store)) ?? "",
         plan: { schema: "pymtheg.plan/v1", items: [] },
-      },
+      };
+      if (!store || !planRowsFresh(store.db)) return snapshot;
+      const native = new Set(snapshot.plan.items.map((i) => i.id));
+      const rows = store.db.prepare(
+        "SELECT document, position, body FROM plan_records WHERE id = ? AND document <> ? ORDER BY document, position",
+      );
+      for (const id of new Set(named.map(bare)))
+        if (!native.has(id)) {
+          const found = rows.all(id, nativePlanPath);
+          const documents = [...new Set(found.map((r) => String(r.document)))];
+          if (documents.length) elsewhere.set(id, documents);
+          if (found.length === 1)
+            imported.set(id, {
+              item: JSON.parse(String(found[0]!.body)) as PlanItem,
+              document: String(found[0]!.document),
+              position: Number(found[0]!.position),
+            });
+        }
+      return snapshot;
+    },
   );
-  return { root, snapshot };
+  return { root, snapshot, elsewhere, imported };
 }
 
 /** Each item's code links now, for the baselines of items a change plans
@@ -847,12 +896,18 @@ async function recordCode(
   root: string,
   next: readonly PlanItem[],
   items: readonly { item: string; code?: string[] | undefined }[],
+  imported: ReadonlyMap<string, ImportedRecord> = new Map(),
 ) {
   const pairs = items.flatMap((i) => {
+    if (!i.code) return [];
     const position = next.findIndex((r) => r.id === i.item);
-    if (!i.code || position < 0) return [];
-    const record = planEntity(next[position]!, nativePlanPath, position);
-    return i.code.map((selector) => ({ record, selector }));
+    // A record an imported document defines is linked where it is.
+    const there = position < 0 ? imported.get(i.item) : undefined;
+    const record =
+      position >= 0
+        ? planEntity(next[position]!, nativePlanPath, position)
+        : there && planEntity(there.item, there.document, there.position);
+    return record ? i.code.map((selector) => ({ record, selector })) : [];
   });
   if (pairs.length > codeLimit)
     throw new PlanVersionError(
@@ -999,7 +1054,14 @@ async function applyPlanVersionChange(
     items.length && (input.action === "start" || input.action === "plan");
     attempt++
   ) {
-    const { root, snapshot } = await planToChange(input);
+    const { root, snapshot, elsewhere, imported } = await planToChange(
+      input,
+      items.flatMap((i) => [
+        i.item,
+        ...(i.connections ?? []).map((c) => c.to),
+        ...(typeof i.parent === "string" ? [i.parent] : []),
+      ]),
+    );
     const touched = touchedRecords(snapshot.plan.items, items);
     if (first && JSON.stringify(touched) !== JSON.stringify(first))
       throw new PlanVersionError(
@@ -1008,8 +1070,13 @@ async function applyPlanVersionChange(
       );
     first ??= touched;
     // Refuses an unknown record with no title before anything is written.
-    const next = planRecords(snapshot.plan.items, items, snapshot.revision);
-    coded = await recordCode(input, root, next, items);
+    const next = planRecords(
+      snapshot.plan.items,
+      items,
+      snapshot.revision,
+      (id) => elsewhere.get(id) ?? [],
+    );
+    coded = await recordCode(input, root, next, items, imported);
     if (JSON.stringify(next) !== JSON.stringify(snapshot.plan.items)) {
       const links = await linksNow(
         input,
