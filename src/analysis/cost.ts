@@ -14,6 +14,7 @@ import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/identity.js";
 import { compareBudget, budgetLimits } from "./budget.js";
 import { armFeasibility, guaranteeFeasibility } from "./feasibility.js";
+import { sendsTo, sentChannels } from "./cost-channels.js";
 export type Cost =
   | { kind: "constant"; value: bigint }
   | { kind: "variable"; name: string }
@@ -602,15 +603,35 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
               };
               break;
             }
-            const branches = s.body.map((b) => walk([b], bindings));
+            // Branch blocks share channels: a loop receiving on one runs at
+            // most once per value the block's branches send on it. A branch
+            // may wait for another, so their times add rather than overlap.
+            const shared = s.body.some((b) => b.kind === "branch");
+            if (shared)
+              for (const channel of sentChannels(s.body))
+                bindings.set(
+                  channel,
+                  sendsTo(channel, s.body, (e) => resolvedSize(e, bindings)),
+                );
+            const branches = s.body.map((b) =>
+              b.kind === "branch"
+                ? walk(b.body, new Map(bindings))
+                : walk([b], bindings),
+            );
             const costs = branches.map((b) => b.next ?? zero);
             item = {
-              next: metric === "time" ? maximum(...costs) : add(...costs),
+              next:
+                metric === "time" && !shared
+                  ? maximum(...costs)
+                  : add(...costs),
               returned: null,
               upper: branches.some((b) => b.upper),
             };
             break;
           }
+          case "send":
+            item.next = expression(s.value, bindings);
+            break;
           case "let":
           case "assign": {
             // A new value drops any sizes known for the old one's fields.

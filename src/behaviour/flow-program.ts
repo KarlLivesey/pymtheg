@@ -21,7 +21,7 @@ export interface FlowScope {
   results?: Record<string, unknown[]>;
   maxStates?: number;
 }
-interface Instruction {
+export interface Instruction {
   op:
     | "statement"
     | "for-enter"
@@ -32,6 +32,7 @@ interface Instruction {
     | "parallel"
     | "while-enter"
     | "while-test"
+    | "recv-test"
     | "end";
   stmt: Stmt | null;
   next: number;
@@ -91,6 +92,23 @@ export interface Frame {
   /** The next flow call is an iteration started after a failure: it may be
    * stopped at any point, running its own cancellation cleanup. */
   stopChild?: boolean;
+  /** Per parallel block of branch blocks (by its join instruction): each
+   * branch's next instruction and locals (at the join once it ended), the
+   * branch taking a step (`active`), and the locals from before the block. */
+  threads?: Record<
+    string,
+    {
+      pcs: number[];
+      envs: Environment[];
+      active: number | null;
+      outer: Environment;
+    }
+  >;
+  /** The flow's channels, by local name: queued values, capacity, closed. */
+  channels?: Record<
+    string,
+    { items: Value[]; capacity: number; closed: boolean }
+  >;
   /** This frame belongs to such an iteration; `stopping` once stopped. */
   stoppable?: boolean;
   stopping?: boolean;
@@ -139,7 +157,7 @@ export interface FlowGraph {
    */
   blocked?: { state: number; message: string; span: Span }[];
 }
-function program(flow: Callable): Program {
+function program(flow: Callable, ir: ProjectIR): Program {
   const code: Instruction[] = [];
   const add = (i: Instruction): number => (code.push(i), code.length - 1);
   const end = add({ op: "end", stmt: null, next: -1 });
@@ -165,6 +183,14 @@ function program(flow: Callable): Program {
             binding: arm.binding,
           };
         next = add({ op: "statement", stmt, next, arms });
+      } else if (
+        stmt.kind === "for" &&
+        ir.info.get(nodeKey(stmt.count.span))?.type.kind === "channel"
+      ) {
+        // `for x in ch`: receives until the channel is closed and drained.
+        const test = add({ op: "recv-test", stmt, next });
+        code[test]!.yes = block(stmt.body, test);
+        next = test;
       } else if (stmt.kind === "for") {
         const test = add({ op: "for-test", stmt, next }),
           increment = add({ op: "for-next", stmt, next: test, loop: test }),
@@ -199,7 +225,9 @@ function program(flow: Callable): Program {
         // returns to it.
         const join = add({ op: "parallel", stmt, next });
         code[join]!.branches = stmt.body.map((b) =>
-          add({ op: "statement", stmt: b, next: join }),
+          b.kind === "branch"
+            ? block(b.body, join)
+            : add({ op: "statement", stmt: b, next: join }),
         );
         next = join;
       } else next = add({ op: "statement", stmt, next });
@@ -260,7 +288,7 @@ export function compileFlow(
   const programs = new Map(
     ir.declarations
       .filter((d): d is Callable => d.kind === "flow")
-      .map((d) => [d.id, program(d)]),
+      .map((d) => [d.id, program(d, ir)]),
   );
   const reachable = new Set<string>(),
     queue = [entry.id];
