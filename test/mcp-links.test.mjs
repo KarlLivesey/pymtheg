@@ -240,6 +240,12 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     });
     assert.equal(stale.structuredContent.error.code, "link-changed");
     await link("remove", { link: ids[2], expectedTarget: shown.target });
+    // Candidates come from a record's words, with the words that matched.
+    await link("requirement", { id: "R9", title: "Save the value in Go" });
+    const candidates = await link("candidates", { record: "R9" });
+    const top = candidates.items[0].candidates[0];
+    assert.equal(top.identity, "SaveGo", JSON.stringify(candidates.items));
+    assert.deepEqual([top.nameWords, top.reason], [["save", "go"], "name has save, go"]);
     const unlinked = await link("unlinked", { symbols: true });
     assert.ok(unlinked.items.some((i) => i.id === "plan:R3"));
     const syms = await call("link_result", {
