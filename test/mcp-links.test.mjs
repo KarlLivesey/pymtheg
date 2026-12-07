@@ -294,6 +294,18 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
         ["SaveGo", "name has save"],
       ],
     );
+    // A record whose note names the code exactly points to it.
+    await link("requirement", {
+      id: "R13",
+      title: "Wrapper for totals",
+      text: "Implemented by CallerGo.",
+    });
+    const named = (await link("candidates", { record: "R13" })).items[0]
+      .candidates[0];
+    assert.deepEqual(
+      [named.identity, named.named, named.reason],
+      ["CallerGo", true, "the record names it"],
+    );
     // A record that calls a linked one is near that code's callers, even
     // with no word in common.
     const callsR1 = await call("plan_versions", {
