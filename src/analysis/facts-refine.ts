@@ -38,6 +38,7 @@ export function refineResolved(
         return {
           ...expr,
           fields: expr.fields.map((f) => ({ ...f, value: visit(f.value) })),
+          ...(expr.base ? { base: visit(expr.base) } : {}),
         };
       case "list":
         return { ...expr, items: expr.items.map(visit) };

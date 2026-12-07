@@ -223,6 +223,10 @@ function expression(f: Frame, e: ContractExpr): string {
     }
     case "map":
       return mapOperation(f, e);
+    case "set":
+      throw new GoUnsupported(
+        "Set operations are not emitted in Go bodies yet",
+      );
     case "count":
       f.scope.imports.add("math/big");
       return `big.NewInt(int64(len(${expression(f, e.base)})))`;
@@ -252,6 +256,10 @@ function expression(f: Frame, e: ContractExpr): string {
         );
       return variantValue(f, e);
     case "record": {
+      if (e.base)
+        throw new GoUnsupported(
+          "A record update is not emitted in Go bodies yet",
+        );
       const fields = e.fields.map((x) => {
         const name = f.scope.field(e.symbolId, x.name);
         if (!name) throw new GoUnsupported(`Unknown field ${x.name}`);
