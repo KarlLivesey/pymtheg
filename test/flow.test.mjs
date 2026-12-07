@@ -175,6 +175,19 @@ test("tagged outcomes and nested calls share source semantics", () => {
       "send q(1); close q; for n in 1 { select { send q(n) => { } } }",
     ).states.some((s) => s.error?.code === "channel"),
   );
+  // Steps that touch only a branch's own locals are taken one branch at a
+  // time; the shared ones still interleave fully. A violation that needs the
+  // second branch's send to come first, between local steps, is found.
+  const ordered = (second) =>
+    model(
+      `flow main() -> Unit { let q: Channel<Nat> = channel(2); parallel { branch { let a = 1; let b = a + 1; send q(a); let c = b + 1; } branch { let d = 2; send q(${second}); let e = d + 1; } branch { recv q as first; assert first == Some(1); } } return unit; }`,
+    ).states;
+  assert.ok(ordered("d").some((s) => s.status === "violated"));
+  assert.ok(ordered("d").some((s) => s.status === "returned"));
+  assert.equal(
+    ordered("1").some((s) => s.status === "violated"),
+    false,
+  );
   // A protocol machine's enum and record state are read as written: the
   // only answer after the submit is the one its finish event enables.
   const desk = (check) =>
