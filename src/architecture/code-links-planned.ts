@@ -227,6 +227,8 @@ export function proposeLink(
       status: "present",
       reason: `${where.path} is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).`,
     };
+  const followed = followPlannedSymbol(graph, view, item, file !== null);
+  if (followed) return followed;
   return {
     status: "missing",
     reason:
@@ -236,6 +238,51 @@ export function proposeLink(
           ? `${where.path} has no symbol named ${item.title} that can carry a planned ${item.kind ?? "record"}.`
           : `No symbol at the planned location (${at}) yet.`,
   };
+}
+
+/** A planned symbol not at its planned place may have been written
+ * elsewhere or under a longer name: the only symbol of a fitting kind with
+ * the planned name in another file (moved), or else the only one in the
+ * planned file whose name begins with or contains the planned name
+ * (renamed). Proposed with the reason saying which; never applied. */
+function followPlannedSymbol(
+  graph: SqliteGraphStore,
+  view: GraphView,
+  item: { title: string; kind?: string; location?: PlanLocation | undefined },
+  fileExists: boolean,
+): LinkProposal | null {
+  const where = item.location;
+  if (!where?.symbol || where.path === undefined) return null;
+  const planned = `${where.symbol} in ${where.path}`;
+  const elsewhere = locationCandidates(
+    graph,
+    { title: item.title, location: { symbol: where.symbol } },
+    21,
+  ).filter((s) => kindFits(item.kind, s.kind) && s.file !== where.path);
+  if (elsewhere.length === 1)
+    return {
+      status: "proposed",
+      symbol: view.summarize(elsewhere[0]!),
+      reason: `Moved? Planned as ${planned}; the only ${where.symbol} that can carry it is in ${elsewhere[0]!.file}.`,
+    };
+  if (!fileExists) return null;
+  const name = where.symbol.split(/[.:]/).at(-1)!.toLowerCase();
+  const longer = graphStore
+    .findSymbols(graph, { file: where.path })
+    .filter(
+      (s) =>
+        !scoped(s) &&
+        kindFits(item.kind, s.kind) &&
+        s.name.toLowerCase() !== name &&
+        s.name.toLowerCase().includes(name),
+    );
+  if (longer.length === 1)
+    return {
+      status: "proposed",
+      symbol: view.summarize(longer[0]!),
+      reason: `Renamed? Planned as ${planned}; ${longer[0]!.name} there is the only symbol whose name contains ${where.symbol}.`,
+    };
+  return null;
 }
 
 /** The link one record's planned location proposes, read from the last
