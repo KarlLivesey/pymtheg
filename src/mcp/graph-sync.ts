@@ -6,6 +6,7 @@
  * service (graph/auto-sync.ts) with a graph worker of its own for its
  * syncs, so a sync never holds up the process's queries.
  */
+import type { GraphProgress } from "../graph/commands.js";
 import { appendFileSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 import { agentLimits } from "./limits.js";
@@ -197,8 +198,18 @@ export async function startProjectSync(
         { command: "sync" },
         { snapshot, counter },
       );
+      // A query waiting for this sync reports where it is (graph.ts).
+      const report = (progress: GraphProgress) => {
+        autoSync.progress = progress;
+      };
+      job.listeners.add(report);
       const started = performance.now();
-      await job.done;
+      try {
+        await job.done;
+      } finally {
+        job.listeners.delete(report);
+        autoSync.progress = undefined;
+      }
       trace(job, performance.now() - started);
       if (job.state !== "complete")
         throw Error(
