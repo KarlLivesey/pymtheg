@@ -1,6 +1,6 @@
 # The full test tier (npm run test:full) on every pull request and every push
 # to main, as parallel shards balanced by measured duration
-# (scripts/test/shard.mjs), beside one build, format and lint job. The
+# (scripts/test/shard.mjs), beside a build and format job and a lint job. The
 # release workflow calls it and publishes only when it passes.
 name: Tests
 
@@ -25,7 +25,7 @@ env:
 
 jobs:
   quality:
-    name: Build, format and lint
+    name: Build and format
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -37,6 +37,18 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run format:check
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
       - run: npm run lint
 
   test:
