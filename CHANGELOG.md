@@ -37,6 +37,9 @@ project for each request. In Studio, saving a record after typing no longer
 waits behind a full check of the design folder, which the recovery draft
 used to set off.
 
+**Memory.** A long auto-sync session keeps its memory flat: the sync worker
+no longer keeps each closed store.
+
 **Rust.** Indexing keeps Cargo's resolution in the user's cache only when
 Cargo actually fetched or resolved something.
 
