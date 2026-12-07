@@ -22,6 +22,10 @@ import {
   type SymbolSummary,
   useGraphRunner,
 } from "../architecture/code-links.js";
+import {
+  privateConflictsAt,
+  projectRoot,
+} from "../architecture/code-links-store.js";
 import { runGraphInWorker } from "./graph-runner.js";
 import { initialiseForCliWrite } from "./main-trust.js";
 
@@ -371,6 +375,16 @@ export async function linkCommand(
         ],
       };
     } else throw usage(`Unknown link subcommand ${quote(sub)}.\n${linkUsage}`);
+    // A write names paths the shared design and a private source both hold.
+    if (["requirement", "add", "remove", "refresh"].includes(sub)) {
+      const conflicts = await privateConflictsAt(
+        await projectRoot(common.root),
+      );
+      if (conflicts.length) {
+        out.data = { ...out.data, privateConflicts: conflicts };
+        out.text.push(...conflicts.map((c) => "Conflict: " + c));
+      }
+    }
     process.stdout.write(
       json
         ? JSON.stringify({

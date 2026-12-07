@@ -65,6 +65,10 @@ export function useArchitectureOverview({
   const [localDocuments, setLocalDocuments] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
+  // Paths the shared design and a private source both hold.
+  const [privateConflicts, setPrivateConflicts] = useState<
+    { path: string; source: string }[]
+  >([]);
   const [index, setIndex] = useState<ArchitectureIndex | null>(null),
     // The overview's counts: `index` comes without its records and edges,
     // which views page or look up by ID.
@@ -148,6 +152,7 @@ export function useArchitectureOverview({
     setActiveRevision(data.activeRevision ?? data.index?.id ?? "");
     setSources(data.sources ?? []);
     setLocalDocuments(new Set(data.localDocuments ?? []));
+    setPrivateConflicts(data.privateConflicts ?? []);
     return data;
   }
   function overviewSettled(request: AbortController) {
@@ -314,6 +319,7 @@ export function useArchitectureOverview({
     activeRevision,
     sources,
     localDocuments,
+    privateConflicts,
     detail,
     setDetail,
     openedDocument,

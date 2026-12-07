@@ -88,7 +88,7 @@ export function privateConflicts(
 
 /** How a conflict reads in a reply. */
 export const privateConflictText = (c: { path: string; source: string }) =>
-  `${c.path}: the shared design and the private source ${JSON.stringify(c.source)} both hold it; the shared text is kept and the private text stays in this machine's history. Rename or remove one of them.`;
+  `${c.path}: the shared design and the private source ${JSON.stringify(c.source)} both hold it; the shared text is kept and the private text stays in this machine's history. To resolve it, rename the document in the private source and import that source again.`;
 
 const touches = (local: Set<string>, text: string) =>
   [...local].some((path) => text.includes(path));

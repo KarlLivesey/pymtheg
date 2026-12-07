@@ -45,15 +45,18 @@ export function storeHeadDocuments(store: ArchitectureStore) {
     : [];
 }
 
-/** The private-source conflicts of the store's head, as a reply states
- * them: paths the shared design and a private source both hold. */
-export function storePrivateConflicts(store: ArchitectureStore): string[] {
+/** The paths the store's head holds in both the shared design and a
+ * private source (design-local.ts), with the private source's label. */
+export function storeConflicts(store: ArchitectureStore) {
   const head = storeActiveRevisionId(store);
   return head && storeHasDocument(store, sourceRegistryPath, head)
-    ? privateConflicts([
-        readStoreDocument(store, head, sourceRegistryPath),
-      ]).map(privateConflictText)
+    ? privateConflicts([readStoreDocument(store, head, sourceRegistryPath)])
     : [];
+}
+/** The private-source conflicts of the store's head, as a reply states
+ * them. */
+export function storePrivateConflicts(store: ArchitectureStore): string[] {
+  return storeConflicts(store).map(privateConflictText);
 }
 
 /** The store's head documents and design data as the committed folder

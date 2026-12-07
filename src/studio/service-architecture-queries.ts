@@ -2,7 +2,11 @@
 // Read-only architecture queries for Studio: revisions and versions, records
 // and documents, search, open work, planning impact, exports and comparison.
 import { codeAttention } from "./code-attention.js";
-import { designBoundary } from "../architecture/design-local.js";
+import {
+  designBoundary,
+  privateConflictText,
+} from "../architecture/design-local.js";
+import { storeConflicts } from "../architecture/design-next.js";
 import {
   attachmentState,
   readAttachmentPage,
@@ -198,6 +202,8 @@ export async function architectureOverview(
           childCount: 0,
         }),
     activeRevision: head?.id ?? null,
+    // Paths the shared design and a private source both hold.
+    privateConflicts: store && head ? storeConflicts(store) : [],
     // Kept on this machine: a private source's documents (design-local.ts).
     localDocuments:
       store && index
@@ -222,6 +228,14 @@ export async function architectureOverview(
         }))
       : [],
   };
+}
+/** A write's paths the shared design and a private source both hold
+ * (design-local.ts), as its reply states them. */
+export async function architecturePrivateConflicts(
+  architecture: ArchitectureAccess,
+) {
+  const store = await architectureAccess.open(architecture);
+  return store ? storeConflicts(store).map(privateConflictText) : [];
 }
 /** One page of stored revisions, newest first, and the named ones that exist. */
 export async function architectureRevisionPage(

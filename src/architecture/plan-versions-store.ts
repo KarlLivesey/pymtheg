@@ -22,6 +22,7 @@ import {
 import {
   lockError,
   planningExists,
+  privateConflictsAt,
   projectRoot,
   withStore,
 } from "./code-links-store.js";
@@ -29,7 +30,6 @@ import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
 import { planSchema, type PlanItem } from "./schema.js";
 import { fileNameProblem } from "./design-text.js";
-import { storePrivateConflicts } from "./design-next.js";
 import {
   readStoreDocument,
   storeActiveRevisionId,
@@ -834,13 +834,9 @@ export async function changePlanVersion(
   PlanVersionStatus & { checkpoint: string | null; privateConflicts?: string[] }
 > {
   const result = await applyPlanVersionChange(input);
-  const conflicts = await withStore(
+  const conflicts = await privateConflictsAt(
     await projectRoot(input.root),
-    false,
     input.writer,
-    (store) => (store ? storePrivateConflicts(store) : []),
-    false,
-    true,
   );
   return conflicts.length ? { ...result, privateConflicts: conflicts } : result;
 }

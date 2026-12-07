@@ -185,7 +185,8 @@ any sit in the folder. Studio's bundle and history exports and `design_history`
 export leave them out too, naming a checkpoint that changed only them by a fixed
 label; `design_history` `includePrivate` keeps them and says so. A path the
 shared design also holds (a teammate's document pulled at the same path) keeps
-the shared text; `doctor` and plan writes name it as a conflict.
+the shared text; `doctor`, every plan, link and document write's reply
+(`privateConflicts`) and a banner in Studio's design view name it as a conflict.
 `--include` and `--exclude` (MCP: `include`, `exclude`) select a folder's files
 with relative patterns (`*`, `**`, `?`); the source keeps them for refreshes.
 
