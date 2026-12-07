@@ -20,6 +20,8 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { DatabaseSync } from "node:sqlite";
+import { queryObjects } from "node:v8";
 import { until } from "./until.mjs";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/client";
@@ -293,6 +295,7 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       }
     };
     const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
+    let connections;
     const equalToCold = async (step) => {
       const reader = openSqliteGraphStore(graph, undefined, { readOnly: true });
       const projectId = reader.projectId;
@@ -310,6 +313,11 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       } finally {
         graphStore.close(cold);
       }
+      // A closed store is released (a daemon closes one on every sync):
+      // the connections alive stay as many as after the first step.
+      const live = queryObjects(DatabaseSync, { format: "count" });
+      connections ??= live;
+      assert.ok(live <= connections, `${step}: ${live} connections alive`);
       assert.deepEqual(
         compareRows(storeRows(graph), storeRows(coldPath)),
         [],
