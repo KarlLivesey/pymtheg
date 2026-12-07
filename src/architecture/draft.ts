@@ -50,9 +50,27 @@ export const architectureDraftSchema = draftKinds.refine(
   { message: draftTooLarge, abort: true },
 );
 export type ArchitectureDraft = z.infer<typeof architectureDraftSchema>;
+/** A recovery draft's session: a Studio tab's key, letters, digits, `-`
+ * and `_`. */
+export const draftKeySchema = z
+  .string()
+  .regex(
+    /^[A-Za-z0-9_-]{1,64}$/,
+    "A draft session key is 1-64 letters, digits, - or _",
+  );
 export const architectureDraftViewSchema = z
   .object({
     version: z.number().int().nonnegative(),
     draft: architectureDraftSchema.nullable(),
+    /** While this session has no draft: one another session left (another
+     * tab, open or since closed), which this one may take over. */
+    elsewhere: z
+      .object({
+        tab: z.string(),
+        version: z.number().int().nonnegative(),
+        draft: architectureDraftSchema,
+      })
+      .strict()
+      .optional(),
   })
   .strict();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { browserExecutable, browserType } from "./browser-launch.mjs";
 import { expect as baseExpect } from "@playwright/test";
+import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -111,8 +112,45 @@ try {
   await expect(
     page.getByRole("button", { name: "Restore architecture draft" }),
   ).toHaveCount(0);
+  // A draft is kept per tab: a new tab is not blocked by this one's, and
+  // may take it over as its own recovered draft.
+  await page
+    .getByRole("button", { name: "Add planning record", exact: true })
+    .click();
+  const left = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/architecture/draft") &&
+      r.request().method() === "POST" &&
+      r.request().postDataJSON()?.draft?.item?.title === "Left in a tab",
+  );
+  await form.getByLabel("Short title").fill("Left in a tab");
+  assert.ok((await left).ok());
+  const other = await browser.newPage({
+    viewport: { width: 1500, height: 1050 },
+  });
+  await other.goto(app.url);
+  await expect(
+    other.getByRole("button", { name: "Add planning record", exact: true }),
+  ).toBeEnabled();
+  const notice = other.getByRole("region", { name: "Draft in another tab" });
+  await expect(notice).toContainText(
+    "Unsaved requirement “Left in a tab” is kept for another tab",
+  );
+  await notice
+    .getByRole("button", { name: "Take over that draft", exact: true })
+    .click();
+  await expect(
+    other.getByText(/Unsaved requirement “Left in a tab”, started from/),
+  ).toBeVisible();
+  await other
+    .getByRole("button", { name: "Discard recovered draft", exact: true })
+    .click();
+  await expect(
+    other.getByRole("button", { name: "Add planning record", exact: true }),
+  ).toBeEnabled();
+  await other.close();
   console.log(
-    "Architecture recovery: incomplete input persisted, restored across server restart, explicitly committed and draft cleared.",
+    "Architecture recovery: incomplete input persisted, restored across server restart, explicitly committed and draft cleared; drafts are per tab and another tab's can be taken over.",
   );
 } finally {
   await browser?.close();

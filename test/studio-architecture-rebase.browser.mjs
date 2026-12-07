@@ -127,27 +127,34 @@ try {
     viewport: { width: 1500, height: 1050 },
   });
   const tabs = [page, second];
-  // Both tabs are open before either edit starts (a tab opened during
-  // another's edit is offered that edit's recovery draft first).
-  const openBoth = () =>
-    Promise.all(
-      tabs.map(async (tab) => {
-        await tab.goto(app.url);
-        await expect(
-          tab.getByRole("heading", {
-            name: "Architecture workspace",
-            exact: true,
-          }),
-        ).toBeVisible();
-      }),
-    );
-  const editIn = async (tab, row, title) => {
+  // Each tab opens while the other holds an unsaved, stored draft: it is
+  // told of that draft but not blocked by it (drafts are kept per tab).
+  const editIn = async (tab, row, title, otherDraft) => {
+    // A fresh load: Studio keeps its view in the URL fragment, so going to
+    // the same address alone would keep the page as it was.
+    await tab.goto(app.url);
+    await tab.reload();
+    await expect(
+      tab.getByRole("heading", { name: "Architecture workspace", exact: true }),
+    ).toBeVisible();
+    if (otherDraft)
+      await expect(
+        tab.getByRole("region", { name: "Draft in another tab" }),
+      ).toContainText(`“${otherDraft}” is kept for another tab`);
     await tab.locator(".architecture-row").filter({ hasText: row }).click();
     await tab
       .getByRole("button", { name: "Edit planning record", exact: true })
       .click();
     const editor = tab.getByRole("region", { name: "Planning record" });
+    // The edit is stored as this tab's draft before the next tab opens.
+    const stored = tab.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/architecture/draft") &&
+        r.request().method() === "POST" &&
+        r.request().postDataJSON()?.draft?.item?.title === title,
+    );
     await editor.getByLabel("Short title").fill(title);
+    assert.ok((await stored).ok());
     return editor;
   };
   const saveBoth = async (forms) => {
@@ -180,10 +187,9 @@ try {
         "plan:" + id,
       )
     ).data.title;
-  await openBoth();
   const both = [
     await editIn(page, "My recovered decision", "Tab A decision"),
-    await editIn(second, "Second decision", "Tab B decision"),
+    await editIn(second, "Second decision", "Tab B decision", "Tab A decision"),
   ];
   await saveBoth(both);
   // Each form closes once saved, or shows why it was not.
@@ -200,10 +206,9 @@ try {
   }
   assert.equal(await titleOf("R1"), "Tab A decision");
   assert.equal(await titleOf("R2"), "Tab B decision");
-  await openBoth();
   const same = [
     await editIn(page, "Tab A decision", "Tab A again"),
-    await editIn(second, "Tab A decision", "Tab B again"),
+    await editIn(second, "Tab A decision", "Tab B again", "Tab A again"),
   ];
   await saveBoth(same);
   await expect(same[0]).toHaveCount(0);

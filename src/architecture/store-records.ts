@@ -22,16 +22,21 @@ export function activeRevisionId(db: Database): string | null {
   return typeof active === "string" ? active : null;
 }
 
-export function readDraft(db: Database) {
-  if (
-    !db
-      .prepare("SELECT name FROM sqlite_master WHERE name='authoring_draft'")
-      .get()
-  )
-    return { version: 0, draft: null };
-  const row = db
-    .prepare("SELECT version,json FROM authoring_draft WHERE key='active'")
+/** The draft slot of a session that names none: the one slot every tab
+ * shared before drafts were kept per tab, and where a history import puts
+ * its draft. */
+export const sharedDraftKey = "active";
+const hasDraftTable = (db: Database) =>
+  !!db
+    .prepare("SELECT name FROM sqlite_master WHERE name='authoring_draft'")
     .get();
+
+/** The recovery draft of one session (a Studio tab), by its key. */
+export function readDraft(db: Database, key = sharedDraftKey) {
+  if (!hasDraftTable(db)) return { version: 0, draft: null };
+  const row = db
+    .prepare("SELECT version,json FROM authoring_draft WHERE key=?")
+    .get(key);
   return architectureDraftViewSchema.parse(
     row
       ? {
@@ -42,12 +47,58 @@ export function readDraft(db: Database) {
   );
 }
 
+/** A draft another session left (another tab, open or since closed), which
+ * `key`'s session may take over; the first by key, or null. */
+export function otherDraft(db: Database, key: string) {
+  if (!hasDraftTable(db)) return null;
+  const row = db
+    .prepare(
+      "SELECT key FROM authoring_draft WHERE key<>? AND json IS NOT NULL AND json<>'null' ORDER BY key LIMIT 1",
+    )
+    .get(key);
+  if (!row) return null;
+  const other = readDraft(db, String(row.key));
+  return other.draft ? { tab: String(row.key), ...other } : null;
+}
+
+/** The draft a history export carries: the shared slot's, or else any
+ * session's. */
+export function exportedDraft(db: Database) {
+  return readDraft(db).draft ?? otherDraft(db, sharedDraftKey)?.draft ?? null;
+}
+
+const changedElsewhere =
+  "An architecture draft was changed in another session. Your local text is preserved; reload to review the other draft before replacing it.";
+
+function putDraft(
+  db: Database,
+  recorded: RecordedHistory,
+  key: string,
+  version: number,
+  before: unknown,
+  text: string,
+  draft: unknown,
+) {
+  db.prepare(
+    "INSERT INTO authoring_draft VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET version=excluded.version,json=excluded.json",
+  ).run(key, version, text);
+  if (JSON.stringify(before) !== text)
+    recordChange(
+      recorded,
+      "architecture-draft",
+      key,
+      draft,
+      activeRevisionId(db),
+    );
+}
+
 export function saveDraft(
   db: Database,
   recorded: RecordedHistory,
   projectRoot: string,
   expectedVersion: number,
   raw: unknown,
+  key = sharedDraftKey,
 ) {
   const draft = architectureDraftSchema.nullable().parse(raw);
   if (draft?.kind === "document")
@@ -62,24 +113,63 @@ export function saveDraft(
   if (!draftWithinLimit(text)) throw Error(draftTooLarge);
   beginImmediate(db);
   try {
-    const current = readDraft(db);
+    const current = readDraft(db, key);
     if (current.version !== expectedVersion)
-      throw new ArchitectureConflict(
-        "An architecture draft was changed in another session. Your local text is preserved; reload to review the other draft before replacing it.",
-      );
-    db.prepare(
-      "INSERT INTO authoring_draft VALUES('active',?,?) ON CONFLICT(key) DO UPDATE SET version=excluded.version,json=excluded.json",
-    ).run(expectedVersion + 1, text);
-    if (JSON.stringify(current.draft) !== text)
-      recordChange(
-        recorded,
-        "architecture-draft",
-        "active",
-        draft,
-        activeRevisionId(db),
-      );
+      throw new ArchitectureConflict(changedElsewhere);
+    putDraft(
+      db,
+      recorded,
+      key,
+      expectedVersion + 1,
+      current.draft,
+      text,
+      draft,
+    );
     db.exec("COMMIT");
     return { version: expectedVersion + 1, draft };
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+/** Moves the draft of session `from` into session `key`'s slot in one
+ * transaction, each at the version its session read: the draft is never in
+ * both slots, nor lost between them. */
+export function adoptDraft(
+  db: Database,
+  recorded: RecordedHistory,
+  key: string,
+  expectedVersion: number,
+  from: string,
+  fromVersion: number,
+) {
+  beginImmediate(db);
+  try {
+    const current = readDraft(db, key),
+      other = readDraft(db, from);
+    if (
+      current.version !== expectedVersion ||
+      other.version !== fromVersion ||
+      !other.draft ||
+      // This session's own draft is never replaced by another's.
+      current.draft ||
+      key === from
+    )
+      throw new ArchitectureConflict(changedElsewhere);
+    const text = JSON.stringify(other.draft);
+    putDraft(
+      db,
+      recorded,
+      key,
+      expectedVersion + 1,
+      current.draft,
+      text,
+      other.draft,
+    );
+    putDraft(db, recorded, from, fromVersion + 1, other.draft, "null", null);
+    db.exec("COMMIT");
+    return { version: expectedVersion + 1, draft: other.draft };
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
