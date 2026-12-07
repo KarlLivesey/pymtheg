@@ -267,7 +267,11 @@ function fromRows(db: Database): PlanRecords {
   return reader;
 }
 
-function fromItems(items: readonly PlanItem[]): PlanRecords {
+function fromItems(
+  items: readonly PlanItem[],
+  /** Records an imported plan document defined, by ID, with that document. */
+  imported: ReadonlyMap<string, string> = new Map(),
+): PlanRecords {
   const byId = new Map<string, PlanItem>();
   for (const item of items) if (!byId.has(item.id)) byId.set(item.id, item);
   const connections = (item: PlanItem): PlannedConnection[] => [
@@ -323,9 +327,12 @@ function fromItems(items: readonly PlanItem[]): PlanRecords {
         limit,
       ),
     record: (id) => byId.get(bare(id)),
-    // The native plan's records only (rows behind the active revision).
-    documentOf: (id) => (byId.has(bare(id)) ? nativePlanPath : undefined),
-    definedIn: (id) => (byId.has(bare(id)) ? [nativePlanPath] : []),
+    documentOf: (id) =>
+      byId.has(bare(id))
+        ? (imported.get(bare(id)) ?? nativePlanPath)
+        : undefined,
+    definedIn: (id) =>
+      byId.has(bare(id)) ? [imported.get(bare(id)) ?? nativePlanPath] : [],
     satisfiersOf: (id) => [...(byTarget().get("plan:" + bare(id)) ?? [])],
     partsOf: (id) => [...(byParent().get("plan:" + bare(id)) ?? [])],
     // Every record is already in memory.
@@ -340,9 +347,13 @@ function fromItems(items: readonly PlanItem[]): PlanRecords {
   return reader;
 }
 
-/** The records of a plan read in full (an earlier revision's). */
-export function planRecordsOf(items: readonly PlanItem[]): PlanRecords {
-  return fromItems(items);
+/** The records of a plan read in full (an earlier revision's), with the
+ * imported plan document of each record one defined. */
+export function planRecordsOf(
+  items: readonly PlanItem[],
+  imported: ReadonlyMap<string, string> = new Map(),
+): PlanRecords {
+  return fromItems(items, imported);
 }
 
 /** The records from the rows when they are current, else from `items`
