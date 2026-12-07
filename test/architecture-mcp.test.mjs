@@ -342,6 +342,16 @@ test("agents search every part of long records in a read-only store without chan
         JSON.stringify(unrelated),
         /not two revisions of one catalogue/,
       );
+      // A source contract's function is not a catalogue record to model.
+      const contract = await raw({
+        section: "model",
+        id: "source:design.pym#unfinished",
+      });
+      assert.equal(contract.isError, true);
+      assert.match(
+        JSON.stringify(contract),
+        /not a function record of an imported catalogue.*check_design/,
+      );
     });
     assert.equal(errors, "");
     assert.deepEqual(await readFile(file), bytes);
