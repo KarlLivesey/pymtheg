@@ -11,6 +11,8 @@ export const layout = {
   /** The files auto-sync read, by stat key, for a warm start (graph/known-files.ts). */
   knownFiles: ".pymtheg/rebuildable/known-files.json",
   runs: ".pymtheg/rebuildable/runs.sqlite",
+  /** Every MCP run's results, by run ID (mcp/run-history.ts). */
+  verification: ".pymtheg/rebuildable/verification.sqlite",
   /** Where this machine's import sources outside the project are: import
    * source ID → real path, never shared (architecture/import-locations.ts). */
   importLocations: ".pymtheg/rebuildable/import-locations.json",
