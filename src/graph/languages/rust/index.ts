@@ -21,6 +21,7 @@ import {
   type RustRecord,
 } from "./index-input.js";
 import { rustPhases } from "./index-phases.js";
+import { movedOffsets } from "./incremental.js";
 import { movedRecord, sameDecisions, storedDecisions } from "./moved-facts.js";
 import { cargoHome, dependencySources } from "./dependency-source.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
@@ -213,11 +214,14 @@ const rust: LanguageModule = {
       )[0];
       const record = parsed && movedRecord(previous.result, parsed.result);
       const decisions = record
-        ? storedDecisions(await previousLinks(new Set([path!])))
+        ? storedDecisions(
+            await previousLinks(new Set([path!])),
+            movedOffsets(previous.result, record),
+          )
         : undefined;
       const declined = !record
         ? "record"
-        : decisions?.length !== record.links.length
+        : decisions?.resolutions.length !== record.links.length
           ? "stored-links"
           : !sameDecisions(record, decisions)
             ? "decisions"
@@ -229,8 +233,8 @@ const rust: LanguageModule = {
           files: [{ path: path!, result: record! }],
           resolutionFiles: [path!],
           resolution: {
-            resolutions: decisions!,
-            links: [],
+            resolutions: decisions!.resolutions,
+            links: decisions!.derived,
             missingLinkReason: "analysis-resolution-disagreement",
           },
         };

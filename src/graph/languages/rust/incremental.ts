@@ -269,12 +269,46 @@ export function decisionDigest(
     JSON.stringify([
       resolutions.map(canonical).sort((a, b) => compare(a.linkId, b.linkId)),
       derived
-        .map((link) => ({
-          ...link,
-          range: { start: rank(link.range.start), end: rank(link.range.end) },
-        }))
-        .map((link) => JSON.stringify(link))
+        .map(({ range, targetId, candidateIds, library, libraries, ...link }) =>
+          JSON.stringify({
+            ...link,
+            range: { start: rank(range.start), end: rank(range.end) },
+            decision: canonical(
+              (library !== undefined
+                ? { linkId: "", library }
+                : candidateIds !== undefined
+                  ? {
+                      linkId: "",
+                      candidateIds,
+                      ...(libraries === undefined ? {} : { libraries }),
+                    }
+                  : {
+                      linkId: "",
+                      targetId: targetId ?? null,
+                    }) as LinkResolution,
+            ),
+          }),
+        )
         .sort(compare),
     ]),
   );
+}
+
+/**
+ * C-36: where each offset of `before`'s facts lies in `after`'s, for two
+ * records whose facts are the same up to offset ranks (rustFingerprint);
+ * undefined for an offset the facts do not hold.
+ */
+export function movedOffsets(
+  before: ParseResult,
+  after: ParseResult,
+): (offset: number) => number | undefined {
+  const old = offsetRanks(before.symbols, before.links, record(before.data));
+  const now = [
+    ...offsetRanks(after.symbols, after.links, record(after.data)).keys(),
+  ].sort((a, b) => a - b);
+  return (offset) => {
+    const rank = old.get(offset);
+    return rank === undefined ? undefined : now[rank];
+  };
 }

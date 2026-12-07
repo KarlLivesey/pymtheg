@@ -177,7 +177,7 @@ export function macroBodyCalls(
         )
           reasons.push("macro-body-name-unverified");
         const base = {
-          key: `macro-body:${site.range.start}:${index++}`,
+          key: `macro-body:${site.id}:${index++}`,
           file: site.file,
           sourceId: site.sourceId,
           kind: "calls",

@@ -14,10 +14,12 @@
  * the decisions read back must give the digest the analysis recorded
  * (decisionDigest). The analysis adds only offset-free values (conditions,
  * open-link reasons and targets, receiver typing, the file symbol's crate),
- * listed below; any other difference, a derived link (whose key the store
- * does not keep) or a toolchain record leaves the file to the analysis.
+ * listed below. A derived link is emitted again with the key it recorded
+ * (resolve-common.ts keyed) and its range moved by rank. Any other
+ * difference, or a toolchain record, leaves the file to the analysis.
  */
 import type {
+  AddedLink,
   GraphLibrary,
   GraphLink,
   Json,
@@ -144,40 +146,70 @@ const target = (stored: GraphLibrary): LibraryTarget => ({
   evidence: stored.evidence,
 });
 
+/** A stored link's decision, as the resolve phase gave it. */
+function stored(link: GraphLink) {
+  const libraries = (link.libraries ?? []).map(target);
+  if (link.resolution === "library") return { library: libraries[0]! };
+  if (
+    link.resolution === "resolved" &&
+    (link.candidates.length || libraries.length)
+  )
+    return {
+      candidateIds: link.candidates.map((candidate) => candidate.id),
+      ...(libraries.length ? { libraries } : {}),
+    };
+  return link.resolution === "resolved" && link.targetId !== null
+    ? { targetId: link.targetId }
+    : undefined;
+}
+
 /**
- * The decisions the store holds for one file's parsed links, as the
- * resolve phase gave them; undefined when the file has an added link.
+ * The decisions the store holds for one file: its parsed links' and the
+ * links derived in it, each emitted again with its recorded key and its
+ * range moved (`move`); undefined when a derived link has no recorded key
+ * or an offset the file's facts do not hold.
  */
 export function storedDecisions(
   links: readonly GraphLink[],
-): LinkResolution[] | undefined {
-  if (links.some((link) => link.origin !== "parse")) return undefined;
-  return links.map((link): LinkResolution => {
-    const libraries = (link.libraries ?? []).map(target);
-    if (link.resolution === "library")
-      return { linkId: link.id, library: libraries[0]! };
-    if (
-      link.resolution === "resolved" &&
-      (link.candidates.length || libraries.length)
-    )
-      return {
+  move: (offset: number) => number | undefined,
+): { resolutions: LinkResolution[]; derived: AddedLink[] } | undefined {
+  const resolutions: LinkResolution[] = [];
+  const derived: AddedLink[] = [];
+  for (const link of links) {
+    const decision = stored(link);
+    if (link.origin === "parse") {
+      resolutions.push({
         linkId: link.id,
-        candidateIds: link.candidates.map((candidate) => candidate.id),
-        ...(libraries.length ? { libraries } : {}),
-      };
-    return {
-      linkId: link.id,
-      targetId: link.resolution === "resolved" ? link.targetId : null,
-    };
-  });
+        ...(decision ?? { targetId: null }),
+      });
+      continue;
+    }
+    const key = fields(link.data).derivedKey;
+    const start = move(link.range.start),
+      end = move(link.range.end);
+    if (typeof key !== "string" || start === undefined || end === undefined)
+      return undefined;
+    derived.push({
+      key,
+      file: link.file,
+      sourceId: link.sourceId,
+      kind: link.kind,
+      targetName: link.targetName,
+      range: { start, end },
+      ...(link.data === undefined ? {} : { data: link.data }),
+      ...decision,
+    });
+  }
+  return { resolutions, derived };
 }
 
 /** Whether `decisions` are the ones the stored record's digest names. */
 export function sameDecisions(
   record: ParseResult,
-  decisions: readonly LinkResolution[],
+  decisions: { resolutions: LinkResolution[]; derived: AddedLink[] },
 ): boolean {
   return (
-    fields(record.data).decisions === decisionDigest(record, decisions, [])
+    fields(record.data).decisions ===
+    decisionDigest(record, decisions.resolutions, decisions.derived)
   );
 }
