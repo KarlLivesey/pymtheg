@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { browserExecutable, browserType } from "./browser-launch.mjs";
 import { browserEvidence } from "./browser-evidence.mjs";
 import { expect as baseExpect } from "@playwright/test";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { executeGraph } from "../dist/graph/commands.js";
@@ -256,6 +256,39 @@ try {
     }),
   });
   assert.equal(stale.status, 409, await stale.text());
+  // So is one whose code changed (and was indexed) since it was offered,
+  // with the plan unchanged: the plan is never made to match code that is
+  // gone.
+  await changePlanVersion({
+    root,
+    writer,
+    action: "plan",
+    items: [{ item: "TOTAL", disconnect: [{ kind: "calls", to: "TAX" }] }],
+  });
+  const api = async (path, data) =>
+    fetch(new URL(path, app.url), {
+      method: data ? "POST" : "GET",
+      headers: {
+        authorization: `Bearer ${app.token}`,
+        "content-type": "application/json",
+      },
+      ...(data ? { body: JSON.stringify(data) } : {}),
+    });
+  const offered = (await (await api("/api/code-graph/drift")).json()).change;
+  assert.deepEqual(offered.items, [
+    { item: "TOTAL", connections: [{ kind: "calls", to: "TAX" }] },
+  ]);
+  const total = join(root, "service/pricing/total.go");
+  await writeFile(
+    total,
+    (await readFile(total, "utf8")).replace("sum + taxFor(sum)", "sum"),
+  );
+  await executeGraph({ command: "index", root });
+  const codeChanged = await api("/api/code-graph/drift-fix", {
+    revision: offered.revision,
+    items: offered.items,
+  });
+  assert.equal(codeChanged.status, 409, await codeChanged.text());
   console.log(
     "The code graph opens folders, files and declarations with their source, focuses on what touches a declaration, and plans items from the graph where they will live and as parts of a planned item.",
   );

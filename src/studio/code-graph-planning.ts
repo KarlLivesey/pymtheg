@@ -15,6 +15,7 @@ import {
   saveRecords,
 } from "../architecture/plan-versions-store.js";
 import { planDrift } from "../architecture/plan-drift.js";
+import { driftHints } from "../architecture/plan-drift-hints.js";
 import { planRecords } from "../architecture/plan-records.js";
 import { PlanVersionError } from "../architecture/plan-versions.js";
 import {
@@ -258,8 +259,9 @@ const driftChangeSchema = z
   .strict();
 
 /** The record edit drift offered (`plan-drift-hints.ts`), made as the user
- * confirmed it: only against the plan revision the drift was read at, so a
- * plan changed since is refused (409), never overwritten. It changes record
+ * confirmed it: only against the plan revision the drift was read at, and
+ * only while the drift read now still offers every edit, so a plan or code
+ * changed since is refused (409), never overwritten. It changes record
  * connections only, not plan versions. Answers with the drift left. */
 export async function applyDriftChange(service: StudioService, raw: unknown) {
   const parsed = driftChangeSchema.safeParse(raw);
@@ -271,6 +273,33 @@ export async function applyDriftChange(service: StudioService, raw: unknown) {
     throw new StudioError(
       409,
       "The plan changed since this drift was read; nothing was changed. Read the drift again.",
+    );
+  // The code may have changed (and been indexed) since the drift was read,
+  // with the plan unchanged: each offered edit must still be one the drift
+  // offers now, or the plan would be changed to match code that is gone.
+  const now = driftHints(
+    await planDrift({ root, storedGraph: true, limit: 1000 }),
+    {},
+  ).change;
+  const offeredNow = new Set(
+    now.flatMap((c) => [
+      ...(c.connections ?? []).map((x) => `${c.item} + ${x.kind} ${x.to}`),
+      ...(c.disconnect ?? []).map((x) => `${c.item} - ${x.kind} ${x.to}`),
+    ]),
+  );
+  const stale = parsed.data.items.some(
+    (c) =>
+      (c.connections ?? []).some(
+        (x) => !offeredNow.has(`${c.item} + ${x.kind} ${x.to}`),
+      ) ||
+      (c.disconnect ?? []).some(
+        (x) => !offeredNow.has(`${c.item} - ${x.kind} ${x.to}`),
+      ),
+  );
+  if (stale)
+    throw new StudioError(
+      409,
+      "The code changed since this drift was read; nothing was changed. Read the drift again.",
     );
   const next = planRecords(
     snapshot.plan.items,
