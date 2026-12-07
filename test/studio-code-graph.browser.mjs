@@ -217,6 +217,9 @@ try {
   await expect(editForm.getByLabel("Status", { exact: true })).toHaveValue(
     "proposed",
   );
+  await editForm.getByRole("button", { name: "Cancel" }).click();
+  const revisionSelect = page.getByLabel("Stored revision");
+  const builtAt = await revisionSelect.inputValue();
   // Drift in the planning view: a hint per item, and the offered change
   // applied only after a confirmation that lists it.
   await changePlanVersion({
@@ -289,6 +292,34 @@ try {
     items: offered.items,
   });
   assert.equal(codeChanged.status, 409, await codeChanged.text());
+  // An earlier revision shows the status it stored, in the list and the
+  // record alike; the current one shows it from its linked code.
+  const recordStatus = async (revision) => {
+    await revisionSelect.selectOption(revision);
+    const row = page.getByRole("button", { name: /^Compute the total/ });
+    await row.first().click();
+    const detail = page.locator(".architecture-detail");
+    await expect(
+      detail.getByRole("heading", { level: 2, name: "Compute the total" }),
+    ).toBeVisible();
+    return [
+      await row.first().innerText(),
+      await detail.locator(".eyebrow").innerText(),
+      await detail.locator(".badge.pending").first().innerText(),
+    ];
+  };
+  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  const [pastRow, pastEyebrow, pastBadge] = await recordStatus(builtAt);
+  assert.match(pastRow, /function · proposed/);
+  assert.match(pastEyebrow, /STATUS IS A RECORDED CLAIM/);
+  assert.equal(pastBadge, "proposed");
+  const current = await revisionSelect
+    .locator("option", { hasText: "Current" })
+    .getAttribute("value");
+  const [nowRow, nowEyebrow, nowBadge] = await recordStatus(current);
+  assert.match(nowRow, /function · built/);
+  assert.match(nowEyebrow, /STATUS FROM LINKED CODE/);
+  assert.equal(nowBadge, "built");
   console.log(
     "The code graph opens folders, files and declarations with their source, focuses on what touches a declaration, and plans items from the graph where they will live and as parts of a planned item.",
   );
