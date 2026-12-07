@@ -202,6 +202,9 @@ test("generic types, operations and interfaces keep their shape in every target"
         // Result of another Ok type.
         "flow chain(id: String) -> Result<String, Fail> { call tagOne(id) as r; let u = r?; return Ok(id); } " +
         "flow relay(id: String) -> Result<String, Fail> { call tagOne(id) as r; match r { Ok(u) => { return Ok(id); } _ => { propagate r; } } } " +
+        // Branch blocks sharing a bounded channel: send, close, a receiving
+        // loop, recv and select.
+        "flow piped(ids: List<String>) -> Unit bound ids <= 4 { let q: Channel<String> = channel(2); parallel { branch { for i in ids { send q(i); } close q; } branch { recv q as got; for rest in q { call label(rest); } } branch { select { recv q as x => { } } } } return unit; } " +
         "op ping(id: String) -> Unit; flow pingAll(ids: List<String>) -> Unit bound ids <= 4 { parallel for i in ids { call ping(i) as done; } assert done == unit; } " +
         // Each thread shares the other locals by reference (DB-52).
         "op pair(a: String, b: String) -> Unit; flow pairAll(ids: List<String>, prefix: String) -> Unit bound ids <= 4 { parallel for i in ids { call pair(prefix, i); } } " +
@@ -316,6 +319,36 @@ test("generic types, operations and interfaces keep their shape in every target"
           rust: /if iterations\d* >= bound\d* \{/,
         }[target],
       );
+      // Channels: the target's own bounded queue, branches run at once.
+      for (const text of {
+        typescript: [
+          "export async function piped(",
+          "pymthegChannel(2n)",
+          "await Promise.all([",
+          "await pymthegSend(q, i);",
+          "pymthegClose(q);",
+          "const got: Option<string> = await pymthegRecv(q);",
+          'if (pymthegReady(q, "recv")) {',
+        ],
+        go: [
+          "q := make(chan string, 2)",
+          "go func() {",
+          "q <- i",
+          "close(q)",
+          "for rest := range q {",
+          "gotReceived, ok := <-q",
+          "case xReceived, ok2 := <-q:",
+        ],
+        rust: [
+          "let q: PymthegChannel<std::string::String> = pymtheg_channel(2usize);",
+          "std::thread::scope(|scope| {",
+          "pymtheg_until(|| pymtheg_try_send(&q, &sent));",
+          "pymtheg_close(&q);",
+          "pymtheg_until(|| pymtheg_try_recv(&q))",
+          "fn pymtheg_try_recv<T>(",
+        ],
+      }[target])
+        assert.ok(result.source.includes(text), text);
       // Each passes the error on, rebuilt in the flow's own result type.
       for (const flow of ["chain", "relay"])
         assert.match(

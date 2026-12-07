@@ -22,6 +22,7 @@ import { mapBuiltin } from "../semantic/core-maps.js";
 import { setBuiltin } from "../semantic/core-sets.js";
 import { stringBuiltin } from "../semantic/core-strings.js";
 import type { ContractType } from "./document.js";
+import { preludeFile } from "../semantic/prelude.js";
 
 export type ContractExpr =
   | { kind: "literal"; value: boolean | string | null }
@@ -217,7 +218,8 @@ export type ContractStatement =
   | {
       kind: "for";
       name: string;
-      over: "count" | "list";
+      /** `channel`: receives until the channel is closed and drained. */
+      over: "count" | "list" | "channel";
       source: ContractExpr;
       body: ContractStatement[];
       element?: ContractType;
@@ -260,7 +262,42 @@ export type ContractStatement =
   | { kind: "note"; text: string }
   /** A path the design's checks rule out; it fails if ever run. */
   | { kind: "unreachable"; reason: string }
+  /** `let q: Channel<T> = channel(n)`: a flow's own bounded queue of at
+   * most `capacity` values of `element`. */
+  | {
+      kind: "channel";
+      name: string;
+      element: ContractType;
+      capacity: ContractExpr;
+    }
+  /** The branch blocks of a parallel block: each runs its statements at
+   * once with the others; the block ends when every branch has. A branch
+   * changes no outer local and does not leave the flow. */
+  | { kind: "branches"; branches: ContractStatement[][] }
+  /** Puts `value` in the channel, waiting while it is full. */
+  | { kind: "send"; channel: string; value: ContractExpr }
+  /** No more sends; receivers end once it is drained. */
+  | { kind: "close"; channel: string }
+  /** Takes one value, waiting while the channel is empty and open: `name`
+   * is the built-in Option `option`, Some(value) or None once the channel
+   * is closed and drained. */
+  | ({ kind: "recv" } & ChannelReceive)
+  /** Waits until one arm's channel operation can go on, then runs one. */
+  | {
+      kind: "select";
+      arms: ((
+        | ({ op: "recv" } & ChannelReceive)
+        | { op: "send"; channel: string; value: ContractExpr }
+      ) & { body: ContractStatement[] })[];
+    }
   | { kind: "unknown"; reason: string };
+/** A receive into `name`, an `option` (the built-in Option of `element`). */
+export interface ChannelReceive {
+  channel: string;
+  name: string;
+  element: ContractType;
+  option: { unionId: string; unionArgs?: ContractType[] };
+}
 export interface ContractBody {
   statements: ContractStatement[];
   cancel?: ContractStatement[];
@@ -778,6 +815,24 @@ export function lowerBody(
       }
     }
   };
+  /** A receive from `channel` into `name`, bound to the built-in Option of
+   * the channel's element. */
+  const receive = (channel: string, name: string): ChannelReceive => {
+    const t = locals.get(channel);
+    const option = ir.declarations.find(
+      (x) => x.span.file === preludeFile && x.name === "Option",
+    );
+    if (t?.kind !== "channel" || !option)
+      throw new BodyUnsupported(`Unknown channel ${channel}`);
+    const value: Type = { kind: "nominal", id: option.id, args: [t.element] };
+    bind(name, value);
+    return {
+      channel,
+      name,
+      element: type(t.element),
+      option: { unionId: option.id, unionArgs: [type(t.element)] },
+    };
+  };
   /**
    * A block's statements. `let x = r?;` becomes a match on the Result `r`
    * whose Ok arm binds `x` and holds the rest of the block, and whose every
@@ -873,6 +928,17 @@ export function lowerBody(
   const statement = (s: Stmt): ContractStatement => {
     switch (s.kind) {
       case "parallel": {
+        if (s.body.some((b) => b.kind === "branch"))
+          return {
+            kind: "branches",
+            branches: s.body.map((b) =>
+              b.kind === "branch"
+                ? block(b.body)
+                : (() => {
+                    throw new BodyUnsupported("A parallel block mixes kinds");
+                  })(),
+            ),
+          };
         let each: Extract<ContractStatement, { kind: "parallel" }>["each"];
         if (s.each) {
           const t = typeOf(s.each.count),
@@ -900,8 +966,21 @@ export function lowerBody(
       case "let": {
         const t = s.type ? ir.types.get(nodeKey(s.type.span)) : typeOf(s.expr);
         if (!t) throw new BodyUnsupported(`Untyped local ${s.name}`);
-        if (t.kind === "channel")
-          throw new BodyUnsupported("Channels are not emitted yet");
+        if (t.kind === "channel") {
+          // `channel(n)`: the capacity is the call's argument.
+          const capacity =
+            s.expr.kind === "call" && s.expr.args[0]
+              ? expr(s.expr.args[0].expr)
+              : undefined;
+          if (!capacity) throw new BodyUnsupported("A channel without a size");
+          bind(s.name, t);
+          return {
+            kind: "channel",
+            name: s.name,
+            element: type(t.element),
+            capacity,
+          };
+        }
         const value = expr(s.expr);
         bind(s.name, t);
         return {
@@ -995,6 +1074,17 @@ export function lowerBody(
       }
       case "for": {
         const t = typeOf(s.count);
+        if (t?.kind === "channel") {
+          bind(s.name, t.element);
+          return {
+            kind: "for",
+            name: s.name,
+            over: "channel",
+            source: expr(s.count),
+            element: type(t.element),
+            body: block(s.body),
+          };
+        }
         const element = t?.kind === "list" ? t.element : t;
         bind(s.name, element);
         return {
@@ -1069,14 +1159,29 @@ export function lowerBody(
       case "try":
         // Lowered by `block`, with the rest of its block.
         throw new BodyUnsupported("? outside a block");
-      case "branch":
       case "send":
+        return { kind: "send", channel: s.channel, value: expr(s.value) };
       case "close":
+        return { kind: "close", channel: s.channel };
       case "recv":
+        return { kind: "recv", ...receive(s.channel, s.name) };
       case "select":
-        throw new BodyUnsupported(
-          "Channels and branch blocks are not emitted yet",
-        );
+        return {
+          kind: "select",
+          arms: s.arms.map((arm) => {
+            const head =
+              arm.op === "recv"
+                ? { op: "recv" as const, ...receive(arm.channel, arm.name) }
+                : {
+                    op: "send" as const,
+                    channel: arm.channel,
+                    value: expr(arm.value),
+                  };
+            return { ...head, body: block(arm.body) };
+          }),
+        };
+      case "branch":
+        throw new BodyUnsupported("A branch outside a parallel block");
     }
   };
   if (d.kind === "op") return undefined;
