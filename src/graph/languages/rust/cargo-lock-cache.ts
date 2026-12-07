@@ -152,17 +152,21 @@ function registryState(home: string, names: readonly string[]) {
       ),
     ]),
     cache: list(cache).map((registry) => {
-      const files = list(join(cache, registry));
+      // Each file under every name it can belong to: `<name>-<digit>…`.
+      const byName = new Map<string, string[]>();
+      for (const file of list(join(cache, registry)))
+        for (let at = file.indexOf("-"); at > 0; at = file.indexOf("-", at + 1))
+          if (/\d/.test(file[at + 1] ?? "")) {
+            const name = file.slice(0, at);
+            byName.set(name, [...(byName.get(name) ?? []), file]);
+          }
       return [
         registry,
         sorted.map((name) =>
-          files
-            .filter(
-              (file) =>
-                file.startsWith(`${name}-`) &&
-                /^\d/.test(file.slice(name.length + 1)),
-            )
-            .map((file) => [file, sizeStamp(join(cache, registry, file))]),
+          (byName.get(name) ?? []).map((file) => [
+            file,
+            sizeStamp(join(cache, registry, file)),
+          ]),
         ),
       ];
     }),
