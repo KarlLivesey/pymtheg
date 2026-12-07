@@ -15,7 +15,7 @@
  * A question is answered by a settled record that satisfies it (a decision,
  * once accepted), by the same rule: it shows answered, or open until then. */
 import { progressContext } from "./plan-progress.js";
-import type { ItemLink } from "./plan-versions.js";
+import type { ItemLink, PlanVersionEntry } from "./plan-versions.js";
 import type { PlanRecords } from "./plan-records-read.js";
 import type { PlanItem, PlanKind } from "./schema.js";
 
@@ -56,10 +56,19 @@ export function questionAnswers(
   records: Pick<PlanRecords, "record" | "satisfiersOf" | "partsOf">,
   progress: { state: (item: string) => string },
   question: string,
+  /** A version's entries, when the answer is read in that version: a
+   * question that entered it with code (a baseline) counts only satisfiers
+   * planned in it, as its progress does. */
+  entryOf: (item: string) => PlanVersionEntry | undefined = () => undefined,
 ): string[] {
+  const inVersion = !!entryOf(question)?.baseline;
   return records
     .satisfiersOf(question)
-    .filter((s) => progress.state(s) === "built")
+    .filter(
+      (s) =>
+        (!inVersion || entryOf(s) !== undefined) &&
+        progress.state(s) === "built",
+    )
     .map((s) => "plan:" + s);
 }
 
@@ -70,8 +79,11 @@ export function* codeItemStatuses(
   records: PlanRecords,
   linksOf: (item: string) => readonly ItemLink[],
   items: Iterable<PlanItem>,
+  /** A version's entries, to read the statuses in that version (its
+   * baselines); by default, outside any version. */
+  entryOf: (item: string) => PlanVersionEntry | undefined = () => undefined,
 ): Generator<[string, CodeItemStatus]> {
-  const progress = progressContext(records, linksOf, () => undefined);
+  const progress = progressContext(records, linksOf, entryOf);
   for (const r of items)
     if (codeKinds.has(r.kind)) {
       const state = progress.state(r.id);
@@ -88,7 +100,7 @@ export function* codeItemStatuses(
         r.id,
         r.status === "superseded"
           ? "superseded"
-          : questionAnswers(records, progress, r.id).length
+          : questionAnswers(records, progress, r.id, entryOf).length
             ? "answered"
             : "open",
       ];

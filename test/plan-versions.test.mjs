@@ -323,12 +323,18 @@ test("plan versions: built comes from code links; finish needs every item built,
       action: "plan",
       items: [{ item: "R2", note: "Later, in v2." }],
     });
+    const r2 = await planItemDetail({ ...options, item: "R2" });
     assert.deepEqual(
       [
         (await planItemDetail({ ...options, item: "R2", version: "v1" })).note,
-        (await planItemDetail({ ...options, item: "R2" })).note,
+        r2.note,
       ],
       ["", "Later, in v2."],
+    );
+    // Each save that changed R2 is in its history, newest first.
+    assert.deepEqual(
+      [r2.changes[0].change, r2.changes.at(-1).change],
+      ["changed", "added"],
     );
     // A built item planned again is built only once its linked code changes.
     await changePlanVersion({
@@ -1057,6 +1063,27 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     assert.deepEqual(
       [again.created, again.updated, again.removed.map((r) => r.item)],
       [[], ["R10"], ["D10"]],
+    );
+    // Planned again with their code (a baseline), F1 and Q1 are new work in
+    // v3: read in v3, the function is planned and the question open, with
+    // no answer from outside v3; outside any version they stay as built.
+    await createCodeLink({ ...options, record: "Q1", selector: "start" });
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "F1" }, { item: "Q1" }],
+    });
+    const shown = async (version) => {
+      const f = await planItemDetail({ ...options, item: "F1", version });
+      const q = await planItemDetail({ ...options, item: "Q1", version });
+      return [f.status, q.status, q.answeredBy];
+    };
+    assert.deepEqual(
+      [await shown("v3"), await shown(undefined)],
+      [
+        ["planned", "open", []],
+        ["built", "answered", ["plan:D1"]],
+      ],
     );
   } finally {
     await rm(root, { recursive: true, force: true });

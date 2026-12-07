@@ -51,7 +51,9 @@ export function PlanEditor({
   onOpenSource?: ((file: string) => void) | undefined;
 }) {
   const [item, setItem] = useState<PlanItem>(
-    initial ?? newPlanItem(crypto.randomUUID()),
+    // A new record's ID is assigned when it is saved (R1, R2, …) unless
+    // one is typed.
+    initial ?? newPlanItem(""),
   );
   const initialItem = useRef(JSON.stringify(item));
   // A code item's (or built component's) status comes from its code links:
@@ -104,7 +106,7 @@ export function PlanEditor({
   const { byId, need } = lookup;
   useEffect(() => {
     need([
-      ...(editing ? [] : ["plan:" + item.id]),
+      ...(editing || !item.id ? [] : ["plan:" + item.id]),
       item.parent,
       ...item.links.map((link) => link.target),
     ]);
@@ -158,6 +160,7 @@ export function PlanEditor({
             className="text-input"
             value={item.id}
             maxLength={120}
+            placeholder={editing ? "" : "Assigned when saved (R1, R2, …)"}
             onChange={(e) => change("id", e.target.value)}
           />
         </label>
@@ -530,7 +533,7 @@ export function PlanEditor({
           busy ||
           sourceBusy ||
           idConflict ||
-          !item.id.trim() ||
+          (editing && !item.id.trim()) ||
           !item.title.trim() ||
           !item.owner.trim()
         }
@@ -546,7 +549,18 @@ export function PlanEditor({
           void api("architecture/plan", {
             revision,
             target: targetRecord,
-            item: planItemSchema.parse(item),
+            item: item.id.trim()
+              ? planItemSchema.parse(item)
+              : {
+                  id: "",
+                  ...planItemSchema
+                    .omit({ id: true })
+                    .parse(
+                      Object.fromEntries(
+                        Object.entries(item).filter(([key]) => key !== "id"),
+                      ),
+                    ),
+                },
             label: (editing ? "Update: " : "Add: ") + item.title.slice(0, 140),
             answer: "saved",
           })

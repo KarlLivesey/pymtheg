@@ -9,6 +9,10 @@ import { plannedItemSchema } from "../architecture/plan-item-input.js";
 import { planDrift } from "../architecture/plan-drift.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
+  checkpointPage,
+  restoreCheckpoint,
+} from "../architecture/plan-restore.js";
+import {
   changePlanVersion,
   planItemDetail,
   planVersionStatus,
@@ -60,6 +64,11 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
   remove RECORD                          delete a record nothing depends on (no connections,
                                          parts, document references, code links or finished
                                          version); earlier revisions keep it
+  checkpoints [--limit N]                saved checkpoints of the plan and documents, newest first
+  restore CHECKPOINT                     make an earlier checkpoint current again (ID or a prefix
+                                         of 8+ characters), saved as a new checkpoint; refused
+                                         while a record it would delete has a code link or is
+                                         planned in the open version; versions and links stay
   finish NEXT_ID [--title TEXT] [--note TEXT]
                                          exit 1 while items are neither built, dropped nor carried
 `;
@@ -233,6 +242,7 @@ export async function planCommand(
       "--reason",
       "--file",
       "--from-document",
+      "--limit",
       ...recordOptions,
     ];
     for (let i = 1; i < args.length; i++) {
@@ -311,6 +321,10 @@ export async function planCommand(
           (v) =>
             `  ${v.version} (${v.status}): ${v.state}${v.reason ? ` (${v.reason})` : ""}`,
         ),
+        ...d.changes.map((c) => `  ${c.change} ${c.created} "${c.label}"`),
+        ...(d.changesTotal > d.changes.length
+          ? [`  … ${d.changesTotal - d.changes.length} earlier changes`]
+          : []),
       ];
     } else if (sub === "versions") {
       if (positional.length) throw usage("plan versions takes no arguments");
@@ -348,6 +362,35 @@ export async function planCommand(
         ...d.unconfirmed.map(
           (m) => `UNCONFIRMED ${m.from} ${m.kind} ${m.to}: ${m.reason}`,
         ),
+      ];
+    } else if (sub === "checkpoints") {
+      if (positional.length) throw usage("plan checkpoints takes no arguments");
+      const limit = Number(values.get("--limit") ?? 20);
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100)
+        throw usage("--limit must be a whole number from 1 to 100");
+      const page = await checkpointPage(common, 0, limit);
+      data = page;
+      lines = page.items.length
+        ? [
+            ...page.items.map(
+              (c) =>
+                `${c.id.slice(0, 12)}  ${c.created}  ${c.id === page.current ? "current  " : ""}${c.label}`,
+            ),
+            ...(page.total > page.items.length
+              ? [`${page.total - page.items.length} older not shown`]
+              : []),
+          ]
+        : ["No checkpoints yet."];
+    } else if (sub === "restore") {
+      const restored = await restoreCheckpoint({
+        ...common,
+        checkpoint: one("CHECKPOINT"),
+      });
+      data = restored;
+      lines = [
+        restored.unchanged
+          ? `Checkpoint ${restored.restored} already matches the current plan; nothing was saved.`
+          : `Restored ${restored.restored}; new checkpoint ${restored.checkpoint.slice(0, 12)}.`,
       ];
     } else if (sub === "remove") {
       const removed = await removePlanRecord({

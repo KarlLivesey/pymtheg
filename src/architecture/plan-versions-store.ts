@@ -72,6 +72,7 @@ import type { DatabaseSync as Database } from "node:sqlite";
 import type { ArchitectureStore } from "./store.js";
 import type { CheckpointOptions } from "./store-content.js";
 import { versionShape, type PlanReading } from "./plan-version-shape.js";
+import { recordHistory } from "./plan-rows.js";
 import * as graphStore from "../graph/store.js";
 import { prepareRecordCode } from "./code-links.js";
 import { planEntity } from "./plan-entity.js";
@@ -1129,6 +1130,15 @@ export interface PlanItemDetail {
     reason?: string;
   }[];
   versionsTotal: number;
+  /** The record's latest changes (up to 20), newest first, each with the
+   * checkpoint that saved it, and how many there are. */
+  changes: {
+    checkpoint: string;
+    label: string;
+    created: string;
+    change: string;
+  }[];
+  changesTotal: number;
   graph: GraphSummary | null;
 }
 export interface PlanItemDetailInput extends CodeLinkOptions {
@@ -1177,6 +1187,20 @@ export async function planQuestionAnswers(
   });
 }
 
+/** A record's latest changes, for its detail. */
+function recordChangesPage(store: ArchitectureStore, id: string) {
+  const page = recordHistory(store.db, id, 0, 20);
+  return {
+    changes: page.items.map(({ checkpoint, label, created, change }) => ({
+      checkpoint,
+      label,
+      created,
+      change,
+    })),
+    changesTotal: page.total,
+  };
+}
+
 /** One planned item: its note, planned and code connections, and version history. */
 export async function planItemDetail(
   input: PlanItemDetailInput,
@@ -1192,6 +1216,11 @@ export async function planItemDetail(
         `No plan version ${input.version}.`,
       );
     const snapshot = shaped.plan;
+    // Read in a named version, the item's status and answers use that
+    // version's entries and baselines, as its status rows do.
+    const versionId = shaped.version?.id;
+    const entryOf = (item: string) =>
+      versionId ? table.versionEntry(store.db, versionId, item) : undefined;
     const record = snapshot.records.record(id);
     if (!record)
       throw new PlanVersionError(
@@ -1216,7 +1245,7 @@ export async function planItemDetail(
       owner: record.owner,
       status: statusFromCode(record.kind)
         ? (new Map(
-            codeItemStatuses(snapshot.records, code.linksOf, [record]),
+            codeItemStatuses(snapshot.records, code.linksOf, [record], entryOf),
           ).get(id) ?? record.status)
         : record.status,
       note: record.detail,
@@ -1227,8 +1256,9 @@ export async function planItemDetail(
             // The rule the question's status reads (codeItemStatuses).
             answeredBy: questionAnswers(
               snapshot.records,
-              progressContext(snapshot.records, code.linksOf, () => undefined),
+              progressContext(snapshot.records, code.linksOf, entryOf),
               id,
+              entryOf,
             ),
           }
         : {}),
@@ -1276,6 +1306,7 @@ export async function planItemDetail(
         ...(entry.reason ? { reason: entry.reason } : {}),
       })),
       versionsTotal: history.total,
+      ...recordChangesPage(store, id),
       graph: code.summary,
     };
   });

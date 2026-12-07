@@ -6,6 +6,7 @@
 // (savePlanItem). The design documents and the MCP design tools see the same
 // records; nothing here is a second model.
 import { z } from "zod";
+import { nextRecordId } from "../architecture/planning.js";
 import { nativePlanPath } from "../architecture/import-merge.js";
 import {
   changePlanVersion,
@@ -28,13 +29,8 @@ import * as studio from "./service.js";
 
 type Kind = PlanItem["kind"];
 type Connection = PlanItem["links"][number];
-const CONNECTIONS: readonly Connection["kind"][] = [
-  "depends-on",
-  "supports",
-  "implements",
-  "satisfies",
-  "tests",
-];
+/** Every planned connection kind, as the plan's schema has them. */
+const CONNECTIONS: readonly string[] = planConnectionKinds;
 
 export interface PlanHere {
   title: string;
@@ -78,7 +74,7 @@ const connection = (value: unknown) => {
   if (value === undefined || value === null) return undefined;
   const v = value as { kind?: unknown; to?: unknown };
   if (
-    !CONNECTIONS.includes(v.kind as Connection["kind"]) ||
+    !CONNECTIONS.includes(v.kind as string) ||
     typeof v.to !== "string" ||
     !/^R?[\w.-]{1,120}$/.test(v.to)
   )
@@ -125,9 +121,7 @@ export async function planHere(
 ): Promise<{ item: string; version: string }> {
   const index = (await studio.architectureOverview(service))?.index;
   const used = new Set(index?.entities.map((e) => e.id) ?? []);
-  let n = 1;
-  while (used.has(`plan:R${n}`)) n++;
-  const id = `R${n}`;
+  const id = nextRecordId((id) => used.has("plan:" + id));
   const root = service.root;
   // The record and its place in the open version, in one plan checkpoint;
   // a first version is started with it when none is open.

@@ -100,21 +100,30 @@ export function RecordCodeLinks({
     }
     setLoaded({ key, error: e instanceof Error ? e.message : String(e) });
   };
+  // A done change is told by the code's name, not the link's ID; any other
+  // answer (unchanged, refused) as the server words it.
+  const told =
+    (done: string, name: string, notice: (name: string) => string) =>
+    (value: unknown) => {
+      const answer = value as { status: string; message: string };
+      setNotice(answer.status === done ? notice(name) : answer.message);
+      setVersion((v) => v + 1);
+    };
   // Accept a changed link after review (the CLI and MCP refresh), as shown.
-  const accept = (link: string, expectedTarget: string) =>
+  const accept = (link: string, expectedTarget: string, name: string) =>
     api("architecture/code-links/refresh", { link, expectedTarget })
-      .then((value) => {
-        setNotice((value as { message: string }).message);
-        setVersion((v) => v + 1);
-      })
+      .then(
+        told(
+          "refreshed",
+          name,
+          (n) => `Accepted the change to ${n}: it is the reviewed code now.`,
+        ),
+      )
       .catch(failed);
   // Link a proposed or candidate symbol the user chose (never automatic).
-  const linkSymbol = (ref: string) =>
+  const linkSymbol = (ref: string, name: string) =>
     api("architecture/code-links/add", { record, selector: ref })
-      .then((value) => {
-        setNotice((value as { message: string }).message);
-        setVersion((v) => v + 1);
-      })
+      .then(told("created", name, (n) => `Linked ${n} to this record.`))
       .catch((e: unknown) =>
         setLoaded({
           key,
@@ -165,7 +174,12 @@ export function RecordCodeLinks({
               . <span className="muted">{links.proposal.reason}</span>{" "}
               <button
                 type="button"
-                onClick={() => void linkSymbol(links.proposal!.ref!)}
+                onClick={() =>
+                  void linkSymbol(
+                    links.proposal!.ref!,
+                    links.proposal!.name ?? links.proposal!.ref!,
+                  )
+                }
               >
                 Link {links.proposal.kind} {links.proposal.name}
               </button>
@@ -234,7 +248,9 @@ export function RecordCodeLinks({
                     <button
                       type="button"
                       className="text-link"
-                      onClick={() => void accept(link.id, link.target)}
+                      onClick={() =>
+                        void accept(link.id, link.target, link.name)
+                      }
                     >
                       Accept change to {link.name}
                     </button>
@@ -281,7 +297,7 @@ export function RecordCodeLinks({
                   <button
                     type="button"
                     className="text-link"
-                    onClick={() => void linkSymbol(c.ref)}
+                    onClick={() => void linkSymbol(c.ref, c.name)}
                   >
                     Link {c.name}
                   </button>

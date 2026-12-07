@@ -407,12 +407,38 @@ test("a planning record shows its requirement links to code and their state afte
       file,
       "export function total(n: number) { return n + 1; }\n",
     );
+    // The first planning write made outside Studio after it starts is
+    // announced: Studio serves no one before its watcher holds the state it
+    // compares with. A request that may write makes it look before answering.
+    const watching = new AbortController();
+    const events = await fetch(new URL("/api/events", app.url), {
+      headers: { Authorization: "Bearer " + app.token },
+      signal: watching.signal,
+    });
+    const firstPlanning = (async () => {
+      let text = "";
+      for await (const chunk of events.body.pipeThrough(
+        new TextDecoderStream(),
+      ))
+        for (text += chunk; text.includes("\n"); ) {
+          const line = text.slice(0, text.indexOf("\n"));
+          text = text.slice(line.length + 1);
+          if (JSON.parse(line).kind === "planning") return true;
+        }
+      return false;
+    })();
     await createRequirement({
       root,
       id: "R1",
       title: "Totals",
       trust: "source-only",
     });
+    await fetch(new URL("/api/architecture/look", app.url), {
+      method: "POST",
+      headers: { Authorization: "Bearer " + app.token },
+    });
+    assert.equal(await firstPlanning, true);
+    watching.abort();
     // Before any code index exists the record simply has no linked code.
     assert.deepEqual(
       (await ok("architecture/code-links?record=plan:R1")).links,
