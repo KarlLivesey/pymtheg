@@ -869,18 +869,18 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       ...options,
       action: "plan",
       items: [
-        { item: "A1", title: "A1", connections: [{ kind: "calls", to: "A2" }] },
+        { item: "PA1", title: "PA1", connections: [{ kind: "calls", to: "PA2" }] },
         {
-          item: "A2",
-          title: "A2",
+          item: "PA2",
+          title: "PA2",
           connections: [
-            { kind: "calls", to: "A1" },
-            { kind: "depends-on", to: "M" },
+            { kind: "calls", to: "PA1" },
+            { kind: "depends-on", to: "PM" },
           ],
         },
-        { item: "M", title: "M", connections: [{ kind: "depends-on", to: "B1" }] },
-        { item: "B1", title: "B1", connections: [{ kind: "calls", to: "B2" }] },
-        { item: "B2", title: "B2", connections: [{ kind: "calls", to: "B1" }] },
+        { item: "PM", title: "PM", connections: [{ kind: "depends-on", to: "PB1" }] },
+        { item: "PB1", title: "PB1", connections: [{ kind: "calls", to: "PB2" }] },
+        { item: "PB2", title: "PB2", connections: [{ kind: "calls", to: "PB1" }] },
       ],
     });
     const bridged = await planBuildOrder(options);
@@ -888,25 +888,25 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       [
         bridged.cycles,
         bridged.items.map((i) => [i.item, i.cycle ?? null]),
-        bridged.items.find((i) => i.item === "M").waitsFor.map((w) => w.item),
+        bridged.items.find((i) => i.item === "PM").waitsFor.map((w) => w.item),
       ],
       [
         [
           ["X1", "X2"],
-          ["A1", "A2"],
-          ["B1", "B2"],
+          ["PA1", "PA2"],
+          ["PB1", "PB2"],
         ],
         [
           ["X1", ["X1", "X2"]],
           ["X2", ["X1", "X2"]],
           ["X3", null],
-          ["B1", ["B1", "B2"]],
-          ["B2", ["B1", "B2"]],
-          ["M", null],
-          ["A1", ["A1", "A2"]],
-          ["A2", ["A1", "A2"]],
+          ["PB1", ["PB1", "PB2"]],
+          ["PB2", ["PB1", "PB2"]],
+          ["PM", null],
+          ["PA1", ["PA1", "PA2"]],
+          ["PA2", ["PA1", "PA2"]],
         ],
-        ["B1"],
+        ["PB1"],
       ],
     );
   } finally {
