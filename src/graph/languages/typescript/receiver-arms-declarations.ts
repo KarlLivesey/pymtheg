@@ -34,7 +34,7 @@ export function declarationSteps(w: Walk) {
     if (symbol && symbol.flags & ts.SymbolFlags.Alias)
       symbol = checker.getAliasedSymbol(symbol);
     // A global without a declaration (`arguments`, an unchecked name).
-    if (!declarationsOf(symbol).length) return leaf(node);
+    if (!symbol || !declarationsOf(symbol).length) return leaf(node);
     const result = symbolArms(symbol);
     return result === WRITTEN ? leaf(node) : result;
   }

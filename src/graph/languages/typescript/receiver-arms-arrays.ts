@@ -13,7 +13,6 @@ import {
   ELEMENT_CALLBACKS,
   NO_ARMS,
   noteRead,
-  readsUnder,
   type Walk,
 } from "./receiver-arms-walk.js";
 
@@ -66,8 +65,6 @@ export function arraySteps(w: Walk) {
     ts.Node,
     { values: ts.Expression[]; reordered: boolean } | null
   >();
-  /** The files each cached answer read (receiver-arms-walk.ts readsUnder). */
-  const mutationReads = new WeakMap<object, Set<ts.SourceFile>>();
 
   /**
    * What happens to an array literal after it is created, in its file
@@ -81,14 +78,8 @@ export function arraySteps(w: Walk) {
   function arrayMutations(
     node: ts.ArrayLiteralExpression,
   ): { values: ts.Expression[]; reordered: boolean } | undefined {
-    return readsUnder(mutationReads, node, () => {
-      noteRead(node);
-      return mutationsRun(node);
-    });
-  }
-  function mutationsRun(
-    node: ts.ArrayLiteralExpression,
-  ): { values: ts.Expression[]; reordered: boolean } | undefined {
+    // It reads its literal's own file only, cached or not.
+    noteRead(node);
     const known = mutationCache.get(node);
     if (known !== undefined) return known ?? undefined;
     let at: ts.Node = node;

@@ -14,8 +14,9 @@ import {
   type Callable,
   declarationsOf,
   hasBody,
+  addReads,
+  collectReads,
   noteRead,
-  readsUnder,
   signatureDeclaration,
   skipValue,
   type Walk,
@@ -40,8 +41,8 @@ export function callSteps(w: Walk) {
   const unreducedCache = new WeakMap<ts.Node, boolean>();
   const returnLists = new WeakMap<ts.Node, readonly ts.Expression[]>();
   const unreducedHeights = new WeakMap<ts.Node, number>();
-  /** The files each unreduced answer read (receiver-arms-walk.ts readsUnder). */
-  const unreducedReads = new WeakMap<object, Set<ts.SourceFile>>();
+  /** The reads of each cached unreduced answer's computation. */
+  const unreducedReads = new WeakMap<ts.Node, Set<ts.SourceFile>>();
 
   /** A call's callee is one value and its type arguments are not reduced. */
   function callAccepted(call: ts.CallExpression | ts.NewExpression): boolean {
@@ -60,7 +61,9 @@ export function callSteps(w: Walk) {
       if (elements.length > 1 && reducible(elements)) return false;
     }
     if (call.typeArguments?.length) return true;
-    const declaration = signatureDeclaration(checker.getResolvedSignature(call));
+    const declaration = signatureDeclaration(
+      checker.getResolvedSignature(call),
+    );
     if (!declaration || ts.isJSDocSignature(declaration)) return true;
     const generic =
       !!declaration.typeParameters?.length ||
@@ -117,15 +120,13 @@ export function callSteps(w: Walk) {
 
   /** Whether the value of `expression` (and what a generic infers from it) is one arm. */
   function unreduced(expression: ts.Expression): boolean {
-    return readsUnder(unreducedReads, expression, () => {
-      noteRead(expression);
-      return unreducedRun(expression);
-    });
-  }
-  function unreducedRun(expression: ts.Expression): boolean {
+    noteRead(expression);
     const known = unreducedCache.get(expression);
-    if (known !== undefined)
-      return fits(unreducedHeights.get(expression) ?? 1) && known;
+    if (known !== undefined) {
+      if (!fits(unreducedHeights.get(expression) ?? 1)) return false;
+      addReads(unreducedReads.get(expression));
+      return known;
+    }
     if (checking.has(expression)) {
       w.cuts++;
       return false;
@@ -136,55 +137,59 @@ export function callSteps(w: Walk) {
     const outer = w.reach;
     w.reach = w.depth;
     let height: number;
-    let result: boolean;
+    let computed: { value: boolean; reads: Set<ts.SourceFile> };
     try {
-      const value = skipValue(expression);
-      if (ts.isObjectLiteralExpression(value))
-        result = value.properties.every((property) =>
-          ts.isPropertyAssignment(property)
-            ? unreduced(property.initializer)
-            : ts.isSpreadAssignment(property)
-              ? unreduced(property.expression)
-              : ts.isShorthandPropertyAssignment(property)
-                ? unreduced(property.name)
-                : true,
-        );
-      else if (ts.isArrayLiteralExpression(value)) {
-        const elements = merge(
-          value.elements.map((item) =>
-            ts.isSpreadElement(item)
-              ? w.element(
-                  w.arms(item.expression),
-                  undefined,
-                  item,
-                  item.expression,
-                )
-              : w.arms(item),
-          ),
-        );
-        result = !!elements && !reducible(elements);
-      } else if (ts.isFunctionExpression(value) || ts.isArrowFunction(value)) {
-        if (value.type) result = true;
-        else {
-          const out = returned(value);
-          result = !!out && !reducible(out);
-        }
-      } else {
-        // An array value counts by its elements (`head(list)`).
-        const out = expandArrays(w.arms(value));
-        result = !!out && !reducible(out);
-      }
+      computed = collectReads(() => unreducedValue(expression));
     } finally {
       height = w.reach - w.depth + 1;
       w.depth--;
       if (outer > w.reach) w.reach = outer;
       checking.delete(expression);
     }
+    const result = computed.value;
     if (result || w.cuts === before) {
       unreducedCache.set(expression, result);
       unreducedHeights.set(expression, height);
+      unreducedReads.set(expression, computed.reads);
     }
     return result;
+  }
+
+  function unreducedValue(expression: ts.Expression): boolean {
+    const value = skipValue(expression);
+    if (ts.isObjectLiteralExpression(value))
+      return value.properties.every((property) =>
+        ts.isPropertyAssignment(property)
+          ? unreduced(property.initializer)
+          : ts.isSpreadAssignment(property)
+            ? unreduced(property.expression)
+            : ts.isShorthandPropertyAssignment(property)
+              ? unreduced(property.name)
+              : true,
+      );
+    if (ts.isArrayLiteralExpression(value)) {
+      const elements = merge(
+        value.elements.map((item) =>
+          ts.isSpreadElement(item)
+            ? w.element(
+                w.arms(item.expression),
+                undefined,
+                item,
+                item.expression,
+              )
+            : w.arms(item),
+        ),
+      );
+      return !!elements && !reducible(elements);
+    }
+    if (ts.isFunctionExpression(value) || ts.isArrowFunction(value)) {
+      if (value.type) return true;
+      const out = returned(value);
+      return !!out && !reducible(out);
+    }
+    // An array value counts by its elements (`head(list)`).
+    const out = expandArrays(w.arms(value));
+    return !!out && !reducible(out);
   }
 
   /** The element producers' arms of array arms; undefined if any is not one. */
@@ -345,7 +350,9 @@ export function callSteps(w: Walk) {
         }),
       );
     }
-    const declaration = signatureDeclaration(checker.getResolvedSignature(node));
+    const declaration = signatureDeclaration(
+      checker.getResolvedSignature(node),
+    );
     // No declaration (`require` in JavaScript, an untyped callee) or a JSDoc
     // signature: the type is not inferred from returns.
     if (!declaration || ts.isJSDocSignature(declaration)) return leaf(node);

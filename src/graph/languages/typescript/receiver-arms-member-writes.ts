@@ -9,9 +9,10 @@
 import ts from "typescript";
 import { staticName } from "./object-producers.js";
 import {
+  addReads,
+  collectReads,
   declarationsOf,
   noteRead,
-  readsUnder,
   type Walk,
 } from "./receiver-arms-walk.js";
 
@@ -19,8 +20,8 @@ export function memberWriteSteps(w: Walk) {
   const { program, checker, isWrite } = w;
 
   const fixedReceiverCache = new WeakMap<ts.Node, boolean>();
-  /** The files each cached answer read (receiver-arms-walk.ts readsUnder). */
-  const fixedReceiverReads = new WeakMap<object, Set<ts.SourceFile>>();
+  /** The reads of each cached answer's computation. */
+  const fixedReceiverReads = new WeakMap<ts.Node, Set<ts.SourceFile>>();
   /** Every property write in the program, by property name (lazily). */
   let propertyWrites:
     | Map<string, { target: ts.Node; value: ts.Expression | undefined }[]>
@@ -272,11 +273,19 @@ export function memberWriteSteps(w: Walk) {
       )
     )
       return true;
-    return readsUnder(fixedReceiverReads, member, () => {
-      noteRead(member);
-      noteRead(owner);
-      return fixedReceiver(member, owner);
-    });
+    noteRead(member);
+    noteRead(owner);
+    const cached = fixedReceiverCache.get(member);
+    if (cached !== undefined) {
+      addReads(fixedReceiverReads.get(member));
+      return cached;
+    }
+    const { value: fixed, reads } = collectReads(() =>
+      fixedReceiver(member, owner),
+    );
+    fixedReceiverCache.set(member, fixed);
+    fixedReceiverReads.set(member, reads);
+    return fixed;
   }
   function fixedReceiver(
     member:
@@ -286,8 +295,6 @@ export function memberWriteSteps(w: Walk) {
       | ts.SetAccessorDeclaration,
     owner: ts.Node,
   ): boolean {
-    const cached = fixedReceiverCache.get(member);
-    if (cached !== undefined) return cached;
     const refs = ts.isClassLike(owner)
       ? w.instanceReferences(owner)
       : w.references(owner);
@@ -353,7 +360,6 @@ export function memberWriteSteps(w: Walk) {
             callee.parent.expression === callee
           );
         }));
-    fixedReceiverCache.set(member, fixed);
     return fixed;
   }
 

@@ -146,7 +146,9 @@ export function expressionSteps(w: Walk) {
     // A tagged template is a call; `yield` takes the generator's next value,
     // a type its signature writes.
     if (ts.isTaggedTemplateExpression(node)) {
-      const declaration = signatureDeclaration(checker.getResolvedSignature(node));
+      const declaration = signatureDeclaration(
+        checker.getResolvedSignature(node),
+      );
       return !declaration ||
         ts.isJSDocSignature(declaration) ||
         declaration.type
@@ -228,7 +230,7 @@ export function expressionSteps(w: Walk) {
     let symbol = checker.getSymbolAtLocation(node.expression);
     if (symbol && symbol.flags & ts.SymbolFlags.Alias)
       symbol = checker.getAliasedSymbol(symbol);
-    return declarationsOf(symbol).some(ts.isClassLike)
+    return symbol && declarationsOf(symbol).some(ts.isClassLike)
       ? checker.getDeclaredTypeOfSymbol(symbol)
       : undefined;
   }
@@ -265,7 +267,9 @@ export function expressionSteps(w: Walk) {
     // An unknown constructor (a value of a constructor type): its resolved
     // signature decides.
     if (!known.length) {
-      const declaration = signatureDeclaration(checker.getResolvedSignature(node));
+      const declaration = signatureDeclaration(
+        checker.getResolvedSignature(node),
+      );
       return (
         !!declaration &&
         !ts.isJSDocSignature(declaration) &&

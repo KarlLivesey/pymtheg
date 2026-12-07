@@ -65,9 +65,7 @@ export interface GroupExtraction {
 
 /**
  * The project files a file's receiver walks read, other than the file
- * itself, sorted: a scoped re-index of one of them re-extracts that file
- * (analysis-scoped.ts). Library and default-library files are not project
- * files.
+ * itself, sorted. Library and default-library files are not project files.
  */
 function readPaths(reads: ReadonlySet<ts.SourceFile>, path: string): string[] {
   const paths = new Set<string>();
@@ -260,32 +258,32 @@ export function groupExtractor(env: GroupExtraction) {
       // The files this file's receiver walks read (receiver-arms-walk.ts).
       const { value: extracted, reads } = collectReads(() =>
         extractFile(
-        source,
-        session.checker,
-        session.program,
-        captured,
-        diagnostics.map((item) => ({ ...item })),
-        { ...data },
-        // Settings from an uncaptured base are missing: see extract.ts.
-        group.limitations.length > 0,
-        {
-          fresh: model.fresh,
-          explicitTypes: group.explicitTypes === true,
-          nodeGlobals: group.nodeGlobals,
-          ...(renamed ? { renamed } : {}),
-          resolveModule: (specifier) => resolveModule(session, specifier),
-          hasDenoImports: model.hasDenoImports,
-          selectSpecifier: model.selectSpecifier,
-          workspaceReason: model.workspaceReason,
-          unbuilt: provenance.get(session.program),
-          workspaceBoundaryKnown: model.workspaceBoundaryKnown,
-          skip,
-          moduleKind: (target) => moduleKind(session, target),
-          anyFailed: unseen.size > 0,
-          failedNames,
-          failedFileSummary,
-        },
-        libraries,
+          source,
+          session.checker,
+          session.program,
+          captured,
+          diagnostics.map((item) => ({ ...item })),
+          { ...data },
+          // Settings from an uncaptured base are missing: see extract.ts.
+          group.limitations.length > 0,
+          {
+            fresh: model.fresh,
+            explicitTypes: group.explicitTypes === true,
+            nodeGlobals: group.nodeGlobals,
+            ...(renamed ? { renamed } : {}),
+            resolveModule: (specifier) => resolveModule(session, specifier),
+            hasDenoImports: model.hasDenoImports,
+            selectSpecifier: model.selectSpecifier,
+            workspaceReason: model.workspaceReason,
+            unbuilt: provenance.get(session.program),
+            workspaceBoundaryKnown: model.workspaceBoundaryKnown,
+            skip,
+            moduleKind: (target) => moduleKind(session, target),
+            anyFailed: unseen.size > 0,
+            failedNames,
+            failedFileSummary,
+          },
+          libraries,
         ),
       );
       // The core validates the batch as a whole. Check this file's

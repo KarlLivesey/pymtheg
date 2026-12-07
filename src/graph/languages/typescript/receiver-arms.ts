@@ -151,7 +151,7 @@ export function receiverArms(
           checker.getApparentType(part),
           name,
         );
-        if (!declarationsOf(member).length) return undefined;
+        if (!member || !declarationsOf(member).length) return undefined;
         if (!members.includes(member)) members.push(member);
       }
     }

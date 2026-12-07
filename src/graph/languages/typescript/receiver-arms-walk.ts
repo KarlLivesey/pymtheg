@@ -114,14 +114,19 @@ export const NO_ARMS: readonly Arm[] = [];
 
 /**
  * The files whose syntax receiver walks read (C-41; scoped.ts receiver walk
- * input). A walk reads another file's nodes only by asking the checker for
+ * input). A walk reaches another file's nodes only by asking the checker for
  * a symbol's declarations or a signature's declaration, by scanning a file
  * for a name (identifier-index.ts), or by taking entries from a program-wide
- * scan (member writes); it then moves only within that node's file. Every
- * such node is recorded where it is obtained, and every step records the
- * nodes it is given and returns. Each collection is a set on this stack; a
- * cached answer carries the reads of the computation that cached it (see
- * readsUnder), so a walk that uses it reads them too.
+ * scan (member writes); from such a node it moves only within its file.
+ * Every such node is recorded where it is obtained, and every step records
+ * the nodes it is given and returns. The program-wide import index
+ * (references moduleImports) reads only what the syntactic surface holds
+ * (scoped-readers.ts) and is not recorded.
+ *
+ * Reads are attributed as values are cached: an entry stores the reads of
+ * the computation that produced its cached value, and an answer from the
+ * cache adds them, so a file's reads are the same whichever file computed
+ * an entry first (a scoped re-index stores what a cold index stores).
  */
 const readStack: Set<ts.SourceFile>[] = [];
 
@@ -129,6 +134,12 @@ const readStack: Set<ts.SourceFile>[] = [];
 export function noteRead(node: ts.Node | undefined): void {
   const top = readStack.at(-1);
   if (top && node) top.add(node.getSourceFile());
+}
+
+/** Adds a cached answer's reads to the walks being collected. */
+export function addReads(reads: ReadonlySet<ts.SourceFile> | undefined): void {
+  const top = readStack.at(-1);
+  if (top && reads) for (const file of reads) top.add(file);
 }
 
 /**
@@ -158,8 +169,9 @@ function noteValue(value: unknown, seen = new WeakSet<object>()): void {
 }
 
 /**
- * Collects the files the walks in `run` read, for one extracted file: the
- * outermost collection.
+ * Runs `run`, collecting the files it reads into a new set, which is also
+ * added to the enclosing collection: one extracted file's reads, or one
+ * computation's, for its cache entry.
  */
 export function collectReads<T>(run: () => T): {
   value: T;
@@ -171,60 +183,25 @@ export function collectReads<T>(run: () => T): {
     return { value: run(), reads };
   } finally {
     readStack.pop();
-    const outer = readStack.at(-1);
-    if (outer) for (const file of reads) outer.add(file);
+    addReads(reads);
   }
 }
 
-/**
- * Runs `read`, then adds to the caller's reads every file any run under
- * `key` read: a cache keyed by `key` answers later calls without reading,
- * and those answers still depend on what the first run read.
- */
-export function readsUnder<T>(
-  memo: WeakMap<object, Set<ts.SourceFile>>,
-  key: object,
-  read: () => T,
-): T {
-  if (!readStack.length) return read();
-  const reads = memo.get(key) ?? new Set<ts.SourceFile>();
-  memo.set(key, reads);
-  readStack.push(reads);
-  try {
-    return read();
-  } finally {
-    readStack.pop();
-    const outer = readStack.at(-1)!;
-    for (const file of reads) outer.add(file);
-  }
-}
-
-/**
- * The steps with their reads recorded: each step's node arguments and
- * results, and, through readsUnder keyed by its first argument (the key of
- * the step's own cache), whatever its runs read.
- */
-export function recordedSteps<T extends Record<string, unknown>>(steps: T): T {
+/** The steps, each recording the nodes it is given and the nodes it returns. */
+export function recordedSteps<T extends object>(steps: T): T {
   const recorded: Record<string, unknown> = {};
-  for (const [name, step] of Object.entries(steps)) {
+  for (const [name, step] of Object.entries(steps) as [string, unknown][]) {
     if (typeof step !== "function") {
       recorded[name] = step;
       continue;
     }
-    const memo = new WeakMap<object, Set<ts.SourceFile>>();
     const run = step as (...args: unknown[]) => unknown;
     recorded[name] = (...args: unknown[]) => {
       if (!readStack.length) return run(...args);
-      const key = args[0];
-      const call = () => {
-        for (const arg of args) noteValue(arg);
-        const result = run(...args);
-        noteValue(result);
-        return result;
-      };
-      return key !== null && typeof key === "object"
-        ? readsUnder(memo, key, call)
-        : collectReads(call).value;
+      for (const arg of args) noteValue(arg);
+      const result = run(...args);
+      noteValue(result);
+      return result;
     };
   }
   return recorded as T;
@@ -475,30 +452,22 @@ export function createWalk(
     return arms;
   }
 
-  /** Per cache, the files each entry's computation read (readsUnder). */
-  const readsOf = new WeakMap<object, WeakMap<object, Set<ts.SourceFile>>>();
+  /** Per cache, the reads of each cached entry's computation. */
+  const readsOf = new WeakMap<object, WeakMap<ts.Node, Set<ts.SourceFile>>>();
   /** Guarded, cached recursion over a node; a cached answer brings its reads. */
   function guarded<T>(
     cache: WeakMap<ts.Node, T | null>,
     node: ts.Node,
     compute: () => T,
   ): T | undefined {
-    let memo = readsOf.get(cache);
-    if (!memo) readsOf.set(cache, (memo = new WeakMap()));
-    return readsUnder(memo, node, () => {
-      noteRead(node);
-      return guardedRun(cache, node, compute);
-    });
-  }
-  function guardedRun<T>(
-    cache: WeakMap<ts.Node, T | null>,
-    node: ts.Node,
-    compute: () => T,
-  ): T | undefined {
+    noteRead(node);
+    let entryReads = readsOf.get(cache);
+    if (!entryReads) readsOf.set(cache, (entryReads = new WeakMap()));
     const heights = heightsOf.get(cache);
     const known = cache.get(node);
     if (known !== undefined) {
       if (!fits(heights?.get(node) ?? 1)) return undefined;
+      addReads(entryReads.get(node));
       return known === null ? undefined : known;
     }
     if (active.has(node)) {
@@ -511,10 +480,11 @@ export function createWalk(
     const outer = w.reach;
     w.reach = w.depth;
     try {
-      const result = compute();
+      const { value: result, reads } = collectReads(compute);
       if (result !== undefined || w.cuts === before) {
         cache.set(node, result === undefined ? null : result);
         heights?.set(node, w.reach - w.depth + 1);
+        entryReads.set(node, reads);
       }
       return result;
     } finally {

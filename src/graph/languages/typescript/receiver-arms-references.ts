@@ -9,7 +9,12 @@
 import ts from "typescript";
 import { identifiersNamed } from "./identifier-index.js";
 import { staticName } from "./object-producers.js";
-import { noteRead, readsUnder, type Walk } from "./receiver-arms-walk.js";
+import {
+  addReads,
+  collectReads,
+  noteRead,
+  type Walk,
+} from "./receiver-arms-walk.js";
 
 export function referenceSteps(w: Walk) {
   const { checker, isWrite, program } = w;
@@ -33,9 +38,8 @@ export function referenceSteps(w: Walk) {
       }
     | undefined;
   const referenceCache = new WeakMap<ts.Node, (Set<ts.Node> | null)[]>();
-  /** The files each cached answer read (receiver-arms-walk.ts readsUnder). */
-  const referenceReads = new WeakMap<object, Set<ts.SourceFile>>();
-  const namespaceReads = new WeakMap<object, Set<ts.SourceFile>>();
+  /** The reads of each cached answer's computation, by entry depth. */
+  const referenceReads = new WeakMap<ts.Node, Set<ts.SourceFile>[]>();
   const namespaceCache = new WeakMap<
     ts.NamespaceImport,
     Map<string, ts.Expression[]> | null
@@ -52,20 +56,32 @@ export function referenceSteps(w: Walk) {
    * cannot reach an object that never escapes).
    */
   function references(node: ts.Node, depth = 0): Set<ts.Node> | undefined {
-    return readsUnder(referenceReads, node, () => {
-      noteRead(node);
-      return referencesRun(node, depth);
-    });
-  }
-  function referencesRun(node: ts.Node, depth: number): Set<ts.Node> | undefined {
+    noteRead(node);
     if (depth > 4) return undefined;
     // A result reached with less remaining depth cannot answer a shallower
     // lookup. Cache by entry depth so warm and cold walks use the same bound.
     const atDepth = referenceCache.get(node) ?? [];
     const known = atDepth[depth];
-    if (known !== undefined) return known ?? undefined;
+    if (known !== undefined) {
+      addReads(referenceReads.get(node)?.[depth]);
+      return known ?? undefined;
+    }
     atDepth[depth] = null;
     referenceCache.set(node, atDepth);
+    const { value, reads } = collectReads(() =>
+      referencesValue(node, depth, atDepth),
+    );
+    const entries = referenceReads.get(node) ?? [];
+    entries[depth] = reads;
+    referenceReads.set(node, entries);
+    return value;
+  }
+
+  function referencesValue(
+    node: ts.Node,
+    depth: number,
+    atDepth: (Set<ts.Node> | null)[],
+  ): Set<ts.Node> | undefined {
     const found = computeReferences(node, depth);
     // `this` in the literal's own methods is the object too. A callable
     // installed through a value can expose the object outside those bodies.
@@ -237,13 +253,8 @@ export function referenceSteps(w: Walk) {
 
   /** A known namespace may supply named member references, or escape whole. */
   function namespaceReferences(binding: ts.NamespaceImport) {
-    return readsUnder(namespaceReads, binding, () => {
-      // Its file is scanned for the namespace's uses below.
-      noteRead(binding);
-      return namespaceRun(binding);
-    });
-  }
-  function namespaceRun(binding: ts.NamespaceImport) {
+    // It scans its binding's own file only, cached or not.
+    noteRead(binding);
     const cached = namespaceCache.get(binding);
     if (cached !== undefined) return cached ?? undefined;
     const symbol = checker.getSymbolAtLocation(binding.name);
