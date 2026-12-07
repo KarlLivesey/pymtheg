@@ -22,7 +22,7 @@ import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { hash } from "../shared/identity.js";
-import { compareText } from "../shared/order.js";
+import { compareText, sortedJson } from "../shared/order.js";
 import { compareRecordedChanges } from "../storage/recorded-history.js";
 import { designDataSchema, type DesignData } from "./history.js";
 import { designFolder, designFolderFiles } from "../storage/layout.js";
@@ -170,14 +170,6 @@ function canonicalPlanItem(item: { id: string }) {
     ? parsed.data
     : item;
 }
-const sortedJson = (value: unknown): string =>
-  JSON.stringify(value, (_, v: unknown) =>
-    v && typeof v === "object" && !Array.isArray(v)
-      ? Object.fromEntries(
-          Object.entries(v).sort(([a], [b]) => compareText(a, b)),
-        )
-      : v,
-  );
 
 function splitPlan(text: string) {
   let plan: { items?: unknown };
