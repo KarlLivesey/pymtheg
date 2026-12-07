@@ -113,10 +113,16 @@ test("agents search every part of long records in a read-only store without chan
                 // Prose in a descriptor names no type.
                 seed: { type: "Nat", description: "Never a NodeSecret value" },
               },
+              // An inline enum: its case names are no types, its payload is.
+              returns: {
+                kind: "enum",
+                variants: "NodeMissing | NodePresent(NodeConfig)",
+              },
             },
           ],
           types: {
             NodeSecret: { type: "String" },
+            NodeMissing: { type: "String" },
             NodeConfig: { description: padding, lateField: "type-tail-needle" },
           },
           profiles: {
@@ -339,6 +345,11 @@ test("agents search every part of long records in a read-only store without chan
       );
       assert.ok(
         !usesTypes.includes("type:NodeSecret"),
+        JSON.stringify(usesTypes),
+      );
+      // The inline enum's case NodeMissing is a case, not the type NodeMissing.
+      assert.ok(
+        !usesTypes.includes("type:NodeMissing"),
         JSON.stringify(usesTypes),
       );
       // Two catalogue revisions compared by stable ID, paged.

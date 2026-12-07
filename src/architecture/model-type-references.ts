@@ -69,6 +69,44 @@ const typeFields = [
 ] as const;
 /** Of those, the ones that name their members: the names are not types. */
 const memberFields = new Set<string>(["fields", "variants"]);
+
+/** How a type-bearing field of `holder` is read: an enum's cases (any
+ * `variants`, and an enum's `fields`), named members, or a descriptor. */
+const fieldMode = (
+  holder: Record<string, unknown>,
+  field: string,
+): "cases" | "members" | "descriptor" =>
+  field === "variants" || (field === "fields" && holder.kind === "enum")
+    ? "cases"
+    : memberFields.has(field)
+      ? "members"
+      : "descriptor";
+
+/**
+ * The payload types of enum cases written `A | B(Payload) | C`: the case
+ * names are not types, only a parenthesised payload is. `unsupported` when a
+ * case or a payload is in a syntax this does not read.
+ */
+export function enumPayloads(text: string): {
+  payloads: string[];
+  unsupported: boolean;
+} {
+  const payloads: string[] = [];
+  let unsupported = false;
+  if (!text.trim()) return { payloads, unsupported };
+  for (const alternative of text.split("|")) {
+    const variant = /^\s*[A-Za-z_][A-Za-z_0-9]*(?:\(([^()]*)\))?\s*$/.exec(
+      alternative,
+    );
+    if (!variant) unsupported = true;
+    else if (variant[1]?.trim()) {
+      if (/^[A-Za-z_0-9\s:<>,[\]&?*]+$/.test(variant[1]))
+        payloads.push(variant[1]);
+      else unsupported = true;
+    }
+  }
+  return { payloads, unsupported };
+}
 /** Design built-in type names (`Nat`, `Duration`, …): a catalogue type of
  * one of these names is that catalogue's own; elsewhere the name stays the
  * built-in, never another catalogue's type. */
@@ -83,7 +121,7 @@ export function indexTypeReferences(build: ArchitectureBuild): void {
       owner: ArchitectureEntity,
       value: unknown,
       pointer: (string | number)[],
-      asMembers = false,
+      mode: "cases" | "members" | "descriptor" = "descriptor",
     ) => {
       const targets = new Map<
         string,
@@ -125,9 +163,12 @@ export function indexTypeReferences(build: ArchitectureBuild): void {
         else if (record(v)) {
           const found = typeFields.filter((field) => v[field] !== undefined);
           if (!found.length) unknown.add("<descriptor without a type field>");
-          for (const field of found)
-            if (memberFields.has(field)) members(v[field]);
+          for (const field of found) {
+            const read = fieldMode(v, field);
+            if (read === "cases") cases(v[field]);
+            else if (read === "members") members(v[field]);
             else descriptor(v[field]);
+          }
         } else if (v !== undefined && v !== null)
           unknown.add("<non-text type shape>");
       };
@@ -138,7 +179,21 @@ export function indexTypeReferences(build: ArchitectureBuild): void {
         if (record(v)) Object.values(v).forEach(descriptor);
         else descriptor(v);
       };
-      if (asMembers) members(value);
+      // Enum cases: `A | B(Payload)` text (or a list of it), or an object of
+      // case names to payloads. Only the payloads are read as types.
+      const cases = (v: unknown): void => {
+        visit();
+        if (typeof v === "string") {
+          const { payloads, unsupported } = enumPayloads(v);
+          if (unsupported) unknown.add("<unsupported enum payload syntax>");
+          payloads.forEach(scan);
+        } else if (Array.isArray(v)) v.forEach(cases);
+        else if (record(v)) members(v);
+        else if (v !== undefined && v !== null)
+          unknown.add("<unsupported enum shape>");
+      };
+      if (mode === "cases") cases(value);
+      else if (mode === "members") members(value);
       else descriptor(value);
       for (const [id, target] of targets)
         edges.push({
@@ -158,7 +213,7 @@ export function indexTypeReferences(build: ArchitectureBuild): void {
         JSON.stringify([catalogue.path, i]),
       )!;
       if (f.args !== undefined)
-        references(owner, f.args, ["functions", i, "args"], true);
+        references(owner, f.args, ["functions", i, "args"], "members");
       if (f.returns !== undefined)
         references(owner, f.returns, ["functions", i, "returns"]);
     });
@@ -169,42 +224,13 @@ export function indexTypeReferences(build: ArchitectureBuild): void {
       if (typeof t === "string") references(owner, t, ["types", name]);
       else if (record(t))
         for (const field of typeFields)
-          if (t[field] !== undefined) {
-            if (
-              t.kind === "enum" &&
-              (field === "fields" || field === "variants")
-            ) {
-              // In declared enum syntax the outer names are cases, not types.
-              // Retain only explicitly parenthesized payload references.
-              const values = Array.isArray(t[field]) ? t[field] : [t[field]];
-              for (const value of values) {
-                if (typeof value !== "string") {
-                  unknown.add("<unsupported enum shape>");
-                  continue;
-                }
-                if (!value.trim()) continue;
-                for (const alternative of value.split("|")) {
-                  const variant =
-                    /^\s*[A-Za-z_][A-Za-z_0-9]*(?:\(([^()]*)\))?\s*$/.exec(
-                      alternative,
-                    );
-                  if (!variant)
-                    unknown.add("<unsupported enum payload syntax>");
-                  else if (variant[1]?.trim()) {
-                    if (/^[A-Za-z_0-9\s:<>,[\]&?*]+$/.test(variant[1]))
-                      references(owner, variant[1], ["types", name, field]);
-                    else unknown.add("<unsupported enum payload syntax>");
-                  }
-                }
-              }
-            } else
-              references(
-                owner,
-                t[field],
-                ["types", name, field],
-                memberFields.has(field),
-              );
-          }
+          if (t[field] !== undefined)
+            references(
+              owner,
+              t[field],
+              ["types", name, field],
+              fieldMode(t, field),
+            );
     }
     if (unknown.size)
       build.warnings.push(
