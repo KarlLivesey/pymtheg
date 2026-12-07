@@ -23,10 +23,14 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
   let previewOnly = false,
     allowBrokenLinks = false,
     newSource = false;
-  const patterns = { "--include": [] as string[], "--exclude": [] as string[] };
+  const patterns = {
+    "--include": [] as string[],
+    "--exclude": [] as string[],
+    "--attach": [] as string[],
+  };
   for (let i = 2; i < args.length; i++) {
     const key = args[i]!;
-    if (key === "--include" || key === "--exclude") {
+    if (key === "--include" || key === "--exclude" || key === "--attach") {
       const pattern = args[i + 1];
       if (!pattern || pattern.startsWith("--"))
         throw Error(`${key} needs a pattern, for example ${key} "docs/**"`);
@@ -97,13 +101,16 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
     allowBrokenLinks,
     ...(patterns["--include"].length ? { include: patterns["--include"] } : {}),
     ...(patterns["--exclude"].length ? { exclude: patterns["--exclude"] } : {}),
+    ...(patterns["--attach"].length ? { attach: patterns["--attach"] } : {}),
   };
   const project = resolve(args[into + 1]!);
   // A design exported from Studio ("Export this revision") is restored as
   // the design it holds, as Studio's own import does, not kept as one file.
   const bundle = await architectureBundle(args[1], signal);
-  if (bundle && (options.include || options.exclude))
-    throw Error("--include and --exclude apply to folder imports, not bundles");
+  if (bundle && (options.include || options.exclude || options.attach))
+    throw Error(
+      "--include, --exclude and --attach apply to folder imports, not bundles",
+    );
   if (bundle) {
     const studio = await import("../studio/service.js");
     const service = studio.createStudioService(project);

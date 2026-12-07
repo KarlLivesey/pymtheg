@@ -342,6 +342,29 @@ export async function architectureDocument(
   return queries.architectureDocument(service.architecture, revision, path);
 }
 
+export async function architectureAttachments(
+  service: StudioService,
+  revision: string,
+) {
+  return queries.architectureAttachments(service.architecture, revision);
+}
+
+export async function architectureAttachmentPage(
+  service: StudioService,
+  revision: string,
+  path: string,
+  source: string | undefined,
+  byteOffset: number,
+) {
+  return queries.architectureAttachmentPage(
+    service.architecture,
+    revision,
+    path,
+    source,
+    byteOffset,
+  );
+}
+
 export async function searchArchitecture(
   service: StudioService,
   revision: string,

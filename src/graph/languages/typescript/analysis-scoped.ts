@@ -122,6 +122,26 @@ export function taintLimited(result: ParseResult): boolean {
     );
   });
 }
+/**
+ * Whether this file's receiver walks in `project` may have read the file at
+ * `path`: its recorded reads (receiver-arms-walk.ts) name it, or it walked
+ * there with no record of what it read (a store from before the record).
+ */
+export function walkMayRead(
+  result: ParseResult,
+  project: string,
+  path: string,
+): boolean {
+  const data = result.data as
+    | {
+        receiverReads?: string[];
+        byProject?: Record<string, { receiverReads?: string[] }>;
+      }
+    | undefined;
+  const reads =
+    data?.byProject?.[project]?.receiverReads ?? data?.receiverReads;
+  return !reads || reads.includes(path);
+}
 /** The owning programs whose extraction walked a receiver in this file. */
 export function receiverWalkProjects(result: ParseResult): string[] {
   const data = result.data as
@@ -259,20 +279,27 @@ export function scopedCandidate(attempt: ScopedAttempt):
   // (analysis-group.ts), and any other loading program that asks for a
   // failed file to have the same syntax (`scopedAnalysis`).
   // C-41 walks references in other files, even in statements the
-  // syntactic surface omits. Only programs with another file doing
-  // such a walk need the full token comparison.
+  // syntactic surface omits. Another file's walk depends on the edited
+  // file's tokens only if it read the edited file: its recorded reads
+  // name every file whose syntax it read (receiver-arms-walk.ts). Those
+  // programs need the full token comparison; a walk that read only other
+  // files comes out as before, since none of them changed.
   const sharedReceiverPrograms = new Set<string>();
+  let readByAnotherWalk = false;
   if (!hooks.trustSurface)
     for (const file of files) {
       if (file.path === path) continue;
       for (const project of receiverWalkProjects(file.result))
-        if (loaders.has(project)) sharedReceiverPrograms.add(project);
+        if (loaders.has(project)) {
+          sharedReceiverPrograms.add(project);
+          if (walkMayRead(file.result, project, path)) readByAnotherWalk = true;
+        }
     }
-  // The edited file's tokens are then unchanged: a full analysis walks
+  // With the edited file's tokens unchanged, a full analysis walks
   // exactly as before, and only the edited file's own walks, run alone
   // with fewer memo entries, can come out otherwise (`scopedAnalysis`).
   if (
-    sharedReceiverPrograms.size &&
+    readByAnotherWalk &&
     receiverSurface(path, previous.text) !== receiverSurface(path, current.text)
   )
     return declined("receiver walk input");
