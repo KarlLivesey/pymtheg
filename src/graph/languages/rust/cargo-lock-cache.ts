@@ -237,8 +237,9 @@ type KeptDerived = { names: string[]; state: string; contexts: Context[] };
  * resolution a sync reuses, since an edit to a source file cannot change
  * the dependency graph. It is reused only while the registry cache holds
  * the same for every package the manifests and derived locks name, as
- * `keptOfflineLock` checks. Only a run that reported no problem, and during
- * which the cache did not change, is kept.
+ * `keptOfflineLock` checks. Only a run that asked Cargo, reported no
+ * problem, and during which the cache did not change, is kept: a workspace
+ * Cargo had nothing to resolve for leaves nothing in the user's cache.
  */
 export function keptDerived(
   contexts: readonly Context[],
@@ -246,7 +247,13 @@ export function keptDerived(
   cargo: HostCargo,
 ): {
   read: () => Context[] | undefined;
-  keep: <T extends { contexts: Context[]; notices: readonly unknown[] }>(
+  keep: <
+    T extends {
+      contexts: Context[];
+      notices: readonly unknown[];
+      asked: boolean;
+    },
+  >(
     derive: () => Promise<T>,
   ) => Promise<T>;
 } {
@@ -277,7 +284,13 @@ export function keptDerived(
       const names = dependencyNames(contexts);
       const before = registryStamp(home, names);
       const result = await derive();
-      if (result.notices.length || registryStamp(home, names) !== before)
+      // Kept only when Cargo resolved or fetched without a problem, and the
+      // cache did not change meanwhile.
+      if (
+        !result.asked ||
+        result.notices.length ||
+        registryStamp(home, names) !== before
+      )
         return result;
       const all = [
         ...names,
