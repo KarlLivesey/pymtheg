@@ -234,6 +234,17 @@ try {
     .click();
   await expect(page.getByText("Deleted planning record R4")).toBeVisible();
   await expect(page.getByRole("button", { name: /^Report/ })).toHaveCount(0);
+  // Candidate code is suggested with its reason, and linked only when chosen.
+  await createRequirement({ ...options, id: "R5", title: "Start counting" });
+  await page.getByRole("button", { name: /^Start counting/ }).click();
+  const suggested = linked.getByRole("region", { name: "Candidate code" });
+  await expect(suggested).toContainText(
+    "start (function) in app.ts:1 — name has start",
+  );
+  await expect(linked).toContainText("No code is linked to this record yet.");
+  await suggested.getByRole("button", { name: "Link start" }).click();
+  await expect(linked).toContainText("start (function) in app.ts:1 — unchanged");
+  await expect(suggested).toHaveCount(0);
   await page
     .getByRole("button", { name: "Plan versions", exact: true })
     .click();
