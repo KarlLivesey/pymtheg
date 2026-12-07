@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { Expr, TypeRef } from "../language/ast.js";
 import { exprChildren } from "../language/ast.js";
+import { relate, relations } from "./facts-relations.js";
 export type Fact = (
   | {
       kind: "integer";
@@ -56,15 +57,31 @@ export function argumentFacts(
   value: (arg: Expr) => Fact,
 ): Facts {
   const facts: Facts = new Map();
+  const passed: [string, string][] = [];
   params.forEach((p, i) => {
     const arg = args[i];
     facts.set(p.name, arg ? value(arg) : unknown);
     const path = arg && pathKey(arg);
-    if (path !== undefined)
+    if (path !== undefined) {
+      passed.push([path, p.name]);
       for (const [key, known] of env)
         if (key.startsWith(`${path}.`))
           facts.set(p.name + key.slice(path.length), known);
+    }
   });
+  // A relation between two passed values holds between their parameters.
+  const renamed = (key: string) => {
+    const at = passed.find(
+      ([path]) => key === path || key.startsWith(`${path}.`),
+    );
+    return at && at[1] + key.slice(at[0].length);
+  };
+  for (const r of relations(env)) {
+    const x = renamed(r.x),
+      y = renamed(r.y);
+    if (x !== undefined && y !== undefined && x !== y)
+      relate(facts, x, y, r.min, r.max);
+  }
   return facts;
 }
 /** A local immutable Boolean alias may refine only the exact bindings it captured. */

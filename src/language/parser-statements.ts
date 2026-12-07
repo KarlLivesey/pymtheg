@@ -52,7 +52,8 @@ export function meta(c: Cursor): Meta {
         span: span(c, start),
       });
     } else if (eat(c, "bound")) {
-      const n = id(c);
+      // A parameter, or a field path on one (`bound c.max <= 5`).
+      const n = qualified(c);
       need(c, "<=");
       const t = take(c);
       if (t.kind !== "int")
