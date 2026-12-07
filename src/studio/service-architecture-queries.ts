@@ -2,6 +2,7 @@
 // Read-only architecture queries for Studio: revisions and versions, records
 // and documents, search, open work, planning impact, exports and comparison.
 import { codeAttention } from "./code-attention.js";
+import { designBoundary } from "../architecture/design-local.js";
 import {
   attachmentState,
   readAttachmentPage,
@@ -49,7 +50,7 @@ import { sourceAttention } from "./service-source-attention.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import {
   exportStoreBundle,
-  exportStoreHistory,
+  exportStoreHistoryReport,
   readStoreDocument,
   readStoreDraft,
   readStoreIndexAsync,
@@ -197,6 +198,19 @@ export async function architectureOverview(
           childCount: 0,
         }),
     activeRevision: head?.id ?? null,
+    // Kept on this machine: a private source's documents (design-local.ts).
+    localDocuments:
+      store && index
+        ? [
+            ...designBoundary(
+              (path) =>
+                index.documents.some((d) => d.path === path)
+                  ? readStoreDocument(store, index.id, path).text
+                  : undefined,
+              index.documents.map((d) => d.path),
+            ).local,
+          ]
+        : [],
     sources: head
       ? sourceRegistry(
           head.documents.map((d) => readStoreDocument(store!, head.id, d.path)),
@@ -563,12 +577,15 @@ export async function architectureDraft(architecture: ArchitectureAccess) {
     (store ? readStoreDraft(store) : undefined) ?? { version: 0, draft: null }
   );
 }
+/** The history archive, without a private source's documents unless
+ * `includePrivate`, and how many private paths it left out. */
 export async function exportArchitectureHistory(
   architecture: ArchitectureAccess,
+  options: { includePrivate?: boolean } = {},
 ) {
   const store = await architectureAccess.open(architecture);
   if (!store) throw new StudioError(404, "No architecture stored");
-  return exportStoreHistory(store);
+  return exportStoreHistoryReport(store, options);
 }
 export async function exportArchitecture(
   architecture: ArchitectureAccess,

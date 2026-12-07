@@ -16,7 +16,8 @@ import {
 import { ArchitectureConflict } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
 import { checkpointStorageBytes, retainedBytes } from "./store-accounting.js";
-import { blobCost, eachBlob, putBlob } from "./store-blobs.js";
+import { blobCost, blobText, eachBlob, putBlob } from "./store-blobs.js";
+import { sharedSnapshot } from "./design-local.js";
 import { readDraft } from "./store-records.js";
 import {
   legacyAcknowledgement,
@@ -25,26 +26,52 @@ import {
 import { listRevisions } from "./store-revisions.js";
 import { exportDesignData, mergeDesignData } from "./store-design.js";
 
-export function exportHistory(db: Database, version: number) {
+/** A stored document text by its hash. */
+const storedText = (db: Database, version: number) => (key: string) =>
+  version === 1
+    ? (db.prepare("SELECT text FROM documents WHERE hash=? LIMIT 1").get(key)
+        ?.text as string | undefined)
+    : (blobText(db, version, key) ?? undefined);
+
+/**
+ * The portable history archive. Documents a private source holds (a private design
+ * source, design-local.ts) are left out of every snapshot, with
+ * their import inventories and registry entries, unless `includePrivate`;
+ * `omittedPrivate` counts the distinct paths left out.
+ */
+export function exportHistory(
+  db: Database,
+  version: number,
+  options: { includePrivate?: boolean } = {},
+) {
+  const text = storedText(db, version);
+  const local = new Set<string>();
+  const sharedTexts = new Map<string, string>();
   const snapshots = db
     .prepare("SELECT id,index_json FROM revisions ORDER BY id")
     .all()
     .map((row) => {
-      const documents = db
+      const stored = db
         .prepare("SELECT path,hash FROM documents WHERE revision=?")
         .all(String(row.id))
         .map((d) => ({ path: String(d.path), hash: String(d.hash) }))
         .sort((a, b) => compareText(a.path, b.path));
-      const contentHash = documentSetHash(documents);
       const recorded: unknown = JSON.parse(String(row.index_json));
       if (
         recorded &&
         typeof recorded === "object" &&
         "contentHash" in recorded &&
-        recorded.contentHash !== contentHash
+        recorded.contentHash !== documentSetHash(stored)
       )
         throw Error("Stored architecture document identity mismatch");
-      return { id: row.id, contentHash, documents };
+      let documents = stored;
+      if (!options.includePrivate) {
+        const shared = sharedSnapshot(stored, text);
+        documents = shared.documents;
+        for (const path of shared.local) local.add(path);
+        for (const t of shared.texts) sharedTexts.set(t.hash, t.text);
+      }
+      return { id: row.id, contentHash: documentSetHash(documents), documents };
     });
   const revisions = listRevisions(db, version).map(
     ({ snapshotHash, ...row }) => ({
@@ -52,22 +79,43 @@ export function exportHistory(db: Database, version: number) {
       snapshot: snapshotHash,
     }),
   );
-  const blobs =
+  const all =
     version === 1
       ? db.prepare("SELECT hash,text FROM documents GROUP BY hash").all()
       : [...eachBlob(db, version)];
+  // Only the texts the shared snapshots hold: a private text is in no blob.
+  const used = new Set(snapshots.flatMap((s) => s.documents.map((d) => d.hash)));
+  const stored = new Set(all.map((b) => String(b.hash)));
+  const blobs = local.size
+    ? [
+        ...all.filter((b) => used.has(String(b.hash))),
+        ...[...sharedTexts]
+          .filter(([key]) => !stored.has(key))
+          .map(([key, value]) => ({ hash: key, text: value })),
+      ]
+    : all;
   const active = db
     .prepare("SELECT value FROM meta WHERE key='active'")
     .get()?.value;
-  return validateHistory({
-    schema: "pymtheg.architecture-history/v4",
-    active,
-    snapshots,
-    revisions,
-    blobs,
-    draft: readDraft(db).draft,
-    design: exportDesignData(db),
-  });
+  const draft = readDraft(db).draft as {
+    document?: { path: string };
+    target?: { document: string };
+  } | null;
+  const draftLocal =
+    !!draft &&
+    local.has(draft.document?.path ?? draft.target?.document ?? "");
+  return {
+    archive: validateHistory({
+      schema: "pymtheg.architecture-history/v4",
+      active,
+      snapshots,
+      revisions,
+      blobs,
+      draft: draftLocal ? null : draft,
+      design: exportDesignData(db),
+    }),
+    omittedPrivate: local.size,
+  };
 }
 
 /** Commits an archive whose content was already validated, in one transaction. */
@@ -183,7 +231,14 @@ export function commitValidatedHistory(
           .prepare("SELECT path,hash FROM documents WHERE revision=?")
           .all(snapshot.id)
           .map((d) => ({ path: String(d.path), hash: String(d.hash) }));
-        if (documentSetHash(stored) !== snapshot.contentHash)
+        // An archive exported without this store's private documents holds
+        // the snapshot in its shared form; the store keeps its own.
+        if (
+          documentSetHash(stored) !== snapshot.contentHash &&
+          documentSetHash(
+            sharedSnapshot(stored, storedText(db, version)).documents,
+          ) !== snapshot.contentHash
+        )
           throw new ArchitectureConflict(
             "A matching snapshot has different document content. Neither history was changed.",
           );

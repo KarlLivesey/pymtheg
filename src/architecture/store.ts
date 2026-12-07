@@ -62,6 +62,7 @@ import {
   type CheckpointOptions,
 } from "./store-content.js";
 import { commitValidatedHistory, exportHistory } from "./store-history.js";
+import { sharedDesign } from "./design-local.js";
 import {
   planRowIndexesCurrent,
   planRowsFresh,
@@ -526,22 +527,37 @@ export function readStoreDocument(
 ): ArchitectureDocument {
   return readDocument(store.db, version(store), revision, path);
 }
+/**
+ * One revision as a portable bundle. Documents a private source holds are
+ * left out, with their import inventories and registry entries (as the
+ * committed design folder holds them, design-local.ts), and the index is
+ * built from what is left.
+ */
 export function exportStoreBundle(store: ArchitectureStore, revision: string) {
   const index = readStoreIndex(store, revision);
   if (!index) throw Error("Unknown architecture revision");
-  const documents = index.documents.map((d) =>
+  const stored = index.documents.map((d) =>
     readStoreDocument(store, revision, d.path),
   );
-  const actualHash = documentSetHash(
-    documents.map((d) => ({ path: d.path, hash: hash(d.text) })),
-  );
-  if (actualHash !== documentSetHash(index.documents))
+  const pairs = (documents: readonly ArchitectureDocument[]) =>
+    documents.map((d) => ({ path: d.path, hash: hash(d.text) }));
+  if (documentSetHash(pairs(stored)) !== documentSetHash(index.documents))
     throw Error("Stored architecture document identity mismatch");
+  const documents = sharedDesign(stored);
+  const contentHash = documentSetHash(pairs(documents));
+  const shared =
+    contentHash === documentSetHash(index.documents)
+      ? index
+      : {
+          ...indexArchitecture(documents),
+          id: index.id,
+          snapshotHash: contentHash,
+        };
   return {
     schema: "pymtheg.architecture-bundle/v3",
-    contentHash: actualHash,
+    contentHash,
     revision: storeRevisions(store).find((r) => r.id === revision),
-    index,
+    index: shared,
     documents,
   };
 }
@@ -583,8 +599,20 @@ export async function writeStoreCodeLinks(
     signal,
   );
 }
-export function exportStoreHistory(store: ArchitectureStore) {
-  return exportHistory(store.db, version(store));
+/** The portable history archive; a private source's documents are left
+ * out unless `includePrivate` (store-history.ts). */
+export function exportStoreHistory(
+  store: ArchitectureStore,
+  options: { includePrivate?: boolean } = {},
+) {
+  return exportHistory(store.db, version(store), options).archive;
+}
+/** The archive with the count of private paths it left out. */
+export function exportStoreHistoryReport(
+  store: ArchitectureStore,
+  options: { includePrivate?: boolean } = {},
+) {
+  return exportHistory(store.db, version(store), options);
 }
 export async function importStoreHistory(
   store: ArchitectureStore,

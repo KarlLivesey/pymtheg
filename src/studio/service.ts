@@ -404,8 +404,18 @@ export async function compareArchitecture(
   return queries.compareArchitecture(service.architecture, current, previous);
 }
 
+/** The history archive Studio's "Export all history" downloads: a private
+ * source's documents are left out. */
 export async function exportArchitectureHistory(service: StudioService) {
-  return queries.exportArchitectureHistory(service.architecture);
+  return (await queries.exportArchitectureHistory(service.architecture))
+    .archive;
+}
+/** The history archive and the private paths it left out (`design_history`). */
+export async function exportArchitectureHistoryReport(
+  service: StudioService,
+  options: { includePrivate?: boolean } = {},
+) {
+  return queries.exportArchitectureHistory(service.architecture, options);
 }
 
 // Architecture writes.

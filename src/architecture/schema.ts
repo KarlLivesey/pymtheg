@@ -314,6 +314,8 @@ export const overviewSchema = z
     /** How many saved versions continue from the displayed one. */
     childCount: z.number(),
     activeRevision: z.string().nullable().optional(),
+    /** Documents kept on this machine: those of private import sources. */
+    localDocuments: z.array(z.string()).optional(),
     sources: z.array(importSourceSchema).optional(),
   })
   .strict();
