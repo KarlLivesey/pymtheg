@@ -34,7 +34,7 @@ export const PROGRAM_READERS: Record<
     feeds: "literal member call targets and the shared receiver walk cache",
     surface: ["receiver"],
     declines:
-      "another file in a loading program walks receivers and the edited file changes tokens or also walks receivers",
+      "another file in a loading program walks receivers and the edited file changes tokens, or a walk of the scoped analysis reaches its step budget",
   },
   "assumed-workspace-entry": {
     where:
@@ -42,7 +42,8 @@ export const PROGRAM_READERS: Record<
     reads:
       "the reverse import and reference graph and declarations made visible only by an assumed workspace entry",
     feeds: "the files checked without the assumed entry",
-    declines: "a loading program uses an assumed workspace entry",
+    declines:
+      "a loading program uses an assumed workspace entry and the edited file changes tokens",
   },
   "object-producers": {
     where:

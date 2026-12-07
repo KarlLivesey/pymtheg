@@ -79,5 +79,13 @@ export const plannedItemSchema = z
       .describe(
         "planned connections from this record, removed; each must exist",
       ),
+    code: z
+      .array(z.string().min(1).max(4096))
+      .min(1)
+      .max(50)
+      .optional()
+      .describe(
+        "the record's code, as requirement_links add selects it (a name, qualified identity, path:line or symbol: ref): linked in the same change, each checked as a single add; if any is refused, nothing is saved",
+      ),
   })
   .strict();

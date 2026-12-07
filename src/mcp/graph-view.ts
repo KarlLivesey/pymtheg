@@ -212,7 +212,7 @@ export function createGraphView(response: GraphResponse): GraphView {
     }
     for (const route of list(explore.routes).map(record))
       exploreLinks.push(...list(route.links));
-    view.explore = exploreText(data.explore, data.inputs);
+    view.explore = exploreText(data.explore, data.inputs, response.partial);
     view.details.set("explore", view.explore);
   }
   for (const l of exploreLinks) {
@@ -395,6 +395,7 @@ export function createGraphView(response: GraphResponse): GraphView {
         ? { reportRef: detail(view, "sync-report", response.sync.report) }
         : {}),
     },
+    ...(response.partial ? { partial: response.partial } : {}),
     counts: response.counts,
     failedFileCount: response.failedFiles.length,
     staleFileCount: response.staleFiles.length,
@@ -422,7 +423,11 @@ function nextSteps(response: GraphResponse): string[] {
     steps.push(
       "Repair the named failed files: answers touching them are incomplete.",
     );
-  if (!response.indexExists || !response.sync.complete)
+  if (response.partial)
+    steps.push(
+      `Partial: ${response.partial.indexedFiles} of ${response.partial.totalFiles} files indexed, and no index has completed. Ask again once code_graph status reports the index complete (summary.sync.autoSync gives the reason when none can run); until then a missing symbol, caller or link is not absent.`,
+    );
+  else if (!response.indexExists || !response.sync.complete)
     steps.push(
       "The index is absent or incomplete: run code_graph index (or a query without noSync) and await completion.",
     );

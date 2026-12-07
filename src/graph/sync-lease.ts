@@ -43,7 +43,11 @@ export function syncLease(
   };
 }
 
-/** Takes the lease if it is free or its holder is gone; true when held. */
+/**
+ * Takes the lease if it is free or its holder is gone; true when held,
+ * false when another process holds it. Throws, naming the folder, when the
+ * lease cannot be written at all: nobody could store an index there.
+ */
 export function acquireLease(lease: SyncLease): boolean {
   if (lease.held) return true;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -61,7 +65,12 @@ export function acquireLease(lease: SyncLease): boolean {
       lease.held = true;
       return true;
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") return false;
+      const { code, path } = error as NodeJS.ErrnoException;
+      if (code !== "EEXIST")
+        throw Error(
+          `The code graph cannot be stored: ${path ?? dirname(lease.path)} cannot be written (${code ?? "error"}). Make the project folder writable, or work in a writable copy.`,
+          { cause: error },
+        );
     }
     if (!abandoned(lease)) return false;
     try {

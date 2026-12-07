@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import "./isolated-config.mjs";
-import test from "node:test";
+import { describe, test as nodeTest } from "node:test";
+
 import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm, rename } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -8,6 +9,11 @@ import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { initializeWorkspace } from "../dist/project/workspace.js";
+
+// The tests share no state (each copies its own project), so they run at
+// once: the file takes as long as its slowest test, not their sum.
+const cases = [];
+const test = (...args) => cases.push(args);
 const sources = {
   "go.mod": "module example.test/links\n\ngo 1.22\n",
   "a.go":
@@ -17,6 +23,12 @@ const sources = {
   "a.ts":
     "export function SaveTS(n: number): number { return n + 1; }\nexport function CallerTS() { return SaveTS(1); }\n",
 };
+/** Follows a running job to its end: each result wait is bounded. */
+async function settle(call, tool, reply, extra = {}) {
+  while (reply.state === "running")
+    reply = await call(tool, { jobId: reply.jobId, wait: true, ...extra });
+  return reply;
+}
 async function session(run) {
   const root = await mkdtemp(join(tmpdir(), "pym-mcp-links-"));
   let client;
@@ -47,14 +59,10 @@ async function session(run) {
     };
     const link = async (action, args = {}) => {
       const first = await call("requirement_links", { action, ...args });
-      return first.state === "running"
-        ? call("link_result", {
-            jobId: first.jobId,
-            wait: true,
-            section: args.section ?? "items",
-            limit: args.limit ?? 20,
-          })
-        : first;
+      return settle(call, "link_result", first, {
+        section: args.section ?? "items",
+        limit: args.limit ?? 20,
+      });
     };
     await run({ root, client, transport, raw, call, link });
   } finally {
@@ -70,9 +78,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
         action,
         ...(query ? { query } : {}),
       });
-      return first.state === "running"
-        ? call("graph_result", { jobId: first.jobId, wait: true })
-        : first;
+      return settle(call, "graph_result", first);
     };
     assert.equal((await graph("index")).summary.sync.complete, true);
     // Planning writes land in call order: a version planned right after a
@@ -92,6 +98,28 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     ]);
     assert.equal(created.items[0].id, "plan:R0");
     assert.equal(version.error, undefined, JSON.stringify(version.error));
+    // With no code links or planned locations, status reads no code, so it
+    // neither syncs the graph nor waits for one.
+    assert.equal((await call("plan_versions", {})).graphUpdate, undefined);
+    // A drop, carry or replan names the entry a status row showed; a
+    // changed entry is refused with advice to read it again.
+    const row = version.version.items.find((i) => i.item === "R0");
+    const staleEntry = await raw("plan_versions", {
+      action: "drop",
+      item: "R0",
+      expectedEntry: "0".repeat(16),
+    });
+    assert.equal(staleEntry.structuredContent.error.code, "entry-changed");
+    assert.match(
+      staleEntry.structuredContent.error.action,
+      /read plan_versions status again/,
+    );
+    const replanned = await call("plan_versions", {
+      action: "replan",
+      item: "R0",
+      expectedEntry: row.entry,
+    });
+    assert.equal(replanned.error, undefined, JSON.stringify(replanned));
     // The revision says where it was made.
     const summary = await call("read_architecture", { section: "summary" });
     assert.equal(summary.revisions[0].source, "Saved over MCP (plan_versions)");
@@ -252,18 +280,82 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       expectedTarget: "0".repeat(64),
     });
     assert.equal(stale.structuredContent.error.code, "link-changed");
+    assert.match(stale.structuredContent.error.action, /list it again/);
     await link("remove", { link: ids[2], expectedTarget: shown.target });
     // Candidates come from a record's words, with the words that matched.
     await link("requirement", { id: "R9", title: "Save a value" });
     const candidates = (await link("candidates", { record: "R9" })).items[0];
+    // Equal scores, in a stable order: by path (a.go was moved to moved.go).
     assert.deepEqual(
-      candidates.candidates.map((c) => [c.identity, c.reason]).sort(),
+      candidates.candidates.map((c) => [c.identity, c.reason]),
       [
-        ["SaveGo", "name has save"],
-        ["SaveTS", "name has save"],
         ["save_rs", "name has save"],
+        ["SaveTS", "name has save"],
+        ["SaveGo", "name has save"],
       ],
     );
+    // A record that calls a linked one is near that code's callers, even
+    // with no word in common.
+    const callsR1 = await call("plan_versions", {
+      action: "plan",
+      items: [
+        {
+          item: "R10",
+          title: "Zzz tally",
+          connections: [{ kind: "calls", to: "R1" }],
+        },
+      ],
+    });
+    assert.equal(callsR1.error, undefined, JSON.stringify(callsR1.error));
+    const near = (await link("candidates", { record: "R10" })).items[0];
+    assert.deepEqual(
+      near.candidates.map((c) => [c.identity, c.near]),
+      [["CallerGo", "near R1's linked code (calls it)"]],
+    );
+    // A planned item can name its code: created and linked in one change,
+    // or, when a selector is refused, neither.
+    const withCode = await call("plan_versions", {
+      action: "plan",
+      items: [{ item: "R11", title: "Calls the Go save", code: ["CallerGo"] }],
+    });
+    assert.deepEqual(
+      withCode.version.items
+        .find((i) => i.item === "R11")
+        .code.map((c) => c.identity),
+      ["CallerGo"],
+    );
+    const refusedCode = await raw("plan_versions", {
+      action: "plan",
+      items: [{ item: "R12", title: "Nowhere", code: ["NoSuchSymbol"] }],
+    });
+    assert.equal(refusedCode.structuredContent.error.code, "code-refused");
+    assert.equal(
+      (await raw("plan_versions", { action: "item", item: "R12" }))
+        .structuredContent.error.code,
+      "item-not-found",
+    );
+    // A batch add writes every pair, or none when one is refused.
+    const batch = await link("add", {
+      links: [
+        { record: "R9", selector: "SaveGo" },
+        { record: "R9", selector: "CallerGo" },
+      ],
+    });
+    assert.deepEqual(
+      [batch.summary.status, batch.items.map((i) => i.status)],
+      ["created", ["created", "created"]],
+    );
+    const refusedBatch = await link("add", {
+      links: [
+        { record: "R9", selector: "SaveTS" },
+        { record: "R9", selector: "NoSuchSymbol" },
+      ],
+    });
+    assert.deepEqual(
+      [refusedBatch.summary.status, refusedBatch.items.map((i) => i.status)],
+      ["refused", ["not-written", "selector-not-found"]],
+    );
+    assert.equal((await link("list", { record: "R9" })).total, 2);
     const unlinked = await link("unlinked", { symbols: true });
     assert.ok(unlinked.items.some((i) => i.id === "plan:R3"));
     const syms = await call("link_result", {
@@ -358,10 +450,7 @@ test("MCP impact names candidate callers it did not follow, and does not promote
         ["callers", "z-broken.go:2"],
       ]) {
         const first = await call("code_graph", { action, query });
-        const answer =
-          first.state === "running"
-            ? await call("graph_result", { jobId: first.jobId, wait: true })
-            : first;
+        const answer = await settle(call, "graph_result", first);
         assert.equal(answer.failedFiles.total, 2);
         assert.equal(answer.failedFiles.items[0].path, "z-broken.go");
       }
@@ -398,13 +487,9 @@ test("MCP Go toolchain decisions/state/warnings agree with CLI JSON", async () =
         ...(query ? { query } : {}),
         ...extra,
       });
-      return first.state === "running"
-        ? call("graph_result", {
-            jobId: first.jobId,
-            wait: true,
-            section: extra.section ?? "answer",
-          })
-        : first;
+      return settle(call, "graph_result", first, {
+        section: extra.section ?? "answer",
+      });
     };
     const index = await graph("index");
     assert.equal(
@@ -533,18 +618,23 @@ test("two stdio servers indexing the same project return completion or actionabl
             r.structuredContent.error.message,
             /SQLITE|constraint failed/i,
           );
-        } else assert.equal(r.structuredContent.state, "complete");
+        } else
+          assert.equal(
+            (await settle(call, "graph_result", r.structuredContent)).state,
+            "complete",
+          );
       const recovered = await call("code_graph", {
         action: "symbol",
         query: "SaveGo",
       });
-      const answer =
-        recovered.state === "running"
-          ? await call("graph_result", { jobId: recovered.jobId, wait: true })
-          : recovered;
+      const answer = await settle(call, "graph_result", recovered);
       assert.equal(answer.summary.sync.complete, true);
       assert.ok(answer.items.length);
     } finally {
       await second.close();
     }
   }));
+
+describe("MCP links", { concurrency: true }, () => {
+  for (const args of cases) nodeTest(...args);
+});

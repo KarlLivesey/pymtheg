@@ -21,6 +21,9 @@ import { initCommand } from "./main-init.js";
 import { importArchitectureCommand } from "./main-import.js";
 import { scaffoldCommand } from "./main-scaffold.js";
 import { sourceCommand } from "./main-source.js";
+import { markVersionInUse } from "./version-in-use.js";
+// Before anything else: the installer never prunes a version in use.
+markVersionInUse();
 const args = process.argv.slice(2);
 const cancel = new AbortController();
 const run: CliRun = {
