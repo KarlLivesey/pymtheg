@@ -55,7 +55,7 @@ import {
 import { hashParts } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
 import { ArchitectureConflict } from "./import-merge.js";
-import { withDesignLock } from "./design-lock.js";
+import { holdsDesignLock, withDesignLock } from "./design-lock.js";
 import { heldBefore, replaceDesignData } from "./store-design.js";
 import {
   closeArchitectureStore,
@@ -360,6 +360,57 @@ export async function loadDesignText(
     if (nothingToLoad(state, await storeView(root))) return "none";
     return loadUnderLock(root, state!, writer);
   });
+}
+
+type LoadResult = Awaited<ReturnType<typeof loadDesignText>>;
+/** Per checkout, the read checks shared by reads arriving together: the
+ * one running and the one queued to start after it. */
+interface ReadChecks {
+  writer: HistoryWriter | undefined;
+  running: Promise<LoadResult> | null;
+  queued: Promise<LoadResult> | null;
+}
+const readChecks = new Map<string, ReadChecks>();
+
+/**
+ * `loadDesignText` before a read. Reads arriving together share a check:
+ * one that arrives while a check runs waits for it and shares the next one,
+ * which starts after it arrived. So every read is preceded by a check that
+ * began after it, and a burst of reads costs two checks rather than one
+ * each. A call chain holding the design lock checks on its own (a shared
+ * check could be waiting for that lock), as does another writer's read.
+ */
+export function loadDesignTextForRead(
+  root: string,
+  writer?: HistoryWriter,
+): Promise<LoadResult> {
+  if (holdsDesignLock(root)) return loadDesignText(root, writer);
+  let checks = readChecks.get(root);
+  if (!checks)
+    readChecks.set(root, (checks = { writer, running: null, queued: null }));
+  else if (checks.writer !== writer) return loadDesignText(root, writer);
+  const state = checks;
+  const run = () => {
+    const check = loadDesignText(root, writer);
+    state.running = check;
+    const ended = () => {
+      if (state.running === check) state.running = null;
+      if (!state.running && !state.queued && readChecks.get(root) === state)
+        readChecks.delete(root);
+    };
+    check.then(ended, ended);
+    return check;
+  };
+  if (!state.running) return run();
+  return (state.queued ??= state.running
+    .then(
+      () => undefined,
+      () => undefined,
+    )
+    .then(() => {
+      state.queued = null;
+      return run();
+    }));
 }
 
 async function loadUnderLock(

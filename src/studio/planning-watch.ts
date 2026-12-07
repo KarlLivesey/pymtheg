@@ -16,6 +16,8 @@ export interface PlanningWatch {
   looking: Promise<void>;
   /** Whether a look is waiting for the one before it. */
   queued: boolean;
+  /** Studio's own writes running: the interval does not look meanwhile. */
+  writes: number;
 }
 
 async function fileState(path: string) {
@@ -39,12 +41,14 @@ export function watchPlanning(
     path: storagePath(root, "planning"),
     changed,
     timer: setInterval(() => {
-      // A look already waiting will see this interval's state too.
-      if (!watch.queued) void lookPlanning(watch);
+      // A look already waiting will see this interval's state too; a write
+      // of Studio's own looks when it ends.
+      if (!watch.queued && !watch.writes) void lookPlanning(watch);
     }, intervalMs),
     seen: null,
     looking: Promise.resolve(),
     queued: false,
+    writes: 0,
   };
   watch.timer.unref();
   void lookPlanning(watch);
@@ -57,7 +61,7 @@ export function watchPlanning(
  * before answering, so their change is announced before the response instead
  * of on a later interval, when a screen would read again for it.
  */
-export function lookPlanning(watch: PlanningWatch): Promise<void> {
+function lookPlanning(watch: PlanningWatch): Promise<void> {
   watch.queued = true;
   const look = watch.looking.then(async () => {
     watch.queued = false;
@@ -72,6 +76,21 @@ export function lookPlanning(watch: PlanningWatch): Promise<void> {
   });
   watch.looking = look;
   return look;
+}
+
+/**
+ * Holds the interval's looks while one of Studio's own writes runs, so the
+ * commits it makes on the way are not announced one by one, each making
+ * open screens read again. The returned `settle` looks once, announcing the
+ * write's change, then ends the hold; calling it again waits for that look.
+ */
+export function holdPlanning(watch: PlanningWatch): () => Promise<void> {
+  watch.writes++;
+  let settled: Promise<void> | null = null;
+  return () =>
+    (settled ??= lookPlanning(watch).finally(() => {
+      watch.writes--;
+    }));
 }
 
 export function stopPlanningWatch(watch: PlanningWatch) {
