@@ -482,7 +482,11 @@ bundles, and safe concurrent first-time graph indexing.
 Records can be design kinds (requirement, decision, risk, question, component,
 milestone, test, evidence) or code kinds (module, type, interface, function,
 method, field, constant). A question shows `answered` once an accepted decision
-satisfies it (`plan item` names it), and `open` until then. One plan version is open at a time; each item is
+satisfies it (`plan item` names it), and `open` until then. A record an imported
+plan document (`pymtheg.plan/v1`) defines is planned by its ID and read where it
+is (its status row names the document); changing it or reusing its ID in the
+native plan is refused, and so is an ID several imported documents define.
+One plan version is open at a time; each item is
 `planned`, `dropped` or `carried`. An item is built when a linked symbol is
 present and new or changed since the item entered the version, or when what
 satisfies it or all its parts are built; a link the graph cannot confirm makes
