@@ -46,6 +46,10 @@ export interface ImportOptions {
   resolutions?: z.infer<typeof importResolutionSchema>[] | undefined;
   preview?: boolean | undefined;
   allowBrokenLinks?: boolean | undefined;
+  /** Folder files to take or leave (relative patterns with *, ** and ?).
+   * Given patterns replace a refreshed source's; omitted ones keep them. */
+  include?: readonly string[] | undefined;
+  exclude?: readonly string[] | undefined;
 }
 /** What an import did, as the CLI prints it, and its exit code: 2 when it
  * stopped at conflicts or newly broken links. */
@@ -229,10 +233,20 @@ export async function importArchitectureFolder(
             }
           })
         : undefined);
+  const include = options.include ?? existing?.include,
+    exclude = options.exclude ?? existing?.exclude;
+  if (existing?.selection === "project-documents" && (include || exclude))
+    throw Error(
+      "The project's own documentation source has its own selection; include and exclude patterns apply to other folders.",
+    );
   const loaded =
     existing?.selection === "project-documents"
       ? await projectDocumentation(sourceRoot, signal)
-      : await readArchitectureFolder(sourceRoot, { signal });
+      : await readArchitectureFolder(sourceRoot, {
+          signal,
+          ...(include?.length ? { include } : {}),
+          ...(exclude?.length ? { exclude } : {}),
+        });
   if (selectedId && options.newSource)
     throw Error(
       "Choose --source-id to refresh or --new-source to add; not both.",
@@ -264,6 +278,8 @@ export async function importArchitectureFolder(
     label: shared(options.sourceName ?? existing?.label ?? loaded.root),
     kind: "folder" as const,
     ...(existing?.selection ? { selection: existing.selection } : {}),
+    ...(include?.length ? { include: [...include] } : {}),
+    ...(exclude?.length ? { exclude: [...exclude] } : {}),
   };
   const documents = withImportInventory(
     loaded.documents,

@@ -136,6 +136,10 @@ export interface GraphResponse {
     range?: { start: number; end: number };
   }[];
   staleFiles: StaleFile[];
+  /** A query answered before any index has completed (the first index is
+   * still running, or none ran): how many of the current source files the
+   * store holds. What the answer lacks may be in the others. */
+  partial?: { indexedFiles: number; totalFiles: number };
   /** `incomplete`: the answer may be incomplete or wrong because of what
    * the warning names (a link check does not pass while one is present);
    * without it the warning only informs. */

@@ -395,6 +395,7 @@ export function scopedAnalysis(
   const lookupsBefore = producerStatistics.lookups;
   const queriesBefore = sharedBudgetQueries();
   const budgetCutsBefore = receiverStatistics.budgetCuts;
+  const neutralBefore = statistics.neutralPrograms;
   const analysed = run(model, scope);
   if (sharedBudgetQueries() !== queriesBefore)
     return declined("a shared dependence budget");
@@ -418,11 +419,14 @@ export function scopedAnalysis(
   // cache no more than in a full analysis, so they take at least as many
   // steps: when none reached the budget, neither did they there, and
   // their answers are the same.
+  // The program without an assumed workspace entry (analysis-group.ts)
+  // walks the files that can see the entry with one cache too.
   if (
     receiverStatistics.budgetCuts !== budgetCutsBefore &&
-    receiverWalkProjects(item.result).some((project) =>
-      sharedReceiverPrograms?.has(project),
-    )
+    (statistics.neutralPrograms !== neutralBefore ||
+      receiverWalkProjects(item.result).some((project) =>
+        sharedReceiverPrograms?.has(project),
+      ))
   )
     return declined("shared receiver walks reached the step budget");
   if (taintLimited(item.result))
@@ -463,6 +467,7 @@ export function scopedAnalysis(
     )
       return declined("a loading program");
     if (
+      !sameSyntax() &&
       [...(model.unbuiltEntries(host)?.values() ?? [])].some(
         (entry) => entry.assumed,
       )

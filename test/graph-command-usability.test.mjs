@@ -102,34 +102,35 @@ test("one mixed project: UTF-16 columns and CRLF lines; truncated, ambiguous, ab
       assert.ok(item.endLine >= item.line);
     }
     // Valid truncated, ambiguous, absent and bounded answers succeed, with
-    // explicit returned counts and a final text notice.
-    for (const args of [
-      ["search", "", "--limit", "1"],
-      ["file", "go/code.go", "--limit", "1"],
-      ["path", "TopGo", "LeafGo", "--depth", "1"],
-      ["symbol", "Shared", "--limit", "1"],
-    ]) {
-      const result = cli(root, ...args, "--json");
-      assert.equal(result.status, 0, result.stdout);
-      const body = JSON.parse(result.stdout);
+    // explicit returned counts and a final text notice (formatGraph, which
+    // the CLI prints). The CLI parses --limit and prints both forms once.
+    const truncated = (body, text, limit) => {
       assert.equal(body.truncated, true);
-      assert.equal(
-        body.limit,
-        Number(args.at(-1)) === 1 && args.includes("--limit") ? 1 : 1000,
-      );
+      assert.equal(body.limit, limit);
       assert.ok(body.resultCounts);
-      const text = cli(root, ...args);
-      assert.equal(text.status, 0);
       assert.match(
-        text.stdout.trimEnd().split("\n").at(-1),
+        text.trimEnd().split("\n").at(-1),
         /^Truncated: returned .*limit /,
       );
+    };
+    for (const [command, args, options, limit] of [
+      ["search", [""], { limit: 1 }, 1],
+      ["file", ["go/code.go"], { limit: 1 }, 1],
+      ["path", ["TopGo", "LeafGo"], { depth: 1 }, 1000],
+      ["symbol", ["Shared"], { limit: 1 }, 1],
+    ]) {
+      const body = await executeGraph({ command, args, root, ...options });
+      assert.equal(body.exitCode, 0, JSON.stringify(body));
+      truncated(body, formatGraph(body), limit);
     }
-    assert.equal(cli(root, "symbol", "Absent", "--json").status, 0);
-    assert.equal(
-      JSON.parse(cli(root, "symbol", "Absent", "--json").stdout).status,
-      "not-found",
-    );
+    const json = cli(root, "symbol", "Shared", "--limit", "1", "--json");
+    assert.equal(json.status, 0, json.stdout);
+    const printed = cli(root, "symbol", "Shared", "--limit", "1");
+    assert.equal(printed.status, 0);
+    truncated(JSON.parse(json.stdout), printed.stdout, 1);
+    const absent = cli(root, "symbol", "Absent", "--json");
+    assert.equal(absent.status, 0);
+    assert.equal(JSON.parse(absent.stdout).status, "not-found");
     assert.equal(cli(root, "search", "x", "--limit", "0", "--json").status, 3);
     // Every symbol-taking route accepts path:line and recorded qualified
     // identities; same-line siblings remain ambiguous.
