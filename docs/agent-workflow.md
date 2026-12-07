@@ -64,6 +64,14 @@ and the `planId` to inspect bounded replacement suggestions. Suggestions never
 change the plan automatically.
 
 
+To check an imported catalogue function, read `read_architecture` section
+`model` with its record `id`: it returns design-language source with the
+functions it calls as abstract `op`s and the record as a `flow` calling them in
+order, arguments bound only where the catalogue's bindings name a parameter or
+an earlier call. Check it with `check_design` buffers; each fact the catalogue
+does not give (free text, a missing binding, a removed callee, an unmodelled
+field) is an `unknown` reported as unresolved, never a guess.
+
 For existing implementation work, link records to their code in as few calls as
 the code guide's short path takes: items of `plan_versions` `start` or `plan`
 with `code`, or `requirement_links` `candidates` then one batch `add`, then read
