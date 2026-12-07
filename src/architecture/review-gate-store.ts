@@ -6,7 +6,13 @@
  */
 import { lockError, projectRoot, withStore } from "./code-links-store.js";
 import { fileNameProblem } from "./design-text.js";
-import { ArchitectureConflict, nativePlanPath } from "./import-merge.js";
+import {
+  ArchitectureConflict,
+  DocumentChanged,
+  nativePlanPath,
+  rebaseWhenStale,
+  StaleRevision,
+} from "./import-merge.js";
 import { documentSetHash } from "./manifest.js";
 import type { RecordWriteInput } from "./plan-versions-store.js";
 import { PlanVersionError } from "./plan-versions.js";
@@ -123,7 +129,47 @@ export async function changeReview(
   if (nameProblem) throw new PlanVersionError("invalid-input", nameProblem);
   const root = await projectRoot(input.root);
   const path = reviewGatePath(change.id);
-  const prepared = await withStore(root, false, input.writer, (store) => {
+  // Another writer's save of the gate since it was read (another reviewer's
+  // score) is not a conflict: the change is made again on the newer gate,
+  // where only a real conflict is refused.
+  const checkpoint = await rebaseWhenStale(async () => {
+    const prepared = await prepare(input, root, path);
+    try {
+      return await saveGate(
+        input,
+        root,
+        prepared.revision,
+        path,
+        prepared.gate,
+        `Review ${change.op} ${change.id}`,
+      );
+    } catch (error) {
+      throw error instanceof DocumentChanged
+        ? new StaleRevision(error.message)
+        : error;
+    }
+  }).catch((error: unknown) => {
+    const mapped = lockError(error);
+    if (mapped !== error) throw mapped;
+    if (error instanceof ArchitectureConflict)
+      throw new PlanVersionError(
+        "conflict",
+        `Gate ${change.id} kept changing while this ${change.op} was made, so nothing was saved: ${error.message} Read the gate again (review) and retry.`,
+      );
+    throw error;
+  });
+  const status = await reviewStatus({ ...input, gate: change.id });
+  return { ...status.gates[0]!, checkpoint };
+}
+
+/** The gate after the change, prepared from the head as it is now. */
+function prepare(
+  input: RecordWriteInput & { change: ReviewChange },
+  root: string,
+  path: string,
+) {
+  const change = input.change;
+  return withStore(root, false, input.writer, (store) => {
     if (!store)
       throw new PlanVersionError(
         "no-plan",
@@ -201,16 +247,6 @@ export async function changeReview(
     }
     return { revision: head.revision, gate };
   });
-  const checkpoint = await saveGate(
-    input,
-    root,
-    prepared.revision,
-    path,
-    prepared.gate,
-    `Review ${change.op} ${change.id}`,
-  );
-  const status = await reviewStatus({ ...input, gate: change.id });
-  return { ...status.gates[0]!, checkpoint };
 }
 
 async function saveGate(
@@ -236,15 +272,6 @@ async function saveGate(
       input.source,
     );
     return saved.id;
-  } catch (error) {
-    const mapped = lockError(error);
-    if (mapped !== error) throw mapped;
-    if (error instanceof ArchitectureConflict)
-      throw new PlanVersionError(
-        "conflict",
-        `${error.message} Read the gate again (review) and retry.`,
-      );
-    throw error;
   } finally {
     if (!input.studio) await studio.close(service);
   }
