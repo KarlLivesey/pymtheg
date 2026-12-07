@@ -18,6 +18,7 @@ const sourceSchema = z
     selection: z.enum(["project-documents", "all-text"]).optional(),
     include: z.array(z.string()).optional(),
     exclude: z.array(z.string()).optional(),
+    attach: z.array(z.string()).optional(),
     documents: z.array(
       z.object({
         path: z.string(),
@@ -47,7 +48,7 @@ const registrySchema = z
   .passthrough();
 export type ImportSource = Pick<
   z.infer<typeof sourceSchema>,
-  "id" | "label" | "kind" | "selection" | "include" | "exclude"
+  "id" | "label" | "kind" | "selection" | "include" | "exclude" | "attach"
 >;
 export class ArchitectureConflict extends Error {
   readonly status = 409;

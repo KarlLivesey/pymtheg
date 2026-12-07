@@ -50,6 +50,9 @@ export interface ImportOptions {
    * Given patterns replace a refreshed source's; omitted ones keep them. */
   include?: readonly string[] | undefined;
   exclude?: readonly string[] | undefined;
+  /** Folder files kept as attachments whatever their size (path, size and
+   * SHA-256 only); kept with the source like include and exclude. */
+  attach?: readonly string[] | undefined;
 }
 /** What an import did, as the CLI prints it, and its exit code: 2 when it
  * stopped at conflicts or newly broken links. */
@@ -234,8 +237,12 @@ export async function importArchitectureFolder(
           })
         : undefined);
   const include = options.include ?? existing?.include,
-    exclude = options.exclude ?? existing?.exclude;
-  if (existing?.selection === "project-documents" && (include || exclude))
+    exclude = options.exclude ?? existing?.exclude,
+    attach = options.attach ?? existing?.attach;
+  if (
+    existing?.selection === "project-documents" &&
+    (include || exclude || attach)
+  )
     throw Error(
       "The project's own documentation source has its own selection; include and exclude patterns apply to other folders.",
     );
@@ -247,6 +254,7 @@ export async function importArchitectureFolder(
           attachLarge: true,
           ...(include?.length ? { include } : {}),
           ...(exclude?.length ? { exclude } : {}),
+          ...(attach?.length ? { attach } : {}),
         });
   if (selectedId && options.newSource)
     throw Error(
@@ -281,6 +289,7 @@ export async function importArchitectureFolder(
     ...(existing?.selection ? { selection: existing.selection } : {}),
     ...(include?.length ? { include: [...include] } : {}),
     ...(exclude?.length ? { exclude: [...exclude] } : {}),
+    ...(attach?.length ? { attach: [...attach] } : {}),
   };
   const documents = withImportInventory(
     loaded.documents,
