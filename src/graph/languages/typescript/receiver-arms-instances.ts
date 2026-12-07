@@ -7,13 +7,21 @@
  * called through `w`.
  */
 import ts from "typescript";
-import { hasBody, type Walk } from "./receiver-arms-walk.js";
+import {
+  addReads,
+  collectReads,
+  hasBody,
+  noteRead,
+  type Walk,
+} from "./receiver-arms-walk.js";
 
 export function instanceSteps(w: Walk) {
   const { checker } = w;
 
   /** Known references of a class's instances (see instanceReferences). */
   const instanceCache = new WeakMap<ts.Node, Set<ts.Node> | null>();
+  /** The reads of each cached answer's computation. */
+  const instanceReads = new WeakMap<ts.Node, Set<ts.SourceFile>>();
 
   /**
    * Every expression that evaluates to an instance of the class `cls` (or
@@ -29,11 +37,18 @@ export function instanceSteps(w: Walk) {
     cls: ts.ClassLikeDeclaration,
     depth = 0,
   ): Set<ts.Node> | undefined {
+    noteRead(cls);
     const known = instanceCache.get(cls);
-    if (known !== undefined) return known ?? undefined;
+    if (known !== undefined) {
+      addReads(instanceReads.get(cls));
+      return known ?? undefined;
+    }
     instanceCache.set(cls, null);
-    const found = depth > 4 ? undefined : computeInstances(cls, depth);
+    const { value: found, reads } = collectReads(() =>
+      depth > 4 ? undefined : computeInstances(cls, depth),
+    );
     instanceCache.set(cls, found ?? null);
+    instanceReads.set(cls, reads);
     return found;
   }
 
@@ -88,6 +103,8 @@ export function instanceSteps(w: Walk) {
     // Inherited members can expose the same receiver as its own members.
     const classes = new Set<ts.ClassLikeDeclaration>([cls]);
     for (const owner of classes) {
+      // Its members' bodies are scanned for `this` below.
+      noteRead(owner);
       if (
         owner.getSourceFile().isDeclarationFile ||
         ts.getCombinedModifierFlags(owner) & ts.ModifierFlags.Ambient
@@ -197,6 +214,7 @@ export function instanceSteps(w: Walk) {
       if (symbol && symbol.flags & ts.SymbolFlags.Alias)
         symbol = checker.getAliasedSymbol(symbol);
       const declaration = symbol?.valueDeclaration;
+      noteRead(declaration);
       if (!declaration) return undefined;
       if (
         ts.isFunctionDeclaration(declaration) ||
