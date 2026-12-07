@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { constants } from "node:fs";
+import { constants, lstatSync } from "node:fs";
 import { open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
@@ -179,6 +179,24 @@ export async function captureFile(
     listing?.unclaimed.push(path);
     return undefined;
   }
+  // A file read before is checked by its stat key alone: one lstat, not
+  // an open. A link or a changed key falls through to the read below.
+  const known = cache?.known.get(path);
+  if (known?.stat && known.utf16 === utf16) {
+    count("inventory.stats");
+    let info;
+    try {
+      info = lstatSync(join(root, path), { bigint: true });
+    } catch {
+      // Gone or unreadable: the read below names why.
+    }
+    if (info?.isFile() && statKey(info) === known.stat) {
+      count("inventory.filesTrusted");
+      cache!.next.set(path, known);
+      if (known.undecodable) reason = sourceEncodingError(utf16);
+      return { path, hash: known.hash, module, context, reason };
+    }
+  }
   let hash = "";
   try {
     const file = await open(
@@ -192,14 +210,6 @@ export async function captureFile(
       );
       if (!info.isFile()) throw Error("Expected a regular source file");
       const key = statKey(info);
-      const known = cache?.known.get(path);
-      if (known?.stat && known.stat === key && known.utf16 === utf16) {
-        // Unchanged since an earlier capture read it: taken unread.
-        count("inventory.filesTrusted");
-        cache!.next.set(path, known);
-        if (known.undecodable) reason = sourceEncodingError(utf16);
-        return { path, hash: known.hash, module, context, reason };
-      }
       const digest = createHash("sha256");
       let decoder = utf16 ? undefined : graphSourceDecoder(prefix, false);
       let prefixLength = 0;
