@@ -162,7 +162,11 @@ function statusView(
 ) {
   const v = status.version;
   const proposed =
-    v?.items.filter((i) => i.proposal?.status === "proposed") ?? [];
+    v?.items.flatMap((i) =>
+      i.proposal?.status === "proposed"
+        ? [{ item: i.item, ref: i.proposal.symbol.graphId }]
+        : [],
+    ) ?? [];
   // Compact rows: link IDs only on request (refresh and remove need them).
   const items =
     v?.items.map((i) => ({
@@ -233,10 +237,7 @@ function statusView(
       ? {
           acceptProposals: {
             action: "plan",
-            items: proposed.map((i) => ({
-              item: i.item,
-              code: [i.proposal!.symbol.graphId],
-            })),
+            items: proposed.map((i) => ({ item: i.item, code: [i.ref] })),
           },
         }
       : {}),
