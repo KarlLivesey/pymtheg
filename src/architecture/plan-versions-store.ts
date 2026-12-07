@@ -1192,6 +1192,11 @@ export async function planItemDetail(
         `No plan version ${input.version}.`,
       );
     const snapshot = shaped.plan;
+    // Read in a named version, the item's status and answers use that
+    // version's entries and baselines, as its status rows do.
+    const versionId = shaped.version?.id;
+    const entryOf = (item: string) =>
+      versionId ? table.versionEntry(store.db, versionId, item) : undefined;
     const record = snapshot.records.record(id);
     if (!record)
       throw new PlanVersionError(
@@ -1216,7 +1221,7 @@ export async function planItemDetail(
       owner: record.owner,
       status: statusFromCode(record.kind)
         ? (new Map(
-            codeItemStatuses(snapshot.records, code.linksOf, [record]),
+            codeItemStatuses(snapshot.records, code.linksOf, [record], entryOf),
           ).get(id) ?? record.status)
         : record.status,
       note: record.detail,
@@ -1227,8 +1232,9 @@ export async function planItemDetail(
             // The rule the question's status reads (codeItemStatuses).
             answeredBy: questionAnswers(
               snapshot.records,
-              progressContext(snapshot.records, code.linksOf, () => undefined),
+              progressContext(snapshot.records, code.linksOf, entryOf),
               id,
+              entryOf,
             ),
           }
         : {}),
