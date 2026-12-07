@@ -359,15 +359,16 @@ test("plan versions: built comes from code links; finish needs every item built,
     await createCodeLink({ ...options, record: "R3", selector: "ts/app.ts:4" });
     const drift = await planDrift(options);
     // R2's call into R1 is not in the plan (its parent was removed);
-    // R3 depends on R1 with no code connection.
+    // R3 depends on R1 with no code connection: a dependency need not be a
+    // code connection, so it is unconfirmed, never offered for removal.
     assert.deepEqual(
       drift.unplanned.map((d) => [d.from, d.to, d.kinds]),
       [["plan:R2", "plan:R1", ["calls"]]],
     );
+    assert.deepEqual(drift.missing, [], JSON.stringify(drift));
     assert.deepEqual(
-      drift.missing.map((d) => [d.from, d.to, d.kind, d.codeKinds]),
-      [["plan:R3", "plan:R1", "depends-on", undefined]],
-      JSON.stringify(drift),
+      drift.unconfirmed.map((d) => [d.from, d.to, d.kind, d.notByCode]),
+      [["plan:R3", "plan:R1", "depends-on", true]],
     );
     // CLI: status text, finish, and a refused finish (exit 1, items named).
     assert.match(
@@ -379,7 +380,7 @@ test("plan versions: built comes from code links; finish needs every item built,
     // The finish names what it left open: the drift above and R1's link.
     assert.match(
       finished.stdout,
-      /^Left open: 1 code connection not in the plan, 1 planned connection not in the code, 1 code link changed since review\./m,
+      /^Left open: 1 code connection not in the plan, 1 planned connection the code cannot confirm, 1 code link changed since review\./m,
     );
     // R1's link still reads "changed" from v2; planned again, it is not
     // built until its code changes again.
@@ -449,7 +450,7 @@ test("plan versions: built comes from code links; finish needs every item built,
       items: [{ item: "R7", connections: [{ kind: "depends-on", to: "R2" }] }],
     });
     assert.deepEqual(
-      (await planDrift(options)).missing.map((d) => [d.from, d.to]),
+      (await planDrift(options)).unconfirmed.map((d) => [d.from, d.to]),
       [["plan:R3", "plan:R1"]],
     );
     // An unresolved link leaves a planned connection unconfirmed only when
@@ -481,11 +482,13 @@ test("plan versions: built comes from code links; finish needs every item built,
         gaps.unconfirmed.map((d) => [d.from, d.to, d.reason]),
       ],
       [
+        [["plan:R8", "plan:R1", "calls"]],
         [
-          ["plan:R3", "plan:R1", "depends-on"],
-          ["plan:R8", "plan:R1", "calls"],
-        ],
-        [
+          [
+            "plan:R3",
+            "plan:R1",
+            "no code connects them, and a dependency need not be a code connection",
+          ],
           [
             "plan:R9",
             "plan:R1",

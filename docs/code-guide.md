@@ -18,7 +18,10 @@ only Pymtheg design files (`.pym`), so read code with your own file tools.
 ## Connecting a design to existing code: the short path
 
 Index once (`code_graph` `index`; on a cold project wait for the job with
-`graph_result`). Then:
+`graph_result`). A design written as documents comes in with
+`design_documents` `import`, `source` naming its folder (or a Studio `.json`
+export) relative to the project root; `preview: true` shows what it would add.
+Then:
 
 - **You know the code:** one `plan_versions` `start` (or `plan`) whose items
   carry `code: [selector, …]`. Records, version entries and links are saved
@@ -34,8 +37,10 @@ Index once (`code_graph` `index`; on a cold project wait for the job with
   it. Run it again after editing the document: only changed headings are
   written, and records whose heading is gone are listed under `removed`.
 
-`start`, `plan` and `add` answer with each item's progress and link states,
-so do not follow them with `status`, `list` or `check`. Use `drift` when the
+`start` and `plan` answer with each item's progress and link states, so do
+not follow them with `status`, `list` or `check`. `add` answers with each
+link's state; read the items' progress after it with `plan_versions`
+`status`. Use `drift` when the
 design plans connections between records: each item says what to do next,
 and `fix` is one `plan` change that makes the plan say what the code does;
 sent, it answers with the drift left (`driftAfter`).
