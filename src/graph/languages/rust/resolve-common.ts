@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Pure helpers and tables of the Rust resolver that need no resolver state. */
-import type { GraphSymbol, Json } from "../../types.js";
+import type { AddedLink, GraphSymbol, Json } from "../../types.js";
 import { compact } from "./parse-syntax.js";
 import type { Data, Found, Namespace } from "./resolve-types.js";
 
@@ -116,3 +116,20 @@ export const acceptsAt = (
         ? macro || value
         : false;
 };
+
+/**
+ * C-36: a derived link as emitted, with its key recorded in its data. The
+ * key names the link's origin by stable ids (a link's or a symbol's, never
+ * an offset), so it survives an edit that only moves facts, and a stored
+ * derived link can be emitted again as it was (moved-facts.ts).
+ */
+export const keyed =
+  (emit: (link: AddedLink) => void) =>
+  (link: AddedLink): void =>
+    emit({
+      ...link,
+      data: {
+        ...((link.data ?? {}) as Record<string, Json>),
+        derivedKey: link.key,
+      },
+    });

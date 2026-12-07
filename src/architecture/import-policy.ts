@@ -23,6 +23,16 @@ export interface DocumentSelection {
   file?: (path: string) => boolean;
   directory?: (path: string) => boolean;
   signal?: AbortSignal;
+  /** Keep a file over the document limit as an attachment (path, size and
+   * SHA-256, streamed) instead of refusing the import. */
+  attachLarge?: boolean;
+}
+/** A large file a folder import keeps by reference: its content stays in the
+ * source folder, never in the design store, and is never parsed. */
+export interface ImportAttachment {
+  path: string;
+  bytes: number;
+  sha256: string;
 }
 export type SkipReason =
   | "unsupported-type"
@@ -206,6 +216,7 @@ export function withImportInventory(
   sourceId: string = source,
   /** Exclusions beyond the listed sample (see `exclusionSample`). */
   excludedOmitted = 0,
+  attachments: readonly ImportAttachment[] = [],
 ) {
   if (documents.length >= architectureLimits.maxDocuments)
     throw Error("Select at most 4,095 documents plus the import inventory.");
@@ -229,6 +240,13 @@ export function withImportInventory(
           // documentation drift; the preview still exposes its full discovery list.
           excluded: sourceExclusions(excluded),
           ...(excludedOmitted ? { excludedOmitted } : {}),
+          ...(attachments.length
+            ? {
+                attachments: [...attachments].sort((a, b) =>
+                  compareText(a.path, b.path),
+                ),
+              }
+            : {}),
         },
         null,
         2,

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
-import type { SkippedDocuments } from "../architecture/import-policy.js";
+import type {
+  ImportAttachment,
+  SkippedDocuments,
+} from "../architecture/import-policy.js";
 interface ImportSummary {
   committed: boolean;
   unchanged?: boolean;
@@ -9,6 +12,7 @@ interface ImportSummary {
   conflicts?: { path: string; reason: string }[];
   warnings?: string[];
   skipped?: SkippedDocuments;
+  attachments?: ImportAttachment[];
   newlyBrokenAuthoredLinks?: { name: string; target: string }[];
   [key: string]: unknown;
 }
@@ -34,6 +38,16 @@ export function renderImportSummary(value: ImportSummary): string {
       lines.push(
         `  … ${rows.length - 20} more; use --format json for all paths.`,
       );
+  }
+  const attachments = value.attachments ?? [];
+  if (attachments.length) {
+    lines.push(
+      `Attachments: ${attachments.length} files over the 16 MiB document limit, kept by path, size and SHA-256 (not stored or parsed):`,
+    );
+    for (const row of attachments.slice(0, 20))
+      lines.push(`  ${row.path} — ${row.bytes} bytes, sha256 ${row.sha256}`);
+    if (attachments.length > 20)
+      lines.push(`  … ${attachments.length - 20} more; use --format json.`);
   }
   if (value.skipped) {
     const skipped = value.skipped;

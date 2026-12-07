@@ -21,6 +21,7 @@ import {
   type ProjectModel,
 } from "./project.js";
 import { receiverStatistics } from "./receiver-arms.js";
+import { collectReads } from "./receiver-arms-walk.js";
 import type { Renamed } from "./rename.js";
 import { CAUSE_CAP, markTaintExhausted, taintExhausted } from "./taint.js";
 import { rememberTaintStop, setTaintRetrySites } from "./taint-retry.js";
@@ -60,6 +61,19 @@ export interface GroupExtraction {
   readonly isNormal: (session: Session) => boolean;
   /** Fails a file the compiler threw on after others read it. */
   readonly retract: (path: string, message: string) => void;
+}
+
+/**
+ * The project files a file's receiver walks read, other than the file
+ * itself, sorted. Library and default-library files are not project files.
+ */
+function readPaths(reads: ReadonlySet<ts.SourceFile>, path: string): string[] {
+  const paths = new Set<string>();
+  for (const file of reads) {
+    const read = fromVirtual(file.fileName);
+    if (read !== undefined && read !== path) paths.add(read);
+  }
+  return [...paths].sort();
 }
 
 /**
@@ -241,33 +255,36 @@ export function groupExtractor(env: GroupExtraction) {
       const lookups = producerStatistics.lookups;
       const budgetQueries = sharedBudgetQueries();
       const receiverCalls = receiverStatistics.calls;
-      const extracted = extractFile(
-        source,
-        session.checker,
-        session.program,
-        captured,
-        diagnostics.map((item) => ({ ...item })),
-        { ...data },
-        // Settings from an uncaptured base are missing: see extract.ts.
-        group.limitations.length > 0,
-        {
-          fresh: model.fresh,
-          explicitTypes: group.explicitTypes === true,
-          nodeGlobals: group.nodeGlobals,
-          ...(renamed ? { renamed } : {}),
-          resolveModule: (specifier) => resolveModule(session, specifier),
-          hasDenoImports: model.hasDenoImports,
-          selectSpecifier: model.selectSpecifier,
-          workspaceReason: model.workspaceReason,
-          unbuilt: provenance.get(session.program),
-          workspaceBoundaryKnown: model.workspaceBoundaryKnown,
-          skip,
-          moduleKind: (target) => moduleKind(session, target),
-          anyFailed: unseen.size > 0,
-          failedNames,
-          failedFileSummary,
-        },
-        libraries,
+      // The files this file's receiver walks read (receiver-arms-walk.ts).
+      const { value: extracted, reads } = collectReads(() =>
+        extractFile(
+          source,
+          session.checker,
+          session.program,
+          captured,
+          diagnostics.map((item) => ({ ...item })),
+          { ...data },
+          // Settings from an uncaptured base are missing: see extract.ts.
+          group.limitations.length > 0,
+          {
+            fresh: model.fresh,
+            explicitTypes: group.explicitTypes === true,
+            nodeGlobals: group.nodeGlobals,
+            ...(renamed ? { renamed } : {}),
+            resolveModule: (specifier) => resolveModule(session, specifier),
+            hasDenoImports: model.hasDenoImports,
+            selectSpecifier: model.selectSpecifier,
+            workspaceReason: model.workspaceReason,
+            unbuilt: provenance.get(session.program),
+            workspaceBoundaryKnown: model.workspaceBoundaryKnown,
+            skip,
+            moduleKind: (target) => moduleKind(session, target),
+            anyFailed: unseen.size > 0,
+            failedNames,
+            failedFileSummary,
+          },
+          libraries,
+        ),
       );
       // The core validates the batch as a whole. Check this file's
       // positions here so bad compiler facts can use the same drop
@@ -310,7 +327,10 @@ export function groupExtractor(env: GroupExtraction) {
               data: {
                 ...(extracted.data as { [key: string]: Json }),
                 ...(objectProducers && { objectProducers: true }),
-                ...(receiverWalk && { receiverWalk: true }),
+                ...(receiverWalk && {
+                  receiverWalk: true,
+                  receiverReads: readPaths(reads, path),
+                }),
                 ...(sharedDependenceBudget && {
                   sharedDependenceBudget: true,
                 }),

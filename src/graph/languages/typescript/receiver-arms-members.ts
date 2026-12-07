@@ -11,6 +11,7 @@ import { staticName } from "./object-producers.js";
 import {
   type Arm,
   type Arms,
+  declarationsOf,
   NO_ARMS,
   type Walk,
   WRITTEN,
@@ -61,7 +62,7 @@ export function memberSteps(w: Walk) {
             !w.sameDeclarations(member, counterpart)
           )
             return undefined;
-          const declaration = counterpart.declarations?.[0];
+          const declaration = declarationsOf(counterpart)[0];
           const written =
             declaration &&
             (ts.isPropertySignature(declaration) ||
@@ -100,7 +101,7 @@ export function memberSteps(w: Walk) {
             ? NO_ARMS
             : undefined;
         }
-        const declarations = member.declarations ?? [];
+        const declarations = declarationsOf(member);
         const result =
           declarations.length === 1
             ? w.declarationArms(declarations[0]!)

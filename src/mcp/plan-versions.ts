@@ -18,6 +18,7 @@ import * as graphJobs from "./graph-jobs.js";
 import * as linkJobs from "./links-jobs.js";
 import * as agentWorkspace from "./workspace.js";
 import { planDrift } from "../architecture/plan-drift.js";
+import { planBuildOrder } from "../architecture/plan-next.js";
 import { driftTitles } from "../studio/drift-titles.js";
 import { driftView } from "./plan-drift-view.js";
 import { leftOpenAtFinish, leftOpenText } from "../architecture/plan-finish.js";
@@ -35,6 +36,7 @@ const actions = [
   "status",
   "item",
   "drift",
+  "next",
   "start",
   "plan",
   "drop",
@@ -55,7 +57,7 @@ const changing = new Set([
   "remove",
 ]);
 /** Actions whose answer depends on built-ness, so they sync the graph first. */
-const syncing = new Set(["status", "item", "drift", "finish"]);
+const syncing = new Set(["status", "item", "drift", "next", "finish"]);
 
 interface GraphUpdate {
   /** `current` and `pending`: auto-sync keeps the index (its noticed
@@ -161,6 +163,12 @@ function statusView(
   checkpoint?: string | null,
 ) {
   const v = status.version;
+  const proposed =
+    v?.items.flatMap((i) =>
+      i.proposal?.status === "proposed"
+        ? [{ item: i.item, ref: i.proposal.symbol.graphId }]
+        : [],
+    ) ?? [];
   // Compact rows: link IDs only on request (refresh and remove need them).
   const items =
     v?.items.map((i) => ({
@@ -225,6 +233,16 @@ function statusView(
         }
       : null,
     graph: graphNote(status.graph),
+    // The links planned locations propose, as one change ready to send:
+    // never applied; its answer shows the items built.
+    ...(v?.status === "open" && proposed.length
+      ? {
+          acceptProposals: {
+            action: "plan",
+            items: proposed.map((i) => ({ item: i.item, code: [i.ref] })),
+          },
+        }
+      : {}),
     next: !v
       ? "No version yet: start one with its items (new records need a title; add a note and connections)."
       : stale.length
@@ -237,9 +255,11 @@ function statusView(
             ? "Code planned in the current plan is gone (missingCode): rebuild it, relink each link with requirement_links refresh and a new symbol, or remove the link; drop or supersede records that are no longer wanted."
             : !v.progress.total
               ? "Nothing is planned in this version yet: plan items into it (new records need a title; add a note and connections)."
-              : v.toBuildTotal
-                ? "Build the items in toBuild and link their code in one call (plan with code, or requirement_links add with links; candidates suggests code); mark items you will not build dropped or carried. Finish when toBuild is empty."
-                : "Every item is built, dropped or carried: finish this version to start the next.",
+              : v.toBuildTotal && proposed.length
+                ? `Code has appeared where ${proposed.length} item(s) were planned (proposedLink): review each, then send acceptProposals as one plan change to link them; its answer shows them built. Build and link the rest of toBuild in one call (plan with code, or requirement_links add with links; candidates suggests code).`
+                : v.toBuildTotal
+                  ? "Build the items in toBuild and link their code in one call (plan with code, or requirement_links add with links; candidates suggests code); mark items you will not build dropped or carried. Finish when toBuild is empty."
+                  : "Every item is built, dropped or carried: finish this version to start the next.",
   };
 }
 
@@ -251,7 +271,7 @@ export function registerPlanVersionTools(
     "plan_versions",
     {
       description:
-        "Plan versions: a named set of planned records (requirements, components, …) on top of what is built. To connect records to code you know, give start or plan items code: one call saves records and links; start, plan and the other changes answer with each item's progress and link states, so there is no need to call status or requirement_links check after them. status (default) shows the open version (or version), progress per group, toBuild and missingCode (records in the current plan, built in any version, whose linked code is gone). item shows one record's note, planned connections, code links and version history. drift compares planned connections between records with the code: unplanned (code connects records the plan does not), missing (planned, both built, no code link) and unconfirmed (an unresolved call or failed file could be the link); each item has next, and fix is one plan change that makes the plan say what the code does (a change to connections answers with driftAfter). start opens a version (id, title, note, and optionally items); plan adds items to the open version, each {item, group?, title?, note?, kind?, status?, acceptance?, owner?, parent?, location?, connections?: [{kind, to}], disconnect?: [{kind, to}]}: a new record needs a title and is created; title, kind, note, status, acceptance, owner, parent and location replace the record's own; disconnect removes planned connections; code (up to 50 selectors, as requirement_links add takes them) links the record's code in the same change, each checked as a single add, all or none; parent is the record it is part of (a tree), location is where it is meant to live in code ({path?, symbol?, signature?}), and connections (depends-on, satisfies, tests, implements, supersedes, supports, calls, uses-type, imports, extends) are planned links to other records, compared with the code by drift; drop, carry or replan mark one item (reason optional; expectedEntry, the item's entry as a status row showed it, refuses the change when the item changed since); finish closes the open version (refused while toBuild is not empty) and opens next. remove deletes one record (item) that nothing depends on; it is refused, naming what depends on it, while other records connect to it or are its parts, a document refers to it, it has code links, or a finished version holds it (earlier revisions keep it). Built is read, never claimed: a decision, risk, actor or external-system record is done when its status is accepted, implemented or reviewed (set status on the item), and a superseded record counts as dropped; a record is built by its code links (requirement_links add), by a built record that satisfies it, or when all its parts (records whose parent is it) are built. Versions and items have no count limit: status pages items (offset, limit; toBuildOnly) and versions, newest first (versionsOffset, versionsLimit; versionsTotal, nextVersionsOffset), and gives toBuild (first 100) with toBuildTotal; item pages its version history; drift pages each list with totals. status rows are compact (linkIds:true adds code link IDs). finish, and status, item and drift on a plan with code links or planned locations, first sync changed files into the graph (waiting up to 5s); graphUpdate says whether that finished, and graph.staleFiles lists files still out of date; graph.asIndexed means the graph was known current, so files were not checked again.",
+        "Plan versions: a named set of planned records (requirements, components, …) on top of what is built. To connect records to code you know, give start or plan items code: one call saves records and links; start, plan and the other changes answer with each item's progress and link states, so there is no need to call status or requirement_links check after them. status (default) shows the open version (or version), progress per group, toBuild and missingCode (records in the current plan, built in any version, whose linked code is gone). item shows one record's note, planned connections, code links and version history. drift compares planned connections between records with the code: unplanned (code connects records the plan does not), missing (planned, both built, no code link) and unconfirmed (an unresolved call or failed file could be the link); each item has next, and fix is one plan change that makes the plan say what the code does (a change to connections answers with driftAfter). next lists the open version's records still to build in build order (a record after those it waits for: its code connections, a requirement after what satisfies it, a whole after its parts), each with ready, waitsFor, location, parent and connections; cycles of waiting are listed in cycles; paged (offset, limit). start opens a version (id, title, note, and optionally items); plan adds items to the open version, each {item, group?, title?, note?, kind?, status?, acceptance?, owner?, parent?, location?, connections?: [{kind, to}], disconnect?: [{kind, to}]}: a new record needs a title and is created; title, kind, note, status, acceptance, owner, parent and location replace the record's own; disconnect removes planned connections; code (up to 50 selectors, as requirement_links add takes them) links the record's code in the same change, each checked as a single add, all or none; parent is the record it is part of (a tree), location is where it is meant to live in code ({path?, symbol?, signature?}), and connections (depends-on, satisfies, tests, implements, supersedes, supports, calls, uses-type, imports, extends) are planned links to other records, compared with the code by drift; drop, carry or replan mark one item (reason optional; expectedEntry, the item's entry as a status row showed it, refuses the change when the item changed since); finish closes the open version (refused while toBuild is not empty) and opens next. remove deletes one record (item) that nothing depends on; it is refused, naming what depends on it, while other records connect to it or are its parts, a document refers to it, it has code links, or a finished version holds it (earlier revisions keep it). Built is read, never claimed: a decision, risk, actor or external-system record is done when its status is accepted, implemented or reviewed (set status on the item), and a superseded record counts as dropped; a record is built by its code links (requirement_links add), by a built record that satisfies it, or when all its parts (records whose parent is it) are built. Versions and items have no count limit: status pages items (offset, limit; toBuildOnly) and versions, newest first (versionsOffset, versionsLimit; versionsTotal, nextVersionsOffset), and gives toBuild (first 100) with toBuildTotal; item pages its version history; drift pages each list with totals. status rows are compact (linkIds:true adds code link IDs). finish, and status, item and drift on a plan with code links or planned locations, first sync changed files into the graph (waiting up to 5s); graphUpdate says whether that finished, and graph.staleFiles lists files still out of date; graph.asIndexed means the graph was known current, so files were not checked again.",
       // remove deletes a planning record, so the one multi-action tool is
       // marked destructive: a client asks before any change, never skips it.
       annotations: {
@@ -420,7 +440,20 @@ export function registerPlanVersionTools(
             a.linkIds,
             a.versionsOffset,
           );
-        else if (a.action === "drift") {
+        else if (a.action === "next") {
+          const order = await planBuildOrder({ ...options, ...page });
+          body = {
+            graphUpdate: update,
+            ...order,
+            next: !order.version
+              ? "No version is open: start one with its items."
+              : !order.total
+                ? "Nothing is left to build in this version: finish it to start the next."
+                : order.cyclesTotal
+                  ? `Build the ready items first, in this order. ${order.cyclesTotal} cycle(s) of waiting cannot be ordered (cycles): break each by building one member first or by changing a connection (plan disconnect).`
+                  : "Build the ready items first, in this order; each later item waits for those listed in waitsFor. Link each one's code as it is written (plan with code, or acceptProposals from status).",
+          };
+        } else if (a.action === "drift") {
           const drift = await planDrift({ ...options, ...page });
           body = {
             graphUpdate: update,
