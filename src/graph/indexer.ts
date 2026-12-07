@@ -13,7 +13,7 @@ import {
   claimPaths,
   verifyCapture,
 } from "./indexer-capture.js";
-import { summaries } from "./indexer-common.js";
+import { placeholder, summaries } from "./indexer-common.js";
 import { keepInputs, keptAccess } from "./indexer-kept.js";
 import { parseChanged } from "./indexer-parse.js";
 import {
@@ -369,15 +369,34 @@ async function indexStaged(
       // A project's first index publishes the files it has parsed before
       // the long analysis, without their links, so that an answer meanwhile
       // (marked partial: no index has completed) has their symbols and
-      // source. Analysis writes each file again, whole (C-53 holds the rest).
+      // source; a module that parses only in its analysis gives its outline.
+      // Analysis writes each file again, whole (C-53 holds the rest).
       if (!indexedBefore && oldFiles.length === 0)
-        for (const module of deferring)
-          for (const file of heldRecords(staging, { only: module }))
-            if (file.result.status !== "failed")
+        for (const module of registry.modules.filter((m) =>
+          deferring.has(m.id),
+        ))
+          for (const file of heldRecords(staging, { only: module.id })) {
+            const symbols =
+              file.result.status !== "failed"
+                ? file.result.symbols
+                : module.outline && placeholder(file.result)
+                  ? await stage(`outline.${module.id}`, () =>
+                      module.outline!({ path: file.path, text: file.text }),
+                    ).catch(() => undefined)
+                  : undefined;
+            if (symbols)
               await store.replaceFile({
                 ...file,
-                result: { ...file.result, links: [] },
+                result: {
+                  ...file.result,
+                  ...(file.result.status === "failed"
+                    ? { status: "partial" as const, failureKind: undefined }
+                    : {}),
+                  symbols,
+                  links: [],
+                },
               });
+          }
     }),
   );
   // Written: release every captured text (C-2). Only the context files and
