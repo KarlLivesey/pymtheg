@@ -6,7 +6,12 @@ import { z } from "zod";
 import { planDrift } from "../architecture/plan-drift.js";
 import { planBuildOrder } from "../architecture/plan-next.js";
 import { driftTitles } from "./drift-titles.js";
-import { reviewStatus } from "../architecture/review-gate-store.js";
+import {
+  changeReview,
+  removeReview,
+  reviewStatus,
+} from "../architecture/review-gate-store.js";
+import { reviewInputSchema } from "../mcp/plan-reviews.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
   changePlanVersion,
@@ -147,6 +152,34 @@ export function planVersionRoutes(
       // Design review gates: each one's targets and how many are accepted.
       if (req.method === "GET" && url.pathname === "/api/plan-versions/reviews")
         return send(await reviewStatus(options));
+      // A gate added, edited or removed, a reviewer's scores for one
+      // target, or a new round after the design under review changed: the
+      // same review changes as MCP's plan_versions review.
+      if (
+        req.method === "POST" &&
+        url.pathname === "/api/plan-versions/reviews"
+      ) {
+        const parsed = reviewInputSchema.safeParse(await body(req));
+        if (!parsed.success || parsed.data.op === "status")
+          throw new StudioError(
+            400,
+            parsed.success
+              ? "Choose a review change."
+              : `Invalid review change: ${parsed.error.issues
+                  .slice(0, 3)
+                  .map((i) => `${i.path.join(".")}: ${i.message}`)
+                  .join("; ")}`,
+          );
+        const write = {
+          ...options,
+          studio: service,
+          source: "Saved in Studio",
+        };
+        if (parsed.data.op === "remove")
+          return send(await removeReview({ ...write, id: parsed.data.gate }));
+        const { gate: id, ...rest } = parsed.data;
+        return send(await changeReview({ ...write, change: { ...rest, id } }));
+      }
       if (req.method === "GET" && url.pathname === "/api/plan-versions/drift") {
         const drift = await planDrift(options);
         return send({

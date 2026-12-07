@@ -37,6 +37,7 @@ import {
   changeReview,
   reviewStatus,
 } from "../dist/architecture/review-gate-store.js";
+import { reviewAnswer } from "../dist/mcp/plan-reviews.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { planBuildOrder } from "../dist/architecture/plan-next.js";
 import { startVersion as startVersionRows } from "../dist/architecture/plan-versions-table.js";
@@ -1327,6 +1328,25 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     assert.deepEqual(
       [both.length, scored.items[0].totals.map((t) => t.reviewer).sort()],
       [2, ["eve", "fay"]],
+    );
+    // Removed over MCP: the other gate stays; a second removal is refused.
+    const removed = await reviewAnswer(
+      options,
+      { op: "remove", gate: "ids" },
+      { offset: 0, limit: 10 },
+    );
+    assert.equal(removed.removed, "ids");
+    assert.deepEqual(
+      (await reviewStatus(options)).gates.map((g) => g.id),
+      ["design"],
+    );
+    await assert.rejects(
+      reviewAnswer(
+        options,
+        { op: "remove", gate: "ids" },
+        { offset: 0, limit: 10 },
+      ),
+      /No review gate ids/,
     );
   } finally {
     await rm(root, { recursive: true, force: true });
