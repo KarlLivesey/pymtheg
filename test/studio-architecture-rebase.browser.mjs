@@ -186,7 +186,18 @@ try {
     await editIn(second, "Second decision", "Tab B decision"),
   ];
   await saveBoth(both);
-  for (const editor of both) await expect(editor).toHaveCount(0);
+  // Each form closes once saved, or shows why it was not.
+  for (const editor of both) {
+    const alert = editor.getByRole("alert");
+    await until(
+      async () => (await editor.count()) === 0 || (await alert.count()) > 0,
+    );
+    assert.equal(
+      await editor.count(),
+      0,
+      (await alert.count()) ? await alert.textContent() : "",
+    );
+  }
   assert.equal(await titleOf("R1"), "Tab A decision");
   assert.equal(await titleOf("R2"), "Tab B decision");
   await openBoth();
