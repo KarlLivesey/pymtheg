@@ -227,7 +227,9 @@ with a syntax error is listed in the index report's `failed` list with its
 location and contributes no symbols or links. Lookups it could change become
 open, unresolved or flagged (`assumes: ["no-unseen-declarations"]`). A
 content failure is cached until the file or module changes; internal errors,
-crashes and resource limits are not cached and are retried. An internal error
+crashes and resource limits are not cached: the next `graph index` (or
+`code_graph index`) retries them, while queries answer from the index with
+the file named as failed. An internal error
 in Pymtheg is reported as such, never as invalid code.
 
 ### Go
