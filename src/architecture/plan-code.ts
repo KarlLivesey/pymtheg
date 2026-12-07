@@ -108,6 +108,25 @@ function rememberLink(key: string, link: ItemLink) {
 /** Runs `use` with code links readable a record at a time. The graph is
  * synced once (unless `noSync`) and read in one snapshot for the whole call;
  * a project with no code links never touches the graph. */
+/** Whether a plan reads the code graph: it has a code link, or a planned
+ * location, which proposes links read from the graph (code-links-planned.ts). */
+export function readsCode(db: Database): boolean {
+  return (
+    (hasTable(db) &&
+      !!db
+        .prepare("SELECT 1 FROM code_links WHERE removed = 0 LIMIT 1")
+        .get()) ||
+    (!!db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name='plan_records'")
+      .get() &&
+      !!db
+        .prepare(
+          "SELECT 1 FROM plan_records WHERE json_extract(body, '$.location') IS NOT NULL LIMIT 1",
+        )
+        .get())
+  );
+}
+
 export async function withPlanCode<T>(
   root: string,
   db: Database,
@@ -117,21 +136,7 @@ export async function withPlanCode<T>(
   /** Runs right before `use` (after the graph sync): a writer takes its lock here. */
   beforeUse: () => Promise<void> = () => Promise.resolve(),
 ): Promise<T> {
-  const any =
-    (hasTable(db) &&
-      !!db
-        .prepare("SELECT 1 FROM code_links WHERE removed = 0 LIMIT 1")
-        .get()) ||
-    // A planned location proposes links read from the graph (code-links-planned.ts).
-    (!!db
-      .prepare("SELECT 1 FROM sqlite_master WHERE name='plan_records'")
-      .get() &&
-      !!db
-        .prepare(
-          "SELECT 1 FROM plan_records WHERE json_extract(body, '$.location') IS NOT NULL LIMIT 1",
-        )
-        .get());
-  if (!any) {
+  if (!readsCode(db)) {
     await beforeUse();
     return use({
       linksOf: () => [],

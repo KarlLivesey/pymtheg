@@ -2,6 +2,7 @@
 import { linkTargetDigest } from "../architecture/code-links.js";
 import type {
   CodeLinkDifferenceResult,
+  CreateCodeLinksResult,
   LinkCandidatesResult,
 } from "../architecture/code-links.js";
 import type { PlannedItem } from "../architecture/code-links-planned.js";
@@ -78,6 +79,7 @@ export type CodeLinksResult =
   | RequirementsForResult
   | UnlinkedResult
   | LinkCandidatesResult
+  | CreateCodeLinksResult
   | CodeLinkHistoryResult;
 /** Every field the view reads from a code-links result; each is optional
  * because each action returns only some of them. */
@@ -114,6 +116,7 @@ interface LinkResult {
   reason?: string;
   difference?: CodeLinkDifferenceResult["difference"];
   candidateRecords?: LinkCandidatesResult["candidateRecords"];
+  results?: CreateCodeLinksResult["results"];
 }
 interface RecordRef {
   id: string;
@@ -283,6 +286,23 @@ export function makeLinkView(
           : {}),
       },
     ];
+  else if (result.results)
+    // A batch add: one row per pair, in order.
+    tables.items = result.results.map((r, index) => ({
+      index,
+      record: r.record,
+      selector: preview(r.selector),
+      status: r.status,
+      ...(r.link ? { link: stored(r.link) } : {}),
+      ...(r.warning ? { warning: preview(r.warning) } : {}),
+      ...(r.matches.length
+        ? {
+            matches: r.matches.slice(0, 5).map(symbol),
+            matchesTotal: r.matches.length,
+          }
+        : {}),
+      message: preview(r.message),
+    }));
   else if (result.links)
     tables.items = [...result.links]
       .sort(

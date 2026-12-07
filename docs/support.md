@@ -421,7 +421,8 @@ and `unverifiable` (failed file named). `link check` exits 1 on `missing`,
 `changed`, `unverifiable` and `moved` (unless `--allow-moved`). Also built:
 requirements touched by a symbol or file, unlinked requirements and unlinked
 public symbols, and candidate code for a record found from the words of its
-title and note (suggestions only). The first planning write in an uninitialised project
+title and note (suggestions only). `add` also takes up to 50 record and
+selector pairs, written together or not at all. The first planning write in an uninitialised project
 initialises it. Not yet: links to `.pym` declarations, links in archive
 bundles, and safe concurrent first-time graph indexing.
 
