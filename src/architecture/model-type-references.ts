@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { ArchitectureEntity } from "./schema.js";
+import { builtinTypeNames } from "../semantic/core.js";
 import {
   chooseDefinition,
   record,
@@ -54,6 +55,11 @@ const primitiveNames = new Set([
   "Err",
 ]);
 
+/** Design built-in type names (`Nat`, `Duration`, …): a catalogue type of
+ * one of these names is that catalogue's own; elsewhere the name stays the
+ * built-in, never another catalogue's type. */
+const designBuiltins = new Set(builtinTypeNames);
+
 /** `uses-type` edges from catalogue function signatures and type shapes. */
 export function indexTypeReferences(build: ArchitectureBuild): void {
   const { edges, typeNames, visit } = build;
@@ -74,8 +80,19 @@ export function indexTypeReferences(build: ArchitectureBuild): void {
           for (const token of v.match(
             /[A-Za-z_][A-Za-z_0-9]*(?:::[A-Za-z_][A-Za-z_0-9]*)*/g,
           ) ?? []) {
-            const names = typeNames.get(token),
-              target = chooseDefinition(build, names, catalogue.path, token);
+            const named = typeNames.get(token),
+              names = designBuiltins.has(token)
+                ? named?.filter((d) => d.document === catalogue.path)
+                : named;
+            // A built-in's name its own document does not define is the
+            // built-in: no reference.
+            if (designBuiltins.has(token) && !names?.length) continue;
+            const target = chooseDefinition(
+              build,
+              names,
+              catalogue.path,
+              token,
+            );
             if (target) targets.set(target.id, { entity: target, name: token });
             else if (
               names ||

@@ -128,10 +128,13 @@ test("agents search every part of long records in a read-only store without chan
             ["app.run", "F2", { calls: ["svc.keep"] }],
             ["svc.gone", "F6"],
             ["svc.caller", "F7", { calls: ["svc.gone"] }],
+            // Calls a function no revision defines; only v1 has a type Foo.
+            ["svc.cross", "F8", { calls: ["Foo"] }],
           ],
           {
             Shared: { number: 1, owner: "svc" },
             Legacy: { number: 3, owner: "svc" },
+            Foo: { number: 9, owner: "svc" },
           },
         ],
         [
@@ -142,6 +145,7 @@ test("agents search every part of long records in a read-only store without chan
             ["svc.added", "F4"],
             // The same text as in v1; what it calls is gone here.
             ["svc.caller", "F7", { calls: ["svc.gone"] }],
+            ["svc.cross", "F8", { calls: ["Foo"] }],
           ],
           { Shared: { number: 1, owner: "svc" } },
         ],
@@ -181,6 +185,32 @@ test("agents search every part of long records in a read-only store without chan
             // identifier.
             ["svc.collide", "T6", { calls: ["function.S2", "x.y_z", "x.y-z"] }],
             ["function.S2", "S3"],
+            // A binding that is both a parameter and an earlier result, and
+            // one for a parameter the callee does not have.
+            [
+              "svc.loaded",
+              "T7",
+              {
+                args: { "svc.load": "Nat" },
+                edges: [
+                  { callee: "svc.load" },
+                  {
+                    callee: "svc.consume",
+                    bindings: { value: "svc.load", extra: "svc.load" },
+                  },
+                ],
+              },
+            ],
+            ["svc.load", "T8", { returns: "Nat" }],
+            // A built-in's name: catalogue/pay.json's nominal Bool is not
+            // this catalogue's.
+            ["svc.flag", "T10", { args: { enabled: "Bool" } }],
+            // Catalogue text that would end a comment and become source.
+            ["svc.inject", "T9", { calls: ["svc.evil"] }],
+            [
+              "svc.evil",
+              "X\nmachine Injected { state n: Nat in 0..0 = 0; invariant i = false; } //",
+            ],
             ["x.y_z", "S1"],
             ["x.y-z", "S2"],
           ],
@@ -190,8 +220,15 @@ test("agents search every part of long records in a read-only store without chan
         // different Receipt.
         [
           "catalogue/pay.json",
-          [["pay.charge", "P1", { returns: "Receipt" }]],
-          { Receipt: { number: 50, owner: "pay" } },
+          [
+            ["pay.charge", "P1", { returns: "Receipt" }],
+            ["pay.store", "P2", { args: { flag: "Bool" } }],
+          ],
+          // A nominal type under a built-in's name.
+          {
+            Receipt: { number: 50, owner: "pay" },
+            Bool: { number: 52, owner: "pay" },
+          },
         ],
       ].map(([path, functions, types]) => ({
         path,
@@ -253,11 +290,13 @@ test("agents search every part of long records in a read-only store without chan
         path: "catalogue/v1.json",
         toPath: "catalogue/v2.json",
       });
+      // F8's call is unresolved in both revisions: a type Foo in v1 alone
+      // is no candidate for a call, so F8 is unchanged.
       assert.deepEqual(compared.totals, {
         added: 1,
-        removed: 3,
+        removed: 4,
         changed: 3,
-        unchanged: 1,
+        unchanged: 2,
       });
       assert.deepEqual(
         compared.items.map((i) => [i.stableId, i.change, i.changedIn ?? null]),
@@ -269,6 +308,7 @@ test("agents search every part of long records in a read-only store without chan
           ["function:F6", "removed", null],
           ["function:F7", "changed", "relationships"],
           ["type:3", "removed", null],
+          ["type:9", "removed", null],
         ],
       );
       // A record whose own text is unchanged changes when what it calls
@@ -358,6 +398,45 @@ test("agents search every part of long records in a read-only store without chan
       );
       for (const op of ["function_S2", "x_y_z", "function_S2_2"])
         assert.equal(collide.source.split(`op ${op}(`).length, 2, op);
+      // A binding binds only when it names exactly one value.
+      const loaded = await read({ section: "model", id: "function:T7" });
+      assert.deepEqual(
+        loaded.unresolved.map((u) => u.what),
+        [
+          "value: svc.load is ambiguous: both a parameter and an earlier call's result",
+          "extra: bound, but svc.consume has no parameter of that name",
+        ],
+      );
+      // A built-in's name is another catalogue's type only in that
+      // catalogue: here it stays the built-in, in the index and the model.
+      const flag = await read({ section: "model", id: "function:T10" });
+      assert.ok(
+        flag.source.includes("flow svc_flag(enabled: Bool) -> Unit {"),
+        flag.source,
+      );
+      assert.deepEqual(flag.unresolved, []);
+      const flagRecord = await read({ section: "record", id: "function:T10" });
+      assert.deepEqual(
+        flagRecord.outgoing.filter((e) => e.kind === "uses-type"),
+        [],
+      );
+      // Catalogue text stays inside its comment.
+      const inject = await read({ section: "model", id: "function:T9" });
+      assert.ok(inject.source.includes("call svc_evil() as step1;"));
+      assert.ok(
+        inject.source
+          .split("\n")
+          .every((line) => !line.includes("Injected") || line.startsWith("//")),
+        inject.source,
+      );
+      // A catalogue's own type named like a built-in is that type, declared.
+      const nominal = await read({ section: "model", id: "function:P2" });
+      for (const line of [
+        "type Bool_type_52 = {};",
+        "flow pay_store(flag: Bool_type_52) -> Unit {",
+      ])
+        assert.ok(nominal.source.includes(line), nominal.source);
+      assert.deepEqual(nominal.unresolved, []);
       const second = await read({
         section: "compare",
         path: "catalogue/v1.json",

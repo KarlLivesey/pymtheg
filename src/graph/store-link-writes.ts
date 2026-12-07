@@ -82,23 +82,30 @@ export function writeFileRows(
     sql(
       "INSERT INTO graph_parse_failures (path,hash,module,version) VALUES (?,?,?,?)",
     ).run(file.path, file.hash, file.module, file.version);
+  // A symbol stored as it is now (a first index publishes a file's parsed
+  // symbols before its analysis writes them again) is not written again.
+  const stored = new Map(
+    sql("SELECT id,name,kind,body FROM graph_symbols WHERE file=?")
+      .all(file.path)
+      .map((row) => [row.id as string, row]),
+  );
   const insert = sql(
     "INSERT INTO graph_symbols VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,kind=excluded.kind,body=excluded.body",
   );
-  for (const symbol of facts.symbols)
-    insert.run(
-      symbol.id,
-      file.path,
-      symbol.name,
-      symbol.kind,
-      JSON.stringify(symbol),
-    );
+  for (const symbol of facts.symbols) {
+    const body = JSON.stringify(symbol);
+    const row = stored.get(symbol.id);
+    if (
+      row?.name === symbol.name &&
+      row.kind === symbol.kind &&
+      row.body === body
+    )
+      continue;
+    insert.run(symbol.id, file.path, symbol.name, symbol.kind, body);
+  }
   const retained = new Set(facts.symbols.map((symbol) => symbol.id));
-  for (const row of sql("SELECT id FROM graph_symbols WHERE file=?").all(
-    file.path,
-  ))
-    if (!retained.has(row.id as string))
-      sql("DELETE FROM graph_symbols WHERE id=?").run(row.id!);
+  for (const id of stored.keys())
+    if (!retained.has(id)) sql("DELETE FROM graph_symbols WHERE id=?").run(id);
   if (file.result.status === "failed")
     for (const symbol of facts.symbols) {
       sql("UPDATE graph_links SET target=NULL WHERE target=?").run(symbol.id);
