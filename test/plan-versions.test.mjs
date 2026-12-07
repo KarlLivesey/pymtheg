@@ -7,6 +7,7 @@ import {
   mkdtemp,
   mkdir,
   readFile,
+  readdir,
   rename,
   rm,
   writeFile,
@@ -44,6 +45,7 @@ import { startVersion as startVersionRows } from "../dist/architecture/plan-vers
 import {
   closeArchitectureStore,
   openArchitectureStore,
+  readStoreIndex,
   writeStoreCodeLink,
 } from "../dist/architecture/store.js";
 import {
@@ -761,6 +763,37 @@ test("plan versions: built comes from code links; finish needs every item built,
         JSON.parse((await pym(at, "plan", "versions", "--json")).stdout)
           .versions;
       assert.deepEqual(await versionsAt(target), await versionsAt(root));
+      // A fresh checkout reloads the archive to the same design: the same
+      // current checkpoint, record IDs and document hashes, and the same
+      // shared design files (the handoff when the design folder is not
+      // committed).
+      const designOf = async (at) => {
+        const store = await openArchitectureStore(at, { readOnly: true });
+        try {
+          const head = readStoreIndex(store);
+          return {
+            checkpoint: head.id,
+            records: head.entities.map((e) => e.id).sort(),
+            documents: head.documents.map((d) => [d.path, d.hash]).sort(),
+          };
+        } finally {
+          closeArchitectureStore(store);
+        }
+      };
+      assert.deepEqual(await designOf(target), await designOf(root));
+      const filesOf = async (at) => {
+        const top = join(at, ".pymtheg/design");
+        const paths = (
+          await readdir(top, { recursive: true, withFileTypes: true })
+        )
+          .filter((e) => e.isFile())
+          .map((e) => join(e.parentPath, e.name).slice(top.length + 1))
+          .sort();
+        return Promise.all(
+          paths.map(async (p) => [p, await readFile(join(top, p), "utf8")]),
+        );
+      };
+      assert.deepEqual(await filesOf(target), await filesOf(root));
       assert.deepEqual(
         (await codeLinkHistory({ root: target, writer })).entries,
         (await codeLinkHistory(options)).entries,
