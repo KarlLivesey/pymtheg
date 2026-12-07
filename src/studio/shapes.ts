@@ -105,6 +105,11 @@ function visitShape(
         kind: "unsupported",
         label: `${type.kind === "map" ? "Map" : "Set"}: write its ${type.kind === "map" ? "entries" : "elements"} in the source`,
       };
+    case "channel":
+      return {
+        kind: "unsupported",
+        label: "Channel: a flow's own, written in the source",
+      };
     case "result": {
       const errors = nested(type.error);
       if (errors.kind !== "tagged")

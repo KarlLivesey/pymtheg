@@ -157,6 +157,13 @@ export type Stmt = Located & {
         body: Stmt[];
       }
     | { kind: "return" | "propagate" | "assert"; expr: Expr }
+    /** `branch { ... }`: one branch of a parallel block that runs its own
+     * statements, interleaved with the other branches. */
+    | { kind: "branch"; body: Stmt[] }
+    /** `send ch(v);`: puts v in the channel, waiting while it is full. */
+    | { kind: "send"; channel: string; value: Expr; channelSpan?: Span }
+    /** `close ch;`: no more sends; receivers end once it is drained. */
+    | { kind: "close"; channel: string; channelSpan?: Span }
     /** `parallel { call a() as x; call b() as y; }`: each statement is a
      * branch; the branches run at once and the block ends when all have. */
     | {
@@ -338,6 +345,8 @@ export function expressions(s: Stmt): Expr[] {
       return [s.expr];
     case "invoke":
       return s.args.map((a) => a.expr);
+    case "send":
+      return [s.value];
     case "if":
       return [s.test];
     case "while":
@@ -379,6 +388,7 @@ export function blocks(s: Stmt): Stmt[][] {
     case "retry":
     case "parallel":
     case "while":
+    case "branch":
       return [s.body];
     default:
       return [];
