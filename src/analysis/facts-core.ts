@@ -14,6 +14,8 @@ export type Fact = (
   bindingId?: string;
   assumptions?: string[];
   predicate?: { expression: Expr; bindings: [string, Fact | undefined][] };
+  /** A relation fact's bindings when it was recorded (see facts-affine.ts). */
+  relation?: [string, Fact | undefined][];
 };
 export type Facts = Map<string, Fact>;
 export const unknown: Fact = { kind: "unknown" };

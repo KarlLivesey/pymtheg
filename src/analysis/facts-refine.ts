@@ -10,7 +10,7 @@ import {
   markInfeasible,
   type Facts,
 } from "./facts-core.js";
-import { affine, integerConstant } from "./facts-affine.js";
+import { affine, integerConstant, relate } from "./facts-affine.js";
 import { fact, truth } from "./facts-evaluate.js";
 /** Resolve pure-rule projections from the same IR before range refinement.
  * Source execution and witness provenance continue to use original expressions. */
@@ -214,6 +214,34 @@ export function refine(
     for (const [name, factor] of b.terms)
       terms.set(name, (terms.get(name) ?? 0n) - factor);
     const variables = [...terms].filter(([, factor]) => factor !== 0n);
+    if (variables.length > 1) {
+      // Several values: keep the relation, such as `i < xs.count`.
+      const holds = positive
+        ? e.op
+        : (
+            {
+              "<": ">=",
+              "<=": ">",
+              ">": "<=",
+              ">=": "<",
+              "==": "!=",
+              "!=": "==",
+            } as Record<string, string>
+          )[e.op]!;
+      const range =
+        holds === "<"
+          ? { min: null, max: -1n }
+          : holds === "<="
+            ? { min: null, max: 0n }
+            : holds === ">"
+              ? { min: 1n, max: null }
+              : holds === ">="
+                ? { min: 0n, max: null }
+                : holds === "=="
+                  ? { min: 0n, max: 0n }
+                  : null;
+      if (range) relate(env, e.left, e.right, range);
+    }
     if (variables.length !== 1) return;
     const [name, signedFactor] = variables[0]!;
     let factor = signedFactor,
