@@ -8,6 +8,8 @@
  */
 import ts from "typescript";
 import type { Json, SymbolDraft } from "../../types.js";
+import { toVirtual } from "./project-paths.js";
+import { syntaxFailure } from "./project-syntax.js";
 import {
   anchorOf,
   identityOf,
@@ -83,9 +85,15 @@ export function declaredSymbols(file: ts.SourceFile): SymbolDraft[] {
   return symbols;
 }
 
-/** The symbols of a source text parsed alone (no program, no checker). */
-export function outlineSource(path: string, text: string): SymbolDraft[] {
+/** The symbols of a source text parsed alone (no program, no checker),
+ * under the file name analysis gives it, which its identity is read from.
+ * None for a file with a syntax error: its analysis stores it failed. */
+export function outlineSource(
+  path: string,
+  text: string,
+): SymbolDraft[] | undefined {
+  if (syntaxFailure(path, text)) return undefined;
   return declaredSymbols(
-    ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true),
+    ts.createSourceFile(toVirtual(path), text, ts.ScriptTarget.Latest, true),
   );
 }
