@@ -228,7 +228,10 @@ test("agents search every part of long records in a read-only store without chan
       const caller = compared.items.find((i) => i.stableId === "function:F7");
       assert.deepEqual(
         [caller.edgesRemoved, caller.edgesAdded],
-        [["call function:F6"], ["call svc.gone (unresolved)"]],
+        [
+          ["call function:F6"],
+          ["call svc.gone (unresolved: only in catalogue/v1.json)"],
+        ],
       );
       const [renamed, run] = compared.items;
       assert.deepEqual(

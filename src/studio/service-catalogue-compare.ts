@@ -124,12 +124,23 @@ export async function compareCatalogues(
   // name, unresolved): a record whose own text is unchanged still changes
   // when what it calls resolves differently (a callee removed, say).
   const entities = new Map(index.entities.map((e) => [e.id, e]));
+  // An unresolved target defined only in another revision says so, as the
+  // index's warning does.
+  const definedIn = new Map<string, Set<string>>();
+  for (const e of index.entities)
+    if (compared.has(e.kind))
+      definedIn.set(e.key, (definedIn.get(e.key) ?? new Set()).add(e.document));
   const outgoing = new Map<string, string[]>();
   for (const edge of index.edges) {
     const target = entities.get(edge.to);
+    const elsewhere = [...(definedIn.get(edge.targetName) ?? [])]
+      .filter((d) => d !== edge.document)
+      .sort();
     const shown = target
       ? `${edge.kind} ${stable(target)}`
-      : `${edge.kind} ${edge.targetName} (unresolved)`;
+      : elsewhere.length
+        ? `${edge.kind} ${edge.targetName} (unresolved: only in ${elsewhere.join(", ")})`
+        : `${edge.kind} ${edge.targetName} (unresolved)`;
     outgoing.set(edge.from, [...(outgoing.get(edge.from) ?? []), shown]);
   }
   const edgesOf = (e: ArchitectureEntity) => new Set(outgoing.get(e.id) ?? []);
