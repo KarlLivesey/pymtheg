@@ -153,7 +153,12 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       setting: toolchains,
       ...(toolchains.go === undefined
         ? {}
-        : { go: state?.go ?? { state: "not-indexed" } }),
+        : {
+            go:
+              verifiedNoEdit && state?.go?.state === "used"
+                ? { ...state.go, cached: true }
+                : (state?.go ?? { state: "not-indexed" }),
+          }),
       ...(toolchains.rust === undefined
         ? {}
         : {

@@ -190,6 +190,17 @@ test(
       assert.equal(state.disagreements, 0);
       const status = await run(root, "status");
       assert.deepEqual(status.toolchain, index.toolchain);
+      // Nothing changed: an explicit index as the CLI runs it (every module)
+      // checks the route's key and keeps the stored graph, as Rust's does.
+      const cli = () => executeGraph({ command: "index", root });
+      const indexed = await cli();
+      const reindex = await cli();
+      assert.equal(reindex.sync.durationMs, 0);
+      assert.equal(reindex.sync.revision, indexed.sync.revision);
+      assert.deepEqual(reindex.toolchain.go, {
+        ...indexed.toolchain.go,
+        cached: true,
+      });
       // store.First(files).Write (a generic function's result) is unresolved
       // source-only; the toolchain makes it definite.
       const callers = await run(root, "callers", ["(*File).Write"]);
