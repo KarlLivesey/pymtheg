@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { analyseFile } from "../dist/analysis/index.js";
 import { compileFlow, flowGraph } from "../dist/behaviour/flow.js";
-function model(source, scope = {}) {
+function model(source, scope = {}, byteBudget) {
   const dir = mkdtempSync(join(tmpdir(), "pym-flow-"));
   try {
     const file = join(dir, "m.pym");
@@ -17,7 +17,7 @@ function model(source, scope = {}) {
       ir.diagnostics.filter((d) => d.severity === "error"),
       [],
     );
-    return flowGraph(compileFlow(ir, "main", scope));
+    return flowGraph(compileFlow(ir, "main", scope), byteBudget);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -199,6 +199,17 @@ test("a mutable accumulator carries its value across iterations", () => {
   );
   assert.ok(graph.states.some((s) => s.status === "violated"));
   assert.ok(graph.states.some((s) => s.status === "returned"));
+  // The states a graph holds are budgeted by their size: past it, the
+  // result is a reported budget, never a truncated check.
+  assert.throws(
+    () =>
+      model(
+        "flow main(N: Nat) -> Unit bound N <= 3 { let mut total = 0; for i in N { total = total + 1; } assert total < 3; }",
+        {},
+        4000,
+      ),
+    /Flow graph exceeds its memory budget: \d+ states hold about .*; no truncated check was performed/,
+  );
   const capped = model(
     "flow main(N: Nat) -> Unit bound N <= 3 { let mut n = 0; while n < N bound 2 { n = n + 1; } }",
   );
