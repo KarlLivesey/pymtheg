@@ -167,6 +167,16 @@ test("agents search every part of long records in a read-only store without chan
               { args: { delay: "Duration" }, returns: "Duration" },
             ],
             ["svc.settle", "T4", { returns: "Receipt", calls: ["pay.charge"] }],
+            [
+              "svc.merge",
+              "T5",
+              {
+                args: { "user-id": "Nat", user_id: "Nat", step1: "Nat" },
+                edges: [
+                  { callee: "svc.consume", bindings: { value: "user_id" } },
+                ],
+              },
+            ],
           ],
           { Receipt: { number: 60, owner: "svc" } },
         ],
@@ -322,6 +332,15 @@ test("agents search every part of long records in a read-only store without chan
         settle.unresolved.map((u) => u.where),
         ["svc_settle.returns"],
       );
+      // Argument names that make one identifier are named apart, and a
+      // binding names the parameter it means; step results do not reuse one.
+      const merge = await read({ section: "model", id: "function:T5" });
+      for (const line of [
+        "flow svc_merge(user_id: Nat, user_id_2: Nat, step1: Nat) -> Unit {",
+        "call svc_consume(user_id_2) as step1_2;",
+      ])
+        assert.ok(merge.source.includes(line), merge.source);
+      assert.deepEqual(merge.unresolved, []);
       const second = await read({
         section: "compare",
         path: "catalogue/v1.json",
