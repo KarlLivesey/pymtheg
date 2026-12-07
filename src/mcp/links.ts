@@ -328,7 +328,15 @@ export function registerLinkTools(
           input.noSync = true;
           // An edit auto-sync has noticed but not synced would be read as
           // it was before: the read waits for that sync.
-          await autoSyncSettled(workspace.sync, auto, ctx.mcpReq.signal);
+          const settled = await autoSyncSettled(
+            workspace.sync,
+            auto,
+            ctx.mcpReq.signal,
+          );
+          // Nothing pending: the index is current, so the read takes it as
+          // indexed rather than walking and hashing every file again. Still
+          // pending: it checks files and reports what is stale.
+          if (!settled.pending) input.storedGraph = true;
         }
         if (
           !input.noSync &&
