@@ -834,6 +834,9 @@ function statements(
           `${indent}panic(${JSON.stringify("Open decision: " + s.reason)})`,
         );
         break;
+      case "unreachable":
+        out.push(`${indent}panic(${JSON.stringify(s.reason)})`);
+        break;
       default: {
         // A statement kind added later is withheld, never dropped.
         const unhandled: never = s;

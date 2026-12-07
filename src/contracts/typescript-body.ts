@@ -516,6 +516,9 @@ function statements(
           `${indent}throw new Error(${JSON.stringify("Open decision: " + s.reason)});`,
         );
         break;
+      case "unreachable":
+        out.push(`${indent}throw new Error(${JSON.stringify(s.reason)});`);
+        break;
       default: {
         // A statement kind added later is withheld, never dropped.
         const unhandled: never = s;

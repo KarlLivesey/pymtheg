@@ -8,7 +8,7 @@ import { contractExpression } from "./expression.js";
 import { formatDuration } from "../language/lexer.js";
 import { CLOCK_EVENT, timeMachine } from "../behaviour/machine-time.js";
 import type { Callable, Expr, Machine, Stmt } from "../language/ast.js";
-import { nodeKey, wildcard } from "../language/ast.js";
+import { blocks, nodeKey, wildcard } from "../language/ast.js";
 import {
   callable,
   memberType,
@@ -258,6 +258,8 @@ export type ContractStatement =
   | { kind: "assert"; value: ContractExpr }
   /** Ownership bookkeeping (own, move, transition) kept as a comment. */
   | { kind: "note"; text: string }
+  /** A path the design's checks rule out; it fails if ever run. */
+  | { kind: "unreachable"; reason: string }
   | { kind: "unknown"; reason: string };
 export interface ContractBody {
   statements: ContractStatement[];
@@ -776,7 +778,98 @@ export function lowerBody(
       }
     }
   };
-  const block = (body: Stmt[]): ContractStatement[] => body.map(statement);
+  /**
+   * A block's statements. `let x = r?;` becomes a match on the Result `r`
+   * whose Ok arm binds `x` and holds the rest of the block, and whose every
+   * error arm returns that error as the flow's own result: the same outcome
+   * a `?` passes on, built in the flow's result type (its error union may
+   * be another that holds the same variants).
+   */
+  const block = (body: Stmt[]): ContractStatement[] => {
+    const at = body.findIndex((s) => s.kind === "try");
+    if (at < 0) return body.map(statement);
+    const s = body[at] as Extract<Stmt, { kind: "try" }>;
+    const before = body.slice(0, at).map(statement);
+    return [...before, passOn(s.expr, s.name, () => block(body.slice(at + 1)))];
+  };
+  /**
+   * A match on the Result `e` that passes its error on as the flow's own
+   * result: each error arm returns that variant built in the flow's result
+   * type, whose error union may be another holding the same variants. The
+   * Ok arm binds `name` and runs `ok` (`?`), or, with no name, returns the
+   * Ok value when the flow's Ok type is the same and is otherwise
+   * unreachable (`propagate` of a value that holds an error there).
+   */
+  /** A local name not yet taken, from `base`. */
+  const fresh = (base: string) => {
+    let local = base;
+    while (locals.has(local)) local += "_";
+    return local;
+  };
+  /** Variant `tag` of the flow's result, with payload `binding`. */
+  const resultVariant = (
+    tag: string,
+    binding: string | null,
+  ): ContractExpr => ({
+    kind: "variant",
+    name: tag,
+    payload: binding ? { kind: "local", name: binding } : null,
+    ...owner(declared(d.result), tag),
+  });
+  /** Inside an arm of a match on a local: the arm's tag and payload
+   * binding, so a `propagate` of that local knows which error it holds. */
+  const known = new Map<string, { tag: string; binding: string | null }>();
+  /** Whether `body` propagates the local `name`. */
+  const propagates = (body: Stmt[], name: string): boolean =>
+    body.some(
+      (s) =>
+        (s.kind === "propagate" &&
+          s.expr.kind === "name" &&
+          s.expr.name === name) ||
+        blocks(s).some((b) => propagates(b, name)),
+    );
+  const passOn = (
+    e: Expr,
+    name: string | null,
+    ok?: () => ContractStatement[],
+  ): ContractStatement => {
+    const t = typeOf(e),
+      result = declared(d.result);
+    if (t?.kind !== "result" || result?.kind !== "result")
+      throw new BodyUnsupported("? needs a Result value in a Result flow");
+    const variant = resultVariant;
+    const sameOk = typeKey(t.ok) === typeKey(result.ok);
+    const okBinding = name ?? (sameOk ? fresh("passed") : null);
+    const okShape = armShape(t, { tag: "Ok", binding: okBinding });
+    const okBody: ContractStatement[] = ok
+      ? ok()
+      : sameOk
+        ? [{ kind: "return", value: variant("Ok", okBinding) }]
+        : [
+            {
+              kind: "unreachable",
+              reason: "propagate passes on an error, and this value holds one",
+            },
+          ];
+    const errors = [...variants(ir, t.error)].map(([tag, payload]) => {
+      const binding = payload ? fresh(`${name ?? "passed"}Error`) : null;
+      return {
+        tag,
+        binding,
+        ...armShape(t, { tag, binding }),
+        body: [{ kind: "return" as const, value: variant(tag, binding) }],
+      };
+    });
+    return {
+      kind: "match",
+      value: expr(e),
+      result: true,
+      arms: [
+        { tag: "Ok", binding: okBinding, ...okShape, body: okBody },
+        ...errors,
+      ],
+    };
+  };
   const statement = (s: Stmt): ContractStatement => {
     switch (s.kind) {
       case "parallel": {
@@ -874,16 +967,30 @@ export function lowerBody(
         };
       case "match": {
         const t = typeOf(s.expr);
+        // A local matched here holds the arm's variant within the arm; an
+        // arm that propagates it binds its payload to pass on.
+        const name =
+          s.expr.kind === "name" && info(s.expr)?.local ? s.expr.name : null;
         return {
           kind: "match",
           value: expr(s.expr),
           ...(t?.kind === "result" ? { result: true as const } : {}),
-          arms: outcomeArms(t, s.arms).map((a) => ({
-            tag: a.tag,
-            binding: a.binding,
-            ...armShape(t, a),
-            body: block(a.body),
-          })),
+          arms: outcomeArms(t, s.arms).map((a) => {
+            const payload = t ? variants(ir, t).get(a.tag) : undefined;
+            const binding =
+              a.binding ??
+              (name && payload && propagates(a.body, name)
+                ? fresh(`${name}Value`)
+                : null);
+            const shape = armShape(t, { tag: a.tag, binding });
+            const outer = name ? known.get(name) : undefined;
+            if (name) known.set(name, { tag: a.tag, binding });
+            const body = block(a.body);
+            if (name)
+              if (outer) known.set(name, outer);
+              else known.delete(name);
+            return { tag: a.tag, binding, ...shape, body };
+          }),
         };
       }
       case "for": {
@@ -931,8 +1038,24 @@ export function lowerBody(
           body: block(s.body),
         };
       case "return":
-      case "propagate":
+      case "propagate": {
+        // A Result of another type passes its error on, as `?` does.
+        const t = typeOf(s.expr),
+          result = declared(d.result);
+        if (
+          t?.kind === "result" &&
+          result?.kind === "result" &&
+          typeKey(t) !== typeKey(result)
+        ) {
+          // Inside an error arm of a match on it, its variant is known.
+          const at =
+            s.expr.kind === "name" ? known.get(s.expr.name) : undefined;
+          if (at && at.tag !== "Ok")
+            return { kind: "return", value: resultVariant(at.tag, at.binding) };
+          return passOn(s.expr, null);
+        }
         return { kind: "return", value: adapted(s.expr, declared(d.result)) };
+      }
       case "assert":
         return { kind: "assert", value: expr(s.expr) };
       case "own":
@@ -944,7 +1067,8 @@ export function lowerBody(
       case "unknown":
         return { kind: "unknown", reason: s.reason };
       case "try":
-        throw new BodyUnsupported("? propagation is not emitted yet");
+        // Lowered by `block`, with the rest of its block.
+        throw new BodyUnsupported("? outside a block");
       case "branch":
       case "send":
       case "close":
