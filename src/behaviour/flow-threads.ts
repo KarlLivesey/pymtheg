@@ -13,6 +13,7 @@ import {
   type Instruction,
 } from "./flow-program.js";
 import { clone } from "./flow-state.js";
+import { localStep } from "./flow-local.js";
 
 type Step = (plan: FlowProgram, state: FlowState) => FlowEdge[];
 
@@ -78,8 +79,14 @@ export function threadSteps(
       { state: next, operation: "parallel join", span: instruction.stmt!.span },
     ];
   }
+  // A branch whose next step touches only its own state takes it alone:
+  // it commutes with every other branch's step (flow-local.ts).
+  const alone = block.pcs.findIndex(
+    (pc) => pc !== join && localStep(plan, code[pc]!),
+  );
   const edges: FlowEdge[] = [];
   for (const [i, pc] of block.pcs.entries()) {
+    if (alone >= 0 && i !== alone) continue;
     if (pc === join || waiting(plan, frame, code[pc]!)) continue;
     const at = clone(current),
       f = at.frames.at(-1)!,

@@ -175,6 +175,35 @@ test("tagged outcomes and nested calls share source semantics", () => {
       "send q(1); close q; for n in 1 { select { send q(n) => { } } }",
     ).states.some((s) => s.error?.code === "channel"),
   );
+  // Steps that touch only a branch's own locals are taken one branch at a
+  // time; the shared ones still interleave fully. A violation that needs the
+  // second branch's send to come first, between local steps, is found.
+  const ordered = (second) =>
+    model(
+      `flow main() -> Unit { let q: Channel<Nat> = channel(2); parallel { branch { let a = 1; let b = a + 1; send q(a); let c = b + 1; } branch { let d = 2; send q(${second}); let e = d + 1; } branch { recv q as first; assert first == Some(1); } } return unit; }`,
+    ).states;
+  assert.ok(ordered("d").some((s) => s.status === "violated"));
+  assert.ok(ordered("d").some((s) => s.status === "returned"));
+  assert.equal(
+    ordered("1").some((s) => s.status === "violated"),
+    false,
+  );
+  // Shared frame state keeps the interleaving. A call between a retry's
+  // attempt and its test changes the outcome the test reads; a branch owning
+  // a resource may be cancelled while another branch's helper runs; two
+  // allocations of one channel name replace each other.
+  const retried = model(
+    "type E = Busy; flow acquire() -> Result<Unit, E> { return Busy; } op heartbeat() -> Unit; flow main() -> Unit { parallel { branch { let mut attempts = 0; retry 2 on Busy { attempts = attempts + 1; call acquire() as r; match r { Ok(v) => { } Busy => { } } } assert attempts == 2; } branch { call heartbeat(); } } return unit; }",
+  ).states;
+  assert.ok(retried.some((s) => s.error?.code === "assertion"));
+  const owning = model(
+    "resource File { states Open, Closed; initial Open; terminal Closed; Open -> Closed; Closed -> Closed; } flow helper() -> Unit { assert true; return unit; } flow main() -> Unit effects(state.File) { parallel { branch { own f: File; transition f -> Closed; } branch { call helper(); } } return unit; }",
+  ).states;
+  assert.ok(owning.some((s) => s.error?.code === "resource"));
+  const reopened = model(
+    "flow main() -> Unit { parallel { branch { let q: Channel<Nat> = channel(1); send q(1); recv q as x; } branch { let q: Channel<Nat> = channel(1); } } return unit; }",
+  );
+  assert.ok(reopened.blocked?.length);
   // A protocol machine's enum and record state are read as written: the
   // only answer after the submit is the one its finish event enables.
   const desk = (check) =>
