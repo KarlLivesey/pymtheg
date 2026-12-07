@@ -139,8 +139,12 @@ export const blankState = (state: FolderState) =>
 
 /** The manifest to keep for `state`, recorded now: an entry modified within
  * `racyNs` of now keeps no stat, so it is read again at the next check. */
-export function manifestOf(state: FolderState): Manifest {
-  const now = BigInt(Date.now()) * 1_000_000n;
+export function manifestOf(
+  state: FolderState,
+  /** When the files were read (a scan's start): one modified within the
+   * racy window before it keeps no key. */
+  now: bigint = BigInt(Date.now()) * 1_000_000n,
+): Manifest {
   return new Map(
     [...state].map(([path, file]) => [
       path,

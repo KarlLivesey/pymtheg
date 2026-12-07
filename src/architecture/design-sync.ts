@@ -285,8 +285,11 @@ async function keepStatKeys(
   root: string,
   view: NonNullable<StoreView>,
   state: FolderState,
+  /** When the scan started: a file modified within the racy window before
+   * it (an edit in the tick it was read) keeps no key. */
+  started: bigint,
 ) {
-  const next = manifestOf(state);
+  const next = manifestOf(state, started);
   if (
     ![...next].some(
       ([path, entry]) =>
@@ -397,15 +400,19 @@ export function checkDesignText(root: string): number {
 export async function loadDesignText(
   root: string,
   writer?: HistoryWriter,
+  /** Keep stat keys the check had to read files for: a write's check only,
+   * so a read never writes to the store (a read-only or backup open). */
+  keepKeys = true,
 ): Promise<"none" | "current" | "rebuilt" | "written"> {
   // The quick check needs no lock and reads only the files changed since
   // the store's manifest: the store says it holds this folder and no write
   // or load is under way. Otherwise look again under the lock.
   const view = await storeView(root);
+  const started = BigInt(Date.now()) * 1_000_000n;
   const quick = scanDesignFolder(root, view?.manifest ?? noManifest(), false);
   if (nothingToLoad(quick, view)) return "none";
   if (holds(view, stateDigest(quick!))) {
-    await keepStatKeys(root, view!, quick!);
+    if (keepKeys) await keepStatKeys(root, view!, quick!, started);
     return "current";
   }
   return withDesignLock(root, async () => {
@@ -439,14 +446,14 @@ export function loadDesignTextForRead(
   root: string,
   writer?: HistoryWriter,
 ): Promise<LoadResult> {
-  if (holdsDesignLock(root)) return loadDesignText(root, writer);
+  if (holdsDesignLock(root)) return loadDesignText(root, writer, false);
   let checks = readChecks.get(root);
   if (!checks)
     readChecks.set(root, (checks = { writer, running: null, queued: null }));
-  else if (checks.writer !== writer) return loadDesignText(root, writer);
+  else if (checks.writer !== writer) return loadDesignText(root, writer, false);
   const state = checks;
   const run = () => {
-    const check = loadDesignText(root, writer);
+    const check = loadDesignText(root, writer, false);
     state.running = check;
     const ended = () => {
       if (state.running === check) state.running = null;
