@@ -73,7 +73,7 @@ async function run({ action, input }: LinkWorkerJob) {
       error: operationError(
         error,
         undefined,
-        input.root === undefined ? undefined : String(input.root),
+        typeof input.root === "string" ? input.root : undefined,
       ),
     });
   }

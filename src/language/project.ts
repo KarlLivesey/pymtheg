@@ -157,7 +157,10 @@ export function loadProject(
         // system's message with the machine path.
         if (!isFileError(error)) throw error;
         throw Error(
-          fileErrorText(error, rootsOf(options.root ?? dirname(resolve(entry)))),
+          fileErrorText(
+            error,
+            rootsOf(options.root ?? dirname(resolve(entry))),
+          ),
           { cause: error },
         );
       }
