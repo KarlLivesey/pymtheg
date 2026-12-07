@@ -32,8 +32,8 @@ test("scaffold contains real typed declarations and explicitly selected empty fu
     assert.equal(tree.parseDiagnostics.length, 0);
     const functions = tree.statements.filter(ts.isFunctionDeclaration);
     // Main's six, plus label, horizon, beyond, listed, known, bump, inside,
-    // rest, joined and the code-point helper.
-    assert.equal(functions.length, 16);
+    // rest, joined, served and the code-point helper.
+    assert.equal(functions.length, 17);
     // The empty policy applies to abstract operations; rules keep their design.
     const body = (name) =>
       functions.find((fn) => fn.name.text === name).body.getText(tree);

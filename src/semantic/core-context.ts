@@ -133,8 +133,7 @@ export function methodReceiver(
   const found =
     e.receiver && local
       ? {
-          type:
-            e.receiver.kind === "name" ? local.type : type(e.receiver, env),
+          type: e.receiver.kind === "name" ? local.type : type(e.receiver, env),
           method: e.name.slice(e.name.lastIndexOf(".") + 1),
         }
       : null;
