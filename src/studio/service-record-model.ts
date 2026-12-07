@@ -25,10 +25,14 @@ import {
   readStoreIndexAsync,
 } from "../architecture/store.js";
 import { StudioError } from "./errors.js";
+import { builtinTypeNames, primitiveTypeNames } from "../semantic/core.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 
-const builtin = new Set(["Nat", "Int", "String", "Bool", "Unit"]);
+/** The language's own type names (`semantic/core.ts`): scalars are used as
+ * they are; no other built-in name is ever declared. */
+const primitive = new Set<string>(primitiveTypeNames);
+const builtin = new Set(builtinTypeNames);
 /** Words the design language reserves; a name that is one gets a `_`. */
 const reserved = new Set([
   "import",
@@ -145,8 +149,12 @@ export async function recordModel(
           ? raw.type
           : undefined;
     if (raw === undefined) return "Unit";
-    if (named !== undefined && builtin.has(named)) return named;
-    if (named !== undefined && /^[A-Za-z_][A-Za-z0-9_]*$/.test(named)) {
+    if (named !== undefined && primitive.has(named)) return named;
+    if (
+      named !== undefined &&
+      !builtin.has(named) &&
+      /^[A-Za-z_][A-Za-z0-9_]*$/.test(named)
+    ) {
       const name = identifier(named);
       if (!declared.has(name)) {
         declared.set(
@@ -209,16 +217,30 @@ export async function recordModel(
         (e.pointer[2] === "edges" || e.pointer[2] === "calls"),
     )
     .sort((a, b) => a.order - b.order);
-  const rawEdges = Array.isArray(self.edges) ? self.edges : [];
+  const rawEdges: unknown[] = Array.isArray(self.edges)
+    ? (self.edges as unknown[])
+    : [];
+  /** A step's own raw edge, by the index its pointer names (never by its
+   * callee: a record may call one operation twice). A `calls` entry is a
+   * bare name and has no bindings. */
+  const rawEdgeOf = (edge: (typeof edges)[number]) => {
+    if (edge.pointer[2] === "calls") return { found: true, raw: undefined };
+    const at = edge.pointer[3];
+    const raw = typeof at === "number" ? rawEdges[at] : undefined;
+    return object(raw) && raw.callee === edge.targetName
+      ? { found: true, raw }
+      : { found: false, raw: undefined };
+  };
   const ops: string[] = [];
   const body: string[] = [];
-  /** Earlier callees by catalogue id and name: their result variables. */
-  const results = new Map<string, string>();
+  /** Earlier callees by catalogue id and name: their result variables, or
+   * null when the record calls that callee more than once (ambiguous). */
+  const results = new Map<string, string | null>();
+  const remember = (name: string, variable: string) =>
+    results.set(name, results.has(name) ? null : variable);
   edges.forEach((edge, n) => {
     const target = edge.unresolved ? undefined : entities.get(edge.to);
-    const raw = rawEdges.find(
-      (r) => object(r) && r.callee === edge.targetName,
-    ) as Record<string, unknown> | undefined;
+    const { found, raw } = rawEdgeOf(edge);
     for (const field of Object.keys(raw ?? {}))
       if (!modelledEdgeFields.has(field)) {
         const text = `${edge.targetName} ${field}: ${JSON.stringify(raw![field])} is not modelled`;
@@ -247,23 +269,26 @@ export async function recordModel(
     const bindings = object(raw?.bindings) ? raw.bindings : {};
     const args = calleeParams.map((p) => {
       const bound = bindings[p.name];
-      if (typeof bound === "string") {
+      if (found && typeof bound === "string") {
         const param = flowParams.find((f) => f.name === bound);
         if (param) return param.as;
         const result = results.get(bound);
         if (result) return result;
       }
-      const text =
-        bound === undefined
+      const text = !found
+        ? `${p.name}: this step's edge in the record cannot be read; its bindings are withheld`
+        : bound === undefined
           ? `${p.name}: no binding`
-          : `${p.name}: ${typeof bound === "string" ? bound : JSON.stringify(bound)}`;
+          : typeof bound === "string" && results.get(bound) === null
+            ? `${p.name}: ${bound} is called more than once before this step`
+            : `${p.name}: ${typeof bound === "string" ? bound : JSON.stringify(bound)}`;
       unresolved.push({ where: `${flowName} → ${callee}`, what: text });
       return `unknown ${quoted(text)}`;
     });
     const variable = `step${n + 1}`;
     body.push(`  call ${callee}(${args.join(", ")}) as ${variable};`);
-    results.set(edge.targetName, variable);
-    results.set(target.key, variable);
+    remember(edge.targetName, variable);
+    if (target.key !== edge.targetName) remember(target.key, variable);
   });
   if (flowResult === "Unit") body.push("  return unit;");
   else {

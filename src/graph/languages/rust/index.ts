@@ -60,6 +60,8 @@ async function rustContexts(
     signal?: AbortSignal | undefined;
     notice?: ((notice: ModuleNotice) => void) | undefined;
     fetch?: boolean | undefined;
+    /** A sync: reuse the derived locks of unchanged Cargo files. */
+    reuse?: boolean | undefined;
     inputs?: DependencyInputs | undefined;
     /**
      * The project's toolchain is trusted: only then is rustc asked for the
@@ -79,6 +81,7 @@ async function rustContexts(
       ? {
           cargo: await hostCargo(analysis.root, analysis.trusted),
           fetch: analysis.fetch !== false,
+          reuse: analysis.reuse === true,
           signal: analysis.signal,
         }
       : {},
@@ -178,6 +181,7 @@ const rust: LanguageModule = {
     toolchain,
     notice,
     fetchDependencies,
+    refreshDependencies,
     dependencyInputs,
     emit,
   }) {
@@ -203,6 +207,7 @@ const rust: LanguageModule = {
             signal,
             notice,
             fetch: fetchDependencies,
+            reuse: refreshDependencies === false,
             inputs: dependencyInputs,
             trusted: toolchain !== undefined,
           },

@@ -70,7 +70,7 @@ const SHAPES = [
   {
     name: "a type-only import",
     file: "src/f.ts",
-    bodyScoped: false,
+    // g.ts walks a receiver, but not into f.ts: a body edit is scoped.
     files: {
       "src/f.ts": "export interface T {\n  a(): void;\n}\n" + TOUCH,
       "src/g.ts":

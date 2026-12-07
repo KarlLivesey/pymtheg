@@ -58,7 +58,33 @@ export function revisionAttachments(
           source: inventory.source,
         });
   }
-  return found.sort((a, b) => compareText(a.path, b.path));
+  return found.sort(
+    (a, b) => compareText(a.path, b.path) || compareText(a.source, b.source),
+  );
+}
+
+/**
+ * The attachment a read names. Its identity is its import source plus its
+ * path: two sources may each keep a file at the same path. A path alone
+ * that more than one source keeps is refused, naming the sources.
+ */
+export function selectAttachment(
+  attachments: readonly Attachment[],
+  path: string,
+  source?: string,
+): Attachment {
+  const atPath = attachments.filter((a) => a.path === path);
+  const chosen =
+    source === undefined ? atPath : atPath.filter((a) => a.source === source);
+  if (chosen.length === 1) return chosen[0]!;
+  if (!atPath.length) throw Error(`No recorded attachment at ${path}`);
+  if (source !== undefined)
+    throw Error(
+      `No attachment at ${path} from source ${JSON.stringify(source)}; it is kept from ${atPath.map((a) => JSON.stringify(a.source)).join(", ")}`,
+    );
+  throw Error(
+    `${path} is kept by ${atPath.length} import sources; choose one with source: ${atPath.map((a) => JSON.stringify(a.source)).join(", ")}`,
+  );
 }
 
 export type AttachmentState =
@@ -81,26 +107,44 @@ async function attachmentFile(root: string, attachment: Attachment) {
   return inside(file) ? file : null;
 }
 
-/** Hashes already computed for a file as it was (path, inode, size and
- * modification time): a paged read hashes the file once, not per page. */
+/** A file's identity and version as stat gives it, in nanoseconds: a
+ * rewrite in place changes its ctime even when its size and mtime are kept. */
+type Version = Pick<
+  import("node:fs").BigIntStats,
+  "dev" | "ino" | "size" | "mtimeNs" | "ctimeNs"
+>;
+const versionKey = (v: Version) =>
+  [v.dev, v.ino, v.size, v.mtimeNs, v.ctimeNs].join(":");
+
+/** Hashes already computed for a file version: a paged read hashes the file
+ * once, not per page. */
 const verified = new Map<string, string>();
 
-/** Whether the file still holds the recorded content: size, then a streamed hash. */
+/** Whether the file still holds the recorded content: size, then a streamed
+ * hash, which counts only when the file did not change while it was read. */
 export async function attachmentState(
   root: string,
   attachment: Attachment,
-): Promise<{ state: AttachmentState; file: string | null }> {
+): Promise<{
+  state: AttachmentState;
+  file: string | null;
+  version?: Version;
+}> {
   const file = await attachmentFile(root, attachment);
   if (!file) return { state: "outside-project", file };
-  const info = await stat(file).catch(() => null);
-  if (!info?.isFile()) return { state: "missing", file };
-  if (info.size !== attachment.bytes) return { state: "changed", file };
-  const key = [file, info.ino, info.size, info.mtimeMs].join("\0");
+  const version = await stat(file, { bigint: true }).catch(() => null);
+  if (!version?.isFile()) return { state: "missing", file };
+  if (version.size !== BigInt(attachment.bytes))
+    return { state: "changed", file };
+  const key = file + "\0" + versionKey(version);
   let sha256 = verified.get(key);
   if (sha256 === undefined) {
     const digest = createHash("sha256");
     for await (const chunk of createReadStream(file))
       digest.update(chunk as Buffer);
+    const after = await stat(file, { bigint: true }).catch(() => null);
+    if (!after || versionKey(after) !== versionKey(version))
+      return { state: "changed", file };
     sha256 = digest.digest("hex");
     if (verified.size >= 64) verified.clear();
     verified.set(key, sha256);
@@ -108,6 +152,7 @@ export async function attachmentState(
   return {
     state: sha256 === attachment.sha256 ? "present" : "changed",
     file,
+    version,
   };
 }
 
@@ -131,16 +176,22 @@ export async function readAttachmentPage(
   attachment: Attachment,
   byteOffset: number,
 ) {
-  const { state, file } = await attachmentState(root, attachment);
+  const { state, file, version } = await attachmentState(root, attachment);
   const base = {
     path: attachment.path,
+    source: attachment.source,
     bytes: attachment.bytes,
     sha256: attachment.sha256,
     state,
   };
-  if (state !== "present" || !file) return { ...base, text: null };
+  if (state !== "present" || !file || !version) return { ...base, text: null };
   const handle = await open(file, "r");
+  // The open file must be the version that was verified, before and after
+  // the page is read: otherwise its bytes are not the recorded content.
+  const same = async () =>
+    versionKey(await handle.stat({ bigint: true })) === versionKey(version);
   try {
+    if (!(await same())) return { ...base, state: "changed", text: null };
     const buffer = Buffer.alloc(attachmentPageBytes);
     const { bytesRead } = await handle.read(
       buffer,
@@ -148,6 +199,7 @@ export async function readAttachmentPage(
       attachmentPageBytes,
       byteOffset,
     );
+    if (!(await same())) return { ...base, state: "changed", text: null };
     const atEnd = byteOffset + bytesRead >= attachment.bytes;
     const end = atEnd ? bytesRead : wholeCharacters(buffer, bytesRead);
     return {

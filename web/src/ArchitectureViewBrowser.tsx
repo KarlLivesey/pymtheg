@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { planKinds } from "../../src/architecture/schema";
+import { AttachmentsPanel } from "./AttachmentsPanel";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useChanged } from "./useChanged";
 import { api } from "./api";
@@ -363,6 +364,9 @@ export function ArchitectureViewBrowser({
                 ? "Show more documents"
                 : "Show next 100 records"}
           </button>
+        )}
+        {view === "documents" && (
+          <AttachmentsPanel key={index.id} revision={index.id} />
         )}
         {view === "documents" && workspaceFiles.length > 0 && (
           <details>

@@ -8,6 +8,8 @@ export const layout = {
   graph: ".pymtheg/rebuildable/graph.sqlite",
   /** Which process keeps the graph current (graph/sync-lease.ts). */
   graphSync: ".pymtheg/rebuildable/graph-sync.lease",
+  /** The files auto-sync read, by stat key, for a warm start (graph/known-files.ts). */
+  knownFiles: ".pymtheg/rebuildable/known-files.json",
   runs: ".pymtheg/rebuildable/runs.sqlite",
 } as const;
 export type StorageItem = keyof typeof layout;
