@@ -8,6 +8,8 @@ import {
   bind,
   containsResource,
   expect,
+  differenceKey,
+  withFloors,
   floorKey,
   hint,
   lookup,
@@ -722,7 +724,9 @@ export function expression(
       t = branchType(
         ctx,
         [
-          expression(ctx, e.yes, env, owner, expected),
+          withFloors(ctx, [e.test], () =>
+            expression(ctx, e.yes, env, owner, expected),
+          ),
           expression(ctx, e.no, env, owner, expected),
         ],
         e.span,
@@ -845,15 +849,25 @@ export function expression(
         expect(ctx, a, primitive("Int"), e.left.span);
         expect(ctx, b, primitive("Int"), e.right.span);
       }
-      // `n - k` stays Nat where the enclosing conditions bound n by at least k.
-      const guarded = floorKey(e.left);
+      // `n - 2` stays Nat where the enclosing conditions bound n by at
+      // least 2, and `n - k` where they give `n >= k`.
+      const literal =
+        e.right.kind === "literal" && typeof e.right.value === "bigint"
+          ? e.right.value
+          : null;
+      const guarded =
+        literal !== null ? floorKey(e.left) : differenceKey(e.left, e.right);
+      // A Nat is at least 0; a difference has no floor until a condition
+      // gives one.
+      const floor =
+        guarded === undefined
+          ? undefined
+          : (ctx.floors.get(guarded) ?? (literal !== null ? 0n : undefined));
       const guardedNat =
         e.op === "-" &&
         typeKey(a) === "Nat" &&
-        guarded !== undefined &&
-        e.right.kind === "literal" &&
-        typeof e.right.value === "bigint" &&
-        (ctx.floors.get(guarded) ?? 0n) >= e.right.value;
+        floor !== undefined &&
+        floor >= (literal ?? 0n);
       t =
         bool || cmp
           ? primitive("Bool")

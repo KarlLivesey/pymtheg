@@ -246,6 +246,40 @@ export function codeLinkRows(db: Database): {
     }));
 }
 
+type CodeLinkRow = ReturnType<typeof codeLinkRows>[number];
+const toRow = (row: Record<string, unknown>): CodeLinkRow => ({
+  id: String(row.id),
+  key: String(row.key),
+  body: String(row.body),
+  removed: Number(row.removed) === 1,
+});
+/** A record's (`plan:R1`) active code links, by the key range its record
+ * starts, so a lookup reads that record's links only. */
+export function recordCodeLinkRows(db: Database, record: string) {
+  if (
+    !db.prepare("SELECT name FROM sqlite_master WHERE name='code_links'").get()
+  )
+    return [];
+  const prefix = JSON.stringify([record]).slice(0, -1) + ",";
+  return db
+    .prepare(
+      "SELECT id,key,body,removed FROM code_links WHERE removed = 0 AND key >= ? AND key < ? ORDER BY rowid",
+    )
+    .all(prefix, prefix + "\uffff")
+    .map(toRow);
+}
+/** One code link by its ID, active or removed. */
+export function codeLinkRowById(db: Database, id: string) {
+  if (
+    !db.prepare("SELECT name FROM sqlite_master WHERE name='code_links'").get()
+  )
+    return undefined;
+  const row = db
+    .prepare("SELECT id,key,body,removed FROM code_links WHERE id = ?")
+    .get(id);
+  return row ? toRow(row) : undefined;
+}
+
 /** How many active code links a record (`plan:R1`) has; a link's key
  * starts with its record. */
 export function activeCodeLinkCount(db: Database, record: string): number {
@@ -273,6 +307,7 @@ function putCodeLink(
   key: string,
   value: Record<string, unknown> | null,
   onlyIfAbsent: boolean,
+  checkQuota = true,
 ): { id: string; changed: boolean } {
   const active = db
     .prepare("SELECT id,body FROM code_links WHERE key=? AND removed=0")
@@ -284,7 +319,14 @@ function putCodeLink(
   ) {
     return { id: String(active.id), changed: false };
   }
-  recordChange(recorded, "code-link", key, value, activeRevisionId(db));
+  recordChange(
+    recorded,
+    "code-link",
+    key,
+    value,
+    activeRevisionId(db),
+    checkQuota,
+  );
   let id: string;
   if (value === null) {
     id = String(active!.id);
@@ -326,9 +368,12 @@ export function writeCodeLinksIn(
     onlyIfAbsent?: boolean;
   }[],
 ): { id: string; changed: boolean }[] {
-  return changes.map((c) =>
-    putCodeLink(db, recorded, c.key, c.value, c.onlyIfAbsent ?? false),
+  // One quota check for the batch, inside its transaction (recordChange).
+  const written = changes.map((c) =>
+    putCodeLink(db, recorded, c.key, c.value, c.onlyIfAbsent ?? false, false),
   );
+  if (written.some((w) => w.changed)) recorded.quota();
+  return written;
 }
 
 /**

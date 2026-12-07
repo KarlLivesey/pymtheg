@@ -70,7 +70,7 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
                                          while a record it would delete has a code link or is
                                          planned in the open version; versions and links stay
   finish NEXT_ID [--title TEXT] [--note TEXT] [--rest carry|drop]
-                                         exit 1 while items are neither built, dropped nor carried;
+                                         exit 1 while items are neither built, accepted, dropped nor carried;
                                          --rest carries or drops every item left, in the same change
 `;
 /** What planning a document's headings did, in one line. */
@@ -188,12 +188,12 @@ function statusText(s: PlanVersionStatus): string[] {
   if (!v) return ["No plan version yet. Start one with: plan start v1"];
   const p = v.progress;
   const lines = [
-    `Version ${v.id}${v.title ? ` "${v.title}"` : ""} (${v.status}): ${p.built} of ${p.total} built, ${p.dropped} dropped, ${p.carried} carried, ${p.planned + p.unverified} to build`,
+    `Version ${v.id}${v.title ? ` "${v.title}"` : ""} (${v.status}): ${p.built} of ${p.total} built, ${p.accepted} accepted, ${p.dropped} dropped, ${p.carried} carried, ${p.planned + p.unverified} to build`,
   ];
   for (const g of v.groups)
     if (g.group)
       lines.push(
-        `  group ${g.group}: ${g.progress.built}/${g.progress.total} built`,
+        `  group ${g.group}: ${g.progress.built}/${g.progress.total} built${g.progress.accepted ? `, ${g.progress.accepted} accepted` : ""}`,
       );
   for (const i of v.items)
     lines.push(

@@ -10,6 +10,8 @@ import {
   readdir,
   rename,
   rm,
+  stat,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
@@ -534,7 +536,7 @@ test("plan versions: built comes from code links; finish needs every item built,
     assert.equal(
       JSON.parse(decision.stdout).version.items.find((i) => i.item === "D9")
         .state,
-      "built",
+      "accepted",
     );
     const records = join(root, "records.json");
     await writeFile(
@@ -588,6 +590,36 @@ test("plan versions: built comes from code links; finish needs every item built,
       assert.deepEqual(text, designText(held));
     } finally {
       closeArchitectureStore(store);
+    }
+    // A save keeps the stat key of each design file older than the racy
+    // window, so later checks need not read it again; a file it has just
+    // written keeps none, so an edit made in the same clock tick is read.
+    const designRoot = join(root, ".pymtheg/design");
+    const earlier = new Date("2020-01-01T00:00:00Z");
+    for (const path of text.keys())
+      await utimes(join(designRoot, path), earlier, earlier);
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [{ item: "R2", note: "Keyed" }],
+    });
+    const keyed = await openArchitectureStore(root, { readOnly: true });
+    try {
+      const rows = keyed.db
+        .prepare("SELECT path, stat FROM design_text_files")
+        .all();
+      assert.ok(
+        rows.some((r) => r.path === "plan/records/R2.json" && r.stat === ""),
+      );
+      // Unkeyed exactly when the save just wrote it.
+      for (const { path, stat: key } of rows)
+        assert.equal(
+          (await stat(join(designRoot, path))).mtimeMs > earlier.getTime(),
+          key === "",
+          path,
+        );
+    } finally {
+      closeArchitectureStore(keyed);
     }
     // A clone has the folder but no database: its first command loads it,
     // with the same versions, links and link history.
@@ -730,7 +762,9 @@ test("plan versions: built comes from code links; finish needs every item built,
     const v3 = (await planVersionStatus({ ...options, version: "v3" })).version;
     assert.equal(v3.status, "finished");
     assert.ok(
-      v3.items.every((i) => ["built", "dropped", "carried"].includes(i.state)),
+      v3.items.every((i) =>
+        ["built", "accepted", "dropped", "carried"].includes(i.state),
+      ),
     );
     assert.deepEqual(
       v3.items
@@ -877,6 +911,24 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
         ["odd", 5000],
       ],
     );
+    // A plan past the 16 MiB a document holds is refused plainly, and
+    // nothing is saved.
+    await assert.rejects(
+      changePlanVersion({
+        ...options,
+        action: "plan",
+        items: Array.from({ length: 175 }, (_, i) => ({
+          item: "Big" + i,
+          title: "Big",
+          note: "x".repeat(99999),
+        })),
+      }),
+      /would make architecture\/plan\.json 16\.\d MiB; a design document holds at most 16 MiB, and the plan keeps all its records in one document\. Nothing was saved\./,
+    );
+    assert.equal(
+      (await planVersionStatus({ ...options, limit: 1 })).version.itemsTotal,
+      10001,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -975,11 +1027,13 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       ],
     });
     await createCodeLink({ ...options, record: "F1", selector: "start" });
+    // What the design alone settles is accepted, never built: built needs
+    // code (R1 through F1's).
     assert.deepEqual(await states(), {
-      Q1: "built",
-      D1: "built",
-      K1: "built",
-      A1: "built",
+      Q1: "accepted",
+      D1: "accepted",
+      K1: "accepted",
+      A1: "accepted",
       D0: "dropped",
       R1: "built",
       C1: "built",
@@ -1004,12 +1058,38 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       (await planItemDetail({ ...options, item: "C1" })).status,
       "built",
     );
+    // Built by code wins over accepted: C1 stays built through F1's code
+    // when an accepted decision also satisfies it.
+    await changePlanVersion({
+      ...options,
+      action: "plan",
+      items: [
+        {
+          item: "D2",
+          title: "Count in one component",
+          kind: "decision",
+          status: "accepted",
+          connections: [{ kind: "satisfies", to: "C1" }],
+        },
+      ],
+    });
+    const withD2 = (await planVersionStatus(options)).version.items;
+    assert.deepEqual(
+      ["C1", "D2"].map((id) => withD2.find((i) => i.item === id).state),
+      ["built", "accepted"],
+    );
     const next = await changePlanVersion({
       ...options,
       action: "finish",
       next: { id: "v2" },
     });
     assert.equal(next.version.id, "v2");
+    // The finished version keeps each outcome: built by code, or accepted.
+    const v1 = (await planVersionStatus({ ...options, version: "v1" })).version;
+    assert.deepEqual(
+      [v1.progress.built, v1.progress.accepted, v1.progress.dropped],
+      [3, 5, 1],
+    );
     // Records waiting for each other are a cycle, reported, never hidden;
     // one waiting behind the cycle is not part of it.
     await changePlanVersion({
@@ -1653,6 +1733,7 @@ test("planning records are rows that follow the active revision, filled for an o
         total: 1,
         planned: 0,
         built: 1,
+        accepted: 0,
         unverified: 0,
         dropped: 0,
         carried: 0,

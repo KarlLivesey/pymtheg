@@ -81,10 +81,12 @@ import {
 } from "./store-open.js";
 import {
   activeRevisionId,
+  codeLinkRowById,
   codeLinkRows,
   adoptDraft,
   otherDraft,
   readDraft,
+  recordCodeLinkRows,
   saveDraft,
   sharedDraftKey,
   type DraftWriter,
@@ -596,6 +598,17 @@ export function exportStoreRecordedHistory(store: ArchitectureStore) {
 /** Stored code links (R1-D). Older or read-only stores without the table have none. */
 export function storeCodeLinkRows(store: ArchitectureStore) {
   return codeLinkRows(store.db);
+}
+/** A record's active code links (store-records.ts). */
+export function storeRecordCodeLinkRows(
+  store: ArchitectureStore,
+  record: string,
+) {
+  return recordCodeLinkRows(store.db, record);
+}
+/** One code link by its ID, active or removed. */
+export function storeCodeLinkRowById(store: ArchitectureStore, id: string) {
+  return codeLinkRowById(store.db, id);
 }
 /** Adds, updates (value) or removes (null) the active code link under `key`, with a
  * recorded change in the same transaction. Re-adding a removed key gets a new

@@ -14,6 +14,7 @@ import {
   add,
   bind,
   expect,
+  lapseFloors,
   lookup,
   resolve,
   withFloors,
@@ -77,6 +78,10 @@ export function statements(
       );
       break;
     }
+    // A loop's next pass reads what its body assigned: no floor of those
+    // locals holds anywhere in it.
+    if (s.kind === "while" || s.kind === "for" || s.kind === "retry")
+      for (const name of assignedNames(s.body)) lapseFloors(ctx, name);
     switch (s.kind) {
       case "let": {
         const declared = s.type ? resolve(ctx, s.type, owner) : undefined;
@@ -112,6 +117,8 @@ export function statements(
             mutable: true,
           });
         }
+        // Read before it changes (`n = n - 1` under `n > 0`), then no more.
+        lapseFloors(ctx, s.name);
         break;
       }
       case "try": {

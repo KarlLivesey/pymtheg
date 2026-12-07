@@ -6,9 +6,11 @@
  * native plan document. This module holds the shared shapes, the refusal
  * type and the built-ness rule.
  *
- * An entry's stored state is `planned`, `dropped` or `carried`; `built` is
- * stored only in a finished version, as the outcome. While a version is open,
- * progress is computed (never claimed): see `plan-progress.ts`. */
+ * An entry's stored state is `planned`, `dropped` or `carried`; `built` and
+ * `accepted` are stored only in a finished version, as the outcome. While a
+ * version is open, progress is computed (never claimed): see
+ * `plan-progress.ts`. `built` needs code; a record settled by the design
+ * alone (an accepted decision, say) is `accepted`. */
 import { createHash } from "node:crypto";
 import type { CodeLinkState } from "./code-links-types.js";
 
@@ -19,7 +21,7 @@ export interface PlanVersionEntry {
   item: string;
   /** Free grouping label (a module or area); progress is also given per group. */
   group: string;
-  state: "planned" | "dropped" | "carried" | "built";
+  state: "planned" | "dropped" | "carried" | "built" | "accepted";
   /** Why it was dropped or carried. */
   reason?: string;
   /** The item's code links when it entered the version, by link ID, with a
@@ -116,6 +118,8 @@ export interface ItemLink {
 export type EntryProgressState =
   | "planned"
   | "built"
+  /** Settled by the design alone: no code builds it (plan-progress.ts). */
+  | "accepted"
   | "unverified"
   | "dropped"
   | "carried";

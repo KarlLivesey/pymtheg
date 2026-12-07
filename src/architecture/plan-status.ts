@@ -49,8 +49,8 @@ export type CodeItemStatus =
   | "open";
 
 /** A question's answers: the records that satisfy it and that the plan's
- * progress judges built (an accepted decision; a function with its code
- * linked), as `plan:<ID>`. The one rule a question's status, its
+ * progress judges done (an accepted decision; a function with its code
+ * linked built), as `plan:<ID>`. The one rule a question's status, its
  * `answeredBy`, open work and Studio read: answered when there is one. */
 export function questionAnswers(
   records: Pick<PlanRecords, "record" | "satisfiersOf" | "partsOf">,
@@ -67,7 +67,7 @@ export function questionAnswers(
     .filter(
       (s) =>
         (!inVersion || entryOf(s) !== undefined) &&
-        progress.state(s) === "built",
+        ["built", "accepted"].includes(progress.state(s)),
     )
     .map((s) => "plan:" + s);
 }

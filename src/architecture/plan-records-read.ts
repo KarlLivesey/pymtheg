@@ -84,16 +84,25 @@ function fromRows(db: Database): PlanRecords {
   const parts = db.prepare(
     "SELECT id FROM plan_records WHERE document = ? AND parent = ? ORDER BY position",
   );
-  // The three above for a set of records (a JSON array of bare IDs).
+  // The three above for a set of records (a JSON array of bare IDs). Each
+  // is driven by the IDs through an index, so a set costs its own rows, not
+  // a walk of the document; the caller puts the rows in position order.
   const nearRecords = db.prepare(
-    "SELECT id, body FROM plan_records WHERE document = ? AND id IN (SELECT value FROM json_each(?)) ORDER BY position",
+    "SELECT r.id, r.body, r.position FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.document = ? AND r.id = j.value",
   );
   const nearSatisfiers = db.prepare(
-    "SELECT target, source FROM plan_record_links WHERE document = ? AND kind = 'satisfies' AND target IN (SELECT 'plan:' || value FROM json_each(?)) ORDER BY position, ordinal",
+    "SELECT l.target, l.source, l.position, l.ordinal FROM json_each(?) AS j CROSS JOIN plan_record_links AS l ON l.target = 'plan:' || j.value AND l.document = ? AND l.kind = 'satisfies'",
   );
   const nearParts = db.prepare(
-    "SELECT parent, id FROM plan_records WHERE document = ? AND parent IN (SELECT 'plan:' || value FROM json_each(?)) ORDER BY position",
+    "SELECT r.parent, r.id, r.position FROM json_each(?) AS j CROSS JOIN plan_records AS r ON r.document = ? AND r.parent = 'plan:' || j.value",
   );
+  /** Rows in position (then ordinal) order. */
+  const inOrder = <T extends Record<string, unknown>>(rows: T[]) =>
+    rows.sort(
+      (a, b) =>
+        Number(a.position) - Number(b.position) ||
+        Number(a.ordinal ?? 0) - Number(b.ordinal ?? 0),
+    );
   const into = db.prepare(
     "SELECT position, 0 AS part, ordinal, source AS from_record, kind FROM plan_record_links WHERE document = ? AND target = ? " +
       "UNION ALL SELECT position, 1, 0, 'plan:' || id, 'part-of' FROM plan_records WHERE document = ? AND parent = ? " +
@@ -175,14 +184,14 @@ function fromRows(db: Database): PlanRecords {
       const wanted = ids.map(bare);
       const json = JSON.stringify(wanted);
       const records = new Map<string, PlanItem>();
-      for (const r of nearRecords.iterate(doc, json))
+      for (const r of inOrder(nearRecords.all(json, doc)))
         if (!records.has(String(r.id)))
           records.set(String(r.id), JSON.parse(String(r.body)) as PlanItem);
       const satisfied = new Map(wanted.map((id) => [id, [] as string[]]));
-      for (const r of nearSatisfiers.iterate(doc, json))
+      for (const r of inOrder(nearSatisfiers.all(json, doc)))
         satisfied.get(bare(String(r.target)))!.push(bare(String(r.source)));
       const made = new Map(wanted.map((id) => [id, [] as string[]]));
-      for (const r of nearParts.iterate(doc, json))
+      for (const r of inOrder(nearParts.all(json, doc)))
         made.get(bare(String(r.parent)))!.push(String(r.id));
       return {
         ...reader,
