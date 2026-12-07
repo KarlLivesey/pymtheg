@@ -374,7 +374,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     const unplanned = drift.unplanned.find(
       (u) => u.from === "plan:R11" && u.to === "plan:R1",
     );
-    assert.match(unplanned.next, /plan the connection \(calls; it is in fix\)/);
+    assert.match(unplanned.next, /plan the connection \(calls; it is in the offered change\)/);
     assert.ok(
       drift.fix.items.some(
         (i) =>

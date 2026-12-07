@@ -229,11 +229,40 @@ interface Drift {
     from: string;
     to: string;
     via: { path: string; kind: string }[];
+    next?: string;
   }[];
-  missing: { from: string; to: string; kind: string; codeKinds?: string[] }[];
-  unconfirmed: { from: string; to: string; kind: string; reason: string }[];
+  missing: {
+    from: string;
+    to: string;
+    kind: string;
+    codeKinds?: string[];
+    next?: string;
+  }[];
+  unconfirmed: {
+    from: string;
+    to: string;
+    kind: string;
+    reason: string;
+    next?: string;
+  }[];
   /** The listed records' titles, by record ID. */
   titles?: Record<string, string>;
+  /** The record edit that would make the plan say what the code does:
+   * offered, applied only when the user confirms it. */
+  change?: {
+    revision: string;
+    items: {
+      item: string;
+      connections?: { kind: string; to: string }[];
+      disconnect?: { kind: string; to: string }[];
+    }[];
+    partial: boolean;
+  };
+}
+interface DriftLeft {
+  unplanned: number;
+  missing: number;
+  unconfirmed: number;
 }
 
 /** Where the code and the plan disagree about what connects to what. */
@@ -245,18 +274,41 @@ export function PlanDrift({
   onSelect: (id: string) => void;
 }) {
   const revision = plan.revision ?? "";
-  const [read, setRead] = useState<{ revision: string; drift: Drift } | null>(
+  const [read, setRead] = useState<{ key: string; drift: Drift } | null>(
     null,
   );
+  // Read again after the offered change is applied.
+  const [applied, setApplied] = useState(0);
+  const [confirming, setConfirming] = useState(false);
+  const [left, setLeft] = useState<DriftLeft | null>(null);
+  const [error, setError] = useState("");
+  const key = `${revision}\n${applied}`;
   useEffect(() => {
     const abort = new AbortController();
     api("code-graph/drift", undefined, abort.signal)
-      .then((d) => setRead({ revision, drift: d as Drift }))
+      .then((d) => setRead({ key, drift: d as Drift }))
       .catch(() => {});
     return () => abort.abort();
-  }, [revision]);
-  const drift = read?.revision === revision ? read.drift : null;
+  }, [key]);
+  const drift = read?.key === key ? read.drift : null;
   if (!drift) return null;
+  const change = drift.change;
+  const apply = () =>
+    api("code-graph/drift-fix", {
+      revision: change!.revision,
+      items: change!.items,
+    })
+      .then((value) => {
+        setLeft((value as { driftAfter: DriftLeft }).driftAfter);
+        setError("");
+      })
+      .catch((e: unknown) =>
+        setError(e instanceof Error ? e.message : String(e)),
+      )
+      .finally(() => {
+        setConfirming(false);
+        setApplied((n) => n + 1);
+      });
   // Titles from the drift itself, then of the items this level shows.
   const titles = new Map<string, string>([
     ...Object.entries(drift.titles ?? {}),
@@ -266,6 +318,10 @@ export function PlanDrift({
       n.list.map((i) => [i.record, i.title || i.item] as const),
     ),
   ]);
+  const titled = (id: string) => {
+    const title = titles.get("plan:" + id);
+    return title ? `${id} (${title})` : id;
+  };
   const item = (record: string) => (
     <button className="text-link" onClick={() => onSelect(record)}>
       {titles.get(record) ?? record.replace(/^plan:/, "")}
@@ -285,6 +341,13 @@ export function PlanDrift({
             : "No planned connection between built items to compare yet."}
         </p>
       )}
+      {left && (
+        <p role="status">
+          Applied. Drift left: {left.unplanned} unplanned, {left.missing}{" "}
+          missing, {left.unconfirmed} unconfirmed.
+        </p>
+      )}
+      {error && <p role="alert">{error}</p>}
       {drift.unplanned.length > 0 && (
         <>
           <p>In the code, not in the plan:</p>
@@ -295,6 +358,7 @@ export function PlanDrift({
                 <span className="muted">
                   {d.via.map((v) => `${v.kind} in ${v.path}`).join("; ")}
                 </span>
+                {d.next && <p className="muted">{d.next}</p>}
               </li>
             ))}
             {(drift.totals?.unplanned ?? 0) > drift.unplanned.length && (
@@ -312,6 +376,7 @@ export function PlanDrift({
                 {item(d.from)} {d.kind} {item(d.to)}
                 {d.codeKinds &&
                   ` (the code shows: ${d.codeKinds.join(", ") || "other links"})`}
+                {d.next && <p className="muted">{d.next}</p>}
               </li>
             ))}
             {(drift.totals?.missing ?? 0) > drift.missing.length && (
@@ -328,6 +393,7 @@ export function PlanDrift({
               <li key={i}>
                 {item(d.from)} {d.kind} {item(d.to)}{" "}
                 <span className="muted">{d.reason}</span>
+                {d.next && <p className="muted">{d.next}</p>}
               </li>
             ))}
             {(drift.totals?.unconfirmed ?? 0) > drift.unconfirmed.length && (
@@ -338,6 +404,50 @@ export function PlanDrift({
           </ul>
         </>
       )}
+      {change &&
+        (confirming ? (
+          <div role="group" aria-label="Apply these plan changes?">
+            <p>
+              Apply these changes to the plan? They make it say what the code
+              does{change.partial ? " for the items listed" : ""}.
+            </p>
+            <ul aria-label="Plan changes">
+              {change.items.flatMap((c) => [
+                ...(c.connections ?? []).map((x) => (
+                  <li key={`+${c.item}${x.kind}${x.to}`}>
+                    Connect {titled(c.item)} {x.kind} {titled(x.to)}
+                  </li>
+                )),
+                ...(c.disconnect ?? []).map((x) => (
+                  <li key={`-${c.item}${x.kind}${x.to}`}>
+                    Disconnect {titled(c.item)} {x.kind} {titled(x.to)}
+                  </li>
+                )),
+              ])}
+            </ul>
+            <button type="button" onClick={() => void apply()}>
+              Apply
+            </button>{" "}
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => setConfirming(false)}
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => {
+              setLeft(null);
+              setConfirming(true);
+            }}
+          >
+            Apply to plan
+          </button>
+        ))}
     </section>
   );
 }
