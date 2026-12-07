@@ -16,7 +16,10 @@ import {
 } from "../dist/architecture/planning.js";
 import { architectureHeadings } from "../dist/architecture/headings.js";
 import { fieldChanges, changedText } from "../dist/architecture/diff.js";
-import { openArchitectureWork } from "../dist/architecture/work.js";
+import {
+  openArchitectureWork,
+  projectEvidenceSnapshot,
+} from "../dist/architecture/work.js";
 import { decodeUtf8 } from "../dist/shared/text.js";
 
 const json = (path, value) => ({ path, text: JSON.stringify(value) });
@@ -465,4 +468,34 @@ test("open work reports missing criteria, unscoped evidence and one reminder per
     "plan:Review stale-evidence",
     "plan:unscoped unscoped-evidence",
   ]);
+  // What the target's calls resolve to is part of what was reviewed: a
+  // callee removed stales the evidence, the caller's own text unchanged.
+  const caller = (withCallee) =>
+    json("api.json", {
+      types: {},
+      functions: [
+        {
+          id: "f",
+          name: "f",
+          owner: "a",
+          args: {},
+          returns: "Unit",
+          calls: ["g"],
+        },
+        ...(withCallee
+          ? [{ id: "g", name: "g", owner: "a", args: {}, returns: "Unit" }]
+          : []),
+      ],
+    });
+  const calling = indexArchitecture([caller(true)]);
+  const snapshots = new Map([
+    [calling.id, projectEvidenceSnapshot(calling, new Set(["function:f"]))],
+  ]);
+  const evidence = plans([{ ...reviewed, evidenceRevision: calling.id }]);
+  const staleAfter = (catalogue) =>
+    openArchitectureWork(indexArchitecture([catalogue, evidence]), snapshots)
+      .filter((i) => i.kind === "stale-evidence")
+      .map((i) => i.id);
+  assert.deepEqual(staleAfter(caller(true)), []);
+  assert.deepEqual(staleAfter(caller(false)), ["plan:Review"]);
 });

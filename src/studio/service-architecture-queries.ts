@@ -41,6 +41,8 @@ import {
 import type { SourceCatalogue } from "../architecture/source-contracts.js";
 import { sourcePlanningIssues } from "../architecture/source-work.js";
 import { StudioError } from "./errors.js";
+import { settledByStatus } from "../architecture/plan-progress.js";
+import { planItemDetail } from "../architecture/plan-versions-store.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { sourceAttention } from "./service-source-attention.js";
@@ -424,9 +426,42 @@ export async function architectureRecord(
   const entity = index.entities.find((e) => e.id === id);
   if (!entity) throw new StudioError(404, "Architecture record not found");
   const document = readStoreDocument(store, revision, entity.document);
+  // A question's answers, by the rule its status reads: in the current
+  // revision, the satisfiers built by the plan's progress (their code
+  // included); in an older one, where code is not read, the satisfiers
+  // their status settles (an accepted decision).
+  const byStatus = () =>
+    index.edges
+      .filter(
+        (e) =>
+          e.to === id &&
+          e.kind === "satisfies" &&
+          settledByStatus(
+            index.entities.find((x) => x.id === e.from) ?? {
+              kind: "",
+              status: "",
+            },
+          ),
+      )
+      .map((e) => e.from);
+  const answeredBy =
+    entity.kind !== "question"
+      ? undefined
+      : index.id === storeActiveRevisionId(store)
+        ? await planItemDetail({
+            root: architecture.root,
+            item: id.replace(/^plan:/, ""),
+            storedGraph: true,
+            limit: 1,
+          }).then(
+            (detail) => detail.answeredBy ?? [],
+            () => byStatus(),
+          )
+        : byStatus();
   return {
     entity,
     data: architectureDetail(document, entity.pointer),
+    ...(answeredBy ? { answeredBy } : {}),
     dependents: affectedEntities(index, id),
     impact: architectureImpact(index, id),
     /** Relationships out of the record, and the records that are its parts:
