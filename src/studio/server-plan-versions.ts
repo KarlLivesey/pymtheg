@@ -4,6 +4,7 @@
  * answer names stale files so the page can say built-ness may be behind. */
 import { z } from "zod";
 import { planDrift } from "../architecture/plan-drift.js";
+import { planBuildOrder } from "../architecture/plan-next.js";
 import { driftTitles } from "./drift-titles.js";
 import { removePlanRecord } from "../architecture/plan-remove.js";
 import {
@@ -128,6 +129,17 @@ export function planVersionRoutes(
             // A page of the version's items: "Show more" asks for the next.
             ...(url.searchParams.has("offset")
               ? { offset: Number(url.searchParams.get("offset")) }
+              : {}),
+          }),
+        );
+      // What to build next, in build order (one page).
+      if (req.method === "GET" && url.pathname === "/api/plan-versions/next")
+        return send(
+          await planBuildOrder({
+            ...options,
+            limit: 20,
+            ...(url.searchParams.has("offset")
+              ? { offset: Number(url.searchParams.get("offset")) || 0 }
               : {}),
           }),
         );
