@@ -91,6 +91,22 @@ const identifier = (text: string) => {
   return reserved.has(name) ? name + "_" : name;
 };
 const quoted = (text: string) => JSON.stringify(text);
+/** A one-line comment holding catalogue text (IDs, names, paths). A `//`
+ * comment ends at a line break (language/lexer.ts), so every control
+ * character, line or paragraph separator and backslash is escaped: no
+ * catalogue text can end the comment and become source. */
+const comment = (text: string) =>
+  "// " +
+  Array.from(text, (c) => {
+    const code = c.charCodeAt(0);
+    return c === "\\" ||
+      code < 0x20 ||
+      (code >= 0x7f && code <= 0x9f) ||
+      code === 0x2028 ||
+      code === 0x2029
+      ? "\\u" + code.toString(16).padStart(4, "0")
+      : c;
+  }).join("");
 /** A name not yet taken in `scope`, taken now: the first of `bases` (as an
  * identifier) that is free, else the last with `_2`, `_3`, … Allocation
  * follows the catalogue's order, so the names are deterministic. */
@@ -222,7 +238,7 @@ export async function recordModel(
         type.id,
         name,
         (as) =>
-          `// ${name}: ${type.id} in ${type.document}; its fields are not modelled.\ntype ${as} = {};`,
+          `${comment(`${name}: ${type.id} in ${type.document}; its fields are not modelled.`)}\ntype ${as} = {};`,
       );
     const definedIn =
       name === undefined
@@ -242,7 +258,7 @@ export async function recordModel(
       return declare(
         `unresolved:${name}`,
         name,
-        (as) => `// ${what}.\ntype ${as} = {};`,
+        (as) => `${comment(`${what}.`)}\ntype ${as} = {};`,
       );
     }
     unresolved.push({
@@ -253,7 +269,7 @@ export async function recordModel(
       `not-a-name:${where}`,
       `Unresolved_${where}`,
       (name) =>
-        `// The catalogue's type for ${where} is not a type name.\ntype ${name} = {};`,
+        `${comment(`The catalogue's type for ${where} is not a type name.`)}\ntype ${name} = {};`,
     );
   };
   /** A signature's parameters, named in `scope` in argument order (two
@@ -327,6 +343,12 @@ export async function recordModel(
   const results = new Map<string, string | null>();
   const remember = (name: string, variable: string) =>
     results.set(name, results.has(name) ? null : variable);
+  // The index reads a record's `edges`, or its `calls` when it has none.
+  if (Array.isArray(self.edges) && Array.isArray(self.calls)) {
+    const text = `calls ${JSON.stringify(self.calls)}: listed alongside edges; only edges are read`;
+    unresolved.push({ where: flowName, what: text });
+    body.push(`  unknown ${quoted(text)};`);
+  }
   edges.forEach((edge, n) => {
     const target = edge.unresolved ? undefined : entities.get(edge.to);
     const { found, raw } = rawEdgeOf(edge);
@@ -355,28 +377,43 @@ export async function recordModel(
       calleeParams = params(calleeData, callee, target);
       opParams.set(target.id, calleeParams);
       ops.push(
-        `// ${target.id} (${target.key}) in ${target.document}\nop ${callee}(${calleeParams.map((p) => `${p.as}: ${p.type}`).join(", ")}) -> ${typeOf(calleeData.returns, `${callee}.returns`, target, "returns")};`,
+        `${comment(`${target.id} (${target.key}) in ${target.document}`)}\nop ${callee}(${calleeParams.map((p) => `${p.as}: ${p.type}`).join(", ")}) -> ${typeOf(calleeData.returns, `${callee}.returns`, target, "returns")};`,
       );
     }
     const bindings = object(raw?.bindings) ? raw.bindings : {};
+    /** A binding names one flow parameter or one earlier call's result
+     * (both looked up together); anything else is withheld. */
+    const bind = (p: { name: string }, bound: unknown) => {
+      if (!found)
+        return `${p.name}: this step's edge in the record cannot be read; its bindings are withheld`;
+      if (bound === undefined) return `${p.name}: no binding`;
+      if (typeof bound !== "string")
+        return `${p.name}: ${JSON.stringify(bound)}`;
+      const param = flowParams.find((f) => f.name === bound);
+      const result = results.get(bound);
+      if (param && result !== undefined)
+        return `${p.name}: ${bound} is ambiguous: both a parameter and an earlier call's result`;
+      if (result === null)
+        return `${p.name}: ${bound} is called more than once before this step`;
+      return param
+        ? { as: param.as }
+        : result
+          ? { as: result }
+          : `${p.name}: ${bound}`;
+    };
     const args = calleeParams.map((p) => {
-      const bound = bindings[p.name];
-      if (found && typeof bound === "string") {
-        const param = flowParams.find((f) => f.name === bound);
-        if (param) return param.as;
-        const result = results.get(bound);
-        if (result) return result;
-      }
-      const text = !found
-        ? `${p.name}: this step's edge in the record cannot be read; its bindings are withheld`
-        : bound === undefined
-          ? `${p.name}: no binding`
-          : typeof bound === "string" && results.get(bound) === null
-            ? `${p.name}: ${bound} is called more than once before this step`
-            : `${p.name}: ${typeof bound === "string" ? bound : JSON.stringify(bound)}`;
-      unresolved.push({ where: `${flowName} → ${callee}`, what: text });
-      return `unknown ${quoted(text)}`;
+      const bound = bind(p, bindings[p.name]);
+      if (typeof bound !== "string") return bound.as;
+      unresolved.push({ where: `${flowName} → ${callee}`, what: bound });
+      return `unknown ${quoted(bound)}`;
     });
+    // A binding for no parameter of the callee is a fact the model drops.
+    for (const key of Object.keys(bindings))
+      if (!calleeParams.some((p) => p.name === key)) {
+        const text = `${key}: bound, but ${target.key} has no parameter of that name`;
+        unresolved.push({ where: `${flowName} step ${n + 1}`, what: text });
+        body.push(`  unknown ${quoted(text)};`);
+      }
     const variable = allocate(values, `step${n + 1}`);
     body.push(`  call ${callee}(${args.join(", ")}) as ${variable};`);
     remember(edge.targetName, variable);
@@ -389,14 +426,16 @@ export async function recordModel(
     body.push(`  return unknown ${quoted(text)};`);
   }
   const source = [
-    `// A model of architecture record ${entity.id} (${entity.key}) in ${entity.document}, revision ${index.id}.`,
+    comment(
+      `A model of architecture record ${entity.id} (${entity.key}) in ${entity.document}, revision ${index.id}.`,
+    ),
     "// Generated from the catalogue's structure; every unknown is a fact the catalogue does not give.",
     "",
     ...declared.values(),
     "",
     ...ops,
     "",
-    `// ${entity.id} (${entity.key})`,
+    comment(`${entity.id} (${entity.key})`),
     `flow ${flowName}(${flowParams.map((p) => `${p.as}: ${p.type}`).join(", ")}) -> ${flowResult} {`,
     ...body,
     "}",
