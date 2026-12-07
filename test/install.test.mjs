@@ -375,7 +375,20 @@ test(
       assert.match(r.stderr, /is not a link into .*nothing changed/);
       assert.ok(!existsSync(join(dir, "second")));
       assert.equal(version(), "1.1.0");
+      // A running session's version is never removed under it: uninstall
+      // names the process and changes nothing; --force removes it anyway.
+      writeFileSync(join(marks, String(process.pid)), "v1.1.0\n");
       r = sh({}, "--uninstall");
+      assert.equal(r.status, 1);
+      assert.match(
+        r.stderr,
+        new RegExp(`process ${process.pid} \\(v1\\.1\\.0\\)`),
+      );
+      assert.match(r.stderr, /nothing was removed/);
+      assert.ok(
+        existsSync(link) && existsSync(join(installed, "versions", "v1.1.0")),
+      );
+      r = sh({}, "--uninstall", "--force");
       assert.equal(r.status, 0, r.stderr);
       assert.ok(!existsSync(link) && !existsSync(installed));
     } finally {
