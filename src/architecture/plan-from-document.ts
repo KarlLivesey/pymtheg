@@ -7,11 +7,13 @@
  * keeps pointing at its section through edits. A heading with no ID is a
  * section, not a record.
  *
- * Planning the same document again changes only what changed: an
- * unchanged heading leaves its record as it is, a changed one updates the
- * record it is linked to, an existing record not yet linked gets the link
- * only, and a record whose heading is gone is reported, never deleted.
+ * Planning the same document again changes only what changed: a record
+ * made from a heading (`fromHeading`) is updated, kind, title and note,
+ * only when that heading changed; a record that existed before is adopted,
+ * gets the link and keeps its own fields for good; and a record whose
+ * heading is gone is reported, never deleted.
  */
+import { hash } from "../shared/identity.js";
 import { headingIdentifier } from "./headings.js";
 import {
   headingRegistryPath,
@@ -36,7 +38,7 @@ export interface DocumentRecords {
   document: string;
   /** Records made from headings. */
   created: string[];
-  /** Records whose heading's title or text changed, updated from it. */
+  /** Records made from their heading, updated because it changed. */
   updated: string[];
   /** Records their heading leaves as they are. */
   unchanged: string[];
@@ -119,25 +121,30 @@ export function documentRecordInputs(
       start++;
     const note = section.slice(start).join("\n").trim().slice(0, 100000);
     const record = byId.get(id);
+    const given = { kind: kind ?? "requirement", title, note };
+    // What the heading gives its record, to tell later whether it changed.
+    const fromHeading = {
+      heading: heading.id,
+      hash: hash(JSON.stringify([given.kind, title, note])),
+    };
     const link = { heading: heading.id };
     if (!record) {
-      inputs.push({
-        item: id,
-        title,
-        note,
-        kind: kind ?? "requirement",
-        ...link,
-      });
+      inputs.push({ item: id, ...given, ...link, fromHeading });
       report.created.push(id);
     } else if (
       !record.links.some(
         (l) => l.kind === headingConnection && l.target === heading.id,
       )
     ) {
+      // An existing record is adopted: linked, its own fields kept for good.
       inputs.push({ item: id, ...link });
       report.linked.push(id);
-    } else if (record.title !== title || record.detail !== note) {
-      inputs.push({ item: id, title, note, ...link });
+    } else if (
+      record.fromHeading?.heading === heading.id &&
+      record.fromHeading.hash !== fromHeading.hash
+    ) {
+      // Made from this heading, and the heading changed since.
+      inputs.push({ item: id, ...given, ...link, fromHeading });
       report.updated.push(id);
     } else {
       inputs.push({ item: id });
