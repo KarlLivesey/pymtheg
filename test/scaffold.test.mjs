@@ -651,6 +651,18 @@ test("CLI emits the Go check for a mixed file and refuses the unresolved file", 
     );
   const ok = run("mixed", true);
   assert.equal(ok.status, 0, ok.stderr);
+  // The plain scaffold is complete: the machine is a specification, not an
+  // omitted contract.
+  const plain = spawnSync(
+    process.execPath,
+    [resolve("dist/cli/main.js"), "scaffold", fixture("mixed")],
+    { encoding: "utf8" },
+  );
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.match(
+    plain.stderr,
+    /Omitted Kettle: Behavioural machines are specifications/,
+  );
   const out = JSON.parse(ok.stdout);
   assert.match(out.source, /var _ PymthegContracts = \(\*Kettle\)\(nil\)/);
   assert.deepEqual(
