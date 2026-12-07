@@ -168,6 +168,10 @@ export function ArchitectureViewImport({
           <p>
             {historyPreview.revisions} named revisions ·{" "}
             {historyPreview.documents} unique documents ·{" "}
+            {historyPreview.versions} plan version
+            {historyPreview.versions === 1 ? "" : "s"} ·{" "}
+            {historyPreview.codeLinks} code link
+            {historyPreview.codeLinks === 1 ? "" : "s"} ·{" "}
             {historyPreview.hasDraft
               ? "unfinished draft included"
               : "no unfinished draft"}

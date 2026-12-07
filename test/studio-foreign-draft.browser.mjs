@@ -54,7 +54,7 @@ try {
   page.setDefaultTimeout(0);
   await page.goto(app.url);
   await expect(page.locator("body")).toContainText(
-    "Started from Remote review · Other machine",
+    "started from the revision “Remote review” (Other machine)",
   );
   await page
     .getByRole("button", { name: "Restore as new document", exact: true })

@@ -251,7 +251,7 @@ export async function architectureWriteRoutes({
       // not the whole index (megabytes for a large plan); Studio reloads
       // what it shows.
       if (data.answer !== "saved") return send(saved);
-      const id = object(data.item) ? String(data.item.id) : "";
+      const id = saved.record;
       const document = target?.document ?? "architecture/plan.json";
       const entity = saved.entities.find(
         (e) =>
