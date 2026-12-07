@@ -857,7 +857,10 @@ test("missing packages are fetched on a copy of the manifests; a failed fetch is
         });
       if (registry === "ext-1.1.0") {
         const archive = "ext-1.1.0 archive";
-        await writeFile(join(home, "registry/cache/index/ext-1.1.0.crate"), archive);
+        await writeFile(
+          join(home, "registry/cache/index/ext-1.1.0.crate"),
+          archive,
+        );
         const source = join(home, "registry/src/index/ext-1.1.0");
         await mkdir(join(source, "src"), { recursive: true });
         await writeFile(join(source, ".cargo-ok"), "");
