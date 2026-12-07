@@ -7,16 +7,21 @@
  */
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { open, stat } from "node:fs/promises";
+import { open, realpath, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { compareText } from "../shared/order.js";
+import { externalSourceLabel } from "../storage/paths.js";
+import { importLocation } from "./import-locations.js";
 
 export interface Attachment {
   path: string;
   bytes: number;
   sha256: string;
-  /** The import's source folder (or file), relative to the project. */
+  /** The import's source folder (or file), relative to the project, or
+   * the shared label of one outside it (never a machine path). */
   source: string;
+  /** The import source's ID: with the path, the attachment's identity. */
+  sourceId: string;
 }
 /** Bytes per page read. */
 export const attachmentPageBytes = 64 * 1024;
@@ -37,6 +42,12 @@ export function revisionAttachments(
     } catch {
       continue;
     }
+    // The inventory's name is its source's ID (withImportInventory).
+    const sourceId = decodeURIComponent(
+      document.path
+        .slice(".pymtheg-imports/".length)
+        .replace(/(?:-\d+)?\.json$/, ""),
+    );
     if (
       !record(inventory) ||
       inventory.schema !== "pymtheg.import/v1" ||
@@ -56,10 +67,12 @@ export function revisionAttachments(
           bytes: entry.bytes,
           sha256: entry.sha256,
           source: inventory.source,
+          sourceId,
         });
   }
   return found.sort(
-    (a, b) => compareText(a.path, b.path) || compareText(a.source, b.source),
+    (a, b) =>
+      compareText(a.path, b.path) || compareText(a.sourceId, b.sourceId),
   );
 }
 
@@ -74,16 +87,19 @@ export function selectAttachment(
   source?: string,
 ): Attachment {
   const atPath = attachments.filter((a) => a.path === path);
+  // The source is named by its ID, or by its label when that is unique.
   const chosen =
-    source === undefined ? atPath : atPath.filter((a) => a.source === source);
+    source === undefined
+      ? atPath
+      : atPath.filter((a) => a.sourceId === source || a.source === source);
   if (chosen.length === 1) return chosen[0]!;
   if (!atPath.length) throw Error(`No recorded attachment at ${path}`);
   if (source !== undefined)
     throw Error(
-      `No attachment at ${path} from source ${JSON.stringify(source)}; it is kept from ${atPath.map((a) => JSON.stringify(a.source)).join(", ")}`,
+      `No attachment at ${path} from source ${JSON.stringify(source)}; it is kept from ${atPath.map((a) => JSON.stringify(a.sourceId)).join(", ")}`,
     );
   throw Error(
-    `${path} is kept by ${atPath.length} import sources; choose one with source: ${atPath.map((a) => JSON.stringify(a.source)).join(", ")}`,
+    `${path} is kept by ${atPath.length} import sources; choose one with source: ${atPath.map((a) => JSON.stringify(a.sourceId)).join(", ")}`,
   );
 }
 
@@ -93,18 +109,52 @@ export type AttachmentState =
   | "missing"
   | "outside-project";
 
-/** Where an attachment's content is: its file in the source, inside the project. */
-async function attachmentFile(root: string, attachment: Attachment) {
-  if (isAbsolute(attachment.source)) return null;
-  const source = join(root, attachment.source);
-  const inside = (path: string) => {
-    const rel = relative(root, path);
-    return rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel);
-  };
+/** Why an attachment outside the project cannot be read on this machine. */
+const notRecorded =
+  "This attachment's source is outside the project and this machine has no record of where it is; import that folder again here to read it.";
+
+const within = (base: string, path: string) => {
+  const rel = relative(base, path);
+  return (
+    rel === "" ||
+    (rel !== ".." && !rel.startsWith(".." + sep) && !isAbsolute(rel))
+  );
+};
+
+/**
+ * Where an attachment's content is. An in-project source is its project
+ * path; one outside the project is where this machine imported it from (a
+ * local record, never the shared label). The file is resolved to its real
+ * path and must lie within its source's real root (and an in-project source
+ * within the project), so no link leads elsewhere.
+ */
+async function attachmentFile(
+  root: string,
+  attachment: Attachment,
+): Promise<
+  { file: string } | { state: "missing" | "outside-project"; message?: string }
+> {
+  const external =
+    attachment.source === externalSourceLabel || isAbsolute(attachment.source);
+  let base: string;
+  if (external) {
+    const recorded = await importLocation(root, attachment.sourceId);
+    if (recorded === undefined)
+      return { state: "outside-project", message: notRecorded };
+    base = recorded;
+  } else base = join(root, attachment.source);
+  const realBase = await realpath(base).catch(() => null);
+  if (!realBase) return { state: "missing" };
+  if (!external && !within(await realpath(root), realBase))
+    return { state: "outside-project" };
   // A single-file import's source is the file itself.
-  const info = await stat(source).catch(() => null);
-  const file = info?.isFile() ? source : join(source, attachment.path);
-  return inside(file) ? file : null;
+  const single = (await stat(realBase)).isFile();
+  const real = single
+    ? realBase
+    : await realpath(join(realBase, attachment.path)).catch(() => null);
+  if (!real) return { state: "missing" };
+  if (!within(realBase, real)) return { state: "outside-project" };
+  return { file: real };
 }
 
 /** A file's identity and version as stat gives it, in nanoseconds: a
@@ -129,9 +179,17 @@ export async function attachmentState(
   state: AttachmentState;
   file: string | null;
   version?: Version;
+  /** Why it cannot be read here, when that needs saying. */
+  message?: string;
 }> {
-  const file = await attachmentFile(root, attachment);
-  if (!file) return { state: "outside-project", file };
+  const located = await attachmentFile(root, attachment);
+  if (!("file" in located))
+    return {
+      state: located.state,
+      file: null,
+      ...(located.message ? { message: located.message } : {}),
+    };
+  const file = located.file;
   const version = await stat(file, { bigint: true }).catch(() => null);
   if (!version?.isFile()) return { state: "missing", file };
   if (version.size !== BigInt(attachment.bytes))
@@ -176,10 +234,15 @@ export async function readAttachmentPage(
   attachment: Attachment,
   byteOffset: number,
 ) {
-  const { state, file, version } = await attachmentState(root, attachment);
+  const { state, file, version, message } = await attachmentState(
+    root,
+    attachment,
+  );
   const base = {
     path: attachment.path,
     source: attachment.source,
+    sourceId: attachment.sourceId,
+    ...(message ? { message } : {}),
     bytes: attachment.bytes,
     sha256: attachment.sha256,
     state,

@@ -6,6 +6,8 @@ import { api } from "./api";
 const attachmentSchema = z.object({
   path: z.string(),
   source: z.string(),
+  sourceId: z.string(),
+  message: z.string().optional(),
   bytes: z.number(),
   sha256: z.string(),
   state: z.enum(["present", "changed", "missing", "outside-project"]),
@@ -13,6 +15,8 @@ const attachmentSchema = z.object({
 const pageSchema = z.object({
   path: z.string(),
   source: z.string(),
+  sourceId: z.string(),
+  message: z.string().optional(),
   state: z.enum(["present", "changed", "missing", "outside-project"]),
   text: z.string().nullable(),
   byteOffset: z.number().optional(),
@@ -86,9 +90,9 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
         </p>
         {attachments.map((a) => (
           <button
-            key={a.source + "\0" + a.path}
+            key={a.sourceId + "\0" + a.path}
             className="architecture-row"
-            onClick={() => void read(a.source, a.path, 0)}
+            onClick={() => void read(a.sourceId, a.path, 0)}
           >
             <strong>{a.path}</strong>
             <small>
@@ -105,6 +109,7 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
             {page.text === null ? (
               <p role="status">
                 Not readable: the file is {stateText[page.state]}.
+                {page.message ? " " + page.message : ""}
               </p>
             ) : (
               <>
@@ -116,7 +121,7 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
                   <button
                     className="button secondary"
                     onClick={() =>
-                      void read(page.source, page.path, page.nextByteOffset!)
+                      void read(page.sourceId, page.path, page.nextByteOffset!)
                     }
                   >
                     Next page
