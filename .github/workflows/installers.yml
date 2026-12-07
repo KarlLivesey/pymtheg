@@ -40,4 +40,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run build
-      - run: node scripts/release/installer-smoke.mjs
+      # On Windows runner.temp is on another drive than %TEMP%, as an install
+      # folder may be.
+      - run: node scripts/release/installer-smoke.mjs --work "${{ runner.temp }}/installer-smoke"

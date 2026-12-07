@@ -209,6 +209,7 @@ $asset = "pymtheg-$target.zip"
 Write-Host "Installing Pymtheg $version ($target)..."
 $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("pymtheg-" + [guid]::NewGuid())
 New-Item -ItemType Directory $tmp | Out-Null
+$unpack = $null
 try {
   Invoke-WebRequest "$Base/$version/$asset" -OutFile (Join-Path $tmp $asset)
   Invoke-WebRequest "$Base/$version/SHA256SUMS" -OutFile (Join-Path $tmp 'SHA256SUMS')
@@ -234,7 +235,9 @@ try {
     # This release, already installed in full: used as it is, never replaced.
     Write-Host "Reusing   ${dest}: this release is already installed."
   } else {
-    $unpack = Join-Path $tmp 'unpack'
+    # Unpacked beside the versions (the same drive), so the move into place
+    # is a rename: the temp folder may be on another drive.
+    $unpack = Join-Path $Versions (".unpack-" + [guid]::NewGuid())
     # .NET directly: Expand-Archive comes from a module PowerShell 7's
     # module path can replace with an incompatible one.
     Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -247,6 +250,7 @@ try {
   }
 } finally {
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+  if ($unpack) { Remove-Item -Recurse -Force -LiteralPath $unpack -ErrorAction SilentlyContinue }
 }
 
 if (Test-Link $Current) { (Get-Item -LiteralPath $Current -Force).Delete() }
@@ -260,6 +264,10 @@ Write-Host "Linked    $Shim"
 
 # Older versions this installer made that no running process uses; one still
 # in use is removed by a later install. Anything else in versions stays.
+# Folders an interrupted prune or install left aside.
+Get-ChildItem -LiteralPath $Versions -Directory -Force | Where-Object { $_.Name -like '.prune-*' -or $_.Name -like '.unpack-*' } | ForEach-Object {
+  try { [System.IO.Directory]::Delete($_.FullName, $true) } catch { }
+}
 $kept = @($version)
 foreach ($v in $recorded) {
   if ($v -ceq $version -or -not (Test-Path -LiteralPath (Join-Path $Versions $v))) { continue }
