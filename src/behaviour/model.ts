@@ -21,7 +21,7 @@ import {
 } from "./flow.js";
 import { hash, type Span, json } from "../shared/identity.js";
 import { checkedMachine } from "./machine-data.js";
-import { composeMachine, composedParts } from "./machine-compose.js";
+import { clockStepRefusal, composeMachine } from "./machine-compose.js";
 import { formatDuration } from "../language/lexer.js";
 export type State = Record<string, Scalar>;
 export interface GeneratedModel {
@@ -199,18 +199,8 @@ function lowerMachine(
   source: Machine,
   scope: unknown,
 ): Preflight {
-  const steps = new Set(
-    composedParts(ir, source).flatMap((m) =>
-      m.clock ? [formatDuration(m.clock.step)] : [],
-    ),
-  );
-  if (steps.size > 1)
-    return {
-      kind: "unsupported",
-      reasons: [
-        `${source.name} composes machines with different clock steps (${[...steps].join(", ")}); give them one clock step`,
-      ],
-    };
+  const clockSteps = clockStepRefusal(ir, source);
+  if (clockSteps) return { kind: "unsupported", reasons: [clockSteps] };
   const composed = composeMachine(ir, source);
   if (!composed.invariants.length && !composed.liveness?.length)
     return {
