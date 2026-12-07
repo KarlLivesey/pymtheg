@@ -13,6 +13,8 @@ item that had code linked before it was planned is still to build.
 When a heading's ID changes, `fromDocument` renames the record it made,
 with its code links and version entries, instead of making a second one; a
 removed ID is reported and the record kept.
+A rename leaves finished versions as they were finished, and the record's
+version history still shows the ID it had in them.
 
 **Check and verify agree.** `check` refuses what `verify` would refuse to
 run, each as a located error: a number or range beyond the exact integer
@@ -34,6 +36,9 @@ Embedded fields still do. The catalogue index is rebuilt once to apply it.
 project for each request. In Studio, saving a record after typing no longer
 waits behind a full check of the design folder, which the recovery draft
 used to set off.
+
+**Rust.** Indexing keeps Cargo's resolution in the user's cache only when
+Cargo actually fetched or resolved something.
 
 **Install.** `install.sh --uninstall` and `install.ps1 -Uninstall` remove
 Pymtheg's agent entries before the program, so no agent is left starting a
