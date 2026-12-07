@@ -1,5 +1,19 @@
 # Changes
 
+## 0.5.0
+
+Imported plan records can now be scheduled, and `check` tells you up front when `verify` can't handle part of a flow, which completes all twelve fixes from real-design reports.
+
+### New
+
+- Records defined in an imported plan document can be planned into versions and depended on, and status shows which document each came from (#1108)
+- `check` adds a note naming any construct in a flow that `verify` can't handle yet, so the two never quietly disagree (#1107)
+
+### Fixes
+
+- Range and divisor checks inside a quantifier (`all(j in 2, ready[cursor + j])`) no longer fail with "unknown state" (#1110)
+- A finished version keeps an imported record as it was, even after the import is refreshed (#1108)
+
 ## 0.4.1
 
 Planning now tells agreed apart from built, big designs (40,000 records) work, and ten bugs found by an independent review of 0.4.0 are fixed.
