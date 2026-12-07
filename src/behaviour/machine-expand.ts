@@ -14,6 +14,13 @@
 import type { Expr, Machine, MachineIndex } from "../language/ast.js";
 import { exprChildren, machineExpressions } from "../language/ast.js";
 import { evaluateScalar } from "../shared/scalar-expression.js";
+import {
+  inRange,
+  keyOf,
+  obligations,
+  protectedMachine,
+  text,
+} from "./machine-obligations.js";
 import type { Span } from "../shared/identity.js";
 /** Largest expanded machine (states + event instances + invariant terms). */
 export const EXPANSION_LIMIT = 4096;
@@ -44,15 +51,6 @@ class Undecided extends Error {
 }
 /** The choice of an index outside its range. */
 const OUTSIDE = -1n;
-/** A value's structure without its source spans. */
-const keyOf = (e: unknown) =>
-  JSON.stringify(e, (key, value: unknown) =>
-    key === "span"
-      ? undefined
-      : typeof value === "bigint"
-        ? `${value}n`
-        : value,
-  );
 export function parameterised(m: Machine): boolean {
   return (
     !!m.params?.length ||
@@ -64,12 +62,19 @@ export function parameterised(m: Machine): boolean {
   );
 }
 const chosen = (e: Expr): boolean =>
-  e.kind === "quantifier" || e.kind === "if" || exprChildren(e).some(chosen);
-export function expandMachine(m: Machine): Machine {
-  if (!parameterised(m)) return m;
+  e.kind === "quantifier" ||
+  e.kind === "if" ||
+  (e.kind === "binary" && (e.op === "/" || e.op === "%")) ||
+  exprChildren(e).some(chosen);
+export function expandMachine(source: Machine): Machine {
+  if (!parameterised(source)) return source;
   const sizedStates = new Map(
-    m.states.flatMap((s) => (s.size ? [[s.name, s.size] as const] : [])),
+    source.states.flatMap((s) => (s.size ? [[s.name, s.size] as const] : [])),
   );
+  // Its reads and divisions are checked where reached, and no division is
+  // evaluated with a zero divisor (machine-obligations.ts).
+  const checks = obligations(source, sizedStates);
+  const m = protectedMachine(source);
   const fixed: Bindings = new Map(
     (m.params ?? []).map((p) => [p.name, p.value]),
   );
@@ -304,15 +309,14 @@ export function expandMachine(m: Machine): Machine {
           updates: value.updates,
         });
     }
-  const invariants: Machine["invariants"] = [
-    ...m.invariants,
-    ...rangeInvariants(m, sizedStates),
-  ].map(({ params, ...i }) => {
-    const terms = all(params, i.span).map(({ bound }) =>
-      decided(i.expr, bound),
-    );
-    return { ...i, expr: combine("&&", terms, i.span) };
-  });
+  const invariants: Machine["invariants"] = [...m.invariants, ...checks].map(
+    ({ params, ...i }) => {
+      const terms = all(params, i.span).map(({ bound }) =>
+        decided(i.expr, bound),
+      );
+      return { ...i, expr: combine("&&", terms, i.span) };
+    },
+  );
   // An eventually rule with binders is one rule per binding: "each acquired
   // lock is released" is not "once all are acquired, all are released".
   const liveness: Machine["liveness"] = m.liveness?.flatMap(
@@ -351,148 +355,4 @@ function combine(op: "&&" | "||", terms: Expr[], span: Span): Expr {
     right: combine(op, terms.slice(half), span),
     span,
   };
-}
-
-/**
- * For each read or write of indexed state at an index the state decides
- * (`ready[selected]`), an invariant that the index is in range wherever it
- * is reached: a guard's reads where the `&&`, `||` or `if` around them
- * evaluates them, an update's under its event's guard. The invariant takes
- * its event's (or invariant's) binders.
- */
-function rangeInvariants(
-  m: Machine,
-  sized: ReadonlyMap<string, Expr>,
-): Machine["invariants"] {
-  const stateNames = new Set(m.states.map((s) => s.name));
-  const decidedByState = (e: Expr): boolean =>
-    (e.kind === "name" && stateNames.has(e.name)) ||
-    exprChildren(e).some(decidedByState);
-  const out: Machine["invariants"] = [];
-  const seen = new Set<string>(),
-    names = new Set(m.invariants.map((i) => i.name));
-  const visit = (
-    e: Expr,
-    reached: Expr | null,
-    owner: string,
-    params: Machine["invariants"][number]["params"],
-  ): void => {
-    const span = e.span;
-    if (e.kind === "binary" && (e.op === "&&" || e.op === "||")) {
-      visit(e.left, reached, owner, params);
-      const left =
-        e.op === "&&"
-          ? e.left
-          : ({ kind: "unary", op: "!", expr: e.left, span } as Expr);
-      visit(e.right, both(reached, left), owner, params);
-      return;
-    }
-    if (e.kind === "if") {
-      visit(e.test, reached, owner, params);
-      visit(e.yes, both(reached, e.test), owner, params);
-      visit(
-        e.no,
-        both(reached, { kind: "unary", op: "!", expr: e.test, span }),
-        owner,
-        params,
-      );
-      return;
-    }
-    if (
-      e.kind === "index" &&
-      e.base.kind === "name" &&
-      sized.has(e.base.name) &&
-      decidedByState(e.index)
-    )
-      check(e.base.name, e.index, reached, owner, params);
-    for (const c of exprChildren(e)) visit(c, reached, owner, params);
-  };
-  const check = (
-    name: string,
-    index: Expr,
-    reached: Expr | null,
-    owner: string,
-    params: Machine["invariants"][number]["params"],
-    role = "",
-  ) => {
-    const span = index.span;
-    const within = inRange(index, sized.get(name)!, false);
-    const expr: Expr = reached
-      ? {
-          kind: "binary",
-          op: "||",
-          left: { kind: "unary", op: "!", expr: reached, span },
-          right: within,
-          span,
-        }
-      : within;
-    const key = keyOf({ expr, params });
-    if (seen.has(key)) return;
-    seen.add(key);
-    // One name per read: its index and where it is read.
-    let label = `${name}[${text(index)}] in range (${owner}${role})`;
-    for (let n = 2; names.has(label); n++)
-      label = `${name}[${text(index)}] in range (${owner}, read ${n})`;
-    names.add(label);
-    out.push({
-      name: label,
-      ...(params?.length ? { params } : {}),
-      expr,
-      span,
-    });
-  };
-  for (const e of m.events) {
-    visit(e.guard, null, e.name, e.params);
-    for (const u of e.updates) {
-      if (u.index) {
-        visit(u.index, e.guard, e.name, e.params);
-        if (decidedByState(u.index) && sized.has(u.name))
-          check(u.name, u.index, e.guard, e.name, e.params, ", write");
-      }
-      visit(u.expr, e.guard, e.name, e.params);
-    }
-  }
-  for (const i of m.invariants) visit(i.expr, null, i.name, i.params);
-  return out;
-}
-/** `0 <= index < size`, or (`outside`) its negation. */
-function inRange(index: Expr, size: Expr, outside: boolean): Expr {
-  const span = index.span;
-  const within: Expr = {
-    kind: "binary",
-    op: "&&",
-    left: {
-      kind: "binary",
-      op: ">=",
-      left: index,
-      right: { kind: "literal", value: 0n, span },
-      span,
-    },
-    right: { kind: "binary", op: "<", left: index, right: size, span },
-    span,
-  };
-  return outside ? { kind: "unary", op: "!", expr: within, span } : within;
-}
-/** `a && b`, or `b` alone with nothing before it. */
-function both(a: Expr | null, b: Expr): Expr {
-  return a ? { kind: "binary", op: "&&", left: a, right: b, span: b.span } : b;
-}
-/** An expression's source-like text, for an instance or invariant name. */
-function text(e: Expr): string {
-  switch (e.kind) {
-    case "name":
-      return e.name;
-    case "literal":
-      return String(e.value);
-    case "unary":
-      return `${e.op}${text(e.expr)}`;
-    case "binary":
-      return `${text(e.left)} ${e.op} ${text(e.right)}`;
-    case "index":
-      return `${text(e.base)}[${text(e.index)}]`;
-    case "field":
-      return `${text(e.base)}.${e.name}`;
-    default:
-      return "…";
-  }
 }
