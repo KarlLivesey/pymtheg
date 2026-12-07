@@ -85,20 +85,20 @@ export function recordedHistoryBytes(db: DatabaseSync): number {
     )
   );
 }
-export function exportRecordedHistory(db: DatabaseSync) {
-  if (
-    !db
-      .prepare("SELECT name FROM sqlite_master WHERE name='recorded_changes'")
-      .get()
-  )
-    return {
-      schema: "pymtheg.recorded-history/v1" as const,
-      records: [] as SharedRecord[],
-      changes: [] as RecordedChange[],
-    };
+/** Record identities with the identities they replaced (`previous`), in ID
+ * order: every kind, or only `kinds`. */
+export function recordedRecords(
+  db: DatabaseSync,
+  kinds?: readonly string[],
+): SharedRecord[] {
+  const only = kinds
+    ? ` WHERE kind IN (${kinds.map(() => "?").join(",")})`
+    : "";
   const records = db
-    .prepare("SELECT id,kind,key,hash FROM shared_record_ids ORDER BY id")
-    .all() as unknown as SharedRecord[];
+    .prepare(
+      `SELECT id,kind,key,hash FROM shared_record_ids${only} ORDER BY id`,
+    )
+    .all(...(kinds ?? [])) as unknown as SharedRecord[];
   if (
     db
       .prepare(
@@ -108,8 +108,8 @@ export function exportRecordedHistory(db: DatabaseSync) {
   ) {
     const byId = new Map(records.map((record) => [record.id, record]));
     for (const row of db
-      .prepare("SELECT id,kind,key,previous FROM shared_record_lineage")
-      .all()) {
+      .prepare(`SELECT id,kind,key,previous FROM shared_record_lineage${only}`)
+      .all(...(kinds ?? []))) {
       const record = byId.get(String(row.id)) ?? {
         id: String(row.id),
         kind: String(row.kind),
@@ -121,6 +121,20 @@ export function exportRecordedHistory(db: DatabaseSync) {
     }
     records.sort((a, b) => compare(a.id, b.id));
   }
+  return records;
+}
+export function exportRecordedHistory(db: DatabaseSync) {
+  if (
+    !db
+      .prepare("SELECT name FROM sqlite_master WHERE name='recorded_changes'")
+      .get()
+  )
+    return {
+      schema: "pymtheg.recorded-history/v1" as const,
+      records: [] as SharedRecord[],
+      changes: [] as RecordedChange[],
+    };
+  const records = recordedRecords(db);
   const changes = db
     .prepare("SELECT body FROM recorded_changes")
     .all()
