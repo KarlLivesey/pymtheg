@@ -425,7 +425,7 @@ function nextSteps(response: GraphResponse): string[] {
     );
   if (response.partial)
     steps.push(
-      `Partial: ${response.partial.indexedFiles} of ${response.partial.totalFiles} files indexed while the first index runs. Ask again once code_graph status reports it current; until then a missing symbol, caller or link is not absent.`,
+      `Partial: ${response.partial.indexedFiles} of ${response.partial.totalFiles} files indexed, and no index has completed. Ask again once code_graph status reports the index complete (summary.sync.autoSync gives the reason when none can run); until then a missing symbol, caller or link is not absent.`,
     );
   else if (!response.indexExists || !response.sync.complete)
     steps.push(

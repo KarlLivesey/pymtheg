@@ -202,13 +202,23 @@ function beat(sync: AutoSync): void {
       setMode(sync, "reading");
     return;
   }
-  if (sync.mode === "reading" && acquireLease(sync.lease)) {
+  if (sync.mode === "reading" && takeLease(sync)) {
     // What the previous holder had not synced is synced now. Pending is set
     // before "watching" is published, so no reader sees the index as
     // current before that sync.
     sync.pending = true;
     setMode(sync, "watching");
     schedule(sync, 0);
+  }
+}
+
+/** Takes the lease; storage that cannot be written ends watching, with why. */
+function takeLease(sync: AutoSync): boolean {
+  try {
+    return acquireLease(sync.lease);
+  } catch (error) {
+    unwatch(sync, error instanceof Error ? error.message : String(error));
+    return false;
   }
 }
 
@@ -235,8 +245,9 @@ async function claim(sync: AutoSync): Promise<void> {
   // watched are found by it.
   sync.inventory.rewalk = true;
   registerSource(sync.root, sync.source);
-  if (!acquireLease(sync.lease)) {
-    setMode(sync, "reading");
+  if (!takeLease(sync)) {
+    // Not watched any more when the lease cannot be written (takeLease).
+    if (sync.watch) setMode(sync, "reading");
     return;
   }
   // The first sync is pending before "watching" is published (see beat).

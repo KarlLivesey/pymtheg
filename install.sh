@@ -52,7 +52,7 @@ resolve_root() {
 # The one version in a folder made before install records (0.2.0): it holds only
 # versions/ and a current link that resolves to one of its version folders.
 legacy_version() {
-  [ -z "$(ls -A "$root" | grep -v -x -e versions -e current -e .in-use)" ] || return 1
+  [ -z "$(ls -A "$root" | grep -v -x -e versions -e current -e .in-use | grep -v -e '^\.lock')" ] || return 1
   [ -d "$root/versions" ] && [ ! -L "$root/versions" ] && [ -L "$root/current" ] || return 1
   real="$(cd "$root/current" 2>/dev/null && pwd -P)" || return 1
   valid_version "${real##*/}" && [ "$real" = "$root/versions/${real##*/}" ] || return 1
@@ -71,7 +71,7 @@ claim() {
     for v in $recorded; do valid_version "$v" || fail "$INSTALL_DIR/$RECEIPT names an unsafe version '$v'; nothing changed."; done
   elif [ -e "$root/$RECEIPT" ] || [ -L "$root/$RECEIPT" ]; then
     fail "$INSTALL_DIR/$RECEIPT is not a plain file; nothing changed."
-  elif [ "${1:-}" = new ] && [ -z "$(ls -A "$root")" ]; then
+  elif [ "${1:-}" = new ] && [ -z "$(ls -A "$root" | grep -v -e '^\.lock')" ]; then
     recorded=""
   else
     recorded="$(legacy_version)" \
@@ -165,15 +165,52 @@ prune() {
   done
 }
 
+# One installer at a time per install folder: install or upgrade (with its
+# agent refresh), prune and uninstall. The lock is a symbolic link naming the
+# holder's process ID, made atomically by ln -s and removed when it exits. A
+# lock whose process has gone is moved aside, then removed only if it is
+# still that stale lock.
+lock="" tmp="" unpack=""
+lock_holder() { readlink "$root/.lock" 2>/dev/null; }
+try_lock() {
+  ln -s "$$" "$root/.lock" 2>/dev/null && lock="$root/.lock" && return 0
+  holder="$(lock_holder)" || return 1
+  case $holder in '' | *[!0-9]*) return 1 ;; esac
+  ! ps -p "$holder" >/dev/null 2>&1 || return 1
+  if mv "$root/.lock" "$root/.lock.$$" 2>/dev/null; then
+    if [ "$(readlink "$root/.lock.$$")" = "$holder" ]; then rm -f "$root/.lock.$$"
+    else mv "$root/.lock.$$" "$root/.lock" 2>/dev/null; fi
+  fi
+  ln -s "$$" "$root/.lock" 2>/dev/null && lock="$root/.lock"
+}
+take_lock() {
+  waited=""
+  until try_lock; do
+    [ -n "$waited" ] || say "Another Pymtheg install is running (process $(lock_holder)); waiting for it to finish..."
+    waited=1
+    sleep 1
+  done
+}
+cleanup() {
+  [ -z "$tmp" ] || rm -rf "$tmp"
+  [ -z "$unpack" ] || rm -rf "$unpack"
+  [ -z "$root" ] || rm -f "$root/.in-use/$$"
+  if [ -n "$lock" ] && [ "$(readlink "$lock" 2>/dev/null)" = "$$" ]; then rm -f "$lock"; fi
+}
+trap cleanup EXIT
+
 # Prune only: run by the launcher when versions other than `current` are
-# left. It never writes the install record (an installer may be running);
-# the next install drops the versions that are gone.
+# left. It holds the lock, so it also writes the install record without the
+# versions it removed.
 if [ "${1:-}" = "--prune" ]; then
   [ $# -eq 1 ] || fail "--prune takes no other arguments."
   resolve_root
   claim
+  # An installer is at work: it prunes as it finishes.
+  try_lock || exit 0
   real="$(cd "$root/current" 2>/dev/null && pwd -P)" || exit 0
   prune "${real##*/}"
+  write_receipt $kept
   exit 0
 fi
 
@@ -183,6 +220,7 @@ if [ "${1:-}" = "--uninstall" ]; then
   [ $# -eq 1 ] || { [ $# -eq 2 ] && [ -n "$force" ]; } || fail "--uninstall takes only --force."
   if [ -e "$INSTALL_DIR" ] || [ -L "$INSTALL_DIR" ]; then
     resolve_root
+    take_lock
     claim
     # Running sessions would fail at their next file load: refuse, changing
     # nothing, unless --force.
@@ -208,7 +246,8 @@ if [ "${1:-}" = "--uninstall" ]; then
     [ ! -L "$root/current" ] || rm -f "$root/current"
     for v in $recorded; do remove_version "$v"; done
     rm -rf "$root/.in-use"
-    rm -f "$root/$RECEIPT.new"
+    rm -f "$root/$RECEIPT.new" "$lock"
+    lock=""
     rmdir "$root/versions" 2>/dev/null || true
     # The record goes last, so a folder left behind can still be uninstalled later.
     if [ -z "$(ls -A "$root" | grep -v -x -e "$RECEIPT")" ]; then
@@ -273,7 +312,6 @@ our_link || fail "$link exists and is not a link into $INSTALL_DIR; nothing chan
 asset="pymtheg-$target.tar.gz"
 say "Installing Pymtheg $version ($target)..."
 tmp="$(mktemp -d)"
-trap 'rm -rf "$tmp"' EXIT
 curl -fsSL "$BASE/$version/$asset" -o "$tmp/$asset" || fail "download failed: $BASE/$version/$asset"
 curl -fsSL "$BASE/$version/SHA256SUMS" -o "$tmp/SHA256SUMS" || fail "download failed: $BASE/$version/SHA256SUMS"
 want="$(awk -v f="$asset" '$2 == f { print $1 }' "$tmp/SHA256SUMS")"
@@ -285,6 +323,7 @@ got="$(sha "$tmp/$asset")"
 # beside the others, then move it into place and relink.
 mkdir -p "$INSTALL_DIR" || fail "cannot create $INSTALL_DIR."
 resolve_root
+take_lock
 claim new
 dest="$root/versions/$version"
 if [ -e "$dest" ] || [ -L "$dest" ]; then
@@ -296,17 +335,23 @@ write_receipt $recorded
 # launch meanwhile keeps it.
 mkdir -p "$root/versions" "$root/.in-use"
 printf '%s\n' "$version" > "$root/.in-use/$$"
-unpack="$root/versions/.unpack-$$"
-trap 'rm -rf "$tmp" "$unpack" "$root/.in-use/$$"' EXIT
 in_use
-if [ -d "$dest" ] && [ ! -L "$dest" ] && { listed "*" "$used" || listed "$version" "$used"; }; then
+if [ -d "$dest" ] && [ ! -L "$dest" ] && [ "$(sed -n 1p "$dest/.installed" 2>/dev/null)" = "$want" ]; then
+  # This release, already installed in full (by an earlier or a concurrent
+  # install): used as it is, never replaced.
+  say "Reusing   $dest: this release is already installed."
+elif [ -d "$dest" ] && [ ! -L "$dest" ] && { listed "*" "$used" || listed "$version" "$used"; }; then
   # The same version, running: replacing its files would break it.
   say "Kept      $dest: it is the same version and in use."
 else
+  unpack="$root/versions/.unpack-$$"
   mkdir "$unpack" || fail "cannot create $unpack."
   tar -xzf "$tmp/$asset" -C "$unpack" --strip-components=1 || fail "could not unpack $asset."
+  # Marks the copy complete, with the archive it came from.
+  printf '%s\n' "$want" > "$unpack/.installed"
   remove_version "$version"
   mv "$unpack" "$dest"
+  unpack=""
 fi
 mkdir -p "$BIN_DIR"
 ln -sfn "$dest" "$root/current"
@@ -351,3 +396,11 @@ fi
 
 say ""
 say "Done. Next: pymtheg install (adds Pymtheg to your coding agents), then in a project: pymtheg init"
+
+# `pymtheg upgrade` has the agent entries refreshed here, by the new version,
+# while this installer still holds the install folder's lock.
+if [ "${PYMTHEG_UPGRADE_REFRESH:-}" = 1 ]; then
+  status=0
+  PATH="${PYMTHEG_USER_PATH:-$PATH}" "$root/current/bin/pymtheg" install --refresh --yes || status=$?
+  exit "$status"
+fi

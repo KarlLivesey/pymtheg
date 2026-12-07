@@ -369,6 +369,37 @@ test(
       r = sh({ PYMTHEG_INSTALL_DIR: foreign });
       assert.equal(r.status, 1);
       assert.ok(existsSync(join(dir, "outside", "data")));
+      // Two installs at once take turns on the install folder's lock (a stale
+      // one is taken over) and the second reuses what the first installed.
+      const race = join(dir, "race");
+      mkdirSync(race);
+      symlinkSync(String(r.pid), join(race, ".lock"));
+      const both = await Promise.all(
+        [1, 2].map(
+          () =>
+            new Promise((done) => {
+              const child = spawn("sh", [resolve("install.sh")], {
+                env: {
+                  ...env,
+                  PYMTHEG_INSTALL_DIR: race,
+                  PYMTHEG_BIN_DIR: join(dir, "race-bin"),
+                  PYMTHEG_VERSION: "v1.1.0",
+                },
+                stdio: "ignore",
+              });
+              child.once("exit", done);
+            }),
+        ),
+      );
+      assert.deepEqual(both, [0, 0]);
+      assert.deepEqual(readdirSync(join(race, "versions")), ["v1.1.0"]);
+      assert.equal(
+        spawnSync(join(dir, "race-bin", "pymtheg"), {
+          encoding: "utf8",
+        }).stdout.trim(),
+        "1.1.0",
+      );
+      assert.ok(!readdirSync(race).some((name) => name.startsWith(".lock")));
       // A second install folder never takes over another install's link.
       r = sh({ PYMTHEG_INSTALL_DIR: join(dir, "second") });
       assert.equal(r.status, 1);

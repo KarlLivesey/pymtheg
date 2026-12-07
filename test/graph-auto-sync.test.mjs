@@ -6,6 +6,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   renameSync,
@@ -129,6 +130,7 @@ test("a live inventory fed change notices captures what a full walk does", async
     let gate,
       runs = 0,
       synced;
+    let watchable = false;
     const rewatched = startAutoSync(root, {
       ...options,
       settleMs: 0,
@@ -150,7 +152,8 @@ test("a live inventory fed change notices captures what a full walk does", async
           rewatched.mode !== "off" &&
           (rewatched.mode !== "watching" || (runs === 1 && !rewatched.syncing)),
       );
-      if (rewatched.mode === "watching") {
+      watchable = rewatched.mode === "watching";
+      if (watchable) {
         gate = Promise.withResolvers();
         const filterHeld = gate;
         write(root, ".gitignore", "out/\n");
@@ -163,6 +166,26 @@ test("a live inventory fed change notices captures what a full walk does", async
       }
     } finally {
       stopAutoSync(rewatched);
+    }
+    // Storage it cannot write: auto-sync says why rather than waiting, as a
+    // reader, for a holder that does not exist.
+    const locked = join(root, "locked");
+    mkdirSync(locked);
+    chmodSync(locked, 0o500);
+    const unwritable = startAutoSync(root, {
+      ...options,
+      leasePath: join(locked, "rebuildable/sync.lease"),
+    });
+    try {
+      await until(() => unwritable.mode !== "off");
+      // Root writes anywhere; a tree that cannot be watched says so instead.
+      if (process.getuid?.() !== 0 && watchable) {
+        assert.equal(unwritable.mode, "on-demand");
+        assert.match(unwritable.reason, /cannot be stored.*cannot be written/);
+      }
+    } finally {
+      stopAutoSync(unwritable);
+      chmodSync(locked, 0o700);
     }
   } finally {
     rmSync(root, { recursive: true, force: true });

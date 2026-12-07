@@ -166,8 +166,8 @@ instruction to call `graph_result`. Always handle both shapes. `wait:false` opts
 out and returns a handle immediately, including for index/status.
 
 Work runs in an owned worker thread. `graph_result` polls phase/files-done/total,
-reads pages or cancels; its `wait:true` waits for completion without the 5-second
-inline bound. Both waits support progress notifications with a client progressToken
+reads pages or cancels; its `wait:true` waits up to 45 seconds (under common
+client request timeouts), then returns the running job's progress: call it again. Both waits support progress notifications with a client progressToken
 and join on request cancellation. A first query on an unindexed large project
 starts full sync; retain its handle rather than starting duplicate work. One graph
 worker runs per connection, and other tools remain available during indexing.
@@ -176,14 +176,16 @@ worker runs per connection, and other tools remain available during indexing.
 // verified-mcp
 await write("app.ts", "export function greet() { return 1; }\n");
 const graphJob = await call("code_graph", { action: "search", query: "greet", limit: 10 });
-const graph = graphJob.state === "running"
-  ? await call("graph_result", { jobId: graphJob.jobId, wait: true })
-  : graphJob;
+let graph = graphJob;
+while (graph.state === "running")
+  graph = await call("graph_result", { jobId: graph.jobId, wait: true });
 expect(graph.state === "complete" && graph.items[0].at === "app.ts:1:1");
 expect(graph.items[0].kind === "function" && graph.items[0].ref.startsWith("symbol:"));
 const fire = await call("code_graph", { action: "status", wait: false });
 expect(fire.state === "running");
-const statusPage = await call("graph_result", { jobId: fire.jobId, wait: true });
+let statusPage = fire;
+while (statusPage.state === "running")
+  statusPage = await call("graph_result", { jobId: fire.jobId, wait: true });
 expect(statusPage.state === "complete");
 ```
 
@@ -322,8 +324,8 @@ These links record reviewed intent, never proof that code satisfies a requiremen
 
 Each call waits up to five seconds by default for its worker to finish and returns
 an inline first page, or `state:"running"` with jobId and progress. `wait:false`
-returns a handle immediately. `link_result {jobId,wait:true}` waits for completion;
-with a progress token it reports phase notifications. SQLite can wait up to 30 s
+returns a handle immediately. `link_result {jobId,wait:true}` waits up to 45 seconds
+for completion, then returns the running job's progress: call it again. With a progress token it reports phase notifications. SQLite can wait up to 30 s
 inside the worker; the MCP event loop remains responsive. Cancellation/disconnect
 joins owned workers. A committed mutation cannot be undone by cancellation:
 read list/history before retrying an interrupted mutation. One link job runs per
@@ -358,17 +360,20 @@ link tools.
 // verified-mcp
 // requirement-links
 async function reqDemo(action, args = {}) {
-  const first = await call("requirement_links", { action, ...args });
-  return first.state === "running"
-    ? call("link_result", { jobId: first.jobId, wait: true, section: args.section ?? "items" })
-    : first;
+  let reply = await call("requirement_links", { action, ...args });
+  while (reply.state === "running")
+    reply = await call("link_result", { jobId: reply.jobId, wait: true, section: args.section ?? "items" });
+  return reply;
 }
 const reqSource = "package p\nfunc McpLinkDemo(n int) int { return n + 1 }\n";
 await write("mcp-link-demo.go", reqSource);
-const reqIndexJob = await call("code_graph", { action: "index" });
-if (reqIndexJob.state === "running") await call("graph_result", { jobId: reqIndexJob.jobId, wait: true });
-const reqFoundJob = await call("code_graph", { action: "symbol", query: "McpLinkDemo" });
-const reqFound = reqFoundJob.state === "running" ? await call("graph_result", { jobId: reqFoundJob.jobId, wait: true }) : reqFoundJob;
+async function reqGraph(args) {
+  let reply = await call("code_graph", args);
+  while (reply.state === "running") reply = await call("graph_result", { jobId: reply.jobId, wait: true });
+  return reply;
+}
+await reqGraph({ action: "index" });
+const reqFound = await reqGraph({ action: "symbol", query: "McpLinkDemo" });
 const reqSymbol = reqFound.items[0];
 const reqUnlinked = await reqDemo("unlinked", { symbols: true, section: "symbols" });
 expect(reqUnlinked.items.some(s => s.ref === reqSymbol.ref));
@@ -444,7 +449,9 @@ await call("plan_versions", { action: "plan", items: [{ item: "MCPPLAN1" }] });
 await write("mcp-plan-demo.go", "package p\nfunc McpPlanDemo(n int) int { return n * 3 }\n");
 let planEdited = await call("plan_versions", {});
 if (planEdited.graphUpdate.state === "running") {
-  await call("graph_result", { jobId: planEdited.graphUpdate.jobId, wait: true });
+  let update = planEdited.graphUpdate;
+  while (update.state === "running")
+    update = await call("graph_result", { jobId: update.jobId, wait: true });
   planEdited = await call("plan_versions", {});
 }
 expect(planEdited.version.items[0].state === "built" && planEdited.graph.staleFiles.length === 0);

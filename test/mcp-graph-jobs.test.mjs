@@ -253,6 +253,14 @@ test("an inline graph answer is the first result page; a slow one returns a hand
     assert.equal(pending.state, "running");
     assert.equal(pending.progress.phase, "controlled-ready");
     assert.match(pending.next, /graph_result/);
+    // graph_result's wait is bounded too: a job still running then says so.
+    waiting = created();
+    const polled = call("graph_result", { jobId: job.id, wait: true });
+    await waiting;
+    deadlines.at(-1).fire();
+    const still = (await polled).structuredContent;
+    assert.equal(still.state, "running");
+    assert.match(still.next, /call graph_result again/);
     job.worker.postMessage("complete");
     const result = await call("graph_result", { jobId: job.id, wait: true });
     assert.equal(result.structuredContent.items[0].name, "Ready");
