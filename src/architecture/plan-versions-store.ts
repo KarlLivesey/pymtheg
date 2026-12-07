@@ -601,6 +601,10 @@ export type PlanVersionChange =
   | {
       action: "finish";
       next: { id: string; title?: string; note?: string };
+      /** Carry into `next`, or drop, every item neither built, dropped nor
+       * carried (with `reason`), in the same change. */
+      rest?: "carry" | "drop";
+      reason?: string;
       /** The version's entries as the caller showed them
        * (`entriesDigest`): refused, changing nothing, when any changed. */
       expectedEntries?: string;
@@ -982,6 +986,12 @@ export async function changePlanVersion(
           },
           (link) => link.state === "unverifiable" || failed.has(link.path),
           input.expectedEntries,
+          input.rest
+            ? {
+                state: input.rest === "carry" ? "carried" : "dropped",
+                ...(input.reason ? { reason: input.reason } : {}),
+              }
+            : undefined,
         );
         break;
       }
