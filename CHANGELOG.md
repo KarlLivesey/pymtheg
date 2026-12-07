@@ -2,92 +2,53 @@
 
 ## 0.4.1
 
-Fixes from an independent review of 0.4.0, and the first 0.5 pieces.
+Ten fixes found by an independent review of 0.4.0, plus planning that tells "agreed" apart from "built", and support for much larger designs.
 
-**Verification.** A machine guard such as `cursor >= 1 || ready[cursor]`
-no longer drops its event, so a broken invariant gives a counterexample;
-this includes two arrays of different sizes indexed by one cursor. Machines
-verify `/` and `%`, with a generated invariant that each divisor is nonzero.
-`a - b` stays `Nat` where a guard or `if` proves `a >= b`, and the fact
-lapses when either side is reassigned. Flow verification takes a branch's
-purely local steps as one step, which cuts states without missing an
-interleaving. Owned resources settle through linked protocol operations.
+### What's new
 
-**Review gates.** A score made on an earlier round is refused after a new
-round is frozen. A blank reviewer never counts. A stale gate shows its
-targets as stale. Renaming a record in Studio carries its gates, and gates
-accept records from any plan document. A private document never appears in
-shared gate files or exports; it shows as `private input N`.
+- **Agreed is not built.** A decision, risk, actor or external system that is agreed but has no code now counts as `accepted`, not `built`. Progress such as "3 of 4 built" no longer overstates what exists.
+- **Large designs work.** `plan status`, `plan versions`, `plan item`, `plan drift`, `link check` and `link list` now run on designs of 40,000 records through the CLI, MCP and Studio. They used to crash at about 30,000.
+- **Verification history is kept.** Every check, simulation and verification run in a project is saved and can be read back later by its ID with `read_run`, not just the last ten.
+- **Handing a design to someone else.** Commit the file from `pymtheg history export`, and `pymtheg history import` in a fresh clone gives back the same records and documents. Private documents stay out.
+- **Design files stay in step.** If the design database and the shared files under `.pymtheg/design/` ever disagree, import results and `project_info` say so, showing both revisions.
+- **`/` and `%` in machines.** `verify` now handles division and remainder. If a divisor can reach zero, you get a counterexample.
+- **Guarded subtraction stays a Nat.** `left - cost` under a guard `left >= cost` keeps its `Nat` type.
 
-**Planning.** Agreed decisions, risks, actors and external systems with no
-code count as `accepted`, not `built`; a record built by code stays `built`.
-Plan, link and drift commands work on designs of 40,000 records through the
-CLI, MCP and Studio, where they failed at about 30,000. A missing symbol
-planned at the project root reads as missing, and a common name used
-elsewhere no longer hides a planned symbol.
+### Fixes
 
-**Design files.** Import results, previews and `project_info` report when
-the store and the shared design files are on different revisions. A history
-export reloads in a fresh checkout to the same records and document hashes.
-A heading still at its path and anchor keeps its identity when another
-document adds the same heading.
-
-**Studio.** A second Studio window no longer takes a draft another window is
-using; a draft left by a stopped Studio is still recovered.
-
-**MCP.** Every check, simulation and verification run in an initialised
-project is kept and readable by its ID with `read_run`, beyond the last ten.
-
-**Scaffolds.** Generated TypeScript `select` loops no longer leave waiters on
-idle channels.
+- `verify` passed a machine whose guard was `cursor >= 1 || ready[cursor]` even when the invariant could break. It now gives the counterexample.
+- A review score made on an earlier round could accept a newer round nobody had reviewed. It's now refused.
+- A blank reviewer name counted toward a review gate's acceptance.
+- A review gate whose inputs had changed still showed its targets as accepted.
+- Renaming a record in Studio left its review gates pointing at the old ID.
+- Review gates refused records that live in a second plan document.
+- A private document used as a review gate input leaked its file name into shared files and history exports. It now shows as `private input 1`.
+- Opening the same project in a second Studio window took over a draft the first window was still using.
+- A function planned at the project root (`--path .`) that doesn't exist was reported as present.
+- Generated TypeScript `select` loops left callbacks behind on idle channels, growing with every pass.
+- A heading that stayed where it was could be reported as a "possible move" when another document added a heading with the same title.
 
 ## 0.4.0
 
-The design language covers real systems: the shapes real designs write now
-check, verify and scaffold.
+The design language now covers the shapes real system designs need: lists and strings, method calls, generic flows, concurrency with channels, and scaffolds that build and run in TypeScript, Go and Rust.
 
-**Lists, Strings and values.** Join lists with `+`, and a loop that collects
-results carries a size bound. List indexing, slicing and bit shifts work in
-flows and rules. Strings have `startsWith`, `endsWith`, `contains` and
-slicing; a slice outside its String fails like a list slice. A value
-compares with a variant (`s == Planned`, `m.get(k) == Some(v)`). `?` keeps a
-Result's Ok payload size. A loop index is in range of its count, and a
-comparison over a sum (`buf[h..h + len]`) is a relation fact.
+### What's new
 
-**Calls and flows.** Call a method through a record field or on a call's
-result. Preconditions can relate a parameter to a record field
-(`n <= c.max`). Flows and rules take type parameters. Owned resources can
-sit in a created `List<R>` result.
+- **Concurrency.** Flows can run branches in parallel and pass values over channels with `send`, `recv`, `select` and `close`. `verify` explores every interleaving, and `check` costs them.
+- **Lists and strings.** Join lists with `+`. Index, slice and bit-shift in flows and rules. Strings have `startsWith`, `endsWith`, `contains` and slicing. A slice outside its string fails the same way a list slice does.
+- **More of the language.** Compare a value with a variant (`s == Planned`, `m.get(k) == Some(v)`). Call a method through a record field or on a call's result. Flows and rules take type parameters. A precondition can relate a parameter to a record field (`n <= c.max`).
+- **Machines.** An array can be indexed by machine state (`ready[selected]`), and an `if` can pick an enum value in an event update. Every state-chosen index is checked to stay in range.
+- **Protocols.** Protocol calls work from helper flows inside parallel branches and can take and return resources. Protocol machines with enum or record state can be linked.
+- **Scaffolds.** TypeScript, Go and Rust scaffolds now emit timed machines with an injected clock, `?` error propagation, channels, and (Go and Rust) quantifiers, list membership and set operations.
+- **Review gates.** Record whether planned work was accepted by independent reviewers of a frozen design: criteria with point caps, a threshold, and a set number of reviewers who are never the record's owner. Manage them from MCP `plan_versions` or Studio's Plan versions panel.
+- **CLI history.** `pymtheg history export` and `history import`, and `pymtheg plan finish --rest`.
+- **Studio.** A second save is queued instead of refused, each tab keeps its own recovery draft, and a one-record save writes only that record's files.
 
-**Concurrency.** Branch blocks, channels, `recv` and `select` in flows are
-checked, costed and explored. Protocol calls work from helper flows in
-parallel branches, and with resources. A helper's waiting parallel block
-parks its branch. Protocol machines with enum or record state are linked.
-`verify` stops with a reported memory budget instead of running out of
-memory on a large flow graph.
+### Fixes
 
-**Machines.** An index chosen by machine state (`ready[selected]`) and an
-`if` that picks an enum value in an event update check and verify; each
-state-dependent index is checked in range.
-
-**Scaffolds.** TypeScript, Go and Rust scaffolds emit timed machines with an
-injected clock, `?` bodies across Result types, channels, and (Go and Rust)
-quantifiers, list membership and Set operations. A scaffold exits 0 when
-only specifications are left out.
-
-**Planning.** Review gates record whether target records are accepted by
-independent review of a frozen design: criteria, reviewers, a threshold and
-frozen documents; acceptance is separate from built. MCP `plan_versions`
-`review` and Studio's Plan versions panel add, edit, score, freeze and
-remove them. A planned path `.` matches the project root everywhere. The CLI
-has `history export` and `import` and `plan finish --rest`.
-
-**Studio.** A second architecture save is queued instead of refused, each
-tab keeps its own recovery draft, and saving a record keeps the list order.
-A one-record design save writes only its files.
-
-**Code graph.** Catalogue type text: binders and label positions are not
-type references.
+- `verify` ran out of memory on a large parallel flow. It now stops at a memory budget and reports it.
+- A record planned at the project root (`.`) wasn't found.
+- Catalogue type text treated generic binders and labels as type references.
 
 ## 0.3.0
 
@@ -187,6 +148,7 @@ run next. Peak memory of a large TypeScript index is lower.
 
 **Correct design results.** Catalogue imports, compare and models were
 checked against many real shapes; these now give the right answer:
+
 - a description that names a type no longer makes a type link;
 - a command never invokes itself; catalogues become revisions of each other
   only through declared stable IDs, not a shared command name;
