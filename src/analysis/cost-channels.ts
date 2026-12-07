@@ -10,6 +10,8 @@ export function sentChannels(body: readonly Stmt[]): Set<string> {
   const visit = (statements: readonly Stmt[]): void => {
     for (const s of statements) {
       if (s.kind === "send") names.add(s.channel);
+      if (s.kind === "select")
+        for (const arm of s.arms) if (arm.op === "send") names.add(arm.channel);
       for (const b of blocks(s)) visit(b);
     }
   };
@@ -32,6 +34,21 @@ export function sendsTo(
   for (const s of body) {
     if (s.kind === "send") {
       if (s.channel === channel) total = add(total, constant(1n));
+      continue;
+    }
+    if (s.kind === "select") {
+      // One arm runs: its own send, then its statements.
+      total = add(
+        total,
+        maximum(
+          ...s.arms.map((arm) =>
+            add(
+              constant(arm.op === "send" && arm.channel === channel ? 1n : 0n),
+              sendsTo(channel, arm.body, size),
+            ),
+          ),
+        ),
+      );
       continue;
     }
     const inner = blocks(s).map((b) => sendsTo(channel, b, size));

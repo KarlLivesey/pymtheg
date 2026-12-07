@@ -51,7 +51,10 @@ export function propertyKinds(
   const usesChannels = (body: Stmt[]): boolean =>
     body.some(
       (s) =>
-        s.kind === "send" || s.kind === "close" || blocks(s).some(usesChannels),
+        s.kind === "send" ||
+        s.kind === "close" ||
+        s.kind === "select" ||
+        blocks(s).some(usesChannels),
     );
   if (declarations.some((d) => usesChannels(d.body ?? [])))
     kinds.push("channel");

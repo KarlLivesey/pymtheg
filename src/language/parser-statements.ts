@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 import type { Span } from "../shared/identity.js";
-import { wildcard, type Meta, type Stmt } from "./ast.js";
+import {
+  wildcard,
+  type Meta,
+  type SelectArm,
+  type SelectArmHead,
+  type Stmt,
+} from "./ast.js";
 import {
   ParseError,
   eat,
@@ -122,6 +128,9 @@ function channelStatement(c: Cursor): string | null {
     return word;
   if (word === "close" && after?.kind === "id" && then?.text === ";")
     return word;
+  if (word === "recv" && after?.kind === "id" && then?.text === "as")
+    return word;
+  if (word === "select" && after?.text === "{") return word;
   return null;
 }
 export function stmt(c: Cursor): Stmt {
@@ -160,6 +169,59 @@ export function stmt(c: Cursor): Stmt {
         name = id(c);
       need(c, ";");
       s = { kind: "close", channel: name, channelSpan, span: span(c, t.span) };
+      break;
+    }
+    case "recv": {
+      const channelSpan = peek(c).span,
+        channel = id(c);
+      need(c, "as");
+      const nameSpan = peek(c).span,
+        name = id(c);
+      need(c, ";");
+      s = {
+        kind: "recv",
+        channel,
+        name,
+        channelSpan,
+        nameSpan,
+        span: span(c, t.span),
+      };
+      break;
+    }
+    case "select": {
+      need(c, "{");
+      const arms: SelectArm[] = [];
+      while (!eat(c, "}")) {
+        const start = peek(c).span,
+          op = take(c).text;
+        if (op !== "recv" && op !== "send")
+          throw new ParseError(
+            peek(c),
+            "A select arm is recv ch as x => { ... } or send ch(v) => { ... }",
+          );
+        const channelSpan = peek(c).span,
+          channel = id(c);
+        let arm: SelectArmHead;
+        if (op === "recv") {
+          need(c, "as");
+          const nameSpan = peek(c).span;
+          arm = { op, channel, name: id(c), nameSpan, channelSpan };
+        } else {
+          need(c, "(");
+          const value = expr(c);
+          need(c, ")");
+          arm = { op, channel, value, channelSpan };
+        }
+        need(c, "=>");
+        const body = block(c);
+        arms.push({
+          ...arm,
+          body: body.body,
+          bodySpan: body.span,
+          span: span(c, start),
+        });
+      }
+      s = { kind: "select", arms, span: span(c, t.span) };
       break;
     }
     case "let": {

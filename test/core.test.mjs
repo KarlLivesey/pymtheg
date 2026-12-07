@@ -87,8 +87,15 @@ test("outcome addition breaks consumer and valid propagation remains valid", () 
   const pipeline =
     "parallel { branch { send q(1); close q; } branch { for n in q { call work(n); } } }";
   assert.ok(!channel(pipeline).includes("C015"));
+  assert.ok(
+    !channel(
+      "parallel { branch { send q(1); close q; } branch { recv q as x; select { recv q as y => { } } } }",
+    ).includes("C015"),
+  );
   for (const misuse of [
     channel("send q(1);"),
+    channel("recv q as x;"),
+    channel("select { send q(1) => { } }"),
     channel("parallel { branch { seen = 1; } }"),
     channel(pipeline, 0),
   ])

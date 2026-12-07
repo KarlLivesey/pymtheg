@@ -199,6 +199,24 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
       case "close":
         b.title = `Close ${s.channel}`;
         break;
+      case "recv":
+        b.title = `Receive ${s.name} from ${s.channel}`;
+        break;
+      case "select":
+        b.title = "Select";
+        for (const [i, arm] of s.arms.entries())
+          if (arm.bodySpan)
+            b.sections.push(
+              section(
+                `${id}/arm/${i}`,
+                arm.op === "recv"
+                  ? `Receive ${arm.name} from ${arm.channel}`
+                  : `Send on ${arm.channel}`,
+                arm.bodySpan,
+                arm.body,
+              ),
+            );
+        break;
       case "retry":
         b.title = `Retry on ${s.outcome}`;
         f("Maximum attempts", s.count.span);

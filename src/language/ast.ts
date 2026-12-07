@@ -123,6 +123,17 @@ export function costClauses(m: Meta): CostAnnotation[] {
     ...(m.deadline ? [time("budget", m.deadline)] : []),
   ];
 }
+/** One arm of a `select`: a receive binding `name` (an Option, as `recv`
+ * binds), or a send of `value`; then its statements. */
+export type SelectArmHead = (
+  | { op: "recv"; channel: string; name: string; nameSpan?: Span }
+  | { op: "send"; channel: string; value: Expr }
+) & { channelSpan?: Span };
+export type SelectArm = SelectArmHead & {
+  body: Stmt[];
+  bodySpan?: Span;
+  span: Span;
+};
 export type Stmt = Located & {
   bodySpan?: Span;
   yesSpan?: Span;
@@ -174,6 +185,19 @@ export type Stmt = Located & {
     | { kind: "send"; channel: string; value: Expr; channelSpan?: Span }
     /** `close ch;`: no more sends; receivers end once it is drained. */
     | { kind: "close"; channel: string; channelSpan?: Span }
+    /** `recv ch as x;`: takes one value, waiting while the channel is empty
+     * and open; `x` is `Some(value)`, or `None` once it is closed and
+     * drained. */
+    | {
+        kind: "recv";
+        channel: string;
+        name: string;
+        channelSpan?: Span;
+        nameSpan?: Span;
+      }
+    /** `select { recv a as x => { ... } send b(v) => { ... } }`: waits until
+     * one arm's channel operation can go on, then runs one such arm. */
+    | { kind: "select"; arms: SelectArm[] }
     /** `parallel { call a() as x; call b() as y; }`: each statement is a
      * branch; the branches run at once and the block ends when all have. */
     | {
@@ -362,6 +386,8 @@ export function expressions(s: Stmt): Expr[] {
       return s.args.map((a) => a.expr);
     case "send":
       return [s.value];
+    case "select":
+      return s.arms.flatMap((a) => (a.op === "send" ? [a.value] : []));
     case "if":
       return [s.test];
     case "while":
@@ -397,6 +423,8 @@ export function blocks(s: Stmt): Stmt[][] {
   switch (s.kind) {
     case "if":
       return [s.yes, s.no];
+    case "select":
+      return s.arms.map((a) => a.body);
     case "match":
       return s.arms.map((a) => a.body);
     case "for":

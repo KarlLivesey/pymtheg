@@ -1059,6 +1059,8 @@ export function lowerBody(
       case "branch":
       case "send":
       case "close":
+      case "recv":
+      case "select":
         throw new BodyUnsupported(
           "Channels and branch blocks are not emitted yet",
         );

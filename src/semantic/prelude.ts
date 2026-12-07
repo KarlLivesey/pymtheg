@@ -20,11 +20,12 @@ export function preludeDeclarations(snapshot: Snapshot): Decl[] {
   const own = snapshot.sources.flatMap((s) => s.parsed.declarations);
   const declared = new Set(own.map((d) => d.name)),
     used = new Set(own.flatMap((d) => [...typeNames(d)]));
-  // Map's get returns the built-in Option, even beside a project's own.
-  const builtinMap = used.has("Map") && !declared.has("Map");
+  // Map's get and a channel's recv give the built-in Option, even beside
+  // a project's own.
+  const builtin = (name: string) => used.has(name) && !declared.has(name);
   return parse(preludeFile, preludeSource).declarations.filter(
     (d) =>
       (!declared.has(d.name) && used.has(d.name)) ||
-      (d.name === "Option" && builtinMap),
+      (d.name === "Option" && (builtin("Map") || builtin("Channel"))),
   );
 }
