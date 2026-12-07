@@ -720,9 +720,10 @@ export function namedSymbols(
   store: SqliteGraphStore,
   name: string,
   limit: number,
+  under?: string,
 ): GraphSymbol[] {
   store.readCheckpoint?.();
-  return symbolRows.namedSymbols(store.db, name, limit);
+  return symbolRows.namedSymbols(store.db, name, limit, under);
 }
 export function namedSymbolsWith(
   store: SqliteGraphStore,

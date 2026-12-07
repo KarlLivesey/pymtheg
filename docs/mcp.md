@@ -44,7 +44,7 @@ Use **design_recipe** for a checked-language starting point.
 const info = await call("project_info", {});
 expect(info.totalFiles === 0);
 const recipe = await call("design_recipe", { action: "list" });
-expect(recipe.recipes.some(r => r.id === "decision"));
+expect(recipe.recipes.some((r) => r.id === "decision"));
 ```
 
 Use **read_source** for bounded lines of a design file (`.pym` only; read code
@@ -59,16 +59,32 @@ alternatives. Buffers can check unsaved/new files without writing disk.
 
 ```js
 // verified-mcp
-const counter = "machine Counter { state n: Nat in 0..2 = 0; event add when n < 2 { n = n + 1; } invariant bounded = n <= 2; }\n";
-await write("counter.pym", counter + "flow next(n: Nat) -> Nat { return n - 1; }\n");
-const source = await call("read_source", { file: "counter.pym", startLine: 2, limit: 1 });
+const counter =
+  "machine Counter { state n: Nat in 0..2 = 0; event add when n < 2 { n = n + 1; } invariant bounded = n <= 2; }\n";
+await write(
+  "counter.pym",
+  counter + "flow next(n: Nat) -> Nat { return n - 1; }\n",
+);
+const source = await call("read_source", {
+  file: "counter.pym",
+  startLine: 2,
+  limit: 1,
+});
 expect(source.lines[0].includes("n - 1"));
 const bad = await call("check_design", { file: "counter.pym" });
 expect(bad.findings.errors > 0);
-expect(bad.findings.items.some(d => d.code === "T002" && d.nextStep && d.location));
-const finding = await call("read_run", { runId: bad.runId, section: "findings" });
-expect(finding.items.some(d => d.code === "T002" && d.nextStep)); // diagnostic + action/hint
-await write("counter.pym", counter + "flow next(n: Nat) -> Nat { return n + 1; }\n");
+expect(
+  bad.findings.items.some((d) => d.code === "T002" && d.nextStep && d.location),
+);
+const finding = await call("read_run", {
+  runId: bad.runId,
+  section: "findings",
+});
+expect(finding.items.some((d) => d.code === "T002" && d.nextStep)); // diagnostic + action/hint
+await write(
+  "counter.pym",
+  counter + "flow next(n: Nat) -> Nat { return n + 1; }\n",
+);
 const checked = await call("check_design", { file: "counter.pym" });
 expect(checked.exitStatus === 0);
 ```
@@ -82,8 +98,15 @@ reported by checking. No nondeterministic result is guessed; arbitrary-precision
 
 ```js
 // verified-mcp
-const trial = await call("try_inputs", { file: "counter.pym", entry: "next", inputs: { n: "41" } });
-expect(trial.result.completion === "complete" && String(trial.result.output) === "42");
+const trial = await call("try_inputs", {
+  file: "counter.pym",
+  entry: "next",
+  inputs: { n: "41" },
+});
+expect(
+  trial.result.completion === "complete" &&
+    String(trial.result.output) === "42",
+);
 ```
 
 Use **explore_behaviour** with the built-in engines: `verify` searches the finite
@@ -102,14 +125,50 @@ proof. Its summary explicitly says the run is not exhaustive.
 
 ```js
 // verified-mcp
-const verified = await call("explore_behaviour", { file: "counter.pym", entry: "Counter", method: "verify" });
-const proof = await call("read_run", { runId: verified.runId, section: "properties" });
+const verified = await call("explore_behaviour", {
+  file: "counter.pym",
+  entry: "Counter",
+  method: "verify",
+});
+const proof = await call("read_run", {
+  runId: verified.runId,
+  section: "properties",
+});
 expect(verified.results.exhaustive === true);
-expect(proof.items.some(p => p.method === "finite_model_check" && p.completion === "complete" && p.outcome === "no_counterexample" && p.exhaustive === true));
-const simulated = await call("explore_behaviour", { file: "counter.pym", entry: "Counter", method: "simulate", seed: "42", maxSteps: 4, maxSamples: 10 });
-const samples = await call("read_run", { runId: simulated.runId, section: "properties" });
-expect(simulated.results.exhaustive === false && simulated.meaning.includes("not exhaustive"));
-expect(samples.items.some(p => p.method === "simulation" && p.completion === "complete" && p.outcome === "no_counterexample" && p.exhaustive === false));
+expect(
+  proof.items.some(
+    (p) =>
+      p.method === "finite_model_check" &&
+      p.completion === "complete" &&
+      p.outcome === "no_counterexample" &&
+      p.exhaustive === true,
+  ),
+);
+const simulated = await call("explore_behaviour", {
+  file: "counter.pym",
+  entry: "Counter",
+  method: "simulate",
+  seed: "42",
+  maxSteps: 4,
+  maxSamples: 10,
+});
+const samples = await call("read_run", {
+  runId: simulated.runId,
+  section: "properties",
+});
+expect(
+  simulated.results.exhaustive === false &&
+    simulated.meaning.includes("not exhaustive"),
+);
+expect(
+  samples.items.some(
+    (p) =>
+      p.method === "simulation" &&
+      p.completion === "complete" &&
+      p.outcome === "no_counterexample" &&
+      p.exhaustive === false,
+  ),
+);
 ```
 
 Use **design_interface** to discover/describe checked interfaces or preview edits;
@@ -119,13 +178,29 @@ generates a separate compiler input, not a compiler result or behaviour proof.
 
 ```js
 // verified-mcp
-const interfaces = await call("design_interface", { action: "symbols", runId: verified.runId, query: "next" });
-expect(interfaces.symbols.some(s => s.name === "next"));
-const scaffold = await call("emit_scaffold", { runId: verified.runId, target: "typescript" });
+const interfaces = await call("design_interface", {
+  action: "symbols",
+  runId: verified.runId,
+  query: "next",
+});
+expect(interfaces.symbols.some((s) => s.name === "next"));
+const scaffold = await call("emit_scaffold", {
+  runId: verified.runId,
+  target: "typescript",
+});
 expect(typeof scaffold.source === "string" && scaffold.emissionId);
-const scaffoldPage = await call("read_scaffold", { emissionId: scaffold.emissionId, section: "source", offset: 0, limit: 100 });
+const scaffoldPage = await call("read_scaffold", {
+  emissionId: scaffold.emissionId,
+  section: "source",
+  offset: 0,
+  limit: 100,
+});
 expect(typeof scaffoldPage.text === "string" && scaffoldPage.contentHash);
-const compilerInput = await call("emit_implementation_check", { runId: verified.runId, target: "go", implementationType: "*Worker" });
+const compilerInput = await call("emit_implementation_check", {
+  runId: verified.runId,
+  target: "go",
+  implementationType: "*Worker",
+});
 expect(compilerInput.source.includes("PymthegContracts"));
 ```
 
@@ -181,12 +256,19 @@ worker runs per connection, and other tools remain available during indexing.
 ```js
 // verified-mcp
 await write("app.ts", "export function greet() { return 1; }\n");
-const graphJob = await call("code_graph", { action: "search", query: "greet", limit: 10 });
+const graphJob = await call("code_graph", {
+  action: "search",
+  query: "greet",
+  limit: 10,
+});
 let graph = graphJob;
 while (graph.state === "running")
   graph = await call("graph_result", { jobId: graph.jobId, wait: true });
 expect(graph.state === "complete" && graph.items[0].at === "app.ts:1:1");
-expect(graph.items[0].kind === "function" && graph.items[0].ref.startsWith("symbol:"));
+expect(
+  graph.items[0].kind === "function" &&
+    graph.items[0].ref.startsWith("symbol:"),
+);
 const fire = await call("code_graph", { action: "status", wait: false });
 expect(fire.state === "running");
 let statusPage = fire;
@@ -286,24 +368,71 @@ does; `preview:true` writes nothing.
 
 ```js
 // verified-mcp
-const put = await call("design_documents", { action: "put", path: "overview.md", text: "# Overview\n\nOne service.\n" });
-const doc = await call("read_architecture", { section: "document", path: "overview.md" });
+const put = await call("design_documents", {
+  action: "put",
+  path: "overview.md",
+  text: "# Overview\n\nOne service.\n",
+});
+const doc = await call("read_architecture", {
+  section: "document",
+  path: "overview.md",
+});
 expect(doc.revision === put.revision && doc.text.includes("One service"));
-const edited = await call("design_documents", { action: "put", path: "overview.md", text: "# Overview\n\nTwo services.\n", revision: put.revision });
-await refuse("design_documents", { action: "put", path: "overview.md", text: "# Overview\n\nStale.\n", revision: put.revision });
+const edited = await call("design_documents", {
+  action: "put",
+  path: "overview.md",
+  text: "# Overview\n\nTwo services.\n",
+  revision: put.revision,
+});
+await refuse("design_documents", {
+  action: "put",
+  path: "overview.md",
+  text: "# Overview\n\nStale.\n",
+  revision: put.revision,
+});
 await write("design-notes/api.md", "# API\n\nGET /items lists items.\n");
-const importPreview = await call("design_documents", { action: "import", source: "design-notes", preview: true });
-expect(importPreview.committed === false && importPreview.changes.added.includes("api.md"));
-expect((await call("read_architecture", { section: "summary" })).revision === edited.revision);
-const imported = await call("design_documents", { action: "import", source: "design-notes", name: "API notes" });
-expect(imported.committed === true && imported.changes.added.includes("api.md"));
-expect((await call("read_architecture", { section: "document", path: "overview.md" })).text.includes("Two services"));
+const importPreview = await call("design_documents", {
+  action: "import",
+  source: "design-notes",
+  preview: true,
+});
+expect(
+  importPreview.committed === false &&
+    importPreview.changes.added.includes("api.md"),
+);
+expect(
+  (await call("read_architecture", { section: "summary" })).revision ===
+    edited.revision,
+);
+const imported = await call("design_documents", {
+  action: "import",
+  source: "design-notes",
+  name: "API notes",
+});
+expect(
+  imported.committed === true && imported.changes.added.includes("api.md"),
+);
+expect(
+  (
+    await call("read_architecture", {
+      section: "document",
+      path: "overview.md",
+    })
+  ).text.includes("Two services"),
+);
 // A source outside the project is refused before anything is read.
-await refuse("design_documents", { action: "import", source: "..", preview: true });
+await refuse("design_documents", {
+  action: "import",
+  source: "..",
+  preview: true,
+});
 ```
 
 Other design/legacy replies share `viewSchema:"pymtheg.agent/v1"`, a 256 KiB
-response guard, 10 retained runs and 3 typed models. `read_run` pages at most 100
+response guard, 10 runs and 3 typed models in memory. An initialised project
+also keeps its newest 1,000 runs in `.pymtheg/shared/verification.sqlite`:
+`read_run` reads any of them by ID, across connections; `project_info` lists
+the newest and counts the rest. `read_run` pages at most 100
 items; source reads at most 200 lines. Large scaffolds use retained emission pages
 (eight artifacts/32 MiB). Expired IDs ask for a new check/capture. Read schema/tool
 descriptions for action-specific inputs. Incomplete, unsupported, cancelled or
@@ -368,40 +497,68 @@ link tools.
 async function reqDemo(action, args = {}) {
   let reply = await call("requirement_links", { action, ...args });
   while (reply.state === "running")
-    reply = await call("link_result", { jobId: reply.jobId, wait: true, section: args.section ?? "items" });
+    reply = await call("link_result", {
+      jobId: reply.jobId,
+      wait: true,
+      section: args.section ?? "items",
+    });
   return reply;
 }
 const reqSource = "package p\nfunc McpLinkDemo(n int) int { return n + 1 }\n";
 await write("mcp-link-demo.go", reqSource);
 async function reqGraph(args) {
   let reply = await call("code_graph", args);
-  while (reply.state === "running") reply = await call("graph_result", { jobId: reply.jobId, wait: true });
+  while (reply.state === "running")
+    reply = await call("graph_result", { jobId: reply.jobId, wait: true });
   return reply;
 }
 await reqGraph({ action: "index" });
 const reqFound = await reqGraph({ action: "symbol", query: "McpLinkDemo" });
 const reqSymbol = reqFound.items[0];
-const reqUnlinked = await reqDemo("unlinked", { symbols: true, section: "symbols" });
-expect(reqUnlinked.items.some(s => s.ref === reqSymbol.ref));
+const reqUnlinked = await reqDemo("unlinked", {
+  symbols: true,
+  section: "symbols",
+});
+expect(reqUnlinked.items.some((s) => s.ref === reqSymbol.ref));
 expect(reqSymbol.ref.startsWith("symbol:"));
-const reqRecord = await reqDemo("requirement", { id: "MCPDOC1", title: "Demo preserves values" });
+const reqRecord = await reqDemo("requirement", {
+  id: "MCPDOC1",
+  title: "Demo preserves values",
+});
 expect(reqRecord.items[0].id === "plan:MCPDOC1");
-const reqAdded = await reqDemo("add", { record: "MCPDOC1", selector: reqSymbol.ref });
+const reqAdded = await reqDemo("add", {
+  record: "MCPDOC1",
+  selector: reqSymbol.ref,
+});
 expect(reqAdded.summary.status === "created");
 const reqId = reqAdded.items[0].id;
-const reqPage = await call("link_result", { jobId: reqAdded.jobId, section: "items" });
+const reqPage = await call("link_result", {
+  jobId: reqAdded.jobId,
+  section: "items",
+});
 expect(reqPage.items[0].id === reqId);
 await write("mcp-link-demo.go", reqSource.replace("n + 1", "n + 2"));
 const reqChanged = await reqDemo("check");
-expect(reqChanged.summary.passed === false && reqChanged.items.some(l => l.id === reqId && l.state === "changed" && l.differs.includes("body")));
+expect(
+  reqChanged.summary.passed === false &&
+    reqChanged.items.some(
+      (l) =>
+        l.id === reqId && l.state === "changed" && l.differs.includes("body"),
+    ),
+);
 const reqFresh = await reqDemo("refresh", { link: reqId });
 expect(reqFresh.summary.status === "refreshed");
 const reqList = await reqDemo("list", { record: "MCPDOC1" });
 expect(reqList.items[0].state === "ok");
-const reqTouched = await reqDemo("requirements_for", { file: "mcp-link-demo.go", impact: true });
-expect(reqTouched.items.some(r => r.record === "plan:MCPDOC1"));
+const reqTouched = await reqDemo("requirements_for", {
+  file: "mcp-link-demo.go",
+  impact: true,
+});
+expect(reqTouched.items.some((r) => r.record === "plan:MCPDOC1"));
 const reqHistory = await reqDemo("history");
-expect(reqHistory.items.some(e => e.link === reqId && e.change === "updated"));
+expect(
+  reqHistory.items.some((e) => e.link === reqId && e.change === "updated"),
+);
 const reqRemoved = await reqDemo("remove", { link: reqId });
 expect(reqRemoved.summary.status === "removed");
 ```
@@ -431,28 +588,79 @@ remove).
 ```js
 // verified-mcp
 // plan-versions
-const planned = await call("plan_versions", { action: "start", id: "v1", title: "First cut", items: [
-  { item: "MCPPLAN1", title: "Demo doubles values", note: "Doubles its input.", group: "demo" },
-  { item: "MCPDOC1", connections: [{ kind: "depends-on", to: "MCPPLAN1" }] },
-] });
+const planned = await call("plan_versions", {
+  action: "start",
+  id: "v1",
+  title: "First cut",
+  items: [
+    {
+      item: "MCPPLAN1",
+      title: "Demo doubles values",
+      note: "Doubles its input.",
+      group: "demo",
+    },
+    { item: "MCPDOC1", connections: [{ kind: "depends-on", to: "MCPPLAN1" }] },
+  ],
+});
 expect(planned.version.toBuild.length === 2);
-const early = await refuse("plan_versions", { action: "finish", next: { id: "v2" } });
-expect(early.body.error.code === "unfinished-items" && early.body.error.action.includes("dropped or carried"));
-await write("mcp-plan-demo.go", "package p\nfunc McpPlanDemo(n int) int { return n * 2 }\n");
-expect((await reqDemo("add", { record: "MCPPLAN1", selector: "McpPlanDemo" })).summary.status === "created");
-const planItem = await call("plan_versions", { action: "item", item: "MCPPLAN1" });
-expect(planItem.note === "Doubles its input." && planItem.code[0].state === "ok" && planItem.versions[0].state === "built");
-await call("plan_versions", { action: "drop", item: "MCPDOC1", reason: "Not needed now" });
+const early = await refuse("plan_versions", {
+  action: "finish",
+  next: { id: "v2" },
+});
+expect(
+  early.body.error.code === "unfinished-items" &&
+    early.body.error.action.includes("dropped or carried"),
+);
+await write(
+  "mcp-plan-demo.go",
+  "package p\nfunc McpPlanDemo(n int) int { return n * 2 }\n",
+);
+expect(
+  (await reqDemo("add", { record: "MCPPLAN1", selector: "McpPlanDemo" }))
+    .summary.status === "created",
+);
+const planItem = await call("plan_versions", {
+  action: "item",
+  item: "MCPPLAN1",
+});
+expect(
+  planItem.note === "Doubles its input." &&
+    planItem.code[0].state === "ok" &&
+    planItem.versions[0].state === "built",
+);
+await call("plan_versions", {
+  action: "drop",
+  item: "MCPDOC1",
+  reason: "Not needed now",
+});
 const planDone = await call("plan_versions", {});
-expect(planDone.version.toBuild.length === 0 && planDone.version.progress.built === 1);
+expect(
+  planDone.version.toBuild.length === 0 &&
+    planDone.version.progress.built === 1,
+);
 expect(planDone.version.items[0].code[0].id === undefined);
-expect((await call("plan_versions", { linkIds: true })).version.items[0].code[0].id.length > 0);
+expect(
+  (await call("plan_versions", { linkIds: true })).version.items[0].code[0].id
+    .length > 0,
+);
 const planDriftReply = await call("plan_versions", { action: "drift" });
-expect(planDriftReply.graph.syncMode === undefined && Array.isArray(planDriftReply.unplanned));
-const planNext = await call("plan_versions", { action: "finish", next: { id: "v2" } });
-expect(planNext.version.id === "v2" && planNext.versions.find((v) => v.id === "v1").status === "finished");
+expect(
+  planDriftReply.graph.syncMode === undefined &&
+    Array.isArray(planDriftReply.unplanned),
+);
+const planNext = await call("plan_versions", {
+  action: "finish",
+  next: { id: "v2" },
+});
+expect(
+  planNext.version.id === "v2" &&
+    planNext.versions.find((v) => v.id === "v1").status === "finished",
+);
 await call("plan_versions", { action: "plan", items: [{ item: "MCPPLAN1" }] });
-await write("mcp-plan-demo.go", "package p\nfunc McpPlanDemo(n int) int { return n * 3 }\n");
+await write(
+  "mcp-plan-demo.go",
+  "package p\nfunc McpPlanDemo(n int) int { return n * 3 }\n",
+);
 let planEdited = await call("plan_versions", {});
 if (planEdited.graphUpdate.state === "running") {
   let update = planEdited.graphUpdate;
@@ -460,7 +668,10 @@ if (planEdited.graphUpdate.state === "running") {
     update = await call("graph_result", { jobId: update.jobId, wait: true });
   planEdited = await call("plan_versions", {});
 }
-expect(planEdited.version.items[0].state === "built" && planEdited.graph.staleFiles.length === 0);
+expect(
+  planEdited.version.items[0].state === "built" &&
+    planEdited.graph.staleFiles.length === 0,
+);
 ```
 
 ## Design history
@@ -475,11 +686,32 @@ lacks and refuses a version, link or checkpoint changed on both sides.
 ```js
 // verified-mcp
 // design-history
-const exported = await call("design_history", { action: "export", file: "design-history.json" });
-expect(exported.planVersions === 2 && exported.codeLinks >= 1 && exported.checkpoints >= 1);
-expect((await refuse("design_history", { action: "export", file: "design-history.json" })).body.error.message.includes("already exists"));
-const reimported = await call("design_history", { action: "import", file: "design-history.json" });
-expect(reimported.keptCurrent && reimported.design.planVersions === 0 && reimported.design.codeLinks === 0);
+const exported = await call("design_history", {
+  action: "export",
+  file: "design-history.json",
+});
+expect(
+  exported.planVersions === 2 &&
+    exported.codeLinks >= 1 &&
+    exported.checkpoints >= 1,
+);
+expect(
+  (
+    await refuse("design_history", {
+      action: "export",
+      file: "design-history.json",
+    })
+  ).body.error.message.includes("already exists"),
+);
+const reimported = await call("design_history", {
+  action: "import",
+  file: "design-history.json",
+});
+expect(
+  reimported.keptCurrent &&
+    reimported.design.planVersions === 0 &&
+    reimported.design.codeLinks === 0,
+);
 ```
 
 Graph links retain `decidedBy: "toolchain"` when the core records it, beside their

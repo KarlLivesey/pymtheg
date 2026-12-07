@@ -131,15 +131,22 @@ export function locationCandidates(
 ): GraphSymbol[] {
   const where = item.location;
   const selector = (where?.symbol ?? item.title).trim();
+  // A planned path is a file, or a folder whose files hold the symbol; the
+  // project root (the empty key) holds every file. A name is looked up only
+  // there, so same-named symbols elsewhere never use up the limit.
+  const key = where?.path === undefined ? undefined : planPathKey(where.path);
   let found: GraphSymbol[];
   try {
-    found = selectSymbols(graph, queryView(graph, limit), selector, limit);
+    found = selectSymbols(
+      graph,
+      queryView(graph, limit),
+      selector,
+      limit,
+      key ?? "",
+    );
   } catch {
     found = []; // not a selector (e.g. a malformed path:line)
   }
-  // A planned path is a file, or a folder whose files hold the symbol; the
-  // project root (the empty key) holds every file.
-  const key = where?.path === undefined ? undefined : planPathKey(where.path);
   return found.filter(
     (s) =>
       !scoped(s) && (!key || s.file === key || s.file.startsWith(key + "/")),
@@ -245,11 +252,14 @@ export function proposeLink(
       status: "unverifiable",
       reason: `${where.path} parsed only partially (${file.reason}); the planned location (${at}) cannot be checked.`,
     };
-  if (
+  // A folder planned with no symbol is built through its parts; a symbol
+  // named explicitly that is not there is missing, in a folder as at the
+  // project root.
+  const folder =
     where.path !== undefined &&
     file === null &&
-    graphStore.hasFilesUnder(graph, key!)
-  )
+    graphStore.hasFilesUnder(graph, key!);
+  if (folder && where.symbol === undefined)
     return {
       status: "present",
       reason: `${where.path} is a folder in the code; a folder has no symbol to link. It is built through its parts (records whose parent is this one).`,
@@ -259,7 +269,7 @@ export function proposeLink(
   return {
     status: "missing",
     reason:
-      where.path !== undefined && file === null
+      where.path !== undefined && file === null && !folder
         ? `${where.path} is not in the code yet (planned: ${at}).`
         : where.path !== undefined && where.symbol === undefined
           ? `${where.path} has no symbol named ${item.title} that can carry a planned ${item.kind ?? "record"}.`

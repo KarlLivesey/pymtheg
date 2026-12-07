@@ -13,12 +13,14 @@ export function selectSymbols(
   { locations, located, symbol }: QueryView,
   input: string,
   limit: number,
+  /** A name is looked up only in this file or folder ("" is every file). */
+  under?: string,
 ): (GraphSymbol & Located)[] {
   if (/^symbol:[a-f0-9]{64}$/.test(input)) {
     const value = symbol(input);
     return value ? [value] : [];
   }
-  const named = graphStore.namedSymbols(store, input, limit + 1);
+  const named = graphStore.namedSymbols(store, input, limit + 1, under);
   if (named.length) return named.map(located);
   const pathed = pathSymbols(store, input, limit);
   if (pathed.length) return pathed.map(located);

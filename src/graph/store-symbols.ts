@@ -153,14 +153,18 @@ export function namedSymbols(
   db: DatabaseSync,
   name: string,
   limit: number,
+  /** Only in this file or the files under this folder ("" is every file),
+   * so matches elsewhere never use up the limit. */
+  under = "",
 ): GraphSymbol[] {
   queryLimit(limit);
   return db
     .prepare(
-      `SELECT body FROM graph_symbols WHERE name=? OR json_extract(body,'$.identity')=?
+      `SELECT body FROM graph_symbols WHERE (name=? OR json_extract(body,'$.identity')=?)
+         AND (?='' OR file=? OR substr(file,1,length(?)+1)=?||'/')
          ORDER BY COALESCE(json_extract(body,'$.data.scoped'),0),json_extract(body,'$.identity')<>?,file,id LIMIT ?`,
     )
-    .all(name, name, name, limit)
+    .all(name, name, under, under, under, under, name, limit)
     .map((row) => JSON.parse(row.body as string) as GraphSymbol);
 }
 /** Symbols named `name` whose identity contains `fragment`. */
