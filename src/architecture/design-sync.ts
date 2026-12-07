@@ -18,6 +18,7 @@
 import { lstat } from "node:fs/promises";
 import { withLocalDesign } from "./design-local.js";
 import { storagePath, openDatabase } from "../storage/local.js";
+import { beginImmediate, withWriteLock } from "../storage/write-lock.js";
 import type { HistoryWriter } from "../storage/recorded-history.js";
 import {
   designText,
@@ -273,6 +274,58 @@ async function storeView(root: string) {
 }
 type StoreView = Awaited<ReturnType<typeof storeView>>;
 
+/**
+ * Keeps the stat keys a check had to read files to confirm. A clone,
+ * checkout, copy or restore gives every file a new inode and times but not
+ * new text, so without this every later check and write reads every design
+ * file again. Written only while the store still holds exactly this folder,
+ * under the design lock; best effort (a read-only store keeps reading).
+ */
+async function keepStatKeys(
+  root: string,
+  view: NonNullable<StoreView>,
+  state: FolderState,
+) {
+  const next = manifestOf(state);
+  if (
+    ![...next].some(
+      ([path, entry]) =>
+        entry.stat && view.manifest.get(path)?.stat !== entry.stat,
+    )
+  )
+    return;
+  const digest = stateDigest(state);
+  try {
+    await withDesignLock(root, async () => {
+      const db = openDatabase(storagePath(root, "planning"));
+      try {
+        await withWriteLock(db, () => {
+          beginImmediate(db);
+          try {
+            const marks = db
+              .prepare("SELECT key,value FROM meta WHERE key IN (?,?,?,?)")
+              .all(written, dirty, loading, writing);
+            if (
+              marks.length === 1 &&
+              marks[0]!.key === written &&
+              marks[0]!.value === digest
+            )
+              writeManifest(db, readManifest(db), next);
+            db.exec("COMMIT");
+          } catch (error) {
+            db.exec("ROLLBACK");
+            throw error;
+          }
+        });
+      } finally {
+        db.close();
+      }
+    });
+  } catch {
+    // Kept for the next check to try again.
+  }
+}
+
 /** Whether the store's marks say it already holds `digest`. */
 const holds = (view: StoreView, digest: string) =>
   view?.marks.get(written) === digest && view.marks.size === 1;
@@ -351,7 +404,10 @@ export async function loadDesignText(
   const view = await storeView(root);
   const quick = scanDesignFolder(root, view?.manifest ?? noManifest(), false);
   if (nothingToLoad(quick, view)) return "none";
-  if (holds(view, stateDigest(quick!))) return "current";
+  if (holds(view, stateDigest(quick!))) {
+    await keepStatKeys(root, view!, quick!);
+    return "current";
+  }
   return withDesignLock(root, async () => {
     const state = scanDesignFolder(root, noManifest(), true);
     // No folder, or the folder as init leaves it: nothing to load (a store

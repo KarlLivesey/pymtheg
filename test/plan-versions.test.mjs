@@ -621,6 +621,27 @@ test("plan versions: built comes from code links; finish needs every item built,
     } finally {
       closeArchitectureStore(keyed);
     }
+    // Files given new times and inodes but not new text (a checkout, copy or
+    // restore) are read once: the next check keeps their new keys.
+    const later = new Date("2021-01-01T00:00:00Z");
+    for (const path of text.keys())
+      await utimes(join(designRoot, path), later, later);
+    await planVersionStatus(options);
+    const rekeyed = await openArchitectureStore(root, { readOnly: true });
+    try {
+      for (const { path, stat: key } of rekeyed.db
+        .prepare("SELECT path, stat FROM design_text_files WHERE stat<>''")
+        .all()) {
+        const now = await stat(join(designRoot, path), { bigint: true });
+        assert.equal(
+          key,
+          `${now.size}:${now.mtimeNs}:${now.ctimeNs}:${now.ino}`,
+          path,
+        );
+      }
+    } finally {
+      closeArchitectureStore(rekeyed);
+    }
     // A clone has the folder but no database: its first command loads it,
     // with the same versions, links and link history.
     const clone = await mkdtemp(join(tmpdir(), "pym-code-links-clone-"));
