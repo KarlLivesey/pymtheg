@@ -215,17 +215,21 @@ const rust: LanguageModule = {
       const decisions = record
         ? storedDecisions(await previousLinks(new Set([path!])))
         : undefined;
-      if (
-        record &&
-        decisions?.length === record.links.length &&
-        sameDecisions(record, decisions)
-      ) {
+      const declined = !record
+        ? "record"
+        : decisions?.length !== record.links.length
+          ? "stored-links"
+          : !sameDecisions(record, decisions)
+            ? "decisions"
+            : undefined;
+      if (declined) count(`analyze.rust.movedFactsDeclined.${declined}`);
+      else {
         count("analyze.rust.scopedMovedFacts");
         return {
-          files: [{ path: path!, result: record }],
+          files: [{ path: path!, result: record! }],
           resolutionFiles: [path!],
           resolution: {
-            resolutions: decisions,
+            resolutions: decisions!,
             links: [],
             missingLinkReason: "analysis-resolution-disagreement",
           },
