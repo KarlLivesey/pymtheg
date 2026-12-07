@@ -760,7 +760,14 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     // before its question, a part before its whole), else version order.
     const order = await planBuildOrder(options);
     assert.deepEqual(
-      [order.ready, order.items.map((i) => [i.item, i.ready, i.waitsFor.map((w) => `${w.item} ${w.because}`)])],
+      [
+        order.ready,
+        order.items.map((i) => [
+          i.item,
+          i.ready,
+          i.waitsFor.map((w) => `${w.item} ${w.because}`),
+        ]),
+      ],
       [
         4,
         [
@@ -832,12 +839,20 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       items: [
         { item: "X1", title: "X1", connections: [{ kind: "calls", to: "X2" }] },
         { item: "X2", title: "X2", connections: [{ kind: "calls", to: "X1" }] },
-        { item: "X3", title: "X3", connections: [{ kind: "depends-on", to: "X1" }] },
+        {
+          item: "X3",
+          title: "X3",
+          connections: [{ kind: "depends-on", to: "X1" }],
+        },
       ],
     });
     const stuck = await planBuildOrder(options);
     assert.deepEqual(
-      [stuck.ready, stuck.items.map((i) => [i.item, i.cycle ?? null]), stuck.cycles],
+      [
+        stuck.ready,
+        stuck.items.map((i) => [i.item, i.cycle ?? null]),
+        stuck.cycles,
+      ],
       [
         0,
         [

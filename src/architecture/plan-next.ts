@@ -12,7 +12,10 @@
  * judges it); the list is paged. */
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { progressContext } from "./plan-progress.js";
-import { planVersionsSchema, type EntryProgressState } from "./plan-versions.js";
+import {
+  planVersionsSchema,
+  type EntryProgressState,
+} from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
 import { withPlan } from "./plan-versions-store.js";
 import type { PlanLocation } from "./schema.js";
@@ -221,7 +224,9 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
       ready: order.filter((o) => !waits.get(o.item)!.size).length,
       items,
       nextOffset: offset + limit < sequence.length ? offset + limit : null,
-      cycles: cycles.slice(0, shownCycles).map((c) => c.slice(0, shownCycleMembers)),
+      cycles: cycles
+        .slice(0, shownCycles)
+        .map((c) => c.slice(0, shownCycleMembers)),
       cyclesTotal: cycles.length,
     };
   });
