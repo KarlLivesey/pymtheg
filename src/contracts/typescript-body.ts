@@ -243,6 +243,11 @@ function expression(f: Frame, e: ContractExpr): string {
       return `[${e.items.map((x) => expression(f, x)).join(", ")}]`;
     case "unary":
       return `(${e.op}${expression(f, e.expr)})`;
+    case "extreme": {
+      const left = expression(f, e.left),
+        right = expression(f, e.right);
+      return `(${left} ${e.op === "min" ? "<=" : ">="} ${right} ? ${left} : ${right})`;
+    }
     case "binary": {
       const left = expression(f, e.left),
         right = expression(f, e.right);
@@ -511,6 +516,9 @@ function statements(
           `${indent}throw new Error(${JSON.stringify("Open decision: " + s.reason)});`,
         );
         break;
+      case "unreachable":
+        out.push(`${indent}throw new Error(${JSON.stringify(s.reason)});`);
+        break;
       default: {
         // A statement kind added later is withheld, never dropped.
         const unhandled: never = s;
@@ -601,6 +609,12 @@ export function typeScriptMachine(
   };
   const lines = [
     `// Machine ${m.name}: one state record and plain functions. A step requires its event to be enabled.`,
+    ...(m.clock
+      ? [
+          `// Time is injected: call ${base + member(m.clock.event)} once per clock step of ${m.clock.stepMs} ms; it advances every timer. Durations and timers count steps; the machine reads no clock.`,
+          `export const ${allocate(base + "ClockStepMs")} = ${m.clock.stepMs};`,
+        ]
+      : []),
     `export interface ${stateType} {`,
     ...m.states.map(
       (s) =>

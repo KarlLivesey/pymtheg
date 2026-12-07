@@ -193,6 +193,43 @@ function splitPlan(text: string) {
   return { document: { ...plan, items: [] }, items };
 }
 
+/**
+ * The plan files that differ between two plan texts, each split as
+ * `documentText` splits it: the files to make (`made`) and the record files
+ * that go (`gone`). A record file is made from its item alone, so only the
+ * items whose JSON differs are made again; the output is the same as
+ * splitting `after` in full. Null when either text is not split
+ * (`splitPlan`).
+ */
+export function planTextChanges(
+  before: string,
+  after: string,
+): { made: DesignText; gone: Set<string> } | null {
+  const a = splitPlan(before),
+    b = splitPlan(after);
+  if (!a || !b) return null;
+  const made: DesignText = new Map();
+  if (JSON.stringify(a.document) !== JSON.stringify(b.document))
+    made.set("plan/document.json", pretty(b.document));
+  const order = (items: { id: string }[]) =>
+    items.map((i) => fileName(i.id) + "\n").join("");
+  if (order(a.items) !== order(b.items)) made.set("plan/order", order(b.items));
+  const held = new Map(a.items.map((i) => [i.id, JSON.stringify(i)]));
+  for (const item of b.items)
+    if (held.get(item.id) !== JSON.stringify(item))
+      made.set(
+        `plan/records/${fileName(item.id)}.json`,
+        pretty(canonicalPlanItem(item)),
+      );
+  const now = new Set(b.items.map((i) => i.id));
+  const gone = new Set(
+    a.items
+      .filter((i) => !now.has(i.id))
+      .map((i) => `plan/records/${fileName(i.id)}.json`),
+  );
+  return { made, gone };
+}
+
 /** Where `plan/order` and `plan/records/` disagree: a record file the order
  * does not name (a hand-resolved merge that dropped its line), a name in
  * the order with no file, or a file holding another record's ID. Each is

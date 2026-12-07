@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 import type { Span } from "../shared/identity.js";
-import { wildcard, type Meta, type Stmt } from "./ast.js";
+import {
+  wildcard,
+  type Meta,
+  type SelectArm,
+  type SelectArmHead,
+  type Stmt,
+} from "./ast.js";
 import {
   ParseError,
   eat,
@@ -110,10 +116,114 @@ export function block(c: Cursor): { body: Stmt[]; span: Span } {
   c.depth--;
   return { body: a, span: span(c, start) };
 }
+/** The word a statement starts with, read as a channel statement only when
+ * its shape follows (`branch {`, `send ch(`, `close ch;`), so a local of
+ * that name is still assigned as before. */
+function channelStatement(c: Cursor): string | null {
+  const word = peek(c).text,
+    after = c.tokens[c.p + 1],
+    then = c.tokens[c.p + 2];
+  if (word === "branch" && after?.text === "{") return word;
+  if (word === "send" && after?.kind === "id" && then?.text === "(")
+    return word;
+  if (word === "close" && after?.kind === "id" && then?.text === ";")
+    return word;
+  if (word === "recv" && after?.kind === "id" && then?.text === "as")
+    return word;
+  if (word === "select" && after?.text === "{") return word;
+  return null;
+}
 export function stmt(c: Cursor): Stmt {
+  const channel = channelStatement(c);
   const t = take(c);
   let s: Stmt;
-  switch (t.text) {
+  switch (channel ?? t.text) {
+    case "branch": {
+      const body = block(c);
+      s = {
+        kind: "branch",
+        body: body.body,
+        bodySpan: body.span,
+        span: span(c, t.span),
+      };
+      break;
+    }
+    case "send": {
+      const channelSpan = peek(c).span,
+        name = id(c);
+      need(c, "(");
+      const value = expr(c);
+      need(c, ")");
+      need(c, ";");
+      s = {
+        kind: "send",
+        channel: name,
+        value,
+        channelSpan,
+        span: span(c, t.span),
+      };
+      break;
+    }
+    case "close": {
+      const channelSpan = peek(c).span,
+        name = id(c);
+      need(c, ";");
+      s = { kind: "close", channel: name, channelSpan, span: span(c, t.span) };
+      break;
+    }
+    case "recv": {
+      const channelSpan = peek(c).span,
+        channel = id(c);
+      need(c, "as");
+      const nameSpan = peek(c).span,
+        name = id(c);
+      need(c, ";");
+      s = {
+        kind: "recv",
+        channel,
+        name,
+        channelSpan,
+        nameSpan,
+        span: span(c, t.span),
+      };
+      break;
+    }
+    case "select": {
+      need(c, "{");
+      const arms: SelectArm[] = [];
+      while (!eat(c, "}")) {
+        const start = peek(c).span,
+          op = take(c).text;
+        if (op !== "recv" && op !== "send")
+          throw new ParseError(
+            peek(c),
+            "A select arm is recv ch as x => { ... } or send ch(v) => { ... }",
+          );
+        const channelSpan = peek(c).span,
+          channel = id(c);
+        let arm: SelectArmHead;
+        if (op === "recv") {
+          need(c, "as");
+          const nameSpan = peek(c).span;
+          arm = { op, channel, name: id(c), nameSpan, channelSpan };
+        } else {
+          need(c, "(");
+          const value = expr(c);
+          need(c, ")");
+          arm = { op, channel, value, channelSpan };
+        }
+        need(c, "=>");
+        const body = block(c);
+        arms.push({
+          ...arm,
+          body: body.body,
+          bodySpan: body.span,
+          span: span(c, start),
+        });
+      }
+      s = { kind: "select", arms, span: span(c, t.span) };
+      break;
+    }
     case "let": {
       const mutable = is(c, "mut") && c.tokens[c.p + 1]?.kind === "id";
       if (mutable) take(c);
@@ -257,7 +367,11 @@ export function stmt(c: Cursor): Stmt {
     case "assert": {
       const e = expr(c);
       need(c, ";");
-      s = { kind: t.text, expr: e, span: span(c, t.span) };
+      s = {
+        kind: t.text as "return" | "propagate" | "assert",
+        expr: e,
+        span: span(c, t.span),
+      };
       break;
     }
     case "own": {

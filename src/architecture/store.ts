@@ -62,6 +62,7 @@ import {
   type CheckpointOptions,
 } from "./store-content.js";
 import { commitValidatedHistory, exportHistory } from "./store-history.js";
+import { blobText } from "./store-blobs.js";
 import { sharedDesign } from "./design-local.js";
 import {
   planRowIndexesCurrent,
@@ -537,6 +538,16 @@ export function readStoreDocument(
   path: string,
 ): ArchitectureDocument {
   return readDocument(store.db, version(store), revision, path);
+}
+/** A document text the store retains, by its hash; null when it holds no
+ * such text (or keeps texts in its documents only, version 1). */
+export function storeTextOfHash(
+  store: ArchitectureStore,
+  key: string,
+): string | null {
+  if (version(store) === 1) return null;
+  const text = blobText(store.db, version(store), key);
+  return text !== null && hash(text) === key ? text : null;
 }
 /**
  * One revision as a portable bundle. Documents a private source holds are

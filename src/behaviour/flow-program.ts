@@ -13,7 +13,6 @@ import type { Span } from "../shared/identity.js";
 import type { Value, Environment } from "./values.js";
 import { expandMachine } from "./machine-expand.js";
 import { composeMachine } from "./machine-compose.js";
-import { lowerMachineData } from "./machine-data.js";
 import type { PendingCall } from "./flow-protocol.js";
 export class FlowUnsupported extends Error {}
 export interface FlowScope {
@@ -21,7 +20,7 @@ export interface FlowScope {
   results?: Record<string, unknown[]>;
   maxStates?: number;
 }
-interface Instruction {
+export interface Instruction {
   op:
     | "statement"
     | "for-enter"
@@ -32,6 +31,8 @@ interface Instruction {
     | "parallel"
     | "while-enter"
     | "while-test"
+    | "recv-test"
+    | "select"
     | "end";
   stmt: Stmt | null;
   next: number;
@@ -41,6 +42,8 @@ interface Instruction {
   loop?: number;
   /** A parallel block's branch entries, one per branch call. */
   branches?: number[];
+  /** A select's arm entries, in arm order. */
+  choices?: number[];
 }
 interface Program {
   flow: Callable;
@@ -91,6 +94,23 @@ export interface Frame {
   /** The next flow call is an iteration started after a failure: it may be
    * stopped at any point, running its own cancellation cleanup. */
   stopChild?: boolean;
+  /** Per parallel block of branch blocks (by its join instruction): each
+   * branch's next instruction and locals (at the join once it ended), the
+   * branch taking a step (`active`), and the locals from before the block. */
+  threads?: Record<
+    string,
+    {
+      pcs: number[];
+      envs: Environment[];
+      active: number | null;
+      outer: Environment;
+    }
+  >;
+  /** The flow's channels, by local name: queued values, capacity, closed. */
+  channels?: Record<
+    string,
+    { items: Value[]; capacity: number; closed: boolean }
+  >;
   /** This frame belongs to such an iteration; `stopping` once stopped. */
   stoppable?: boolean;
   stopping?: boolean;
@@ -139,7 +159,7 @@ export interface FlowGraph {
    */
   blocked?: { state: number; message: string; span: Span }[];
 }
-function program(flow: Callable): Program {
+function program(flow: Callable, ir: ProjectIR): Program {
   const code: Instruction[] = [];
   const add = (i: Instruction): number => (code.push(i), code.length - 1);
   const end = add({ op: "end", stmt: null, next: -1 });
@@ -165,6 +185,14 @@ function program(flow: Callable): Program {
             binding: arm.binding,
           };
         next = add({ op: "statement", stmt, next, arms });
+      } else if (
+        stmt.kind === "for" &&
+        ir.info.get(nodeKey(stmt.count.span))?.type.kind === "channel"
+      ) {
+        // `for x in ch`: receives until the channel is closed and drained.
+        const test = add({ op: "recv-test", stmt, next });
+        code[test]!.yes = block(stmt.body, test);
+        next = test;
       } else if (stmt.kind === "for") {
         const test = add({ op: "for-test", stmt, next }),
           increment = add({ op: "for-next", stmt, next: test, loop: test }),
@@ -194,12 +222,21 @@ function program(flow: Callable): Program {
           no: next,
           loop: test,
         });
+      } else if (stmt.kind === "select") {
+        next = add({
+          op: "select",
+          stmt,
+          next,
+          choices: stmt.arms.map((arm) => block(arm.body, next)),
+        });
       } else if (stmt.kind === "parallel") {
         // One instruction both starts and joins the block; each branch call
         // returns to it.
         const join = add({ op: "parallel", stmt, next });
         code[join]!.branches = stmt.body.map((b) =>
-          add({ op: "statement", stmt: b, next: join }),
+          b.kind === "branch"
+            ? block(b.body, join)
+            : add({ op: "statement", stmt: b, next: join }),
         );
         next = join;
       } else next = add({ op: "statement", stmt, next });
@@ -260,7 +297,7 @@ export function compileFlow(
   const programs = new Map(
     ir.declarations
       .filter((d): d is Callable => d.kind === "flow")
-      .map((d) => [d.id, program(d)]),
+      .map((d) => [d.id, program(d, ir)]),
   );
   const reachable = new Set<string>(),
     queue = [entry.id];
@@ -339,14 +376,10 @@ export function compileFlow(
 }
 function expandProtocol(ir: ProjectIR, machine: Machine): Machine {
   try {
-    const expanded = expandMachine(composeMachine(ir, machine));
-    // Outcome guards are evaluated with flow values, where an enum variant
-    // is a tagged value, not the checked machine's variant name.
-    if (lowerMachineData(ir, expanded) !== expanded)
-      throw new FlowUnsupported(
-        "Protocol machines with enum or record state are not linked yet",
-      );
-    return expanded;
+    // Kept as written, not lowered to Nat codes: the machine's state, its
+    // events and the operations' outcome guards are all evaluated with flow
+    // values, where an enum variant is a tagged value and a record a record.
+    return expandMachine(composeMachine(ir, machine));
   } catch (error) {
     throw new FlowUnsupported(String(error));
   }

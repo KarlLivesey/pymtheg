@@ -118,6 +118,57 @@ test("tagged outcomes and nested calls share source semantics", () => {
       block,
     );
   }
+  // Branch blocks run as threads sharing a channel: a pipeline returns with
+  // its producer waiting on the full channel; a receiver on a channel no
+  // branch closes waits for ever; a second close is a violation.
+  const pipeline = (producer) =>
+    model(
+      `op work(n: Nat) -> Unit; flow main() -> Unit { let q: Channel<Nat> = channel(1); parallel { branch { ${producer} } branch { for n in q { call work(n); } } } return unit; }`,
+    );
+  const piped = pipeline("for i in 3 { send q(i); } close q;");
+  assert.ok(piped.states.some((s) => s.status === "returned"));
+  assert.equal(
+    piped.states.some((s) => s.status === "violated"),
+    false,
+  );
+  assert.deepEqual(piped.blocked ?? [], []);
+  assert.ok(
+    pipeline("for i in 2 { send q(i); }").blocked?.some((b) =>
+      /q, which is empty and never closed/.test(b.message),
+    ),
+  );
+  assert.ok(
+    pipeline("send q(1); close q; close q;").states.some(
+      (s) => s.error?.code === "channel",
+    ),
+  );
+  // recv gives Some(value), then None once the channel is closed and
+  // drained; select runs one arm that can go on, every choice explored.
+  const chosen = model(
+    "op work(n: Nat) -> Unit; flow main() -> Unit { let a: Channel<Nat> = channel(1); let b: Channel<Nat> = channel(1); parallel { branch { send a(1); close a; } branch { send b(2); close b; } branch { recv a as first; match first { Some(n) => { call work(n); } None => { } } let mut ended = 0; while ended < 2 bound 4 { select { recv a as x => { match x { Some(v) => { } None => { ended = ended + 1; } } } recv b as y => { match y { Some(v) => { } None => { ended = ended + 1; } } } } } } } return unit; }",
+  );
+  assert.ok(chosen.states.some((s) => s.status === "returned"));
+  assert.deepEqual(
+    [chosen.states.some((s) => s.status === "violated"), chosen.blocked ?? []],
+    [false, []],
+  );
+  assert.ok(
+    pipeline(
+      "send q(1); close q; for n in 1 { select { send q(n) => { } } }",
+    ).states.some((s) => s.error?.code === "channel"),
+  );
+  // A protocol machine's enum and record state are read as written: the
+  // only answer after the submit is the one its finish event enables.
+  const desk = (check) =>
+    model(
+      `type Phase = Idle | Busy | Done; type Seen = { busy: Bool }; machine Desk { state phase: Phase = Idle; state seen: Seen = Seen { busy: false }; event take when phase == Idle { phase = Busy; seen = Seen { busy: true }; } event finish when phase == Busy { phase = Done; } invariant ok = true; } op ask() -> Bool protocol Desk { submit take; outcome true when phase == Done && seen.busy; outcome false when phase == Idle; }; flow main() -> Unit { call ask() as r; assert ${check}; return unit; }`,
+    ).states;
+  assert.ok(desk("r").some((s) => s.status === "returned"));
+  assert.equal(
+    desk("r").some((s) => s.status === "violated"),
+    false,
+  );
+  assert.ok(desk("!r").some((s) => s.error?.code === "assertion"));
   const early = model(
     "type E = Failed; op choose() -> Result<Unit, E>; flow main() -> Result<Unit, E> { call choose() as r; let v = r?; assert false; return Ok(unit); }",
   );
@@ -162,7 +213,7 @@ test("a mutable accumulator carries its value across iterations", () => {
     ).states.some((s) => s.status === "violated");
   assert.equal(
     ports(
-      'seen.size + clashes == sinks.count && seen.remove(1).size < seen.size && ports.size == seen.size && ports.has(1) && ports.remove(1).size < ports.size && seen.get(1) == Some("a") && None != seen.get(1) && seen.get(3) == None',
+      'seen.size + clashes == sinks.count && seen.remove(1).size < seen.size && ports.size == seen.size && ports.has(1) && ports.remove(1).size < ports.size && ports.insert(7).has(7) && seen.insert(9, "z").get(9) == Some("z") && seen.get(1) == Some("a") && None != seen.get(1) && seen.get(3) == None',
     ),
     false,
   );

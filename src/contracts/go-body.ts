@@ -58,6 +58,34 @@ export const goHelpers = {
     "    return out",
     "}",
   ],
+  pymthegSetHas: [
+    "func pymthegSetHas[K comparable](s map[K]struct{}, k K) bool {",
+    "    _, found := s[k]",
+    "    return found",
+    "}",
+  ],
+  // List membership: integers compare by value, records and lists as
+  // structural equality does.
+  pymthegHasInteger: [
+    "func pymthegHasInteger(xs []*big.Int, x *big.Int) bool {",
+    "    for _, y := range xs {",
+    "        if y.Cmp(x) == 0 {",
+    "            return true",
+    "        }",
+    "    }",
+    "    return false",
+    "}",
+  ],
+  pymthegHasEqual: [
+    "func pymthegHasEqual[T any](xs []T, x T) bool {",
+    "    for _, y := range xs {",
+    "        if reflect.DeepEqual(y, x) {",
+    "            return true",
+    "        }",
+    "    }",
+    "    return false",
+    "}",
+  ],
   pymthegMapRemove: [
     "func pymthegMapRemove[K comparable, V any](m map[K]V, k K) map[K]V {",
     "    out := make(map[K]V, len(m))",
@@ -255,9 +283,7 @@ function expression(f: Frame, e: ContractExpr): string {
     case "map":
       return mapOperation(f, e);
     case "set":
-      throw new GoUnsupported(
-        "Set operations are not emitted in Go bodies yet",
-      );
+      return setOperation(f, e);
     case "text": {
       const s = e.receiver ? expression(f, e.receiver) : "",
         [a, b] = e.args.map((x) => expression(f, x));
@@ -326,6 +352,10 @@ function expression(f: Frame, e: ContractExpr): string {
     case "list":
       if (!e.type) throw new GoUnsupported("Untyped list");
       return `${f.scope.type(e.type)}{${e.items.map((x) => expression(f, x)).join(", ")}}`;
+    case "extreme":
+      // Machine integers are Go ints, which the builtin min and max take.
+      if (!f.machine) throw new GoUnsupported("min and max outside a machine");
+      return `${e.op}(${expression(f, e.left)}, ${expression(f, e.right)})`;
     case "unary":
       if (e.op === "!") return `!${expression(f, e.expr)}`;
       if (f.machine) return `-${expression(f, e.expr)}`;
@@ -359,12 +389,24 @@ function expression(f: Frame, e: ContractExpr): string {
       }
       return `(${left} ${e.op} ${right})`;
     }
-    case "member":
-      throw new GoUnsupported(
-        "List membership is not emitted in Go bodies yet",
-      );
+    case "member": {
+      const list = expression(f, e.list),
+        item = expression(f, e.item);
+      if (e.numeric && !f.machine) {
+        f.scope.imports.add("math/big");
+        f.scope.helpers.add("pymthegHasInteger");
+        return `pymthegHasInteger(${list}, ${item})`;
+      }
+      if (e.structural) {
+        f.scope.imports.add("reflect");
+        f.scope.helpers.add("pymthegHasEqual");
+        return `pymthegHasEqual(${list}, ${item})`;
+      }
+      f.scope.imports.add("slices");
+      return `slices.Contains(${list}, ${item})`;
+    }
     case "quantifier": {
-      if (!f.machine) throw new GoUnsupported("Quantifier outside a machine");
+      if (!f.machine) return quantifier(f, e);
       f.scope.helpers.add(e.op === "all" ? "pymthegAll" : "pymthegAny");
       const binder = declare(f, e.binder, { rep: "int" });
       return `${e.op === "all" ? "pymthegAll" : "pymthegAny"}(${expression(f, e.size)}, func(${binder} int) bool { return ${expression(f, e.body)} })`;
@@ -461,6 +503,72 @@ function mapOperation(
       return `func() ${result} { if found, ok := ${m}[${key}]; ok { return ${some}${args}{Value: found} }; return ${none}${args}{} }()`;
     }
   }
+}
+/**
+ * A Set operation. A Go set is a map to struct{}, keyed as Map keys are:
+ * a Nat or Int by its decimal text, a Bool as itself. Insert and remove make
+ * new sets, as the design's operations do.
+ */
+function setOperation(
+  f: Frame,
+  e: Extract<ContractExpr, { kind: "set" }>,
+): string {
+  if (!e.element) throw new GoUnsupported("Untyped set");
+  const s = e.receiver ? expression(f, e.receiver) : "",
+    [x] = e.args.map((a) => expression(f, a)),
+    key = x && isInteger(e.element) ? `${x}.String()` : x;
+  switch (e.op) {
+    case "empty":
+      return `${f.scope.type({ kind: "set", element: e.element })}{}`;
+    case "size":
+      f.scope.imports.add("math/big");
+      return `big.NewInt(int64(len(${s})))`;
+    case "has":
+      f.scope.helpers.add("pymthegSetHas");
+      return `pymthegSetHas(${s}, ${key})`;
+    case "insert":
+      f.scope.helpers.add("pymthegMapInsert");
+      return `pymthegMapInsert(${s}, ${key}, struct{}{})`;
+    case "remove":
+      f.scope.helpers.add("pymthegMapRemove");
+      return `pymthegMapRemove(${s}, ${key})`;
+  }
+}
+/**
+ * `all`/`any` in a flow or rule: over a list's elements, or over the indices
+ * below a Nat. A function literal that stops at the first element deciding
+ * it; `all` of nothing is true and `any` of nothing false, as checking has it.
+ */
+function quantifier(
+  f: Frame,
+  e: Extract<ContractExpr, { kind: "quantifier" }>,
+): string {
+  const all = e.op === "all",
+    source = expression(f, e.size),
+    decided = all ? "false" : "true",
+    outer = f.locals.get(e.binder);
+  let head: string[];
+  if (e.over === "list") {
+    const binder = declare(f, e.binder, {
+      rep: isInteger(e.element) ? "big" : "value",
+      ...(e.element ? { type: e.element } : {}),
+    });
+    head = [`for _, ${binder} := range ${source} {`];
+  } else {
+    f.scope.imports.add("math/big");
+    const limit = unique(f, "limit"),
+      binder = declare(f, e.binder, { rep: "big" });
+    head = [
+      `${limit} := ${source}`,
+      `for ${binder} := big.NewInt(0); ${binder}.Cmp(${limit}) < 0; ${binder} = new(big.Int).Add(${binder}, big.NewInt(1)) {`,
+    ];
+  }
+  const binder = f.locals.get(e.binder)!.go,
+    test = expression(f, e.body);
+  // The binder is visible only in the body.
+  if (outer) f.locals.set(e.binder, outer);
+  else f.locals.delete(e.binder);
+  return `func() bool { ${head.join("; ")} _ = ${binder}; if ${all ? `!(${test})` : test} { return ${decided} } }; return ${all ? "true" : "false"} }()`;
 }
 /** `[A, B]` naming a generic union's variant type with its arguments. */
 const instance = (f: Frame, args: ContractType[] | undefined) =>
@@ -830,6 +938,9 @@ function statements(
           `${indent}panic(${JSON.stringify("Open decision: " + s.reason)})`,
         );
         break;
+      case "unreachable":
+        out.push(`${indent}panic(${JSON.stringify(s.reason)})`);
+        break;
       default: {
         // A statement kind added later is withheld, never dropped.
         const unhandled: never = s;
@@ -1118,6 +1229,12 @@ export function goMachine(
   const init = frame();
   const lines = [
     `// Machine ${m.name}: one state struct and plain functions. A step requires its event to be enabled.`,
+    ...(m.clock
+      ? [
+          `// Time is injected: call ${base + member(m.clock.event)} once per clock step of ${m.clock.stepMs} ms; it advances every timer. Durations and timers count steps; the machine reads no clock.`,
+          `const ${allocate(base + "ClockStepMs")} = ${m.clock.stepMs}`,
+        ]
+      : []),
     `type ${stateType} struct {`,
     ...m.states.map(
       (s) => `    ${field(s.name)} ${s.size ? "[]" : ""}${element(s.type)}`,

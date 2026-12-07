@@ -183,7 +183,9 @@ Git ignores, and never reach `.pymtheg/design/`. `read_architecture` and
 Studio's document list mark them local, and `doctor` reports them and fails if
 any sit in the folder. Studio's bundle and history exports and `design_history`
 export leave them out too, naming a checkpoint that changed only them by a fixed
-label; `design_history` `includePrivate` keeps them and says so. A path the
+label; `design_history` `includePrivate` keeps them and says so (CLI:
+`pymtheg history export|import FILE [--include-private]`, the same archive and
+merge). A path the
 shared design also holds (a teammate's document pulled at the same path) keeps
 the shared text; `doctor`, every plan, link and document write's reply
 (`privateConflicts`) and a banner in Studio's design view name it as a conflict.

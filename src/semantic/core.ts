@@ -72,6 +72,7 @@ export function typecheck(snapshot: Snapshot): ProjectIR {
     subtractions: new WeakMap(),
     aliasesInProgress: new Set(),
     floors: new Map(),
+    branchDepth: 0,
   };
   declareSymbols(ctx, snapshot);
   checkSignatures(ctx);
@@ -179,13 +180,6 @@ function checkSignatures(ctx: CheckContext): void {
           "warning",
         );
     }
-    if (callable(d) && d.typeParams && d.kind !== "op")
-      add(
-        ctx,
-        "T001",
-        `Only abstract operations take type parameters; give ${d.name} concrete types`,
-        d.nameSpan ?? d.span,
-      );
     if ("typeParams" in d && d.typeParams) {
       const params = new Set<string>();
       for (const p of d.typeParams) {

@@ -11,6 +11,11 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
   switch (type.kind) {
     case "error":
       throw new FlowUnsupported("Unresolved value type");
+    // A generic flow runs only as a call that fixes its type arguments.
+    case "param":
+      throw new FlowUnsupported(
+        `A value of type parameter ${type.name} has no type to decode; try a flow that calls this one with concrete types`,
+      );
     case "primitive":
       switch (type.name) {
         case "Unit":
@@ -248,6 +253,10 @@ export function domain(
     case "set":
       throw new FlowUnsupported(
         `Provide explicit finite ${type.kind} inputs for ${key}`,
+      );
+    case "channel":
+      throw new FlowUnsupported(
+        `A channel is a flow's own and never an input (${key})`,
       );
     case "result":
       return [{ tag: "Ok", value: null }]

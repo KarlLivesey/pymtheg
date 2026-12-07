@@ -170,8 +170,52 @@ export function describeBlocks(ir: ProjectIR, file: string): BlockDocument {
         if (s.each) f("Elements", s.each.count.span);
         if (s.bodySpan)
           b.sections.push(
-            section(id + "/body", "Calls that run at once", s.bodySpan, s.body),
+            section(
+              id + "/body",
+              s.body.some((x) => x.kind === "branch")
+                ? "Branches that run at once"
+                : "Calls that run at once",
+              s.bodySpan,
+              s.body,
+            ),
           );
+        break;
+      case "branch":
+        b.title = "Branch";
+        if (s.bodySpan)
+          b.sections.push(
+            section(
+              id + "/body",
+              "Runs beside the other branches",
+              s.bodySpan,
+              s.body,
+            ),
+          );
+        break;
+      case "send":
+        b.title = `Send on ${s.channel}`;
+        f("Value", s.value.span, "Waits while the channel is full.");
+        break;
+      case "close":
+        b.title = `Close ${s.channel}`;
+        break;
+      case "recv":
+        b.title = `Receive ${s.name} from ${s.channel}`;
+        break;
+      case "select":
+        b.title = "Select";
+        for (const [i, arm] of s.arms.entries())
+          if (arm.bodySpan)
+            b.sections.push(
+              section(
+                `${id}/arm/${i}`,
+                arm.op === "recv"
+                  ? `Receive ${arm.name} from ${arm.channel}`
+                  : `Send on ${arm.channel}`,
+                arm.bodySpan,
+                arm.body,
+              ),
+            );
         break;
       case "retry":
         b.title = `Retry on ${s.outcome}`;

@@ -135,6 +135,30 @@ export function blockedStep(
     program = plan.programs.get(frame.flow)!,
     stmt = program.code[frame.pc]?.stmt;
   const span = stmt?.span ?? program.flow.span;
+  const threads = frame.threads && Object.values(frame.threads)[0];
+  if (threads) {
+    // Every branch left waits on a channel: name what each waits for.
+    const waits = threads.pcs
+      .filter((pc) => pc !== frame.pc)
+      .map((pc) => {
+        const s = program.code[pc]!.stmt;
+        const empty = (name: string) =>
+          `a value from ${name}, which is empty and never closed`;
+        return s?.kind === "send"
+          ? `a send on ${s.channel}, which is full`
+          : s?.kind === "for" && s.count.kind === "name"
+            ? empty(s.count.name)
+            : s?.kind === "recv"
+              ? empty(s.channel)
+              : s?.kind === "select"
+                ? `a select on ${s.arms.map((a) => a.channel).join(", ")}, where no arm can go on`
+                : "another branch";
+      });
+    return {
+      message: `The branches wait on each other and none can go on: ${[...new Set(waits)].join("; ")}`,
+      span,
+    };
+  }
   const pending = frame.pending && plan.ir.symbols.get(frame.pending.op);
   if (pending)
     return {

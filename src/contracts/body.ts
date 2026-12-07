@@ -6,8 +6,9 @@
  */
 import { contractExpression } from "./expression.js";
 import { formatDuration } from "../language/lexer.js";
+import { CLOCK_EVENT, timeMachine } from "../behaviour/machine-time.js";
 import type { Callable, Expr, Machine, Stmt } from "../language/ast.js";
-import { nodeKey, wildcard } from "../language/ast.js";
+import { blocks, nodeKey, wildcard } from "../language/ast.js";
 import {
   callable,
   memberType,
@@ -53,6 +54,8 @@ export type ContractExpr =
       op: "empty" | "has" | "insert" | "remove" | "size";
       receiver?: ContractExpr;
       args: ContractExpr[];
+      /** The set's element type, when known (targets key sets by it). */
+      element?: ContractType;
     }
   /** A built-in String operation: startsWith, endsWith, contains (Bools)
    * or slice(from, to), on code points, failing outside the String. */
@@ -128,6 +131,13 @@ export type ContractExpr =
       type: ContractType;
     }
   | { kind: "unary"; op: "!" | "-"; expr: ContractExpr }
+  /** The smaller or larger of two machine integers (`min`/`max`). */
+  | {
+      kind: "extreme";
+      op: "min" | "max";
+      left: ContractExpr;
+      right: ContractExpr;
+    }
   | {
       kind: "binary";
       op: string;
@@ -155,6 +165,8 @@ export type ContractExpr =
       over: "list" | "count";
       size: ContractExpr;
       body: ContractExpr;
+      /** The list's element type (`over: "list"`). */
+      element?: ContractType;
     }
   /** `item in list`; `structural` when elements compare as values. */
   | {
@@ -162,6 +174,8 @@ export type ContractExpr =
       item: ContractExpr;
       list: ContractExpr;
       structural?: true;
+      /** Integer elements (arbitrary precision outside machines). */
+      numeric?: true;
     }
   | { kind: "unknown"; reason: string };
 export type ContractStatement =
@@ -250,6 +264,8 @@ export type ContractStatement =
   | { kind: "assert"; value: ContractExpr }
   /** Ownership bookkeeping (own, move, transition) kept as a comment. */
   | { kind: "note"; text: string }
+  /** A path the design's checks rule out; it fails if ever run. */
+  | { kind: "unreachable"; reason: string }
   | { kind: "unknown"; reason: string };
 export interface ContractBody {
   statements: ContractStatement[];
@@ -258,6 +274,10 @@ export interface ContractBody {
 export interface ContractMachine {
   symbolId: string;
   name: string;
+  /** A timed machine counts time in whole steps of `stepMs` (`clock`):
+   * `event` is the clock tick, called once per step by the caller (the
+   * machine reads no clock), and every Duration and timer is in steps. */
+  clock?: { stepMs: string; event: string };
   /** Why the machine is not emitted; its lists are then empty. */
   unsupported?: string;
   states: {
@@ -327,6 +347,7 @@ function integers(e: ContractExpr): string[] {
     case "unary":
       return integers(e.expr);
     case "binary":
+    case "extreme":
       return [...integers(e.left), ...integers(e.right)];
     case "quantifier":
       return [...integers(e.size), ...integers(e.body)];
@@ -527,6 +548,7 @@ export function lowerBody(
   };
   /** A map operation's map type and, for `get`, the Option it builds. */
   const mapFacts = (t: Type | undefined, option: Type | undefined) => {
+    if (t?.kind === "set") return { element: type(t.element) };
     if (t?.kind !== "map") return {};
     const union = option ? owner(option, "Some") : undefined;
     return {
@@ -614,7 +636,7 @@ export function lowerBody(
                 ? { receiver: { kind: "local", name: local } }
                 : {}),
             args: e.args.map((a) => expr(a.expr)),
-            ...(builtin.kind === "map"
+            ...(builtin.kind === "map" || builtin.kind === "set"
               ? mapFacts(
                   e.receiver
                     ? typeOf(e.receiver)
@@ -695,6 +717,7 @@ export function lowerBody(
             item: expr(e.left),
             list: expr(e.right),
             ...(operand?.kind !== "primitive" ? { structural: true } : {}),
+            ...(numeric(operand) ? { numeric: true as const } : {}),
           };
         return {
           kind: "binary",
@@ -717,15 +740,18 @@ export function lowerBody(
             : {}),
         };
       }
-      case "quantifier":
+      case "quantifier": {
+        const over = typeOf(e.binder.size);
         return {
           kind: "quantifier",
           op: e.op,
           binder: e.binder.name,
-          over: typeOf(e.binder.size)?.kind === "list" ? "list" : "count",
+          over: over?.kind === "list" ? "list" : "count",
           size: expr(e.binder.size),
           body: expr(e.body),
+          ...(over?.kind === "list" ? { element: type(over.element) } : {}),
         };
+      }
       case "unknown":
         return { kind: "unknown", reason: e.reason };
       case "if": {
@@ -763,7 +789,98 @@ export function lowerBody(
       }
     }
   };
-  const block = (body: Stmt[]): ContractStatement[] => body.map(statement);
+  /**
+   * A block's statements. `let x = r?;` becomes a match on the Result `r`
+   * whose Ok arm binds `x` and holds the rest of the block, and whose every
+   * error arm returns that error as the flow's own result: the same outcome
+   * a `?` passes on, built in the flow's result type (its error union may
+   * be another that holds the same variants).
+   */
+  const block = (body: Stmt[]): ContractStatement[] => {
+    const at = body.findIndex((s) => s.kind === "try");
+    if (at < 0) return body.map(statement);
+    const s = body[at] as Extract<Stmt, { kind: "try" }>;
+    const before = body.slice(0, at).map(statement);
+    return [...before, passOn(s.expr, s.name, () => block(body.slice(at + 1)))];
+  };
+  /**
+   * A match on the Result `e` that passes its error on as the flow's own
+   * result: each error arm returns that variant built in the flow's result
+   * type, whose error union may be another holding the same variants. The
+   * Ok arm binds `name` and runs `ok` (`?`), or, with no name, returns the
+   * Ok value when the flow's Ok type is the same and is otherwise
+   * unreachable (`propagate` of a value that holds an error there).
+   */
+  /** A local name not yet taken, from `base`. */
+  const fresh = (base: string) => {
+    let local = base;
+    while (locals.has(local)) local += "_";
+    return local;
+  };
+  /** Variant `tag` of the flow's result, with payload `binding`. */
+  const resultVariant = (
+    tag: string,
+    binding: string | null,
+  ): ContractExpr => ({
+    kind: "variant",
+    name: tag,
+    payload: binding ? { kind: "local", name: binding } : null,
+    ...owner(declared(d.result), tag),
+  });
+  /** Inside an arm of a match on a local: the arm's tag and payload
+   * binding, so a `propagate` of that local knows which error it holds. */
+  const known = new Map<string, { tag: string; binding: string | null }>();
+  /** Whether `body` propagates the local `name`. */
+  const propagates = (body: Stmt[], name: string): boolean =>
+    body.some(
+      (s) =>
+        (s.kind === "propagate" &&
+          s.expr.kind === "name" &&
+          s.expr.name === name) ||
+        blocks(s).some((b) => propagates(b, name)),
+    );
+  const passOn = (
+    e: Expr,
+    name: string | null,
+    ok?: () => ContractStatement[],
+  ): ContractStatement => {
+    const t = typeOf(e),
+      result = declared(d.result);
+    if (t?.kind !== "result" || result?.kind !== "result")
+      throw new BodyUnsupported("? needs a Result value in a Result flow");
+    const variant = resultVariant;
+    const sameOk = typeKey(t.ok) === typeKey(result.ok);
+    const okBinding = name ?? (sameOk ? fresh("passed") : null);
+    const okShape = armShape(t, { tag: "Ok", binding: okBinding });
+    const okBody: ContractStatement[] = ok
+      ? ok()
+      : sameOk
+        ? [{ kind: "return", value: variant("Ok", okBinding) }]
+        : [
+            {
+              kind: "unreachable",
+              reason: "propagate passes on an error, and this value holds one",
+            },
+          ];
+    const errors = [...variants(ir, t.error)].map(([tag, payload]) => {
+      const binding = payload ? fresh(`${name ?? "passed"}Error`) : null;
+      return {
+        tag,
+        binding,
+        ...armShape(t, { tag, binding }),
+        body: [{ kind: "return" as const, value: variant(tag, binding) }],
+      };
+    });
+    return {
+      kind: "match",
+      value: expr(e),
+      result: true,
+      arms: [
+        { tag: "Ok", binding: okBinding, ...okShape, body: okBody },
+        ...errors,
+      ],
+    };
+  };
   const statement = (s: Stmt): ContractStatement => {
     switch (s.kind) {
       case "parallel": {
@@ -794,6 +911,8 @@ export function lowerBody(
       case "let": {
         const t = s.type ? ir.types.get(nodeKey(s.type.span)) : typeOf(s.expr);
         if (!t) throw new BodyUnsupported(`Untyped local ${s.name}`);
+        if (t.kind === "channel")
+          throw new BodyUnsupported("Channels are not emitted yet");
         const value = expr(s.expr);
         bind(s.name, t);
         return {
@@ -859,16 +978,30 @@ export function lowerBody(
         };
       case "match": {
         const t = typeOf(s.expr);
+        // A local matched here holds the arm's variant within the arm; an
+        // arm that propagates it binds its payload to pass on.
+        const name =
+          s.expr.kind === "name" && info(s.expr)?.local ? s.expr.name : null;
         return {
           kind: "match",
           value: expr(s.expr),
           ...(t?.kind === "result" ? { result: true as const } : {}),
-          arms: outcomeArms(t, s.arms).map((a) => ({
-            tag: a.tag,
-            binding: a.binding,
-            ...armShape(t, a),
-            body: block(a.body),
-          })),
+          arms: outcomeArms(t, s.arms).map((a) => {
+            const payload = t ? variants(ir, t).get(a.tag) : undefined;
+            const binding =
+              a.binding ??
+              (name && payload && propagates(a.body, name)
+                ? fresh(`${name}Value`)
+                : null);
+            const shape = armShape(t, { tag: a.tag, binding });
+            const outer = name ? known.get(name) : undefined;
+            if (name) known.set(name, { tag: a.tag, binding });
+            const body = block(a.body);
+            if (name)
+              if (outer) known.set(name, outer);
+              else known.delete(name);
+            return { tag: a.tag, binding, ...shape, body };
+          }),
         };
       }
       case "for": {
@@ -916,8 +1049,24 @@ export function lowerBody(
           body: block(s.body),
         };
       case "return":
-      case "propagate":
+      case "propagate": {
+        // A Result of another type passes its error on, as `?` does.
+        const t = typeOf(s.expr),
+          result = declared(d.result);
+        if (
+          t?.kind === "result" &&
+          result?.kind === "result" &&
+          typeKey(t) !== typeKey(result)
+        ) {
+          // Inside an error arm of a match on it, its variant is known.
+          const at =
+            s.expr.kind === "name" ? known.get(s.expr.name) : undefined;
+          if (at && at.tag !== "Ok")
+            return { kind: "return", value: resultVariant(at.tag, at.binding) };
+          return passOn(s.expr, null);
+        }
         return { kind: "return", value: adapted(s.expr, declared(d.result)) };
+      }
       case "assert":
         return { kind: "assert", value: expr(s.expr) };
       case "own":
@@ -929,7 +1078,16 @@ export function lowerBody(
       case "unknown":
         return { kind: "unknown", reason: s.reason };
       case "try":
-        throw new BodyUnsupported("? propagation is not emitted yet");
+        // Lowered by `block`, with the rest of its block.
+        throw new BodyUnsupported("? outside a block");
+      case "branch":
+      case "send":
+      case "close":
+      case "recv":
+      case "select":
+        throw new BodyUnsupported(
+          "Channels and branch blocks are not emitted yet",
+        );
     }
   };
   if (d.kind === "op") return undefined;
@@ -941,12 +1099,12 @@ export function lowerBody(
   };
 }
 
-/** Lower a self-contained machine; throws BodyUnsupported for composition. */
-export function lowerMachine(m: Machine): ContractMachine {
-  if (m.clock)
-    throw new BodyUnsupported(
-      `Machine ${m.name} has a clock; timed machines are not emitted yet`,
-    );
+/** Lower a self-contained machine; throws BodyUnsupported for composition.
+ * A timed machine is lowered as checking counts it (machine-time.ts): time
+ * in whole clock steps, timers that stop at one past their bound, and the
+ * clock tick as an event of its own. */
+export function lowerMachine(source: Machine): ContractMachine {
+  const m = source.clock ? timeMachine(source) : source;
   const params = new Map((m.params ?? []).map((p) => [p.name, p.value]));
   const states = new Set(m.states.map((s) => s.name));
   // Enum variant names. Data lowering turns most into strings already; one
@@ -1001,6 +1159,15 @@ export function lowerMachine(m: Machine): ContractMachine {
           left: expr(e.left, locals),
           right: expr(e.right, locals),
         };
+      case "call":
+        if ((e.name === "min" || e.name === "max") && e.args.length === 2)
+          return {
+            kind: "extreme",
+            op: e.name,
+            left: expr(e.args[0]!.expr, locals),
+            right: expr(e.args[1]!.expr, locals),
+          };
+        throw new BodyUnsupported(`Unsupported machine call ${e.name}`);
       default:
         throw new BodyUnsupported(
           e.kind === "field"
@@ -1009,12 +1176,58 @@ export function lowerMachine(m: Machine): ContractMachine {
         );
     }
   };
+  const none = new Set<string>();
   const binders = (ps: { name: string; size: Expr }[] | undefined) =>
     (ps ?? []).map((p) => ({ name: p.name, size: size(p.size) }));
-  const none = new Set<string>();
+  // The clock tick advances every timer by one step, stopping at one past
+  // its bound ("more than the bound"): one update per timer, and one per
+  // element of an indexed timer.
+  const clockTick = (e: Machine["events"][number]) => ({
+    name: e.name,
+    params: [],
+    guard: expr(e.guard, none),
+    updates: source.states
+      .filter((t) => t.timer)
+      .flatMap((t) => {
+        const limit: ContractExpr = {
+          kind: "integer",
+          value: String(m.states.find((x) => x.name === t.name)!.max),
+        };
+        const state: ContractExpr = { kind: "state", name: t.name };
+        const advance = (current: ContractExpr): ContractExpr => ({
+          kind: "extreme",
+          op: "min",
+          left: {
+            kind: "binary",
+            op: "+",
+            left: current,
+            right: { kind: "integer", value: "1" },
+          },
+          right: limit,
+        });
+        return t.size
+          ? Array.from({ length: Number(size(t.size)) }, (_, i) => {
+              const index: ContractExpr = { kind: "integer", value: String(i) };
+              return {
+                name: t.name,
+                index,
+                value: advance({ kind: "index", base: state, index }),
+              };
+            })
+          : [{ name: t.name, value: advance(state) }];
+      }),
+  });
   return {
     symbolId: m.id,
     name: m.name,
+    ...(source.clock
+      ? {
+          clock: {
+            stepMs: String(source.clock.step),
+            event: CLOCK_EVENT,
+          },
+        }
+      : {}),
     states: m.states.map((s) => {
       if (!s.values && !["Bool", "Int", "Nat"].includes(s.type.name))
         throw new BodyUnsupported(
@@ -1032,6 +1245,7 @@ export function lowerMachine(m: Machine): ContractMachine {
       };
     }),
     events: m.events.map((e) => {
+      if (source.clock && e.name === CLOCK_EVENT) return clockTick(e);
       const params = binders(e.params),
         locals = new Set(params.map((p) => p.name));
       for (const u of e.updates)

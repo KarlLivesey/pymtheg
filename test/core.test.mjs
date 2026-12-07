@@ -76,6 +76,30 @@ test("outcome addition breaks consumer and valid propagation remains valid", () 
       ),
     ).includes("C012"),
   );
+  // A channel is used only inside the branch blocks of a parallel block,
+  // which change no outer local; its capacity is a positive number.
+  const channel = (body, capacity = 2) =>
+    codes(
+      check(
+        `op work(n: Nat) -> Unit; flow f() -> Unit { let q: Channel<Nat> = channel(${capacity}); let mut seen = 0; ${body} return unit; }`,
+      ),
+    );
+  const pipeline =
+    "parallel { branch { send q(1); close q; } branch { for n in q { call work(n); } } }";
+  assert.ok(!channel(pipeline).includes("C015"));
+  assert.ok(
+    !channel(
+      "parallel { branch { send q(1); close q; } branch { recv q as x; select { recv q as y => { } } } }",
+    ).includes("C015"),
+  );
+  for (const misuse of [
+    channel("send q(1);"),
+    channel("recv q as x;"),
+    channel("select { send q(1) => { } }"),
+    channel("parallel { branch { seen = 1; } }"),
+    channel(pipeline, 0),
+  ])
+    assert.ok(misuse.includes("C015"), JSON.stringify(misuse));
 });
 test("pure rule cannot hide an operation call", () =>
   assert.ok(
@@ -520,6 +544,19 @@ test("type aliases, generic types, tuples and string operations", () => {
       [],
     ],
     ["rule mixed(s: String, n: Nat) -> Nat = s + n;", 1, ["T002", "T002"]],
+    // Generic flows and rules: each call infers its type arguments; inside,
+    // a type parameter's values have no arithmetic or order.
+    [
+      "flow keep<T>(x: T) -> T { return x; } rule same<T>(a: T, b: T) -> Bool = a == b; flow use(n: Nat) -> Bool { call keep(n) as k; return same(k, n); }",
+      0,
+      [],
+    ],
+    [
+      "flow keep<T>(x: T) -> T { return x; } flow wrong(n: Nat) -> String { call keep(n) as k; return k; }",
+      1,
+      ["T002"],
+    ],
+    ["rule less<T>(a: T, b: T) -> Bool = a < b;", 1, ["T002", "T002"]],
     // Prefix, suffix and substring tests, and a code-point slice.
     [
       'type Path = String; rule under(p: Path, d: String) -> Bool = p.startsWith(d + "/") && !p.endsWith("~") && p.contains(d); rule rest(id: String, n: Nat) -> String requires n <= id.length = id.slice(n, id.length);',
@@ -530,6 +567,23 @@ test("type aliases, generic types, tuples and string operations", () => {
       "rule bad(s: String) -> Bool = s.startsWith(1) || s.trim();",
       1,
       ["T002", "T003"],
+    ],
+    // A method called on a call's result, and a field read from one.
+    [
+      'type P = { a: Nat }; rule mk(n: Nat) -> P = P { a: n }; rule head(id: String) -> Bool requires id.length >= 2 = id.slice(0, 2).contains("/") && id.slice(0, 2).length == 2 && mk(1).a == 1; rule kept(m: Map<String, Nat>, s: Set<Nat>, k: String) -> Bool = m.insert(k, 1).get(k) == Some(1) && m.remove(k).size <= m.size && s.insert(1).has(1);',
+      0,
+      [],
+    ],
+    // Rules that differ only in what a method is called on are not copies.
+    [
+      'rule h1(id: String) -> Bool requires id.length >= 2 = id.slice(0, 1).contains("/"); rule h2(id: String) -> Bool requires id.length >= 2 = id.slice(1, 2).contains("/"); rule k1(a: Set<Nat>, b: Set<Nat>) -> Bool = a.has(1); rule k2(a: Set<Nat>, b: Set<Nat>) -> Bool = b.has(1);',
+      0,
+      [],
+    ],
+    [
+      "rule worse(s: String) -> Bool requires s.length >= 1 = s.slice(0, 1).trim();",
+      1,
+      ["T003"],
     ],
     // Option is built in; a file's own Option takes its place.
     [
@@ -593,7 +647,6 @@ test("type aliases, generic types, tuples and string operations", () => {
       1,
       ["T001"],
     ],
-    ["flow f<T>(x: T) -> Unit { return unit; }", 1, ["T001"]],
     // List membership, and all/any over a list's elements.
     [
       "type Sink = { port: Nat }; rule known(p: Nat, ps: List<Nat>) -> Bool = p in ps; rule distinct(sinks: List<Sink>) -> Bool = all(a in sinks, !any(b in sinks, a != b && a.port == b.port));",
